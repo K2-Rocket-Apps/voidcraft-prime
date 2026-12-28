@@ -88,7 +88,7 @@ final class WarpEventEffects {
         if (WarpClient.MOVIE) {
             // The bridge demo Movie's look, with the warp's own shaders.
             java.util.Optional<double[]> crew = WarpClient.visuals().bubble(now);
-            if (crew.isPresent() || MovieOutside.busy(now)) {
+            if (crew.isPresent() || WarpPainter.own(now) != null || MovieOutside.busy(now)) {
                 MovieOutside.render(context, now, crew);
             }
             return;

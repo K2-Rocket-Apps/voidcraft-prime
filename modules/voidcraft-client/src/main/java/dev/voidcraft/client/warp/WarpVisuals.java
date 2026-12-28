@@ -2,6 +2,7 @@ package dev.voidcraft.client.warp;
 
 import dev.voidcraft.model.warp.Warp;
 import dev.voidcraft.model.warp.Warp.DropCause;
+import dev.voidcraft.model.warp.Warp.Kind;
 import dev.voidcraft.model.warp.Warp.Progress;
 import dev.voidcraft.model.warp.Warp.State;
 import java.util.Locale;
@@ -30,6 +31,7 @@ public final class WarpVisuals {
     public static final long FLASH_NANOS = 700_000_000L;
 
     private Progress current = Progress.idle();
+    private Kind way = Kind.NORMAL;
     private long receivedAt;
     private long stateSince;
     private long flashAt = Long.MIN_VALUE;
@@ -50,6 +52,10 @@ public final class WarpVisuals {
             return false;
         }
         State before = current.state();
+        if (progress.state() == State.ENGAGING || progress.state() == State.TRANSIT) {
+            // Held after she is out: another kind picked for the next trip must not change this one's end.
+            way = progress.kind();
+        }
         if (progress.state() != before || progress.request() != current.request()) {
             stateSince = now;
             if (progress.state() == State.ENGAGING && before != State.ENGAGING) {
@@ -57,7 +63,7 @@ public final class WarpVisuals {
             }
             if (before == State.ENGAGING && progress.state() != State.TRANSIT && engageAt != Long.MIN_VALUE) {
                 // Stood down in the spin-up: the bow is let down from where it was drawn to.
-                unwindFrom = Math.min(0, (now - engageAt) / 1e9 - BOW_SECONDS);
+                unwindFrom = Math.min(0, (now - engageAt) / 1e9 - spinUpSeconds(way));
                 unwindAt = now;
             } else if (progress.state() == State.ENGAGING) {
                 unwindAt = Long.MIN_VALUE;
@@ -89,16 +95,15 @@ public final class WarpVisuals {
      * What a trip was for this player when it ended for them, taken before anything of it is forgotten.
      *
      * @param request the trip's request
+     * @param way which kind of warp she went by
      * @param clock where her spin-up had got to, on {@link #snapClock}; NaN when she was not spinning up
      * @param heading the lane she was on, flat in world space, when the server had named one
      */
-    public record Ended(long request, double clock, Optional<double[]> heading) {
+    public record Ended(long request, Kind way, double clock, Optional<double[]> heading) {
 
-        /** This checkout's warp has one way. */
-        public static final String WAY = "normal";
-
-        /** @throws NullPointerException for a null heading */
+        /** @throws NullPointerException for a null way or heading */
         public Ended {
+            Objects.requireNonNull(way, "way");
             Objects.requireNonNull(heading, "heading");
         }
     }
@@ -106,14 +111,14 @@ public final class WarpVisuals {
     /**
      * Forgets everything (a disconnect, a join, a dimension change, a release, a step-off), and gives back what the
      * trip was. A caller that needs anything of the trip it ends takes it from this record: after this call the
-     * visuals hold no trip (round 5, 2026-12-28: in the transwarp checkout a step-off asked for the way after
-     * forgetting it and drew a transwarp or a Riptide going with normal warp's bubble and net).
+     * visuals hold no trip, and {@link #way()} reads {@link Kind#NORMAL} (round 5, 2026-12-28: a step-off asked for
+     * the way after forgetting it and drew a transwarp or a Riptide going with normal warp's bubble and net).
      *
      * @param now the client's monotonic clock, nanoseconds
      * @return the trip as it was at {@code now}
      */
     public Ended end(long now) {
-        Ended ended = new Ended(current.request(), snapClock(now), heading());
+        Ended ended = new Ended(current.request(), way, snapClock(now), heading());
         forgetAll();
         return ended;
     }
@@ -127,6 +132,8 @@ public final class WarpVisuals {
         engageAt = Long.MIN_VALUE;
         transitAt = Long.MIN_VALUE;
         unwindAt = Long.MIN_VALUE;
+        // The way of a trip that is over for them: kept, it would time the next one's spin-up (review, 2026-12-28).
+        way = Kind.NORMAL;
     }
 
     // ---------------------------------------------------------------------------------------------------------------
@@ -144,6 +151,31 @@ public final class WarpVisuals {
     /** How long before the drop-out the net is already there, read from the eta. */
     public static final double CATCH_LEAD_SECONDS = 0.6;
 
+    /**
+     * @param kind a kind of warp
+     * @return how long its spin-up is, from the first sign of it to the jump
+     */
+    public static double spinUpSeconds(Kind kind) {
+        return switch (kind) {
+            case NORMAL -> BOW_SECONDS;
+            case TRANSWARP -> TranswarpMotion.SPIN_UP_SECONDS;
+            case RIPTIDE -> RiptideMotion.SPIN_UP_SECONDS;
+        };
+    }
+
+    /** @return which kind of warp she is on, or was last on */
+    public Kind way() {
+        return way;
+    }
+
+    private double catchSeconds() {
+        return switch (way) {
+            case NORMAL -> CATCH_SECONDS;
+            case TRANSWARP -> TranswarpMotion.ARRIVAL_SECONDS;
+            case RIPTIDE -> RiptideMotion.ARRIVAL_SECONDS;
+        };
+    }
+
     private long engageAt = Long.MIN_VALUE;
     private long transitAt = Long.MIN_VALUE;
     /** How many times faster than it was drawn the bow is let down when a spin-up is stood down. */
@@ -157,7 +189,7 @@ public final class WarpVisuals {
             return Double.NaN;
         }
         double k = unwindFrom - (now - unwindAt) / 1e9 * UNWIND_RATE;
-        return k < -BOW_SECONDS ? Double.NaN : k;
+        return k < -spinUpSeconds(way) ? Double.NaN : k;
     }
 
     /**
@@ -176,7 +208,7 @@ public final class WarpVisuals {
         double k;
         if (current.state() == State.ENGAGING) {
             // Drawn and held until the server says she has gone: 0 is the snap itself, and nothing may flash before it.
-            k = Math.min(-HELD_SECONDS, (now - engageAt) / 1e9 - BOW_SECONDS);
+            k = Math.min(-HELD_SECONDS, (now - engageAt) / 1e9 - spinUpSeconds(way));
         } else if (transitAt != Long.MIN_VALUE && transitAt >= engageAt
                 && (current.state() == State.TRANSIT || collapseAt >= transitAt)) {
             k = (now - transitAt) / 1e9;
@@ -198,7 +230,7 @@ public final class WarpVisuals {
         }
         if (collapseAt != Long.MIN_VALUE && now >= collapseAt) {
             double q = (now - collapseAt) / 1e9;
-            return q <= CATCH_SECONDS ? q : Double.NaN;
+            return q <= catchSeconds() ? q : Double.NaN;
         }
         return Double.NaN;
     }
@@ -212,6 +244,10 @@ public final class WarpVisuals {
      * @return {alpha, sweep 0 to 1, swell from 1}, or empty when there is no bubble
      */
     public Optional<double[]> bubble(long now) {
+        if (way != Kind.NORMAL) {
+            // The Movie's transwarp has the tunnel round her instead, and its Riptide her own light.
+            return Optional.empty();
+        }
         double back = unwinding(now);
         if (!Double.isNaN(back)) {
             return Optional.of(new double[] {ease(-3, -1.3, back), ease(-3.1, -1.2, back), 1});
@@ -253,19 +289,28 @@ public final class WarpVisuals {
 
     /**
      * @param now the clock
+     * @return seconds since the jump that took her into the transit she is in, NaN when she is in none
+     */
+    public double secondsSinceJump(long now) {
+        return current.state() == State.TRANSIT && fresh(now) && transitAt != Long.MIN_VALUE ? (now - transitAt) / 1e9
+                : Double.NaN;
+    }
+
+    /**
+     * @param now the clock
      * @return how much of the sky is warp space: all of it from just after the snap, inside its flash, and none from
-     * the
-     *     moment she drops out. The Movie cuts between the two; it never fades
+     *     the moment she drops out. The Movie cuts between the two; it never fades
      */
     public double warpSpace(long now) {
         if (current.state() == State.TRANSIT && fresh(now) && transitAt != Long.MIN_VALUE) {
-            return now - transitAt >= CUT_NANOS ? 1 : 0;
+            return now - transitAt >= (way == Kind.TRANSWARP ? TRANSWARP_CUT_NANOS : CUT_NANOS) ? 1 : 0;
         }
         return 0;
     }
 
     /** How long after the snap the sky cuts to warp space, inside the flash. */
     static final long CUT_NANOS = (long) (WarpMotion.THROWN_SECONDS * 1e9);
+    private static final long TRANSWARP_CUT_NANOS = (long) (TranswarpMotion.CUT_SECONDS * 1e9);
 
     /**
      * How much of the Movie's slow look-round and roll the view has: it comes in through the spin-up, holds under way
@@ -283,7 +328,7 @@ public final class WarpVisuals {
             return 1;
         }
         double q = catchClock(now);
-        return Double.isNaN(q) ? 0 : 1 - WarpMotion.ease(1.6, CATCH_SECONDS, q);
+        return Double.isNaN(q) ? 0 : 1 - WarpMotion.ease(1.6, catchSeconds(), q);
     }
 
     /**
@@ -300,6 +345,14 @@ public final class WarpVisuals {
         }
         double k = snapClock(now);
         double q = catchClock(now);
+        if (way == Kind.TRANSWARP) {
+            double left = secondsToDropOut(now);
+            return TranswarpMotion.shake(k, Double.isNaN(left) ? q : -left, warpSpace(now) > 0)
+                    + shudder(now, false) * 0.8;
+        }
+        if (way == Kind.RIPTIDE) {
+            return RiptideMotion.shake(k, q) + shudder(now, false) * 0.8;
+        }
         double s = 0;
         if (!Double.isNaN(k)) {
             s += bump(k, -1.2, -0.05, 0.2, 1.3) * 0.8 + 1.7 * WarpMotion.rattle(k, 0, 1);

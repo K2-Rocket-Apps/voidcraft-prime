@@ -21,6 +21,7 @@ import java.util.function.Consumer;
  * charging; when she is ready she goes by herself, so they are free to look round or fly out and watch.
  * {@code /voidcraftdev scenario warp watch} puts them outside to begin with, and takes them to the far end to see her
  * arrive.
+ * {@code scenario transwarp} is the same by transwarp, and {@code scenario riptide} by Riptide.
  *
  * <p>The scenario gives the orders a crew would, through the same station commands; the production drive decides what
  * happens. One start is one jump ({@link WarpAutopilot}): when she has arrived, or the warp is called off, or the drive
@@ -83,31 +84,48 @@ public final class WarpScenario implements ScenarioDefinition {
             + " or start the scenario again.";
 
     private final boolean watch;
+    private final Warp.Kind kind;
     private final Orders orders;
 
     /**
      * @param watch whether the player watches from outside and she goes by herself
+     * @param kind how she travels
      * @param orders how she is ordered
      */
-    public WarpScenario(boolean watch, Orders orders) {
+    public WarpScenario(boolean watch, Warp.Kind kind, Orders orders) {
         this.watch = watch;
+        this.kind = Objects.requireNonNull(kind, "kind");
         this.orders = Objects.requireNonNull(orders, "orders");
     }
 
     @Override
     public String id() {
-        return watch ? "warp-watch" : "warp";
+        return name() + (watch ? "-watch" : "");
+    }
+
+    /** How far past her what she goes through is, metres: she is watched with it in the picture. */
+    private double ahead() {
+        return switch (kind) {
+            case NORMAL -> 0;
+            case TRANSWARP -> 70;
+            case RIPTIDE -> 45;
+        };
+    }
+
+    private String name() {
+        return kind == Warp.Kind.NORMAL ? "warp" : kind.name().toLowerCase(java.util.Locale.ROOT);
     }
 
     @Override
     public String title() {
-        return watch ? "WARP, FROM OUTSIDE" : "WARP";
+        return name().toUpperCase(java.util.Locale.ROOT) + (watch ? ", FROM OUTSIDE" : "");
     }
 
     @Override
     public String summary() {
-        return watch ? "watch the Endeavour come about, jump and arrive"
-                : "the Endeavour's bridge, her route set and her warp field charging: she goes by herself";
+        String by = kind == Warp.Kind.NORMAL ? "" : " by " + name();
+        return watch ? "watch the Endeavour come about, go" + by + " and arrive"
+                : "the Endeavour's bridge, her route set and her warp field charging: she goes" + by + " by herself";
     }
 
     @Override
@@ -150,7 +168,7 @@ public final class WarpScenario implements ScenarioDefinition {
     /** One run's trip: her one leg, and the watcher's places. */
     private final class Trip {
         private final CrewedShip endeavour;
-        private final Leg leg = new Leg(orders, watch);
+        private final Leg leg = new Leg(orders, watch, kind);
         private boolean followed;
         private boolean placed;
         private long since;
@@ -173,7 +191,7 @@ public final class WarpScenario implements ScenarioDefinition {
             WorldPoint feet = new WorldPoint(stand.x(), stand.y() - 0.5, stand.z());
             Optional<ScenarioStage.ObserverSnapshot> watching = watch ? ctx.stage().captureObserver(player)
                     : Optional.empty();
-            WorldPoint first = watch ? spot(feet, 0, 1, -55) : feet;
+            WorldPoint first = watch ? leaving(feet, 0, 1) : feet;
             ScenarioStage.ObserverSnapshot before = ctx.stage().boardPlayerAcross(player, SpaceDimension.KEY, first,
                     watch ? feet : bow).orElseThrow(() -> new ScenarioException("the player has left"));
             ctx.resources().hold("the player, brought to her", () -> {
@@ -213,12 +231,12 @@ public final class WarpScenario implements ScenarioDefinition {
             }
             if (state == Warp.State.CHARGING && !placed && (progress.headingX() != 0 || progress.headingZ() != 0)) {
                 placed = true;
-                herPlace(run).ifPresent(her -> look(run, spot(her, progress.headingX(), progress.headingZ(), -55),
-                        her));
+                herPlace(run).ifPresent(her -> look(run, leaving(her, progress.headingX(), progress.headingZ()),
+                        ahead(her, progress, ahead())));
             } else if (state == Warp.State.TRANSIT && !followed && now - since >= WATCH_FOLLOW_TICKS) {
                 followed = true;
                 orders.arrival(ship).ifPresent(there -> look(run, spot(there, progress.headingX(),
-                        progress.headingZ(), 40), there));
+                        progress.headingZ(), 40), ahead(there, progress, -ahead())));
             }
         }
 
@@ -243,6 +261,7 @@ public final class WarpScenario implements ScenarioDefinition {
 
         private final Orders orders;
         private final boolean watch;
+        private final Warp.Kind kind;
         private final WarpAutopilot pilot = new WarpAutopilot();
         private String answer = "";
         private boolean holdNoted;
@@ -250,10 +269,12 @@ public final class WarpScenario implements ScenarioDefinition {
         /**
          * @param orders how she is ordered
          * @param watch whether the player watches from outside
+         * @param kind how she is to travel
          */
-        Leg(Orders orders, boolean watch) {
+        Leg(Orders orders, boolean watch, Warp.Kind kind) {
             this.orders = Objects.requireNonNull(orders, "orders");
             this.watch = watch;
+            this.kind = Objects.requireNonNull(kind, "kind");
         }
 
         /**
@@ -267,7 +288,9 @@ public final class WarpScenario implements ScenarioDefinition {
             Warp.Refusal hold = progress.state() == Warp.State.IDLE && !pilot.over()
                     ? passing(orders.readiness(ship)) : Warp.Refusal.NONE;
             Warp.Refusal was = pilot.held();
-            switch (pilot.tick(progress.state(), progress.confirmed(), hold, now)) {
+            switch (pilot.tick(progress.state(), progress.confirmed(), progress.kind() == kind, hold, now)) {
+                case WAY -> order(note, "warp", orders.drive(ship.value() + " " + kind.name().toLowerCase(
+                        java.util.Locale.ROOT)));
                 case ARM -> {
                     order(note, "nav", orders.navigation("plan " + ship.value() + " confirm " + DESTINATION
                             + " fastest"));
@@ -296,7 +319,9 @@ public final class WarpScenario implements ScenarioDefinition {
                 case CALLED_OFF -> beat.accept("The warp was called off, and it stays off: she is yours. " + AGAIN);
                 case GAVE_UP -> beat.accept((pilot.holding()
                         ? "Her drive was not ready to arm for half a minute (" + pilot.held() + ")"
-                        : "Her drive would not take her to warp after " + WarpAutopilot.MAX_TRIES + " tries"
+                        : (progress.state() == Warp.State.IDLE && progress.kind() != kind
+                                ? "Her drive stayed set to " + way(progress.kind()) + ", not " + way(kind) + ", after "
+                                : "Her drive would not take her to warp after ") + WarpAutopilot.MAX_TRIES + " tries"
                                 + (answer.isEmpty() ? "" : " (" + answer + ")")) + ", so she is left to you. " + AGAIN);
                 case NONE -> { }
             }
@@ -316,6 +341,10 @@ public final class WarpScenario implements ScenarioDefinition {
             return Warp.Refusal.NONE;
         }
 
+        private static String way(Warp.Kind kind) {
+            return kind == Warp.Kind.NORMAL ? "an ordinary warp" : kind.name().toLowerCase(java.util.Locale.ROOT);
+        }
+
         private void order(Consumer<String> note, String what, List<String> answer) {
             this.answer = String.join(" / ", answer);
             note.accept(what + ": " + this.answer);
@@ -325,6 +354,15 @@ public final class WarpScenario implements ScenarioDefinition {
         boolean over() {
             return pilot.over();
         }
+    }
+
+    private WorldPoint leaving(WorldPoint her, double headingX, double headingZ) {
+        return spot(her, headingX, headingZ, -55);
+    }
+
+    /** A point on her lane: transwarp is watched between her and the hole she goes down or comes out of. */
+    private static WorldPoint ahead(WorldPoint her, Warp.Progress progress, double metres) {
+        return new WorldPoint(her.x() + progress.headingX() * metres, her.y(), her.z() + progress.headingZ() * metres);
     }
 
     /**

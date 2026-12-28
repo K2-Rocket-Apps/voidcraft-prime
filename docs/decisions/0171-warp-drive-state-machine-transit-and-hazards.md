@@ -435,6 +435,10 @@ Opus 5.6 replayed the owner's playtest in a real client. Two faults remained.
     their move to `putOff` and move nobody themselves. `WarpSeveralPlayersTest` drives `WarpAudience`,
     `WarpPlacementWatch` and each client's `WarpFollow` for several players, a disconnect and a rejoin. Neither is a
     second real client: no two-client live run has been made.
+  - Transwarp and Riptide: the way her crew chose outlives her unloading and a restart (`WarpRuntime.forgetIdle`);
+    space opens at the far end only once no hazard ahead can slow her or bring her out elsewhere
+    (`changesHerComingOutAhead`); a released client forgets the way of the trip that is over (`WarpVisuals`); Lumen's
+    `warp_order` sets the way the panel's keys set, `normal` or `transwarp` (Riptide has no key, so it is not offered).
 - **The live run of 2026-12-28 (`bugs8.log`).**
   - Every start still printed one refusal ("Warp drive cannot arm: a reactor is overheating") and armed again 3 s
     later. Her first look was not blind: it read her cores, and one stood just under its warning line (2,496 of 2,500)
@@ -464,12 +468,14 @@ Opus 5.6 replayed the owner's playtest in a real client. Two faults remained.
   own change) keeps the distance within `FarPlane.LIMIT`, 100,000 blocks, far past anything drawn as blocks.
   `FarPlaneTest` looks through the real projection and frustum in every direction: every block ahead is seen with the
   limit and none without it.
-- **A trip's end hands back what it was.** Ending a trip on the client and reading what it was are one call:
-  `WarpVisuals.end(now)` returns the trip as it stood (`Ended`: its request, clock and heading) and only then forgets
-  it, and nothing else can forget a trip, so no teardown can read the visuals after the reset (the fault the Transwarp
-  checkout had at a step-off). `WarpTripEndSourceTest` reads `WarpClient`'s source and fails if anything of the visuals
-  is read after a trip is ended; `WarpVisualsTest` steps off in the spin-up and is handed the trip as it was. The log
-  line names the way, for a run beside the Transwarp checkout: `WARP-CLIENT stepped off ... way=normal`.
+- **One who flew off her in a Transwarp or Riptide spin-up saw her go by normal warp's bubble and net** (filmed in
+  `bugs9`, right in `bugs7`). `WarpClient.stepOff` reset the client's warp visuals, which since the final review's fix
+  also forgets the trip's way, and only then read the way for her departure picture. Ending a trip and handing back
+  what it was are now one call: `WarpVisuals.end(now)` returns the trip as it stood (`Ended`: its request, way, clock
+  and heading) and only then forgets it, and nothing else can forget a trip, so no teardown can read the visuals after
+  the reset. `WarpTripEndSourceTest` reads `WarpClient`'s source and fails if anything of the visuals is read after a
+  trip is ended, in the same block or through what it calls; `WarpVisualsTest` steps off in each way's spin-up and
+  sees her go by her own way. The log line now names the way: `WARP-CLIENT stepped off ... way=transwarp`.
 - Log lines for a live run: `VS-DRAG side=server|client player=... jump=... ticksSinceOnHer=...: not carried by her
   teleport`, `VS-REPORT player=... refused=...` (both `voidcraft/drag`), `WARP-LEFT-BEHIND ship=... player=...
   at=(...)` at each move, `WARP-UNWATCH rider=... why=overboard|stranded|taken|left|...`, and `WARP-REPLACE` now says

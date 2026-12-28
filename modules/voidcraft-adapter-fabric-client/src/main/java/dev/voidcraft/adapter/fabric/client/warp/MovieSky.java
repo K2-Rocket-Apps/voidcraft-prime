@@ -146,7 +146,7 @@ final class MovieSky {
      * Warp space as she sways in it: her crew's room stays still about them, so it is the sky that rolls and wanders,
      * by as much as the Movie rolls and turns its bridge.
      */
-    private static double[][] lean(double[] right, double[] up, double[] ahead, double t, double sway) {
+    static double[][] lean(double[] right, double[] up, double[] ahead, double t, double sway) {
         if (sway <= 0) {
             return new double[][] {right, up, ahead};
         }

@@ -16,7 +16,8 @@ import java.util.UUID;
 import net.minecraft.SharedConstants;
 import net.minecraft.server.Bootstrap;
 import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * Seen live (2026-12-28, bugs8.log): at every WARP scenario start her drive was armed, refused a tick later ("Warp
@@ -29,7 +30,8 @@ import org.junit.jupiter.api.Test;
  * with a drive that judges an arm from her cores as {@code WarpRuntime} does, through its own reading of them: on the
  * next tick, refused when a core is not producing, is overheated (at its warning heat or over) or has failed cooling,
  * or when her condition is critical. A normal start is armed once and
- * never refused, and her checklist never holds her.
+ * never refused, and her checklist never holds her, whichever way she goes ({@code scenario warp}, {@code transwarp}
+ * and {@code riptide} share her build and her leg).
  */
 class WarpScenarioStartTest {
 
@@ -64,8 +66,9 @@ class WarpScenarioStartTest {
         return Optional.empty();
     }
 
-    @Test
-    void aNormalStartIsArmedOnceAndNeverRefused() {
+    @ParameterizedTest
+    @EnumSource(Warp.Kind.class)
+    void aNormalStartIsArmedOnceAndNeverRefused(Warp.Kind kind) {
         ScenarioHarness harness = new ScenarioHarness();
         FakeScenarioStage stage = new FakeScenarioStage(harness.world);
         List<Long> arms = new ArrayList<>();
@@ -75,6 +78,7 @@ class WarpScenarioStartTest {
         boolean[] pending = {false};
         Warp.State[] state = {Warp.State.IDLE};
         ShipKey[] her = {null};
+        Warp.Kind[] way = {Warp.Kind.NORMAL};
         WarpScenario.Orders drive = new WarpScenario.Orders() {
             @Override
             public List<String> navigation(String request) {
@@ -83,6 +87,11 @@ class WarpScenarioStartTest {
 
             @Override
             public List<String> drive(String request) {
+                for (Warp.Kind each : Warp.Kind.values()) {
+                    if (request.endsWith(" " + each.name().toLowerCase(java.util.Locale.ROOT))) {
+                        way[0] = each;
+                    }
+                }
                 if (request.endsWith(" arm")) {
                     arms.add(tick[0]);
                     pending[0] = true;
@@ -107,7 +116,7 @@ class WarpScenarioStartTest {
 
             private Warp.Progress progress(Warp.State now, List<Warp.Check> checks) {
                 return new Warp.Progress(0, now, Warp.Refusal.NONE, Warp.DropCause.NONE, "", "", 0, 0, 0, 0, false,
-                        0f, 0f, checks, false, 0, 0, Warp.Refusal.NONE, List.of());
+                        0f, 0f, checks, false, 0, 0, Warp.Refusal.NONE, List.of(), 0, way[0]);
             }
 
             @Override
@@ -116,9 +125,10 @@ class WarpScenarioStartTest {
             }
         };
         ScenarioManager manager = new ScenarioManager(
-                new ScenarioRegistry().register(new WarpScenario(false, drive)), harness.systems, stage);
+                new ScenarioRegistry().register(new WarpScenario(false, kind, drive)), harness.systems, stage);
         harness.step(null);
-        manager.start("warp", new ScenarioStartRequest(FakeShipWorld.OVERWORLD,
+        String id = new WarpScenario(false, kind, drive).id();
+        manager.start(id, new ScenarioStartRequest(FakeShipWorld.OVERWORLD,
                 new WorldPoint(0.5, FakeScenarioStage.SURFACE_Y + 1, 0.5), 0f, Optional.of(UUID.randomUUID())));
         ScenarioRun run = manager.active().orElseThrow();
         for (int i = 0; i < 600 && state[0] == Warp.State.IDLE; i++) {

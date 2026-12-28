@@ -16,7 +16,7 @@ import java.util.Map;
 final class WarpAutopilot {
 
     /** What to order now. */
-    enum Order { NONE, ARM, CONFIRM, ENGAGE }
+    enum Order { NONE, WAY, ARM, CONFIRM, ENGAGE }
 
     /** What has just happened to her, for the player to be told. */
     enum News { NONE, READY, CALLED_OFF, ARRIVED, GAVE_UP }
@@ -25,6 +25,12 @@ final class WarpAutopilot {
     static final int ORDER_TICKS = 60;
     /** How long she stands ready before she goes, ticks. */
     static final int READY_TICKS = 80;
+    /**
+     * How long the way she is to travel is first given to take, ticks: it is ordered by itself, because a second order
+     * in the same tick would take its place, and arming follows as soon as it shows. Asked again, it waits as any other
+     * order does ({@link #ORDER_TICKS}), so that ten tries are half a minute for it too.
+     */
+    static final int WAY_TICKS = 5;
     /**
      * How many times one kind of order is given before she is under way before the autopilot gives up: counted over her
      * whole leg, so that a drive flapping between two states cannot keep it trying for ever (review, 2026-12-28), and
@@ -55,19 +61,21 @@ final class WarpAutopilot {
      * @return what to order her
      */
     Order tick(Warp.State state, boolean confirmed, long now) {
-        return tick(state, confirmed, Warp.Refusal.NONE, now);
+        return tick(state, confirmed, true, Warp.Refusal.NONE, now);
     }
 
     /**
-     * As above, for a drive whose checklist may hold her.
+     * As above, for a leg that must go a particular way (transwarp, Riptide): while she is idle and set to another, the
+     * way is ordered first, and is tried no more than {@link #MAX_TRIES} times like any other order.
      *
      * @param state her drive's state
      * @param confirmed whether her engineer has confirmed it
+     * @param way whether she is set to go the way this leg goes
      * @param hold what her checklist shows that passes by itself, {@link Warp.Refusal#NONE} for nothing
      * @param now the scenario's clock, ticks
      * @return what to order her
      */
-    Order tick(Warp.State state, boolean confirmed, Warp.Refusal hold, long now) {
+    Order tick(Warp.State state, boolean confirmed, boolean way, Warp.Refusal hold, long now) {
         news = News.NONE;
         if (state != was) {
             changed(state, now);
@@ -91,7 +99,7 @@ final class WarpAutopilot {
             return Order.NONE;
         }
         Order order = switch (state) {
-            case IDLE -> Order.ARM;
+            case IDLE -> way ? Order.ARM : Order.WAY;
             case READY -> !confirmed ? Order.CONFIRM : now - since >= READY_TICKS ? Order.ENGAGE : Order.NONE;
             default -> Order.NONE;
         };
@@ -101,7 +109,7 @@ final class WarpAutopilot {
                 news = News.GAVE_UP;
                 return Order.NONE;
             }
-            notBefore = now + ORDER_TICKS;
+            notBefore = now + (order == Order.WAY && tries.get(order) == 1 ? WAY_TICKS : ORDER_TICKS);
         }
         return order;
     }

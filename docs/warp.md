@@ -104,8 +104,10 @@ Everyone and everything saved inside her bubble as each move is made goes with h
 entities), placed back where they stood on her deck. **Stepping out of the bubble in transit** (walking off the hull, a teleport, a
 portal) leaves you in deep space at the point on the lane where she was, with a message, an alert and a marker on the
 map. **Stepping off during the spin-up** leaves you where you are: within a quarter of a second she is a ship you
-see from outside, for the rest of her spin-up and as she goes. Her hull stays loaded for those who watched her go for
-5 s after her going is announced (`VsDepartureWatch`).
+see from outside, for the rest of her spin-up and as she goes. She goes from where you last saw her: one who steps
+off late is shown her going from a moment that is always at least 1.2 s before her snap (3.0 s for a transwarp, which
+glides forward through her whole spin-up), so the picture can run up to that much behind the spin-up's sound. Her hull
+stays loaded for those who watched her go for 5 s after her going is announced (`VsDepartureWatch`).
 
 A player who disconnects in transit is put aboard on rejoining; one who dies respawns at their own spawn.
 
@@ -206,6 +208,34 @@ watcher sees the strings, the bubble, the trail and the flash, but not her block
 A ship that is itself in warp sees nothing of anyone else's warp. Every ship in transit is in a corridor slot of her
 own, far from everyone, and events go only to players within 16 km.
 
+### Transwarp
+
+A ship whose drive is set to transwarp (the warp panel, or `/warp transwarp`) goes through a hole in space instead of a
+bubble. `TranswarpMotion` holds its clocks and `TranswarpOutside` and `TranswarpSky` draw it.
+
+- **Going** (3.4 s of spin-up). Seams of light crack a square lattice ahead of her, blocks of space break out of it and
+  the hole opens. She is drawn in and thinned toward its middle, cut off at its plane (`warp_cut`), and is through at
+  the snap. The hole shuts behind her and its blocks fly back into place.
+- **Aboard.** The sky is the inside of a tunnel (`warp_tunnel`) with the far end's light ahead, on the windows and on
+  the forward viewscreen. The far end grows until she is thrown out of it.
+- **Coming.** The server sends `OPENING` 2.4 s ahead to those near where she will come out, so they see space crack
+  before she bursts through (`WarpSightings`).
+- `warp_hole` and `warp_blocks` are solid: they hide what is behind them, so they are drawn on the picture itself and
+  not in the layer of light. Fast graphics draws half the blocks. If a shader is missing, the normal warp is drawn.
+
+### Riptide
+
+`/warp riptide` sets it. Space is water. `RiptideMotion` holds its clocks and `RiptideOutside` and `RiptideSky` draw it.
+
+- **Going** (3.1 s of spin-up). Strands of light wrap round her own outline (`ShipOutline`, sixteen slices of her blocks)
+  and stream off astern (`warp_skin`). Space ahead lies like still water (`warp_water`); she dives through it, is cut off
+  at it, and it throws up a crown and droplets (`warp_splash`). A ring of ripples runs out over the picture
+  (`warp_lens`).
+- **Under way.** Her light runs back past the windows. On a trip of 20 s or more it grows into a trail and then a stream
+  that closes round her (`warp_stream`), and lets her go before the end. A shorter trip has none.
+- **Coming.** The water behind her place rises, she comes up out of it, and the neck of water she draws pinches off.
+- If a shader is missing, the ordinary warp is drawn.
+
 ### Settings
 
 | File | Key | Default | What it does |
@@ -226,6 +256,8 @@ The first three are shares of their normal strength: 0 is none, 3 the most. They
   warp is called off, or her drive has refused one of its orders ten times, she is yours, and chat says so and how to go again
   (plan a route on the Helm's NAV page and arm her at Engineering, or start the scenario again).
   `/voidcraftdev scenario stop` puts you back.
+- `/voidcraftdev scenario transwarp`, and `transwarp watch`, do the same by transwarp; `scenario riptide`, and
+  `riptide watch`, by Riptide.
 - `python scripts/warp-poc.py` boots a local server and a client and does the same. `--film DIR` films a jump from the
   bridge, the hull, four sides of her leaving, her turn and her arrival, with ffmpeg; the frames come from the game
   itself (`WarpFilm`), so nothing else on the screen is in them.

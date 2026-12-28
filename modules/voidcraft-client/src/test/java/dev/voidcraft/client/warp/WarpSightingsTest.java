@@ -8,6 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.warp.Warp;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /** An outside watcher's clocks for the Movie's departure and arrival, from the server's events alone. */
 class WarpSightingsTest {
@@ -42,27 +44,51 @@ class WarpSightingsTest {
         assertEquals(0.5, s.departureClock(3 * S + S * 6 / 10), 1e-9);
     }
 
-    @Test
-    void someoneWhoStepsOffInTheSpinUpSeesTheRestOfItAndHerGoing() {
+    @ParameterizedTest
+    @EnumSource(Warp.Kind.class)
+    void someoneWhoStepsOffInTheSpinUpSeesTheRestOfItAndHerGoing(Warp.Kind way) {
+        double look = WarpSightings.lastLook(way);
+        long told = 5 * S + (long) (look * S) + S / 5;
         WarpSightings w = new WarpSightings();
-        WarpSightings.Sighting s = w.steppedOff(event(Warp.EventKind.ENGAGE, 0), -1.2, 5 * S);
-        assertEquals(-1.2, s.departureClock(5 * S), 1e-6, "from where she had got to");
-        assertSame(s, w.accept(event(Warp.EventKind.DEPART, 3), 6 * S + S / 5));
+        WarpSightings.Sighting s = w.steppedOff(event(Warp.EventKind.ENGAGE, way), -look, 5 * S);
+        assertEquals(-look, s.departureClock(5 * S), 1e-6, "from where she had got to");
+        assertSame(s, w.accept(new Warp.Event(Warp.EventKind.DEPART, 3, 64, 0, 32f, 0f, 1f, way), told));
         // She is held just short of the snap until the server says she has gone, and goes on from there.
-        assertEquals(0.5, s.departureClock(6 * S + S * 7 / 10), WarpVisuals.HELD_SECONDS + 1e-6);
-        assertEquals(1, w.live(6 * S + S / 2).size(), "one ship, once");
+        assertEquals(0.5, s.departureClock(told + S / 2), WarpVisuals.HELD_SECONDS + 1e-6);
+        assertEquals(1, w.live(told + S / 10).size(), "one ship, once");
     }
 
-    @Test
-    void someoneWhoLeavesHerAtTheLastMomentStillSeesHerGo() {
+    private static Warp.Event event(Warp.EventKind kind, Warp.Kind way) {
+        return new Warp.Event(kind, 0, 64, 0, 32f, 0f, 1f, way);
+    }
+
+    @ParameterizedTest
+    @EnumSource(Warp.Kind.class)
+    void someoneWhoLeavesHerAtTheLastMomentStillSeesHerGo(Warp.Kind way) {
+        double look = WarpSightings.lastLook(way);
+        long snap = 5 * S + (long) (look * S);
         WarpSightings w = new WarpSightings();
-        WarpSightings.Sighting s = w.steppedOff(event(Warp.EventKind.ENGAGE, 0), -0.34, 5 * S);
+        WarpSightings.Sighting s = w.steppedOff(event(Warp.EventKind.ENGAGE, way), -0.34, 5 * S);
         assertTrue(s.leftBehind());
-        assertEquals(-WarpSightings.LAST_LOOK, s.departureClock(5 * S), 1e-6, "she is still in her place");
-        w.accept(event(Warp.EventKind.DEPART, 0), 5 * S + S * 34 / 100);
-        assertEquals(-0.86, s.departureClock(5 * S + S * 34 / 100), 1e-6, "her going is not cut short");
-        assertEquals(0, s.departureClock(5 * S + S * 12 / 10), 1e-6);
-        assertEquals(1, w.live(5 * S + S * 14 / 10).size());
+        assertEquals(-look, s.departureClock(5 * S), 1e-6, "she is still in her place");
+        w.accept(event(Warp.EventKind.DEPART, way), 5 * S + S * 34 / 100);
+        assertEquals(0.34 - look, s.departureClock(5 * S + S * 34 / 100), 1e-6, "her going is not cut short");
+        assertEquals(0, s.departureClock(snap), 1e-6);
+        assertEquals(1, w.live(snap + S / 5).size());
+    }
+
+    @ParameterizedTest
+    @EnumSource(Warp.Kind.class)
+    void herLastLookIsWithinHerSpinUpAndOneWhoLeavesEarlierIsNotPutBack(Warp.Kind way) {
+        double spinUp = WarpVisuals.spinUpSeconds(way);
+        double look = WarpSightings.lastLook(way);
+        assertTrue(look > 0 && look < spinUp, () -> way + " " + look);
+        double early = -(look + spinUp) / 2;
+        WarpSightings.Sighting s = new WarpSightings().steppedOff(event(Warp.EventKind.ENGAGE, way), early, 5 * S);
+        assertEquals(early, s.departureClock(5 * S), 1e-6, "she is seen from where she had got to");
+        WarpSightings.Sighting unknown = new WarpSightings().steppedOff(event(Warp.EventKind.ENGAGE, way), Double.NaN,
+                5 * S);
+        assertEquals(-look, unknown.departureClock(5 * S), 1e-6, "not known: taken to be about to go");
     }
 
     @Test
@@ -159,6 +185,51 @@ class WarpSightingsTest {
     }
 
     @Test
+    void aWayOutSeenToCrackBurstsWhenHerHullIsHere() {
+        WarpSightings w = new WarpSightings();
+        WarpSightings.Sighting s = w.accept(transwarp(Warp.EventKind.OPENING), 10 * S);
+        assertEquals(-TranswarpMotion.OPENING_SECONDS, s.arrivalClock(10 * S), 1e-9);
+        assertEquals(-TranswarpMotion.BURST_SECONDS, s.arrivalClock(13 * S), 1e-9, "it waits for her");
+        assertSame(s, w.accept(transwarp(Warp.EventKind.ARRIVE), 13 * S));
+        assertTrue(s.waitingForHull());
+        assertEquals(-TranswarpMotion.BURST_SECONDS, s.arrivalClock(13 * S + S / 2), 1e-9);
+        s.hullSeen(13 * S + S / 2);
+        assertEquals(-TranswarpMotion.BURST_SECONDS, s.arrivalClock(13 * S + S / 2), 1e-9, "no jump in the picture");
+        assertEquals(1 - TranswarpMotion.BURST_SECONDS, s.arrivalClock(14 * S + S / 2), 1e-9);
+        assertEquals(1, w.live(18 * S).size());
+        assertTrue(w.live(20 * S).isEmpty());
+    }
+
+    @Test
+    void aWayOutBurstsWithoutHerWhenHerHullIsLate() {
+        WarpSightings w = new WarpSightings();
+        WarpSightings.Sighting s = w.accept(transwarp(Warp.EventKind.OPENING), 0);
+        w.accept(transwarp(Warp.EventKind.ARRIVE), 2 * S);
+        double begun = s.arrivalClock(4 * S);
+        assertEquals(0.5 - TranswarpMotion.BURST_SECONDS, begun, 1e-9);
+        s.hullSeen(4 * S);
+        assertEquals(begun, s.arrivalClock(4 * S), 1e-9, "it goes on from where it is");
+    }
+
+    @Test
+    void aWayOutNobodyComesOutOfIsForgotten() {
+        WarpSightings w = new WarpSightings();
+        w.accept(transwarp(Warp.EventKind.OPENING), 0);
+        assertEquals(1, w.live(7 * S).size());
+        assertTrue(w.live(9 * S).isEmpty());
+    }
+
+    @Test
+    void transwarpHasItsOwnLongerSpinUp() {
+        WarpSightings.Sighting s = new WarpSightings().accept(transwarp(Warp.EventKind.ENGAGE), 0);
+        assertEquals(-TranswarpMotion.SPIN_UP_SECONDS, s.departureClock(0), 1e-9);
+    }
+
+    private static Warp.Event transwarp(Warp.EventKind kind) {
+        return new Warp.Event(kind, 0, 64, 0, 32f, 0f, 1f, Warp.Kind.TRANSWARP);
+    }
+
+    @Test
     void turbulenceIsNotASighting() {
         assertNull(new WarpSightings().accept(event(Warp.EventKind.TURBULENCE, 0), 0));
     }
@@ -172,12 +243,14 @@ class WarpSightingsTest {
         assertEquals(WarpSightings.MAX, w.live(0).size());
     }
 
-    @Test
-    void aSpinUpStoodDownRunsBackAndIsForgotten() {
+    @ParameterizedTest
+    @EnumSource(Warp.Kind.class)
+    void aSpinUpStoodDownRunsBackAndIsForgotten(Warp.Kind way) {
         WarpSightings w = new WarpSightings();
-        WarpSightings.Sighting s = w.accept(event(Warp.EventKind.ENGAGE, 0), 0);
+        WarpSightings.Sighting s = w.accept(event(Warp.EventKind.ENGAGE, way), 0);
         double before = s.departureClock(2 * S);
-        assertSame(s, w.accept(event(Warp.EventKind.CANCEL, 0), 2 * S));
+        assertEquals(2 - WarpVisuals.spinUpSeconds(way), before, 1e-6);
+        assertSame(s, w.accept(event(Warp.EventKind.CANCEL, way), 2 * S));
         assertEquals(before, s.departureClock(2 * S), 1e-9, "no jump in the picture as it turns back");
         assertTrue(s.departureClock(2 * S + S / 2) < before);
         assertEquals(1, w.live(2 * S + S / 2).size());

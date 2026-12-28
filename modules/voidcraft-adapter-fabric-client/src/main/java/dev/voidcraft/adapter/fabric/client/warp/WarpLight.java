@@ -10,6 +10,7 @@ import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
 import dev.voidcraft.adapter.fabric.client.space.SpaceVisualSettings;
+import dev.voidcraft.client.warp.RiptideMotion;
 import dev.voidcraft.client.warp.WarpMotion;
 import dev.voidcraft.client.warp.WarpVisuals;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
@@ -40,10 +41,18 @@ public final class WarpLight {
     private static final double MOVIE_LENGTH = 48;
 
     private static RenderTarget copy;
-    /** The strongest pull asked for this frame: x, y across the picture, and how hard. */
+    /**
+     * The strongest pull asked for this frame: x, y across the picture, and how hard; then how far round it the tiles
+     * reach and their clock, when it breaks the picture into tiles instead (transwarp), or no more.
+     */
     private static float[] bend;
     /** How dark the corners are this frame, 1 the Movie's. */
     private static double corners;
+    /** How much of the whole picture's glow a warp seen from outside asks for. */
+    private static double glow;
+    /** The sky as it was before any hull was drawn, for the part of a hull that has gone through a hole. */
+    private static RenderTarget bare;
+    private static boolean kept;
     private static WarpHull aboard;
     /** This frame's viewscreens, each two opposite corners in the view's space, the biggest first; two at most. */
     private static final java.util.List<org.joml.Vector3f[]> SCREENS = new java.util.ArrayList<>();
@@ -92,6 +101,8 @@ public final class WarpLight {
     static void begin() {
         bend = null;
         corners = 0;
+        glow = 0;
+        kept = false;
         aboard = null;
         lit = null;
         SCREENS.clear();
@@ -158,6 +169,14 @@ public final class WarpLight {
      */
     static void hull(WorldRenderContext context, WarpHull hull, double[] centre, double stretch, double seconds,
             HullLight light) {
+        hull(context, hull, centre, stretch, seconds, light, Double.NaN);
+    }
+
+    /**
+     * As above, and glowing where a hole's plane, {@code cut} metres ahead of her middle, cuts her; NaN when none does.
+     */
+    static void hull(WorldRenderContext context, WarpHull hull, double[] centre, double stretch, double seconds,
+            HullLight light, double cut) {
         if (light.amount() <= 0.004 || RenderPass.secondary() || !ready()) {
             return;
         }
@@ -173,6 +192,7 @@ public final class WarpLight {
                 (float) light.shockAt()[2]);
         colour(shader, "Shock", light.shock());
         shader.safeGetUniform("Dark").set(unlit());
+        shader.safeGetUniform("Cut").set(Double.isNaN(cut) ? 0f : (float) cut, Double.isNaN(cut) ? 0f : 1f);
         shader.safeGetUniform("Room").set(0f);
         if (picture(shader, true)) {
             keep(new Lit(centre, hull, stretch, light.amount()));
@@ -247,6 +267,108 @@ public final class WarpLight {
         bend = new float[] {p.x / p.w * aspect(), p.y / p.w, (float) a};
     }
 
+    /**
+     * Asks for the Movie's transwarp blow: the picture round a point broken into tiles, each thrown aside.
+     *
+     * @param context the frame
+     * @param at the point, camera-relative
+     * @param size its size, metres
+     * @param thrown how far they are thrown, as {@link dev.voidcraft.client.warp.TranswarpMotion.Blow#thrown}
+     * @param clock seconds since it
+     */
+    static void tiles(WorldRenderContext context, double[] at, double size, double thrown, double clock) {
+        if (RenderPass.secondary()) {
+            return;
+        }
+        double far = Math.sqrt(at[0] * at[0] + at[1] * at[1] + at[2] * at[2]);
+        double a = thrown * Math.min(1, size * 5 / Math.max(1e-3, far));
+        if (Math.abs(a) <= 0.004 || bend != null && Math.abs(bend[2]) >= Math.abs(a)) {
+            return;
+        }
+        Vector4f p = clip(context).transform(new Vector4f((float) at[0], (float) at[1], (float) at[2], 1));
+        if (p.w < far * 0.12) {
+            return;
+        }
+        bend = new float[] {p.x / p.w * aspect(), p.y / p.w, (float) a,
+            (float) (0.55 + size * context.projectionMatrix().m11() / p.w), (float) clock, 1};
+    }
+
+    /**
+     * Asks for the Movie's Riptide blow: a ring of ripples running out over the picture from where the water is broken.
+     *
+     * @param context the frame
+     * @param at the point, camera-relative
+     * @param la one of her lengths, metres
+     * @param strength how strong, 1 the Movie's
+     * @param clock seconds since it
+     */
+    static void ripple(WorldRenderContext context, double[] at, double la, double strength, double clock) {
+        if (RenderPass.secondary()) {
+            return;
+        }
+        double far = Math.sqrt(at[0] * at[0] + at[1] * at[1] + at[2] * at[2]);
+        double a = strength * RiptideMotion.ripple(clock) * Math.min(1, la * 8 / Math.max(1e-3, far));
+        if (Math.abs(a) <= 0.004 || bend != null && Math.abs(bend[2]) >= Math.abs(a)) {
+            return;
+        }
+        Vector4f p = clip(context).transform(new Vector4f((float) at[0], (float) at[1], (float) at[2], 1));
+        if (p.w < far * 0.12) {
+            return;
+        }
+        bend = new float[] {p.x / p.w * aspect(), p.y / p.w, (float) a,
+            (float) Math.min(2.2, clock * 1.9 * la * context.projectionMatrix().m11() / p.w), (float) clock, 2};
+    }
+
+    /** Asks for the Movie's glow over the whole picture this frame, as her crew have it. */
+    static void glow(double amount) {
+        if (!RenderPass.secondary()) {
+            glow = Math.max(glow, amount);
+        }
+    }
+
+    /**
+     * Keeps the picture as it is before anything but the sky is drawn, on a frame when a ship is part way through a
+     * hole.
+     */
+    static void keepSky() {
+        if (RenderPass.secondary() || !ready() || WarpShaders.cut == null) {
+            return;
+        }
+        RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
+        if (bare == null) {
+            bare = new TextureTarget(main.width, main.height, false, Minecraft.ON_OSX);
+        } else if (bare.width != main.width || bare.height != main.height) {
+            bare.resize(main.width, main.height, Minecraft.ON_OSX);
+        }
+        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, main.frameBufferId);
+        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, bare.frameBufferId);
+        GL30.glBlitFramebuffer(0, 0, main.width, main.height, 0, 0, main.width, main.height, GL11.GL_COLOR_BUFFER_BIT,
+                GL11.GL_NEAREST);
+        main.bindWrite(true);
+        kept = true;
+    }
+
+    /**
+     * Ends a hull at a hole's plane: what is past it is in the tunnel and is not seen here.
+     *
+     * @param context the frame
+     * @param hull her hull, on the axes she is drawn on
+     * @param centre her middle where she is drawn, camera-relative
+     * @param stretch how long she is drawn
+     * @param plane where the hole is, metres ahead of her middle
+     * @param side 1 when what is ahead of it has gone, -1 when what is behind it is still to come
+     */
+    static void cut(WorldRenderContext context, WarpHull hull, double[] centre, double stretch, double plane,
+            double side) {
+        ShaderInstance shader = WarpShaders.cut;
+        if (!kept || shader == null || RenderPass.secondary()) {
+            return;
+        }
+        box(shader, context, hull, centre, stretch);
+        shader.safeGetUniform("Cut").set((float) plane, (float) side);
+        redraw(shader, true, Minecraft.getInstance().getMainRenderTarget(), sizedCopy(), true, bare);
+    }
+
     /** The Movie's pull over time: drawn in before the moment, ringing after it. */
     static double strength(double q) {
         if (q < 0) {
@@ -255,6 +377,9 @@ public final class WarpLight {
         }
         return 0.26 * Math.exp(-q * 3.2) * Math.cos(q * 13);
     }
+
+    /** How far ahead of her crew's eyes the Movie's ripples spread from, her lengths. */
+    static final double RIPPLE_AHEAD = 2.45;
 
     /** Darkens the picture's corners this frame. */
     static void corners(double amount) {
@@ -284,13 +409,20 @@ public final class WarpLight {
         double snap = visuals.snapClock(now);
         double caught = visuals.catchClock(now);
         double q = !Double.isNaN(caught) && caught >= 0 ? caught : snap;
+        boolean tiles = TranswarpSky.on(now);
+        dev.voidcraft.client.warp.TranswarpMotion.Blow blow = !tiles ? null
+                : dev.voidcraft.client.warp.TranswarpMotion.blow(snap, caught, true);
+        if (tiles && blow == null) {
+            return false;
+        }
         double[] bow = Double.isNaN(q) ? null : WarpClient.aboardHeading().orElse(null);
         if (bow == null || !ready() || dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder.get()
                 .motionReduced()
                 || Minecraft.getInstance().options.graphicsMode().get() == GraphicsStatus.FAST) {
             return false;
         }
-        double a = strength(q) * 0.7 * WarpLook.pull();
+        boolean water = RiptideSky.on(now);
+        double a = (tiles ? blow.thrown() : water ? RiptideMotion.ripple(q) : strength(q)) * 0.7 * WarpLook.pull();
         double ahead = bow[0] * forward[0] + bow[1] * forward[2];
         if (Math.abs(a) <= 0.004 || ahead < 0.12) {
             return false;
@@ -304,6 +436,15 @@ public final class WarpLight {
                 (float) ((bow[0] * up[0] + bow[1] * up[2]) / ty), (float) a);
         shader.safeGetUniform("Aspect").set(target.viewWidth / (float) Math.max(1, target.viewHeight));
         shader.safeGetUniform("Corners").set(0f);
+        shader.safeGetUniform("Tiles").set(tiles ? 1f : water ? 2f : 0f);
+        if (water) {
+            shader.safeGetUniform("Reach").set((float) Math.min(2.2, q * 1.9 / (RIPPLE_AHEAD * ty)));
+            shader.safeGetUniform("Clock").set((float) q);
+        }
+        if (tiles) {
+            shader.safeGetUniform("Reach").set((float) (0.55 + blow.size() / (Math.max(0.5, blow.along()) * ty)));
+            shader.safeGetUniform("Clock").set((float) blow.clock());
+        }
         if (screen == null) {
             screen = new TextureTarget(target.viewWidth, target.viewHeight, false, Minecraft.ON_OSX);
         } else if (screen.width != target.viewWidth || screen.height != target.viewHeight) {
@@ -319,6 +460,9 @@ public final class WarpLight {
             long now = System.nanoTime();
             WarpGpu.glowPicture(WarpClient.visuals().swayAmount(now), WarpClient.visuals().flash(now,
                     dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder.get().flashReduced()));
+        }
+        if (aboard == null && glow > 0 && !RenderPass.secondary() && ready()) {
+            WarpGpu.glowPicture(glow, 0);
         }
         if (bend == null && corners <= 0.004 || RenderPass.secondary() || !ready()
                 || Minecraft.getInstance().options.graphicsMode().get() == GraphicsStatus.FAST) {
@@ -337,6 +481,12 @@ public final class WarpLight {
                 bend == null ? 0 : bend[2]);
         shader.safeGetUniform("Aspect").set(aspect());
         shader.safeGetUniform("Corners").set((float) Math.min(1, corners));
+        boolean tiles = bend != null && bend.length > 3;
+        shader.safeGetUniform("Tiles").set(tiles ? bend[5] : 0f);
+        if (tiles) {
+            shader.safeGetUniform("Reach").set(bend[3]);
+            shader.safeGetUniform("Clock").set(bend[4]);
+        }
         picture(shader, false);
     }
 
@@ -397,18 +547,28 @@ public final class WarpLight {
      * @return whether it was drawn
      */
     private static boolean picture(ShaderInstance shader, boolean blended) {
+        return redraw(shader, blended, Minecraft.getInstance().getMainRenderTarget(), sizedCopy(), true);
+    }
+
+    private static RenderTarget sizedCopy() {
         RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
         if (copy == null) {
             copy = new TextureTarget(main.width, main.height, true, Minecraft.ON_OSX);
         } else if (copy.width != main.width || copy.height != main.height) {
             copy.resize(main.width, main.height, Minecraft.ON_OSX);
         }
-        return redraw(shader, blended, main, copy, true);
+        return copy;
     }
 
     /** Copies the picture in the lower left of {@code main} to {@code copy}, then draws it back through a shader. */
     private static boolean redraw(ShaderInstance shader, boolean blended, RenderTarget main, RenderTarget copy,
             boolean depth) {
+        return redraw(shader, blended, main, copy, depth, null);
+    }
+
+    /** As above; with {@code from}, its picture is what the shader reads, and the depth it writes is kept. */
+    private static boolean redraw(ShaderInstance shader, boolean blended, RenderTarget main, RenderTarget copy,
+            boolean depth, RenderTarget from) {
         try {
             copy.setFilterMode(blended ? GL11.GL_NEAREST : GL11.GL_LINEAR);
             GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, main.frameBufferId);
@@ -416,11 +576,17 @@ public final class WarpLight {
             GL30.glBlitFramebuffer(0, 0, copy.width, copy.height, 0, 0, copy.width, copy.height,
                     GL11.GL_COLOR_BUFFER_BIT | (depth ? GL11.GL_DEPTH_BUFFER_BIT : 0), GL11.GL_NEAREST);
             main.bindWrite(true);
-            shader.setSampler("Picture", copy.getColorTextureId());
+            shader.setSampler("Picture", (from == null ? copy : from).getColorTextureId());
             shader.setSampler("Depth", depth ? copy.getDepthTextureId() : copy.getColorTextureId());
             shader.safeGetUniform("Texel").set(1f / main.width, 1f / main.height);
-            RenderSystem.disableDepthTest();
-            RenderSystem.depthMask(false);
+            if (from == null) {
+                RenderSystem.disableDepthTest();
+                RenderSystem.depthMask(false);
+            } else {
+                RenderSystem.enableDepthTest();
+                RenderSystem.depthFunc(GL11.GL_ALWAYS);
+                RenderSystem.depthMask(true);
+            }
             RenderSystem.disableCull();
             WarpGpu.declareBlend();
             RenderSystem.enableBlend();
@@ -439,6 +605,7 @@ public final class WarpLight {
             main.bindWrite(true);
             return false;
         } finally {
+            RenderSystem.depthFunc(GL11.GL_LEQUAL);
             RenderSystem.depthMask(true);
             RenderSystem.enableDepthTest();
             RenderSystem.enableCull();

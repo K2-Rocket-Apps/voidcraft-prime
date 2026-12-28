@@ -34,6 +34,9 @@ import java.util.Objects;
  *
  * <p>Version 3 appends the leg's length in metres, so her sensors can read the speed and the distance going by in
  * transit. Versions 1 and 2 are still read, with no length (no speed is shown).</p>
+ *
+ * <p>Version 4 appends which way she goes to warp, and the event record's version 2 does too. Older records of both are
+ * still read, as an ordinary warp.</p>
  */
 public final class WarpCodec {
 
@@ -42,14 +45,20 @@ public final class WarpCodec {
     /** The wire version the crew record carried for ADR-0171 Amendment 5, still read. */
     public static final int STATE_V2 = 2;
     /** The wire version the crew record carries: version 2's, then the leg's length for her sensors. */
-    public static final int STATE_VERSION = 3;
+    public static final int STATE_VERSION = 4;
+    /** The crew record before the kind of warp was said. */
+    private static final int STATE_V3 = 3;
+    /** The event record: version 2 says which way she goes to warp. Version 1 is still read, as an ordinary warp. */
+    public static final int EVENT_VERSION = 2;
     /** The largest version 1 crew record: version, request, five enums, two names, counters, the eta and checks. */
     public static final int MAX_STATE_V1_BYTES = 1 + 8 + 5 + 2 * (2 + 3 * Progress.MAX_NAME) + 4 * 2 + 8 + 2 * 4 + 1
             + 2 * Progress.MAX_CHECKS;
     /** The largest crew record: version 1's, then the override flag, two coil counts, the block and the overrides. */
-    public static final int MAX_STATE_BYTES = MAX_STATE_V1_BYTES + 1 + 2 * 2 + 1 + 1 + Progress.MAX_OVERRIDES + 8;
-    /** The event record: version, kind, three doubles, three floats. */
-    public static final int EVENT_BYTES = 1 + 1 + 3 * 8 + 3 * 4;
+    public static final int MAX_STATE_BYTES = MAX_STATE_V1_BYTES + 1 + 2 * 2 + 1 + 1 + Progress.MAX_OVERRIDES + 8 + 1;
+    /** The version 1 event record: version, kind, three doubles, three floats. */
+    public static final int EVENT_V1_BYTES = 1 + 1 + 3 * 8 + 3 * 4;
+    /** The event record: version 1's, then the kind of warp. */
+    public static final int EVENT_BYTES = EVENT_V1_BYTES + 1;
 
     /**
      * @param progress a crew record
@@ -87,6 +96,7 @@ public final class WarpCodec {
                 out.writeByte(overridden.ordinal());
             }
             out.writeDouble(progress.legMetres());
+            out.writeByte(progress.kind().ordinal());
         } catch (IOException impossible) {
             throw new UncheckedIOException(impossible);
         }
@@ -109,7 +119,7 @@ public final class WarpCodec {
         }
         try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes))) {
             int version = in.readUnsignedByte();
-            if (version != VERSION && version != STATE_V2 && version != STATE_VERSION) {
+            if (version != VERSION && version != STATE_V2 && version != STATE_V3 && version != STATE_VERSION) {
                 throw new IllegalArgumentException("unsupported warp progress version");
             }
             if (version == VERSION && bytes.length > MAX_STATE_V1_BYTES) {
@@ -154,12 +164,13 @@ public final class WarpCodec {
                     overridden.add(of(Refusal.values(), in.readUnsignedByte()));
                 }
             }
-            double legMetres = version == STATE_VERSION ? in.readDouble() : 0;
+            double legMetres = version >= STATE_V3 ? in.readDouble() : 0;
+            Warp.Kind way = version >= STATE_VERSION ? of(Warp.Kind.values(), in.readUnsignedByte()) : Warp.Kind.NORMAL;
             if (in.available() != 0) {
                 throw new IllegalArgumentException("trailing warp progress bytes");
             }
             return new Progress(request, state, refusal, cause, from, to, charge, heat, progress, eta, confirmed,
-                    headingX, headingZ, checks, emergency, coils, functional, block, overridden, legMetres);
+                    headingX, headingZ, checks, emergency, coils, functional, block, overridden, legMetres, way);
         } catch (IOException truncated) {
             throw new IllegalArgumentException("truncated warp progress", truncated);
         }
@@ -173,7 +184,7 @@ public final class WarpCodec {
         Objects.requireNonNull(event, "event");
         ByteArrayOutputStream bytes = new ByteArrayOutputStream(EVENT_BYTES);
         try (DataOutputStream out = new DataOutputStream(bytes)) {
-            out.writeByte(VERSION);
+            out.writeByte(EVENT_VERSION);
             out.writeByte(event.kind().ordinal());
             out.writeDouble(event.x());
             out.writeDouble(event.y());
@@ -181,6 +192,7 @@ public final class WarpCodec {
             out.writeFloat(event.radius());
             out.writeFloat(event.headingX());
             out.writeFloat(event.headingZ());
+            out.writeByte(event.way().ordinal());
         } catch (IOException impossible) {
             throw new UncheckedIOException(impossible);
         }
@@ -194,16 +206,17 @@ public final class WarpCodec {
      */
     public Warp.Event decodeEvent(byte[] bytes) {
         Objects.requireNonNull(bytes, "bytes");
-        if (bytes.length != EVENT_BYTES) {
+        if (bytes.length != EVENT_BYTES && bytes.length != EVENT_V1_BYTES) {
             throw new IllegalArgumentException("a warp event is " + EVENT_BYTES + " bytes, got " + bytes.length);
         }
         try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes))) {
-            if (in.readUnsignedByte() != VERSION) {
+            if (in.readUnsignedByte() != (bytes.length == EVENT_V1_BYTES ? VERSION : EVENT_VERSION)) {
                 throw new IllegalArgumentException("unsupported warp event version");
             }
             EventKind kind = of(EventKind.values(), in.readUnsignedByte());
             return new Warp.Event(kind, in.readDouble(), in.readDouble(), in.readDouble(), in.readFloat(),
-                    in.readFloat(), in.readFloat());
+                    in.readFloat(), in.readFloat(), bytes.length == EVENT_V1_BYTES ? Warp.Kind.NORMAL
+                    : of(Warp.Kind.values(), in.readUnsignedByte()));
         } catch (IOException truncated) {
             throw new IllegalArgumentException("truncated warp event", truncated);
         }

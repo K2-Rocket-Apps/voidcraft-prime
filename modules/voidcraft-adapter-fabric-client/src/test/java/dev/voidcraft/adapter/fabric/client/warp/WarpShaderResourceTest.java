@@ -21,7 +21,7 @@ class WarpShaderResourceTest {
 
     private static final String ROOT = "/assets/voidcraft/shaders/core/";
     private static final List<String> SHADERS = List.of("warp_wall", "warp_sky", "warp_net", "warp_line", "warp_dot",
-            "warp_post", "warp_hull", "warp_lens");
+            "warp_post", "warp_hull", "warp_lens", "warp_tunnel", "warp_hole", "warp_blocks", "warp_cut");
 
     private static String read(String name) throws IOException {
         try (InputStream stream = WarpShaderResourceTest.class.getResourceAsStream(ROOT + name)) {
@@ -67,6 +67,10 @@ class WarpShaderResourceTest {
         assertEquals(List.of("Position"), attributes("warp_post"));
         assertEquals(List.of("Position"), attributes("warp_hull"));
         assertEquals(List.of("Position"), attributes("warp_lens"));
+        assertEquals(List.of("Position"), attributes("warp_tunnel"));
+        assertEquals(List.of("Position"), attributes("warp_hole"));
+        assertEquals(List.of("Position", "UV0", "Color", "Normal"), attributes("warp_blocks"));
+        assertEquals(List.of("Position"), attributes("warp_cut"));
         for (String shader : SHADERS) {
             String vertex = read(program(json(shader), "vertex") + ".vsh");
             for (String attribute : attributes(shader)) {

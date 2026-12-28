@@ -8,6 +8,7 @@ import dev.voidcraft.domain.warp.WarpMachine.Actor;
 import dev.voidcraft.domain.warp.WarpMachine.Step;
 import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.warp.Warp;
 import dev.voidcraft.model.warp.Warp.DropCause;
 import dev.voidcraft.model.warp.Warp.Intent;
 import dev.voidcraft.model.warp.Warp.Refusal;
@@ -398,6 +399,31 @@ class WarpMachineTest {
         assertEquals(State.ENGAGING, r.state(), "she stays engaging until the runtime reports the move");
         assertEquals(State.ENGAGING, machine.departed(r, r.request() + 1, 300).record().state(),
                 "a report for another warp is ignored");
+    }
+
+    @Test
+    void herCrewPicksTheWayUntilSheSpinsUpAndItIsKept() {
+        At ready = ready();
+        Step picked = machine.command(ready.record(), Intent.TRANSWARP, Actor.HELM, false, good(), ready.tick());
+        assertTrue(picked.accepted());
+        assertEquals(State.READY, picked.record().state(), "the field she holds serves any way");
+        assertEquals(Warp.Kind.TRANSWARP, picked.record().way());
+        assertEquals(Refusal.NOT_AUTHORISED, machine.command(ready.record(), Intent.RIPTIDE, Actor.ENGINEERING, false,
+                good(), ready.tick()).refusal());
+
+        WarpRecord r = machine.command(picked.record(), Intent.CONFIRM, Actor.ENGINEERING, false, good(),
+                ready.tick()).record();
+        r = machine.command(r, Intent.ENGAGE, Actor.HELM, false, good(), ready.tick()).record();
+        assertEquals(Refusal.TOO_LATE, machine.command(r, Intent.NORMAL, Actor.HELM, false, good(),
+                ready.tick()).refusal());
+        long due = r.sinceTick() + WarpTuning.standard().spinUpTicks(Warp.Kind.TRANSWARP);
+        assertEquals(WarpTuning.standard().spinUpTicks() + 8, due - r.sinceTick());
+        assertTrue(machine.tick(r, good(), due - 1).effects().isEmpty(), "the hole is still opening");
+        assertEquals(1, machine.tick(r, good(), due).effects().size());
+
+        WarpRecord idle = machine.command(WarpRecord.idle(SHIP), Intent.RIPTIDE, Actor.CAPTAIN, false, good(), 1)
+                .record();
+        assertEquals(Warp.Kind.RIPTIDE, machine.command(idle, Intent.ARM, Actor.HELM, false, good(), 2).record().way());
     }
 
     @Test

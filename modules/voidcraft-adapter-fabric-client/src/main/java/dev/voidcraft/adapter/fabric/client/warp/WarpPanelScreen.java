@@ -42,6 +42,11 @@ public final class WarpPanelScreen extends Screen {
     /** Which console the panel was opened from, so only that console's orders are offered. */
     public enum From { HELM, ENGINEERING, CAPTAIN }
 
+    /** The ways she can go to warp, as this panel offers them. */
+    private static final List<Warp.Intent> WAYS = List.of(Warp.Intent.NORMAL, Warp.Intent.TRANSWARP);
+    private static final int KINDS_X = 96;
+    private static final int KIND_WIDTH = 57;
+
     private final Screen console;
     private final From from;
     private int left;
@@ -73,6 +78,16 @@ public final class WarpPanelScreen extends Screen {
             case ENGINEERING -> orders.addAll(List.of(Warp.Intent.CONFIRM, Warp.Intent.ABORT));
             // The Captain may engage only an emergency warp they authorised; the server refuses anything else.
             case CAPTAIN -> orders.addAll(List.of(Warp.Intent.CONFIRM, Warp.Intent.ENGAGE, Warp.Intent.ABORT));
+        }
+        if (from != From.ENGINEERING) {
+            int at = left + KINDS_X;
+            for (Warp.Intent way : WAYS) {
+                addRenderableWidget(ConsoleButton.command(Component.translatable("voidcraft.warp.panel.way."
+                        + way.word()), b -> order(way)).bounds(at, top + 6, KIND_WIDTH, 16)
+                        .tooltip(Tooltip.create(Component.translatable("voidcraft.warp.panel.way." + way.word()
+                                + ".tooltip"))).build());
+                at += KIND_WIDTH + 3;
+            }
         }
         int keyWidth = 50;
         int gap = 3;
@@ -183,6 +198,11 @@ public final class WarpPanelScreen extends Screen {
         }
         emergency(graphics, p, mouseX, mouseY);
         super.render(graphics, mouseX, mouseY, partialTick);
+        for (int i = 0; from != From.ENGINEERING && i < WAYS.size(); i++) {
+            if (WAYS.get(i).kind() == p.kind()) {
+                graphics.renderOutline(left + KINDS_X + i * (KIND_WIDTH + 3) - 1, top + 5, KIND_WIDTH + 2, 18, GREEN);
+            }
+        }
     }
 
     /** The emergency override's box: its state, her coils, what it overrides, and the hold-to-authorise key. */

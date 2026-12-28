@@ -121,6 +121,7 @@ public final class SpaceSkyRenderer {
         PoseStack poses = context.matrixStack();
         poses.pushPose();
         try {
+            dev.voidcraft.adapter.fabric.client.warp.WarpClient.turnSky(poses);
             RenderSystem.enableBlend();
             RenderSystem.disableCull();
             RenderSystem.depthMask(false);

@@ -18,6 +18,13 @@ class WarpShotsTest {
             }
         }
         assertTrue(WarpShots.held(WarpShots.Angle.BEHIND, LA).eye()[2] < 0);
+        assertEquals(1.8, WarpShots.toward(WarpShots.Angle.SIDE, 3.6, 0, Double.NaN), 1e-9);
+        assertEquals(0, WarpShots.toward(WarpShots.Angle.SIDE, -3.8, Double.NaN, 3), 1e-9, "she is watched again");
+        assertEquals(0, WarpShots.toward(WarpShots.Angle.FRONT, 3.6, 0, Double.NaN), 1e-9);
+        assertEquals(3 / 1.9, WarpShots.back(WarpShots.Angle.SIDE, 3.6, 0, Double.NaN), 1e-9);
+        assertEquals(1, WarpShots.back(WarpShots.Angle.SIDE, 3.6, -3.4, Double.NaN), 1e-9, "she is watched as before");
+        assertEquals(1, WarpShots.back(WarpShots.Angle.SIDE, 1, 0, Double.NaN), 1e-9, "never closer than she was");
+        assertEquals(1, WarpShots.back(WarpShots.Angle.BEHIND, 3.6, 0, Double.NaN), 1e-9);
         assertEquals(WarpShots.Angle.ABOVE, WarpShots.Angle.MOVIE.next(-1));
         assertEquals(WarpShots.Angle.MOVIE, WarpShots.Angle.ABOVE.next(1));
     }

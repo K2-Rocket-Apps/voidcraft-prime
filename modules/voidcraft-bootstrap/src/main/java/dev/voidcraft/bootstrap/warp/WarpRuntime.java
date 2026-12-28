@@ -414,7 +414,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 || load.outcome() == FileWarpStore.Outcome.NEWER_SCHEMA_KEPT) {
             runtime.config = new WarpConfig(false, config.secondsPerLightYear(), config.arrivalStandoffMetres(),
                     config.arrivalSpeed(), config.halfTurnSeconds(), config.turnBankDegrees(),
-                    config.origin() + "; held: " + load.detail());
+                    config.transwarpSpeed(), config.riptideSpeed(), config.origin() + "; held: " + load.detail());
             LOGGER.error("WARP-LOAD {}; warp cannot be armed this run", load.detail());
         } else {
             LOGGER.info("WARP-LOAD {} ({} ships, {} crew records, clock {})", load.detail(), runtime.records.size(),
@@ -607,7 +607,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                         ? checks.subList(0, Warp.Progress.MAX_CHECKS) : checks, r.emergency(), coils, functional,
                 block, overridden.size() > Warp.Progress.MAX_OVERRIDES
                         ? overridden.subList(0, Warp.Progress.MAX_OVERRIDES) : overridden,
-                r.leg().map(WarpLeg::distanceMetres).filter(d -> Double.isFinite(d) && d > 0).orElse(0.0));
+                r.leg().map(WarpLeg::distanceMetres).filter(d -> Double.isFinite(d) && d > 0).orElse(0.0),
+                r.way());
     }
 
     /**
@@ -739,9 +740,51 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         apply(ship, machine.tick(record, facts, clock), tick, true);
         if (before >= 0) {
             meetHazards(ship, before, tick);
+            open(ship);
         }
         steer(ship, recordOf(key), tick);
         projectCoils(ship, recordOf(key));
+    }
+
+    /** How long before she comes out of transwarp or Riptide those at the far end are told: space opens for her. */
+    private static final int OPENING_TICKS = 48;
+    /** The last warp each ship's opening was told for, so it is told once. */
+    private final Map<ShipKey, Long> opened = new HashMap<>();
+
+    /**
+     * Tells those where she is about to come out that she is coming, when that is something they can see. Not while a
+     * hazard still lies ahead of her on her lane that can change her coming out: told before a drag, the far end saw
+     * space open for her and close again, empty, and her arrival later had no opening; told before an interdiction or
+     * a coil-heating turbulence, she might never come (review, 2026-12-28). Her lane's hazards are planned for each
+     * warp before she meets them, so the last one is known; once she has passed it the opening is told, late if it is
+     * late.
+     */
+    private void open(ShipHandle ship) {
+        ShipKey key = ship.ship();
+        WarpRecord record = recordOf(key);
+        if (record.state() != State.TRANSIT || record.way() == Warp.Kind.NORMAL
+                || WarpMachine.ticksLeft(record, clock) > OPENING_TICKS
+                || Long.valueOf(record.request()).equals(opened.get(key))
+                || record.leg().map(leg -> changesHerComingOutAhead(dev.voidcraft.domain.warp.WarpHazards.plan(
+                        record.request(), leg.lane().toString(), leg.startPermille(), hazards),
+                        record.reachedPermille())).orElse(false)) {
+            return;
+        }
+        opened.put(key, record.request());
+        float radius = ships.blocks().extentOf(ship).value().map(WarpRuntime::radiusOf).orElse(16f);
+        record.leg().flatMap(leg -> lanePoint(key, leg, 1000, true)).ifPresent(at -> announce(key,
+                Warp.EventKind.OPENING, at, radius, record));
+    }
+
+    /**
+     * @param planned the hazards planned on her lane for this warp
+     * @param reached how far along her leg she has come, permille
+     * @return whether one still ahead of her can slow her, or bring her out somewhere else: a drag, an interdiction,
+     *     or turbulence, whose heat can drop her out
+     */
+    static boolean changesHerComingOutAhead(List<dev.voidcraft.domain.warp.WarpHazards.Planned> planned, int reached) {
+        return planned.stream().anyMatch(hazard -> hazard.atPermille() > reached
+                && hazard.spec().kind() != dev.voidcraft.domain.warp.WarpHazards.Kind.DISCLOSE);
     }
 
     /** Her swing onto her lane, and what has come of it. */
@@ -2366,11 +2409,13 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 demands.remove(ship);
                 dirty = true;
                 LOGGER.info("WARP-RETIRED ship={} is not active; her drive stood down from {}", ship, record.state());
-            } else if (record.state() == State.IDLE) {
+            } else if (record.state() == State.IDLE
+                    && forgetIdle(record.kind(), ships.savedEngineIdOf(ship), ships.engineIds())) {
                 records.remove(ship);
                 journals.remove(ship);
                 lastSent.remove(ship);
                 lastFacts.remove(ship);
+                opened.remove(ship);
                 endSwing(ship);
                 demands.remove(ship);
                 dirty = true;
@@ -2381,7 +2426,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     private WarpRecord settled(WarpRecord record, State state, Warp.DropCause cause) {
         return new WarpRecord(record.ship(), state, record.request(), clock, record.leg(), 0,
                 record.servedWattTicks(), record.spentWattTicks(), record.heatMicro(), false, record.transitStartTick(),
-                record.transitTicks(), record.reachedPermille(), cause, Refusal.NONE, 0, record.interrupted());
+                record.transitTicks(), record.reachedPermille(), cause, Refusal.NONE, 0, record.interrupted(), false,
+                record.kind());
     }
 
     /**
@@ -2441,6 +2487,22 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      */
     static boolean provenGone(Optional<Long> saved, Optional<Set<Long>> known) {
         return saved.isPresent() && known.isPresent() && !known.get().contains(saved.get());
+    }
+
+    /**
+     * Whether the idle record of a ship that is not active now is forgotten. Not active is not gone: an unloaded ship,
+     * and every ship in the first seconds after a restart, resolves to nothing. Her record holds the way her crew chose
+     * (transwarp, riptide), which is kept from one warp to the next and saved; forgotten here, she went by ordinary
+     * warp after she next loaded (review, 2026-12-28). So a record holding a choice is forgotten only when she cannot
+     * come back: no identity names her any longer, or the engine, asked, holds no ship of her id.
+     *
+     * @param kind the way her record holds
+     * @param saved the engine id she is saved under, if the identity map holds her
+     * @param known every engine id the world has, loaded or not; empty when the engine cannot be asked
+     * @return whether the record goes
+     */
+    static boolean forgetIdle(Warp.Kind kind, Optional<Long> saved, Optional<Set<Long>> known) {
+        return kind == Warp.Kind.NORMAL || saved.isEmpty() || provenGone(saved, known);
     }
 
     /**
@@ -2796,7 +2858,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         }
         WorldVector heading = record.leg().flatMap(l -> direction(ship, l)).orElse(new WorldVector(0, 0, 1));
         Warp.Event event = new Warp.Event(kind, at.x(), at.y(), at.z(), Math.max(1f, Math.min(512f, radius)),
-                (float) heading.x(), (float) heading.z());
+                (float) heading.x(), (float) heading.z(), record.way());
         if (kind == Warp.EventKind.ENGAGE) {
             spinningUp.put(ship, event);
         } else {
@@ -2869,7 +2931,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         }
         double remaining = leg.map(WarpLeg::remainingMetres).orElse(0.0);
         boolean inSystem = leg.map(WarpLeg::inSystem).orElse(false);
-        long transit = leg.isPresent() ? drive.transitTicks(remaining) : 0;
+        long transit = leg.isPresent() ? config.transitTicks(drive.transitTicks(remaining), record.way()) : 0;
         if (inSystem) {
             // However short the jump, the tunnel lasts long enough to be seen and the arrival to be prepared.
             transit = Math.max(transit, SYSTEM_TRANSIT_TICKS);

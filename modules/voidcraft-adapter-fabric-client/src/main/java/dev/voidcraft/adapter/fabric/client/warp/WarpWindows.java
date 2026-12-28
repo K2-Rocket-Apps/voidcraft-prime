@@ -41,6 +41,8 @@ final class WarpWindows {
     /** A block this bright, and solid, is a lamp whatever it is made of. */
     private static final int LAMP_LIGHT = 12;
     private static final int SECTIONS_A_FRAME = 24;
+    /** While her outline is measured too, which looks at every block. */
+    private static final int MEASURED_A_FRAME = 4;
     private static final int MOST_FACES = 6_000;
     private static final long FRESH_NANOS = 10_000_000_000L;
     /** How far over the block's own face the pane is drawn, metres. */
@@ -61,6 +63,11 @@ final class WarpWindows {
         private int foundCount;
         private int section;
         private boolean looking = true;
+        /** Her outline, measured the first time through, and the box it was measured in. */
+        private dev.voidcraft.client.warp.ShipOutline measuring;
+        private BlockRegion measured;
+        private float[] outline;
+        private boolean solid;
         private long since = System.nanoTime();
     }
 
@@ -130,6 +137,31 @@ final class WarpWindows {
         }
     }
 
+    /**
+     * @param level the client level
+     * @param ship the ship, null when her hull is not loaded
+     * @param hull her hull
+     * @return her outline, bow first ({@link dev.voidcraft.client.warp.ShipOutline#slices}); her whole box until her
+     *     blocks have been gone through
+     */
+    static float[] outline(Level level, Long ship, WarpHull hull) {
+        if (ship != null && level != null) {
+            Optional<BlockRegion> extent = VsClientShipTransforms.blockExtent(level, ship);
+            if (extent.isPresent()) {
+                Panes panes = SHIPS.computeIfAbsent(ship, id -> new Panes());
+                if (panes.outline == null) {
+                    look(level, extent.get(), panes);
+                }
+                if (panes.outline != null) {
+                    return panes.outline;
+                }
+            }
+        }
+        double[] s = hull.size();
+        return new dev.voidcraft.client.warp.ShipOutline((int) Math.max(1, Math.round(s[0])),
+                (int) Math.max(1, Math.round(s[1])), (int) Math.max(1, Math.round(s[2]))).slices();
+    }
+
     /** One corner of a block's face, in ship space, going round it. */
     private static void corner(Vector3d p, int[] at, int i, Direction out, int corner) {
         double a = corner == 1 || corner == 2 ? 1 : 0;
@@ -152,6 +184,14 @@ final class WarpWindows {
             panes.section = 0;
             panes.foundCount = 0;
         }
+        if (panes.section == 0) {
+            panes.measuring = panes.outline != null && box.equals(panes.measured) ? null
+                    : new dev.voidcraft.client.warp.ShipOutline(box.max().x() - box.min().x() + 1,
+                            box.max().y() - box.min().y() + 1, box.max().z() - box.min().z() + 1);
+            panes.measured = box;
+            panes.solid = false;
+        }
+        int most = panes.measuring == null ? SECTIONS_A_FRAME : MEASURED_A_FRAME;
         int x0 = SectionPos.blockToSectionCoord(box.min().x());
         int y0 = SectionPos.blockToSectionCoord(box.min().y());
         int z0 = SectionPos.blockToSectionCoord(box.min().z());
@@ -159,7 +199,7 @@ final class WarpWindows {
         int ny = SectionPos.blockToSectionCoord(box.max().y()) - y0 + 1;
         int nz = SectionPos.blockToSectionCoord(box.max().z()) - z0 + 1;
         int all = nx * ny * nz;
-        for (int n = 0; n < SECTIONS_A_FRAME && panes.section < all; n++, panes.section++) {
+        for (int n = 0; n < most && panes.section < all; n++, panes.section++) {
             int s = panes.section;
             section(level, x0 + s % nx, y0 + s / nx % ny, z0 + s / (nx * ny), panes);
         }
@@ -167,6 +207,10 @@ final class WarpWindows {
             panes.faces = java.util.Arrays.copyOf(panes.found, panes.foundCount * 4);
             panes.count = panes.foundCount;
             panes.looking = false;
+            if (panes.measuring != null && panes.solid) {
+                panes.outline = panes.measuring.slices();
+            }
+            panes.measuring = null;
             panes.since = System.nanoTime();
         }
     }
@@ -178,7 +222,13 @@ final class WarpWindows {
             return;
         }
         LevelChunkSection section = chunk.getSection(index);
-        if (section.hasOnlyAir() || !section.maybeHas(WarpWindows::shines)) {
+        if (section.hasOnlyAir()) {
+            return;
+        }
+        if (panes.measuring != null) {
+            measure(section, sx << 4, sy << 4, sz << 4, panes);
+        }
+        if (!section.maybeHas(WarpWindows::shines)) {
             return;
         }
         BlockPos.MutableBlockPos beside = new BlockPos.MutableBlockPos();
@@ -206,6 +256,21 @@ final class WarpWindows {
                     panes.found[f + 2] = z;
                     panes.found[f + 3] = out.get3DDataValue() + kind;
                 }
+            }
+        }
+    }
+
+    private static void measure(LevelChunkSection section, int x0, int y0, int z0, Panes panes) {
+        BlockRegion box = panes.measured;
+        for (int i = 0; i < 4096; i++) {
+            int x = x0 + (i & 15) - box.min().x();
+            int y = y0 + (i >> 8) - box.min().y();
+            int z = z0 + (i >> 4 & 15) - box.min().z();
+            if (x >= 0 && y >= 0 && z >= 0 && x <= box.max().x() - box.min().x() && y <= box.max().y() - box.min().y()
+                    && z <= box.max().z() - box.min().z()
+                    && !section.getBlockState(i & 15, i >> 8, i >> 4 & 15).isAir()) {
+                panes.measuring.block(x, y, z);
+                panes.solid = true;
             }
         }
     }

@@ -4354,8 +4354,18 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         }
                     };
             ScenarioManager scenarios = new ScenarioManager(ScenarioCatalog.builtIn(hangars)
-                    .register(new dev.voidcraft.bootstrap.scenario.WarpScenario(false, warpOrders))
-                    .register(new dev.voidcraft.bootstrap.scenario.WarpScenario(true, warpOrders)),
+                    .register(new dev.voidcraft.bootstrap.scenario.WarpScenario(false,
+                            dev.voidcraft.model.warp.Warp.Kind.NORMAL, warpOrders))
+                    .register(new dev.voidcraft.bootstrap.scenario.WarpScenario(true,
+                            dev.voidcraft.model.warp.Warp.Kind.NORMAL, warpOrders))
+                    .register(new dev.voidcraft.bootstrap.scenario.WarpScenario(false,
+                            dev.voidcraft.model.warp.Warp.Kind.TRANSWARP, warpOrders))
+                    .register(new dev.voidcraft.bootstrap.scenario.WarpScenario(true,
+                            dev.voidcraft.model.warp.Warp.Kind.TRANSWARP, warpOrders))
+                    .register(new dev.voidcraft.bootstrap.scenario.WarpScenario(false,
+                            dev.voidcraft.model.warp.Warp.Kind.RIPTIDE, warpOrders))
+                    .register(new dev.voidcraft.bootstrap.scenario.WarpScenario(true,
+                            dev.voidcraft.model.warp.Warp.Kind.RIPTIDE, warpOrders)),
                     scenarioSystems, scenarioStage);
             scenarioManager = scenarios;
             // /voidcraftdev ship spawn: a whole ship built beside the player, apart from any scenario.

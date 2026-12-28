@@ -167,6 +167,15 @@ final class WarpFilm {
             LOGGER.info("WARP-FILM size={}x{}", client.getMainRenderTarget().width,
                     client.getMainRenderTarget().height);
         }
+        Path outside = client.gameDirectory.toPath().resolve("warp-film-camera.txt");
+        if (Files.exists(outside)) {
+            try {
+                WarpCamera.film(dev.voidcraft.client.warp.WarpShots.Angle.valueOf(Files.readString(outside).trim()));
+                Files.delete(outside);
+            } catch (IOException | IllegalArgumentException notYet) {
+                LOGGER.warn("WARP-FILM has no such camera: {}", notYet.toString());
+            }
+        }
         Path cue = client.gameDirectory.toPath().resolve("warp-film.txt");
         boolean wanted = Files.exists(cue);
         if (wanted && take == null) {

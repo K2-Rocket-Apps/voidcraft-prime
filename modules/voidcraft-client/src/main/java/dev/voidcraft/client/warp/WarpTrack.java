@@ -1,5 +1,6 @@
 package dev.voidcraft.client.warp;
 
+import dev.voidcraft.model.warp.Warp;
 import dev.voidcraft.model.warp.Warp.State;
 
 /**
@@ -14,7 +15,11 @@ public final class WarpTrack {
     /** How long before the drop-out its sound starts: the Movie's rise into the net. */
     public static final double DROP_LEAD_SECONDS = 1.6;
 
+    /** Transwarp's: the far end cracks open ahead first. */
+    public static final double TRANSWARP_DROP_LEAD_SECONDS = 3.0;
+
     private boolean dropped;
+    private double lead = DROP_LEAD_SECONDS;
     /** The trip it was heard on, by its request. */
     private long trip = -1;
 
@@ -23,17 +28,20 @@ public final class WarpTrack {
      *
      * @param request the trip it tells of: what was heard on a trip stays heard, even by a player the picture was
      *     taken from and given back to on the way
+     * @param way how she travels
      * @param before the state she was in
      * @param after the state she is in
      * @param secondsLeft the seconds left in her transit, NaN when unknown
      * @param playing whether a bed is sounding
      * @return whether to start the bed
      */
-    public boolean startsBed(long request, State before, State after, double secondsLeft, boolean playing) {
+    public boolean startsBed(long request, Warp.Kind way, State before, State after, double secondsLeft,
+            boolean playing) {
         if (after != State.TRANSIT) {
             return false;
         }
-        if (request != trip || before == State.ENGAGING || secondsLeft > 2 * DROP_LEAD_SECONDS) {
+        lead = way == Warp.Kind.TRANSWARP ? TRANSWARP_DROP_LEAD_SECONDS : DROP_LEAD_SECONDS;
+        if (request != trip || before == State.ENGAGING || secondsLeft > 2 * lead) {
             // A new trip, or an arrival put off after its sound had started.
             dropped = false;
         }
@@ -46,7 +54,7 @@ public final class WarpTrack {
      * @return whether to start the drop-out's sound now; true once a trip
      */
     public boolean nearsDropOut(double secondsLeft) {
-        if (dropped || !(secondsLeft <= DROP_LEAD_SECONDS)) {
+        if (dropped || !(secondsLeft <= lead)) {
             return false;
         }
         dropped = true;

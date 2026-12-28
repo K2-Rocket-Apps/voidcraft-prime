@@ -131,6 +131,11 @@ public final class WarpClient {
                 WarpLight.begin();
             }
         });
+        WorldRenderEvents.AFTER_SETUP.register(context -> {
+            if (MOVIE && !RenderPass.secondary() && MovieOutside.cuts(System.nanoTime())) {
+                WarpLight.keepSky();
+            }
+        });
         WorldRenderEvents.AFTER_TRANSLUCENT.register(WarpEventEffects::render);
         // After the sunlight, which is registered before it: the last thing done to the picture.
         WorldRenderEvents.LAST.register(WarpLight::finish);
@@ -312,7 +317,7 @@ public final class WarpClient {
         // Finding 5: "ticksOut=1" when they walked or flew off her where she lay (no dark gap); a DEPART or a wait of
         // WarpStepOff.WAIT_TICKS otherwise.
         LOGGER.info("WARP-CLIENT stepped off request={} clock={} ticksOut={} way={}", trip.request(), trip.clock(),
-                left, WarpVisuals.Ended.WAY);
+                left, trip.way().name().toLowerCase(java.util.Locale.ROOT));
         over = trip.request();
         overShip = FOLLOW.ship();
         FOLLOW.forget();
@@ -320,8 +325,8 @@ public final class WarpClient {
         left = 0;
         WarpCamera.off();
         WarpHold.forget();
-        MovieOutside.steppedOff(place.event(Warp.EventKind.ENGAGE, trip.heading()), trip.clock(), now, placeOf,
-                place);
+        MovieOutside.steppedOff(place.event(Warp.EventKind.ENGAGE, trip.heading(), trip.way()), trip.clock(), now,
+                placeOf, place);
     }
 
     /** How much of the shake reaches a crew member her artificial gravity and inertial dampers hold. */
@@ -459,6 +464,18 @@ public final class WarpClient {
         return VISUALS_ON && (VISUALS.current().state() == Warp.State.CHARGING || VISUALS.underWay(now));
     }
 
+    /**
+     * Called by the space sky pass before it draws anything: her crew's sky turns as transwarp twists her.
+     *
+     * @param poses the pass's poses
+     */
+    public static void turnSky(com.mojang.blaze3d.vertex.PoseStack poses) {
+        if (VISUALS_ON && TUNNEL_ON && MOVIE) {
+            TranswarpSky.turn(poses);
+            RiptideSky.turn(poses);
+        }
+    }
+
     /** Where the warp sky's clock starts: near zero, as the shaders hold it in a float. */
     private static final long SKY_ZERO = System.nanoTime();
 
@@ -498,6 +515,10 @@ public final class WarpClient {
             // net are drawn round her in the world instead.
             boolean outside = WarpCamera.on() && !RenderPass.secondary();
             double space = outside ? WarpCamera.transit(now) ? 1 : 0 : VISUALS.warpSpace(now);
+            if (TranswarpSky.on(now) && TranswarpSky.draw(pose, travel, space, camera, outside)
+                    || RiptideSky.on(now) && RiptideSky.draw(pose, travel, space, camera, outside)) {
+                return space;
+            }
             boolean drew = MovieSky.draw(pose, travel, space, outside ? Double.NaN : VISUALS.snapClock(now),
                     // Its own clock, not the level's: the server puts the level's right once a second, and the streaks
                     // would jump with it.

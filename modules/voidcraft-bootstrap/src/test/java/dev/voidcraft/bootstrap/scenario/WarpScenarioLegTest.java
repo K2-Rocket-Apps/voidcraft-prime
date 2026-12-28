@@ -8,13 +8,17 @@ import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.warp.Warp;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * One start of {@code scenario warp} is one jump (2026-12-28): the owner's Endeavour turned round and left again by
  * herself, and he took it for a bug. Her drive here is a small stand-in that does what the production drive's states
- * do when it is ordered, or refuses.
+ * do when it is ordered, or refuses. Every test runs for each way she can go: {@code scenario transwarp} and
+ * {@code scenario riptide} are the same leg, with the way ordered first.
  */
 class WarpScenarioLegTest {
 
@@ -32,6 +36,7 @@ class WarpScenarioLegTest {
         private int coolFor;
         private int warmFor;
         private Warp.State state = Warp.State.IDLE;
+        private Warp.Kind kind = Warp.Kind.NORMAL;
         private Warp.Refusal refusal = Warp.Refusal.NONE;
         private boolean confirmed;
         private boolean refusedArm;
@@ -98,6 +103,12 @@ class WarpScenarioLegTest {
                     }
                 }
                 case "abort" -> go(Warp.State.IDLE);
+                case "normal", "transwarp", "riptide" -> {
+                    // As the production drive: the way may be changed until she is in warp.
+                    if (!state.inWarp() && !refuses) {
+                        kind = Warp.Kind.valueOf(order.toUpperCase(Locale.ROOT));
+                    }
+                }
                 default -> { }
             }
         }
@@ -162,7 +173,7 @@ class WarpScenarioLegTest {
         private Warp.Progress progress(List<Warp.Check> checks) {
             return new Warp.Progress(1, state, refusal, Warp.DropCause.NONE, "", "", 0, 0, 0, 0,
                     confirmed && state == Warp.State.READY, 0f, 0f, checks, false, 0, 0, Warp.Refusal.NONE,
-                    List.of());
+                    List.of(), 0, kind);
         }
 
         @Override
@@ -184,11 +195,18 @@ class WarpScenarioLegTest {
         }
     }
 
-    @Test
-    void oneStartIsOneJumpAndThePlayerIsToldSheIsTheirs() {
+    private static String way(Warp.Kind kind) {
+        return kind.name().toLowerCase(Locale.ROOT);
+    }
+
+    @ParameterizedTest
+    @EnumSource(Warp.Kind.class)
+    void oneStartIsOneJumpAndThePlayerIsToldSheIsTheirs(Warp.Kind kind) {
         Drive drive = new Drive(false);
-        WarpScenario.Leg leg = new WarpScenario.Leg(drive, false);
+        WarpScenario.Leg leg = new WarpScenario.Leg(drive, false, kind);
         run(drive, leg, 0, 12_000);
+        assertEquals(kind, drive.kind, "she went the scenario's way");
+        assertEquals(kind == Warp.Kind.NORMAL ? 0 : 1, drive.count(way(kind)), drive.orders::toString);
         assertEquals(1, drive.count("arm"), drive.orders::toString);
         assertEquals(1, drive.count("engage"), drive.orders::toString);
         assertEquals(Warp.State.IDLE, drive.state, "she arrived, cooled and was left alone");
@@ -198,10 +216,11 @@ class WarpScenarioLegTest {
         assertTrue(arrived.contains("yours") && arrived.contains(WarpScenario.AGAIN), arrived);
     }
 
-    @Test
-    void aWarpCalledOffStaysOff() {
+    @ParameterizedTest
+    @EnumSource(Warp.Kind.class)
+    void aWarpCalledOffStaysOff(Warp.Kind kind) {
         Drive drive = new Drive(false);
-        WarpScenario.Leg leg = new WarpScenario.Leg(drive, false);
+        WarpScenario.Leg leg = new WarpScenario.Leg(drive, false, kind);
         run(drive, leg, 0, 100);
         assertEquals(Warp.State.CHARGING, drive.state);
         drive.drive(SHIP.value() + " abort");
@@ -211,25 +230,48 @@ class WarpScenarioLegTest {
         assertTrue(beats.get(beats.size() - 1).startsWith("The warp was called off, and it stays off"));
     }
 
-    @Test
-    void aRefusingDriveIsTriedABoundedNumberOfTimesAndTheReasonIsSaid() {
+    @ParameterizedTest
+    @EnumSource(Warp.Kind.class)
+    void aRefusingDriveIsTriedABoundedNumberOfTimesAndTheReasonIsSaid(Warp.Kind kind) {
         Drive drive = new Drive(true);
-        WarpScenario.Leg leg = new WarpScenario.Leg(drive, false);
+        WarpScenario.Leg leg = new WarpScenario.Leg(drive, false, kind);
         run(drive, leg, 0, 10_000);
-        assertEquals(WarpAutopilot.MAX_TRIES, drive.count("arm"), drive.orders::toString);
+        // A drive that will not take the way is given it ten times and no more, and is never armed the wrong way.
+        boolean normal = kind == Warp.Kind.NORMAL;
+        assertEquals(normal ? 0 : WarpAutopilot.MAX_TRIES, drive.count(way(kind)), drive.orders::toString);
+        assertEquals(normal ? WarpAutopilot.MAX_TRIES : 0, drive.count("arm"), drive.orders::toString);
         assertTrue(leg.over());
         String gaveUp = beats.get(beats.size() - 1);
         assertTrue(gaveUp.contains("the reactor is cooling") && gaveUp.contains(WarpScenario.AGAIN), gaveUp);
     }
 
-    @Test
-    void aReactorAlreadyOverItsLineIsWaitedForAndNeverArmedIntoARefusal() {
+    @ParameterizedTest
+    @EnumSource(value = Warp.Kind.class, names = {"TRANSWARP", "RIPTIDE"})
+    void aWayKeptChangedBackIsGivenUpAndThePlayerIsToldWhy(Warp.Kind kind) {
+        Drive drive = new Drive(false);
+        WarpScenario.Leg leg = new WarpScenario.Leg(drive, false, kind);
+        for (long now = 0; now < 10_000 && !leg.over(); now++) {
+            drive.tick();
+            leg.tick(SHIP, drive.progress(SHIP), now, beats::add, note -> { });
+            // Someone at her Helm keeps putting her back to an ordinary warp.
+            drive.drive(SHIP.value() + " normal");
+        }
+        assertTrue(leg.over());
+        assertEquals(0, drive.count("arm"), drive.orders::toString);
+        assertEquals(WarpAutopilot.MAX_TRIES, drive.count(way(kind)), drive.orders::toString);
+        String gaveUp = beats.get(beats.size() - 1);
+        assertTrue(gaveUp.startsWith("Her drive stayed set to an ordinary warp, not " + way(kind)), gaveUp);
+    }
+
+    @ParameterizedTest
+    @EnumSource(Warp.Kind.class)
+    void aReactorAlreadyOverItsLineIsWaitedForAndNeverArmedIntoARefusal(Warp.Kind kind) {
         // Seen live (2026-12-28): a reactor over its line was armed into CORE_OFFLINE every other tick, ten refusals in
         // a second, and the start was given up. Here the checklist shows it from the first look. That is not what a
         // scenario start looks like (bugs8.log): there the first look passes and a core still heating crosses its line
         // a tick later, which this leg cannot see coming; WarpScenarioStartTest is the start, with her real cores.
         Drive drive = new Drive(false, 300);
-        WarpScenario.Leg leg = new WarpScenario.Leg(drive, false);
+        WarpScenario.Leg leg = new WarpScenario.Leg(drive, false, kind);
         List<String> notes = new ArrayList<>();
         for (long now = 0; now < 12_000; now++) {
             drive.tick();
@@ -244,12 +286,13 @@ class WarpScenarioLegTest {
                 .count(), notes::toString);
     }
 
-    @Test
-    void aCoreThatCrossesItsLineAfterAPassingLookCostsOneRefusalAndIsThenWaitedFor() {
+    @ParameterizedTest
+    @EnumSource(Warp.Kind.class)
+    void aCoreThatCrossesItsLineAfterAPassingLookCostsOneRefusalAndIsThenWaitedFor(Warp.Kind kind) {
         // What the live start did before her engineer's cap was waited for (bugs8.log): the look passes, the core
         // crosses its line on the next tick, the drive refuses, and the leg waits for the core and arms once more.
         Drive drive = new Drive(false, 60, Drive.CROSSES_WHEN_ARMED);
-        WarpScenario.Leg leg = new WarpScenario.Leg(drive, false);
+        WarpScenario.Leg leg = new WarpScenario.Leg(drive, false, kind);
         List<String> notes = new ArrayList<>();
         for (long now = 0; now < 12_000; now++) {
             drive.tick();
@@ -260,10 +303,11 @@ class WarpScenarioLegTest {
         assertTrue(beats.get(beats.size() - 1).startsWith("She is out of warp at"), beats::toString);
     }
 
-    @Test
-    void aReactorThatNeverCoolsIsWaitedForHalfAMinuteAndThePlayerIsToldWhy() {
+    @ParameterizedTest
+    @EnumSource(Warp.Kind.class)
+    void aReactorThatNeverCoolsIsWaitedForHalfAMinuteAndThePlayerIsToldWhy(Warp.Kind kind) {
         Drive drive = new Drive(false, Integer.MAX_VALUE);
-        WarpScenario.Leg leg = new WarpScenario.Leg(drive, false);
+        WarpScenario.Leg leg = new WarpScenario.Leg(drive, false, kind);
         long gaveUpAt = -1;
         for (long now = 0; now < 5_000 && gaveUpAt < 0; now++) {
             drive.tick();
@@ -281,7 +325,7 @@ class WarpScenarioLegTest {
     void aRefusedArmIsTriedAgainNoSoonerThanAnOrdersWaitSoTheTriesLastHalfAMinute() {
         // Its own echo, IDLE then VALIDATING then IDLE, used to let the next arm through two ticks later.
         Drive drive = new Drive(true);
-        WarpScenario.Leg leg = new WarpScenario.Leg(drive, false);
+        WarpScenario.Leg leg = new WarpScenario.Leg(drive, false, Warp.Kind.NORMAL);
         run(drive, leg, 0, 10_000);
         List<Long> at = drive.armedAt;
         assertEquals(WarpAutopilot.MAX_TRIES, at.size(), at::toString);

@@ -30,7 +30,14 @@ public final class WarpEars<S> {
     private static final double COMING_SECONDS = 4;
 
     /** A sound due. */
-    public enum Cue { GOING, COMING }
+    public enum Cue {
+        /** She is going. */
+        GOING,
+        /** The place she will come out at is cracking open. */
+        OPENING,
+        /** She has come. */
+        COMING
+    }
 
     /** Where the listener is. */
     public enum Place {
@@ -79,6 +86,7 @@ public final class WarpEars<S> {
         voices.removeIf(v -> seconds - v.at > 10);
         Cue cue = switch (event.kind()) {
             case ENGAGE -> Cue.GOING;
+            case OPENING -> Cue.OPENING;
             case ARRIVE, DROP_OUT -> Cue.COMING;
             default -> null;
         };

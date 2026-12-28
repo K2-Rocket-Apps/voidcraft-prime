@@ -82,4 +82,15 @@ class WarpEarsTest {
         assertEquals(List.of("second"), ears.clear());
         assertNull(ears.cancelled(event(Warp.EventKind.CANCEL, 90)));
     }
+
+    @Test
+    @DisplayName("a transwarp's far end is heard cracking, then she is heard coming out, once each and full")
+    void crackThenBurst() {
+        WarpEars<String> ears = new WarpEars<>();
+        assertEquals(Cue.OPENING, ears.hear(event(Warp.EventKind.OPENING, 0), 10, Place.OUTSIDE, null).cue());
+        assertNull(ears.hear(event(Warp.EventKind.OPENING, 0), 11, Place.OUTSIDE, null));
+        WarpEars.Due out = ears.hear(event(Warp.EventKind.ARRIVE, 0), 12.4, Place.OUTSIDE, null);
+        assertEquals(Cue.COMING, out.cue());
+        assertEquals(1, out.volume(), 1e-9);
+    }
 }

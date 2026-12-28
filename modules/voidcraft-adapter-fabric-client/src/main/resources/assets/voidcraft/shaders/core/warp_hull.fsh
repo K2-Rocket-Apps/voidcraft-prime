@@ -24,6 +24,8 @@ uniform vec3 ShockAt;
 uniform vec3 Shock;
 uniform float Dark;
 uniform float Room;
+// Where a hole's plane cuts her, metres ahead of her middle, and how hot the cut is (movie.js pc).
+uniform vec2 Cut;
 uniform vec3 Sky;
 uniform vec3 Flash;
 // The viewscreens in the room, which shine by themselves.
@@ -101,6 +103,7 @@ void main() {
         li += Shock * max(dot(n, d / q) * 0.8 + 0.2, 0.0) / (1.0 + q * q * 0.00045);
         o = al * li * (0.9 + 0.2 * j) + Rim * f * f * f * 0.55;
         o = max(o, c * c * lamp * 0.8);
+        o += vec3(1.6, 0.5, 1.4) * exp(-abs(p.z - Cut.x) * Unit * 0.12) * Cut.y;
     }
     fragColor = vec4(sqrt(max(o, vec3(0.0))), Amount);
 }

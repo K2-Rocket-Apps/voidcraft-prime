@@ -256,4 +256,41 @@ class WarpLifetimeTest {
                 "one the adapter no longer tracks is not looked for");
         assertFalse(WarpRuntime.held(Optional.of(ENGINE), Optional.of(Set.of())));
     }
+
+    @Test
+    void theWayHerCrewChoseOutlivesHerUnloadingAndARestart() {
+        // Review, 2026-12-28: an idle ship not active (unloaded, or not loaded yet after a restart) lost her record,
+        // and with it Transwarp, every sweep. Forgotten only when she cannot come back.
+        Optional<Long> saved = Optional.of(ENGINE);
+        for (dev.voidcraft.model.warp.Warp.Kind kind : List.of(dev.voidcraft.model.warp.Warp.Kind.TRANSWARP,
+                dev.voidcraft.model.warp.Warp.Kind.RIPTIDE)) {
+            assertFalse(WarpRuntime.forgetIdle(kind, saved, Optional.of(Set.of(ENGINE))), kind + ": unloaded");
+            assertFalse(WarpRuntime.forgetIdle(kind, saved, Optional.empty()), kind + ": the engine not asked yet");
+            assertTrue(WarpRuntime.forgetIdle(kind, saved, Optional.of(Set.of(ENGINE + 1))), kind + ": deleted");
+            assertTrue(WarpRuntime.forgetIdle(kind, Optional.empty(), Optional.of(Set.of(ENGINE))),
+                    kind + ": no identity names her");
+        }
+        assertTrue(WarpRuntime.forgetIdle(dev.voidcraft.model.warp.Warp.Kind.NORMAL, saved,
+                Optional.of(Set.of(ENGINE))), "an ordinary record holds nothing chosen and is forgotten as before");
+    }
+
+    @Test
+    void spaceOpensAtTheFarEndOnlyOnceNoHazardAheadCanChangeHerComingOut() {
+        // Review, 2026-12-28: told 2.4 s out and then dragged or interdicted, the far end saw a crack for 8 s and
+        // nothing, and her real arrival none. Hazards are planned before she meets them (WarpHazards.crossed fires
+        // one when her run passes its permille), so the last one is known.
+        List<dev.voidcraft.domain.warp.WarpHazards.Planned> plan = new ArrayList<>();
+        for (dev.voidcraft.domain.warp.WarpHazards.Kind kind : dev.voidcraft.domain.warp.WarpHazards.Kind.values()) {
+            plan.clear();
+            plan.add(new dev.voidcraft.domain.warp.WarpHazards.Planned(new dev.voidcraft.domain.warp.WarpHazards.Spec(
+                    "h", "voidcraft:lane", kind, kind == dev.voidcraft.domain.warp.WarpHazards.Kind.TURBULENCE
+                            || kind == dev.voidcraft.domain.warp.WarpHazards.Kind.DRAG ? 50 : 0,
+                    java.util.OptionalInt.empty()), 980));
+            boolean changes = kind != dev.voidcraft.domain.warp.WarpHazards.Kind.DISCLOSE;
+            assertEquals(changes, WarpRuntime.changesHerComingOutAhead(plan, 950), kind + " ahead");
+            assertFalse(WarpRuntime.changesHerComingOutAhead(plan, 980), kind + " met at this tick: passed");
+            assertFalse(WarpRuntime.changesHerComingOutAhead(plan, 990), kind + " behind her");
+        }
+        assertFalse(WarpRuntime.changesHerComingOutAhead(List.of(), 0), "a lane with none");
+    }
 }

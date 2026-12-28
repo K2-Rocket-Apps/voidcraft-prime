@@ -63,6 +63,47 @@ public final class WarpShots {
     }
 
     /**
+     * How far along her lane a held angle looks, so that what she goes through or comes out of is in the picture with
+     * her: from her side and from above, half way to it. From ahead and behind it is in the picture already.
+     *
+     * @param angle the angle
+     * @param through where it is, her lengths from her place
+     * @param k seconds from the jump, NaN when she is not going
+     * @param q seconds from the drop-out, NaN when she is not coming
+     * @return her lengths along her bow
+     */
+    public static double toward(Angle angle, double through, double k, double q) {
+        if (angle != Angle.SIDE && angle != Angle.ABOVE) {
+            return 0;
+        }
+        return through * 0.5 * together(k, q);
+    }
+
+    /**
+     * How much further back a held angle stands meanwhile, so that she and all of what she goes through fit in it.
+     *
+     * @param angle the angle
+     * @param through where it is, her lengths from her place
+     * @param k seconds from the jump, NaN when she is not going
+     * @param q seconds from the drop-out, NaN when she is not coming
+     * @return times as far, 1 or more
+     */
+    public static double back(Angle angle, double through, double k, double q) {
+        if (angle != Angle.SIDE && angle != Angle.ABOVE) {
+            return 1;
+        }
+        // Half of what has to fit, over what does from the angle's own distance; the picture is lower than it is wide.
+        double needs = (Math.abs(through) * 0.5 + 1.2) / (angle == Angle.SIDE ? 1.9 : 1.5);
+        return 1 + Math.max(0, needs - 1) * together(k, q);
+    }
+
+    /** How far the view has turned from her alone to her and what she goes through, 0 to 1. */
+    private static double together(double k, double q) {
+        return !Double.isNaN(k) ? WarpMotion.ease(-3.4, -1.4, k)
+                : !Double.isNaN(q) ? 1 - WarpMotion.ease(0.4, 3, q) : 0;
+    }
+
+    /**
      * While her field charges and she comes about: off her bow, closing slowly.
      *
      * @param seconds how long the camera has watched
@@ -138,6 +179,149 @@ public final class WarpShots {
         double r = g * lerp(2.7, 2.3, k) + la * 0.8;
         return new Shot(new double[] {Math.sin(a) * r, g * lerp(0.4, 0.55, k), Math.cos(a) * r}, new double[3],
                 0.06 - 0.1 * k);
+    }
+
+    /**
+     * Going into transwarp: from farther back, past her to the hole she goes down.
+     *
+     * @param k seconds from the jump
+     * @param la her length
+     * @return the shot
+     */
+    public static Shot transwarpLeaving(double k, double la) {
+        double g = la * 0.85;
+        double e = WarpMotion.ease(-3.3, 2, k);
+        double on = la * (TranswarpMotion.HOLE_AHEAD - 3.6);
+        return new Shot(new double[] {-g * (1.25 - 0.5 * e) * 1.25, g * 0.62 + la * 0.1, on - g * 2.1 - la * 1.5},
+                new double[] {la * 0.15, 0, on + la * (1.6 + 1.2 * e)}, -0.05 + 0.05 * e);
+    }
+
+    /**
+     * Coming out of transwarp: the way out first, then round her as she slows out of it.
+     *
+     * @param q seconds from the drop-out
+     * @param la her length
+     * @return the shot
+     */
+    public static Shot transwarpArriving(double q, double la) {
+        Shot round = arriving(q, la);
+        double hole = 0.6 * TranswarpMotion.HOLE_BEHIND * la * (1 - WarpMotion.ease(-0.4, 1.4, q));
+        return new Shot(round.eye(), new double[] {0, 0, hole}, 0.05);
+    }
+
+    /**
+     * In the transwarp tunnel: the Movie's six angles, never outside its wall.
+     *
+     * @param gone seconds since the jump
+     * @param left seconds to the drop-out
+     * @param pose where she is about her place
+     * @param la her length
+     * @return the shot
+     */
+    public static Shot tunnel(double gone, double left, TranswarpMotion.Pose pose, double la) {
+        double g = la * 0.85;
+        double r = la * TranswarpMotion.TUNNEL_RADIUS;
+        double whole = Math.max(0.1, gone + left);
+        int cuts = Math.max(1, (int) Math.round(whole / SHOT_SECONDS));
+        double u = Math.max(0, Math.min(1, gone / whole)) * cuts;
+        int shot = Math.min(cuts - 1, (int) u);
+        double k = u - shot;
+        double[] c = new double[3];
+        Shot s = switch (shot % SHOTS) {
+            case 0 -> new Shot(new double[] {r * 0.32, r * 0.42, -g * 1.7 - la * 1.7},
+                    new double[] {0, 0, la * 2}, 0.1);
+            case 1 -> new Shot(new double[] {-r * 0.45, -r * 0.2, g * 1.2 + la * lerp(1.8, 1.2, k)}, c, -0.12);
+            case 2 -> new Shot(new double[] {r * 0.74, r * 0.12, lerp(la * 1.2, -la * 0.7, k)},
+                    new double[] {0, 0, la * 0.1}, 0.08);
+            case 3 -> new Shot(new double[] {-r * 0.2, -r * 0.62, -la * lerp(1.4, 0.5, k)},
+                    new double[] {la * pose.right(), la * pose.up(), la * (pose.along() + 0.7)}, -0.2);
+            case 4 -> new Shot(new double[] {r * 0.1, r * 0.55, g * 1.4 + la * lerp(1, 2.6, k)}, c, 0.16);
+            default -> new Shot(new double[] {-r * 0.36, r * 0.3, -g * 1.5 - la * 1.4},
+                    new double[] {0, 0, la * 2.6}, 0);
+        };
+        double off = Math.hypot(s.eye()[0], s.eye()[1]);
+        if (off > r * 0.8) {
+            s.eye()[0] *= r * 0.8 / off;
+            s.eye()[1] *= r * 0.8 / off;
+        }
+        return s;
+    }
+
+    /**
+     * Going by Riptide: from her port quarter, past her to the water she dives into.
+     *
+     * @param k seconds from the jump
+     * @param la her length
+     * @return the shot
+     */
+    public static Shot riptideLeaving(double k, double la) {
+        double g = la * 0.85;
+        double e = WarpMotion.ease(-6, 2, k);
+        return new Shot(new double[] {-g * lerp(2.5, 2.1, e) - la * 0.9, g * lerp(0.7, 1, e) + la * 0.3,
+            -la * lerp(1.4, 0.9, e) - g * 0.3}, new double[] {0, 0, la * lerp(0.2, 0.95, WarpMotion.ease(-4, -0.5, k))},
+                0.05);
+    }
+
+    /**
+     * Coming up out of the water, then round her as it lets her go.
+     *
+     * @param q seconds from the drop-out
+     * @param la her length
+     * @return the shot
+     */
+    public static Shot riptideArriving(double q, double la) {
+        double g = la * 0.85 * 1.45;
+        double k = WarpMotion.ease(1.4, 7, q);
+        double a = lerp(1.35, 2.5, k);
+        double r = g * lerp(3.1, 2.3, k) + la * 0.8;
+        return new Shot(new double[] {Math.sin(a) * r, g * lerp(0.4, 0.55, k), Math.cos(a) * r}, new double[3],
+                0.06 - 0.1 * k);
+    }
+
+    /**
+     * Under way by Riptide on a trip long enough for the stream: the Movie's angles on it, the first three timed from
+     * the jump, the last from the drop-out, and the two between them again and again on a longer trip.
+     *
+     * @param gone seconds since the jump
+     * @param left seconds to the drop-out
+     * @param pose where she is about her place
+     * @param la her length
+     * @return the shot, or null on a trip with no stream
+     */
+    public static Shot stream(double gone, double left, RiptideMotion.Pose pose, double la) {
+        double trip = gone + left;
+        if (!(trip >= RiptideMotion.STREAM_TRIP_SECONDS)) {
+            return null;
+        }
+        double slower = Math.max(1, 31 / trip);
+        double in = 6 + gone * slower;
+        double out = 37 - left * slower;
+        double t = out >= 26.4 ? out : in < 26.4 ? in : 18.8 + (in - 18.8) % 7.6;
+        double g = la * 0.85;
+        double[] c = new double[3];
+        if (t < 11.6) {
+            return new Shot(new double[] {g * 2.2, g * 0.4, lerp(g * 1.1, -g * 0.2, (t - 6) / 5.6)}, c, 0.05);
+        }
+        if (t < 18.8) {
+            double k = (t - 11.6) / 7.2;
+            return new Shot(new double[] {g * lerp(0.9, 0.25, k), g * lerp(1.5, 1.15, k) + la * 0.5,
+                -g * lerp(1.9, 1.5, k) - la * 0.9}, new double[] {0, 0, la * 0.5}, -0.08);
+        }
+        if (t < 23) {
+            double k = (t - 18.8) / 4.2;
+            return new Shot(new double[] {-g * 0.95, g * 0.1, g * lerp(2.1, 1.5, k) + la * 0.5}, c, 0.1);
+        }
+        if (t < 26.4) {
+            double k = (t - 23) / 3.4;
+            double x = la * pose.right();
+            double y = la * pose.up();
+            double z = la * pose.along();
+            return new Shot(new double[] {x + la * 0.95, y + la * lerp(-0.4, 0.2, k), z + la * lerp(1.2, 0.5, k)},
+                    new double[] {x, y, z - la * 0.1}, -0.1);
+        }
+        double k = WarpMotion.ease(26.4, 33.5, t);
+        return new Shot(new double[] {-g * lerp(0.3, 1.1, k), g * lerp(1, 0.8, k) + la * 0.5,
+            -g * lerp(1.6, 2.3, k) - la * 0.9}, new double[] {0, 0, la * 0.6}, 0.06);
     }
 
     private static double lerp(double a, double b, double k) {

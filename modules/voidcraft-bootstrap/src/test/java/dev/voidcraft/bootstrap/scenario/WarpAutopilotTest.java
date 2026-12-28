@@ -80,7 +80,7 @@ class WarpAutopilotTest {
     @Test
     void whileHerChecklistHoldsHerNothingIsOrderedAndSheIsArmedTheTickItClears() {
         for (int i = 0; i < 200; i++) {
-            assertEquals(Order.NONE, pilot.tick(State.IDLE, false, Refusal.CORE_OFFLINE, now++));
+            assertEquals(Order.NONE, pilot.tick(State.IDLE, false, true, Refusal.CORE_OFFLINE, now++));
             assertTrue(pilot.holding());
         }
         assertEquals(Refusal.CORE_OFFLINE, pilot.held());
@@ -93,7 +93,7 @@ class WarpAutopilotTest {
     void aHoldThatNeverClearsIsGivenUpAfterHalfAMinute() {
         long from = now;
         while (!pilot.over() && now - from < 10_000) {
-            assertEquals(Order.NONE, pilot.tick(State.IDLE, false, Refusal.CORE_OFFLINE, now++));
+            assertEquals(Order.NONE, pilot.tick(State.IDLE, false, true, Refusal.CORE_OFFLINE, now++));
         }
         assertEquals(News.GAVE_UP, pilot.news());
         assertTrue(pilot.holding());
@@ -177,5 +177,30 @@ class WarpAutopilotTest {
         assertTrue(pilot.over(), "it gives up");
         assertTrue(confirms.size() <= WarpAutopilot.MAX_TRIES, confirms::toString);
         assertEquals(1, ready, "READY is told once a leg");
+    }
+
+    @Test
+    void theWayIsOrderedByItselfFirstAndThenSheIsArmed() {
+        assertEquals(Order.WAY, pilot.tick(State.IDLE, false, false, Refusal.NONE, now++));
+        for (int i = 1; i < WarpAutopilot.WAY_TICKS; i++) {
+            assertEquals(Order.NONE, pilot.tick(State.IDLE, false, false, Refusal.NONE, now++),
+                    "given a moment to show");
+        }
+        assertEquals(Order.ARM, pilot.tick(State.IDLE, false, true, Refusal.NONE, now++), "armed as soon as it shows");
+    }
+
+    @Test
+    void aWayThatIsNeverTakenIsTriedABoundedNumberOfTimesAndSheIsNeverArmedTheWrongWay() {
+        List<Order> orders = new ArrayList<>();
+        for (int i = 0; i < 2_000 && !pilot.over(); i++) {
+            Order order = pilot.tick(State.IDLE, false, false, Refusal.NONE, now++);
+            if (order != Order.NONE) {
+                orders.add(order);
+            }
+        }
+        assertTrue(pilot.over());
+        assertEquals(News.GAVE_UP, pilot.news());
+        assertEquals(WarpAutopilot.MAX_TRIES, orders.size(), orders::toString);
+        assertTrue(orders.stream().allMatch(o -> o == Order.WAY), orders::toString);
     }
 }

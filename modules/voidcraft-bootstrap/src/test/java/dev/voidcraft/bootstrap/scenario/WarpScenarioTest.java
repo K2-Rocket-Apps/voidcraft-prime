@@ -51,16 +51,20 @@ class WarpScenarioTest {
         UUID player = UUID.randomUUID();
         ScenarioStartRequest asked = new ScenarioStartRequest(new DimensionKey("minecraft", "overworld"),
                 new WorldPoint(1, 70, 2), 90, Optional.of(player));
-        ScenarioStartRequest settled = new WarpScenario(false, NONE).settle(asked);
+        ScenarioStartRequest settled = new WarpScenario(false, Warp.Kind.NORMAL, NONE).settle(asked);
         assertEquals(SpaceDimension.KEY, settled.dimension());
         assertEquals(Optional.of(player), settled.player());
     }
 
     @Test
     void bothHalvesAreRegisteredByNameAndLeaveThePlayerTheirHands() {
-        ScenarioRegistry registry = ScenarioCatalog.builtIn().register(new WarpScenario(false, NONE))
-                .register(new WarpScenario(true, NONE));
-        assertFalse(registry.find("warp").orElseThrow().guardsArena());
-        assertFalse(registry.find("warp-watch").orElseThrow().guardsArena());
+        ScenarioRegistry registry = ScenarioCatalog.builtIn();
+        for (Warp.Kind kind : Warp.Kind.values()) {
+            registry = registry.register(new WarpScenario(false, kind, NONE))
+                    .register(new WarpScenario(true, kind, NONE));
+        }
+        for (String name : List.of("warp", "warp-watch", "transwarp", "transwarp-watch", "riptide", "riptide-watch")) {
+            assertFalse(registry.find(name).orElseThrow().guardsArena());
+        }
     }
 }

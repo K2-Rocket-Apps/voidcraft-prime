@@ -12,7 +12,8 @@ import org.slf4j.LoggerFactory;
 /**
  * The warp's own per-pixel shaders (the bridge demo Movie's, ported to Minecraft 1.20.1's GLSL 150 core shaders): the
  * bubble wall, warp space, the strings, the trails and lights, the pass that blooms them, and the light on her hull and
- * the lens over the picture ({@link WarpLight}). Each is loaded on its
+ * the lens over the picture ({@link WarpLight}); and transwarp's tunnel, holes and blocks
+ * ({@link TranswarpSky}). Each is loaded on its
  * own; one that fails to compile, or fails when drawn, is dropped until the next resource reload and its part of the
  * warp is drawn by the CPU look in {@link MovieWarp} instead. {@code -Dvoidcraft.warp.shaders=off} turns them all off.
  */
@@ -29,6 +30,14 @@ final class WarpShaders {
     static volatile ShaderInstance post;
     static volatile ShaderInstance hull;
     static volatile ShaderInstance lens;
+    static volatile ShaderInstance tunnel;
+    static volatile ShaderInstance hole;
+    static volatile ShaderInstance blocks;
+    static volatile ShaderInstance cut;
+    static volatile ShaderInstance water;
+    static volatile ShaderInstance splash;
+    static volatile ShaderInstance skin;
+    static volatile ShaderInstance stream;
 
     private WarpShaders() {
     }
@@ -47,7 +56,19 @@ final class WarpShaders {
             post = null;
             hull = null;
             lens = null;
+            tunnel = null;
+            hole = null;
+            blocks = null;
+            cut = null;
+            water = null;
+            splash = null;
+            skin = null;
+            stream = null;
             WarpGpu.reloaded();
+            load(context, "warp_water", DefaultVertexFormat.POSITION, s -> water = s);
+            load(context, "warp_splash", DefaultVertexFormat.POSITION, s -> splash = s);
+            load(context, "warp_skin", DefaultVertexFormat.POSITION, s -> skin = s);
+            load(context, "warp_stream", DefaultVertexFormat.POSITION, s -> stream = s);
             load(context, "warp_wall", DefaultVertexFormat.POSITION, s -> wall = s);
             load(context, "warp_sky", DefaultVertexFormat.POSITION, s -> sky = s);
             load(context, "warp_net", DefaultVertexFormat.POSITION_TEX, s -> net = s);
@@ -56,6 +77,10 @@ final class WarpShaders {
             load(context, "warp_post", DefaultVertexFormat.POSITION, s -> post = s);
             load(context, "warp_hull", DefaultVertexFormat.POSITION, s -> hull = s);
             load(context, "warp_lens", DefaultVertexFormat.POSITION, s -> lens = s);
+            load(context, "warp_tunnel", DefaultVertexFormat.POSITION, s -> tunnel = s);
+            load(context, "warp_hole", DefaultVertexFormat.POSITION, s -> hole = s);
+            load(context, "warp_blocks", DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL, s -> blocks = s);
+            load(context, "warp_cut", DefaultVertexFormat.POSITION, s -> cut = s);
         });
     }
 
@@ -97,6 +122,30 @@ final class WarpShaders {
         }
         if (lens == shader) {
             lens = null;
+        }
+        if (tunnel == shader) {
+            tunnel = null;
+        }
+        if (hole == shader) {
+            hole = null;
+        }
+        if (blocks == shader) {
+            blocks = null;
+        }
+        if (cut == shader) {
+            cut = null;
+        }
+        if (water == shader) {
+            water = null;
+        }
+        if (splash == shader) {
+            splash = null;
+        }
+        if (skin == shader) {
+            skin = null;
+        }
+        if (stream == shader) {
+            stream = null;
         }
     }
 }

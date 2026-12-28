@@ -54,21 +54,30 @@ class WarpStoreTest {
     @Test
     void anAuthorisedEmergencyRoundTrips() {
         WarpRecord charging = new WarpRecord(SHIP, State.CHARGING, 3, 900, Optional.of(LEG), 4_000, 4_000, 0,
-                12_000, false, 0, 0, 0, DropCause.NONE, Refusal.NONE, 0, Optional.empty(), true);
+                12_000, false, 0, 0, 0, DropCause.NONE, Refusal.NONE, 0, Optional.empty(), true,
+                dev.voidcraft.model.warp.Warp.Kind.TRANSWARP);
         WarpSaveCodec.Saved saved = new WarpSaveCodec.Saved(9L, List.of(new WarpSaveCodec.ShipEntry(charging,
                 WarpJournal.none(SHIP))), List.of());
         WarpSaveCodec.Saved read = WarpSaveCodec.decode(WarpSaveCodec.encode(saved));
         assertEquals(saved, read);
         assertTrue(read.ships().get(0).record().emergency());
+        assertEquals(dev.voidcraft.model.warp.Warp.Kind.TRANSWARP, read.ships().get(0).record().kind());
+        assertEquals(dev.voidcraft.model.warp.Warp.Kind.NORMAL, read.ships().get(0).record().way(),
+                "an emergency warp is an ordinary one, whatever was chosen");
         assertTrue(!sample().ships().get(0).record().emergency(), "the compatibility constructor is ordinary");
     }
 
-    /** ADR-0171 Amendment 5: a schema 1 file, written before the override existed, reads as ordinary warps. */
+    /** Files written before the override (schema 1) and before the ways of going (schema 2) read as ordinary warps. */
     @Test
-    void aSchemaOneFileReadsWithNoOverride() throws Exception {
+    void olderFilesReadAsOrdinaryWarps() throws Exception {
+        older(1, 9);
+        older(2, 8);
+    }
+
+    private void older(int schema, int missing) throws Exception {
         WarpSaveCodec.Saved saved = sample();
         byte[] v2 = WarpSaveCodec.encode(saved);
-        // Schema 1 is schema 2 without the one flag at the end of each ship's record.
+        // Each older schema lacks the end of each ship's record: the way's name (8 bytes), and before it the flag.
         java.lang.reflect.Method write = WarpSaveCodec.class.getDeclaredMethod("writeRecord",
                 java.io.DataOutputStream.class, WarpRecord.class);
         write.setAccessible(true);
@@ -84,7 +93,7 @@ class WarpStoreTest {
             write.invoke(null, new java.io.DataOutputStream(record), entry.record());
             record.flush();
             byte[] r = record.toByteArray();
-            out.write(r, 0, r.length - 1);
+            out.write(r, 0, r.length - missing);
             journals.reset();
             java.io.DataOutputStream j = new java.io.DataOutputStream(journals);
             writeJournal.invoke(null, j, entry.journal());
@@ -95,8 +104,8 @@ class WarpStoreTest {
         }
         out.write(v2, at, v2.length - at);
         byte[] v1 = out.toByteArray();
-        ByteBuffer.wrap(v1).putInt(4, 1);
-        assertEquals(v2.length - saved.ships().size(), v1.length);
+        ByteBuffer.wrap(v1).putInt(4, schema);
+        assertEquals(v2.length - (long) missing * saved.ships().size(), v1.length);
         assertEquals(saved, WarpSaveCodec.decode(v1));
     }
 

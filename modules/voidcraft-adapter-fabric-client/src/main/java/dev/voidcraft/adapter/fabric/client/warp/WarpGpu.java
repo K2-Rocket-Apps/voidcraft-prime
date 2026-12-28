@@ -52,6 +52,13 @@ final class WarpGpu {
 
     private static VertexBuffer ball;
     private static VertexBuffer netMesh;
+    private static VertexBuffer square;
+    private static VertexBuffer cubes;
+    private static VertexBuffer polar;
+    private static VertexBuffer comet;
+    private static VertexBuffer tube;
+    /** The Movie's blocks. */
+    private static final int CUBES = 360;
     private static boolean netFast;
     private static boolean bloomBroken;
     private static RenderTarget layer;
@@ -74,6 +81,14 @@ final class WarpGpu {
             if (netMesh != null) {
                 netMesh.close();
                 netMesh = null;
+            }
+            if (square != null) {
+                square.close();
+                square = null;
+            }
+            if (cubes != null) {
+                cubes.close();
+                cubes = null;
             }
             bloomBroken = false;
         });
@@ -172,6 +187,364 @@ final class WarpGpu {
             WarpShaders.failed(shader, failure);
             return false;
         }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // Transwarp
+
+    /**
+     * The transwarp tunnel all round the camera, over the stars.
+     *
+     * @param pose the sky pass's pose
+     * @param right her right, world
+     * @param up her up, world
+     * @param ahead her bow, world
+     * @param eye where the camera is in the tunnel, in its radii
+     * @param seconds the clock
+     * @param end how bright the light at its end is
+     * @param alpha how much of the sky it is
+     * @return whether it was drawn
+     */
+    static boolean tunnel(Matrix4f pose, double[] right, double[] up, double[] ahead, double[] eye, double seconds,
+            double end, double alpha) {
+        ShaderInstance shader = WarpShaders.tunnel;
+        if (shader == null) {
+            return false;
+        }
+        try {
+            vector(shader, "Right", right);
+            vector(shader, "Up", up);
+            vector(shader, "Ahead", ahead);
+            vector(shader, "Eye", eye);
+            shader.safeGetUniform("Winding").set((float) Math.sin(seconds * 0.37),
+                    (float) (Math.cos(seconds * 0.29) * 0.7));
+            shader.safeGetUniform("Time").set((float) (seconds % 1000));
+            shader.safeGetUniform("End").set((float) end);
+            shader.safeGetUniform("Alpha").set((float) Math.min(1, alpha));
+            declareBlend();
+            RenderSystem.enableBlend();
+            RenderSystem.defaultBlendFunc();
+            RenderSystem.disableCull();
+            RenderSystem.depthMask(false);
+            draw(ball(), new Matrix4f(pose).scale(90), shader);
+            return true;
+        } catch (RuntimeException | LinkageError failure) {
+            VertexBuffer.unbind();
+            WarpShaders.failed(shader, failure);
+            return false;
+        }
+    }
+
+    /**
+     * One hole in space: what is behind its gap is hidden, the light of its seams is added.
+     *
+     * @param pose the pose
+     * @param at its middle, camera-relative
+     * @param bx across it, unit
+     * @param by up it, unit
+     * @param bz the way she goes through it, unit
+     * @param size metres in one of its radii
+     * @param side 1 when the tunnel goes away from it along {@code bz}, -1 when it comes to it
+     * @param seconds the clock
+     * @param hole how it is now
+     * @return whether it was drawn
+     */
+    static boolean hole(Matrix4f pose, double[] at, double[] bx, double[] by, double[] bz, double size, double side,
+            double seconds, dev.voidcraft.client.warp.TranswarpMotion.Hole hole) {
+        ShaderInstance shader = WarpShaders.hole;
+        if (shader == null) {
+            return false;
+        }
+        try {
+            frame(shader, at, bx, by, bz, size);
+            shader.safeGetUniform("Side").set((float) side);
+            shader.safeGetUniform("Time").set((float) (seconds % 1000));
+            shader.safeGetUniform("Open").set((float) hole.open());
+            shader.safeGetUniform("Seams").set((float) hole.seams());
+            shader.safeGetUniform("Square").set((float) hole.square());
+            additive();
+            RenderSystem.blendFunc(GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
+            draw(square(), pose, shader);
+            return true;
+        } catch (RuntimeException | LinkageError failure) {
+            VertexBuffer.unbind();
+            WarpShaders.failed(shader, failure);
+            return false;
+        } finally {
+            unclamp();
+        }
+    }
+
+    /**
+     * One run of space's blocks. They are solid: they hide each other and whatever is behind them.
+     *
+     * @param pose the pose
+     * @param at the hole's middle, camera-relative
+     * @param bx across it, unit
+     * @param by up it, unit
+     * @param bz the way they go, unit
+     * @param size metres in one of its radii
+     * @param run what they do and when
+     * @param open how far the hole is open
+     * @return whether they were drawn
+     */
+    static boolean blocks(Matrix4f pose, double[] at, double[] bx, double[] by, double[] bz, double size,
+            dev.voidcraft.client.warp.TranswarpMotion.Run run, double open) {
+        ShaderInstance shader = WarpShaders.blocks;
+        if (shader == null) {
+            return false;
+        }
+        try {
+            frame(shader, at, bx, by, bz, size);
+            shader.safeGetUniform("Mode").set((float) run.what().ordinal());
+            shader.safeGetUniform("Clock").set((float) run.clock());
+            shader.safeGetUniform("Open").set((float) open);
+            shader.safeGetUniform("Life").set((float) run.life());
+            shader.safeGetUniform("Few").set((float) (run.few() * (fast() ? 0.5 : 1)));
+            additive();
+            RenderSystem.disableBlend();
+            RenderSystem.depthMask(true);
+            draw(cubes(), pose, shader);
+            return true;
+        } catch (RuntimeException | LinkageError failure) {
+            VertexBuffer.unbind();
+            WarpShaders.failed(shader, failure);
+            return false;
+        } finally {
+            unclamp();
+            RenderSystem.depthMask(false);
+            RenderSystem.enableBlend();
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // Riptide
+
+    /** The Movie's water: how it is tinted. */
+    private static final float[] WATER = {0.20f, 0.62f, 1f};
+
+    /**
+     * One water with its splash. It hides what is behind it as clear water does; the splash is drawn over the sheet.
+     *
+     * @param pose the pose
+     * @param at its middle, camera-relative
+     * @param bx across it, unit
+     * @param by up it, unit
+     * @param bz the way she goes through it, unit
+     * @param size metres in one of its units
+     * @param water how it is now
+     * @param neck how long the neck of water behind her is, in its units
+     * @return whether it was drawn
+     */
+    static boolean water(Matrix4f pose, double[] at, double[] bx, double[] by, double[] bz, double size,
+            dev.voidcraft.client.warp.RiptideMotion.Water water, double neck) {
+        double mode = water.out() ? 1 : 0;
+        return (water.sheet() <= 0.01
+                        || liquid(WarpShaders.water, pose, at, bx, by, bz, size, mode, water, water.sheet(), 1))
+                && (water.crown() <= 0.01
+                        || liquid(WarpShaders.splash, pose, at, bx, by, bz, size, 0, water, water.crown(), 1))
+                && (water.neck() <= 0.01 || neck <= 0
+                        || liquid(WarpShaders.splash, pose, at, bx, by, bz, size, 1, water, water.neck(), neck));
+    }
+
+    private static boolean liquid(ShaderInstance shader, Matrix4f pose, double[] at, double[] bx, double[] by,
+            double[] bz, double size, double mode, dev.voidcraft.client.warp.RiptideMotion.Water water, double strength,
+            double neck) {
+        if (shader == null) {
+            return false;
+        }
+        try {
+            frame(shader, at, bx, by, bz, size);
+            shader.safeGetUniform("Mode").set((float) mode);
+            shader.safeGetUniform("Clock").set((float) water.clock());
+            shader.safeGetUniform("Neck").set((float) neck);
+            shader.safeGetUniform("Strength").set((float) strength);
+            shader.safeGetUniform("Tint").set(WATER[0], WATER[1], WATER[2]);
+            additive();
+            RenderSystem.blendFunc(GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
+            polar = polar == null ? grid(56, 64) : polar;
+            draw(polar, pose, shader);
+            return true;
+        } catch (RuntimeException | LinkageError failure) {
+            VertexBuffer.unbind();
+            WarpShaders.failed(shader, failure);
+            return false;
+        } finally {
+            unclamp();
+        }
+    }
+
+    /**
+     * The light wrapped round her hull and streaming off astern.
+     *
+     * @param pose the pose
+     * @param h her hull as she is drawn
+     * @param at her middle, camera-relative
+     * @param slices her outline, bow to stern: sixteen of {x, y, half width, half height}, metres
+     * @param stretch how long she is drawn
+     * @param seconds the clock
+     * @param tail how long the tail is, metres
+     * @param alpha how much of it there is
+     * @param reveal how far back from her bow it has come
+     * @return whether it was drawn
+     */
+    static boolean skin(Matrix4f pose, WarpHull h, double[] at, float[] slices, double stretch, double seconds,
+            double tail, double alpha, double reveal) {
+        ShaderInstance shader = WarpShaders.skin;
+        if (shader == null) {
+            return false;
+        }
+        if (alpha <= 0.002) {
+            return true;
+        }
+        try {
+            double la = h.length();
+            frame(shader, at, h.right(), h.up(), new double[] {h.bow()[0] * stretch, h.bow()[1] * stretch,
+                h.bow()[2] * stretch}, 1);
+            for (int m = 0; m < 4; m++) {
+                shader.safeGetUniform("Slices" + (char) ('A' + m))
+                        .set(new Matrix4f().set(java.util.Arrays.copyOfRange(slices, m * 16, m * 16 + 16)));
+            }
+            shader.safeGetUniform("Hull").set((float) la, (float) (la * 0.13 + 1.5), (float) h.size()[2]);
+            shader.safeGetUniform("Time").set((float) (seconds % 1000));
+            shader.safeGetUniform("Tail").set((float) tail);
+            shader.safeGetUniform("Alpha").set((float) alpha);
+            shader.safeGetUniform("Reveal").set((float) reveal);
+            shader.safeGetUniform("Unit").set((float) (48 / la));
+            additive();
+            comet = comet == null ? grid(64, 44) : comet;
+            draw(comet, pose, shader);
+            return true;
+        } catch (RuntimeException | LinkageError failure) {
+            VertexBuffer.unbind();
+            WarpShaders.failed(shader, failure);
+            return false;
+        } finally {
+            unclamp();
+        }
+    }
+
+    /**
+     * The trail her light grows into (mode 0), or the stream that carries her (mode 1).
+     *
+     * @param astern where it ends behind her, her lengths, negative
+     * @param ahead where it ends ahead of her, her lengths
+     * @param wide its radius at her, her lengths
+     * @param inside whether her crew are looking from inside it
+     * @return whether it was drawn
+     */
+    static boolean stream(Matrix4f pose, double[] at, WarpHull h, int mode, double seconds, double astern, double ahead,
+            double wide, double alpha, boolean inside) {
+        ShaderInstance shader = WarpShaders.stream;
+        if (shader == null) {
+            return false;
+        }
+        if (alpha <= 0.002) {
+            return true;
+        }
+        try {
+            frame(shader, at, h.right(), h.up(), h.bow(), h.length());
+            shader.safeGetUniform("Mode").set((float) mode);
+            shader.safeGetUniform("Time").set((float) (seconds % 1000));
+            shader.safeGetUniform("Ends").set((float) astern, (float) ahead);
+            shader.safeGetUniform("Wide").set((float) wide);
+            shader.safeGetUniform("Alpha").set((float) alpha);
+            shader.safeGetUniform("Inside").set(inside ? 1f : 0f);
+            shader.safeGetUniform("Unit").set((float) (48 / h.length()));
+            additive();
+            tube = tube == null ? grid(64, 18) : tube;
+            draw(tube, pose, shader);
+            return true;
+        } catch (RuntimeException | LinkageError failure) {
+            VertexBuffer.unbind();
+            WarpShaders.failed(shader, failure);
+            return false;
+        } finally {
+            unclamp();
+        }
+    }
+
+    /** A sheet {@code along} by {@code round}: x from 0 to 1, y once round in radians. */
+    private static VertexBuffer grid(int along, int round) {
+        BufferBuilder buffer = Tesselator.getInstance().getBuilder();
+        buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION);
+        int[][] corners = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+        for (int i = 0; i < along; i++) {
+            for (int j = 0; j < round; j++) {
+                for (int[] c : corners) {
+                    buffer.vertex((i + c[0]) / (double) along, (j + c[1]) * Math.PI * 2 / round, 0).endVertex();
+                }
+            }
+        }
+        return upload(buffer);
+    }
+
+    private static void frame(ShaderInstance shader, double[] at, double[] bx, double[] by, double[] bz, double size) {
+        vector(shader, "At", at);
+        vector(shader, "Bx", bx);
+        vector(shader, "By", by);
+        vector(shader, "Bz", bz);
+        shader.safeGetUniform("Size").set((float) size);
+    }
+
+    private static void vector(ShaderInstance shader, String name, double[] v) {
+        shader.safeGetUniform(name).set((float) v[0], (float) v[1], (float) v[2]);
+    }
+
+    private static void draw(VertexBuffer mesh, Matrix4f pose, ShaderInstance shader) {
+        mesh.bind();
+        mesh.drawWithShader(new Matrix4f(RenderSystem.getModelViewMatrix()).mul(pose),
+                RenderSystem.getProjectionMatrix(), shader);
+        VertexBuffer.unbind();
+    }
+
+    private static VertexBuffer square() {
+        if (square == null) {
+            BufferBuilder buffer = Tesselator.getInstance().getBuilder();
+            buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION);
+            buffer.vertex(-1, -1, 0).endVertex();
+            buffer.vertex(1, -1, 0).endVertex();
+            buffer.vertex(1, 1, 0).endVertex();
+            buffer.vertex(-1, 1, 0).endVertex();
+            square = upload(buffer);
+        }
+        return square;
+    }
+
+    /**
+     * The Movie's 360 unit cubes. Each carries four chances of its own, two in UV0 and two in the colour, and how far
+     * down the list it is in the colour's blue, so that a shader can draw only the first of them.
+     */
+    private static VertexBuffer cubes() {
+        if (cubes == null) {
+            int[][] corners = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}};
+            BufferBuilder buffer = Tesselator.getInstance().getBuilder();
+            buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL);
+            for (int i = 0; i < CUBES; i++) {
+                for (int axis = 0; axis < 3; axis++) {
+                    for (int side = -1; side <= 1; side += 2) {
+                        for (int[] c : corners) {
+                            float[] p = new float[3];
+                            float[] n = new float[3];
+                            n[axis] = side;
+                            p[axis] = side * 0.5f;
+                            p[(axis + 1) % 3] = c[0] * 0.5f;
+                            p[(axis + 2) % 3] = c[1] * 0.5f;
+                            buffer.vertex(p[0], p[1], p[2]).uv(chance(i, 1), chance(i, 2))
+                                    .color(chance(i, 3), chance(i, 4), i / (float) CUBES, 1f).normal(n[0], n[1], n[2])
+                                    .endVertex();
+                        }
+                    }
+                }
+            }
+            cubes = upload(buffer);
+        }
+        return cubes;
+    }
+
+    private static float chance(int cube, int which) {
+        double x = Math.sin(cube * 127.3 + which * 41.7) * 43758.5453;
+        return (float) (x - Math.floor(x));
     }
 
     // ---------------------------------------------------------------------------------------------------------------
@@ -276,10 +649,15 @@ final class WarpGpu {
          * @param alpha its brightness
          */
         void dot(double[] p, double size, float[] rgb, double alpha) {
+            dot(p, size, rgb, alpha, 1);
+        }
+
+        /** As above, its middle {@code core} times as hot, 0 to 1. */
+        void dot(double[] p, double size, float[] rgb, double alpha, double core) {
             if (alpha <= 0.002 || size <= 0) {
                 return;
             }
-            dots.add(new double[] {p[0], p[1], p[2], size, rgb[0], rgb[1], rgb[2], alpha});
+            dots.add(new double[] {p[0], p[1], p[2], size, rgb[0], rgb[1], rgb[2], alpha, core});
         }
 
         boolean empty() {
@@ -406,7 +784,7 @@ final class WarpGpu {
             int r = light(d[4] * d[7]);
             int g = light(d[5] * d[7]);
             int b = light(d[6] * d[7]);
-            int core = 128;
+            int core = (int) Math.round(128 * d[8]);
             buffer.vertex(pose, (float) (x + (-rx - ux) * s), (float) (y + (-ry - uy) * s),
                     (float) (z + (-rz - uz) * s)).color(r, g, b, core).uv(-1, -1)
                     .endVertex();

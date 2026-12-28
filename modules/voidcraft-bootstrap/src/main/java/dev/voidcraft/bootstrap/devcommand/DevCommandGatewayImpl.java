@@ -198,8 +198,11 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
             case "resume" -> dev.voidcraft.model.warp.Warp.Intent.RESUME;
             case "return" -> dev.voidcraft.model.warp.Warp.Intent.RETURN;
             case "emergency" -> dev.voidcraft.model.warp.Warp.Intent.EMERGENCY;
+            case "normal" -> dev.voidcraft.model.warp.Warp.Intent.NORMAL;
+            case "transwarp" -> dev.voidcraft.model.warp.Warp.Intent.TRANSWARP;
+            case "riptide" -> dev.voidcraft.model.warp.Warp.Intent.RIPTIDE;
             default -> throw new DevCommandGatewayException("expected inspect, arm, confirm, engage, abort, resume,"
-                    + " return or emergency");
+                    + " return, emergency, normal, transwarp or riptide");
         };
     }
 

@@ -126,7 +126,7 @@ public final class WarpMotion {
     }
 
     /** How far behind her middle the Movie's bridge looks out from, in her lengths. */
-    static final double BRIDGE_BACK = 0.45;
+    public static final double BRIDGE_BACK = 0.45;
     /** How long after the snap the Movie's bridge is still in ordinary space, being thrown through the strings. */
     public static final double THROWN_SECONDS = 0.05;
 

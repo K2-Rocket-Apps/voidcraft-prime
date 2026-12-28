@@ -986,6 +986,140 @@
       }
     ]
   },
+  "combat.riptide_movie_engage": {
+    "subtitle": "subtitles.voidcraft.combat.riptide_movie_engage",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/riptide_movie_engage",
+        "attenuation_distance": 16,
+        "stream": true
+      }
+    ]
+  },
+  "combat.riptide_movie_transit": {
+    "subtitle": "subtitles.voidcraft.combat.riptide_movie_transit",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/riptide_movie_transit",
+        "attenuation_distance": 16,
+        "stream": true
+      }
+    ]
+  },
+  "combat.riptide_movie_stream": {
+    "subtitle": "subtitles.voidcraft.combat.riptide_movie_stream",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/riptide_movie_stream",
+        "attenuation_distance": 16,
+        "stream": true
+      }
+    ]
+  },
+  "combat.riptide_movie_release": {
+    "subtitle": "subtitles.voidcraft.combat.riptide_movie_release",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/riptide_movie_release",
+        "attenuation_distance": 16,
+        "stream": true
+      }
+    ]
+  },
+  "combat.riptide_movie_drop_out": {
+    "subtitle": "subtitles.voidcraft.combat.riptide_movie_drop_out",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/riptide_movie_drop_out",
+        "attenuation_distance": 16,
+        "stream": true
+      }
+    ]
+  },
+  "combat.riptide_movie_depart": {
+    "subtitle": "subtitles.voidcraft.combat.riptide_movie_depart",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/riptide_movie_depart",
+        "attenuation_distance": 160
+      }
+    ]
+  },
+  "combat.riptide_movie_open": {
+    "subtitle": "subtitles.voidcraft.combat.riptide_movie_open",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/riptide_movie_open",
+        "attenuation_distance": 160
+      }
+    ]
+  },
+  "combat.riptide_movie_arrive": {
+    "subtitle": "subtitles.voidcraft.combat.riptide_movie_arrive",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/riptide_movie_arrive",
+        "attenuation_distance": 160
+      }
+    ]
+  },
+  "combat.transwarp_movie_engage": {
+    "subtitle": "subtitles.voidcraft.combat.transwarp_movie_engage",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/transwarp_movie_engage",
+        "attenuation_distance": 16,
+        "stream": true
+      }
+    ]
+  },
+  "combat.transwarp_movie_transit": {
+    "subtitle": "subtitles.voidcraft.combat.transwarp_movie_transit",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/transwarp_movie_transit",
+        "attenuation_distance": 16,
+        "stream": true
+      }
+    ]
+  },
+  "combat.transwarp_movie_drop_out": {
+    "subtitle": "subtitles.voidcraft.combat.transwarp_movie_drop_out",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/transwarp_movie_drop_out",
+        "attenuation_distance": 16,
+        "stream": true
+      }
+    ]
+  },
+  "combat.transwarp_movie_depart": {
+    "subtitle": "subtitles.voidcraft.combat.transwarp_movie_depart",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/transwarp_movie_depart",
+        "attenuation_distance": 160
+      }
+    ]
+  },
+  "combat.transwarp_movie_open": {
+    "subtitle": "subtitles.voidcraft.combat.transwarp_movie_open",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/transwarp_movie_open",
+        "attenuation_distance": 160
+      }
+    ]
+  },
+  "combat.transwarp_movie_arrive": {
+    "subtitle": "subtitles.voidcraft.combat.transwarp_movie_arrive",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/transwarp_movie_arrive",
+        "attenuation_distance": 160
+      }
+    ]
+  },
   "combat.collision_bump": {
     "subtitle": "subtitles.voidcraft.combat.collision_bump",
     "sounds": [

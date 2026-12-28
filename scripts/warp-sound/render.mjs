@@ -2,7 +2,7 @@
 // stand into movie-synth.js), run with the Movie's settings for one ship's normal warp, then cut into the pieces the
 // game plays at its own moments, filtered as the Movie filters them (1500 Hz aboard, 9000 Hz outside).
 //
-//   node scripts/warp-sound/render.mjs OUT_DIR      writes WAVs; ffmpeg -c:a libvorbis -q:a 10 makes the game's OGGs
+//   node scripts/warp-sound/render.mjs OUT_DIR [n|t|m]      n the normal warp (the default), t transwarp, m Riptide; writes WAVs; ffmpeg -c:a libvorbis -q:a 10 makes the game's OGGs
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -11,11 +11,13 @@ import {fileURLToPath} from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const out = process.argv[2] || here;
 fs.mkdirSync(out, {recursive: true});
+const KIND = process.argv[3] || 'n';
+if (!['n', 't', 'm'].includes(KIND)) throw new Error('n, t or m, not ' + KIND);
 
-// The Movie's state for this story: one ship, a normal warp (kind 'n'), the trip (no invasion), as its page sets it.
+// The Movie's state for this story: one ship, one kind of warp, the trip (no invasion), as its page sets it.
 const prelude = `
 const cl=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)),ez=(a,b,v)=>{v=cl((v-a)/(b-a));return v*v*(3-2*v)},lerp=(a,b,k)=>a+(b-a)*k,bump=(t,a,b,c,d)=>ez(a,b,t)*(1-ez(c,d,t));
-const SR=22050,J=6,D=37;let fw=null,kind='n',story='trip',N=1,rip=true,END=44,SHOT=[],FLY=0,FIGHT=1e9,GONE=0,TOUCH=0,RIP=0,IN=0;
+const SR=22050,J=6,D=37;let fw=null,kind='${KIND}',story='trip',N=1,rip=true,END=44,SHOT=[],FLY=0,FIGHT=1e9,GONE=0,TOUCH=0,RIP=0,IN=0;
 const trip=()=>fw?fw==='trip':story==='trip',arm=()=>{END=44};
 const dj=n=>n*(kind==='n'?.55:kind==='m'?.2:.34),dd=n=>n*(kind==='n'?.6:kind==='m'?.42:.14);
 `;
@@ -94,14 +96,39 @@ function wav(name, s) {
   console.log(name, (s.length / SR).toFixed(2) + ' s');
 }
 
-// Aboard. The spin-up: the rise as the bow is drawn, the snap 3.0 s in (the drive's 3 s spin-up), its zip and boom.
-wav('warp_movie_engage', cut(aboard, J - 3.0, J + 4.5));
-// Under warp: the bed between the jump and the drop-out, looped.
-wav('warp_movie_transit', loop(aboard, J + 9, 10, 1.5));
-// The drop-out: its rise 1.6 s before, the zip and boom as the net catches her, and the pad after, to the Movie's end.
-wav('warp_movie_drop_out', cut(aboard, D - 1.6, END + 0.4, 0.3, 1.0));
-// Outside, at her hull: the departure (0.6 s of lead into the jump) and the arrival.
-// Outside, the departure is played when her spin-up starts (the ENGAGE event, 3 s before the snap), and the arrival
-// when she drops out, so each lines up with the moment the Movie's own track has it.
-wav('warp_movie_depart', cut(outside, J - 3.0, J + 4.0));
-wav('warp_movie_arrive', cut(outside, D - 0.15, D + 4.45));
+if (KIND === 'n') {
+  // Aboard. The spin-up: the rise as the bow is drawn, the snap 3.0 s in (the drive's 3 s spin-up), its zip and boom.
+  wav('warp_movie_engage', cut(aboard, J - 3.0, J + 4.5));
+  // Under warp: the bed between the jump and the drop-out, looped.
+  wav('warp_movie_transit', loop(aboard, J + 9, 10, 1.5));
+  // The drop-out: its rise 1.6 s before, the zip and boom as the net catches her, and the pad after, to the Movie's end.
+  wav('warp_movie_drop_out', cut(aboard, D - 1.6, END + 0.4, 0.3, 1.0));
+  // Outside, at her hull: the departure (0.6 s of lead into the jump) and the arrival.
+  // Outside, the departure is played when her spin-up starts (the ENGAGE event, 3 s before the snap), and the arrival
+  // when she drops out, so each lines up with the moment the Movie's own track has it.
+  wav('warp_movie_depart', cut(outside, J - 3.0, J + 4.0));
+  wav('warp_movie_arrive', cut(outside, D - 0.15, D + 4.45));
+} else if (KIND === 'm') {
+  // Riptide (the Movie calls it the mix). Aboard: her light winds up from 3.1 s before she dives; the ride, looped from
+  // where the Movie has nothing else in it; the stream closing round her, 4.3 s in, and letting go; the way up and out.
+  wav('riptide_movie_engage', cut(aboard, J - 3.1, J + 4.5));
+  wav('riptide_movie_transit', loop(aboard, 20, 6.5, 1.2));
+  wav('riptide_movie_stream', cut(aboard, 12.5, 19.5, 0.3, 1.5));
+  wav('riptide_movie_release', cut(aboard, 27.95, 30.95, 0.03, 1.2));
+  wav('riptide_movie_drop_out', cut(aboard, D - 1.6, END + 0.4, 0.3, 1.0));
+  // Outside: going, from the first of her light; the far end rising (the OPENING event); and her coming up.
+  wav('riptide_movie_depart', cut(outside, J - 3.1, J + 4.0));
+  wav('riptide_movie_open', cut(outside, D - 2.4, D - 0.32, 0.2, 0.12));
+  wav('riptide_movie_arrive', cut(outside, D - 0.3, D + 4.45));
+} else {
+  // Transwarp. Aboard: space cracks as the drive's 3.4 s run-up starts, the tunnel has her at J; the tunnel's own drone,
+  // looped; the way out, whose rise starts 3 s before she is through it.
+  wav('transwarp_movie_engage', cut(aboard, J - 3.4, J + 4.5));
+  wav('transwarp_movie_transit', loop(aboard, J + 9, 14, 2));
+  wav('transwarp_movie_drop_out', cut(aboard, D - 3.0, END + 0.4, 0.3, 1.0));
+  // Outside: going, from the moment space cracks; the far end cracking, 2.4 s before she is through (the OPENING event);
+  // and her bursting out of it, whenever she does.
+  wav('transwarp_movie_depart', cut(outside, J - 3.4, J + 4.0));
+  wav('transwarp_movie_open', cut(outside, D - 2.4, D - 0.02, 0.2, 0.12));
+  wav('transwarp_movie_arrive', cut(outside, D - 0.05, D + 4.45));
+}

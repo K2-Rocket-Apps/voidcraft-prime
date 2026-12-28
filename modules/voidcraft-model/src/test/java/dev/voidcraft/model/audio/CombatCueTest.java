@@ -42,6 +42,8 @@ class CombatCueTest {
                 CombatCue.TURRET_TRAVERSE_LIGHT, CombatCue.TURRET_TRAVERSE_STANDARD, CombatCue.TURRET_TRAVERSE_CAPITAL,
                 CombatCue.NULLSTAR_FLIGHT, CombatCue.REACTOR_HUM, CombatCue.MACHINERY_LOOP, CombatCue.VENT_LOOP,
                 CombatCue.CONSOLE_LOOP, CombatCue.WARP_TRANSIT, CombatCue.WARP_MOVIE_TRANSIT,
+                CombatCue.TRANSWARP_MOVIE_TRANSIT,
+                CombatCue.RIPTIDE_MOVIE_TRANSIT,
                 CombatCue.COLLISION_SCRAPE_LOOP);
         for (CombatCue cue : CombatCue.values()) {
             assertEquals(loops.contains(cue), cue.looping(), cue.toString());

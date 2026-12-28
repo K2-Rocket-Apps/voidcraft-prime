@@ -18,7 +18,8 @@ import org.slf4j.LoggerFactory;
  * The bridge demo Movie's warp sound in the game (the warp proof of concept): its own synth, rendered into five pieces
  * by {@code scripts/warp-sound/render.mjs}, each started at the drive's moment so the Movie's timing holds. The crew
  * hear the spin-up with its snap exactly 3 s in, the bed under warp, and the drop-out 1.6 s before she arrives; anyone
- * outside hears the departure or the arrival at her hull. It plays beside the drive's own cues, in either sound set,
+ * outside hears the departure or the arrival at her hull. Transwarp and
+ * Riptide have their own pieces of the same score. It plays beside the drive's own cues, in either sound set,
  * and only with the Movie's look.
  */
 final class MovieWarpAudio {
@@ -44,22 +45,25 @@ final class MovieWarpAudio {
             if (engage != null) {
                 Minecraft.getInstance().getSoundManager().stop(engage);
             }
-            engage = aboard(CombatCue.WARP_MOVIE_ENGAGE);
+            engage = aboard(switch (after.kind()) {
+                case NORMAL -> CombatCue.WARP_MOVIE_ENGAGE;
+                case TRANSWARP -> CombatCue.TRANSWARP_MOVIE_ENGAGE;
+                case RIPTIDE -> CombatCue.RIPTIDE_MOVIE_ENGAGE;
+            });
         } else if (before.state() == Warp.State.ENGAGING && after.state() != Warp.State.ENGAGING
                 && after.state() != Warp.State.TRANSIT && engage != null) {
             // Stood down before the snap: the track must not go on to a jump that is not coming.
             Minecraft.getInstance().getSoundManager().stop(engage);
             engage = null;
         }
-        if (TRACK.startsBed(after.request() + (ship << 24), before.state(), after.state(), after.etaTicks() > 0
-                ? after.etaTicks() / 20.0 : Double.NaN,
-                bed != null && !bed.isStopped())) {
-            bed = new Bed(before.state() == Warp.State.ENGAGING ? BED_DELAY_TICKS : 0);
+        if (TRACK.startsBed(after.request() + (ship << 24), after.kind(), before.state(), after.state(),
+                after.etaTicks() > 0 ? after.etaTicks() / 20.0 : Double.NaN, bed != null && !bed.isStopped())) {
+            bed = new Bed(after.kind(), before.state() == Warp.State.ENGAGING ? BED_DELAY_TICKS : 0);
             Minecraft.getInstance().getSoundManager().play(bed);
         } else if (after.state() != Warp.State.TRANSIT && bed != null) {
             // Dropped without the eta running out (a fault, an abort, an arrival the bed did not see coming).
             if (TRACK.leavesUnheard(before.state(), after.state())) {
-                aboard(CombatCue.WARP_MOVIE_DROP_OUT);
+                aboard(bed.out);
             }
             bed.end();
             bed = null;
@@ -100,7 +104,19 @@ final class MovieWarpAudio {
         if (due == null) {
             return;
         }
-        CombatCue cue = due.cue() == WarpEars.Cue.GOING ? CombatCue.WARP_MOVIE_DEPART : CombatCue.WARP_MOVIE_ARRIVE;
+        CombatCue cue = switch (event.way()) {
+            case NORMAL -> due.cue() == WarpEars.Cue.GOING ? CombatCue.WARP_MOVIE_DEPART : CombatCue.WARP_MOVIE_ARRIVE;
+            case TRANSWARP -> switch (due.cue()) {
+                case GOING -> CombatCue.TRANSWARP_MOVIE_DEPART;
+                case OPENING -> CombatCue.TRANSWARP_MOVIE_OPEN;
+                case COMING -> CombatCue.TRANSWARP_MOVIE_ARRIVE;
+            };
+            case RIPTIDE -> switch (due.cue()) {
+                case GOING -> CombatCue.RIPTIDE_MOVIE_DEPART;
+                case OPENING -> CombatCue.RIPTIDE_MOVIE_OPEN;
+                case COMING -> CombatCue.RIPTIDE_MOVIE_ARRIVE;
+            };
+        };
         SoundInstance sound = new SimpleSoundInstance(CombatSounds.event(cue), SoundSource.MASTER, (float) due.volume(),
                 1.0f, RandomSource.create(), event.x(), event.y(), event.z());
         EARS.started(sound);
@@ -149,17 +165,33 @@ final class MovieWarpAudio {
         return sound;
     }
 
-    /**
-     * Under warp: the Movie's bed, looping, until 1.6 s before the drop-out, when the drop-out's own sound takes over.
-     */
+    /** Under warp: the Movie's bed, looping, until shortly before the drop-out, whose own sound then takes over. */
     private static final class Bed extends AbstractTickableSoundInstance {
 
         private static final float LEVEL = 1.0f;
         private int wait;
         private boolean ending;
+        /** What takes over from it. */
+        private final CombatCue out;
 
-        Bed(int wait) {
-            super(CombatSounds.event(CombatCue.WARP_MOVIE_TRANSIT), SoundSource.MASTER, RandomSource.create());
+        /** The stream's two sounds play over it once each, and it gives way to them. */
+        private final boolean streams;
+        private boolean closed;
+        private boolean opened;
+        private int under;
+
+        Bed(Warp.Kind kind, int wait) {
+            super(CombatSounds.event(switch (kind) {
+                case NORMAL -> CombatCue.WARP_MOVIE_TRANSIT;
+                case TRANSWARP -> CombatCue.TRANSWARP_MOVIE_TRANSIT;
+                case RIPTIDE -> CombatCue.RIPTIDE_MOVIE_TRANSIT;
+            }), SoundSource.MASTER, RandomSource.create());
+            this.out = switch (kind) {
+                case NORMAL -> CombatCue.WARP_MOVIE_DROP_OUT;
+                case TRANSWARP -> CombatCue.TRANSWARP_MOVIE_DROP_OUT;
+                case RIPTIDE -> CombatCue.RIPTIDE_MOVIE_DROP_OUT;
+            };
+            this.streams = kind == Warp.Kind.RIPTIDE;
             this.wait = wait;
             this.looping = true;
             this.delay = 0;
@@ -184,7 +216,7 @@ final class MovieWarpAudio {
         public void tick() {
             double left = WarpClient.visuals().secondsToDropOut(System.nanoTime());
             if (!ending && TRACK.nearsDropOut(left)) {
-                aboard(CombatCue.WARP_MOVIE_DROP_OUT);
+                aboard(out);
                 ending = true;
             }
             if (ending) {
@@ -198,7 +230,36 @@ final class MovieWarpAudio {
                 wait--;
                 return;
             }
-            volume = Math.min(LEVEL, volume + LEVEL / 20f);
+            stream(left);
+            float level = under > 0 ? LEVEL * 0.35f : LEVEL;
+            under = Math.max(0, under - 1);
+            volume += Math.max(-LEVEL / 20f, Math.min(LEVEL / 20f, level - volume));
+        }
+
+        /** The stream closing round her and letting her go, each heard once, at the moment it is seen. */
+        private void stream(double left) {
+            double gone = WarpClient.visuals().secondsSinceJump(System.nanoTime());
+            if (!streams || !(gone + left >= dev.voidcraft.client.warp.RiptideMotion.STREAM_TRIP_SECONDS)) {
+                return;
+            }
+            double closes = dev.voidcraft.client.warp.RiptideMotion.closes(gone + left)
+                    - dev.voidcraft.client.warp.RiptideMotion.STREAM_RISE_SECONDS;
+            if (!closed && gone >= closes) {
+                closed = true;
+                // One who comes to it later has missed it.
+                if (gone < closes + 1) {
+                    aboard(CombatCue.RIPTIDE_MOVIE_STREAM);
+                    under = 130;
+                }
+            }
+            double opens = dev.voidcraft.client.warp.RiptideMotion.opens(gone + left);
+            if (!opened && left <= opens) {
+                opened = true;
+                if (left > opens - 1) {
+                    aboard(CombatCue.RIPTIDE_MOVIE_RELEASE);
+                    under = 50;
+                }
+            }
         }
     }
 }

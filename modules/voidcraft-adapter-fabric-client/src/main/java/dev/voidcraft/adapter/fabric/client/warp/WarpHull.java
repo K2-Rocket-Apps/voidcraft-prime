@@ -96,16 +96,18 @@ record WarpHull(double[] centre, double[] right, double[] up, double[] bow, doub
      *
      * @param kind what happens
      * @param lane the way she goes, level (x, z); her bow's when unknown
+     * @param way which kind of warp she goes by
      * @return the event
      */
-    dev.voidcraft.model.warp.Warp.Event event(dev.voidcraft.model.warp.Warp.EventKind kind, Optional<double[]> lane) {
+    dev.voidcraft.model.warp.Warp.Event event(dev.voidcraft.model.warp.Warp.EventKind kind, Optional<double[]> lane,
+            dev.voidcraft.model.warp.Warp.Kind way) {
         double[] to = lane.orElseGet(() -> new double[] {bow[0], bow[2]});
         double flat = Math.hypot(to[0], to[1]);
         double x = flat < 1e-6 ? 0 : to[0] / flat;
         double z = flat < 1e-6 ? 1 : to[1] / flat;
         double r = Math.max(size[0], Math.max(size[1], size[2])) / 2 + 4;
         return new dev.voidcraft.model.warp.Warp.Event(kind, centre[0], centre[1], centre[2],
-                (float) Math.max(1, Math.min(512, r)), (float) x, (float) z);
+                (float) Math.max(1, Math.min(512, r)), (float) x, (float) z, way);
     }
 
     /**

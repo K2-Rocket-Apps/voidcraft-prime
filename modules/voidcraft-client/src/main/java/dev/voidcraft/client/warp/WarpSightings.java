@@ -33,11 +33,25 @@ public final class WarpSightings {
      */
     public static final double ARRIVAL_WAIT = 1.5;
 
+    /** How long a way out waits for a ship that never comes. */
+    static final double OPENING_GRACE = 8;
+
     /**
      * How much of her going someone who leaves her in her spin-up always sees, seconds before the snap: from here she
-     * is still in her place, so she goes from under them, and is not already on her way.
+     * is still in her place, so she goes from under them, and is not already on her way. A warp's bow is not drawn
+     * until 1.3 s before the snap, and a Riptide does not move until 1.0 s before it; a transwarp glides forward from
+     * the start of her 3.4 s spin-up and is 4.7 hull lengths ahead at the snap, so hers is 3.0 s, where she has gone
+     * 0.03 of her length (at 1.2 s she would already be more than her own length ahead and going fast).
+     *
+     * @param kind her warp
+     * @return seconds before the snap
      */
-    public static final double LAST_LOOK = 1.2;
+    public static double lastLook(Warp.Kind kind) {
+        return switch (kind) {
+            case NORMAL, RIPTIDE -> 1.2;
+            case TRANSWARP -> 3.0;
+        };
+    }
 
     /** One ship seen going or coming. */
     public static final class Sighting {
@@ -51,6 +65,9 @@ public final class WarpSightings {
         private boolean left;
         private double departFrom;
         private boolean waiting;
+        /** Whether space was seen to open for her before she came, and when she came. */
+        private boolean opening;
+        private long cameAt = Long.MIN_VALUE;
         /** The adapter's own memo of her hull, kept while she is seen. */
         public Object memo;
 
@@ -110,7 +127,7 @@ public final class WarpSightings {
         /** Seconds past the end of her spin-up, by this client's clock. */
         private double spunUp(long now) {
             return engageAt == Long.MIN_VALUE ? Double.NEGATIVE_INFINITY
-                    : (now - engageAt) / 1e9 - WarpVisuals.BOW_SECONDS;
+                    : (now - engageAt) / 1e9 - WarpVisuals.spinUpSeconds(event.way());
         }
 
         /**
@@ -122,7 +139,13 @@ public final class WarpSightings {
             if (!arriving()) {
                 return Double.NaN;
             }
-            return (now - arriveAt) / 1e9 - (waiting ? ARRIVAL_WAIT : 0) - WarpMotion.ARRIVAL_LEAD;
+            if (opening) {
+                // Space cracks where she will come out, and holds there until she does.
+                long burst = cameAt == Long.MIN_VALUE ? Long.MAX_VALUE : burstAt();
+                double q = (Math.min(now, burst) - arriveAt) / 1e9 - TranswarpMotion.OPENING_SECONDS;
+                return Math.min(q, -lead()) + Math.max(0, now - burst) / 1e9;
+            }
+            return (now - arriveAt) / 1e9 - (waiting ? ARRIVAL_WAIT : 0) - lead();
         }
 
         /** @return whether her arrival is still waiting for her hull to be seen */
@@ -139,7 +162,9 @@ public final class WarpSightings {
             if (!waiting) {
                 return;
             }
-            if (arrivalClock(now) < -WarpMotion.ARRIVAL_LEAD) {
+            if (opening) {
+                cameAt = Math.min(now, burstAt());
+            } else if (arrivalClock(now) < -lead()) {
                 arriveAt = now;
             } else {
                 // It already began to play without her: it goes on from where it is.
@@ -148,16 +173,49 @@ public final class WarpSightings {
             waiting = false;
         }
 
+        /** How long after the drop-out her coming is still drawn. */
+        private double lasts() {
+            return switch (event.way()) {
+                case NORMAL -> WarpMotion.ARRIVAL_SECONDS;
+                case TRANSWARP -> TranswarpMotion.ARRIVAL_SECONDS;
+                case RIPTIDE -> RiptideMotion.ARRIVAL_SECONDS;
+            };
+        }
+
+        /** @return how long after the jump her going is still drawn */
+        public double after() {
+            return switch (event.way()) {
+                case NORMAL -> DEPARTURE_AFTER;
+                case TRANSWARP -> TranswarpMotion.DEPARTURE_SECONDS;
+                case RIPTIDE -> RiptideMotion.DEPARTURE_SECONDS;
+            };
+        }
+
+        /** How long before the drop-out her arrival begins to play. */
+        private double lead() {
+            return switch (event.way()) {
+                case NORMAL -> WarpMotion.ARRIVAL_LEAD;
+                case TRANSWARP -> TranswarpMotion.BURST_SECONDS;
+                case RIPTIDE -> RiptideMotion.BURST_SECONDS;
+            };
+        }
+
+        /** When a way out that was seen to crack bursts: when her hull is here, or has been waited for long enough. */
+        private long burstAt() {
+            return cameAt + (waiting ? (long) (ARRIVAL_WAIT * 1e9) : 0);
+        }
+
         /** @return whether it is over and can be forgotten */
         boolean over(long now) {
             if (arriving()) {
-                return arrivalClock(now) > WarpMotion.ARRIVAL_SECONDS;
+                return opening && cameAt == Long.MIN_VALUE ? (now - arriveAt) / 1e9 > OPENING_GRACE
+                        : arrivalClock(now) > lasts();
             }
             double k = departureClock(now);
             if (cancelAt != Long.MIN_VALUE) {
-                return k < -WarpVisuals.BOW_SECONDS;
+                return k < -WarpVisuals.spinUpSeconds(event.way());
             }
-            return departed() ? k > DEPARTURE_AFTER : spunUp(now) > SPIN_UP_GRACE;
+            return departed() ? k > after() : spunUp(now) > SPIN_UP_GRACE;
         }
     }
 
@@ -202,7 +260,23 @@ public final class WarpSightings {
                 }
                 return s;
             }
+            case OPENING -> {
+                Sighting s = new Sighting(event);
+                s.arriveAt = now;
+                s.opening = true;
+                add(s);
+                return s;
+            }
             case ARRIVE, DROP_OUT -> {
+                for (Sighting s : sightings) {
+                    if (s.opening && s.cameAt == Long.MIN_VALUE && near(s.event, event)) {
+                        // The way out is already cracking: it bursts as soon as her hull is here.
+                        s.event = event;
+                        s.waiting = true;
+                        s.cameAt = now;
+                        return s;
+                    }
+                }
                 Sighting s = new Sighting(event);
                 s.arriveAt = now;
                 s.waiting = true;
@@ -236,10 +310,12 @@ public final class WarpSightings {
      * @return the sighting
      */
     public Sighting steppedOff(Warp.Event event, double clock, long now) {
-        double k = Double.isNaN(clock) ? -LAST_LOOK : Math.max(-WarpVisuals.BOW_SECONDS, Math.min(-LAST_LOOK, clock));
+        double spinUp = WarpVisuals.spinUpSeconds(event.way());
+        double look = Math.min(spinUp, lastLook(event.way()));
+        double k = Double.isNaN(clock) ? -look : Math.max(-spinUp, Math.min(-look, clock));
         Sighting s = new Sighting(event);
         s.left = true;
-        s.engageAt = now - (long) ((k + WarpVisuals.BOW_SECONDS) * 1e9);
+        s.engageAt = now - (long) ((k + spinUp) * 1e9);
         add(s);
         return s;
     }

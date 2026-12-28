@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.vs.client.warp.VsWarpRenderMotion;
 import dev.voidcraft.client.helm.ChaseCamera;
+import dev.voidcraft.client.warp.TranswarpMotion;
 import dev.voidcraft.client.warp.WarpMotion;
 import dev.voidcraft.client.warp.WarpShots;
 import dev.voidcraft.client.warp.WarpVisuals;
@@ -34,12 +35,13 @@ public final class WarpCamera {
     /** The sky from outside: warp space from this long after the snap until this long before the drop-out, seconds. */
     static final double SPACE_AFTER = 2.0;
     static final double SPACE_BEFORE = 0.8;
+    /** Transwarp's way out is seen to crack first. */
+    private static final double TRANSWARP_BEFORE = 2.4;
     /** The Movie's camera from outside, degrees high. */
     private static final double FOV = 46;
+    private static final double TUNNEL_FOV = 52;
     /** How long her ship may be unknown (she has just been moved thousands of metres) before the view goes back. */
     private static final int LOST_TICKS = 60;
-    /** How long her ship may be unknown (she has just been moved thousands of metres) before the view goes back. */
-    private static final long GAP_NANOS = 400_000_000L;
 
     private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger("voidcraft/warp-client");
     private static KeyMapping toggle;
@@ -59,9 +61,6 @@ public final class WarpCamera {
     /** Which way was ahead when the view opened, so that she is seen to turn in front of a camera that does not. */
     private static WarpHull opened;
     private static long ship = -1;
-    /** Her hull as it was last known, and when. */
-    private static WarpHull known;
-    private static long knownAt;
 
     private WarpCamera() {
     }
@@ -118,6 +117,24 @@ public final class WarpCamera {
             client.setScreen(null);
         }
     }
+
+    /**
+     * Filming only: opens the view at one angle.
+     *
+     * @param wanted the angle
+     */
+    static void film(WarpShots.Angle wanted) {
+        angle = wanted;
+        if (!on) {
+            toggle();
+        }
+    }
+
+    /** Her hull as this client last had it, and when. */
+    private static WarpHull known;
+    private static long knownAt;
+    /** How long it stands in for her. */
+    private static final long GAP_NANOS = 400_000_000L;
 
     static void off() {
         on = false;
@@ -189,6 +206,9 @@ public final class WarpCamera {
                 return null;
             }
             Optional<WarpHull> hull = WarpHull.of(Minecraft.getInstance().level, id, true);
+            if (WarpPainter.own(nanos) != null) {
+                return hull.map(h -> drawn(h, nanos)).orElse(null);
+            }
             return hull.map(h -> MovieOutside.drawn(h, pose(nanos), nanos / 1e9, sway(nanos), transit(nanos),
                     AccessibilityHolder.get().motionReduced())).orElse(null);
         }
@@ -217,10 +237,22 @@ public final class WarpCamera {
         WarpVisuals v = WarpClient.visuals();
         double left = v.secondsToDropOut(now);
         if (!Double.isNaN(left)) {
-            return left <= SPACE_BEFORE && Double.isNaN(goingInTransit(now)) ? -left : Double.NaN;
+            return left <= before() && Double.isNaN(goingInTransit(now)) ? -left : Double.NaN;
         }
         double q = v.catchClock(now);
         return q >= 0 ? q : Double.NaN;
+    }
+
+    private static boolean transwarp() {
+        return WarpClient.visuals().way() == Warp.Kind.TRANSWARP;
+    }
+
+    private static boolean riptide() {
+        return WarpClient.visuals().way() == Warp.Kind.RIPTIDE;
+    }
+
+    private static double before() {
+        return transwarp() ? TRANSWARP_BEFORE : SPACE_BEFORE;
     }
 
     private static double goingInTransit(long now) {
@@ -232,7 +264,7 @@ public final class WarpCamera {
     static boolean transit(long now) {
         WarpVisuals v = WarpClient.visuals();
         return v.current().state() == Warp.State.TRANSIT && Double.isNaN(goingInTransit(now))
-                && !(v.secondsToDropOut(now) <= SPACE_BEFORE);
+                && !(v.secondsToDropOut(now) <= before());
     }
 
     /** @return how she is drawn now, from outside */
@@ -247,6 +279,18 @@ public final class WarpCamera {
             return WarpMotion.arrival(q, calm);
         }
         return transit(now) ? WarpMotion.underWay(gone(now) - SPACE_AFTER, calm) : WarpMotion.Pose.REST;
+    }
+
+    /** How she is drawn on a warp with a painter of its own. */
+    private static double[] drawn(WarpHull h, long now) {
+        boolean calm = AccessibilityHolder.get().motionReduced();
+        double k = going(now);
+        double q = coming(now);
+        WarpPainter painter = WarpPainter.own(now);
+        return !Double.isNaN(k) ? painter.drawn(h, k, true, now, calm)
+                : !Double.isNaN(q) ? painter.drawn(h, q, false, now, calm)
+                : transwarp() ? TranswarpOutside.drawn(h, TranswarpMotion.underWay(now / 1e9, WarpLook.sway(), calm))
+                : RiptideOutside.drawn(h, RiptideOutside.underWay(now, calm));
     }
 
     /** @return how much of her sway she has now, 0 to 1 */
@@ -302,13 +346,32 @@ public final class WarpCamera {
         WarpShots.Shot shot;
         if (angle != WarpShots.Angle.MOVIE) {
             shot = WarpShots.held(angle, la);
+            boolean leaving = !Double.isNaN(k);
+            double through = transwarp() ? leaving ? TranswarpMotion.HOLE_AHEAD : TranswarpMotion.HOLE_BEHIND
+                    : riptide() ? leaving ? dev.voidcraft.client.warp.RiptideMotion.WATER_AHEAD
+                            : dev.voidcraft.client.warp.RiptideMotion.WATER_BEHIND : 0;
+            double back = through == 0 ? 1 : WarpShots.back(angle, through, k, q);
+            for (int a = 0; a < 3; a++) {
+                shot.eye()[a] *= back;
+            }
+            double on = la * WarpShots.toward(angle, through, k, q);
+            shot.eye()[2] += on;
+            shot.at()[2] += on;
         } else if (!Double.isNaN(k)) {
-            shot = WarpShots.leaving(k, la);
+            shot = transwarp() ? WarpShots.transwarpLeaving(k, la) : riptide() ? WarpShots.riptideLeaving(k, la)
+                    : WarpShots.leaving(k, la);
         } else if (!Double.isNaN(q)) {
-            shot = WarpShots.arriving(q, la);
+            shot = transwarp() ? WarpShots.transwarpArriving(q, la) : riptide() ? WarpShots.riptideArriving(q, la)
+                    : WarpShots.arriving(q, la);
         } else if (transit(now)) {
             double left = WarpClient.visuals().secondsToDropOut(now);
-            shot = WarpShots.underWay(gone(now), Double.isNaN(left) ? 30 : left, WarpMotion.sway(now / 1e9, true), la);
+            boolean still = AccessibilityHolder.get().motionReduced();
+            WarpShots.Shot stream = !riptide() || Double.isNaN(left) ? null : WarpShots.stream(
+                    WarpClient.visuals().secondsSinceJump(now), left, RiptideOutside.underWay(now, still), la);
+            shot = stream != null ? stream : transwarp() ? WarpShots.tunnel(gone(now), Double.isNaN(left) ? 30 : left,
+                    TranswarpMotion.underWay(now / 1e9, WarpLook.sway(), AccessibilityHolder.get().motionReduced()), la)
+                    : WarpShots.underWay(gone(now), Double.isNaN(left) ? 30 : left,
+                            WarpMotion.sway(now / 1e9, true), la);
         } else if (snapAt != 0) {
             shot = WarpShots.arriving(endAt == 0 ? 0 : (now - endAt) / 1e9, la);
         } else {
@@ -338,7 +401,7 @@ public final class WarpCamera {
 
     /** @return the field of view the world is drawn with: the Movie's while the view is outside */
     public static double fov(double own) {
-        return on ? FOV : own;
+        return !on ? own : transwarp() && transit(System.nanoTime()) ? TUNNEL_FOV : FOV;
     }
 
     /**

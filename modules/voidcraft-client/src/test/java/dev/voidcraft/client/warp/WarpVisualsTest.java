@@ -10,6 +10,8 @@ import dev.voidcraft.model.warp.Warp.Refusal;
 import dev.voidcraft.model.warp.Warp.State;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /** Issue #43, ADR-0171 D9: every warp visual amount follows the server's records and the clock, and nothing else. */
 class WarpVisualsTest {
@@ -73,23 +75,45 @@ class WarpVisualsTest {
         assertEquals(0, v.exitShock(2 * S + 1), "forgotten on a disconnect");
     }
 
-    /**
-     * Round 5 (2026-12-28): what a trip was is taken from the trip {@link WarpVisuals#end} hands back, never read from
-     * the visuals after it (in the transwarp checkout a step-off read the way after forgetting it, and a transwarp or a
-     * Riptide was seen going with normal warp's bubble and net).
-     */
     @Test
-    void oneWhoStepsOffInHerSpinUpIsHandedTheTripAsItWas() {
+    void theWayOfATripThatIsOverIsForgottenWithIt() {
+        WarpVisuals v = new WarpVisuals();
+        v.accept(new Warp.Progress(1, State.ENGAGING, Refusal.NONE, DropCause.NONE, "Sol", "Alpha Centauri", 1000, 0,
+                0, 0, true, 0.6f, -0.8f, List.of(), false, 4, 4, Refusal.NONE, List.of(), 0, Warp.Kind.TRANSWARP), 0);
+        assertEquals(Warp.Kind.TRANSWARP, v.way());
+        assertEquals(Warp.Kind.TRANSWARP, v.end(S).way(), "the trip that ends is handed back as it was");
+        assertEquals(Warp.Kind.NORMAL, v.way(), "a release or a disconnect forgets it");
+    }
+
+    /**
+     * Round 5 (2026-12-28, {@code bugs9/{riptide,transwarp}-up-early.mp4}): one who flew off her in her spin-up saw a
+     * transwarp or a Riptide go with normal warp's bubble and net, because the step-off forgot the trip and only then
+     * asked which way she went. What a trip was is taken from the trip {@link WarpVisuals#end} hands back, and the
+     * sighting made from it goes by her own way, for every way.
+     */
+    @ParameterizedTest
+    @EnumSource(Warp.Kind.class)
+    void oneWhoStepsOffInHerSpinUpSeesHerGoByHerOwnWay(Warp.Kind kind) {
         WarpVisuals v = new WarpVisuals();
         v.accept(new Warp.Progress(7, State.ENGAGING, Refusal.NONE, DropCause.NONE, "Sol", "Alpha Centauri", 1000, 0,
-                0, 0, true, 0.6f, -0.8f, List.of()), 0);
+                0, 0, true, 0.6f, -0.8f, List.of(), false, 4, 4, Refusal.NONE, List.of(), 0, kind), 0);
         WarpVisuals.Ended trip = v.end(S);
+        assertEquals(kind, trip.way(), "the way she went");
         assertEquals(7, trip.request(), "the trip they left");
-        assertEquals(1 - WarpVisuals.BOW_SECONDS, trip.clock(), 1e-9, "where her spin-up had got to");
+        assertEquals(1 - WarpVisuals.spinUpSeconds(kind), trip.clock(), 1e-9, "where her spin-up had got to");
         assertArrayEquals(new double[] {0.6, -0.8}, trip.heading().orElseThrow(), 1e-6, "her lane");
-        assertEquals("normal", WarpVisuals.Ended.WAY, "the one way this checkout has, as the live run reads it");
         assertEquals(State.IDLE, v.current().state(), "and the visuals hold no trip after it");
         assertTrue(Double.isNaN(v.snapClock(S)), "no spin-up is drawn for them any longer");
+
+        double[] lane = trip.heading().orElseThrow();
+        WarpSightings.Sighting seen = new WarpSightings().steppedOff(new Warp.Event(Warp.EventKind.ENGAGE, 0, 64, 0,
+                12, (float) lane[0], (float) lane[1], trip.way()), trip.clock(), S);
+        assertEquals(kind, seen.event().way(), "she is seen going by her own way");
+        assertEquals(switch (kind) {
+            case NORMAL -> WarpSightings.DEPARTURE_AFTER;
+            case TRANSWARP -> TranswarpMotion.DEPARTURE_SECONDS;
+            case RIPTIDE -> RiptideMotion.DEPARTURE_SECONDS;
+        }, seen.after(), 1e-9, "and for as long as her way is drawn");
     }
 
     /** ADR-0171 Amendment 5: an emergency warp is named for what it is on the strip. */

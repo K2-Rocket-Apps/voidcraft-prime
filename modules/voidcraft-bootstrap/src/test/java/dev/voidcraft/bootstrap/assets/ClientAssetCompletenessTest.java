@@ -135,7 +135,12 @@ final class ClientAssetCompletenessTest {
     // 716 KiB, scripts/warp-sound/render.mjs), rendered through the Movie's own mixing desk at 48 kHz. The owner asked
     // for them at full quality (libvorbis quality 10) rather than squeezed to fit, for now, so the budget grew to
     // hold them.
-    private static final long MAX_TOTAL_SOUND_BYTES = 2208 * 1024;
+    // Transwarp and Riptide raised it to 4096 KiB: the Movie's sound for each in fourteen more pieces (six for
+    // transwarp, about 977 KiB, and eight for Riptide, about 908 KiB; together about 1884 KiB, render.mjs t and m),
+    // mono at 48 kHz and libvorbis quality 10 like the normal warp's. The owner asked for the Movie's sounds at full
+    // quality and never to swap or squeeze them, so the budget grew to hold them. The 137 files total about 4082 KiB,
+    // which leaves about 14 KiB: the next cue must raise it again.
+    private static final long MAX_TOTAL_SOUND_BYTES = 4096 * 1024;
 
     private static final int TICKS_PER_SECOND = 20;
 

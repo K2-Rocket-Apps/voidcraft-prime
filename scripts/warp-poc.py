@@ -47,7 +47,8 @@ GRADLEW = str(ROOT / ("gradlew.bat" if os.name == "nt" else "gradlew"))
 # The Movie's fixed cameras (movie.js DIR): right of her, above her and ahead of her, in her own axes.
 SPOTS = {"front": (0.42, 0.16, 1.0), "side": (1.0, 0.14, 0.12), "behind": (-0.3, 0.34, -1.0),
          "above": (0.22, 1.0, -0.42)}
-VIEWS = [*SPOTS, "arrive", "bridge", "hull", "turn"]
+CAMERAS = ["cam-movie", "cam-front", "cam-side", "cam-behind", "cam-above"]
+VIEWS = [*SPOTS, "arrive", "bridge", "hull", "turn", *CAMERAS]
 # The Endeavour's longest measure, metres, and how many of them off the Movie stands (2.6 * 0.85 + 0.7).
 LENGTH = 61
 STAND_OFF = 2.91
@@ -56,6 +57,8 @@ MOVIE = {"front": ("out-front.mp4", 11.83), "side": ("out-side.mp4", 15.03), "be
          "above": ("out-above.mp4", 12.47), "bridge": ("movie-you.mp4", 11.67)}
 MOVIE_TRANSIT = 31.0
 GOING = [-2.4, -1.6, -0.9, -0.3, 0.0, 0.07, 0.15, 0.3, 0.7, 1.4]
+# How long her drive runs up before the jump, seconds, for each kind of warp.
+SPIN_UP = {"normal": 3.0, "transwarp": 3.4, "riptide": 3.1}
 COMING = [-0.4, -0.15, -0.05, 0.05, 0.2, 0.4, 0.7, 1.1, 1.8, 2.8]
 
 
@@ -147,7 +150,7 @@ def prepare(port: int, film: bool) -> Path:
     (RUN / "eula.txt").write_text("eula=true\n")
     # About 30 s down the lane to Alpha Centauri on the Endeavour's light coils, as in the Movie; she drops out at rest.
     (RUN / "config" / "voidcraft-warp.properties").write_text(
-        f"enabled=true\nseconds_per_light_year={1.5 if film else 5}\narrival_standoff_metres=120000\narrival_speed=0\n")
+        f"enabled=true\nseconds_per_light_year={os.environ.get('WARP_POC_SECONDS', '1.5') if film else 5}\narrival_standoff_metres=120000\narrival_speed=0\n")
     (RUN / "server.properties").write_text("\n".join([
         f"level-name={LEVEL}", "level-type=minecraft\\:flat", "generate-structures=false", "spawn-npcs=false",
         "spawn-animals=false", "spawn-monsters=false", f"view-distance={16 if film else 8}", "simulation-distance=6", "max-players=4",
@@ -181,6 +184,7 @@ class Rig:
     def __init__(self, film: Path | None, movie: Path | None = None, only: list[str] | None = None) -> None:
         self.film = film
         self.times = False
+        self.kind = "normal"
         self.movie = movie
         self.only = only or VIEWS
         self.reports = ROOT / "build" / "reports" / "warp-poc"
@@ -238,7 +242,8 @@ class Rig:
                                        + (["-Dvoidcraft.warp.times=true"] if self.times else []), cwd=ROOT,
                                        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         threading.Thread(target=self.client_log.pump, args=(self.client.stdout,), daemon=True).start()
-        if not self.server_log.wait(rf"{PLAYER} joined the game", 900):
+        came = self.server_log.wait(rf"{PLAYER} joined the game|name={PLAYER}.*lost connection", 900)
+        if not came or "joined" not in came.group(0):
             raise SystemExit("the game did not join: see " + str(self.reports / "client.log"))
         self.say(f"op {PLAYER}")
         self.say(f"gamemode creative {PLAYER}")
@@ -285,6 +290,12 @@ class Rig:
         self.state("IDLE", 90)
         self.say(f"voidcraftdev nav plan {self.ship} confirm {destination} fastest")
         time.sleep(2)
+        if self.kind != "normal":
+            # An order given in the same tick as the next one is dropped by it: this waits for its answer.
+            mark = self.server_log.mark()
+            self.say(f"voidcraftdev warp {self.ship} {self.kind}")
+            if not self.server_log.wait(rf"WARP-COMMAND .*intent={self.kind.upper()} .*answer=NONE", 15, mark):
+                raise SystemExit(f"her drive did not take {self.kind}")
         self.say(f"voidcraftdev warp {self.ship} arm")
         if not self.state("READY", limit):
             print("    the field did not come READY: `voidcraftdev warp here inspect` says why", flush=True)
@@ -430,7 +441,7 @@ class Rig:
         destinations = ["voidcraft:centauri", "voidcraft:sol"]
         for n, view in enumerate(self.only):
             print(f"==> {view}", flush=True)
-            if view in ("bridge", "hull"):
+            if view in ("bridge", "hull", *CAMERAS):
                 self.say(f"gamemode creative {PLAYER}")
             self.shoot(view, destinations[n % 2])
 
@@ -446,8 +457,15 @@ class Rig:
         self.say(f"execute in voidcraft:space run tp {PLAYER} {ex:.2f} {ey - 1.62:.2f} {ez:.2f} "
                  f"facing {x:.2f} {y - 1.62:.2f} {z:.2f}")
 
+    def before_the_way_out(self, x: float, y: float, z: float, bx: float, bz: float) -> None:
+        """Stands ahead of where she will come to, looking back past it at what she comes out of."""
+        right, up, ahead, look = 1.8 * LENGTH, 0.4 * LENGTH, 2.5 * LENGTH, -2.0 * LENGTH
+        self.say(f"gamemode spectator {PLAYER}")
+        self.say(f"execute in voidcraft:space run tp {PLAYER} {x + bz * right + bx * ahead:.2f} {y + up - 1.62:.2f} "
+                 f"{z - bx * right + bz * ahead:.2f} facing {x + bx * look:.2f} {y - 1.62:.2f} {z + bz * look:.2f}")
+
     def shoot(self, view: str, destination: str) -> None:
-        aboard = view in ("bridge", "hull")
+        aboard = view in ("bridge", "hull", *CAMERAS)
         if view == "turn":
             # Her swing onto her lane while she charges, from above her quarter.
             px, py, pz, bx, bz = self.pose()
@@ -474,6 +492,9 @@ class Rig:
         if not aboard:
             self.spot("side" if view == "arrive" else view, px, py, pz, bx, bz)
             time.sleep(5)
+        if view in CAMERAS:
+            (self.client_dir / "warp-film-camera.txt").write_text(view.removeprefix("cam-").upper())
+            time.sleep(1)
         self.record(view)
         time.sleep(1.5)
         mark, seen = self.server_log.mark(), self.client_log.mark()
@@ -485,7 +506,10 @@ class Rig:
             time.sleep(1)
             if there:
                 ax, az = int(there.group(1)) * 16 + 8, int(there.group(2)) * 16 + 8
-                self.spot("side", ax, py, az, bx, bz)
+                if self.kind != "normal":
+                    self.before_the_way_out(ax, py, az, bx, bz)
+                else:
+                    self.spot("side", ax, py, az, bx, bz)
         self.wait_arrival(mark)
         time.sleep(4.5 if aboard or view == "arrive" else 0.5)
         self.alive()
@@ -495,7 +519,7 @@ class Rig:
         ended = self.client_log.when(r"WARP-CLIENT (event=(ARRIVE|DROP_OUT)|state=(ARRIVING|DROPPING_OUT|COOLDOWN))",
                                      seen)
         if clip and began and view != "arrive":
-            self.sheet(view, "going", clip, began + 3.0, GOING)
+            self.sheet(view, "going", clip, began + SPIN_UP[self.kind], GOING)
         if clip and ended and (aboard or view == "arrive"):
             self.sheet(view, "coming", clip, ended, COMING)
 
@@ -511,7 +535,7 @@ class Rig:
         print(f"    {view} {part}: the moment is {at:.2f} s into {clip.name}", flush=True)
         rows = [(clip, at)]
         name, snap = MOVIE.get("side" if view == "arrive" else view, (None, 0.0))
-        if self.movie and name:
+        if self.movie and name and self.kind == "normal":
             rows.insert(0, (self.movie / name, snap + (MOVIE_TRANSIT if part == "coming" else 0.0)))
         inputs, joins = [], []
         half = len(clocks) // 2
