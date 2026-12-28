@@ -77,6 +77,32 @@ record WarpHull(double[] centre, double[] right, double[] up, double[] bow, doub
                 new double[] {r * 0.5, r * 0.35, r * 1.4});
     }
 
+    /** @return whether an event happened where she is: two hulls cannot share a place */
+    boolean near(dev.voidcraft.model.warp.Warp.Event e) {
+        double r = Math.max(8, e.radius() * 0.5);
+        double x = e.x() - centre[0];
+        double y = e.y() - centre[1];
+        double z = e.z() - centre[2];
+        return x * x + y * y + z * z <= r * r;
+    }
+
+    /**
+     * An event of hers, as the server would tell it.
+     *
+     * @param kind what happens
+     * @param lane the way she goes, level (x, z); her bow's when unknown
+     * @return the event
+     */
+    dev.voidcraft.model.warp.Warp.Event event(dev.voidcraft.model.warp.Warp.EventKind kind, Optional<double[]> lane) {
+        double[] to = lane.orElseGet(() -> new double[] {bow[0], bow[2]});
+        double flat = Math.hypot(to[0], to[1]);
+        double x = flat < 1e-6 ? 0 : to[0] / flat;
+        double z = flat < 1e-6 ? 1 : to[1] / flat;
+        double r = Math.max(size[0], Math.max(size[1], size[2])) / 2 + 4;
+        return new dev.voidcraft.model.warp.Warp.Event(kind, centre[0], centre[1], centre[2],
+                (float) Math.max(1, Math.min(512, r)), (float) x, (float) z);
+    }
+
     /**
      * @param level the client level
      * @param id the ship

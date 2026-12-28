@@ -167,17 +167,7 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
             };
             return List.of(runtime.fireHazardNow(key, kind, magnitude));
         }
-        dev.voidcraft.model.warp.Warp.Intent intent = switch (word) {
-            case "arm" -> dev.voidcraft.model.warp.Warp.Intent.ARM;
-            case "confirm" -> dev.voidcraft.model.warp.Warp.Intent.CONFIRM;
-            case "engage" -> dev.voidcraft.model.warp.Warp.Intent.ENGAGE;
-            case "abort" -> dev.voidcraft.model.warp.Warp.Intent.ABORT;
-            case "resume" -> dev.voidcraft.model.warp.Warp.Intent.RESUME;
-            case "return" -> dev.voidcraft.model.warp.Warp.Intent.RETURN;
-            case "emergency" -> dev.voidcraft.model.warp.Warp.Intent.EMERGENCY;
-            default -> throw new DevCommandGatewayException("expected inspect, arm, confirm, engage, abort, resume,"
-                    + " return or emergency");
-        };
+        dev.voidcraft.model.warp.Warp.Intent intent = intentOf(word);
         // ADR-0171 Amendment 5: the emergency override is the Captain's when the ship has a Captain's console, else the
         // Helm's (which the runtime accepts only while nobody sits in the Captain's chair). A server seat is no one
         // sitting there.
@@ -197,6 +187,44 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
                 : dev.voidcraft.model.station.StationCommandKinds.WARP_HELM;
         var payload = new dev.voidcraft.model.station.CommandPayload.WarpPayload(intent);
         return List.of(translating(() -> ctx.stationCommands().warp(ctx, ship, new ActorKey(1L), kind, payload)));
+    }
+
+    private static dev.voidcraft.model.warp.Warp.Intent intentOf(String word) {
+        return switch (word) {
+            case "arm" -> dev.voidcraft.model.warp.Warp.Intent.ARM;
+            case "confirm" -> dev.voidcraft.model.warp.Warp.Intent.CONFIRM;
+            case "engage" -> dev.voidcraft.model.warp.Warp.Intent.ENGAGE;
+            case "abort" -> dev.voidcraft.model.warp.Warp.Intent.ABORT;
+            case "resume" -> dev.voidcraft.model.warp.Warp.Intent.RESUME;
+            case "return" -> dev.voidcraft.model.warp.Warp.Intent.RETURN;
+            case "emergency" -> dev.voidcraft.model.warp.Warp.Intent.EMERGENCY;
+            default -> throw new DevCommandGatewayException("expected inspect, arm, confirm, engage, abort, resume,"
+                    + " return or emergency");
+        };
+    }
+
+    /**
+     * A warp order a scenario gives its own ship. It goes through her stations like {@link #warp}; while the player has
+     * the console it needs, the drive itself is asked, so having the Helm open does not keep her from going.
+     *
+     * @param request {@code <ship> <order>}
+     * @return the answer
+     */
+    public List<String> scenarioWarp(String request) {
+        List<String> answer = warp(request);
+        String held = "refused, " + dev.voidcraft.model.station.StationFaultCode.NO_CONTROL_LEASE;
+        if (answer.isEmpty() || !answer.get(0).startsWith(held)) {
+            return answer;
+        }
+        String[] words = request.trim().split("\\s+");
+        ShipHandle ship = ctx.shipDirectory().resolve(new ShipKey(Long.parseLong(words[0]))).value().orElseThrow(
+                () -> new DevCommandGatewayException("no active ship " + words[0]));
+        dev.voidcraft.model.warp.Warp.Intent intent = intentOf(words[1].toLowerCase(java.util.Locale.ROOT));
+        var actor = intent == dev.voidcraft.model.warp.Warp.Intent.CONFIRM
+                ? dev.voidcraft.domain.warp.WarpMachine.Actor.ENGINEERING
+                : dev.voidcraft.domain.warp.WarpMachine.Actor.HELM;
+        return List.of("her console is in use; asked the drive itself to " + words[1] + ": "
+                + warps.get().command(ship, intent, actor, ctx.tick()));
     }
 
     private java.util.function.Supplier<dev.voidcraft.bootstrap.navigation.NavigationRuntime> navigations = () -> null;

@@ -64,7 +64,15 @@ final class MovieOutside {
     }
 
     static void accept(Warp.Event event, long now) {
-        WarpSightings.Sighting s = SIGHTINGS.accept(event, now);
+        keep(SIGHTINGS.accept(event, now), now);
+    }
+
+    /** Her own crew's player has left her part way through her spin-up: they see the rest of it, and her going. */
+    static void steppedOff(Warp.Event event, double clock, long now) {
+        keep(SIGHTINGS.steppedOff(event, clock, now), now);
+    }
+
+    private static void keep(WarpSightings.Sighting s, long now) {
         if (s == null) {
             return;
         }

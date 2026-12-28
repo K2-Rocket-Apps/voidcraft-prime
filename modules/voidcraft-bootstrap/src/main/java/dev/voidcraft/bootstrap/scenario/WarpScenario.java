@@ -17,8 +17,9 @@ import java.util.UUID;
 
 /**
  * {@code /voidcraftdev scenario warp}: the player on the Endeavour's bridge in space, her route set and her warp field
- * charging, so that the only thing left to do is press ENGAGE. {@code /voidcraftdev scenario warp watch} puts them
- * outside instead: she comes about, goes by herself, and they are taken to the far end to see her arrive.
+ * charging; when she is ready she goes by herself, so they are free to look round or fly out and watch.
+ * {@code /voidcraftdev scenario warp watch} puts them outside to begin with, and takes them to the far end to see her
+ * arrive.
  *
  * <p>The scenario gives the orders a crew would, through the same station commands; the production drive decides what
  * happens. When she has arrived she is given the way back, until the scenario is stopped.
@@ -61,8 +62,8 @@ public final class WarpScenario implements ScenarioDefinition {
     private static final int HOLD_TICKS = 5_000;
     /** How long an order is given to show before it is given again. */
     private static final int ORDER_TICKS = 60;
-    /** How long a watched ship stands ready before she goes. */
-    private static final int WATCH_READY_TICKS = 80;
+    /** How long she stands ready before she goes. */
+    private static final int READY_TICKS = 80;
     /** How long after she has gone the watcher is taken to the far end: the strings have died away by then. */
     private static final int WATCH_FOLLOW_TICKS = 70;
     /** How long after an arrival she is given the way back. */
@@ -93,7 +94,7 @@ public final class WarpScenario implements ScenarioDefinition {
     @Override
     public String summary() {
         return watch ? "watch the Endeavour come about, jump and arrive"
-                : "the Endeavour's bridge, her route set and her warp field charging: press ENGAGE";
+                : "the Endeavour's bridge, her route set and her warp field charging: she goes by herself";
     }
 
     @Override
@@ -179,8 +180,8 @@ public final class WarpScenario implements ScenarioDefinition {
                 run.beat("Watch her: she charges, comes about onto her lane and goes by herself.");
             } else {
                 run.beat("You have her bridge. Her warp field is charging for " + far() + " and she is coming about."
-                        + " When it is READY, open the Helm (the console ahead, on the right hand) and press ENGAGE"
-                        + " on its warp panel. The = key watches her from outside, left and right change the angle.");
+                        + " When she is READY she goes by herself: stay aboard, or fly out and watch. The = key"
+                        + " watches her from outside, left and right change the angle.");
             }
         }
 
@@ -218,7 +219,7 @@ public final class WarpScenario implements ScenarioDefinition {
                     if (!progress.confirmed() && now >= notBefore) {
                         notBefore = now + ORDER_TICKS;
                         order(run, "warp", orders.drive(ship.value() + " confirm"));
-                    } else if (watch && progress.confirmed() && now - since >= WATCH_READY_TICKS && now >= notBefore) {
+                    } else if (progress.confirmed() && now - since >= READY_TICKS && now >= notBefore) {
                         notBefore = now + ORDER_TICKS;
                         order(run, "warp", orders.drive(ship.value() + " engage"));
                     }
@@ -242,7 +243,7 @@ public final class WarpScenario implements ScenarioDefinition {
                 case CHARGING, READY -> {
                     charge = false;
                     if (progress.state() == Warp.State.READY && !watch) {
-                        run.beat("READY for " + far() + ": press ENGAGE on the Helm's warp panel.");
+                        run.beat("READY for " + far() + ": she goes in a few seconds.");
                     }
                 }
                 case TRANSIT -> followed = false;

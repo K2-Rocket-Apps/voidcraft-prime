@@ -244,6 +244,17 @@ public final class WarpMotion {
     }
 
     /**
+     * What of her sway her crew feel in the room about them. The rest shows in the sky, which turns the other way: she
+     * rolls, and they lean less than she does.
+     *
+     * @param t the clock
+     * @return the room's drift to her right and up, metres, and its roll about her bow, radians
+     */
+    public static double[] deck(double t) {
+        return new double[] {wob(t * 0.7, 1) * 0.06, wob(t * 0.6, 2) * 0.05, sway(t, true)[3] * 0.3};
+    }
+
+    /**
      * How much of the sway a ship seen leaving has: none before her spin-up is seen, so she never jumps into it.
      *
      * @param k seconds from the snap

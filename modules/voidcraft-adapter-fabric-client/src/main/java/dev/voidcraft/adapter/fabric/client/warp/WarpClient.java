@@ -78,9 +78,15 @@ public final class WarpClient {
                             progress.chargePermille(), progress.progressPermille(), progress.etaTicks());
                 }
                 if (progress.request() == over && progress.state() != Warp.State.IDLE
+                        && !(steppedOff && progress.state() == Warp.State.TRANSIT)
                         && (client.player == null || WarpHold.aboard(client.player).isEmpty())) {
                     // Her crew list still has them, but this trip has gone on without them.
                     return;
+                }
+                if (steppedOff) {
+                    // Back aboard before she went, or taken along after all: she is theirs again, not one seen going.
+                    steppedOff = false;
+                    WarpEventEffects.clear();
                 }
                 over = -1;
                 Warp.Progress before = VISUALS.current();
@@ -107,6 +113,11 @@ public final class WarpClient {
                     VISUALS.shudder(System.nanoTime());
                     WarpAudio.onShudder();
                 } else {
+                    if (event.kind() == Warp.EventKind.DEPART && VISUALS.current().state() == Warp.State.ENGAGING
+                            && WarpHold.ridden(client.level).filter(h -> h.near(event)).isPresent()) {
+                        // Only those she leaves behind are told she has gone.
+                        stepOff(client);
+                    }
                     WarpEventEffects.add(event, System.nanoTime());
                     WarpAudio.onEvent(event);
                 }
@@ -150,6 +161,10 @@ public final class WarpClient {
      * How long a player under warp may be off every ship before the warp is over for them: the jump itself is shorter.
      */
     private static final int LEFT_TICKS = 40;
+    /** How long a player may be out of her bubble in the spin-up, when nothing moves her, before they are off her. */
+    private static final int STEPPED_OFF_TICKS = 5;
+    /** Whether they left her in her spin-up, and now watch her go. */
+    private static boolean steppedOff;
     private static net.minecraft.client.multiplayer.ClientLevel level;
     private static int left;
     /** The trip that has gone on without this player, by its request; -1 none. */
@@ -171,6 +186,11 @@ public final class WarpClient {
             return;
         }
         left = WarpHold.aboard(client.player).isPresent() ? 0 : left + 1;
+        if (!moved && client.player.isAlive() && left >= STEPPED_OFF_TICKS
+                && VISUALS.current().state() == Warp.State.ENGAGING && WarpHold.ridden(client.level).isPresent()) {
+            stepOff(client);
+            return;
+        }
         if (moved || !client.player.isAlive() || left > LEFT_TICKS) {
             over = VISUALS.current().request();
             LOGGER.info("WARP-CLIENT over for this player: moved={} alive={} off={}", moved, client.player.isAlive(),
@@ -178,6 +198,25 @@ public final class WarpClient {
             forget();
             left = 0;
         }
+    }
+
+    /**
+     * A player who has left her in her spin-up: from now on she is a ship they see go, from the moment she has reached,
+     * and none of her crew's picture is theirs. Her spin-up's sound plays on.
+     */
+    private static void stepOff(Minecraft client) {
+        long now = System.nanoTime();
+        double clock = VISUALS.snapClock(now);
+        java.util.Optional<WarpHull> hull = WarpHold.ridden(client.level);
+        java.util.Optional<double[]> lane = VISUALS.heading();
+        LOGGER.info("WARP-CLIENT stepped off request={} clock={}", VISUALS.current().request(), clock);
+        over = VISUALS.current().request();
+        steppedOff = true;
+        left = 0;
+        VISUALS.invalidate();
+        WarpCamera.off();
+        WarpHold.forget();
+        hull.ifPresent(h -> MovieOutside.steppedOff(h.event(Warp.EventKind.ENGAGE, lane), clock, now));
     }
 
     /** How much of the shake reaches a crew member her artificial gravity and inertial dampers hold. */
@@ -210,9 +249,10 @@ public final class WarpClient {
             pitch = WarpMotion.jolt(t, 13) * 0.03 * ra;
             roll = WarpMotion.jolt(t * 0.8, 17) * 0.035 * ra;
         } else if (VISUALS.underWay(now)) {
+            double held = client.player != null && CrewGravityClient.holds(client.player) ? DAMPED : 1;
             double sway = VISUALS.swayAmount(now) * WarpLook.sway();
-            double sh = VISUALS.shake(now, false) * WarpLook.shake()
-                    * (client.player != null && CrewGravityClient.holds(client.player) ? DAMPED : 1);
+            double sh = VISUALS.shake(now, false) * WarpLook.shake() * held;
+            deck(pose, client.gameRenderer.getMainCamera(), t, sway * held);
             yaw = WarpMotion.wob(t * 0.6, 2) * 0.008 * sway + WarpMotion.jolt(t, 1) * 0.007 * sh;
             pitch = WarpMotion.wob(t * 0.5, 7) * 0.006 * sway + WarpMotion.jolt(t, 6) * 0.009 * sh;
             pose.translate(0, -WarpMotion.jolt(t, 9) * 0.02 * sh, 0);
@@ -228,6 +268,30 @@ public final class WarpClient {
             pose.mulPose(com.mojang.math.Axis.XP.rotation((float) pitch));
             pose.mulPose(com.mojang.math.Axis.YP.rotation((float) yaw));
         }
+    }
+
+    /**
+     * The deck swaying under them: the room rolls slowly about her own bow and shifts a little, whichever way they look,
+     * as part of the roll and drift she is seen to have from outside.
+     */
+    private static void deck(com.mojang.blaze3d.vertex.PoseStack pose, net.minecraft.client.Camera camera, double t,
+            double sway) {
+        double[] bow = sway <= 0 ? null : aboardHeading().orElse(null);
+        if (bow == null) {
+            return;
+        }
+        double[] d = WarpMotion.deck(t);
+        org.joml.Vector3f shift = seen(camera, -bow[1] * d[0] * sway, d[1] * sway, bow[0] * d[0] * sway);
+        pose.translate(shift.x, shift.y, shift.z);
+        org.joml.Vector3f about = seen(camera, bow[0], 0, bow[1]).normalize();
+        pose.mulPose(new org.joml.Quaternionf().rotationAxis((float) (d[2] * sway), about));
+    }
+
+    /** A level direction as the camera has it: x to its right, y up, z toward it. */
+    private static org.joml.Vector3f seen(net.minecraft.client.Camera camera, double x, double y, double z) {
+        org.joml.Vector3f v = new org.joml.Vector3f((float) x, (float) y, (float) z);
+        return new org.joml.Vector3f(-v.dot(camera.getLeftVector()), v.dot(camera.getUpVector()),
+                -v.dot(camera.getLookVector()));
     }
 
     /**
@@ -253,6 +317,7 @@ public final class WarpClient {
     /** A new connection, or none. */
     private static void disconnected() {
         over = -1;
+        steppedOff = false;
         MovieWarpAudio.forgetTrip();
         forget();
     }

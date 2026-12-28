@@ -1,5 +1,9 @@
 package dev.voidcraft.adapter.vs.client.warp;
 
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
@@ -76,10 +80,11 @@ public final class VsWarpRenderMotion {
             return false;
         }
         Provider mine = PROVIDERS.get(shipId);
-        if (mine == null || client.getTransformProvider() != mine) {
+        if (mine == null || client.getTransformProvider() != mine.given) {
             ClientShipTransformProvider before = client.getTransformProvider();
-            mine = new Provider(before instanceof Provider p ? p.before : before);
-            client.setTransformProvider(mine);
+            Provider ours = ours(before);
+            mine = new Provider(ours != null ? ours.before : before);
+            client.setTransformProvider(mine.given);
             PROVIDERS.put(shipId, mine);
         }
         mine.motion = motion;
@@ -108,14 +113,14 @@ public final class VsWarpRenderMotion {
             Ship ship = level == null ? null : ValkyrienSkies.getShipById(level, e.getKey());
             if (e.getValue().motion != null) {
                 // A jump leaves her nowhere for a few frames; one gone for longer has been unloaded in mid-motion.
-                boolean hers = ship instanceof ClientShip c && c.getTransformProvider() == e.getValue();
+                boolean hers = ship instanceof ClientShip c && c.getTransformProvider() == e.getValue().given;
                 e.getValue().gone = hers ? 0 : e.getValue().gone + 1;
                 if (e.getValue().gone < GONE_TICKS) {
                     continue;
                 }
                 e.getValue().motion = null;
             }
-            if (ship instanceof ClientShip client && client.getTransformProvider() == e.getValue()) {
+            if (ship instanceof ClientShip client && client.getTransformProvider() == e.getValue().given) {
                 client.setTransformProvider(e.getValue().before);
             }
             it.remove();
@@ -131,8 +136,29 @@ public final class VsWarpRenderMotion {
         PROVIDERS.clear();
     }
 
+    /** The provider behind one this class gave a ship, or null when it is another's. */
+    private static Provider ours(ClientShipTransformProvider given) {
+        return given != null && Proxy.isProxyClass(given.getClass())
+                && Proxy.getInvocationHandler(given) instanceof Provider p ? p : null;
+    }
+
+    /** One of Valkyrien Skies' interfaces, answered by a handler: its types then stay out of every public signature. */
+    private static <T> T answering(Class<T> type, InvocationHandler handler) {
+        return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type}, handler));
+    }
+
+    private static Object call(Object target, Method method, Object[] args) throws Throwable {
+        try {
+            return method.invoke(target, args);
+        } catch (InvocationTargetException failure) {
+            throw failure.getCause();
+        }
+    }
+
     /** The wrapping provider: Valkyrien Skies' own interpolation (or the wrapped one's), then the motion on top. */
-    private static final class Provider implements ClientShipTransformProvider {
+    private static final class Provider implements InvocationHandler {
+        /** What Valkyrien Skies is given, which answers through this. */
+        private final ClientShipTransformProvider given = answering(ClientShipTransformProvider.class, this);
         private final ClientShipTransformProvider before;
         private volatile Motion motion;
         private ShipTransform held;
@@ -144,14 +170,21 @@ public final class VsWarpRenderMotion {
         }
 
         @Override
-        public BodyTransform provideNextTransform(ShipTransform previous, ShipTransform current,
-                ShipTransform network) {
-            return before == null ? null : before.provideNextTransform(previous, current, network);
+        public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
+            if (method.getDeclaringClass() == Object.class) {
+                return switch (method.getName()) {
+                    case "equals" -> proxy == args[0];
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    default -> "VsWarpRenderMotion.Provider";
+                };
+            }
+            if (method.getName().equals("provideNextRenderTransform")) {
+                return render((ShipTransform) args[0], (ShipTransform) args[1], (double) args[2]);
+            }
+            return before == null ? null : call(before, method, args);
         }
 
-        @Override
-        public BodyTransform provideNextRenderTransform(ShipTransform previous, ShipTransform current,
-                double partialTick) {
+        private BodyTransform render(ShipTransform previous, ShipTransform current, double partialTick) {
             Motion m = motion;
             BodyTransform base = (before != null ? before : DEFAULT)
                     .provideNextRenderTransform(previous, current, partialTick);
@@ -213,11 +246,12 @@ public final class VsWarpRenderMotion {
         Quaterniondc turned = o.length > 5 && o[5] != 0 ? new Quaterniond(rotation).rotateZ(o[5]) : rotation;
         ShipTransform base = t.copy(position, t.getPositionInShip(), turned, scale);
         double stretch = Math.max(0.05, o[3]);
-        return shown && Math.abs(stretch - 1) > 1e-4 ? new Stretched(base, stretch) : base;
+        return shown && Math.abs(stretch - 1) > 1e-4
+                ? answering(ShipTransform.class, new Stretched(base, stretch)) : base;
     }
 
     /** One transform, its matrices stretched along her bow; everything else is the transform's own. */
-    static final class Stretched implements ShipTransform {
+    private static final class Stretched implements InvocationHandler {
         private final ShipTransform base;
         private final org.joml.Matrix4d toWorld;
         private final org.joml.Matrix4d toModel;
@@ -233,60 +267,16 @@ public final class VsWarpRenderMotion {
         }
 
         @Override
-        public Vector3dc getPosition() {
-            return base.getPosition();
-        }
-
-        @Override
-        public Quaterniondc getRotation() {
-            return base.getRotation();
-        }
-
-        @Override
-        public Vector3dc getScaling() {
-            return base.getScaling();
-        }
-
-        @Override
-        public Vector3dc getPositionInModel() {
-            return base.getPositionInModel();
-        }
-
-        @Override
-        public org.joml.Matrix4dc getToWorld() {
-            return toWorld;
-        }
-
-        @Override
-        public org.joml.Matrix4dc getToModel() {
-            return toModel;
-        }
-
-        @Override
-        public org.joml.Matrix4dc getShipToWorld() {
-            return toWorld;
-        }
-
-        @Override
-        public org.joml.Matrix4dc getWorldToShip() {
-            return toModel;
-        }
-
-        @Override
-        public org.valkyrienskies.core.api.bodies.properties.BodyKinematics withVelocity(Vector3dc velocity,
-                Vector3dc omega) {
-            return base.withVelocity(velocity, omega);
-        }
-
-        @Override
-        public BodyTransform.Builder toBuilder() {
-            return base.toBuilder();
-        }
-
-        @Override
-        public void writeTransform(java.io.DataOutput out) {
-            // Never sent anywhere: a render transform. Written as the transform it views, should anything ask.
-            base.writeTransform(out);
+        public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
+            if (method.isDefault()) {
+                // The interface's own, worked out from the matrices below.
+                return InvocationHandler.invokeDefault(proxy, method, args);
+            }
+            return switch (method.getName()) {
+                case "getToWorld" -> toWorld;
+                case "getToModel" -> toModel;
+                default -> call(base, method, args);
+            };
         }
     }
 }

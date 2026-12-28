@@ -4326,7 +4326,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
 
                         @Override
                         public java.util.List<String> drive(String request) {
-                            return orders.get().warp(request);
+                            return orders.get().scenarioWarp(request);
                         }
 
                         @Override

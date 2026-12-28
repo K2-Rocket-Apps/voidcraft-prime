@@ -28,9 +28,12 @@ final class WarpLook {
     private WarpLook() {
     }
 
-    /** @return how much a warping ship sways and rolls */
+    /** How much more than the Movie's a ship sways: the Movie's own strength was too little to feel in the game. */
+    private static final double SWAY = 1.4;
+
+    /** @return how much a warping ship sways and rolls, 1 the Movie's */
     static double sway() {
-        return sway;
+        return sway * SWAY;
     }
 
     /** @return how hard the view shakes at the snap and the catch, for those aboard */

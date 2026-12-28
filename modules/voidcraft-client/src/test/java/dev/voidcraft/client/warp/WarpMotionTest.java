@@ -138,6 +138,14 @@ class WarpMotionTest {
         double[] under = WarpMotion.sway(2, true);
         assertEquals(s[0] * 1.3, under[0], EPS);
         assertEquals(s[3] + 0.12 * Math.sin(0.8), under[3], EPS);
+        double most = 0;
+        for (double t = 0; t < 60; t += 0.05) {
+            double[] deck = WarpMotion.deck(t);
+            most = Math.max(most, Math.abs(deck[2]));
+            assertTrue(Math.abs(deck[0]) < 0.07 && Math.abs(deck[1]) < 0.06, "the eye never reaches a wall");
+            assertTrue(Math.abs(WarpMotion.deck(t + 0.05)[2] - deck[2]) < 0.003, "slow, never a jerk");
+        }
+        assertTrue(Math.toDegrees(most) > 2 && Math.toDegrees(most) < 4, "felt, and no more: " + most);
         assertEquals(0, WarpMotion.departureSway(-3), EPS);
         assertEquals(1, WarpMotion.departureSway(0), EPS);
         assertEquals(1, WarpMotion.arrivalSway(-0.3), EPS);

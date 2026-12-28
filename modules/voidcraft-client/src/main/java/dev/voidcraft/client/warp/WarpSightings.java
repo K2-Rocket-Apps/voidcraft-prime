@@ -211,6 +211,22 @@ public final class WarpSightings {
         return nearest;
     }
 
+    /**
+     * A ship the viewer was aboard until part way through her spin-up: seen from outside from there on.
+     *
+     * @param event her spin-up, as those outside are told of it
+     * @param clock seconds from her snap, negative; NaN when it is not known, and she is taken to be about to go
+     * @param now the clock, nanoseconds
+     * @return the sighting
+     */
+    public Sighting steppedOff(Warp.Event event, double clock, long now) {
+        double k = Double.isNaN(clock) ? 0 : Math.max(-WarpVisuals.BOW_SECONDS, Math.min(0, clock));
+        Sighting s = new Sighting(event);
+        s.engageAt = now - (long) ((k + WarpVisuals.BOW_SECONDS) * 1e9);
+        add(s);
+        return s;
+    }
+
     private void add(Sighting s) {
         if (sightings.size() >= MAX) {
             sightings.remove(0);

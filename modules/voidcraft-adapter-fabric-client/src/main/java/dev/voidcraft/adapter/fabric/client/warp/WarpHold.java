@@ -199,26 +199,30 @@ public final class WarpHold {
         return parted || rides >= 0 && warping(now) && inBubble(player) ? Optional.of(rides) : Optional.empty();
     }
 
-    /** How far past her bubble's wall a player still counts as in it. */
-    private static final double BUBBLE_EDGE = 1.25;
+    /** How far past her hull the server's bubble takes people along, metres; twice it over her. */
+    private static final int BUBBLE_MARGIN = 4;
 
     /**
      * Whether they are still inside her bubble, though nothing carries them: jumping, flying about over her decks, or
-     * where her gravity has failed. The warp has them as long as its bubble does.
+     * where her gravity has failed. The same bounds as the server's, which decides who goes with her.
      */
     private static boolean inBubble(Entity player) {
-        return WarpHull.of(player.level(), rides, true).map(h -> {
-            double[] r = h.radii();
-            double[][] axes = {h.right(), h.up(), h.bow()};
-            double x = player.getX() - h.centre()[0];
-            double y = player.getY() - h.centre()[1];
-            double z = player.getZ() - h.centre()[2];
-            double sum = 0;
-            for (int a = 0; a < 3; a++) {
-                double along = (x * axes[a][0] + y * axes[a][1] + z * axes[a][2]) / (r[a] * BUBBLE_EDGE);
-                sum += along * along;
-            }
-            return sum <= 1;
-        }).orElse(false);
+        Optional<Matrix4dc> toWorld = VsClientShipTransforms.tickShipToWorld(player.level(), rides);
+        var extent = VsClientShipTransforms.blockExtent(player.level(), rides);
+        if (toWorld.isEmpty() || extent.isEmpty()) {
+            return false;
+        }
+        Vector3d p = toWorld.get().invert(new Matrix4d()).transformPosition(new Vector3d(player.getX(), player.getY(),
+                player.getZ()));
+        var min = extent.get().min();
+        var max = extent.get().max();
+        return p.x >= min.x() - BUBBLE_MARGIN && p.x <= max.x() + 1 + BUBBLE_MARGIN && p.y >= min.y() - BUBBLE_MARGIN
+                && p.y <= max.y() + 1 + 2 * BUBBLE_MARGIN && p.z >= min.z() - BUBBLE_MARGIN
+                && p.z <= max.z() + 1 + BUBBLE_MARGIN;
+    }
+
+    /** @return the hull they are aboard, or were last aboard, where she is now; empty when she is not loaded */
+    static Optional<WarpHull> ridden(Level level) {
+        return level == null || rides < 0 ? Optional.empty() : WarpHull.of(level, rides, true);
     }
 }

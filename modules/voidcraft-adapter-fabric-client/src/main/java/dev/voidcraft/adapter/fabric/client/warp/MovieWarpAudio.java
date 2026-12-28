@@ -40,6 +40,9 @@ final class MovieWarpAudio {
             return;
         }
         if (after.state() == Warp.State.ENGAGING && before.state() != Warp.State.ENGAGING) {
+            if (engage != null) {
+                Minecraft.getInstance().getSoundManager().stop(engage);
+            }
             engage = aboard(CombatCue.WARP_MOVIE_ENGAGE);
         } else if (before.state() == Warp.State.ENGAGING && after.state() != Warp.State.ENGAGING
                 && after.state() != Warp.State.TRANSIT && engage != null) {
@@ -80,6 +83,10 @@ final class MovieWarpAudio {
             SoundInstance stood = EARS.cancelled(event);
             if (stood != null) {
                 client.getSoundManager().stop(stood);
+            } else if (engage != null && WarpClient.visuals().current().state() == Warp.State.IDLE) {
+                // They stepped off her in the spin-up, and it is stood down: its sound is the one still playing.
+                client.getSoundManager().stop(engage);
+                engage = null;
             }
             return;
         }

@@ -43,6 +43,16 @@ class WarpSightingsTest {
     }
 
     @Test
+    void someoneWhoStepsOffInTheSpinUpSeesTheRestOfItAndHerGoing() {
+        WarpSightings w = new WarpSightings();
+        WarpSightings.Sighting s = w.steppedOff(event(Warp.EventKind.ENGAGE, 0), -1.2, 5 * S);
+        assertEquals(-1.2, s.departureClock(5 * S), 1e-6, "from where she had got to");
+        assertSame(s, w.accept(event(Warp.EventKind.DEPART, 3), 6 * S + S / 5));
+        assertEquals(0.5, s.departureClock(6 * S + S * 7 / 10), 1e-6);
+        assertEquals(1, w.live(6 * S + S / 2).size(), "one ship, once");
+    }
+
+    @Test
     void aShipThatIsStillWaitingToGoIsHeldAtTheSnap() {
         WarpSightings w = new WarpSightings();
         WarpSightings.Sighting s = w.accept(event(Warp.EventKind.ENGAGE, 0), 0);

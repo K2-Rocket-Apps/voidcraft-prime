@@ -102,7 +102,8 @@ give the order (`warp_emergency`) through the same seat and permissions as a pla
 Everyone and everything saved inside her bubble as each move is made goes with her (at most 32 players and 64
 entities), placed back where they stood on her deck. **Stepping out of the bubble in transit** (walking off the hull, a teleport, a
 portal) leaves you in deep space at the point on the lane where she was, with a message, an alert and a marker on the
-map. A player who disconnects in transit is put aboard on rejoining; one who dies respawns at their own spawn.
+map. **Stepping off during the spin-up** leaves you where you are: within a quarter of a second she is a ship you see from
+outside, for the rest of her spin-up and as she goes. A player who disconnects in transit is put aboard on rejoining; one who dies respawns at their own spawn.
 
 ## Hull visibility on arrival
 
@@ -169,8 +170,9 @@ the light in the room.
   drawn bow. At the snap they whip, and a pulse runs off ahead.
 - **The net.** As she drops out, a net spread ahead of her bow catches her, bulges, springs back and settles.
 - **Her bubble from inside**, an amber wall that sweeps on from the bow to the stern through the spin-up.
-- **The room.** The light of the windows falls on the room, with a flash at the snap and at the drop-out. The view sways
-  under warp and kicks at the snap and the catch (`WarpClient.applyShake`).
+- **The room.** The light of the windows falls on the room, with a flash at the snap and at the drop-out. The room
+  rolls slowly about her bow and drifts a little as she sways (`WarpMotion.deck`), and kicks at the snap and the catch
+  (`WarpClient.applyShake`).
 - **The jump moves her crew and her on one server tick, but the two reach the client some frames apart.** `WarpHold`
   keeps the view in her room until they agree again, and keeps a viewscreen that had its picture from blinking to "no
   power" while her power is solved afresh.
@@ -204,18 +206,19 @@ own, far from everyone, and events go only to players within 16 km.
 
 | File | Key | Default | What it does |
 |---|---|---|---|
-| `config/voidcraft-warp-look.properties` (each player's own) | `sway` | 1 | how much she drifts and rolls under warp |
+| `config/voidcraft-warp-look.properties` (each player's own) | `sway` | 1 | how much she drifts and rolls under warp, and her deck under her crew (1 is 1.4 times the Movie's) |
 | | `shake` | 1 | how hard the view shakes at the jump and the drop-out |
 | | `pull` | 1 | how hard the picture is drawn in at the jump |
 | `config/voidcraft-warp.properties` (the server's) | `half_turn_seconds` | 15 | how long a half turn onto her lane takes, 4 to 60 |
 | | `turn_bank_degrees` | 10 | the most she leans into it, 0 to 25 |
 
-The first three are shares of the Movie's own strength: 0 is none, 3 the most. They are read when the game starts.
+The first three are shares of their normal strength: 0 is none, 3 the most. They are read when the game starts.
 
 ### Seeing it
 
-- `/voidcraftdev scenario warp` builds the Endeavour in space, puts you on her bridge and charges her. Press ENGAGE when
-  she is ready. `/voidcraftdev scenario warp watch` puts you outside her instead, and she goes by herself.
+- `/voidcraftdev scenario warp` builds the Endeavour in space, puts you on her bridge and charges her. When she is
+  ready she goes by herself: stay aboard, or fly out and watch. `/voidcraftdev scenario warp watch` puts you outside
+  her to begin with, and takes you to where she arrives.
   `/voidcraftdev scenario stop` puts you back.
 - `python scripts/warp-poc.py` boots a local server and a client and does the same. `--film DIR` films a jump from the
   bridge, the hull, four sides of her leaving, her turn and her arrival, with ffmpeg; the frames come from the game
