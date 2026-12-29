@@ -42,7 +42,7 @@ before boarding. Operations has a light tractor, and the transporter alcove has 
 
 | Control | Action |
 |---|---|
-| 1–6 | Target, map, guns, shields, camera, fleet |
+| 1â€“6 | Target, map, guns, shields, camera, fleet |
 | T / R | Designate next contact / release |
 | POWER tab | Choose the power group on a sufficiently scanned target |
 | Shift+4 | Select the power group from Target |
@@ -101,7 +101,29 @@ to start over in a fresh world.
 * Open a breaker feeding a sensor, verify the actual loss of supply, and restore it. Keep the shield,
   damage and targeting readouts visible when comparing the effects.
 
-## Local verification on December 29, 2026
+## Bridge Tactical verification on December 29, 2026
+
+The staged fleet previously lost lock about every 410 ticks. The sweep now accepts fresh DEEP
+observations even when their position estimate is less precise than the previous one. The scenario regression
+holds the same bearing through another 450 ticks. On the rebuilt console at `194f6a45f`, the server
+logged acquisition at 01:54:02 and no loss through 01:55:05 in the staged fleet.
+
+Four combat runs reached DEEP and LOCKED, selected POWER through the screen and fired twice with
+one hit each. The last run on `1d2425d0c` recorded quality 1000. The page tour kept the designation
+and lock across all six screens. The client captured the rendered game, including the live camera.
+The GUNS capture can catch the shield still closing during the entrance animation.
+
+For a visual check, place the demo and game captures next to each other at 1600 by 900. Compare
+TARGET after a deep scan, then MAP, GUNS, SHIELDS, CAMERA and FLEET in order. Also compare POWER
+before firing. The demo navigation above the console belongs to the web page. Keep the private
+demo and the comparison images local.
+
+The camera shows the actual test range. Contacts use the identity, hull and system data disclosed
+to the seat. A missing reading stays unknown. FLEET shows contacts and the seat's target. Linking
+ships and issuing formation orders are unavailable. The comparison does not establish identical
+timing or audio, multiplayer behavior or the performance of a capital ship.
+
+## Earlier Tactical verification before the rebuild
 
 All three runs used Minecraft 1.20.1 with Fabric in separate development directories. The smoke runs
 started combat and closed automatically. The interactive run left the player in the staged fleet.
