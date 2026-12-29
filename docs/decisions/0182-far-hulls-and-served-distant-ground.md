@@ -1,7 +1,7 @@
 # ADR-0182 — Far hulls in plain sight, and distant ground served by the server
 
-Status: proposed with the code for issues #999, #1002 and #1048 (Phase 6, world and fleet rendering). Not compiled,
-tested or run when written: the owner was playing on the only machine. Builds on ADR-0002 (module boundaries),
+Status: proposed with the code for issues #999, #1002 and #1048 (Phase 6, world and fleet rendering). Built and
+unit tested; not yet judged with real clients (see Verification). Builds on ADR-0002 (module boundaries),
 ADR-0031 (per-observer sensor knowledge), ADR-0109 (space content and sky glyphs), ADR-0134 (hull silhouettes),
 ADR-0148 (hull defense and cloaking) and the terrain milestone #998 ([`docs/distant-terrain.md`](../distant-terrain.md)).
 
