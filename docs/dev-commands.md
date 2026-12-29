@@ -1706,6 +1706,27 @@ target), `ram` (stern impacts), and `owner` (the Tempest pitches down before an 
 `scripts/ship-launch-judge.py` reads the server output. See
 [`verification/issue-599-ship-launch/`](../verification/issue-599-ship-launch/README.md) for the measured runs.
 
+## Recording how a ship flies (`scripts/ship-flight-baseline.py`)
+
+`python3 scripts/ship-flight-baseline.py fly` spawns ships on a headless dedicated server, flies each through one fixed
+programme with `/voidcraftdev helm`, and keeps every `inspect flight` sample. `write` turns the samples into one JSON
+file a ship: mass, blocks, engines, acceleration each way, speed, how soon a push acts and how far off its course, turn
+rates, how she holds still and how she stops, with units, every run and tolerances worked out from how much the runs
+scatter. `python3 scripts/ship-flight-compare.py <baseline> <recording>` says `MATCH` or lists what differs, and refuses
+a recording that was flown on other code than this checkout's commit (`--any-code` judges it all the same).
+
+The recordings of today's engine are in
+[`verification/ship-engine/flight-baseline/`](../verification/ship-engine/flight-baseline/README.md), with how each
+number is worked out, what a comparison can and cannot find, and the limits. To see whether a change alters how ships
+fly, commit it, record into a new folder and compare the two:
+
+```bash
+NEW=build/ship-flight/new
+python3 scripts/ship-flight-baseline.py fly --ships endeavour halcyon --runs 1 --out $NEW
+python3 scripts/ship-flight-baseline.py write --out $NEW --scatter verification/ship-engine/flight-baseline
+python3 scripts/ship-flight-compare.py verification/ship-engine/flight-baseline $NEW --ships endeavour halcyon
+```
+
 ## Navigation (`nav`)
 
 Issue #42's destinations, charts and routes ([ADR-0169](decisions/0169-navigation-destinations-routes-and-helm-map.md)),
