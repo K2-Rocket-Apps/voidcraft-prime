@@ -12,6 +12,8 @@ import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.DimensionKey;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.IntBinaryOperator;
+import java.util.function.IntPredicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -67,26 +69,50 @@ public final class VsCollisionGeometry implements CollisionGeometryPort, Collisi
                 int maxX = Math.min(hi.x(), (x << 4) + 15);
                 int minZ = Math.max(lo.z(), z << 4);
                 int maxZ = Math.min(hi.z(), (z << 4) + 15);
-                // Above a column's highest non-air block there is only air: clip to the chunk's own surface
-                // heightmap so a hull over flat ground reads the ground, not the sixteen-tall section of air it is
-                // in (the live Strake drop of Issue #651 spent 57,000 cells a step on that air).
-                int top = Integer.MIN_VALUE;
-                for (int cx = minX; cx <= maxX; cx++) {
-                    for (int cz = minZ; cz <= maxZ; cz++) {
-                        top = Math.max(top, chunk.getHeight(Heightmap.Types.WORLD_SURFACE, cx & 15, cz & 15));
-                    }
-                }
-                for (int y = lowY; y <= highY; y++) {
-                    int minY = Math.max(lo.y(), y << 4);
-                    int maxY = Math.min(Math.min(hi.y(), (y << 4) + 15), top);
-                    if (minY <= maxY && !chunk.getSection(y - level.getMinSection()).hasOnlyAir()) {
-                        result.add(BlockRegion.between(new BlockCell(minX, minY, minZ),
-                                new BlockCell(maxX, maxY, maxZ)));
-                    }
-                }
+                LevelChunk column = chunk;
+                int minSection = level.getMinSection();
+                columnRegions(minX, maxX, minZ, maxZ, lowY, highY, lo.y(), hi.y(),
+                        y -> !column.getSection(y - minSection).hasOnlyAir(),
+                        (cx, cz) -> column.getHeight(Heightmap.Types.WORLD_SURFACE, cx & 15, cz & 15), result);
             }
         }
         return ShipResult.of(List.copyOf(result));
+    }
+
+    /**
+     * One chunk column's share of {@link #terrainSections}: each of its sections from {@code lowY} to {@code highY}
+     * that holds a block, clipped to the query's {@code loY} to {@code hiY} and below the column's highest block. Above
+     * that there is only air: clipping to it lets a hull over flat ground read the ground, not the sixteen-tall section
+     * of air it is in (the live Strake drop of Issue #651 spent 57,000 cells a step on that air). The heightmap is read
+     * only when a section holds a block, so a column of open space costs a look at each of its sections, not 256 reads
+     * of its heightmap, every physics step.
+     *
+     * @param sectionHasBlocks whether a section, by its index, holds anything but air
+     * @param height the highest non-air cell's y at a column cell
+     * @param out where its regions are added, lowest first
+     */
+    static void columnRegions(int minX, int maxX, int minZ, int maxZ, int lowY, int highY, int loY, int hiY,
+            IntPredicate sectionHasBlocks, IntBinaryOperator height, List<BlockRegion> out) {
+        int first = lowY;
+        while (first <= highY && !sectionHasBlocks.test(first)) {
+            first++;
+        }
+        if (first > highY) {
+            return;
+        }
+        int top = Integer.MIN_VALUE;
+        for (int cx = minX; cx <= maxX; cx++) {
+            for (int cz = minZ; cz <= maxZ; cz++) {
+                top = Math.max(top, height.applyAsInt(cx, cz));
+            }
+        }
+        for (int y = first; y <= highY; y++) {
+            int minY = Math.max(loY, y << 4);
+            int maxY = Math.min(Math.min(hiY, (y << 4) + 15), top);
+            if (minY <= maxY && sectionHasBlocks.test(y)) {
+                out.add(BlockRegion.between(new BlockCell(minX, minY, minZ), new BlockCell(maxX, maxY, maxZ)));
+            }
+        }
     }
 
     @Override
