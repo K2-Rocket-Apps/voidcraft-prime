@@ -21,8 +21,8 @@ import org.junit.jupiter.params.provider.ValueSource;
  * Every ship a dogfight role offers is in at least one cast here.
  *
  * <p>The fight was designed for its two written hulls, so another cast is held to the engagement — both crews find
- * each other, lock and fire, the fighter flies and fights on — and its outcome is named: the opponent DISABLED, or the
- * fight UNDECIDED with what each side still has.
+ * each other, lock and fire, the fighter flies and fights on — and its outcome is named: the opponent DISABLED, or
+ * the fight UNDECIDED with what each side still has.
  */
 class DogfightCastIntegrationTest {
 

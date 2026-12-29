@@ -296,6 +296,28 @@ class ReactorMathTest {
     }
 
     @Test
+    @DisplayName("a core's line this tick is what its cooling still removes, less its idle and decay heat")
+    void coolableLineFollowsTheCoolingTheCoreStillHas() {
+        // Auxiliary: removes 24 a tick, idles at 1, 50 heat per 100 W, passive floor 2.
+        ReactorState intact = ReactorState.initialRunning(DECLARED, AUX).withHeat(0);
+        assertEquals(AUX.coolableWatts(), ReactorMath.coolableWatts(intact, AUX), "intact: the profile's line");
+        assertEquals(46, ReactorMath.coolableWatts(intact, AUX));
+        assertEquals(22, ReactorMath.coolableWatts(intact.withCoolingDamage(500), AUX), "(12 - 1) * 100 / 50");
+        assertEquals(2, ReactorMath.coolableWatts(intact.withCoolant(0), AUX), "passive floor: (2 - 1) * 100 / 50");
+        ReactorState decaying = new ReactorState(ReactorMode.RUNNING, 0, ReactorState.TARGET_AUTO, 0,
+                AUX.coolantMax(), 0, 7, 0);
+        assertEquals(32, ReactorMath.coolableWatts(decaying, AUX), "(24 - 1 - 7) * 100 / 50");
+        ReactorState held = decaying.withCoolingDamage(1000).withCoolant(0);
+        assertEquals(0, ReactorMath.coolableWatts(held, AUX), "never negative");
+        // The line it is given is the line it holds: a tick at exactly that output gains no heat.
+        ReactorState damaged = intact.withCoolingDamage(500).withCeiling(DECLARED);
+        ReactorTick atLine = ReactorMath.tick(damaged, AUX, DECLARED, 22, false);
+        assertEquals(0, atLine.next().heat(), atLine.toString());
+        ReactorTick above = ReactorMath.tick(damaged, AUX, DECLARED, 24, false);
+        assertTrue(above.next().heat() > 0, above.toString());
+    }
+
+    @Test
     @DisplayName("the warp-core profile is selected at the declared-capacity threshold")
     void profileSelectionByDeclaredCapacity() {
         ReactorTuning tuning = ReactorTuning.defaults();

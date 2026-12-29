@@ -336,6 +336,30 @@ public final class ReactorMath {
         return fill;
     }
 
+    /**
+     * The coolable line one reactor's cooling holds this tick (ADR-0017 D2, Amendment 1): the most it can make without
+     * gaining heat, given what {@link #tick} will remove from it ({@link #coolingCapacity}, so damaged cooling or
+     * exhausted coolant lowers it) and the heat it gains besides its output (idle heat while it runs, decay heat).
+     * Equal to {@link ReactorProfile#coolableWatts()} for a running core with intact cooling, coolant and no decay.
+     *
+     * @param state the reactor's state at the start of the tick
+     * @param profile the reactor's tuning profile
+     * @return watts, never negative; {@link Integer#MAX_VALUE} when its output makes no heat
+     */
+    public static int coolableWatts(ReactorState state, ReactorProfile profile) {
+        Objects.requireNonNull(state, "state");
+        Objects.requireNonNull(profile, "profile");
+        if (profile.heatPerHundredWatts() <= 0) {
+            return Integer.MAX_VALUE;
+        }
+        long besides = state.decayHeatPerTick();
+        if (state.mode() == ReactorMode.RUNNING || state.mode() == ReactorMode.SHUTTING_DOWN) {
+            besides += profile.idleHeatPerTick();
+        }
+        long sheddable = Math.max(0L, removalCapacity(state, profile) - besides);
+        return (int) Math.min(Integer.MAX_VALUE, sheddable * 100L / profile.heatPerHundredWatts());
+    }
+
     private static int requestedWatts(
             ReactorState state, ReactorProfile profile, int declared, int utilized) {
         if (state.mode() != ReactorMode.RUNNING) {

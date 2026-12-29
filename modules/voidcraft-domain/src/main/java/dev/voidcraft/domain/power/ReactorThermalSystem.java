@@ -618,7 +618,8 @@ public final class ReactorThermalSystem
                 }
                 effective.put(node, Math.min(
                         contribution.declaredCapacity(), state.ceilingWatts()));
-                coolable.put(node, profileOf(node, contribution.declaredCapacity()).coolableWatts());
+                coolable.put(node, ReactorMath.coolableWatts(
+                        state, profileOf(node, contribution.declaredCapacity())));
             }
             utilized.putAll(ReactorMath.meritOrderUtilized(effective, coolable, utilizedTotal));
         }
