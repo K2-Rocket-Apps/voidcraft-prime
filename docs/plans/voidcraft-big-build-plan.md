@@ -78,6 +78,10 @@ Each behavior gets a failing test and a recorded red run before its implementati
 
 ### 1. Finish aim and guidance
 
+**First protect existing saves.** The persistence suite caught a real schema change. `CrewWork.StationOrder` can contain `CommandPayload.TargetSelectionPayload`. Version 3 writes a contact token and `OptionalInt` subsystem index. The PR replaced that record component with `AimSpec`. The legacy Java constructor helps callers, but `CrewCodec` reads fields in declared order without tags. The old bytes need their own reader.
+
+Before changing the pin, record old fixtures from develop for centre and indexed aim, with a following task to detect misalignment. Prove the current reader fails, then introduce a new snapshot version with a v1–v3 path consuming the original optional index and mapping it through `AimSpec.fromLegacy`. Preserve the earlier Helm and tractor migrations, the independent identity format, and byte-for-byte protection for unknown versions. Exercise the new mark payload and all aim variants. Prove retired or stale orders cannot resume a live designation after reload. If station orders are filtered before save, test that boundary explicitly as well.
+
 - Preserve `AimSpec` centre, area, subsystem, class, Science mark and legacy index semantics. Resolve mount and weakness picks through disclosed entries. Refuse invalid, guessed, stale and revoked indices uniformly with `SUBSYSTEM_UNAVAILABLE`. Re-resolve a Science mark against the receiving seat. Clear on retirement, session loss and new target.
 - Carry the solved target-local point through `LauncherSystem.requestLaunch` into the round. Use the believed transform in `ProjectileSystem.believedGuidancePoint`. Test a rotating hull with an offset target, a moving decoy, centre fallback, lock loss and reacquisition. A server-only pose must never improve guidance. Keep weapon, armor and damage settings intact.
 - SCAN TARGET borrows one available survey array for the designated contact, focuses it and returns it on release, revocation, target loss, power loss or destruction. Do not overwrite a later Science order. Test empty Science, concurrent operators and an unavailable array. Keep fire-control arrays under Tactical.
@@ -271,7 +275,9 @@ Launch the real client on that scenario, leave it open and request hands-on feed
 
 ## Baseline evidence before integrating Phase 6
 
-Windows, Temurin 17.0.20, Gradle 8.12. Ran `.\gradlew.bat build --continue --console=plain` at `6a0638a03`. The build is red. Main, test and client compilation completed. Source and bytecode architecture checks each reported zero violations. These findings cover the pre-integration baseline. Live Minecraft verification remains outstanding.
+Windows, Temurin 17.0.20, Gradle 8.12. Ran `.\gradlew.bat build --continue --console=plain` at `6a0638a03`. The build is red. Main, test and client compilation completed. Source and bytecode architecture checks each reported zero violations. All eight selected pins resolved exactly. Live Minecraft verification remains outstanding.
+
+**Final baseline** — 12,719 JUnit cases across root, registry and subprojects. 12,687 passed, 22 failed and 10 were skipped. The root suite accounted for 20 failures in 5,113 cases. The fake adapter and persistence suites each added one failure. Eight more Gradle tasks failed outside JUnit, including the Python weapon-model test task. The numbers below separate the ten cases reported at handoff from the additional findings.
 
 | Reproduced failure | Evidence and next change |
 |---|---|
@@ -281,7 +287,13 @@ Windows, Temurin 17.0.20, Gradle 8.12. Ran `.\gradlew.bat build --continue --con
 | `TacticalBandwidthBudgetTest` | Patrol measured 10,237 B/s against 8,192. Retain real encoded measurements and independent readiness, burst and engaged-rate checks. See the proposed budget above. |
 | `LumenCatalogBoundsTest` | 74 tools, 32,579 characters, 579 above 32,000 before adding the fire-control tool. Shorten redundant descriptions, especially `weapons_designate`. Keep 96 tools maximum and test both available and unavailable catalogs. |
 
-Additional Windows findings are separate from these ten cases.
+### Additional failures found by the full build
+
+- `SensorArrayPlacementIntegrationTest` in the fake adapter still asserts that Tactical sees an empty DEEP subsystem inventory. Prove equality for eligible Science and Tactical observations under R1 and keep a separate unauthorized observer test. Preserve the lower-tier search-array check.
+- `CrewCodecTest` in persistence failed the schema pin. Treat this as a compatibility blocker. Follow the [migration steps](#1-finish-aim-and-guidance) before accepting a new pin.
+- Ten additional root failures appeared on Windows. Eight in `CredentialStoresTest`, `MacKeychainStoreTest` and `SecretToolStoreTest` assume Unix paths or platform selection. Use isolated platform fixtures and keep the argument and standard-input assertions. `ArchivesTest.zipModes` counted three files versus two. Exercise the Windows copy fallback separately from actual symlink extraction. The tenth is the symlink privilege case below.
+
+### Checkout and platform checks
 
 - All 47 `checkFormat` findings were CRLF. Scratch regeneration showed only newline differences in four chair manifests, nine computer models and 43 transporter models. The six transporter console JSON differences also normalize to LF and the index matches when hashing LF data. Use a clean LF checkout and deterministic generator newlines. Do not commit bulk re-exports.
 - `checkTransporterEffects` needs `sh` on PATH. Both `python3 scripts/render-transporter-noise.py --check` and `python3 scripts/render-transporter-particles.py --check` passed under Git’s shell.
