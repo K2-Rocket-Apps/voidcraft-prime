@@ -38,6 +38,8 @@ class TacticalHoloWordsTest {
             String name = "bridge_" + pass;
             JsonObject program = JsonParser.parseString(Files.readString(root.resolve(name + ".json")))
                     .getAsJsonObject();
+            assertTrue(program.has("blend"), "opaque overlay masks the console " + name);
+            assertTrue(program.getAsJsonObject("blend").get("srcrgb").getAsString().equals("srcalpha"));
             for (String stage : List.of("vertex", "fragment")) {
                 assertTrue(program.get(stage).getAsString().equals("voidcraft:" + name));
             }

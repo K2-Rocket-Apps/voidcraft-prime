@@ -1,4 +1,9 @@
 {
+  "blend": {
+    "func": "add",
+    "srcrgb": "srcalpha",
+    "dstrgb": "1"
+  },
   "vertex": "voidcraft:bridge_scan",
   "fragment": "voidcraft:bridge_scan",
   "attributes": [

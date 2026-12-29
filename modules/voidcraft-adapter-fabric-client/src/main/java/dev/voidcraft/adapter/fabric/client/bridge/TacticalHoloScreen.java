@@ -510,6 +510,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
             titleBar(f);
             commandBar(f);
             f.pen.flushText();
+            f.pen.program(f, null);
             dressing(f);
             f.pen.flushText();
         } finally {
@@ -696,14 +697,14 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         int h = f.layout.height();
         // The glass: a dark edge round it, and a scanline on every other real pixel row.
         pen.normal();
-        double edge = Math.min(w, h) * 0.22;
+        double edge = Math.min(w, h) * 0.12;
         pen.shade(0, 0, w, edge, 0x000000, 0.45, 0.45, 0.0, 0.0);
         pen.shade(0, h - edge, w, h, 0x000000, 0.0, 0.0, 0.45, 0.45);
         pen.shade(0, 0, edge, h, 0x000000, 0.45, 0.0, 0.0, 0.45);
         pen.shade(w - edge, 0, w, h, 0x000000, 0.0, 0.45, 0.45, 0.0);
         double row = 2.0 * pen.px;
         for (double y = 0; y < h; y += row) {
-            pen.rect(0, y, w, y + pen.px, 0x000000, 0.22);
+            pen.rect(0, y, w, y + pen.px, 0x000000, 0.055);
         }
         pen.additive();
         if (f.boot < 0.4) {
