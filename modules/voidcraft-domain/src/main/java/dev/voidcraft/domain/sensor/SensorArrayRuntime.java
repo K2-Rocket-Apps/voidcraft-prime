@@ -31,6 +31,12 @@ import java.util.Set;
 public final class SensorArrayRuntime {
 
     private final Map<ShipKey, Map<ComponentKey, SensorArrayState>> states = new LinkedHashMap<>();
+    private final SurveyArrayLoans loans = new SurveyArrayLoans();
+
+    /** The sweep's transient survey reservations, lost on restart like heat and cadence. */
+    public SurveyArrayLoans surveyLoans() {
+        return loans;
+    }
 
     /**
      * The live state of one array, seeded cool and ready in its commanded mode when first seen.
@@ -44,6 +50,9 @@ public final class SensorArrayRuntime {
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(array, "array");
         Objects.requireNonNull(commanded, "commanded");
+        if (loans.borrowed(array)) {
+            commanded = SensorMode.FOCUSED;
+        }
         Map<ComponentKey, SensorArrayState> hull =
                 states.computeIfAbsent(ship, key -> new LinkedHashMap<>());
         SensorArrayState held = hull.get(array);
@@ -118,6 +127,7 @@ public final class SensorArrayRuntime {
      */
     public int forgetShip(ShipKey ship) {
         Objects.requireNonNull(ship, "ship");
+        loans.forgetShip(ship);
         Map<ComponentKey, SensorArrayState> hull = states.remove(ship);
         return hull == null ? 0 : hull.size();
     }

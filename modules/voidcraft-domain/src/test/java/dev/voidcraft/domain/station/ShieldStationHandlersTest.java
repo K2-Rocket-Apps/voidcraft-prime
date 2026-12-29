@@ -253,6 +253,8 @@ class ShieldStationHandlersTest {
         bus.register(StationTestSupport.unexercised(StationCommandKinds.DRONE_CANCEL_FABRICATION));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.DRONE_SERVICE));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.SENSOR_MARK_SUBSYSTEM));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.SENSOR_SET_FIRE_CONTROL_MODE));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.SENSOR_SCAN_TARGET));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.NAV_SET_ROUTE));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.WEAPON_SET_ENGAGE_ALL));
         // This suite never submits a launcher or point-defense command either; both real handlers

@@ -4,6 +4,7 @@ import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.ship.ShipKey;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Assembles what the server knows about one ship, from the subsystems that authoritatively know it.
@@ -69,6 +70,15 @@ public final class PhysicalTruthAssembler {
                 Objects.requireNonNull(combat, "combat")));
     }
 
+    Optional<SurveyRegion.Partition> partitionOf(ShipKey ship) {
+        for (ShipTruthContributor contributor : contributors) {
+            if (contributor instanceof ShieldTruthContributor shields) {
+                return shields.partitionOf(ship);
+            }
+        }
+        return Optional.empty();
+    }
+
     /**
      * Everything the server knows about one candidate that this sweep could disclose.
      *
@@ -77,13 +87,21 @@ public final class PhysicalTruthAssembler {
      * @return its truth
      */
     public ShipTruth assemble(SensorCandidate candidate, ScanTier deepest) {
+        return assemble(candidate, deepest, Optional.empty());
+    }
+
+    ShipTruth assemble(SensorCandidate candidate, ScanTier deepest, Optional<ComponentTruthContributor.Scan> scan) {
         Objects.requireNonNull(candidate, "candidate");
         Objects.requireNonNull(deepest, "deepest");
         ShipKey ship = candidate.ship();
         ShipTruth.Builder builder = ShipTruth.of(
                 ship, candidate.position(), candidate.velocity(), candidate.sizeMetres());
         for (ShipTruthContributor contributor : contributors) {
-            contributor.contribute(ship, deepest, builder);
+            if (contributor instanceof ComponentTruthContributor components && scan.isPresent()) {
+                components.contribute(scan.get(), deepest, builder);
+            } else {
+                contributor.contribute(ship, deepest, builder);
+            }
         }
         return builder.build();
     }

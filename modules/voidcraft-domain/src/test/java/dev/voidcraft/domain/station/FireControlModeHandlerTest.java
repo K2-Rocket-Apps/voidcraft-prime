@@ -84,6 +84,7 @@ class FireControlModeHandlerTest {
     @DisplayName("the command is Tactical's: WEAPONS, desired state")
     void theCommandIsTacticals() {
         StationCommandKind kind = StationCommandKinds.SENSOR_SET_FIRE_CONTROL_MODE;
+        assertTrue(StationCommandKinds.registered().contains(kind));
         assertEquals("sensor.set_fire_control_mode", kind.path());
         assertEquals(CommandDomain.WEAPONS, kind.domain());
         assertEquals(CommandDisposition.DESIRED_STATE, kind.disposition());

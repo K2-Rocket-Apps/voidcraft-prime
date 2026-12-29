@@ -525,7 +525,11 @@ public final class ConsoleTools {
                                 new CommandPayload.SubsystemMarkPayload(longValue(c, "contact_token"),
                                         optionalInteger(c, "subsystem_index").map(OptionalInt::of)
                                                 .orElse(OptionalInt.empty())))),
-                // --- Tactical: the fire-control arrays (ADR-0192) ---
+                // --- Tactical: survey loan and fire-control arrays (ADR-0192) ---
+                tool("scan_target", "Focus one survey array on your designation until release.",
+                        Set.of(CommandDomain.WEAPONS), ToolSchema.object().build(),
+                        c -> submit(StationCommandKinds.SENSOR_SCAN_TARGET, CommandTarget.NONE,
+                                new CommandPayload.SensorModePayload(SensorMode.FOCUSED))),
                 tool("fire_control_mode", "Set one or all Tactical arrays to quiet, active or narrow "
                         + "focused operation.", Set.of(CommandDomain.WEAPONS),
                         ToolSchema.object()

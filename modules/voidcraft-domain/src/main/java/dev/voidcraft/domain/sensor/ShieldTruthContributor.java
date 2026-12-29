@@ -43,6 +43,10 @@ public final class ShieldTruthContributor implements ShipTruthContributor {
         this.shields = Objects.requireNonNull(shields, "shields");
     }
 
+    Optional<SurveyRegion.Partition> partitionOf(ShipKey ship) {
+        return shields.snapshotOf(ship).map(bank -> SurveyRegion.partition(bank.geometry()));
+    }
+
     @Override
     public void contribute(ShipKey ship, ScanTier deepest, ShipTruth.Builder builder) {
         Objects.requireNonNull(ship, "ship");

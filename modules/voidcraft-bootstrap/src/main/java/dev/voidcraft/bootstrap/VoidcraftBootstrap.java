@@ -2941,7 +2941,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
         stationBus.register(new dev.voidcraft.domain.station.PointDefenseModeAllHandler(registry, pointDefense));
         stationBus.register(new LauncherFireHandler(registry, launchers, fireResultLedger, seatAim));
         stationBus.register(new PointDefenseModeHandler(registry, pointDefense));
-        stationBus.register(new SensorModeHandler(registry, new ComponentCommands(registry)));
+        var scans = new dev.voidcraft.domain.station.ScanTargetHandler(
+                sensorSuites, sensorSweep.runtime(), knowledge, targetDesignations);
+        stationProtocol.addLeaseListener(scans);
+        stationBus.register(scans);
+        stationBus.register(new SensorModeHandler(registry, new ComponentCommands(registry),
+                sensorSweep.runtime().surveyLoans()::reclaim));
         stationBus.register(new FireControlModeHandler(registry, new ComponentCommands(registry)));
         stationBus.register(new TargetSelectionHandler(
                 ObserverDirectory.ofLedger(knowledge), targetSolutions, targetDesignations));

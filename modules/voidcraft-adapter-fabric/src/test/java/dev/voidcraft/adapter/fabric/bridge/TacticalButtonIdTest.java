@@ -74,6 +74,7 @@ class TacticalButtonIdTest {
         ids.add(TacticalFireControlButtons.PASSIVE);
         ids.add(TacticalFireControlButtons.ACTIVE);
         ids.add(TacticalFireControlButtons.FOCUSED);
+        ids.add(TacticalFireControlButtons.SCAN_TARGET);
         return ids;
     }
 

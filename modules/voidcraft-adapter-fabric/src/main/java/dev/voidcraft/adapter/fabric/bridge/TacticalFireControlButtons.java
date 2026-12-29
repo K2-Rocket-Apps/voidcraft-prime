@@ -17,6 +17,8 @@ public final class TacticalFireControlButtons {
     public static final int ACTIVE = 53;
     /** FOCUSED: a narrower cone and a longer reach, for a contact the guns are laid on. */
     public static final int FOCUSED = 54;
+    /** Borrow one survey array on this seat's designation. This never changes a fire-control array. */
+    public static final int SCAN_TARGET = 55;
 
     private TacticalFireControlButtons() {
     }

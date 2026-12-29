@@ -5,8 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
+import dev.voidcraft.domain.sensor.ContactRecord;
 import dev.voidcraft.domain.sensor.SensorArrayRuntime;
 import dev.voidcraft.domain.sensor.SensorTypes;
+import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentOperatingState;
@@ -16,12 +18,27 @@ import dev.voidcraft.model.component.ComponentTypeId;
 import dev.voidcraft.model.power.PowerConsumerShare;
 import dev.voidcraft.model.power.PowerPriority;
 import dev.voidcraft.model.power.PowerShedReason;
+import dev.voidcraft.model.sensor.Confidence;
+import dev.voidcraft.model.sensor.ContactEstimate;
+import dev.voidcraft.model.sensor.ContactState;
+import dev.voidcraft.model.sensor.ContactToken;
+import dev.voidcraft.model.sensor.ObserverId;
+import dev.voidcraft.model.sensor.Provenance;
+import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.sensor.SensorArrayState;
 import dev.voidcraft.model.sensor.SensorExtension;
 import dev.voidcraft.model.sensor.SensorMode;
+import dev.voidcraft.model.sensor.SharePolicy;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
+import dev.voidcraft.model.station.ControlLease;
+import dev.voidcraft.model.station.ControlSharing;
+import dev.voidcraft.model.station.SessionKey;
+import dev.voidcraft.model.station.StationId;
+import dev.voidcraft.model.station.StationRoles;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.List;
 import java.util.Map;
@@ -65,6 +82,27 @@ class DevSensorsTest {
                 && lines.get(2).contains("console=tactical") && lines.get(2).contains("mode=FOCUSED")
                 && lines.get(2).contains("heat=37/") && lines.get(2).contains("power=90/90W"), lines.get(2));
         assertTrue(runtime.peek(SHIP, search.key()).isEmpty(), "reading the inspector seeds no runtime state");
+    }
+
+    @Test
+    void inspectReportsTransientFocusSeparatelyFromTheSavedMode() {
+        ComponentTypeCatalog catalog = new ComponentTypeCatalog();
+        SensorTypes.registerInto(catalog);
+        ComponentRegistry registry = new ComponentRegistry(catalog);
+        SensorArrayRuntime runtime = new SensorArrayRuntime();
+        ComponentRecord dish = fit(registry, SensorTypes.SURVEY_ARRAY, ComponentGrade.STANDARD, 1, SensorMode.PASSIVE);
+        ControlLease lease = new ControlLease(1, SHIP, new StationId(1), StationRoles.TACTICAL, new SessionKey(1, 1),
+                new ActorKey(1), ControlSharing.EXCLUSIVE, 1, 1000);
+        ContactRecord contact = new ContactRecord(new ContactToken(7), new ShipKey(9), ContactState.TRACKED,
+                ScanTier.BASIC, ScanTier.BASIC, Confidence.FULL, new TickStamp(1), Provenance.OWN_SENSORS,
+                SharePolicy.CREW, new ContactEstimate(new WorldPoint(0, 0, -100), WorldVector.ZERO, 1, 1, 20),
+                List.of(), 20, false);
+        assertTrue(runtime.surveyLoans().borrow(dish.key(), new ObserverId(1), lease, () -> Optional.of(contact)));
+        String line = DevSensors.inspect(registry, runtime, Map.of(), SHIP).get(1);
+        assertTrue(line.contains("mode=FOCUSED borrowed=tactical saved=PASSIVE"), line);
+        runtime.surveyLoans().revoke(lease);
+        assertTrue(DevSensors.inspect(registry, runtime, Map.of(), SHIP).get(1).contains("mode=PASSIVE"));
+        assertTrue(runtime.peek(SHIP, dish.key()).isEmpty());
     }
 
     private static ComponentRecord fit(ComponentRegistry registry, ComponentTypeId type, ComponentGrade grade,

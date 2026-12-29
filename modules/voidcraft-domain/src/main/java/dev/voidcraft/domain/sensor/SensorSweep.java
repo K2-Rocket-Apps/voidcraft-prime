@@ -10,6 +10,7 @@ import dev.voidcraft.model.sensor.EmissionTuning;
 import dev.voidcraft.model.sensor.IffRelation;
 import dev.voidcraft.model.sensor.KnowledgeField;
 import dev.voidcraft.model.sensor.ObservationInput;
+import dev.voidcraft.model.sensor.ObserverId;
 import dev.voidcraft.model.sensor.Provenance;
 import dev.voidcraft.model.sensor.ScanProgression;
 import dev.voidcraft.model.sensor.ScanReturn;
@@ -26,6 +27,8 @@ import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
+import dev.voidcraft.model.station.CommandDomain;
+import dev.voidcraft.model.targeting.HullArea;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -94,6 +97,20 @@ public final class SensorSweep {
     private final RelationSource relations;
     private final SensorArrayRuntime runtime = new SensorArrayRuntime();
 
+    private record Focus(ObserverId observer, ShipKey target, HullArea area) {
+    }
+
+    private final Map<ShipKey, Focus> focuses = new LinkedHashMap<>();
+
+    private record Hold(HullArea area, long since, long last) {
+    }
+
+    private record Look(Optional<SurveyRegion> region, int heldTicks) {
+        static final Look WHOLE = new Look(Optional.empty(), Integer.MAX_VALUE);
+        static final Look HIDDEN = new Look(Optional.empty(), 0);
+    }
+
+    private final Map<ShipKey, LinkedHashMap<ShipKey, Hold>> holds = new LinkedHashMap<>();
     private int shipCursor;
 
     /**
@@ -166,6 +183,28 @@ public final class SensorSweep {
         this.relations = Objects.requireNonNull(relations, "relations");
     }
 
+    /** A standing Science preference applies only to that observer's ship and an existing plotted target. */
+    public boolean setScanFocus(ObserverId observer, ShipKey target, Optional<HullArea> area) {
+        Optional<ObserverKnowledge> held = ledger.knowledgeOf(observer);
+        if (held.isEmpty() || !held.get().context().grants().contains(CommandDomain.SENSORS)) {
+            return false;
+        }
+        ShipKey ship = held.get().context().ship();
+        if (area.isEmpty()) {
+            Focus current = focuses.get(ship);
+            if (current != null && current.observer().equals(observer) && current.target().equals(target)) {
+                focuses.remove(ship);
+                return true;
+            }
+            return false;
+        }
+        if (held.get().of(target).filter(record -> record.state().plotted()).isEmpty()) {
+            return false;
+        }
+        focuses.put(ship, new Focus(observer, target, area.get()));
+        return true;
+    }
+
     /** @return the live thermal and cadence state of the arrays this sweep drives */
     public SensorArrayRuntime runtime() {
         return runtime;
@@ -179,6 +218,13 @@ public final class SensorSweep {
      */
     public SensorSweepResult tick(TickStamp now) {
         Objects.requireNonNull(now, "now");
+        runtime.surveyLoans().refresh();
+        discovered.retainObservers(ledger);
+        focuses.entrySet().removeIf(entry -> ledger.knowledgeOf(entry.getValue().observer())
+                .filter(held -> held.context().ship().equals(entry.getKey()))
+                .filter(held -> held.context().grants().contains(CommandDomain.SENSORS))
+                .flatMap(held -> held.of(entry.getValue().target()))
+                .filter(record -> record.state().plotted()).isEmpty());
         List<ShipKey> crewed = crewedShips();
         if (crewed.isEmpty()) {
             return SensorSweepResult.IDLE;
@@ -205,6 +251,7 @@ public final class SensorSweep {
         for (ObserverKnowledge knowledge : ledger.all()) {
             distinct.add(knowledge.context().ship());
         }
+        holds.keySet().retainAll(distinct);
         List<ShipKey> ships = new ArrayList<>(distinct);
         ships.sort((left, right) -> Long.compare(left.value(), right.value()));
         return ships;
@@ -268,13 +315,14 @@ public final class SensorSweep {
             return;
         }
         tally.returnsProduced++;
+        Look look = surveyLook(ship, candidate.ship(), returns, now);
         Map<ObserverKnowledge, EarnedReturn> earned = new LinkedHashMap<>();
         ScanTier deepest = ScanTier.NONE;
         for (ObserverKnowledge knowledge : crew) {
             int heldTicks = knowledge.of(candidate.ship())
                     .map(ContactRecord::heldTicks)
                     .orElse(0);
-            EarnedReturn best = bestFor(returns, heldTicks);
+            EarnedReturn best = bestFor(returns, Math.min(heldTicks, look.heldTicks()));
             if (best == null) {
                 continue;
             }
@@ -284,12 +332,57 @@ public final class SensorSweep {
         if (earned.isEmpty()) {
             return;
         }
-        ShipTruth assembled = truth.assemble(candidate, deepest);
+        Optional<SurveyRegion> region = deepest == ScanTier.DEEP ? look.region() : Optional.empty();
+        Optional<ComponentTruthContributor.Scan> scan = deepest.atLeast(ScanTier.BETTER)
+                ? Optional.of(components.scan(candidate.ship(), region)) : Optional.empty();
+        ShipTruth assembled = truth.assemble(candidate, deepest, scan);
         List<SubsystemIdentity> subsystems = deepest.atLeast(ScanTier.DEEP)
-                ? components.subsystemsOf(candidate.ship())
-                : List.of();
+                ? components.identities(scan.orElseThrow()) : List.of();
+        Optional<HullArea> area = region.map(SurveyRegion::area);
         earned.forEach((knowledge, best) -> applyObservation(
-                knowledge, candidate, assembled, best, subsystems, now, tally));
+                knowledge, candidate, assembled, best, subsystems, area, now, tally));
+    }
+
+    /**
+     * A survey array pays its deep hold against the face it can see. Changing face restarts that clock.
+     * The ordinary contact clock still limits each observer, and a hidden face still allows classification.
+     */
+    private Look surveyLook(ShipKey ship, ShipKey target, List<ArrayReturn> returns, TickStamp now) {
+        ArrayReturn array = null;
+        for (ArrayReturn candidate : returns) {
+            if (candidate.capability().bestTier() == ScanTier.DEEP
+                    && candidate.signalPermille() >= thresholds.deepFloorPermille()
+                    && (array == null || candidate.signalPermille() > array.signalPermille())) {
+                array = candidate;
+            }
+        }
+        if (array == null) {
+            return Look.WHOLE;
+        }
+        Optional<SurveyRegion.Partition> own = truth.partitionOf(ship);
+        Optional<SurveyRegion.Partition> hull = truth.partitionOf(target);
+        if (own.isEmpty() || hull.isEmpty() || hull.get().longest() <= 3 * own.get().longest()) {
+            return Look.WHOLE;
+        }
+        Optional<HullArea> focus = Optional.ofNullable(focuses.get(ship))
+                .filter(order -> order.target().equals(target)).map(Focus::area);
+        Optional<ShipFrame> frame = world.frameOf(target);
+        Optional<SurveyRegion> region = frame.isEmpty() ? Optional.empty() : SurveyRegion.select(
+                hull.get(), frame.get(), array.origin(), array.facing(), array.capability(), focus);
+        LinkedHashMap<ShipKey, Hold> shipHolds = holds.computeIfAbsent(ship, ignored -> new LinkedHashMap<>());
+        Hold previous = shipHolds.remove(target);
+        if (region.isEmpty()) {
+            return Look.HIDDEN;
+        }
+        long tick = now.tick();
+        HullArea area = region.get().area();
+        long since = previous != null && previous.area() == area
+                && tick - previous.last() < ledger.decayPolicy().staleAfterTicks() ? previous.since() : tick;
+        while (shipHolds.size() >= budget.analysedTargetsPerObserver()) {
+            shipHolds.remove(shipHolds.keySet().iterator().next());
+        }
+        shipHolds.put(target, new Hold(area, since, tick));
+        return new Look(region, (int) Math.max(0L, Math.min(Integer.MAX_VALUE, tick - since)));
     }
 
     /**
@@ -334,6 +427,7 @@ public final class SensorSweep {
             ShipTruth assembled,
             EarnedReturn best,
             List<SubsystemIdentity> subsystems,
+            Optional<HullArea> area,
             TickStamp now,
             Tally tally) {
         ScanReturn returned = best.returned();
@@ -379,8 +473,9 @@ public final class SensorSweep {
             return;
         }
         tally.observationsApplied++;
-        if (!subsystems.isEmpty() && returned.tier().atLeast(ScanTier.DEEP)) {
-            discovered.record(knowledge.context().id(), candidate.ship(), subsystems, now);
+        if (returned.tier().atLeast(ScanTier.DEEP) && !observation.spoofed()
+                && knowledge.of(candidate.ship()).filter(record -> record.tier() == ScanTier.DEEP).isPresent()) {
+            discovered.record(knowledge.context().id(), candidate.ship(), subsystems, now, area);
             tally.analysesRecorded++;
         }
     }
@@ -521,6 +616,17 @@ public final class SensorSweep {
             }
             WorldPoint origin = frame.toWorld(centreOf(array));
             WorldVector boresight = frame.toWorld(array.placement().forward());
+            Optional<ContactRecord> focus = runtime.surveyLoans().focusOf(array.key());
+            if (focus.isPresent()) {
+                if (!focus.get().target().equals(candidate.ship())) {
+                    continue;
+                }
+                // Steer from the actual array to the seat's estimate. Bad intelligence can still miss.
+                WorldVector bearing = focus.get().estimate().position().minus(origin);
+                if (bearing.length() > 0.0) {
+                    boresight = bearing;
+                }
+            }
             double range = origin.distanceTo(candidate.position());
             double aspect = SensorGeometry.aspectDegrees(boresight, origin, candidate.position());
             ObservationInput input = new ObservationInput(
@@ -537,7 +643,8 @@ public final class SensorSweep {
                 continue;
             }
             returns.add(new ArrayReturn(capability.get(), signal, range,
-                    SensorGeometry.bearingDegrees(origin, candidate.position()), array.tuning().estimatePermille()));
+                    SensorGeometry.bearingDegrees(origin, candidate.position()), array.tuning().estimatePermille(),
+                    origin, boresight));
         }
         return List.copyOf(returns);
     }
@@ -761,7 +868,7 @@ public final class SensorSweep {
 
     /** One array's return against one candidate, with its envelope and the geometry it was taken at. */
     private record ArrayReturn(SensorCapability capability, int signalPermille, double rangeMetres,
-            double bearingDegrees, int estimatePermille) {
+            double bearingDegrees, int estimatePermille, WorldPoint origin, WorldVector facing) {
     }
 
     /**

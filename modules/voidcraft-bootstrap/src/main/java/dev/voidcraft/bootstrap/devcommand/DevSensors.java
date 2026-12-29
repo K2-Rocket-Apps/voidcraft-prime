@@ -48,13 +48,14 @@ final class DevSensors {
         List<String> lines = new ArrayList<>(arrays.size() + 1);
         lines.add("sensors of " + ship + ": " + arrays.size() + (arrays.size() == 1 ? " array" : " arrays"));
         for (ComponentRecord array : arrays) {
-            lines.add(line(array, runtime.peek(ship, array.key()), Optional.ofNullable(served.get(array.key()))));
+            lines.add(line(array, runtime.peek(ship, array.key()), Optional.ofNullable(served.get(array.key())),
+                    runtime.surveyLoans().focusOf(array.key()).isPresent()));
         }
         return List.copyOf(lines);
     }
 
     private static String line(ComponentRecord array, Optional<SensorArrayState> state,
-            Optional<PowerConsumerShare> share) {
+            Optional<PowerConsumerShare> share, boolean borrowed) {
         Optional<SensorArrayTuning> tuning = SensorTypes.tuningOf(array.typeId())
                 .map(standard -> standard.inClass(array.grade()));
         String mode = array.extension()
@@ -62,6 +63,9 @@ final class DevSensors {
                 .map(extension -> ((SensorExtension) extension).mode())
                 .map(SensorMode::name)
                 .orElse("none");
+        if (borrowed) {
+            mode = "FOCUSED borrowed=tactical saved=" + mode;
+        }
         String heat = state.map(live -> live.heat() + "/" + tuning.map(t -> String.valueOf(t.heatLimit()))
                 .orElse("?")).orElse("unswept");
         String power = share.map(found -> found.served() + "/" + found.demand() + "W"

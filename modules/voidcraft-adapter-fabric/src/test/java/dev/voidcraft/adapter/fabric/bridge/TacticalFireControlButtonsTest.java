@@ -17,6 +17,7 @@ class TacticalFireControlButtonsTest {
         assertEquals(52, TacticalFireControlButtons.PASSIVE);
         assertEquals(53, TacticalFireControlButtons.ACTIVE);
         assertEquals(54, TacticalFireControlButtons.FOCUSED);
+        assertEquals(55, TacticalFireControlButtons.SCAN_TARGET);
         assertEquals(Optional.of(SensorMode.PASSIVE), TacticalFireControlButtons.modeOf(52));
         assertEquals(Optional.of(SensorMode.ACTIVE), TacticalFireControlButtons.modeOf(53));
         assertEquals(Optional.of(SensorMode.FOCUSED), TacticalFireControlButtons.modeOf(54));

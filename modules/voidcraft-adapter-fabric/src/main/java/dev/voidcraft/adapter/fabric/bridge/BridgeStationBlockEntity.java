@@ -1985,6 +1985,11 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         if (window.isPresent()) {
             return window;
         }
+        if (buttonId == TacticalFireControlButtons.SCAN_TARGET) {
+            return Optional.of(gateway.submit(new CommandEnvelope(session, NEXT_SEQUENCE.incrementAndGet(),
+                    StationCommandKinds.SENSOR_SCAN_TARGET, handle, host.station().orElseThrow(), CommandTarget.NONE,
+                    new CommandPayload.SensorModePayload(dev.voidcraft.model.sensor.SensorMode.FOCUSED)), now));
+        }
         if (TacticalFireControlButtons.modeOf(buttonId).isPresent()) {
             return handleFireControlButton(gateway, session, handle, buttonId, now);
         }

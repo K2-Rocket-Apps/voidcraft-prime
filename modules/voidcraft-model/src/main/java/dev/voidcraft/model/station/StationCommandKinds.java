@@ -165,6 +165,10 @@ public final class StationCommandKinds {
             "voidcraft", "sensor.set_fire_control_mode", CommandDomain.WEAPONS,
             CommandDisposition.DESIRED_STATE);
 
+    /** Tactical borrows one working survey array to focus on its own standing designation (plan 3.9 R3). */
+    public static final StationCommandKind SENSOR_SCAN_TARGET = new StationCommandKind(
+            "voidcraft", "sensor.scan_target", CommandDomain.WEAPONS, CommandDisposition.DESIRED_STATE);
+
     /**
      * Tactical's designated contact and optional subsystem. Desired state rather than an action:
      * a designation is a standing selection, and losing one of two designations in a tick is
@@ -726,6 +730,8 @@ public final class StationCommandKinds {
                 DRONE_FABRICATE,
                 DRONE_CANCEL_FABRICATION,
                 DRONE_SERVICE,
-                SENSOR_MARK_SUBSYSTEM);
+                SENSOR_MARK_SUBSYSTEM,
+                SENSOR_SET_FIRE_CONTROL_MODE,
+                SENSOR_SCAN_TARGET);
     }
 }

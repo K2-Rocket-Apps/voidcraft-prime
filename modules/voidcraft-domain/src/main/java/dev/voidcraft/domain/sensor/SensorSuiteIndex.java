@@ -3,6 +3,7 @@ package dev.voidcraft.domain.sensor;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.model.component.ComponentExtension;
 import dev.voidcraft.model.component.ComponentHealth;
+import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.sensor.SensorArrayTuning;
 import dev.voidcraft.model.sensor.SensorContribution;
@@ -82,6 +83,21 @@ public final class SensorSuiteIndex {
             resolve(ship, array, runtime).ifPresent(contributions::add);
         }
         return List.copyOf(contributions);
+    }
+
+    /** Installed survey arrays only, in the same order used by the sweep. */
+    public List<ComponentKey> surveyArrays(ShipKey ship) {
+        return registry.byCapability(ship, SensorTypes.SENSOR_ARRAY).stream()
+                .filter(array -> array.typeId().equals(SensorTypes.SURVEY_ARRAY))
+                .map(ComponentRecord::key).sorted(Comparator.comparingLong(ComponentKey::value)).toList();
+    }
+
+    /** A borrowable survey dish must pass the same physical checks as the actual sweep. */
+    public boolean availableSurvey(ShipKey ship, ComponentKey key, SensorArrayRuntime runtime) {
+        return registry.get(key, ship).value()
+                .filter(array -> array.typeId().equals(SensorTypes.SURVEY_ARRAY))
+                .flatMap(array -> resolve(ship, array, runtime))
+                .filter(dev.voidcraft.model.sensor.SensorSuiteMath::contributes).isPresent();
     }
 
     private Optional<SensorContribution> resolve(

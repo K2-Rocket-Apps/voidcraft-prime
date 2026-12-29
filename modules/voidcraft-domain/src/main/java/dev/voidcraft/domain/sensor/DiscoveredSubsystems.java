@@ -2,7 +2,9 @@ package dev.voidcraft.domain.sensor;
 
 import dev.voidcraft.model.sensor.ObserverId;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.targeting.HullArea;
 import dev.voidcraft.model.time.TickStamp;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -56,7 +58,10 @@ public final class DiscoveredSubsystems {
         }
     }
 
-    private final Map<ObserverId, LinkedHashMap<ShipKey, Discovery>> byObserver =
+    private record Analysis(Discovery current, Map<HullArea, Discovery> regions) {
+    }
+
+    private final Map<ObserverId, LinkedHashMap<ShipKey, Analysis>> byObserver =
             new LinkedHashMap<>();
     private final int maximumTargetsPerObserver;
 
@@ -81,17 +86,38 @@ public final class DiscoveredSubsystems {
      */
     public void record(
             ObserverId observer, ShipKey target, List<SubsystemIdentity> subsystems, TickStamp now) {
+        record(observer, target, subsystems, now, Optional.empty());
+    }
+
+    /** A new region replaces just that region. The unqualified index always refers to the latest report. */
+    void record(ObserverId observer, ShipKey target, List<SubsystemIdentity> subsystems, TickStamp now,
+            Optional<HullArea> area) {
         Objects.requireNonNull(observer, "observer");
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(subsystems, "subsystems");
         Objects.requireNonNull(now, "now");
-        LinkedHashMap<ShipKey, Discovery> targets =
+        LinkedHashMap<ShipKey, Analysis> targets =
                 byObserver.computeIfAbsent(observer, key -> new LinkedHashMap<>());
-        targets.remove(target);
+        Analysis previous = targets.remove(target);
         while (targets.size() >= maximumTargetsPerObserver) {
             targets.remove(targets.keySet().iterator().next());
         }
-        targets.put(target, new Discovery(subsystems, now));
+        Discovery current = new Discovery(subsystems, now);
+        Map<HullArea, Discovery> regions = new EnumMap<>(HullArea.class);
+        if (area.isPresent()) {
+            if (previous != null) {
+                regions.putAll(previous.regions());
+            }
+            regions.put(area.get(), current);
+        }
+        targets.put(target, new Analysis(current, Map.copyOf(regions)));
+    }
+
+    /** Server-side regional observations, each with its own age. Empty for a whole-hull analysis. */
+    public Map<HullArea, Discovery> regionsOf(ObserverId observer, ShipKey target) {
+        Map<ShipKey, Analysis> targets = byObserver.get(observer);
+        Analysis held = targets == null ? null : targets.get(target);
+        return held == null ? Map.of() : held.regions();
     }
 
     /**
@@ -121,8 +147,8 @@ public final class DiscoveredSubsystems {
     public Optional<Discovery> discoveryOf(ObserverId observer, ShipKey target) {
         Objects.requireNonNull(observer, "observer");
         Objects.requireNonNull(target, "target");
-        Map<ShipKey, Discovery> targets = byObserver.get(observer);
-        return targets == null ? Optional.empty() : Optional.ofNullable(targets.get(target));
+        Map<ShipKey, Analysis> targets = byObserver.get(observer);
+        return targets == null ? Optional.empty() : Optional.ofNullable(targets.get(target)).map(Analysis::current);
     }
 
     /**
@@ -133,14 +159,19 @@ public final class DiscoveredSubsystems {
      */
     public int forgetObserver(ObserverId observer) {
         Objects.requireNonNull(observer, "observer");
-        Map<ShipKey, Discovery> targets = byObserver.remove(observer);
+        Map<ShipKey, Analysis> targets = byObserver.remove(observer);
         return targets == null ? 0 : targets.size();
+    }
+
+    /** Keep the lifetime of the per-seat cache tied to its ledger even if the last seat just closed. */
+    void retainObservers(KnowledgeLedger ledger) {
+        byObserver.keySet().removeIf(id -> ledger.knowledgeOf(id).isEmpty());
     }
 
     /** @return how many observer-target mappings are held in total */
     public int size() {
         int size = 0;
-        for (Map<ShipKey, Discovery> targets : byObserver.values()) {
+        for (Map<ShipKey, Analysis> targets : byObserver.values()) {
             size += targets.size();
         }
         return size;

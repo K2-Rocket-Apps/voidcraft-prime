@@ -137,6 +137,17 @@ class LumenFireControlToolTest {
     }
 
     @Test
+    void scanTargetLeavesBothContactAndSurveyArrayToTheServer() {
+        ConsoleActionTool scan = tool("scan_target");
+        assertTrue(scan.descriptor().anyOf().contains(CommandDomain.WEAPONS));
+        ConsoleActionTool.Plan.Submit step = assertInstanceOf(ConsoleActionTool.Plan.Submit.class,
+                scan.plan(new ConsoleActionTool.Context(null, JsonValue.object().build(), SHIP, STATUS)));
+        assertEquals(StationCommandKinds.SENSOR_SCAN_TARGET, step.kind());
+        assertEquals(CommandTarget.NONE, step.target());
+        assertEquals(new CommandPayload.SensorModePayload(SensorMode.FOCUSED), step.payload());
+    }
+
+    @Test
     @DisplayName("with no array named, every fire-control array is set, one Tactical command each")
     void everyArrayByDefault() {
         assertTrue(tool("fire_control_mode").descriptor().anyOf().contains(CommandDomain.WEAPONS));

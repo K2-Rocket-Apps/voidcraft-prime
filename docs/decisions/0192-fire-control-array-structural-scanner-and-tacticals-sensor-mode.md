@@ -95,13 +95,27 @@ other effects in plan 6.3 both live in the regional analysis (plan 4.2 to 4.5), 
 Writing either now would be a rule with no consumer. When Phase 3 lands, the scanner's grade feeds both through the
 same `scanDepth` table and an entries multiplier in the analysis, and this ADR gets an amendment.
 
+### D7. SCAN TARGET borrows one survey array
+
+Tactical key 55 and the Lumen tool `scan_target` submit `voidcraft:sensor.scan_target` under the WEAPONS lease.
+The server resolves the seat’s current plotted designation and takes the first available survey array in component
+key order. Each seat can hold one array. Another seat must take a different one or receive `COMPONENT_UNAVAILABLE`.
+A missing designation or lost contact returns `TARGET_UNAVAILABLE`. No Science operator needs to be seated.
+
+The temporary FOCUSED mode steers from the array to the operator’s believed position. Only the designated contact
+can earn returns from that array. Power, damage, heat, revisit, range, occlusion and signal checks still apply.
+The saved Science mode remains unchanged. A new Science order, even for that same mode, reclaims the dish.
+Releasing or replacing the designation, losing the contact, lease or power, or destroying the dish also ends the
+loan. The server forgets all loans on restart. The sensor inspector shows the effective and saved modes while
+the dish is borrowed and never prints its target.
+
 ## Consequences
 
 - A ship that fits a fire-control array aims at a smaller box. `FireControlArraySweepTest` measures the estimate at a
   quarter or less of the search array's. `FireControlArrayPlacementIntegrationTest` measures it on placed blocks.
 - No new knowledge field and no new disclosure row: both sensors change only how well, and how deep, existing fields
   are earned.
-- Science's sensor commands are unchanged except that they refuse fire-control arrays.
+- Science commands refuse fire-control arrays and reclaim a borrowed survey dish on a successful mode order.
 - The classic Tactical console (`-Dvoidcraft.tactical.layout=classic`) and the command seat do not draw the
   fire-control keys. The station command, the Lumen tool and the holographic console all carry it.
 - `CascadeCombat`'s test harness registers `SensorModeHandler` only. It fits no fire-control array, so it needs no
@@ -110,7 +124,7 @@ same `scanDepth` table and an entries multiplier in the analysis, and this ADR g
 ## Verification
 
 - `./gradlew :voidcraft-model:test` (`SensorArrayTuningEstimateTest`), `./gradlew :voidcraft-domain:test`
-  (`FireControlArrayTypeTest`, `FireControlArraySweepTest`, `FireControlModeHandlerTest`, `StructuralScannerTypeTest`,
+  (`ScanTargetHandlerTest`, `FireControlArrayTypeTest`, `FireControlArraySweepTest`, `FireControlModeHandlerTest`, `StructuralScannerTypeTest`,
   `StructuralScannerSweepTest`), `./gradlew :voidcraft-adapter-fake:test` (both placement integration tests) and the
   root `./gradlew test` (`FireControlArrayConsoleListsTest`, `TacticalFireControlButtonsTest`,
   `FireControlStatusWordTest`, `LumenFireControlToolTest`, `DevSensorsTest`, `ComponentClassAssetsTest`,
