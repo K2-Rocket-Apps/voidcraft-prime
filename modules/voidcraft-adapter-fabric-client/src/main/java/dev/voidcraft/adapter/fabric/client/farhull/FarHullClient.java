@@ -148,7 +148,8 @@ public final class FarHullClient {
         boolean handedBack = false;
         ClientLevel here = level;
         Set<Long> far = decide(OWNERS, STORE.hulls(), id -> VsClientNearHulls.loaded(here, id),
-                id -> VsClientNearHulls.coverage(here, id), FarHullPass.drawing(), now);
+                id -> VsClientNearHulls.coverage(here, id),
+                dev.voidcraft.adapter.vs.client.warp.VsWarpRenderMotion::moving, FarHullPass.drawing(), now);
         for (long id : DRAWN_FAR) {
             if (!far.contains(id)) {
                 handedBack = true;
@@ -182,19 +183,23 @@ public final class FarHullClient {
      * @param hulls every far hull held
      * @param loaded whether the engine holds a ship (by engine id) on this client
      * @param coverage the share of her chunk columns this client has, asked only of a loaded ship
+     * @param warping whether a ship's warp render motion is running (by engine id): the motion draws her, or hides her
      * @param passDraws whether the far pass draws this frame (not under a shader pack, not after a failure)
      * @param now the client's seconds
      * @return the ships the far pass draws whose engine copy it stands in for, so the engine's must be hidden
      */
     static Set<Long> decide(FarHullOwnership owners, Collection<FarHullStore.Hull> hulls, LongPredicate loaded,
-            LongToDoubleFunction coverage, boolean passDraws, double now) {
+            LongToDoubleFunction coverage, LongPredicate warping, boolean passDraws, double now) {
         Set<Long> far = new HashSet<>();
         for (FarHullStore.Hull hull : hulls) {
             boolean near = loaded.test(hull.id());
             double share = near ? coverage.applyAsDouble(hull.id()) : 0;
             // The far pass stands in for the engine's copy only while it draws: under a shader pack or after a
             // failure it draws nothing, and hiding the engine's partial copy then left her drawn by nobody.
-            Owner owner = owners.decide(hull.id(), near, share, passDraws && hull.ready(now), now);
+            // Nor while her warp motion runs: it holds her where she was after her jump, or hides her, and a far
+            // copy at her last pose would be drawn beside it.
+            boolean drawable = passDraws && hull.ready(now) && !warping.test(hull.id());
+            Owner owner = owners.decide(hull.id(), near, share, drawable, now);
             if (owner == Owner.FAR && near) {
                 far.add(hull.id());
             }

@@ -1,0 +1,11 @@
+PASS a hull with no engines is refused INCAPABLE -- submit=ACCEPTED voidcraft:nav.planet_transition on ship#1 at station#1 (voidcraft:helm) (enter-orbit sol/earth); the command bus applies it on the next tick and logs t answer=PLANET-REQUEST request enter-orbit sol/earth ship 1 by actor#1: ref
+PASS the refused hull really had no thrusters -- PLATE ship#1 thruster components=0
+PASS the refused hull stayed in space -- incapable-after ship=1 epoch=3 dim=voidcraft:space at=1199289.2,128.5,232292.9 t=4563.3
+PASS the Sun's heat struck a hull parked beside it -- HEAT scorched ship=2 strikes=33
+PASS her generation was lost to it -- ship=2 (Minecraft) power-net#1:nodes=261:conduits=257:breakers=1:gen=0:store=64:demand=2:bottleneck=16:alloc=g0/c0/ch0/dch0/u0
+PASS and her entry was refused INCAPABLE -- submit=ACCEPTED voidcraft:nav.planet_transition on ship#2 at station#2 (voidcraft:helm) (enter-orbit sol/earth); the command bus applies it on the next tick and logs t answer=PLANET-REQUEST request enter-orbit sol/earth ship 2 by actor#1: refu
+PASS the damaged-hull case started an approach -- submit=ACCEPTED voidcraft:nav.planet_transition on ship#3 at station#15 (voidcraft:helm) (enter-orbit sol/earth); the command bus applies it on the next tick and logs  answer=PLANET-REQ
+PASS her engines were destroyed mid-approach -- damage-approach ship=3 engine and thruster blocks destroyed=50
+PASS the approach ended by name when she lost her engines -- damage-approach PLANET-INTERCEPT ship=3 body=sol/earth request=1 ended REFUSED INCAPABLE: her thrusters give 0.000 m/s^2: she cannot fly the interception after=58s
+PASS the crippled hull was not carried into orbit -- damage-after ship=3 epoch=3 dim=voidcraft:space at=1185776.5,129.3,314276.1 t=4691.1
+10/10 passed

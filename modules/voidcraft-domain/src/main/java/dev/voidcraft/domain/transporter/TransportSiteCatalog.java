@@ -4,6 +4,7 @@ import dev.voidcraft.domain.ship.ShipBlockPort;
 import dev.voidcraft.domain.ship.ShipDirectory;
 import dev.voidcraft.model.atmosphere.CompartmentAggregates;
 import dev.voidcraft.model.atmosphere.CompartmentId;
+import dev.voidcraft.model.atmosphere.CompartmentLookup;
 import dev.voidcraft.model.atmosphere.CompartmentPublishedView;
 import dev.voidcraft.model.block.BlockSample;
 import dev.voidcraft.model.block.BlockTypeId;
@@ -37,8 +38,8 @@ import java.util.function.Function;
  * the TRANSPORTER ROOM, and any other DECK n, COMPARTMENT k.
  *
  * <p>A catalog is built only for ships a console asks about ({@link #request}) and rebuilt only when that ship's
- * topology publishes a new version. Its order, its labels and its ids are a function of the topology and the blocks
- * alone. Server thread only.
+ * topology publishes a new version, or the same version again with its rooms numbered differently (Issue #473). Its
+ * order, its labels and its ids are a function of the topology and the blocks alone. Server thread only.
  */
 public final class TransportSiteCatalog {
 
@@ -119,6 +120,8 @@ public final class TransportSiteCatalog {
     private final Map<ShipKey, Integer> revisions = new HashMap<>();
     /** The names revision each built catalog used, so a newly named room rebuilds it. */
     private final Map<ShipKey, Long> namedAt = new HashMap<>();
+    /** The lookup each built catalog was walked with: a version published again has another (Issue #473). */
+    private final Map<ShipKey, CompartmentLookup> walkedWith = new HashMap<>();
     private ShipRoomNames names = new ShipRoomNames();
     private long probes;
 
@@ -165,7 +168,7 @@ public final class TransportSiteCatalog {
     }
 
     /**
-     * Starts the builds that a new topology version calls for and spends this tick's probes on them.
+     * Starts the builds that a newly published topology calls for and spends this tick's probes on them.
      *
      * @param tick the server tick
      */
@@ -178,7 +181,8 @@ public final class TransportSiteCatalog {
             Catalog current = built.get(ship);
             boolean renamed = current != null && namedAt.getOrDefault(ship, -1L) != names.revision();
             if (view.isPresent() && !view.get().dirty() && (current == null
-                    || current.topologyVersion() != view.get().topologyVersion() || renamed)) {
+                    || current.topologyVersion() != view.get().topologyVersion()
+                    || walkedWith.get(ship) != view.get().lookup() || renamed)) {
                 ShipResult<ShipHandle> handle = directory.resolve(ship);
                 if (handle.isAvailable()) {
                     jobs.put(ship, new Job(handle.orElseThrow(), view.get()));
@@ -194,6 +198,7 @@ public final class TransportSiteCatalog {
             if (next.getValue().done()) {
                 int revision = revisions.merge(next.getKey(), 1, Integer::sum);
                 namedAt.put(next.getKey(), names.revision());
+                walkedWith.put(next.getKey(), next.getValue().view.lookup());
                 built.put(next.getKey(), next.getValue().finish(revision));
                 each.remove();
             }
@@ -208,6 +213,7 @@ public final class TransportSiteCatalog {
         wanted.remove(ship);
         revisions.remove(ship);
         namedAt.remove(ship);
+        walkedWith.remove(ship);
     }
 
     /** @return every probe spent since boot, for diagnostics */

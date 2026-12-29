@@ -62,7 +62,13 @@ import org.slf4j.LoggerFactory;
  *
  * <p><b>Budgets.</b> {@link Config#playerBytesPerTick} and {@link Config#totalBytesPerTick} of pages a tick; one
  * daemon worker with a bounded queue; a cache of {@link #CACHED_PAGES} built pages shared by every player; edits to a
- * surface invalidate the pages holding them once a second.
+ * surface invalidate the pages holding them once a second, whether or not anybody is connected, and more edits in a
+ * second than {@link #MAX_DIRTY} chunks forget every page of the dimension ({@link TerrainDirtyBook}).
+ *
+ * <p><b>Each player's share.</b> A player may have {@link Config#playerReadsInFlight} reads in flight,
+ * {@link #JOBS_PER_PLAYER} pages being built and {@link Config#playerPagesPerSecond} new builds a second
+ * ({@link TerrainShare}); a page already cached is sent without spending any of it. A hello within a second of the last
+ * is held and the last one held answered when the second is up ({@code HelloGate}).
  */
 public final class RemoteTerrainService {
     private static final Logger LOG = LoggerFactory.getLogger("voidcraft/terrain-server");
@@ -76,6 +82,13 @@ public final class RemoteTerrainService {
     static final int QUEUED_PER_PLAYER = 96;
     static final int CACHED_PAGES = 768;
     static final int MAX_DIRTY = 4_096;
+    /**
+     * The most pages one player may have being built at once: twice the default builds a second, so a player's
+     * builds overlap their reads without one player filling the service's 256.
+     */
+    static final int JOBS_PER_PLAYER = 16;
+    /** The most pages being built at once, for everyone. */
+    static final int JOBS = 256;
 
     private static volatile RemoteTerrainService running;
 
@@ -87,19 +100,26 @@ public final class RemoteTerrainService {
      * @param generateUnknown whether a never-generated column is estimated from the noise generator
      * @param playerBytesPerTick page bytes one player is sent a tick
      * @param totalBytesPerTick page bytes all players are sent a tick
+     * @param playerReadsInFlight saved-chunk reads one player may have in flight: by default a quarter of the
+     *     service's {@value #READS_IN_FLIGHT}, so four players' pages are read side by side, and at most half, so one
+     *     player never holds every read the server's chunk storage is given
+     * @param playerPagesPerSecond new pages one player's requests may start building a second: by default 8, which
+     *     builds a fresh player's {@value #QUEUED_PER_PLAYER} queued pages in 12 s while the cache answers repeats free
      */
     public record Config(boolean enabled, int maxRadiusChunks, boolean generateUnknown, int playerBytesPerTick,
-            int totalBytesPerTick) {
+            int totalBytesPerTick, int playerReadsInFlight, int playerPagesPerSecond) {
         public static final String FILE = "voidcraft-terrain-server.properties";
 
         public Config {
             maxRadiusChunks = Math.max(16, Math.min(1_024, maxRadiusChunks));
             playerBytesPerTick = Math.max(4_096, Math.min(262_144, playerBytesPerTick));
             totalBytesPerTick = Math.max(playerBytesPerTick, Math.min(1_048_576, totalBytesPerTick));
+            playerReadsInFlight = Math.max(8, Math.min(READS_IN_FLIGHT / 2, playerReadsInFlight));
+            playerPagesPerSecond = Math.max(1, Math.min(64, playerPagesPerSecond));
         }
 
         public static Config defaults() {
-            return new Config(true, 256, false, 24_576, 98_304);
+            return new Config(true, 256, false, 24_576, 98_304, READS_IN_FLIGHT / 4, 8);
         }
 
         public static Config load(Path configDirectory) {
@@ -123,7 +143,9 @@ public final class RemoteTerrainService {
                     number(properties, "maxRadiusChunks", base.maxRadiusChunks()),
                     "generator".equalsIgnoreCase(properties.getProperty("ungenerated", "hidden").trim()),
                     number(properties, "playerBytesPerTick", base.playerBytesPerTick()),
-                    number(properties, "totalBytesPerTick", base.totalBytesPerTick()));
+                    number(properties, "totalBytesPerTick", base.totalBytesPerTick()),
+                    number(properties, "playerReadsInFlight", base.playerReadsInFlight()),
+                    number(properties, "playerPagesPerSecond", base.playerPagesPerSecond()));
         }
 
         private static int number(Properties properties, String key, int fallback) {
@@ -146,10 +168,12 @@ public final class RemoteTerrainService {
         final Set<Key> queued = new HashSet<>();
         final ArrayDeque<byte[]> outgoing = new ArrayDeque<>();
         final Set<Key> sent = new LinkedHashSet<>();
+        final TerrainShare share;
 
-        Viewer(UUID player, int radiusChunks) {
+        Viewer(UUID player, int radiusChunks, TerrainShare share) {
             this.player = player;
             this.radiusChunks = radiusChunks;
+            this.share = share;
         }
     }
 
@@ -157,6 +181,8 @@ public final class RemoteTerrainService {
     private static final class Job {
         final Key key;
         final ServerLevel level;
+        /** Whose share its reads and its build count against: the player whose request started it. */
+        final TerrainShare share;
         /**
          * The one column of each chunk the page samples, by chunk: samples sit every 16, 32 or 64 blocks from a page
          * corner, so each falls on its chunk's north-west corner, and nothing else of the chunk is kept.
@@ -167,13 +193,14 @@ public final class RemoteTerrainService {
         final Set<Long> planned = new HashSet<>();
         boolean submitted;
 
-        Job(Key key, ServerLevel level) {
+        Job(Key key, ServerLevel level, TerrainShare share) {
             this.key = key;
             this.level = level;
+            this.share = share;
         }
     }
 
-    private record Built(Key key, byte[] bytes, int unknown) { }
+    private record Built(Job job, byte[] bytes, int unknown) { }
 
     private final MinecraftServer server;
     private final Config config;
@@ -181,7 +208,10 @@ public final class RemoteTerrainService {
     private final Map<Key, Job> jobs = new LinkedHashMap<>();
     private final Map<Key, byte[]> cache = new LinkedHashMap<>(64, 0.75f, true);
     private final ConcurrentLinkedQueue<Built> built = new ConcurrentLinkedQueue<>();
-    private final Map<String, Set<Long>> dirty = new HashMap<>();
+    private final TerrainDirtyBook dirty = new TerrainDirtyBook(MAX_DIRTY);
+    /** Each connected player's share and hello gate, kept across their hellos so a hello cannot reset either. */
+    private final Map<UUID, TerrainShare> shares = new HashMap<>();
+    private final Map<UUID, dev.voidcraft.domain.farhull.HelloGate> gates = new HashMap<>();
     private final ThreadPoolExecutor worker = new ThreadPoolExecutor(1, 1, 30, TimeUnit.SECONDS,
             new ArrayBlockingQueue<>(64), runnable -> {
                 Thread thread = new Thread(runnable, "voidcraft-terrain-pages");
@@ -251,7 +281,7 @@ public final class RemoteTerrainService {
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> server.execute(() -> {
             RemoteTerrainService service = running;
             if (service != null) {
-                service.viewers.remove(handler.getPlayer().getUUID());
+                service.left(handler.getPlayer().getUUID());
             }
         }));
     }
@@ -281,11 +311,7 @@ public final class RemoteTerrainService {
                 || pos.getY() < chunk.getHeight(Heightmap.Types.WORLD_SURFACE, pos.getX(), pos.getZ())) {
             return;
         }
-        Set<Long> chunks = service.dirty.computeIfAbsent(level.dimension().location().toString(),
-                ignored -> new HashSet<>());
-        if (chunks.size() < MAX_DIRTY) {
-            chunks.add(chunk.getPos().toLong());
-        }
+        service.dirty.changed(level.dimension().location().toString(), chunk.getPos().toLong());
     }
 
     // ------------------------------------------------------------------ messages
@@ -310,9 +336,25 @@ public final class RemoteTerrainService {
             viewers.remove(player.getUUID());
             return;
         }
-        Viewer viewer = new Viewer(player.getUUID(), Math.min(radiusChunks, config.maxRadiusChunks()));
+        UUID id = player.getUUID();
+        if (gates.computeIfAbsent(id, ignored -> new dev.voidcraft.domain.farhull.HelloGate())
+                .offer(radiusChunks, server.getTickCount())) {
+            start(player, radiusChunks);
+        }
+    }
+
+    private void start(ServerPlayer player, int radiusChunks) {
+        TerrainShare share = shares.computeIfAbsent(player.getUUID(), ignored -> new TerrainShare(
+                config.playerReadsInFlight(), config.playerPagesPerSecond(), JOBS_PER_PLAYER));
+        Viewer viewer = new Viewer(player.getUUID(), Math.min(radiusChunks, config.maxRadiusChunks()), share);
         viewers.put(player.getUUID(), viewer);
         sendInfo(player, viewer);
+    }
+
+    private void left(UUID player) {
+        viewers.remove(player);
+        gates.remove(player);
+        shares.remove(player); // its jobs keep their own reference and run out
     }
 
     private void sendInfo(ServerPlayer player, Viewer viewer) {
@@ -356,9 +398,16 @@ public final class RemoteTerrainService {
 
     /** One server tick. */
     public void tick() {
+        long tick = server.getTickCount();
         for (Built done; (done = built.poll()) != null; ) {
-            jobs.remove(done.key());
-            cache.put(done.key(), done.bytes());
+            done.job().share.finished();
+            // A job its page's surface changed under, or forgotten with its dimension, was dropped from the jobs:
+            // what it built is stale and is not cached.
+            if (jobs.get(done.job().key) != done.job()) {
+                continue;
+            }
+            jobs.remove(done.job().key);
+            cache.put(done.job().key, done.bytes());
             while (cache.size() > CACHED_PAGES) {
                 Iterator<Key> oldest = cache.keySet().iterator();
                 oldest.next();
@@ -367,6 +416,10 @@ public final class RemoteTerrainService {
             pagesBuilt++;
             unknownColumns += done.unknown();
         }
+        // Before anything that waits for a viewer: a change made while nobody is connected stales its pages too.
+        if (tick % 20 == 0) {
+            invalidate();
+        }
         if (viewers.isEmpty()) {
             return;
         }
@@ -374,6 +427,14 @@ public final class RemoteTerrainService {
             ServerPlayer player = server.getPlayerList().getPlayer(viewer.player);
             if (player == null) {
                 viewers.remove(viewer.player);
+                gates.remove(viewer.player);
+                shares.remove(viewer.player);
+                continue;
+            }
+            java.util.OptionalInt held = gates.containsKey(viewer.player) ? gates.get(viewer.player).due(tick)
+                    : java.util.OptionalInt.empty();
+            if (held.isPresent()) {
+                start(player, held.getAsInt());
                 continue;
             }
             if (!viewer.dimension.equals(player.serverLevel().dimension().location().toString())) {
@@ -390,20 +451,18 @@ public final class RemoteTerrainService {
                     }
                     viewer.queued.remove(key);
                     it.remove();
-                } else if (!jobs.containsKey(key) && jobs.size() < 256) {
-                    jobs.put(key, start(key, player.serverLevel()));
+                } else if (!jobs.containsKey(key) && jobs.size() < JOBS && viewer.share.mayStart(tick)) {
+                    viewer.share.started(tick);
+                    jobs.put(key, start(key, player.serverLevel(), viewer.share));
                 }
             }
         }
         advanceJobs();
         sendPages();
-        if (server.getTickCount() % 20 == 0) {
-            invalidate();
-        }
     }
 
-    private Job start(Key key, ServerLevel level) {
-        Job job = new Job(key, level);
+    private Job start(Key key, ServerLevel level, TerrainShare share) {
+        Job job = new Job(key, level, share);
         int side = TerrainPageWire.side(key.page().level());
         int spacing = TerrainPageWire.spacing(key.page().level());
         for (int row = 0; row < side; row++) {
@@ -437,12 +496,13 @@ public final class RemoteTerrainService {
                     }
                     captures++;
                     captureBudget--;
-                } else if (inFlight < READS_IN_FLIGHT) {
+                } else if (inFlight < READS_IN_FLIGHT && job.share.mayRead()) {
                     int minY = job.level.getMinBuildHeight();
                     int height = job.level.getHeight();
                     job.reading.put(chunk, job.level.getChunkSource().chunkMap.read(new ChunkPos(x, z))
                             .thenApplyAsync(tag -> decode(tag, minY, height, x << 4, z << 4), decoder));
                     inFlight++;
+                    job.share.reading();
                     savedReads++;
                 } else {
                     break;
@@ -454,6 +514,7 @@ public final class RemoteTerrainService {
                 Map.Entry<Long, CompletableFuture<Optional<TerrainChunkSurface.Column>>> read = it.next();
                 if (read.getValue().isDone()) {
                     inFlight--;
+                    job.share.read();
                     it.remove();
                     try {
                         read.getValue().getNow(Optional.empty()).ifPresent(corner -> job.chunks.put(read.getKey(),
@@ -467,7 +528,7 @@ public final class RemoteTerrainService {
                 job.submitted = true;
                 Map<Long, TerrainChunkSurface.Column> surfaces = Map.copyOf(job.chunks);
                 try {
-                    worker.execute(() -> build(job.key, job.level, surfaces));
+                    worker.execute(() -> build(job, surfaces));
                 } catch (RuntimeException busy) {
                     job.submitted = false;
                 }
@@ -499,7 +560,9 @@ public final class RemoteTerrainService {
     }
 
     /** On the worker: samples every column and encodes the page. */
-    private void build(Key key, ServerLevel level, Map<Long, TerrainChunkSurface.Column> surfaces) {
+    private void build(Job job, Map<Long, TerrainChunkSurface.Column> surfaces) {
+        Key key = job.key;
+        ServerLevel level = job.level;
         var generator = level.getChunkSource().getGenerator();
         var random = level.getChunkSource().randomState();
         var biomes = generator.getBiomeSource();
@@ -533,12 +596,12 @@ public final class RemoteTerrainService {
                         .orElse(TerrainPageBuilder.UNKNOWN_BIOME);
                 return new TerrainPageBuilder.Column(top, block, biome);
             });
-            built.add(new Built(key, TerrainPageWire.encodePage(page), page.unknown()));
+            built.add(new Built(job, TerrainPageWire.encodePage(page), page.unknown()));
         } catch (InterruptedException cancelled) {
             Thread.currentThread().interrupt();
         } catch (RuntimeException failure) {
             LOG.debug("distant terrain page {} failed: {}", key, failure.toString());
-            built.add(new Built(key, TerrainPageWire.encodePage(unknownPage(key.page())),
+            built.add(new Built(job, TerrainPageWire.encodePage(unknownPage(key.page())),
                     TerrainPageWire.side(key.page().level()) * TerrainPageWire.side(key.page().level())));
         }
     }
@@ -599,25 +662,17 @@ public final class RemoteTerrainService {
         if (dirty.isEmpty()) {
             return;
         }
-        Map<String, Set<Long>> changed = new HashMap<>(dirty);
-        dirty.clear();
-        changed.forEach((dimension, chunks) -> {
-            Set<TerrainPageWire.PageKey> stale = new HashSet<>();
-            for (long chunk : chunks) {
-                int blockX = ChunkPos.getX(chunk) << 4;
-                int blockZ = ChunkPos.getZ(chunk) << 4;
-                for (int level = 0; level < 3; level++) {
-                    // A chunk on a page's west or north edge is also the sample row of the page before it.
-                    for (int dx = -1; dx <= 0; dx++) {
-                        for (int dz = -1; dz <= 0; dz++) {
-                            TerrainPageWire.PageKey page = TerrainPageWire.PageKey.containing(
-                                    blockX + dx * 16, blockZ + dz * 16, level);
-                            stale.add(page);
-                        }
-                    }
-                }
+        dirty.drain().forEach((dimension, changes) -> {
+            if (changes.everything()) {
+                forgetDimension(dimension);
+                return;
             }
-            stale.forEach(page -> cache.remove(new Key(dimension, page)));
+            Set<TerrainPageWire.PageKey> stale = TerrainDirtyBook.stalePages(changes.chunks());
+            stale.forEach(page -> {
+                Key key = new Key(dimension, page);
+                cache.remove(key);
+                drop(jobs.get(key));
+            });
             for (Viewer viewer : viewers.values()) {
                 if (!viewer.dimension.equals(dimension)) {
                     continue;
@@ -629,7 +684,7 @@ public final class RemoteTerrainService {
                 }
                 // Only edits within the player's own radius are named to them.
                 List<int[]> named = new ArrayList<>();
-                for (long chunk : chunks) {
+                for (long chunk : changes.chunks()) {
                     if (Math.hypot(ChunkPos.getX(chunk) - player.chunkPosition().x,
                             ChunkPos.getZ(chunk) - player.chunkPosition().z) <= viewer.radiusChunks + 32) {
                         named.add(new int[] {ChunkPos.getX(chunk), ChunkPos.getZ(chunk)});
@@ -641,6 +696,47 @@ public final class RemoteTerrainService {
                 }
             }
         });
+    }
+
+    /**
+     * More of a dimension changed in a second than can be named: every page of it is forgotten, here and by each
+     * player in it, who is sent the info again, which empties their pages and restarts their requests.
+     */
+    private void forgetDimension(String dimension) {
+        cache.keySet().removeIf(key -> key.dimension().equals(dimension));
+        for (Job job : List.copyOf(jobs.values())) {
+            if (job.key.dimension().equals(dimension)) {
+                drop(job);
+            }
+        }
+        for (Viewer viewer : viewers.values()) {
+            ServerPlayer player = server.getPlayerList().getPlayer(viewer.player);
+            if (player != null && viewer.dimension.equals(dimension)) {
+                sendInfo(player, viewer);
+            }
+        }
+        LOG.debug("distant terrain: over {} chunks of {} changed in a second; its pages are forgotten", MAX_DIRTY,
+                dimension);
+    }
+
+    /**
+     * Drops a page being built from surfaces that may be stale: what it builds is not cached, and what it held of its
+     * player's share and the service's reads is given back now. A submitted job gives its build back when it ends.
+     */
+    private void drop(Job job) {
+        if (job == null) {
+            return;
+        }
+        jobs.remove(job.key);
+        inFlight -= job.reading.size();
+        for (int i = 0; i < job.reading.size(); i++) {
+            job.share.read();
+        }
+        job.reading.clear();
+        if (!job.submitted) {
+            job.share.finished();
+        }
+        // The players who wanted the page still do: the next tick starts it again from fresh surfaces.
     }
 
     private static boolean send(ServerPlayer player, ResourceLocation channel, byte[] bytes) {
@@ -676,7 +772,9 @@ public final class RemoteTerrainService {
             ServerPlayer player = server.getPlayerList().getPlayer(viewer.player);
             lines.add("  " + (player == null ? viewer.player : player.getGameProfile().getName()) + " in "
                     + viewer.dimension + " radius=" + viewer.radiusChunks + " queued=" + viewer.queued.size()
-                    + " outgoing=" + viewer.outgoing.size() + " sent=" + viewer.sent.size());
+                    + " outgoing=" + viewer.outgoing.size() + " sent=" + viewer.sent.size() + " reads="
+                    + viewer.share.reads() + "/" + config.playerReadsInFlight() + " building=" + viewer.share.jobs()
+                    + " pages/s<=" + config.playerPagesPerSecond());
         }
         return lines;
     }

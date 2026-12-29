@@ -86,6 +86,25 @@ class TerrainPageWireTest {
     }
 
     @Test
+    void aPageWhoseEdgeWouldOverflowIsRefused() {
+        // 8,388,608 pages of 512 blocks is 2^32 blocks: its edge wrapped to 0, so a page beyond the world passed the
+        // server's distance check as one at the origin, and each such alias was built again. Red without the bound.
+        byte[] request = TerrainPageWire.encodeRequest(List.of(new TerrainPageWire.PageKey(0, 0, 0)));
+        java.nio.ByteBuffer.wrap(request).putInt(2, 8_388_608);
+        assertThrows(TerrainPageWire.MalformedTerrainPayloadException.class,
+                () -> TerrainPageWire.decodeRequest(request));
+        assertThrows(IllegalArgumentException.class,
+                () -> new TerrainPageWire.PageKey(TerrainPageWire.MAX_PAGE + 1, 0, 0));
+        assertThrows(IllegalArgumentException.class,
+                () -> new TerrainPageWire.PageKey(0, -TerrainPageWire.MAX_PAGE - 1, 0));
+        var edge = new TerrainPageWire.PageKey(-TerrainPageWire.MAX_PAGE, TerrainPageWire.MAX_PAGE, 2);
+        assertEquals(-(long) TerrainPageWire.MAX_PAGE * TerrainPageWire.PAGE_BLOCKS, edge.minX(), "exact at the bound");
+        assertEquals((long) TerrainPageWire.MAX_PAGE * TerrainPageWire.PAGE_BLOCKS, edge.minZ());
+        // Every block of the world is on a page inside the bound.
+        assertEquals(-58_594, TerrainPageWire.PageKey.containing(-30_000_000, 0, 0).pageX());
+    }
+
+    @Test
     void theMaterialRuleMatchesTheSingleplayerTerrain() {
         assertEquals(3, TerrainPageWire.materialOf("minecraft:water"));
         assertEquals(2, TerrainPageWire.materialOf("minecraft:spruce_leaves"));

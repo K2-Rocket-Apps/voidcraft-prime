@@ -67,4 +67,27 @@ class WarpCuesTest {
         assertTrue(WarpCues.transitHum(at(1, State.TRANSIT)));
         assertFalse(WarpCues.transitHum(at(1, State.ARRIVING)));
     }
+
+    private static Warp.Progress charging(int permille) {
+        return new Warp.Progress(1, State.CHARGING, Refusal.NONE, DropCause.NONE, "Sol", "Alpha Centauri", permille,
+                0, 0, 0, false, 0f, 0f, List.of());
+    }
+
+    @Test
+    void aPlayerWhoHasJustComeAboardHearsOnlyAJustArmedDrive() {
+        // 2026-12-28: a player boarding a ship already under way heard her engage, or her jump, as they came aboard.
+        assertEquals(Optional.empty(), WarpCues.on(Warp.Progress.idle(), at(1, State.TRANSIT), true));
+        assertEquals(Optional.empty(), WarpCues.on(Warp.Progress.idle(), at(1, State.ENGAGING), true));
+        assertEquals(Optional.empty(), WarpCues.on(Warp.Progress.idle(), at(1, State.READY), true));
+        assertEquals(Optional.empty(), WarpCues.on(Warp.Progress.idle(), charging(600), true));
+        assertEquals(Optional.empty(), WarpCues.on(Warp.Progress.idle(), at(1, State.ARRIVING), true),
+                "her drop-out is not played to one who boards as she arrives");
+        assertEquals(Optional.empty(), WarpCues.on(Warp.Progress.idle(), at(1, State.DROPPING_OUT), true));
+        assertEquals(Optional.of(CombatCue.WARP_DROP_OUT), WarpCues.on(Warp.Progress.idle(), at(1, State.ARRIVING)),
+                "where the base rule would play it");
+        assertEquals(Optional.of(CombatCue.WARP_ARM), WarpCues.on(Warp.Progress.idle(), charging(10), true),
+                "a drive armed as they board is heard arming");
+        assertEquals(Optional.of(CombatCue.WARP_JUMP), WarpCues.on(at(1, State.ENGAGING), at(1, State.TRANSIT),
+                false), "aboard already, every step sounds");
+    }
 }

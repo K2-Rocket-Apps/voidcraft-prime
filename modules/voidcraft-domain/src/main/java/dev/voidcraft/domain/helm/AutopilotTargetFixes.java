@@ -2,6 +2,7 @@ package dev.voidcraft.domain.helm;
 
 import dev.voidcraft.model.helm.AutopilotTarget;
 import dev.voidcraft.model.helm.HullBox;
+import dev.voidcraft.model.helm.InterceptAim;
 import dev.voidcraft.model.helm.NavFix;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.time.TickStamp;
@@ -39,6 +40,17 @@ public interface AutopilotTargetFixes {
      * @return her box, empty when nothing measures it and her standoff is flown from her position
      */
     default Optional<HullBox> hullOf(ShipKey ship) {
+        return Optional.empty();
+    }
+
+    /**
+     * Where a ship's planetary interception flies her this tick (ADR-0181), as the planet runtime last solved it.
+     *
+     * @param ship the flying ship
+     * @param now the solving tick
+     * @return the aim, empty when she has no interception in hand (the autopilot then holds and says so)
+     */
+    default Optional<InterceptAim> interceptOf(ShipKey ship, TickStamp now) {
         return Optional.empty();
     }
 }

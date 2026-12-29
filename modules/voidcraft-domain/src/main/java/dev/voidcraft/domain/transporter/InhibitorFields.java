@@ -52,7 +52,8 @@ import java.util.function.Function;
  * for in P3 ({@link #request}) and written onto the component's extension in P8 ({@link #commit}), so it survives a
  * restart.
  *
- * <p><b>Bounded.</b> A ship's coverage is computed once per topology version and inhibitor signature, by a
+ * <p><b>Bounded.</b> A ship's coverage is computed once per published topology (its version and its lookup, because a
+ * version can be published twice with its rooms numbered differently, Issue #473) and inhibitor signature, by a
  * breadth-first walk of at most two connections from each inhibitor's room; a query is one compartment lookup and a
  * set probe per working inhibitor.
  */
@@ -316,7 +317,8 @@ public final class InhibitorFields {
             signature.add(inhibitor.grade());
         }
         Coverage cached = coverage.get(ship);
-        if (cached != null && cached.version == view.topologyVersion() && cached.signature.equals(signature)) {
+        if (cached != null && cached.version == view.topologyVersion() && cached.view.lookup() == view.lookup()
+                && cached.signature.equals(signature)) {
             return cached;
         }
         Map<CompartmentId, List<CompartmentId>> adjacent = new HashMap<>();

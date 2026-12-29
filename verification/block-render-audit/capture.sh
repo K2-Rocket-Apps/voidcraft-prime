@@ -16,9 +16,12 @@
 # verification refuses it). By default it runs under xvfb-run with software rendering;
 # BLOCKAUDIT_DISPLAY=host uses $DISPLAY and the real GPU.
 #
-# Usage: [TREE=<repo>] capture.sh [output-dir]
+# BLOCKAUDIT_BLOCKS='flak_cannon.*' audits only the blocks whose whole id matches the pattern, and leaves out the
+# section and the timed scenes, so one family's quads and photographs take a few minutes.
+#
+# Usage: [TREE=<repo>] [BLOCKAUDIT_BLOCKS=<pattern>] capture.sh [output-dir]
 # Exit:  0 only when the harness reported DONE, no voidcraft: model logged a missing texture, every
-#        block resolved, every shot exists, and all three frame-time scenes reported after settling.
+#        block resolved, every shot exists, and all three frame-time scenes (when run) reported after settling.
 
 set -uo pipefail
 
@@ -208,8 +211,12 @@ blocks="$(sed -n 's/^BLOCKAUDIT blocks [0-9]* //p' "${out}/shots.txt" | tr ',' '
     echo "FAIL: the harness never listed the registered blocks" >&2
     exit 1
 }
-names=(gallery-overview section-close section-medium section-far section-night
-    scene-interior scene-exterior scene-worst)
+names=(gallery-overview)
+scenes=()
+if [ -z "${BLOCKAUDIT_BLOCKS:-}" ]; then
+    names+=(section-close section-medium section-far section-night scene-interior scene-exterior scene-worst)
+    scenes=(interior exterior worst)
+fi
 for block in ${blocks}; do
     names+=("block-${block}")
 done
@@ -223,7 +230,7 @@ for name in "${names[@]}"; do
     fi
 done
 
-for scene in interior exterior worst; do
+for scene in "${scenes[@]}"; do
     grep -q "FRAMES scene=${scene} .* settled=true " "${out}/frames.txt" || {
         echo "FAIL: no settled frame times for ${scene}" >&2
         missing=1

@@ -1,6 +1,8 @@
 package dev.voidcraft.adapter.vs.client.farhull;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.concurrent.atomic.AtomicInteger;
@@ -30,5 +32,24 @@ class VsClientNearHullsTest {
         });
         assertTrue(looks.get() <= VsClientNearHulls.MAX_COLUMNS * 1.1, "bounded: " + looks.get());
         assertEquals(0.5, share, 0.02);
+    }
+    @Test
+    void aShipBoxCoversTheChunkColumnsItsBlocksAreIn() {
+        // The engine's ship box is in blocks with its maximum exclusive: 0 to 16 is the sixteen blocks of chunk 0.
+        assertArrayEquals(new int[] {0, 0, 0, 0}, VsClientNearHulls.columns(0, 16, 0, 16));
+        // Red if the maximum were taken as inclusive: one block more reaches into the next chunk, and only then.
+        assertArrayEquals(new int[] {0, 1, 0, 0}, VsClientNearHulls.columns(0, 17, 0, 16));
+        assertArrayEquals(new int[] {0, 0, 0, 0}, VsClientNearHulls.columns(15, 16, 15, 16), "one block");
+        // Negative coordinates round down, as chunk positions do: block -1 is in chunk -1, not 0.
+        assertArrayEquals(new int[] {-1, -1, -1, 0}, VsClientNearHulls.columns(-1, 0, -16, 16));
+        // A shipyard is millions of blocks out: no overflow.
+        assertArrayEquals(new int[] {-1_792_000, -1_791_993, 1_792_000, 1_792_000},
+                VsClientNearHulls.columns(-28_672_000, -28_671_872, 28_672_000, 28_672_010));
+    }
+
+    @Test
+    void anEmptyBoxCoversNothing() {
+        assertNull(VsClientNearHulls.columns(5, 5, 0, 16), "no width");
+        assertNull(VsClientNearHulls.columns(0, 16, 9, 3), "inverted");
     }
 }

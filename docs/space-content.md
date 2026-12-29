@@ -479,11 +479,12 @@ the reference server (a larger hull cost little more: eight hulls of 23,040 bloc
 runs, and held 1.6% more chunks; templates may be 129 m across, which was not measured). Measured there, with nobody near: 1 ship 8.7 ms at p50, 4 ships 17.9, **8 ships 31.1 (p95 35.8)**,
 12 ships 47.5 (p95 52.7, a quarter of the ticks over 50 ms), 16 ships 48.9, 24 ships 63.7 (15 ticks a second) and **32 ships 89 ms (11 ticks a
 second)**, against ADR-0003's whole-server targets of p50 40 ms and p95 50 ms for every tier (the S tier's own p50 target is 30 ms). That is
-why the default is 4 and the ceiling 8. Two more things to know: **despawning many ships quickly is dangerous** (32, one a second,
-ended a run in the watchdog: about 91,000 chunks lost their tickets in one tick), so take them away one at a time and watch
-the tick; no smaller number was tried, and one ship's 2,775 chunks may already be a long tick; and every ship's first build saves the
-world, which stops the game thread for 0.3 to 1.3 s (0.3 to 0.4 s on a small world, ADR-0111; 0.7 to 1.3 s once the world held
-25,000 chunks or more, ADR-0109).
+why the default is 4 and the ceiling 8. Two more things to know: **despawning many ships quickly was dangerous** (32, one a second,
+ended a run in the watchdog: about 91,000 chunks lost their tickets in one tick). Since Issue #473 the shipyards of gone ships are let
+go of in steps, 40 chunks a tick between them (ADR-0030's fourth amendment), and the engine never saves an excess in one tick, so 32
+ships' chunks take two minutes or more to go. That run has not been repeated, so still take them away one at a time and watch the
+tick; and every ship's first build saves the world, which stops the game thread for 0.3 to 1.3 s (0.3 to 0.4 s on a small world,
+ADR-0111; 0.7 to 1.3 s once the world held 25,000 chunks or more, ADR-0109).
 
 ## Reloading
 

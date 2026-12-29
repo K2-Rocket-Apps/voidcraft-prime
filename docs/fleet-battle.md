@@ -148,7 +148,7 @@ It has its own permission node, `voidcraft.match.operator`, which resolves to va
 |---|---|
 | `/vcmatch start [1\|2] [seconds]` | Starts a match: ships a side (default 1) and a time limit in seconds (10 to 3,600; default 900). Refused while another match, or (with the developer suite on) a developer scenario or spawned ship, holds the server; those are refused while a match does. |
 | `/vcmatch abort` | Ends the match from any state. It always reaches `IDLE`: from `RESETTING` at once, from anything else through a reset. |
-| `/vcmatch status` | State and how long it has held, participants connected, each ship and her status, staging's current step, time left and any repair window, the result, and, when idle, the last match and what its reset could not give back. |
+| `/vcmatch status` | State and how long it has held, participants connected, each ship and her status, staging's current step, time left and any repair window, the result, and, when idle, the last match and what its reset could not give back. Once measured, the worst server tick of the last staging and of the ticks after the last reset. |
 | `/vcmatch history [n]` | Reads the most recent durable match summaries (default 5, range 1–100), under the same operator permission. Reports archive failures rather than hiding them. |
 
 The arena is fixed (see "The arena" above); `/vcmatch start` is refused while the crash sweep runs and while the arena
@@ -208,10 +208,11 @@ are preserved and diagnosed. Shutdown flushes with a deadline, and disk or queue
 
 ## Cost
 
-Idle, the runtime's tick is a field read (mean 39 ns). Staging two Endeavours took 8 to 11 s live. Each piece of
-staging's world work gets a tick of its own; the worst tick Voidcraft schedules measured 977 ms on the development
-container, but the tick that assembles a hull with Valkyrien Skies' own assembler measured up to 1,516 ms, over
-#313's 1,000 ms budget; #473 owns it. The numbers are in ADR-0122's "Measured cost".
+Idle, the runtime's tick is a field read (mean 39 ns). Staging two Endeavours took 4 to 5 s live. Each piece of
+staging's world work gets a tick of its own, and a hull's blocks and the arena's chunks go in over several. The worst tick
+Voidcraft schedules measured 209 ms on the quiet development container and 702 ms with that slowed to CI's speed.
+The tick that assembles a hull with Valkyrien Skies' own assembler measured up to 1,342 ms there, over #313's 1,000 ms
+budget; #473 owns it. The numbers are in ADR-0122's "Measured cost".
 
 The ledger's measured callback sum in the Endeavour-versus-eight fixture was p95 34,800 ns and p99 81,200 ns per
 simulation tick, with p95 296 B and p99 1,048 B allocated. These measure ledger callbacks, not the full tick;
@@ -242,7 +243,8 @@ exception anywhere in the runtime's tick each **fail the match**: it is logged w
   and #294 re-run.
 - `scripts/match-loop-smoke.sh` is the live check: a dedicated server with no developer flag, two consecutive matches
   started at the console, each reaching `ENDED` and `IDLE`, with `forceload query` back to its baseline and no ship
-  active after each.
+  active after each, and no server tick of 1,000 ms or more while a match stages (but for the engine's own plate assembly)
+  or in the ticks after its reset, when the deleted ships' chunks unload. It also prints the worst tick of each fight.
 - `./gradlew build` also runs `MatchLedgerTest`, `MatchResultsLifecycleTest` (two humans and an AI actor against
   real committed damage, conservation, frozen publication and reset), public codec/layout tests and archive
   round-trip, retention, restart and bounded-flush tests.

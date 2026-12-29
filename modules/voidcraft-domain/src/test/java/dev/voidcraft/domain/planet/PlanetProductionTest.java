@@ -45,9 +45,22 @@ class PlanetProductionTest {
         return new Ask(SHIP, intent, EARTH, target, "pilot", key, new TickStamp(100));
     }
 
+    /** An interception the solver found, as ADR-0181's orbit entry requires. */
+    static final PlanetIntercept.Plan FLYABLE = new PlanetIntercept.Plan(PlanetIntercept.Verdict.INTERCEPTING, 900,
+            Optional.of(new WorldPoint(0, 100, 0)), 120_000, 700, 780, java.util.OptionalDouble.of(45), 1.2);
+
     private static Facts facts(Location location) {
+        return facts(location, Optional.of(FLYABLE));
+    }
+
+    private static Facts facts(Location location, Optional<PlanetIntercept.Plan> plan) {
         return new Facts(true, true, true, Optional.of(BINDING), true, 3, false, false, Optional.empty(), location,
-                new Crew(2, 1), List.of(), 0);
+                new Crew(2, 1), List.of(), 0, plan);
+    }
+
+    private static PlanetIntercept.Plan refusedPlan(PlanetIntercept.Verdict verdict, double acceleration) {
+        return new PlanetIntercept.Plan(verdict, 0, Optional.empty(), 2_000_000, -10, 790,
+                java.util.OptionalDouble.empty(), acceleration);
     }
 
     private static Refusal judge(Ask ask, Facts facts) {
@@ -61,38 +74,59 @@ class PlanetProductionTest {
         assertEquals(Refusal.NONE, judge(enter, facts(near)));
         Facts base = facts(near);
         assertEquals(Refusal.UNAVAILABLE, judge(enter, new Facts(false, true, true, base.binding(), true, 3, false,
-                false, Optional.empty(), near, base.crew(), List.of(), 0)));
+                false, Optional.empty(), near, base.crew(), List.of(), 0,
+                Optional.of(FLYABLE))));
         assertEquals(Refusal.DISABLED, judge(enter, new Facts(true, false, true, base.binding(), true, 3, false,
-                false, Optional.empty(), near, base.crew(), List.of(), 0)));
+                false, Optional.empty(), near, base.crew(), List.of(), 0,
+                Optional.of(FLYABLE))));
         assertEquals(Refusal.UNKNOWN_BODY, judge(enter, new Facts(true, true, false, base.binding(), true, 3, false,
-                false, Optional.empty(), near, base.crew(), List.of(), 0)));
+                false, Optional.empty(), near, base.crew(), List.of(), 0,
+                Optional.of(FLYABLE))));
         assertEquals(Refusal.NOT_BOUND, judge(enter, new Facts(true, true, true, Optional.empty(), true, 3, false,
-                false, Optional.empty(), near, base.crew(), List.of(), 0)));
+                false, Optional.empty(), near, base.crew(), List.of(), 0,
+                Optional.of(FLYABLE))));
         assertEquals(Refusal.SHIP_NOT_ACTIVE, judge(enter, new Facts(true, true, true, base.binding(), false, 3,
-                false, false, Optional.empty(), near, base.crew(), List.of(), 0)));
+                false, false, Optional.empty(), near, base.crew(), List.of(), 0,
+                Optional.of(FLYABLE))));
         assertEquals(Refusal.STALE_EPOCH, judge(enter, new Facts(true, true, true, base.binding(), true, 4, false,
-                false, Optional.empty(), near, base.crew(), List.of(), 0)));
+                false, Optional.empty(), near, base.crew(), List.of(), 0,
+                Optional.of(FLYABLE))));
         assertEquals(Refusal.BUSY, judge(enter, new Facts(true, true, true, base.binding(), true, 3, true,
-                false, Optional.empty(), near, base.crew(), List.of(), 0)));
+                false, Optional.empty(), near, base.crew(), List.of(), 0,
+                Optional.of(FLYABLE))));
         assertEquals(Refusal.SHIP_DESTROYED, judge(enter, new Facts(true, true, true, base.binding(), true, 3, false,
-                true, Optional.empty(), near, base.crew(), List.of(), 0)));
+                true, Optional.empty(), near, base.crew(), List.of(), 0,
+                Optional.of(FLYABLE))));
         assertEquals(Refusal.POLICY, judge(enter, new Facts(true, true, true, base.binding(), true, 3, false,
-                false, Optional.of("a match"), near, base.crew(), List.of(), 0)));
-        assertEquals(Refusal.OUT_OF_RANGE, judge(enter, facts(new Location.InSpace(
-                PlanetInsertion.rendezvousHeight(BINDING) + 1))));
+                false, Optional.of("a match"), near, base.crew(), List.of(), 0,
+                Optional.of(FLYABLE))));
+        // ADR-0181: no range ring. She is refused only when the solver finds no interception her thrusters can fly.
+        assertEquals(Refusal.OUT_OF_RANGE, judge(enter, facts(near, Optional.of(refusedPlan(
+                PlanetIntercept.Verdict.UNREACHABLE, 0.5)))));
+        assertEquals(Refusal.INCAPABLE, judge(enter, facts(near, Optional.of(refusedPlan(
+                PlanetIntercept.Verdict.NO_THRUST, 0)))));
+        assertEquals(Refusal.UNKNOWN_BODY, judge(enter, facts(near, Optional.of(refusedPlan(
+                PlanetIntercept.Verdict.NO_BODY, 0)))));
+        assertEquals(Refusal.UNAVAILABLE, judge(enter, facts(near, Optional.empty())));
+        assertEquals(Refusal.NONE, judge(enter, facts(new Location.InSpace(5_000_000))),
+                "a far hull that can fly the interception is accepted: distance alone refuses nothing");
         assertEquals(Refusal.WRONG_DIMENSION, judge(enter, facts(new Location.OnSurface(40_000,
                 PlanetRegion.UPPER_ORBIT))));
         assertEquals(Refusal.WRONG_DIMENSION, judge(enter, facts(new Location.Elsewhere("the Nether"))));
         assertEquals(Refusal.TARGET_OUTSIDE_CHART, judge(ask(Intent.ENTER_ORBIT,
                 Optional.of(new Target(CubeFace.POS_Y, R + 1, 0)), "k"), facts(near)));
         assertEquals(Refusal.CREW, judge(enter, new Facts(true, true, true, base.binding(), true, 3, false, false,
-                Optional.empty(), near, new Crew(PlanetTransfer.MAX_PLAYERS + 1, 0), List.of(), 0)));
+                Optional.empty(), near, new Crew(PlanetTransfer.MAX_PLAYERS + 1, 0), List.of(), 0,
+                Optional.of(FLYABLE))));
         assertEquals(Refusal.CREW, judge(enter, new Facts(true, true, true, base.binding(), true, 3, false, false,
-                Optional.empty(), near, new Crew(1, PlanetTransfer.MAX_PASSENGERS), List.of(), 0)));
+                Optional.empty(), near, new Crew(1, PlanetTransfer.MAX_PASSENGERS), List.of(), 0,
+                Optional.of(FLYABLE))));
         assertEquals(Refusal.INCOMPATIBLE_STATE, judge(enter, new Facts(true, true, true, base.binding(), true, 3,
-                false, false, Optional.empty(), near, base.crew(), List.of("tractor: towing"), 0)));
+                false, false, Optional.empty(), near, base.crew(), List.of("tractor: towing"), 0,
+                Optional.of(FLYABLE))));
         assertEquals(Refusal.QUEUE_FULL, judge(enter, new Facts(true, true, true, base.binding(), true, 3, false,
-                false, Optional.empty(), near, base.crew(), List.of(), PlanetTransition.MAX_QUEUED)));
+                false, Optional.empty(), near, base.crew(), List.of(), PlanetTransition.MAX_QUEUED,
+                Optional.of(FLYABLE))));
     }
 
     @Test
@@ -106,57 +140,30 @@ class PlanetProductionTest {
         assertEquals(Refusal.NOTHING_TO_CANCEL, judge(cancel, facts(new Location.InSpace(1_000))));
         Facts base = facts(new Location.InSpace(1_000));
         assertEquals(Refusal.NONE, judge(cancel, new Facts(true, true, true, base.binding(), true, 3, true, false,
-                Optional.empty(), base.location(), base.crew(), List.of(), 0)));
+                Optional.empty(), base.location(), base.crew(), List.of(), 0,
+                Optional.of(FLYABLE))));
         assertThrows(IllegalArgumentException.class, () -> ask(Intent.LEAVE_ORBIT,
                 Optional.of(new Target(CubeFace.POS_Y, 0, 0)), "x"));
     }
 
     @Test
-    void insertionPlacesTheHullInUpperOrbitKeepingHerVelocityAndAttitudeAndNoCarry() {
-        // A spinning, moving body: insertion must still carry neither its orbital nor its spin velocity.
+    void theCaptureKeepsHerWhereAndHowSheCrossedWithNoCarry() {
+        // ADR-0181: a spinning, moving body; she arrives at her own height on the capture line, with her own velocity
+        // and attitude, and none of the body's 7.8 km/s orbit or its spin.
         var body = new dev.voidcraft.model.planet.PlanetFrames.BodyFrame(EARTH, PlanetTransformsTest.SPACE, 7,
                 new WorldPoint(1_000_000, 0, -500_000), Rotation.ofAxisAngle(0, 1, 0, 0.3),
                 new WorldVector(7_800, 0, 0), new WorldVector(0, 0.001, 0));
-        WorldVector up = new WorldVector(0, R + 120_000, 0);
-        Motion pilot = PlanetTransformsTest.motion(body.centre().plus(rotated(body, up)),
-                new WorldVector(5, -40, 2), Rotation.IDENTITY);
+        double crossing = PlanetApproach.captureHeight(BINDING) - 3;
+        Motion pilot = PlanetTransformsTest.motion(body.centre().plus(rotated(body,
+                new WorldVector(1_000, R + crossing, -2_000))), new WorldVector(5, -40, 2), Rotation.IDENTITY);
         SurfaceMotion captured = PlanetTransforms.captureAssisted(BINDING, body, pilot, false);
-        SurfaceMotion inserted = PlanetInsertion.insert(BINDING, body, pilot, Optional.empty());
-        assertEquals(PlanetInsertion.INSERTION_HEIGHT, inserted.height(), 1e-9);
-        assertEquals(CubeFace.POS_Y, inserted.address().face());
-        assertEquals(captured.address(), inserted.address());
-        assertEquals(captured.linearVelocity(), inserted.linearVelocity());
-        assertEquals(captured.angularVelocity(), inserted.angularVelocity());
-        assertEquals(captured.rotation(), inserted.rotation());
-        assertEquals(VelocityPolicy.ASSISTED_PILOT, inserted.policy());
-        // The pilot's own 40 m/s descent is kept to the millimetre per second; 7.8 km/s of orbit is not added.
-        assertEquals(40.0, inserted.linearVelocity().length(), 1.0);
-        assertTrue(inserted.linearVelocity().length() < 100);
-        SurfaceMotion targeted = PlanetInsertion.insert(BINDING, body, pilot,
-                Optional.of(new Target(CubeFace.NEG_Z, 1_000, -2_000)));
-        assertEquals(CubeFace.NEG_Z, targeted.address().face());
-        assertEquals(1_000, targeted.address().u(), 0);
-        assertEquals(-2_000, targeted.address().v(), 0);
-        assertEquals(PlanetInsertion.INSERTION_HEIGHT, targeted.height(), 0);
-        // Already deep in the bands: still inserted into upper orbit, never lower than the release line allows.
-        Motion deep = PlanetTransformsTest.motion(body.centre().plus(rotated(body,
-                new WorldVector(0, R + 3_000, 0))), WorldVector.ZERO, Rotation.IDENTITY);
-        assertEquals(PlanetInsertion.INSERTION_HEIGHT, PlanetInsertion.insert(BINDING, body, deep, Optional.empty())
-                .height(), 0);
-        Motion far = PlanetTransformsTest.motion(body.centre().plus(rotated(body,
-                new WorldVector(0, R + PlanetInsertion.rendezvousHeight(BINDING) + 10, 0))), WorldVector.ZERO,
-                Rotation.IDENTITY);
-        assertThrows(IllegalArgumentException.class, () -> PlanetInsertion.insert(BINDING, body, far,
-                Optional.empty()));
-        // At the native move's own tick the same hull is placed, never refused: a durable intent is not quarantined
-        // because the body moved her past the range while the transfer was prepared (review of #41).
-        assertEquals(PlanetInsertion.INSERTION_HEIGHT, PlanetInsertion.insertAtMove(BINDING, body, far,
-                Optional.empty()).height(), 0);
-        assertEquals(CubeFace.POS_Y, PlanetInsertion.insertAtMove(BINDING, body, far,
-                Optional.of(new Target(CubeFace.POS_Y, R + 5, 0))).address().face());
-        assertTrue(PlanetInsertion.INSERTION_HEIGHT < PlanetApproach.CAPTURE_HEIGHT);
-        assertTrue(PlanetInsertion.INSERTION_HEIGHT > PlanetApproach.LOW_ORBIT_HEIGHT);
-        assertEquals(290_000, PlanetInsertion.rendezvousHeight(BINDING), 0);
+        assertEquals(crossing, captured.height(), 1e-6);
+        assertEquals(CubeFace.POS_Y, captured.address().face());
+        assertEquals(VelocityPolicy.ASSISTED_PILOT, captured.policy());
+        assertEquals(pilot.linearVelocity().length(), captured.linearVelocity().length(), 1e-9);
+        assertTrue(captured.linearVelocity().length() < 100);
+        assertEquals(PlanetRegion.UPPER_ORBIT, PlanetApproach.surfaceRegion(BINDING, PlanetRegion.UPPER_ORBIT,
+                captured.height()), "just inside the capture line is upper orbit, not past the release line");
     }
 
     private static WorldVector rotated(

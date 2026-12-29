@@ -52,7 +52,19 @@ a revision for each player: the client asks again every five seconds while it la
 substitute each time.
 
 The shapes come only from sections already resident for other reasons. A dormant ship (her chunks unloaded) is drawn
-from the shape saved the last time she was scanned (`<world>/voidcraft/far-hulls/hull-<id>.bin`), at rest.
+from the shape saved the last time she was scanned (`<world>/voidcraft/far-hulls/hull-<id>.bin`), at rest. At most 64
+dormant shapes are held: once a second the dormant hulls within someone's reach are ranked by how large they look from
+the nearest player (radius over distance), the ones held are kept while in reach unless one looks more than twice as
+large as the smallest held, at most 8 new files are read a second, and every other held shape is let go
+(`FarHullDormantPick`). A hull whose file is missing is left out for 30 s.
+
+A ship away in warp (from the snap until she is placed, and while recovery cannot yet say where she is) and every hull
+in the subspace corridor's sector are sent to nobody, and a player in the sector is sent none: the ships in transit,
+20 km apart, do not see each other. Her spin-up is still seen from afar. The client draws no far hull and no distant
+ground with its camera in the corridor (`WarpCorridorView`), and never takes over a ship while her warp render motion
+runs (`VsWarpRenderMotion.moving`): the motion holds her where she was after her jump, or hides her, and a far copy at
+her last pose would be drawn beside it. A hello within a second of the last is held and the last
+one answered when the second is up, so a client cannot make the server resend everything every tick.
 
 ## Who draws her
 

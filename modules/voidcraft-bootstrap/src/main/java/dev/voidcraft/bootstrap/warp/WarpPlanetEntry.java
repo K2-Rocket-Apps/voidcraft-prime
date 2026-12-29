@@ -29,10 +29,12 @@ import org.slf4j.LoggerFactory;
  * From an in-system jump on into the planet (the owner's 2026-11-23 request: "press warp there, warp, get out and get
  * into the planet"). When a ship's jump arrives at a body with a surface world, the orbit entry is asked for at once,
  * whether her confirmed route names an orbit or a site there or stops at the body itself (ADR-0170 A7: a pilot picks
- * Luna or Mars on the star map, not its orbit), because the body moves on (Luna can leave the rendezvous range in about
- * a minute). It is asked as the Helm asks it: {@code nav.planet_transition}
- * under the seated pilot's own session and lease, decided by the station pipeline and the planet runtime like a typed
- * {@code /helm orbit enter}. With nobody at a Helm console it asks nothing and tells the crew how to.
+ * Luna or Mars on the star map, not its orbit), because the body moves on. Since ADR-0181 the entry is flown: the jump
+ * drops her on the body's track just outside its capture line, the accepted entry engages the Helm's INTERCEPT
+ * autopilot, and the crossing happens only when the body's capture line reaches her. It is asked as the Helm asks it:
+ * {@code nav.planet_transition} under the seated pilot's own session and lease, decided by the station pipeline and
+ * the planet runtime like a typed {@code /helm orbit enter}. With nobody at a Helm console it asks nothing and tells
+ * the crew how to.
  */
 public final class WarpPlanetEntry {
 
@@ -115,13 +117,13 @@ public final class WarpPlanetEntry {
                     entry.get().target().map(Object::toString).orElse("beneath"), player.getGameProfile().getName(),
                     ack.map(a -> a.status() + a.reason().map(r -> " " + r).orElse("")).orElse("no seat"));
             if (ack.isPresent() && ack.get().status() != CommandStatus.REJECTED) {
-                tell.accept(ship, String.format(Locale.ROOT, "Out of warp beside %s: entering orbit.",
-                        leg.toName()));
+                tell.accept(ship, String.format(Locale.ROOT, "Out of warp on %s's track: flying the interception"
+                        + " into orbit.", leg.toName()));
                 return;
             }
         }
         LOGGER.info("WARP-PLANET-ENTRY ship={} body={} nobody at a Helm console holds her lease", ship, leg.to());
-        tell.accept(ship, String.format(Locale.ROOT, "Out of warp beside %s. Enter its orbit now from the Helm (star"
-                + " map: ENTER ORBIT, or /helm orbit enter): it is moving, and soon out of range.", leg.toName()));
+        tell.accept(ship, String.format(Locale.ROOT, "Out of warp on %s's track. Enter its orbit from the Helm (star"
+                + " map: ENTER ORBIT, or /helm orbit enter): it is coming towards her and will pass.", leg.toName()));
     }
 }

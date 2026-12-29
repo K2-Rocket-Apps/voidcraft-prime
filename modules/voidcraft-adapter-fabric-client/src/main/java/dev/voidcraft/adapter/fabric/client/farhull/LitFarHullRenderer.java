@@ -80,8 +80,8 @@ public final class LitFarHullRenderer implements FarHullRenderer {
     }
 
     /**
-     * The {@code Share} uniform of far_hull.fsh: from where to where the sunlight pass hands over to the shader, whether
-     * it shares at all, and whether the shader lights everything alone.
+     * The {@code Share} uniform of far_hull.fsh: from where to where the sunlight pass hands over to the shader,
+     * whether it shares at all, and whether the shader lights everything alone.
      */
     static float[] share(Lighting lighting) {
         boolean never = lighting == Lighting.NONE;

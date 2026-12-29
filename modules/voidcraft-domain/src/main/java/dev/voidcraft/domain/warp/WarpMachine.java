@@ -142,6 +142,7 @@ public final class WarpMachine {
             case ENGAGE -> engage(record, facts, tick);
             case ABORT -> abort(record, tick);
             case EMERGENCY -> emergency(record, facts, tick);
+            case NORMAL, TRANSWARP, RIPTIDE -> select(record, intent.kind());
         };
     }
 
@@ -151,6 +152,7 @@ public final class WarpMachine {
         }
         return switch (intent) {
             case ARM, RESUME, RETURN -> actor == Actor.HELM;
+            case NORMAL, TRANSWARP, RIPTIDE -> actor == Actor.HELM || actor == Actor.CAPTAIN;
             // The Captain who authorised an emergency warp may also take her into it (a bridge with nobody at the
             // Helm); an ordinary warp is engaged by the Helm alone.
             case ENGAGE -> actor == Actor.HELM || (actor == Actor.CAPTAIN && record.emergency());
@@ -161,6 +163,23 @@ public final class WarpMachine {
             // Engineering's, whose sign-off is the thing being overridden.
             case EMERGENCY -> actor == Actor.CAPTAIN || (actor == Actor.HELM && authority.helmCommands());
         };
+    }
+
+    /** Picks the way she goes to warp: any time before she spins up. The field she holds serves any of them. */
+    private Step select(WarpRecord record, dev.voidcraft.model.warp.Warp.Kind kind) {
+        if (record.state().inWarp()) {
+            return refuse(record, Refusal.TOO_LATE);
+        }
+        if (record.kind() == kind) {
+            return new Step(record, Refusal.NONE, List.of());
+        }
+        WarpRecord.Builder b = record.edit();
+        b.kind = kind;
+        return new Step(b.build(), Refusal.NONE, List.of(new WarpEffect.Alert(switch (kind) {
+            case NORMAL -> "Warp drive set to normal warp.";
+            case TRANSWARP -> "Warp drive set to transwarp.";
+            case RIPTIDE -> "Warp drive set to Riptide.";
+        } + (record.emergency() ? " This emergency warp stays a normal one." : ""))));
     }
 
     private Step arm(WarpRecord record, WarpFacts facts, long tick) {
@@ -303,7 +322,8 @@ public final class WarpMachine {
             Refusal why = switch (record.state()) {
                 case IDLE -> Refusal.NO_ROUTE;
                 case COOLDOWN -> Refusal.COOLDOWN;
-                case VALIDATING, CHARGING -> Refusal.NOT_CHARGED;
+                case VALIDATING, CHARGING -> full(record, facts) && !facts.linedUp() ? Refusal.NOT_LINED_UP
+                        : Refusal.NOT_CHARGED;
                 default -> Refusal.BUSY;
             };
             return refuse(record, why);
@@ -333,7 +353,7 @@ public final class WarpMachine {
             case VALIDATING, CHARGING, READY -> standDown(record, Refusal.NONE, tick, "Warp aborted. The field is "
                     + "bleeding off.");
             case ENGAGING -> {
-                if (tick - record.sinceTick() >= tuning.spinUpTicks()) {
+                if (tick - record.sinceTick() >= tuning.spinUpTicks(record.way())) {
                     yield refuse(record, Refusal.TOO_LATE);
                 }
                 // Spun down before the bubble formed: the spent field vents, it is not refunded.
@@ -471,7 +491,9 @@ public final class WarpMachine {
             b.lowPower = 0;
         }
         if (b.charge >= required) {
-            if (b.state != State.READY) {
+            // A full field waits for her bow: an ordinary warp is READY once she points down her lane. An emergency
+            // warp is not held for it; she is swung hard onto it as she engages.
+            if (b.state != State.READY && (emergency || facts.linedUp())) {
                 b.to(State.READY, tick);
                 effects.add(new WarpEffect.Alert(emergency ? "Emergency warp field charged. The Helm may engage."
                         : "Warp field charged. Awaiting Engineering's confirmation."));
@@ -489,7 +511,7 @@ public final class WarpMachine {
     }
 
     private Step engaging(WarpRecord record, WarpFacts facts, long tick) {
-        if (record.emergency() && tick - record.sinceTick() < tuning.spinUpTicks()) {
+        if (record.emergency() && tick - record.sinceTick() < tuning.spinUpTicks(record.way())) {
             // ADR-0171 Amendment 5: she is still in ordinary space and under fire through the spin-up, so what she
             // needs to leave is checked on every tick of it, before the corridor move is ever named. What fails here
             // vents the spent field, as an abort in the spin-up does; once the move is named nothing is undone.
@@ -505,7 +527,7 @@ public final class WarpMachine {
         }
         // Named on every tick from the end of the spin-up until she has departed, so one tick the drive was not
         // stepped on is not a spin-up stuck for ever; the runtime queues the move once (Issue #43 review).
-        if (tick - record.sinceTick() >= tuning.spinUpTicks()) {
+        if (tick - record.sinceTick() >= tuning.spinUpTicks(record.way())) {
             return new Step(record, Refusal.NONE, List.of(new WarpEffect.MoveToCorridor(record.request())));
         }
         return new Step(record, Refusal.NONE, List.of());
@@ -693,18 +715,28 @@ public final class WarpMachine {
         checks.add(new Check(Refusal.NO_DRIVE, facts.drive().coils() > 0 && facts.drive().damaged() == 0));
         checks.add(new Check(Refusal.CORE_OFFLINE, facts.core().producing() && !facts.core().overheated()
                 && !facts.core().coolingFailed()));
+        // A full field that waits for her bow asks for its sustain load alone.
+        boolean full = full(record, facts);
         checks.add(new Check(Refusal.INSUFFICIENT_POWER, !record.state().busy() || record.state() == State.READY
-                || facts.drive().servedWatts() >= tuning.lowPowerFraction() * facts.drive().chargeWatts()));
+                || facts.drive().servedWatts() >= tuning.lowPowerFraction()
+                        * (full ? facts.drive().sustainWatts() : facts.drive().chargeWatts())));
         checks.add(new Check(Refusal.COIL_OVERHEATED, record.heatMicro() < WarpRecord.HEAT_LIMIT));
         checks.add(new Check(Refusal.NAVIGATION_LOST, facts.navigationOk()));
         checks.add(new Check(Refusal.UNSAFE_CONDITION, !facts.critical() && !facts.destroyed()));
         checks.add(new Check(Refusal.BLOCKED, facts.blockers().isEmpty() && !facts.policyHold()));
         checks.add(new Check(Refusal.IN_GRAVITY_WELL, facts.inSpace() && !facts.inGravityWell()));
         checks.add(new Check(Refusal.DESTINATION_UNAVAILABLE, facts.destinationAvailable()));
-        checks.add(new Check(Refusal.NOT_CHARGED, record.state() == State.READY));
+        checks.add(new Check(Refusal.NOT_CHARGED, record.state() == State.READY || full));
+        checks.add(new Check(Refusal.NOT_LINED_UP, record.state() == State.READY || facts.linedUp()));
         checks.add(new Check(Refusal.TOO_FAST, facts.speedMetresPerSecond() <= tuning.maxEngageSpeed()));
         checks.add(new Check(Refusal.NOT_CONFIRMED, record.confirmed()));
         return checks;
+    }
+
+    /** Whether a drive that is charging has all the field her leg takes. */
+    private static boolean full(WarpRecord record, WarpFacts facts) {
+        return record.state() == State.CHARGING
+                && record.chargeWattTicks() >= Math.max(1, facts.drive().requiredWattTicks());
     }
 
     /**

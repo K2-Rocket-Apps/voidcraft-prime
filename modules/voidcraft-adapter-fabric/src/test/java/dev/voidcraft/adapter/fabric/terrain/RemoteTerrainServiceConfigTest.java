@@ -51,6 +51,26 @@ class RemoteTerrainServiceConfigTest {
     }
 
     @Test
+    void eachPlayersShareHasDefaultsAndCeilings() {
+        var defaults = RemoteTerrainService.Config.defaults();
+        // A quarter of the reads the service keeps in flight, so four players' pages are read at once.
+        assertEquals(RemoteTerrainService.READS_IN_FLIGHT / 4, defaults.playerReadsInFlight());
+        assertEquals(8, defaults.playerPagesPerSecond());
+        Properties properties = new Properties();
+        properties.setProperty("playerReadsInFlight", "100000");
+        properties.setProperty("playerPagesPerSecond", "0");
+        var parsed = RemoteTerrainService.Config.parse(properties);
+        // Red without the ceiling: one player could again hold every read the server's chunk storage is given.
+        assertEquals(RemoteTerrainService.READS_IN_FLIGHT / 2, parsed.playerReadsInFlight());
+        assertEquals(1, parsed.playerPagesPerSecond());
+        properties.setProperty("playerReadsInFlight", "1");
+        properties.setProperty("playerPagesPerSecond", "1000");
+        parsed = RemoteTerrainService.Config.parse(properties);
+        assertEquals(8, parsed.playerReadsInFlight());
+        assertEquals(64, parsed.playerPagesPerSecond());
+    }
+
+    @Test
     void aTypoFallsBackToTheDefaultForThatKeyOnly() {
         Properties properties = new Properties();
         properties.setProperty("maxRadiusChunks", "lots");

@@ -6,10 +6,13 @@ import dev.voidcraft.adapter.vs.VsDormantHull;
 import dev.voidcraft.adapter.vs.VsServerSettings;
 import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.contract.farhull.FarHullWire;
+import dev.voidcraft.domain.farhull.FarHullDormantPick;
 import dev.voidcraft.domain.farhull.FarHullInterest;
 import dev.voidcraft.domain.farhull.FarHullPalette;
 import dev.voidcraft.domain.farhull.FarHullShapes;
+import dev.voidcraft.domain.farhull.FarHullSight;
 import dev.voidcraft.domain.farhull.FarHullStream;
+import dev.voidcraft.domain.farhull.HelloGate;
 import dev.voidcraft.model.farhull.FarHullEntry;
 import dev.voidcraft.model.farhull.FarHullLevel;
 import dev.voidcraft.model.ship.LifecycleReason;
@@ -22,6 +25,7 @@ import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
+import dev.voidcraft.model.warp.WarpCorridor;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -39,6 +43,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiPredicate;
+import java.util.function.Predicate;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.storage.LevelResource;
@@ -73,6 +78,9 @@ public final class FarHullRuntime implements FarHullNetworking.Handler {
     private static final int ENCODED_CACHE = 64;
     private static final int RETIRED_TICKS = 200;
     private static final int MAX_DORMANT_SHAPES = 64;
+    /** New dormant shapes read a refresh, at most: a viewer arriving among many hulls queues them over seconds. */
+    private static final int DORMANT_READS_PER_REFRESH = 8;
+    private static final String SPACE = "voidcraft:space";
     private static final int DORMANT_REFRESH_TICKS = 20;
     private static final int MISSING_RETRY_TICKS = 600;
     /** How often every active hull's stealth is read, viewers or none, so her saved shape says it. */
@@ -81,6 +89,7 @@ public final class FarHullRuntime implements FarHullNetworking.Handler {
     private final MinecraftServer server;
     private final VsShipAdapter ships;
     private final BiPredicate<ShipKey, UUID> hidden;
+    private final Predicate<ShipKey> awayInWarp;
     private final FarHullConfig config;
     private final FarHullInterest.Config interest;
     private final FarHullShapes shapes;
@@ -89,17 +98,16 @@ public final class FarHullRuntime implements FarHullNetworking.Handler {
     private final ThreadPoolExecutor io = worker("voidcraft-far-hull-io", 32);
     private final Map<UUID, Viewer> viewers = new LinkedHashMap<>();
     private final Map<Long, Track> tracks = new HashMap<>();
-    /** Saved shapes of dormant hulls near a viewer, the least recently used dropped first. */
-    private final Map<Long, FarHullShapes.Shape> dormantShapes = new java.util.LinkedHashMap<>(16, 0.75f, true) {
-        @Override
-        protected boolean removeEldestEntry(Map.Entry<Long, FarHullShapes.Shape> eldest) {
-            return size() > MAX_DORMANT_SHAPES;
-        }
-    };
+    /** Saved shapes of the dormant hulls {@link FarHullDormantPick} chose, at most {@link #MAX_DORMANT_SHAPES}. */
+    private final Map<Long, FarHullShapes.Shape> dormantShapes = new HashMap<>();
+    /** The dormant hulls whose shapes are held or being read: chosen each refresh, and kept while in reach. */
+    private Set<Long> dormantWanted = Set.of();
     private final Set<Long> dormantReading = new HashSet<>();
     private final Map<Long, Long> dormantMissing = new HashMap<>();
     /** Active stealthed hulls whose file has been told so (restamped, or deleted when no shape was held). */
-    private final Set<Long> stealthKept = new HashSet<>();
+    private final FarHullSight.Keeper stealthKept = new FarHullSight.Keeper();
+    /** Each player's hello gate, kept across their hellos so one cannot restart their stream every tick. */
+    private final Map<UUID, HelloGate> gates = new HashMap<>();
     private final ConcurrentLinkedQueue<Loaded> loaded = new ConcurrentLinkedQueue<>();
     private final Map<Long, Long> retired = new HashMap<>();
     private final Map<Long, Served> served = new HashMap<>();
@@ -149,19 +157,21 @@ public final class FarHullRuntime implements FarHullNetworking.Handler {
 
     private record Candidate(long id, ShipKey key, ShipEpoch epoch, WorldPoint worldAnchor, ModelPoint modelAnchor,
             Rotation rotation, WorldVector velocity, WorldVector angular, double radius, boolean jumped,
-            FarHullShapes.Shape shape, boolean active, boolean stealthed) { }
+            FarHullShapes.Shape shape, boolean active, boolean stealthed, boolean away) { }
 
     /**
      * @param server the server
      * @param ships the ship adapter
      * @param hidden whether a ship is hidden from a player (stealthed and they are not aboard, ADR-0148 D5)
+     * @param awayInWarp whether a ship is away in warp ({@link FarHullSight#awayInWarp}), so drawn by nobody
      * @param config the operator's settings
      */
     public FarHullRuntime(MinecraftServer server, VsShipAdapter ships, BiPredicate<ShipKey, UUID> hidden,
-            FarHullConfig config) {
+            Predicate<ShipKey> awayInWarp, FarHullConfig config) {
         this.server = Objects.requireNonNull(server, "server");
         this.ships = Objects.requireNonNull(ships, "ships");
         this.hidden = Objects.requireNonNull(hidden, "hidden");
+        this.awayInWarp = Objects.requireNonNull(awayInWarp, "awayInWarp");
         this.config = Objects.requireNonNull(config, "config");
         double load;
         try {
@@ -224,12 +234,20 @@ public final class FarHullRuntime implements FarHullNetworking.Handler {
     public void hello(ServerPlayer player, int maxRangeMetres) {
         if (!config.enabled() || maxRangeMetres <= 0) {
             viewers.remove(player.getUUID());
+            gates.remove(player.getUUID()); // a held hello must not bring back a stream the client turned off
             return;
         }
         // A hello starts the player's stream afresh: the client sends one when it joins, changes dimension, respawns or
-        // changes its setting, each of which empties its store, so everything in range is sent again at once.
-        int range = (int) Math.min(maxRangeMetres, interest.cap());
-        viewers.put(player.getUUID(), new Viewer(player.getUUID(), range));
+        // changes its setting, each of which empties its store, so everything in range is sent again at once. One
+        // within a second of the last is held, and the last one held is answered when the second is up.
+        if (gates.computeIfAbsent(player.getUUID(), ignored -> new HelloGate()).offer(maxRangeMetres,
+                server.getTickCount())) {
+            start(player.getUUID(), maxRangeMetres);
+        }
+    }
+
+    private void start(UUID player, int maxRangeMetres) {
+        viewers.put(player, new Viewer(player, (int) Math.min(maxRangeMetres, interest.cap())));
     }
 
     @Override
@@ -267,6 +285,7 @@ public final class FarHullRuntime implements FarHullNetworking.Handler {
     @Override
     public void left(ServerPlayer player) {
         viewers.remove(player.getUUID());
+        gates.remove(player.getUUID());
     }
 
     // ------------------------------------------------------------------ the tick
@@ -277,7 +296,9 @@ public final class FarHullRuntime implements FarHullNetworking.Handler {
         for (Loaded result; (result = loaded.poll()) != null; ) {
             dormantReading.remove(result.engineId());
             if (result.shape().isPresent()) {
-                dormantShapes.put(result.engineId(), result.shape().orElseThrow());
+                if (dormantWanted.contains(result.engineId())) {
+                    dormantShapes.put(result.engineId(), result.shape().orElseThrow());
+                }
             } else {
                 dormantMissing.put(result.engineId(), tick);
             }
@@ -291,6 +312,9 @@ public final class FarHullRuntime implements FarHullNetworking.Handler {
         if (!config.enabled() || viewers.isEmpty()) {
             return;
         }
+        for (Map.Entry<UUID, HelloGate> gate : gates.entrySet()) {
+            gate.getValue().due(tick).ifPresent(range -> start(gate.getKey(), range));
+        }
         if (tick % 2 == 0) {
             plan(tick);
         }
@@ -298,9 +322,18 @@ public final class FarHullRuntime implements FarHullNetworking.Handler {
     }
 
     private void plan(long tick) {
+        Map<String, List<WorldPoint>> eyes = new HashMap<>();
+        for (Viewer viewer : viewers.values()) {
+            ServerPlayer player = server.getPlayerList().getPlayer(viewer.player);
+            if (player != null) {
+                eyes.computeIfAbsent(player.serverLevel().dimension().location().toString(),
+                        ignored -> new ArrayList<>()).add(new WorldPoint(player.getX(), player.getY(), player.getZ()));
+            }
+        }
         if (tick - dormantAt >= DORMANT_REFRESH_TICKS) {
             dormant = ships.dormantHulls();
             dormantAt = tick;
+            pickDormant(eyes);
         }
         Map<String, List<Candidate>> byDimension = new HashMap<>();
         Set<Long> active = new HashSet<>();
@@ -311,18 +344,9 @@ public final class FarHullRuntime implements FarHullNetworking.Handler {
                 byDimension.computeIfAbsent(dimensionOf(handle), ignored -> new ArrayList<>()).add(candidate);
             }
         }
-        Map<String, List<WorldPoint>> eyes = new HashMap<>();
-        for (Viewer viewer : viewers.values()) {
-            ServerPlayer player = server.getPlayerList().getPlayer(viewer.player);
-            if (player != null) {
-                eyes.computeIfAbsent(player.serverLevel().dimension().location().toString(),
-                        ignored -> new ArrayList<>()).add(new WorldPoint(player.getX(), player.getY(), player.getZ()));
-            }
-        }
         for (VsDormantHull hull : dormant) {
             if (!active.contains(hull.engineId())) {
-                Candidate candidate = dormantCandidate(hull, tick, eyes.getOrDefault(hull.dimension().toString(),
-                        List.of()));
+                Candidate candidate = dormantCandidate(hull, tick);
                 if (candidate != null) {
                     byDimension.computeIfAbsent(hull.dimension().toString(), ignored -> new ArrayList<>())
                             .add(candidate);
@@ -335,15 +359,18 @@ public final class FarHullRuntime implements FarHullNetworking.Handler {
             ServerPlayer player = server.getPlayerList().getPlayer(viewer.player);
             if (player == null) {
                 viewers.remove(viewer.player);
+                gates.remove(viewer.player);
                 continue;
             }
-            List<Candidate> here = byDimension.getOrDefault(player.level().dimension().location().toString(),
-                    List.of());
+            String dimension = player.level().dimension().location().toString();
+            List<Candidate> here = byDimension.getOrDefault(dimension, List.of());
             WorldPoint eye = new WorldPoint(player.getX(), player.getEyeY(), player.getZ());
+            boolean inCorridor = inCorridor(dimension, eye);
             List<FarHullStream.Sighting> sightings = new ArrayList<>(here.size());
             for (Candidate candidate : here) {
-                boolean hiddenHere = candidate.active() ? hidden.test(candidate.key(), viewer.player)
-                        : candidate.stealthed();
+                boolean hiddenHere = FarHullSight.hidden(new FarHullSight.Hull(candidate.active(),
+                        candidate.active() && hidden.test(candidate.key(), viewer.player), candidate.stealthed(),
+                        candidate.away()), inCorridor);
                 double distance = candidate.worldAnchor().distanceTo(eye);
                 if (candidate.active() && !hiddenHere && distance > interest.innerRadius()
                         && distance <= FarHullInterest.range(interest, candidate.radius(), viewer.range)) {
@@ -397,29 +424,31 @@ public final class FarHullRuntime implements FarHullNetworking.Handler {
             activeIds.add(engineId);
             boolean stealthed = hidden.test(key, NOBODY);
             Optional<FarHullShapes.Shape> held = shapes.stealth(key, stealthed);
-            if (!stealthed) {
-                stealthKept.remove(engineId);
+            if (stealthed) {
+                dormantShapes.remove(engineId);
+            }
+            Runnable keep = switch (stealthKept.decide(engineId, stealthed, held.isPresent())) {
+                case NOTHING -> null;
+                case WRITE_SHAPE -> () -> {
+                    try {
+                        store.write(engineId, held.orElseThrow());
+                    } catch (java.io.IOException failure) {
+                        store.delete(engineId);
+                    }
+                };
+                case DELETE_FILE -> () -> store.delete(engineId);
+            };
+            if (keep == null) {
                 continue;
             }
-            dormantShapes.remove(engineId);
-            if (stealthKept.contains(engineId)) {
-                continue;
-            }
-            Runnable keep = held.isPresent() ? () -> {
-                try {
-                    store.write(engineId, held.orElseThrow());
-                } catch (java.io.IOException failure) {
-                    store.delete(engineId);
-                }
-            } : () -> store.delete(engineId);
             try {
                 io.execute(keep);
-                stealthKept.add(engineId);
+                stealthKept.submitted(engineId);
             } catch (RuntimeException busy) {
                 LOGGER.debug("far hull file of stealthed {} left for the next pass", engineId);
             }
         }
-        stealthKept.retainAll(activeIds);
+        stealthKept.retainOnly(activeIds);
     }
 
     private Candidate activeCandidate(ShipHandle handle, long tick) {
@@ -436,13 +465,14 @@ public final class FarHullRuntime implements FarHullNetworking.Handler {
                 motion.linearVelocityMetresPerSecond().length(), tick);
         FarHullShapes.Shape shape = shapes.shape(key).filter(held -> held.epoch().equals(handle.epoch()))
                 .orElse(null);
+        boolean away = awayInWarp.test(key) || inCorridor(frame.dimension().toString(), frame.worldAnchor());
         return new Candidate(id.orElseThrow(), key, handle.epoch(), frame.worldAnchor(), frame.modelAnchor(),
                 frame.rotation(), motion.linearVelocityMetresPerSecond(), motion.angularVelocityRadiansPerSecond(),
                 radius(frame.modelAnchor(), extent.orElseThrow()), jumped, shape, true,
-                hidden.test(key, NOBODY));
+                hidden.test(key, NOBODY), away);
     }
 
-    private Candidate dormantCandidate(VsDormantHull hull, long tick, List<WorldPoint> eyes) {
+    private Candidate dormantCandidate(VsDormantHull hull, long tick) {
         // A ship's epoch moves on with every lifecycle transition, so going dormant changes it: her shape is hers by
         // her key, not by the epoch it was scanned in.
         FarHullShapes.Shape shape = null;
@@ -455,12 +485,7 @@ public final class FarHullRuntime implements FarHullNetworking.Handler {
                     && !shape.ship().equals(hull.handle().orElseThrow().ship())) {
                 shape = null; // an engine id given to another ship
             }
-            boolean near = false;
-            double reach = interest.cap() + radius(hull.modelAnchor(), hull.extent());
-            for (WorldPoint eye : eyes) {
-                near |= eye.distanceTo(hull.worldAnchor()) <= reach;
-            }
-            if (shape == null && near && !dormantShapes.containsKey(hull.engineId())) {
+            if (shape == null && dormantWanted.contains(hull.engineId())) {
                 readLater(hull.engineId(), tick);
             }
         }
@@ -474,9 +499,41 @@ public final class FarHullRuntime implements FarHullNetworking.Handler {
             return null;
         }
         boolean jumped = jumped(hull.engineId(), hull.worldAnchor(), 0, tick);
+        boolean away = awayInWarp.test(key) || inCorridor(hull.dimension().toString(), hull.worldAnchor());
         return new Candidate(hull.engineId(), key, epoch, hull.worldAnchor(), hull.modelAnchor(), hull.rotation(),
                 WorldVector.ZERO, WorldVector.ZERO, radius(hull.modelAnchor(), hull.extent()), jumped, shape, false,
-                stealthed);
+                stealthed, away);
+    }
+
+    /**
+     * Chooses which dormant hulls near a viewer have their saved shape held ({@link FarHullDormantPick}): the ones
+     * that look largest from the nearest viewer, kept while in reach, at most {@value #MAX_DORMANT_SHAPES}. Every
+     * other held shape is let go, and a hull known to have no file is left out until it is tried again.
+     */
+    private void pickDormant(Map<String, List<WorldPoint>> eyes) {
+        List<FarHullDormantPick.Near> near = new ArrayList<>();
+        for (VsDormantHull hull : dormant) {
+            if (dormantMissing.containsKey(hull.engineId())) {
+                continue;
+            }
+            double radius = radius(hull.modelAnchor(), hull.extent());
+            double reach = interest.cap() + radius;
+            double nearest = Double.MAX_VALUE;
+            for (WorldPoint eye : eyes.getOrDefault(hull.dimension().toString(), List.of())) {
+                nearest = Math.min(nearest, eye.distanceTo(hull.worldAnchor()));
+            }
+            if (nearest <= reach) {
+                near.add(new FarHullDormantPick.Near(hull.engineId(), nearest, radius));
+            }
+        }
+        Set<Long> held = new HashSet<>(dormantShapes.keySet());
+        held.addAll(dormantReading);
+        dormantWanted = FarHullDormantPick.pick(near, held, MAX_DORMANT_SHAPES, DORMANT_READS_PER_REFRESH);
+        dormantShapes.keySet().retainAll(dormantWanted);
+    }
+
+    private static boolean inCorridor(String dimension, WorldPoint at) {
+        return SPACE.equals(dimension) && WarpCorridor.inSector(at.x(), at.z());
     }
 
     private void readLater(long engineId, long tick) {

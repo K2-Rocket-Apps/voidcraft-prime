@@ -14,8 +14,10 @@
 #       Valkyrien Skies' own assembler, one engine call Voidcraft cannot split, which is reported as a NOTE line
 #       (#473 owns it). The time is the composition root's whole-tick wall time, from the start of the tick to the
 #       end of Voidcraft's end-of-tick work;
+#   4b. every server tick from the start of its reset to the start of the next match, or for thirty seconds after
+#       the second one, is under 1,000 ms too: that is when the deleted ships' chunks unload (#473);
 #   5. a second match in the same server process does all of 2 to 4 again;
-#   6. each structured health summary agrees with its persisted record;
+#   6. each structured health summary agrees with its persisted record; its worst LIVE tick is a NOTE line;
 #   7. the server stops cleanly.
 #
 # WHAT IT DOES NOT ESTABLISH: a VICTORY or DEFEAT live (nobody fights on a headless server; both are proved in
@@ -137,6 +139,8 @@ drive() {
     sleep 1
     run_match 1 || true
     run_match 2 || true
+    # No match follows, so the ticks after this reset are measured for a set time, and the line comes at the end of it.
+    wait_for_line "match 2 after its reset whole server tick" 120 || true
     echo "say MARKER-done"
     sleep 1
     echo "stop"
@@ -206,15 +210,21 @@ for number in (1, 2):
     built = re.findall(r"\[FLEET BATTLE\] (Endeavour [AB]1) built: (\d+) blocks", section)
     check(f"match {number}: both Endeavours were built", len(set(b[0] for b in built)) == 2,
           ", ".join(f"{n} {c}" for n, c in built[-2:]))
-    cost = re.search(rf"match {number} staging whole server tick: n=(\d+) max=([0-9.]+)ms; without a plate"
-                     rf" assembly max=([0-9.]+)ms; with one max=([0-9.]+)ms \(([^)]*)\)", log)
+    cost = re.search(rf"match {number} staging whole server tick: n=(\d+) max=[0-9.]+ms; without a plate"
+                     rf" assembly max=([0-9.]+)ms ([^;\n]*); with one ([^\n]*)", log)
     check(f"match {number}: every staging tick Voidcraft schedules is under 1,000 ms", cost is not None
-          and float(cost.group(3)) < 1000.0,
-          f"{cost.group(1)} ticks, worst {cost.group(3)} ms" if cost else "no staging cost line")
+          and float(cost.group(2)) < 1000.0,
+          f"{cost.group(1)} ticks, worst {cost.group(2)} ms {cost.group(3)}" if cost else "no staging cost line")
     if cost:
         # Reported, not asserted until #473: the Valkyrien Skies assembler is one engine call per hull (ADR-0122).
-        print(f"NOTE match {number}: worst tick that entered a Valkyrien Skies plate assembly: {cost.group(4)} ms"
-              f" ({cost.group(5)})")
+        print(f"NOTE match {number}: worst tick that entered a Valkyrien Skies plate assembly: {cost.group(4)}")
+    # The second match has none after it, so its ticks are measured for long enough to hold the whole unload.
+    fewest = 1 if number == 1 else 600
+    unload = re.search(rf"match {number} after its reset whole server tick: n=(\d+) max=([0-9.]+)ms ([^\n]*)", log)
+    check(f"match {number}: every tick after its reset is under 1,000 ms", unload is not None
+          and int(unload.group(1)) >= fewest and float(unload.group(2)) < 1000.0,
+          f"{unload.group(1)} ticks, worst {unload.group(2)} ms {unload.group(3)}" if unload
+          else "no line for the ticks after the reset")
     idle = between(f"MARKER-match-{number}-idle", f"MARKER-match-{number + 1}-start" if number == 1 else "MARKER-done")
     check(f"match {number}: status is IDLE after the reset", f"Match: IDLE ({number} match(es)" in idle,
           idle.strip().splitlines()[1] if len(idle.strip().splitlines()) > 1 else "")
@@ -230,8 +240,12 @@ records = [json.loads(path.read_text(encoding="utf-8")) for path in Path(sys.arg
 by_id = {record["matchId"]: record for record in records}
 check("two unique matches produced one health summary and one record each",
       len(summaries) == len(records) == len(by_id) == 2 and len({row["matchId"] for row in summaries}) == 2)
-for row in summaries:
+for number, row in enumerate(summaries, 1):
     match_id = row["matchId"]
+    ticks = row["ticks"]
+    # Reported, not asserted: a match that starts while the last one's ships are still let go of shows it here (#473).
+    print(f"NOTE match {number}: worst LIVE tick of {ticks['samples']}: {ticks['maxNanos'] / 1e6:.3f} ms,"
+          f" p99 {ticks['p99Nanos'] / 1e6:.3f} ms")
     check(f"{match_id}: health and timing values match the archive",
           match_id in by_id and all(by_id[match_id][field] == row[field] for field in row))
     check(f"{match_id}: LIVE ticks were measured and the reset was clean",

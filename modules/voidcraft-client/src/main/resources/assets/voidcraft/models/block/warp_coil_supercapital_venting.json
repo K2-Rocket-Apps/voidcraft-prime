@@ -1,7 +1,7 @@
 {
-  "parent": "minecraft:block/cube_column",
+  "parent": "voidcraft:block/warp_coil_supercapital_idle",
   "textures": {
-    "end": "voidcraft:block/warp_coil_end_venting_supercapital",
-    "side": "voidcraft:block/warp_coil_side_venting_supercapital"
+    "particle": "voidcraft:block/warp_coil_supercapital_venting",
+    "skin": "voidcraft:block/warp_coil_supercapital_venting"
   }
 }

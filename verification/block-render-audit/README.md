@@ -52,6 +52,9 @@ $h /tmp/cand1 && TREE=../baseline $h /tmp/base1 && $h /tmp/cand2 && TREE=../base
 python3 verification/block-render-audit/compose.py /tmp/cand1+/tmp/cand2 /tmp/base1+/tmp/base2 /tmp/audit
 ```
 
+To audit one family, name its blocks: `BLOCKAUDIT_BLOCKS='flak_cannon.*' $h /tmp/flak` puts only the blocks whose whole
+id matches the pattern in the gallery and leaves out the section and the timed scenes.
+
 `capture.sh` needs Java 17 (it looks in `JAVA_HOME`, `/usr/lib/jvm` and `~/.gradle/jdks`) and
 `xvfb-run`; `BLOCKAUDIT_DISPLAY=host` uses `$DISPLAY` and the real GPU instead, which is what a kit
 issue that asks for named-GPU numbers needs. `--budget-ms=<n>` on `compose.py` sets the mean-frame

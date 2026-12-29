@@ -87,7 +87,8 @@ class ScenarioConstructionPreparationTest {
         manager.stop();
     }
 
-    private static ScenarioSystems withBlocks(ScenarioSystems source, ShipBlockPort blocks) throws Exception {
+    /** The same systems, with every block a scenario commits or reads going through another port. */
+    static ScenarioSystems withBlocks(ScenarioSystems source, ShipBlockPort blocks) throws Exception {
         var components = ScenarioSystems.class.getRecordComponents();
         Class<?>[] types = new Class<?>[components.length];
         Object[] values = new Object[components.length];

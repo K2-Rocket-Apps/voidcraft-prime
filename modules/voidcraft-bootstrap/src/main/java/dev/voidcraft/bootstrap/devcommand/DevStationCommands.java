@@ -549,12 +549,18 @@ public final class DevStationCommands {
      *
      * <p>Fed by the composition root with the same list {@code StationCommandDiagnostics} reads.
      *
+     * <p>A seat at a Helm stands up as a pilot's does: the course keeper is offered its lease first, so an autopilot
+     * order the command started (ADR-0181's INTERCEPT, engaged by an accepted orbit entry) flies on instead of ending
+     * with the developer's seat (seen live: released {@code CONTROL_LOST} a second after it engaged).
+     *
      * @param gateway the station boundary the seats were opened through
      * @param acknowledgements this tick's drain answers
      * @param tick the draining tick
+     * @param keeping the course keeper a Helm seat's course is handed to before it closes
      */
-    public void report(
-            StationGateway gateway, List<CommandAcknowledgement> acknowledgements, TickStamp tick) {
+    public void report(StationGateway gateway, List<CommandAcknowledgement> acknowledgements, TickStamp tick,
+            dev.voidcraft.application.station.CourseKeeping keeping) {
+        Objects.requireNonNull(keeping, "keeping");
         Objects.requireNonNull(gateway, "gateway");
         Objects.requireNonNull(acknowledgements, "acknowledgements");
         Objects.requireNonNull(tick, "tick");
@@ -579,6 +585,9 @@ public final class DevStationCommands {
                 outcomes.remove(0);
             }
             LOGGER.info(outcome);
+            if (fired.station().role().equals(dev.voidcraft.model.station.StationRoles.HELM)) {
+                keeping.keep(acknowledgement.session(), tick);
+            }
             gateway.closeSession(acknowledgement.session(), tick);
         }
     }

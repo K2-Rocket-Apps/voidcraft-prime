@@ -55,9 +55,10 @@ unchanged.
 
 A match's staging is a `ScenarioRun`, so it inherits the per-step watchdogs and `ScenarioResources`' newest-first
 release. Unlike a developer scenario it finishes at most one staging step a tick
-(`ScenarioDefinition.oneStagingStepPerTick`), so a survey, a pad, a plate and a blueprint commit never share a tick
-(see Measured cost). Its runs are numbered from **4,000,000**, clear of scenario runs, spawns (500,000) and hangar runs, shells and
-captures (1,000,000 to 3,000,000), whose plan ids are all `ScenarioBuild.PLAN_ID` less their run number.
+(`ScenarioDefinition.oneStagingStepPerTick`), so a survey, a pad, a plate and a hull never share a tick, and it puts a hull
+in over several ticks (`ScenarioDefinition.hullBlocksPerTick`; see Measured cost for both). Its runs are numbered from
+**4,000,000**, clear of scenario runs, spawns (500,000) and hangar runs, shells and captures (1,000,000 to 3,000,000),
+whose plan ids are all `ScenarioBuild.PLAN_ID` less their run number.
 
 ### D3. The match definition is data
 
@@ -200,6 +201,65 @@ budget for the ticks Voidcraft schedules and prints the assembly ticks as NOTE l
 [#473](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/473), filed with this record, owns the rest: measure
 it on the reference server, and pre-build or reuse hulls (#315's fixed arena) so no match pays the assembler during
 staging. Setup took 8 to 11 s per match for two Endeavours, inside ADR-0120 D6's 90 s.
+
+**2026-12-22, Issue #473.** The long ticks that entered no assembly were the chunks of a ship's shipyard, taken on in the
+tick after she was assembled, and let go of in one tick 100 ticks after the last match's ships were deleted, which was
+often the next match's staging. Both now happen in steps ([ADR-0030](0030-ship-shipyard-chunk-residency-keep-alive.md)'s
+fourth amendment, with the measurements). The staging line now names its worst tick: the tick number, the step, the
+server thread's processor time and the time spent collecting garbage. The runtime also measures every tick from a reset
+to the next match, or for 600 ticks when none follows, in a line of the same form, and the smoke holds those to 1,000 ms
+too. `/vcmatch status` shows both lines.
+
+CI then still failed one check: the tick that committed the first Endeavour's 2,388 blocks in one plan took 1,468 ms. On a
+slow machine her first discovery, the tick after, was as long, and so was the tick that forced the arena's chunks, 1,472
+of them. A match's staging therefore spreads its work further:
+
+- A hull goes in at 256 blocks a tick (`MatchRuntime.HULL_BLOCKS_PER_TICK`), through the streamed build capital hulls use:
+  a chunk that is not there yet is waited for, and the half-built ship is held still with her air held back until every
+  component is found. Discovery then has a tick's blocks to look at, not a hull's. An Endeavour takes 10 ticks, a Strake
+  about 40. Other scenarios and `ship spawn` still commit such a hull whole, because what their tests and players see
+  would change.
+- A ship that is deleted while she is built fails the match in the next tick, by name. The directory holds her as
+  suspended, as it does a ship that only unloaded, so the build steps ask the physics engine whether it still has her. A
+  ship that only unloaded is waited for.
+- Each spawn's chunks come in ring by ring, about 160 a tick (`ChunkApproach`), and are forced once they are there.
+- A ship's shipyard is forced in a tick that puts no block in. It was forced in the tick that found her, or the one after,
+  when every system meets her for the first time.
+- A plate, a turn or a hull does not begin in the tick after one of 250 ms or more, for at most four ticks, so that no two
+  long ones add up. Nothing between a finished hull and the engineer who caps her warp cores waits: they would overheat.
+
+`MatchHullInStepsIntegrationTest` and `MatchStagingPaceIntegrationTest` hold these, in blocks, chunks and steps a tick.
+
+Measured with `scripts/match-loop-smoke.sh`, one Endeavour a side. The slow runs hold the server to two processors that
+other work keeps busy, so that its assembly tick takes about what it takes in CI (a median of 1,088 ms, and 469 to
+2,464 ms, over the 16 runs that failed). Each row is one run, each cell match 1 / match 2, in ms of wall time.
+
+| Run | Plate assembly tick | Worst staging tick without one | Worst tick after the reset | Worst LIVE tick | Checks |
+|---|---|---|---|---|---|
+| Before, unslowed | 694 / 317 | 902 / 309 | 91 / 61 | 102 / 84 | 41/41 |
+| Before, slow 1 | 1,775 / 1,590 | **1,554** / 897 | 238 / 641 | 159 / 443 | 40/41 |
+| Before, slow 2 | 1,304 / 1,143 | **1,559** / **1,203** | 157 / **1,573** | 101 / 569 | 38/41 |
+| Before, slow 3 | 1,573 / 985 | **1,479** / 627 | 165 / 658 | 169 / 420 | 40/41 |
+| Before, slow 4 | 1,393 / 1,466 | **1,533** / 719 | 310 / 435 | 135 / 597 | 40/41 |
+| After, unslowed | 211 / 356 | 209 / 125 | 78 / 60 | 155 / 73 | 41/41 |
+| After, slow 1 | 1,342 / 757 | 627 / 702 | 224 / 184 | 394 / 387 | 41/41 |
+| After, slow 2 | 890 / 459 | 539 / 503 | 246 / 122 | 413 / 280 | 41/41 |
+| After, slow 3 | 1,062 / 404 | 431 / 509 | 119 / 137 | 302 / 333 | 41/41 |
+
+"Before" is the first version of ADR-0030's fourth amendment, with hulls committed whole. In the slow runs the thread spends
+most of the worst staging tick waiting for a processor or for garbage collection: after the change its own processor time
+in it is 7 to 192 ms.
+
+Two things to know. The slowest run of all, with an assembly tick of 2,051 ms, was made before the shipyard had a tick of
+its own and had one staging tick of 1,170 ms, two after that assembly; no run of the final code was that slow. And on a slow
+machine the ships' margins now widen during the first half of the fight, not while they are staged, a ring of 136 to 184
+chunks in one tick each. So the first match's LIVE ticks have a p99 of 180 to 218 ms there where it was 81 to 112 ms; the
+second's, where the last match's chunks used to be saved, one of 162 to 247 ms where it was 309 to 346 ms. On an unslowed
+machine all of them are 58 to 63 ms.
+
+The assembly tick is still one engine call and is still only reported.
+[#473](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/473) stays open for it, and for the numbers on the
+reference server.
 
 ## Verification
 

@@ -46,6 +46,8 @@ class AutopilotGuidanceTest {
         double yaw;
         double yawRate;
         final double maxManeuver;
+        /** How hard the guidance is told she can brake; her full maneuver unless a test says otherwise. */
+        double brakingCapacity = Double.NaN;
         double worstStick;
 
         Hull(WorldPoint position, double yawRadians, double maxManeuverMetresPerSecondSquared) {
@@ -68,7 +70,8 @@ class AutopilotGuidanceTest {
 
         AutopilotGuidance.Steer fly(AutopilotGuidance.Leg leg, HelmThrottle throttle) {
             AutopilotGuidance.Steer steer =
-                    AutopilotGuidance.steer(leg, frame(), velocity, throttle, maxManeuver, GAINS);
+                    AutopilotGuidance.steer(leg, frame(), velocity, throttle,
+                            Double.isNaN(brakingCapacity) ? maxManeuver : brakingCapacity, GAINS);
             HelmIntent intent = steer.intent();
             worstStick = Math.max(worstStick, Math.max(Math.abs(intent.translation().x()),
                     Math.max(Math.abs(intent.translation().y()), Math.abs(intent.translation().z()))));
@@ -92,6 +95,76 @@ class AutopilotGuidanceTest {
         double headingDegrees() {
             return WaypointGeometry.compassBearingDegrees(frame().toWorld(FlightController.FORWARD)).orElseThrow();
         }
+    }
+
+    /**
+     * ADR-0181, found live at Luna: a hull with strong engines aft and weak reverse thrusters, told to be at a point
+     * 2,000 m ahead in 90 s. Braked to stop on it (a GOTO), her speed is held to the braking curve on her reverse
+     * thrusters and she is not there in time; paced to pass it, she is there early and still near it at the time.
+     */
+    @Test
+    @DisplayName("ADR-0181: a point to pass by a time is reached in time on weak reverse thrust, where a stop on it is"
+            + " late, and she is still near it when the time comes")
+    void aPassIsPacedToItsTimeNotBrakedToAStop() {
+        WorldPoint point = new WorldPoint(0, 100, 2_000);
+        double seconds = 90;
+        double stopAt = Double.NaN;
+        double passAt = Double.NaN;
+        double passFastest = 0;
+        double atDeadline = Double.NaN;
+        Hull stop = new Hull(new WorldPoint(0, 100, 0), 0.0, 4.0);
+        stop.brakingCapacity = 0.12;
+        Hull pass = new Hull(new WorldPoint(0, 100, 0), 0.0, 4.0);
+        pass.brakingCapacity = 0.12;
+        AutopilotGuidance.Leg goTo = new AutopilotGuidance.Leg(point, WorldVector.ZERO, Optional.empty(), true, 100);
+        int steps = (int) Math.round(seconds * 60);
+        for (int step = 0; step <= 2 * steps; step++) {
+            double left = seconds - step * STEP_SECONDS;
+            AutopilotGuidance.Leg leg = new AutopilotGuidance.Leg(point, WorldVector.ZERO, Optional.empty(), true,
+                    100, java.util.OptionalDouble.of(left));
+            stop.fly(goTo, HelmThrottle.FULL);
+            pass.fly(leg, HelmThrottle.FULL);
+            passFastest = Math.max(passFastest, pass.velocity.length());
+            if (step == steps) { atDeadline = pass.position.distanceTo(point); }
+            if (Double.isNaN(stopAt) && stop.position.distanceTo(point) < 50) { stopAt = step * STEP_SECONDS; }
+            if (Double.isNaN(passAt) && pass.position.distanceTo(point) < 50) { passAt = step * STEP_SECONDS; }
+        }
+        assertTrue(passAt <= seconds, "the pass is there in time: " + passAt + " s");
+        assertTrue(Double.isNaN(stopAt) || stopAt > seconds, "a stop braked on 0.12 m/s^2 is late: " + stopAt + " s");
+        assertTrue(passFastest <= 100.0 + 1e-6, "never over the cruise: " + passFastest);
+        assertTrue(atDeadline < 150, "and is still near it when the time comes: " + atDeadline + " m");
+        assertTrue(pass.worstStick <= 1.0, "never more stick than a key has");
+    }
+
+    @Test
+    @DisplayName("ADR-0181: a pass 40 degrees off her bow trims inside the main engines' cone and turns her onto it,"
+            + " where a stop on the same point asks for thrust far across her bow")
+    void aPassKeepsItsThrustInsideTheMainEnginesCone() {
+        Hull hull = new Hull(new WorldPoint(0, 100, 0), 0.0, 4.0);
+        WorldPoint point = new WorldPoint(-Math.sin(Math.toRadians(40)) * 3_000, 100,
+                Math.cos(Math.toRadians(40)) * 3_000);
+        AutopilotGuidance.Leg pass = new AutopilotGuidance.Leg(point, WorldVector.ZERO, Optional.empty(), true, 100,
+                java.util.OptionalDouble.of(60));
+        AutopilotGuidance.Leg stop = new AutopilotGuidance.Leg(point, WorldVector.ZERO, Optional.empty(), true, 100);
+        HelmIntent passed = AutopilotGuidance.steer(pass, hull.frame(), WorldVector.ZERO, HelmThrottle.FULL,
+                4.0, GAINS).intent();
+        HelmIntent stopped = AutopilotGuidance.steer(stop, hull.frame(), WorldVector.ZERO, HelmThrottle.FULL,
+                4.0, GAINS).intent();
+        double cone = Math.tan(AutopilotGuidance.PASS_TRIM_RADIANS) * Math.abs(passed.translation().z()) + 1e-9;
+        assertTrue(Math.abs(passed.translation().x()) <= cone, "trim inside the cone: " + passed.translation());
+        assertTrue(passed.translation().z() > 0.5, "and a burn along her bow: " + passed.translation());
+        assertTrue(Math.abs(passed.rotation().y()) > 0.0, "while she turns onto it: " + passed.rotation());
+        assertTrue(Math.abs(stopped.translation().x()) > Math.tan(Math.toRadians(15)) * stopped.translation().z(),
+                "the stop asks for thrust outside a 15 degree cone: " + stopped.translation());
+    }
+
+    @Test
+    @DisplayName("ADR-0181: the pass speed is the distance over the time left, early by a quarter, within the cruise")
+    void passSpeedIsPacedEarly() {
+        assertEquals(2_000 / 67.5, AutopilotGuidance.passSpeed(2_000, 100, 90), 1e-9);
+        assertEquals(100, AutopilotGuidance.passSpeed(20_000, 100, 90), 1e-9, "capped at the cruise");
+        assertEquals(30, AutopilotGuidance.passSpeed(30, 100, -5), 1e-9, "overdue: closed over a second");
+        assertEquals(0, AutopilotGuidance.passSpeed(0, 100, 40), 1e-9, "there: she waits");
     }
 
     @Test

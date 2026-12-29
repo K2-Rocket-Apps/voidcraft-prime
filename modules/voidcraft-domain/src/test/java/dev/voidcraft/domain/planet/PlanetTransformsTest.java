@@ -238,10 +238,12 @@ class PlanetTransformsTest {
         WorldPoint above = new WorldPoint(100, 1_050, -200);
         WorldVector b = PlanetTransforms.bodyPoint(binding, frame, above);
         assertEquals(1_050 / scale, b.y(), 1e-6);
-        assertEquals(50 / scale, PlanetInsertion.heightOf(binding, b), 1e-6);
-        // The rendezvous range is 100 km in space, as for any small body, not 100 km of her surface (2.5 km in space).
-        assertEquals(100_000 / scale, PlanetInsertion.rendezvousHeight(binding), 1e-6);
-        assertEquals(2 * R, PlanetInsertion.rendezvousHeight(BINDING), 1e-6, "Earth's range is unchanged");
+        assertEquals(50 / scale, PlanetApproach.faceHeight(binding, b), 1e-6);
+        // ADR-0181: her distance to the capture line is measured as drawn in space, at the surface's scale.
+        assertEquals(0, PlanetIntercept.boundaryDistance(binding, frame, above), 1e-6);
+        WorldPoint farAbove = new WorldPoint(0, 1_000 + 5_000, 0);
+        assertEquals(5_000 - PlanetApproach.captureHeight(binding) * scale,
+                PlanetIntercept.boundaryDistance(binding, frame, farAbove), 1e-6);
         Motion input = motion(above, new WorldVector(4, -2, 1), Rotation.IDENTITY);
         var surface = PlanetTransforms.toSurface(binding, frame, input);
         assertEquals(50 / scale, surface.height(), 1e-6);

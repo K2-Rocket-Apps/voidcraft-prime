@@ -14,6 +14,7 @@ import dev.voidcraft.model.lock.LockState;
 import dev.voidcraft.model.power.PowerNodeId;
 import dev.voidcraft.model.power.ReactorMode;
 import dev.voidcraft.model.power.ReactorStatus;
+import dev.voidcraft.model.power.ThermalAlarmLevel;
 import dev.voidcraft.model.projectile.ProjectileKey;
 import dev.voidcraft.model.projectile.ProjectileState;
 import dev.voidcraft.model.repair.RepairKind;
@@ -185,7 +186,13 @@ public final class CombatSteps {
      * output (Issue #271), so a ship refitted with one keeps all of it. A supercapital or strategic core is
      * coolable only to a continuous line below its rating (ADR-0174), so its engineer caps it at that line, read
      * from the profile it runs. A ship with only light and capital cores (Endeavour 2) has nothing to cap, and
-     * the step is done as soon as her cores are discovered.
+     * the step is done as soon as her cores are discovered. Otherwise it is done once every cap has taken hold: each
+     * capped core running, its ceiling ramped down to its line, and none at its warning heat. A core starts at its
+     * whole rating, so a cap only ordered leaves a hot core heating for a few ticks more. In a running fight the heat
+     * is waited for at most {@link #HEAT_WAIT_TICKS} once the rest has taken hold, and a core still hot then is said
+     * and left (final review 2, finding 2): a core hit or damaged in the fight must not fail it on the watchdog. A
+     * core whose cooling is destroyed runs to critical and scrams; that scram and the restart after it are its heat's
+     * doing and keep counting as heat ({@link #heldByHeat}), so the wait is not begun again at each one.
      *
      * @param phase setup or running
      * @param label the step label
@@ -196,11 +203,16 @@ public final class CombatSteps {
     public static ScenarioStep capReactors(ScenarioLifecycle phase, String label, CrewedShip side, int watts) {
         Map<ComponentKey, Long> targeted = new HashMap<>();
         Map<ComponentKey, Long> restarted = new HashMap<>();
+        // Cores whose heat holds them: hot, or down in the scram and restart their heat caused (RUNNING only).
+        Set<ComponentKey> heatHeld = new HashSet<>();
+        long[] hotSince = {Long.MIN_VALUE};
         return ScenarioStep.of(phase, label, side + "'s engineer to cap every warp core at " + watts + " W (#241)",
                 1_200,
                 run -> {
                     targeted.clear();
                     restarted.clear();
+                    heatHeld.clear();
+                    hotSince[0] = Long.MIN_VALUE;
                 },
                 run -> {
                     ScenarioContext ctx = run.context();
@@ -226,6 +238,8 @@ public final class CombatSteps {
                     }
                     Map<PowerNodeId, ReactorStatus> reactors = read.reactors(ship);
                     boolean settled = true;
+                    List<String> hot = new ArrayList<>();
+                    boolean downFromHeat = false;
                     for (ComponentRecord core : cores) {
                         ReactorStatus status = reactors.get(PowerNodeId.ofComponent(core.key()));
                         if (status == null) {
@@ -244,8 +258,18 @@ public final class CombatSteps {
                             }
                         }
                         ReactorMode mode = status.state().mode();
+                        // In a running fight a core its heat holds is waited for as heat, through the scram its heat
+                        // caused and the restart after it: counted as unsettled, the wait began again at every scram
+                        // and a core whose cooling was destroyed failed the fight on the watchdog (final review 3).
+                        boolean heat = phase == ScenarioLifecycle.RUNNING
+                                && heldByHeat(mode, status.alarmLevel(), heatHeld.contains(core.key()));
+                        if (heat) {
+                            heatHeld.add(core.key());
+                        } else {
+                            heatHeld.remove(core.key());
+                        }
                         if (mode == ReactorMode.SCRAMMED || mode == ReactorMode.SHUTDOWN) {
-                            settled = false;
+                            settled &= heat;
                             long last = restarted.getOrDefault(core.key(), Long.MIN_VALUE / 2);
                             if (run.elapsedTicks() - last >= 60) {
                                 restarted.put(core.key(), run.elapsedTicks());
@@ -253,8 +277,33 @@ public final class CombatSteps {
                                 return StepOutcome.CONTINUE;
                             }
                         } else if (mode != ReactorMode.RUNNING) {
-                            settled = false;
+                            settled &= heat;
                         }
+                        if (!cooled(status, target) || heat) {
+                            // Capped, a core ramps down to its line at its own rate, and until it is there a hot one
+                            // is still heating: seen live (2026-12-28), one crossed its warning line a tick after this
+                            // step said done, and the warp scenario's first arm was refused as overheating.
+                            hot.add(core(status, PowerNodeId.ofComponent(core.key())));
+                            downFromHeat |= heat && status.alarmLevel() == ThermalAlarmLevel.NOMINAL;
+                        }
+                    }
+                    if (!settled) {
+                        hotSince[0] = Long.MIN_VALUE;
+                    } else if (!hot.isEmpty()) {
+                        // Everything else has taken hold: only heat is waited for now.
+                        if (hotSince[0] == Long.MIN_VALUE) {
+                            hotSince[0] = run.elapsedTicks();
+                        }
+                        if (!givesUpOnHeat(phase, run.elapsedTicks() - hotSince[0])) {
+                            return StepOutcome.CONTINUE;
+                        }
+                        run.beat(side + ": engineer capped every warp core, but " + hot + " still "
+                                + (hot.size() == 1 ? "is" : "are") + (downFromHeat ? " hot or down from its heat"
+                                        : " hot") + " after " + HEAT_WAIT_TICKS
+                                + " ticks; the fight goes on without waiting for it (#241)");
+                        side.starvedAtStart.clear();
+                        side.starvedAtStart.addAll(read.starved(ship));
+                        return StepOutcome.DONE;
                     }
                     if (settled) {
                         // What was already starved before any shot, so a consequence is only
@@ -272,10 +321,51 @@ public final class CombatSteps {
                     ScenarioReadouts read = new ScenarioReadouts(run.context().systems());
                     ShipKey ship = side.ship(run.context()).key();
                     List<String> states = new ArrayList<>();
-                    read.reactors(ship).forEach((node, status) -> states.add(node.value() + ":" + status.state().mode()
-                            + "@" + status.state().targetWatts()));
+                    read.reactors(ship).forEach((node, status) -> states.add(core(status, node)));
                     return "cores " + states;
                 });
+    }
+
+    /**
+     * How long a running fight's engineer step waits for a capped core's heat once everything else has taken hold:
+     * ten seconds, a hundred times what an undamaged standard core takes at its cap.
+     */
+    static final int HEAT_WAIT_TICKS = 200;
+
+    /** @return whether a capped core has ramped down to its line and is below its warning heat */
+    static boolean cooled(ReactorStatus status, int target) {
+        return status.state().ceilingWatts() <= target && status.alarmLevel() == ThermalAlarmLevel.NOMINAL;
+    }
+
+    /**
+     * Whether a core's heat is what holds it in a running fight's cap step: it is at warning heat or over, or its heat
+     * held it already and it is now in the scram that heat caused, or in the restart after it. A core scrammed or shut
+     * down while cool, by its crew or by a hit, is not held by heat; heat never shuts a core down (it scrams it).
+     *
+     * @param mode the core's mode
+     * @param alarm its alarm level
+     * @param heldByHeat whether its heat held it on the step's last look
+     * @return whether its heat holds it now
+     */
+    static boolean heldByHeat(ReactorMode mode, ThermalAlarmLevel alarm, boolean heldByHeat) {
+        return alarm != ThermalAlarmLevel.NOMINAL
+                || heldByHeat && (mode == ReactorMode.SCRAMMED || mode == ReactorMode.RESTARTING);
+    }
+
+    /**
+     * @param phase the step's phase
+     * @param hotTicks how long only heat has held the step
+     * @return whether the step stops waiting on it: only in a running fight, and only after {@link #HEAT_WAIT_TICKS}
+     */
+    static boolean givesUpOnHeat(ScenarioLifecycle phase, long hotTicks) {
+        return phase == ScenarioLifecycle.RUNNING && hotTicks >= HEAT_WAIT_TICKS;
+    }
+
+    /** One core as the step's beats and its watchdog name it: everything it waits on. */
+    static String core(ReactorStatus status, PowerNodeId node) {
+        return node.value() + ":" + status.state().mode() + "@" + status.state().targetWatts() + " ceiling="
+                + status.state().ceilingWatts() + "W " + status.alarmLevel() + " heat=" + status.state().heat()
+                + " cooling-damage=" + status.state().coolingDamagePermille() + " permille";
     }
 
     // ------------------------------------------------------------------ helm

@@ -36,6 +36,17 @@ public interface ScenarioDefinition {
     }
 
     /**
+     * Where the scenario is really staged. One that needs a place of its own (open space, for a warp) names it here;
+     * the rest are staged where the player asked.
+     *
+     * @param request who asked, and from where
+     * @return the request the run is staged from
+     */
+    default ScenarioStartRequest settle(ScenarioStartRequest request) {
+        return request;
+    }
+
+    /**
      * Whether the observer is kept from breaking, placing or using anything in the arena while the
      * run stands. A scripted fight keeps its watcher's hands off the ships it is proving things
      * about; a scenario built for the player to operate by hand does not.
@@ -76,6 +87,30 @@ public interface ScenarioDefinition {
      * @return true to finish at most one staging step a tick
      */
     default boolean oneStagingStepPerTick() {
+        return false;
+    }
+
+    /**
+     * The most blocks of a hull that {@link ScenarioBuild#ship} commits in one server tick. The match runtime sets it,
+     * because a whole Endeavour in one tick took a slow server 913 ms (Issue #473). While she is unfinished she is held
+     * still and her rooms wait for their air, as a streamed capital hull's do. Everything else keeps the default, which
+     * commits her in one plan.
+     *
+     * @return the number of blocks, or empty to commit a hull whole
+     */
+    default java.util.OptionalInt hullBlocksPerTick() {
+        return java.util.OptionalInt.empty();
+    }
+
+    /**
+     * Asked once a tick while a step waits to begin: whether to leave it for another tick. The match runtime does after
+     * a long tick, so that its next piece of work does not come on top of what the last one left the server to do
+     * (Issue #473). A step that has begun goes on.
+     *
+     * @param step the step that would begin
+     * @return true to rest
+     */
+    default boolean restsBefore(ScenarioStep step) {
         return false;
     }
 

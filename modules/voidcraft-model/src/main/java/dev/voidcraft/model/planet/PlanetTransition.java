@@ -18,7 +18,10 @@ public final class PlanetTransition {
 
     /** What the crew asked for. The route stage it needs is checked against where the ship is. */
     public enum Intent {
-        /** From space within the body's rendezvous range: be inserted into upper orbit. */
+        /**
+         * From space: fly a planetary interception (ADR-0181) and cross into upper orbit when her hull physically
+         * reaches the body's capture boundary.
+         */
         ENTER_ORBIT,
         /** From the body's surface world, in upper orbit: be released back into space now. */
         LEAVE_ORBIT,
@@ -38,7 +41,7 @@ public final class PlanetTransition {
         UNKNOWN_BODY("no such body in this world's sky"),
         NOT_BOUND("the body has no surface world bound"),
         WRONG_DIMENSION("the ship is neither in space nor on this body's surface world"),
-        OUT_OF_RANGE("the ship is outside the body's rendezvous range"),
+        OUT_OF_RANGE("the ship cannot intercept the body within the planning horizon"),
         WRONG_REGION("the ship is not in upper orbit"),
         TARGET_OUTSIDE_CHART("the landing target is outside the body's chart"),
         SHIP_NOT_ACTIVE("the ship is not active"),
@@ -53,7 +56,11 @@ public final class PlanetTransition {
         TOO_LATE("the transfer is past its native move and can no longer be cancelled"),
         HULL_LIMIT("the hull is larger than a crossing moves"),
         OBSTRUCTED("no clear arrival was found at the destination"),
-        UNAVAILABLE("the planet runtime is unavailable or recovering");
+        UNAVAILABLE("the planet runtime is unavailable or recovering"),
+        /** ADR-0181: her working thrust, power or control cannot fly the interception at all. */
+        INCAPABLE("the ship's working thrusters cannot fly the interception"),
+        /** ADR-0181: she was flying an interception and the body's capture volume passed her by. */
+        MISSED("the ship did not reach the body's capture boundary");
 
         private final String text;
 
@@ -74,7 +81,50 @@ public final class PlanetTransition {
 
     /** Where in its lifecycle a request is, as its crew is told. Ordinals are wire order (append only). */
     public enum Phase {
-        QUEUED, SURVEYING, PREPARING, FENCED, CROSSING, ARRIVING, ARRIVED, RETURNED, CANCELLED, REFUSED, QUARANTINED
+        QUEUED, SURVEYING, PREPARING, FENCED, CROSSING, ARRIVING, ARRIVED, RETURNED, CANCELLED, REFUSED, QUARANTINED,
+        /** ADR-0181: flying the interception; the record carries its {@link Approach} telemetry. */
+        APPROACHING
+    }
+
+    /** How an interception is getting on, as the Helm shows it. Ordinals are wire order (append only). */
+    public enum ApproachStatus {
+        /** The interception autopilot is flying her to the aim point. */
+        INTERCEPTING,
+        /** She is at the aim point, holding while the body comes to her. */
+        HOLDING_FOR_BODY,
+        /** The pilot has the stick; the plan is still shown and capture still happens if she gets there. */
+        MANUAL,
+        /** Capture predicted within seconds: the crossing is being prepared. */
+        CAPTURE_IMMINENT,
+        /** No interception she can fly exists now (damage, power, a missed pass); held a while before giving up. */
+        NO_SOLUTION
+    }
+
+    /**
+     * ADR-0181: one interception's telemetry, from committed server state. Distances are in space metres to the
+     * capture boundary; speeds relative to the body's centre (its spin excluded); the acceleration is what her
+     * working thrusters give her along her bow now.
+     */
+    public record Approach(ApproachStatus status, double distanceMetres, double closingMetresPerSecond,
+            double relativeSpeedMetresPerSecond, double etaSeconds, double accelerationMetresPerSecondSquared) {
+        /** The largest magnitude any field may carry: a body's whole system is far smaller. */
+        public static final double MAX_MAGNITUDE = 1.0e12;
+
+        public Approach {
+            Objects.requireNonNull(status, "status");
+            for (double value : new double[] {distanceMetres, closingMetresPerSecond, relativeSpeedMetresPerSecond,
+                    etaSeconds, accelerationMetresPerSecondSquared}) {
+                if (!Double.isFinite(value) || Math.abs(value) > MAX_MAGNITUDE) {
+                    throw new IllegalArgumentException("approach telemetry must be finite and bounded");
+                }
+            }
+            if (distanceMetres < 0 || relativeSpeedMetresPerSecond < 0 || accelerationMetresPerSecondSquared < 0) {
+                throw new IllegalArgumentException("negative approach distance, speed or acceleration");
+            }
+        }
+
+        /** @return the estimated time to the interception, empty when there is none ({@code etaSeconds < 0}) */
+        public Optional<Double> eta() { return etaSeconds < 0 ? Optional.empty() : Optional.of(etaSeconds); }
     }
 
     /**
@@ -82,10 +132,20 @@ public final class PlanetTransition {
      * current stage's bounded work (census cells, chunk tickets); {@code queuePosition} is 0 when not queued.
      */
     public record Progress(long request, CelestialKey body, Intent intent, Phase phase, Refusal refusal,
-            int queuePosition, int done, int total, PlanetRegion region, String detail) {
+            int queuePosition, int done, int total, PlanetRegion region, String detail, Optional<Approach> approach) {
         public static final int MAX_DETAIL = 160;
 
+        /** A record with no interception telemetry, as every phase but {@link Phase#APPROACHING} is. */
+        public Progress(long request, CelestialKey body, Intent intent, Phase phase, Refusal refusal,
+                int queuePosition, int done, int total, PlanetRegion region, String detail) {
+            this(request, body, intent, phase, refusal, queuePosition, done, total, region, detail, Optional.empty());
+        }
+
         public Progress {
+            Objects.requireNonNull(approach, "approach");
+            if ((phase == Phase.APPROACHING) != approach.isPresent()) {
+                throw new IllegalArgumentException("approach telemetry goes with the APPROACHING phase");
+            }
             Objects.requireNonNull(body, "body");
             Objects.requireNonNull(intent, "intent");
             Objects.requireNonNull(phase, "phase");

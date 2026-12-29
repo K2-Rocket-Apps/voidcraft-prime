@@ -12,6 +12,7 @@ import dev.voidcraft.model.helm.FlightController;
 import dev.voidcraft.model.helm.HelmIntent;
 import dev.voidcraft.model.helm.HelmThrottle;
 import dev.voidcraft.model.helm.HullBox;
+import dev.voidcraft.model.helm.InterceptAim;
 import dev.voidcraft.model.helm.NavFix;
 import dev.voidcraft.model.helm.WaypointGeometry;
 import dev.voidcraft.model.propulsion.PropulsionSolution;
@@ -148,6 +149,26 @@ final class AutopilotRun {
                 leg = AutopilotGuidance.Leg.holding(holdPoint.orElseThrow());
             }
             case GOTO -> leg = AutopilotGuidance.Leg.toPoint(order.waypoint().orElseThrow());
+            case INTERCEPT -> {
+                // ADR-0181: the planet runtime's solved aim point on the body's predicted track, flown with her bow on
+                // the course at the interception's cruise. With no aim she holds and says so.
+                Optional<InterceptAim> aim = fixes.interceptOf(kinematics.ship().ship(), now);
+                if (aim.isEmpty()) {
+                    lost = true;
+                    if (lostPoint.isEmpty()) {
+                        lostPoint = Optional.of(here);
+                    }
+                    leg = AutopilotGuidance.Leg.holding(lostPoint.orElseThrow());
+                } else {
+                    lostPoint = Optional.empty();
+                    // Passed by the solved crossing's time, not stopped on: the line sweeps over her at any speed.
+                    java.util.OptionalDouble left = aim.get().arriveByTick().isPresent()
+                            ? java.util.OptionalDouble.of((aim.get().arriveByTick().getAsLong() - now.tick()) / 20.0)
+                            : java.util.OptionalDouble.empty();
+                    leg = new AutopilotGuidance.Leg(aim.get().aim(), WorldVector.ZERO, Optional.empty(), true,
+                            aim.get().cruiseMetresPerSecond(), left);
+                }
+            }
             case CRUISE -> {
                 if (cruiseHeading.isEmpty()) {
                     // Her bow across the horizontal when the mode engaged, and the height she had.

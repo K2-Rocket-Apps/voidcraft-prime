@@ -1,6 +1,10 @@
 package dev.voidcraft.domain.station;
 
+import dev.voidcraft.domain.helm.HelmCommandOrigin;
+import dev.voidcraft.domain.helm.HelmCommands;
 import dev.voidcraft.domain.planet.PlanetTransitionRequests;
+import dev.voidcraft.model.helm.AutopilotOrder;
+import dev.voidcraft.model.planet.PlanetTransition;
 import dev.voidcraft.model.planet.PlanetTransition.Refusal;
 import dev.voidcraft.model.station.CommandPayload;
 import dev.voidcraft.model.station.CommandTarget;
@@ -26,12 +30,23 @@ import java.util.function.Supplier;
 public final class PlanetTransitionHandler implements StationCommandHandler {
 
     private final Supplier<Optional<PlanetTransitionRequests>> planets;
+    private final Optional<HelmCommands> helm;
 
     /**
      * @param planets the planet runtime, empty while it is not running
      */
     public PlanetTransitionHandler(Supplier<Optional<PlanetTransitionRequests>> planets) {
+        this(planets, Optional.empty());
+    }
+
+    /**
+     * @param planets the planet runtime, empty while it is not running
+     * @param helm the Helm origin gate, through which an accepted orbit entry engages its interception autopilot
+     *     under the pressing seat's own lease (ADR-0181); empty to leave the stick to the pilot
+     */
+    public PlanetTransitionHandler(Supplier<Optional<PlanetTransitionRequests>> planets, Optional<HelmCommands> helm) {
         this.planets = Objects.requireNonNull(planets, "planets");
+        this.helm = Objects.requireNonNull(helm, "helm");
     }
 
     @Override
@@ -58,6 +73,17 @@ public final class PlanetTransitionHandler implements StationCommandHandler {
         var answer = runtime.orElseThrow().request(new PlanetTransitionRequests.Ask(envelope.ship(), payload.intent(),
                 payload.body(), payload.target(), String.valueOf(command.session().actor()), key, command.tick()));
         if (answer.accepted()) {
+            if (payload.intent() == PlanetTransition.Intent.ENTER_ORBIT && helm.isPresent()
+                    && runtime.orElseThrow().approaching(envelope.ship().ship())) {
+                // ADR-0181: the orbit is entered by flying there. The interception autopilot moves the stick under this
+                // seat's own lease, as a nav.set_autopilot from it would; a lease that does not hold flight control
+                // leaves the pilot to fly the solved course by hand, and the crossing still happens if she gets there.
+                var engaged = helm.orElseThrow().orderAutopilot(HelmCommandOrigin.SERVER, envelope.ship(),
+                        command.session().actor(), command.lease().id(), AutopilotOrder.INTERCEPT, Optional.empty(),
+                        command.tick());
+                runtime.orElseThrow().interceptEngaged(envelope.ship().ship(), command.lease().id(),
+                        engaged.isAvailable());
+            }
             return Optional.empty();
         }
         return Optional.of(fault(command, codeOf(answer.refusal())));
@@ -71,7 +97,8 @@ public final class PlanetTransitionHandler implements StationCommandHandler {
             case SHIP_NOT_ACTIVE -> StationFaultCode.SHIP_NOT_LOADED;
             case BUSY, QUEUE_FULL -> StationFaultCode.LIFECYCLE_BUSY;
             case UNKNOWN_BODY, NOT_BOUND, OUT_OF_RANGE, TARGET_OUTSIDE_CHART -> StationFaultCode.TARGET_UNAVAILABLE;
-            case DISABLED, UNAVAILABLE, OBSTRUCTED -> StationFaultCode.COMPONENT_UNAVAILABLE;
+            case DISABLED, UNAVAILABLE, OBSTRUCTED, INCAPABLE -> StationFaultCode.COMPONENT_UNAVAILABLE;
+            case MISSED -> StationFaultCode.TARGET_UNAVAILABLE;
             case WRONG_DIMENSION, WRONG_REGION, SHIP_DESTROYED, POLICY, CREW, INCOMPATIBLE_STATE, NOTHING_TO_CANCEL,
                     TOO_LATE, HULL_LIMIT -> StationFaultCode.WRONG_CONTEXT;
         };

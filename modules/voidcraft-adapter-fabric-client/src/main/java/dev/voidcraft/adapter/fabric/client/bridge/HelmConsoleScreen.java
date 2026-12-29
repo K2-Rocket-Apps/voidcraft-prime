@@ -536,6 +536,9 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
             // No dimmed background and no panel: the world, from the chase camera, is the point.
             renderFlightView(graphics);
             drawImpact(graphics, height / 4);
+            // ADR-0181: an orbit entry being flown, with its numbers, under the flight strip.
+            dev.voidcraft.adapter.fabric.client.planet.PlanetTransitionClient.drawHelmApproach(graphics, minecraft,
+                    width / 2, height - 60);
             return;
         }
         renderBackground(graphics);
@@ -551,6 +554,9 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
         }
         alertStrip.draw(graphics, minecraft, leftPos, topPos, imageWidth, imageHeight);
         drawImpact(graphics, Math.max(2, topPos - 12));
+        // ADR-0181: an orbit entry being flown: approach distance, relative speed, ETA and the maneuver's status.
+        dev.voidcraft.adapter.fabric.client.planet.PlanetTransitionClient.drawHelmApproach(graphics, minecraft,
+                width / 2, Math.min(height - 40, topPos + imageHeight + 6));
     }
 
     /**

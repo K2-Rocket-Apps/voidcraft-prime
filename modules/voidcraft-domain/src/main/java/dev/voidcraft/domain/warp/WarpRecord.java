@@ -2,6 +2,7 @@ package dev.voidcraft.domain.warp;
 
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.warp.Warp.DropCause;
+import dev.voidcraft.model.warp.Warp.Kind;
 import dev.voidcraft.model.warp.Warp.Refusal;
 import dev.voidcraft.model.warp.Warp.State;
 import java.util.Objects;
@@ -37,11 +38,12 @@ import java.util.Optional;
  * @param emergency whether this warp attempt runs under the emergency override (ADR-0171 Amendment 5). Scoped to the
  *     attempt: it is set only with a leg in hand and is cleared whenever the attempt ends (stood down, aborted,
  *     vented in spin-up, or placed at its lane point), so it never reaches another route or an ordinary warp
+ * @param kind the way her crew chose to go to warp, kept from one warp to the next
  */
 public record WarpRecord(ShipKey ship, State state, long request, long sinceTick, Optional<WarpLeg> leg,
         long chargeWattTicks, long servedWattTicks, long spentWattTicks, long heatMicro, boolean confirmed,
         long transitStartTick, long transitTicks, int reachedPermille, DropCause dropCause, Refusal refusal,
-        int lowPowerTicks, Optional<WarpLeg> interrupted, boolean emergency) {
+        int lowPowerTicks, Optional<WarpLeg> interrupted, boolean emergency, Kind kind) {
 
     /** The coils' heat limit, millionths. */
     public static final long HEAT_LIMIT = 1_000_000L;
@@ -55,6 +57,7 @@ public record WarpRecord(ShipKey ship, State state, long request, long sinceTick
         Objects.requireNonNull(dropCause, "dropCause");
         Objects.requireNonNull(refusal, "refusal");
         Objects.requireNonNull(interrupted, "interrupted");
+        Objects.requireNonNull(kind, "kind");
         if (request < 0 || sinceTick < 0 || chargeWattTicks < 0 || servedWattTicks < 0 || spentWattTicks < 0
                 || heatMicro < 0 || heatMicro > HEAT_CEILING || transitStartTick < 0 || transitTicks < 0
                 || reachedPermille < 0 || reachedPermille > 1000 || lowPowerTicks < 0) {
@@ -78,7 +81,12 @@ public record WarpRecord(ShipKey ship, State state, long request, long sinceTick
             int lowPowerTicks, Optional<WarpLeg> interrupted) {
         this(ship, state, request, sinceTick, leg, chargeWattTicks, servedWattTicks, spentWattTicks, heatMicro,
                 confirmed, transitStartTick, transitTicks, reachedPermille, dropCause, refusal, lowPowerTicks,
-                interrupted, false);
+                interrupted, false, Kind.NORMAL);
+    }
+
+    /** @return the way this attempt goes: the crew's choice, except that an emergency warp is always an ordinary one */
+    public Kind way() {
+        return emergency ? Kind.NORMAL : kind;
     }
 
     /**
@@ -87,7 +95,7 @@ public record WarpRecord(ShipKey ship, State state, long request, long sinceTick
      */
     public static WarpRecord idle(ShipKey ship) {
         return new WarpRecord(ship, State.IDLE, 0, 0, Optional.empty(), 0, 0, 0, 0, false, 0, 0, 0, DropCause.NONE,
-                Refusal.NONE, 0, Optional.empty(), false);
+                Refusal.NONE, 0, Optional.empty(), false, Kind.NORMAL);
     }
 
     /** @return a builder starting from this record */
@@ -115,6 +123,7 @@ public record WarpRecord(ShipKey ship, State state, long request, long sinceTick
         int lowPower;
         Optional<WarpLeg> interrupted;
         boolean emergency;
+        Kind kind;
 
         private Builder(WarpRecord r) {
             ship = r.ship;
@@ -135,6 +144,7 @@ public record WarpRecord(ShipKey ship, State state, long request, long sinceTick
             lowPower = r.lowPowerTicks;
             interrupted = r.interrupted;
             emergency = r.emergency;
+            kind = r.kind;
         }
 
         Builder to(State next, long tick) {
@@ -148,7 +158,7 @@ public record WarpRecord(ShipKey ship, State state, long request, long sinceTick
         public WarpRecord build() {
             return new WarpRecord(ship, state, request, sinceTick, leg, charge, served, spent,
                     Math.min(HEAT_CEILING, Math.max(0, heat)), confirmed, transitStart, transitTicks, reached,
-                    dropCause, refusal, lowPower, interrupted, emergency);
+                    dropCause, refusal, lowPower, interrupted, emergency, kind);
         }
     }
 }

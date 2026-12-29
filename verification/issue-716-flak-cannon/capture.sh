@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Issue #716: photograph the three flak turret classes, laid, charged and recoiling, in a real client.
+# Issue #716: photograph the five flak turret classes, laid, charged and firing, in a real client, and the two largest
+# set flush in a hull, far away, with their own section out of view, on a real ship, in the hand and in a slot.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -51,7 +52,7 @@ path.write_text(body)
 PY
 
 cd "${root}"
-rm -rf run/saves/flak-preview run/screenshots/flak-*.png
+rm -rf run/saves/flak-preview run/screenshots/flak-*.png "${log}"
 mkdir -p run
 cat > run/options.txt <<'OPTIONS'
 onboardAccessibility:false
@@ -61,7 +62,7 @@ renderDistance:12
 narrator:0
 OPTIONS
 
-launcher=(./gradlew runClient --no-daemon --console=plain)
+launcher=(./gradlew runClient --no-daemon --console=plain -Dvoidcraft.devCommands=true)
 if [ -z "${DISPLAY:-}" ]; then
     command -v xvfb-run >/dev/null || { echo "FAIL: xvfb-run required" >&2; exit 1; }
     launcher=(xvfb-run -a --server-args="-screen 0 1280x720x24" "${launcher[@]}")
@@ -91,11 +92,24 @@ if grep -q 'ASSETPREVIEW FAILED' "${log}" || grep -q 'Missing textures in model 
     exit 1
 fi
 
-for name in flak-turrets-overview flak-light-laid flak-light-recoil flak-standard-laid flak-standard-recoil \
-        flak-capital-laid flak-capital-recoil; do
+names=(flak-turrets-overview flak-turrets-row flak-turrets-side flak-turrets-night flak-flush-in-hull flak-turrets-45m
+    flak-turrets-107m flak-section-out-of-view flak-grid-capital flak-grid-strategic flak-on-ship flak-item-capital
+    flak-item-supercapital flak-item-strategic flak-item-third-person flak-capital-firing-night
+    flak-supercapital-firing-night flak-strategic-firing-night)
+for class in light standard capital supercapital strategic; do
+    names+=("flak-${class}-laid" "flak-${class}-firing" "flak-${class}-hot")
+done
+for name in "${names[@]}"; do
     shot="run/screenshots/${name}.png"
     [ -s "${shot}" ] || { echo "FAIL: ${name} screenshot missing" >&2; exit 1; }
     cp "${shot}" "${out}/${name}.png"
 done
 grep 'ASSETPREVIEW' "${log}" | sed 's/^.*ASSETPREVIEW/ASSETPREVIEW/' > "${out}/shots.txt"
-echo "PASS: three flak classes photographed in ${out}"
+# Minecraft draws a turret that reaches out of its section twice in one pass; the renderer must keep it to once. Three
+# big turrets stand in the first row, wherever the camera looks.
+grep -q 'flak-turrets-overview drew 3 big turrets' "${out}/shots.txt" || {
+    echo "FAIL: the first row's three big turrets were not drawn once each" >&2
+    grep 'drew' "${out}/shots.txt" >&2
+    exit 1
+}
+echo "PASS: five flak classes photographed in ${out}"

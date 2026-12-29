@@ -38,8 +38,13 @@ nothing.
 5. **The client asks for one owner per ship and view.** Exactly one of Valkyrien Skies (NEAR), the far pass (FAR)
    or nobody draws a ship in the main view. NEAR wins once VS holds 90% of her chunk columns for 0.3 s. Until then the far
    pass draws her and hides VS's partial copy, through the same chunk-list hook ADR-0148 uses to hide a cloaked hull.
-   Viewscreens and other secondary passes draw no far hull. A jump, warp, dimension change, reconnect or retirement
-   ends the far copy (`GONE` with its reason).
+   Viewscreens and other secondary passes draw far hulls too (amended 2026-12-29: the owner wants massive ships seen
+   from everywhere they are in sight, the main viewer included), each at the level its own picture calls for and with
+   the main view's owner: a ship Valkyrien Skies holds is never also drawn as a far hull in a secondary view. A jump,
+   warp, dimension change, reconnect or retirement ends the far copy (`GONE` with its reason). A ship away in warp
+   (from the snap until she is placed, or while recovery cannot say where she is) and every hull in the subspace
+   corridor's sector are sent to nobody, a player in the sector is sent none, and the client draws neither far hulls
+   nor distant ground with its camera there (ADR-0171 D2).
 6. **Distant ground is the server's to serve.** On a server, the client asks for 512-block pages at 16, 32 or 64 m
    spacing (`voidcraft:terrain_*`, version 1, opt-in by a hello). The server reads loaded chunks, then saved full
    chunks of the current data version, then a flat world's layers, and marks every other column unknown. It runs the

@@ -13,7 +13,8 @@ import java.util.Objects;
  * against immutable region tables; nothing here enumerates air cells.
  *
  * @param ship the ship this view describes
- * @param topologyVersion grid version the view was computed from
+ * @param topologyVersion grid version the view was computed from; one version can be published twice with its rooms
+ *     numbered differently, so what is kept by room is kept for this version and this very {@code lookup}
  * @param ownershipValid false while split/merge ownership is unassigned
  * @param dirty true when the live grid is ahead of this view
  * @param compartments per-compartment aggregates

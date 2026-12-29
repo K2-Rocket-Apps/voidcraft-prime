@@ -106,6 +106,10 @@ public record AutopilotOrder(
         this(mode, waypoint, standoffMetres, 0.0);
     }
 
+    /** Fly the planetary interception her accepted orbit entry solved (ADR-0181). */
+    public static final AutopilotOrder INTERCEPT =
+            new AutopilotOrder(AutopilotMode.INTERCEPT, Optional.empty(), 0.0);
+
     /** Keep going ahead on her heading and height (ADR-0091). */
     public static final AutopilotOrder CRUISE = new AutopilotOrder(AutopilotMode.CRUISE, Optional.empty(), 0.0);
 

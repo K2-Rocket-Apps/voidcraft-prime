@@ -30,11 +30,24 @@ public final class VsClientNearHulls {
             return 0;
         }
         org.joml.primitives.AABBic box = ship.getShipAABB();
-        if (box.maxX() <= box.minX() || box.maxZ() <= box.minZ()) {
+        int[] columns = columns(box.minX(), box.maxX(), box.minZ(), box.maxZ());
+        if (columns == null) {
             return 0;
         }
-        return share(box.minX() >> 4, (box.maxX() - 1) >> 4, box.minZ() >> 4, (box.maxZ() - 1) >> 4,
-                (x, z) -> level.getChunkSource().hasChunk(x, z));
+        return share(columns[0], columns[1], columns[2], columns[3], (x, z) -> level.getChunkSource().hasChunk(x, z));
+    }
+
+    /**
+     * The chunk columns a ship's box covers. The engine's ship box is in shipyard blocks with its maximum exclusive
+     * (as {@code VsShipAdapter.dormantHulls} reads it too), so its last block is {@code max - 1}.
+     *
+     * @return {@code {minChunkX, maxChunkX, minChunkZ, maxChunkZ}}, inclusive, or null for an empty box
+     */
+    static int[] columns(int minX, int maxX, int minZ, int maxZ) {
+        if (maxX <= minX || maxZ <= minZ) {
+            return null;
+        }
+        return new int[] {minX >> 4, (maxX - 1) >> 4, minZ >> 4, (maxZ - 1) >> 4};
     }
 
     /** Whether the client holds one chunk column. */

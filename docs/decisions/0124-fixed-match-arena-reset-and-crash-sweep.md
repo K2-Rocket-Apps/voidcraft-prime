@@ -52,9 +52,9 @@ realized inside it (`ARENA_HOLDS_CONTENT`, the same query a scenario survey make
 inside it, clear of the edge warning and of each other (`ARENA_TOO_SMALL`).
 
 At each match, staging's first step (`ScenarioBuild.fixedArena`) force-loads each spawn's footprint plus 8 blocks in
-the background and, once loaded, fails the match by name if anything is there: an entity or another ship
-(`ARENA_SPAWN_OCCUPIED`) or content that would be built into it (`ARENA_SPAWN_RESERVED`). A fixed arena has nowhere
-else to go, so it never moves.
+the background (since Issue #473 one after the other and ring by ring, ADR-0122) and, once loaded, fails the match by name
+if anything is there: an entity or another ship (`ARENA_SPAWN_OCCUPIED`) or content that would be built into it
+(`ARENA_SPAWN_RESERVED`). A fixed arena has nowhere else to go, so it never moves.
 
 ### D2. No pads: ships are built where they spawn
 

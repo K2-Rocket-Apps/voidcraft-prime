@@ -334,6 +334,11 @@ public final class TerrainLodPass {
         if (!active(context.camera()) || context.frustum() == null || context.matrixStack() == null) {
             return;
         }
+        Vec3 camera = context.camera().getPosition();
+        if (dev.voidcraft.adapter.fabric.client.warp.WarpCorridorView.blind(
+                context.world() == null ? null : context.world().dimension(), camera.x, camera.z)) {
+            return; // in the warp corridor: nothing of ordinary space is drawn
+        }
         var profiler = Minecraft.getInstance().getProfiler();
         profiler.push("voidcraftTerrainLod");
         try {

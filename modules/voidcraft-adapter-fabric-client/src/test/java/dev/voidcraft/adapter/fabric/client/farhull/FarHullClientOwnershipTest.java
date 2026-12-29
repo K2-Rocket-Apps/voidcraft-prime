@@ -46,17 +46,35 @@ class FarHullClientOwnershipTest {
     void theEngineCopyIsHiddenOnlyWhileThePassDraws() {
         FarHullStore store = readyStore();
         FarHullOwnership owners = new FarHullOwnership();
-        Set<Long> drawing = FarHullClient.decide(owners, store.hulls(), id -> true, id -> 0.5, true, NOW);
+        Set<Long> drawing = FarHullClient.decide(owners, store.hulls(), id -> true, id -> 0.5, id -> false, true, NOW);
         assertEquals(Set.of(SHIP), drawing, "the pass draws her whole; the engine's copy with holes is hidden");
         assertEquals(Owner.FAR, owners.last(SHIP));
 
         FarHullOwnership shaderPack = new FarHullOwnership();
-        Set<Long> hidden = FarHullClient.decide(shaderPack, store.hulls(), id -> true, id -> 0.5, false, NOW);
+        Set<Long> hidden = FarHullClient.decide(shaderPack, store.hulls(), id -> true, id -> 0.5, id -> false, false,
+                NOW);
         assertEquals(Set.of(), hidden, "nothing stands in for her: the engine keeps what it has");
         assertEquals(Owner.NEAR, shaderPack.last(SHIP));
 
         FarHullOwnership notLoaded = new FarHullOwnership();
-        assertEquals(Set.of(), FarHullClient.decide(notLoaded, store.hulls(), id -> false, id -> 0, false, NOW));
+        assertEquals(Set.of(), FarHullClient.decide(notLoaded, store.hulls(), id -> false, id -> 0, id -> false,
+                false, NOW));
         assertEquals(Owner.NONE, notLoaded.last(SHIP), "and with no engine copy either, nobody draws her");
+    }
+
+    @Test
+    @DisplayName("a ship in her warp motion is drawn by the engine or by nobody, never as a far hull")
+    void aShipInHerWarpMotionIsNeverTheFarPasss() {
+        FarHullStore store = readyStore();
+        // Held where she was after her jump, half her chunks gone: red if the far pass took her over and drew her
+        // there too, beside the motion stretching her away (or hid the engine's copy the motion is drawing).
+        FarHullOwnership loaded = new FarHullOwnership();
+        assertEquals(Set.of(), FarHullClient.decide(loaded, store.hulls(), id -> true, id -> 0.5, id -> id == SHIP,
+                true, NOW));
+        assertEquals(Owner.NEAR, loaded.last(SHIP));
+        // Her client ship gone at the end of the motion: nobody, until the server says where she is.
+        FarHullOwnership gone = new FarHullOwnership();
+        FarHullClient.decide(gone, store.hulls(), id -> false, id -> 0, id -> id == SHIP, true, NOW);
+        assertEquals(Owner.NONE, gone.last(SHIP));
     }
 }

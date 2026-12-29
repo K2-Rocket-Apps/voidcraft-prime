@@ -35,6 +35,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalDouble;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -56,6 +57,8 @@ class InhibitorFieldsTest {
     private final TransporterSystem system;
     private final List<ComponentKey> offline = new ArrayList<>();
     private long version = 1;
+    /** Whether the rooms are numbered from the other end of the row. */
+    private boolean numberedAfresh;
 
     InhibitorFieldsTest() {
         ComponentTypeCatalog catalog = new ComponentTypeCatalog();
@@ -81,18 +84,23 @@ class InhibitorFieldsTest {
         Map<CompartmentId, CompartmentAggregates> rooms = new LinkedHashMap<>();
         Map<ConnectionId, CompartmentConnection> doors = new LinkedHashMap<>();
         for (int room = 1; room <= ROOMS; room++) {
-            rooms.put(new CompartmentId(room), new CompartmentAggregates(25, 20, false,
+            rooms.put(number(room), new CompartmentAggregates(25, 20, false,
                     new BlockCell((room - 1) * 5, 1, 0)));
             if (room > 1) {
                 ConnectionId door = new ConnectionId(room);
                 doors.put(door, new CompartmentConnection(door, ConnectionKind.DOOR, true, 1,
                         List.of(new BlockCell((room - 1) * 5, 1, 9)), false,
-                        List.of(new CompartmentId(room - 1), new CompartmentId(room)), false));
+                        List.of(number(room - 1), number(room)), false));
             }
         }
         return new CompartmentPublishedView(SHIP, version, true, false, rooms, doors,
                 cell -> cell.y() >= 1 && cell.y() <= 3 && cell.x() >= 0 && cell.x() < ROOMS * 5 && cell.z() >= 0
-                        && cell.z() < 5 ? Optional.of(new CompartmentId(cell.x() / 5 + 1)) : Optional.empty());
+                        && cell.z() < 5 ? Optional.of(number(cell.x() / 5 + 1)) : Optional.empty());
+    }
+
+    /** The number the topology gives the nth room of the row. */
+    private CompartmentId number(int room) {
+        return new CompartmentId(numberedAfresh ? ROOMS + 1 - room : room);
     }
 
     /** An inhibitor on the wall at z = -1 of the room holding x, looking north into it (+z). */
@@ -207,6 +215,23 @@ class InhibitorFieldsTest {
         version = 2;
         system.inhibitors().useTopology(ship -> Optional.empty());
         assertFalse(system.inhibited(SHIP, in(1)), "no published topology, no room protected");
+    }
+
+    @Test
+    @DisplayName("Issue #473: its coverage follows rooms numbered afresh at the same topology version")
+    void followsRoomsNumberedAfresh() {
+        ComponentRecord inhibitor = inhibitor(ComponentGrade.STANDARD, 2);
+        powerAll();
+        assertEquals(Set.of(number(1), number(2)), Set.copyOf(system.inhibitors().roomsOf(SHIP, inhibitor.key())));
+        numberedAfresh = true;
+        assertEquals(Set.of(new CompartmentId(5), new CompartmentId(4)),
+                Set.copyOf(system.inhibitors().roomsOf(SHIP, inhibitor.key())), "the same two rooms, by their new ids");
+        assertEquals(Optional.of(InhibitorMode.HOSTILE_ONLY), system.inhibitors().activeIn(SHIP, number(1)),
+                "the ripple is drawn in her room");
+        assertEquals(Optional.empty(), system.inhibitors().activeIn(SHIP, number(5)),
+                "and not in the room that has her old number");
+        assertTrue(system.inhibited(SHIP, in(2)));
+        assertFalse(system.inhibited(SHIP, in(4)));
     }
 
     @Test

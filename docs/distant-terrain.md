@@ -144,8 +144,18 @@ The server reads, in order: loaded chunks (copied on the server thread, at most 
 current data version and status `full` (at most 192 reads in flight), a flat world's layers, and, only when the
 operator allows it, the noise generator. Any other column is unknown and is drawn as water at sea level. It sends no
 seed and takes no chunk ticket. It refuses space and the End (no ground to the horizon), a dimension with a ceiling (the Nether) and its
-own switch off. A void column (nothing down to the bottom of the world) is unknown. Requests are accepted only within the hello's radius plus 32 chunks of the player. A block change is sent
-once a second to the viewers whose radius covers it, and the client rebuilds those tiles.
+own switch off. A void column (nothing down to the bottom of the world) is unknown. Requests are accepted only within
+the hello's radius plus 32 chunks of the player, and a page number beyond 2^20 either way (536,870,912 blocks, where
+its edge would still fit an int) is a malformed request. A block change is sent once a second to the viewers whose
+radius covers it, and the client rebuilds those tiles. Changes are checked whether or not anybody is connected, and a
+page being built from a surface that changed is dropped and built again. When more than 4,096 chunks of one dimension
+change in a second the list is let go and every page of that dimension is forgotten: the server's cached pages and
+pages being built, and each player in it is sent the info again, which empties their pages.
+
+Each player has a share of the service: 48 saved-chunk reads in flight (a quarter of the service's 192, so four
+players are read side by side; at most half), 16 pages being built (the service holds 256) and 8 new page builds a
+second, refilled evenly and never more than a second's worth saved. A page already cached costs nothing from it, and
+a hello within a second of the last is held and the last one answered when the second is up.
 
 `config/voidcraft-terrain-server.properties`:
 
@@ -156,11 +166,12 @@ once a second to the viewers whose radius covers it, and the client rebuilds tho
 | `ungenerated` | `hidden` | `generator` runs the noise generator for columns never generated |
 | `playerBytesPerTick` | 24576 | page bytes one player is sent in a tick |
 | `totalBytesPerTick` | 98304 | page bytes all players are sent in a tick |
+| `playerReadsInFlight` | 48 | saved-chunk reads one player may have in flight (8 to 96) |
+| `playerPagesPerSecond` | 8 | new page builds one player may start a second (1 to 64) |
 
 Known gaps: a chunk saved by an older Minecraft version reads as unknown until it is saved again; dirt, planks, logs
 and mud are drawn untinted on a server (the page carries a material, not a block); a captured column's biome is the
-biome source's, so a `/fillbiome` is not shown; a page being built while a block changes can be cached with the old
-surface until the next change there.
+biome source's, so a `/fillbiome` is not shown.
 
 Luna, Mars and other planets are served when they are ordinary dimensions without a ceiling. `/voidcraftdev terrain`
 prints the server's counters; `/voidcraftfar terrain` prints the client's source and counters. Unmeasured: the

@@ -444,6 +444,33 @@ class ShipCopyIntegrationTest {
     }
 
     @Test
+    @DisplayName("Issue #473: a copy deleted while she is streamed in fails at once by name, not by her shipyard")
+    void theCopyIsDeletedWhileSheIsStreamedIn() {
+        Rig rig = new Rig();
+        ShipKey big = largeShip(rig, 400, 20, 20);
+        int whole = rig.blocks(big).size();
+        int number = rig.copy(big);
+        int[] stands = {0};
+        rig.harness.runUntil(null, 3_000, () -> {
+            rig.spawns.ship(number).ifPresent(copy -> stands[0] = rig.harness.systems.blocks()
+                    .occupiedBlockCountOf(rig.handle(copy.key())).orElseThrow());
+            return stands[0] > whole / 4;
+        });
+        assertTrue(stands[0] > whole / 4 && stands[0] < whole * 3 / 4, stands[0] + " of " + whole + " blocks are in");
+        rig.stage.deletedByAnOperator(rig.spawns.ship(number).orElseThrow().key());
+        int ticks = 0;
+        while (rig.spawns.count() > 0 && ticks < 2 * ScenarioBuild.STREAMED_STALL_TICKS) {
+            rig.harness.step(null);
+            ticks++;
+        }
+        assertTrue(rig.transcript().contains(" was lost while she was being built"), rig.transcript());
+        assertTrue(ticks <= 2, "the copy failed after " + ticks + " ticks");
+        assertEquals(0, rig.stage.padsStanding());
+        assertEquals(0, rig.stage.forcedChunks());
+        assertEquals(0, rig.stage.liveShips());
+    }
+
+    @Test
     @DisplayName("a failure after the ship is read, with nowhere to build her, cleans up every pad, chunk and ship")
     void noRoomToBuild() {
         Rig rig = new Rig();

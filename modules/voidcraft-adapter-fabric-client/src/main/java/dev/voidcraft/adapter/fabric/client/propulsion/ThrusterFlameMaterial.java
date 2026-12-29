@@ -9,6 +9,19 @@ import org.joml.Vector3dc;
 
 /** Pure blending and color policy: saturated flame body, small emitted-light core. */
 final class ThrusterFlameMaterial {
+
+    /**
+     * How far the mouths of the supercapital and strategic nozzles stand out of their blocks, in sixteenths of a
+     * block. They come from the models {@code scripts/render-five-class-machines.py} draws, and
+     * {@code scripts/test_five_class_machines.py} measures those models against these numbers.
+     */
+    private static final int THRUSTER_SUPERCAPITAL_REACH_PIXELS = 3;
+    private static final int THRUSTER_STRATEGIC_REACH_PIXELS = 6;
+    private static final int MAIN_ENGINE_SUPERCAPITAL_REACH_PIXELS = 4;
+    private static final int MAIN_ENGINE_STRATEGIC_REACH_PIXELS = 6;
+    private static final int LIFT_ENGINE_SUPERCAPITAL_REACH_PIXELS = 4;
+    private static final int LIFT_ENGINE_STRATEGIC_REACH_PIXELS = 5;
+
     private ThrusterFlameMaterial() {
     }
 
@@ -75,5 +88,22 @@ final class ThrusterFlameMaterial {
             }
         }
         return ThrusterPlumeStyle.defaultPalette(type);
+    }
+
+    /** How far a nozzle's mouth is from its block's centre, in metres: the block's own face unless it stands out. */
+    static double nozzleOffsetMetres(String namespace, String path) {
+        if (!"voidcraft".equals(namespace) || path == null) {
+            return ThrusterPlumeStyle.NOZZLE_OFFSET_METRES;
+        }
+        int reach = switch (path) {
+            case "thruster_supercapital" -> THRUSTER_SUPERCAPITAL_REACH_PIXELS;
+            case "thruster_strategic" -> THRUSTER_STRATEGIC_REACH_PIXELS;
+            case "main_engine_supercapital" -> MAIN_ENGINE_SUPERCAPITAL_REACH_PIXELS;
+            case "main_engine_strategic" -> MAIN_ENGINE_STRATEGIC_REACH_PIXELS;
+            case "lift_engine_supercapital" -> LIFT_ENGINE_SUPERCAPITAL_REACH_PIXELS;
+            case "lift_engine_strategic" -> LIFT_ENGINE_STRATEGIC_REACH_PIXELS;
+            default -> 0;
+        };
+        return ThrusterPlumeStyle.NOZZLE_OFFSET_METRES + reach / 16.0;
     }
 }

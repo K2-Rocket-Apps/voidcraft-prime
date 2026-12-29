@@ -71,7 +71,9 @@ final class SystemReadTools {
     List<ComputerTool> all() {
         return List.of(
                 tool("ship_system_status", "Read one system as its console shows it. warp: state, leg, charge,"
-                        + " heat, progress, ETA, confirmation, refusal, checklist. planet: the latest orbit transition."
+                        + " heat, progress, ETA, confirmation, refusal, checklist. planet: the latest orbit"
+                        + " transition, and while an orbit entry is flown its interception (status, distance to the"
+                        + " capture line, closing and relative speed, ETA, the acceleration it counts on)."
                         + " defense: polarization, sections, emitters, cloak devices, breach fields, stealth,"
                         + " inhibitors. drones: each drone by number, bays, behaviour. automation: switches, systems,"
                         + " the crew's rules, journal. fixtures: doors, airlocks and breakers by number. environment:"
@@ -196,10 +198,20 @@ final class SystemReadTools {
     }
 
     private static JsonValue.Obj planetBody(PlanetTransition.Progress p) {
-        return JsonValue.object().put("body", p.body().toString()).put("asked", words(p.intent()))
+        JsonValue.ObjBuilder body = JsonValue.object().put("body", p.body().toString()).put("asked", words(p.intent()))
                 .put("phase", words(p.phase())).put("refusal", words(p.refusal()))
                 .put("queuePosition", p.queuePosition()).put("done", p.done()).put("total", p.total())
-                .put("region", words(p.region())).put("detail", p.detail()).build();
+                .put("region", words(p.region())).put("detail", p.detail());
+        // ADR-0181: an orbit entry being flown reads as the Helm shows it.
+        p.approach().ifPresent(a -> body.put("approach", JsonValue.object()
+                .put("status", words(a.status()))
+                .put("distanceToCaptureLineMetres", Math.round(a.distanceMetres()))
+                .put("closingMetresPerSecond", Math.round(a.closingMetresPerSecond()))
+                .put("relativeSpeedMetresPerSecond", Math.round(a.relativeSpeedMetresPerSecond()))
+                .put("etaSeconds", a.eta().map(Math::round).orElse(-1L))
+                .put("accelerationCentimetresPerSecondSquared",
+                        Math.round(a.accelerationMetresPerSecondSquared() * 100)).build()));
+        return body.build();
     }
 
     private static String words(Enum<?> constant) {

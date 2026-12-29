@@ -26,7 +26,8 @@ class FarHullSunTest {
 
     @ParameterizedTest
     @ValueSource(floats = {0f, 0.25f, 0.5f, 0.75f, 0.1f, 0.9f})
-    @DisplayName("the sun of the day is where vanilla draws it: noon overhead, setting west, midnight under, rising east")
+    @DisplayName("the sun of the day is where vanilla draws it: noon overhead, setting west, midnight under,"
+            + " rising east")
     void whereVanillaDrawsIt(float timeOfDay) {
         FarHullRenderer.Sun sun = FarHullPass.daySun(timeOfDay, true, 0f, 0.8f);
         Vector3f expected = vanilla(timeOfDay);

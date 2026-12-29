@@ -5,6 +5,7 @@ import dev.voidcraft.domain.transporter.InteriorDisclosure;
 import dev.voidcraft.domain.transporter.TransportBoarding;
 import dev.voidcraft.model.atmosphere.CompartmentAggregates;
 import dev.voidcraft.model.atmosphere.CompartmentId;
+import dev.voidcraft.model.atmosphere.CompartmentLookup;
 import dev.voidcraft.model.atmosphere.CompartmentPublishedView;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
@@ -117,10 +118,13 @@ public final class RulesTransportBoarding implements TransportBoarding {
         return Optional.empty();
     }
 
-    /** A ship's reactor rooms, kept until her topology's version moves: a room any reactor core faces into. */
+    /**
+     * A ship's reactor rooms: a room any reactor core faces into. Kept for one version of her topology and one lookup,
+     * because a version can be published twice with its rooms numbered differently (Issue #473).
+     */
     private java.util.Set<CompartmentId> reactorRoomsOf(ShipKey ship, CompartmentPublishedView view) {
         ReactorRooms cached = reactorRooms.get(ship);
-        if (cached != null && cached.version() == view.topologyVersion()) {
+        if (cached != null && cached.version() == view.topologyVersion() && cached.lookup() == view.lookup()) {
             return cached.rooms();
         }
         java.util.Set<CompartmentId> rooms = new java.util.HashSet<>();
@@ -132,11 +136,16 @@ public final class RulesTransportBoarding implements TransportBoarding {
             }
         }
         java.util.Set<CompartmentId> kept = java.util.Set.copyOf(rooms);
-        reactorRooms.put(ship, new ReactorRooms(view.topologyVersion(), kept));
+        reactorRooms.put(ship, new ReactorRooms(view.topologyVersion(), view.lookup(), kept));
         return kept;
     }
 
-    private record ReactorRooms(long version, java.util.Set<CompartmentId> rooms) {
+    private record ReactorRooms(long version, CompartmentLookup lookup, java.util.Set<CompartmentId> rooms) {
+    }
+
+    /** @param ship a ship gone: nothing of her rooms is kept */
+    public void forget(ShipKey ship) {
+        reactorRooms.remove(ship);
     }
 
     @Override

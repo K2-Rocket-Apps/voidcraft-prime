@@ -6,6 +6,7 @@ import dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
 import dev.voidcraft.adapter.fabric.client.space.SkyProjectionClientState;
 import dev.voidcraft.adapter.fabric.client.space.SpaceSunlightPass;
+import dev.voidcraft.adapter.fabric.client.warp.WarpCorridorView;
 import dev.voidcraft.client.farhull.FarHullLevels;
 import dev.voidcraft.client.farhull.FarHullOwnership.Owner;
 import dev.voidcraft.client.farhull.FarHullPose;
@@ -106,9 +107,18 @@ public final class FarHullPass {
         MESHES.clear();
     }
 
-    /** @return whether the pass draws far hulls this frame: on, not under a shader pack, not stopped by a failure */
+    /**
+     * @return whether the pass draws far hulls this frame: on, not under a shader pack, not stopped by a failure, and
+     *     the camera not in the warp corridor
+     */
     static boolean drawing() {
-        return active();
+        if (!active()) {
+            return false;
+        }
+        // In the warp corridor the pass draws nothing, so no engine ship may be hidden as drawn by it.
+        Minecraft minecraft = Minecraft.getInstance();
+        Vec3 camera = minecraft.gameRenderer.getMainCamera().getPosition();
+        return !WarpCorridorView.blind(minecraft.level.dimension(), camera.x, camera.z);
     }
 
     private static boolean active() {
@@ -120,6 +130,11 @@ public final class FarHullPass {
         if (!active() || context.camera() == null || context.matrixStack() == null
                 || context.projectionMatrix() == null) {
             return;
+        }
+        Vec3 camera = context.camera().getPosition();
+        if (WarpCorridorView.blind(context.world() == null ? null : context.world().dimension(), camera.x,
+                camera.z)) {
+            return; // in the warp corridor: nothing of ordinary space is drawn
         }
         var profiler = Minecraft.getInstance().getProfiler();
         profiler.push("voidcraftFarHulls");
@@ -233,7 +248,9 @@ public final class FarHullPass {
         }
     }
 
-    /** The star the near ships are lit by, with the colours {@code SpaceSunlightPass} gives it, or the sun of the day. */
+    /**
+     * The star the near ships are lit by, with the colours {@code SpaceSunlightPass} gives it, or the sun of the day.
+     */
     private static FarHullRenderer.Sun sun(ClientLevel level, Matrix4f view, boolean space, float partialTick) {
         if (space) {
             return SunVisibility.of(SkyProjectionClientState.current(), AccessibilityHolder.get().colorSafePalette())

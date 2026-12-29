@@ -9,6 +9,7 @@ import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
+import dev.voidcraft.adapter.fabric.client.warp.WarpSunlight;
 import dev.voidcraft.adapter.fabric.space.SpaceDimension;
 import dev.voidcraft.client.space.SunVisibility;
 import dev.voidcraft.model.space.WorldVector;
@@ -122,6 +123,8 @@ public final class SpaceSunlightPass {
                 0.55f + 0.45f * ((rgb >> 8) & 0xFF) / 255.0f, 0.55f + 0.45f * (rgb & 0xFF) / 255.0f);
         shader.safeGetUniform("Params").set((float) sun.visible(), NEAR_START, NEAR_END, FAR_END);
         shader.safeGetUniform("ScreenSize").set((float) main.width, (float) main.height);
+
+        WarpSunlight.set(shader, view);
 
         RenderSystem.disableDepthTest();
         RenderSystem.depthMask(false);

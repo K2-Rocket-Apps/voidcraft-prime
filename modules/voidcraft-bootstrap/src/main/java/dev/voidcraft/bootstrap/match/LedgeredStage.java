@@ -48,6 +48,11 @@ final class LedgeredStage implements ScenarioStage {
     }
 
     @Override
+    public boolean readyToForceLoad(DimensionKey dimension, int minX, int minZ, int maxX, int maxZ) {
+        return stage.readyToForceLoad(dimension, minX, minZ, maxX, maxZ);
+    }
+
+    @Override
     public void release(ForcedChunks forced) {
         stage.release(forced);
         ledger.released(forced.dimension(), forced.chunks());

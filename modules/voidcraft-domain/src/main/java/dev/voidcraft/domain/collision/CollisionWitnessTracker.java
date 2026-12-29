@@ -302,7 +302,9 @@ public final class CollisionWitnessTracker {
             boolean lostSupport = supportLost(a, work);
             if (!lostSupport) {
                 List<Patch> matched = matchProvisional(a, null, config, work);
-                if (moving(a)) {
+                if (matched.isEmpty() && supports.containsKey(a.ship()) && quietOnSupport(a)) {
+                    work.add(a, null, Classification.NON_DAMAGING_REST, Reason.TOUCHING);
+                } else if (moving(a)) {
                     terrain(a, tick, config, work, matched);
                 }
             }
@@ -438,6 +440,24 @@ public final class CollisionWitnessTracker {
         return Optional.empty();
     }
 
+    /**
+     * A stationary keel has gravitational free travel every step, even when the floor cancels
+     * it exactly. After supportLost revalidates the floor and generation, avoid rescanning
+     * the terrain if even the fastest tip is quiet at both ends. Ship pairs still run.
+     */
+    private static boolean quietOnSupport(Body body) {
+        if (!rest(body) || readiness(body) != null) { return false; }
+        var before = body.before.sample().kinematics();
+        var after = body.after.sample().kinematics();
+        WorldPoint pivot = before.frame().toWorld(body.motion.pivot());
+        double radius = body.bounds.max().minus(body.bounds.min()).length()
+                + body.bounds.min().minus(pivot).length();
+        return before.linearVelocityMetresPerSecond().length()
+                + radius * before.angularVelocityRadiansPerSecond().length() < MIN_SWEEP_SPEED
+                && after.linearVelocityMetresPerSecond().length()
+                + radius * after.angularVelocityRadiansPerSecond().length() < MIN_SWEEP_SPEED;
+    }
+
     private static boolean moving(Body body) {
         return !body.before.fixed() && (body.motion.travel().length() > MIN_SWEEP_SPEED * body.before.deltaSeconds()
                 || body.motion.spin().length() > CollisionSweep.EPSILON
@@ -517,6 +537,10 @@ public final class CollisionWitnessTracker {
                 break;
             }
             scan.test(modelCells, terrainMotion, world);
+            if (scan.idleBearing) {
+                work.add(a, null, Classification.NON_DAMAGING_REST, Reason.TOUCHING);
+                return;
+            }
             if (scan.failure != null) {
                 break;
             }
@@ -704,6 +728,8 @@ public final class CollisionWitnessTracker {
         private Reason failure;
         private Reason contactWithoutHit;
         private WorldVector firstOverlapNormal;
+        private final boolean seekingRest;
+        private boolean idleBearing;
         private Cell supportHull;
         /** Issue #676 (C9): the first overlapping cells of a ship pair, where a flank slide is witnessed. */
         private Cell overlapA;
@@ -716,6 +742,11 @@ public final class CollisionWitnessTracker {
             this.b = b;
             this.work = work;
             this.matched = matched;
+            // A stationary capital ship can have more simultaneous keel contacts than the
+            // entire tick budget. Only a real full-cell floor bearing can establish support.
+            // Check both ends including tip speed, and never skip a pending response.
+            seekingRest = b == null && matched.isEmpty()
+                    && quietOnSupport(a);
         }
 
         void fail(Reason reason) {
@@ -750,6 +781,15 @@ public final class CollisionWitnessTracker {
                     }
                     var sweep = CollisionSweep.first(
                             a.motion, BlockRegion.of(left.at), motionB, BlockRegion.of(right.at));
+                    if (seekingRest && (sweep.status() == CollisionSweep.Status.HIT
+                            || sweep.status() == CollisionSweep.Status.OVERLAP)
+                            && sweep.normal().y() > 0.98 && sweep.separation() > -0.08
+                            && left.geometry.shape() == CollisionGeometryPort.Shape.FULL_CELL
+                            && right.geometry.shape() == CollisionGeometryPort.Shape.FULL_CELL) {
+                        rememberSupport(a, left, right);
+                        idleBearing = true;
+                        return;
+                    }
                     switch (sweep.status()) {
                         case HIT -> {
                             if (left.geometry.shape() != CollisionGeometryPort.Shape.FULL_CELL

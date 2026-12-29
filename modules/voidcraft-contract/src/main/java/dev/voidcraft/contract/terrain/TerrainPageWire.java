@@ -30,6 +30,11 @@ public final class TerrainPageWire {
     public static final int VERSION = 1;
     /** Blocks on a side of a page. */
     public static final int PAGE_BLOCKS = 512;
+    /**
+     * The farthest page from the origin, either way: 2^20 pages of 512 blocks is 536,870,912 blocks, far past the
+     * world's edge at 30,000,000 and far inside an int, so no page's edge overflows.
+     */
+    public static final int MAX_PAGE = 1 << 20;
     /** A material no column has: the server has no surface for it. */
     public static final int UNKNOWN = 255;
     /** The materials, in the order {@code TerrainLodMesh.Material} declares them. */
@@ -204,6 +209,9 @@ public final class TerrainPageWire {
         public PageKey {
             if (level < 0 || level > 2) {
                 throw new IllegalArgumentException("level must be 0, 1 or 2");
+            }
+            if (Math.abs((long) pageX) > MAX_PAGE || Math.abs((long) pageZ) > MAX_PAGE) {
+                throw new IllegalArgumentException("a page beyond " + MAX_PAGE + " either way");
             }
         }
 

@@ -73,6 +73,8 @@ final class FakeScenarioStage implements ScenarioStage {
     private int slowLimit = Integer.MAX_VALUE;
     private int slowFinished;
     private int finishCallAtLastLoad;
+    private final Map<List<Object>, Integer> asks = new HashMap<>();
+    private int asksUntilReady;
     private final Map<BlockRegion, String> occupants = new LinkedHashMap<>();
     private final List<Optional<UUID>> announcedTo = new ArrayList<>();
     private final List<Optional<UUID>> obstructionExceptions = new ArrayList<>();
@@ -169,6 +171,26 @@ final class FakeScenarioStage implements ScenarioStage {
         return finishCalls;
     }
 
+    /** How often each rectangle has to be asked for before it is ready to be forced; none by default. */
+    void readyAfter(int asks) {
+        asksUntilReady = asks;
+    }
+
+    /** @return how often any rectangle was asked for */
+    int asks() {
+        return asks.values().stream().mapToInt(Integer::intValue).sum();
+    }
+
+    /** @return the rectangles that were ready when they were last asked for */
+    long ready() {
+        return asks.values().stream().filter(each -> each > asksUntilReady).count();
+    }
+
+    @Override
+    public boolean readyToForceLoad(DimensionKey dimension, int minX, int minZ, int maxX, int maxZ) {
+        return asks.merge(List.of(dimension, minX, minZ, maxX, maxZ), 1, Integer::sum) > asksUntilReady;
+    }
+
     /** @return how many chunks were forced in the background */
     int forcedInBackground() {
         return forcedInBackground;
@@ -222,6 +244,16 @@ final class FakeScenarioStage implements ScenarioStage {
         if (pendingSecure != null) {
             gameModes.put(player, pendingSecure.gameMode());
         }
+    }
+
+    /**
+     * An operator deletes a ship with {@code /vs delete}. The engine has her no more, but it says so to nobody: the
+     * directory sees her leave the loaded set, as a ship that only unloads does, and retires her hours later.
+     */
+    void deletedByAnOperator(ShipKey ship) {
+        ships.remove(ship);
+        heldStill.remove(ship);
+        world.suspend(ship);
     }
 
     /** The engine refuses to delete this ship, as a stuck /vs delete would. */
@@ -488,8 +520,12 @@ final class FakeScenarioStage implements ScenarioStage {
             return false;
         }
         if (ships.remove(ship)) {
-            world.retire(ship);
+            heldStill.remove(ship);
             deleted++;
+        }
+        // As on a live server: deleting her here retires her at once, also when the engine had already lost her.
+        if (world.directory().stateOf(ship).isAvailable()) {
+            world.retire(ship);
         }
         return true;
     }

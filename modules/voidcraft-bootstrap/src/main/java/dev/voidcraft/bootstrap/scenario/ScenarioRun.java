@@ -237,7 +237,9 @@ public final class ScenarioRun {
                     monitors.remove(monitor);
                 }
             }
-            advance(tick);
+            if (entered || !currentStep().map(definition::restsBefore).orElse(false)) {
+                advance(tick);
+            }
         } finally {
             long spent = System.nanoTime() - began;
             if (spent >= SLOW_TICK_NANOS) {

@@ -36,7 +36,14 @@ public enum AutopilotMode {
      * round, so every weapon that bears keeps bearing while she is a moving target herself (ADR-0093). How
      * fast is the throttle's share of what her thrust can hold on that circle. Appended.
      */
-    ORBIT;
+    ORBIT,
+
+    /**
+     * Fly a planetary interception (ADR-0181): onto the point of a body's predicted track the planet runtime solves,
+     * re-solved as the body moves, until her hull crosses the body's capture boundary. Engaged only by an accepted
+     * orbit entry ({@code nav.planet_transition}), never ordered on its own. Appended.
+     */
+    INTERCEPT;
 
     /**
      * Whether this mode flies relative to a contact rather than a fixed point.
