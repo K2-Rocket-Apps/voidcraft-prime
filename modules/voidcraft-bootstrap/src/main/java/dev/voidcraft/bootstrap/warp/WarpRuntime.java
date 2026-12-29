@@ -4009,7 +4009,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     /**
      * A player who has just joined inside a corridor slot that no ship holds would be left in an empty corridor (her
      * ship was lost, or deleted, while they were away, perhaps across a restart): they are put out on her lane, where
-     * she had got to when it is known, or at the space arrival, and told.
+     * she had got to when it is known, or at the space arrival, and told. They are looked for anywhere in the
+     * corridor's sector ({@link #strandedSlot}).
      */
     private void lookAtJoined(ServerLevel level) {
         if (joined.isEmpty()) {
@@ -4027,13 +4028,14 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 continue;
             }
             joined.remove(id);
-            Optional<WorldPoint> lane = Optional.ofNullable(strandedOnJoin.remove(id)).flatMap(at -> at);
+            Optional<Optional<WorldPoint>> told = Optional.ofNullable(strandedOnJoin.remove(id));
+            Optional<WorldPoint> lane = told.flatMap(at -> at);
             if (player.level() != level) {
                 continue;
             }
-            java.util.OptionalInt slot = slotNear(new WorldPoint(player.getX(), player.getY(), player.getZ()),
-                    IN_CORRIDOR_METRES);
-            if (slot.isEmpty() || slotHeld(slot.getAsInt())) {
+            java.util.OptionalInt slot = strandedSlot(new WorldPoint(player.getX(), player.getY(), player.getZ()),
+                    told.isPresent(), ships.shipCarrying(player).isPresent(), this::slotHeld);
+            if (slot.isEmpty()) {
                 continue;
             }
             WorldPoint at = lane.orElse(dev.voidcraft.bootstrap.shipmove.SpaceRelocationPlanner.DEFAULT_ARRIVAL);
@@ -4049,6 +4051,30 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             LOGGER.warn("WARP-STRANDED player={} joined in empty slot {}; put at {}", player.getGameProfile().getName(),
                     slot.getAsInt(), at);
         }
+    }
+
+    /**
+     * ADR-0187: whether one who has just joined in the corridor is to be brought out, and from which slot. Anywhere in
+     * the corridor's sector counts, not only within {@link #IN_CORRIDOR_METRES} of a slot point: a capital guest's
+     * crew stand well over a kilometre behind her host's. One whose ship is known to have been lost while they were
+     * away is brought out though her host still holds the slot (they are aboard nobody in his bubble); anyone else only
+     * from a slot no ship holds. Nobody standing aboard a ship is moved.
+     *
+     * @param at where they are, in the space dimension
+     * @param knownLost whether their ship was lost while they were away
+     * @param aboard whether they stand aboard a ship
+     * @param held whether a ship's journal holds a slot
+     * @return the slot they are to be brought out of, or empty to leave them
+     */
+    static java.util.OptionalInt strandedSlot(WorldPoint at, boolean knownLost, boolean aboard,
+            java.util.function.IntPredicate held) {
+        if (aboard || !dev.voidcraft.model.warp.WarpCorridor.inSector(at.x(), at.z())) {
+            return java.util.OptionalInt.empty();
+        }
+        long column = Math.max(0, Math.min(SLOTS_PER_ROW - 1, Math.round((at.x() - CORRIDOR_X) / SLOT_SPACING)));
+        long row = Math.max(0, Math.min(SLOTS_PER_ROW - 1, Math.round((at.z() - CORRIDOR_Z) / SLOT_SPACING)));
+        int slot = (int) (row * SLOTS_PER_ROW + column);
+        return knownLost || !held.test(slot) ? java.util.OptionalInt.of(slot) : java.util.OptionalInt.empty();
     }
 
     /** @return whether a ship's warp journal holds this corridor slot */
