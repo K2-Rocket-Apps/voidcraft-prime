@@ -3152,6 +3152,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 Optional.of(navigableContacts));
         bridgeStatus.attachEngagements(engageAll);
         bridgeStatus.attachTargeting(targetSolutions);
+        bridgeStatus.attachSensorSweep(sensorSweep);
         bridgeStatus.attachEmergencyPower(power.emergency());
         BridgeStationBridge.installEnvironmentViews(this::environmentReadout);
         // ADR-0147: the crew's own automation rules, pressed from server seats at the consoles their actions need and

@@ -83,6 +83,10 @@ public final class ScienceConsoleScreen extends AbstractContainerScreen<ScienceC
             ARRAYS_START_OFFSET + MAX_DISPLAY_ARRAYS * ConsoleSpacing.ROW_HEIGHT;
     private static final int CONTACTS_LABEL_OFFSET = ARRAYS_END_OFFSET + ConsoleSpacing.SECTION_GAP;
     private static final int CONTACTS_START_OFFSET = CONTACTS_LABEL_OFFSET + ConsoleSpacing.ROW_HEIGHT;
+    private static final String[] REGIONS = {
+        "bow_lower", "bow_upper", "mid_lower", "mid_upper", "stern_lower", "stern_upper", "auto"
+    };
+
     private int solutionOffset;
     private int focusRowOffset;
     private int markRowOffset;
@@ -126,10 +130,9 @@ public final class ScienceConsoleScreen extends AbstractContainerScreen<ScienceC
         applyAll = addRenderableWidget(selectorButton(SELECTOR.applyAll(), "voidcraft.console.apply_all.off",
                 BridgeStationBlockEntity.BUTTON_APPLY_ALL));
         applyAll.setTooltip(Tooltip.create(Component.translatable("voidcraft.science.apply_all.tooltip")));
-        String[] regions = {"bow_lower", "bow_upper", "mid_lower", "mid_upper", "stern_lower", "stern_upper", "auto"};
-        for (int index = 0; index < regions.length; index++) {
+        for (int index = 0; index < REGIONS.length; index++) {
             var rect = ScienceConsoleLayout.focusButton(index, focusRowOffset);
-            String key = "voidcraft.science.focus." + regions[index];
+            String key = "voidcraft.science.focus." + REGIONS[index];
             Button focus = addRenderableWidget(commandButton(left + rect.x(), top + rect.y(), rect.width(), key,
                     ScienceFocusButtons.FIRST + index));
             focus.setTooltip(Tooltip.create(Component.translatable(key + ".tooltip")));
@@ -251,7 +254,14 @@ public final class ScienceConsoleScreen extends AbstractContainerScreen<ScienceC
 
         Optional<ScienceHudPresentation.SolutionRow> solution =
                 ownReport.flatMap(ScienceHudPresentation::solutionRowOf);
-        if (solution.isPresent()) {
+        var focus = menu.scanFocus();
+        if (focus.isPresent()) {
+            String region = REGIONS[focus.get().area().ordinal()];
+            String phase = focus.get().phase().name().toLowerCase(java.util.Locale.ROOT);
+            Component line = Component.translatable("voidcraft.science.focus." + phase,
+                    Component.translatable("voidcraft.science.focus." + region));
+            ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL, fitted(line), left, topPos + solutionOffset);
+        } else if (solution.isPresent()) {
             ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL,
                     fitted(solutionLine(solution.get())), left, topPos + solutionOffset);
         }

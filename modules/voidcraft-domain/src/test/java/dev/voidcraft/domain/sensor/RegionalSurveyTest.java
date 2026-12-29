@@ -55,6 +55,19 @@ class RegionalSurveyTest {
     }
 
     @Test
+    void focusReportsExposedAndHiddenRegionsOnlyToTheRequestingSeat() {
+        scan(3);
+        assertTrue(fixture.sweep.setScanFocus(science.id(), TARGET, Optional.of(HullArea.BOW_LOWER)));
+        fixture.run(410L, 60);
+        assertEquals(dev.voidcraft.model.sensor.ScanFocusReadout.Phase.OUT_OF_VIEW,
+                fixture.sweep.scanFocus(science.id(), OWN).orElseThrow().phase());
+        assertTrue(fixture.sweep.setScanFocus(science.id(), TARGET, Optional.of(HullArea.STERN_UPPER)));
+        fixture.run(470L, 60);
+        assertEquals(dev.voidcraft.model.sensor.ScanFocusReadout.Phase.SURVEYING,
+                fixture.sweep.scanFocus(science.id(), OWN).orElseThrow().phase());
+    }
+
+    @Test
     void focusedAnalysisPaysItsOwnHoldTimeAndLeavesTheOthersAgeAlone() {
         scan(3);
         var old = fixture.discovered.regionsOf(science.id(), TARGET).get(HullArea.STERN_UPPER);

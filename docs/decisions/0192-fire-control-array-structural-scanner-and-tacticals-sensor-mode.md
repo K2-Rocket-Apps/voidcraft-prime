@@ -109,6 +109,18 @@ Releasing or replacing the designation, losing the contact, lease or power, or d
 loan. The server forgets all loans on restart. The sensor inspector shows the effective and saved modes while
 the dish is borrowed and never prints its target.
 
+### D8. Science chooses regional analysis
+
+The Science console’s six region keys and AUTO submit `voidcraft:sensor.set_scan_focus` under SENSORS. They use
+the same target as MARK, resolved in the issuing seat’s own picture. The Lumen tool `sensor_mode` takes
+`mode=focus`, the seat’s own `contact_token` and an optional `region` from 0 through 5. Omitting the region
+restores automatic selection. The existing `mode=focused` still changes an array's operating mode.
+
+The command reuses the target selection payload. Only an area or centre is accepted. Neither changes the
+designation. A newer Science order wins, and only its owner can clear it. Lease loss, observer departure and
+contact loss cancel the preference. A separate menu slot shows the issuing observer which region is waiting,
+being surveyed, or outside the array’s view. Small hulls still receive a whole-hull survey.
+
 ## Consequences
 
 - A ship that fits a fire-control array aims at a smaller box. `FireControlArraySweepTest` measures the estimate at a

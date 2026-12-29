@@ -19,37 +19,44 @@ import java.util.TreeMap;
  * published connectivity. Graph ids, unrelated loads, undiscovered nodes and topology counters stay private.
  */
 record PowerNetworkSurvey(int version, List<ComponentKey> slots, List<Integer> partition,
-        List<PowerNetworkReading> readings) {
+        List<PowerNetworkReading> lastPublished, boolean current) {
 
-    static final PowerNetworkSurvey NONE = new PowerNetworkSurvey(0, List.of(), List.of(), List.of());
+    static final PowerNetworkSurvey NONE = new PowerNetworkSurvey(0, List.of(), List.of(), List.of(), false);
+
+    /** A pending graph retains label history only. No member of it authorizes a shot. */
+    List<PowerNetworkReading> readings() {
+        return current ? lastPublished : List.of();
+    }
 
     static PowerNetworkSurvey analyse(List<SubsystemIdentity> inventory, Optional<PowerPublishedView> published,
             PowerNetworkSurvey previous) {
+        if (published.isEmpty() || !published.get().ownershipValid() || published.get().dirty()) {
+            return previous.current() ? new PowerNetworkSurvey(previous.version(), previous.slots(),
+                    previous.partition(), previous.lastPublished(), false) : previous;
+        }
         Map<PowerNetworkId, Integer> pieces = new LinkedHashMap<>();
-        if (published.isPresent() && published.get().ownershipValid() && !published.get().dirty()) {
-            PowerPublishedView view = published.get();
-            for (SubsystemIdentity part : inventory) {
-                PowerNodeId node = PowerNodeId.ofComponent(part.component());
-                var contribution = view.contributions().get(node);
-                if (part.index() >= 16 || contribution == null || contribution.role() == PowerNodeRole.CONSUMER
-                        || !contribution.cell().equals(part.cell())) {
-                    continue;
-                }
-                view.networkOf(node).ifPresent(id -> pieces.merge(id, 1 << part.index(), (a, b) -> a | b));
+        PowerPublishedView view = published.get();
+        for (SubsystemIdentity part : inventory) {
+            PowerNodeId node = PowerNodeId.ofComponent(part.component());
+            var contribution = view.contributions().get(node);
+            if (part.index() >= 16 || contribution == null || contribution.role() == PowerNodeRole.CONSUMER
+                    || !contribution.cell().equals(part.cell())) {
+                continue;
             }
+            view.networkOf(node).ifPresent(id -> pieces.merge(id, 1 << part.index(), (a, b) -> a | b));
         }
         List<Integer> partition = List.copyOf(pieces.values());
         List<ComponentKey> slots = inventory.stream().map(SubsystemIdentity::component).toList();
-        if (previous.slots().equals(slots) && previous.partition().equals(partition)) {
+        if (previous.current() && previous.slots().equals(slots) && previous.partition().equals(partition)) {
             return previous;
         }
         if (previous.version() == PowerNetworkReading.MAX_VERSION) {
-            return new PowerNetworkSurvey(previous.version(), slots, partition, List.of());
+            return new PowerNetworkSurvey(previous.version(), slots, partition, List.of(), true);
         }
         // Retain a label by overlapping the observed members, even if the graph has renumbered them
         // or a cable cut left two separate pieces. A merge takes the first surviving label.
         Map<ComponentKey, Integer> old = new HashMap<>();
-        for (PowerNetworkReading reading : previous.readings()) {
+        for (PowerNetworkReading reading : previous.lastPublished()) {
             for (int i = 0; i < previous.slots().size(); i++) {
                 if ((reading.members() & (1 << i)) != 0) {
                     old.put(previous.slots().get(i), reading.index());
@@ -84,6 +91,6 @@ record PowerNetworkSurvey(int version, List<ComponentKey> slots, List<Integer> p
         int version = previous.version() + 1;
         List<PowerNetworkReading> readings = labels.entrySet().stream()
                 .map(entry -> new PowerNetworkReading(entry.getKey(), version, entry.getValue())).toList();
-        return new PowerNetworkSurvey(version, slots, partition, readings);
+        return new PowerNetworkSurvey(version, slots, partition, readings, true);
     }
 }

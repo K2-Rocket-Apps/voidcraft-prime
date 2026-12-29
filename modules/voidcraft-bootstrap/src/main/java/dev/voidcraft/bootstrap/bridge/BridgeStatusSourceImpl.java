@@ -833,6 +833,18 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
                 targeting.toldParts(held.get().context(), designation.get().contact())));
     }
 
+    private dev.voidcraft.domain.sensor.SensorSweep sensorSweep;
+
+    /** Read regional scan feedback straight from the live sweep. */
+    public void attachSensorSweep(dev.voidcraft.domain.sensor.SensorSweep sweep) {
+        sensorSweep = Objects.requireNonNull(sweep, "sweep");
+    }
+
+    @Override
+    public Optional<dev.voidcraft.model.sensor.ScanFocusReadout> scanFocus(SessionKey session, ShipKey ship) {
+        return sensorSweep == null ? Optional.empty() : sensorSweep.scanFocus(new ObserverId(session.session()), ship);
+    }
+
     @Override
     public Optional<MarkState> markState(SessionKey session, ShipKey ship) {
         Objects.requireNonNull(session, "session");

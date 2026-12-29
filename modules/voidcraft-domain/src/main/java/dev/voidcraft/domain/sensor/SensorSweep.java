@@ -17,6 +17,7 @@ import dev.voidcraft.model.sensor.Provenance;
 import dev.voidcraft.model.sensor.ScanProgression;
 import dev.voidcraft.model.sensor.ScanReturn;
 import dev.voidcraft.model.sensor.ScanThresholds;
+import dev.voidcraft.model.sensor.ScanFocusReadout;
 import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.sensor.SensorArrayState;
 import dev.voidcraft.model.sensor.SensorCapability;
@@ -99,7 +100,7 @@ public final class SensorSweep {
     private final RelationSource relations;
     private final SensorArrayRuntime runtime = new SensorArrayRuntime();
 
-    private record Focus(ObserverId observer, ShipKey target, HullArea area) {
+    private record Focus(ObserverId observer, ShipKey target, HullArea area, ScanFocusReadout.Phase phase) {
     }
 
     private final Map<ShipKey, Focus> focuses = new LinkedHashMap<>();
@@ -203,8 +204,24 @@ public final class SensorSweep {
         if (held.get().of(target).filter(record -> record.state().plotted()).isEmpty()) {
             return false;
         }
-        focuses.put(ship, new Focus(observer, target, area.get()));
+        focuses.put(ship, new Focus(observer, target, area.get(), ScanFocusReadout.Phase.WAITING));
         return true;
+    }
+
+    /** Only the issuing observer may read the requested area and the result of the last look. */
+    public Optional<ScanFocusReadout> scanFocus(ObserverId observer, ShipKey ship) {
+        Focus order = focuses.get(ship);
+        if (order == null || !order.observer().equals(observer)) {
+            return Optional.empty();
+        }
+        return Optional.of(new ScanFocusReadout(order.area(), order.phase()));
+    }
+
+    private void reportFocus(ShipKey ship, ShipKey target, ScanFocusReadout.Phase phase) {
+        Focus order = focuses.get(ship);
+        if (order != null && order.target().equals(target) && order.phase() != phase) {
+            focuses.put(ship, new Focus(order.observer(), target, order.area(), phase));
+        }
     }
 
     /** Lease revocation cancels only the issuing seat's preference, preserving any newer Science order. */
@@ -367,11 +384,13 @@ public final class SensorSweep {
             }
         }
         if (array == null) {
+            reportFocus(ship, target, ScanFocusReadout.Phase.WAITING);
             return Look.WHOLE;
         }
         Optional<SurveyRegion.Partition> own = truth.partitionOf(ship);
         Optional<SurveyRegion.Partition> hull = truth.partitionOf(target);
         if (own.isEmpty() || hull.isEmpty() || hull.get().longest() <= 3 * own.get().longest()) {
+            reportFocus(ship, target, ScanFocusReadout.Phase.WHOLE_HULL);
             return Look.WHOLE;
         }
         Optional<HullArea> focus = Optional.ofNullable(focuses.get(ship))
@@ -382,8 +401,10 @@ public final class SensorSweep {
         LinkedHashMap<ShipKey, Hold> shipHolds = holds.computeIfAbsent(ship, ignored -> new LinkedHashMap<>());
         Hold previous = shipHolds.remove(target);
         if (region.isEmpty()) {
+            reportFocus(ship, target, ScanFocusReadout.Phase.OUT_OF_VIEW);
             return Look.HIDDEN;
         }
+        reportFocus(ship, target, ScanFocusReadout.Phase.SURVEYING);
         long tick = now.tick();
         HullArea area = region.get().area();
         long since = previous != null && previous.area() == area

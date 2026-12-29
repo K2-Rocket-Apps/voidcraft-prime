@@ -245,6 +245,11 @@ public interface BridgeStatusSource {
         return Optional.empty();
     }
 
+    /** The issuing Science seat's own survey feedback. Never read from a shared console data array. */
+    default Optional<dev.voidcraft.model.sensor.ScanFocusReadout> scanFocus(SessionKey session, ShipKey ship) {
+        return Optional.empty();
+    }
+
     /**
      * The direction a mount was built facing, in its ship's own space (Issue #235).
      *

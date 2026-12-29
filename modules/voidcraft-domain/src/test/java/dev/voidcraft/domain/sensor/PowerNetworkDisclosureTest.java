@@ -95,8 +95,11 @@ class PowerNetworkDisclosureTest {
                 solutions.systemEntries(seat, designation, now).stream().map(entry -> entry.subsystemClass()).toList());
         assertFalse(solutions.solve(seat, designation, new TickStamp(4000)).resolved());
         scene.registry.remove(cable.key(), TARGET, cable.revision(), ComponentCause.FIXTURE, now).orElseThrow();
+        run(sweep, 510, 580);
+        assertTrue(readings().isEmpty(), "no selectable stale network while recomputing a cut");
+        assertFalse(solutions.solve(seat, designation, new TickStamp(580)).resolved());
         publish();
-        run(sweep, 510, 620);
+        run(sweep, 580, 620);
         PowerNetworkReading after = readings().get(0);
         assertEquals(first.index(), after.index());
         assertEquals(0b0011, after.members(), "both pieces retain the order label");
