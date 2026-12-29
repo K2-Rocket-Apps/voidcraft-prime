@@ -13,11 +13,13 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
 import dev.voidcraft.adapter.fabric.client.space.SpaceVisualSettings;
 import dev.voidcraft.adapter.vs.client.defense.VsShipHide;
+import dev.voidcraft.adapter.vs.client.farhull.VsClientNearHulls;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.model.space.BlockRegion;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
+import it.unimi.dsi.fastutil.longs.LongSets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -47,6 +49,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.BlockAndTintGetter;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.ColorResolver;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -92,8 +95,9 @@ final class WarpHullModel {
     private static final int PART = Integer.getInteger("voidcraft.warp.hullpart", 32);
     /** How long a frame her blocks may be copied for, and pieces sent to the graphics card a frame. */
     private static final long COPY_NANOS = 3_000_000L;
-    private static final int UPLOADS_A_FRAME = 1;
     private static final int PIECE_QUADS = 24_000;
+    /** As many faces as are sent to the graphics card a frame, of all ships: one full piece, or many small ones. */
+    private static final int UPLOAD_QUADS = PIECE_QUADS;
     /** While nobody charges, the time a frame that hulls may be made ready in. */
     private static final long AHEAD_NANOS = 500_000L;
     /** As many faces as are kept of one ship, of all together, and of all together while most are not seen. */
@@ -127,7 +131,7 @@ final class WarpHullModel {
     private static Target target;
     /** What is left of this frame's time for copying blocks, and of its uploads, for all ships together. */
     private static long copyLeft;
-    private static int uploadsLeft;
+    private static int uploadQuadsLeft;
     private static long drawn;
     private static long looked;
     private static List<Long> near = List.of();
@@ -146,6 +150,8 @@ final class WarpHullModel {
         /** Every face is measured from here, whatever her box does, so that parts can stay as they are. */
         private BlockPos origin;
         private BlockRegion box;
+        /** The chunk columns she has blocks in; empty when that is not known. The rest of her box is never sent. */
+        private LongSet columns = LongSets.EMPTY_SET;
         private final LongOpenHashSet dirty = new LongOpenHashSet();
         /** Parts to be made again once all their chunks are here; until then the old ones are drawn. */
         private final LongOpenHashSet owed = new LongOpenHashSet();
@@ -154,6 +160,7 @@ final class WarpHullModel {
         private long built;
         private long came;
         private boolean tooBig;
+        private long tooBigAt;
 
         private Hull(Level level) {
             this.level = level;
@@ -186,6 +193,8 @@ final class WarpHullModel {
         private final RenderRegionCache cache = new RenderRegionCache();
         /** The sections copied; one with nothing in or round it has no region. */
         private final Map<Long, RenderChunkRegion> regions = new HashMap<>();
+        /** The sections whose chunk was not here when they were to be copied: they are not read as air. */
+        private final LongOpenHashSet absent = new LongOpenHashSet();
         private final ConcurrentLinkedQueue<Piece> made = new ConcurrentLinkedQueue<>();
         private final Map<Long, Part> up = new HashMap<>();
         private final long began = System.nanoTime();
@@ -210,7 +219,7 @@ final class WarpHullModel {
     /** Once a frame, before anything is drawn. */
     static void begin() {
         copyLeft = COPY_NANOS;
-        uploadsLeft = UPLOADS_A_FRAME;
+        uploadQuadsLeft = UPLOAD_QUADS;
     }
 
     /**
@@ -239,7 +248,7 @@ final class WarpHullModel {
         if (aboard != null) {
             prepare(level, aboard, false);
             Hull hull = HULLS.get(aboard);
-            if (hull != null && (hull.making != null || hull.built == 0 && !hull.tooBig)) {
+            if (hull != null && hull.making != null) {
                 return;
             }
         }
@@ -253,7 +262,11 @@ final class WarpHullModel {
             boolean fresh = hull == null && HULLS.size() < MOST_SHIPS && !LET_GO.contains(ship);
             if (fresh || hull != null && (hull.making != null || hull.built == 0 && !hull.tooBig)) {
                 prepare(level, ship, false);
-                return;
+                // One that cannot be begun (no blocks, or none here yet) does not keep the next from being made.
+                Hull begun = HULLS.get(ship);
+                if (begun != null && begun.making != null) {
+                    return;
+                }
             }
         }
     }
@@ -269,6 +282,10 @@ final class WarpHullModel {
         }
         Hull hull = HULLS.get(ship);
         if (hull == null) {
+            // No room is made, and no ship let go, for one that is not here.
+            if (VsClientShipTransforms.blockExtent(level, ship).isEmpty()) {
+                return;
+            }
             if (HULLS.size() >= MOST_SHIPS && !letOneGo(null)) {
                 return;
             }
@@ -304,21 +321,24 @@ final class WarpHullModel {
             hull.dirty.addAll(HullParts.beyond(null, box));
         }
         hull.level = level;
-        if (hull.tooBig && !fresh || !fresh && hull.dirty.isEmpty()
+        // One found too big is tried again when her box or her chunks have changed, and not sooner than seldom.
+        if (hull.tooBig && (now - hull.tooBigAt < SELDOM_NANOS || !fresh && hull.came == 0)
+                || !hull.tooBig && !fresh && hull.dirty.isEmpty()
                 || hull.built != 0 && now - hull.built < (soon ? SOON_NANOS : SELDOM_NANOS)
                 || hull.built != 0 && hull.came != 0 && now - hull.came < SETTLE_NANOS) {
             return false;
         }
-        if (fresh) {
+        if (fresh || hull.tooBig) {
             hull.dirty.addAll(HullParts.beyond(hull.tooBig ? null : hull.box, box));
             hull.tooBig = false;
         }
+        hull.columns = VsClientNearHulls.activeColumns(level, ship);
         LongArrayList read = new LongArrayList();
         for (long at : hull.dirty) {
             int x = SectionPos.x(at);
             int z = SectionPos.z(at);
             // A chunk that is not here is no hole in her: it is read when it comes.
-            if (level.getChunkSource().hasChunk(x, z) && touches(box, at)) {
+            if (here(level, hull.columns, x, z) && touches(box, at)) {
                 read.add(at);
             }
         }
@@ -336,6 +356,10 @@ final class WarpHullModel {
                 : Integer.compare(SectionPos.z(a), SectionPos.z(b)));
         hull.making = new Making(box, hull.parts, hull.origin, read.toLongArray());
         return true;
+    }
+
+    private static boolean here(Level level, LongSet columns, int x, int z) {
+        return HullParts.told(level.getChunkSource().hasChunk(x, z), columns, ChunkPos.asLong(x, z));
     }
 
     private static boolean apart(BlockRegion a, BlockRegion b) {
@@ -356,7 +380,10 @@ final class WarpHullModel {
         long from0 = System.nanoTime();
         for (; making.section < making.read.length && System.nanoTime() - from0 < copyLeft; making.section++) {
             long at = making.read[making.section];
-            if (!making.regions.containsKey(at)) {
+            if (!here(hull.level, hull.columns, SectionPos.x(at), SectionPos.z(at))) {
+                // Gone since she was begun: it is read when it comes again ({@link #came}).
+                making.absent.add(at);
+            } else if (!making.regions.containsKey(at) && !making.absent.contains(at)) {
                 BlockPos from = SectionPos.of(at).origin();
                 making.regions.put(at, making.cache.createRegion(hull.level, from.offset(-1, -1, -1),
                         from.offset(16, 16, 16), 1));
@@ -391,24 +418,13 @@ final class WarpHullModel {
                 making.section = 0;
             }
             if (copy(hull, making)) {
+                // A chunk that went while the rest was copied leaves the parts it is in to be made when it comes.
+                making.again.removeIf(part -> waits(hull, making, part));
                 making.work = CompletableFuture.supplyAsync(() -> build(making), worker());
             }
             return;
         }
-        for (; uploadsLeft > 0; uploadsLeft--) {
-            Piece next = making.made.poll();
-            if (next == null) {
-                break;
-            }
-            VertexBuffer piece = new VertexBuffer(VertexBuffer.Usage.STATIC);
-            piece.bind();
-            piece.upload(next.faces());
-            VertexBuffer.unbind();
-            SPARE.offer(next.builder());
-            Part had = making.up.getOrDefault(next.part(), new Part(new ArrayList<>(), 0));
-            had.buffers().add(piece);
-            making.up.put(next.part(), new Part(had.buffers(), had.quads() + next.quads()));
-        }
+        upload(making);
         if (making.work.isDone() && making.made.isEmpty()) {
             int quads = making.work.join();
             int kept = hull.pieces.entrySet().stream().filter(e -> !making.again.contains(e.getKey().longValue()))
@@ -440,14 +456,62 @@ final class WarpHullModel {
         }
     }
 
-    /** Whether a part that is drawn already must wait for chunks; it is owed then. */
-    private static boolean waits(Hull hull, Making making, long part) {
-        if (!hull.pieces.containsKey(part)) {
-            return false;
+    /** Sends what a making has made to the graphics card, within the frame's share. */
+    private static void upload(Making making) {
+        while (true) {
+            Piece next = making.made.peek();
+            // One full piece, or as many small ones as come to no more than that.
+            if (next == null || next.quads() > uploadQuadsLeft) {
+                break;
+            }
+            making.made.poll();
+            uploadQuadsLeft -= Math.max(1, next.quads());
+            VertexBuffer piece = new VertexBuffer(VertexBuffer.Usage.STATIC);
+            try {
+                piece.bind();
+                piece.upload(next.faces());
+            } catch (RuntimeException failure) {
+                piece.close();
+                throw failure;
+            } finally {
+                VertexBuffer.unbind();
+                SPARE.offer(next.builder());
+            }
+            Part had = making.up.getOrDefault(next.part(), new Part(new ArrayList<>(), 0));
+            had.buffers().add(piece);
+            making.up.put(next.part(), new Part(had.buffers(), had.quads() + next.quads()));
         }
+    }
+
+    /**
+     * Once a frame, after the ships wanted in it: sends on what any hull has made, wanted this frame or not. The three
+     * builders are shared, and the one worker waits for one: a ship no longer prepared (she was left, or another is
+     * boarded or charges) must not hold them, or no hull is ever made again.
+     */
+    static void drain() {
+        if (failed) {
+            return;
+        }
+        try {
+            for (Hull hull : HULLS.values()) {
+                if (hull.making != null && hull.making.work != null) {
+                    upload(hull.making);
+                }
+            }
+        } catch (RuntimeException | LinkageError failure) {
+            fail(failure);
+        }
+    }
+
+    /**
+     * Whether a part must wait for chunks; it is owed then. It waits when it has a section read before with blocks in
+     * it whose chunk is not here, or went while it was copied: made now, it would be made without them, and the
+     * section's own blocks, the same when it comes again, would never make it again.
+     */
+    private static boolean waits(Hull hull, Making making, long part) {
         for (long at : making.parts.sections(part)) {
-            if (touches(making.box, at)
-                    && !hull.level.getChunkSource().hasChunk(SectionPos.x(at), SectionPos.z(at))) {
+            if (touches(making.box, at) && making.parts.holds(at) && (making.absent.contains(at)
+                    || !here(hull.level, hull.columns, SectionPos.x(at), SectionPos.z(at)))) {
                 hull.owed.add(part);
                 return true;
             }
@@ -473,6 +537,7 @@ final class WarpHullModel {
         empty(hull);
         hull.box = box;
         hull.tooBig = true;
+        hull.tooBigAt = System.nanoTime();
         LOGGER.info("WARP-HULL ship={} has too many faces to keep; she is lit as she is drawn", ship);
     }
 
@@ -532,6 +597,9 @@ final class WarpHullModel {
         }
         List<Copied> read = new ArrayList<>();
         for (long at : making.read) {
+            if (making.absent.contains(at)) {
+                continue;
+            }
             read.add(new Copied(at, making.regions.get(at), SectionPos.of(at).origin(),
                     new BlockPos.MutableBlockPos()));
         }
@@ -630,6 +698,8 @@ final class WarpHullModel {
 
     /** Takes a block's quads as they are made, and keeps those that look on space. */
     private static final class Faces implements VertexConsumer {
+        /** How much of a face's normal along an axis makes it look that way: a 1-in-3 slope's lesser side and up. */
+        private static final float SLANT = 0.3f;
         private final Making making;
         private final HullShell shell;
         private final float[] v = new float[4 * 9];
@@ -721,8 +791,18 @@ final class WarpHullModel {
             if (held >= PIECE_QUADS) {
                 finish(part);
             }
-            Direction out = Direction.getNearest(v[6], v[7], v[8]);
-            if (!shell.shows(x, y, z, side(out))) {
+            // The quad's own normal is its face's direction (putBulkData): a slope's is one side only.
+            float ax = v[18] - v[0];
+            float ay = v[19] - v[1];
+            float az = v[20] - v[2];
+            float bx = v[27] - v[9];
+            float by = v[28] - v[10];
+            float bz = v[29] - v[11];
+            float nx = ay * bz - az * by;
+            float ny = az * bx - ax * bz;
+            float nz = ax * by - ay * bx;
+            float length = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
+            if (!(length > 1e-6f ? showsAny(nx / length, ny / length, nz / length) : showsAny(v[6], v[7], v[8]))) {
                 return;
             }
             if (builder == null) {
@@ -738,6 +818,18 @@ final class WarpHullModel {
             }
             total++;
             held++;
+        }
+
+        /** A face on a slope looks two or three ways at once, and is seen from any of them. */
+        private boolean showsAny(float nx, float ny, float nz) {
+            if (Math.abs(nx) >= SLANT && shell.shows(x, y, z, nx > 0 ? HullShell.EAST : HullShell.WEST)
+                    || Math.abs(ny) >= SLANT && shell.shows(x, y, z, ny > 0 ? HullShell.UP : HullShell.DOWN)
+                    || Math.abs(nz) >= SLANT && shell.shows(x, y, z, nz > 0 ? HullShell.SOUTH : HullShell.NORTH)) {
+                return true;
+            }
+            // A face whose normal is none of those (none at all, or a model's oddity) goes by the nearest side.
+            return Math.abs(nx) < SLANT && Math.abs(ny) < SLANT && Math.abs(nz) < SLANT
+                    && shell.shows(x, y, z, side(Direction.getNearest(nx, ny, nz)));
         }
 
         private static int side(Direction out) {
@@ -843,6 +935,16 @@ final class WarpHullModel {
         }
     }
 
+    /** A section is drawn otherwise though no block in it changed (a restyle): its part is made again. */
+    static void sectionChanged(long section) {
+        for (Hull hull : HULLS.values()) {
+            if (hull.box != null && touches(hull.box, section)) {
+                hull.dirty.add(section);
+                hull.owed.add(hull.parts.part(section));
+            }
+        }
+    }
+
     /** A chunk came in: what it holds of a ship is read, and made again if it is not what was kept of it. */
     static void came(int chunkX, int chunkZ) {
         for (Hull hull : HULLS.values()) {
@@ -851,7 +953,13 @@ final class WarpHullModel {
                     && chunkZ >= box.min().z() >> 4 && chunkZ <= box.max().z() >> 4) {
                 hull.came = System.nanoTime();
                 for (int y = box.min().y() >> 4; y <= box.max().y() >> 4; y++) {
-                    hull.dirty.add(SectionPos.asLong(chunkX, y, chunkZ));
+                    long at = SectionPos.asLong(chunkX, y, chunkZ);
+                    hull.dirty.add(at);
+                    if (hull.making != null) {
+                        // A making copies a chunk once, as it is when first touched: what it made of this one may be
+                        // of the chunk that was not here, and her blocks, the same when read again, would not say so.
+                        hull.owed.add(hull.parts.part(at));
+                    }
                 }
             }
         }
@@ -860,6 +968,14 @@ final class WarpHullModel {
     /** Once a client tick: what is kept without being seen is held within its room, and ships that are gone let go. */
     static void tick(Level level) {
         long now = System.nanoTime();
+        for (Hull hull : HULLS.values()) {
+            if (hull.level != null && hull.level != level) {
+                // The client is in another level: hers is not held for her. What was made stays; the making that read
+                // that level is dropped, and all of her is read again where she is next found (start()).
+                dropMaking(hull);
+                hull.level = null;
+            }
+        }
         HULLS.entrySet().removeIf(e -> {
             boolean gone = now - e.getValue().used > GONE_NANOS
                     && !VsClientShipTransforms.isLoaded(level, e.getKey());
@@ -883,6 +999,10 @@ final class WarpHullModel {
         HULLS.clear();
         LET_GO.clear();
         near = List.of();
+        if (target != null) {
+            target.close();
+            target = null;
+        }
         failed = false;
     }
 
@@ -890,15 +1010,7 @@ final class WarpHullModel {
     private static void empty(Hull hull) {
         hull.pieces.values().forEach(Part::close);
         hull.pieces.clear();
-        if (hull.making != null) {
-            Making gone = hull.making;
-            gone.dropped = true;
-            gone.up.values().forEach(Part::close);
-            if (gone.work != null) {
-                gone.work.whenComplete((faces, failure) -> RenderSystem.recordRenderCall(() -> letGo(gone)));
-            }
-            hull.making = null;
-        }
+        dropMaking(hull);
         hull.parts = new HullParts(PART);
         hull.origin = null;
         hull.box = null;
@@ -907,6 +1019,35 @@ final class WarpHullModel {
         hull.built = 0;
         hull.came = 0;
         hull.tooBig = false;
+    }
+
+    /**
+     * Drops what is being made of her. Before anything is planned its sections are only read again. A plan has taken
+     * them as read already, or will: then all of her is read and made again, and what is drawn of her stays till then.
+     */
+    private static void dropMaking(Hull hull) {
+        Making gone = hull.making;
+        if (gone == null) {
+            return;
+        }
+        gone.dropped = true;
+        gone.up.values().forEach(Part::close);
+        if (gone.work != null) {
+            gone.work.whenComplete((faces, failure) -> RenderSystem.recordRenderCall(() -> letGo(gone)));
+        }
+        hull.making = null;
+        if (gone.plan == null) {
+            for (long at : gone.read) {
+                hull.dirty.add(at);
+            }
+        } else if (hull.parts == gone.parts) {
+            hull.parts = new HullParts(PART);
+            hull.owed.addAll(hull.pieces.keySet());
+            if (hull.box != null) {
+                hull.dirty.addAll(HullParts.beyond(null, hull.box));
+            }
+            hull.built = 0;
+        }
     }
 
     private static void fail(Throwable failure) {

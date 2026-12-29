@@ -11,7 +11,9 @@ import java.util.BitSet;
  * <p>Letting space flow in through every opening instead reaches nearly every room of a big ship: 15.5 million faces of
  * the USS Cosco, against 1.2 million by sight, with over 99 in 100 of her armour's faces in both.
  *
- * <p>Pure; one thread at a time. The box is taken with one empty cell more on every side.
+ * <p>Pure; one thread at a time, of all shells together: {@link #look} goes through one scratch line they share, so a
+ * look at a ship of 18 million cells leaves 18 MB less behind it each time. The box is taken with one empty cell more
+ * on every side.
  */
 final class HullShell {
 
@@ -34,8 +36,18 @@ final class HullShell {
     private final BitSet solid;
     /** One bit for each side a cell is seen from. */
     private byte[] sides;
+    /** Each look's line out, kept for the next: it is as big as the biggest box looked at. */
+    private static byte[] scratch = new byte[0];
 
     HullShell(int sx, int sy, int sz) {
+        this(sx, sy, sz, false);
+    }
+
+    /**
+     * @param unknown whether every cell of the box starts as a block: what has not been read yet hides what is behind
+     *     it, so that a chunk not here yet is no hole in her
+     */
+    HullShell(int sx, int sy, int sz, boolean unknown) {
         nx = sx + 2;
         ny = sy + 2;
         nz = sz + 2;
@@ -45,6 +57,14 @@ final class HullShell {
         }
         solid = new BitSet((int) cells);
         sides = new byte[(int) cells];
+        if (unknown) {
+            for (int z = 1; z < nz - 1; z++) {
+                for (int y = 1; y < ny - 1; y++) {
+                    int row = (z * ny + y) * nx;
+                    solid.set(row + 1, row + nx - 1);
+                }
+            }
+        }
     }
 
     private int index(int x, int y, int z) {
@@ -64,10 +84,14 @@ final class HullShell {
         return true;
     }
 
-    /** Takes over the blocks of another box whose first cell is at (dx, dy, dz) of this one. */
+    /** Takes over what another box, whose first cell is at (dx, dy, dz) of this one, holds where the two meet. */
     void keep(HullShell other, int dx, int dy, int dz) {
-        for (int at = other.solid.nextSetBit(0); at >= 0; at = other.solid.nextSetBit(at + 1)) {
-            set(other.x(at) + dx, other.y(at) + dy, other.z(at) + dz, true);
+        for (int z = Math.max(0, dz); z < Math.min(nz - 2, dz + other.nz - 2); z++) {
+            for (int y = Math.max(0, dy); y < Math.min(ny - 2, dy + other.ny - 2); y++) {
+                for (int x = Math.max(0, dx); x < Math.min(nx - 2, dx + other.nx - 2); x++) {
+                    solid.set(index(x, y, z), other.solid.get(other.index(x - dx, y - dy, z - dz)));
+                }
+            }
         }
     }
 
@@ -76,8 +100,11 @@ final class HullShell {
         byte[] seen = new byte[nx * ny * nz];
         Arrays.fill(seen, (byte) ALL);
         // -1 a block, 1 a cell with a free line out in the direction looked in now, 0 one without.
-        byte[] line = new byte[seen.length];
-        Arrays.fill(line, (byte) 1);
+        if (scratch.length < seen.length) {
+            scratch = new byte[seen.length];
+        }
+        byte[] line = scratch;
+        Arrays.fill(line, 0, seen.length, (byte) 1);
         for (int z = 1; z < nz - 1; z++) {
             for (int y = 1; y < ny - 1; y++) {
                 int row = (z * ny + y) * nx;

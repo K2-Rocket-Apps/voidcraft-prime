@@ -35,6 +35,8 @@ final class HullParts {
     }
 
     private final Long2LongOpenHashMap signs = new Long2LongOpenHashMap();
+    /** The sections read, air or not: one never read is not known to be air, and hides what is behind it. */
+    private final LongOpenHashSet known = new LongOpenHashSet();
     /** A part is this many sections long, as a power of two. */
     private final int bits;
     private BlockRegion box;
@@ -60,6 +62,22 @@ final class HullParts {
         return box;
     }
 
+    /**
+     * @param held whether this client has a chunk
+     * @param columns the chunk columns she has blocks in, empty when that is not known
+     * @param column the chunk's own
+     * @return whether what is in it is known: one she has no blocks in is never sent, and is air
+     */
+    static boolean told(boolean held, LongSet columns, long column) {
+        return held || !columns.isEmpty() && !columns.contains(column);
+    }
+
+    /** @return the part a section is in */
+    long part(long section) {
+        return SectionPos.asLong(SectionPos.x(section) >> bits, SectionPos.y(section) >> bits,
+                SectionPos.z(section) >> bits);
+    }
+
     /** @return the sections a part is made of */
     long[] sections(long part) {
         int size = 1 << bits;
@@ -75,7 +93,7 @@ final class HullParts {
      * Takes her box and some of her sections as they are now.
      *
      * @param now her box
-     * @param read the sections read; one that was never read is taken as it was, or as air
+     * @param read the sections read; one that was never read is taken as it was, or as a block where it never was
      * @return the parts to make again; one that is empty by now is among them
      */
     LongSet take(BlockRegion now, List<? extends Section> read) {
@@ -85,19 +103,21 @@ final class HullParts {
         BlockRegion was = box;
         if (moved) {
             shell = new HullShell(now.max().x() - now.min().x() + 1, now.max().y() - now.min().y() + 1,
-                    now.max().z() - now.min().z() + 1);
+                    now.max().z() - now.min().z() + 1, true);
             box = now;
             if (before != null) {
                 shell.keep(before, was.min().x() - now.min().x(), was.min().y() - now.min().y(),
                         was.min().z() - now.min().z());
                 leave(now, again);
+                // Those with cells the last box did not have are not known in them yet, even if those cells are air.
+                known.removeAll(beyond(was, now));
             }
         }
         boolean walls = moved;
         HullShell.Seen seen = moved || before == null ? null : before.seen();
         for (Section section : read) {
             long sign = sign(section, now);
-            if (sign == signs.get(section.at())) {
+            if (!known.add(section.at()) && sign == signs.get(section.at())) {
                 continue;
             }
             if (sign == 0) {
@@ -145,6 +165,20 @@ final class HullParts {
                 touch(again, x - 1, y - 1, z - 1, x + 16, y + 16, z + 16);
             }
         }
+        known.removeIf((long at) -> !touches(now, at));
+    }
+
+    /** @return whether a section was read with blocks in it: a part that has it must not be made while it is away */
+    boolean holds(long section) {
+        return signs.containsKey(section);
+    }
+
+    private static boolean touches(BlockRegion box, long section) {
+        int x = SectionPos.sectionToBlockCoord(SectionPos.x(section));
+        int y = SectionPos.sectionToBlockCoord(SectionPos.y(section));
+        int z = SectionPos.sectionToBlockCoord(SectionPos.z(section));
+        return x <= box.max().x() && y <= box.max().y() && z <= box.max().z() && x + 15 >= box.min().x()
+                && y + 15 >= box.min().y() && z + 15 >= box.min().z();
     }
 
     private void touch(LongOpenHashSet again, int x0, int y0, int z0, int x1, int y1, int z1) {

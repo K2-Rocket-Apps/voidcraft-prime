@@ -177,7 +177,7 @@ public final class WarpClient {
         });
         WorldRenderEvents.AFTER_TRANSLUCENT.register(WarpEventEffects::render);
         dev.voidcraft.adapter.fabric.client.farhull.FarHullPass.look(MovieOutside.BEYOND);
-        // Hulls near are made ready ahead of any warp and kept; one that charges here is brought up to date at once.
+        // Hulls near are made ready ahead of any warp and kept; one that charges here is brought up to date soon.
         WorldRenderEvents.AFTER_TRANSLUCENT.register(context -> {
             Minecraft client = Minecraft.getInstance();
             if (MOVIE && client.player != null && !RenderPass.secondary()) {
@@ -187,6 +187,7 @@ public final class WarpClient {
                 } else {
                     WarpHullModel.ahead(client.level, aboard.orElse(null), client.player.position());
                 }
+                WarpHullModel.drain();
             }
         });
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents.CHUNK_LOAD.register(
@@ -529,6 +530,11 @@ public final class WarpClient {
     /** A block changed on this client: the part it is in, of a hull made ready, is made again. */
     public static void blockChanged(net.minecraft.core.BlockPos at) {
         WarpHullModel.changed(at);
+    }
+
+    /** A section is drawn otherwise though no block in it changed: the part it is in, of a hull made ready, is too. */
+    public static void sectionChanged(long section) {
+        WarpHullModel.sectionChanged(section);
     }
 
     /** @return the visuals, read only by the sky pass and the harnesses */
