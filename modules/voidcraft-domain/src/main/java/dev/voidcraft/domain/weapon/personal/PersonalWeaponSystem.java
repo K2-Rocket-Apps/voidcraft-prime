@@ -215,9 +215,11 @@ public final class PersonalWeaponSystem {
                     shot.provenance(), false);
         }
         int bodiesStruck = shared.shares().size();
+        Optional<WorldPoint> first = shared.shares().stream().findFirst()
+                .map(share -> along(from, to, share.body().entry()));
         if (shared.stopped()) {
             return new PersonalShotOutcome(shot, PersonalShotOutcome.End.PERSONNEL, along(from, to,
-                    shared.stoppedAt()), bodiesStruck, Optional.empty(), false);
+                    shared.stoppedAt()), bodiesStruck, Optional.empty(), false, first);
         }
         energy = shared.remaining();
 
@@ -230,21 +232,22 @@ public final class PersonalWeaponSystem {
                 worldBlocks.breakBlock(dimension, hit, shot.provenance());
             }
             return new PersonalShotOutcome(shot, PersonalShotOutcome.End.TERRAIN, hit.point(), bodiesStruck,
-                    Optional.empty(), false);
+                    Optional.empty(), false, first);
         }
         if (field.isPresent()) {
             ShipSegmentSweep.FieldContact contact = field.orElseThrow();
             boolean submitted = submit(shot, contact.ship(), contact.strikePoint(from, to), energy, contact.entry());
             return new PersonalShotOutcome(shot, PersonalShotOutcome.End.SHIELD, along(from, to, contact.entry()),
-                    bodiesStruck, Optional.of(contact.ship().ship().value()), submitted);
+                    bodiesStruck, Optional.of(contact.ship().ship().value()), submitted, first);
         }
         if (hull.isPresent()) {
             ShipSegmentSweep.Contact contact = hull.orElseThrow();
             boolean submitted = submit(shot, contact.ship(), contact.point(), energy, contact.entry());
             return new PersonalShotOutcome(shot, PersonalShotOutcome.End.HULL, along(from, to, contact.entry()),
-                    bodiesStruck, Optional.of(contact.ship().ship().value()), submitted);
+                    bodiesStruck, Optional.of(contact.ship().ship().value()), submitted, first);
         }
-        return new PersonalShotOutcome(shot, PersonalShotOutcome.End.MISS, to, bodiesStruck, Optional.empty(), false);
+        return new PersonalShotOutcome(shot, PersonalShotOutcome.End.MISS, to, bodiesStruck, Optional.empty(), false,
+                first);
     }
 
     private boolean submit(PersonalShotRequest shot, ShipHandle ship, WorldPoint impact, int energy, double entry) {

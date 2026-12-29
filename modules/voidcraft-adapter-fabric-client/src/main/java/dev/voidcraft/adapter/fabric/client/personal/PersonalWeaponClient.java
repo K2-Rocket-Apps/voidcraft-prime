@@ -276,7 +276,11 @@ public final class PersonalWeaponClient {
             send(PersonalWeaponPackets.Kind.CYCLE_SETTING, 0, -1, player);
         }
         while (openSettings.consumeClick()) {
-            client.setScreen(new PersonalWeaponScreen());
+            if (AnnihilatorRenderer.matches(held)) {
+                send(PersonalWeaponPackets.Kind.CYCLE_SETTING, 0, 1, player);
+            } else {
+                client.setScreen(new PersonalWeaponScreen());
+            }
         }
         PersonalWeaponTuning tuning = phaser.tuning();
         long now = client.level.getGameTime();
@@ -487,7 +491,8 @@ public final class PersonalWeaponClient {
             if (hold == null || !camera.isInitialized()) {
                 return Optional.empty();
             }
-            PhaserHold.Vec muzzle = hold.muzzle();
+            PhaserHold.Vec muzzle = AnnihilatorRenderer.matches(body.getMainHandItem())
+                    ? hold.view(AnnihilatorRenderer.tip(body)) : hold.muzzle();
             if (leftHanded) {
                 muzzle = new PhaserHold.Vec(-muzzle.x(), muzzle.y(), muzzle.z());
             }
@@ -517,7 +522,8 @@ public final class PersonalWeaponClient {
         if (hold == null) {
             return Optional.empty();
         }
-        PhaserHold.Vec model = hold.muzzle();
+        PhaserHold.Vec model = AnnihilatorRenderer.matches(body.getMainHandItem())
+                ? hold.model(AnnihilatorRenderer.tip(body)) : hold.muzzle();
         double mx = (leftHanded ? -model.x() : model.x()) / 16.0;
         var deck = CrewGravityAvatar.pose(body, partialTick);
         if (deck.isPresent()) {

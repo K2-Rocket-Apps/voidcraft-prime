@@ -52,6 +52,7 @@ final class AnnihilatorRig {
 
     private final Document doc;
     private final Part root;
+    final PhaserMesh projectile;
     private final Vector3f translation = new Vector3f();
     private final Quaternionf rotation = new Quaternionf();
 
@@ -65,6 +66,7 @@ final class AnnihilatorRig {
             parts.put(entry.getKey(), new Part(entry.getKey(), entry.getValue(), files));
         }
         root = Objects.requireNonNull(parts.get("AX07"));
+        projectile = parts.get("Super_Torpedo").mesh;
         for (var entry : doc.bind.entrySet()) {
             Bind bind = entry.getValue();
             Part child = parts.get(entry.getKey());

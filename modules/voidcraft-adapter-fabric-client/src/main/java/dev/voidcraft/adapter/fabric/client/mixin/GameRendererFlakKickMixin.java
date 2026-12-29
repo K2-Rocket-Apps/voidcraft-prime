@@ -19,6 +19,7 @@ public abstract class GameRendererFlakKickMixin {
 
     @Inject(method = "bobHurt", at = @At("TAIL"))
     private void voidcraft$flakKick(PoseStack pose, float partialTick, CallbackInfo info) {
+        dev.voidcraft.adapter.fabric.client.personal.AxEffects.shake(pose, partialTick);
         FlakTurretClient.applyCameraKick(pose, partialTick);
         // Issue #684 (E2): a crash's shake, from what this player felt after the dampers.
         CollisionAudioClient.applyShake(pose, partialTick);

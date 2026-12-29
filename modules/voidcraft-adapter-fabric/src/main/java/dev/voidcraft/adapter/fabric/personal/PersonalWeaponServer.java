@@ -118,6 +118,7 @@ public final class PersonalWeaponServer {
             cutting.clear();
         }
         lastTrigger.clear();
+        AxServer.clear();
     }
 
     /**
@@ -127,6 +128,9 @@ public final class PersonalWeaponServer {
      * @param outcome the outcome
      */
     public static void broadcast(MinecraftServer server, PersonalShotOutcome outcome) {
+        if (AxServer.resolved(server, outcome)) {
+            return;
+        }
         PersonalShotRequest request = outcome.request();
         String line = String.format(java.util.Locale.ROOT,
                 "PHASER shot #%d %s %s %d EU end=%s bodies=%d endpoint=%.2f %.2f %.2f submitted=%s ship=%s",
@@ -175,6 +179,18 @@ public final class PersonalWeaponServer {
         }
         long now = server.overworld().getGameTime();
         PersonalWeaponTuning tuning = phaser.tuning();
+        if (stack.is(PersonalCombatRegistrations.ANNIHILATOR)) {
+            stopCutting(player);
+            if (!player.hasPermissions(2)) {
+                return;
+            }
+            if (action.kind() == PersonalWeaponPackets.Kind.SWAP_CELL) {
+                swapCell(player, stack, phaser, now);
+            } else {
+                AxServer.handle(player, stack, action, now);
+            }
+            return;
+        }
         switch (action.kind()) {
             case FIRE -> trigger(server, player, stack, phaser, aimOf(player, action), now);
             case CUT_HOLD -> {
@@ -231,7 +247,24 @@ public final class PersonalWeaponServer {
         target.submit(request);
     }
 
+    static boolean submitAx(PersonalShotRequest request) {
+        return sink != null && sink.submit(request);
+    }
+
+    static long nextSequence() {
+        return ++sequence;
+    }
+
+    static boolean visible(ServerPlayer viewer, ServerPlayer player) {
+        return viewer == player || seesShooter.test(viewer, player);
+    }
+
+    static boolean canAct(ServerPlayer player) {
+        return player.isAlive() && !player.isSpectator() && !stunned.test(player) && player.hasPermissions(2);
+    }
+
     private static void tickCutting(MinecraftServer server) {
+        AxServer.tick(server);
         long now = server.overworld().getGameTime();
         // One trigger a tick per player: an entry older than this tick can never refuse anything again.
         lastTrigger.values().removeIf(tick -> tick < now);
@@ -244,7 +277,8 @@ public final class PersonalWeaponServer {
             ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
             ItemStack stack = player == null ? ItemStack.EMPTY : player.getMainHandItem();
             if (player == null || now - entry.getValue() > CUT_KEEPALIVE_TICKS
-                    || !(stack.getItem() instanceof PhaserItem phaser) || stunned.test(player)) {
+                    || !(stack.getItem() instanceof PhaserItem phaser) || stunned.test(player)
+                    || stack.is(PersonalCombatRegistrations.ANNIHILATOR)) {
                 synchronized (cutting) {
                     cutting.remove(entry.getKey());
                 }

@@ -16,6 +16,9 @@ class Assets(unittest.TestCase):
         self.assertEqual(json.loads((RES/'models/item/annihilator.json').read_text())['parent'],'builtin/entity')
         lang=json.loads((RES/'lang/en_us.json').read_text(encoding='utf8'))
         self.assertIn('item.voidcraft.annihilator',lang)
+        self.assertIn('voidcraft.ax07.controls',lang)
+        for mode in ['penetrator','scatter','heavy_beam','super_torpedo']:
+            self.assertIn('voidcraft.ax07.mode.'+mode,lang)
     def test_sound_bank(self):
         table = json.loads((RES/'sounds.json').read_text())
         sounds=set()

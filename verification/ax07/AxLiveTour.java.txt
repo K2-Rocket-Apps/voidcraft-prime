@@ -15,7 +15,10 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.Difficulty;
-import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.client.gui.screens.ConnectScreen;
+import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.client.multiplayer.resolver.ServerAddress;
+import java.nio.file.Files;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.LevelSettings;
@@ -34,11 +37,63 @@ public final class AxLiveTour implements ClientModInitializer {
     private ByteBuffer pixels;
     private FileChannel stream;
     private boolean recording;
-    private ArmorStand tripod;
+    private final boolean observer = Boolean.getBoolean("ax.observer");
+    private final int port = Integer.getInteger("ax.port");
+    private final Path shared = Path.of(System.getProperty("ax.shared"));
+
+    private boolean has(String name) {
+        return Files.exists(shared.resolve(name));
+    }
+
+    private void signal(String name) {
+        try { Files.createFile(shared.resolve(name)); }
+        catch (Exception e) { throw new IllegalStateException(e); }
+    }
+
+    private void end() {
+        phase = 3;
+        recording = false;
+        try { stream.close(); } catch (Exception e) { throw new IllegalStateException(e); }
+        MemoryUtil.memFree(pixels);
+        System.out.println("AX LIVE DONE " + frames);
+        mc.stop();
+    }
+
+    private void observe() {
+        mc.options.pauseOnLostFocus = false;
+        if (phase == 0 && mc.screen instanceof TitleScreen && has("listening")) {
+            phase = 1;
+            String address = "127.0.0.1:" + port;
+            mc.options.fov().set(63);
+            mc.options.hideGui = true;
+            mc.options.bobView().set(false);
+            mc.options.gamma().set(.78);
+            ConnectScreen.startConnecting(mc.screen, mc, ServerAddress.parseString(address),
+                    new ServerData("AX range", address, false), false);
+        } else if (phase == 1 && mc.player != null && mc.level != null && mc.screen == null) {
+            signal("joined");
+            phase = 2;
+        } else if (phase == 2 && has("side")) {
+            mc.gui.getChat().clearMessages(false);
+            if (Math.abs(mc.gameRenderer.getMainCamera().getYRot() - 90) > 1)
+                throw new AssertionError("observer not facing lane");
+            recording = true;
+            phase = 3;
+        } else if (phase == 3 && has("done")) {
+            phase = 4;
+            signal("ack");
+            end();
+            phase = 4;
+        }
+    }
 
     @Override public void onInitializeClient() {
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
-        HudRenderCallback.EVENT.register((gui, delta) -> grab());
+        if (observer) {
+            net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents.END.register(ctx -> grab());
+        } else {
+            HudRenderCallback.EVENT.register((gui, delta) -> grab());
+        }
     }
 
     private void grab() {
@@ -65,10 +120,15 @@ public final class AxLiveTour implements ClientModInitializer {
     private void tick(Minecraft client) {
         if (wait-- > 0 || client.getOverlay() != null) return;
         mc = client;
+        if (observer) {
+            observe();
+            return;
+        }
         if (phase == 0 && mc.screen instanceof TitleScreen) {
             phase = 1;
             mc.options.pauseOnLostFocus = false;
             mc.options.bobView().set(false);
+            mc.options.gamma().set(.78);
             var settings = new LevelSettings("AX07", GameType.CREATIVE, false, Difficulty.PEACEFUL,
                     true, new GameRules(), WorldDataConfiguration.DEFAULT);
             mc.createWorldOpenFlows().createFreshLevel("AX07", settings, new WorldOptions(149L, false,
@@ -77,17 +137,20 @@ public final class AxLiveTour implements ClientModInitializer {
             wait = 40;
         } else if (phase == 1 && mc.player != null && mc.level != null && mc.screen == null) {
             phase = 2;
+            var server = mc.getSingleplayerServer();
+            server.execute(() -> {
+                try {
+                    server.setUsesAuthentication(false);
+                    server.getConnection().startTcpServerListener(java.net.InetAddress.getByName("127.0.0.1"), port);
+                    signal("listening");
+                } catch (Exception e) { throw new IllegalStateException(e); }
+            });
             script();
         } else if (phase == 2) {
+            if (!has("joined")) return;
             if (!steps.isEmpty()) steps.remove().run();
-            else {
-                phase = 3;
-                recording = false;
-                try { stream.close(); } catch (Exception e) { throw new IllegalStateException(e); }
-                MemoryUtil.memFree(pixels);
-                System.out.println("AX LIVE DONE " + frames);
-                mc.stop();
-            }
+            else if (!has("done")) signal("done");
+            else if (has("ack")) end();
         }
     }
 
@@ -110,11 +173,14 @@ public final class AxLiveTour implements ClientModInitializer {
         command("weather clear", 1);
         command("time set 13150", 1);
         command("function voidcraft:ax07_range", 10);
+        command("gamerule doMobLoot false", 1);
+        command("setblock 9 97 7 glass", 1);
+        command("tp AXCamera 9.5 98 7.6 90 13", 3);
         command("item replace entity @s hotbar.0 with voidcraft:annihilator", 135);
         step(28, () -> {
             check(0);
             mc.gui.getChat().clearMessages(false);
-            mc.options.hideGui = true;
+            mc.options.hideGui = false;
             recording = true;
         });
         for (int i = 0; i < 4; i++) next();
@@ -123,11 +189,8 @@ public final class AxLiveTour implements ClientModInitializer {
                 command("function voidcraft:ax07_targets", 2);
                 command("item replace entity @s hotbar.0 with voidcraft:annihilator", 16);
                 step(18, () -> {
-                    tripod = new ArmorStand(mc.level, 8, -59.45, 6.6);
-                    tripod.moveTo(8, -59.45, 6.6, 90, 6);
-                    tripod.setNoGravity(true);
-                    mc.setCameraEntity(tripod);
-                    mc.options.fov().set(86);
+                    recording = false;
+                    signal("side");
                 });
             }
             for (int i = 0; i < 4; i++) {

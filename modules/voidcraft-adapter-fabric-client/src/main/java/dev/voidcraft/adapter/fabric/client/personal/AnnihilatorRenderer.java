@@ -2,46 +2,36 @@ package dev.voidcraft.adapter.fabric.client.personal;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import dev.voidcraft.adapter.fabric.personal.AxEvent;
+import dev.voidcraft.adapter.fabric.personal.AxMode;
+import dev.voidcraft.adapter.fabric.personal.PersonalCombatRegistrations;
+import dev.voidcraft.client.personal.PhaserHold;
 import java.io.IOException;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
-import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
-import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.model.loading.v1.PreparableModelLoadingPlugin;
-import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.client.Minecraft;
+import net.fabricmc.fabric.api.client.rendering.v1.BuiltinItemRendererRegistry;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** Developer-only presentation. No item registration, input interception or gameplay messages. */
 final class AnnihilatorRenderer {
     private static final Logger LOG = LoggerFactory.getLogger("voidcraft/ax07");
     private static final Mode[] MODES = Mode.values();
     private static volatile AnnihilatorRig rig;
     private static RenderType atlas;
-    private static LivingEntity holder;
-    private static int marker;
-    private static Mode mode;
-    private static int start;
-    private static Action action;
+    private static RenderType emission;
 
     enum Mode {
-        PENETRATOR("Penetrator", 1, 0), SCATTER("Scatter", 3, 0),
-        HEAVY_BEAM("Heavy_Beam", 0, 1), SUPER_TORPEDO("Super_Torpedo", 1, 1);
-
-        final float railU;
-        final float railV;
+        PENETRATOR("Penetrator"), SCATTER("Scatter"),
+        HEAVY_BEAM("Heavy_Beam"), SUPER_TORPEDO("Super_Torpedo");
 
         final String idle;
         final String change;
@@ -49,10 +39,7 @@ final class AnnihilatorRenderer {
         final String discharge;
         final String cooldown;
 
-        Mode(String name, int column, int row) {
-            // The shared 4096 x 3072 trim sheet has two rows of 512 px emission swatches below y=2048.
-            railU = (column + 0.5f) / 8;
-            railV = (row + 4.5f) / 6;
+        Mode(String name) {
             String suffix = name.equals("Penetrator") ? "" : "_" + name;
             idle = "AN_Idle" + suffix;
             change = "AN_Switch_" + name;
@@ -62,7 +49,6 @@ final class AnnihilatorRenderer {
         }
     }
 
-    private enum Action { IDLE, DEPLOY, CHANGE, PREVIEW }
 
     record Frame(String clip, float seconds, int brightness) { }
 
@@ -70,19 +56,20 @@ final class AnnihilatorRenderer {
     }
 
     static void register() {
-        if (!FabricLoader.getInstance().isDevelopmentEnvironment() && !Boolean.getBoolean("voidcraft.ax07")) {
-            return;
-        }
         atlas = PhaserMeshRenderer.PhaserRenderTypes.mesh(new ResourceLocation("voidcraft",
+                "textures/phaser/annihilator.png"));
+        emission = RenderType.entityTranslucentEmissive(new ResourceLocation("voidcraft",
                 "textures/phaser/annihilator.png"));
         PreparableModelLoadingPlugin.register(
                 (resources, executor) -> CompletableFuture.supplyAsync(() -> load(resources), executor),
                 (loaded, plugin) -> rig = loaded.orElse(null));
-        ClientTickEvents.END_CLIENT_TICK.register(client -> update(client.player));
-        ClientCommandRegistrationCallback.EVENT.register((dispatcher, registry) -> dispatcher.register(
-                ClientCommandManager.literal("ax07")
-                        .then(ClientCommandManager.literal("next").executes(ctx -> command(true)))
-                        .then(ClientCommandManager.literal("preview").executes(ctx -> command(false)))));
+        AxEffects.register();
+        BuiltinItemRendererRegistry.INSTANCE.register(PersonalCombatRegistrations.ANNIHILATOR,
+                (stack, mode, poses, buffers, light, overlay) -> {
+                    if (rig != null) {
+                        render(AxMode.of(stack), null, 0, poses, buffers, light, false);
+                    }
+                });
     }
 
     private static Optional<AnnihilatorRig> load(ResourceManager resources) {
@@ -104,47 +91,13 @@ final class AnnihilatorRenderer {
         }
     }
 
-    private static int tag(ItemStack stack) {
-        if (rig == null || !stack.is(Items.STICK) || stack.getTag() == null) {
-            return 0;
-        }
-        int n = stack.getTag().getInt("VoidcraftAnnihilator");
-        return n > 0 && n <= MODES.length ? n : 0;
-    }
-
     static boolean matches(ItemStack stack) {
-        return tag(stack) != 0;
+        return stack.is(PersonalCombatRegistrations.ANNIHILATOR);
     }
 
-    private static void update(LivingEntity player) {
-        int value = player == null ? 0 : tag(player.getMainHandItem());
-        if (value == 0) {
-            holder = null;
-        } else if (holder != player || marker != value) {
-            holder = player;
-            marker = value;
-            mode = MODES[value - 1];
-            action = mode == Mode.PENETRATOR ? Action.DEPLOY : Action.IDLE;
-            start = player.tickCount;
-        }
-    }
-
-    private static int command(boolean next) {
-        var player = Minecraft.getInstance().player;
-        update(player);
-        if (holder == null) {
-            if (player != null) {
-                player.displayClientMessage(Component.literal("Hold the AX-07 display prop first."), true);
-            }
-            return 0;
-        }
-        if (next) {
-            mode = MODES[(mode.ordinal() + 1) % MODES.length];
-        }
-        action = next ? Action.CHANGE : Action.PREVIEW;
-        start = holder.tickCount;
-        player.displayClientMessage(Component.literal("AX-07  /  " + mode.name().replace('_', ' ')), true);
-        return 1;
+    static PhaserHold.Vec tip(LivingEntity body) {
+        boolean lance = AxMode.of(body.getMainHandItem()) == AxMode.PENETRATOR;
+        return new PhaserHold.Vec(8, 9.07, lance ? -15.64 : -11.5);
     }
 
     static Frame preview(AnnihilatorRig model, Mode current, float seconds) {
@@ -171,41 +124,91 @@ final class AnnihilatorRenderer {
         return new Frame(current.idle, phase, 200 + (int) (48 * Math.sin(2 * Math.PI * phase / duration)));
     }
 
-    private static Frame frame(AnnihilatorRig model, LivingEntity entity, float partial) {
-        if (entity != holder) {
-            return idle(model, MODES[tag(entity.getMainHandItem()) - 1], (entity.tickCount + partial) / 20);
-        }
-        float seconds = (entity.tickCount - start + partial) / 20;
-        if (action == Action.PREVIEW) {
-            return preview(model, mode, seconds);
-        }
-        if (action != Action.IDLE) {
-            String clip = action == Action.CHANGE ? mode.change : "AN_Deploy";
-            float duration = model.duration(clip);
-            if (seconds < duration) {
-                return new Frame(clip, seconds, 210);
-            }
-            seconds -= duration;
-        }
-        return idle(model, mode, seconds);
-    }
-
     static void draw(LivingEntity entity, PoseStack poses, MultiBufferSource buffers, int light, boolean full,
             float partial) {
-        AnnihilatorRig model = rig;
-        Frame frame = frame(model, entity, partial);
-        Mode selected = entity == holder ? mode : MODES[tag(entity.getMainHandItem()) - 1];
+        if (rig != null) {
+            render(AxMode.of(entity.getMainHandItem()), entity, partial, poses, buffers, light, full);
+        }
+    }
+
+    private static void render(AxMode selected, LivingEntity entity, float partial, PoseStack poses,
+            MultiBufferSource buffers, int light, boolean full) {
+        var motion = entity == null ? null : AxEffects.motion(entity.getId());
+        Mode mode = MODES[selected.ordinal()];
+        float time = entity == null ? 0 : (entity.tickCount + partial) / 20;
+        Frame sample = idle(rig, mode, time);
+        float wave = -10;
+        int color = selected.rgb();
+        float flare = 0;
+        if (motion != null && motion.mode() == selected) {
+            float age = motion.age(partial);
+            if (motion.kind() == AxEvent.Kind.SWITCH && age < 8) {
+                boolean reverse = selected.step(1) == motion.previous();
+                String clip = reverse ? MODES[motion.previous().ordinal()].change : mode.change;
+                float t = Math.min(1, age / 8);
+                sample = new Frame(clip, rig.duration(clip) * (reverse ? 1 - t : t), 225);
+                color = mix(motion.previous().rgb(), color, t);
+                wave = t * 5 - 1;
+            } else if (motion.kind() == AxEvent.Kind.CHARGE && age < selected.chargeTicks() + 4) {
+                float t = Math.min(1, age / selected.chargeTicks());
+                sample = new Frame(mode.charge, rig.duration(mode.charge) * t, 185 + Math.round(70 * t));
+                flare = t * t * .24f;
+            } else if (motion.kind() == AxEvent.Kind.FIRE) {
+                float length = selected == AxMode.HEAVY_BEAM ? 35 : 10;
+                float seconds = age < length ? age / length * rig.duration(mode.discharge)
+                        : rig.duration(mode.discharge) + (age - length) / 15;
+                sample = preview(rig, mode, rig.duration(mode.charge) + seconds);
+                flare = .72f * (float) Math.exp(-age * .32);
+            }
+        } else if (full && selected == AxMode.PENETRATOR && PersonalWeaponClientState.ticksSinceEquip() < 16) {
+            sample = new Frame("AN_Deploy", rig.duration("AN_Deploy")
+                    * (PersonalWeaponClientState.ticksSinceEquip() + partial) / 16, 210);
+        }
         VertexConsumer buffer = buffers.getBuffer(atlas);
-        model.sample(poses, frame.clip, frame.seconds, (name, mesh) -> {
-            PhaserMesh.Level level = full ? mesh.full() : mesh.reduced();
-            PoseStack.Pose p = poses.last();
-            PhaserMeshRenderer.emit(buffer, p.pose(), p.normal(), level, 0, level.litTriangles(), light,
-                    OverlayTexture.NO_OVERLAY, 255, -1, -1);
-            // Show mode on the dorsal rail and its feed lines even when the ports face away from the eye.
-            boolean rail = "Carriage".equals(name);
-            PhaserMeshRenderer.emit(buffer, p.pose(), p.normal(), level, level.litTriangles(), level.triangles(),
-                    LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, frame.brightness,
-                    rail ? selected.railU : -1, rail ? selected.railV : -1);
+        int rgb = mix(0, color, sample.brightness / 255f);
+        float sweep = wave;
+        float flash = flare;
+        boolean launched = sample.clip.equals("AN_Launch");
+        rig.sample(poses, sample.clip, sample.seconds, (name, mesh) -> {
+            if (!launched || !name.equals("Super_Torpedo")) {
+                lit(buffer, poses.last(), full ? mesh.full() : mesh.reduced(), light);
+            }
         });
+        VertexConsumer glow = buffers.getBuffer(emission);
+        rig.sample(poses, sample.clip, sample.seconds, (name, mesh) -> {
+            if (launched && name.equals("Super_Torpedo")) {
+                return;
+            }
+            float pulse = name.startsWith("Rotor_")
+                    ? Math.max(0, 1 - Math.abs(sweep - (name.charAt(6) - '0'))) : 0;
+            luminous(glow, poses.last(), full ? mesh.full() : mesh.reduced(),
+                    mix(rgb, 0xffffff, Math.max(flash, pulse * .85f)));
+        });
+    }
+
+    private static int mix(int a, int b, float t) {
+        int result = 0;
+        for (int shift = 0; shift <= 16; shift += 8) {
+            result |= Math.round((a >> shift & 255) * (1 - t) + (b >> shift & 255) * t) << shift;
+        }
+        return result;
+    }
+
+    static void rocket(PoseStack poses, MultiBufferSource buffers, int light) {
+        if (rig != null) {
+            lit(buffers.getBuffer(atlas), poses.last(), rig.projectile.full(), light);
+            luminous(buffers.getBuffer(emission), poses.last(), rig.projectile.full(), AxMode.SUPER_TORPEDO.rgb());
+        }
+    }
+
+    private static void lit(VertexConsumer buffer, PoseStack.Pose p, PhaserMesh.Level level, int light) {
+        PhaserMeshRenderer.emit(buffer, p.pose(), p.normal(), level, 0, level.litTriangles(), light,
+                OverlayTexture.NO_OVERLAY, 0xffffff, -1, -1);
+    }
+
+    private static void luminous(VertexConsumer buffer, PoseStack.Pose p, PhaserMesh.Level level, int rgb) {
+        // Neutral emission swatch on the original trim sheet, tinted per instance.
+        PhaserMeshRenderer.emit(buffer, p.pose(), p.normal(), level, level.litTriangles(), level.triangles(),
+                LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, rgb, .3125f, .75f);
     }
 }

@@ -164,6 +164,8 @@ class PersonalWeaponSystemTest {
         PersonalShotOutcome outcome = system.resolve().get(0);
         assertEquals(PersonalShotOutcome.End.HULL, outcome.end());
         assertEquals(List.of(10), bodies.struck);
+        assertTrue(outcome.firstBody().isPresent());
+        assertTrue(outcome.firstBody().orElseThrow().x() < outcome.endpoint().x());
         assertEquals(12, submitted.get(0).energy());
     }
 

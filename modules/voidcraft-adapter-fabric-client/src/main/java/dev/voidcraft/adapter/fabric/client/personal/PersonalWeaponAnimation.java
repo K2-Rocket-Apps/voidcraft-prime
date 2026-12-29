@@ -379,9 +379,11 @@ public final class PersonalWeaponAnimation {
 
     private static PersonalWeaponPose.Inputs inputs(LivingEntity entity, ItemStack stack,
             float walkPhase, float walk, float time, float partialTick) {
-        if (!(stack.getItem() instanceof PhaserItem phaser)) {
-            // Display prop. Reuse only the rifle grip and locomotion, with no weapon state or shot events.
-            return new PersonalWeaponPose.Inputs(PersonalWeaponFamily.RIFLE, 1000, 0, 1000, 0, walkPhase,
+        PhaserItem phaser = (PhaserItem) stack.getItem();
+        if (AnnihilatorRenderer.matches(stack)) {
+            Minecraft mc = Minecraft.getInstance();
+            boolean first = entity == mc.getCameraEntity() && mc.options.getCameraType().isFirstPerson();
+            return new PersonalWeaponPose.Inputs(PersonalWeaponFamily.RIFLE, 1000, first ? 0 : 1, 1000, 0, walkPhase,
                     Math.min(1, walk), entity.isSprinting() ? 1 : 0, entity.isCrouching() ? 1 : 0,
                     0, 0, 1000, 1000, time);
         }

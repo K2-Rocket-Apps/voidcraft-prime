@@ -152,12 +152,12 @@ public final class PhaserMeshRenderer implements BuiltinItemRendererRegistry.Dyn
     /** Each triangle as a quad whose last vertex repeats its third, since entity buffers are drawn as quads. */
     private static void emit(VertexConsumer buffer, Matrix4f pose, Matrix3f normal, PhaserMesh.Level level,
             int fromTriangle, int toTriangle, int light, int overlay) {
-        emit(buffer, pose, normal, level, fromTriangle, toTriangle, light, overlay, 255, -1, -1);
+        emit(buffer, pose, normal, level, fromTriangle, toTriangle, light, overlay, 0xffffff, -1, -1);
     }
 
     /** An emissive range may sample a solid atlas swatch. Negative coordinates retain its authored UVs. */
     static void emit(VertexConsumer buffer, Matrix4f pose, Matrix3f normal, PhaserMesh.Level level,
-            int fromTriangle, int toTriangle, int light, int overlay, int brightness, float u, float vCoord) {
+            int fromTriangle, int toTriangle, int light, int overlay, int rgb, float u, float vCoord) {
         float[] p = level.positions();
         float[] n = level.normals();
         float[] uv = level.uvs();
@@ -166,7 +166,7 @@ public final class PhaserMeshRenderer implements BuiltinItemRendererRegistry.Dyn
             for (int corner = 0; corner < 4; corner++) {
                 int v = indices[t * 3 + Math.min(corner, 2)];
                 buffer.vertex(pose, p[v * 3], p[v * 3 + 1], p[v * 3 + 2])
-                        .color(brightness, brightness, brightness, 255)
+                        .color(rgb >> 16 & 255, rgb >> 8 & 255, rgb & 255, 255)
                         .uv(u < 0 ? uv[v * 2] : u, vCoord < 0 ? uv[v * 2 + 1] : vCoord)
                         .overlayCoords(overlay)
                         .uv2(light)

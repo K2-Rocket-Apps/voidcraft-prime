@@ -1,6 +1,6 @@
 """Isolated AX-07 check. Use with generated Loom launch files, without concurrent builds."""
 from pathlib import Path
-import json, os, shutil, subprocess, tempfile
+import json, shutil, socket, subprocess, tempfile
 
 root = Path(__file__).resolve().parents[2]
 build = root / 'build'
@@ -33,10 +33,26 @@ subprocess.run(['javac', args('compile.args', ['-proc:none','-classpath',cp,'-d'
 opts = ['-Xmx4G','-Dvoidcraft.axTrace=true','-Dfabric.dli.config='+str(run/'launch.cfg'),'-Dfabric.dli.env=client',
         '-Dfabric.dli.main=net.fabricmc.loader.impl.launch.knot.KnotClient','-cp',cp,
         'net.fabricmc.devlaunchinjector.Main','--gameDir',game,'--username','AXObserver',
-        '--width','960','--height','540']
-with (run/'client.log').open('w') as stream:
-    result = subprocess.run(['java',args('client.args',opts)],cwd=game,stdout=stream,
-                            stderr=subprocess.STDOUT,timeout=480)
+        '--width','1280','--height','720']
+observer = run/'observer'
+observer.mkdir()
+shutil.copyfile(game/'options.txt',observer/'options.txt')
+with socket.socket() as listener:
+    listener.bind(('127.0.0.1',0))
+    port = listener.getsockname()[1]
+opts[1:1] = ['-Dax.port='+str(port),'-Dax.shared='+str(run)]
+peer = [observer if arg==game else 'AXCamera' if arg=='AXObserver' else arg for arg in opts]
+peer.insert(1,'-Dax.observer=true')
+with (run/'client.log').open('w') as stream, (run/'observer.log').open('w') as second:
+    camera = subprocess.Popen(['java',args('observer.args',peer)],cwd=observer,
+                              stdout=second,stderr=subprocess.STDOUT)
+    try:
+        result = subprocess.run(['java',args('client.args',opts)],cwd=game,stdout=stream,
+                                stderr=subprocess.STDOUT,timeout=340)
+        camera.wait(timeout=35)
+    finally:
+        if camera.poll() is None:
+            camera.terminate()
 log = (run/'client.log').read_text(errors='replace')
 print(log[-850:])
 assert result.returncode == 0 and 'AX LIVE DONE' in log,run
@@ -44,5 +60,17 @@ assert log.count('FILM FIRE ')==8
 for mode in ['PENETRATOR','SCATTER','HEAVY_BEAM','SUPER_TORPEDO']:
     for stage in ['CHARGE','FIRE','IMPACT']:
         assert f'AX07 {mode} {stage}' in log,(mode,stage)
-assert 'AX07 PIERCED' in log
-print('Verified server events and first-person + side camera',run)
+assert log.count('AX07 PIERCED PENETRATOR')==2
+assert log.count('AX07 SUPER_TORPEDO IMPACT')==2
+assert log.count('AX07 HEAVY_BEAM IMPACT')==6
+assert log.count('AX07 SCATTER RAY')==10
+assert log.count('AX07 paid ')==12
+assert log.count('scatter.impact')==2
+assert 'GL ERROR' not in log
+peer_log = (run/'observer.log').read_text(errors='replace')
+assert camera.returncode==0 and 'AX LIVE DONE' in peer_log
+for mode in ['penetrator','scatter','heavy_beam','super_torpedo']:
+    for cue in ['charge','fire','switch','impact']:
+        expected = 1 if (mode,cue)==('penetrator','switch') else 2
+        assert peer_log.count(f'{mode}.{cue}')>=expected,(mode,cue)
+print('Verified server events, first-person and remote observer',run)
