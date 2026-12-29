@@ -296,6 +296,46 @@ public final class ReactorMath {
         return fill;
     }
 
+    /**
+     * The merit-order fill in two passes (ADR-0017 D2, Amendment 1): in node-id order every generator first takes
+     * load up to its coolable line, and only what none can take within its line is filled above, again in node-id
+     * order. A plant whose load its cores can carry without heat is not run hot on one core while the rest idle.
+     *
+     * @param effectiveCeilings per-generator {@code min(declared, ceiling)} watts
+     * @param coolableWatts per-generator coolable line; a missing entry means no line below the ceiling
+     * @param utilizedTotal the network's {@code generation - unused}
+     * @return utilized watts per generator, in node-id order
+     */
+    public static Map<PowerNodeId, Integer> meritOrderUtilized(
+            Map<PowerNodeId, Integer> effectiveCeilings, Map<PowerNodeId, Integer> coolableWatts, int utilizedTotal) {
+        Objects.requireNonNull(effectiveCeilings, "effectiveCeilings");
+        Objects.requireNonNull(coolableWatts, "coolableWatts");
+        if (utilizedTotal < 0) {
+            throw new IllegalArgumentException("utilized total must not be negative, got " + utilizedTotal);
+        }
+        List<PowerNodeId> order = new ArrayList<>(effectiveCeilings.keySet());
+        order.sort(Comparator.comparingLong(PowerNodeId::value));
+        Map<PowerNodeId, Integer> fill = new LinkedHashMap<>();
+        int remaining = utilizedTotal;
+        for (PowerNodeId node : order) {
+            int ceiling = Math.max(0, effectiveCeilings.get(node));
+            int line = Math.min(ceiling, Math.max(0, coolableWatts.getOrDefault(node, Integer.MAX_VALUE)));
+            int take = Math.min(line, remaining);
+            fill.put(node, take);
+            remaining -= take;
+        }
+        for (PowerNodeId node : order) {
+            if (remaining == 0) {
+                break;
+            }
+            int room = Math.max(0, effectiveCeilings.get(node)) - fill.get(node);
+            int take = Math.min(room, remaining);
+            fill.put(node, fill.get(node) + take);
+            remaining -= take;
+        }
+        return fill;
+    }
+
     private static int requestedWatts(
             ReactorState state, ReactorProfile profile, int declared, int utilized) {
         if (state.mode() != ReactorMode.RUNNING) {

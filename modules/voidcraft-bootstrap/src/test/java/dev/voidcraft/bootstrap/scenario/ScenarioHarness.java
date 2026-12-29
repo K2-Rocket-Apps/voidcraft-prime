@@ -610,6 +610,8 @@ final class ScenarioHarness {
         gas = new CompartmentAtmosphereSystem(atmosphere, registry, allocation, AtmosphereTuning.defaults(),
                 Optional.of(journal));
         world.lifecycle().addLifecycleListener(gas);
+        allocation.rateLifeSupport(grade -> dev.voidcraft.model.atmosphere.LifeSupportMath.wattsFor(gas.tuning(),
+                grade));
         atmosphereDriver = new AtmosphereTickDriver(atmosphere, gas, 4_096);
         decompression = new DecompressionSystem(registry, atmosphere, atmosphere, gas, allocation, world.state(),
                 NO_ENTITIES, DecompressionTuning.defaults());
@@ -815,6 +817,7 @@ final class ScenarioHarness {
         stationBus.register(new PowerPriorityHandler(registry, allocationCommands));
         stationBus.register(new PowerBreakerHandler(registry, powerCommands));
         stationBus.register(new dev.voidcraft.domain.station.EmergencyPowerModeHandler(power));
+        stationBus.register(new dev.voidcraft.domain.station.LifeSupportLockHandler(allocation));
         stationBus.register(new AtmosphereDoorHandler(registry, decompression));
         stationBus.register(new AirlockCycleHandler(registry, airlocks));
         stationBus.register(new AirlockOverrideHandler(registry, decompression));
@@ -991,7 +994,7 @@ final class ScenarioHarness {
                 ship -> InterferenceBand.NONE, tractors::heldStrain).withCombat(combatStatus::record)
                         .withEnvironment(ship -> environment == null ? Optional.empty() : environment.readout(ship)),
                 () -> world.tick().tick());
-        allocation.attachShipCondition(shipConditions::current);
+        allocation.attachLockInputs(combatStatus::status, shipConditions::level);
         shipConditions.attachLifeSupportLock(ship -> allocation.lifeSupportStatus(ship).active());
         bridgeAlerts = bridgeAlertEntries.withConditionLevel(shipConditions::level);
         bridgeStatus = new BridgeStatusSourceImpl(reactors, helm, registry, bridgeAlerts,

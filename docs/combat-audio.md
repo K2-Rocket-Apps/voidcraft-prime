@@ -82,6 +82,23 @@ ADR-0152 Amendment 5 adds nine, synthesised by `scripts/render-transporter-sound
 | `TRANSPORTER_COMPLETE` | sequence tick 50, after COMMIT | the destination pad | 4 | 4 |
 | `TRANSPORTER_ABORT` | ABORT before COMMIT, or a cancel before ENERGIZE (the seat) | the source pad | 4 | 4 |
 
+### The power cues
+
+ADR-0016 Amendment 1 adds four, synthesised by `scripts/render-power-sounds.py` (numpy and ffmpeg's libvorbis;
+`--verify` decodes the committed files and prints their length and level). They are mono files under
+`sounds/power/`, with no third-party samples. The breaker cues are Vorbis quality 4 and the lock cues quality 2,
+which keeps every sound inside `ClientAssetCompletenessTest`'s 1.5 MiB total. The server sends them as `voidcraft:ship_cue` kinds from
+`PowerCueProjection`, only for a breaker or lock change the power systems committed. Each plays at the breaker's
+block or at the Engineering console, through `ShipPoints`. The panel's own keys play nothing: a switch is heard
+when the server has thrown it.
+
+| Cue (`CombatCue`) | Played when | Where | Length | per tick | concurrent |
+|---|---|---|---|---|---|
+| `POWER_BREAKER_OPEN` | a breaker opened: by the crew, Auto or a trip | the breaker | 1.15 s | 4 | 8 |
+| `POWER_BREAKER_CLOSE` | a breaker closed | the breaker | 1.30 s | 4 | 8 |
+| `LIFE_SUPPORT_LOCK_ON` | the life support lock went on | up to four Engineering consoles | 2.50 s | 1 | 2 |
+| `LIFE_SUPPORT_LOCK_OFF` | it was ordered off, or power returned and it released | up to four Engineering consoles | 2.20 s | 1 | 2 |
+
 ### The collision cues
 
 Issue #684 (E2) adds twelve, synthesised by `scripts/render-collision-sounds.py` (`--only <names>`, `--verify`;

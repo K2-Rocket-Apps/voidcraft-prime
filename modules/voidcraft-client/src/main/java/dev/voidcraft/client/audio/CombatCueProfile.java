@@ -127,6 +127,9 @@ public record CombatCueProfile(
             case COLLISION_IMPACT_MODERATE -> 64;
             case COLLISION_IMPACT_HEAVY, COLLISION_CRUSH, COLLISION_LANDING_THUD, COLLISION_GEAR_FAILURE -> 96;
             case COLLISION_IMPACT_SEVERE -> 128;
+            // A breaker is heard down its corridor, as a door is; the lock only at the Engineering consoles.
+            case POWER_BREAKER_OPEN, POWER_BREAKER_CLOSE -> 24;
+            case LIFE_SUPPORT_LOCK_ON, LIFE_SUPPORT_LOCK_OFF -> 16;
         };
     }
 
@@ -342,6 +345,12 @@ public record CombatCueProfile(
             // Crush and tear 1.60 s -> 54 ticks; landing thud 1.20 s -> 41.
             case COLLISION_CRUSH -> new CombatCueProfile(0.9, 0.6, 55, 1, 2);
             case COLLISION_LANDING_THUD, COLLISION_GEAR_FAILURE -> new CombatCueProfile(1.0, 0.6, 41, 1, 2);
+            // scripts/render-power-sounds.py, at pitch 1: breaker open 1.15 s -> 24 ticks, close 1.30 s -> 27; life
+            // support lock on 2.50 s -> 51, off 2.20 s -> 45. Eight breakers a tick at most.
+            case POWER_BREAKER_OPEN -> new CombatCueProfile(0.7, 1.0, 24, 4, 8);
+            case POWER_BREAKER_CLOSE -> new CombatCueProfile(0.7, 1.0, 27, 4, 8);
+            case LIFE_SUPPORT_LOCK_ON -> new CombatCueProfile(0.9, 1.0, 51, 1, 2);
+            case LIFE_SUPPORT_LOCK_OFF -> new CombatCueProfile(0.8, 1.0, 45, 1, 2);
             // Scrape bite 0.40 s -> 14 ticks; release 0.60 s -> 20.
             case COLLISION_SCRAPE_START -> new CombatCueProfile(0.7, 0.6, 14, 2, 3);
             case COLLISION_SCRAPE_END -> new CombatCueProfile(0.6, 0.6, 21, 2, 3);

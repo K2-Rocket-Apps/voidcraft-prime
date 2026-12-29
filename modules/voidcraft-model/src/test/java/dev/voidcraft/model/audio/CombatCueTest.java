@@ -26,10 +26,15 @@ class CombatCueTest {
     }
 
     @Test
-    @DisplayName("every event path lives under the combat namespace segment")
+    @DisplayName("every event path lives under the combat segment, but for the power panel's power and life support")
     void everyPathIsCombat() {
+        java.util.Set<CombatCue> power = java.util.EnumSet.of(CombatCue.POWER_BREAKER_OPEN,
+                CombatCue.POWER_BREAKER_CLOSE, CombatCue.LIFE_SUPPORT_LOCK_ON, CombatCue.LIFE_SUPPORT_LOCK_OFF);
         for (CombatCue cue : CombatCue.values()) {
-            assertTrue(cue.eventPath().startsWith("combat."), cue.eventPath());
+            String path = cue.eventPath();
+            boolean powerPath = path.startsWith("power.") || path.startsWith("life_support.");
+            assertEquals(power.contains(cue), powerPath, path);
+            assertTrue(path.startsWith("combat.") || powerPath, path);
         }
     }
 

@@ -468,7 +468,8 @@ public final class PowerAllocator {
             discharge = Math.addExact(discharge, fromStorage);
             consumption = Math.addExact(consumption, demand.served);
             boolean fed = demand.watts != 0 || generationLeft > 0
-                    || (!locked || demand.lifeSupport) && batteries.stream().anyMatch(battery -> battery.available(demand.lifeSupport) > 0);
+                    || (!locked || demand.lifeSupport)
+                            && batteries.stream().anyMatch(battery -> battery.available(demand.lifeSupport) > 0);
             demand.reason = demand.served < demand.watts || !fed ? PowerShedReason.PRIORITY : PowerShedReason.NONE;
         }
         int charge = 0;
@@ -556,7 +557,8 @@ public final class PowerAllocator {
                 discharge = Math.addExact(discharge, fromStorage);
             }
             demand.served = served;
-            demand.reason = shedReason(tree, segment, served, demand.watts, demand.lifeSupport, !locked || demand.lifeSupport);
+            demand.reason = shedReason(tree, segment, served, demand.watts, demand.lifeSupport,
+                    !locked || demand.lifeSupport);
             consumption = Math.addExact(consumption, served);
         }
         int charge = discharge == 0 ? tree.chargeFromSurplus(chargingHeadroom(view, network, consumption)) : 0;
@@ -718,7 +720,8 @@ public final class PowerAllocator {
         private int segmentAt = -1;
 
         private Demand(
-                PowerNodeId node, ComponentKey key, int watts, PowerPriority priority, long sortId, boolean lifeSupport) {
+                PowerNodeId node, ComponentKey key, int watts, PowerPriority priority, long sortId,
+                boolean lifeSupport) {
             this.node = node;
             this.key = key;
             this.watts = watts;

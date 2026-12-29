@@ -226,6 +226,7 @@
 -keep class dev.voidcraft.model.station.CommandPayload$HelmVerticalPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$InvoluntaryAuthorizationPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$LauncherFireRequestPayload { *; }
+-keep class dev.voidcraft.model.station.CommandPayload$LifeSupportLockReleasePayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$NavTargetPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$PlanetTransitionPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$PointDefenseModeRequestPayload { *; }
@@ -406,6 +407,7 @@
 -keepnames class dev.voidcraft.adapter.fabric.client.orientation.OrientationScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.personal.ArmoryRackScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.personal.PersonalWeaponScreen
+-keepnames class dev.voidcraft.adapter.fabric.client.power.PowerPanelScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.scenario.DevSettingsScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.scenario.ScenarioCastScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.scenario.ScenarioPickerScreen

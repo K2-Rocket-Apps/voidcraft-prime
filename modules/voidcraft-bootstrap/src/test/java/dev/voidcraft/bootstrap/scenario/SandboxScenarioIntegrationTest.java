@@ -13,7 +13,6 @@ import dev.voidcraft.model.atmosphere.AirlockSide;
 import dev.voidcraft.model.atmosphere.AirlockStatus;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.firecontrol.FireMount;
-import dev.voidcraft.model.power.ReactorMode;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.shield.ShieldRegionState;
 import dev.voidcraft.model.space.ModelPoint;
@@ -84,10 +83,8 @@ class SandboxScenarioIntegrationTest {
         // bridge is bound, so her computer is OPERATIONAL; the drone nobody crews carries neither.
         ShipComputerFit.assertFitted(harness, endeavour.key(), "the Endeavour", 1, 1);
         ShipComputerFit.assertNone(harness, drone.key(), "the target drone");
-        read.reactors(endeavour.key()).values().forEach(status -> {
-            assertEquals(SandboxScenario.CORE_CAP_WATTS, status.state().targetWatts());
-            assertEquals(ReactorMode.RUNNING, status.state().mode());
-        });
+        // Her four capital cores run at their own target, never the standard 450 W cap (PR #1065).
+        ShipSpawnServiceTest.assertCapitalCoresUncapped(read, endeavour);
 
         // Her field comes up to full on every face, and every hull camera is fed. Both failed live with
         // two warp cores: the launcher and point defense took all 900 W.

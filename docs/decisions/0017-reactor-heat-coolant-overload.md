@@ -57,6 +57,17 @@ deterministic merit-order fill (node-id order) of the network's utilized
 generation (`generation - unused`), replayed from the flow totals rather
 than carried through the allocator.
 
+**Amendment 1 (PR #1065): every core is filled to its coolable line first.** The fill now runs in two passes in
+node-id order: each generator first takes load up to `min(its ceiling, its profile's coolableWatts())`, and only what
+none can take within its line is filled above, again in node-id order
+(`ReactorMath.meritOrderUtilized(ceilings, coolable, total)`). A plain node-id fill put a whole plant's load on its
+first core: a Strake staged on a slow server ran core 1 at 960 W against a 528 W line while its other cores idled,
+and scrammed it on heat before her `-cores` step capped her; each first core of the Aeternum's four buses gathered
+about 4.5 million units of heat before her cap, which a core held at exactly its line never sheds. The total each network uses
+is unchanged, so the allocator, the conservation identity and every flow are untouched; only which core makes the
+watts moves. `ReactorMathTest.meritOrderFillsEveryCoreToItsCoolableLineFirst`,
+`MatchStagingPaceIntegrationTest` and `AeternumSpawnTest` hold it.
+
 ## Decision D3 — Heat is an exact integer stock per reactor
 
 Each tick, per reactor:

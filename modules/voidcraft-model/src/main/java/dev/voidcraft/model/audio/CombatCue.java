@@ -356,7 +356,19 @@ public enum CombatCue {
     /** Issue #684: a hull coming down onto the ground: a heavy, dull thud. */
     COLLISION_LANDING_THUD("combat.collision_landing_thud", false),
     /** A landing strut buckles and its fittings snap. */
-    COLLISION_GEAR_FAILURE("combat.collision_gear_failure", false);
+    COLLISION_GEAR_FAILURE("combat.collision_gear_failure", false),
+
+    /** A breaker opened, by anyone or an overload trip: a contactor dropping out. */
+    POWER_BREAKER_OPEN("power.breaker_open", false),
+
+    /** A breaker closed: a contactor pulling in. */
+    POWER_BREAKER_CLOSE("power.breaker_close", false),
+
+    /** The life support lock came on: batteries now feed air only. Heard at the Engineering consoles. */
+    LIFE_SUPPORT_LOCK_ON("life_support.lock_on", false),
+
+    /** The life support lock released, or the crew turned it off. Heard at the Engineering consoles. */
+    LIFE_SUPPORT_LOCK_OFF("life_support.lock_off", false);
 
     private final String eventPath;
     private final boolean looping;
@@ -369,7 +381,7 @@ public enum CombatCue {
     /**
      * The sound event's path within the {@code voidcraft} namespace, and its {@code sounds.json} key.
      *
-     * @return a dotted lower-case path, always starting {@code combat.}
+     * @return a dotted lower-case path starting {@code combat.}, {@code power.} or {@code life_support.}
      */
     public String eventPath() {
         return eventPath;

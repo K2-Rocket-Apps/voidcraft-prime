@@ -214,6 +214,18 @@ class LumenSystemToolsTest {
     }
 
     @Test
+    void breakerOrderReleasesTheLifeSupportLock() {
+        ConsoleActionTool.Plan.Submit release = submitted("breaker_order", JsonValue.object()
+                .put("order", "life_support_lock_off").build(), StationCommandKinds.POWER_RELEASE_LIFE_SUPPORT_LOCK);
+        assertEquals(new CommandTarget.OnShip(SHIP), release.target());
+        assertEquals(new CommandPayload.LifeSupportLockReleasePayload(), release.payload());
+        assertThrows(IllegalArgumentException.class, () -> plan("breaker_order", JsonValue.object()
+                .put("order", "breaker").put("closed", true).build()), "a breaker needs its number");
+        assertThrows(IllegalArgumentException.class, () -> plan("breaker_order", JsonValue.object()
+                .put("number", 1).build()), "a breaker needs closed or open");
+    }
+
+    @Test
     void aShipWithNoDronesIsRefusedInWordsAndOneDronesOrderNeedsItsNumber() {
         assertTrue(refused("drone_order", JsonValue.object().put("order", "recall_all").build())
                 .contains("no repair drones"));

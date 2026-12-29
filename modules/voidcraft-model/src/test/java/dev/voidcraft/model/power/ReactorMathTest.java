@@ -274,6 +274,28 @@ class ReactorMathTest {
     }
 
     @Test
+    @DisplayName("every core is filled to its coolable line before any runs above it")
+    void meritOrderFillsEveryCoreToItsCoolableLineFirst() {
+        // A Strake's plant while her hull still streams in: the first core's ceiling has ramped, the others' not yet.
+        Map<PowerNodeId, Integer> caps = new LinkedHashMap<>();
+        caps.put(new PowerNodeId(1L), 992);
+        caps.put(new PowerNodeId(2L), 224);
+        caps.put(new PowerNodeId(3L), 224);
+        Map<PowerNodeId, Integer> coolable = Map.of(new PowerNodeId(1L), 528, new PowerNodeId(2L), 528,
+                new PowerNodeId(3L), 528);
+        Map<PowerNodeId, Integer> within = ReactorMath.meritOrderUtilized(caps, coolable, 900);
+        assertEquals(528, within.get(new PowerNodeId(1L)), "the first core stops at its line while others have room");
+        assertEquals(224, within.get(new PowerNodeId(2L)));
+        assertEquals(148, within.get(new PowerNodeId(3L)));
+        Map<PowerNodeId, Integer> above = ReactorMath.meritOrderUtilized(caps, coolable, 1_100);
+        assertEquals(652, above.get(new PowerNodeId(1L)), "only what no core can take within its line goes above it");
+        assertEquals(224, above.get(new PowerNodeId(2L)));
+        assertEquals(224, above.get(new PowerNodeId(3L)));
+        Map<PowerNodeId, Integer> full = ReactorMath.meritOrderUtilized(caps, coolable, 5_000);
+        assertEquals(992, full.get(new PowerNodeId(1L)), "never above a core's ceiling");
+    }
+
+    @Test
     @DisplayName("the warp-core profile is selected at the declared-capacity threshold")
     void profileSelectionByDeclaredCapacity() {
         ReactorTuning tuning = ReactorTuning.defaults();

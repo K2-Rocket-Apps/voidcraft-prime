@@ -657,9 +657,9 @@ from `fixture install`'s rig:
 |---|---|---|---|
 | `voidcraft:power_conduit` | `voidcraft:power/conduit` | — | Issue #33; a conducting path segment, standard link rating |
 | `voidcraft:emergency_cable` | `voidcraft:power/conduit` | — | Issue #33; a metered, temporary conduit at a lower link rating |
-| `voidcraft:power_breaker` | `voidcraft:power/breaker` | — | starts **closed**; opening it never happens by placing or breaking the block, only through the Engineering console or `/voidcraftdev power breaker` |
+| `voidcraft:power_breaker` | `voidcraft:power/breaker` | — | starts **closed**; opening it never happens by placing or breaking the block, only through the Engineering console, `/voidcraftdev power breaker` or an overload trip (below) |
 | `voidcraft:power_generator` | `voidcraft:power/generator` | 64 W | the auxiliary reactor profile |
-| `voidcraft:power_storage` | `voidcraft:power/storage` | 32 watt-ticks | charges on surplus, discharges on deficit |
+| `voidcraft:power_storage` | `voidcraft:power/storage` | 102,400 watt-ticks | a standard core's watts for 100 ticks; feeds at most 1,024 W, charges at most 102 W, and keeps a fifth for life support |
 | `voidcraft:power_consumer` | `voidcraft:power/consumer` | 8 W | sheds by priority under `PowerPriority` |
 | `voidcraft:reactor_core` | `voidcraft:power/generator` | 1024 W | the **warp-core** reactor profile — the same component type `power_generator` authors, at a declared capacity above `ReactorTuning`'s warp-core threshold |
 
@@ -677,6 +677,42 @@ and its visible open/closed state stays whatever the network last committed, re-
 server tick from `PowerLinkExtension.closed()` through a bootstrap-supplied read callback — never a
 second way to flip the switch. `inspect power` and `inspect component` remain the authoritative
 readers; the block's own appearance is presentation only.
+
+Batteries are sized and limited by [ADR-0016 Amendment 1](decisions/0016-power-generation-storage-allocation.md):
+a battery holds its core class's watts for 100 ticks and feeds at most a hundredth of that a tick. A battery saved
+at an old size (16, 32, 1,024, 8,192 or 65,536 watt-ticks) is resized when it loads, and keeps its energy. When
+her plant is lost, the life support lock puts every battery on life support alone. The Engineering console's
+order `power.release_life_support_lock` (Lumen: `breaker_order` `life_support_lock_off`) turns the lock off
+until power returns. The lock is not saved: after a restart it is judged again from the ship's state. The
+Engineering panel reads breakers, batteries and the lock on `voidcraft:power_panel_view` and sends orders on
+`voidcraft:power_panel_order` (`PowerPanelNetwork`).
+
+The lock's clock on the panel is how long the locked batteries would keep every working life-support unit
+running at its full rated draw, after what the plant still gives, within the batteries' discharge limit; the
+shortest locked network sets it. It is timed at full draw because an idle unit asks for nothing. `--:--` means
+no battery would be drawn on (the plant carries the air); `0:00` means the lock is off or the batteries are
+empty. With the lock off and the plant dead, the batteries stop at the life-support reserve, a fifth of their
+size, and the ship goes dark there: the report carries it as `PowerPanelReport.reserve()` (watt-ticks;
+`LifeSupportLock.Status.reserve()` on the server).
+
+**Tripping a breaker by overload.** One breaker and no conduit carry 64 W (ADR-0017: 32 W a conduit, 64 W a
+breaker), and an engine always draws its rating, a supercapital main engine 256 W. Each fed tick adds
+`256 * 1000 / 64 - 1000 = 3,000` stress against a trip at 1,000, so the breaker trips on the first fed tick.
+Battery charging cannot do it: charge is capped at what the line still carries.
+
+1. `/voidcraftdev ship spawnfixture <x> <y> <z>`, then `ship list` for its id.
+2. `inspect ship <id>`: take the frame's `modelAnchor` and let `A = (floor x, floor y + 1, floor z)`, the cell
+   above the plate's centre, as `scripts/power-block-flight-smoke.sh` does. `forceload add` the chunks around it.
+3. `setblock Ax Ay Az voidcraft:reactor_core`, `setblock Ax Ay Az+1 voidcraft:power_breaker`,
+   `setblock Ax Ay Az+2 voidcraft:main_engine_supercapital[facing=north]`.
+4. Within a tick the breaker at `A + (0, 0, 1)` is open and stays open; the Engineering panel names it
+   "Tripped by overload" and a `POWER_OVERLOAD` alert and a breaker-open cue follow. `inspect reactor <id>`
+   shows `load=256W rating=64W OVERLOADED` for one tick only, so it is easy to miss; nothing closes the breaker
+   again but the crew.
+
+`OverloadTripRecipeTest` builds the same three blocks on the same plate in process and checks the rating, the
+load, the trip within two ticks and that the breaker is still open 100 ticks later. The recipe has not been run
+live.
 
 `scripts/power-block-flight-smoke.sh` drives the whole trunk against a real dedicated server: it
 builds the table above into one connected network beside a placed thruster, and asserts from

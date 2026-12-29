@@ -62,11 +62,11 @@ public final class ResolutionHull {
     static final BlockTypeId WARP_SCANNER = v("warp_scanner_capital");
 
     /**
-     * Planned in the master plan (section 9, B10): the two drive cores that add Transwarp and the
-     * Mix to plain Warp.
+     * Planned in the master plan (section 9, B10): the two drive cores that add Transwarp and Riptide to plain Warp.
+     * The Riptide core's block id is the plan's until the warp job registers it.
      */
     static final BlockTypeId TRANSWARP_CORE = v("transwarp_core_capital"),
-            MIX_CORE = v("mix_core_capital");
+            RIPTIDE_CORE = v("mix_core_capital");
 
     public static final BlockCell BREAKER = c(0, 3, -12);
     static final int NX = 12, NY = 2, NF = -3, NB = -27;
@@ -94,20 +94,43 @@ public final class ResolutionHull {
                     c(0, 2, -8));
     static final List<ReservedCell> WARP_CELLS =
             List.of(
-                    new ReservedCell(c(0, 9, 24), WARP_SCANNER, true),
-                    new ReservedCell(c(12, 2, -4), TRANSWARP_CORE, false),
-                    new ReservedCell(c(-12, 2, -13), MIX_CORE, false));
+                    new ReservedCell(c(0, 9, 24), WARP_SCANNER, true, 0),
+                    new ReservedCell(c(12, 2, -4), TRANSWARP_CORE, false, 0),
+                    new ReservedCell(c(-12, 2, -13), RIPTIDE_CORE, false, 0));
     static final List<ReservedCell> SENSOR_CELLS =
             List.of(
-                    new ReservedCell(c(-1, 9, 24), cap(SensorTypes.SURVEY_ARRAY_BLOCK), false),
-                    new ReservedCell(c(1, 9, 24), cap(SensorTypes.SEARCH_ARRAY_BLOCK), false),
-                    new ReservedCell(c(-1, 3, BOW2), sup(v("deep_planet_scanner")), false),
-                    new ReservedCell(c(1, 3, BOW2), cap(v("planet_scanner")), false),
-                    new ReservedCell(c(0, 2, BOW2 + 1), sup(v("stellar_scanner")), false),
-                    new ReservedCell(c(0, 0, 13), sup(v("long_range_array")), false),
-                    new ReservedCell(c(0, 0, 11), cap(v("space_sensor")), false));
+                    new ReservedCell(c(-1, 9, 24), cap(SensorTypes.SURVEY_ARRAY_BLOCK), false, 0),
+                    new ReservedCell(c(1, 9, 24), cap(SensorTypes.SEARCH_ARRAY_BLOCK), false, 0),
+                    new ReservedCell(c(-1, 3, BOW2), sup(v("deep_planet_scanner")), false, 150),
+                    new ReservedCell(c(1, 3, BOW2), cap(v("planet_scanner")), false, 80),
+                    new ReservedCell(c(0, 2, BOW2 + 1), sup(v("stellar_scanner")), false, 100),
+                    new ReservedCell(c(0, 0, 13), sup(v("long_range_array")), false, 200),
+                    new ReservedCell(c(0, 0, 11), cap(v("space_sensor")), false, 80));
 
-    record ReservedCell(BlockCell cell, BlockTypeId planned, boolean air) {}
+    /** Every reserved cell, warp then sensors. */
+    static List<ReservedCell> reservedCells() {
+        List<ReservedCell> all = new java.util.ArrayList<>(WARP_CELLS);
+        all.addAll(SENSOR_CELLS);
+        return List.copyOf(all);
+    }
+
+    /**
+     * A cell kept for a block another job registers: air or plating until then, the planned block refitted to the
+     * version's class once it is registered.
+     *
+     * @param plannedWatts the planned draw at light, standard or capital class, from PR #1064's sensor numbers; 0
+     *     when the block is already registered (it draws for itself) or its draw is not known yet (the warp blocks)
+     */
+    record ReservedCell(BlockCell cell, BlockTypeId planned, boolean air, int plannedWatts) {
+        /** The planned draw in a class: four times at supercapital and ten times at strategic, as #1064 scales. */
+        int plannedWatts(ComponentGrade grade) {
+            return switch (grade) {
+                case SUPERCAPITAL -> plannedWatts * 4;
+                case STRATEGIC -> plannedWatts * 10;
+                default -> plannedWatts;
+            };
+        }
+    }
 
     private ResolutionHull() {}
 
@@ -207,11 +230,11 @@ public final class ResolutionHull {
         // the heavy trunk round the lower plant: ten supercapital cells carry what the instruments
         // and coils pull
         for (int z = -13; z <= -4; z++) set(s, 0, 1, z, PowerTypes.CONDUIT_SUPERCAPITAL_BLOCK);
-        // the drive cores: Transwarp in the port nacelle on the upper grid, the Mix in the
+        // the drive cores: Transwarp in the port nacelle on the upper grid, Riptide in the
         // starboard one on the lower grid,
         // each in place of one plating cell, so no room, block count or wiring changes
         set(s, NX, NY, NF - 1, TRANSWARP_CORE, BlockFacing.SOUTH);
-        set(s, -NX, NY, -13, MIX_CORE, BlockFacing.SOUTH);
+        set(s, -NX, NY, -13, RIPTIDE_CORE, BlockFacing.SOUTH);
         s.name(c(0, 6, 11), "Bridge");
         s.name(c(0, 6, 5), "Midships");
         s.name(c(-4, 6, 6), "Captain's ready room");

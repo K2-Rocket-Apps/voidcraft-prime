@@ -107,6 +107,10 @@ public final class ShipSoundscapeClient {
                     case DOOR_OPENED -> CombatAudio.door(true, config, set);
                     case DOOR_CLOSED -> CombatAudio.door(false, config, set);
                     case AIRLOCK_EQUALISING -> CombatAudio.airlockPump(config, set);
+                    case BREAKER_OPENED -> CombatAudio.breaker(false, config, set);
+                    case BREAKER_CLOSED -> CombatAudio.breaker(true, config, set);
+                    case LIFE_SUPPORT_LOCK_ON -> CombatAudio.lifeSupportLock(true, config, set);
+                    case LIFE_SUPPORT_LOCK_OFF -> CombatAudio.lifeSupportLock(false, config, set);
                 }, at));
     }
 
