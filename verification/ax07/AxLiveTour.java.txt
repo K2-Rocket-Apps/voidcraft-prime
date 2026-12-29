@@ -1,0 +1,155 @@
+package dev.voidcraft.adapter.fabric.client.personal;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.util.ArrayDeque;
+import java.util.Queue;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import org.lwjgl.glfw.GLFW;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.system.MemoryUtil;
+
+/** Runs against the client's real key handlers, integrated server and framebuffer. */
+public final class AxLiveTour implements ClientModInitializer {
+    private Minecraft mc;
+    private final Queue<Runnable> steps = new ArrayDeque<>();
+    private int phase, wait, frames, last = -1;
+    private ByteBuffer pixels;
+    private FileChannel stream;
+    private boolean recording;
+    private ArmorStand tripod;
+
+    @Override public void onInitializeClient() {
+        ClientTickEvents.END_CLIENT_TICK.register(this::tick);
+        HudRenderCallback.EVENT.register((gui, delta) -> grab());
+    }
+
+    private void grab() {
+        if (!recording || mc.player.tickCount == last) return;
+        try {
+            last = mc.player.tickCount;
+            var target = mc.getMainRenderTarget();
+            if (stream == null) {
+                stream = FileChannel.open(Path.of("capture.rgb"), StandardOpenOption.CREATE_NEW,
+                        StandardOpenOption.WRITE);
+                pixels = MemoryUtil.memAlloc(target.width * target.height * 3);
+                System.out.println("FILM SIZE " + target.width + " " + target.height);
+            }
+            pixels.clear();
+            GL11.glReadPixels(0, 0, target.width, target.height, GL11.GL_RGB, GL11.GL_UNSIGNED_BYTE, pixels);
+            while (pixels.hasRemaining()) stream.write(pixels);
+            frames++;
+            System.out.println("FILM FRAME " + frames + " " + mc.player.tickCount);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private void tick(Minecraft client) {
+        if (wait-- > 0 || client.getOverlay() != null) return;
+        mc = client;
+        if (phase == 0 && mc.screen instanceof TitleScreen) {
+            phase = 1;
+            mc.options.pauseOnLostFocus = false;
+            mc.options.bobView().set(false);
+            var settings = new LevelSettings("AX07", GameType.CREATIVE, false, Difficulty.PEACEFUL,
+                    true, new GameRules(), WorldDataConfiguration.DEFAULT);
+            mc.createWorldOpenFlows().createFreshLevel("AX07", settings, new WorldOptions(149L, false,
+                    false), r -> r.registryOrThrow(Registries.WORLD_PRESET).getOrThrow(
+                            WorldPresets.FLAT).createWorldDimensions());
+            wait = 40;
+        } else if (phase == 1 && mc.player != null && mc.level != null && mc.screen == null) {
+            phase = 2;
+            script();
+        } else if (phase == 2) {
+            if (!steps.isEmpty()) steps.remove().run();
+            else {
+                phase = 3;
+                recording = false;
+                try { stream.close(); } catch (Exception e) { throw new IllegalStateException(e); }
+                MemoryUtil.memFree(pixels);
+                System.out.println("AX LIVE DONE " + frames);
+                mc.stop();
+            }
+        }
+    }
+
+    private void step(int delay, Runnable task) {
+        steps.add(() -> { task.run(); wait = delay; });
+    }
+
+    private void command(String line, int delay) {
+        step(delay, () -> mc.player.connection.sendCommand(line));
+    }
+
+    private void next() {
+        step(25, () -> KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_APOSTROPHE)));
+    }
+
+    private void script() {
+        command("gamerule sendCommandFeedback false", 1);
+        command("gamerule doDaylightCycle false", 1);
+        command("gamerule doMobSpawning false", 1);
+        command("weather clear", 1);
+        command("time set 13150", 1);
+        command("function voidcraft:ax07_range", 10);
+        command("item replace entity @s hotbar.0 with voidcraft:annihilator", 135);
+        step(28, () -> {
+            check(0);
+            mc.gui.getChat().clearMessages(false);
+            mc.options.hideGui = true;
+            recording = true;
+        });
+        for (int i = 0; i < 4; i++) next();
+        for (int take = 0; take < 2; take++) {
+            if (take == 1) {
+                command("function voidcraft:ax07_targets", 2);
+                command("item replace entity @s hotbar.0 with voidcraft:annihilator", 16);
+                step(18, () -> {
+                    tripod = new ArmorStand(mc.level, 8, -59.45, 6.6);
+                    tripod.moveTo(8, -59.45, 6.6, 90, 6);
+                    tripod.setNoGravity(true);
+                    mc.setCameraEntity(tripod);
+                    mc.options.fov().set(86);
+                });
+            }
+            for (int i = 0; i < 4; i++) {
+                if (i != 0) next();
+                int expected = i;
+                step(i < 2 ? 30 : 62, () -> {
+                    check(expected);
+                    System.out.println("FILM FIRE " + expected + " " + frames);
+                    if (!PersonalWeaponClient.onAttackPressed(mc)) throw new AssertionError("attack rejected");
+                });
+                step(2, () -> {
+                    if (mc.player.getMainHandItem().getTagElement("voidcraft_phaser") == null)
+                        throw new AssertionError("unpaid shot");
+                });
+            }
+        }
+        step(8, () -> { });
+    }
+
+    private void check(int expected) {
+        var stack = mc.player.getMainHandItem();
+        if (!AnnihilatorRenderer.matches(stack)) throw new AssertionError("no real AX-07 item in hand");
+        if (stack.getOrCreateTag().getInt("ax07_mode") != expected) throw new AssertionError("mode not synced");
+    }
+}
