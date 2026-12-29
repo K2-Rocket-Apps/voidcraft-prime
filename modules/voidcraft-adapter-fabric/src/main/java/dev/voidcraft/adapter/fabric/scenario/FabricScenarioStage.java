@@ -831,6 +831,11 @@ public final class FabricScenarioStage implements ScenarioStage {
             boardedFrom.put(player, before);
             writeReturn(before);
         }
+        // Bug 7 (2026-12-28): which place a later return goes back to, and whether this crosses dimensions.
+        LOGGER.info("SCENARIO-BOARD player={} from={} {} to={} {} crossDimension={} returnTo={} {}",
+                online.getGameProfile().getName(), before.dimension(), before.position(), dimension, feet,
+                !before.dimension().equals(dimension), boardedFrom.get(player).dimension(),
+                boardedFrom.get(player).position());
         online.stopRiding();
         online.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
         online.fallDistance = 0.0f;
@@ -854,6 +859,11 @@ public final class FabricScenarioStage implements ScenarioStage {
         pendingReturn.remove(snapshot.player());
         boardedFrom.remove(snapshot.player());
         deleteReturn(snapshot.player());
+        ResourceLocation from = online.serverLevel().dimension().location();
+        LOGGER.info("SCENARIO-RETURN player={} from={} ({}, {}, {}) to={} {} crossDimension={}",
+                online.getGameProfile().getName(), from, Math.round(online.getX()), Math.round(online.getY()),
+                Math.round(online.getZ()), snapshot.dimension(), snapshot.position(),
+                online.serverLevel() != level);
         online.stopRiding();
         online.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
         online.fallDistance = 0.0f;

@@ -7,6 +7,7 @@ import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.warp.Warp.DropCause;
+import dev.voidcraft.model.warp.Warp.Kind;
 import dev.voidcraft.model.warp.Warp.Refusal;
 import dev.voidcraft.model.warp.Warp.State;
 import java.io.ByteArrayInputStream;
@@ -35,9 +36,10 @@ public final class WarpSaveCodec {
     public static final int MAGIC = 0x56435750;
     /**
      * The schema this build writes, and the newest it reads. Schema 2 (ADR-0171 Amendment 5) appends each record's
-     * emergency override; a schema 1 file is read as every warp ordinary, which is what it was.
+     * emergency override; a schema 1 file is read as every warp ordinary, which is what it was. Schema 3 appends the
+     * way her crew chose to go to warp; older files are read as a normal warp.
      */
-    public static final int SCHEMA = 2;
+    public static final int SCHEMA = 3;
     /** The largest file this build reads. */
     public static final int MAX_BYTES = 8 * 1024 * 1024;
     /** The most ship entries a file holds. */
@@ -199,6 +201,7 @@ public final class WarpSaveCodec {
         out.writeInt(r.lowPowerTicks());
         writeLeg(out, r.interrupted());
         out.writeBoolean(r.emergency());
+        out.writeUTF(r.kind().name());
     }
 
     private static WarpRecord readRecord(DataInputStream in, int schema) throws IOException {
@@ -220,8 +223,9 @@ public final class WarpSaveCodec {
         int lowPower = in.readInt();
         Optional<WarpLeg> interrupted = readLeg(in);
         boolean emergency = schema >= 2 && in.readBoolean();
+        Kind kind = schema >= 3 ? Kind.valueOf(text(in)) : Kind.NORMAL;
         return new WarpRecord(ship, state, request, since, leg, charge, served, spent, heat, confirmed, transitStart,
-                transitTicks, reached, cause, refusal, lowPower, interrupted, emergency);
+                transitTicks, reached, cause, refusal, lowPower, interrupted, emergency, kind);
     }
 
     private static void writeLeg(DataOutputStream out, Optional<WarpLeg> leg) throws IOException {

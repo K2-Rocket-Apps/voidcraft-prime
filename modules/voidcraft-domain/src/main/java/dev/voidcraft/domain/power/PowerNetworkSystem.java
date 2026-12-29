@@ -181,6 +181,25 @@ public final class PowerNetworkSystem implements ComponentListener, ShipLifecycl
     }
 
     /**
+     * Whether {@link #published} is a view computed from her graph, not the empty placeholder of her registration
+     * ({@link PowerTopologyScheduler#computed}).
+     *
+     * @param ship the ship
+     * @return true once a view of her graph has been published since she was admitted
+     */
+    public boolean computed(ShipKey ship) {
+        return scheduler.computed(ship);
+    }
+
+    /**
+     * @param ship the ship
+     * @return where P4 stands for her, in words ({@link PowerTopologyScheduler#topologyState})
+     */
+    public String topologyState(ShipKey ship) {
+        return scheduler.topologyState(ship);
+    }
+
+    /**
      * The live graph, for bounded diagnostics only. P5 must use {@link #published(ShipKey)}.
      *
      * @param ship the ship

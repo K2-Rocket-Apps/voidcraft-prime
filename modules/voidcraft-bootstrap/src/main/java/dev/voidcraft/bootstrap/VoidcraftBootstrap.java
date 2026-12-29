@@ -2351,7 +2351,22 @@ public final class VoidcraftBootstrap implements ModInitializer {
         tractors.useJournal(discovery.journal());
         // ADR-0148: a polarized target hull takes a share of every beam's force off.
         tractors.useResistance(hullFieldSystem);
-        propulsion.useExternalWrenches(tractors.ledger());
+        // The warp drive swings her onto her lane through the same frame; only one of them ever acts on a charging
+        // ship, since a tractor's hold refuses a warp, but a tow that just caught her adds to it rather than replacing
+        // it.
+        dev.voidcraft.domain.propulsion.ExternalWrenchSource tows = tractors.ledger();
+        propulsion.useExternalWrenches((ship, tick) -> {
+            Optional<dev.voidcraft.domain.propulsion.ExternalWrenchSource.ExternalWrench> tow =
+                    tows.externalWrench(ship, tick).filter(w -> w.freshFor(ship, tick));
+            dev.voidcraft.bootstrap.warp.WarpRuntime swinging = warp;
+            Optional<dev.voidcraft.domain.propulsion.ExternalWrenchSource.ExternalWrench> swing = swinging == null
+                    ? Optional.empty() : swinging.swingForce(ship).filter(w -> w.freshFor(ship, tick));
+            if (tow.isEmpty() || swing.isEmpty()) {
+                return tow.or(() -> swing);
+            }
+            return Optional.of(new dev.voidcraft.domain.propulsion.ExternalWrenchSource.ExternalWrench(ship, tick,
+                    tow.get().wrench().plus(swing.get().wrench())));
+        });
         // Issue #672 (C5): a kinetic shield's one-time impulse rides the same frame, applied on its first step only.
         propulsion.useExternalImpulses((ship, tick) -> {
             dev.voidcraft.domain.collision.KineticShieldBarrier barrier = kineticShields;
@@ -3337,6 +3352,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     dev.voidcraft.bootstrap.warp.WarpConfig.load(
                             net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir()));
             dev.voidcraft.bootstrap.warp.WarpRuntime composedWarp = warp;
+            // A ship deleted at warp ends her warp, in whatever state it is, for everyone told it began: seen live
+            // (2026-12-28), a scenario stopped in transit left her crew told she was at warp until the game closed.
+            ships.lifecycle().addLifecycleListener(transition -> {
+                if (transition.to() == ShipLifecycleState.RETIRED) {
+                    composedWarp.retired(transition.after().ship());
+                }
+            });
             dev.voidcraft.bootstrap.navigation.NavigationRuntime navigating = navigation;
             if (navigating != null) {
                 // ADR-0169 D5's hook, as #43 was to supply it: each ship's star map plans with her own drive.
@@ -4317,8 +4339,52 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // ADR-0081 D3: a bay's dock cell is where a DOCK tractor beam from its carrier leads its craft.
             scenarioSystems.tractors().useDocks(hangars);
             dev.voidcraft.adapter.fabric.hangar.HangarRegistrations.install(hangars);
-            ScenarioManager scenarios = new ScenarioManager(
-                    ScenarioCatalog.builtIn(hangars), scenarioSystems, scenarioStage);
+            // The warp scenarios order her through the developer commands' own station pipeline, composed below.
+            java.util.concurrent.atomic.AtomicReference<DevCommandGatewayImpl> orders =
+                    new java.util.concurrent.atomic.AtomicReference<>();
+            dev.voidcraft.bootstrap.scenario.WarpScenario.Orders warpOrders =
+                    new dev.voidcraft.bootstrap.scenario.WarpScenario.Orders() {
+                        @Override
+                        public java.util.List<String> navigation(String request) {
+                            return orders.get().nav(request);
+                        }
+
+                        @Override
+                        public java.util.List<String> drive(String request) {
+                            return orders.get().scenarioWarp(request);
+                        }
+
+                        @Override
+                        public dev.voidcraft.model.warp.Warp.Progress progress(ShipKey ship) {
+                            return warp == null ? dev.voidcraft.model.warp.Warp.Progress.idle()
+                                    : warp.progressOf(ship);
+                        }
+
+                        @Override
+                        public dev.voidcraft.model.warp.Warp.Progress readiness(ShipKey ship) {
+                            return warp == null ? dev.voidcraft.model.warp.Warp.Progress.idle()
+                                    : warp.assess(ship);
+                        }
+
+                        @Override
+                        public Optional<dev.voidcraft.model.space.WorldPoint> arrival(ShipKey ship) {
+                            return warp == null ? Optional.empty() : warp.arrivalOf(ship);
+                        }
+                    };
+            ScenarioManager scenarios = new ScenarioManager(ScenarioCatalog.builtIn(hangars)
+                    .register(new dev.voidcraft.bootstrap.scenario.WarpScenario(false,
+                            dev.voidcraft.model.warp.Warp.Kind.NORMAL, warpOrders))
+                    .register(new dev.voidcraft.bootstrap.scenario.WarpScenario(true,
+                            dev.voidcraft.model.warp.Warp.Kind.NORMAL, warpOrders))
+                    .register(new dev.voidcraft.bootstrap.scenario.WarpScenario(false,
+                            dev.voidcraft.model.warp.Warp.Kind.TRANSWARP, warpOrders))
+                    .register(new dev.voidcraft.bootstrap.scenario.WarpScenario(true,
+                            dev.voidcraft.model.warp.Warp.Kind.TRANSWARP, warpOrders))
+                    .register(new dev.voidcraft.bootstrap.scenario.WarpScenario(false,
+                            dev.voidcraft.model.warp.Warp.Kind.RIPTIDE, warpOrders))
+                    .register(new dev.voidcraft.bootstrap.scenario.WarpScenario(true,
+                            dev.voidcraft.model.warp.Warp.Kind.RIPTIDE, warpOrders)),
+                    scenarioSystems, scenarioStage);
             scenarioManager = scenarios;
             // /voidcraftdev ship spawn: a whole ship built beside the player, apart from any scenario.
             dev.voidcraft.bootstrap.scenario.ShipSpawnService spawns =
@@ -4353,6 +4419,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             devGateway.attachPlanet(() -> planet);
             devGateway.attachNavigation(() -> navigation);
             devGateway.attachWarp(() -> warp);
+            orders.set(devGateway);
             spaceRelocation = new dev.voidcraft.bootstrap.shipmove.DevSpaceRelocation(server, ships,
                     ship -> matchSides.sideOf(ship).isPresent());
             devGateway.attachSpaceRelocation(spaceRelocation);

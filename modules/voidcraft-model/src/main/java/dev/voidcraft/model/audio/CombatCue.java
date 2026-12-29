@@ -323,6 +323,63 @@ public enum CombatCue {
     /** Issue #43: subspace transit, a loop the crew hear for the whole transit (WarpAudioClient). */
     WARP_TRANSIT("combat.warp_transit", true),
 
+    /** The warp proof of concept: the bridge demo Movie's spin-up and snap, rendered from its own synth. */
+    WARP_MOVIE_ENGAGE("combat.warp_movie_engage", false),
+
+    /** The Movie's sound under warp, a loop the crew hear for the transit. */
+    WARP_MOVIE_TRANSIT("combat.warp_movie_transit", true),
+
+    /** The Movie's drop-out: the rise, the net catching her and the calm after. */
+    WARP_MOVIE_DROP_OUT("combat.warp_movie_drop_out", false),
+
+    /** The Movie's departure, heard outside at the hull. */
+    WARP_MOVIE_DEPART("combat.warp_movie_depart", false),
+
+    /** The Movie's arrival, heard outside at the hull. */
+    WARP_MOVIE_ARRIVE("combat.warp_movie_arrive", false),
+
+    /** The Movie's transwarp aboard: space cracking, the pull down the hole and the tunnel closing round her. */
+    TRANSWARP_MOVIE_ENGAGE("combat.transwarp_movie_engage", false),
+
+    /** The Movie's transwarp tunnel, a loop the crew hear for the transit. */
+    TRANSWARP_MOVIE_TRANSIT("combat.transwarp_movie_transit", true),
+
+    /** The Movie's way out of transwarp aboard: the far end cracking, and her thrown out of it. */
+    TRANSWARP_MOVIE_DROP_OUT("combat.transwarp_movie_drop_out", false),
+
+    /** A ship going by transwarp, heard outside where she is. */
+    TRANSWARP_MOVIE_DEPART("combat.transwarp_movie_depart", false),
+
+    /** A transwarp's far end cracking open, heard outside where she is about to come out. */
+    TRANSWARP_MOVIE_OPEN("combat.transwarp_movie_open", false),
+
+    /** A ship thrown out of transwarp, heard outside where she is. */
+    TRANSWARP_MOVIE_ARRIVE("combat.transwarp_movie_arrive", false),
+
+    /** The Movie's Riptide aboard: her light winding up, the dive and the splash. */
+    RIPTIDE_MOVIE_ENGAGE("combat.riptide_movie_engage", false),
+
+    /** The Movie's Riptide under way, a loop the crew hear for the transit. */
+    RIPTIDE_MOVIE_TRANSIT("combat.riptide_movie_transit", true),
+
+    /** Her light closing into the stream that carries her, heard aboard. */
+    RIPTIDE_MOVIE_STREAM("combat.riptide_movie_stream", false),
+
+    /** The stream letting her go, heard aboard. */
+    RIPTIDE_MOVIE_RELEASE("combat.riptide_movie_release", false),
+
+    /** The Movie's way out of Riptide aboard: up through the water, and it letting go. */
+    RIPTIDE_MOVIE_DROP_OUT("combat.riptide_movie_drop_out", false),
+
+    /** A ship going by Riptide, heard outside where she is. */
+    RIPTIDE_MOVIE_DEPART("combat.riptide_movie_depart", false),
+
+    /** A Riptide's far end rising, heard outside where she is about to come up. */
+    RIPTIDE_MOVIE_OPEN("combat.riptide_movie_open", false),
+
+    /** A ship coming up out of a Riptide, heard outside where she is. */
+    RIPTIDE_MOVIE_ARRIVE("combat.riptide_movie_arrive", false),
+
     /** Issue #684: a light collision or a contact that damaged nothing: a dull knock through plating. */
     COLLISION_BUMP("combat.collision_bump", false),
 

@@ -102,6 +102,13 @@ public record CombatCueProfile(
             // at the hull, as far as the flash is seen to matter.
             case WARP_ARM, WARP_READY, WARP_ENGAGE, WARP_ABORT, WARP_TRANSIT -> 16;
             case WARP_JUMP, WARP_DROP_OUT -> 160;
+            case WARP_MOVIE_ENGAGE, WARP_MOVIE_TRANSIT, WARP_MOVIE_DROP_OUT -> 16;
+            case WARP_MOVIE_DEPART, WARP_MOVIE_ARRIVE -> 160;
+            case TRANSWARP_MOVIE_ENGAGE, TRANSWARP_MOVIE_TRANSIT, TRANSWARP_MOVIE_DROP_OUT -> 16;
+            case RIPTIDE_MOVIE_ENGAGE, RIPTIDE_MOVIE_TRANSIT, RIPTIDE_MOVIE_STREAM, RIPTIDE_MOVIE_RELEASE,
+                    RIPTIDE_MOVIE_DROP_OUT -> 16;
+            case RIPTIDE_MOVIE_DEPART, RIPTIDE_MOVIE_OPEN, RIPTIDE_MOVIE_ARRIVE -> 160;
+            case TRANSWARP_MOVIE_DEPART, TRANSWARP_MOVIE_OPEN, TRANSWARP_MOVIE_ARRIVE -> 160;
             case HULL_IMPACT_HEAVY -> 64;
             // Alerts sound at the listener, so their reach only has to cover the camera's own offset.
             case ALERT_CAUTION, ALERT_WARNING, ALERT_CRITICAL -> 16;
@@ -261,6 +268,26 @@ public record CombatCueProfile(
             case WARP_ABORT -> new CombatCueProfile(0.8, 1.0, 23, 1, 2);
             case WARP_TRANSIT -> throw new IllegalArgumentException(
                     "subspace transit is a loop the warp client starts and stops, not a one-shot");
+            // The Movie's warp sound (scripts/warp-sound/render.mjs), each file's length rounded up a tick.
+            case WARP_MOVIE_ENGAGE -> new CombatCueProfile(1.0, 1.0, 151, 1, 2);
+            case WARP_MOVIE_DROP_OUT -> new CombatCueProfile(1.0, 1.0, 181, 1, 2);
+            case WARP_MOVIE_DEPART -> new CombatCueProfile(1.0, 1.0, 141, 2, 3);
+            case WARP_MOVIE_ARRIVE -> new CombatCueProfile(1.0, 1.0, 93, 2, 3);
+            case TRANSWARP_MOVIE_ENGAGE -> new CombatCueProfile(1.0, 1.0, 159, 1, 2);
+            case TRANSWARP_MOVIE_DROP_OUT -> new CombatCueProfile(1.0, 1.0, 209, 1, 2);
+            case TRANSWARP_MOVIE_DEPART -> new CombatCueProfile(1.0, 1.0, 149, 2, 3);
+            case TRANSWARP_MOVIE_OPEN -> new CombatCueProfile(1.0, 1.0, 49, 2, 3);
+            case TRANSWARP_MOVIE_ARRIVE -> new CombatCueProfile(1.0, 1.0, 91, 2, 3);
+            case RIPTIDE_MOVIE_ENGAGE -> new CombatCueProfile(1.0, 1.0, 153, 1, 2);
+            case RIPTIDE_MOVIE_STREAM -> new CombatCueProfile(1.0, 1.0, 141, 1, 2);
+            case RIPTIDE_MOVIE_RELEASE -> new CombatCueProfile(1.0, 1.0, 61, 1, 2);
+            case RIPTIDE_MOVIE_DROP_OUT -> new CombatCueProfile(1.0, 1.0, 181, 1, 2);
+            case RIPTIDE_MOVIE_DEPART -> new CombatCueProfile(1.0, 1.0, 143, 2, 3);
+            case RIPTIDE_MOVIE_OPEN -> new CombatCueProfile(1.0, 1.0, 49, 2, 3);
+            case RIPTIDE_MOVIE_ARRIVE -> new CombatCueProfile(1.0, 1.0, 95, 2, 3);
+            case WARP_MOVIE_TRANSIT, TRANSWARP_MOVIE_TRANSIT, RIPTIDE_MOVIE_TRANSIT ->
+                    throw new IllegalArgumentException(
+                            "the Movie's warp bed is a loop the warp client starts and stops, not a one-shot");
             case THRUSTER_LOOP -> throw new IllegalArgumentException(
                     "the engine burn is a loop budgeted per ship by ThrusterLoopController, not a one-shot");
             case TRACTOR_LOOP -> throw new IllegalArgumentException(

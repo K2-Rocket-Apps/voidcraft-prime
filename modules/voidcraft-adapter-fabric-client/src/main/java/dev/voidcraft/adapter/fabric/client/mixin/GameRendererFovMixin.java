@@ -27,7 +27,8 @@ public abstract class GameRendererFovMixin {
             return;
         }
         double decided = answer.getReturnValueD();
-        double rendered = PlayerViewFov.apply(PersonalOptics.applyFov(decided, partialTick));
+        double rendered = PlayerViewFov.apply(
+                dev.voidcraft.adapter.fabric.client.warp.WarpCamera.fov(PersonalOptics.applyFov(decided, partialTick)));
         if (rendered != decided) {
             answer.setReturnValue(rendered);
         }

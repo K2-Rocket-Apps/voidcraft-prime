@@ -1310,6 +1310,8 @@ public final class DevCommands {
                                 .executes(ctx -> runLines(ctx, () -> startScenarioHere(ctx,
                                         OptionalInt.of(IntegerArgumentType.getInteger(ctx, "x")))))
                                 .then(Commands.argument("y", IntegerArgumentType.integer()).then(zArg)))
+                        // "scenario warp watch": the scenario's other half, seen from outside.
+                        .then(Commands.literal("watch").executes(ctx -> runLines(ctx, () -> watchScenario(ctx))))
                         // ADR-0074: "scenario sandbox ship endeavour [...]" names the ship to command and
                         // skips the picker, for scripts and for a console that has nobody to ask.
                         .then(Commands.literal("ship").then(shipArgument()))
@@ -1337,6 +1339,16 @@ public final class DevCommands {
                         () -> requireGateway().scenarioStatus())))
                 .then(Commands.literal("stop").executes(ctx -> runLines(ctx, () -> requireGateway().scenarioStop())))
                 .then(name);
+    }
+
+    private static List<String> watchScenario(CommandContext<CommandSourceStack> ctx) {
+        ServerPlayer player = ctx.getSource().getPlayer();
+        if (player == null) {
+            throw new DevCommandGatewayException("only a player can watch");
+        }
+        return requireGateway().scenarioStart(StringArgumentType.getString(ctx, "name") + "-watch", dimensionOf(ctx),
+                new WorldPoint(player.getX(), player.getY(), player.getZ()), player.getYRot(),
+                Optional.of(player.getUUID()), OptionalInt.empty());
     }
 
     private static List<String> startScenarioAt(CommandContext<CommandSourceStack> ctx, OptionalInt size) {
