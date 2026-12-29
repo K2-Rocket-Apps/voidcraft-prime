@@ -26,11 +26,13 @@ import java.util.Optional;
  * @param missionKilledOnly whether {@code destroyed} is only a mission kill (ADR-0121's MISSION_KILLED: weapons,
  *     propulsion or power capability lost) and not her terminal destruction. ADR-0171 Amendment 5: an emergency warp
  *     overrides a mission kill, never a destruction. False whenever {@code destroyed} is false.
+ * @param linedUp whether her bow points down her lane and has stopped turning; an ordinary warp is not READY until it
+ *     does, so she is always seen to turn onto her heading before she goes
  */
 public record WarpFacts(boolean enabled, RouteFact route, DriveFacts drive, CoreFacts core, boolean navigationOk,
         boolean critical, boolean destroyed, double speedMetresPerSecond, boolean inSpace, boolean inGravityWell,
         List<String> blockers, boolean policyHold, boolean destinationAvailable,
-        boolean bubbleFull, boolean missionKilledOnly) {
+        boolean bubbleFull, boolean missionKilledOnly, boolean linedUp) {
 
     public WarpFacts {
         Objects.requireNonNull(route, "route");
@@ -43,6 +45,15 @@ public record WarpFacts(boolean enabled, RouteFact route, DriveFacts drive, Core
         if (missionKilledOnly && !destroyed) {
             throw new IllegalArgumentException("a mission kill is one kind of out-of-the-fight");
         }
+    }
+
+    /** The facts of a ship already pointing down her lane. */
+    public WarpFacts(boolean enabled, RouteFact route, DriveFacts drive, CoreFacts core, boolean navigationOk,
+            boolean critical, boolean destroyed, double speedMetresPerSecond, boolean inSpace, boolean inGravityWell,
+            List<String> blockers, boolean policyHold, boolean destinationAvailable, boolean bubbleFull,
+            boolean missionKilledOnly) {
+        this(enabled, route, drive, core, navigationOk, critical, destroyed, speedMetresPerSecond, inSpace,
+                inGravityWell, blockers, policyHold, destinationAvailable, bubbleFull, missionKilledOnly, true);
     }
 
     /**

@@ -9,6 +9,7 @@ import dev.voidcraft.client.seat.ExperimentalSteering;
 import dev.voidcraft.client.seat.FighterAssists;
 import dev.voidcraft.client.seat.FighterHandoff;
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
+import dev.voidcraft.adapter.fabric.client.warp.WarpInputGate;
 import net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket;
 import dev.voidcraft.model.helm.PilotControlStyle;
 import org.joml.Quaterniond;
@@ -64,8 +65,7 @@ public final class FighterFlightInput {
 
     /** Minecraft runs several catch-up ticks before rendering; they share one mouse sample. */
     public static void beginFrame() {
-        Minecraft client = Minecraft.getInstance();
-        if (client.screen != null || !client.isWindowActive()) {
+        if (!takesKeys(Minecraft.getInstance())) {
             resetSteering();
         }
         MOUSE.beginFrame(System.nanoTime());
@@ -143,7 +143,7 @@ public final class FighterFlightInput {
         }
         SeatChaseView.fighter(fighter);
         cursor(client);
-        boolean available = next != null && client.screen == null && client.isWindowActive();
+        boolean available = next != null && takesKeys(client);
         if (!available) {
             PRESSED.clear();
             if (!client.isWindowActive()) {
@@ -222,7 +222,7 @@ public final class FighterFlightInput {
     /** A dedicated exit action also drives vanilla sneak as the server's channel-independent failsafe. */
     public static boolean exitHeld() {
         Minecraft client = Minecraft.getInstance();
-        return active() && client.screen == null && client.isWindowActive() && down("stand");
+        return active() && takesKeys(client) && down("stand");
     }
 
     /** The way out must name the actual binding, even when the plant is dead. */
@@ -262,7 +262,7 @@ public final class FighterFlightInput {
             return;
         }
         hadControl = true;
-        boolean flying = client.screen == null && client.isWindowActive();
+        boolean flying = takesKeys(client);
         if (flying && needsNeutral && neutralKeys()) {
             needsNeutral = false;
         }
@@ -312,7 +312,7 @@ public final class FighterFlightInput {
     /** Intercepts only the local player's mouse turn; Minecraft already applied its mouse options. */
     public static boolean mouseTurn(Entity entity, double yawDelta, double pitchDelta) {
         Minecraft client = Minecraft.getInstance();
-        if (entity != client.player || !active() || client.screen != null || !client.isWindowActive()) {
+        if (entity != client.player || !active() || !takesKeys(client)) {
             return false;
         }
         if (down("free_look")) {
@@ -439,8 +439,7 @@ public final class FighterFlightInput {
     /** Keyboard Helm deliberately leaves the pointer free; Alt still permits ordinary free-look. */
     public static boolean freeCursor() {
         Minecraft client = Minecraft.getInstance();
-        return active() && style == PilotControlStyle.KEYBOARD_HELM && client.screen == null
-                && client.isWindowActive() && !down("free_look");
+        return active() && style == PilotControlStyle.KEYBOARD_HELM && takesKeys(client) && !down("free_look");
     }
 
     private static void cursor(Minecraft client) {
@@ -453,6 +452,15 @@ public final class FighterFlightInput {
             cursorReleased = false;
             client.mouseHandler.grabMouse();
         }
+    }
+
+    /**
+     * Whether the fighter's keys and mouse are the pilot's now: no screen has them, the window has the focus, and the
+     * Warp camera's view is not open ({@link WarpInputGate}). These keys are polled from the keyboard, past vanilla's
+     * bindings, so the view must be asked here as well.
+     */
+    private static boolean takesKeys(Minecraft client) {
+        return client.screen == null && client.isWindowActive() && !WarpInputGate.holds();
     }
 
     private static Quaterniond orientation(Minecraft client) {
@@ -551,7 +559,7 @@ public final class FighterFlightInput {
         } else if (action == GLFW.GLFW_PRESS && Minecraft.getInstance().isWindowActive()) {
             SCANCODES_DOWN.add(scanCode);
             // A menu can open and close between client ticks. Its key presses must never queue flight actions.
-            if (!SeatClientState.seated() || Minecraft.getInstance().screen != null) {
+            if (!SeatClientState.seated() || Minecraft.getInstance().screen != null || WarpInputGate.holds()) {
                 return;
             }
             KEYS.forEach((name, mapping) -> {

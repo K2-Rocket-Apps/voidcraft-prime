@@ -22,15 +22,26 @@ import net.minecraft.util.RandomSource;
  */
 final class WarpAudio {
 
+    private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger("voidcraft/warp-client");
     private static TransitHum hum;
+    /** The drive's own cues the Movie's sound takes the place of, with its look. */
+    private static final java.util.Set<CombatCue> MOVIE_SOUNDS = java.util.EnumSet.of(CombatCue.WARP_ENGAGE,
+            CombatCue.WARP_JUMP, CombatCue.WARP_DROP_OUT);
 
     private WarpAudio() {
     }
 
     /** A record arrived: sound its change, and start or stop the hum. */
-    static void onRecord(Warp.Progress before, Warp.Progress after) {
-        WarpCues.on(before, after).ifPresent(cue -> CombatAudioClient.playToViewer(Optional.of(play(cue))));
-        boolean wanted = WarpCues.transitHum(after);
+    static void onRecord(Warp.Progress before, Warp.Progress after, long ship, boolean boarded) {
+        // Coming aboard a ship whose drive is already busy is not hearing it change (WarpCues).
+        WarpCues.on(before, after, boarded).filter(cue -> !WarpClient.MOVIE || !MOVIE_SOUNDS.contains(cue))
+                .ifPresent(cue -> {
+                    LOGGER.info("WARP-SOUND {} aboard ship {}", cue, ship);
+                    CombatAudioClient.playToViewer(Optional.of(play(cue)));
+                });
+        MovieWarpAudio.onRecord(before, after, ship, boarded);
+        // The Movie's look brings the Movie's own sound for the jump, the transit and the drop-out (MovieWarpAudio).
+        boolean wanted = WarpCues.transitHum(after) && !WarpClient.MOVIE;
         if (wanted && (hum == null || hum.isStopped())) {
             hum = new TransitHum();
             Minecraft.getInstance().getSoundManager().play(hum);
@@ -46,6 +57,13 @@ final class WarpAudio {
         if (client.level == null) {
             return;
         }
+        if (WarpClient.MOVIE) {
+            MovieWarpAudio.onEvent(event);
+            return;
+        }
+        if (event.kind() == Warp.EventKind.ENGAGE || event.kind() == Warp.EventKind.CANCEL) {
+            return;
+        }
         CombatCue cue = event.kind() == Warp.EventKind.DEPART ? CombatCue.WARP_JUMP : CombatCue.WARP_DROP_OUT;
         CombatAudioClient.play(client.level, play(cue), event.x(), event.y(), event.z());
     }
@@ -55,8 +73,21 @@ final class WarpAudio {
         CombatAudioClient.playToViewer(Optional.of(play(CombatCue.WARP_ABORT)));
     }
 
+    /**
+     * Her warp is no longer this player's (the server released them, or nothing has been heard of her for too long):
+     * the crew's sounds stop, the bed and the spin-up's piece with them; what they hear of ships outside goes on.
+     */
+    static void endCrew() {
+        MovieWarpAudio.endCrew();
+        if (hum != null) {
+            hum.end();
+            hum = null;
+        }
+    }
+
     /** Disconnect or join: the hum stops. */
     static void reset() {
+        MovieWarpAudio.reset();
         if (hum != null) {
             hum.end();
             hum = null;

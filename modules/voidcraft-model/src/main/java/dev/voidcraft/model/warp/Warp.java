@@ -58,6 +58,20 @@ public final class Warp {
         }
     }
 
+    /** Which way she goes to warp: what her crew and those outside see and hear, and how fast. Set by her crew. */
+    public enum Kind {
+        /** The ordinary warp: her bubble forms, the strings are drawn and let go. */
+        NORMAL,
+        /** Space cracks into blocks, a hole drags her in, and a tunnel carries her, faster than an ordinary warp. */
+        TRANSWARP,
+        /** Light wraps her hull, and she dives into space as if it were water. */
+        RIPTIDE;
+
+        public String word() {
+            return name().toLowerCase(Locale.ROOT);
+        }
+    }
+
     /** What the crew asked the drive to do. */
     public enum Intent {
         /** Validate and charge the confirmed route's warp leg from her present system. */
@@ -78,7 +92,23 @@ public final class Warp {
          * (Engineering's confirmation, critical condition, damaged coils, reactor heat warnings) for this one warp
          * attempt and never its physical ones. Appended, so no intent's wire number moves.
          */
-        EMERGENCY;
+        EMERGENCY,
+        /** Go by an ordinary warp ({@link Kind#NORMAL}). Appended, with the two after it, so no wire number moves. */
+        NORMAL,
+        /** Go by transwarp ({@link Kind#TRANSWARP}). */
+        TRANSWARP,
+        /** Go by Riptide ({@link Kind#RIPTIDE}). */
+        RIPTIDE;
+
+        /** @return the kind of warp this order picks, or null for an order that picks none */
+        public Kind kind() {
+            return switch (this) {
+                case NORMAL -> Kind.NORMAL;
+                case TRANSWARP -> Kind.TRANSWARP;
+                case RIPTIDE -> Kind.RIPTIDE;
+                case ARM, CONFIRM, ENGAGE, ABORT, RESUME, RETURN, EMERGENCY -> null;
+            };
+        }
 
         public String word() {
             return name().toLowerCase(Locale.ROOT);
@@ -134,7 +164,12 @@ public final class Warp {
          * ADR-0171 Amendment 5: an emergency warp needs at least one working coil; the coils she has are all damaged
          * or not operating. Appended, so no refusal's wire number moves.
          */
-        NO_FUNCTIONAL_COIL("no warp coil is working", "repair at least one warp coil");
+        NO_FUNCTIONAL_COIL("no warp coil is working", "repair at least one warp coil"),
+        /**
+         * ADR-0171 Amendment 7: her field is full or filling, and it is still turning her onto her lane. Appended, so
+         * no refusal's wire number moves.
+         */
+        NOT_LINED_UP("she is still coming about onto her lane", "wait for her bow");
 
         /**
          * ADR-0171 Amendment 5's classification of every restriction: whether an emergency warp overrides it. An
@@ -155,7 +190,8 @@ public final class Warp {
                         NOT_AT_LEG_START, NO_DRIVE, COIL_OVERHEATED, CORE_OFFLINE, INSUFFICIENT_POWER,
                         NAVIGATION_LOST, DESTROYED, DESTINATION_UNAVAILABLE, BLOCKED, POLICY, TOO_FAST,
                         IN_GRAVITY_WELL, NOT_IN_SPACE, NOT_CHARGED, BUBBLE_FULL, BUSY, NOTHING_TO_ABORT,
-                        NOTHING_TO_RESUME, TOO_LATE, NOT_AUTHORISED, NOTHING_ARMED, NO_FUNCTIONAL_COIL -> false;
+                        NOTHING_TO_RESUME, TOO_LATE, NOT_AUTHORISED, NOTHING_ARMED, NO_FUNCTIONAL_COIL,
+                        NOT_LINED_UP -> false;
             };
         }
 
@@ -233,11 +269,14 @@ public final class Warp {
      *     {@link Refusal#NONE} when one is physically possible; never an {@link Refusal#overridable() overridable} one
      * @param overridden the procedural restrictions failing now that an emergency warp overrides (or would), at most
      *     {@link #MAX_OVERRIDES}, each {@link Refusal#overridable() overridable}
+     * @param legMetres the length of the leg she is on, metres, 0 when no leg is in hand: with the progress and the
+     *     eta it is what her sensors read as the speed and the distance going by in transit
+     * @param kind which way she goes: the crew's choice, and an ordinary warp while an emergency one is authorised
      */
     public record Progress(long request, State state, Refusal refusal, DropCause dropCause, String fromName,
             String toName, int chargePermille, int coilHeatPermille, int progressPermille, long etaTicks,
             boolean confirmed, float headingX, float headingZ, List<Check> checks, boolean emergency, int coils,
-            int functionalCoils, Refusal emergencyBlock, List<Refusal> overridden) {
+            int functionalCoils, Refusal emergencyBlock, List<Refusal> overridden, double legMetres, Kind kind) {
 
         /** The longest system name sent. */
         public static final int MAX_NAME = 40;
@@ -257,6 +296,7 @@ public final class Warp {
             Objects.requireNonNull(fromName, "fromName");
             Objects.requireNonNull(toName, "toName");
             Objects.requireNonNull(emergencyBlock, "emergencyBlock");
+            Objects.requireNonNull(kind, "kind");
             checks = List.copyOf(Objects.requireNonNull(checks, "checks"));
             overridden = List.copyOf(Objects.requireNonNull(overridden, "overridden"));
             if (request < 0 || fromName.length() > MAX_NAME || toName.length() > MAX_NAME
@@ -267,9 +307,30 @@ public final class Warp {
                     || Math.abs(headingX) > 1.01f || Math.abs(headingZ) > 1.01f
                     || coils < 0 || coils > MAX_COILS || functionalCoils < 0 || functionalCoils > coils
                     || emergencyBlock.overridable() || overridden.size() > MAX_OVERRIDES
-                    || overridden.stream().anyMatch(r -> !r.overridable())) {
+                    || overridden.stream().anyMatch(r -> !r.overridable())
+                    || !Double.isFinite(legMetres) || legMetres < 0) {
                 throw new IllegalArgumentException("invalid warp progress");
             }
+        }
+
+        /** The record of an ordinary warp (wire versions 1 to 3). */
+        public Progress(long request, State state, Refusal refusal, DropCause dropCause, String fromName,
+                String toName, int chargePermille, int coilHeatPermille, int progressPermille, long etaTicks,
+                boolean confirmed, float headingX, float headingZ, List<Check> checks, boolean emergency, int coils,
+                int functionalCoils, Refusal emergencyBlock, List<Refusal> overridden, double legMetres) {
+            this(request, state, refusal, dropCause, fromName, toName, chargePermille, coilHeatPermille,
+                    progressPermille, etaTicks, confirmed, headingX, headingZ, checks, emergency, coils,
+                    functionalCoils, emergencyBlock, overridden, legMetres, Kind.NORMAL);
+        }
+
+        /** The record without the leg's length (wire versions 1 and 2): her sensors then read no speed. */
+        public Progress(long request, State state, Refusal refusal, DropCause dropCause, String fromName,
+                String toName, int chargePermille, int coilHeatPermille, int progressPermille, long etaTicks,
+                boolean confirmed, float headingX, float headingZ, List<Check> checks, boolean emergency, int coils,
+                int functionalCoils, Refusal emergencyBlock, List<Refusal> overridden) {
+            this(request, state, refusal, dropCause, fromName, toName, chargePermille, coilHeatPermille,
+                    progressPermille, etaTicks, confirmed, headingX, headingZ, checks, emergency, coils,
+                    functionalCoils, emergencyBlock, overridden, 0);
         }
 
         /** The record as it was before ADR-0171 Amendment 5: no emergency, no coil counts, nothing overridden. */
@@ -304,10 +365,19 @@ public final class Warp {
      * @param radius the bubble's radius, metres, 1 to 512
      * @param headingX the direction of travel's x, a unit vector in the horizontal plane with {@code headingZ}
      * @param headingZ the direction of travel's z
+     * @param way which way she goes to warp, so those outside see the right one
      */
-    public record Event(EventKind kind, double x, double y, double z, float radius, float headingX, float headingZ) {
+    public record Event(EventKind kind, double x, double y, double z, float radius, float headingX, float headingZ,
+            Kind way) {
+
+        /** An ordinary warp's event (wire version 1). */
+        public Event(EventKind kind, double x, double y, double z, float radius, float headingX, float headingZ) {
+            this(kind, x, y, z, radius, headingX, headingZ, Kind.NORMAL);
+        }
+
         public Event {
             Objects.requireNonNull(kind, "kind");
+            Objects.requireNonNull(way, "way");
             if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z) || !(radius >= 1 && radius <= 512)
                     || !Float.isFinite(headingX) || !Float.isFinite(headingZ)
                     || Math.abs(headingX * headingX + headingZ * headingZ - 1) > 0.01f) {
@@ -325,6 +395,21 @@ public final class Warp {
         /** A ship dropped out of warp early. */
         DROP_OUT,
         /** Issue #43's hazards: the field shook in transit; told to her own crew only, for the tunnel's shudder. */
-        TURBULENCE
+        TURBULENCE,
+        /**
+         * A ship began her spin-up (the Movie's normal warp: her bubble forms and the strings gather before she goes),
+         * told to those outside her so they see it coming.
+         */
+        ENGAGE,
+        /**
+         * A spin-up those outside were told of came to nothing: her bow is let down and she stays. New kinds go last,
+         * so the kinds before them keep their numbers on the wire.
+         */
+        CANCEL,
+        /**
+         * A ship is about to come out of transwarp or Riptide here: space opens for her a little before she does. An
+         * ordinary warp's arrival is told only as it happens.
+         */
+        OPENING
     }
 }

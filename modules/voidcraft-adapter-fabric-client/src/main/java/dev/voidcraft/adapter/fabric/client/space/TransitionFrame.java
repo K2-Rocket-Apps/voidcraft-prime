@@ -31,8 +31,13 @@ public final class TransitionFrame {
     /** A captured frame is shown for at most this long. */
     private static final long FRESH_NANOS = 20_000_000_000L;
 
+    private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger("voidcraft/transition");
+
     private static RenderTarget frame;
     private static long capturedAt;
+    /** When the loading screen first drew, for the log; 0 while none is open. */
+    private static long screenSince;
+    private static boolean screenHeldFrame;
 
     private TransitionFrame() {
     }
@@ -66,6 +71,37 @@ public final class TransitionFrame {
                 GL11.GL_COLOR_BUFFER_BIT, GL11.GL_NEAREST);
         main.bindWrite(true);
         capturedAt = System.nanoTime();
+        LOGGER.info("TRANSITION-FRAME kept from={} to={}", client.level.dimension().location(),
+                destination.location());
+    }
+
+    /**
+     * The loading screen drew (bug 7, 2026-12-28: "the game went dark, and it took so long to load"): the first draw
+     * of each screen is logged, with whether it showed the kept frame.
+     *
+     * @param heldFrame whether the kept frame was drawn
+     */
+    public static void screenDrawn(boolean heldFrame) {
+        if (screenSince == 0) {
+            screenSince = System.nanoTime();
+            screenHeldFrame = heldFrame;
+            Minecraft client = Minecraft.getInstance();
+            LOGGER.info("LOADSCREEN open dim={} heldFrame={}", client.level == null ? "none"
+                    : client.level.dimension().location(), heldFrame);
+        }
+    }
+
+    /** The loading screen closed: how long it was up, and whether the chunk at the player's feet had been built. */
+    public static void screenClosed() {
+        if (screenSince == 0) {
+            return;
+        }
+        Minecraft client = Minecraft.getInstance();
+        net.minecraft.core.BlockPos feet = client.player == null ? null : client.player.blockPosition();
+        LOGGER.info("LOADSCREEN closed after {} ms heldFrame={} pos={} compiled={}",
+                (System.nanoTime() - screenSince) / 1_000_000, screenHeldFrame, feet,
+                feet != null && client.levelRenderer.isChunkCompiled(feet));
+        screenSince = 0;
     }
 
     /**

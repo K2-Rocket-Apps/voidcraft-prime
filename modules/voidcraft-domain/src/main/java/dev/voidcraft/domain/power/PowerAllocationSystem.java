@@ -100,6 +100,11 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
     private final Map<ShipKey, Map<PowerNodeId, Integer>> transients = new LinkedHashMap<>();
     private final Map<ShipKey, PowerAllocationView> last = new LinkedHashMap<>();
     /**
+     * Ships whose last solve read no computed topology (her graph was re-admitted after a lifecycle fence, and P4 had
+     * not yet published a view of it): it served nothing because nothing was known, not because nothing was powered.
+     */
+    private final Set<ShipKey> solvedBlind = new LinkedHashSet<>();
+    /**
      * Each ship's {@link PowerAllocator.Index}, rebuilt only when its published topology changes: a
      * tick's solve then costs the ship's loads and sources, not the conduits between them (Issue #279).
      */
@@ -169,8 +174,8 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         if (live == null || !live.epoch().equals(ship.epoch())) {
             return Optional.empty();
         }
-        PowerPublishedView published = topology.published(ship.ship())
-                .orElseGet(() -> PowerPublishedView.empty(ship.ship(), 0L));
+        Optional<PowerPublishedView> publishedView = topology.published(ship.ship());
+        PowerPublishedView published = publishedView.orElseGet(() -> PowerPublishedView.empty(ship.ship(), 0L));
         Map<PowerNodeId, Integer> extra = transients.getOrDefault(ship.ship(), Map.of());
         ActuatorLoads actuators = actuatorLoads(ship.ship());
         List<PowerAttachedLoad> attached = attachedLoads(ship.ship(), actuators);
@@ -192,6 +197,11 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         topology.emergency().observe(ship, tick, published, view, previousStored, ranks, extra, attached, ceilings);
         stored.put(ship.ship(), new LinkedHashMap<>(view.storedEnergy()));
         last.put(ship.ship(), view);
+        if (publishedView.isPresent() && topology.computed(ship.ship())) {
+            solvedBlind.remove(ship.ship());
+        } else {
+            solvedBlind.add(ship.ship());
+        }
         if (!view.storedEnergy().equals(previousStored)) {
             persistDirty.add(ship.ship());
         }
@@ -212,6 +222,34 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
 
     public Optional<PowerAllocationView> last(ShipKey ship) {
         return Optional.ofNullable(last.get(Objects.requireNonNull(ship, "ship")));
+    }
+
+    /**
+     * Whether her last allocation says what her loads are served: a solve has run since her last lifecycle fence, and
+     * it read her published topology. A move or a reload (leaving {@code ACTIVE}) forgets her allocation, and the graph
+     * is re-admitted before it is published again; until then an unserved load is unknown, not unpowered (seen live
+     * 2026-12-28: a warp move let go of everyone her artificial gravity held, for the tick it was not known).
+     *
+     * @param ship the ship
+     * @return true when {@link #last} describes her loads
+     */
+    public boolean knows(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        return last.containsKey(ship) && !solvedBlind.contains(ship);
+    }
+
+    /**
+     * Why {@link #knows} is false for her, in words, for a log line (final review 2, finding 4).
+     *
+     * @param ship the ship
+     * @return "known", or what is waited for: a solve, or P4 ({@link PowerNetworkSystem#topologyState})
+     */
+    public String unknownBecause(ShipKey ship) {
+        if (knows(ship)) {
+            return "known";
+        }
+        return topology.computed(ship) ? "her topology is computed, and no solve has read it yet"
+                : "P4: " + topology.topologyState(ship);
     }
 
     /**
@@ -419,6 +457,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         }
         if (transition.runsLifecycleFence()) {
             last.remove(key);
+            solvedBlind.remove(key);
             transients.remove(key);
         }
         if (transition.to() == ShipLifecycleState.RETIRED) {
@@ -995,6 +1034,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         priorities.remove(ship);
         transients.remove(ship);
         last.remove(ship);
+        solvedBlind.remove(ship);
         lastJournaled.remove(ship);
         persistDirty.remove(ship);
         pendingInstall.remove(ship);

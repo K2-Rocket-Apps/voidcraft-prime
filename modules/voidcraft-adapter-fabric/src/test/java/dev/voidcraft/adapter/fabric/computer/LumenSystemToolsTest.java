@@ -258,6 +258,21 @@ class LumenSystemToolsTest {
     }
 
     @Test
+    void theComputerSetsTheWayHerWarpGoesWithTheHelmsOwnCommandAsThePanelsKeysDo() {
+        // AGENTS.md's Lumen rule: the warp panel's way keys send /warp normal and /warp transwarp from the Helm's
+        // console, the warp.helm command with the way's intent; the computer's order is that command.
+        assertEquals(new CommandPayload.WarpPayload(dev.voidcraft.model.warp.Warp.Intent.TRANSWARP), submitted(
+                "warp_order", JsonValue.object().put("order", "transwarp").build(), StationCommandKinds.WARP_HELM)
+                .payload());
+        assertEquals(new CommandPayload.WarpPayload(dev.voidcraft.model.warp.Warp.Intent.NORMAL), submitted(
+                "warp_order", JsonValue.object().put("order", "normal").build(), StationCommandKinds.WARP_HELM)
+                .payload());
+        String schema = tool("warp_order").descriptor().parameters().toJson();
+        assertTrue(schema.contains("\"normal\"") && schema.contains("\"transwarp\""), schema);
+        assertFalse(schema.contains("riptide"), "no key on the panel sends it: " + schema);
+    }
+
+    @Test
     void theComputerCanReachTheNewConsolesAndNoToolStandsInForSomebodysConsent() {
         assertTrue(ComputerConsoles.OFFERED.containsAll(List.of(StationRoles.TRANSPORTER, StationRoles.DEFENSE,
                 StationRoles.AUTOMATION)));
