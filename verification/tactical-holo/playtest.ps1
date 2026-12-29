@@ -1,0 +1,56 @@
+[CmdletBinding()]
+param(
+    [switch] $Smoke,
+    [ValidateRange(960, 3840)] [int] $Width = 1600,
+    [ValidateRange(540, 2160)] [int] $Height = 900
+)
+
+$ErrorActionPreference = 'Stop'
+$root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
+$world = 'tactical-' + [Guid]::NewGuid().ToString('N').Substring(0, 12)
+$game = Join-Path $root "run\$world"
+$mode = $Smoke.IsPresent.ToString().ToLowerInvariant()
+$java = if ($env:JAVA_HOME) { Join-Path $env:JAVA_HOME 'bin\javac.exe' } else { 'javac.exe' }
+if ((& $java -version) -notmatch '^javac 17[.]') {
+    throw 'Set JAVA_HOME to a Java 17 JDK for this Minecraft version.'
+}
+
+# A separate run directory keeps the player's options, worlds and screenshots intact.
+New-Item -Path $game -ItemType Directory | Out-Null
+@(
+    'onboardAccessibility:false'
+    'pauseOnLostFocus:false'
+    'guiScale:2'
+    'renderDistance:10'
+    'narrator:0'
+    'tutorialStep:none'
+) | Set-Content -LiteralPath (Join-Path $game 'options.txt') -Encoding Ascii
+Write-Host "Tactical playtest files in $game"
+Write-Host "Follow $game\logs\latest.log for TACTICALTEST messages."
+Push-Location -LiteralPath $root
+try {
+    & .\gradlew.bat --console=plain --init-script 'verification/tactical-holo/playtest.init.gradle' `
+        "-PtacticalWorld=$world" "-PtacticalSmoke=$mode" '-Dvoidcraft.devCommands=true' `
+        '-Dvoidcraft.bridgeDiagnostics=true' runClient "--args=--width $Width --height $Height"
+    if ($LASTEXITCODE -ne 0) {
+        throw "runClient exited with code $LASTEXITCODE."
+    }
+    $ready = Join-Path $game 'tactical-ready.txt'
+    if (-not (Test-Path -LiteralPath $ready -PathType Leaf)) {
+        throw "Tactical did not reach a verified seat and lock. See $game\logs\latest.log"
+    }
+    Get-Content -LiteralPath $ready
+    $expected = @('01-tactical', '02-locked')
+    if ($Smoke) {
+        $expected += '03-salvo'
+    }
+    foreach ($name in $expected) {
+        $png = Get-Item -LiteralPath (Join-Path $game "screenshots\$name.png")
+        if ($png.Length -eq 0) {
+            throw "Empty screenshot at $($png.FullName)"
+        }
+    }
+    Write-Host "Screenshots in $game\screenshots"
+} finally {
+    Pop-Location
+}

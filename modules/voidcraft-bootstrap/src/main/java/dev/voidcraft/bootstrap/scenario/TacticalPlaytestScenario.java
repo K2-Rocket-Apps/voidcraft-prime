@@ -1,0 +1,157 @@
+package dev.voidcraft.bootstrap.scenario;
+
+import dev.voidcraft.domain.ewar.EwarTypes;
+import dev.voidcraft.domain.match.SideId;
+import dev.voidcraft.domain.power.PowerTypes;
+import dev.voidcraft.domain.sensor.SensorTypes;
+import dev.voidcraft.domain.shield.ShieldEmitterTypes;
+import dev.voidcraft.model.actor.ActorKeys;
+import dev.voidcraft.model.ewar.EwarMode;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockFacing;
+import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.station.CommandEnvelope;
+import dev.voidcraft.model.station.CommandPayload;
+import dev.voidcraft.model.station.CommandTarget;
+import dev.voidcraft.model.station.StationCommandKinds;
+import dev.voidcraft.model.station.StationRoles;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+/** A hands-on engagement using the normal fleet, station, IFF, movement and sensing paths. */
+final class TacticalPlaytestScenario implements ScenarioDefinition {
+
+    private static final String CAPITAL = "Capital";
+    private static final String ESCORT = "Escort";
+
+    @Override
+    public String id() {
+        return "tactical";
+    }
+
+    @Override
+    public String title() {
+        return "TACTICAL PLAYTEST";
+    }
+
+    @Override
+    public String summary() {
+        return "a fitted Endeavour, an allied escort, three corvettes and a moving capital refit with decoys";
+    }
+
+    @Override
+    public boolean guardsArena() {
+        return false;
+    }
+
+    @Override
+    public boolean staged() {
+        return true;
+    }
+
+    @Override
+    public Optional<ScenarioSize> size() {
+        return Optional.of(new ScenarioSize("corvettes", 3, 3, 3));
+    }
+
+    @Override
+    public ArenaPlan arena() {
+        return new FleetScenario().arena();
+    }
+
+    @Override
+    public List<ScenarioStep> script(ScenarioRun run) {
+        var extras = new ArrayList<ScenarioStep>();
+        var capital = new CrewedShip(CAPITAL);
+        Blueprint refit = EndeavourTwoHull.blueprint();
+        refit.set(new BlockCell(0, 5, 22), EwarTypes.DECOY_LAUNCHER_BLOCK, BlockFacing.SOUTH);
+        extras.addAll(SandboxScenario.endeavour(capital, "capital", 82, 90, BlockFacing.SOUTH, true, refit,
+                SandboxScenario.fitted()));
+        extras.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, "escort-pad", r -> {
+            BlockCell at = r.context().requireSite().cell(111, 0, 45);
+            return BlockRegion.between(at.offset(-8, 0, -6), at.offset(8, 0, 6));
+        }));
+        extras.addAll(ScenarioBuild.ship(ScenarioLifecycle.SETUP, ESCORT,
+                r -> r.context().requireSite().cell(111, 1, 45), (r, ship) -> ship.plateCentre(),
+                (r, ship) -> EndeavourHull.targetDrone(),
+                ScenarioBuild.fitted(List.of(StationRoles.TACTICAL), PowerTypes.GENERATOR, 2,
+                        ShieldEmitterTypes.EMITTER, 1)));
+        return FleetScenario.script(run, TacticalPlaytestScenario::flagship, extras, List.of(
+                ScenarioStep.act(ScenarioLifecycle.SETUP, "tactical-commission", "assign sides and decoys",
+                        TacticalPlaytestScenario::commission)));
+    }
+
+    private static List<ScenarioStep> flagship(CrewedShip ship) {
+        // A new, face-fed branch from the original nose spine. Both dishes see the forward gunship.
+        Blueprint hull = EndeavourHull.blueprint();
+        // The two added sensors draw 490 W. One capital core keeps the shields and nose bus fully served.
+        hull.set(EndeavourHull.WARP_CORE.get(0), EndeavourTwoHull.capital(PowerTypes.REACTOR_CORE_BLOCK));
+        hull.set(new BlockCell(0, 5, 22), PowerTypes.CONDUIT_BLOCK);
+        hull.set(new BlockCell(0, 6, 22), PowerTypes.CONDUIT_BLOCK);
+        hull.set(new BlockCell(-1, 6, 22), SensorTypes.FIRE_CONTROL_ARRAY_BLOCK, BlockFacing.SOUTH);
+        hull.set(new BlockCell(1, 6, 22), SensorTypes.STRUCTURAL_SCANNER_BLOCK, BlockFacing.SOUTH);
+        return SandboxScenario.endeavour(ship, "", 0, 0, BlockFacing.SOUTH, true, hull, SandboxScenario.fitted());
+    }
+
+    private static void commission(ScenarioRun run) {
+        var ctx = run.context();
+        var sides = ctx.systems().sides();
+        if (sides.ships() != 0 || sides.crew() != 0) {
+            throw new ScenarioException("A match already owns the sides");
+        }
+        var capital = ctx.ship(CAPITAL);
+        var pilot = ctx.crew().seat("Capital pilot", capital, StationRoles.HELM, true);
+        var science = ctx.crew().seat("Capital science", capital, StationRoles.SCIENCE, true);
+        ctx.resources().hold("playtest sides", sides::clear);
+        var blue = new SideId("Blue");
+        var red = new SideId("Red");
+        var own = ctx.ship(FleetScenario.ENDEAVOUR);
+        var escort = ctx.ship(ESCORT);
+        for (var ship : ctx.ships()) {
+            sides.assignShip(ship.key(), ship == own || ship == escort ? blue : red);
+        }
+        ctx.request().player().ifPresent(player -> sides.assignCrew(ActorKeys.fromUuid(player), own.key()));
+        for (var seat : ctx.crew().seats()) {
+            sides.assignCrew(seat.actor(), seat.ship());
+        }
+        var read = new ScenarioReadouts(ctx.systems());
+        var decoy = read.components(capital.key(), EwarTypes.DECOY_LAUNCHER).stream().findFirst()
+                .orElseThrow(() -> new ScenarioException("Capital decoy launcher was not discovered"));
+        var mode = new CommandEnvelope(science.session(), science.takeSequence(), StationCommandKinds.EWAR_SET_MODE,
+                capital.handle(ctx.systems().directory()).orElseThrow(), science.station().id(),
+                new CommandTarget.OnComponent(decoy.key()), new CommandPayload.EwarModePayload(EwarMode.BARRAGE));
+        run.beat("Blue: " + own + " and " + escort + ". Red: the three corvettes and " + capital
+                + ". Press T and wait for DEEP on the forward corvette. Start to release the capital patrol.");
+        run.monitor(new Patrol(pilot, mode));
+    }
+
+    private static final class Patrol implements java.util.function.Consumer<ScenarioRun> {
+        private final CrewSeat pilot;
+        private final CommandEnvelope launch;
+        private int legs;
+        private long next;
+
+        Patrol(CrewSeat pilot, CommandEnvelope launch) {
+            this.pilot = pilot;
+            this.launch = launch;
+        }
+
+        @Override
+        public void accept(ScenarioRun run) {
+            if (run.lifecycle() != ScenarioLifecycle.RUNNING || run.elapsedTicks() < next) {
+                return;
+            }
+            var ctx = run.context();
+            if (legs == 0) {
+                var answer = ctx.systems().gateway().submit(launch, ctx.now());
+                run.beat("Capital decoy launcher: " + answer.status());
+            }
+            var point = ctx.requireSite().cell(legs++ % 2 == 0 ? 45 : 92, 18, 96);
+            var action = ctx.crew().goTo(pilot, new WorldPoint(point.x() + 0.5, point.y(), point.z() + 0.5));
+            run.note(action.describe());
+            next = run.elapsedTicks() + 240;
+        }
+    }
+}

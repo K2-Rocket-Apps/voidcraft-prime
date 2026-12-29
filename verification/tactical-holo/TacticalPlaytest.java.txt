@@ -1,0 +1,280 @@
+package dev.voidcraft.playtest;
+
+import dev.voidcraft.adapter.fabric.client.bridge.TacticalHoloScreen;
+import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
+import dev.voidcraft.adapter.fabric.client.tactical.FireResultClientState;
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.model.firecontrol.SalvoCount;
+import dev.voidcraft.model.lock.LockState;
+import dev.voidcraft.model.sensor.ScanTier;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.util.List;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4d;
+import org.joml.Vector3d;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/** HoloTour's live boarding flow, limited to a fresh local world and the player's actual Tactical seat. */
+public final class TacticalPlaytest implements ClientModInitializer {
+    private static final Logger LOG = LoggerFactory.getLogger("voidcraft/tactical-playtest");
+    private static final String WORLD = System.getProperty("voidcraft.tactical.world", "");
+    private static final boolean SMOKE = Boolean.getBoolean("voidcraft.tactical.smoke");
+
+    private enum Phase { TITLE, JOIN, BUILD, STAGE, START, BOARD, OPEN, CONTACTS, LOCK, FIRE, ANSWER, VERIFY, DONE }
+
+    private Phase phase = Phase.TITLE;
+    private int elapsed;
+    private int wait;
+    private boolean staged;
+    private boolean firing;
+    private String failed = "";
+    private long ship;
+    private String readout = "";
+    private int captured;
+    private int attempts;
+
+    @Override
+    public void onInitializeClient() {
+        LOG.info("TACTICALTEST installed world={} smoke={}", WORLD, SMOKE);
+        ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            String text = message.getString();
+            if (text.contains("STAGED. Nothing fires") || text.contains("STAGED:")) {
+                staged = true;
+            }
+            if (text.contains("OPEN FIRE")) {
+                firing = true;
+            }
+            if (text.contains("[TACTICAL PLAYTEST] FAILED") || text.contains("Unknown or incomplete command")) {
+                failed = text;
+            }
+        });
+        ClientTickEvents.END_CLIENT_TICK.register(this::tick);
+    }
+
+    private void next(Phase step, int delay) {
+        LOG.info("TACTICALTEST phase={}", step);
+        phase = step;
+        elapsed = 0;
+        wait = delay;
+    }
+
+    private void tick(Minecraft client) {
+        if (phase == Phase.DONE) {
+            return;
+        }
+        try {
+            if (!failed.isEmpty()) {
+                throw new IllegalStateException(failed);
+            }
+            if (++elapsed > (phase == Phase.STAGE || phase == Phase.JOIN ? 12_000 : 2_400)) {
+                throw new IllegalStateException("Timed out waiting for " + phase);
+            }
+            if (wait > 0) {
+                wait--;
+                return;
+            }
+            advance(client);
+        } catch (RuntimeException | IOException problem) {
+            LOG.error("TACTICALTEST FAILED phase={} screen={}", phase, client.screen, problem);
+            phase = Phase.DONE;
+            client.stop();
+        }
+    }
+
+    private void advance(Minecraft client) throws IOException {
+        Path game = client.gameDirectory.toPath().toAbsolutePath().normalize();
+        switch (phase) {
+            case TITLE -> {
+                if (!(client.screen instanceof TitleScreen)) {
+                    return;
+                }
+                if (!WORLD.matches("tactical-[a-f0-9]{12}") || !game.endsWith(WORLD)
+                        || Files.exists(game.resolve("saves").resolve(WORLD))) {
+                    throw new IllegalStateException("Expected a fresh playtest directory, got " + game);
+                }
+                client.createWorldOpenFlows().createFreshLevel(WORLD,
+                        new LevelSettings(WORLD, GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                                new GameRules(), WorldDataConfiguration.DEFAULT),
+                        new WorldOptions(153L, false, false),
+                        registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                                .getOrThrow(WorldPresets.FLAT).createWorldDimensions());
+                next(Phase.JOIN, 40);
+            }
+            case JOIN -> {
+                if (client.player != null && client.level != null && client.getSingleplayerServer() != null) {
+                    for (String command : List.of("gamerule doDaylightCycle false", "gamerule doWeatherCycle false",
+                            "gamerule doMobSpawning false", "weather clear", "time set noon", "tp @s 0 -60 0 0 0")) {
+                        client.player.connection.sendCommand(command);
+                    }
+                    next(Phase.BUILD, 60);
+                }
+            }
+            case BUILD -> {
+                client.player.connection.sendCommand("voidcraftdev scenario tactical");
+                next(Phase.STAGE, 20);
+            }
+            case STAGE -> {
+                if (staged) {
+                    if (SMOKE) {
+                        client.player.connection.sendCommand("voidcraftdev scenario tactical start");
+                        next(Phase.START, 10);
+                    } else {
+                        next(Phase.BOARD, 30);
+                    }
+                }
+            }
+            case START -> {
+                if (firing) {
+                    next(Phase.BOARD, 20);
+                }
+            }
+            case BOARD -> board(client);
+            case OPEN -> {
+                if (client.screen instanceof TacticalHoloScreen) {
+                    next(Phase.CONTACTS, 65);
+                } else if (elapsed > 100) {
+                    next(Phase.BOARD, 15);
+                }
+            }
+            case CONTACTS -> {
+                var report = ScienceClientState.current();
+                if (report.isPresent() && !report.get().knowledge().contacts().isEmpty()) {
+                    grab(client, "01-tactical");
+                    press(client, GLFW.GLFW_KEY_T);
+                    next(Phase.LOCK, 10);
+                }
+            }
+            case LOCK -> lock(client);
+            case FIRE -> {
+                grab(client, "02-locked");
+                if (SMOKE) {
+                    press(client, GLFW.GLFW_KEY_SPACE);
+                    next(Phase.ANSWER, 8);
+                } else {
+                    next(Phase.VERIFY, 2);
+                }
+            }
+            case ANSWER -> {
+                var result = FireResultClientState.salvo(ship);
+                if (result.isPresent()) {
+                    LOG.info("TACTICALTEST salvo={}", result.get());
+                    grab(client, "03-salvo");
+                    int fired = result.get().total(SalvoCount.FIRED);
+                    if (fired == 0) {
+                        throw new IllegalStateException("No bank fired");
+                    }
+                    readout += " fired=" + fired + " hit=" + result.get().total(SalvoCount.HIT);
+                    next(Phase.VERIFY, 10);
+                }
+            }
+            case VERIFY -> {
+                if (captured == (SMOKE ? 3 : 2) && client.screen instanceof TacticalHoloScreen holo) {
+                    String ready = WORLD + " ship=" + ship + " " + readout + " " + holo.harnessState();
+                    Files.writeString(game.resolve("tactical-ready.txt"), ready, StandardOpenOption.CREATE_NEW);
+                    LOG.info("TACTICALTEST READY {}", ready);
+                    next(Phase.DONE, 0);
+                    if (SMOKE) {
+                        client.stop();
+                    }
+                }
+            }
+            case DONE -> { }
+        }
+    }
+
+    // The staging gate boards the player on the bridge. Search only within reach in her current frame.
+    private void board(Minecraft client) {
+        wait = 10;
+        if (++attempts > 180) {
+            throw new IllegalStateException("No reachable Tactical console aboard the flagship");
+        }
+        var aboard = VsClientShipTransforms.shipCarrying(client.player);
+        if (aboard.isEmpty()) {
+            return;
+        }
+        ship = aboard.get();
+        var frame = VsClientShipTransforms.tickShipToWorld(client.level, ship);
+        if (frame.isEmpty()) {
+            return;
+        }
+        Vec3 eye = client.player.getEyePosition();
+        Vector3d local = new Matrix4d(frame.get()).invert().transformPosition(new Vector3d(eye.x, eye.y, eye.z));
+        BlockPos at = BlockPos.containing(local.x, local.y, local.z);
+        for (BlockPos cell : BlockPos.betweenClosed(at.offset(-4, -3, -4), at.offset(4, 3, 4))) {
+            var block = client.level.getBlockState(cell).getBlock();
+            if (BuiltInRegistries.BLOCK.getKey(block).toString().equals("voidcraft:tactical_console")) {
+                Vec3 hit = Vec3.atCenterOf(cell).add(0, 0, -0.5);
+                if (hit.distanceToSqr(local.x, local.y, local.z) > 4.5 * 4.5) {
+                    continue;
+                }
+                var result = client.gameMode.useItemOn(client.player, InteractionHand.MAIN_HAND,
+                        new BlockHitResult(hit, Direction.NORTH, cell.immutable(), false));
+                client.player.swing(InteractionHand.MAIN_HAND);
+                LOG.info("TACTICALTEST ship={} console={} use={}", ship, cell, result);
+                next(Phase.OPEN, 10);
+                return;
+            }
+        }
+    }
+
+    private void lock(Minecraft client) {
+        var report = ScienceClientState.current().orElseThrow();
+        if (report.solution().isEmpty()) {
+            if (elapsed % 100 == 0) {
+                press(client, GLFW.GLFW_KEY_T);
+            }
+            return;
+        }
+        var target = report.solution().get();
+        if (target.tier() == ScanTier.DEEP && report.locks().stream().anyMatch(lock ->
+                lock.contact().equals(target.contact()) && lock.state() == LockState.LOCKED)) {
+            readout = "contact=" + target.contact().value() + " scan=" + target.tier()
+                    + " quality=" + target.qualityPermille() + " lock=LOCKED";
+            LOG.info("TACTICALTEST {}", readout);
+            next(Phase.FIRE, 10);
+        }
+    }
+
+    private static void press(Minecraft client, int key) {
+        var screen = (TacticalHoloScreen) client.screen;
+        screen.keyPressed(key, 0, 0);
+        screen.keyReleased(key, 0, 0);
+    }
+
+    private void grab(Minecraft client, String name) {
+        var screen = (TacticalHoloScreen) client.screen;
+        LOG.info("TACTICALTEST shot={} {}", name, screen.harnessState());
+        Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message ->
+                client.execute(() -> {
+                    if (client.gameDirectory.toPath().resolve("screenshots/" + name + ".png").toFile().length() > 0) {
+                        captured++;
+                    } else {
+                        failed = message.getString();
+                    }
+                }));
+    }
+}

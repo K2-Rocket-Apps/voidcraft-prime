@@ -19,6 +19,7 @@ public final class ScenarioCatalog {
                 .register(new ShieldStressScenario())
                 .register(new SandboxScenario(hangars))
                 .register(new FleetScenario())
+                .register(new TacticalPlaytestScenario())
                 .register(new ScaleProbeScenario())
                 .register(new TowScenario())
                 .register(new SoloScenario())

@@ -1,0 +1,119 @@
+package dev.voidcraft.bootstrap.scenario;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.adapter.fabric.bridge.TacticalBankButtons;
+import dev.voidcraft.adapter.fake.FakeShipWorld;
+import dev.voidcraft.domain.ewar.EwarTypes;
+import dev.voidcraft.domain.launcher.LauncherTypes;
+import dev.voidcraft.domain.sensor.SensorTypes;
+import dev.voidcraft.model.actor.ActorKeys;
+import dev.voidcraft.model.ewar.EwarExtension;
+import dev.voidcraft.model.ewar.EwarMode;
+import dev.voidcraft.model.launcher.MagazineExtension;
+import dev.voidcraft.model.lock.LockState;
+import dev.voidcraft.model.projectile.MunitionKind;
+import dev.voidcraft.model.sensor.ObserverId;
+import dev.voidcraft.model.sensor.ScanTier;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.station.CommandEnvelope;
+import dev.voidcraft.model.station.CommandPayload;
+import dev.voidcraft.model.station.CommandStatus;
+import dev.voidcraft.model.station.CommandTarget;
+import dev.voidcraft.model.station.SessionKey;
+import dev.voidcraft.model.station.StationCommandKinds;
+import dev.voidcraft.model.station.StationAccessMode;
+import dev.voidcraft.model.station.StationRoles;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+class TacticalPlaytestScenarioTest {
+    @Test
+    void firstContactEarnsDeepFromThePlayersOwnTacticalSeat() {
+        var player = UUID.fromString("00000000-0000-0000-0000-00000000f1ee");
+        var harness = new ScenarioHarness();
+        var stage = new FakeScenarioStage(harness.world);
+        var manager = new ScenarioManager(ScenarioCatalog.builtIn(), harness.systems, stage);
+        harness.step(null);
+        manager.start("tactical", new ScenarioStartRequest(FakeShipWorld.OVERWORLD,
+                new WorldPoint(0.5, FakeScenarioStage.SURFACE_Y + 1, 0.5), 0f, Optional.of(player),
+                OptionalInt.empty()));
+        ScenarioRun run = manager.active().orElseThrow();
+        harness.runUntil(manager, 10_000, () -> run.lifecycle() == ScenarioLifecycle.STAGED || run.lifecycle().ended());
+        assertEquals(ScenarioLifecycle.STAGED, run.lifecycle(), run.failure() + "\n"
+                + String.join("\n", stage.announcements()));
+        ScenarioContext ctx = run.context();
+        var read = new ScenarioReadouts(ctx.systems());
+        var own = ctx.ship(FleetScenario.ENDEAVOUR);
+        var first = ctx.ship(FleetScenario.name(0));
+        var ally = ctx.ship("Escort");
+        var capital = ctx.ship("Capital");
+        assertTrue(ctx.systems().sides().sameSide(own.key(), ally.key()));
+        assertTrue(ctx.systems().sides().owns(capital.key())
+                && !ctx.systems().sides().sameSide(own.key(), capital.key()));
+        assertEquals(2, read.components(own.key(), LauncherTypes.MAGAZINE).size());
+        assertEquals(1, read.components(own.key(), SensorTypes.FIRE_CONTROL_ARRAY).size());
+        assertEquals(1, read.components(own.key(), SensorTypes.STRUCTURAL_SCANNER).size());
+        assertEquals(1, read.components(capital.key(), EwarTypes.DECOY_LAUNCHER).size());
+        assertTrue(read.roundsLoaded(own.key()) > 0);
+        for (var magazine : read.components(own.key(), LauncherTypes.MAGAZINE)) {
+            var load = (MagazineExtension) magazine.extension().orElseThrow();
+            assertEquals(MunitionKind.TORPEDO, load.loadedKind());
+            assertTrue(load.feedsLauncher().isPresent());
+        }
+        for (var type : java.util.List.of(SensorTypes.FIRE_CONTROL_ARRAY, SensorTypes.STRUCTURAL_SCANNER,
+                SensorTypes.SURVEY_ARRAY)) {
+            assertTrue(read.served(own.key(), read.components(own.key(), type).get(0).key()) > 0, type.toString());
+        }
+        var session = new SessionKey(9_071L, 1);
+        var station = ctx.systems().stations().stationsOf(own.key(), StationRoles.TACTICAL).get(0);
+        var actor = ActorKeys.fromUuid(player);
+        harness.stationGateway.openSession(session, actor, own.handle(ctx.systems().directory()).orElseThrow(),
+                station.id(), StationAccessMode.SERVER, ctx.now()).orElseThrow();
+        harness.stationGateway.acquire(session, ctx.now()).orElseThrow();
+        // A live console renews its player's lease every tick, even during the scan hold.
+        run.monitor(step -> harness.stationGateway.touch(session, step.context().now()));
+        harness.runUntil(manager, 65, () -> false);
+        long token = ctx.systems().bridge().nextDesignationToken(session, own.key(), StationRoles.TACTICAL)
+                .orElseThrow();
+        var handle = own.handle(ctx.systems().directory()).orElseThrow();
+        var press = new CommandEnvelope(session, 1L, StationCommandKinds.TARGETING_SELECT, handle, station.id(),
+                CommandTarget.NONE, new CommandPayload.TargetSelectionPayload(token, OptionalInt.empty()));
+        var ack = harness.stationGateway.submit(press, ctx.now());
+        assertEquals(CommandStatus.ACCEPTED, ack.status(), ack.toString());
+        harness.runUntil(manager, 10, () -> false);
+        assertEquals(Optional.of(first.key()), ctx.systems().bridge()
+                .designatedTarget(session, own.key(), StationRoles.TACTICAL));
+        long ticks = harness.runUntil(manager, 900, () -> ctx.systems().knowledge().all().stream()
+                .filter(k -> k.context().actor().equals(actor))
+                .anyMatch(k -> k.of(first.key()).map(record -> record.tier() == ScanTier.DEEP).orElse(false)));
+        assertTrue(ticks < 900, "Tactical never earned DEEP");
+        assertEquals(LockState.LOCKED, ctx.systems().locks().of(new ObserverId(session.session()), first.key())
+                .orElseThrow().cycle().state());
+        var start = read.world(capital, capital.plateCentre()).orElseThrow();
+        manager.startStaged("tactical");
+        var fire = TacticalBankButtons.pressFor(TacticalBankButtons.FIRE_ALL_BEARING, own.key()).orElseThrow();
+        var answer = harness.stationGateway.submit(new CommandEnvelope(session, 2L, fire.kind(), handle, station.id(),
+                fire.target(), fire.payload()), ctx.now());
+        assertEquals(CommandStatus.ACCEPTED, answer.status(), answer.toString());
+        harness.runUntil(manager, 900, () -> read.shieldTally(own.key()).hits() > 0);
+        assertTrue(read.shieldTally(own.key()).hits() > 0, "incoming fire must reach the shield");
+        harness.runUntil(manager, 120, () -> read.shieldTally(first.key()).hits() > 0);
+        harness.runUntil(manager, 20, () -> false);
+        var decoy = read.components(capital.key(), EwarTypes.DECOY_LAUNCHER).get(0);
+        assertEquals(EwarMode.BARRAGE, ((EwarExtension) decoy.extension().orElseThrow()).mode(),
+                stage.announcements().toString());
+        assertTrue(read.served(capital.key(), decoy.key()) > 0);
+        assertTrue(harness.runUntil(manager, 240, () ->
+                read.world(capital, capital.plateCentre()).orElseThrow().x() < start.x() - 1) < 240,
+                "the enemy patrol crossed at least one metre toward its waypoint");
+        assertTrue(read.shieldTally(first.key()).hits() > 0,
+                "fire bearing reached the forward ship " + harness.fireResults.salvoOf(session));
+        manager.stop();
+        assertEquals(0, ctx.systems().sides().ships());
+        assertEquals(0, ctx.systems().sides().crew());
+    }
+}

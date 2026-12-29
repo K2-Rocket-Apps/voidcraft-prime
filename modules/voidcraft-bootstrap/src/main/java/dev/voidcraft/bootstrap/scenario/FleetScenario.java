@@ -163,6 +163,13 @@ public final class FleetScenario implements ScenarioDefinition {
 
     @Override
     public List<ScenarioStep> script(ScenarioRun run) {
+        return script(run, SandboxScenario::endeavour, List.of(), List.of());
+    }
+
+    // The Tactical playtest uses the same boarding, protection and combat loop with its own fitted arena.
+    static List<ScenarioStep> script(ScenarioRun run,
+            java.util.function.Function<CrewedShip, List<ScenarioStep>> buildFlagship,
+            List<ScenarioStep> additionalShips, List<ScenarioStep> commissioning) {
         int count = run.context().size() > 0 ? run.context().size() : SIZE.defaultValue();
         Optional<HullProfile> capital = SandboxScenario.capital(run);
         boolean cosco = capital.isPresent();
@@ -196,7 +203,7 @@ public final class FleetScenario implements ScenarioDefinition {
             run.monitor(CombatSteps.narrator(endeavour));
             run.monitor(r -> keeper[0].observe(r));
             steps.add(ScenarioBuild.survey());
-            steps.addAll(SandboxScenario.endeavour(endeavour));
+            steps.addAll(buildFlagship.apply(endeavour));
         }
         for (int i = 0; i < count; i++) {
             int index = i;
@@ -204,6 +211,7 @@ public final class FleetScenario implements ScenarioDefinition {
                     : corvette(index, flagship, r -> endeavourAim(r, index), false));
         }
         // Task #54: every ship stands on its pad now, and the open arena between them need not tick.
+        steps.addAll(additionalShips);
         steps.add(ScenarioBuild.keepGroundLoaded());
         for (int i = 0; i < count; i++) {
             CrewedShip corvette = corvettes.get(i);
@@ -220,6 +228,7 @@ public final class FleetScenario implements ScenarioDefinition {
                 "the " + endeavour + "'s shields to charge", cosco ? 3_600 : 1_200,
                 r -> charged(r.context(), endeavour),
                 r -> new ScenarioReadouts(r.context().systems()).shieldSummary(endeavour.ship(r.context()).key())));
+        steps.addAll(commissioning);
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "briefing", "tell the player where everything is",
                 r -> {
                     if (cosco) {
@@ -228,7 +237,7 @@ public final class FleetScenario implements ScenarioDefinition {
                         briefing(r, endeavour, count);
                     }
                 }));
-        steps.add(ScenarioStep.gate("staged", "you to say /voidcraftdev scenario fleet start",
+        steps.add(ScenarioStep.gate("staged", "you to say /voidcraftdev scenario " + run.definition().id() + " start",
                 r -> aboard(r, endeavour, cosco ? hull[0] : null)));
 
         steps.add(ScenarioStep.act(ScenarioLifecycle.RUNNING, "open-fire", "open fire", r -> {
@@ -516,8 +525,9 @@ public final class FleetScenario implements ScenarioDefinition {
                 run.beat("You are not online in this dimension, so you were not put aboard the " + endeavour + ".");
             }
         }
+        String command = " /voidcraftdev scenario " + run.definition().id();
         run.beat("STAGED. Nothing fires until you say so: walk her, open any console, lock a target. Type"
-                + " /voidcraftdev scenario fleet start to begin; /voidcraftdev scenario fleet status or stop.");
+                + command + " start to begin;" + command + " status or stop.");
     }
 
     // ------------------------------------------------------------------ the battle
