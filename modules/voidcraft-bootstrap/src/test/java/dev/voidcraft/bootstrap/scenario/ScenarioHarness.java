@@ -743,7 +743,8 @@ final class ScenarioHarness {
         tractors.addLinkHook(alertFeed);
 
         ShieldSnapshotSource shieldSnapshots = ShieldSnapshotSource.of(shields);
-        ComponentTruthContributor componentTruth = new ComponentTruthContributor(registry, SubsystemCatalog.builtIn());
+        ComponentTruthContributor componentTruth =
+                new ComponentTruthContributor(registry, SubsystemCatalog.builtIn(), power);
         // ADR-0068's ledger and Issue #312's combat status, composed as VoidcraftBootstrap composes them:
         // before the sweep, whose classification scans disclose whether a contact is still in the fight.
         conditionLedger = new ComponentConditionLedger(registry);

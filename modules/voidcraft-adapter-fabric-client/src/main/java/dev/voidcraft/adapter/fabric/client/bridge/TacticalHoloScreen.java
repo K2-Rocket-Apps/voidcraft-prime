@@ -62,7 +62,7 @@ import org.joml.Vector3d;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * The Tactical console as a hologram (Issue #505, ADR-0135 Amendment 3): the whole window, five pages, every key a
+ * The Tactical console as a hologram (Issue #505, ADR-0135 Amendment 3): the whole window, six pages, every key a
  * classic Tactical key under its own button id.
  *
  * <p>It replaces {@link TacticalConsoleScreen} as the screen a Tactical console opens, and that screen stays one key
@@ -87,7 +87,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
     static final long BOOT_MS = 2_300;
 
     /** The page and the weapon family last shown: kept for the session, so reopening the console returns to them. */
-    private static HoloPage page = HoloPage.BATTLESPACE;
+    private static HoloPage page = HoloPage.TARGET;
     private static WeaponFamily family = WeaponFamily.PHASERS;
 
     /** The holotank's camera, the reticle's tank.motion, the tank.trails and the fire results' effects. */
@@ -98,7 +98,24 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
     /** The Weapons and Defense pages' cameras. */
     double defenseYaw = 0.8;
     double defensePitch = 0.35;
-    double targetYaw;
+    double targetYaw = 0.68;
+    double targetPitch = 0.35;
+    double targetZoom = 1.0;
+    double panX;
+    double panY;
+    double cut = 1.0;
+    int tab;
+    long confirmToken = -1;
+    long confirmUntil;
+    boolean slicing;
+    boolean trackView;
+    boolean boxMode;
+    double dragStartX;
+    double dragStartY;
+    long dragToken;
+    long pickAt;
+    long pickToken;
+    dev.voidcraft.model.targeting.HullArea picked;
 
     /** The waves crossing the seat's own shield shell and the target's, and when its hull was last struck. */
     final List<HoloSolids.Ripple> ownRipples = new ArrayList<>();
@@ -116,7 +133,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
     private long followedShipTarget = ReticleMotion.NONE;
     private dev.voidcraft.model.sensor.ContactToken followedOwn;
     private TacticalHoloFrame frame;
-    private boolean dragging;
+    boolean dragging;
     private final Set<Integer> held = new HashSet<>();
     private final ShipAlertPresentation alerts = new ShipAlertPresentation();
 
@@ -182,7 +199,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
      */
     public void show(HoloPage shown) {
         if (page != shown) {
-            if (page == HoloPage.VIEW || page == HoloPage.TARGET) {
+            if (page == HoloPage.VIEW || page == HoloPage.TARGET || page == HoloPage.FLEET) {
                 HoloExteriorView.leave();
             }
             page = shown;
@@ -209,6 +226,22 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
      */
     public static boolean showsView(net.minecraft.client.gui.screens.Screen screen) {
         return screen instanceof TacticalHoloScreen && page == HoloPage.VIEW;
+    }
+
+    void submitSet(long token, int bits) {
+        if (frame == null || !frame.seatDesignates() || frame.designated.token().value() != token) {
+            return;
+        }
+        if (bits == 0) {
+            send(dev.voidcraft.adapter.fabric.bridge.TacticalAimButtons.CENTRE);
+            return;
+        }
+        var packet = net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create();
+        packet.writeInt(menu.containerId);
+        packet.writeLong(token);
+        packet.writeInt(bits);
+        net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(
+                dev.voidcraft.adapter.fabric.bridge.TargetSetPacket.CHANNEL, packet);
     }
 
     void send(int buttonId) {
@@ -447,7 +480,9 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
                 f.pen.alpha *= 0.5;
             }
             if (page != HoloPage.VIEW) {
+                f.pen.program(f, BridgePrograms.SIGNAL);
                 backdrop(f);
+                f.pen.program(f, BridgePrograms.GLASS);
             }
             if (!bound()) {
                 f.pen.text(Component.translatable("voidcraft.tactical.holo.unbound"), f.layout.width() / 2.0,
@@ -455,7 +490,8 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
             } else {
                 switch (page) {
                     case BATTLESPACE -> HoloBattlespace.render(this, f);
-                    case TARGET -> HoloTargetPage.render(this, f, minecraft);
+                    case TARGET -> TargetDesk.render(this, f, minecraft);
+                    case FLEET -> TargetDesk.fleet(this, f, minecraft);
                     case WEAPONS -> HoloWeaponsPage.render(this, f);
                     case DEFENSE -> HoloDefensePage.render(this, f);
                     case VIEW -> HoloViewPage.render(this, f, minecraft);
@@ -463,6 +499,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
                 }
             }
             f.pen.flushText();
+            f.pen.program(f, BridgePrograms.GLASS);
             titleBar(f);
             commandBar(f);
             f.pen.flushText();
@@ -584,6 +621,9 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
                     HoloExteriorView.showing() != HoloExteriorView.Source.EYES,
                     () -> HoloExteriorView.next(menu::status),
                     Component.translatable("voidcraft.tactical.holo.key.view_camera.tooltip"));
+        } else if (page != HoloPage.BATTLESPACE) {
+            f.key(at[5], Component.translatable(HoloPage.VIEW.nameKey()), HoloPen.CYAN, true,
+                    false, () -> show(HoloPage.VIEW), null);
         } else {
             f.key(at[5], Component.translatable("voidcraft.tactical.holo.key.camera." + tank.tankMode), HoloPen.CYAN,
                     page == HoloPage.BATTLESPACE, tank.tankMode != 0, () -> tank.tankMode = (tank.tankMode + 1) % 4,
@@ -595,7 +635,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         f.key(at[7], Component.translatable("voidcraft.tactical.holo.key.leave"),
                 HoloPen.DIM, true, false, this::onClose,
                 Component.translatable("voidcraft.tactical.holo.key.leave.tooltip"));
-        String[] hints = {"t", "r", "space", "g", "", "c", "h", "escape"};
+        String[] hints = {"t", "r", "space", "g", "e", "c", "h", "escape"};
         for (int index = 0; index < count; index++) {
             if (!hints[index].isEmpty()) {
                 f.hint(at[index], hints[index]);
@@ -711,6 +751,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         TacticalHoloFrame f = frame;
         if (f == null || button != 0) {
+            dragging = button == 1 && page == HoloPage.TARGET;
             return true;
         }
         double toUnits = minecraft.getWindow().getGuiScale() / f.layout.unit();
@@ -725,6 +766,14 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
                 return true;
             }
         }
+        dragStartX = x;
+        dragStartY = y;
+        dragToken = f.seatDesignates() ? f.designated.token().value() : -1;
+        HoloLayout.Box table = f.layout.hero();
+        if (page == HoloPage.TARGET && table.holds(x, y) && x >= table.right() - 18) {
+            slicing = true;
+            cut = TargetDesk.cut(table, y);
+        }
         // A press on no key belongs to the page: it orbits a hologram or looks around. It is consumed here, so the
         // container screen never reads it as a click outside its panel.
         dragging = true;
@@ -733,13 +782,20 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (dragging && button == 0 && !slicing && page == HoloPage.TARGET && frame != null
+                && minecraft != null && frame.seatDesignates() && dragToken == frame.designated.token().value()
+                && frame.layout.hero().holds(dragStartX, dragStartY)) {
+            double unit = minecraft.getWindow().getGuiScale() / frame.layout.unit();
+            TargetDesk.release(this, frame, mouseX * unit, mouseY * unit);
+        }
         dragging = false;
+        slicing = false;
         return true;
     }
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
-        if (!dragging || button != 0 || minecraft == null) {
+        if (!dragging || minecraft == null) {
             return true;
         }
         double scale = minecraft.getWindow().getGuiScale();
@@ -751,7 +807,19 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
                 tank.tankPitch = Math.max(0.08, Math.min(1.5, tank.tankPitch + dragY * scale * 0.003));
                 tank.tankPitchGoal = tank.tankPitch;
             }
-            case TARGET -> targetYaw += dragX * scale * 0.004;
+            case TARGET -> {
+                if (slicing && frame != null) {
+                    cut = TargetDesk.cut(frame.layout.hero(), mouseY * scale / frame.layout.unit());
+                } else if (boxMode && button == 0) {
+                    return true;
+                } else if (button == 1) {
+                    panX = Math.max(-100, Math.min(100, panX + dragX * scale / frame.layout.unit()));
+                    panY = Math.max(-90, Math.min(90, panY + dragY * scale / frame.layout.unit()));
+                } else {
+                    targetYaw += dragX * scale * 0.004;
+                    targetPitch = Math.max(-1.45, Math.min(1.45, targetPitch + dragY * scale * 0.004));
+                }
+            }
             case WEAPONS -> {
                 // The fire control board is a plan: there is nothing to orbit.
             }
@@ -788,6 +856,8 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
             HoloExteriorView.scroll(delta);
         } else if (page == HoloPage.VIEW) {
             zoom(delta > 0.0 ? ViewZoom.in(zoom) : ViewZoom.out(zoom));
+        } else if (page == HoloPage.TARGET) {
+            targetZoom = Math.max(0.65, Math.min(4.2, targetZoom * Math.pow(1.14, delta)));
         } else if (page == HoloPage.BATTLESPACE) {
             tank.tankZoomGoal = Math.max(0.6, Math.min(3.2, tank.tankZoomGoal * (delta > 0.0 ? 1.14 : 0.88)));
         } else if (page == HoloPage.WEAPONS) {
@@ -803,6 +873,11 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
             return keyCode != GLFW.GLFW_KEY_ESCAPE || super.keyPressed(keyCode, scanCode, modifiers);
         }
         HoloPage[] pages = HoloPage.values();
+        if (page == HoloPage.TARGET && hasShiftDown() && keyCode >= GLFW.GLFW_KEY_1
+                && keyCode <= GLFW.GLFW_KEY_5) {
+            send(dev.voidcraft.adapter.fabric.bridge.TacticalAimButtons.GROUP + keyCode - GLFW.GLFW_KEY_1);
+            return true;
+        }
         if (keyCode >= GLFW.GLFW_KEY_1 && keyCode < GLFW.GLFW_KEY_1 + pages.length) {
             show(pages[keyCode - GLFW.GLFW_KEY_1]);
             return true;
@@ -821,11 +896,15 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
                     send(TacticalBankButtons.TORPEDO_SALVO);
                 }
             }
+            case GLFW.GLFW_KEY_E -> send(BridgeStationBlockEntity.BUTTON_TACTICAL_ENGAGE_ALL);
+            case GLFW.GLFW_KEY_V -> show(pages[(page.ordinal() + 1) % pages.length]);
             case GLFW.GLFW_KEY_C -> {
                 if (page == HoloPage.VIEW) {
                     HoloExteriorView.next(menu::status);
-                } else {
+                } else if (page == HoloPage.BATTLESPACE) {
                     tank.tankMode = (tank.tankMode + 1) % 4;
+                } else {
+                    show(HoloPage.VIEW);
                 }
             }
             case GLFW.GLFW_KEY_H -> {

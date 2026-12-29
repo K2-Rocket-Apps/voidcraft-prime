@@ -84,6 +84,8 @@ record TargetAimStrip(List<List<Key>> rows, String readoutKey, Optional<String> 
         } else if (aim instanceof AimSpec.Subsystem chosen) {
             readout = "voidcraft.tactical.aim.readout.part";
             argument = Optional.of(Integer.toString(chosen.index() + 1));
+        } else if (aim instanceof AimSpec.Salvo order) {
+            readout = order.whole() ? "voidcraft.tactical.desk.ship" : "voidcraft.tactical.desk.selection";
         } else if (aim instanceof AimSpec.ScienceMark) {
             readout = "voidcraft.tactical.aim.readout.mark";
         } else {

@@ -187,6 +187,7 @@ class StationCommandBusTest {
         bus.register(new RecordingHandler(StationCommandKinds.SENSOR_MARK_SUBSYSTEM));
         bus.register(new RecordingHandler(StationCommandKinds.SENSOR_SET_FIRE_CONTROL_MODE));
         bus.register(new RecordingHandler(StationCommandKinds.SENSOR_SCAN_TARGET));
+        bus.register(new RecordingHandler(StationCommandKinds.SENSOR_SET_SCAN_FOCUS));
         bus.register(new RecordingHandler(StationCommandKinds.NAV_SET_ROUTE));
         bus.register(new RecordingHandler(StationCommandKinds.WEAPON_SET_ENGAGE_ALL));
         bus.register(new RecordingHandler(StationCommandKinds.VIEWSCREEN_REQUEST_VIEW));
@@ -524,6 +525,7 @@ class StationCommandBusTest {
             narrowBus.register(new RecordingHandler(StationCommandKinds.SENSOR_MARK_SUBSYSTEM));
             narrowBus.register(new RecordingHandler(StationCommandKinds.SENSOR_SET_FIRE_CONTROL_MODE));
             narrowBus.register(new RecordingHandler(StationCommandKinds.SENSOR_SCAN_TARGET));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.SENSOR_SET_SCAN_FOCUS));
             narrowBus.register(new RecordingHandler(StationCommandKinds.NAV_SET_ROUTE));
             narrowBus.register(new RecordingHandler(StationCommandKinds.WEAPON_SET_ENGAGE_ALL));
             narrowBus.register(new RecordingHandler(StationCommandKinds.VIEWSCREEN_REQUEST_VIEW));

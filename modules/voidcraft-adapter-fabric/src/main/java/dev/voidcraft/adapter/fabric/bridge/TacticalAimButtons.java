@@ -69,19 +69,10 @@ public final class TacticalAimButtons {
     public static final int FOCUS = 67;
     public static final int SPREAD = 68;
     public static final int CONFIRM_DESTROY = 69;
-    public static final int PART = 109;
 
     private static Optional<AimSpec> order(int id, BridgeStatusSource.AimState held) {
         int flags = held.aim() instanceof AimSpec.Salvo salvo ? salvo.argument() : 0;
         int policy = flags & (AimSpec.Salvo.DESTROY | AimSpec.Salvo.SPREAD);
-        if (id >= PART) {
-            int index = id - PART;
-            if (!held.parts().contains(index)) {
-                return Optional.empty();
-            }
-            int mask = (flags & 0xffff) ^ (1 << index);
-            return Optional.of(mask == 0 ? AimSpec.centre() : new AimSpec.Salvo(mask | policy));
-        }
         if (id < WHOLE) {
             return Optional.of(new AimSpec.Salvo(TargetGroup.values()[id - GROUP].bit() | policy));
         }
@@ -122,9 +113,6 @@ public final class TacticalAimButtons {
         for (int id = GROUP; id <= CONFIRM_DESTROY; id++) {
             ids.add(id);
         }
-        for (int index = 0; index < 16; index++) {
-            ids.add(PART + index);
-        }
         return List.copyOf(ids);
     }
 
@@ -140,8 +128,7 @@ public final class TacticalAimButtons {
 
     /** @return whether this Tactical key is an aim key */
     public static boolean isAimKey(int id) {
-        return id >= CENTRE && id <= PART_NEXT || id >= GROUP && id <= CONFIRM_DESTROY
-                || id >= PART && id < PART + 16;
+        return id >= CENTRE && id <= PART_NEXT || id >= GROUP && id <= CONFIRM_DESTROY;
     }
 
     /**

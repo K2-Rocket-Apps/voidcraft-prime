@@ -42,6 +42,8 @@ import dev.voidcraft.model.station.StationId;
 import dev.voidcraft.model.station.StationRole;
 import dev.voidcraft.model.station.StationRoles;
 import dev.voidcraft.model.station.StationSession;
+import dev.voidcraft.model.targeting.AimSpec;
+import dev.voidcraft.model.targeting.HullArea;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -97,6 +99,47 @@ class ScanTargetHandlerTest {
     private SensorMode mode() {
         return world.suites.contributionsOf(OBSERVER_SHIP, world.sweep.runtime()).stream()
                 .filter(array -> array.key().equals(dish.key())).findFirst().orElseThrow().state().mode();
+    }
+
+    private static AdmittedCommand region(long id, StationRole role, long token, AimSpec aim) {
+        var base = command(id, role, CommandTarget.NONE, SensorMode.FOCUSED);
+        return new AdmittedCommand(new CommandEnvelope(base.session().key(), 1,
+                StationCommandKinds.SENSOR_SET_SCAN_FOCUS, HULL, base.session().station(), CommandTarget.NONE,
+                new CommandPayload.TargetSelectionPayload(token, aim)), base.session(), base.lease(), NOW);
+    }
+
+    @Test
+    void scienceChoosesItsContactAndAreaOnlyWhileSeatedAndEntitled() {
+        var focus = new ScanFocusHandler(world.ledger, world.sweep);
+        assertTrue(StationCommandKinds.registered().contains(focus.kind()));
+        assertEquals(CommandDomain.SENSORS, focus.kind().domain());
+        AimSpec area = new AimSpec.Area(HullArea.STERN_UPPER);
+        assertFalse(focus.accepts(new CommandPayload.TargetSelectionPayload(1, new AimSpec.Subsystem(0)),
+                CommandTarget.NONE));
+        assertFalse(focus.accepts(new CommandPayload.TargetSelectionPayload(1, area),
+                new CommandTarget.OnComponent(dish.key())));
+        assertEquals(StationFaultCode.TARGET_UNAVAILABLE,
+                focus.apply(region(1, StationRoles.TACTICAL, contact(FIRST).token().value(), area))
+                        .orElseThrow().code());
+        world.ledger.register(SweepFixtures.observer(3, OBSERVER_SHIP, StationRoles.SCIENCE));
+        world.run(100, 50);
+        long token = contact(new ObserverId(3)).token().value();
+        var select = region(3, StationRoles.SCIENCE, token, area);
+        var clear = region(3, StationRoles.SCIENCE, token, AimSpec.centre());
+        assertTrue(focus.accepts(select.envelope().payload(), CommandTarget.NONE));
+        assertTrue(focus.apply(select).isEmpty());
+        var pending = world.sweep.scanFocus(new ObserverId(3), OBSERVER_SHIP).orElseThrow();
+        assertEquals(HullArea.STERN_UPPER, pending.area());
+        assertEquals(dev.voidcraft.model.sensor.ScanFocusReadout.Phase.WAITING, pending.phase());
+        assertTrue(world.sweep.scanFocus(FIRST, OBSERVER_SHIP).isEmpty());
+        assertTrue(world.sweep.scanFocus(new ObserverId(3), TARGET_SHIP).isEmpty());
+        assertEquals(StationFaultCode.TARGET_UNAVAILABLE,
+                focus.apply(region(3, StationRoles.SCIENCE, token + 1, area)).orElseThrow().code());
+        assertTrue(focus.apply(clear).isEmpty());
+        assertTrue(focus.apply(select).isEmpty());
+        focus.onLeaseEnded(select.lease(), LeaseEndReason.TRANSFERRED, HULL, NOW);
+        assertTrue(world.sweep.scanFocus(new ObserverId(3), OBSERVER_SHIP).isEmpty());
+        assertEquals(StationFaultCode.TARGET_UNAVAILABLE, focus.apply(clear).orElseThrow().code());
     }
 
     @Test

@@ -26,6 +26,21 @@ public final class ScienceConsoleLayout {
     public static final ConsoleSelectorLayout SELECTOR = ConsoleSelectorLayout.endingAt(
             WIDTH - ConsoleSpacing.PANEL_PADDING, MODE_ROW_Y, BUTTON_HEIGHT);
 
+    /** Retain five contact rows for the target card on a 240-pixel GUI, up to seven on taller screens. */
+    public static int contactRows(int height) {
+        return Math.max(5, Math.min(7, 5 + (height - 240) / ConsoleSpacing.ROW_HEIGHT));
+    }
+
+    /** Six regional scan choices and automatic selection share one row above MARK. */
+    public static EngineeringConsoleLayout.Rect focusButton(int index, int rowY) {
+        if (index < 0 || index >= 7) {
+            throw new IllegalArgumentException("there are seven focus keys");
+        }
+        int width = (WIDTH - 2 * ConsoleSpacing.PANEL_PADDING - 6 * MODE_BUTTON_GAP) / 7;
+        return new EngineeringConsoleLayout.Rect(
+                ConsoleSpacing.PANEL_PADDING + index * (width + MODE_BUTTON_GAP), rowY, width, BUTTON_HEIGHT);
+    }
+
     private ScienceConsoleLayout() {
     }
 

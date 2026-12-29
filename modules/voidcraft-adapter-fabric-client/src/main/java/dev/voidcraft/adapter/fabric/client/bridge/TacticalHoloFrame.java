@@ -46,6 +46,10 @@ final class TacticalHoloFrame {
     }
 
     HoloPen pen;
+    dev.voidcraft.client.tactical.holo.HoloCam tableCamera;
+    dev.voidcraft.client.tactical.holo.BoxMesh tableMesh;
+    double cutHeight;
+    final HoloLayout.Box[] partBoxes = new HoloLayout.Box[16];
     HoloLayout layout;
     long nowMs;
     AccessibilityConfig config;

@@ -81,6 +81,37 @@ public final class ConsoleTools {
         return new dev.voidcraft.model.targeting.AimSpec.SystemClass(system);
     }
 
+    private static ConsoleActionTool.Plan sensorMode(ConsoleActionTool.Context c) {
+        String mode = string(c, "mode");
+        Optional<Integer> array = optionalInteger(c, "array");
+        OptionalLong token = optionalLong(c, "contact_token");
+        Optional<Integer> region = optionalInteger(c, "region");
+        if (mode.equals("focus")) {
+            if (token.isEmpty() || token.getAsLong() <= 0 || array.isPresent()) {
+                return refuse("Focus needs this Science seat's contact_token and no array number.");
+            }
+            var areas = dev.voidcraft.model.targeting.HullArea.values();
+            if (region.isPresent() && (region.get() < 0 || region.get() >= areas.length)) {
+                return refuse("Choose region 0 to 5, or omit it for automatic selection.");
+            }
+            var aim = region.isPresent() ? new dev.voidcraft.model.targeting.AimSpec.Area(areas[region.get()])
+                    : dev.voidcraft.model.targeting.AimSpec.centre();
+            return submit(StationCommandKinds.SENSOR_SET_SCAN_FOCUS, CommandTarget.NONE,
+                    new CommandPayload.TargetSelectionPayload(token.getAsLong(), aim));
+        }
+        if (array.isEmpty() || token.isPresent() || region.isPresent()) {
+            return refuse("An array mode needs one array number and no contact or region.");
+        }
+        List<Long> arrays = c.status().sensorArrayComponentKeys(c.ship());
+        int index = array.get();
+        if (index < 1 || index > arrays.size()) {
+            return refuse("This ship has no sensor array " + index + ".");
+        }
+        return submit(StationCommandKinds.SENSOR_SET_MODE,
+                new CommandTarget.OnComponent(new ComponentKey(arrays.get(index - 1))),
+                new CommandPayload.SensorModePayload(SensorMode.valueOf(mode.toUpperCase(Locale.ROOT))));
+    }
+
     private ConsoleTools() {
     }
 
@@ -499,22 +530,14 @@ public final class ConsoleTools {
                                 new CommandPayload.ShieldAllocationPayload(PowerPriority.valueOf(string(c, "priority")
                                         .toUpperCase(Locale.ROOT))))),
                 // --- Science: sensors ---
-                tool("sensor_mode", "Set one sensor array's mode (1, 2, ... in the Science console's order): passive"
-                        + " (quiet, shorter), active (full) or focused (long, narrow, loud).",
+                tool("sensor_mode", "Set array mode or focus analysis on a contact region. Omit region for auto.",
                         Set.of(CommandDomain.SENSORS), ToolSchema.object()
-                                .integer("array", "the array's number, 1 first", 1, 64, true)
-                                .choice("mode", "the mode", List.of("passive", "active", "focused"), true).build(),
-                        c -> {
-                            List<Long> arrays = c.status().sensorArrayComponentKeys(c.ship());
-                            int index = integer(c, "array");
-                            if (index > arrays.size()) {
-                                return refuse("This ship has no sensor array " + index + ".");
-                            }
-                            return submit(StationCommandKinds.SENSOR_SET_MODE,
-                                    new CommandTarget.OnComponent(new ComponentKey(arrays.get(index - 1))),
-                                    new CommandPayload.SensorModePayload(SensorMode.valueOf(string(c, "mode")
-                                            .toUpperCase(Locale.ROOT))));
-                        }),
+                                .integer("array", "1-based array", 1, 64, false)
+                                .choice("mode", "array or analysis",
+                                        List.of("passive", "active", "focused", "focus"), true)
+                                .integer("contact_token", "focus only", 1, Long.MAX_VALUE, false)
+                                .integer("region", "bow 0/1, mid 2/3, stern 4/5 (lower/upper)", 0, 5, false).build(),
+                        ConsoleTools::sensorMode),
                 tool("sensors_mark", "Mark a disclosed part for Tactical. Omit subsystem_index to clear.",
                         Set.of(CommandDomain.SENSORS), ToolSchema.object()
                                 .integer("contact_token", "the contact's token from this station's own list", 1,

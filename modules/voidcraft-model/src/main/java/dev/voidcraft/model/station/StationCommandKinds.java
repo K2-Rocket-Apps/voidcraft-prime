@@ -165,6 +165,10 @@ public final class StationCommandKinds {
             "voidcraft", "sensor.set_fire_control_mode", CommandDomain.WEAPONS,
             CommandDisposition.DESIRED_STATE);
 
+    /** Science requests one region of a plotted contact, or returns to automatic survey selection. */
+    public static final StationCommandKind SENSOR_SET_SCAN_FOCUS = new StationCommandKind(
+            "voidcraft", "sensor.set_scan_focus", CommandDomain.SENSORS, CommandDisposition.DESIRED_STATE);
+
     /** Tactical borrows one working survey array to focus on its own standing designation (plan 3.9 R3). */
     public static final StationCommandKind SENSOR_SCAN_TARGET = new StationCommandKind(
             "voidcraft", "sensor.scan_target", CommandDomain.WEAPONS, CommandDisposition.DESIRED_STATE);
@@ -732,6 +736,7 @@ public final class StationCommandKinds {
                 DRONE_SERVICE,
                 SENSOR_MARK_SUBSYSTEM,
                 SENSOR_SET_FIRE_CONTROL_MODE,
-                SENSOR_SCAN_TARGET);
+                SENSOR_SCAN_TARGET,
+                SENSOR_SET_SCAN_FOCUS);
     }
 }

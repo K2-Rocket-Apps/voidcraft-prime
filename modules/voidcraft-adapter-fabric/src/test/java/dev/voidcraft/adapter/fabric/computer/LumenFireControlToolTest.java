@@ -137,6 +137,28 @@ class LumenFireControlToolTest {
     }
 
     @Test
+    void focusChoosesARegionOfThisSeatsContactOrReturnsToAutomaticSelection() {
+        var sensors = tool("sensor_mode");
+        var choice = JsonValue.object().put("mode", "focus").put("contact_token", 42).put("region", 5).build();
+        var selected = assertInstanceOf(ConsoleActionTool.Plan.Submit.class,
+                sensors.plan(new ConsoleActionTool.Context(null, choice, SHIP, STATUS)));
+        assertEquals(StationCommandKinds.SENSOR_SET_SCAN_FOCUS, selected.kind());
+        assertEquals(CommandTarget.NONE, selected.target());
+        assertEquals(new CommandPayload.TargetSelectionPayload(42, new dev.voidcraft.model.targeting.AimSpec.Area(
+                dev.voidcraft.model.targeting.HullArea.STERN_UPPER)), selected.payload());
+        var automatic = JsonValue.object().put("mode", "focus").put("contact_token", 42).build();
+        var cleared = assertInstanceOf(ConsoleActionTool.Plan.Submit.class,
+                sensors.plan(new ConsoleActionTool.Context(null, automatic, SHIP, STATUS)));
+        assertEquals(new CommandPayload.TargetSelectionPayload(42, dev.voidcraft.model.targeting.AimSpec.centre()),
+                cleared.payload());
+        for (int invalid : new int[] {-1, 6}) {
+            var bad = JsonValue.object().put("mode", "focus").put("contact_token", 42).put("region", invalid).build();
+            assertInstanceOf(ConsoleActionTool.Plan.Refuse.class,
+                    sensors.plan(new ConsoleActionTool.Context(null, bad, SHIP, STATUS)));
+        }
+    }
+
+    @Test
     void scanTargetLeavesBothContactAndSurveyArrayToTheServer() {
         ConsoleActionTool scan = tool("scan_target");
         assertTrue(scan.descriptor().anyOf().contains(CommandDomain.WEAPONS));

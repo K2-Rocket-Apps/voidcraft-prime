@@ -30,6 +30,24 @@ import org.junit.jupiter.api.Test;
  */
 class TacticalHoloWordsTest {
 
+    @Test
+    void bridgePassesAreCompleteAndUseTheBatchedVertexFormat() throws IOException {
+        Path root = Path.of("modules/voidcraft-adapter-fabric-client/src/main/resources/assets/voidcraft/shaders/core");
+        for (String pass : List.of("glass", "table", "hull", "edges", "scan", "parts", "lock", "shield",
+                "polar", "signal", "projection")) {
+            String name = "bridge_" + pass;
+            JsonObject program = JsonParser.parseString(Files.readString(root.resolve(name + ".json")))
+                    .getAsJsonObject();
+            for (String stage : List.of("vertex", "fragment")) {
+                assertTrue(program.get(stage).getAsString().equals("voidcraft:" + name));
+            }
+            String vertex = Files.readString(root.resolve(name + ".vsh"));
+            assertTrue(vertex.contains("in vec3 Position") && vertex.contains("in vec4 Color"));
+            String fragment = Files.readString(root.resolve(name + ".fsh"));
+            assertTrue(fragment.contains("void main()") && fragment.contains("fragColor"));
+        }
+    }
+
     private static final String BRIDGE = "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter"
             + "/fabric/client/bridge/";
     private static final String MODEL = "modules/voidcraft-client/src/main/java/dev/voidcraft/client/tactical/holo/";

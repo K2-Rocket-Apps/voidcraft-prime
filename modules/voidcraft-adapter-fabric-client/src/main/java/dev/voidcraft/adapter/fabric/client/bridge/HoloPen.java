@@ -69,6 +69,16 @@ final class HoloPen {
     private boolean open;
     private boolean adding = true;
     private int clips;
+    private BridgePrograms pass;
+    private TacticalHoloFrame frame;
+
+    void program(TacticalHoloFrame owner, BridgePrograms next) {
+        if (pass != next) {
+            flush();
+            pass = next;
+            frame = owner;
+        }
+    }
 
     /**
      * @param graphics the frame's graphics, whose pose is already scaled to the console's units
@@ -209,7 +219,13 @@ final class HoloPen {
                 HoloDraw.normal();
             }
             RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
+            if (pass != null) {
+                pass.bind(frame);
+            }
             HoloDraw.end();
+            if (pass != null) {
+                RenderSystem.setShader(net.minecraft.client.renderer.GameRenderer::getPositionColorShader);
+            }
             HoloDraw.restore();
             open = false;
         }

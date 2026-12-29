@@ -61,6 +61,23 @@ class ConsoleSelectorLayoutTest {
     }
 
     @Test
+    void scanFocusRowFitsEveryRegionAndAuto() {
+        int edge = ConsoleSpacing.PANEL_PADDING - 1;
+        assertTrue(ScienceConsoleLayout.contactRows(240) == 5);
+        assertTrue(ScienceConsoleLayout.contactRows(280) == 7);
+        String[] names = {"bow_lower", "bow_upper", "mid_lower", "mid_upper", "stern_lower", "stern_upper", "auto"};
+        for (int i = 0; i < names.length; i++) {
+            var box = ScienceConsoleLayout.focusButton(i, 174);
+            assertTrue(box.x() > edge);
+            assertTrue(box.right() <= ScienceConsoleLayout.WIDTH - ConsoleSpacing.PANEL_PADDING);
+            String key = "voidcraft.science.focus." + names[i];
+            assertTrue(FONT.fits(LANG.get(key).getAsString(), box.width()), key);
+            assertTrue(LANG.has(key + ".tooltip"));
+            edge = box.right();
+        }
+    }
+
+    @Test
     @DisplayName("Science's two MARK keys share one row inside the panel, and their labels fit (plan 3.1)")
     void scienceMarkKeysFit() {
         EngineeringConsoleLayout.Rect next = ScienceConsoleLayout.markButton(0, 200);

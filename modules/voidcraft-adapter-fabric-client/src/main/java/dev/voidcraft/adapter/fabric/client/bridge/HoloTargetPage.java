@@ -165,7 +165,7 @@ final class HoloTargetPage {
      * The track camera: her chase camera turned on the designated contact, a live picture with a crosshair where the
      * contact is believed to be. With no working exterior camera, or no contact with a place, it says which.
      */
-    private static void trackCamera(TacticalHoloScreen screen, TacticalHoloFrame f, Minecraft minecraft,
+    static void trackCamera(TacticalHoloScreen screen, TacticalHoloFrame f, Minecraft minecraft,
             HoloLayout.Box box) {
         HoloPen pen = f.pen;
         pen.panel(box.x(), box.y(), box.w(), box.h(), Component.translatable("voidcraft.tactical.holo.track_cam"),
@@ -261,13 +261,27 @@ final class HoloTargetPage {
      */
     static void hologram(HoloTank tank, double dragYaw, TacticalHoloFrame f, HoloLayout.Box box, boolean big,
             boolean shells) {
+        hologram(tank, dragYaw, f, box, big, shells, null);
+    }
+
+    static void hologram(HoloTank tank, double dragYaw, TacticalHoloFrame f, HoloLayout.Box box, boolean big,
+            boolean shells, TacticalHoloScreen desk) {
         HoloPen pen = f.pen;
         boolean still = f.config.motionReduced();
         pen.clip(box.x(), box.y(), box.w(), box.h());
         pen.additive();
         pen.bloom(box.x() + box.w() / 2.0, box.y() + box.h() * 0.92, box.w() * 0.5, HoloPen.CYAN, 0.12);
         double turn = (still ? 0.6 : f.nowMs / 1000.0 * 0.28) + (big ? dragYaw : 0.0);
-        HoloCam cam = HoloCam.orbit(box.x(), box.y(), box.w(), box.h(), turn, 0.32, 5.4, 0, -0.05, 0, 0.7);
+        double approach = still ? 1.0 : Math.min(1.0, f.boot * 1.15);
+        double zoom = desk == null ? 1 : desk.targetZoom * (1 - 0.3 * Math.pow(1 - approach, 3));
+        HoloCam cam = desk == null
+                ? HoloCam.orbit(box.x(), box.y(), box.w(), box.h(), turn, 0.32, 5.4, 0, -0.05, 0, 0.7)
+                : HoloCam.orbit(box.x() + desk.panX, box.y() + desk.panY, box.w(), box.h(),
+                        dragYaw, desk.targetPitch, 5.4, 0, -0.05, 0, 0.7 / zoom);
+        if (desk != null) {
+            pen.program(f, BridgePrograms.TABLE);
+            TargetDesk.grid(pen, cam);
+        }
         Optional<ScienceProjection> report = f.science;
         Optional<HullSilhouetteClientState.Shell> shell = f.designated == null || !shells ? Optional.empty()
                 : HullSilhouetteClientState.shown(f.designated.token(), report);
@@ -303,15 +317,27 @@ final class HoloTargetPage {
             double flash = Math.max(0.0, 1.0 - (f.nowMs - tank.targetStruckAt) / 300.0);
             HoloSolids.Look look = HoloSolids.Look.holo(shell.isPresent() ? 0.2 : 0.05, strength, big ? 1.0 : 0.6)
                     .flash(flash);
-            double assembled = (f.nowMs - shapeAt) / 700.0;
+            double assembled = (f.nowMs - shapeAt) / (desk == null ? 700.0 : 1500.0);
             if (assembled < 1.0 && !still) {
                 double cut = mesh.lowest() + (mesh.highest() - mesh.lowest()) * Math.max(0.0, assembled);
                 look = look.cut(cut);
                 HoloSolids.ring(pen, cam, 0, cut, 0, 1.3, HoloPen.WHITE, 0.9, 0.9);
             }
+            if (desk != null && desk.cut < 1 && (still || desk.cut < assembled)) {
+                look = look.cut(mesh.lowest() + desk.cut * (mesh.highest() - mesh.lowest()));
+            }
+            if (desk != null && shell.isPresent()) {
+                rgb = 0x3C8FB4;
+            }
             double scale = shell.isPresent() ? 1.0 : 0.8;
             double[] rotation = shell.isPresent() ? HoloSolids.IDENTITY : HoloSolids.rotation(0, 0.3, 0.3);
+            if (desk != null) {
+                pen.program(f, BridgePrograms.HULL);
+            }
             HoloSolids.mesh(pen, cam, mesh, 0, 0, 0, scale, rotation, rgb, look);
+            if (desk != null) {
+                pen.program(f, BridgePrograms.SCAN);
+            }
             // A scan line runs down through her every few seconds.
             if (!still && !f.config.flashReduced()) {
                 double phase = (f.nowMs % 3_600) / 1_300.0;
@@ -325,11 +351,23 @@ final class HoloTargetPage {
                 double band = shield.bandCount() > 0 && shield.bandIndex().isPresent()
                         ? (shield.bandIndex().getAsInt() + 1) / (double) shield.bandCount() : 0.0;
                 // Round the hull as it is drawn, so every part of it is inside its shield.
+                if (desk != null) {
+                    pen.program(f, BridgePrograms.SHIELD);
+                }
                 double[] fit = HoloSolids.enclosing(mesh, rotation, scale, 0.12);
                 HoloSolids.shell(pen, cam, fit[0], fit[1], fit[2], fit[3], fit[4], fit[5], HoloSolids.IDENTITY,
                         HexShell.cells(big ? 2 : 1), new HoloSolids.ShellLook(HoloPen.CYAN,
                                 (0.16 + 0.5 * band) * strength, null, -1, tank.targetRipples, f.nowMs,
                                 big ? 0.7 : 0.5));
+            }
+            if (desk != null && shell.isPresent() && f.seatDesignates()) {
+                double level = still ? desk.cut : Math.min(desk.cut, assembled);
+                double high = mesh.lowest() + level * (mesh.highest() - mesh.lowest());
+                pen.program(f, BridgePrograms.PARTS);
+                f.tableMesh = mesh;
+                f.tableCamera = cam;
+                f.cutHeight = high;
+                TargetDesk.markers(desk, f, cam, box, shell.get().silhouette(), high, f.nowMs - shapeAt);
             }
             if (flash > 0 && big && !still && cam.project(0, 0, 0, A)) {
                 pen.additive();
@@ -342,7 +380,10 @@ final class HoloTargetPage {
             }
         }
         pen.unclip();
-        if (big || !caption.drawsContact()) {
+        if (desk != null) {
+            pen.program(f, BridgePrograms.GLASS);
+        }
+        if (desk == null && (big || !caption.drawsContact())) {
             Component words = Component.translatable(caption.key());
             if (big) {
                 pen.text(words, box.x() + 8, box.y() + 7, caption == TargetViewportCaption.SHAPE ? HoloPen.CYAN

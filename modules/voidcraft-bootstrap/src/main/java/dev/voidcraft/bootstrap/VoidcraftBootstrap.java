@@ -2385,7 +2385,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 new DiscoveredSubsystems(SensorSweepBudget.DEFAULT.analysedTargetsPerObserver());
         SpoofOverlay spoofOverlay = new SpoofOverlay();
         ComponentTruthContributor componentTruth =
-                new ComponentTruthContributor(registry, SubsystemCatalog.builtIn());
+                new ComponentTruthContributor(registry, SubsystemCatalog.builtIn(), power);
         // ADR-0068: the one ship condition every surface shows. Its per-family component tallies are
         // kept by registry commit events rather than by walking a ship's components.
         ComponentConditionLedger conditionLedger = new ComponentConditionLedger(registry);
@@ -2945,6 +2945,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 sensorSuites, sensorSweep.runtime(), knowledge, targetDesignations);
         stationProtocol.addLeaseListener(scans);
         stationBus.register(scans);
+        var scanFocus = new dev.voidcraft.domain.station.ScanFocusHandler(knowledge, sensorSweep);
+        stationProtocol.addLeaseListener(scanFocus);
+        stationBus.register(scanFocus);
         stationBus.register(new SensorModeHandler(registry, new ComponentCommands(registry),
                 sensorSweep.runtime().surveyLoans()::reclaim));
         stationBus.register(new FireControlModeHandler(registry, new ComponentCommands(registry)));

@@ -640,7 +640,7 @@ final class HoloWeaponsPage {
         for (int index = 0; index < modes.length; index++) {
             dev.voidcraft.model.sensor.SensorMode mode = modes[index];
             f.command(new HoloLayout.Box(x + labelWidth + index * (third + 3), y, third, 16),
-                    Component.translatable("voidcraft.tactical.holo.key.fc_" + mode.name().toLowerCase(
+                    Component.translatable("voidcraft.tactical.holo.key.fc." + mode.name().toLowerCase(
                             java.util.Locale.ROOT)), colours[index], fitted,
                     arrays.mode().filter(mode::equals).isPresent(),
                     dev.voidcraft.adapter.fabric.bridge.TacticalFireControlButtons.keyOf(mode), tooltip);

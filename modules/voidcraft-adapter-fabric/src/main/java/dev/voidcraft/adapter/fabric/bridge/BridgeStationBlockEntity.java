@@ -1978,6 +1978,32 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * that Issue #162 did not: the ship's bubble colour, aimed at the ship itself
      * ({@link TacticalShieldColourButtons}).
      */
+    void submitSet(ServerPlayer player, long token, dev.voidcraft.model.targeting.AimSpec.Salvo order) {
+        if (!(level instanceof ServerLevel server) || !role.equals(StationRoles.TACTICAL)
+                || host.station().isEmpty() || host.ship().isEmpty()) {
+            return;
+        }
+        StationGateway gateway = BridgeStationBridge.gateway().orElse(null);
+        Optional<SessionKey> session = sessionOf(player);
+        if (gateway == null || session.isEmpty()) {
+            return;
+        }
+        var held = BridgeStationBridge.statusSource().flatMap(source ->
+                source.aimState(session.get(), host.ship().orElseThrow(), role));
+        if (held.isEmpty() || held.get().token() != token) {
+            return;
+        }
+        var handle = host.shipHandle(gateway, dimensionOf(server), cellOf(worldPosition));
+        if (handle.isEmpty()) {
+            return;
+        }
+        TickStamp now = tick(server);
+        host.takeControls(gateway, session.get(), false, now);
+        gateway.submit(new CommandEnvelope(session.get(), NEXT_SEQUENCE.incrementAndGet(),
+                StationCommandKinds.TARGETING_SELECT, handle.get(), host.station().orElseThrow(), CommandTarget.NONE,
+                new CommandPayload.TargetSelectionPayload(token, order)), now);
+    }
+
     private Optional<CommandAcknowledgement> handleTacticalButton(
             StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now,
             Player player, ServerLevel serverLevel) {
@@ -2455,6 +2481,15 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
 
     private Optional<CommandAcknowledgement> handleScienceButton(
             StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now) {
+        var focus = ScienceFocusButtons.aimOf(buttonId);
+        if (focus.isPresent()) {
+            // The same target as MARK, translated into the Science seat's own token by the server.
+            return BridgeStationBridge.statusSource().flatMap(source -> source.markState(session, handle.ship()))
+                    .map(selection -> gateway.submit(new CommandEnvelope(session, NEXT_SEQUENCE.incrementAndGet(),
+                            StationCommandKinds.SENSOR_SET_SCAN_FOCUS, handle, host.station().orElseThrow(),
+                            CommandTarget.NONE, new CommandPayload.TargetSelectionPayload(
+                                    selection.token(), focus.get())), now));
+        }
         if (buttonId == TacticalAimButtons.SCIENCE_MARK_NEXT || buttonId == TacticalAimButtons.SCIENCE_MARK_CLEAR) {
             // Plan 3.1: Science marks a part of the ship's target for Tactical, through its own analysis.
             Optional<TacticalAimButtons.Mark> mark = BridgeStationBridge.statusSource()
