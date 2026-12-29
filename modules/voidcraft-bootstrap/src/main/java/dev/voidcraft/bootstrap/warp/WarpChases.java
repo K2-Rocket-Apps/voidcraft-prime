@@ -85,6 +85,8 @@ final class WarpChases {
     private final Map<ShipKey, Tear> locked = new LinkedHashMap<>();
     /** The chasers whose chased crew were told they come (C7's CLOSING), once a pursuit. */
     private final java.util.Set<ShipKey> closingTold = new java.util.HashSet<>();
+    /** Pursuits that ended owing the crews they told something, oldest first, until {@link #ended} gives them. */
+    private final List<Ended> ended = new ArrayList<>();
 
     /**
      * A chaser's crew ordered SLIPSTREAM: she pursues this ship, breaking in on this side. A pursuit she had is
@@ -111,7 +113,12 @@ final class WarpChases {
      * @param chaser the chaser
      */
     void cancel(ShipKey chaser) {
-        pursuits.remove(chaser);
+        Pursuit was = pursuits.remove(chaser);
+        if (was != null && was.join() == ChaseJoin.BREAKING_IN) {
+            ended.add(new Ended(was, Tell.BREAK_IN_FAILED));
+        } else if (was != null && was.join() == ChaseJoin.PURSUING && closingTold.contains(chaser)) {
+            ended.add(new Ended(was, Tell.CLOSING_CALLED_OFF));
+        }
         closingTold.remove(chaser);
         for (Map.Entry<ShipKey, Tear> tear : List.copyOf(locked.entrySet())) {
             if (tear.getValue().chasers().contains(chaser)) {
@@ -242,8 +249,9 @@ final class WarpChases {
     }
 
     /**
-     * ADR-0187 C7: the pursuits whose catch is solved and whose chased crew have not yet been told she comes, each
-     * given once a pursuit.
+     * ADR-0187 C7: the pursuits whose catch is solved and whose chased crew have not yet been told she comes. Each is
+     * given again until {@link #toldClosing} says it was sent: a pass on which their scanner does not read tells them
+     * nothing, and they are told on the first that does.
      *
      * @return those pursuits
      */
@@ -251,10 +259,54 @@ final class WarpChases {
         List<Pursuit> out = new ArrayList<>();
         for (Pursuit p : pursuits.values()) {
             if (p.join() == ChaseJoin.PURSUING && p.solved().filter(SlipstreamSolve.Catch::catchable).isPresent()
-                    && closingTold.add(p.chaser())) {
+                    && !closingTold.contains(p.chaser())) {
                 out.add(p);
             }
         }
+        return out;
+    }
+
+    /** What a pursuit that ended still owes the crews it told something. */
+    enum Tell {
+        /** Her chased crew were told CLOSING and she never broke in: they are told it came to nothing. */
+        CLOSING_CALLED_OFF,
+        /** Her break-in was told and she was never moved in: everyone it was told to is told it failed. */
+        BREAK_IN_FAILED
+    }
+
+    /**
+     * One pursuit's end, as it stood when it ended.
+     *
+     * @param pursuit the pursuit as it was when it ended
+     * @param tell what is owed
+     */
+    record Ended(Pursuit pursuit, Tell tell) {
+        Ended {
+            Objects.requireNonNull(pursuit, "pursuit");
+            Objects.requireNonNull(tell, "tell");
+        }
+    }
+
+    /**
+     * Her chased crew have been sent CLOSING: it is not given again this pursuit.
+     *
+     * @param chaser the chaser
+     */
+    void toldClosing(ShipKey chaser) {
+        if (pursuits.containsKey(chaser)) {
+            closingTold.add(chaser);
+        }
+    }
+
+    /**
+     * Every way a pursuit ends (cancelled, failed, replaced by another order, or her warp over) goes through
+     * {@link #cancel}; one whose crews were told something and given nothing since is kept here until it is told.
+     *
+     * @return the pursuits that ended owing their crews an ending, each given once, oldest first
+     */
+    List<Ended> ended() {
+        List<Ended> out = List.copyOf(ended);
+        ended.clear();
         return out;
     }
 

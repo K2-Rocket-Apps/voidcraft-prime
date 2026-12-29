@@ -1,0 +1,409 @@
+package dev.voidcraft.bootstrap.warp;
+
+import dev.voidcraft.domain.warp.BubbleSlots;
+import dev.voidcraft.domain.warp.WarpRecord;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.warp.Warp;
+import dev.voidcraft.model.warp.Warp.Refusal;
+import dev.voidcraft.model.warp.Warp.State;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import java.util.function.ToLongFunction;
+
+/**
+ * ADR-0187: the decisions {@link WarpRuntime}'s chase makes, out of the runtime so that each can be run in a test: what
+ * a SLIPSTREAM order does ({@link #order}), who of a tear comes into a bubble and where ({@link Room}), each hull's
+ * blocks once a warp ({@link BlockCounts}), whether a join held for its tear is still made ({@link #stillJoinable}),
+ * whether a guest is taken in and how her group is timed ({@link #boardable}, {@link #timeByHost}), who a formation
+ * leader's guests ride with when she breaks away ({@link #rehosted}), and whose crews are told each cue
+ * ({@link #breachCrews}, {@link #alarmed}, {@link #endingCrews}). The runtime gathers the facts from the engine and
+ * carries out what is decided; nothing here touches either.
+ *
+ * <p>Pure; the server thread's.
+ */
+final class WarpChaseRules {
+
+    private WarpChaseRules() {
+    }
+
+    // ------------------------------------------------------------------------------------------------- the order
+
+    /** How a ship at rest is first armed for the lane she is to chase in. */
+    enum Arm {
+        /** She is in warp already, or refused: nothing is armed. */
+        NONE,
+        /** A forming field's: INTERCEPT's route to its lane's end. */
+        INTERCEPT,
+        /** A departed wake's: a route to its lane's end. */
+        LANE_END
+    }
+
+    /**
+     * What an order comes to.
+     *
+     * @param refusal why it is refused, or {@link Refusal#NONE}: then she pursues once she is armed, if she must be
+     * @param arm how she is armed first
+     */
+    record Order(Refusal refusal, Arm arm) {
+        Order {
+            Objects.requireNonNull(refusal, "refusal");
+            Objects.requireNonNull(arm, "arm");
+        }
+    }
+
+    /**
+     * What an order is decided on.
+     *
+     * @param enabled whether warp and the chase are switched on
+     * @param recovering whether her warp is being observed after a restart
+     * @param self she who gives it
+     * @param chased the ship the handle names in her crew's own picture, when it names one
+     * @param chasedBusy whether that ship's drive is busy
+     * @param field whether the handle is a forming field's, not a wake's
+     * @param laneRead whether that field's lane is read
+     * @param inBubble whether she is a guest in a bubble already
+     * @param joining whether her move into a bubble is held for its tear or under way
+     * @param state her drive's state
+     */
+    record OrderFacts(boolean enabled, boolean recovering, ShipKey self, Optional<ShipKey> chased, boolean chasedBusy,
+            boolean field, boolean laneRead, boolean inBubble, boolean joining, State state) {
+        OrderFacts {
+            Objects.requireNonNull(self, "self");
+            Objects.requireNonNull(chased, "chased");
+            Objects.requireNonNull(state, "state");
+        }
+    }
+
+    /**
+     * ADR-0187 D2: SLIPSTREAM, refused by name in the order the runtime has always checked them.
+     *
+     * @param f what it is decided on
+     * @return what it comes to
+     */
+    static Order order(OrderFacts f) {
+        if (!f.enabled()) {
+            return refused(Refusal.DISABLED);
+        }
+        if (f.recovering()) {
+            return refused(Refusal.UNAVAILABLE);
+        }
+        if (f.chased().isEmpty() || f.chased().get().equals(f.self()) || !f.chasedBusy()) {
+            return refused(Refusal.NO_WARP_READING);
+        }
+        if (f.field() && !f.laneRead()) {
+            return refused(Refusal.LANE_NOT_READ);
+        }
+        if (f.inBubble()) {
+            return refused(Refusal.BUSY);
+        }
+        if (f.joining()) {
+            // Her join is journalled and would still be made on its tear, with a new pursuit marked in a bubble she
+            // never chased. She leaves a bubble by aborting her warp, as cancel says.
+            return refused(Refusal.TOO_LATE);
+        }
+        if (f.state() == State.IDLE) {
+            return new Order(Refusal.NONE, f.field() ? Arm.INTERCEPT : Arm.LANE_END);
+        }
+        return f.state().busy() ? new Order(Refusal.NONE, Arm.NONE) : refused(Refusal.COOLDOWN);
+    }
+
+    private static Order refused(Refusal why) {
+        return new Order(why, Arm.NONE);
+    }
+
+    // -------------------------------------------------------------------------------------------------- the room
+
+    /**
+     * What one hull brings into a bubble.
+     *
+     * @param players the players she carries
+     * @param things every other thing she carries
+     * @param blocks her occupied blocks
+     */
+    record Load(int players, int things, long blocks) {
+        Load {
+            if (players < 0 || things < 0 || blocks < 0) {
+                throw new IllegalArgumentException("a load is never negative");
+            }
+        }
+    }
+
+    /**
+     * One chaser of a tear.
+     *
+     * @param ship the chaser
+     * @param side the side she breaks in on
+     * @param radius half her bounding box's diagonal, metres
+     * @param load what she brings
+     * @param ready whether both ships are still where a join can be made: both in transit and in the corridor, both
+     *     known, his slot held, she not already moving, a guest or being observed, nor he
+     * @param framed whether her pose is known, so her move can be made
+     */
+    record Comer(ShipKey ship, BubbleSlots.Side side, double radius, Load load, boolean ready, boolean framed) {
+        Comer {
+            Objects.requireNonNull(ship, "ship");
+            Objects.requireNonNull(side, "side");
+            Objects.requireNonNull(load, "load");
+        }
+    }
+
+    /**
+     * What a chaser of a tear was given.
+     *
+     * @param ship the chaser
+     * @param refused why she does not come in, when she does not
+     * @param slot her place off the bubble, when she does
+     */
+    record Admission(ShipKey ship, Optional<Refusal> refused, Optional<BubbleSlots.Slot> slot) {
+        Admission {
+            Objects.requireNonNull(ship, "ship");
+            Objects.requireNonNull(refused, "refused");
+            Objects.requireNonNull(slot, "slot");
+        }
+    }
+
+    /**
+     * ADR-0187 D4: one bubble as a tear finds it, and every chaser of that tear let in one after another in the order
+     * they ordered it. One let in counts against the next and takes her place, so two of one tear never take one
+     * place; one refused takes nothing. The ships counted are every ship of the bubble (its formation and its guests)
+     * and every one already on her way into it; the players, things and blocks are summed over all their hulls.
+     */
+    static final class Room {
+        private final int maxShips;
+        private final BubbleSlots.Box box;
+        private final List<BubbleSlots.Placed> guests;
+        private int ships;
+        private long players;
+        private long things;
+        private long blocks;
+
+        /**
+         * @param maxShips the most ships one bubble holds, its own among them
+         * @param box the space the bubble's own hulls take, which guests are placed off
+         * @param aboard every ship in it or on her way into it, by what she carries
+         * @param guests the places its guests and those on their way in already take
+         */
+        Room(int maxShips, BubbleSlots.Box box, List<Load> aboard, List<BubbleSlots.Placed> guests) {
+            this.maxShips = maxShips;
+            this.box = Objects.requireNonNull(box, "box");
+            this.guests = new ArrayList<>(guests);
+            for (Load load : aboard) {
+                add(load);
+            }
+        }
+
+        private void add(Load load) {
+            ships++;
+            players += load.players();
+            things += load.things();
+            blocks += load.blocks();
+        }
+
+        /**
+         * @param comer the next chaser of the tear
+         * @return whether she comes in, and where
+         */
+        Admission admit(Comer comer) {
+            Objects.requireNonNull(comer, "comer");
+            if (!comer.ready()) {
+                return new Admission(comer.ship(), Optional.of(Refusal.NO_WARP_READING), Optional.empty());
+            }
+            Load load = comer.load();
+            if (ships + 1 > maxShips || players + load.players() > WarpRuntime.MAX_PLAYERS
+                    || things + load.things() > WarpRuntime.MAX_ENTITIES
+                    || blocks + load.blocks() > WarpRuntime.CHASE_MAX_BLOCKS) {
+                return new Admission(comer.ship(), Optional.of(Refusal.BUBBLE_FULL), Optional.empty());
+            }
+            if (!comer.framed()) {
+                return new Admission(comer.ship(), Optional.of(Refusal.UNAVAILABLE), Optional.empty());
+            }
+            BubbleSlots.Slot slot = BubbleSlots.place(comer.side(), box, guests, comer.radius());
+            add(load);
+            guests.add(new BubbleSlots.Placed(comer.side(), slot.right(), comer.radius()));
+            return new Admission(comer.ship(), Optional.empty(), Optional.of(slot));
+        }
+    }
+
+    /**
+     * ADR-0187 D4: each hull's occupied blocks, counted once a warp: a hull built on or broken between two warps is
+     * counted again for the next. A hull whose extent holds no more than {@link #COUNT_ABOVE_CELLS} cells is never
+     * counted block by block. Bounded by the ships that chased or were chased in their current warp; a ship's count
+     * is forgotten when her warp ends.
+     */
+    static final class BlockCounts {
+        /** A hull this small is never counted block by block: her extent holds no more. */
+        static final int COUNT_ABOVE_CELLS = 4_096;
+
+        private record Counted(long request, long blocks) { }
+
+        private final Map<ShipKey, Counted> counted = new HashMap<>();
+
+        /**
+         * @param ship a hull
+         * @param request her warp's request
+         * @param cells the cells of her block extent
+         * @param occupied counts her occupied blocks, when they can be counted
+         * @return her blocks for this warp
+         */
+        long of(ShipKey ship, long request, long cells, Supplier<OptionalInt> occupied) {
+            if (cells <= COUNT_ABOVE_CELLS) {
+                return cells;
+            }
+            Counted was = counted.get(ship);
+            if (was != null && was.request() == request) {
+                return was.blocks();
+            }
+            long blocks = occupied.get().orElse((int) Math.min(Integer.MAX_VALUE, cells));
+            counted.put(ship, new Counted(request, blocks));
+            return blocks;
+        }
+
+        /** @param ship a hull whose warp ended */
+        void forget(ShipKey ship) {
+            counted.remove(ship);
+        }
+    }
+
+    // --------------------------------------------------------------------------------------------------- the tear
+
+    /**
+     * ADR-0187 D4: at the tear, whether the join held for it can still be made: he is in transit on the warp she
+     * caught and not being observed, and she is in transit.
+     *
+     * @param his the host's drive
+     * @param bubble the bubble her join is for
+     * @param mine hers
+     * @param hostRecovering whether his warp is being observed after a restart
+     * @return whether it is made
+     */
+    static boolean stillJoinable(WarpRecord his, WarpRecord.Bubble bubble, WarpRecord mine, boolean hostRecovering) {
+        return his.state() == State.TRANSIT && his.request() == bubble.hostRequest() && mine.state() == State.TRANSIT
+                && !hostRecovering;
+    }
+
+    /**
+     * @param his the host's drive
+     * @param mine the guest's
+     * @param bubble the bubble she was moved into
+     * @return whether she is taken into his group now: both in transit, he on the warp she joined and in his lane
+     */
+    static boolean boardable(WarpRecord his, WarpRecord mine, WarpRecord.Bubble bubble) {
+        return his.state() == State.TRANSIT && mine.state() == State.TRANSIT && his.request() == bubble.hostRequest()
+                && his.leg().isPresent();
+    }
+
+    /**
+     * A guest has boarded: the group is timed by its host, its end and its turbulence his, when he leads it from
+     * place 0 or nothing times it yet. A host who leads only because the formation's first ship broke away keeps the
+     * end and timing the formation already had, so no follower's warp is moved by the guest's coming.
+     *
+     * @param group the group she boarded
+     * @param host its host
+     * @param his his drive in transit
+     * @param hisEnd the tick his transit ends
+     */
+    static void timeByHost(WarpGroups.Group group, ShipKey host, WarpRecord his, long hisEnd) {
+        int place = group.place(host);
+        if (place == 0 || group.endFor(host).isEmpty()) {
+            group.ends(hisEnd - WarpGroups.dropBeatTicks(group.way(), Math.max(0, place)));
+        }
+        if (place == 0 || group.timing().isEmpty()) {
+            group.timing(his);
+        }
+    }
+
+    /**
+     * ADR-0187 D1 as amended: a ship that leaves the bubble she hosts by breaking into another's (a formation leader
+     * who gave SLIPSTREAM) leaves the rest of her group as any leader who drops out does: in their places, each on
+     * her own warp and end, the first of them in formation order leading. Her guests ride with that new leader from
+     * here, at their places unchanged; one who is the new leader herself is no guest. Every other ship is untouched.
+     *
+     * @param leaving the ship who left
+     * @param left the group she left, after she left it; empty when nobody was left in it
+     * @param bubbleOf each ship's bubble, as her record holds it
+     * @param requestOf each ship's warp request
+     * @return each of her guests' bubble from now: the new leader's, or none
+     */
+    static Map<ShipKey, Optional<WarpRecord.Bubble>> rehosted(ShipKey leaving, Optional<WarpGroups.Group> left,
+            Function<ShipKey, Optional<WarpRecord.Bubble>> bubbleOf, ToLongFunction<ShipKey> requestOf) {
+        Map<ShipKey, Optional<WarpRecord.Bubble>> out = new LinkedHashMap<>();
+        if (left.isEmpty() || left.get().members().isEmpty()) {
+            return out;
+        }
+        ShipKey leader = left.get().leader();
+        for (ShipKey member : left.get().members()) {
+            Optional<WarpRecord.Bubble> bubble = bubbleOf.apply(member).filter(b -> b.host().equals(leaving));
+            if (bubble.isEmpty()) {
+                continue;
+            }
+            WarpRecord.Bubble was = bubble.get();
+            out.put(member, member.equals(leader) ? Optional.empty()
+                    : Optional.of(new WarpRecord.Bubble(leader, requestOf.applyAsLong(leader), was.side(), was.rank(),
+                            was.right(), was.up(), was.back())));
+        }
+        return out;
+    }
+
+    // --------------------------------------------------------------------------------------------------- the cues
+
+    /**
+     * ADR-0187 D7: whose crews are told one stage of a break-in, by the role they are told as: the chaser's, the
+     * host's, and every other ship already in his bubble (formation mates and earlier guests), in place order.
+     *
+     * @param chaser the ship breaking in
+     * @param host the bubble's owner
+     * @param members his group, in place order; empty when he flies alone
+     * @return the ships whose crews are told, by role
+     */
+    static Map<Warp.BreachRole, List<ShipKey>> breachCrews(ShipKey chaser, ShipKey host, List<ShipKey> members) {
+        Map<Warp.BreachRole, List<ShipKey>> crews = new EnumMap<>(Warp.BreachRole.class);
+        crews.put(Warp.BreachRole.CHASER, List.of(chaser));
+        crews.put(Warp.BreachRole.HOST, List.of(host));
+        crews.put(Warp.BreachRole.MATE, WarpRuntime.breachMates(members, host, chaser));
+        return crews;
+    }
+
+    /**
+     * ADR-0187 D7 and D13: the ships raised to red alert by a stage: both at the break-in, and the host only when
+     * the chaser is not hidden from all his crew.
+     *
+     * @param stage the stage
+     * @param chaser the ship breaking in
+     * @param host the bubble's owner
+     * @param hiddenFromAllOfHis whether her stealth hides her from everyone aboard him
+     * @return those ships
+     */
+    static List<ShipKey> alarmed(Warp.BreachStage stage, ShipKey chaser, ShipKey host, boolean hiddenFromAllOfHis) {
+        if (stage != Warp.BreachStage.BREAKING_IN) {
+            return List.of();
+        }
+        return hiddenFromAllOfHis ? List.of(chaser) : List.of(chaser, host);
+    }
+
+    /**
+     * ADR-0187 D7: who is told a pursuit's ending, as {@link Warp.BreachStage#FAILED}. A warning called off goes to
+     * the chased crew alone, who were told it by their own scanner, as the host's; a break-in that failed goes to
+     * everyone it was told to.
+     *
+     * @param ended the ending
+     * @param host the bubble the chased ship flies in: her group's leader, or herself
+     * @param members that bubble's group, in place order
+     * @return the ships whose crews are told, by role
+     */
+    static Map<Warp.BreachRole, List<ShipKey>> endingCrews(WarpChases.Ended ended, ShipKey host,
+            List<ShipKey> members) {
+        return switch (ended.tell()) {
+            case CLOSING_CALLED_OFF -> Map.of(Warp.BreachRole.HOST, List.of(ended.pursuit().chased()));
+            case BREAK_IN_FAILED -> breachCrews(ended.pursuit().chaser(), host, members);
+        };
+    }
+}

@@ -221,7 +221,11 @@ cancel`, or Lumen's `warp_order`.
 - **The break-in.** Chasers that would catch her within 10 s of one another go together, on the latest of their ticks.
   Both crews are told 5 s ahead, the strain builds, and both ships go to red alert. The wall tears on the tick, with
   one hard knock. Every other ship already in her bubble feels it too, at 40% of the shake. Her own crew are also told
-  a ship is closing, when their own warp scanner reads.
+  a ship is closing, on the first second their own warp scanner reads. A chase that ends before its move is made
+  (cancelled, failed, replaced by another order, or the chaser's warp over) is told as failed to everyone it was told
+  to, and a warning that she was closing is called off, so nobody is left waiting for a ship that is not coming. Her
+  move may come a few seconds after the tick it was told for when the chunks of her place are slow; the film holds at
+  the wall until it does. Once her move into a bubble is journalled she cannot order another chase.
 - **Seeing her coming.** From the moment the tear is locked her crew are sent the far hull of the host and his mates,
   and their crews hers, until 10 s after the tear, so the picture has them to draw while the ships' chunks come in. A
   crew told she is closing is sent hers from then. Nothing else of the corridor is sent, and no place is. A ship whose
@@ -232,8 +236,14 @@ cancel`, or Lumen's `warp_order`.
   arrives they all come out at her lane's end. When she drops out, aborts, loses her coils or core, or is lost, every
   ship that broke in drops out where she got to. One that aborts drops out alone. Cancel the chase before the break-in.
   Once in, leave by aborting the warp.
+- **A formation leader who chases.** The leader of ships that went to warp together may order SLIPSTREAM. When she
+  breaks into another bubble she leaves her formation as a leader who drops out does: the others keep their places and
+  their own warp and come out on their own end tick, and the first of them in formation order leads the rest, so a
+  chaser of one of them breaks into that ship's bubble. A guest of hers rides on with the new leader. Several of one
+  formation may break into one bubble on the same tick, each at a place of her own.
 - **How many.** One bubble holds `chase_max_ships` ships (default 6), the ships she left with counted. Their players,
-  other riders and blocks are summed against 32, 64 and 24,576, so the capital hulls do not share a bubble.
+  other riders and blocks are summed against 32, 64 and 24,576, so the capital hulls do not share a bubble. A hull's
+  blocks are counted once each warp, so one built on between warps is counted again.
 - **The Helm chase page.** Each crew is sent the ships in warp their scanner reads, with the server's reckoning for the
   one they chase, on `voidcraft:warp_chase` (`WarpChaseView` on the client; Lumen's `ship_system_status chase`). No
   console draws it yet. A forming field's own warp factor is not read, so only the one chased and a wake show one.

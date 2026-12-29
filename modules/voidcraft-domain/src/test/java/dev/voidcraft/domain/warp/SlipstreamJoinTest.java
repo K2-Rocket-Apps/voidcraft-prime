@@ -89,6 +89,14 @@ class SlipstreamJoinTest {
     }
 
     @Test
+    void aGuestWhoNowLeadsTheRestIsNoGuestAndKeepsHerWarp() {
+        WarpRecord boarded = SlipstreamJoin.boarded(inTransit(), BUBBLE, 640, 2_000, 700);
+        WarpRecord leads = SlipstreamJoin.unboarded(boarded);
+        assertEquals(Optional.empty(), leads.bubble());
+        assertEquals(boarded, SlipstreamJoin.adopted(leads, BUBBLE), "nothing else of her drive is changed");
+    }
+
+    @Test
     void onlyAShipInTransitBoards() {
         WarpRecord engaging = inTransit().edit().to(State.ENGAGING, 5).build();
         assertThrows(IllegalStateException.class, () -> SlipstreamJoin.boarded(engaging, BUBBLE, 640, 2_000, 700));

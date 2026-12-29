@@ -25,6 +25,13 @@ public final class WarpBreachCues {
     public static final long TICK_NANOS = 50_000_000L;
     /** How long past the tear a break-in is still held: the film runs to 4.4 s. */
     public static final int HOLD_TICKS = 100;
+    /**
+     * How long past the tick it was told for a tear that has not come is still waited for: 30 s. The server makes the
+     * move late when her chunks are slow (up to its chunk wait past the tear), when her journal is saved again, or when
+     * it runs below 20 ticks a second; it tells TEAR when it does, or FAILED. A break-in dropped and told again would
+     * fade and start its film over; one the server said nothing more of is let go here.
+     */
+    public static final int LATE_TEAR_TICKS = 600;
 
     /**
      * One break-in, now.
@@ -84,7 +91,13 @@ public final class WarpBreachCues {
                             knock.shakePermille(), knock.shakeTicks());
                 }
             }
-            case FAILED -> held.remove(key);
+            case FAILED -> {
+                held.remove(key);
+                // Her chase came to nothing: the warning that she was closing ends with it.
+                if (closing != null && closing.guest() == cue.guest()) {
+                    closing = null;
+                }
+            }
         }
     }
 
@@ -94,7 +107,8 @@ public final class WarpBreachCues {
      */
     public List<View> views(long nanos) {
         List<View> out = new ArrayList<>();
-        held.values().removeIf(h -> nanos - h.tearAt > HOLD_TICKS * TICK_NANOS);
+        held.values().removeIf(h -> nanos - h.tearAt > (h.cue.stage() == BreachStage.BREAKING_IN ? LATE_TEAR_TICKS
+                : HOLD_TICKS) * TICK_NANOS);
         for (Held h : held.values()) {
             double q = (nanos - h.tearAt) / (double) (20 * TICK_NANOS);
             boolean shaking = nanos - h.shakeFrom <= h.cue.shakeTicks() * TICK_NANOS;
