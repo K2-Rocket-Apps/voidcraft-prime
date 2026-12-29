@@ -203,6 +203,42 @@ the field is no longer read, its lane is not read, it ends where she already is,
 it with `/warp intercept <handle>` or through Lumen. The picture reaches the client (`WarpScanView`); no console draws it
 yet.
 
+## The slipstream chase
+
+A faster ship can follow another into warp, catch her in the corridor and break into her bubble
+([ADR-0187](decisions/0187-slipstream-chase.md)). The Helm (or the Captain) orders SLIPSTREAM with a handle her warp
+scanner shows and a side: `/warp slipstream <handle> [behind|above|below]` (behind if none), `/warp slipstream
+cancel`, or Lumen's `warp_order`.
+
+- **What can be chased.** A forming field whose lane her scanner reads, which takes a capital scanner or better, or a
+  departed wake, which takes a supercapital scanner. A drive at rest is armed for that lane first, as INTERCEPT arms
+  it. One already charging or in warp pursues as she is.
+- **The catch.** Once both ships are in her lane the server reckons the catch every second from where each really is.
+  A Warp drive chases one factor above the one it flies (never past 9), Transwarp and Riptide at their own. She must
+  be slower ("her warp is as high as yours"), you must be behind her, she must not be faster on this lane (a Transwarp
+  ship on a long lane can outrun a higher Warp factor), and the catch must come at least 10 s before she arrives. Each
+  refusal says what would change it.
+- **The break-in.** Chasers that would catch her within 10 s of one another go together, on the latest of their ticks.
+  Both crews are told 5 s ahead, the strain builds, and both ships go to red alert. The wall tears on the tick, with
+  one hard knock. Every other ship already in her bubble feels it too, at 40% of the shake. Her own crew are also told
+  a ship is closing, when their own warp scanner reads.
+- **Inside.** The chaser comes out 400 m off the bubble on the side chosen, beside any ship already on that side, and
+  rides on held still. Sensors and weapons work between bubble mates. Flying inside the bubble is not built. When she
+  arrives they all come out at her lane's end. When she drops out, aborts, loses her coils or core, or is lost, every
+  ship that broke in drops out where she got to. One that aborts drops out alone. Cancel the chase before the break-in.
+  Once in, leave by aborting the warp.
+- **How many.** One bubble holds `chase_max_ships` ships (default 6), the ships she left with counted. Their players,
+  other riders and blocks are summed against 32, 64 and 24,576, so the capital hulls do not share a bubble.
+- **The Helm chase page.** Each crew is sent the ships in warp their scanner reads, with the server's reckoning for the
+  one they chase, on `voidcraft:warp_chase` (`WarpChaseView` on the client; Lumen's `ship_system_status chase`). No
+  console draws it yet. A forming field's own warp factor is not read, so only the one chased and a wake show one.
+- **Coming back.** One who logs back in to the corridor after their ship was lost while they were away is brought out
+  onto her lane from anywhere in the corridor, even from a bubble her host still flies.
+
+The scenarios `/voidcraftdev scenario chase [1-5]`, `transwarp-chase` and `riptide-chase` run a chase by themselves,
+and their `-quarry` forms put the player aboard the ship being chased (see [`dev-commands.md`](dev-commands.md),
+"Warp").
+
 ## Operators
 
 `config/voidcraft-warp.properties`:
@@ -213,6 +249,8 @@ yet.
 | `seconds_per_light_year` | 30 | 1 to 600 |
 | `arrival_standoff_metres` | 120,000 | 20,000 to 1,000,000 |
 | `arrival_speed` | 120 | 0 to 400 m/s |
+| `chase` | true | ADR-0187's slipstream chase; `-Dvoidcraft.warp.chase=off` too |
+| `chase_max_ships` | 6 | 2 to 6, the ships one shared bubble holds |
 
 `-Dvoidcraft.warp=off` turns the drive off. State is saved in `<world>/voidcraft/warp/warp.dat`; a file the server
 cannot read is set aside and warp is held off for that run. Client switches: `-Dvoidcraft.warp.visuals=off`,
