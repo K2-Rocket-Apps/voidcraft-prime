@@ -121,7 +121,8 @@ class WarpScanCodecTest {
                 new WarpScanProjection.Intercept(3, Warp.Refusal.NONE, "Vael", 9_000, 2_000, -7_000, false),
                 new WarpScanProjection.Intercept(4, Warp.Refusal.NONE, "Vael", 1_000, 2_000, 1_000, false, 3),
                 new WarpScanProjection.Intercept(5, Warp.Refusal.NONE, "Vael", 1_000, 2_000, 1_000, true,
-                        WarpScanProjection.Intercept.MAX_STOPS))) {
+                        WarpScanProjection.Intercept.MAX_STOPS),
+                new WarpScanProjection.Intercept(6, Warp.Refusal.NONE, "Vael", 1_000, 2_000, 1_000, true, 0, true))) {
             WarpScanProjection picture = new WarpScanProjection(WarpScanProjection.Status.READING,
                     Optional.of(ComponentGrade.CAPITAL), List.of(), List.of(), Optional.of(answer));
             assertEquals(picture, codec.decode(codec.encode(picture)));
@@ -165,5 +166,26 @@ class WarpScanCodecTest {
                 () -> new WarpScanProjection.Intercept(1, Warp.Refusal.NONE, "Vael", 1, 1, 0, false,
                         WarpScanProjection.Intercept.MAX_STOPS + 1));
         assertEquals(0, new WarpScanProjection.Intercept(1, Warp.Refusal.NONE, "Vael", 1, 1, 0, false).stops());
+    }
+
+    /**
+     * A ship too fast for a bubble to form must be slowed before she can go, which nothing times: her answer says so,
+     * and no lead in it is sure, though the route has no stop on the way.
+     */
+    @Test
+    void anInterceptForAShipTooFastToGoClaimsNoLead() {
+        WarpScanProjection.Intercept fast = new WarpScanProjection.Intercept(1, Warp.Refusal.NONE, "Vael", 1_000,
+                2_000, 1_000, true, 0, true);
+        assertTrue(fast.slowFirst());
+        assertEquals(0, fast.stops());
+        org.junit.jupiter.api.Assertions.assertFalse(fast.leadSure());
+        assertTrue(new WarpScanProjection.Intercept(1, Warp.Refusal.NONE, "Vael", 1_000, 2_000, 1_000, true)
+                .leadSure(), "one warp, slow enough: sure");
+        org.junit.jupiter.api.Assertions.assertFalse(new WarpScanProjection.Intercept(1, Warp.Refusal.NONE, "Vael",
+                1_000, 2_000, 1_000, true, 1).leadSure(), "a stop on the way");
+        org.junit.jupiter.api.Assertions.assertFalse(new WarpScanProjection.Intercept(1, Warp.Refusal.NONE, "Vael",
+                3_000, 2_000, -1_000, true).leadSure(), "arriving after her is no lead");
+        org.junit.jupiter.api.Assertions.assertFalse(new WarpScanProjection.Intercept(1, Warp.Refusal.BUSY, "", 0, 0,
+                0, false).leadSure(), "a refusal is no lead");
     }
 }

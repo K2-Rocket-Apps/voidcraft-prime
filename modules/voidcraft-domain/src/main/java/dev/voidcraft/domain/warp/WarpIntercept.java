@@ -23,7 +23,10 @@ import java.util.Optional;
  * says so) on every warp of the route planned: the first from her field as it stands, each later one from an empty
  * field, by the functions her drive flies them with. Between two warps she drops out at speed, her coils cool and her
  * crew slow her and arm again, and nothing can time that: such a course counts its {@link Solve#stops() stops}, and
- * its time is then only the soonest she could arrive, so no lead is claimed for it.
+ * its time is then only the soonest she could arrive, so no lead is claimed for it. A ship moving faster than a bubble
+ * forms at charges her field as she slows, but cannot spin up until her crew have slowed her, which nothing can time
+ * either: she is {@link Solve#slowFirst() slowed first}, her time is the soonest, and no lead is claimed. That is not a
+ * stop on the way: she has not left yet.
  */
 public final class WarpIntercept {
 
@@ -58,9 +61,12 @@ public final class WarpIntercept {
      *     it, which her crew fly, slow her for and arm again for, and which nothing can time. With none, your time is
      *     what her drive takes going now at full power; with any, it is only the soonest she could arrive, so the
      *     margin is not a lead she is sure of
+     * @param slowFirst whether she is moving too fast for a bubble to form, so her crew must slow her before she can
+     *     spin up: her field charges meanwhile, and her time assumes she is slowed before it is full, so it is only the
+     *     soonest she could arrive and the margin is not a lead she is sure of
      */
     public record Solve(boolean reachable, Warp.Refusal refusal, Optional<CelestialKey> to, long yourArrivalTicks,
-            long herArrivalTicks, long marginTicks, boolean exact, int stops) {
+            long herArrivalTicks, long marginTicks, boolean exact, int stops, boolean slowFirst) {
         public Solve {
             Objects.requireNonNull(refusal, "refusal");
             Objects.requireNonNull(to, "to");
@@ -70,6 +76,35 @@ public final class WarpIntercept {
             if (stops < 0) {
                 throw new IllegalArgumentException("stops are not negative");
             }
+            if (slowFirst && !reachable) {
+                throw new IllegalArgumentException("only a planned course is slowed for");
+            }
+        }
+
+        /**
+         * A course she need not slow for.
+         *
+         * @param reachable whether a course was planned
+         * @param refusal why not, or none
+         * @param to the end of her lane
+         * @param yourArrivalTicks when you would arrive
+         * @param herArrivalTicks when she would
+         * @param marginTicks how much sooner you arrive
+         * @param exact whether her time was read exactly
+         * @param stops how many times she stops on the way
+         */
+        public Solve(boolean reachable, Warp.Refusal refusal, Optional<CelestialKey> to, long yourArrivalTicks,
+                long herArrivalTicks, long marginTicks, boolean exact, int stops) {
+            this(reachable, refusal, to, yourArrivalTicks, herArrivalTicks, marginTicks, exact, stops, false);
+        }
+
+        /**
+         * @return whether the margin is a lead she is sure of: a planned course she arrives on no later than her
+         *     rival, with no stop on the way and nothing to slow for first (her rival's time being the earliest she
+         *     could make, a lead is then at least what it says)
+         */
+        public boolean sure() {
+            return reachable && stops == 0 && !slowFirst && marginTicks >= 0;
         }
 
         /** @return the margin in whole seconds, rounded towards her (so never more than it is) */
@@ -236,6 +271,35 @@ public final class WarpIntercept {
      */
     public static Solve solve(Her her, CelestialKey to, Optional<CelestialKey> here, long yourChargeTicks,
             long yourSpinUpTicks, long yourTransitTicks, long laterTicks, int stops) {
+        return solve(her, to, here, yourChargeTicks, yourSpinUpTicks, yourTransitTicks, laterTicks, stops, false);
+    }
+
+    /**
+     * Whether a ship moving so fast must be slowed before her bubble can form: ENGAGE refuses above the limit, though
+     * her field charges.
+     *
+     * @param speedMetresPerSecond her speed through space
+     * @param maxEngageSpeed the fastest a bubble forms at
+     * @return whether she must be slowed first
+     */
+    public static boolean mustSlowFirst(double speedMetresPerSecond, double maxEngageSpeed) {
+        return speedMetresPerSecond > maxEngageSpeed;
+    }
+
+    /**
+     * @param her when she arrives
+     * @param to the end of her lane
+     * @param here the system the reading ship is in
+     * @param yourChargeTicks how long the reading ship's field takes to fill, from her own last step
+     * @param yourSpinUpTicks how long her spin-up holds her
+     * @param yourTransitTicks her own transit on the first warp of the route planned, at the factor she will fly
+     * @param laterTicks what her drive takes over the route's later warps ({@link #laterWarpTicks})
+     * @param stops how many times the route has her stop on the way and go on
+     * @param slowFirst whether she must be slowed before she can go ({@link #mustSlowFirst})
+     * @return the course
+     */
+    public static Solve solve(Her her, CelestialKey to, Optional<CelestialKey> here, long yourChargeTicks,
+            long yourSpinUpTicks, long yourTransitTicks, long laterTicks, int stops, boolean slowFirst) {
         Objects.requireNonNull(her, "her");
         Objects.requireNonNull(to, "to");
         Objects.requireNonNull(here, "here");
@@ -244,6 +308,6 @@ public final class WarpIntercept {
         }
         long yours = yourChargeTicks + yourSpinUpTicks + yourTransitTicks + laterTicks;
         return new Solve(true, Warp.Refusal.NONE, Optional.of(to), yours, her.arrivalTicks(),
-                her.arrivalTicks() - yours, her.exact(), stops);
+                her.arrivalTicks() - yours, her.exact(), stops, slowFirst);
     }
 }

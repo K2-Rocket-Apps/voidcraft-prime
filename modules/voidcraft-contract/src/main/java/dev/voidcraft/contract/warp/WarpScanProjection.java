@@ -145,9 +145,13 @@ public record WarpScanProjection(Status status, Optional<ComponentGrade> grade, 
      *     takes going now at full power, and the margin is as sure as her time is. With any, your time is only the
      *     soonest you could arrive, and the margin is not a lead you are sure of: only when her time was read exactly
      *     and you arrive after her even so is it sure, and then you are at least that much later
+     * @param slowFirst whether she was moving too fast for a bubble to form (over 40 m/s), so her crew must slow her
+     *     before she can spin up. Her field charges meanwhile; your time assumes she is slowed before it is full, so
+     *     it is only the soonest, as with a stop, and the margin is not a lead you are sure of. It is not a stop: the
+     *     route has none for it
      */
     public record Intercept(int handle, Warp.Refusal refusal, String toName, long yourArrivalTicks,
-            long herArrivalTicks, long marginTicks, boolean exact, int stops) {
+            long herArrivalTicks, long marginTicks, boolean exact, int stops, boolean slowFirst) {
         /** The most stops an answer counts; a course with more says this many. */
         public static final int MAX_STOPS = 255;
 
@@ -158,6 +162,34 @@ public record WarpScanProjection(Status status, Optional<ComponentGrade> grade, 
                     || toName.length() > WarpFieldReading.NAME_LIMIT || stops < 0 || stops > MAX_STOPS) {
                 throw new IllegalArgumentException("invalid intercept answer");
             }
+            if (slowFirst && refusal != Warp.Refusal.NONE) {
+                throw new IllegalArgumentException("only a planned course is slowed for");
+            }
+        }
+
+        /**
+         * A course she need not slow for.
+         *
+         * @param handle the field it named
+         * @param refusal why it was refused, or none
+         * @param toName the end of her lane
+         * @param yourArrivalTicks when you would arrive
+         * @param herArrivalTicks when she would
+         * @param marginTicks how much sooner you arrive
+         * @param exact whether her time was read exactly
+         * @param stops how many times she stops on the way
+         */
+        public Intercept(int handle, Warp.Refusal refusal, String toName, long yourArrivalTicks, long herArrivalTicks,
+                long marginTicks, boolean exact, int stops) {
+            this(handle, refusal, toName, yourArrivalTicks, herArrivalTicks, marginTicks, exact, stops, false);
+        }
+
+        /**
+         * @return whether the margin is a lead you are sure of: a planned course arriving no later than her, with no
+         *     stop on the way and nothing to slow for first. Only then may a screen show it as a lead
+         */
+        public boolean leadSure() {
+            return refusal == Warp.Refusal.NONE && stops == 0 && !slowFirst && marginTicks >= 0;
         }
 
         /**
@@ -173,7 +205,7 @@ public record WarpScanProjection(Status status, Optional<ComponentGrade> grade, 
          */
         public Intercept(int handle, Warp.Refusal refusal, String toName, long yourArrivalTicks, long herArrivalTicks,
                 long marginTicks, boolean exact) {
-            this(handle, refusal, toName, yourArrivalTicks, herArrivalTicks, marginTicks, exact, 0);
+            this(handle, refusal, toName, yourArrivalTicks, herArrivalTicks, marginTicks, exact, 0, false);
         }
     }
 

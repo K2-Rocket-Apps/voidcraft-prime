@@ -145,6 +145,30 @@ class WarpInterceptTest {
         assertEquals(0, WarpIntercept.Solve.refusedFor(Warp.Refusal.NO_INTERCEPT_ROUTE).stops());
     }
 
+    /**
+     * A ship moving faster than a bubble forms at (40 m/s) charges her field as she slows, but cannot spin up until
+     * her crew have slowed her, which nothing can time. Her time is then only the soonest she could arrive, so no lead
+     * is claimed. It is not a stop on the way: she has not left yet, and the route has none.
+     */
+    @Test
+    void aShipTooFastToGoClaimsNoLead() {
+        WarpIntercept.Her her = new WarpIntercept.Her(10_000, true);
+        WarpIntercept.Solve fast = WarpIntercept.solve(her, VAEL, Optional.of(SOL), 300, 200, 800, 0, 0, true);
+        assertTrue(fast.reachable(), "her course is still planned and armed");
+        assertTrue(fast.slowFirst());
+        assertEquals(0, fast.stops(), "slowing before she goes is not a stop on the way");
+        assertEquals(1_300, fast.yourArrivalTicks(), "the soonest: slowed while her field charges");
+        assertFalse(fast.sure(), "no lead is claimed");
+        WarpIntercept.Solve slow = WarpIntercept.solve(her, VAEL, Optional.of(SOL), 300, 200, 800, 0, 0, false);
+        assertTrue(slow.sure(), "one warp, slow enough, her time read exactly: the lead is sure");
+        assertFalse(WarpIntercept.solve(her, VAEL, Optional.of(SOL), 300, 200, 800, 900, 1, false).sure(),
+                "a stop on the way claims none either");
+        assertFalse(WarpIntercept.Solve.refusedFor(Warp.Refusal.NO_INTERCEPT_ROUTE).slowFirst());
+        assertFalse(WarpIntercept.Solve.refusedFor(Warp.Refusal.NO_INTERCEPT_ROUTE).sure());
+        assertTrue(WarpIntercept.mustSlowFirst(40.5, 40.0));
+        assertFalse(WarpIntercept.mustSlowFirst(40.0, 40.0), "at the limit a bubble still forms");
+    }
+
     private static long ceil(long numerator, long denominator) {
         return (numerator + denominator - 1) / denominator;
     }

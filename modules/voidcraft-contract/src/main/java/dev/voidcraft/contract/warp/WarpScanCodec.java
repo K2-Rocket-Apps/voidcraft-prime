@@ -21,7 +21,7 @@ import java.util.Optional;
 public final class WarpScanCodec {
 
     /** The wire version. */
-    public static final int VERSION = 1;
+    public static final int VERSION = 2;
 
     private static final int NONE = 255;
     private static final int BAND = 1;
@@ -100,6 +100,7 @@ public final class WarpScanCodec {
                 out.writeLong(answer.marginTicks());
                 out.writeBoolean(answer.exact());
                 out.writeByte(answer.stops());
+                out.writeBoolean(answer.slowFirst());
             }
         } catch (IOException impossible) {
             throw new UncheckedIOException(impossible);
@@ -197,8 +198,12 @@ public final class WarpScanCodec {
                     throw new IllegalArgumentException("invalid intercept flag");
                 }
                 int stops = in.readUnsignedByte();
+                int slowFirst = in.readUnsignedByte();
+                if (slowFirst > 1) {
+                    throw new IllegalArgumentException("invalid intercept flag");
+                }
                 intercept = Optional.of(new WarpScanProjection.Intercept(handle, refusal, to, yours, hers, margin,
-                        exact == 1, stops));
+                        exact == 1, stops, slowFirst == 1));
             }
             if (in.available() != 0) {
                 throw new IllegalArgumentException("trailing warp scan bytes");

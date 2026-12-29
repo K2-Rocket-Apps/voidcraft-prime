@@ -72,4 +72,16 @@ class WarpInspectionScanTest {
         assertTrue(lines.contains("  intercept 3: NONE; to Vael, you 5000 ticks at the soonest, 2 stops, her 9000 ticks"
                 + " (earliest), margin 200 s"), lines.toString());
     }
+
+    /** A ship too fast for a bubble must be slowed first, which nothing times: her time is only the soonest. */
+    @Test
+    void anInterceptForAShipTooFastSaysSheMustSlowFirst() {
+        var answer = new WarpScanProjection.Intercept(4, Warp.Refusal.NONE, "Vael", 5_000, 9_000, 4_000, true, 0,
+                true);
+        var picture = new WarpScanProjection(WarpScanProjection.Status.READING, Optional.of(ComponentGrade.CAPITAL),
+                List.of(), List.of(), Optional.of(answer));
+        List<String> lines = WarpInspection.scanLines(Optional.of(picture), 0, List.of());
+        assertTrue(lines.contains("  intercept 4: NONE; to Vael, you 5000 ticks at the soonest, slowed first, her 9000"
+                + " ticks (exact), margin 200 s"), lines.toString());
+    }
 }

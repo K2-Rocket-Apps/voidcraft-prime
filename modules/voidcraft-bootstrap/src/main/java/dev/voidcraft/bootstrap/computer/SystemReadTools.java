@@ -213,7 +213,9 @@ final class SystemReadTools {
                 .put("marginSeconds", Math.floorDiv(answer.marginTicks(), 20))
                 .put("herTimeExact", answer.exact())
                 // With stops on the way her time is only the soonest she could arrive: no lead is sure.
-                .put("stopsOnTheWay", answer.stops()).build()));
+                .put("stopsOnTheWay", answer.stops())
+                // Too fast for a bubble, she must be slowed first, which nothing times: no lead is sure either.
+                .put("slowFirst", answer.slowFirst()).put("leadSure", answer.leadSure()).build()));
         return body.build();
     }
 

@@ -815,8 +815,12 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                         .map(d -> (double) d.metresPerWorldMetre()).orElse(1.0));
         long laterTicks = WarpIntercept.laterWarpTicks(flownDrive(ship, drive), spinUp, SYSTEM_TRANSIT_TICKS,
                 rest.warps());
+        // Over the speed a bubble forms at, her field charges as her crew slow her, but she cannot spin up until they
+        // have: nothing times that, so her time is only the soonest and no lead is claimed.
+        boolean slowFirst = facts != null && WarpIntercept.mustSlowFirst(facts.speedMetresPerSecond(),
+                machine.tuning().maxEngageSpeed());
         return answer(ship.ship(), handle, WarpIntercept.solve(hers, to, here, charge, spinUp, transit, laterTicks,
-                rest.stops()), her.toName());
+                rest.stops(), slowFirst), her.toName());
     }
 
     /**
@@ -889,7 +893,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     private Refusal answer(ShipKey ship, int handle, WarpIntercept.Solve solve, String toName) {
         scans.answered(ship, new dev.voidcraft.contract.warp.WarpScanProjection.Intercept(handle, solve.refusal(),
                 toName, solve.yourArrivalTicks(), solve.herArrivalTicks(), solve.marginTicks(), solve.exact(),
-                Math.min(solve.stops(), dev.voidcraft.contract.warp.WarpScanProjection.Intercept.MAX_STOPS)), clock);
+                Math.min(solve.stops(), dev.voidcraft.contract.warp.WarpScanProjection.Intercept.MAX_STOPS),
+                solve.slowFirst()), clock);
         return solve.refusal();
     }
 

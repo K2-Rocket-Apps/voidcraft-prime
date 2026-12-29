@@ -141,7 +141,7 @@ public final class WarpInspection {
                 answer.refusal().name(), answer.refusal() == Warp.Refusal.NONE ? ""
                         : " (" + answer.refusal().text() + "; " + answer.refusal().fix() + ")",
                 blank(answer.toName()), answer.yourArrivalTicks(),
-                answer.stops() == 0 ? "" : " at the soonest, " + answer.stops() + " stops", answer.herArrivalTicks(),
+                soonest(answer), answer.herArrivalTicks(),
                 answer.exact() ? "exact" : "earliest", Math.floorDiv(answer.marginTicks(), 20))));
         return lines;
     }
@@ -164,6 +164,15 @@ public final class WarpInspection {
 
     private static String known(long value) {
         return value == dev.voidcraft.model.warp.WarpFieldReading.UNKNOWN ? "?" : String.valueOf(value);
+    }
+
+    /** What makes a course's time only the soonest: stops on the way, or a ship to slow before she goes. */
+    private static String soonest(dev.voidcraft.contract.warp.WarpScanProjection.Intercept answer) {
+        if (answer.stops() == 0 && !answer.slowFirst()) {
+            return "";
+        }
+        return " at the soonest" + (answer.stops() == 0 ? "" : ", " + answer.stops() + " stops")
+                + (answer.slowFirst() ? ", slowed first" : "");
     }
 
     private static String blank(String name) {
