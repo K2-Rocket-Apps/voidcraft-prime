@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.warp;
 
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.fabric.client.farhull.BreachHulls;
 import dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClient;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
 import dev.voidcraft.adapter.fabric.warp.WarpPackets;
@@ -12,6 +13,7 @@ import dev.voidcraft.model.warp.Warp;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import dev.voidcraft.adapter.vs.client.warp.VsWarpRenderMotion;
 import dev.voidcraft.client.warp.WarpFollow;
 import dev.voidcraft.adapter.vs.client.drag.VsClientDragGuard;
@@ -195,6 +197,24 @@ public final class WarpClient {
         WarpFilm.register();
         WarpCamera.register();
         WarpWindows.register();
+        // Until the engine holds the other ship of a break-in, she is drawn from her far hull.
+        WarpBreach.standIn(new WarpBreach.StandIn() {
+            @Override
+            public Optional<double[]> size(long id) {
+                return BreachHulls.size(id);
+            }
+
+            @Override
+            public boolean engineHas(long id) {
+                return BreachHulls.engineHas(id);
+            }
+
+            @Override
+            public boolean draw(net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext context, long id,
+                    double[] centre, double[][] axes, double roll, double[] lamp, float[] light) {
+                return BreachHulls.draw(context, id, centre, axes, roll, lamp, light);
+            }
+        });
         // The Movie's look: its shaders, and the render-only motion of hulls seen going and coming.
         WarpShaders.register();
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
