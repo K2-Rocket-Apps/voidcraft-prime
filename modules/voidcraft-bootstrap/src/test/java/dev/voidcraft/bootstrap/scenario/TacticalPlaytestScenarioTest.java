@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fabric.bridge.TacticalBankButtons;
 import dev.voidcraft.adapter.fake.FakeShipWorld;
+import dev.voidcraft.bootstrap.devcommand.DevTargeting;
 import dev.voidcraft.domain.ewar.EwarTypes;
 import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.sensor.SensorTypes;
@@ -25,6 +26,8 @@ import dev.voidcraft.model.station.SessionKey;
 import dev.voidcraft.model.station.StationCommandKinds;
 import dev.voidcraft.model.station.StationAccessMode;
 import dev.voidcraft.model.station.StationRoles;
+import dev.voidcraft.model.targeting.AimSpec;
+import dev.voidcraft.model.targeting.TargetGroup;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.UUID;
@@ -93,10 +96,20 @@ class TacticalPlaytestScenarioTest {
         assertTrue(ticks < 900, "Tactical never earned DEEP");
         assertEquals(LockState.LOCKED, ctx.systems().locks().of(new ObserverId(session.session()), first.key())
                 .orElseThrow().cycle().state());
+        var diagnostics = new DevTargeting(harness.knowledge, harness.targetDesignations);
+        assertTrue(diagnostics.scan(own.key()).stream().anyMatch(line -> line.contains("tier=DEEP")));
+        var power = new CommandPayload.TargetSelectionPayload(token, new AimSpec.Salvo(TargetGroup.POWER.bit()));
+        var select = new CommandEnvelope(session, 2L, StationCommandKinds.TARGETING_SELECT, handle, station.id(),
+                CommandTarget.NONE, power);
+        assertEquals(CommandStatus.ACCEPTED, harness.stationGateway.submit(select, ctx.now()).status());
+        harness.runUntil(manager, 8, () -> false);
+        var order = diagnostics.targetSet(own.key());
+        assertTrue(order.stream().anyMatch(line -> line.contains("POWER")), order.toString());
+        assertTrue(diagnostics.targetSet(ally.key()).stream().noneMatch(line -> line.contains("POWER")));
         var start = read.world(capital, capital.plateCentre()).orElseThrow();
         manager.startStaged("tactical");
         var fire = TacticalBankButtons.pressFor(TacticalBankButtons.FIRE_ALL_BEARING, own.key()).orElseThrow();
-        var answer = harness.stationGateway.submit(new CommandEnvelope(session, 2L, fire.kind(), handle, station.id(),
+        var answer = harness.stationGateway.submit(new CommandEnvelope(session, 3L, fire.kind(), handle, station.id(),
                 fire.target(), fire.payload()), ctx.now());
         assertEquals(CommandStatus.ACCEPTED, answer.status(), answer.toString());
         harness.runUntil(manager, 900, () -> read.shieldTally(own.key()).hits() > 0);

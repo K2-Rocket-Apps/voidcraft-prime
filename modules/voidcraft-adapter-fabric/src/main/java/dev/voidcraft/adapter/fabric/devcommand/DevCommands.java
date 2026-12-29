@@ -474,6 +474,8 @@ public final class DevCommands {
                 .then(inspectNode("lock"))
                 .then(inspectNode("tractor"))
                 .then(inspectNode("sensors"))
+                .then(inspectNode("scan"))
+                .then(inspectNode("targetset"))
                 .then(inspectNode("combat"))
                 .then(inspectNode("crew"))
                 .then(inspectNode("automation"))

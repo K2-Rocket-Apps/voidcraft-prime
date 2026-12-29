@@ -1,0 +1,97 @@
+# Tactical playtest on Windows
+
+Run from the repository root with a Java 17 JDK. Keep this Gradle invocation separate from other builds.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-holo\playtest.ps1
+```
+
+The launcher creates a fresh `run/tactical-<id>/` with its own options, single-player world and screenshots.
+The extra Fabric client entrypoint runs only on this launcher's classpath. The normal bootstrap, worlds and
+screenshots stay intact. The console prints the directory before starting Minecraft. Look for
+`TACTICALTEST READY` in its `logs/latest.log` or open `tactical-ready.txt` there.
+
+Wait for the seated view. The launcher right-clicks the Endeavour's Tactical console, presses **T**, waits
+for a server-reported DEEP solution and matching LOCKED contact, and hands over at the Target screen.
+The fleet remains staged so you can look around. The two stills in `screenshots/` come from Minecraft.
+If setup fails, look for `TACTICALTEST FAILED` and the preceding phase in the client log.
+
+For a short live-fire run that closes the game automatically, use the command below. Width and height also work
+in interactive mode.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-holo\playtest.ps1 -Smoke -Width 1280 -Height 720
+```
+
+Smoke starts the battle, waits for DEEP and LOCKED, clicks the POWER tab, waits for the server to acknowledge
+POWER, and presses Space. A pass requires a server salvo with at least one mount fired and four nonempty
+Minecraft screenshots. The readiness file includes both fired and hit counts. A shot can miss.
+
+## Board and fight
+
+The Endeavour faces three hostile corvettes. Corvette 1 lies straight ahead, 70 m off the bow aim point.
+The torpedo boat lies 150 m off the starboard bow and the third gunship 58 m off the port beam. The hostile
+Capital is a capital-grade Endeavour refit. Its pilot starts a cross-range patrol and Science activates its
+decoy launcher on battle start. The smaller Escort is on your team. Decoy returns depend on actual sensing.
+
+Your ship has a search array, survey array, fire-control array and structural scanner. One upgraded reactor
+covers the extra 490 W. Both torpedo magazines feed the forward launcher. The standard shield bank charges
+before boarding. Operations has a light tractor, and the transporter alcove has a pad and an emitter.
+
+| Control | Action |
+|---|---|
+| 1–6 | Target, map, guns, shields, camera, fleet |
+| T / R | Designate next contact / release |
+| POWER tab | Choose the power group on a sufficiently scanned target |
+| Shift+4 | Select the power group from Target |
+| Space / G | Fire bearing banks / torpedo salvo |
+| E | Toggle Engage All |
+| Esc | Leave the console and release the seat |
+
+To start hostile fire in an interactive run, press Esc and enter `/voidcraftdev scenario tactical start`.
+Right-click the same console on the forward right of the bridge and press T again. A newly acquired seat
+may need its own scan and lock. Use the forward gunship for beams. A close shot can reach the hull before
+a torpedo arms, so use the farther torpedo boat for guided rounds.
+
+## Operator commands
+
+These commands need development commands enabled and operator permission. Substitute the decimal ship ID
+from scenario status for `<ship>`. An observer's contact number and a ship ID are different identifiers.
+Leaving Tactical can retire its observer. Use another operator for a live inspection of a seated player.
+
+| Command | What to check |
+|---|---|
+| `/voidcraftdev scenario tactical` | Stage a fresh engagement in an empty arena |
+| `/voidcraftdev scenario tactical status` | Check stage, setup progress, ships and crew |
+| `/voidcraftdev scenario tactical start` | Start the patrol, decoys and incoming fire |
+| `/voidcraftdev scenario tactical stop` | Remove the ships and pads and release the crew, sides and claims |
+| `/voidcraftdev ship list` | Resolve live ship IDs |
+| `/voidcraftdev inspect sensors <ship>` | Read array classes, modes and supply |
+| `/voidcraftdev inspect survey <ship>` | Read the space survey log, which is separate from contact analysis |
+| `/voidcraftdev inspect scan <ship>` | Check scan tier, observed tier and held ticks for each live seat contact |
+| `/voidcraftdev inspect targetset <ship>` | Check live designation, groups, explicit parts, network version and tracks |
+| `/voidcraftdev inspect lock <ship>` | Check lock state, quality and cause |
+| `/voidcraftdev inspect combat <ship>` | Read engagement phase, orders and leases |
+| `/voidcraftdev inspect station <ship>` | Find station ownership and control state |
+| `/voidcraftdev inspect power <ship>` | Check load, supply and isolation |
+| `/voidcraftdev inspect component <ship>` | Find component IDs before testing damage or power interruption |
+| `/voidcraftdev power breaker <ship> <component> false` | Open a breaker. Repeat with `true` to close it |
+| `/voidcraftdev inspect shield <ship>` | Compare charged faces with faces hit in combat |
+| `/voidcraftdev inspect tractor <ship>` | Check emitter reach and beam state |
+| `/voidcraftdev inspect transporter <ship>` | Check installation and beam readiness |
+
+To reset in the same world, stop the scenario, wait for cleanup and run `/voidcraftdev scenario tactical`
+again. Right-click Tactical after boarding. The launcher's automation runs only once. Rerun the launcher
+to start over in a fresh world.
+
+## Checks to try by hand
+
+* Cycle off Corvette 1. Compare a shallow contact with the fully scanned forward hull. Check whether
+  choosing POWER is refused when the new contact lacks disclosed parts.
+* Pick a part and switch targets. Check that the earlier selection cannot fire against the new hull.
+  Leave the console and re-enter to check the lease and designation.
+* Start the battle and follow the moving Capital. Watch for a lost or degraded lock and for newly
+  discovered parts. Compare the current selection and the next bank result.
+* Check Escort identification before considering any engagement. Observe what the server refuses.
+* Open a breaker feeding a sensor, verify the actual loss of supply, and restore it. Keep the shield,
+  damage and targeting readouts visible when comparing the effects.

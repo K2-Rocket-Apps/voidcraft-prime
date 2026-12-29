@@ -629,6 +629,8 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
             case "lock" -> DevInspections.lock(ctx, ship.ship());
             case "tractor" -> DevInspections.tractor(ctx, ship.ship());
             case "sensors" -> ctx.inspectSensors(ship.ship());
+            case "scan" -> ctx.targeting().scan(ship.ship());
+            case "targetset" -> ctx.targeting().targetSet(ship.ship());
             case "combat" -> ctx.engagements()
                     .orElseThrow(() -> new DevCommandException("ENGAGE ALL is not composed on this server"))
                     .inspect(ship.ship(), ctx.tick());

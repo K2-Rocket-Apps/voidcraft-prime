@@ -4,9 +4,12 @@ import dev.voidcraft.adapter.fabric.client.bridge.TacticalHoloScreen;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
 import dev.voidcraft.adapter.fabric.client.tactical.FireResultClientState;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.client.tactical.holo.HoloLayout;
 import dev.voidcraft.model.firecontrol.SalvoCount;
 import dev.voidcraft.model.lock.LockState;
 import dev.voidcraft.model.sensor.ScanTier;
+import dev.voidcraft.model.targeting.AimSpec;
+import dev.voidcraft.model.targeting.TargetGroup;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -44,7 +47,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
     private static final String WORLD = System.getProperty("voidcraft.tactical.world", "");
     private static final boolean SMOKE = Boolean.getBoolean("voidcraft.tactical.smoke");
 
-    private enum Phase { TITLE, JOIN, BUILD, STAGE, START, BOARD, OPEN, CONTACTS, LOCK, FIRE, ANSWER, VERIFY, DONE }
+    private enum Phase { TITLE, JOIN, BUILD, STAGE, START, BOARD, OPEN, CONTACTS, LOCK, PICK, POWER, FIRE, ANSWER, VERIFY, DONE }
 
     private Phase phase = Phase.TITLE;
     private int elapsed;
@@ -169,20 +172,34 @@ public final class TacticalPlaytest implements ClientModInitializer {
                 }
             }
             case LOCK -> lock(client);
-            case FIRE -> {
+            case PICK -> {
                 grab(client, "02-locked");
                 if (SMOKE) {
-                    press(client, GLFW.GLFW_KEY_SPACE);
-                    next(Phase.ANSWER, 8);
+                    clickPower(client);
+                    next(Phase.POWER, 8);
                 } else {
                     next(Phase.VERIFY, 2);
                 }
+            }
+            case POWER -> {
+                var solution = ScienceClientState.current().flatMap(report -> report.solution());
+                if (solution.isPresent() && solution.get().aim() instanceof AimSpec.Salvo order
+                        && order.includes(TargetGroup.POWER)) {
+                    readout += " aim=POWER";
+                    LOG.info("TACTICALTEST server acknowledged POWER");
+                    next(Phase.FIRE, 4);
+                }
+            }
+            case FIRE -> {
+                grab(client, "03-power");
+                press(client, GLFW.GLFW_KEY_SPACE);
+                next(Phase.ANSWER, 8);
             }
             case ANSWER -> {
                 var result = FireResultClientState.salvo(ship);
                 if (result.isPresent()) {
                     LOG.info("TACTICALTEST salvo={}", result.get());
-                    grab(client, "03-salvo");
+                    grab(client, "04-salvo");
                     int fired = result.get().total(SalvoCount.FIRED);
                     if (fired == 0) {
                         throw new IllegalStateException("No bank fired");
@@ -192,7 +209,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
                 }
             }
             case VERIFY -> {
-                if (captured == (SMOKE ? 3 : 2) && client.screen instanceof TacticalHoloScreen holo) {
+                if (captured == (SMOKE ? 4 : 2) && client.screen instanceof TacticalHoloScreen holo) {
                     String ready = WORLD + " ship=" + ship + " " + readout + " " + holo.harnessState();
                     Files.writeString(game.resolve("tactical-ready.txt"), ready, StandardOpenOption.CREATE_NEW);
                     LOG.info("TACTICALTEST READY {}", ready);
@@ -255,8 +272,21 @@ public final class TacticalPlaytest implements ClientModInitializer {
             readout = "contact=" + target.contact().value() + " scan=" + target.tier()
                     + " quality=" + target.qualityPermille() + " lock=LOCKED";
             LOG.info("TACTICALTEST {}", readout);
-            next(Phase.FIRE, 10);
+            next(Phase.PICK, 10);
         }
+    }
+
+    // TargetDesk's second of five tabs. Hit the rendered control in GUI coordinates and await the server echo.
+    private static void clickPower(Minecraft client) {
+        var screen = (TacticalHoloScreen) client.screen;
+        var window = client.getWindow();
+        var layout = HoloLayout.of(window.getWidth(), window.getHeight(), window.getGuiScale());
+        var rail = layout.beside().inset(7);
+        double toGui = layout.unit() / window.getGuiScale();
+        double x = (rail.x() + (rail.w() + 3) / 5 * 1.5) * toGui;
+        double y = (rail.y() + 28) * toGui;
+        screen.mouseClicked(x, y, 0);
+        screen.mouseReleased(x, y, 0);
     }
 
     private static void press(Minecraft client, int key) {

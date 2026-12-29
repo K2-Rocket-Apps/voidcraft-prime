@@ -4320,6 +4320,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             devContext.attachCrew(crewSystem);
             // ADR-0192: `inspect sensors` reads the sweep's live array state and the served watts.
             devContext.attachSensors(sensorSweep.runtime(), allocation);
+            devContext.attachTargeting(new dev.voidcraft.bootstrap.devcommand.DevTargeting(
+                    knowledge, targetDesignations));
             // ADR-0147: the ship automation, for `automation` and `inspect automation`.
             devContext.attachAutomation(automationBook, automationRules,
                     ship -> automationProjector.view(ship, ships.tick()));

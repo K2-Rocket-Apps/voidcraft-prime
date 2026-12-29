@@ -898,7 +898,15 @@ final class ScenarioHarness {
         stationBus.register(new dev.voidcraft.domain.station.WeaponBankFireHandler(registry, weaponBanks, weapons,
                 launchers, seatAim, world.state(), world.blocks(), fireResults));
         stationBus.register(new dev.voidcraft.domain.station.PointDefenseModeAllHandler(registry, pointDefense));
-        stationBus.register(new SensorModeHandler(registry, new ComponentCommands(registry)));
+        var scans = new dev.voidcraft.domain.station.ScanTargetHandler(
+                sensorSuites, sensorSweep.runtime(), knowledge, targetDesignations);
+        stationProtocol.addLeaseListener(scans);
+        stationBus.register(scans);
+        var scanFocus = new dev.voidcraft.domain.station.ScanFocusHandler(knowledge, sensorSweep);
+        stationProtocol.addLeaseListener(scanFocus);
+        stationBus.register(scanFocus);
+        stationBus.register(new SensorModeHandler(registry, new ComponentCommands(registry),
+                sensorSweep.runtime().surveyLoans()::reclaim));
         stationBus.register(new FireControlModeHandler(registry, new ComponentCommands(registry)));
         stationBus.register(new TargetSelectionHandler(
                 ObserverDirectory.ofLedger(knowledge), targetSolutions, targetDesignations));

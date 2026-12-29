@@ -122,6 +122,7 @@ public final class DevCommandContext {
     private dev.voidcraft.domain.crew.CrewSystem crew;
     /** The sweep's live array state, for {@code inspect sensors} (ADR-0192); null until attached. */
     private dev.voidcraft.domain.sensor.SensorArrayRuntime sensorRuntime;
+    private DevTargeting targeting;
     /** The last allocation solve, for {@code inspect sensors}' served watts; null until attached. */
     private dev.voidcraft.domain.power.PowerAllocationSystem sensorAllocation;
     private java.util.function.Function<dev.voidcraft.model.ship.ShipKey, String> environmentReport =
@@ -319,6 +320,18 @@ public final class DevCommandContext {
             dev.voidcraft.domain.power.PowerAllocationSystem allocation) {
         this.sensorRuntime = Objects.requireNonNull(runtime, "runtime");
         this.sensorAllocation = Objects.requireNonNull(allocation, "allocation");
+    }
+
+    /** Attaches the read-only seat reports to the operator's inspection commands. */
+    public void attachTargeting(DevTargeting value) {
+        targeting = Objects.requireNonNull(value, "targeting");
+    }
+
+    DevTargeting targeting() {
+        if (targeting == null) {
+            throw new DevCommandException("targeting is not composed on this server");
+        }
+        return targeting;
     }
 
     /**
