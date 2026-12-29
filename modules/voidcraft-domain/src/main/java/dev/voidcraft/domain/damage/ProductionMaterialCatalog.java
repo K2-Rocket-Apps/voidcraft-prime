@@ -286,7 +286,10 @@ public final class ProductionMaterialCatalog {
                 "planet_scanner", "planet_scanner_light", "planet_scanner_capital",
                 "deep_planet_scanner", "deep_planet_scanner_light", "deep_planet_scanner_capital",
                 "stellar_scanner", "stellar_scanner_light", "stellar_scanner_capital",
-                "space_sensor", "space_sensor_light", "space_sensor_capital")) {
+                "space_sensor", "space_sensor_light", "space_sensor_capital",
+                // ADR-0183: the fire-control array is a sensor dish like the search and survey arrays.
+                "fire_control_array", "fire_control_array_light", "fire_control_array_capital",
+                "structural_scanner", "structural_scanner_light", "structural_scanner_capital")) {
             catalog.register(new BlockTypeId("voidcraft", path), system);
         }
         // ADR-0174: the supercapital and strategic variants of every family priced above, and the heavy power trunk,
@@ -298,7 +301,8 @@ public final class ProductionMaterialCatalog {
                 "launcher_magazine", "pointdefense_mount", "phaser_array", "nullstar_launcher", "flak_cannon",
                 "tractor_emitter", "gravity_generator", "warp_coil", "hull_field_emitter", "cloaking_device",
                 "transporter_core", "pattern_buffer", "transporter_inhibitor", "holo_projector", "long_range_array",
-                "planet_scanner", "deep_planet_scanner", "stellar_scanner", "space_sensor")) {
+                "planet_scanner", "deep_planet_scanner", "stellar_scanner", "space_sensor",
+                "fire_control_array", "structural_scanner")) {
             catalog.register(new BlockTypeId("voidcraft", family + "_supercapital"), system);
             catalog.register(new BlockTypeId("voidcraft", family + "_strategic"), system);
         }

@@ -146,6 +146,7 @@ The systems added after the first catalog are reached through these tools:
 | Shields | `shield_status` | `shield_reinforce`, `shield_window_policy` |
 | Transporter power | `transporter_status` | `transporters_power` (Engineering), `transporter_standby` |
 | Scanning in space (ADR-0184) | `survey_log` (her own survey log by bearing and distance, her charting reach and flare horizon; SENSORS seats) | none: the instruments have no console keys |
+| Fire-control arrays (ADR-0183) | none: the tool refuses by name when none is fitted | `fire_control_mode` (passive, active, focused; optional array number): Tactical's `sensor.set_fire_control_mode`, one command per array. The structural scanner is Science's, through `sensor_mode` |
 
 `navigation_set_route` asks the star map for the destination's routes from the ship's own charts and confirms the one
 it offers, with the catalog revision and digest it was planned under, so the handler confirms that route or answers

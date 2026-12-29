@@ -70,6 +70,10 @@ class TacticalButtonIdTest {
         ids.addAll(tractorIds());
         // Plan 3.1 (ADR-0182): the aim keys.
         ids.addAll(TacticalAimButtons.ids());
+        // ADR-0183: the fire-control array's three mode keys.
+        ids.add(TacticalFireControlButtons.PASSIVE);
+        ids.add(TacticalFireControlButtons.ACTIVE);
+        ids.add(TacticalFireControlButtons.FOCUSED);
         return ids;
     }
 

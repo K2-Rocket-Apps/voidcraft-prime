@@ -119,6 +119,9 @@ public final class SensorModeHandler implements StationCommandHandler {
     private Optional<ComponentRecord> array(AdmittedCommand command) {
         ComponentKey key = ((CommandTarget.OnComponent) command.envelope().target()).component();
         Optional<ComponentRecord> record = registry.get(key, command.session().ship()).value();
-        return record.filter(found -> SensorTypes.tuningOf(found.typeId()).isPresent());
+        // ADR-0183: a fire-control array's mode is Tactical's, through FireControlModeHandler; to Science it is not
+        // an array this command can address, refused exactly as a component that is not a sensor is.
+        return record.filter(found -> SensorTypes.tuningOf(found.typeId()).isPresent()
+                && !SensorTypes.firesControl(found.typeId()));
     }
 }

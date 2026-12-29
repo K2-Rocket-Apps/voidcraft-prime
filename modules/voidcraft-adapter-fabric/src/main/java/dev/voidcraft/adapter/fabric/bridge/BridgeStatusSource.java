@@ -423,12 +423,34 @@ public interface BridgeStatusSource {
     }
 
     /**
-     * Every sensor array a Science console can select, in a stable order (Issue #272, ADR-0071).
+     * Every sensor array a Science console can select, in a stable order (Issue #272, ADR-0071): every array but the
+     * fire-control arrays, whose mode is Tactical's (ADR-0183).
      *
      * @param ship the ship
      * @return the arrays' component keys; the primary array alone when a source knows no other
      */
     default java.util.List<Long> sensorArrayComponentKeys(ShipKey ship) {
         return primarySensorArrayComponentKey(ship).map(java.util.List::of).orElse(java.util.List.of());
+    }
+
+    /**
+     * Every fire-control array a Tactical console's fire-control keys command, in a stable order (ADR-0183): the
+     * arrays Science's {@link #sensorArrayComponentKeys} leaves out.
+     *
+     * @param ship the ship
+     * @return the arrays' component keys, empty when a source knows none
+     */
+    default java.util.List<Long> fireControlArrayComponentKeys(ShipKey ship) {
+        return java.util.List.of();
+    }
+
+    /**
+     * The ship's fire-control arrays in one word: how many, and the mode they share (ADR-0183).
+     *
+     * @param ship the ship
+     * @return a {@link FireControlStatusWord} word; 0 when a source knows none
+     */
+    default int fireControlStatusWord(ShipKey ship) {
+        return 0;
     }
 }

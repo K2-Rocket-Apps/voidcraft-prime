@@ -71,6 +71,15 @@ import java.util.Set;
  */
 public final class SensorSweep {
 
+    /**
+     * How long a tighter estimate is kept against a coarser look at the same tier (plan 6.3, the fire-control array).
+     *
+     * <p>Half a second: longer than a fire-control array's slowest revisit (8 ticks, {@code PASSIVE}), so while one
+     * holds the contact its estimate stands between its own looks, and short enough that a contact it has lost goes
+     * back to the search array's estimate within a few of the search array's own revisits.
+     */
+    static final int TIGHTER_ESTIMATE_HOLD_TICKS = 10;
+
     private final KnowledgeLedger ledger;
     private final SensorSuiteIndex suites;
     private final SensorWorldView world;
@@ -295,18 +304,21 @@ public final class SensorSweep {
      */
     private EarnedReturn bestFor(List<ArrayReturn> returns, int heldTicks) {
         EarnedReturn best = null;
+        double sigma = Double.MAX_VALUE;
         for (ArrayReturn candidate : returns) {
             Optional<ScanReturn> returned = ScanProgression.tierFor(
                     candidate.capability(), candidate.signalPermille(), heldTicks, thresholds);
             if (returned.isEmpty()) {
                 continue;
             }
-            EarnedReturn earned = new EarnedReturn(candidate, returned.get());
+            sigma = Math.min(sigma, uncertaintyOf(candidate.rangeMetres(), returned.get().confidence())
+                    * candidate.estimatePermille() / 1000.0);
+            EarnedReturn earned = new EarnedReturn(candidate, returned.get(), 0.0);
             if (best == null || deeperOrStronger(earned, best)) {
                 best = earned;
             }
         }
-        return best;
+        return best == null ? null : new EarnedReturn(best.array(), best.returned(), sigma);
     }
 
     private static boolean deeperOrStronger(EarnedReturn left, EarnedReturn right) {
@@ -335,11 +347,19 @@ public final class SensorSweep {
             // array's analysis survived exactly one tick in thirty. Depth is shed by decay, on its
             // own schedule, which is the mechanism ADR-0031 gave it.
             refreshRelation(knowledge, held.get(), candidate.ship(), now);
+            refreshEstimate(knowledge, candidate, best, now);
             tally.observationsSkipped++;
             return;
         }
-        ContactEstimate estimate =
-                estimateOf(candidate, best.array().rangeMetres(), returned.confidence());
+        if (held.isPresent() && keepsTighterEstimate(held.get(), returned.tier(), best.sigmaMetres(), now)) {
+            // Plan 6.3: a fire-control array's estimate stands against a coarser look at the same tier while it is
+            // fresh. Otherwise the search array, sweeping between the fire-control array's own looks, put the wide
+            // estimate back every time it swept and the guns aimed at whichever array had looked last.
+            refreshRelation(knowledge, held.get(), candidate.ship(), now);
+            tally.observationsSkipped++;
+            return;
+        }
+        ContactEstimate estimate = estimateOf(candidate, best.sigmaMetres());
         ObservationGeometry geometry = new ObservationGeometry(
                 best.array().rangeMetres(), best.array().bearingDegrees(), underWay(candidate),
                 relations.relationOf(candidate.ship(), knowledge.context().ship()));
@@ -384,6 +404,63 @@ public final class SensorSweep {
         DecayPolicy decay = ledger.decayPolicy();
         return held.provenance() != Provenance.OWN_SENSORS
                 && now.tick() - held.lastObserved().tick() >= decay.staleAfterTicks() - decay.degradeAfterTicks();
+    }
+
+    /**
+     * Whether the record already holds a tighter estimate than this look can make, taken recently enough to stand.
+     *
+     * <p>Only the observer's own reading at the same tier: a deeper look is never skipped for its estimate, a
+     * crewmate's shared reading gives way to the observer's own look as {@link #orphaned} says, and a stale tight
+     * estimate gives way to a fresh coarse one.
+     */
+    private static boolean keepsTighterEstimate(ContactRecord held, ScanTier tier, double sigmaMetres, TickStamp now) {
+        return held.tier() == tier
+                && held.provenance() == Provenance.OWN_SENSORS
+                && held.estimate().positionSigmaMetres() < sigmaMetres
+                && now.tick() - held.lastObserved().tick() < TIGHTER_ESTIMATE_HOLD_TICKS;
+    }
+
+    /**
+     * Gives a deeply held contact the tighter estimate a shallower look made (plan 6.3, the fire-control array).
+     *
+     * <p>The skip above keeps an analysis against a classification, which is right for its depth and was wrong for
+     * its estimate: a survey array's analysis kept its own, wider estimate while a fire-control array held the same
+     * contact at {@code BETTER} every four ticks. So the estimate, and the two kinematic fields reduced from it, are
+     * replaced in place when this look's is tighter; the tier, the confidence, the time of the last observation and
+     * every other field are the analysis's own, so depth still decays on its own schedule.
+     *
+     * <p>Never while an electronic-warfare effect holds the pair, and never over a spoofed reading: the overlay is the
+     * only thing that may decide what a jammed or decoyed contact's estimate is, and an in-place refresh would put the
+     * truth back past it.
+     */
+    private void refreshEstimate(
+            ObserverKnowledge knowledge, SensorCandidate candidate, EarnedReturn best, TickStamp now) {
+        Optional<ContactRecord> current = knowledge.of(candidate.ship());
+        if (current.isEmpty()) {
+            return;
+        }
+        ContactRecord held = current.get();
+        if (held.spoofed() || held.provenance() != Provenance.OWN_SENSORS
+                || best.sigmaMetres() >= held.estimate().positionSigmaMetres()
+                || spoof.effectOn(knowledge.context().ship(), candidate.ship(), now).isPresent()) {
+            return;
+        }
+        ContactEstimate estimate = estimateOf(candidate, best.sigmaMetres());
+        List<BelievedField> refreshed = new ArrayList<>(held.believed().size());
+        for (BelievedField field : held.believed()) {
+            if (field.field() == KnowledgeField.ESTIMATED_POSITION) {
+                refreshed.add(new BelievedField(field.field(), TruthReduction.quantised(estimate.position().x(),
+                        estimate.position().y(), estimate.position().z(), field.precision()), field.precision()));
+            } else if (field.field() == KnowledgeField.ESTIMATED_VELOCITY) {
+                refreshed.add(new BelievedField(field.field(), TruthReduction.quantised(estimate.velocity().x(),
+                        estimate.velocity().y(), estimate.velocity().z(), field.precision()), field.precision()));
+            } else {
+                refreshed.add(field);
+            }
+        }
+        knowledge.put(new ContactRecord(held.token(), held.target(), held.state(), held.tier(), held.observedTier(),
+                held.confidence(), held.lastObserved(), held.provenance(), held.share(), estimate, refreshed,
+                held.heldTicks(), held.spoofed()), now);
     }
 
     /**
@@ -460,7 +537,7 @@ public final class SensorSweep {
                 continue;
             }
             returns.add(new ArrayReturn(capability.get(), signal, range,
-                    SensorGeometry.bearingDegrees(origin, candidate.position())));
+                    SensorGeometry.bearingDegrees(origin, candidate.position()), array.tuning().estimatePermille()));
         }
         return List.copyOf(returns);
     }
@@ -520,16 +597,24 @@ public final class SensorSweep {
      * metre-valued uncertainty derived from range would hand back the range that
      * {@code RANGE_BAND} exists to withhold.
      */
-    private static ContactEstimate estimateOf(
-            SensorCandidate candidate, double rangeMetres, Confidence confidence) {
-        double uncertainty = Math.max(1.0, rangeMetres / 100.0)
-                * (1.0 + (1000 - confidence.permille()) / 250.0);
+    private static ContactEstimate estimateOf(SensorCandidate candidate, double uncertainty) {
         return new ContactEstimate(
                 snap(candidate.position(), uncertainty),
                 snap(candidate.velocity(), uncertainty / 4.0),
                 uncertainty,
                 uncertainty / 4.0,
                 candidate.sizeMetres());
+    }
+
+    /**
+     * The uncertainty of one array's look, before its own estimate term: wider with range, narrower with the tier.
+     *
+     * @param rangeMetres how far the array is from the contact
+     * @param confidence the confidence the array's earned tier is disclosed at
+     * @return the position sigma, in metres, at least one
+     */
+    private static double uncertaintyOf(double rangeMetres, Confidence confidence) {
+        return Math.max(1.0, rangeMetres / 100.0) * (1.0 + (1000 - confidence.permille()) / 250.0);
     }
 
     private static WorldPoint snap(WorldPoint point, double quantumMetres) {
@@ -550,8 +635,8 @@ public final class SensorSweep {
      * One coordinate, reduced onto the quantum grid, with three guarantees.
      *
      * <p><strong>Bounded.</strong> The reduced value is the grid point nearest the truth, so over
-     * any coordinate and quantum this path can produce — a world coordinate, and a quantum between
-     * one and a hundred and eleven metres — the error never exceeds half a quantum on any axis and
+     * any coordinate and quantum this path can produce — a world coordinate, and a quantum between a
+     * sixteenth of a metre and a hundred and eleven metres — the error never exceeds half a quantum on any axis and
      * the displacement of the point never exceeds half a quantum times the square root of three.
      * Flooring bounded it at a whole quantum per axis and spent that budget in one direction.
      *
@@ -583,8 +668,8 @@ public final class SensorSweep {
      *
      * @param value the true coordinate, in metres
      * @param quantumMetres the grid the tier and range justify; the millimetre floor is unreachable
-     *     from {@code estimateOf}, whose smallest quantum is a quarter of a metre, and guards a
-     *     future caller rather than this one
+     *     from {@code estimateOf}, whose smallest quantum is a sixteenth of a metre (a fire-control
+     *     array's velocity), and guards a future caller rather than this one
      * @return the grid point nearest the truth
      */
     private static double snap(double value, double quantumMetres) {
@@ -675,12 +760,16 @@ public final class SensorSweep {
     }
 
     /** One array's return against one candidate, with its envelope and the geometry it was taken at. */
-    private record ArrayReturn(
-            SensorCapability capability, int signalPermille, double rangeMetres, double bearingDegrees) {
+    private record ArrayReturn(SensorCapability capability, int signalPermille, double rangeMetres,
+            double bearingDegrees, int estimatePermille) {
     }
 
-    /** One observer's best return: which array produced it and what it earned them. */
-    private record EarnedReturn(ArrayReturn array, ScanReturn returned) {
+    /**
+     * One observer's best return: which array produced it, what it earned them, and the tightest position estimate
+     * any array that returned made (plan 6.3). The tier is the deepest array's; the estimate is the tightest's, because
+     * each is a fact about one instrument and neither is a sum of signal.
+     */
+    private record EarnedReturn(ArrayReturn array, ScanReturn returned, double sigmaMetres) {
     }
 
     /** Mutable per-tick counters, folded into an immutable result at the end. */

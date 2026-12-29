@@ -55,6 +55,20 @@ public final class SensorDiscoveryRules {
                 SensorTypes.LONG_RANGE_ARRAY,
                 TOPICS,
                 (sample, grade) -> discover(sample, SensorTypes.LONG_RANGE_ARRAY, grade));
+        GradedBlocks.register(
+                catalog,
+                SensorTypes.FIRE_CONTROL_ARRAY_BLOCK,
+                SensorTypes.GRADES,
+                SensorTypes.FIRE_CONTROL_ARRAY,
+                TOPICS,
+                (sample, grade) -> discover(sample, SensorTypes.FIRE_CONTROL_ARRAY, grade));
+        GradedBlocks.register(
+                catalog,
+                SensorTypes.STRUCTURAL_SCANNER_BLOCK,
+                SensorTypes.GRADES,
+                SensorTypes.STRUCTURAL_SCANNER,
+                TOPICS,
+                (sample, grade) -> discover(sample, SensorTypes.STRUCTURAL_SCANNER, grade));
     }
 
     /**

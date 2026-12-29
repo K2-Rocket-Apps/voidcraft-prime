@@ -30,6 +30,10 @@ shift, tint = kit.shift, kit._base.tint
 # What a lit part means, from the look sheet, each with the paler colour of its hottest pixels.
 AMBER, AMBER_HOT = kit.POWER, kit.rgb("#FFE3A0")
 COOLANT, COOLANT_HOT = kit.COOLANT, kit.rgb("#A9E2FF")
+# A fire-control array's light: Tactical's red, which the guns' own lamps use.
+FIRE_CONTROL, FIRE_CONTROL_HOT = kit.rgb("#FF4A3D"), kit.rgb("#FFB4A8")
+# The structural scanner's sweep: a hotter amber than the power cells', the colour of an instrument run near its limit.
+SCANNER, SCANNER_HOT = kit.rgb("#FF9A2E"), kit.rgb("#FFE0B0")
 
 
 # ------------------------------------------------------------------------------------------ shadow and cast light
@@ -1688,6 +1692,133 @@ def survey_array(grade):
     return armoured(build, grade, roof=False)
 
 
+def reticle(grade, radius):
+    """A fire-control array's ranging glass: the sensor's lens with a lit crosshair through it and a gap round the
+    aperture, so a crew can tell the array that lays the guns from the arrays that search and survey."""
+    c, glass = PALETTES[grade], lens(grade, radius)
+
+    def paint(spot):
+        art = glass(spot)
+        cx, cy = (spot.end[0] - spot.start[0]) / 2, (spot.end[1] - spot.start[1]) / 2
+        for y in range(art.height):
+            for x in range(art.width):
+                dx, dy = x + 0.5 - cx, y + 0.5 - cy
+                r = math.hypot(dx, dy)
+                if r >= radius - 0.4 or r < 1.2:
+                    continue
+                if abs(dx) < 0.6 or abs(dy) < 0.6:
+                    art.lamp(x, y, x + 1, y + 1, FIRE_CONTROL_HOT if r < radius * 0.55 else FIRE_CONTROL)
+        return art
+    return paint
+
+
+def fire_control_array(grade):
+    """Supercapital: a director, its ranging glass deep in a square hood with a tracking bar on each side of it.
+    Strategic: two directors side by side on one mantlet, each in an eight-sided hood, with the tracking panel between
+    them and a bar of cells under both."""
+    build, c = Machine("fire_control_array", grade), PALETTES[grade]
+    plate, steel, bore = c.plate, c.steel, channels(shift(c.dark, 12)[:3])
+    walls = side_wall(hatch)
+    skin = {"up": deck(), "down": deck(), "all": walls, "side": walls}
+    back = coupling(lambda art, spot: art.lamp(7, 7, 9, 9, FIRE_CONTROL))
+
+    def bar(spot):
+        """A tracking bar: lit elements in a dark board, red where they lay the guns."""
+        art = Art(spot.width, spot.height, shift(c.recess, 8)[:3])
+        if spot.direction != "north":
+            return slab(c.dark, 14)(spot)
+        for y in range(1, art.height - 1):
+            for x in range(art.width):
+                if y % 2:
+                    art.lamp(x, y, x + 1, y + 1, FIRE_CONTROL if x % 3 else c.mark)
+        return art
+    tracker = {"north": bar, "all": slab(c.dark, 14), "side": slab(c.dark, 14)}
+    if grade == SC:
+        recess(build, (4, 4, 12, 12), 3, slab(steel, 18, 1), bore, reticle(grade, 3.6), skin, back)
+        build.shine((5, 5, 3), (11, 11, 4), FIRE_CONTROL)
+        frame(build, 5, 1, -3, 0, {"front": lip(grade), "outer": slab(plate, 20), "inner": bore}, skip=("south",),
+              name="hood")
+        for x in (0.5, 13.5):
+            build.box((x, 3, -2), (x + 2, 13, 0), tracker, "tracker")
+        build.shine((1, 4, -2), (15, 12, -1.5), FIRE_CONTROL)
+        return armoured(build, grade)
+
+    def mantlet(art, spot):
+        art.grained(1.4, 1).frame(0, 0, 16, 16, shift(steel, -20)).rect(1, 1, 15, 2, shift(steel, 18))
+        inlay(art, 1, 3, 15, 13, shift(c.dark, 6)[:3])
+        for centre in (4, 12):
+            glass = reticle(grade, 2.6)(Spot("north", 6, 6, grade, 1, (0, 0, 0), (6, 6, 0)))
+            for y, x in itertools.product(range(6), repeat=2):
+                if (x, y) in glass.lamps:
+                    art.lamp(x + centre - 3, y + 5, x + centre - 2, y + 6, glass.rows[y][x])
+    build.box((0, 0, 0), (16, 16, 16), {**skin, "north": whole(mantlet), "south": back}, "body")
+    build.shine((2, 5, 0), (14, 11, 1), FIRE_CONTROL)
+    for centre in (4, 12):
+        octagon(build, 3.5, 1, -4, 0, {"front": lip(grade), "outer": heat_ribs(plate, 0), "inner": bore},
+                skip=("back",), centre=(centre, 8), name=f"hood {centre}")
+    build.box((7, 4, -3), (9, 12, 0), tracker, "tracking panel")
+    build.box((2, 1.5, -2), (14, 3.5, 0), tracker, "cell bar")
+    return armoured(build, grade, roof=hatch)
+
+
+
+def raster(grade):
+    """A structural scanner's glass: dark and square, ruled across with the dim lines it sweeps a hull in, one of them
+    lit hot where the sweep is, so a crew can tell the array that takes a ship apart from the arrays that find one."""
+    c = PALETTES[grade]
+
+    def paint(spot):
+        art = Art(spot.width, spot.height, shift(c.recess, 4)[:3])
+        w, h = art.width, art.height
+        sweep = max(1, int(h * 0.4))
+        for y in range(1, h - 1):
+            for x in range(1, w - 1):
+                if y == sweep:
+                    art.lamp(x, y, x + 1, y + 1, SCANNER_HOT if 0 < x < w - 2 else SCANNER)
+                elif y % 2 == 0:
+                    fade = 0.35 + 0.5 * (1 - abs(y - sweep) / h)
+                    art.lamp(x, y, x + 1, y + 1, tint(SCANNER, solid(c.recess), fade)[:3])
+        return art
+    return paint
+
+
+def structural_scanner(grade):
+    """Supercapital: a square raster glass deep in a ribbed hood, with three cooling fins on each side over the belt,
+    because it runs hotter than anything else a ship senses with. Strategic: a great raster glass at the end of a
+    ribbed barrel in two steps, with fins between the rails on both sides."""
+    build, c = Machine("structural_scanner", grade), PALETTES[grade]
+    plate, steel, bore = c.plate, c.steel, fire_channels(shift(c.dark, 12)[:3], 0.7)
+    walls = side_wall(grille)
+    roof = deck(lambda art, spot: grille(art, spot, (3 * spot.texels, 3 * spot.texels, 13 * spot.texels,
+                                                     13 * spot.texels), shift(c.steel, -30)[:3]))
+    skin = {"up": roof, "down": deck(), "all": walls, "side": walls}
+    back = coupling(lambda art, spot: art.lamp(7, 7, 9, 9, SCANNER))
+    fin = {"all": heat_ribs(plate, 0.8), "side": heat_ribs(plate, 0.8)}
+    if grade == SC:
+        recess(build, (3, 3, 13, 13), 3, slab(steel, 18, 1), bore, raster(grade), skin, back)
+        build.shine((4, 4, 3), (12, 12, 4), SCANNER)
+        frame(build, 6, 1, -3, 0, {"front": lip(grade), "outer": heat_ribs(plate, 0.6), "inner": bore},
+              skip=("south",), name="hood")
+        for y in (7, 9, 11):
+            kit.sided(build, (16, y, 2), (17, y + 1, 14), fin, "fin")
+        return armoured(build, grade)
+
+    def front(art, spot):
+        art.grained(1.4, 1).frame(0, 0, 16, 16, shift(steel, -20)).rect(1, 1, 15, 2, shift(steel, 18))
+        glass = raster(grade)(Spot("north", 12, 12, grade, 1, (2, 2, 0), (14, 14, 0)))
+        for y, x in itertools.product(range(12), repeat=2):
+            if (x, y) in glass.lamps:
+                art.lamp(x + 2, y + 2, x + 3, y + 3, glass.rows[y][x])
+    build.box((0, 0, 0), (16, 16, 16), {**skin, "north": whole(front), "south": back}, "body")
+    build.shine((3, 3, 0), (13, 13, 1), SCANNER)
+    frame(build, 7, 2, -2.5, 0, {"front": slab(plate, 34), "outer": heat_ribs(plate, 0.6), "inner": bore},
+          skip=("south",), name="barrel")
+    frame(build, 6, 1, -5.5, -2.5, {"front": lip(grade), "outer": heat_ribs(plate, 0.8), "inner": bore},
+          skip=("south",), name="hood")
+    for y in (7.5, 10, 12.5):
+        kit.sided(build, (16, y, 4.5), (17, y + 1, 11.5), fin, "fin")
+    return armoured(build, grade, roof=False)
+
 # --------------------------------------------------------------------------------------- the transporter's machines
 
 CONDITIONS = ("", "_active", "_damaged")
@@ -2075,7 +2206,8 @@ FAMILIES = {
     "main_engine": main_engine, "thruster": thruster, "reactor_core": reactor_core, "warp_coil": warp_coil,
     "lift_engine": lift_engine, "power_storage": power_storage, "power_conduit": power_conduit,
     "life_support_unit": life_support_unit, "gravity_generator": gravity_generator, "search_array": search_array,
-    "survey_array": survey_array, "transporter_core": transporter_core, "pattern_buffer": pattern_buffer,
+    "survey_array": survey_array, "fire_control_array": fire_control_array,
+    "structural_scanner": structural_scanner, "transporter_core": transporter_core, "pattern_buffer": pattern_buffer,
     "transporter_inhibitor": transporter_inhibitor, "holo_projector": holo_projector,
 }
 

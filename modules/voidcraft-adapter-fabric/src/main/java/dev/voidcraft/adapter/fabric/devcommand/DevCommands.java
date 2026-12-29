@@ -473,6 +473,7 @@ public final class DevCommands {
                 .then(inspectNode("station"))
                 .then(inspectNode("lock"))
                 .then(inspectNode("tractor"))
+                .then(inspectNode("sensors"))
                 .then(inspectNode("combat"))
                 .then(inspectNode("crew"))
                 .then(inspectNode("automation"))

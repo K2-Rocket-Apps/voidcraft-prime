@@ -158,6 +158,14 @@ public final class StationCommandKinds {
             CommandDisposition.DESIRED_STATE);
 
     /**
+     * A fire-control array's commanded mode (ADR-0183, plan 3.9 R3). The array serves the guns, so its mode is
+     * Tactical's WEAPONS-domain control rather than Science's; desired state, as {@link #SENSOR_SET_MODE} is.
+     */
+    public static final StationCommandKind SENSOR_SET_FIRE_CONTROL_MODE = new StationCommandKind(
+            "voidcraft", "sensor.set_fire_control_mode", CommandDomain.WEAPONS,
+            CommandDisposition.DESIRED_STATE);
+
+    /**
      * Tactical's designated contact and optional subsystem. Desired state rather than an action:
      * a designation is a standing selection, and losing one of two designations in a tick is
      * losing an intermediate aim point, not losing a shot.

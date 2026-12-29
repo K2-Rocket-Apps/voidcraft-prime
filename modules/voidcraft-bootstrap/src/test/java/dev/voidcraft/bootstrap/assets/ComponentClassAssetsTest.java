@@ -113,6 +113,8 @@ class ComponentClassAssetsTest {
         for (var instrument : dev.voidcraft.domain.survey.SurveyInstrumentTypes.TYPES) {
             families.put(dev.voidcraft.domain.survey.SurveyInstrumentTypes.blockOf(instrument), ComponentGrade.all());
         }
+        families.put(SensorTypes.FIRE_CONTROL_ARRAY_BLOCK, SensorTypes.GRADES);
+        families.put(SensorTypes.STRUCTURAL_SCANNER_BLOCK, SensorTypes.GRADES);
         families.put(AtmosphereTypes.LIFE_SUPPORT_UNIT_BLOCK, AtmosphereTypes.LIFE_SUPPORT_GRADES);
         families.put(EwarTypes.JAMMER_ARRAY_BLOCK, EwarTypes.GRADES);
         families.put(EwarTypes.DECOY_LAUNCHER_BLOCK, EwarTypes.GRADES);
@@ -163,8 +165,8 @@ class ComponentClassAssetsTest {
                 .filter(path -> !path.equals(HullIds.HULL_MARKING_LIGHT.getPath()))
                 .collect(Collectors.toCollection(TreeSet::new));
         assertEquals(expectedVariants, declaredVariants);
-        assertEquals(130, expectedVariants.size(), "twenty-nine families in four classes (the warp coil, ADR-0171, "
-                + "and ADR-0184's five sensors among them); spinal mounts, gravity generators, pattern buffers and "
+        assertEquals(138, expectedVariants.size(), "thirty-one families in four classes (the warp coil, ADR-0171, "
+                + "and the seven new sensors among them); spinal mounts, gravity generators, pattern buffers and "
                 + "projector tables in three; "
                 + "the power trunk in two (ADR-0174)");
     }

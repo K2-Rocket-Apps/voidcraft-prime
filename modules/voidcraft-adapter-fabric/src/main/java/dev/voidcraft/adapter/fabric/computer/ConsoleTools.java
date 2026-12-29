@@ -541,6 +541,36 @@ public final class ConsoleTools {
                                 new CommandPayload.SubsystemMarkPayload(longValue(c, "contact_token"),
                                         optionalInteger(c, "subsystem_index").map(OptionalInt::of)
                                                 .orElse(OptionalInt.empty())))),
+                // --- Tactical: the fire-control arrays (ADR-0183) ---
+                tool("fire_control_mode", "Set the fire-control arrays' mode, as Tactical's FIRE CTRL keys do: passive"
+                        + " (quiet), active (tightens the estimate the guns aim at) or focused (narrow, longer reach)."
+                        + " Every array unless one is named (1, 2, ...).", Set.of(CommandDomain.WEAPONS),
+                        ToolSchema.object()
+                                .choice("mode", "the mode", List.of("passive", "active", "focused"), true)
+                                .integer("array", "one array's number, 1 first; omit for every one", 1, 64, false)
+                                .build(),
+                        c -> {
+                            List<Long> arrays = c.status().fireControlArrayComponentKeys(c.ship());
+                            CommandPayload payload = new CommandPayload.SensorModePayload(SensorMode.valueOf(
+                                    string(c, "mode").toUpperCase(Locale.ROOT)));
+                            Optional<Integer> one = optionalInteger(c, "array");
+                            if (arrays.isEmpty()) {
+                                return refuse("This ship has no fire-control array.");
+                            }
+                            if (one.isPresent()) {
+                                return one.get() > arrays.size()
+                                        ? refuse("This ship has no fire-control array " + one.get() + ".")
+                                        : submit(StationCommandKinds.SENSOR_SET_FIRE_CONTROL_MODE,
+                                                new CommandTarget.OnComponent(new ComponentKey(arrays.get(one.get()
+                                                        - 1))), payload);
+                            }
+                            List<ConsoleActionTool.Plan.Submit> steps = arrays.stream()
+                                    .map(key -> (ConsoleActionTool.Plan.Submit) submit(
+                                            StationCommandKinds.SENSOR_SET_FIRE_CONTROL_MODE,
+                                            new CommandTarget.OnComponent(new ComponentKey(key)), payload))
+                                    .toList();
+                            return steps.size() == 1 ? steps.get(0) : new ConsoleActionTool.Plan.Sequence(steps);
+                        }),
                 // --- The main viewer ---
                 tool("viewscreen_view", "Change what the bridge's main viewscreen shows.",
                         Set.of(CommandDomain.VIEWSCREEN), ToolSchema.object()
