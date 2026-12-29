@@ -75,7 +75,8 @@ public final class FarHullClient {
         }
         registered = true;
         ShipLodSettingsStore.load(FabricLoader.getInstance().getConfigDir());
-        VsShipHide.installDrawnFar(id -> drawnFarView.contains(id));
+        // A far hull the far pass draws in a warp keeps the engine's partial copy of her away too (FarHullWarps).
+        VsShipHide.installDrawnFar(id -> drawnFarView.contains(id) || FarHullWarp.warps().hidesEngineCopy(id));
         ClientPlayNetworking.registerGlobalReceiver(FarHullNetworking.MOTION, (client, handler, buf, sender) -> {
             FarHullWire.Motion motion;
             try {
@@ -114,6 +115,7 @@ public final class FarHullClient {
         DRAWN_FAR.clear();
         drawnFarView = Set.of();
         helloRange = -1;
+        FarHullWarp.warps().clear();
         FarHullPass.forgetMeshes();
     }
 
@@ -136,6 +138,7 @@ public final class FarHullClient {
             helloRange = range;
         }
         if (helloRange <= 0) {
+            FarHullWarp.warps().clear(); // the setting is off: nothing is held
             if (!DRAWN_FAR.isEmpty()) {
                 DRAWN_FAR.clear();
                 drawnFarView = Set.of();
@@ -143,13 +146,19 @@ public final class FarHullClient {
             }
             return;
         }
-        double now = now();
+        long nanos = System.nanoTime();
+        double now = nanos / 1e9;
         STORE.expire(now).forEach(OWNERS::forget);
-        boolean handedBack = false;
+        // A far hull in a warp: who draws her (the engine, given her motion once it holds her whole), what has ended.
+        FarHullWarps warps = FarHullWarp.warps();
+        boolean handedBack = warps.tick(nanos);
         ClientLevel here = level;
+        // Her far copy at rest stands aside while a warp motion draws her (the engine's or the far pass's), and while
+        // her arrival is awaited.
         Set<Long> far = decide(OWNERS, STORE.hulls(), id -> VsClientNearHulls.loaded(here, id),
                 id -> VsClientNearHulls.coverage(here, id),
-                dev.voidcraft.adapter.vs.client.warp.VsWarpRenderMotion::moving, FarHullPass.drawing(), now);
+                id -> dev.voidcraft.adapter.vs.client.warp.VsWarpRenderMotion.moving(id)
+                        || warps.keepsFarCopyAway(id, nanos), FarHullPass.drawing(), now);
         for (long id : DRAWN_FAR) {
             if (!far.contains(id)) {
                 handedBack = true;
