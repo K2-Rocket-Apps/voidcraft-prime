@@ -142,6 +142,39 @@ public final class WarpRecovery {
     }
 
     /**
+     * Where a loaded hull is, against her journal: at the move's target, in her slot, or elsewhere. A placement's or a
+     * join's target is the far end of the move, so being there is {@link Seen#AT_TARGET}; for the corridor stages the
+     * target is her place in her slot, so being there is {@link Seen#IN_SLOT}. A join's two ends are corridor places
+     * a slot apart (20 km), so they are never both within {@code metres}.
+     *
+     * @param journal her journal
+     * @param at where the engine holds her anchor
+     * @param slotPoint each slot's centre
+     * @param metres how near counts as there
+     * @return where she is seen
+     */
+    public static Seen seen(WarpJournal journal, dev.voidcraft.model.space.WorldPoint at,
+            java.util.function.IntFunction<dev.voidcraft.model.space.WorldPoint> slotPoint, double metres) {
+        Objects.requireNonNull(journal, "journal");
+        Objects.requireNonNull(at, "at");
+        if (journal.target().isPresent() && distance(at, journal.target().get()) <= metres) {
+            return journal.stage() == WarpJournal.Stage.PLACE_INTENT || journal.stage() == WarpJournal.Stage.JOIN_INTENT
+                    ? Seen.AT_TARGET : Seen.IN_SLOT;
+        }
+        if (journal.slot() >= 0 && distance(at, slotPoint.apply(journal.slot())) <= metres) {
+            return Seen.IN_SLOT;
+        }
+        return Seen.ELSEWHERE;
+    }
+
+    private static double distance(dev.voidcraft.model.space.WorldPoint a, dev.voidcraft.model.space.WorldPoint b) {
+        double dx = a.x() - b.x();
+        double dy = a.y() - b.y();
+        double dz = a.z() - b.z();
+        return Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    /**
      * @param record the saved drive
      * @param journal the saved journal
      * @param seen where the engine holds her now

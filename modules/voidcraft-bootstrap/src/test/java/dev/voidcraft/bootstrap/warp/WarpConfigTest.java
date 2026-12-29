@@ -30,4 +30,29 @@ class WarpConfigTest {
         assertFalse(WarpConfig.load(directory).origin().contains("ignored"));
         assertEquals("defaults", WarpConfig.defaults().origin());
     }
+
+    @Test
+    void theChaseIsOnWithSixShipsABubbleByDefault() {
+        assertTrue(WarpConfig.defaults().chase());
+        assertEquals(6, WarpConfig.defaults().chaseMaxShips());
+    }
+
+    @Test
+    void theOperatorSwitchesTheChaseOffOrNarrowsItsBubbles(@TempDir Path directory) throws Exception {
+        Files.writeString(directory.resolve(WarpConfig.FILE), "chase=false\nchase_max_ships=4\n");
+        WarpConfig config = WarpConfig.load(directory);
+        assertFalse(config.chase());
+        assertTrue(config.enabled(), "warp itself stays on");
+        assertEquals(4, config.chaseMaxShips());
+    }
+
+    @Test
+    void aBubbleHoldsTwoToSixShipsWhateverTheFileSays(@TempDir Path directory) throws Exception {
+        Files.writeString(directory.resolve(WarpConfig.FILE), "chase_max_ships=9\n");
+        assertEquals(6, WarpConfig.load(directory).chaseMaxShips());
+        Files.writeString(directory.resolve(WarpConfig.FILE), "chase_max_ships=1\n");
+        assertEquals(6, WarpConfig.load(directory).chaseMaxShips());
+        Files.writeString(directory.resolve(WarpConfig.FILE), "chase_max_ships=2\n");
+        assertEquals(2, WarpConfig.load(directory).chaseMaxShips());
+    }
 }
