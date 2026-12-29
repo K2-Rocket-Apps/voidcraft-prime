@@ -96,7 +96,7 @@ class PhysicalDiscoveryTest {
             assertTrue(inventory.contains(
                     new DisclosedValue.Exact(SubsystemClass.SHIELD_EMITTER.ordinal())));
             assertTrue(inventory.contains(new DisclosedValue.Exact(SubsystemClass.SENSOR.ordinal())));
-            assertTrue(inventory.contains(new DisclosedValue.Exact(SubsystemClass.POWER.ordinal())));
+            assertTrue(inventory.contains(new DisclosedValue.Exact(SubsystemClass.POWER_PLANT.ordinal())));
         }
 
         @Test
@@ -172,7 +172,7 @@ class PhysicalDiscoveryTest {
                     "the worst-hurt component comes first");
         }
 
-        /** ADR-0182 (plan 3.9, R1): Tactical is told everything Science is, the inventory included. */
+        /** ADR-0191 (plan 3.9, R1): Tactical is told everything Science is, the inventory included. */
         @Test
         void tacticalLearnsTheFrequencyAndTheInventoryAsScienceDoes() {
             ContactRecord tactical = scanned(analysedTarget(), tactical());

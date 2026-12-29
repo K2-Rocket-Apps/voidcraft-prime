@@ -22,8 +22,8 @@ public enum TargetSystem {
     /** Engines and thrusters. */
     PROPULSION(EnumSet.of(SubsystemClass.PROPULSION)),
 
-    /** Generators, reactor cores and storage: every power node a deep scan names. */
-    POWER(EnumSet.of(SubsystemClass.POWER)),
+    /** Generators, reactor cores and storage: distribution cabling is excluded. */
+    POWER(EnumSet.of(SubsystemClass.POWER_PLANT, SubsystemClass.POWER_STORAGE)),
 
     /** Sensor arrays. */
     SENSORS(EnumSet.of(SubsystemClass.SENSOR));

@@ -61,7 +61,9 @@ class AimSpecTest {
         assertEquals(EnumSet.of(SubsystemClass.WEAPON, SubsystemClass.LAUNCHER), TargetSystem.WEAPONS.classes());
         assertEquals(Set.of(SubsystemClass.SHIELD_EMITTER), TargetSystem.SHIELDS.classes());
         assertEquals(Set.of(SubsystemClass.PROPULSION), TargetSystem.PROPULSION.classes());
-        assertEquals(Set.of(SubsystemClass.POWER), TargetSystem.POWER.classes());
+        assertFalse(TargetSystem.POWER.covers(SubsystemClass.POWER));
+        assertEquals(Set.of(SubsystemClass.valueOf("POWER_PLANT"), SubsystemClass.valueOf("POWER_STORAGE")),
+                TargetSystem.POWER.classes());
         assertEquals(Set.of(SubsystemClass.SENSOR), TargetSystem.SENSORS.classes());
         for (TargetSystem system : TargetSystem.values()) {
             assertFalse(system.classes().contains(SubsystemClass.DOOR));

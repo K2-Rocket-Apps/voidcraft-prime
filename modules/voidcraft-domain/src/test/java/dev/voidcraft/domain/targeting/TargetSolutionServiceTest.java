@@ -161,8 +161,8 @@ class TargetSolutionServiceTest {
          * The defect this replaced: entitlement used to be decided by matching the subsystem's
          * ship-local cell against the cells the observer held, and the component registry does not
          * enforce one component per cell. A generator sharing a cell with a weapon mount was
-         * therefore authorised by the mount's disclosure, and Tactical could aim at — and be told
-         * the class of — a reactor it had never been told existed.
+         * therefore authorised by the mount's disclosure alone. Tactical now earns both fields,
+         * but each index still needs its own evidence even at a shared cell.
          */
         @Test
         void aComponentSharingAMountsCellIsNamedByTheFieldThatCarriedIt() {
@@ -185,7 +185,7 @@ class TargetSolutionServiceTest {
             int colocated = scene.fixture.discovered
                     .discoveryOf(scene.observer.id(), SweepFixtures.TARGET_SHIP).orElseThrow()
                     .subsystems().stream()
-                    .filter(identity -> identity.subsystemClass() == SubsystemClass.POWER
+                    .filter(identity -> identity.subsystemClass() == SubsystemClass.POWER_PLANT
                             && identity.cell().equals(mount.placement().cell()))
                     .findFirst()
                     .orElseThrow()
@@ -198,7 +198,7 @@ class TargetSolutionServiceTest {
                             colocated, now),
                     now);
             assertTrue(selection.resolved(), "the generator was told as a subsystem, so it is Tactical's");
-            assertEquals(SubsystemClass.POWER,
+            assertEquals(SubsystemClass.POWER_PLANT,
                     selection.solution().orElseThrow().subsystem().orElseThrow().subsystemClass(),
                     "and it is named as the generator it was told as, never as the mount beside it");
         }
