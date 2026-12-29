@@ -1049,7 +1049,9 @@ public final class DamageEngine implements ShipLifecycleListener {
                     classification.region(),
                     Optional.of(classification.localImpact()),
                     queued.request().energy(),
-                    queued.request().attackerFrequencyDeciGhz());
+                    queued.request().attackerFrequencyDeciGhz(),
+                    // ADR-0063's 2026-12-28 amendment: what struck rides to presentation, deciding nothing here.
+                    queued.request().shieldSource());
             if (!planned.isAvailable()) {
                 return DamageResult.unavailable(mapShield(
                         planned.fault().orElseThrow().code(), bound.ship()));

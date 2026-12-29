@@ -132,6 +132,7 @@ class PersonalWeaponSystemTest {
         DamageRequest request = submitted.get(0);
         assertEquals(4, request.energy());
         assertEquals(PersonnelEffect.STUN, PersonnelCauses.effectOf(request.causeRef()));
+        assertEquals(dev.voidcraft.model.shield.ShieldHitSource.PHASER, request.shieldSource());
         assertTrue(request.provenance().orElseThrow().sourceShip().isEmpty(),
                 "a person's shot names no source ship, so a boarder is judged as a person");
         assertEquals(PersonalWeaponSystem.PERSONAL_FREQUENCY_DECI_GHZ, request.attackerFrequencyDeciGhz());

@@ -709,6 +709,40 @@ class ShieldPowerSystemTest {
     }
 
     @Test
+    @DisplayName("a planned impact's source reaches the committed event and changes nothing else "
+            + "(ADR-0063, 2026-12-28)")
+    void aPlannedSourceReachesTheEventAndDecidesNothing() {
+        ShipKey ship = readyShipWithForwardEmitter();
+        ModelPoint hit = new ModelPoint(4.0, 2.0, 40.0);
+
+        var plain = shieldPower.planImpact(handle(ship), ShieldRegion.FORWARD, Optional.of(hit), 12, 900)
+                .orElseThrow();
+        var torpedo = shieldPower.planImpact(handle(ship), ShieldRegion.FORWARD, Optional.of(hit), 12, 900,
+                dev.voidcraft.model.shield.ShieldHitSource.TORPEDO).orElseThrow();
+        assertEquals(dev.voidcraft.model.shield.ShieldHitSource.OTHER, plain.source());
+        assertEquals(dev.voidcraft.model.shield.ShieldHitSource.TORPEDO, torpedo.source());
+        assertEquals(plain.outcome(), torpedo.outcome(), "the source must not change the outcome");
+        assertEquals(plain.anchor(), torpedo.anchor());
+
+        shieldPower.commitImpact(torpedo, stamp()).orElseThrow();
+
+        assertEquals(1, impacts.size());
+        assertEquals(dev.voidcraft.model.shield.ShieldHitSource.TORPEDO, impacts.get(0).source());
+        assertEquals(torpedo.outcome().absorbedEnergy(), impacts.get(0).absorbedEnergy());
+        assertEquals(impacts.get(0), shieldPower.lastImpact(ship).orElseThrow());
+    }
+
+    @Test
+    @DisplayName("a test impact names no source")
+    void aTestImpactNamesNoSource() {
+        ShipKey ship = readyShipWithForwardEmitter();
+
+        shieldPower.applyTestImpact(handle(ship), ShieldRegion.AFT, 12, 900, stamp()).orElseThrow();
+
+        assertEquals(dev.voidcraft.model.shield.ShieldHitSource.OTHER, impacts.get(0).source());
+    }
+
+    @Test
     @DisplayName("an impact with no known point anchors at the face centre rather than inventing one")
     void impactWithoutAPointAnchorsAtTheFaceCentre() {
         ShipKey ship = readyShipWithForwardEmitter();

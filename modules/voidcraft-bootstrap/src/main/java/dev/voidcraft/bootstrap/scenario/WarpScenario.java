@@ -69,8 +69,14 @@ public final class WarpScenario implements ScenarioDefinition {
     }
 
     static final String SHIP = "Endeavour";
-    /** Where she is built: open space off Sol, clear of the well the drive refuses to charge in. */
+    /**
+     * Where she is built: open space off Sol, clear of the well the drive refuses to charge in. Only that it is open
+     * space matters, so a ship parked here moves her to the first clear place round it
+     * ({@link ScenarioBuild#openSpaceArena}, at most a few hundred metres off) rather than refusing her.
+     */
     static final BlockCell CENTRE = new BlockCell(600, 64, 40_000);
+    /** The blocks she covers when she is built at {@link #CENTRE}. */
+    static final BlockRegion FOOTPRINT = BlockRegion.between(CENTRE.offset(-14, 0, -22), CENTRE.offset(14, 24, 34));
     /** Where she is sent. */
     static final String DESTINATION = "voidcraft:centauri";
     /** How long the running step lasts before it renews itself. */
@@ -149,8 +155,8 @@ public final class WarpScenario implements ScenarioDefinition {
     public List<ScenarioStep> script(ScenarioRun run) {
         CrewedShip endeavour = new CrewedShip(SHIP);
         List<ScenarioStep> steps = new ArrayList<>();
-        steps.add(ScenarioBuild.fixedArena(SpaceDimension.KEY, CENTRE, arena(), List.of(BlockRegion.between(
-                CENTRE.offset(-14, 0, -22), CENTRE.offset(14, 24, 34)))));
+        // Her plate, and so everything read from her frame afterwards, is at the place the arena took.
+        steps.add(ScenarioBuild.openSpaceArena(SpaceDimension.KEY, CENTRE, arena(), List.of(FOOTPRINT)));
         // No pad: nothing falls in space, and a slab hanging under her would be in every view of her.
         steps.addAll(SandboxScenario.endeavour(endeavour, "", 0, 0, BlockFacing.SOUTH, false));
         steps.add(ScenarioBuild.releaseSpawns());

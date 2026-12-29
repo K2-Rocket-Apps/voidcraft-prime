@@ -1,5 +1,6 @@
 package dev.voidcraft.domain.weapon.personal;
 
+import dev.voidcraft.model.shield.ShieldHitSource;
 import dev.voidcraft.domain.damage.DamageEngine;
 import dev.voidcraft.domain.damage.ProductionMaterialCatalog;
 import dev.voidcraft.domain.ship.ShieldFieldLookup;
@@ -261,7 +262,8 @@ public final class PersonalWeaponSystem {
                 ship, frameVersion.orElseThrow(), impact, shot.origin(), Optional.of(shot.direction()),
                 energy, PERSONAL_FREQUENCY_DECI_GHZ, DamageKind.RAY, DamageIngress.PRIMARY, 0, travel,
                 PersonnelCauses.of(shot.setting().key(), shot.family().name().toLowerCase(java.util.Locale.ROOT)),
-                damage.mintRequestSequence(ship), shot.provenance());
+                damage.mintRequestSequence(ship), shot.provenance())
+                .withShieldSource(ShieldHitSource.PHASER);
         DamageResult<QueuedDamage> result = damage.submit(DamageOrigin.SERVER, request);
         return result.isAvailable();
     }

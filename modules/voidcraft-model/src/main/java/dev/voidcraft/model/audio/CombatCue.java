@@ -49,8 +49,56 @@ public enum CombatCue {
     /** A round detonating: on a hull, or shot down in flight. */
     EXPLOSION("combat.explosion", false),
 
-    /** A ship's engine burn, sustained for as long as the server says it is applying thrust. */
-    THRUSTER_LOOP("combat.thruster_loop", true),
+    /**
+     * ADR-0189's engine sounds, played by {@code EngineSoundController} from the authoritative plume set: one burn
+     * loop for each sort of engine a ship burns, sustained for as long as the server says it applies thrust.
+     */
+    ENGINE_MAIN_LOOP("combat.engine_main_loop", true),
+
+    /** A maneuvering engine's burn. */
+    ENGINE_MANEUVER_LOOP("combat.engine_maneuver_loop", true),
+
+    /** A lift engine's burn. */
+    ENGINE_LIFT_LOOP("combat.engine_lift_loop", true),
+
+    /** Attitude thrusters holding a burn for longer than half a second: a hiss. */
+    ENGINE_THRUSTER_LOOP("combat.engine_thruster_loop", true),
+
+    /** A ship's main engines lighting. */
+    ENGINE_MAIN_IGNITE("combat.engine_main_ignite", false),
+
+    /** A ship's maneuvering engines lighting. */
+    ENGINE_MANEUVER_IGNITE("combat.engine_maneuver_ignite", false),
+
+    /** A ship's lift engines lighting. */
+    ENGINE_LIFT_IGNITE("combat.engine_lift_ignite", false),
+
+    /** A main bank's thrust jumping. */
+    ENGINE_MAIN_SURGE("combat.engine_main_surge", false),
+
+    /** A ship's main engines going out. */
+    ENGINE_MAIN_CUT("combat.engine_main_cut", false),
+
+    /** A ship's maneuvering engines going out. */
+    ENGINE_MANEUVER_CUT("combat.engine_maneuver_cut", false),
+
+    /** A ship's lift engines going out. */
+    ENGINE_LIFT_CUT("combat.engine_lift_cut", false),
+
+    /** One attitude thruster firing; three samples, never the same twice in a row. */
+    ENGINE_THRUSTER_PUFF_1("combat.engine_thruster_puff_1", false),
+
+    /** One attitude thruster firing, the second sample. */
+    ENGINE_THRUSTER_PUFF_2("combat.engine_thruster_puff_2", false),
+
+    /** One attitude thruster firing, the third sample. */
+    ENGINE_THRUSTER_PUFF_3("combat.engine_thruster_puff_3", false),
+
+    /** A damaged engine choking and catching again. */
+    ENGINE_COUGH_1("combat.engine_cough_1", false),
+
+    /** A damaged engine choking and catching again, the second sample. */
+    ENGINE_COUGH_2("combat.engine_cough_2", false),
 
     /**
      * A phaser array discharging (Issue #272, ADR-0071): a sustained, warbling sweep rather than the
@@ -436,7 +484,7 @@ public enum CombatCue {
      * Whether this cue is a sustained loop that something must start and stop, rather than a
      * one-shot that plays itself out.
      *
-     * @return true only for the engine burn and the tractor beam's hum
+     * @return true only for the sustained sounds: engine burns, the tractor's hum, machines and the like
      */
     public boolean looping() {
         return looping;

@@ -1,5 +1,6 @@
 package dev.voidcraft.domain.projectile;
 
+import dev.voidcraft.model.shield.ShieldHitSource;
 import dev.voidcraft.domain.damage.DamageEngine;
 import dev.voidcraft.domain.ship.ShipBlockPort;
 import dev.voidcraft.domain.ship.ShipLocatorPort;
@@ -210,7 +211,8 @@ final class FlakBurstResolver {
                     causeRef,
                     damage.mintRequestSequence(handle),
                     shell.provenance(),
-                    blastCentre);
+                    blastCentre)
+                    .withShieldSource(ShieldHitSource.FLAK);
             results.add(damage.submit(DamageOrigin.SERVER, request));
             hits.add(new FlakBurstEvent.Hit(Optional.of(handle.ship()), participant.anchor(), shares[i],
                     participant.direct(), false));

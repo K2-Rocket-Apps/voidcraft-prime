@@ -17,7 +17,7 @@ import java.util.Objects;
  * <p><b>The budget is per cue, not shared.</b> The per-tick and concurrent caps hold for one cue at a
  * time, so a flood of beam sparks can never crowd out the shield collapse that follows it. The
  * worst case the whole system can ever sound at once is the sum of {@link #maxConcurrent()} over
- * the one-shots, plus {@link ThrusterLoopController#MAX_LOOPS} engine loops and
+ * the one-shots, plus {@link EngineSoundController#MAX_LOOPS} engine loops and
  * {@link TractorLoopController#MAX_LOOPS} tractor hums.
  *
  * @param volume the cue's volume at full viewer volume, before any per-play weighting, in {@code (0, 1]}
@@ -64,7 +64,14 @@ public record CombatCueProfile(
     public static int audibleBlocks(CombatCue cue) {
         Objects.requireNonNull(cue, "cue");
         return switch (cue) {
-            case BEAM_DISCHARGE, BEAM_IMPACT, THRUSTER_LOOP, PHASER_FIRE, TRACTOR_ENGAGE, TRACTOR_LOOP -> 48;
+            case BEAM_DISCHARGE, BEAM_IMPACT, PHASER_FIRE, TRACTOR_ENGAGE, TRACTOR_LOOP -> 48;
+            // ADR-0189: main and lift engines are heard to 96 m, maneuvering engines and thrusters to 48 m, and a
+            // sort's ignite, surge and cut as far as its burn; a puff and a cough are a thruster's reach.
+            case ENGINE_MAIN_LOOP, ENGINE_LIFT_LOOP, ENGINE_MAIN_IGNITE, ENGINE_LIFT_IGNITE, ENGINE_MAIN_SURGE,
+                    ENGINE_MAIN_CUT, ENGINE_LIFT_CUT -> 96;
+            case ENGINE_MANEUVER_LOOP, ENGINE_THRUSTER_LOOP, ENGINE_MANEUVER_IGNITE, ENGINE_MANEUVER_CUT,
+                    ENGINE_THRUSTER_PUFF_1, ENGINE_THRUSTER_PUFF_2, ENGINE_THRUSTER_PUFF_3, ENGINE_COUGH_1,
+                    ENGINE_COUGH_2 -> 48;
             case SHIELD_IMPACT -> 32;
             case SHIELD_COLLAPSE, TORPEDO_LAUNCH, PROJECTILE_IMPACT, TRACTOR_BREAK -> 64;
             case EXPLOSION -> 96;
@@ -175,8 +182,8 @@ public record CombatCueProfile(
      *
      * @param cue a cue that plays itself out
      * @return its tuning
-     * @throws IllegalArgumentException if the cue is the looping engine burn, which is not budgeted
-     *     per play but per ship by {@link ThrusterLoopController}, or the tractor beam's hum, which
+     * @throws IllegalArgumentException if the cue is a looping engine burn, which is not budgeted
+     *     per play but per ship and sort by {@link EngineSoundController}, or the tractor beam's hum, which
      *     {@link TractorLoopController} budgets per emitter the same way
      */
     public static CombatCueProfile oneShot(CombatCue cue) {
@@ -285,8 +292,27 @@ public record CombatCueProfile(
             case WARP_MOVIE_TRANSIT, TRANSWARP_MOVIE_TRANSIT, RIPTIDE_MOVIE_TRANSIT ->
                     throw new IllegalArgumentException(
                             "the Movie's warp bed is a loop the warp client starts and stops, not a one-shot");
-            case THRUSTER_LOOP -> throw new IllegalArgumentException(
-                    "the engine burn is a loop budgeted per ship by ThrusterLoopController, not a one-shot");
+            case ENGINE_MAIN_LOOP, ENGINE_MANEUVER_LOOP, ENGINE_LIFT_LOOP, ENGINE_THRUSTER_LOOP ->
+                    throw new IllegalArgumentException(
+                            "an engine burn is a loop budgeted per ship and sort by EngineSoundController");
+            // ADR-0189's engine one-shots (scripts/render-engine-sounds.py), played at pitch 1.0, each file's length
+            // rounded up a tick. A bank is one sound and a ship's sort repeats none within 0.4 s, so a fleet needs few
+            // voices; a puff is short and a ship fires many thrusters, so it admits the most.
+            // Main ignite 1.90 s -> 38 ticks; maneuvering 0.90 s -> 18; lift 1.50 s -> 30.
+            case ENGINE_MAIN_IGNITE -> new CombatCueProfile(1.0, 1.0, 39, 2, 3);
+            case ENGINE_MANEUVER_IGNITE -> new CombatCueProfile(0.8, 1.0, 19, 2, 4);
+            case ENGINE_LIFT_IGNITE -> new CombatCueProfile(0.95, 1.0, 31, 2, 3);
+            // Surge 1.00 s -> 20 ticks.
+            case ENGINE_MAIN_SURGE -> new CombatCueProfile(0.9, 1.0, 21, 2, 3);
+            // Main cut 2.20 s -> 44 ticks; maneuvering 1.00 s -> 20; lift 1.80 s -> 36.
+            case ENGINE_MAIN_CUT -> new CombatCueProfile(0.9, 1.0, 45, 2, 3);
+            case ENGINE_MANEUVER_CUT -> new CombatCueProfile(0.7, 1.0, 21, 2, 4);
+            case ENGINE_LIFT_CUT -> new CombatCueProfile(0.85, 1.0, 37, 2, 3);
+            // Puff 0.34 s -> 7 ticks.
+            case ENGINE_THRUSTER_PUFF_1, ENGINE_THRUSTER_PUFF_2, ENGINE_THRUSTER_PUFF_3 ->
+                    new CombatCueProfile(0.5, 1.0, 8, 3, 6);
+            // Cough 0.62 s -> 13 ticks; one going a ship.
+            case ENGINE_COUGH_1, ENGINE_COUGH_2 -> new CombatCueProfile(0.8, 1.0, 14, 2, 4);
             case TRACTOR_LOOP -> throw new IllegalArgumentException(
                     "a tractor beam's hum is a loop budgeted per emitter by TractorLoopController, not a one-shot");
             // A transporter part failing: 0.60 s -> 13 ticks; a hit can damage several at once.

@@ -1532,8 +1532,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                 dev.voidcraft.model.ship.ShipHandle ship,
                                 dev.voidcraft.model.shield.ShieldRegion region,
                                 dev.voidcraft.model.space.ModelPoint localImpact, int energy, int frequency) {
+                            // Another hull meeting the field: drawn as a collision (ADR-0063, 2026-12-28).
                             var planned = barrierShields.planImpact(ship, region, Optional.of(localImpact), energy,
-                                    frequency).value();
+                                    frequency, dev.voidcraft.model.shield.ShieldHitSource.COLLISION).value();
                             return planned.map(impact -> new dev.voidcraft.domain.collision.KineticShieldBarrier
                                     .Plan() {
                                 @Override

@@ -6,16 +6,17 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 
 /**
- * One ship's engine-burn loop, as the sound engine sees it.
+ * One positional loop, as the sound engine sees it: first a ship's engine burn, now any loop.
  *
  * <p>A dumb puppet on purpose. It owns no decision about when it starts, how loud it is, or when it
- * ends: {@code ThrusterLoopClient} moves it with {@link #follow} from what {@code
- * ThrusterLoopController} answered, once per client tick, and ends it with {@link #end}. The sound
- * engine reads its volume, pitch, and position every tick, which is what lets one looping sample
- * follow the ship and swell and fall with the authoritative thrust.
+ * ends: {@code EngineSoundClient} moves a ship's engine loop with {@link #follow} from what {@code
+ * EngineSoundController} answered, once per client tick, and ends it with {@link #end} (ADR-0189).
+ * The sound engine reads its volume, pitch, and position every tick, which is what lets one looping
+ * sample follow the ship and swell and fall with the authoritative thrust.
  *
- * <p>{@code TractorLoopClient} drives a tractor beam's hum with the same puppet (ADR-0073 D5): what
- * it plays is the event it is constructed with, and nothing in it is specific to an engine.
+ * <p>{@code TractorLoopClient} drives a tractor beam's hum with the same puppet (ADR-0073 D5), and
+ * the transporter, ship sound and collision loops do too: what it plays is the event it is
+ * constructed with, and nothing in it is specific to an engine.
  */
 final class ThrusterLoopSoundInstance extends AbstractTickableSoundInstance {
 
@@ -49,6 +50,6 @@ final class ThrusterLoopSoundInstance extends AbstractTickableSoundInstance {
 
     @Override
     public void tick() {
-        // Driven from ThrusterLoopClient's own once-per-tick update, so nothing to do here.
+        // Driven from its owner's own once-per-tick update, so nothing to do here.
     }
 }
