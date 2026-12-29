@@ -845,6 +845,31 @@ public final class ScenarioBuild {
     }
 
     /**
+     * {@link #keepOnlyHerExtent(ScenarioRun, String, Holder)} for a hull streamed into a {@link ChunkLoad}: the
+     * {@value #STREAMED_SHIPYARD_MARGIN} blocks round her bounds were room to stream her into, and every one of their
+     * chunks, forced, ticked every tick after she was built. Her own chunks are loaded already, so they are forced at
+     * once.
+     */
+    private static void keepOnlyHerExtent(ScenarioRun run, String name, ChunkLoad shipyard) {
+        ScenarioContext ctx = run.context();
+        if (shipyard == null || keepWholeArena(run)) {
+            return;
+        }
+        Optional<ShipHandle> handle = handle(ctx, ctx.ship(name).key());
+        if (handle.isEmpty()) {
+            return;
+        }
+        var extent = ctx.systems().blocks().extentOf(handle.orElseThrow());
+        if (!extent.isAvailable()) {
+            return;
+        }
+        BlockRegion blocks = extent.orElseThrow();
+        int before = shipyard.narrowTo(ctx.stage(), ctx.dimension(), blocks.min().x(), blocks.min().z(),
+                blocks.max().x(), blocks.max().z());
+        run.note(name + " shipyard narrowed from " + before + " chunks to " + shipyard.chunks());
+    }
+
+    /**
      * The most block mutations a streamed build commits in one server tick, unless the server was
      * started with {@code -Dvoidcraft.scenario.buildMutationsPerTick=N}. One plan is always
      * committed whole, so a tick may run over by at most one plan.
@@ -920,6 +945,26 @@ public final class ScenarioBuild {
         /** @return how many chunks this load forced that were not already forced */
         int chunks() {
             return forced.stream().mapToInt(slice -> slice.chunks().size()).sum();
+        }
+
+        /**
+         * Un-forces everything this load forced and forces one box in its place, at once: for chunks that are loaded
+         * already. Released first, as {@code keepOnlyHerExtent} does, because a stage forces only a chunk it does not
+         * already hold.
+         *
+         * @param stage the world
+         * @param dimension where
+         * @param minX lowest block x
+         * @param minZ lowest block z
+         * @param maxX highest block x
+         * @param maxZ highest block z
+         * @return how many chunks it forced before
+         */
+        int narrowTo(ScenarioStage stage, DimensionKey dimension, int minX, int minZ, int maxX, int maxZ) {
+            int before = chunks();
+            release(stage);
+            forced.add(stage.forceLoad(dimension, minX, minZ, maxX, maxZ));
+            return before;
         }
 
         /**
@@ -1124,6 +1169,7 @@ public final class ScenarioBuild {
                         // Every block is in and discovery has authored her: the next clean topology
                         // reconciles her whole, and every room she has gets its air at once.
                         run.context().systems().atmosphere().arrived(ship.key());
+                        keepOnlyHerExtent(run, name, shipyard.value);
                         return StepOutcome.DONE;
                     }
                     String summary = String.join(", ", missing);
