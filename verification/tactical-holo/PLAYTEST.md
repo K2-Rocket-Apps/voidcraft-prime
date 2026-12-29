@@ -95,3 +95,23 @@ to start over in a fresh world.
 * Check Escort identification before considering any engagement. Observe what the server refuses.
 * Open a breaker feeding a sensor, verify the actual loss of supply, and restore it. Keep the shield,
   damage and targeting readouts visible when comparing the effects.
+
+## Local verification on December 29, 2026
+
+All three runs used Minecraft 1.20.1 with Fabric in separate development directories. The smoke runs
+started combat and closed automatically. The interactive run left the player in the staged fleet.
+
+| Code | Input | Server result | Visual check |
+|---|---|---|---|
+| `12a54b6a5` | T, Space | DEEP, quality 1000, LOCKED, two fired, two hits | Failed. Black overlay obscured the display. |
+| `747fa0190` | T, POWER, Space | DEEP, quality 1000, LOCKED, POWER acknowledged, two fired, one hit | Hull, network markers and controls visible after restoring alpha blending. |
+| `8eab0d040` | T, then hand over | Ship 6, contact 1, DEEP, quality 1000, LOCKED, five contacts | Six tabs, ten scanned parts, six charged faces and the hull visible on TARGET. |
+
+The reported shot counts belong to the earlier smoke runs. The last run stopped automating input at
+lock so the player could choose the first shot. The expanded power member list still needs a hands-on
+check. The three runs do not cover multiplayer, all six pages in use, sustained combat, shader packs,
+large-ship performance or completion of a whole-ship order. Keep those checks open.
+
+For reproduction, use the launch commands at the top of this guide. Check the server values in
+`tactical-ready.txt`, then view `02-locked.png` and, in smoke mode, `03-power.png` and `04-salvo.png`.
+The generated directories and screenshots stay local.
