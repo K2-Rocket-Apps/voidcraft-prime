@@ -80,6 +80,34 @@ class WarpScanCodecTest {
                 Optional.of(ComponentGrade.STRATEGIC), full)).length <= WarpScanCodec.MAX_BYTES);
     }
 
+    /** ADR-0186 B3: a supercapital picture carries wakes; no smaller class may. */
+    @Test
+    void wakesRoundTripOnlyFromASupercapitalScanner() {
+        WarpScanProjection.WakeRow arrived = new WarpScanProjection.WakeRow(1, 90, 0, 2_000,
+                WarpScanProjection.WakeEnd.ARRIVED, "Sol", 600, Warp.Kind.RIPTIDE);
+        WarpScanProjection picture = new WarpScanProjection(WarpScanProjection.Status.READING,
+                Optional.of(ComponentGrade.SUPERCAPITAL), List.of(), List.of(arrived));
+        assertEquals(picture, codec.decode(codec.encode(picture)));
+        assertThrows(IllegalArgumentException.class, () -> new WarpScanProjection(
+                WarpScanProjection.Status.READING, Optional.of(ComponentGrade.CAPITAL), List.of(), List.of(arrived)),
+                "a capital scanner reads no wake");
+        String longest = "\u0416".repeat(WarpFieldReading.NAME_LIMIT);
+        List<WarpScanProjection.WakeRow> full = new ArrayList<>();
+        for (int i = 0; i < WarpScanProjection.MAX_WAKES; i++) {
+            full.add(new WarpScanProjection.WakeRow(i + 1, 359, -90, 60_000, WarpScanProjection.WakeEnd.DEPARTED,
+                    longest, WarpScanProjection.MAX_WAKE_AGE_TICKS, Warp.Kind.NORMAL));
+        }
+        List<WarpScanProjection.Row> rows = new ArrayList<>();
+        WarpFieldReading worst = new WarpFieldReading(Optional.of(Warp.State.ENGAGING), 1000, true,
+                Optional.of(ComponentGrade.STRATEGIC), 255, Optional.of(LANE), Optional.of(VAEL), longest, longest,
+                Long.MAX_VALUE / 2, Optional.of(Warp.Kind.RIPTIDE));
+        for (int i = 0; i < WarpScanProjection.MAX_ROWS; i++) {
+            rows.add(WarpScanProjection.Row.of(i + 1, 359, -90, 60_000, worst));
+        }
+        assertTrue(codec.encode(new WarpScanProjection(WarpScanProjection.Status.READING,
+                Optional.of(ComponentGrade.STRATEGIC), rows, full)).length <= WarpScanCodec.MAX_BYTES);
+    }
+
     @Test
     void aBlindOrMissingScannerSendsItsCauseAndNoRows() {
         for (WarpScanProjection.Status status : WarpScanProjection.Status.values()) {

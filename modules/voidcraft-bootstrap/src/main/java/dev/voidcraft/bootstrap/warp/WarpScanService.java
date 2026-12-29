@@ -2,6 +2,7 @@ package dev.voidcraft.bootstrap.warp;
 
 import dev.voidcraft.contract.warp.WarpScanProjection;
 import dev.voidcraft.domain.warp.WarpScan;
+import dev.voidcraft.domain.warp.WarpWakes;
 import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.WorldPoint;
@@ -92,6 +93,9 @@ final class WarpScanService {
         final Map<ShipKey, Integer> handles = new LinkedHashMap<>();
         final Map<ShipKey, Long> lastRead = new HashMap<>();
         final Map<Integer, Read> now = new HashMap<>();
+        int nextWake = 1;
+        final Map<WarpWakes.Wake, Integer> wakeHandles = new HashMap<>();
+        final Map<Integer, WarpWakes.Wake> wakesNow = new HashMap<>();
     }
 
     private final Map<ShipKey, Book> books = new HashMap<>();
@@ -107,6 +111,22 @@ final class WarpScanService {
      */
     Map<UUID, WarpScanProjection> pictures(List<Observer> observers, List<Target> targets,
             BiPredicate<ShipKey, UUID> hiddenFrom, long tick) {
+        return pictures(observers, targets, new WarpWakes(), hiddenFrom, tick);
+    }
+
+    /**
+     * One pass, with the wakes a supercapital or strategic scanner reads.
+     *
+     * @param observers every ship that may read, and her crew
+     * @param targets every ship whose field is forming
+     * @param wakes the server's wakes
+     * @param hiddenFrom whether a ship's stealth hides her (and so her wake) from a player
+     * @param tick the server tick, on the clock the wakes were left by
+     * @return each crew member's picture
+     */
+    Map<UUID, WarpScanProjection> pictures(List<Observer> observers, List<Target> targets, WarpWakes wakes,
+            BiPredicate<ShipKey, UUID> hiddenFrom, long tick) {
+        Objects.requireNonNull(wakes, "wakes");
         Objects.requireNonNull(observers, "observers");
         Objects.requireNonNull(targets, "targets");
         Objects.requireNonNull(hiddenFrom, "hiddenFrom");
@@ -145,8 +165,22 @@ final class WarpScanService {
                 named.add(held);
             }
             forget(book, tick);
+            List<WarpWakes.Wake> wakesRead = new ArrayList<>();
+            if (observer.status() == WarpScanProjection.Status.READING && observer.grade().isPresent()) {
+                for (WarpWakes.Wake wake : wakes.readable(observer.at(), observer.grade().get(), tick)) {
+                    if (!wake.ship().equals(observer.ship()) && !hiddenFromAll(wake.ship(), observer, hiddenFrom)) {
+                        wakesRead.add(wake);
+                    }
+                }
+            }
+            book.wakeHandles.keySet().retainAll(new java.util.HashSet<>(wakesRead));
+            book.wakesNow.clear();
+            for (WarpWakes.Wake wake : wakesRead) {
+                int handle = book.wakeHandles.computeIfAbsent(wake, ignored -> book.nextWake++);
+                book.wakesNow.put(handle, wake);
+            }
             for (UUID player : observer.crew()) {
-                pictures.put(player, picture(observer, named, player, hiddenFrom));
+                pictures.put(player, picture(observer, named, book, player, hiddenFrom, tick));
             }
         }
         books.keySet().retainAll(reading);
@@ -184,8 +218,18 @@ final class WarpScanService {
         return true;
     }
 
-    private static WarpScanProjection picture(Observer observer, List<Read> named, UUID player,
-            BiPredicate<ShipKey, UUID> hiddenFrom) {
+    /**
+     * @param observer a reading ship
+     * @param handle a wake handle she was told
+     * @return the wake it named in the latest pass, if it was read then
+     */
+    Optional<WarpWakes.Wake> resolveWake(ShipKey observer, int handle) {
+        Book book = books.get(Objects.requireNonNull(observer, "observer"));
+        return book == null ? Optional.empty() : Optional.ofNullable(book.wakesNow.get(handle));
+    }
+
+    private static WarpScanProjection picture(Observer observer, List<Read> named, Book book, UUID player,
+            BiPredicate<ShipKey, UUID> hiddenFrom, long tick) {
         if (observer.status() == WarpScanProjection.Status.NO_SCANNER) {
             return WarpScanProjection.none();
         }
@@ -199,25 +243,51 @@ final class WarpScanService {
             }
             rows.add(row(observer.at(), each));
         }
-        return new WarpScanProjection(observer.status(), observer.grade(), rows);
+        List<Map.Entry<Integer, WarpWakes.Wake>> read = new ArrayList<>(book.wakesNow.entrySet());
+        read.sort(Comparator.comparingDouble((Map.Entry<Integer, WarpWakes.Wake> e) -> observer.at()
+                .distanceTo(e.getValue().at())).thenComparingInt(Map.Entry::getKey));
+        List<WarpScanProjection.WakeRow> wakes = new ArrayList<>();
+        for (Map.Entry<Integer, WarpWakes.Wake> entry : read) {
+            if (wakes.size() == WarpScanProjection.MAX_WAKES) {
+                break;
+            }
+            if (!hiddenFrom.test(entry.getValue().ship(), player)) {
+                wakes.add(wakeRow(observer.at(), entry.getKey(), entry.getValue(), tick));
+            }
+        }
+        return new WarpScanProjection(observer.status(), observer.grade(), rows, wakes);
+    }
+
+    /** Where a wake lies and which way it points, never whose it is. */
+    private static WarpScanProjection.WakeRow wakeRow(WorldPoint from, int handle, WarpWakes.Wake wake, long tick) {
+        boolean departed = wake.end() == WarpWakes.End.DEPARTED;
+        String other = departed ? wake.leg().toName() : wake.leg().fromName();
+        if (other.isBlank()) {
+            other = (departed ? wake.leg().to() : wake.leg().from()).path();
+        }
+        int age = (int) Math.max(0, Math.min(WarpScanProjection.MAX_WAKE_AGE_TICKS, tick - wake.tick()));
+        return new WarpScanProjection.WakeRow(handle, bearing(from, wake.at()), elevation(from, wake.at()),
+                (int) Math.min(1_000_000L, Math.round(from.distanceTo(wake.at()) / 100.0) * 100L),
+                departed ? WarpScanProjection.WakeEnd.DEPARTED : WarpScanProjection.WakeEnd.ARRIVED,
+                WarpFieldReading.fit(other), age, wake.kind());
     }
 
     /** Where she lies, in whole degrees, and how far, to the nearest 100 m: never a coordinate. */
     private static WarpScanProjection.Row row(WorldPoint from, Read read) {
-        return WarpScanProjection.Row.of(read.handle(), bearing(from, read), elevation(from, read),
+        return WarpScanProjection.Row.of(read.handle(), bearing(from, read.at()), elevation(from, read.at()),
                 (int) Math.min(1_000_000L, Math.round(read.distanceMetres() / 100.0) * 100L), read.reading());
     }
 
     /** 0 north (-Z), 90 east (+X), to 359. */
-    private static int bearing(WorldPoint from, Read read) {
-        double degrees = Math.toDegrees(Math.atan2(read.at().x() - from.x(), from.z() - read.at().z()));
+    private static int bearing(WorldPoint from, WorldPoint to) {
+        double degrees = Math.toDegrees(Math.atan2(to.x() - from.x(), from.z() - to.z()));
         return (int) Math.floorMod(Math.round(degrees), 360L);
     }
 
-    private static int elevation(WorldPoint from, Read read) {
-        double dx = read.at().x() - from.x();
-        double dz = read.at().z() - from.z();
-        double degrees = Math.toDegrees(Math.atan2(read.at().y() - from.y(), Math.sqrt(dx * dx + dz * dz)));
+    private static int elevation(WorldPoint from, WorldPoint to) {
+        double dx = to.x() - from.x();
+        double dz = to.z() - from.z();
+        double degrees = Math.toDegrees(Math.atan2(to.y() - from.y(), Math.sqrt(dx * dx + dz * dz)));
         return (int) Math.max(-90, Math.min(90, Math.round(degrees)));
     }
 

@@ -17,10 +17,14 @@ import java.util.Optional;
  * @param grade the class of the scanner that reads (or, when every one is blind, the largest she carries)
  * @param rows what it reads, at most {@link #MAX_ROWS}, nearest first; empty unless {@link Status#READING}
  */
-public record WarpScanProjection(Status status, Optional<ComponentGrade> grade, List<Row> rows) {
+public record WarpScanProjection(Status status, Optional<ComponentGrade> grade, List<Row> rows, List<WakeRow> wakes) {
 
     /** The most fields one picture carries. */
     public static final int MAX_ROWS = 16;
+    /** The most wakes one picture carries. */
+    public static final int MAX_WAKES = 16;
+    /** The oldest a wake read is, ticks: a strategic scanner's 30 minutes. */
+    public static final int MAX_WAKE_AGE_TICKS = 30 * 60 * 20;
 
     /** Whether a ship's warp scanner reads, and if not, why. New values go last. */
     public enum Status {
@@ -87,6 +91,41 @@ public record WarpScanProjection(Status status, Optional<ComponentGrade> grade, 
         }
     }
 
+    /** Which end of her lane a wake marks. New values go last. */
+    public enum WakeEnd {
+        /** Where she went to warp. */
+        DEPARTED,
+        /** Where she came out. */
+        ARRIVED
+    }
+
+    /**
+     * One wake, read by a supercapital or strategic scanner: where a ship went to warp or came out of it.
+     *
+     * @param handle the wake, local to the reading ship and stable while it is read; its own count, not a field's
+     * @param bearingDegrees which way it lies, 0 north (-Z), 90 east (+X), to 359
+     * @param elevationDegrees how far above (positive) or below, -90 to 90
+     * @param rangeMetres how far it is, metres, to the nearest 100
+     * @param end which end of her lane it marks
+     * @param otherName for a departure the system she went to, for an arrival the one she came from
+     * @param ageTicks how long ago she left it, ticks
+     * @param kind her drive
+     */
+    public record WakeRow(int handle, int bearingDegrees, int elevationDegrees, int rangeMetres, WakeEnd end,
+            String otherName, int ageTicks, Warp.Kind kind) {
+        public WakeRow {
+            Objects.requireNonNull(end, "end");
+            Objects.requireNonNull(otherName, "otherName");
+            Objects.requireNonNull(kind, "kind");
+            if (handle < 1 || bearingDegrees < 0 || bearingDegrees > 359 || elevationDegrees < -90
+                    || elevationDegrees > 90 || rangeMetres < 0 || rangeMetres > 1_000_000 || ageTicks < 0
+                    || ageTicks > MAX_WAKE_AGE_TICKS || otherName.isEmpty()
+                    || otherName.length() > WarpFieldReading.NAME_LIMIT) {
+                throw new IllegalArgumentException("invalid warp wake row");
+            }
+        }
+    }
+
     private static final dev.voidcraft.model.celestial.CelestialKey PLACEHOLDER =
             new dev.voidcraft.model.celestial.CelestialKey("voidcraft", "read");
 
@@ -94,15 +133,33 @@ public record WarpScanProjection(Status status, Optional<ComponentGrade> grade, 
         Objects.requireNonNull(status, "status");
         Objects.requireNonNull(grade, "grade");
         rows = List.copyOf(Objects.requireNonNull(rows, "rows"));
+        wakes = List.copyOf(Objects.requireNonNull(wakes, "wakes"));
         if (rows.size() > MAX_ROWS) {
             throw new IllegalArgumentException("a warp scan picture carries at most " + MAX_ROWS + " fields");
         }
-        if (status != Status.READING && !rows.isEmpty()) {
+        if (wakes.size() > MAX_WAKES) {
+            throw new IllegalArgumentException("a warp scan picture carries at most " + MAX_WAKES + " wakes");
+        }
+        if (status != Status.READING && (!rows.isEmpty() || !wakes.isEmpty())) {
             throw new IllegalArgumentException("a scanner that does not read has nothing to show");
+        }
+        if (!wakes.isEmpty() && grade.map(g -> !g.atLeast(ComponentGrade.SUPERCAPITAL)).orElse(true)) {
+            throw new IllegalArgumentException("only a supercapital or strategic scanner reads a wake");
         }
         if ((status == Status.NO_SCANNER) != grade.isEmpty()) {
             throw new IllegalArgumentException("a scanner has a class; no scanner has none");
         }
+    }
+
+    /**
+     * A picture with no wakes.
+     *
+     * @param status whether the scanner reads
+     * @param grade its class
+     * @param rows the fields it reads
+     */
+    public WarpScanProjection(Status status, Optional<ComponentGrade> grade, List<Row> rows) {
+        this(status, grade, rows, List.of());
     }
 
     /** @return the picture of a ship with no warp scanner */

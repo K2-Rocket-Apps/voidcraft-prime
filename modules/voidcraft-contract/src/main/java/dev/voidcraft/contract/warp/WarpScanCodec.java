@@ -33,8 +33,12 @@ public final class WarpScanCodec {
     public static final int MAX_ROW_BYTES = 4 + 2 + 1 + 4 + 1 + 1 + 2 + 1 + 1
             + 2 * (2 + 3 * WarpFieldReading.NAME_LIMIT) + 8 + 1;
 
+    /** The most one wake takes. */
+    public static final int MAX_WAKE_BYTES = 4 + 2 + 1 + 4 + 1 + (2 + 3 * WarpFieldReading.NAME_LIMIT) + 4 + 1;
+
     /** The most one picture takes. */
-    public static final int MAX_BYTES = 1 + 1 + 1 + 1 + WarpScanProjection.MAX_ROWS * MAX_ROW_BYTES;
+    public static final int MAX_BYTES = 1 + 1 + 1 + 1 + WarpScanProjection.MAX_ROWS * MAX_ROW_BYTES + 1
+            + WarpScanProjection.MAX_WAKES * MAX_WAKE_BYTES;
 
     /**
      * @param picture a picture
@@ -70,6 +74,17 @@ public final class WarpScanCodec {
                 if (row.kind().isPresent()) {
                     out.writeByte(row.kind().get().ordinal());
                 }
+            }
+            out.writeByte(picture.wakes().size());
+            for (WarpScanProjection.WakeRow wake : picture.wakes()) {
+                out.writeInt(wake.handle());
+                out.writeShort(wake.bearingDegrees());
+                out.writeByte(wake.elevationDegrees());
+                out.writeInt(wake.rangeMetres());
+                out.writeByte(wake.end().ordinal());
+                out.writeUTF(wake.otherName());
+                out.writeInt(wake.ageTicks());
+                out.writeByte(wake.kind().ordinal());
             }
         } catch (IOException impossible) {
             throw new UncheckedIOException(impossible);
@@ -133,10 +148,27 @@ public final class WarpScanCodec {
                 rows.add(new WarpScanProjection.Row(handle, bearing, elevation, range, band, charge,
                         (flags & SPINNING) != 0, coilClass, coils, from, to, eta, kind));
             }
+            int wakeCount = in.readUnsignedByte();
+            if (wakeCount > WarpScanProjection.MAX_WAKES) {
+                throw new IllegalArgumentException("too many warp wakes");
+            }
+            List<WarpScanProjection.WakeRow> wakes = new ArrayList<>(wakeCount);
+            for (int i = 0; i < wakeCount; i++) {
+                int handle = in.readInt();
+                int bearing = in.readUnsignedShort();
+                int elevation = in.readByte();
+                int range = in.readInt();
+                WarpScanProjection.WakeEnd end = constant(WarpScanProjection.WakeEnd.values(),
+                        in.readUnsignedByte());
+                String other = in.readUTF();
+                int age = in.readInt();
+                Warp.Kind kind = constant(Warp.Kind.values(), in.readUnsignedByte());
+                wakes.add(new WarpScanProjection.WakeRow(handle, bearing, elevation, range, end, other, age, kind));
+            }
             if (in.available() != 0) {
                 throw new IllegalArgumentException("trailing warp scan bytes");
             }
-            return new WarpScanProjection(status, grade, rows);
+            return new WarpScanProjection(status, grade, rows, wakes);
         } catch (IOException truncated) {
             throw new IllegalArgumentException("truncated warp scan picture", truncated);
         }

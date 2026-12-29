@@ -25,6 +25,7 @@ import dev.voidcraft.domain.warp.WarpLeg;
 import dev.voidcraft.domain.warp.WarpMachine;
 import dev.voidcraft.domain.warp.WarpTurn;
 import dev.voidcraft.domain.warp.WarpRecord;
+import dev.voidcraft.domain.warp.WarpWakes;
 import dev.voidcraft.domain.warp.WarpRecovery;
 import dev.voidcraft.domain.warp.WarpStorms;
 import dev.voidcraft.domain.warp.WarpTurbulence;
@@ -375,6 +376,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     public static final int SCAN_INTERVAL = 20;
     /** ADR-0186: each crew's warp scanner picture, and the handles it names fields by. */
     private final WarpScanService scans = new WarpScanService();
+    /** ADR-0186 B3: the wakes ships leave where they go to warp and come out of it; a restart clears them. */
+    private final WarpWakes wakes = new WarpWakes();
     /** The last picture each player was sent, so an unchanged one is not sent again. */
     private final Map<UUID, byte[]> scanSent = new HashMap<>();
     private final dev.voidcraft.contract.warp.WarpScanCodec scanCodec = new dev.voidcraft.contract.warp.WarpScanCodec();
@@ -3362,8 +3365,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             fieldOf(record).ifPresent(field -> anchorOf(record.ship())
                     .ifPresent(at -> targets.add(new WarpScanService.Target(record.ship(), at, field))));
         }
+        wakes.forget(clock);
         Map<UUID, dev.voidcraft.contract.warp.WarpScanProjection> pictures =
-                scans.pictures(observers, targets, hiddenFrom, clock);
+                scans.pictures(observers, targets, wakes, hiddenFrom, clock);
         for (Map.Entry<UUID, dev.voidcraft.contract.warp.WarpScanProjection> picture : pictures.entrySet()) {
             byte[] bytes = scanCodec.encode(picture.getValue());
             if (!java.util.Arrays.equals(bytes, scanSent.get(picture.getKey()))
@@ -3514,6 +3518,11 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
 
     /** Tells observers near a warp event what they would see: never the bubble's own riders, who have the tunnel. */
     private void announce(ShipKey ship, Warp.EventKind kind, WorldPoint at, float radius, WarpRecord record) {
+        if ((kind == Warp.EventKind.DEPART || kind == Warp.EventKind.ARRIVE) && record.leg().isPresent()) {
+            wakes.left(new WarpWakes.Wake(ship, kind == Warp.EventKind.DEPART
+                    ? WarpWakes.End.DEPARTED : WarpWakes.End.ARRIVED,
+                    at, record.leg().get(), clock, record.way(), record.factor()));
+        }
         ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
         if (level == null) {
             return;

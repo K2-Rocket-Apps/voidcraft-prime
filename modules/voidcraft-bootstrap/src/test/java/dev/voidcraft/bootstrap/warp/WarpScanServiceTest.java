@@ -10,6 +10,7 @@ import dev.voidcraft.contract.warp.WarpScanCodec;
 import dev.voidcraft.contract.warp.WarpScanProjection;
 import dev.voidcraft.domain.warp.WarpLeg;
 import dev.voidcraft.domain.warp.WarpScan;
+import dev.voidcraft.domain.warp.WarpWakes;
 import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.ship.ShipKey;
@@ -178,5 +179,65 @@ class WarpScanServiceTest {
         assertEquals(WarpScanProjection.MAX_ROWS, picture.rows().size());
         assertEquals(31_000, picture.rows().get(0).rangeMetres());
         assertEquals(46_000, picture.rows().get(WarpScanProjection.MAX_ROWS - 1).rangeMetres());
+    }
+
+    private static WarpWakes arrivedNear(ShipKey ship, double x, long tick) {
+        WarpWakes wakes = new WarpWakes();
+        wakes.left(new WarpWakes.Wake(ship, WarpWakes.End.ARRIVED, new WorldPoint(x, 100, 0), LEG, tick,
+                Warp.Kind.NORMAL, 5));
+        return wakes;
+    }
+
+    private Map<UUID, byte[]> wire(WarpScanService service, List<WarpScanService.Observer> observers,
+            WarpWakes wakes, java.util.function.BiPredicate<ShipKey, UUID> hidden, long tick) {
+        Map<UUID, byte[]> bytes = new java.util.HashMap<>();
+        service.pictures(observers, List.of(), wakes, hidden, tick)
+                .forEach((player, picture) -> bytes.put(player, codec.encode(picture)));
+        return bytes;
+    }
+
+    /** ADR-0186 B3: a supercapital crew is told where a ship came out and where from; a capital crew is not. */
+    @Test
+    void aSupercapitalCrewIsToldWhereSheArrivedFrom() {
+        WarpScanService service = new WarpScanService();
+        WarpWakes wakes = arrivedNear(HERS, 2_000, 0);
+        WarpScanProjection picture = codec.decode(wire(service, List.of(observer(ComponentGrade.SUPERCAPITAL)),
+                wakes, (s, p) -> false, 600).get(PILOT));
+        WarpScanProjection.WakeRow wake = picture.wakes().get(0);
+        assertEquals(WarpScanProjection.WakeEnd.ARRIVED, wake.end());
+        assertEquals("Sol", wake.otherName(), "she arrived from Sol");
+        assertEquals(600, wake.ageTicks());
+        assertEquals(90, wake.bearingDegrees());
+        assertTrue(service.resolveWake(OURS, wake.handle()).isPresent());
+        byte[] capital = wire(new WarpScanService(), List.of(observer(ComponentGrade.CAPITAL)), wakes,
+                (s, p) -> false, 600).get(PILOT);
+        assertTrue(codec.decode(capital).wakes().isEmpty(), "a capital scanner reads no wake");
+        assertFalse(new String(capital, StandardCharsets.ISO_8859_1).contains("Sol"), "nor its name, on the wire");
+    }
+
+    /** ADR-0148: her wake is not read by those her stealth hides her from, decided for each player. */
+    @Test
+    void aCloakedShipsWakeIsNotSentToThoseSheIsHiddenFrom() {
+        WarpWakes wakes = arrivedNear(HERS, 2_000, 0);
+        Map<UUID, byte[]> hiddenFromPilot = wire(new WarpScanService(),
+                List.of(observer(ComponentGrade.STRATEGIC)), wakes, (s, p) -> s.equals(HERS) && p.equals(PILOT), 20);
+        byte[] empty = codec.encode(new WarpScanProjection(WarpScanProjection.Status.READING,
+                Optional.of(ComponentGrade.STRATEGIC), List.of()));
+        assertArrayEquals(empty, hiddenFromPilot.get(PILOT), "the pilot she is hidden from is sent nothing of it");
+        assertEquals(1, codec.decode(hiddenFromPilot.get(ENGINEER)).wakes().size(),
+                "the engineer she is not hidden from is told");
+        WarpScanService all = new WarpScanService();
+        Map<UUID, byte[]> hiddenFromAll = wire(all, List.of(observer(ComponentGrade.STRATEGIC)), wakes,
+                (s, p) -> s.equals(HERS), 20);
+        assertArrayEquals(empty, hiddenFromAll.get(ENGINEER));
+        assertEquals(Optional.empty(), all.resolveWake(OURS, 1), "and no handle names it");
+    }
+
+    @Test
+    void aShipNeverReadsHerOwnWake() {
+        WarpScanProjection picture = codec.decode(wire(new WarpScanService(),
+                List.of(observer(ComponentGrade.STRATEGIC)), arrivedNear(OURS, 0, 0), (s, p) -> false, 20)
+                .get(PILOT));
+        assertTrue(picture.wakes().isEmpty());
     }
 }
