@@ -454,6 +454,11 @@ public final class CombatSteps {
                 });
     }
 
+    /** A value to print to a tenth, without the "-0.0" a rate a hair below zero prints as. */
+    private static double tenths(double value) {
+        return Math.abs(value) < 0.05 ? 0.0 : value;
+    }
+
     /** How near the line to her target a fixed mount must point before the pilot is done turning, degrees. */
     static final double BEARING_TOLERANCE_DEGREES = 1.0;
 
@@ -592,7 +597,7 @@ public final class CombatSteps {
                     }
                     String line = String.format(Locale.ROOT, "%s: pilot presses %s to bring the spinal mount onto %s"
                             + " (%.1f degrees off, turning %.1f degrees a second)", side, pressed.value, target,
-                            error, closing == 0 ? 0.0 : -closing);
+                            tenths(error), tenths(-closing));
                     if (firstTurn) {
                         run.beat(line);
                     } else {
