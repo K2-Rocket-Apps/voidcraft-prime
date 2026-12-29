@@ -158,7 +158,7 @@ public final class StationCommandKinds {
             CommandDisposition.DESIRED_STATE);
 
     /**
-     * A fire-control array's commanded mode (ADR-0183, plan 3.9 R3). The array serves the guns, so its mode is
+     * A fire-control array's commanded mode (ADR-0192, plan 3.9 R3). The array serves the guns, so its mode is
      * Tactical's WEAPONS-domain control rather than Science's; desired state, as {@link #SENSOR_SET_MODE} is.
      */
     public static final StationCommandKind SENSOR_SET_FIRE_CONTROL_MODE = new StationCommandKind(
@@ -185,7 +185,7 @@ public final class StationCommandKinds {
 
     /**
      * Science marking one part of a contact for Tactical on the same ship, or clearing the mark (plan 3.1,
-     * ADR-0182). SENSORS-domain desired state: a newer mark supersedes an older one.
+     * ADR-0191). SENSORS-domain desired state: a newer mark supersedes an older one.
      */
     public static final StationCommandKind SENSOR_MARK_SUBSYSTEM = new StationCommandKind(
             "voidcraft", "sensor.mark_subsystem", CommandDomain.SENSORS,

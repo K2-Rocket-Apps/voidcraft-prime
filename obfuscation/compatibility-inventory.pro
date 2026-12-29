@@ -250,6 +250,7 @@
 -keep class dev.voidcraft.model.station.CommandPayload$ShieldFrequencyPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$ShieldOverchargePayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$ShieldReinforcementPayload { *; }
+-keep class dev.voidcraft.model.station.CommandPayload$SubsystemMarkPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$TargetReleasePayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$TargetSelectionPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$TargetTracksPayload { *; }
@@ -284,6 +285,14 @@
 -keep class dev.voidcraft.model.station.CommandTarget$OnShip { *; }
 -keep class dev.voidcraft.model.station.StationCommandKind { *; }
 -keep class dev.voidcraft.model.station.StationRole { *; }
+-keep class dev.voidcraft.model.targeting.AimSpec { *; }
+-keep class dev.voidcraft.model.targeting.AimSpec$Area { *; }
+-keep class dev.voidcraft.model.targeting.AimSpec$Centre { *; }
+-keep class dev.voidcraft.model.targeting.AimSpec$ScienceMark { *; }
+-keep class dev.voidcraft.model.targeting.AimSpec$Subsystem { *; }
+-keep class dev.voidcraft.model.targeting.AimSpec$SystemClass { *; }
+-keep class dev.voidcraft.model.targeting.HullArea { *; }
+-keep class dev.voidcraft.model.targeting.TargetSystem { *; }
 -keep class dev.voidcraft.model.tractor.TractorAim { *; }
 -keep class dev.voidcraft.model.tractor.TractorMode { *; }
 -keep class dev.voidcraft.model.transporter.InhibitorMode { *; }

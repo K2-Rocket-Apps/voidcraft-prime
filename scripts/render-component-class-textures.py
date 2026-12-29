@@ -440,7 +440,7 @@ def render_phaser_array():
 
 # ---------------------------------------------------------------------------- fire-control array
 
-# ADR-0183's fire-control array has no earlier texture either. Its front is the search and survey
+# ADR-0192's fire-control array has no earlier texture either. Its front is the search and survey
 # arrays' gunmetal with a ranging glass in it: dark, with a lit red crosshair through it and a pale
 # aperture, the red of Tactical's keys, kept above the class bands as the phaser's strip is. Its
 # sides are the point-defense mount's plating, which the other two arrays already wear.

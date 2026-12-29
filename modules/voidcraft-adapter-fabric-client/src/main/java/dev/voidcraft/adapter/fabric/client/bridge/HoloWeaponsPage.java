@@ -600,7 +600,7 @@ final class HoloWeaponsPage {
                 BridgeStationBlockEntity.BUTTON_TACTICAL_POINT_DEFENSE_MANUAL,
                 Component.translatable("voidcraft.tactical.holo.key.pd_manual.tooltip"));
         y += 19;
-        // ADR-0183: the fire-control arrays' mode is Tactical's. Each key sets every one of them; the mode they share
+        // ADR-0192: the fire-control arrays' mode is Tactical's. Each key sets every one of them; the mode they share
         // is lit, and arrays in different modes light none, as point defense's keys do.
         fireControlKeys(screen, f, x0, y, box.w() - 12);
         y += 19;

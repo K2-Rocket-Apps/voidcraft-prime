@@ -4,7 +4,7 @@ import dev.voidcraft.model.sensor.SensorMode;
 import java.util.Optional;
 
 /**
- * Tactical's fire-control array keys (ADR-0183, plan 3.9 R3): one for each {@link SensorMode}, ids 52 to 54, which
+ * Tactical's fire-control array keys (ADR-0192, plan 3.9 R3): one for each {@link SensorMode}, ids 52 to 54, which
  * Tactical had not used. A press orders {@code voidcraft:sensor.set_fire_control_mode} for the console's fire-control
  * arrays: the selected one, or every one when the console's apply-all switch is on, as Science's keys 40 to 42 do for
  * the other arrays. The ids are all the server reads, so they are pinned here and in {@code TacticalButtonIdTest}.

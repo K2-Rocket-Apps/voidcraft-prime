@@ -41,7 +41,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * ADR-0183: the Science console's array keys run every array but the fire-control arrays, whose mode is Tactical's;
+ * ADR-0192: the Science console's array keys run every array but the fire-control arrays, whose mode is Tactical's;
  * the Tactical console is given the fire-control arrays alone.
  */
 class FireControlArrayConsoleListsTest {

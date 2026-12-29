@@ -323,6 +323,10 @@ final class CascadeCombat {
         bus.register(new LauncherFireHandler(harness.registry, harness.launchers));
         bus.register(new PointDefenseModeHandler(harness.registry, pointDefense));
         bus.register(new SensorModeHandler(harness.registry, new ComponentCommands(harness.registry)));
+        bus.register(new dev.voidcraft.domain.station.FireControlModeHandler(
+                harness.registry, new ComponentCommands(harness.registry)));
+        bus.register(new dev.voidcraft.domain.station.ScienceMarkHandler(
+                ObserverDirectory.ofLedger(harness.knowledge), harness.targetSolutions));
         bus.register(new TargetSelectionHandler(
                 ObserverDirectory.ofLedger(harness.knowledge), harness.targetSolutions, harness.targetDesignations));
         bus.register(new EwarModeHandler(harness.registry, new ComponentCommands(harness.registry)));

@@ -61,7 +61,7 @@ public final class ScienceProjectionCodec {
      * same reason: a report that silently lost it would read on a Tactical console as an array
      * with nothing armed, which is the one thing a crew under fire must not be told by omission.
      *
-     * <p>Version 4 adds the aim the seat chose to its solution (plan 3.1, ADR-0182): a kind byte and an argument.
+     * <p>Version 4 adds the aim the seat chose to its solution (plan 3.1, ADR-0191): a kind byte and an argument.
      */
     public static final int VERSION = 4;
 

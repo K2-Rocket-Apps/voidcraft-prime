@@ -310,7 +310,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     /** Automatic Nullstar opt-in status, synchronized with all Tactical consoles. */
     public static final int TAC_IDX_NULLSTAR_AUTO = TAC_IDX_ENGAGE + EngageAllWords.WORDS;
     /**
-     * The ship's fire-control arrays: how many, and the mode they share ({@link FireControlStatusWord}, ADR-0183), so
+     * The ship's fire-control arrays: how many, and the mode they share ({@link FireControlStatusWord}, ADR-0192), so
      * Tactical's fire-control keys light the mode in force. A per-hull fact about her own hardware, like the alert.
      */
     public static final int TAC_IDX_FIRE_CONTROL = TAC_IDX_NULLSTAR_AUTO + 1;
@@ -548,7 +548,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      */
     private final ConsoleSelection scienceSelection = new ConsoleSelection();
     /**
-     * Tactical's fire-control mode presses still to be sent (ADR-0183): a press reaches every fire-control array the
+     * Tactical's fire-control mode presses still to be sent (ADR-0192): a press reaches every fire-control array the
      * ship has, at most {@value ConsoleSelection#APPLY_PER_TICK} a tick like every apply-to-all press. Tactical has no
      * array cursor; a ship fits one or two of these arrays and the crew want every one in the mode they chose.
      */
@@ -2028,7 +2028,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         CommandTarget target;
         CommandPayload payload;
         if (TacticalAimButtons.isAimKey(buttonId)) {
-            // Plan 3.1 (ADR-0182): an aim at the contact this seat designates, worked out from its own analysis.
+            // Plan 3.1 (ADR-0191): an aim at the contact this seat designates, worked out from its own analysis.
             Optional<TacticalAimButtons.Press> aim =
                     TacticalAimButtons.press(buttonId, source.aimState(session, ship, role));
             if (aim.isEmpty()) {
@@ -2487,7 +2487,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     }
 
     /**
-     * Tactical's fire-control mode keys (ADR-0183): {@code voidcraft:sensor.set_fire_control_mode} to every
+     * Tactical's fire-control mode keys (ADR-0192): {@code voidcraft:sensor.set_fire_control_mode} to every
      * fire-control array of the ship, the first now and the rest queued as an apply-to-all press is.
      */
     private Optional<CommandAcknowledgement> handleFireControlButton(

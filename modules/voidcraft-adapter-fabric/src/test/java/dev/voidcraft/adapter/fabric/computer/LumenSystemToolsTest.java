@@ -92,7 +92,7 @@ class LumenSystemToolsTest {
         return assertInstanceOf(ConsoleActionTool.Plan.Refuse.class, plan(name, arguments), name).explanation();
     }
 
-    /** Plan 3.1 (ADR-0182): the Target page's aim keys are one choice on the designate tool. */
+    /** Plan 3.1 (ADR-0191): the Target page's aim keys are one choice on the designate tool. */
     @Test
     void weaponsDesignateTakesTheTargetPagesAims() {
         assertEquals(new CommandPayload.TargetSelectionPayload(5L, new dev.voidcraft.model.targeting.AimSpec

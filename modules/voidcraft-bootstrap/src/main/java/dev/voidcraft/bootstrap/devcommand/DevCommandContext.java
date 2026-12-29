@@ -120,7 +120,7 @@ public final class DevCommandContext {
     private dev.voidcraft.domain.transporter.BrigFields brigFields;
     private dev.voidcraft.bootstrap.defense.HullFieldReplicationHook hullFieldReplication;
     private dev.voidcraft.domain.crew.CrewSystem crew;
-    /** The sweep's live array state, for {@code inspect sensors} (ADR-0183); null until attached. */
+    /** The sweep's live array state, for {@code inspect sensors} (ADR-0192); null until attached. */
     private dev.voidcraft.domain.sensor.SensorArrayRuntime sensorRuntime;
     /** The last allocation solve, for {@code inspect sensors}' served watts; null until attached. */
     private dev.voidcraft.domain.power.PowerAllocationSystem sensorAllocation;
@@ -310,7 +310,7 @@ public final class DevCommandContext {
 
     /**
      * Attaches the sensor sweep's live array state and the allocation that serves the arrays, for
-     * {@code inspect sensors} (ADR-0183). Built after this context, so attached once.
+     * {@code inspect sensors} (ADR-0192). Built after this context, so attached once.
      *
      * @param runtime the sweep's runtime
      * @param allocation the power allocation system
@@ -322,7 +322,7 @@ public final class DevCommandContext {
     }
 
     /**
-     * {@code inspect sensors}: every array the ship carries (ADR-0183).
+     * {@code inspect sensors}: every array the ship carries (ADR-0192).
      *
      * @param ship the ship
      * @return the inspection's lines

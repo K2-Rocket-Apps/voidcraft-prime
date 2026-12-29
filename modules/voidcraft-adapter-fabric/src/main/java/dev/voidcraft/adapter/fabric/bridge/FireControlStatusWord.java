@@ -6,7 +6,7 @@ import java.util.Optional;
 
 /**
  * How many fire-control arrays a ship has and the mode they share, in the one Tactical status word
- * {@link BridgeStationBlockEntity#TAC_IDX_FIRE_CONTROL} (ADR-0183). The low two bits are the mode (0 none or mixed,
+ * {@link BridgeStationBlockEntity#TAC_IDX_FIRE_CONTROL} (ADR-0192). The low two bits are the mode (0 none or mixed,
  * then {@link SensorMode} order plus one); the rest is the count, capped at {@link #MAX_COUNT}.
  *
  * @param count how many fire-control arrays the ship has, at most {@link #MAX_COUNT}

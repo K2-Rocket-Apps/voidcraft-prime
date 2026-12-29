@@ -257,7 +257,7 @@ class KnowledgeLedgerTest {
         assertTrue(received.believed().stream().noneMatch(field -> field.field()
                         == dev.voidcraft.model.sensor.KnowledgeField.SHIELD_FREQUENCY_EXACT),
                 "the exact frequency is not the pilot's");
-        // ADR-0182 (plan 3.9, R1): Tactical earns everything Science does, so it keeps the shared frequency.
+        // ADR-0191 (plan 3.9, R1): Tactical earns everything Science does, so it keeps the shared frequency.
         assertTrue(gunnerKnowledge.of(SensorFixtures.TARGET).orElseThrow().believed().stream()
                         .anyMatch(field -> field.field()
                                 == dev.voidcraft.model.sensor.KnowledgeField.SHIELD_FREQUENCY_EXACT),

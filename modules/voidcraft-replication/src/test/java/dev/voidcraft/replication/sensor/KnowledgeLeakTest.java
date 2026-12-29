@@ -112,7 +112,7 @@ class KnowledgeLeakTest {
         }
         List<Long> gunnery = List.of(0x0B0A_2000_0000_0022L, 0x0EA0_3000_0000_0031L);
         if (role.equals(StationRoles.SCIENCE) || role.equals(StationRoles.TACTICAL)) {
-            // Plan 3.9 (ADR-0182, R1): Tactical is told everything Science is, beside its own gunnery data.
+            // Plan 3.9 (ADR-0191, R1): Tactical is told everything Science is, beside its own gunnery data.
             List<Long> science = List.of(
                     KnowledgeFixtures.SECRET_FREQUENCY,
                     KnowledgeFixtures.SECRET_REACTOR_OUTPUT,
@@ -196,7 +196,7 @@ class KnowledgeLeakTest {
         ledger.share(new TickStamp(1), 16);
 
         // Science's own deep values were reduced under Science's grants. Tactical receives the
-        // contact: what Science held, which Tactical's role also earns (ADR-0182), and none of
+        // contact: what Science held, which Tactical's role also earns (ADR-0191), and none of
         // Tactical's own gunnery data, which Science never held to share.
         byte[] payload = payloadFor(tacticalKnowledge, new TickStamp(1));
         assertEquals(new java.util.HashSet<>(permittedSecrets(StationRoles.SCIENCE, ScanTier.DEEP)),

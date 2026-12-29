@@ -30,7 +30,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@code /voidcraftdev inspect sensors <ship>} (ADR-0183): one line per sensor array, saying what it is, which class,
+ * {@code /voidcraftdev inspect sensors <ship>} (ADR-0192): one line per sensor array, saying what it is, which class,
  * which console sets its mode, the mode, its heat against its limit, and the watts it was served of what it asked.
  */
 class DevSensorsTest {

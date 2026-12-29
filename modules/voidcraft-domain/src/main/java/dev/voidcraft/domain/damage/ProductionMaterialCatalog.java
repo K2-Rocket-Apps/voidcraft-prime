@@ -287,7 +287,7 @@ public final class ProductionMaterialCatalog {
                 "deep_planet_scanner", "deep_planet_scanner_light", "deep_planet_scanner_capital",
                 "stellar_scanner", "stellar_scanner_light", "stellar_scanner_capital",
                 "space_sensor", "space_sensor_light", "space_sensor_capital",
-                // ADR-0183: the fire-control array is a sensor dish like the search and survey arrays.
+                // ADR-0192: the fire-control array is a sensor dish like the search and survey arrays.
                 "fire_control_array", "fire_control_array_light", "fire_control_array_capital",
                 "structural_scanner", "structural_scanner_light", "structural_scanner_capital")) {
             catalog.register(new BlockTypeId("voidcraft", path), system);

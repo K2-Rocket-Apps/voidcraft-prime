@@ -289,13 +289,9 @@ public final class ConsoleTools {
                             return submit(StationCommandKinds.NAV_SET_TARGET, CommandTarget.NONE,
                                     new CommandPayload.NavTargetPayload(token));
                         }),
-                tool("autopilot_order", "Give the Helm's autopilot an order. off releases it; hold keeps station"
-                        + " where she is; cruise keeps going ahead; goto flies to world coordinates x y z; approach"
-                        + " closes to a standoff from the Helm's selected contact and stops; follow keeps that standoff"
-                        + " as it moves; orbit circles it. For approach, follow and orbit give contact_token (from"
-                        + " sensor_contacts) to steer on that contact in this one call, or leave it out to keep the"
-                        + " Helm's selected contact. The ship flies there under her own engines; progress is in"
-                        + " autopilot_status.",
+                tool("autopilot_order", "Set autopilot. Use world coordinates for goto. Approach, follow and "
+                        + "orbit accept a sensor_contacts token or use the selected contact. "
+                        + "Check autopilot_status.",
                         Set.of(CommandDomain.NAVIGATION), ToolSchema.object()
                                 .choice("mode", "the order", List.of("off", "hold", "cruise", "goto", "approach",
                                         "follow", "orbit"), true)
@@ -330,12 +326,8 @@ public final class ConsoleTools {
                                     (ConsoleActionTool.Plan.Submit) order));
                         }),
                 // --- Tactical: weapons and shields ---
-                tool("weapons_designate", "Designate a contact for fire control by its token from this station's own"
-                        + " contact list, as the Tactical Target page does. Aim at the hull's centre (default), at"
-                        + " one of its systems (weapons, shields, engines, power, sensors: the nearest part of it"
-                        + " this station was told of), at a sixth of the hull (bow, midships or stern, lower or"
-                        + " upper), at the part this ship's Science marked (science_mark), or give subsystem_index"
-                        + " for one known part. A lock follows from the ship's sensors, not from this request.",
+                tool("weapons_designate", "Aim by local contact token. Choose aim or a disclosed "
+                        + "subsystem_index. Default is centre. Sensors determine lock.",
                         Set.of(CommandDomain.WEAPONS), ToolSchema.object()
                                 .integer("contact_token", "the contact's token from this station's own list", 1,
                                         Long.MAX_VALUE, true)
@@ -359,12 +351,9 @@ public final class ConsoleTools {
                         Set.of(CommandDomain.WEAPONS), ToolSchema.none(),
                         c -> submit(StationCommandKinds.TARGETING_RELEASE, CommandTarget.NONE,
                                 new CommandPayload.TargetReleasePayload())),
-                tool("weapons_fire", "Fire the ship's weapons exactly as the Tactical console's fire keys do."
-                        + " all_bearing fires every mount that bears; phasers, beams, spinal and torpedoes fire that"
-                        + " family; weapon_slot or launcher_slot fires one mount (slot needed). Aim at this station's"
-                        + " designation, along each mount's boresight, or designation when held else boresight. The"
-                        + " ship's own fire control decides every shot; each result is reported on the fire-result"
-                        + " channel and by recent_fire_results.", Set.of(CommandDomain.WEAPONS), ToolSchema.object()
+                tool("weapons_fire", "Request fire at the designation or along boresight. Slot selectors "
+                        + "require slot. Read recent_fire_results for outcomes.",
+                        Set.of(CommandDomain.WEAPONS), ToolSchema.object()
                                 .choice("selector", "what to fire", List.of("all_bearing", "phasers", "beams",
                                         "spinal", "torpedoes", "weapon_slot", "launcher_slot"), true)
                                 .integer("slot", "for weapon_slot or launcher_slot: the console's slot number", 1,
@@ -379,11 +368,8 @@ public final class ConsoleTools {
                         c -> submit(StationCommandKinds.POINT_DEFENSE_SET_MODE_ALL, new CommandTarget.OnShip(c.ship()),
                                 new CommandPayload.PointDefenseModeRequestPayload(PointDefenseMode.valueOf(
                                         string(c, "mode").toUpperCase(Locale.ROOT))))),
-                tool("engage_all", "Press the Tactical console's ENGAGE ALL (or DISENGAGE): the ship's own engagement"
-                        + " automation takes the Helm and Tactical and fights with the ship's real weapons until no"
-                        + " target is left. weapons_free fights everything not friendly; hostile only hostiles;"
-                        + " pursuit pursues this station's designation. Any manual Helm or Tactical control stands it"
-                        + " down. Its progress and why it stopped are in combat_status.",
+                tool("engage_all", "Engage via Helm and Tactical or disengage. Pursuit needs a "
+                        + "designation. Manual control cancels automation. See combat_status.",
                         Set.of(CommandDomain.WEAPONS), ToolSchema.object()
                                 .choice("action", "engage or disengage", List.of("engage", "disengage"), true)
                                 .choice("rules", "what it may fight", List.of("weapons_free", "hostile", "pursuit"),
@@ -529,10 +515,8 @@ public final class ConsoleTools {
                                     new CommandPayload.SensorModePayload(SensorMode.valueOf(string(c, "mode")
                                             .toUpperCase(Locale.ROOT))));
                         }),
-                tool("sensors_mark", "Mark one part of a contact for this ship's Tactical to aim at, as the Science"
-                        + " console's MARK FOR TACTICAL key does, by the contact's token from this station's own list"
-                        + " and a subsystem index this station's scans disclosed; leave subsystem_index out to clear"
-                        + " the mark (CLEAR MARK).", Set.of(CommandDomain.SENSORS), ToolSchema.object()
+                tool("sensors_mark", "Mark a disclosed part for Tactical. Omit subsystem_index to clear.",
+                        Set.of(CommandDomain.SENSORS), ToolSchema.object()
                                 .integer("contact_token", "the contact's token from this station's own list", 1,
                                         Long.MAX_VALUE, true)
                                 .integer("subsystem_index", "a subsystem index this station's scans disclosed", 0,
@@ -541,10 +525,9 @@ public final class ConsoleTools {
                                 new CommandPayload.SubsystemMarkPayload(longValue(c, "contact_token"),
                                         optionalInteger(c, "subsystem_index").map(OptionalInt::of)
                                                 .orElse(OptionalInt.empty())))),
-                // --- Tactical: the fire-control arrays (ADR-0183) ---
-                tool("fire_control_mode", "Set the fire-control arrays' mode, as Tactical's FIRE CTRL keys do: passive"
-                        + " (quiet), active (tightens the estimate the guns aim at) or focused (narrow, longer reach)."
-                        + " Every array unless one is named (1, 2, ...).", Set.of(CommandDomain.WEAPONS),
+                // --- Tactical: the fire-control arrays (ADR-0192) ---
+                tool("fire_control_mode", "Set one or all Tactical arrays to quiet, active or narrow "
+                        + "focused operation.", Set.of(CommandDomain.WEAPONS),
                         ToolSchema.object()
                                 .choice("mode", "the mode", List.of("passive", "active", "focused"), true)
                                 .integer("array", "one array's number, 1 first; omit for every one", 1, 64, false)

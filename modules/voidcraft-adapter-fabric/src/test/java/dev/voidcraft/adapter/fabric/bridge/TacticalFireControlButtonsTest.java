@@ -8,7 +8,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** ADR-0183: Tactical's three fire-control mode keys, pinned to their ids, each naming one mode. */
+/** ADR-0192: Tactical's three fire-control mode keys, pinned to their ids, each naming one mode. */
 class TacticalFireControlButtonsTest {
 
     @Test

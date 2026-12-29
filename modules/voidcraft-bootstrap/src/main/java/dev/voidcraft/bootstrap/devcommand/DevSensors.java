@@ -18,7 +18,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * {@code /voidcraftdev inspect sensors <ship>} (ADR-0183): every sensor array a ship carries, one line each, read from
+ * {@code /voidcraftdev inspect sensors <ship>} (ADR-0192): every sensor array a ship carries, one line each, read from
  * retained state only. A line names the array's type and class, the console whose command sets its mode (Science for
  * every array but the fire-control array, which is Tactical's), the commanded mode, the heat the last sweep left it at
  * against its limit in that class, and the watts the last allocation served it of what it asked. It is the command to

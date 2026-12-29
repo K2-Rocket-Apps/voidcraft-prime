@@ -207,13 +207,13 @@ class TruthReductionTest {
     @DisplayName("a deep Science or Tactical scan carries the exact frequency, and no shallower one does")
     void deepScienceEarnsTheFrequency() {
         assertTrue(carriesExact(reduce(ScanTier.DEEP, SCIENCE), SensorFixtures.SECRET_FREQUENCY));
-        // ADR-0182 (plan 3.9, R1): Tactical is told everything Science is.
+        // ADR-0191 (plan 3.9, R1): Tactical is told everything Science is.
         assertTrue(carriesExact(reduce(ScanTier.DEEP, TACTICAL), SensorFixtures.SECRET_FREQUENCY));
         assertFalse(carriesExact(reduce(ScanTier.BETTER, TACTICAL), SensorFixtures.SECRET_FREQUENCY));
     }
 
     @Test
-    @DisplayName("a deep Tactical scan earns mount cells and weakness, and every Science-gated field (ADR-0182)")
+    @DisplayName("a deep Tactical scan earns mount cells and weakness, and every Science-gated field (ADR-0191)")
     void deepTacticalEarnsGunneryData() {
         List<BelievedField> believed = reduce(ScanTier.DEEP, TACTICAL);
         assertTrue(believed.stream()

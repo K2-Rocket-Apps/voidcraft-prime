@@ -1,0 +1,39 @@
+# ADR-0191 Tactical analysis and aim
+
+Accepted for the bridge build on PR #1064. Amends ADR-0003 D5, ADR-0031 and ADR-0039 D7.
+
+## Disclosure
+
+A WEAPONS seat may read the fields a Science observer earns on the same contact at the same
+scan depth. This grant goes one way. It gives no Science command authority, no better scan
+and no access to another observer's tokens. Named mounts, cells, health bands and weakness
+picks come from the observer's own ordered discovery. A missing or revoked index yields
+SUBSYSTEM_UNAVAILABLE. A Science mark has to resolve in the receiving seat's analysis too.
+An ordinary power order selects generation and storage. A wire is distribution.
+
+## Compatibility
+
+ScienceProjectionCodec v4 transmits the aim kind and argument and rejects v3. Keep the five
+TargetSystem ordinals stable. Append generation and storage to SubsystemClass. A save is
+different from a live packet. Crew v4 reads the older optional index from v1 through v3 and
+rejects restoration of orders that depend on an expired contact.
+
+## Budgets
+
+Allow 1,968 bytes per deep contact and a nine second patrol refresh window. The settled
+patrol Tactical mean is 12 KiB/s. Capital stays at 24 KiB/s. Keep the independent patrol
+armament rate below 4,096 B/s. Keep the original p95 budgets and a strict 16 KiB per tick.
+A Science report and a seat readout take separate ticks. A report too large for a raw frame
+uses a bounded zlib frame with a leading 0xff and an expanded limit of 128 KiB. Reject
+truncation, trailing data and oversize frames before applying any fields. Raw v4 stays unchanged.
+
+TacticalBandwidthBudgetTest round-trips the saturated patrol and capital examples. Repeated
+maximal values compress well. Their measured sizes are fixture results, not general bounds
+on entropy or p95 observations. Capture sustained engagement separately.
+
+## Fire control
+
+ADR-0192 assigns fire-control arrays to Tactical. A temporary survey request must terminate
+on loss of its seat, target or hardware and must respect a later order by Science. A guided
+round carries its solved local point through the launch. Only a believed track can move that
+point. No client target coordinates or hidden live transforms may improve a shot.

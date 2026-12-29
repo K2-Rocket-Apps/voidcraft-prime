@@ -48,7 +48,7 @@ public final class SensorTypes {
     /**
      * A narrow, short, fast array that serves the guns (plan 6.3, item 1): it sees nothing the search array does not,
      * and what it earns is a tighter estimate of the contact in its cone. Its mode is Tactical's
-     * ({@code sensor.set_fire_control_mode}, ADR-0183).
+     * ({@code sensor.set_fire_control_mode}, ADR-0192).
      */
     public static final ComponentTypeId FIRE_CONTROL_ARRAY =
             new ComponentTypeId("voidcraft", "sensor/fire_control_array");
@@ -259,7 +259,7 @@ public final class SensorTypes {
     }
 
     /**
-     * Whether an array's mode is Tactical's rather than Science's (ADR-0183).
+     * Whether an array's mode is Tactical's rather than Science's (ADR-0192).
      *
      * @param typeId a component type
      * @return true for the fire-control array

@@ -55,14 +55,14 @@ public record KnowledgeBudget(
     /**
      * Worst-case wire cost of one {@link ScanTier#DEEP} contact, measured the same way. 1600 since ADR-0152 Amendment
      * 9's life-sign fields (a presence flag and six banded region counts) took a saturated deep Science contact to
-     * 1592. 1968 since ADR-0182 (the targeting plan's R1): a Tactical seat is told every Science field beside its own
+     * 1592. 1968 since ADR-0191 (the targeting plan's R1): a Tactical seat is told every Science field beside its own
      * mount and weakness fields, 1954 B saturated. A Conn seat, which holds every domain, already cost 1963 B and was
      * never measured; {@code KnowledgeBudgetCostTest} now measures it too.
      */
     public static final int DEEP_CONTACT_BYTES = 1968;
 
     /**
-     * S — Patrol: 24 KiB/s per observer, 5% of it here. A 9 s refresh window since ADR-0182: three saturated 1968 B
+     * S — Patrol: 24 KiB/s per observer, 5% of it here. A 9 s refresh window since ADR-0191: three saturated 1968 B
      * deep contacts and seventeen shallow ones take 10,120 B, past 8 s of the share and inside 9.
      */
     public static final KnowledgeBudget PATROL = new KnowledgeBudget(

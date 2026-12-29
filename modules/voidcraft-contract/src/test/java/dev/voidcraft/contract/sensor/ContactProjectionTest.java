@@ -55,7 +55,7 @@ class ContactProjectionTest {
         assertThrows(IllegalArgumentException.class,
                 () -> projection(ScanTier.DEEP, Set.of(CommandDomain.FLIGHT), gated));
         assertTrue(projection(ScanTier.DEEP, SCIENCE, gated).carries(KnowledgeField.CARGO_MANIFEST));
-        // ADR-0182 (plan 3.9, R1): a WEAPONS role is admitted wherever SENSORS is.
+        // ADR-0191 (plan 3.9, R1): a WEAPONS role is admitted wherever SENSORS is.
         assertTrue(projection(ScanTier.DEEP, Set.of(CommandDomain.WEAPONS), gated)
                 .carries(KnowledgeField.CARGO_MANIFEST));
     }

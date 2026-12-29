@@ -12,7 +12,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * The Target page's aim strip (plan 3.1, ADR-0182): which aim keys it offers, which one is lit, and what its read-out
+ * The Target page's aim strip (plan 3.1, ADR-0191): which aim keys it offers, which one is lit, and what its read-out
  * says, from the seat's own solution report and nothing else.
  *
  * <p>The first row aims at the hull's centre, at one of its systems, or at the part Science marked; the second at one

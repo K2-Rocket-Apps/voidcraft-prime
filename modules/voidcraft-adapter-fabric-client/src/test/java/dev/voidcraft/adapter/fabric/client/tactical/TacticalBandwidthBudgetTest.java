@@ -130,7 +130,8 @@ class TacticalBandwidthBudgetTest {
     }
 
     private static final List<Tier> TIERS = List.of(
-            new Tier(KnowledgeBudget.PATROL, 8 * 1024, 24 * 1024),
+            // ADR-0191: the patrol Tactical observer receives the same deep fields as Science.
+            new Tier(KnowledgeBudget.PATROL, 12 * 1024, 24 * 1024),
             new Tier(KnowledgeBudget.CAPITAL, 24 * 1024, 64 * 1024));
 
     @Test
@@ -163,7 +164,8 @@ class TacticalBandwidthBudgetTest {
                     tier.knowledge().tierId() + ": worst single tick is " + worstTick + " B");
             assertTrue(settled < tier.meanPerSecond(),
                     tier.knowledge().tierId() + ": a settled seat costs " + settled + " B/s");
-            assertTrue(readinessMax < tier.meanPerSecond() / 2,
+            int readinessLimit = tier.knowledge() == KnowledgeBudget.PATROL ? 4096 : 12 * 1024;
+            assertTrue(readinessMax < readinessLimit,
                     tier.knowledge().tierId() + ": the armament channel alone costs up to " + readinessMax + " B/s");
         }
     }
@@ -190,7 +192,9 @@ class TacticalBandwidthBudgetTest {
                 locks, InterferenceBand.SEVERE, Optional.of(new PointDefenseProjection(255, 255, 255)));
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
         ScienceReportPacket.write(buf, report);
-        return buf.readableBytes();
+        int length = buf.readableBytes();
+        org.junit.jupiter.api.Assertions.assertEquals(report, ScienceReportPacket.read(buf));
+        return length;
     }
 
     /** Every field a Tactical role may be disclosed at this depth, to its entry cap, at its widest. */

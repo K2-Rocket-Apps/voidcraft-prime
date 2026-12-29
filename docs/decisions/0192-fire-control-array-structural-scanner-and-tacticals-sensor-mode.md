@@ -1,4 +1,4 @@
-# ADR-0183: The fire-control array, the structural scanner, and Tactical's sensor mode (R3)
+# ADR-0192: The fire-control array, the structural scanner, and Tactical's sensor mode (R3)
 
 - Status: Proposed (Phase 6 of the targeting, scanning and sensors plan).
 - Date: 2026-12-27.

@@ -23,7 +23,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Applies {@code voidcraft:sensor.set_fire_control_mode} to one fire-control array (ADR-0183, plan 3.9 R3).
+ * Applies {@code voidcraft:sensor.set_fire_control_mode} to one fire-control array (ADR-0192, plan 3.9 R3).
  *
  * <p>The fire-control array serves the guns, so the trade its mode makes (reach against cone against heat and
  * noise) is Tactical's to make, as {@link SensorModeHandler} makes it Science's for every other array. Stage 9 refuses

@@ -42,7 +42,7 @@ public final class SensorRegistrations {
     public static final Block SURVEY_ARRAY_STRATEGIC_BLOCK =
             array(MapColor.COLOR_PURPLE, 4.5f, 13.5f, ComponentGrade.STRATEGIC);
 
-    /** ADR-0183's fire-control array, in every class; a dark red dish, the colour of Tactical's keys. */
+    /** ADR-0192's fire-control array, in every class; a dark red dish, the colour of Tactical's keys. */
     public static final Block FIRE_CONTROL_ARRAY_BLOCK =
             array(MapColor.COLOR_RED, 3.0f, 9.0f, ComponentGrade.STANDARD);
     public static final Block FIRE_CONTROL_ARRAY_LIGHT_BLOCK =

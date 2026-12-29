@@ -39,7 +39,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * ADR-0183 (plan 6.3 and 3.9, R3): the fire-control array serves the guns, so its mode is Tactical's. Tactical sets it
+ * ADR-0192 (plan 6.3 and 3.9, R3): the fire-control array serves the guns, so its mode is Tactical's. Tactical sets it
  * with its own WEAPONS command; Science's {@code sensor.set_mode} runs every other array and not this one.
  */
 class FireControlModeHandlerTest {

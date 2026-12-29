@@ -72,7 +72,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * ADR-0183's fire-control array placed as a block through the fake Ship API, as
+ * ADR-0192's fire-control array placed as a block through the fake Ship API, as
  * {@code SensorArrayPlacementIntegrationTest} places the search and survey arrays: the real block port emits the
  * mutations, bounded discovery authors the component, a real power topology serves it, and the authoritative sweep
  * reads it. The target's bright transmitter is the only fixture-installed array.

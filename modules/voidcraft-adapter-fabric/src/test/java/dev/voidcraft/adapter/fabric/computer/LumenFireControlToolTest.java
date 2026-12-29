@@ -20,7 +20,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * ADR-0183 and the Lumen rule: the computer sets the fire-control arrays' mode with exactly the command Tactical's keys
+ * ADR-0192 and the Lumen rule: the computer sets the fire-control arrays' mode with exactly the command Tactical's keys
  * send, from a WEAPONS seat, and Science's {@code sensor_mode} no longer counts them among its arrays.
  */
 class LumenFireControlToolTest {

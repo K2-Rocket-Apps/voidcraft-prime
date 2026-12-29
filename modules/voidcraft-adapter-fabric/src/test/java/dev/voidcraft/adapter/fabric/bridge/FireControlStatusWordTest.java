@@ -10,7 +10,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * ADR-0183: the one status word that tells every Tactical console how many fire-control arrays the ship has and which
+ * ADR-0192: the one status word that tells every Tactical console how many fire-control arrays the ship has and which
  * mode they share, so its keys can light the mode in force.
  */
 class FireControlStatusWordTest {

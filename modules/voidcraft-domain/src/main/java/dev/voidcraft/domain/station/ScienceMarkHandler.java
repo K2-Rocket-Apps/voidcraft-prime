@@ -17,7 +17,7 @@ import java.util.Optional;
 
 /**
  * Applies {@code voidcraft:sensor.mark_subsystem}: Science marking one part of a contact for Tactical on the same
- * ship, or clearing the mark (plan 3.1, ADR-0182).
+ * ship, or clearing the mark (plan 3.1, ADR-0191).
  *
  * <p>The token and index are resolved against the submitting seat's own contact and discovery, as a designation
  * is, and every failure is the one {@link StationFaultCode#TARGET_UNAVAILABLE}, for the reason

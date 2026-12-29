@@ -116,7 +116,7 @@ class SensorPayloadSecrecyTest {
         for (StationRole role : StationRoles.builtIn()) {
             if (permissions.allows(role, dev.voidcraft.model.station.CommandDomain.SENSORS)
                     || permissions.allows(role, dev.voidcraft.model.station.CommandDomain.WEAPONS)) {
-                // ADR-0182 (plan 3.9, R1): Tactical is told everything Science is.
+                // ADR-0191 (plan 3.9, R1): Tactical is told everything Science is.
                 continue;
             }
             assertFalse(contains(sweptFor(role).payload(), SECRET_FREQUENCY_DECI_GHZ),
@@ -125,7 +125,7 @@ class SensorPayloadSecrecyTest {
     }
 
     @Test
-    @DisplayName("Tactical receives the reactor output once its scan is deep, as Science does (ADR-0182)")
+    @DisplayName("Tactical receives the reactor output once its scan is deep, as Science does (ADR-0191)")
     void tacticalCarriesTheReactorOutputAtDepth() {
         Swept tactical = sweptFor(StationRoles.TACTICAL);
         assertEquals(ScanTier.DEEP, tactical.world().ledger
@@ -148,7 +148,7 @@ class SensorPayloadSecrecyTest {
         ContactProjection tactical = sweptFor(StationRoles.TACTICAL).contact();
         assertTrue(tactical.carries(KnowledgeField.WEAPON_MOUNT_CELLS));
         assertTrue(tactical.carries(KnowledgeField.STRUCTURAL_WEAKNESS));
-        assertTrue(tactical.carries(KnowledgeField.SUBSYSTEM_CELLS), "ADR-0182: and every part Science is told");
+        assertTrue(tactical.carries(KnowledgeField.SUBSYSTEM_CELLS), "ADR-0191: and every part Science is told");
 
         ContactProjection helm = sweptFor(StationRoles.HELM).contact();
         assertFalse(helm.carries(KnowledgeField.SUBSYSTEM_CELLS));

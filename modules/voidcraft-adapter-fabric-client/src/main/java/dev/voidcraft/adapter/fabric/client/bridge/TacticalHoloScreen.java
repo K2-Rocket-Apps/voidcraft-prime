@@ -229,7 +229,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         return menu.status(BridgeStationBlockEntity.TAC_IDX_NULLSTAR_AUTO) != 0;
     }
 
-    /** The ship's fire-control arrays: how many and the mode they share (ADR-0183). */
+    /** The ship's fire-control arrays: how many and the mode they share (ADR-0192). */
     dev.voidcraft.adapter.fabric.bridge.FireControlStatusWord fireControl() {
         return dev.voidcraft.adapter.fabric.bridge.FireControlStatusWord.decode(
                 menu.status(BridgeStationBlockEntity.TAC_IDX_FIRE_CONTROL));

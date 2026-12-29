@@ -253,7 +253,7 @@ value blank and never shows zero. The reasons are:
 The disclosure matrix decides which reason applies. `TacticalConsolePresentationTest` covers the
 negative case for every section.
 
-## Fire-control arrays (ADR-0183)
+## Fire-control arrays (ADR-0192)
 
 A **fire-control array** (`voidcraft:fire_control_array`, in all five classes) is a narrow, short, fast sensor that
 serves the guns: 800 m over 20 degrees, a sweep every 4 ticks, 90 W, never deeper than BETTER. It sees nothing the
@@ -272,7 +272,7 @@ command seat do not carry these keys yet. Lumen's `fire_control_mode` presses th
 The **structural scanner** (`voidcraft:structural_scanner`) is the opposite instrument and Science's: 400 m over 30
 degrees, a sweep every 40 ticks, very hot, 400 W, DEEP at best. Its signal falls to nothing at 400 m, so it analyses a
 silent hull only once brought within about 140 m. Its effects inside a regional analysis (more entries, deeper
-interior reach) wait for that analysis (ADR-0183 D6). `/voidcraftdev inspect sensors <ship>` shows every array's
+interior reach) wait for that analysis (ADR-0192 D6). `/voidcraftdev inspect sensors <ship>` shows every array's
 mode, heat and served watts, and which console sets it.
 
 ## Fire and Launch

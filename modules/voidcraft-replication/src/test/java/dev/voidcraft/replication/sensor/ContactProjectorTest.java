@@ -78,7 +78,7 @@ class ContactProjectorTest {
 
         assertTrue(tacticalContact.carries(KnowledgeField.STRUCTURAL_WEAKNESS));
         assertTrue(tacticalContact.carries(KnowledgeField.WEAPON_MOUNT_CELLS));
-        // ADR-0182 (plan 3.9, R1): Tactical is told everything Science is.
+        // ADR-0191 (plan 3.9, R1): Tactical is told everything Science is.
         assertTrue(tacticalContact.carries(KnowledgeField.SHIELD_FREQUENCY_EXACT));
         assertTrue(tacticalContact.carries(KnowledgeField.CREW_COUNT));
 

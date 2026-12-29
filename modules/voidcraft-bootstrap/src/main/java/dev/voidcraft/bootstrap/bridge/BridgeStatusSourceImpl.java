@@ -221,7 +221,7 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
 
     @Override
     public List<Long> sensorArrayComponentKeys(ShipKey ship) {
-        // ADR-0183: a fire-control array's mode is Tactical's, so Science's keys never select one.
+        // ADR-0192: a fire-control array's mode is Tactical's, so Science's keys never select one.
         return components.byCapability(ship, SensorTypes.SENSOR_ARRAY).stream()
                 .filter(record -> !SensorTypes.firesControl(record.typeId()))
                 .limit(ConsoleSelection.MAXIMUM_QUEUED)

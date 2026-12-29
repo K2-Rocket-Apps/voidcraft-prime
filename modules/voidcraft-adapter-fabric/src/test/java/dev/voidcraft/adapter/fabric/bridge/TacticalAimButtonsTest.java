@@ -14,7 +14,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * Plan 3.1 (ADR-0182): what each aim key on the Tactical Target page and the Science MARK keys select, worked out
+ * Plan 3.1 (ADR-0191): what each aim key on the Tactical Target page and the Science MARK keys select, worked out
  * on the server from the seat's own designation and analysis. A key's id is all the server reads.
  */
 class TacticalAimButtonsTest {
