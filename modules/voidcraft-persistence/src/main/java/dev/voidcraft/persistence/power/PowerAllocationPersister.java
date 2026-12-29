@@ -56,6 +56,17 @@ public final class PowerAllocationPersister {
     }
 
     /**
+     * Writes everything, including stored energy still inside its save window. For shutdown.
+     *
+     * @param system the live allocator
+     */
+    public void flush(PowerAllocationSystem system) {
+        Objects.requireNonNull(system, "system");
+        system.flushAll();
+        saveDirty(system);
+    }
+
+    /**
      * Stages every persisted snapshot for adoption when its ship is admitted.
      *
      * @param system the system to stage into

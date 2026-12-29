@@ -6,18 +6,48 @@ says `warp=REQUIRED`, and the warp drive flies that leg.
 
 ## Which ships have it
 
-Warp coils are blocks (`voidcraft:warp_coil_light`, `voidcraft:warp_coil`, `voidcraft:warp_coil_capital`) fed from
-the ship's power network. The Endeavours (all three), the Bastion and the Strake are built with them; the Tempest, the
-Cosco and the Halcyon are not. Any hull with coils on a powered network can warp.
+Warp coils are blocks in five classes (`voidcraft:warp_coil_light`, `voidcraft:warp_coil`,
+`voidcraft:warp_coil_capital`, `_supercapital`, `_strategic`) fed from the ship's power network. The Endeavours 1 to 5,
+the Resolutions 1 to 5, the Bastion and the Strake are built with them; the Tempest, the Cosco and the Halcyon are not.
+Any hull with coils on a powered network can warp.
 
-| Class | Charge | Sustain | Speed |
+| Class | Charge | Sustain | Top factor | Speed at the top |
+|---|---|---|---|---|
+| light | 50 W a coil | 12 W | 3 | 0.7x |
+| standard | 100 W | 25 W | 5 | 1.0x |
+| capital | 400 W | 100 W | 7 | 1.4x |
+| supercapital | 1,600 W | 400 W | 8 | 1.7x |
+| strategic | 6,400 W | 1,600 W | 9 | 2.0x |
+
+A ship's top is that of her **lowest** working coil class. The field she needs is (6 s + 3 s a light-year) at her
+coils' rated watts, scaled by her mass and by her drive's charge time below. Transit takes `seconds_per_light_year`
+(30 by default) a light-year over her speed.
+
+### Warp factors
+
+The crew set a factor from 1 to 9 (`/warp factor <n>` at the Helm, Engineering or the Captain's console, the warp
+panel's factor keys, or Lumen's `warp_order`). Speeds are 0.3, 0.5, 0.7, 0.85, 1.0, 1.2, 1.4, 1.7 and 2.0 times a
+standard coil's. A factor above her top is refused (`FACTOR_TOO_HIGH`); one she has not set is her top. A slower factor
+costs less to hold: sustain scales with the square of its speed over her top's. Set in transit, it rescales the rest of
+the trip. Engineering may not set it.
+
+### Three drives
+
+| | Warp | Transwarp | Riptide |
 |---|---|---|---|
-| light | 50 W a coil | 12 W | 0.7x |
-| standard | 100 W | 25 W | 1.0x |
-| capital | 400 W | 100 W | 1.4x |
+| Needs | coils | coils and a working Transwarp core | coils and a working Riptide core |
+| Charge | in half the time | in twice the time, at half the heat a tick | in the same time |
+| Transit | x1 | x1 up to 3 ly of lane, x1.5 over 3 ly, x2 over 10 ly | x1 |
+| Holding the bubble | x1 | x1 | x1.5 |
 
-The field she needs is (6 s + 3 s a light-year) at her coils' rated watts, scaled by her mass. Transit takes
-`seconds_per_light_year` (30 by default) a light-year over the coils' speed.
+The cores (`voidcraft:transwarp_core` and `voidcraft:riptide_core`, five classes each) draw 60 W (light to capital),
+240 W (supercapital) or 600 W (strategic), only while their drive's warp is being prepared or flown, and hold that
+drive to their own class's top factor too. A core works while it is whole and undamaged. Every Endeavour and Resolution
+carries both, in her coils' class. Without its core a drive cannot be chosen (`NO_DRIVE_CORE`); a core lost while she
+prepares stands the drive down, and one lost in transit drops her out ("the drive core was lost"). The drive is chosen
+before ARM: from ARM to READY a choice is refused as busy, and in warp as too late. An emergency warp goes by the chosen
+drive if its core works, else by Warp. The cores light up with their drive: dormant, selected, charging, engaged, and
+damaged when hit.
 
 ## Going to warp
 

@@ -90,6 +90,11 @@ public final class ShipSpawnService implements DevShipSpawnControl {
         ENDEAVOUR_4("endeavour4", EndeavourFourHull.SHIP_NAME, new ArenaPlan(-16, 16, -24, 36, 24)),
         /** Endeavour 5: every graded system refitted STRATEGIC (ADR-0174). */
         ENDEAVOUR_5("endeavour5", EndeavourFiveHull.SHIP_NAME, new ArenaPlan(-16, 16, -24, 36, 24)),
+        RESOLUTION(ResolutionRefit.ONE),
+        RESOLUTION_2(ResolutionRefit.TWO),
+        RESOLUTION_3(ResolutionRefit.THREE),
+        RESOLUTION_4(ResolutionRefit.FOUR),
+        RESOLUTION_5(ResolutionRefit.FIVE),
         /** The sandbox's shielded target drone, with its one beam turret. */
         DRONE("drone", SandboxScenario.DRONE, new ArenaPlan(-10, 10, -8, 8, 16)),
         /** The USS Strake: ~10k-block STANDARD blade escort with phasers and a tractor. */
@@ -111,6 +116,10 @@ public final class ShipSpawnService implements DevShipSpawnControl {
         final String id;
         final String shipName;
         final ArenaPlan arena;
+
+        Kind(ResolutionRefit refit) {
+            this(refit.option.id(), refit.option.name(), ResolutionRefit.ARENA);
+        }
 
         Kind(String id, String shipName, ArenaPlan arena) {
             this.id = id;
@@ -518,6 +527,17 @@ public final class ShipSpawnService implements DevShipSpawnControl {
                 steps.add(keeper.find(ship));
                 yield new Standing("Endeavour 5 is yours; /voidcraftdev ship despawn " + number + " takes her away",
                         " Her starboard airlock cycles as you walk up to it; every console is free.", "her");
+            }
+            case RESOLUTION, RESOLUTION_2, RESOLUTION_3, RESOLUTION_4, RESOLUTION_5 -> {
+                ResolutionRefit refit = ResolutionRefit.byId(kind.id).orElseThrow();
+                steps.add(ScenarioBuild.survey(RINGS));
+                CrewedShip ship = new CrewedShip(kind.shipName);
+                var keeper = refit.keeper();
+                run.monitor(keeper::observe);
+                steps.addAll(refit.build(ship, 0, 0, refit.blueprint(), refit.fitted(), true));
+                steps.add(keeper.find(ship));
+                yield new Standing(kind.shipName + " is yours; /voidcraftdev ship despawn " + number
+                        + " takes her away", " Enter through the lower deck airlock.", "her");
             }
             case STRAKE -> {
                 steps.add(ScenarioBuild.survey(RINGS));

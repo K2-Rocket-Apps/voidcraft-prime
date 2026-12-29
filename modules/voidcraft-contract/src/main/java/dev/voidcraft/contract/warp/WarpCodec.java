@@ -37,6 +37,9 @@ import java.util.Objects;
  *
  * <p>Version 4 appends which way she goes to warp, and the event record's version 2 does too. Older records of both are
  * still read, as an ordinary warp.</p>
+ *
+ * <p>Version 5 (ADR-0185) appends the factor she flies at, her top factor and the drives she can choose now, a byte
+ * each. Version 4 is still read, as no factor said and Warp alone offered.</p>
  */
 public final class WarpCodec {
 
@@ -44,17 +47,20 @@ public final class WarpCodec {
     public static final int VERSION = 1;
     /** The wire version the crew record carried for ADR-0171 Amendment 5, still read. */
     public static final int STATE_V2 = 2;
-    /** The wire version the crew record carries: version 2's, then the leg's length for her sensors. */
-    public static final int STATE_VERSION = 4;
+    /** The wire version the crew record carries: version 4's, then the factor, the top factor and the drives. */
+    public static final int STATE_VERSION = 5;
     /** The crew record before the kind of warp was said. */
     private static final int STATE_V3 = 3;
+    /** The crew record before the factor was said (ADR-0185). */
+    private static final int STATE_V4 = 4;
     /** The event record: version 2 says which way she goes to warp. Version 1 is still read, as an ordinary warp. */
     public static final int EVENT_VERSION = 2;
     /** The largest version 1 crew record: version, request, five enums, two names, counters, the eta and checks. */
     public static final int MAX_STATE_V1_BYTES = 1 + 8 + 5 + 2 * (2 + 3 * Progress.MAX_NAME) + 4 * 2 + 8 + 2 * 4 + 1
             + 2 * Progress.MAX_CHECKS;
     /** The largest crew record: version 1's, then the override flag, two coil counts, the block and the overrides. */
-    public static final int MAX_STATE_BYTES = MAX_STATE_V1_BYTES + 1 + 2 * 2 + 1 + 1 + Progress.MAX_OVERRIDES + 8 + 1;
+    public static final int MAX_STATE_BYTES = MAX_STATE_V1_BYTES + 1 + 2 * 2 + 1 + 1 + Progress.MAX_OVERRIDES + 8 + 1
+            + 3;
     /** The version 1 event record: version, kind, three doubles, three floats. */
     public static final int EVENT_V1_BYTES = 1 + 1 + 3 * 8 + 3 * 4;
     /** The event record: version 1's, then the kind of warp. */
@@ -97,6 +103,9 @@ public final class WarpCodec {
             }
             out.writeDouble(progress.legMetres());
             out.writeByte(progress.kind().ordinal());
+            out.writeByte(progress.factor());
+            out.writeByte(progress.topFactor());
+            out.writeByte(progress.drives());
         } catch (IOException impossible) {
             throw new UncheckedIOException(impossible);
         }
@@ -119,7 +128,8 @@ public final class WarpCodec {
         }
         try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes))) {
             int version = in.readUnsignedByte();
-            if (version != VERSION && version != STATE_V2 && version != STATE_V3 && version != STATE_VERSION) {
+            if (version != VERSION && version != STATE_V2 && version != STATE_V3 && version != STATE_V4
+                    && version != STATE_VERSION) {
                 throw new IllegalArgumentException("unsupported warp progress version");
             }
             if (version == VERSION && bytes.length > MAX_STATE_V1_BYTES) {
@@ -165,12 +175,16 @@ public final class WarpCodec {
                 }
             }
             double legMetres = version >= STATE_V3 ? in.readDouble() : 0;
-            Warp.Kind way = version >= STATE_VERSION ? of(Warp.Kind.values(), in.readUnsignedByte()) : Warp.Kind.NORMAL;
+            Warp.Kind way = version >= STATE_V4 ? of(Warp.Kind.values(), in.readUnsignedByte()) : Warp.Kind.NORMAL;
+            int factor = version >= STATE_VERSION ? in.readUnsignedByte() : 0;
+            int top = version >= STATE_VERSION ? in.readUnsignedByte() : 0;
+            int drives = version >= STATE_VERSION ? in.readUnsignedByte() : 1;
             if (in.available() != 0) {
                 throw new IllegalArgumentException("trailing warp progress bytes");
             }
             return new Progress(request, state, refusal, cause, from, to, charge, heat, progress, eta, confirmed,
-                    headingX, headingZ, checks, emergency, coils, functional, block, overridden, legMetres, way);
+                    headingX, headingZ, checks, emergency, coils, functional, block, overridden, legMetres, way,
+                    factor, top, drives);
         } catch (IOException truncated) {
             throw new IllegalArgumentException("truncated warp progress", truncated);
         }

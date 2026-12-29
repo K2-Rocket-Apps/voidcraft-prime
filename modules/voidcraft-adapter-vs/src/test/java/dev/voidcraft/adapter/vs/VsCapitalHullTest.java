@@ -36,13 +36,13 @@ class VsCapitalHullTest {
 
     @Test
     void persistedQualificationProtectsRestartBeforeAnyBoundOrChunkIsAvailable() throws Exception {
-        VsCapitalHull saved = roundTrip(new VsCapitalHull(203_415));
+        VsCapitalHull saved = roundTrip(new VsCapitalHull(203_379));
         VsCapitalDragState restarted = new VsCapitalDragState("restarted", true, 100);
         saved.restore(restarted);
         var controller = new VsDisabledDragQueueTest.ShapedController();
         controller.blockChanged(1);
         assertTrue(restarted.protect(null, () -> controller, () -> 10));
-        assertEquals(203_415, restarted.knownBlocks());
+        assertEquals(203_379, restarted.knownBlocks());
         assertEquals(List.of("disableDrag", "disableLift", "disableRotDrag"), controller.calls);
         assertEquals(1, controller.queued(), "the load callback must not consume an event");
         restarted.reconcile(null, () -> controller, () -> 13);
@@ -71,13 +71,13 @@ class VsCapitalHullTest {
         state.prepare(70_000);
         assertEquals(70_000, state.knownBlocks(), "repeated observations are not summed into a false capital");
         assertFalse(state.qualified());
-        state.prepare(203_415);
+        state.prepare(203_379);
         assertTrue(state.qualified());
         assertTrue(state.workload().begin(BASTION, List.of(residentChunk), false),
                 "qualification released the old observation rather than retaining resident chunks");
         state.workload().forget();
         assertTrue(state.workload().begin(BASTION, List.of(residentChunk), false), "unload resets observation");
-        assertEquals(203_415, state.knownBlocks());
+        assertEquals(203_379, state.knownBlocks());
         assertTrue(state.qualified(), "an unloaded capital remains protected when its controller is replaced");
     }
 

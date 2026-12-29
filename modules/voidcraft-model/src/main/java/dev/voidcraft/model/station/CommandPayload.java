@@ -104,6 +104,10 @@ public sealed interface CommandPayload {
     record AirlockOverridePayload() implements CommandPayload {
     }
 
+    /** Turns the life support lock off until power returns. No arguments: it has one meaning. */
+    record LifeSupportLockReleasePayload() implements CommandPayload {
+    }
+
     /**
      * Emergency reactor shutdown: output drops to zero at once.
      */
@@ -817,6 +821,22 @@ public sealed interface CommandPayload {
     record WarpPayload(dev.voidcraft.model.warp.Warp.Intent intent) implements CommandPayload {
         public WarpPayload {
             Objects.requireNonNull(intent, "intent");
+        }
+    }
+
+    /**
+     * The warp factor her crew ask her to fly at (ADR-0185), on the same three warp kinds and under the same lease as
+     * {@link WarpPayload}. Its own variant, not a field on that one, so crew files written before it read unchanged.
+     * The server decides whether her coils and core reach it.
+     *
+     * @param factor the factor, 1 to 9
+     */
+    record WarpFactorPayload(int factor) implements CommandPayload {
+        public WarpFactorPayload {
+            if (factor < dev.voidcraft.model.warp.WarpFactors.MIN
+                    || factor > dev.voidcraft.model.warp.WarpFactors.MAX) {
+                throw new IllegalArgumentException("a warp factor is 1 to 9, not " + factor);
+            }
         }
     }
 

@@ -144,7 +144,7 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
         }
         if (words.length < 2) {
             throw new DevCommandGatewayException("expected: warp status | <ship> inspect|arm|confirm|engage|abort|"
-                    + "resume|return|hazard");
+                    + "resume|return|normal|transwarp|riptide|factor <1-9>|hazard");
         }
         dev.voidcraft.model.ship.ShipKey key = new dev.voidcraft.model.ship.ShipKey(Long.parseLong(words[0]));
         ShipHandle ship = ctx.shipDirectory().resolve(key).value().orElseThrow(
@@ -166,6 +166,22 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
                 case INTERDICTION, DISCLOSE -> 0;
             };
             return List.of(runtime.fireHazardNow(key, kind, magnitude));
+        }
+        if (word.equals("factor")) {
+            // ADR-0185: her warp factor, as the Helm sets it.
+            int factor;
+            try {
+                factor = words.length < 3 ? -1 : Integer.parseInt(words[2]);
+            } catch (NumberFormatException notANumber) {
+                factor = -1;
+            }
+            if (factor < dev.voidcraft.model.warp.WarpFactors.MIN
+                    || factor > dev.voidcraft.model.warp.WarpFactors.MAX) {
+                throw new DevCommandGatewayException("expected: warp <ship> factor <1-9>");
+            }
+            var payload = new dev.voidcraft.model.station.CommandPayload.WarpFactorPayload(factor);
+            return List.of(translating(() -> ctx.stationCommands().warp(ctx, ship, new ActorKey(1L),
+                    dev.voidcraft.model.station.StationCommandKinds.WARP_HELM, payload)));
         }
         dev.voidcraft.model.warp.Warp.Intent intent = intentOf(word);
         // ADR-0171 Amendment 5: the emergency override is the Captain's when the ship has a Captain's console, else the
@@ -202,7 +218,7 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
             case "transwarp" -> dev.voidcraft.model.warp.Warp.Intent.TRANSWARP;
             case "riptide" -> dev.voidcraft.model.warp.Warp.Intent.RIPTIDE;
             default -> throw new DevCommandGatewayException("expected inspect, arm, confirm, engage, abort, resume,"
-                    + " return, emergency, normal, transwarp or riptide");
+                    + " return, emergency, normal, transwarp, riptide or factor <1-9>");
         };
     }
 

@@ -614,6 +614,7 @@ public final class WarpVisuals {
             case INTERDICTED -> "something pulled us out";
             case RECOVERY -> "the drive was restarted";
             case DESTINATION_LOST -> "the destination could not take us";
+            case DRIVE_CORE_LOST -> "the drive core was lost";
         };
     }
 
@@ -648,6 +649,7 @@ public final class WarpVisuals {
             case NOT_CONFIRMED -> "Engineering confirmed";
             case NOT_CHARGED -> "field charged";
             case NOT_LINED_UP -> "bow on her lane";
+            case NO_DRIVE_CORE -> "drive core";
             default -> check.name().toLowerCase(java.util.Locale.ROOT).replace('_', ' ');
         };
     }

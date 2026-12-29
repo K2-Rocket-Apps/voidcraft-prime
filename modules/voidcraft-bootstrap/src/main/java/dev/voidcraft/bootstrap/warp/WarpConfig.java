@@ -22,10 +22,10 @@ import java.util.Properties;
  *   <li>{@code arrival_speed} (default 120, 0 to 400): the speed she drops out at, m/s, along the lane.</li>
  *   <li>{@code half_turn_seconds} (default 15, 4 to 60) and {@code turn_bank_degrees} (default 10, 0 to 25): her swing
  *       onto her lane as her field charges.</li>
- *   <li>{@code transwarp_speed} (default 3) and {@code riptide_speed} (default 1), 1 to 20: how many times faster
- *       than an ordinary warp each is.</li>
  * </ul>
- * An unreadable file or value keeps the defaults and says so.
+ * An unreadable file or value keeps the defaults and says so. ADR-0185: how fast each drive goes is the drive's own
+ * table ({@code WarpDriveRatings}), and how fast a ship goes is her factor, so the {@code transwarp_speed} and
+ * {@code riptide_speed} an earlier build read are ignored; a file that still names them loads, and says so.
  *
  * @param enabled whether warp may be armed
  * @param secondsPerLightYear a standard coil's transit seconds a light-year
@@ -34,13 +34,10 @@ import java.util.Properties;
  * @param halfTurnSeconds how long she takes to swing half round onto her lane while her field charges; less for a
  *     smaller turn, and never longer than the charge
  * @param turnBankDegrees the most she leans into that swing
- * @param transwarpSpeed how many times faster than an ordinary warp transwarp is
- * @param riptideSpeed how many times faster than an ordinary warp Riptide is
  * @param origin where these values came from, for {@code /vcadmin warp status}
  */
 public record WarpConfig(boolean enabled, double secondsPerLightYear, double arrivalStandoffMetres,
-        double arrivalSpeed, double halfTurnSeconds, double turnBankDegrees, double transwarpSpeed,
-        double riptideSpeed, String origin) {
+        double arrivalSpeed, double halfTurnSeconds, double turnBankDegrees, String origin) {
 
     /** The file's name under the config directory. */
     public static final String FILE = "voidcraft-warp.properties";
@@ -51,7 +48,7 @@ public record WarpConfig(boolean enabled, double secondsPerLightYear, double arr
 
     /** @return the defaults */
     public static WarpConfig defaults() {
-        return new WarpConfig(!switchedOff(), 30.0, 120_000.0, 120.0, 15.0, 10.0, 3.0, 1.0, "defaults");
+        return new WarpConfig(!switchedOff(), 30.0, 120_000.0, 120.0, 15.0, 10.0, "defaults");
     }
 
     /**
@@ -67,7 +64,7 @@ public record WarpConfig(boolean enabled, double secondsPerLightYear, double arr
         try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
             properties.load(reader);
         } catch (IOException | IllegalArgumentException unreadable) {
-            return new WarpConfig(!switchedOff(), 30.0, 120_000.0, 120.0, 15.0, 10.0, 3.0, 1.0,
+            return new WarpConfig(!switchedOff(), 30.0, 120_000.0, 120.0, 15.0, 10.0,
                     FILE + " is unreadable (" + unreadable.getMessage() + "); defaults kept");
         }
         boolean enabled = !"false".equalsIgnoreCase(properties.getProperty("enabled", "true").trim())
@@ -77,29 +74,12 @@ public record WarpConfig(boolean enabled, double secondsPerLightYear, double arr
         double speed = bounded(properties, "arrival_speed", 120.0, 0.0, 400.0);
         double halfTurn = bounded(properties, "half_turn_seconds", 15.0, 4.0, 60.0);
         double bank = bounded(properties, "turn_bank_degrees", 10.0, 0.0, 25.0);
-        double transwarp = bounded(properties, "transwarp_speed", 3.0, 1.0, 20.0);
-        double riptide = bounded(properties, "riptide_speed", 1.0, 1.0, 20.0);
-        return new WarpConfig(enabled, seconds, standoff, speed, halfTurn, bank, transwarp, riptide,
-                FILE + (switchedOff() ? " (and -Dvoidcraft.warp=off)" : ""));
+        boolean oldSpeeds = properties.containsKey("transwarp_speed") || properties.containsKey("riptide_speed");
+        return new WarpConfig(enabled, seconds, standoff, speed, halfTurn, bank,
+                FILE + (switchedOff() ? " (and -Dvoidcraft.warp=off)" : "")
+                        + (oldSpeeds ? "; transwarp_speed and riptide_speed are ignored (ADR-0185: each drive's"
+                                + " speed is its own, and a ship's is her factor)" : ""));
     }
-
-    /**
-     * How long a trip lasts by one way.
-     *
-     * @param ticks an ordinary warp's ticks
-     * @param way which way she goes
-     * @return its ticks; never so short that her going and her coming overlap
-     */
-    public long transitTicks(long ticks, dev.voidcraft.model.warp.Warp.Kind way) {
-        return switch (way) {
-            case NORMAL -> ticks;
-            case TRANSWARP -> Math.max(MIN_TICKS, (long) Math.ceil(ticks / transwarpSpeed));
-            case RIPTIDE -> Math.max(MIN_TICKS, (long) Math.ceil(ticks / riptideSpeed));
-        };
-    }
-
-    /** The shortest transwarp or Mix: 6 s. */
-    private static final long MIN_TICKS = 120;
 
     private static boolean switchedOff() {
         String flag = System.getProperty("voidcraft.warp", "on").trim().toLowerCase(Locale.ROOT);
