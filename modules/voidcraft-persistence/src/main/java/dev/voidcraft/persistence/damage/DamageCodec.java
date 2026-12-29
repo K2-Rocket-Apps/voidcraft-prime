@@ -1,5 +1,6 @@
 package dev.voidcraft.persistence.damage;
 
+import dev.voidcraft.model.shield.ShieldHitSource;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.damage.ContactSource;
 import dev.voidcraft.model.damage.DamageIngress;
@@ -34,7 +35,13 @@ import java.util.zip.CRC32;
 /** Checksummed, bounded schema for partial integrity and queued authoritative interactions. */
 public final class DamageCodec {
 
-    static final int CURRENT_VERSION = 7;
+    /**
+     * Schema 8 adds each queued request's shield source (ADR-0063's 2026-12-28 amendment), one byte after its
+     * blast shell. A snapshot whose queue names no source is still written at the lowest schema that holds it, so
+     * a build from before the source can still read it; a schema 7 or older request reads as
+     * {@link ShieldHitSource#OTHER}.
+     */
+    static final int CURRENT_VERSION = 8;
     static final int MAX_INTEGRITY_ENTRIES = DamageStateSnapshot.MAX_INTEGRITY_ENTRIES;
     static final int MAX_QUEUE_ENTRIES = 4_096;
     static final int MAX_FILE_BYTES = 256 * 1024 * 1024;
@@ -46,8 +53,11 @@ public final class DamageCodec {
             throw new IllegalArgumentException("damage snapshot exceeds persistence bounds");
         }
         int version = snapshot.queued().stream()
-                .anyMatch(queued -> queued.request().provenance().flatMap(DamageProvenance::contact).isPresent())
-                        ? CURRENT_VERSION : 6;
+                .anyMatch(queued -> queued.request().shieldSource() != ShieldHitSource.OTHER)
+                        ? CURRENT_VERSION
+                        : snapshot.queued().stream().anyMatch(queued ->
+                                queued.request().provenance().flatMap(DamageProvenance::contact).isPresent())
+                                ? 7 : 6;
         ByteArrayOutputStream body = new ByteArrayOutputStream();
         try (DataOutputStream out = new DataOutputStream(body)) {
             writeSnapshot(out, snapshot, version);
@@ -69,6 +79,7 @@ public final class DamageCodec {
                 && decoded.version() != 4
                 && decoded.version() != 5
                 && decoded.version() != 6
+                && decoded.version() != 7
                 && decoded.version() != CURRENT_VERSION) {
             throw new UnsupportedDamageSchemaException(
                     "unsupported damage schema " + decoded.version());
@@ -257,6 +268,9 @@ public final class DamageCodec {
             out.writeInt(request.blastShell().orElseThrow().innerDistSq());
             out.writeInt(request.blastShell().orElseThrow().outerDistSq());
         }
+        if (version >= 8) {
+            out.writeByte(request.shieldSource().wireId());
+        }
     }
 
     private static DamageRequest readRequest(DataInputStream in, int version) throws IOException {
@@ -300,6 +314,8 @@ public final class DamageCodec {
         Optional<dev.voidcraft.model.damage.BlastShell> blastShell = version >= 6 && in.readBoolean()
                 ? Optional.of(new dev.voidcraft.model.damage.BlastShell(in.readInt(), in.readInt()))
                 : Optional.empty();
+        ShieldHitSource shieldSource = version >= 8
+                ? ShieldHitSource.fromWireId(in.readUnsignedByte()) : ShieldHitSource.OTHER;
         return new DamageRequest(
                 ship,
                 frameVersion,
@@ -316,7 +332,8 @@ public final class DamageCodec {
                 sequence,
                 provenance,
                 blastCentre,
-                blastShell);
+                blastShell,
+                shieldSource);
     }
 
     private static void writeContact(DataOutputStream out, ContactSource source) throws IOException {

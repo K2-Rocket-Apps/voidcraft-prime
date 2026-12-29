@@ -14,6 +14,7 @@ import dev.voidcraft.application.devcommand.DevCommandGateway;
 import dev.voidcraft.application.devcommand.DevCommandGatewayException;
 import dev.voidcraft.application.devcommand.ScenarioRoleOption;
 import dev.voidcraft.application.devcommand.ScenarioShipOption;
+import dev.voidcraft.application.devcommand.ShieldShow;
 import dev.voidcraft.application.devcommand.SmokeCheckLine;
 import dev.voidcraft.application.devcommand.SmokeReport;
 import dev.voidcraft.application.devcommand.ShipLintFinding;
@@ -31,12 +32,16 @@ import dev.voidcraft.model.space.WorldPoint;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.OptionalDouble;
 import java.util.OptionalInt;
+import java.util.UUID;
 import java.util.function.Supplier;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
@@ -1197,7 +1202,121 @@ public final class DevCommands {
         LiteralArgumentBuilder<CommandSourceStack> hit =
                 Commands.literal("hit").then(shipArgument("ship", xArg));
 
-        return Commands.literal("shield").then(hit);
+        return Commands.literal("shield").then(hit).then(shieldShowCommand());
+    }
+
+    /**
+     * {@code shield show [<weapon>|all] [<energy 0..1>] [<ship>]} and {@code shield show stop [<ship>]}: each
+     * weapon's hit drawn on a ship's shield, on the side facing the caller, about four seconds apart, so its look
+     * can be judged without flying a battle. A picture only: the real hits' packets to the real hits' audience,
+     * and nothing on the server changes. With no ship, the ship whose hull is nearest the caller.
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> shieldShowCommand() {
+        RequiredArgumentBuilder<CommandSourceStack, String> shipArg = Commands
+                .argument("ship", StringArgumentType.word())
+                .suggests((ctx, builder) -> {
+                    builder.suggest("here");
+                    return builder.buildFuture();
+                })
+                .executes(ctx -> runReporting(ctx, () -> shieldShow(ctx, true, true, true)));
+        RequiredArgumentBuilder<CommandSourceStack, Double> energyArg =
+                Commands.argument("energy", DoubleArgumentType.doubleArg(0.0, 1.0))
+                        .executes(ctx -> runReporting(ctx, () -> shieldShow(ctx, true, true, false)))
+                        .then(shipArg);
+        RequiredArgumentBuilder<CommandSourceStack, String> weaponArg =
+                Commands.argument("weapon", StringArgumentType.word())
+                        .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(ShieldShow.words().stream()
+                                .filter(word -> !ShieldShow.STOP.equals(word)), builder))
+                        .executes(ctx -> runReporting(ctx, () -> shieldShow(ctx, true, false, false)))
+                        .then(energyArg);
+        LiteralArgumentBuilder<CommandSourceStack> stop = Commands.literal(ShieldShow.STOP)
+                .executes(ctx -> runReporting(ctx, () -> requireGateway().shieldShowStop(Optional.empty())))
+                .then(Commands.argument("ship", StringArgumentType.word())
+                        .suggests((ctx, builder) -> {
+                            builder.suggest("here");
+                            return builder.buildFuture();
+                        })
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            return gateway.shieldShowStop(Optional.of(resolveShipArgument(ctx, gateway, "ship")));
+                        })));
+        return Commands.literal("show")
+                .executes(ctx -> runReporting(ctx, () -> shieldShow(ctx, false, false, false)))
+                .then(stop)
+                .then(weaponArg);
+    }
+
+    private static String shieldShow(
+            CommandContext<CommandSourceStack> ctx, boolean hasWeapon, boolean hasEnergy, boolean hasShip) {
+        DevCommandGateway gateway = requireGateway();
+        List<ShieldShow.Step> steps = ShieldShow.stepsFor(hasWeapon
+                ? Optional.of(StringArgumentType.getString(ctx, "weapon")) : Optional.empty());
+        OptionalDouble energy = hasEnergy
+                ? OptionalDouble.of(DoubleArgumentType.getDouble(ctx, "energy")) : OptionalDouble.empty();
+        Optional<ShipHandle> ship = hasShip
+                ? Optional.of(resolveShipArgument(ctx, gateway, "ship")) : Optional.empty();
+        return gateway.shieldShow(ship, steps, energy, new ShowCaller(ctx.getSource()));
+    }
+
+    /**
+     * The caller of a {@code shield show}: a player is followed as she moves and told each weapon on her action
+     * bar; the console, or a command block, stays where it ran and is told in its own output.
+     */
+    private static final class ShowCaller implements ShieldShow.Caller {
+
+        private final CommandSourceStack source;
+        private final MinecraftServer server;
+        private final UUID player;
+        private DimensionKey dimension;
+        private WorldPoint position;
+
+        ShowCaller(CommandSourceStack source) {
+            this.source = source;
+            this.server = source.getServer();
+            this.player = source.getEntity() instanceof ServerPlayer caller ? caller.getUUID() : null;
+            Vec3 at = source.getPosition();
+            // A source with no level (a harness) stands where the console's filler dimension says.
+            ResourceLocation id = source.getLevel() == null ? null : source.getLevel().dimension().location();
+            this.dimension = id == null ? UNUSED_DIMENSION : new DimensionKey(id.getNamespace(), id.getPath());
+            this.position = new WorldPoint(at.x, at.y, at.z);
+        }
+
+        private ServerPlayer online() {
+            return player == null || server == null ? null : server.getPlayerList().getPlayer(player);
+        }
+
+        private void refresh() {
+            ServerPlayer now = online();
+            if (now != null) {
+                ResourceLocation id = now.level().dimension().location();
+                dimension = new DimensionKey(id.getNamespace(), id.getPath());
+                position = new WorldPoint(now.getX(), now.getY(), now.getZ());
+            }
+        }
+
+        @Override
+        public DimensionKey dimension() {
+            refresh();
+            return dimension;
+        }
+
+        @Override
+        public WorldPoint position() {
+            refresh();
+            return position;
+        }
+
+        @Override
+        public void announce(String line) {
+            if (player == null) {
+                source.sendSystemMessage(Component.literal(line));
+                return;
+            }
+            ServerPlayer now = online();
+            if (now != null) {
+                now.displayClientMessage(Component.literal(line), true);
+            }
+        }
     }
 
     private static String shieldHit(

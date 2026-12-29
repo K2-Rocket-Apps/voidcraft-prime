@@ -21,6 +21,7 @@ import dev.voidcraft.model.power.PowerNodeId;
 import dev.voidcraft.model.power.PowerPublishedView;
 import dev.voidcraft.model.power.PowerShedReason;
 import dev.voidcraft.model.power.ThermalAlarmLevel;
+import dev.voidcraft.model.shield.ShieldHitSource;
 import dev.voidcraft.model.shield.ShieldAlarmCause;
 import dev.voidcraft.model.shield.ShieldBankSnapshot;
 import dev.voidcraft.model.shield.ShieldColour;
@@ -854,7 +855,7 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
         return commitImpact(planned.orElseThrow(), tick);
     }
 
-    /** Plans a real shield drain for Issue #24 without mutating the bank in P7. */
+    /** Plans a real shield drain for Issue #24 without mutating the bank in P7; nothing names its source. */
     @CalledIn(TickPhase.P7_RESOLVE_INTERACTIONS)
     public ShieldResult<PlannedShieldImpact> planImpact(
             ShipHandle ship,
@@ -862,7 +863,34 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
             Optional<ModelPoint> localImpact,
             int incomingEnergy,
             int attackerFrequencyDeciGhz) {
+        return planImpact(ship, region, localImpact, incomingEnergy, attackerFrequencyDeciGhz,
+                ShieldHitSource.OTHER);
+    }
+
+    /**
+     * Plans a real shield drain without mutating the bank in P7, naming what struck.
+     *
+     * <p>The source rides the plan to the committed {@link ShieldImpactEvent} and nowhere else: the outcome is
+     * the same whatever it is (ADR-0063's 2026-12-28 amendment).
+     *
+     * @param ship the incarnation
+     * @param region the face
+     * @param localImpact the model-space impact point, empty when the caller has none
+     * @param incomingEnergy the stimulus energy, non-negative
+     * @param attackerFrequencyDeciGhz the attacker's frequency, inside the fixed design range
+     * @param source what struck the face
+     * @return the plan, or a named fault
+     */
+    @CalledIn(TickPhase.P7_RESOLVE_INTERACTIONS)
+    public ShieldResult<PlannedShieldImpact> planImpact(
+            ShipHandle ship,
+            ShieldRegion region,
+            Optional<ModelPoint> localImpact,
+            int incomingEnergy,
+            int attackerFrequencyDeciGhz,
+            ShieldHitSource source) {
         Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(source, "source");
         Objects.requireNonNull(region, "region");
         Objects.requireNonNull(localImpact, "localImpact");
         ShieldResult<ShieldRegionState> state = liveRegion(ship, region);
@@ -884,7 +912,8 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
                 state.orElseThrow(),
                 outcome,
                 anchor,
-                attackerFrequencyDeciGhz));
+                attackerFrequencyDeciGhz,
+                source));
     }
 
     /** Commits a P7-planned impact and only then publishes its causal/presentation event. */
@@ -924,7 +953,7 @@ public final class ShieldPowerSystem implements ShipLifecycleListener {
         ShieldImpactEvent event = new ShieldImpactEvent(
                 planned.ship().ship(), planned.region(), planned.anchor(),
                 outcome.bypassPermille(), outcome.absorbedEnergy(),
-                outcome.severity(), outcome.collapsedThisImpact(), colour, tick, sequence);
+                outcome.severity(), outcome.collapsedThisImpact(), colour, tick, sequence, planned.source());
         ShieldResult<ShieldSystem.RegionTransaction> replaced = shields.applyRegionTransaction(
                 planned.ship().ship(),
                 planned.expectedBankRevision(),

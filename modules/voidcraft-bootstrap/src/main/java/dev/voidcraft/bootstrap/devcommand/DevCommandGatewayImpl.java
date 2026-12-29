@@ -282,6 +282,60 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
     }
 
     @Override
+    public String shieldShow(
+            Optional<ShipHandle> ship, List<dev.voidcraft.application.devcommand.ShieldShow.Step> steps,
+            java.util.OptionalDouble energy, dev.voidcraft.application.devcommand.ShieldShow.Caller caller) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(caller, "caller");
+        ShipHandle target = ship.isPresent() ? ship.get() : nearestHull(caller);
+        return shieldShows().start(target, steps, energy, caller);
+    }
+
+    @Override
+    public String shieldShowStop(Optional<ShipHandle> ship) {
+        return shieldShows().stop(Objects.requireNonNull(ship, "ship"));
+    }
+
+    private dev.voidcraft.bootstrap.shield.ShieldShowRunner shieldShows() {
+        if (spaceRelocation == null) {
+            throw new DevCommandGatewayException("shield show is not composed");
+        }
+        return dev.voidcraft.bootstrap.shield.ShieldShowRunner.of(
+                spaceRelocation.server(), spaceRelocation.ships(), ctx.shields());
+    }
+
+    /** The ship in the caller's dimension whose hull is nearest her, measured to her blocks rather than her centre. */
+    private ShipHandle nearestHull(dev.voidcraft.application.devcommand.ShieldShow.Caller caller) {
+        WorldPoint at = caller.position();
+        ShipHandle nearest = null;
+        double best = Double.POSITIVE_INFINITY;
+        for (ShipHandle candidate : ctx.shipDirectory().activeShips()) {
+            var frame = ctx.shipState().frameOf(candidate);
+            var hull = ctx.shipBlocks().extentOf(candidate);
+            if (!frame.isAvailable() || !hull.isAvailable()
+                    || !frame.orElseThrow().dimension().equals(caller.dimension())) {
+                continue;
+            }
+            double distance;
+            try {
+                distance = dev.voidcraft.application.devcommand.ShieldShow.distanceToHull(
+                        hull.orElseThrow(), frame.orElseThrow().toModel(at));
+            } catch (IllegalArgumentException notFinite) {
+                continue;
+            }
+            if (distance < best) {
+                best = distance;
+                nearest = candidate;
+            }
+        }
+        if (nearest == null) {
+            throw new DevCommandGatewayException("no ship with a hull near you in " + caller.dimension()
+                    + "; name one: shield show <weapon> <energy> <ship>");
+        }
+        return nearest;
+    }
+
+    @Override
     public List<String> shipSpaceStatus() {
         if (spaceRelocation == null) { throw new DevCommandGatewayException("ship relocation is not composed"); }
         return spaceRelocation.status();

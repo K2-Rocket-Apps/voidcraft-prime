@@ -60,6 +60,12 @@ public final class ShipSpawnService implements DevShipSpawnControl {
      * ids are all {@link ScenarioBuild#PLAN_ID} less their run number.
      */
     static final int RUN_BASE = 500_000;
+
+    /**
+     * The scope a spawn's ships are named in: spawned ship {@code n}'s engine name is {@code voidcraft-spawn-n-...},
+     * which is how a scenario whose spawn is in the way can name the {@code ship despawn n} that clears it.
+     */
+    static final String SCOPE = "spawn-";
     /** The most spawned ships a server holds, built or building. */
     static final int MAX_SPAWNED = 6;
     /** How often a spawned ship is checked for having been lost. */
@@ -206,7 +212,7 @@ public final class ShipSpawnService implements DevShipSpawnControl {
                 + "'; spawn one of " + String.join(", ", kinds())));
         requireRoom();
         int number = nextRun++;
-        ScenarioContext ctx = new ScenarioContext(RUN_BASE + number, "spawn-" + number, systems, stage,
+        ScenarioContext ctx = new ScenarioContext(RUN_BASE + number, SCOPE + number, systems, stage,
                 new ScenarioStartRequest(dimension, origin, yawDegrees, player, OptionalInt.empty()));
         ScenarioRun run = new ScenarioRun(new Work("spawn-" + kind.id, () -> kind.arena,
                 each -> steps(kind, number, each)), ctx, systems.now().tick());
@@ -256,7 +262,7 @@ public final class ShipSpawnService implements DevShipSpawnControl {
         // The asker is told how it goes but is not the survey's exception: a spawn lies 24 blocks or more from whoever
         // asked, and a copy lies beside the ship she copies, so the player may be standing where she would be built
         // and the survey must see them there like any other entity.
-        ScenarioContext ctx = new ScenarioContext(RUN_BASE + number, "spawn-" + number, systems, stage,
+        ScenarioContext ctx = new ScenarioContext(RUN_BASE + number, SCOPE + number, systems, stage,
                 new ScenarioStartRequest(site.dimension(), site.origin(), yawDegrees, Optional.empty(),
                         OptionalInt.empty()));
         ctx.audience(line -> stage.announce(player, line));

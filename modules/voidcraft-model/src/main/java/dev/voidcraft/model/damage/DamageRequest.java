@@ -1,6 +1,7 @@
 package dev.voidcraft.model.damage;
 
 import dev.voidcraft.model.shield.ShieldFrequencyTuning;
+import dev.voidcraft.model.shield.ShieldHitSource;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
@@ -24,6 +25,12 @@ import java.util.Optional;
  * part of an explosion attached to its target: its centre, origin and heading are kept in her own space when it is
  * queued and re-projected through her frame however late it resolves. A whole-ball blast's centre and origin stay the
  * world facts they were (a TNT charge or a flak burst does not move with the ship it damages).
+ *
+ * <p>{@code shieldSource} names what made the request (a beam, a torpedo, a flak burst), set by the
+ * producer from the weapon or munition kind it already holds (ADR-0063's 2026-12-28 amendment). It is
+ * presentation provenance only: the shield impact it causes carries it to clients so a hit can look
+ * like what struck, and no damage, shield or protection rule reads it. Every overload without it means
+ * {@link ShieldHitSource#OTHER}.
  */
 public record DamageRequest(
         ShipHandle ship,
@@ -41,9 +48,11 @@ public record DamageRequest(
         long sequence,
         Optional<DamageProvenance> provenance,
         Optional<WorldPoint> blastCentre,
-        Optional<BlastShell> blastShell) {
+        Optional<BlastShell> blastShell,
+        ShieldHitSource shieldSource) {
 
     public DamageRequest {
+        Objects.requireNonNull(shieldSource, "shieldSource");
         if (kind == DamageKind.CONTACT) {
             throw new IllegalArgumentException("CONTACT requires the server contact-plan ingress");
         }
@@ -115,6 +124,31 @@ public record DamageRequest(
         if (sequence <= 0L) {
             throw new IllegalArgumentException("request sequence must be positive");
         }
+    }
+
+    /** A request with no named shield source: {@link ShieldHitSource#OTHER}. */
+    public DamageRequest(
+            ShipHandle ship, long frameVersion, WorldPoint impact, WorldPoint origin,
+            Optional<WorldVector> incoming,
+            int energy, int attackerFrequencyDeciGhz, DamageKind kind, DamageIngress ingress,
+            int blastRadiusCells, int maxTravelCells, String causeRef, long sequence,
+            Optional<DamageProvenance> provenance, Optional<WorldPoint> blastCentre,
+            Optional<BlastShell> blastShell) {
+        this(ship, frameVersion, impact, origin, incoming, energy, attackerFrequencyDeciGhz,
+                kind, ingress, blastRadiusCells, maxTravelCells, causeRef, sequence,
+                provenance, blastCentre, blastShell, ShieldHitSource.OTHER);
+    }
+
+    /**
+     * This request, naming what made it.
+     *
+     * @param source the weapon or munition behind it
+     * @return the same request with that shield source
+     */
+    public DamageRequest withShieldSource(ShieldHitSource source) {
+        return new DamageRequest(ship, frameVersion, impact, origin, incoming, energy, attackerFrequencyDeciGhz,
+                kind, ingress, blastRadiusCells, maxTravelCells, causeRef, sequence, provenance, blastCentre,
+                blastShell, source);
     }
 
     /** A request over the whole of its blast's ball: every request before blast shells. */

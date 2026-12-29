@@ -47,7 +47,7 @@ final class LoopPlayer<K> {
                         loop.follow(loop.getX(), loop.getY(), loop.getZ(), command.volume(), command.pitch());
                     }
                     // The engine can drop a loop without telling the instance (a resource reload, a zero
-                    // slider); asking it is the only test, as ThrusterLoopClient records.
+                    // slider); asking it is the only test, as EngineSoundClient records.
                     if (!client.getSoundManager().isActive(loop)) {
                         client.getSoundManager().play(loop);
                     }

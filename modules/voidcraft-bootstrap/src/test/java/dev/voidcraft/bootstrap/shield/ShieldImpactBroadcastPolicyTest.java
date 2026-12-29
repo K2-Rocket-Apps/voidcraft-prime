@@ -185,6 +185,30 @@ class ShieldImpactBroadcastPolicyTest {
     }
 
     @Test
+    @DisplayName("ADR-0063, 2026-12-28: an impact sends what struck and what its face absorbed; an edge sends "
+            + "neither")
+    void anImpactSendsItsSourceAndAbsorbedEnergy() {
+        ShipKey ship = new ShipKey(7L);
+        ShieldSurfaceAnchor anchor = dorsalAnchor();
+        ShieldImpactEvent hit = new ShieldImpactEvent(
+                ship, ShieldRegion.DORSAL, anchor, 0, 3_200, ShieldImpactSeverity.HEAVY, false,
+                ShieldColour.VIOLET, new TickStamp(9L), 1L, dev.voidcraft.model.shield.ShieldHitSource.TORPEDO);
+        ShieldImpactPacket.Payload payload = ShieldImpactBroadcastHook.payloadFor(
+                981_733L, anchor, ShieldImpactBroadcastHook.impactPresentation(hit).orElseThrow());
+        assertEquals(dev.voidcraft.model.shield.ShieldHitSource.TORPEDO.wireId(), payload.sourceWireId());
+        assertEquals(3_200.0, payload.absorbedEnergy());
+
+        ShieldResult<ShieldBankSnapshot> bank = ShieldResult.of(bankWithEmitters(ship, ShieldColour.GREEN));
+        for (ShieldFailureEvent.Kind kind : List.of(ShieldFailureEvent.Kind.COLLAPSE,
+                ShieldFailureEvent.Kind.RECOVERY, ShieldFailureEvent.Kind.OVERLOAD_ENGAGED)) {
+            ShieldImpactPacket.Payload sent = ShieldImpactBroadcastHook.payloadFor(981_733L, anchor,
+                    ShieldImpactBroadcastHook.failurePresentation(edge(ship, kind), bank).orElseThrow());
+            assertEquals(dev.voidcraft.model.shield.ShieldHitSource.OTHER.wireId(), sent.sourceWireId(), kind.name());
+            assertEquals(0.0, sent.absorbedEnergy(), kind.name());
+        }
+    }
+
+    @Test
     @DisplayName("which failure edges are drawn at all, and as what, is unchanged by the colour")
     void failureEdgeMappingIsPinned() {
         ShipKey ship = new ShipKey(7L);

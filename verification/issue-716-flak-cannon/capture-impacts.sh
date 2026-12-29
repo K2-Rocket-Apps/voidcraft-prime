@@ -42,7 +42,7 @@ import sys
 path = pathlib.Path(sys.argv[1])
 body = path.read_text()
 anchor = "import net.fabricmc.api.ClientModInitializer;\n"
-call_anchor = "        ThrusterLoopClient.registerAll();\n"
+call_anchor = "        EngineSoundClient.registerAll();\n"
 if anchor not in body or call_anchor not in body:
     raise SystemExit("client bootstrap injection anchor missing")
 body = body.replace(anchor, "import dev.voidcraft.adapter.fabric.client.assetpreview.FlakImpactPreview;\n" + anchor, 1)

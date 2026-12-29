@@ -425,3 +425,87 @@ art's green as a client constant, so no crew could choose and no two ships could
   does not know is drawn in the default, because the impact itself is real and the colour only
   decorates it. A Tactical readout naming one is refused whole, because the control would otherwise
   show a setting the server does not hold.
+
+## Amendment (2026-12-28): Plasma is worked out for each pixel
+
+The owner rejected the first Plasma shield: a flat blue patch with a torn black edge. Its shader's JSON declared no
+blend, and a core shader without one switches blending off for its draw, so the patch was painted solid. Its light was
+also decided at mesh corners a few metres apart, so no detail finer than that could follow a hit.
+
+He then found its first replacement, a glowing pool with lightning on a still bubble, better but generic. Plasma now
+behaves as the skin of a star:
+
+- **A hit has its own life** (`PlasmaEvents`). The effect store starts a face's event again at every shot, which would cut
+  each animation off, so the client gives every hit it sees begin 2.6 seconds of its own. Shots less than 0.6 seconds
+  apart on one spot are one wound held open. A fall lasts 3.2 seconds and a recovery 2.4, once for the whole bubble. At
+  most 12 events a ship are drawn, and a fall is never the one dropped.
+- **The skin moves.** Each hit dents the mesh, which springs back and sends a wave round the ship. The wave lights the
+  skin's net as it crosses, and the view behind bends with the slope.
+- **It cools as plasma does**: white, the field's colour, then threads that break up. Arcs leap off and fall back, sparks
+  are dragged down, and the hull and the ground are lit from the picture's own depth.
+- **Every weapon has a reaction of its own**, in its shot's colour. A beam drills a point with rings running out of it; a
+  phaser burns in licking sheets; a spinal shot punches deep, cracks the skin and sends two waves; a warhead's fireball
+  flattens and rolls; a Nullstar draws skin and light in for 0.8 seconds, then bursts; flak pops; another hull presses
+  the net until it glows. The hit's energy decides how deep, how wide and how bright.
+- **A fall breaks it** into plates that crack from where it was struck, tumble off and burn out; a recovery flies them
+  back in to lock.
+- **Its light is a layer of its own** that can hold more than white, blurred twice for a glow.
+
+What does not change: every light still comes from a committed event, the bubble is still the one shots meet, at most six
+ships are drawn, and Legacy is untouched. Legacy is what is drawn if a Plasma shader fails or the depth cannot be copied.
+Reduced motion keeps the skin flat and the plates in place, with no wave, bending, arcs or sparks; reduced flash leaves
+out the first instant's flash and all flicker.
+
+## Amendment (2026-12-28): A hit says what struck it and how hard
+
+The owner asked that a hit's look depend on what hit the shield, how hard, and how much energy. Until now a client was
+told only a severity band.
+
+**What struck.** `ShieldHitSource` (OTHER, BEAM, PHASER, SPINAL, TORPEDO, MISSILE, NULLSTAR, FLAK, COLLISION, in that
+order, one stable byte each, an unknown byte read as OTHER) names it. The producer sets it on its `DamageRequest` from
+what it already holds: `WeaponSystem` from the mount's `WeaponKind` (a point-defence phaser is a phaser array, so
+PHASER), `ProjectileSystem` from the round's munition (`ProjectileTuning.munitionOf`: TORPEDO or MISSILE),
+`FlakBurstResolver` FLAK, `NullstarDetonationSystem` NULLSTAR, `PersonalWeaponSystem` PHASER, and the kinetic shield
+barrier COLLISION. Vanilla explosions, developer hits and fixtures stay OTHER. `DamageEngine` hands it to
+`ShieldPowerSystem.planImpact`, and the committed `ShieldImpactEvent` carries it. No damage, shield or protection rule
+reads it: a source changes no outcome. A queued request keeps it across a restart (damage schema 8; a file whose queue
+names no source is still written at the older schema, and an older file reads as OTHER).
+
+**How hard.** The shield impact packet now carries the source byte and the energy the face absorbed as a float (49 to
+54 bytes). That energy was deliberately left off before: a viewer now learns how much charge a hit took and, for a
+collapsing hit, how much the face had left. This amendment accepts that, and so reverses the "exact impact energy"
+half of a line in ADR-0022's rejected alternatives; the attacker's frequency half stands. The frequencies and the
+bypass are still never sent, so a client still cannot probe the field. A recovery or a strain edge sends OTHER and 0.
+
+`ShieldHitEnergyScale` puts the absorbed energy on a 0 to 1 scale: `log(E / 30) / log(40,000 / 30)`, clamped. The
+game's weapons span three decades, so a linear scale would leave every beam and flak hit at the bottom. What one shot
+or pulse delivers, and where it lands, by class (light, standard, capital, supercapital, strategic):
+
+| Weapon | Light | Standard | Capital | Supercapital | Strategic |
+|---|---|---|---|---|---|
+| Beam | 150 = 0.22 | 250 = 0.29 | 625 = 0.42 | 2,000 = 0.58 | 6,000 = 0.74 |
+| Phaser array | 120 = 0.19 | 200 = 0.26 | 500 = 0.39 | 1,400 = 0.53 | 3,600 = 0.67 |
+| Flak shell, landing whole | 150 = 0.22 | 300 = 0.32 | 600 = 0.42 | 1,200 = 0.51 | 2,000 = 0.58 |
+| Spinal | none | 4,000 = 0.68 | 12,000 = 0.83 | 36,000 = 0.99 | 96,000 = 1.00 |
+| Torpedo | 2,000 = 0.58 | 2,000 = 0.58 | 3,200 = 0.65 | 8,000 = 0.78 | 20,000 = 0.90 |
+| Missile | 800 = 0.46 | 800 = 0.46 | 800 = 0.46 | 800 = 0.46 | 800 = 0.46 |
+| Nullstar punch pulse | 1,600 = 0.55 | 2,666 = 0.62 | 1,600 = 0.55 | 2,800 = 0.63 | 4,000 = 0.68 |
+| Nullstar splash pulse | 3,000 = 0.64 | 6,000 = 0.74 | 7,000 = 0.76 | 9,000 = 0.79 | 10,000 = 0.81 |
+
+A handheld phaser (3 to 22 EU at every setting) is 0. A flak shell shared between ships gives each its share, so a
+pellet in a crowded burst is lower still. These are the most each hit can read. A face absorbs no more than the charge
+it holds, so a heavy shot on a weak face reads as that face's charge and collapses it. A Nullstar reaches a shield as
+pulses, one request each: each reads as the pulse, not the round's whole budget. `ShieldHitEnergyScaleTest` pins
+these ranges against the game's tunings.
+
+**On the client.** `ShieldImpactEffects` keeps the source and energy with each effect and each flak pepper (FLAK, at
+the energy its face absorbed), and puts them in every `ShieldBubbleSpec`. When hits coalesce, the strongest hit inside
+the coalesce window decides both. A harder newcomer shows as itself at once; a lighter one takes over only when the
+strongest is older than the window; an equal one is the newer. A collapse is drawn as the hit that brought the face
+down, and a hit through a face already down does not change it. Severity, reach, `bubblePeak` and `bubbleReach` are
+decided as before, so Legacy draws exactly what it drew. A hit from code that names no energy reads at its own
+intensity, as `ShieldBubbleSpec`'s older constructor does.
+
+**Known limitation.** The coalescing gives the newest hit's anchor to the running effect, as D4 already did. Two
+weapons striking different spots of one face inside the window therefore move the bubble's origin back and forth
+between the two spots, hit by hit, while its source stays with the stronger one. This amendment does not change that.
