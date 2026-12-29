@@ -92,6 +92,9 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         });
         dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.load();
         dev.voidcraft.adapter.fabric.client.terrain.TerrainLodPass.register();
+        // Issue #999: far hulls, seen kilometres away in space and over planets, and /voidcraftfar.
+        dev.voidcraft.adapter.fabric.client.farhull.FarHullClient.registerAll();
+        dev.voidcraft.adapter.fabric.client.farhull.FarHullCommand.registerAll();
         dev.voidcraft.adapter.fabric.client.transporter.TransporterSettingsHolder.load();
         BridgeClientRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.client.bugreport.BugRecorderClient.registerAll();

@@ -526,6 +526,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.bootstrap.presentation.EmissiveStateProjection emissive;
     /** Issue #677 (D1): dented and crushed cells shown to nearby players as crack overlays. */
     private volatile dev.voidcraft.bootstrap.presentation.DentProjection dents;
+    /** Issue #999: far hulls, each opted-in player told where the hulls they could see from far away are. */
+    private volatile dev.voidcraft.bootstrap.farhull.FarHullRuntime farHulls;
+    /** Issue #999: the far-ship gallery's queue, spawned one at a time by {@link #spawnService}. */
+    private final dev.voidcraft.bootstrap.farhull.FarHullGallery farHullGallery =
+            new dev.voidcraft.bootstrap.farhull.FarHullGallery();
     /** Issue #683 (E1): committed collision cues the crash drivers offer, drained by {@link #collisionEvents}. */
     private volatile dev.voidcraft.domain.collision.CollisionCueBook collisionCues;
     /** Issue #681 (D5): each hull's crash pulses reach her crew after P8; null until the dampers exist. */
@@ -743,6 +748,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         });
         dev.voidcraft.bootstrap.drone.SurvivalDroneBays.listen(() -> survivalDroneBays);
         dev.voidcraft.adapter.fabric.terrain.IntegratedTerrainSnapshot.register();
+        dev.voidcraft.adapter.fabric.farhull.FarHullNetworking.register(() -> farHulls);
+        dev.voidcraft.adapter.fabric.terrain.RemoteTerrainService.registerNetworking();
         ServerLifecycleEvents.SERVER_STARTED.register(this::startRuntime);
         ServerLifecycleEvents.SERVER_STOPPING.register(this::stopRuntime);
         ServerTickEvents.START_SERVER_TICK.register(this::startTick);
@@ -933,6 +940,27 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     dev.voidcraft.adapter.fabric.match.MatchGuardProbe.register(dispatcher, () -> {
                         dev.voidcraft.bootstrap.match.MatchGuardProbeTargets targets = guardProbeTargets;
                         return targets == null ? List.of() : targets.get();
+                    }));
+            // Issue #999: the far-hull service's lines, and the far-ship gallery.
+            CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
+                    dev.voidcraft.adapter.fabric.farhull.FarHullDevCommands.register(dispatcher, () -> {
+                        dev.voidcraft.bootstrap.farhull.FarHullRuntime running = farHulls;
+                        return running == null ? List.of() : running.describe();
+                    }, (player, space) -> {
+                        var location = player.level().dimension().location();
+                        if (space && !location.toString().equals("voidcraft:space")) {
+                            return List.of("the space gallery is built where you stand: /voidcraftdev space go first");
+                        }
+                        if (spawnService == null) {
+                            return List.of();
+                        }
+                        return farHullGallery.start(new DimensionKey(location.getNamespace(), location.getPath()),
+                                new dev.voidcraft.model.space.WorldPoint(player.getX(), player.getY(), player.getZ()),
+                                player.getYRot(),
+                                player.getUUID());
+                    }, () -> {
+                        var terrain = dev.voidcraft.adapter.fabric.terrain.RemoteTerrainService.running();
+                        return terrain == null ? List.of() : terrain.describe();
                     }));
             // Issue #513: crew gravity's holds and releases, and each ship's physics residency budget.
             CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
@@ -3371,6 +3399,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 glowProjection.forget(transition.after().ship());
             }
         });
+        farHulls = new dev.voidcraft.bootstrap.farhull.FarHullRuntime(server, ships, hiddenFromPlayer,
+                dev.voidcraft.bootstrap.farhull.FarHullConfig.load(
+                        net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir()));
+        // Issue #1002: distant terrain for players on this server (and on an integrated one opened to LAN).
+        dev.voidcraft.adapter.fabric.terrain.RemoteTerrainService.install(
+                new dev.voidcraft.adapter.fabric.terrain.RemoteTerrainService(server,
+                        dev.voidcraft.adapter.fabric.terrain.RemoteTerrainService.Config.load(
+                                net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir())));
         gravityServer = server;
         residencyAdapter = ships;
         crewGravity = new dev.voidcraft.bootstrap.gravity.CrewGravityHook(ships,
@@ -4660,6 +4696,30 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (dentProjection != null) {
             dentProjection.tick();
         }
+        dev.voidcraft.bootstrap.farhull.FarHullRuntime farHullRuntime = farHulls;
+        if (farHullRuntime != null) {
+            farHullRuntime.tick();
+        }
+        var remoteTerrain = dev.voidcraft.adapter.fabric.terrain.RemoteTerrainService.running();
+        if (remoteTerrain != null) {
+            remoteTerrain.tick();
+        }
+        dev.voidcraft.bootstrap.scenario.ShipSpawnService gallerySpawns = spawnService;
+        if (gallerySpawns != null && farHullGallery.building()) {
+            farHullGallery.tick(new dev.voidcraft.bootstrap.farhull.FarHullGallery.Spawns() {
+                @Override
+                public int start(String kind, DimensionKey dimension, dev.voidcraft.model.space.WorldPoint origin,
+                        float yaw, Optional<java.util.UUID> player) {
+                    return gallerySpawns.start(kind, dimension, origin, yaw, player);
+                }
+
+                @Override
+                public Optional<dev.voidcraft.bootstrap.farhull.FarHullGallery.Standing> standing(int number) {
+                    return gallerySpawns.standing(number).map(each ->
+                            new dev.voidcraft.bootstrap.farhull.FarHullGallery.Standing(each.stands(), each.why()));
+                }
+            });
+        }
         dev.voidcraft.bootstrap.presentation.CollisionEventProjection collisionEventSender = collisionEvents;
         if (collisionEventSender != null) {
             collisionEventSender.tick();
@@ -5171,6 +5231,15 @@ public final class VoidcraftBootstrap implements ModInitializer {
             residencyAdapter = null;
             emissive = null;
             dents = null;
+            dev.voidcraft.bootstrap.farhull.FarHullRuntime stoppingFarHulls = farHulls;
+            if (stoppingFarHulls != null) {
+                stoppingFarHulls.shutdown();
+            }
+            farHulls = null;
+            var stoppingTerrain = dev.voidcraft.adapter.fabric.terrain.RemoteTerrainService.running();
+            if (stoppingTerrain != null) {
+                stoppingTerrain.stop();
+            }
             collisionEvents = null;
             flakTurrets = null;
             flakImpacts = null;
@@ -5481,6 +5550,15 @@ public final class VoidcraftBootstrap implements ModInitializer {
             residencyAdapter = null;
             emissive = null;
             dents = null;
+            dev.voidcraft.bootstrap.farhull.FarHullRuntime stoppingFarHulls = farHulls;
+            if (stoppingFarHulls != null) {
+                stoppingFarHulls.shutdown();
+            }
+            farHulls = null;
+            var stoppingTerrain = dev.voidcraft.adapter.fabric.terrain.RemoteTerrainService.running();
+            if (stoppingTerrain != null) {
+                stoppingTerrain.stop();
+            }
             collisionEvents = null;
             flakTurrets = null;
             flakImpacts = null;

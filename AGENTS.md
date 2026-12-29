@@ -354,7 +354,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   fingerprinted by `ScenarioDefaultCastSnapshotTest`; `TowCastIntegrationTest`, `CaptureCastIntegrationTest`,
   `DogfightCastIntegrationTest` and the capital `DogfightTempestCastTest` run every option, and
   `verification/scenario-cast-picker/capture.sh` is the real-client check of the picker.
-- `/voidcraftdev ship spawn <endeavour|drone|strake|halcyon|tempest> [x y z]` builds a whole Endeavour, the
+- `/voidcraftdev ship spawn <endeavour|drone|strake|halcyon|tempest|cosco> [x y z]` builds a whole Endeavour, the
   target drone, the *USS Strake* (STANDARD ~10k blade escort; [`docs/uss-strake.md`](docs/uss-strake.md)),
   or the Tempest beside the player without starting, stopping or touching a running scenario or any
   ship it holds; `ship spawned` lists them and `ship despawn <number|all>` takes one away with its pad
@@ -837,6 +837,12 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
 - **Distant terrain** ([terrain LOD](docs/distant-terrain.md)): `verification/terrain-lod/flight.sh` flies the
   Endeavour on the same seeded terrain at a chosen vanilla and visual distance. It needs an X11 display and optional
   FFmpeg for capture. The fixture temporarily installs a witness in the client build, so run Gradle tasks sequentially.
+- **Far hulls and served distant ground** (Issues #999, #1002, [ADR-0182](docs/decisions/0182-far-hulls-and-served-distant-ground.md)):
+  the server sends each player the outside shape and pose of every ship in plain sight beyond Valkyrien Skies' load
+  distance (never a cloaked one, no chunk ticket), and distant-ground pages on a server or in another dimension.
+  `/voidcraftdev farhull`, `farhull gallery [space]` (Cosco, Tempest, Endeavours at 1 to 10 km) and `terrain` read the
+  server; the client's `/voidcraftfar [terrain|distance <km>]` reads the client. See [`docs/far-hulls.md`](docs/far-hulls.md)
+  and [`docs/distant-terrain.md`](docs/distant-terrain.md) ("Distant ground from the server").
 - **Obfuscation inventory** (Issue #702, [ADR-0162](docs/decisions/0162-rename-only-obfuscation-of-the-distributed-jar.md),
   [`docs/obfuscation.md`](docs/obfuscation.md)): `obfuscation/voidcraft.pro` and the generated
   `obfuscation/compatibility-inventory.pro` are the ProGuard rules for the protected jar. `ObfuscationInventoryTest`
