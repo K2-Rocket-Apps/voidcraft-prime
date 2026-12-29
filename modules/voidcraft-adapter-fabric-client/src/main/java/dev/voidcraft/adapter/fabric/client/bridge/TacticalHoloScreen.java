@@ -114,6 +114,13 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
     double dragStartY;
     long dragToken;
     long pickAt;
+    long framedToken = -1;
+    dev.voidcraft.model.targeting.AimSpec framedAim;
+    dev.voidcraft.client.tactical.holo.TargetFrame goal;
+    long focusAt;
+    double fromYaw;
+    double fromPitch;
+    double fromZoom;
     long pickToken;
     dev.voidcraft.model.targeting.HullArea picked;
 
@@ -808,6 +815,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
                 tank.tankPitchGoal = tank.tankPitch;
             }
             case TARGET -> {
+                goal = null;
                 if (slicing && frame != null) {
                     cut = TargetDesk.cut(frame.layout.hero(), mouseY * scale / frame.layout.unit());
                 } else if (boxMode && button == 0) {
@@ -857,6 +865,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         } else if (page == HoloPage.VIEW) {
             zoom(delta > 0.0 ? ViewZoom.in(zoom) : ViewZoom.out(zoom));
         } else if (page == HoloPage.TARGET) {
+            goal = null;
             targetZoom = Math.max(0.65, Math.min(4.2, targetZoom * Math.pow(1.14, delta)));
         } else if (page == HoloPage.BATTLESPACE) {
             tank.tankZoomGoal = Math.max(0.6, Math.min(3.2, tank.tankZoomGoal * (delta > 0.0 ? 1.14 : 0.88)));

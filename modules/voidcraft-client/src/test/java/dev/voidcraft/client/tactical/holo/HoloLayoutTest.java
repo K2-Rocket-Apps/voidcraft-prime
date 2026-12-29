@@ -16,6 +16,18 @@ import org.junit.jupiter.api.Test;
 class HoloLayoutTest {
 
     @Test
+    void focusKeepsHullContextAndPlacesThePickedFaceTowardTheCamera() {
+        var east = new TargetFrame.Point(0.8, 0.25, 0);
+        var front = TargetFrame.choose(List.of(east), 0);
+        assertTrue(Math.sin(front.yaw()) > 0.8);
+        assertTrue(front.pitch() > 0);
+        assertTrue(front.zoom() >= 1.1 && front.zoom() <= 1.9);
+        var both = TargetFrame.choose(List.of(east, new TargetFrame.Point(-0.9, 0, 0)), 0);
+        assertTrue(both.zoom() < front.zoom());
+        assertEquals(1.0, TargetFrame.choose(List.of(), 2.5).zoom());
+    }
+
+    @Test
     void pickingUsesTheProjectedFaceAndCutPlane() {
         BoxMesh box = BoxMesh.ofBoxes(new double[][] {{0, 0, 0, 2, 1, 1}});
         HoloCam camera = HoloCam.orbit(0, 0, 360, 260, 0, 0, 5.4, 0, 0, 0, 0.7);

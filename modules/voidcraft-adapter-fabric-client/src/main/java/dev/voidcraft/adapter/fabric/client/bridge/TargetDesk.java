@@ -6,6 +6,7 @@ import dev.voidcraft.adapter.fabric.bridge.TacticalBankButtons;
 import dev.voidcraft.adapter.fabric.bridge.TacticalFireControlButtons;
 import dev.voidcraft.client.tactical.holo.HoloCam;
 import dev.voidcraft.client.tactical.holo.HoloLayout.Box;
+import dev.voidcraft.client.tactical.holo.TargetFrame;
 import dev.voidcraft.contract.sensor.ContactProjection;
 import dev.voidcraft.model.sensor.DisclosedValue;
 import dev.voidcraft.model.sensor.KnowledgeField;
@@ -113,6 +114,52 @@ final class TargetDesk {
         return Character.toString('A' - 1 + index);
     }
 
+    private static void focus(TacticalHoloScreen screen, TacticalHoloFrame f, List<Part> parts, AimSpec aim) {
+        long token = f.seatDesignates() ? f.designated.token().value() : -1;
+        if (screen.framedToken != token || !aim.equals(screen.framedAim)) {
+            boolean changed = screen.framedToken != token;
+            screen.framedToken = token;
+            screen.framedAim = aim;
+            screen.goal = null;
+            screen.focusAt = f.nowMs;
+            screen.fromYaw = screen.targetYaw;
+            screen.fromPitch = screen.targetPitch;
+            screen.fromZoom = screen.targetZoom;
+            if (changed || aim instanceof AimSpec.Area || aim instanceof AimSpec.Centre
+                    || aim instanceof AimSpec.Salvo salvo && salvo.whole()) {
+                screen.panX = screen.panY = 0;
+                screen.cut = 1;
+                screen.targetZoom = 1;
+            }
+            if (!changed && !f.config.motionReduced() && aim instanceof AimSpec.Salvo salvo && !salvo.whole()
+                    && f.seatDesignates() && !f.foreignTarget) {
+                var shell = dev.voidcraft.adapter.fabric.client.sensor.HullSilhouetteClientState
+                        .shown(f.designated.token(), f.science);
+                List<TargetFrame.Point> points = new ArrayList<>();
+                for (Part part : parts) {
+                    var v = part.cell();
+                    if (v != null && salvo.matches(part.index(), part.type())) {
+                        shell.flatMap(model -> model.silhouette().marker(v.x(), v.y(), v.z()))
+                                .ifPresent(p -> points.add(new TargetFrame.Point(p.x(), p.y(), p.z())));
+                    }
+                }
+                if (!points.isEmpty()) {
+                    screen.goal = TargetFrame.choose(points, screen.fromYaw);
+                }
+            }
+        }
+        if (screen.goal != null) {
+            double t = Math.min(1, (f.nowMs - screen.focusAt) / 340.0);
+            double share = t * t * (3 - 2 * t);
+            screen.targetYaw = HoloCam.turnToward(screen.fromYaw, screen.goal.yaw(), share);
+            screen.targetPitch = screen.fromPitch + (screen.goal.pitch() - screen.fromPitch) * share;
+            screen.targetZoom = screen.fromZoom + (screen.goal.zoom() - screen.fromZoom) * share;
+            if (t == 1) {
+                screen.goal = null;
+            }
+        }
+    }
+
     static void render(TacticalHoloScreen screen, TacticalHoloFrame f, Minecraft minecraft) {
         Box table = f.layout.hero();
         Box side = f.layout.beside();
@@ -129,6 +176,7 @@ final class TargetDesk {
         if (screen.trackView) {
             HoloTargetPage.trackCamera(screen, f, minecraft, table.inset(3));
         } else {
+            focus(screen, f, parts, aim);
             HoloTargetPage.hologram(screen.tank, screen.targetYaw, f, table.inset(3), true, !f.foreignTarget, screen);
             tableControls(screen, f, table, contact);
         }
@@ -299,6 +347,7 @@ final class TargetDesk {
         pen.fitted(f.designated == null ? word("none") : f.designatedLabel(), x + 75, y + 4,
                 table.w() - 174, HoloPen.TEXT, HoloPen.LEFT);
         f.key(new Box(right - 58, y, 58, 16), word("reset"), HoloPen.DIM, true, false, () -> {
+            screen.goal = null;
             screen.targetYaw = 0.68;
             screen.targetPitch = 0.35;
             screen.targetZoom = screen.cut = 1;
@@ -443,12 +492,22 @@ final class TargetDesk {
             pen.rect(x - radius, y - radius, x + radius, y + radius, colour, lit ? 1.0 : 0.85);
             Box hit = new Box(x - 6, y - 6, 13, 13);
             if (lit || f.over(hit)) {
-                pen.ring(x, y, 6, colour, 1, 0.9);
+                double snap = f.config.motionReduced() ? 1 : Math.min(1, (f.nowMs - screen.focusAt) / 340.0);
+                double distance = 6 + 13 * Math.pow(1 - snap, 3);
+                for (int side = -1; side <= 1; side += 2) {
+                    for (int up = -1; up <= 1; up += 2) {
+                        double a = x + distance * side;
+                        double b = y + distance * up;
+                        pen.line(a, b, a - 4 * side, b, colour, 1.0);
+                        pen.line(a, b, a, b - 4 * up, colour, 1.0);
+                    }
+                }
                 if (tags < 6) {
                     boolean right = x > box.x() + box.w() / 2;
                     int end = right ? box.right() - 72 : box.x() + 66;
                     int labelY = box.y() + 68 + tags++ * 18;
-                    pen.line(x, y, end, labelY, colour, 0.7);
+                    double u = f.config.motionReduced() ? 1 : Math.min(1, (f.nowMs - screen.focusAt) / 350.0);
+                    pen.line(x, y, x + u * (end - x), y + u * (labelY - y), colour, 0.7);
                     pen.captionFitted(word("part", part.index() + 1, shortName(part.type())), end,
                             labelY - 8, 52, colour, right ? HoloPen.LEFT : HoloPen.RIGHT);
                 }
