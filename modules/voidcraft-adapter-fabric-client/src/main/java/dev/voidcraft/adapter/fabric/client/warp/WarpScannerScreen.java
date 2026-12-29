@@ -64,6 +64,8 @@ public final class WarpScannerScreen extends Screen {
     private int first;
     private int chosen;
     private boolean chosenWake;
+    /** Whether the crew chose it themselves, rather than the scope choosing the nearest for them. */
+    private boolean picked;
 
     /**
      * @param panel the screen to return to
@@ -103,10 +105,14 @@ public final class WarpScannerScreen extends Screen {
                 : picture.wakes().stream().filter(row -> row.handle() == chosen).findFirst();
     }
 
-    /** What was chosen may be gone from the picture: then the nearest field is, or the nearest wake. */
+    /**
+     * Until the crew choose, the nearest field is chosen, or the nearest wake. Their own choice never moves by itself:
+     * once she is gone from the picture INTERCEPT must not be aimed at another ship. No handle is given twice, so she
+     * is chosen again if her field comes back.
+     */
     private void keepChoice(WarpScanProjection picture) {
         first = WarpScanLayout.scrolled(first, size(picture));
-        if (field(picture).isPresent() || wake(picture).isPresent()) {
+        if (picked || field(picture).isPresent() || wake(picture).isPresent()) {
             return;
         }
         chosenWake = picture.rows().isEmpty() && !picture.wakes().isEmpty();
@@ -115,6 +121,7 @@ public final class WarpScannerScreen extends Screen {
     }
 
     private void choose(boolean wake, int handle) {
+        picked = true;
         chosenWake = wake;
         chosen = handle;
     }
@@ -373,7 +380,11 @@ public final class WarpScannerScreen extends Screen {
             lines.add(Component.translatable("voidcraft.warp.scan.wake.age", WarpVisuals.time(row.ageTicks()),
                     drive(row.kind())));
         } else {
-            return;
+            if (!picked || size(picture) == 0) {
+                return;
+            }
+            heading = Component.translatable("voidcraft.warp.scan.gone");
+            lines.add(Component.translatable("voidcraft.warp.scan.gone.next"));
         }
         HoloChrome.card(graphics, font, left + at.x(), top + at.y(), at.width(), at.height(), null, hue);
         int x = left + at.x() + 8;
@@ -404,15 +415,40 @@ public final class WarpScannerScreen extends Screen {
         Intercept told = picture.intercept().get();
         boolean set = told.refusal() == Warp.Refusal.NONE;
         Rect at = layout.answer();
-        Component said = set ? margin(told) : Component.literal(sentence(told.refusal().text()));
-        Component next = set ? Component.translatable("voidcraft.warp.scan.answer.next")
-                : Component.literal(sentence(told.refusal().fix()));
+        List<Component> said = said(told);
         int x = left + at.x() + 2;
         int y = top + at.y() + 3;
         int room = at.width() - 4;
-        int lines = WarpPanelScreen.wrapped(graphics, font, said, x, y, room, 2,
-                HoloChrome.argb(0xFF, !set ? RED : told.marginTicks() >= 0 ? GREEN : AMBER));
-        WarpPanelScreen.wrapped(graphics, font, next, x, y + 9 * lines, room, 3 - lines, TEXT);
+        // Only a lead that is sure is green: with a stop on the way none is.
+        int lines = WarpPanelScreen.wrapped(graphics, font, said.get(0), x, y, room, 2, HoloChrome.argb(0xFF,
+                !set ? RED : told.stops() == 0 && told.marginTicks() >= 0 ? GREEN : AMBER));
+        for (int i = 1; i < said.size(); i++) {
+            lines += WarpPanelScreen.wrapped(graphics, font, said.get(i), x, y + 9 * lines, room,
+                    4 - lines - (said.size() - 1 - i), TEXT);
+        }
+    }
+
+    /**
+     * What came of an INTERCEPT, in the words its four lines have room for: what is sure of the race, and what is next.
+     * How long a stop on the way takes is up to her crew, so a route with one is given the soonest it could be flown,
+     * beside her own time, and no lead; that it comes in after her is still sure when her time is.
+     */
+    static List<Component> said(Intercept told) {
+        if (told.refusal() != Warp.Refusal.NONE) {
+            return List.of(Component.literal(sentence(told.refusal().text())),
+                    Component.literal(sentence(told.refusal().fix())));
+        }
+        if (told.stops() == 0) {
+            return List.of(margin(told), Component.translatable("voidcraft.warp.scan.answer.next"));
+        }
+        String stops = "voidcraft.warp.scan.answer.stops";
+        String her = "voidcraft.warp.scan.answer.her";
+        boolean after = told.exact() && told.marginTicks() < 0;
+        return List.of(Component.translatable(told.stops() == 1 ? stops + ".one" : stops, told.toName(),
+                WarpVisuals.time(told.yourArrivalTicks()), told.stops()),
+                Component.translatable(after ? her + ".first" : told.exact() ? her : her + ".bound",
+                        WarpVisuals.time(after ? -told.marginTicks() : told.herArrivalTicks())),
+                Component.translatable("voidcraft.warp.scan.answer.next.short"));
     }
 
     /** Her time is the earliest she could make unless it was read exactly, so a lead is at least so long. */

@@ -211,7 +211,9 @@ final class SystemReadTools {
                 .put("to", answer.toName()).put("youArriveSeconds", answer.yourArrivalTicks() / 20)
                 .put("sheArrivesSeconds", answer.herArrivalTicks() / 20)
                 .put("marginSeconds", Math.floorDiv(answer.marginTicks(), 20))
-                .put("herTimeExact", answer.exact()).build()));
+                .put("herTimeExact", answer.exact())
+                // With stops on the way her time is only the soonest she could arrive: no lead is sure.
+                .put("stopsOnTheWay", answer.stops()).build()));
         return body.build();
     }
 

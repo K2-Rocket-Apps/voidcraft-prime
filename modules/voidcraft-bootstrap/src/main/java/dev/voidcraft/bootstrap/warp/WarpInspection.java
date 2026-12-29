@@ -137,10 +137,11 @@ public final class WarpInspection {
                     wake.ageTicks(), wake.kind()));
         }
         picture.intercept().ifPresent(answer -> lines.add(String.format(Locale.ROOT,
-                "  intercept %d: %s%s; to %s, you %d ticks, her %d ticks (%s), margin %d s", answer.handle(),
+                "  intercept %d: %s%s; to %s, you %d ticks%s, her %d ticks (%s), margin %d s", answer.handle(),
                 answer.refusal().name(), answer.refusal() == Warp.Refusal.NONE ? ""
                         : " (" + answer.refusal().text() + "; " + answer.refusal().fix() + ")",
-                blank(answer.toName()), answer.yourArrivalTicks(), answer.herArrivalTicks(),
+                blank(answer.toName()), answer.yourArrivalTicks(),
+                answer.stops() == 0 ? "" : " at the soonest, " + answer.stops() + " stops", answer.herArrivalTicks(),
                 answer.exact() ? "exact" : "earliest", Math.floorDiv(answer.marginTicks(), 20))));
         return lines;
     }

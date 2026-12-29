@@ -10,6 +10,7 @@ import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.warp.Warp;
 import dev.voidcraft.model.warp.WarpFactors;
 import dev.voidcraft.model.warp.WarpFieldReading;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -92,5 +93,59 @@ class WarpInterceptTest {
             assertFalse(refusal.text().isEmpty());
             assertFalse(refusal.fix().isEmpty());
         }
+    }
+
+    /**
+     * Transwarp's speed is read from the whole lane's length (ADR-0185), not from what is left of it: a ship that
+     * dropped out half way down a 12 light-year lane still flies the rest at the long lane's speed, so her earliest
+     * arrival must be counted at it too, or "at least" would promise more than is sure.
+     */
+    @Test
+    void aResumedTranswarpLaneIsFlownAtTheWholeLanesSpeed() {
+        double twelve = 12.0 * NavigationChartsParser.METRES_PER_LIGHT_YEAR;
+        WarpIntercept.Her her = WarpIntercept.her(capital(Warp.Kind.TRANSWARP, true), twelve / 2, twelve, 200,
+                30.0);
+        long transit = Math.max(120L, Math.round(6.0 * 30.0
+                / (WarpFactors.speed(WarpFactors.top(ComponentGrade.CAPITAL)) * 2.0) * 20));
+        assertEquals(transit, her.arrivalTicks(), "six light-years left, at a twelve light-year lane's speed");
+    }
+
+    /**
+     * A route of several warps: each later one is flown by her own drive's functions, from an empty field (ENGAGE
+     * spends it) charged at full power, after the tick ARM's checks take, through her spin-up and at her factor. A jump
+     * within one system lasts its floor however short it is.
+     */
+    @Test
+    void everyLaterWarpIsChargedSpunUpAndFlownByHerOwnDrive() {
+        WarpDriveModel drive = new WarpDriveModel(4, 0, 100_000, 40_000, Optional.of(ComponentGrade.STANDARD),
+                WarpDriveModel.REFERENCE_MASS_KILOGRAMS, 30.0, Warp.Kind.NORMAL, 5);
+        double jump = 2.0e9;
+        long lane = 1 + ceil(drive.requiredWattTicks(FOUR_LIGHT_YEARS), drive.chargeWatts()) + 60
+                + drive.transitTicks(FOUR_LIGHT_YEARS, FOUR_LIGHT_YEARS);
+        long system = 1 + ceil(drive.requiredWattTicks(jump), drive.chargeWatts()) + 60
+                + Math.max(drive.transitTicks(jump, jump), 400);
+        assertTrue(drive.transitTicks(jump, jump) < 400, "the jump is shorter than its floor");
+        assertEquals(lane + system, WarpIntercept.laterWarpTicks(drive, 60, 400, List.of(
+                new WarpIntercept.LaterWarp(FOUR_LIGHT_YEARS, false), new WarpIntercept.LaterWarp(jump, true))));
+        assertEquals(0, WarpIntercept.laterWarpTicks(drive, 60, 400, List.of()), "one warp: nothing later");
+    }
+
+    /**
+     * Every warp of her route is in her time, and how many times she stops on the way is told: there her crew slow her
+     * and arm again, which nothing can time, so the lead is not one she is sure of.
+     */
+    @Test
+    void aRouteWithStopsCountsEveryWarpAndSaysHowManyStops() {
+        WarpIntercept.Her her = new WarpIntercept.Her(10_000, false);
+        WarpIntercept.Solve solve = WarpIntercept.solve(her, VAEL, Optional.of(SOL), 300, 200, 800, 2_500, 2);
+        assertEquals(3_800, solve.yourArrivalTicks());
+        assertEquals(6_200, solve.marginTicks());
+        assertEquals(2, solve.stops());
+        assertEquals(0, WarpIntercept.solve(her, VAEL, Optional.of(SOL), 300, 200, 800).stops(), "one warp: none");
+        assertEquals(0, WarpIntercept.Solve.refusedFor(Warp.Refusal.NO_INTERCEPT_ROUTE).stops());
+    }
+
+    private static long ceil(long numerator, long denominator) {
+        return (numerator + denominator - 1) / denominator;
     }
 }

@@ -139,8 +139,11 @@ class GradedDiscoveryParityTest {
                 axis -> Optional.of(new PointDefenseExtension(PointDefenseTypes.MOUNT, PointDefenseState.initial()))));
         blocks.put(PowerTypes.REACTOR_CORE_BLOCK, new Expected(PowerTypes.GENERATOR, unoriented,
                 axis -> Optional.of(new PowerLinkExtension(PowerTypes.GENERATOR, 1024, 16, true))));
+        // The one exception to "what it authored before": ADR-0016 Amendment 1 (PR #1065) resized every
+        // battery to 100 ticks of its class's reactor core, so a standard one holds 1,024 W x 100 = 102,400
+        // watt-ticks, not the 32 it authored before classes; a battery saved at 32 is read at the new size.
         blocks.put(PowerTypes.STORAGE_BLOCK, new Expected(PowerTypes.STORAGE, unoriented,
-                axis -> Optional.of(new PowerLinkExtension(PowerTypes.STORAGE, 32, 16, true))));
+                axis -> Optional.of(new PowerLinkExtension(PowerTypes.STORAGE, 102_400, 16, true))));
         blocks.put(PowerTypes.GENERATOR_BLOCK, new Expected(PowerTypes.GENERATOR, unoriented,
                 axis -> Optional.of(new PowerLinkExtension(PowerTypes.GENERATOR, 64, 16, true))));
         blocks.put(PowerTypes.CONDUIT_BLOCK, new Expected(PowerTypes.CONDUIT, unoriented,
@@ -264,8 +267,12 @@ class GradedDiscoveryParityTest {
         assertEquals(40_000_000.0, thrust(catalog, "lift_engine_capital"));
         assertEquals(384, declared(catalog, "reactor_core_light"));
         assertEquals(4096, declared(catalog, "reactor_core_capital"));
-        assertEquals(16, declared(catalog, "power_storage_light"));
-        assertEquals(1024, declared(catalog, "power_storage_capital"));
+        // ADR-0016 Amendment 1: a battery holds 100 ticks of its own class's reactor core (384 W light,
+        // 4,096 W capital), so each class's battery keeps its class's ratio to that class's core.
+        assertEquals(38_400, declared(catalog, "power_storage_light"));
+        assertEquals(409_600, declared(catalog, "power_storage_capital"));
+        assertEquals(100 * declared(catalog, "reactor_core_light"), declared(catalog, "power_storage_light"));
+        assertEquals(100 * declared(catalog, "reactor_core_capital"), declared(catalog, "power_storage_capital"));
         assertEquals(MunitionKind.MISSILE,
                 ((LauncherExtension) extension(catalog, "launcher_mount_light")).chamberedKind());
         assertEquals(MunitionKind.TORPEDO,

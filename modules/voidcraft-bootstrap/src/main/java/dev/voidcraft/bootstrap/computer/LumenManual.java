@@ -140,7 +140,9 @@ final class LumenManual {
                 + " nothing when destroyed, damaged, unpowered, or drowned by her own hot coils,"
                 + " and never a ship whose stealth hides her from this crew. From a field whose lane it reads, the"
                 + " Helm may order INTERCEPT: the drive arms for the end of her lane on the fastest route charted"
-                + " there, and the answer says when each ship would arrive.");
+                + " there, and the answer says when each ship would arrive going now at full power. A route of more"
+                + " than one warp has stops on the way, where she drops out and her crew slow her and arm again:"
+                + " then her time is only the soonest she could arrive, and no lead over the other ship is sure.");
         TOPICS.put("planets", "A ship in space can ask to enter a bound planet's orbit: the Helm's INTERCEPT"
                 + " autopilot flies her with her own engines onto the planet's predicted track, and she is captured"
                 + " into upper orbit only when its capture line physically reaches her, arriving where she crossed"

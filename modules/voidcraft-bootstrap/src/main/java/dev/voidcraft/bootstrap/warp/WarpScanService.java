@@ -90,17 +90,16 @@ final class WarpScanService {
      * @param laneMetres what is left of her lane, for INTERCEPT's earliest arrival; 0 unless the reading names her lane
      *     (a fact of the chart, not of her, once her lane is read)
      * @param inSystem whether her lane is a jump within one system, whose transit has a floor of its own
+     * @param wholeLaneMetres her whole lane's length, which Transwarp's speed is read from; 0 unless her lane is read
      */
     record Read(ShipKey ship, int handle, WarpFieldReading reading, WorldPoint at, double distanceMetres,
-            long tick, double laneMetres, boolean inSystem) {
+            long tick, double laneMetres, boolean inSystem, double wholeLaneMetres) {
     }
 
     private static final class Book {
-        int next = 1;
         final Map<ShipKey, Integer> handles = new LinkedHashMap<>();
         final Map<ShipKey, Long> lastRead = new HashMap<>();
         final Map<Integer, Read> now = new HashMap<>();
-        int nextWake = 1;
         final Map<WarpWakes.Wake, Integer> wakeHandles = new HashMap<>();
         final Map<Integer, WarpWakes.Wake> wakesNow = new HashMap<>();
         WarpScanProjection.Intercept answer;
@@ -109,6 +108,13 @@ final class WarpScanService {
     }
 
     private final Map<ShipKey, Book> books = new HashMap<>();
+    /**
+     * The next field handle and wake handle, one count for every book: a book is let go for a pass its ship did not
+     * read, and a crew member moves from one ship to another, while their client still holds a handle (the scanner
+     * screen keeps a crew's own choice), so no handle is given twice for as long as the server runs.
+     */
+    private int nextHandle = 1;
+    private int nextWake = 1;
 
     /**
      * One pass.
@@ -160,7 +166,8 @@ final class WarpScanService {
                     boolean lane = field.get().lane().isPresent();
                     WarpLeg leg = target.field().leg();
                     read.add(new Read(target.ship(), 0, field.get(), target.at(), distance, tick,
-                            lane ? leg.remainingMetres() : 0, lane && leg.inSystem()));
+                            lane ? leg.remainingMetres() : 0, lane && leg.inSystem(),
+                            lane ? leg.distanceMetres() : 0));
                 }
             }
             read.sort(Comparator.comparingDouble(Read::distanceMetres)
@@ -169,12 +176,17 @@ final class WarpScanService {
             for (Read each : read) {
                 Integer handle = book.handles.get(each.ship());
                 if (handle == null) {
-                    handle = book.next++;
+                    handle = nextHandle++;
                     book.handles.put(each.ship(), handle);
                 }
                 book.lastRead.put(each.ship(), tick);
+                if (named.size() == WarpScanProjection.MAX_ROWS) {
+                    // Beyond what a picture shows: kept by its handle, but not resolvable, so a typed INTERCEPT
+                    // cannot name a field the crew were never shown.
+                    continue;
+                }
                 Read held = new Read(each.ship(), handle, each.reading(), each.at(), each.distanceMetres(), tick,
-                        each.laneMetres(), each.inSystem());
+                        each.laneMetres(), each.inSystem(), each.wholeLaneMetres());
                 book.now.put(handle, held);
                 named.add(held);
             }
@@ -190,7 +202,7 @@ final class WarpScanService {
             book.wakeHandles.keySet().retainAll(new java.util.HashSet<>(wakesRead));
             book.wakesNow.clear();
             for (WarpWakes.Wake wake : wakesRead) {
-                int handle = book.wakeHandles.computeIfAbsent(wake, ignored -> book.nextWake++);
+                int handle = book.wakeHandles.computeIfAbsent(wake, ignored -> nextWake++);
                 book.wakesNow.put(handle, wake);
             }
             for (UUID player : observer.crew()) {

@@ -37,7 +37,7 @@ public final class WarpScanCodec {
     public static final int MAX_WAKE_BYTES = 4 + 2 + 1 + 4 + 1 + (2 + 3 * WarpFieldReading.NAME_LIMIT) + 4 + 1;
 
     /** The most an INTERCEPT answer takes, with its presence byte. */
-    public static final int MAX_INTERCEPT_BYTES = 1 + 4 + 1 + (2 + 3 * WarpFieldReading.NAME_LIMIT) + 8 + 8 + 8 + 1;
+    public static final int MAX_INTERCEPT_BYTES = 1 + 4 + 1 + (2 + 3 * WarpFieldReading.NAME_LIMIT) + 8 + 8 + 8 + 1 + 1;
 
     /** The most one picture takes. */
     public static final int MAX_BYTES = 1 + 1 + 1 + 1 + WarpScanProjection.MAX_ROWS * MAX_ROW_BYTES + 1
@@ -99,6 +99,7 @@ public final class WarpScanCodec {
                 out.writeLong(answer.herArrivalTicks());
                 out.writeLong(answer.marginTicks());
                 out.writeBoolean(answer.exact());
+                out.writeByte(answer.stops());
             }
         } catch (IOException impossible) {
             throw new UncheckedIOException(impossible);
@@ -195,8 +196,9 @@ public final class WarpScanCodec {
                 if (exact > 1) {
                     throw new IllegalArgumentException("invalid intercept flag");
                 }
+                int stops = in.readUnsignedByte();
                 intercept = Optional.of(new WarpScanProjection.Intercept(handle, refusal, to, yours, hers, margin,
-                        exact == 1));
+                        exact == 1, stops));
             }
             if (in.available() != 0) {
                 throw new IllegalArgumentException("trailing warp scan bytes");

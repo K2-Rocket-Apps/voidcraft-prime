@@ -179,6 +179,13 @@ class WarpScanServiceTest {
         assertEquals(WarpScanProjection.MAX_ROWS, picture.rows().size());
         assertEquals(31_000, picture.rows().get(0).rangeMetres());
         assertEquals(46_000, picture.rows().get(WarpScanProjection.MAX_ROWS - 1).rangeMetres());
+        // A handle not shown (a field beyond the sixteen) resolves to nothing, so INTERCEPT typed with a guessed
+        // number cannot name, or have its answer tell the lane of, a field the crew were never shown.
+        java.util.Set<Integer> shown = new java.util.HashSet<>();
+        picture.rows().forEach(row -> shown.add(row.handle()));
+        for (int handle : service.handles(OURS).values()) {
+            assertEquals(shown.contains(handle), service.resolve(OURS, handle).isPresent(), "handle " + handle);
+        }
     }
 
     private static WarpWakes arrivedNear(ShipKey ship, double x, long tick) {
@@ -268,5 +275,34 @@ class WarpScanServiceTest {
         light.pictures(List.of(observer(ComponentGrade.STANDARD)), List.of(charging(HERS, 5_000, Warp.Kind.NORMAL)),
                 (s, p) -> false, 20);
         assertEquals(0, light.resolve(OURS, 1).orElseThrow().laneMetres(), "no lane read, no lane length kept");
+    }
+
+    /**
+     * A handle is never given twice while a client may hold it (the scanner screen keeps a crew's own choice): not
+     * after her book was let go for a pass she did not read (she left space, or was unloaded), and not by another
+     * ship's book, which a crew member who changed ships reads next.
+     */
+    @Test
+    void aHandleIsNeverGivenTwice() {
+        WarpScanService service = new WarpScanService();
+        service.pictures(List.of(observer(ComponentGrade.SUPERCAPITAL)), List.of(charging(HERS, 3_000,
+                Warp.Kind.NORMAL)), arrivedNear(HERS, 2_000, 0), (s, p) -> false, 20);
+        int hers = service.handles(OURS).get(HERS);
+        int wake = codec.decode(codec.encode(service.pictures(List.of(observer(ComponentGrade.SUPERCAPITAL)),
+                List.of(), arrivedNear(HERS, 2_000, 0), (s, p) -> false, 30).get(PILOT))).wakes().get(0).handle();
+        service.pictures(List.of(), List.of(charging(HERS, 3_000, Warp.Kind.NORMAL)), (s, p) -> false, 40);
+        assertTrue(service.handles(OURS).isEmpty(), "a pass she did not read lets her book go");
+        WarpScanProjection again = service.pictures(List.of(observer(ComponentGrade.SUPERCAPITAL)),
+                List.of(charging(THIRD, 3_000, Warp.Kind.NORMAL)), arrivedNear(THIRD, 2_000, 40), (s, p) -> false, 60)
+                .get(PILOT);
+        assertNotEquals(hers, (int) service.handles(OURS).get(THIRD), "another ship is never shown by her handle");
+        assertNotEquals(wake, again.wakes().get(0).handle(), "nor another wake by its handle");
+        WarpScanService.Observer theirs = new WarpScanService.Observer(new ShipKey(5), new WorldPoint(0, 100, 0),
+                WarpScanProjection.Status.READING, Optional.of(ComponentGrade.CAPITAL), List.of());
+        service.pictures(List.of(observer(ComponentGrade.CAPITAL), theirs), List.of(charging(THIRD, 3_000,
+                Warp.Kind.NORMAL), charging(HERS, 4_000, Warp.Kind.NORMAL)), (s, p) -> false, 80);
+        Set<Integer> given = new java.util.HashSet<>(service.handles(OURS).values());
+        given.retainAll(service.handles(new ShipKey(5)).values());
+        assertTrue(given.isEmpty(), "no two books give the same handle");
     }
 }

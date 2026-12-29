@@ -130,7 +130,8 @@ public record WarpScanProjection(Status status, Optional<ComponentGrade> grade, 
     /**
      * The answer to her crew's last INTERCEPT, shown for a minute (ADR-0186). Every figure comes from what their own
      * scanner disclosed of the other ship and from their own drive; her time is the earliest she could arrive unless a
-     * strategic scanner read it exactly, so a margin is at least what it says.
+     * strategic scanner read it exactly, so on a course with no {@link #stops() stops} a margin is at least what it
+     * says.
      *
      * @param handle the field it named
      * @param refusal why it was refused, or {@link Warp.Refusal#NONE} when a course was planned and her warp armed
@@ -139,16 +140,40 @@ public record WarpScanProjection(Status status, Optional<ComponentGrade> grade, 
      * @param herArrivalTicks when she would, from the press, ticks; 0 when refused before a course
      * @param marginTicks how much sooner you arrive (negative: later); 0 when refused before a course
      * @param exact whether her time was read exactly
+     * @param stops how many times the course has her stop on the way and go on (each later warp of it, and any other
+     *     leg), where her crew slow her and arm again, which nothing can time. With none, your time is what her drive
+     *     takes going now at full power, and the margin is as sure as her time is. With any, your time is only the
+     *     soonest you could arrive, and the margin is not a lead you are sure of: only when her time was read exactly
+     *     and you arrive after her even so is it sure, and then you are at least that much later
      */
     public record Intercept(int handle, Warp.Refusal refusal, String toName, long yourArrivalTicks,
-            long herArrivalTicks, long marginTicks, boolean exact) {
+            long herArrivalTicks, long marginTicks, boolean exact, int stops) {
+        /** The most stops an answer counts; a course with more says this many. */
+        public static final int MAX_STOPS = 255;
+
         public Intercept {
             Objects.requireNonNull(refusal, "refusal");
             Objects.requireNonNull(toName, "toName");
             if (handle < 1 || yourArrivalTicks < 0 || herArrivalTicks < 0
-                    || toName.length() > WarpFieldReading.NAME_LIMIT) {
+                    || toName.length() > WarpFieldReading.NAME_LIMIT || stops < 0 || stops > MAX_STOPS) {
                 throw new IllegalArgumentException("invalid intercept answer");
             }
+        }
+
+        /**
+         * A course with no stops on the way.
+         *
+         * @param handle the field it named
+         * @param refusal why it was refused, or none
+         * @param toName the end of her lane
+         * @param yourArrivalTicks when you would arrive
+         * @param herArrivalTicks when she would
+         * @param marginTicks how much sooner you arrive
+         * @param exact whether her time was read exactly
+         */
+        public Intercept(int handle, Warp.Refusal refusal, String toName, long yourArrivalTicks, long herArrivalTicks,
+                long marginTicks, boolean exact) {
+            this(handle, refusal, toName, yourArrivalTicks, herArrivalTicks, marginTicks, exact, 0);
         }
     }
 

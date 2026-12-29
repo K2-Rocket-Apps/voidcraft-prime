@@ -32,7 +32,8 @@ class WarpScanLayoutTest {
         }
         assertEquals(WarpScanLayout.ROWS, layout.rows().size());
         assertEquals(layout.scope().width(), layout.scope().height(), "the scope is round");
-        assertTrue(layout.card().height() >= 58, "a heading and five lines, got " + layout.card().height());
+        assertTrue(layout.card().height() >= 60, "a heading and five lines, got " + layout.card().height());
+        assertTrue(layout.answer().height() >= 3 + 4 * 9 - 1, "two lines of time and two of what comes next");
     }
 
     @Test

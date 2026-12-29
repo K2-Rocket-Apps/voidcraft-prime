@@ -6,6 +6,7 @@ import dev.voidcraft.model.warp.Warp;
 import dev.voidcraft.model.warp.WarpDriveRatings;
 import dev.voidcraft.model.warp.WarpFactors;
 import dev.voidcraft.model.warp.WarpFieldReading;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -17,6 +18,12 @@ import java.util.Optional;
  * over her lane's whole length as the reading ship's own charts give it. Only a strategic scanner's exact time replaces
  * it. A slower core, a group held to a slower ship, or a crew that waits all make her later, never earlier, so "you
  * arrive n s before her" means at least n s. Arriving after her is still a course: the crew are told how late.
+ *
+ * <p>The reading ship's own time is what her drive takes going now at full power (her coils' rated draw; the screen
+ * says so) on every warp of the route planned: the first from her field as it stands, each later one from an empty
+ * field, by the functions her drive flies them with. Between two warps she drops out at speed, her coils cool and her
+ * crew slow her and arm again, and nothing can time that: such a course counts its {@link Solve#stops() stops}, and
+ * its time is then only the soonest she could arrive, so no lead is claimed for it.
  */
 public final class WarpIntercept {
 
@@ -47,14 +54,21 @@ public final class WarpIntercept {
      * @param herArrivalTicks when she would, from now, ticks; 0 when refused
      * @param marginTicks how much sooner you arrive (negative: how much later); 0 when refused
      * @param exact whether her time was read exactly
+     * @param stops how many times her route has her stop on the way and go on: each later warp, and any other leg of
+     *     it, which her crew fly, slow her for and arm again for, and which nothing can time. With none, your time is
+     *     what her drive takes going now at full power; with any, it is only the soonest she could arrive, so the
+     *     margin is not a lead she is sure of
      */
     public record Solve(boolean reachable, Warp.Refusal refusal, Optional<CelestialKey> to, long yourArrivalTicks,
-            long herArrivalTicks, long marginTicks, boolean exact) {
+            long herArrivalTicks, long marginTicks, boolean exact, int stops) {
         public Solve {
             Objects.requireNonNull(refusal, "refusal");
             Objects.requireNonNull(to, "to");
             if (reachable != (refusal == Warp.Refusal.NONE)) {
                 throw new IllegalArgumentException("a course is planned exactly when nothing refused it");
+            }
+            if (stops < 0) {
+                throw new IllegalArgumentException("stops are not negative");
             }
         }
 
@@ -64,7 +78,7 @@ public final class WarpIntercept {
         }
 
         static Solve refused(Warp.Refusal refusal, Optional<CelestialKey> to) {
-            return new Solve(false, refusal, to, 0, 0, 0, false);
+            return new Solve(false, refusal, to, 0, 0, 0, false, 0);
         }
 
         /**
@@ -108,24 +122,91 @@ public final class WarpIntercept {
      * @return the earliest she could arrive, or the exact time a strategic scanner read
      */
     public static Her her(WarpFieldReading her, double laneMetres, int spinUpTicks, double secondsPerLightYear) {
+        return her(her, laneMetres, laneMetres, spinUpTicks, secondsPerLightYear);
+    }
+
+    /**
+     * Her arrival from a reading that names her lane, when she flies only what is left of it (she dropped out part way
+     * and resumed). Transwarp's speed is read from the whole lane's length, as her own drive reads it
+     * ({@link WarpDriveModel#transitTicks(double, double)}); counting it from what is left would make her slower than
+     * she can be, and her earliest arrival later than it is.
+     *
+     * @param her the reading; it must carry her lane, coil class and drive (a capital scanner or better)
+     * @param remainingMetres what is left of her lane, from the reading ship's own charts
+     * @param laneMetres her whole lane's length
+     * @param spinUpTicks how long a spin-up holds a ship
+     * @param secondsPerLightYear the server's standard-coil transit time a light-year
+     * @return the earliest she could arrive, or the exact time a strategic scanner read
+     */
+    public static Her her(WarpFieldReading her, double remainingMetres, double laneMetres, int spinUpTicks,
+            double secondsPerLightYear) {
         Objects.requireNonNull(her, "her");
         if (her.etaTicks() != WarpFieldReading.UNKNOWN) {
             return new Her(her.etaTicks(), true);
         }
-        if (her.coilClass().isEmpty() || her.kind().isEmpty() || !(laneMetres > 0) || spinUpTicks < 0
-                || !(secondsPerLightYear > 0)) {
+        if (her.coilClass().isEmpty() || her.kind().isEmpty() || !(remainingMetres > 0)
+                || !(laneMetres >= remainingMetres) || spinUpTicks < 0 || !(secondsPerLightYear > 0)) {
             throw new IllegalArgumentException("her arrival needs her lane, her coils, her drive and its length");
         }
         Warp.Kind kind = her.kind().get();
-        double years = laneMetres / NavigationChartsParser.METRES_PER_LIGHT_YEAR;
+        double years = remainingMetres / NavigationChartsParser.METRES_PER_LIGHT_YEAR;
         double speed = WarpFactors.speed(WarpFactors.top(her.coilClass().get()))
-                * WarpDriveRatings.transitSpeed(kind, years);
+                * WarpDriveRatings.transitSpeed(kind, laneMetres / NavigationChartsParser.METRES_PER_LIGHT_YEAR);
         long transit = Math.max(1L, Math.round(years * secondsPerLightYear / speed * WarpDriveModel.TICKS_PER_SECOND));
         if (kind != Warp.Kind.NORMAL) {
             transit = Math.max(WarpDriveModel.MIN_SHAPED_TRANSIT_TICKS, transit);
         }
         // Already spinning up, she may go this very tick.
         return new Her((her.spinningUp() ? 0 : spinUpTicks) + transit, false);
+    }
+
+    /**
+     * A warp of her route after the one she is armed for: she drops out at the end of the one before it, and her crew
+     * arm, charge, confirm and engage again.
+     *
+     * @param celestialMetres its length
+     * @param inSystem whether it is a jump within one system, whose transit has a floor of its own
+     */
+    public record LaterWarp(double celestialMetres, boolean inSystem) {
+        public LaterWarp {
+            if (!(celestialMetres > 0)) {
+                throw new IllegalArgumentException("a warp has a length");
+            }
+        }
+    }
+
+    /**
+     * What her own drive takes over the later warps of her route at full power, by the functions it flies them with:
+     * for each, the tick ARM's checks take, an empty field charged at her coils' rated draw (every ENGAGE spends the
+     * field), her spin-up and her transit at the factor she flies. What happens between them (she drops out at speed
+     * and must be slowed for a bubble, her coils cool, her crew arm, confirm and engage, she is swung onto the next
+     * lane) is not in it: nothing can time it, so it is counted as a stop ({@link Solve#stops()}).
+     *
+     * @param drive her drive as she flies it
+     * @param spinUpTicks how long her spin-up holds her
+     * @param systemFloorTicks the shortest a jump within one system lasts
+     * @param later her route's warps after the first, in order
+     * @return the ticks, never negative
+     */
+    public static long laterWarpTicks(WarpDriveModel drive, long spinUpTicks, long systemFloorTicks,
+            List<LaterWarp> later) {
+        Objects.requireNonNull(drive, "drive");
+        Objects.requireNonNull(later, "later");
+        if (spinUpTicks < 0 || systemFloorTicks < 0) {
+            throw new IllegalArgumentException("times are not negative");
+        }
+        long rate = Math.max(1, drive.chargeWatts());
+        long total = 0;
+        for (LaterWarp warp : later) {
+            long charge = (drive.requiredWattTicks(warp.celestialMetres()) + rate - 1) / rate;
+            long transit = drive.transitTicks(warp.celestialMetres(), warp.celestialMetres());
+            if (warp.inSystem()) {
+                transit = Math.max(transit, systemFloorTicks);
+            }
+            // VALIDATING holds one tick before the coils draw anything.
+            total = Math.addExact(total, 1 + charge + spinUpTicks + transit);
+        }
+        return total;
     }
 
     /**
@@ -139,14 +220,30 @@ public final class WarpIntercept {
      */
     public static Solve solve(Her her, CelestialKey to, Optional<CelestialKey> here, long yourChargeTicks,
             long yourSpinUpTicks, long yourTransitTicks) {
+        return solve(her, to, here, yourChargeTicks, yourSpinUpTicks, yourTransitTicks, 0, 0);
+    }
+
+    /**
+     * @param her when she arrives
+     * @param to the end of her lane
+     * @param here the system the reading ship is in
+     * @param yourChargeTicks how long the reading ship's field takes to fill, from her own last step
+     * @param yourSpinUpTicks how long her spin-up holds her
+     * @param yourTransitTicks her own transit on the first warp of the route planned, at the factor she will fly
+     * @param laterTicks what her drive takes over the route's later warps ({@link #laterWarpTicks})
+     * @param stops how many times the route has her stop on the way and go on
+     * @return the course
+     */
+    public static Solve solve(Her her, CelestialKey to, Optional<CelestialKey> here, long yourChargeTicks,
+            long yourSpinUpTicks, long yourTransitTicks, long laterTicks, int stops) {
         Objects.requireNonNull(her, "her");
         Objects.requireNonNull(to, "to");
         Objects.requireNonNull(here, "here");
-        if (yourChargeTicks < 0 || yourSpinUpTicks < 0 || yourTransitTicks < 0) {
+        if (yourChargeTicks < 0 || yourSpinUpTicks < 0 || yourTransitTicks < 0 || laterTicks < 0 || stops < 0) {
             throw new IllegalArgumentException("times are not negative");
         }
-        long yours = yourChargeTicks + yourSpinUpTicks + yourTransitTicks;
+        long yours = yourChargeTicks + yourSpinUpTicks + yourTransitTicks + laterTicks;
         return new Solve(true, Warp.Refusal.NONE, Optional.of(to), yours, her.arrivalTicks(),
-                her.arrivalTicks() - yours, her.exact());
+                her.arrivalTicks() - yours, her.exact(), stops);
     }
 }

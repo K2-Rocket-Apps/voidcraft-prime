@@ -14,7 +14,7 @@ import java.util.List;
  * @param rows the list's rows, the first at the top
  * @param card what is read of the chosen field or wake
  * @param intercept the INTERCEPT key
- * @param answer the three lines that say what came of the last INTERCEPT
+ * @param answer the four lines that say what came of the last INTERCEPT
  */
 public record WarpScanLayout(Rect back, Rect scope, List<Rect> rows, Rect card, Rect intercept, Rect answer) {
 
@@ -29,7 +29,7 @@ public record WarpScanLayout(Rect back, Rect scope, List<Rect> rows, Rect card, 
     private static final int TOP = 28;
     private static final int ROW_HIGH = 13;
     private static final int KEY_HIGH = 18;
-    private static final int ANSWER_HIGH = 30;
+    private static final int ANSWER_HIGH = 39;
     /** How near a field its pull on the grid is felt, in scope radii, and the most of the way in it draws a line. */
     private static final double PULL_REACH = 0.34;
     private static final double PULL_MOST = 0.78;

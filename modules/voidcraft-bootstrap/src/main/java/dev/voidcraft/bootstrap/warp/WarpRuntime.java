@@ -729,7 +729,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      * ADR-0186: INTERCEPT, from the station pipeline. The handle is resolved against the scan her crew were last sent;
      * a route to the end of the lane it read is planned from her own charts and confirmed, and her warp is armed for it
      * by the ordinary ARM, so her cores, factor, power and group decide it as for any warp. Her crew are shown the
-     * answer, with how much sooner (at least) or later she would arrive.
+     * answer, with how much sooner (at least) or later she would arrive going now at full power, over every warp of
+     * the route, and how many stops it has on the way, which nothing can time.
      *
      * @param ship the ship's incarnation
      * @param handle the field's handle in her crew's picture
@@ -768,6 +769,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             return answer(ship.ship(), handle, refused.get(), her.toName());
         }
         CelestialKey to = her.to().orElseThrow();
+        Optional<RoutePlanBook.Confirmed> before = nav.get().plans().of(ship.ship());
         dev.voidcraft.domain.navigation.RoutePlanner.Result planned = nav.get().plan(ship.ship(), to,
                 dev.voidcraft.model.navigation.RoutePreference.FASTEST);
         if (planned.plan().isEmpty() || !nav.get().plans().confirm(planned.plan().get(), nav.get().tick(),
@@ -778,12 +780,15 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         // Her ordinary ARM, after the route it needs: cores, factor, power and her group all decide it here.
         Refusal armed = command(ship, Intent.ARM, actor, tick);
         if (armed != Refusal.NONE) {
+            // Refused, she keeps the course her crew had, not one she was never armed for.
+            putBackRoute(nav.get().plans(), ship.ship(), before);
             return answer(ship.ship(), handle, WarpIntercept.Solve.refusedFor(armed), her.toName());
         }
         int spinUp = machine.tuning().spinUpTicks(recordOf(ship.ship()).way());
         WarpIntercept.Her hers;
         if (her.etaTicks() != dev.voidcraft.model.warp.WarpFieldReading.UNKNOWN || !read.get().inSystem()) {
-            hers = WarpIntercept.her(her, Math.max(1.0, read.get().laneMetres()),
+            double left = Math.max(1.0, read.get().laneMetres());
+            hers = WarpIntercept.her(her, left, Math.max(left, read.get().wholeLaneMetres()),
                     machine.tuning().spinUpTicks(her.kind().orElse(Warp.Kind.NORMAL)), config.secondsPerLightYear());
         } else {
             // A jump within one system lasts its floor however short it is.
@@ -791,23 +796,100 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                     : machine.tuning().spinUpTicks(her.kind().orElse(Warp.Kind.NORMAL))) + SYSTEM_TRANSIT_TICKS,
                     false);
         }
+        // Her own time, going now at full power: her coils' rated draw, not what her plant serves them, which before
+        // they draw is not known (the screen says "at full power"). ARM's gather made these facts for the leg it took.
+        WarpRecord drive = recordOf(ship.ship());
         WarpFacts facts = lastFacts.get(ship.ship());
         long charge = 0;
         long transit = 0;
         if (facts != null) {
-            long left = Math.max(0, facts.drive().requiredWattTicks() - recordOf(ship.ship()).chargeWattTicks());
+            long left = Math.max(0, facts.drive().requiredWattTicks() - drive.chargeWattTicks());
             long rate = Math.max(1, facts.drive().chargeWatts());
-            charge = (left + rate - 1) / rate;
+            // VALIDATING holds one tick before the coils draw anything.
+            charge = 1 + (left + rate - 1) / rate;
             transit = facts.drive().transitTicks();
         }
-        return answer(ship.ship(), handle, WarpIntercept.solve(hers, to, here, charge, spinUp, transit),
-                her.toName());
+        NavigationService charts = nav.get();
+        Later rest = later(planned.plan().get().legs(), drive.leg().map(WarpLeg::to).orElse(to),
+                leg -> charts.catalog().systemOf(leg.to()).flatMap(system -> charts.space().system(system))
+                        .map(d -> (double) d.metresPerWorldMetre()).orElse(1.0));
+        long laterTicks = WarpIntercept.laterWarpTicks(flownDrive(ship, drive), spinUp, SYSTEM_TRANSIT_TICKS,
+                rest.warps());
+        return answer(ship.ship(), handle, WarpIntercept.solve(hers, to, here, charge, spinUp, transit, laterTicks,
+                rest.stops()), her.toName());
+    }
+
+    /**
+     * Puts back the course a ship had before an INTERCEPT whose ARM was refused confirmed its own.
+     *
+     * @param plans the route book
+     * @param ship the ship
+     * @param before her confirmed plan before the INTERCEPT, if she had one
+     */
+    static void putBackRoute(RoutePlanBook plans, ShipKey ship, Optional<RoutePlanBook.Confirmed> before) {
+        if (before.isPresent()) {
+            plans.restore(List.of(before.get()));
+        } else {
+            plans.clear(ship);
+        }
+    }
+
+    /**
+     * Her route past the warp she was armed for.
+     *
+     * @param warps the later warps her drive times, in order
+     * @param stops every leg but the armed one: where her crew slow her and arm again, or fly her, which nothing times
+     */
+    record Later(List<WarpIntercept.LaterWarp> warps, int stops) {
+    }
+
+    /**
+     * ADR-0186: what of an INTERCEPT's route lies past the warp her ARM took, read as her drive will fly it.
+     *
+     * @param legs the confirmed route's legs, in order
+     * @param armedTo where the warp her ARM took ends
+     * @param systemScale the celestial metres a world metre stands for in a jump's system (for a jump within one)
+     * @return the later warps and the stops
+     */
+    static Later later(List<RouteLeg> legs, CelestialKey armedTo,
+            java.util.function.ToDoubleFunction<RouteLeg> systemScale) {
+        int armed = -1;
+        for (int i = 0; i < legs.size() && armed < 0; i++) {
+            if (legs.get(i).mode().warp() && legs.get(i).to().equals(armedTo)) {
+                armed = i;
+            }
+        }
+        List<WarpIntercept.LaterWarp> warps = new ArrayList<>();
+        for (int i = armed + 1; i < legs.size(); i++) {
+            RouteLeg leg = legs.get(i);
+            if (leg.mode() == LegMode.WARP) {
+                warps.add(new WarpIntercept.LaterWarp(Math.max(1.0, leg.distanceMetres()), false));
+            } else if (leg.mode() == LegMode.SYSTEM_WARP) {
+                // As her drive reads a jump within one system: its world metres at that system's scale.
+                warps.add(new WarpIntercept.LaterWarp(Math.max(1.0, leg.distanceMetres()
+                        * systemScale.applyAsDouble(leg)), true));
+            }
+        }
+        // Every leg but the one she is armed for has her stop and go on; with none found, every leg does.
+        return new Later(List.copyOf(warps), armed < 0 ? legs.size() : legs.size() - 1);
+    }
+
+    /**
+     * Forgets the picture a player was last sent: their client let go of it on leaving or joining, so the next scan
+     * sends it again however little it changed.
+     *
+     * @param sent what each player was last sent
+     * @param player the player
+     */
+    static void forgetScans(Map<UUID, byte[]> sent, UUID player) {
+        sent.remove(player);
     }
 
     /** Shows her crew the answer, and returns its refusal. */
     private Refusal answer(ShipKey ship, int handle, WarpIntercept.Solve solve, String toName) {
         scans.answered(ship, new dev.voidcraft.contract.warp.WarpScanProjection.Intercept(handle, solve.refusal(),
-                toName, solve.yourArrivalTicks(), solve.herArrivalTicks(), solve.marginTicks(), solve.exact()), clock);
+                toName, solve.yourArrivalTicks(), solve.herArrivalTicks(), solve.marginTicks(), solve.exact(),
+                Math.min(solve.stops(), dev.voidcraft.contract.warp.WarpScanProjection.Intercept.MAX_STOPS)), clock);
         return solve.refusal();
     }
 
@@ -3158,6 +3240,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     public void onDisconnect(ServerPlayer player) {
         // Their client forgets every warp; back aboard, they are told her drive afresh.
         carriedBy.remove(player.getUUID());
+        // And their scan picture: the next scan sends it again however little it changed.
+        forgetScans(scanSent, player.getUUID());
         audience.disconnected(player.getUUID());
         Optional<ShipKey> aboard = ships.shipCarrying(player);
         if (aboard.isEmpty() || !records.containsKey(aboard.get())) {
@@ -3181,6 +3265,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      */
     public void onJoin(ServerPlayer player) {
         joined.add(player.getUUID());
+        // Their client cleared its scan picture on joining: a relog between two scans is sent it again.
+        forgetScans(scanSent, player.getUUID());
         WarpJournal.CrewRecord record = crewRecords.get(player.getUUID());
         if (record != null && journalOf(record.ship()).moveGeneration() != record.moveGeneration()) {
             placeOnJoin.put(player.getUUID(), record.ship());
@@ -3445,9 +3531,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             return;
         }
         Map<ShipKey, List<UUID>> crews = new HashMap<>();
-        Map<UUID, ServerPlayer> online = new HashMap<>();
         for (ServerPlayer player : level.players()) {
-            online.put(player.getUUID(), player);
             ships.shipCarrying(player).ifPresent(ship -> crews.computeIfAbsent(ship, ignored -> new ArrayList<>())
                     .add(player.getUUID()));
         }
@@ -3477,18 +3561,35 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         Map<UUID, dev.voidcraft.contract.warp.WarpScanProjection> pictures =
                 scans.pictures(observers, targets, wakes, hiddenFrom, clock);
         projectScanners(scanning);
-        for (Map.Entry<UUID, dev.voidcraft.contract.warp.WarpScanProjection> picture : pictures.entrySet()) {
-            byte[] bytes = scanCodec.encode(picture.getValue());
-            if (!java.util.Arrays.equals(bytes, scanSent.get(picture.getKey()))
-                    && WarpPackets.sendScan(online.get(picture.getKey()), bytes)) {
-                scanSent.put(picture.getKey(), bytes);
+        Map<UUID, byte[]> encoded = new HashMap<>();
+        pictures.forEach((player, picture) -> encoded.put(player, scanCodec.encode(picture)));
+        // One gone from space is not among this level's players: they are found on the server's list, so a player who
+        // changed dimension is told to let go of the picture too.
+        deliverScans(encoded, scanSent, scanCodec.encode(dev.voidcraft.contract.warp.WarpScanProjection.none()),
+                (id, bytes) -> WarpPackets.sendScan(server.getPlayerList().getPlayer(id), bytes));
+    }
+
+    /**
+     * Sends each picture that changed since it was last sent, and the empty picture once to each player sent one who
+     * is pictured no longer, through the one send.
+     *
+     * @param pictures each pictured player's picture, encoded
+     * @param sent what each player was last sent; kept up to date
+     * @param none the empty picture, encoded
+     * @param send sends bytes to a player, answering whether they could be sent
+     */
+    static void deliverScans(Map<UUID, byte[]> pictures, Map<UUID, byte[]> sent, byte[] none,
+            java.util.function.BiPredicate<UUID, byte[]> send) {
+        for (Map.Entry<UUID, byte[]> picture : pictures.entrySet()) {
+            if (!java.util.Arrays.equals(picture.getValue(), sent.get(picture.getKey()))
+                    && send.test(picture.getKey(), picture.getValue())) {
+                sent.put(picture.getKey(), picture.getValue());
             }
         }
-        byte[] none = scanCodec.encode(dev.voidcraft.contract.warp.WarpScanProjection.none());
-        for (java.util.Iterator<Map.Entry<UUID, byte[]>> it = scanSent.entrySet().iterator(); it.hasNext();) {
-            Map.Entry<UUID, byte[]> sent = it.next();
-            if (!pictures.containsKey(sent.getKey())) {
-                WarpPackets.sendScan(online.get(sent.getKey()), none);
+        for (java.util.Iterator<Map.Entry<UUID, byte[]>> it = sent.entrySet().iterator(); it.hasNext();) {
+            Map.Entry<UUID, byte[]> each = it.next();
+            if (!pictures.containsKey(each.getKey())) {
+                send.test(each.getKey(), none);
                 it.remove();
             }
         }
@@ -3725,13 +3826,36 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         return crew;
     }
 
+    /** Nobody aboard any ship: whom a ship's stealth hides her from exactly when it is on (ADR-0148 D5). */
+    private static final UUID NOBODY_ABOARD = new UUID(0L, 0L);
+
+    /**
+     * ADR-0186 B3 with D4: the wake a departure or an arrival leaves. A ship her stealth hides as she goes or comes
+     * leaves none, so no scanner can tell afterwards, once she has dropped it, that a hidden ship went or came there.
+     *
+     * @param ship the ship
+     * @param kind the warp event
+     * @param at where it happened
+     * @param leg her lane
+     * @param tick the warp clock
+     * @param way her drive
+     * @param factor her factor
+     * @param hidden whether her stealth hides her now
+     * @return the wake, if one is left
+     */
+    static Optional<WarpWakes.Wake> wakeOf(ShipKey ship, Warp.EventKind kind, WorldPoint at, Optional<WarpLeg> leg,
+            long tick, Warp.Kind way, int factor, boolean hidden) {
+        if (hidden || leg.isEmpty() || (kind != Warp.EventKind.DEPART && kind != Warp.EventKind.ARRIVE)) {
+            return Optional.empty();
+        }
+        return Optional.of(new WarpWakes.Wake(ship, kind == Warp.EventKind.DEPART ? WarpWakes.End.DEPARTED
+                : WarpWakes.End.ARRIVED, at, leg.get(), tick, way, factor));
+    }
+
     /** Tells observers near a warp event what they would see: never the bubble's own riders, who have the tunnel. */
     private void announce(ShipKey ship, Warp.EventKind kind, WorldPoint at, float radius, WarpRecord record) {
-        if ((kind == Warp.EventKind.DEPART || kind == Warp.EventKind.ARRIVE) && record.leg().isPresent()) {
-            wakes.left(new WarpWakes.Wake(ship, kind == Warp.EventKind.DEPART
-                    ? WarpWakes.End.DEPARTED : WarpWakes.End.ARRIVED,
-                    at, record.leg().get(), clock, record.way(), record.factor()));
-        }
+        wakeOf(ship, kind, at, record.leg(), clock, record.way(), record.factor(),
+                hiddenFrom.test(ship, NOBODY_ABOARD)).ifPresent(wakes::left);
         ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
         if (level == null) {
             return;
@@ -3900,12 +4024,11 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         Optional<NavigationService> nav = sources.navigation().get();
         WarpFacts.RouteFact route = nav.map(n -> routeFact(n, key)).orElse(WarpFacts.RouteFact.none());
         Optional<WarpLeg> leg = record.leg().or(route::warpLeg);
-        WarpFacts.DriveCoreFacts cores = driveCoresOf(key, record);
-        WarpDriveModel coils = driveOf(key, mass);
-        // A group goes at its slowest ship's factor: she is flown no faster than the others, and her top is theirs.
-        java.util.OptionalInt besides = groupSpeed(key, WarpFactors.clamp(record.factor(),
-                coils.topFactor(record.way(), cores.grade(record.way()))));
-        WarpDriveModel drive = flown(coils, record, cores, besides);
+        Drive flying = drive(key, record, mass);
+        WarpFacts.DriveCoreFacts cores = flying.cores();
+        WarpDriveModel coils = flying.coils();
+        java.util.OptionalInt besides = flying.besides();
+        WarpDriveModel drive = flying.flown();
         WarpFacts.CoreFacts core = coreOf(key);
         long served = 0;
         for (ComponentRecord coil : sources.registry().byCapability(key, WarpCoilTypes.COIL_CAPABILITY)) {
@@ -3946,6 +4069,34 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 leg.isEmpty() || kinematics.isEmpty() || linedUp(key, leg.get(), kinematics.get()), cores);
         lastFacts.put(key, facts);
         return facts;
+    }
+
+    /**
+     * Her drive as she would fly it now.
+     *
+     * @param cores her drive cores
+     * @param coils her coils at her mass
+     * @param besides the factor a group holds her to, when she is in one
+     * @param flown the drive she goes by, at the factor she flies
+     */
+    private record Drive(WarpFacts.DriveCoreFacts cores, WarpDriveModel coils, java.util.OptionalInt besides,
+            WarpDriveModel flown) {
+    }
+
+    private Drive drive(ShipKey key, WarpRecord record, double mass) {
+        WarpFacts.DriveCoreFacts cores = driveCoresOf(key, record);
+        WarpDriveModel coils = driveOf(key, mass);
+        // A group goes at its slowest ship's factor: she is flown no faster than the others, and her top is theirs.
+        java.util.OptionalInt besides = groupSpeed(key, WarpFactors.clamp(record.factor(),
+                coils.topFactor(record.way(), cores.grade(record.way()))));
+        return new Drive(cores, coils, besides, flown(coils, record, cores, besides));
+    }
+
+    /** Her drive as she would fly it now, at her mass: what INTERCEPT times her later warps with. */
+    private WarpDriveModel flownDrive(ShipHandle ship, WarpRecord record) {
+        double mass = ships.state().kinematicsOf(ship).value().map(k -> k.mass().massKg())
+                .orElse(WarpDriveModel.REFERENCE_MASS_KILOGRAMS);
+        return drive(ship.ship(), record, mass).flown();
     }
 
     private WarpFacts.RouteFact routeFact(NavigationService nav, ShipKey ship) {

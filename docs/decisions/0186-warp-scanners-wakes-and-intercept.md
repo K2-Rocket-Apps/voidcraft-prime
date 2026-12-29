@@ -52,7 +52,12 @@ any scanner's range. The server reduces every field to what the observer's class
 (`WarpScan`, `WarpScanService`). Each crew is sent a picture of per-ship handles (no ship label, no key, no route:
 system names only, and only at capital and up), bearing and elevation in whole degrees, range to 100 m. It is
 sent once a second and only when it changed, and a player no longer aboard a scanning ship is sent the empty
-picture once. Every active ship in space with a scanner reads, crewed or not, so a server seat can act on her picture.
+picture once. What a player was last sent is forgotten when they leave and when they join, because their client clears
+its picture on joining, so one who relogs between two scans is sent it again. (A dimension change needs nothing: the
+client keeps its picture through one, and a scan while they are away sends the empty one.) A handle is given once for
+as long as the server runs, from one count for every reading ship: a ship's handles are let go when she does not read
+for a pass, and a crew member can move to another ship, while their client still holds the handle they chose. Every
+active ship in space with a scanner reads, crewed or not, so a server seat can act on her picture.
 
 ### D4. Stealth
 
@@ -83,9 +88,17 @@ is `ALREADY_THERE`, no charted route there `NO_INTERCEPT_ROUTE`. Otherwise the s
 route there and arms the drive by the ordinary `ARM`, so every core, factor, power, group and drive rule still decides.
 It is never refused for being late. The answer, kept in the crew's picture for a minute, gives both arrivals and the
 margin: hers is the earliest she could make (her coils' top factor over what is left of her lane; exact only at
-strategic), and ours assumes our coils charge at their rated draw. There is no per-row preview: it is worked out
-when the order is given. `/warp intercept <handle>`, `/voidcraftdev warp <ship> intercept <handle>`, and Lumen's
-`warp_order` with `order: "intercept"` and its `handle` give the same order; Lumen reads the picture through
+strategic), and ours is what our drive takes going now at full power: our coils' rated draw, not what our plant will
+serve them, which is not known before they draw (the answer says "at full power"). It counts every warp of the route,
+by the functions the drive flies them with: the first from the field as it stands, each later one from an empty field
+(every ENGAGE spends it), each with ARM's checking tick, its spin-up and its transit at our factor. Between two warps
+a ship drops out at speed and must be slowed before a field will charge, her coils cool, and her crew arm, confirm and
+engage again: nothing can time that, so the answer counts each leg but the armed one as a stop
+(`WarpScanProjection.Intercept.stops`, at most 255). With no stop the margin is as sure as her time is. With any, our
+time is only the soonest we could arrive and no lead is claimed; only when her time was read exactly and we arrive
+after her even so is the margin sure, and then we are at least that much later. There is no per-row preview: it is
+worked out when the order is given. `/warp intercept <handle>`, `/voidcraftdev warp <ship> intercept <handle>`, and
+Lumen's `warp_order` with `order: "intercept"` and its `handle` give the same order; Lumen reads the picture through
 `ship_system_status` (`scanner`).
 
 ### D8. Ten ships carry one
@@ -112,5 +125,6 @@ the same class) until its look is designed. No sound was added.
 
 - Unit: `WarpScannerClassesTest`, `WarpScannerTypesTest`, `DisclosureMatrixTest`, `WarpScanTest`, `WarpScanCodecTest`,
   `WarpScanServiceTest`, `WarpWakesTest`, `EmissionMathTest`, `WarpFieldEmissionTest`, `WarpInterceptTest`,
-  `InterceptCommandTest`, `WarpEventAudienceTest`, `WarpScannerFittingTest`, `WarpScannerProjectionTest`,
+  `InterceptCommandTest`, `WarpInterceptRouteTest`, `WarpEventAudienceTest`, `WarpScannerFittingTest`,
+  `WarpScannerProjectionTest`,
   `WarpPowerBudgetTest`, `WarpInspectionScanTest`, `LumenWarpScannerManualTest`, `LumenSystemToolsTest`.

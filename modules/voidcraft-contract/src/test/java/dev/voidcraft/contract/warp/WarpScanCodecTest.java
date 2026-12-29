@@ -108,7 +108,8 @@ class WarpScanCodecTest {
         assertTrue(codec.encode(new WarpScanProjection(WarpScanProjection.Status.READING,
                 Optional.of(ComponentGrade.STRATEGIC), rows, full, Optional.of(new WarpScanProjection.Intercept(
                         Integer.MAX_VALUE, Warp.Refusal.NO_INTERCEPT_ROUTE, longName, Long.MAX_VALUE, Long.MAX_VALUE,
-                        Long.MIN_VALUE, true)))).length <= WarpScanCodec.MAX_BYTES);
+                        Long.MIN_VALUE, true, WarpScanProjection.Intercept.MAX_STOPS)))).length
+                <= WarpScanCodec.MAX_BYTES);
     }
 
     /** ADR-0186 B5: the answer to an INTERCEPT round-trips, refused or planned, and the budget holds. */
@@ -117,7 +118,10 @@ class WarpScanCodecTest {
         for (WarpScanProjection.Intercept answer : List.of(
                 new WarpScanProjection.Intercept(2, Warp.Refusal.NONE, "Vael", 1_300, 2_000, 700, true),
                 new WarpScanProjection.Intercept(1, Warp.Refusal.LANE_NOT_READ, "", 0, 0, 0, false),
-                new WarpScanProjection.Intercept(3, Warp.Refusal.NONE, "Vael", 9_000, 2_000, -7_000, false))) {
+                new WarpScanProjection.Intercept(3, Warp.Refusal.NONE, "Vael", 9_000, 2_000, -7_000, false),
+                new WarpScanProjection.Intercept(4, Warp.Refusal.NONE, "Vael", 1_000, 2_000, 1_000, false, 3),
+                new WarpScanProjection.Intercept(5, Warp.Refusal.NONE, "Vael", 1_000, 2_000, 1_000, true,
+                        WarpScanProjection.Intercept.MAX_STOPS))) {
             WarpScanProjection picture = new WarpScanProjection(WarpScanProjection.Status.READING,
                     Optional.of(ComponentGrade.CAPITAL), List.of(), List.of(), Optional.of(answer));
             assertEquals(picture, codec.decode(codec.encode(picture)));
@@ -150,5 +154,16 @@ class WarpScanCodecTest {
         assertThrows(IllegalArgumentException.class, () -> codec.decode(newer));
         assertThrows(IllegalArgumentException.class, () -> codec.decode(new byte[0]));
         assertThrows(IllegalArgumentException.class, () -> codec.decode(new byte[WarpScanCodec.MAX_BYTES + 1]));
+    }
+
+    /** ADR-0186 B5: an answer counts its stops from none to its most, and no further. */
+    @Test
+    void anInterceptCountsItsStopsWithinItsBounds() {
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> new WarpScanProjection.Intercept(1, Warp.Refusal.NONE, "Vael", 1, 1, 0, false, -1));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> new WarpScanProjection.Intercept(1, Warp.Refusal.NONE, "Vael", 1, 1, 0, false,
+                        WarpScanProjection.Intercept.MAX_STOPS + 1));
+        assertEquals(0, new WarpScanProjection.Intercept(1, Warp.Refusal.NONE, "Vael", 1, 1, 0, false).stops());
     }
 }
