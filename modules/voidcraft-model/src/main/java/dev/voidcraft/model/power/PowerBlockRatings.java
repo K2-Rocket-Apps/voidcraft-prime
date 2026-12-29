@@ -7,8 +7,10 @@ import java.util.Objects;
  * The declared capacity a placed reactor core or storage block authors in each class (Issue #271,
  * ADR-0070).
  *
- * <p>The standard column is exactly what the one reactor core and one storage block authored
- * before classes existed; {@code PowerDiscoveryRules} reads it from here, so what a placed block
+ * <p>The standard reactor core is exactly what the one reactor core authored before classes
+ * existed; a storage block holds 100 ticks of its class's core since ADR-0016 Amendment 1, and a
+ * battery saved at its old size is read at the new one ({@link #currentStorageCapacity}).
+ * {@code PowerDiscoveryRules} reads both from here, so what a placed block
  * declares and what its tooltip quotes cannot drift apart. A light or capital core also runs its
  * own {@link ReactorProfile} — see {@link ReactorTuning#profileFor(int, ComponentGrade)} — which is
  * what makes its declared output coolable at 100%.
