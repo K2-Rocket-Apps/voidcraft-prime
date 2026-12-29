@@ -175,11 +175,16 @@ public final class WarpClient {
         });
         WorldRenderEvents.AFTER_TRANSLUCENT.register(WarpEventEffects::render);
         dev.voidcraft.adapter.fabric.client.farhull.FarHullPass.look(MovieOutside.BEYOND);
-        // Her hull is made ready while she charges, so that it is there from the Warp camera's first look at her.
+        // Hulls near are made ready ahead of any warp and kept; one that charges here is brought up to date at once.
         WorldRenderEvents.AFTER_TRANSLUCENT.register(context -> {
             Minecraft client = Minecraft.getInstance();
-            if (MOVIE && client.player != null && !RenderPass.secondary() && VISUALS.current().state().busy()) {
-                WarpHold.aboard(client.player).ifPresent(ship -> WarpHullModel.prepare(client.level, ship));
+            if (MOVIE && client.player != null && !RenderPass.secondary()) {
+                java.util.Optional<Long> aboard = WarpHold.aboard(client.player);
+                if (aboard.isPresent() && VISUALS.current().state().busy()) {
+                    WarpHullModel.prepare(client.level, aboard.get());
+                } else {
+                    WarpHullModel.ahead(client.level, aboard.orElse(null), client.player.position());
+                }
             }
         });
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents.CHUNK_LOAD.register(
@@ -481,6 +486,7 @@ public final class WarpClient {
         steppedOff = false;
         MovieWarpAudio.forgetTrip();
         WarpScanView.forget();
+        WarpHullModel.clear();
         forget();
     }
 
@@ -500,7 +506,7 @@ public final class WarpClient {
         FOLLOW.serverSecond();
     }
 
-    /** A block changed on this client: a hull made ready with it is made again. */
+    /** A block changed on this client: the part it is in, of a hull made ready, is made again. */
     public static void blockChanged(net.minecraft.core.BlockPos at) {
         WarpHullModel.changed(at);
     }
