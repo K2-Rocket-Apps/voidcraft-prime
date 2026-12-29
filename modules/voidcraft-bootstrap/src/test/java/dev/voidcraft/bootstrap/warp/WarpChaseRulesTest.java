@@ -382,4 +382,14 @@ class WarpChaseRulesTest {
         assertEquals(List.of(HOST), failed.get(Warp.BreachRole.HOST));
         assertEquals(List.of(MATE), failed.get(Warp.BreachRole.MATE));
     }
+
+    @Test
+    void aChaserAndTheShipSheChasesNeverGoTogetherAndTwoChasersOfOneMay() {
+        java.util.function.Function<ShipKey, Optional<ShipKey>> pursues = ship -> ship.equals(FIRST)
+                || ship.equals(SECOND) ? Optional.of(HOST) : Optional.empty();
+        assertTrue(WarpChaseRules.apart(FIRST, HOST, pursues), "she chases him");
+        assertTrue(WarpChaseRules.apart(HOST, FIRST, pursues), "he is chased by her");
+        assertFalse(WarpChaseRules.apart(FIRST, SECOND, pursues), "two chasers of one ship may go as one");
+        assertFalse(WarpChaseRules.apart(HOST, MATE, pursues), "nobody else is kept apart");
+    }
 }

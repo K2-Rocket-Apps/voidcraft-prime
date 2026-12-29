@@ -632,6 +632,17 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     }
 
     /**
+     * @param ship a ship
+     * @return {@code inspect}'s line of what a chase holds of her ({@link WarpInspection#chaseLine})
+     */
+    String chaseLine(ShipKey ship) {
+        List<ShipKey> chasedBy = chases.all().stream().filter(p -> p.chased().equals(ship))
+                .map(WarpChases.Pursuit::chaser).toList();
+        return WarpInspection.chaseLine(chases.of(ship), chases.closingToldOf(ship), breakIns.stageOf(ship),
+                recordOf(ship).bubble(), joining(ship), chasedBy);
+    }
+
+    /**
      * @param chaser a ship
      * @return why her pursuit failed, {@link Refusal#NONE} unless it did
      */
@@ -1306,7 +1317,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         double[] size = sizeOf(ship);
         armedBeside.left(key);
         WarpGroups.Group group = groups.engaged(key, record.leg().get().lane().toString(), record.way(),
-                frame.worldAnchor(), size[0], size[1], clock);
+                frame.worldAnchor(), size[0], size[1], clock, other -> apart(key, other));
         LOGGER.info("WARP-GROUP ship={} request={} place={} of {} leader={} unit={}m", key, record.request(),
                 group.place(key), group.members().size(), group.leader(), Math.round(group.unit()));
         WarpJournal journal = journalOf(key);
@@ -1367,8 +1378,25 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         }
         double[] size = sizeOf(ship);
         return Optional.of(armedBeside.engaged(ship.ship(), record.leg().get().lane().toString(), record.way(),
-                frame.get().worldAnchor(), size[0], size[1], clock));
+                frame.get().worldAnchor(), size[0], size[1], clock, other -> apart(ship.ship(), other)));
     }
+
+    /** @return whether these two may not go as one group: one chases the other ({@link WarpChaseRules#apart}) */
+    private boolean apart(ShipKey one, ShipKey other) {
+        return WarpChaseRules.apart(one, other, this::pursues);
+    }
+
+    /** @return the ship she pursues, or is being armed to pursue on this order; empty for none, or one that failed */
+    private Optional<ShipKey> pursues(ShipKey ship) {
+        if (ship.equals(armingChaser)) {
+            return Optional.ofNullable(armingChased);
+        }
+        return chases.of(ship).filter(p -> p.join() != Warp.ChaseJoin.FAILED).map(WarpChases.Pursuit::chased);
+    }
+
+    /** The chaser a SLIPSTREAM order is arming, and whom for, while it arms: her pursuit is recorded only after. */
+    private ShipKey armingChaser;
+    private ShipKey armingChased;
 
     /**
      * Once a tick, after every ship's step: each ship foreseen in another's slot has her place there made, measured
@@ -1594,8 +1622,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(side, "side");
         Refusal refusal = orderChase(ship, handle, side, actor, tick);
-        LOGGER.info("WARP-SLIPSTREAM ship={} handle={} side={} actor={} answer={}", ship.ship(), handle, side, actor,
-                refusal);
+        LOGGER.info("WARP-SLIPSTREAM ship={} handle={} side={} actor={} answer={}{}", ship.ship(), handle, side, actor,
+                refusal, words(refusal));
         return refusal;
     }
 
@@ -1621,7 +1649,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             tellChaseEndings();
             refusal = Refusal.NONE;
         }
-        LOGGER.info("WARP-SLIPSTREAM ship={} cancel actor={} answer={}", ship.ship(), actor, refusal);
+        LOGGER.info("WARP-SLIPSTREAM ship={} cancel actor={} answer={}{}", ship.ship(), actor, refusal,
+                words(refusal));
         return refusal;
     }
 
@@ -1641,11 +1670,20 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         if (order.refusal() != Refusal.NONE) {
             return order.refusal();
         }
-        Refusal armed = switch (order.arm()) {
-            case INTERCEPT -> intercept(ship, handle, actor, tick);
-            case LANE_END -> armFor(ship, wake.orElseThrow().leg().to(), actor, tick);
-            case NONE -> Refusal.NONE;
-        };
+        // Armed as the chaser she is about to be, so that she is not foreseen in her quarry's group at ARM.
+        armingChaser = ship.ship();
+        armingChased = chased.orElseThrow();
+        Refusal armed;
+        try {
+            armed = switch (order.arm()) {
+                case INTERCEPT -> intercept(ship, handle, actor, tick);
+                case LANE_END -> armFor(ship, wake.orElseThrow().leg().to(), actor, tick);
+                case NONE -> Refusal.NONE;
+            };
+        } finally {
+            armingChaser = null;
+            armingChased = null;
+        }
         if (armed != Refusal.NONE) {
             return armed;
         }
@@ -1999,11 +2037,17 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                         mine.way()), clock), clock);
     }
 
+    /** A refusal's words for the server log, as her crew are told them: empty for {@link Refusal#NONE}. */
+    static String words(Refusal refusal) {
+        return refusal == Refusal.NONE ? "" : " (" + refusal.text() + (refusal.fix().isEmpty() ? ""
+                : "; " + refusal.fix()) + ")";
+    }
+
     private void failChase(ShipKey chaser, Refusal why) {
         chases.failed(chaser, why);
         // A break-in told is told FAILED to everyone it was told to; a warning she was closing, to the chased crew.
         tellChaseEndings();
-        LOGGER.info("WARP-CHASE ship={} failed: {}", chaser, why);
+        LOGGER.info("WARP-CHASE ship={} failed: {}{}", chaser, why, words(why));
         sources.crewMessage().accept(chaser, "Slipstream chase ended: " + why.text() + ".");
     }
 

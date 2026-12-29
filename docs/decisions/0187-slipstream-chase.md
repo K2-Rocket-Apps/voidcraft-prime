@@ -39,6 +39,12 @@ afterwards, both in `WarpChaseRules`:
   `SlipstreamJoin.adopted`); a guest who is the new leader herself is no guest (`SlipstreamJoin.unboarded`). Without
   it she rode in a slot her host had left, and after a restart was taken into the bubble he had broken into.
 
+A chaser never goes to warp in the same group as the ship she chases, nor the chased in hers (`WarpChaseRules.apart`,
+asked by `WarpGroups.engaged` at ENGAGE and by the foresight at ARM). The first live run (2026-12-29) found it: the
+scenario's chaser, armed beside the Kestrel on her lane and engaged a tick after her, went as her follower in her slot,
+and was never behind her to catch her. SLIPSTREAM arms her as the chaser she is about to be, so she is not foreseen in
+her quarry's group either. Two chasers of one ship may still go as one group.
+
 Several of one formation breaking into one bubble on the same tick, as the scenario's chasers do, come in one after
 another in the order they ordered it, each at a place of her own.
 

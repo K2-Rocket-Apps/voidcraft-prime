@@ -57,6 +57,40 @@ class WarpGroupsTest {
         assertFalse(full == engage(groups, 17, 5_000, HERE), "seven is a full group");
     }
 
+    /** Seen live (2026-12-29): a chaser engaged beside her quarry rode in her formation, and there was no chase. */
+    @Test
+    void aChaserNeverGoesInTheGroupOfTheShipSheChases() {
+        WarpGroups groups = new WarpGroups();
+        WarpGroups.Group quarry = engage(groups, 0, 1_000, HERE);
+        WarpGroups.Group chaser = groups.engaged(ship(1), LANE, Warp.Kind.NORMAL, new WorldPoint(200, 64, 100), 80,
+                30, 1_001, other -> other.equals(ship(0)));
+        assertFalse(quarry == chaser, "she flies her own warp after her");
+        assertEquals(0, chaser.place(ship(1)));
+        assertEquals(List.of(ship(0)), quarry.members());
+        assertSame(quarry, engage(groups, 2, 1_002, new WorldPoint(150, 64, 100)), "anyone else still goes with her");
+    }
+
+    @Test
+    void norInAGroupHerQuarryFollowsIn() {
+        WarpGroups groups = new WarpGroups();
+        WarpGroups.Group led = engage(groups, 0, 1_000, HERE);
+        assertSame(led, engage(groups, 1, 1_001, new WorldPoint(180, 64, 100)));
+        WarpGroups.Group chaser = groups.engaged(ship(2), LANE, Warp.Kind.NORMAL, new WorldPoint(140, 64, 100), 80,
+                30, 1_002, other -> other.equals(ship(1)));
+        assertFalse(led == chaser);
+        assertEquals(List.of(ship(0), ship(1)), led.members());
+    }
+
+    @Test
+    void aQuarryWhoEngagesAfterHerChaserDoesNotGoInHerGroup() {
+        WarpGroups groups = new WarpGroups();
+        WarpGroups.Group chaser = engage(groups, 1, 1_000, HERE);
+        WarpGroups.Group quarry = groups.engaged(ship(0), LANE, Warp.Kind.NORMAL, new WorldPoint(200, 64, 100), 80,
+                30, 1_001, other -> other.equals(ship(1)));
+        assertFalse(chaser == quarry);
+        assertEquals(0, quarry.place(ship(0)));
+    }
+
     @Test
     void aGroupWhoseLeaderHasGoneTakesNoMore() {
         WarpGroups groups = new WarpGroups();

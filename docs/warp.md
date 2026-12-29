@@ -240,7 +240,8 @@ cancel`, or Lumen's `warp_order`.
   breaks into another bubble she leaves her formation as a leader who drops out does: the others keep their places and
   their own warp and come out on their own end tick, and the first of them in formation order leads the rest, so a
   chaser of one of them breaks into that ship's bubble. A guest of hers rides on with the new leader. Several of one
-  formation may break into one bubble on the same tick, each at a place of her own.
+  formation may break into one bubble on the same tick, each at a place of her own. A chaser never goes to warp in
+  the formation of the ship she chases, however near her she engages: she flies a warp of her own after her.
 - **How many.** One bubble holds `chase_max_ships` ships (default 6), the ships she left with counted. Their players,
   other riders and blocks are summed against 32, 64 and 24,576, so the capital hulls do not share a bubble. A hull's
   blocks are counted once each warp, so one built on between warps is counted again.

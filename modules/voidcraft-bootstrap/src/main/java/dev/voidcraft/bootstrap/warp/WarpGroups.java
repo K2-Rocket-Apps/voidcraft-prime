@@ -522,9 +522,30 @@ final class WarpGroups {
      * @return her group
      */
     Group engaged(ShipKey ship, String lane, Warp.Kind way, WorldPoint at, double length, double radius, long tick) {
+        return engaged(ship, lane, way, at, length, radius, tick, other -> false);
+    }
+
+    /**
+     * A ship engaged, kept out of every group holding a ship she may not go with: ADR-0187's chaser and the ship she
+     * chases each fly a warp of their own, or there is nothing to chase.
+     *
+     * @param ship the ship
+     * @param lane her lane's key
+     * @param way her kind of warp
+     * @param at where she is
+     * @param length her length as the Movie measures it, metres
+     * @param radius half her bounding box's diagonal, metres
+     * @param tick when
+     * @param apart whether she may not go in a group with that ship
+     * @return her group
+     */
+    Group engaged(ShipKey ship, String lane, Warp.Kind way, WorldPoint at, double length, double radius, long tick,
+            java.util.function.Predicate<ShipKey> apart) {
         Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(apart, "apart");
         left(ship);
-        Group group = groups.stream().filter(g -> g.takes(lane, way, at, tick)).findFirst().orElse(null);
+        Group group = groups.stream().filter(g -> g.takes(lane, way, at, tick)
+                && g.members().stream().noneMatch(apart)).findFirst().orElse(null);
         if (group == null) {
             group = new Group(lane, way, tick);
             groups.add(group);

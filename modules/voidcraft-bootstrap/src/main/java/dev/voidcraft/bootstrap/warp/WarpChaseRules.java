@@ -406,4 +406,19 @@ final class WarpChaseRules {
             case BREAK_IN_FAILED -> breachCrews(ended.pursuit().chaser(), host, members);
         };
     }
+
+    /**
+     * Whether two ships may not go to warp as one group: one chases the other. Seen live (2026-12-29): a chaser who
+     * engaged a tick after her quarry, beside her on her lane, went as her follower in her slot, and was never behind
+     * her to catch her. Two chasers of one ship may go as one.
+     *
+     * @param one a ship
+     * @param other another
+     * @param pursues the ship each pursues, or is being armed to pursue; empty for none
+     * @return whether they are kept apart
+     */
+    static boolean apart(ShipKey one, ShipKey other, java.util.function.Function<ShipKey, Optional<ShipKey>> pursues) {
+        return pursues.apply(one).filter(other::equals).isPresent()
+                || pursues.apply(other).filter(one::equals).isPresent();
+    }
 }

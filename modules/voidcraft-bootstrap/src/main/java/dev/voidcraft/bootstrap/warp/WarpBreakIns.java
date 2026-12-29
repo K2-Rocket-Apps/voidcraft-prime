@@ -95,6 +95,19 @@ final class WarpBreakIns {
         return now.isPresent() && now.getAsLong() == then;
     }
 
+    /**
+     * @param chaser a ship
+     * @return the stage last told of her break-in while it is kept, for {@code warp <ship> inspect}
+     */
+    java.util.Optional<Warp.BreachStage> stageOf(ShipKey chaser) {
+        return java.util.Optional.ofNullable(entries.get(chaser)).map(Entry::stage);
+    }
+
+    /** @return how many break-ins are kept */
+    int size() {
+        return entries.size();
+    }
+
     /** @return whether none is kept */
     boolean isEmpty() {
         return entries.isEmpty();

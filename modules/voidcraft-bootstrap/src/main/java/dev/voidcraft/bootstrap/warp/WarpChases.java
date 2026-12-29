@@ -141,6 +141,14 @@ final class WarpChases {
         return Optional.ofNullable(pursuits.get(chaser));
     }
 
+    /**
+     * @param chaser a ship
+     * @return whether the crew she chases were told she is closing, in this pursuit
+     */
+    boolean closingToldOf(ShipKey chaser) {
+        return closingTold.contains(chaser);
+    }
+
     /** @return every pursuit, in the order they were ordered */
     List<Pursuit> all() {
         return List.copyOf(pursuits.values());
