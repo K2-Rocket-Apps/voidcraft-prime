@@ -1772,8 +1772,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     }
 
     /**
-     * ADR-0187 C7: one stage of a break-in, told to the chaser's crew and to the crew of the bubble she breaks into.
-     * The shake is the strain before the tear and the tear's one knock, a strength and a length only.
+     * ADR-0187 C7: one stage of a break-in, told to the chaser's crew, to the crew of the bubble she breaks into, and
+     * to the crew of every other ship already in it ({@link Warp.BreachRole#MATE}, a weaker shake). The shake is the
+     * strain before the tear and the tear's one knock, a strength and a length only.
      */
     private void tellBreach(ShipKey chaser, ShipKey host, dev.voidcraft.domain.warp.BubbleSlots.Side side,
             Warp.BreachStage stage, int tearInTicks) {
@@ -1784,15 +1785,25 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         }
         int in = Math.max(0, Math.min(0xFFFF, tearInTicks));
         List<ServerPlayer> players = server.getPlayerList().getPlayers();
+        Warp.Breach whole = switch (stage) {
+            case TEAR -> Warp.Breach.tear(Warp.BreachRole.HOST, hostId.get(), guestId.get(), side.ordinal());
+            case BREAKING_IN -> new Warp.Breach(stage, Warp.BreachRole.HOST, hostId.get(), guestId.get(),
+                    side.ordinal(), in, Warp.Breach.STRAIN_PERMILLE, Math.min(in, Warp.Breach.MAX_SHAKE_TICKS));
+            default -> new Warp.Breach(stage, Warp.BreachRole.HOST, hostId.get(), guestId.get(), side.ordinal(), in,
+                    0, 0);
+        };
+        List<ShipKey> mates = breachMates(groups.of(host).map(WarpGroups.Group::members).orElse(List.of()), host,
+                chaser);
         for (Warp.BreachRole role : Warp.BreachRole.values()) {
-            Warp.Breach cue = switch (stage) {
-                case TEAR -> Warp.Breach.tear(role, hostId.get(), guestId.get(), side.ordinal());
-                case BREAKING_IN -> new Warp.Breach(stage, role, hostId.get(), guestId.get(), side.ordinal(), in,
-                        Warp.Breach.STRAIN_PERMILLE, Math.min(in, Warp.Breach.MAX_SHAKE_TICKS));
-                default -> new Warp.Breach(stage, role, hostId.get(), guestId.get(), side.ordinal(), in, 0, 0);
+            Warp.Breach cue = whole.toldTo(role);
+            List<ShipKey> crews = switch (role) {
+                case CHASER -> List.of(chaser);
+                case HOST -> List.of(host);
+                case MATE -> mates;
             };
-            ShipKey crew = role == Warp.BreachRole.CHASER ? chaser : host;
-            crewOf(crew, players).forEach(player -> WarpPackets.send(player, cue));
+            for (ShipKey crew : crews) {
+                crewOf(crew, players).forEach(player -> WarpPackets.send(player, cue));
+            }
         }
         if (stage == Warp.BreachStage.BREAKING_IN) {
             // Red through each ship's own alert book, as every alert is raised; it lapses by itself after the film.
@@ -1800,6 +1811,25 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             sources.alarm().accept(host, dev.voidcraft.model.alert.ShipAlertKind.SLIPSTREAM_BREACH);
         }
         LOGGER.info("WARP-BREACH stage={} chaser={} host={} side={} in={}", stage, chaser, host, side, in);
+    }
+
+    /**
+     * ADR-0187: who else feels a break-in: every ship of the host's group but the host and the chaser, the formation
+     * mates and the earlier guests already in his bubble.
+     *
+     * @param members the host's group, in place order; empty when he flies alone
+     * @param host the host
+     * @param chaser the ship breaking in
+     * @return the mates, in place order
+     */
+    static List<ShipKey> breachMates(List<ShipKey> members, ShipKey host, ShipKey chaser) {
+        List<ShipKey> mates = new ArrayList<>();
+        for (ShipKey member : members) {
+            if (!member.equals(host) && !member.equals(chaser)) {
+                mates.add(member);
+            }
+        }
+        return List.copyOf(mates);
     }
 
     /** ADR-0187 C7: the crew of the ship being chased are told a ship is closing, when their own scanner reads. */

@@ -259,6 +259,10 @@ class WarpCodecTest {
         assertEquals(Warp.Breach.TEAR_PERMILLE, tear.shakePermille());
         assertEquals(Warp.Breach.TEAR_SHAKE_TICKS, tear.shakeTicks());
         assertEquals(tear, codec.decodeBreach(codec.encode(tear)));
+        Warp.Breach mate = tear.toldTo(Warp.BreachRole.MATE);
+        byte[] toMate = codec.encode(mate);
+        assertEquals(Warp.BreachRole.MATE.ordinal(), toMate[2], "the role byte follows the version and the stage");
+        assertEquals(mate, codec.decodeBreach(toMate));
         assertThrows(IllegalArgumentException.class, () -> codec.decodeBreach(Arrays.copyOf(told, told.length - 1)));
         assertThrows(IllegalArgumentException.class, () -> codec.decodeBreach(Arrays.copyOf(told, told.length + 1)));
         byte[] version = told.clone();

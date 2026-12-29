@@ -521,7 +521,12 @@ public final class Warp {
         /** The chaser's own: they break in. */
         CHASER,
         /** The bubble's: a ship breaks into theirs. */
-        HOST
+        HOST,
+        /**
+         * Another ship already in that bubble, a formation mate or an earlier guest: they feel it too, at
+         * {@link Breach#MATE_SHARE_PERMILLE} of the shake.
+         */
+        MATE
     }
 
     /**
@@ -548,6 +553,8 @@ public final class Warp {
         public static final int TEAR_SHAKE_TICKS = 88;
         /** The longest shake a cue may carry. */
         public static final int MAX_SHAKE_TICKS = 400;
+        /** How hard a mate feels a shake, permille of the chaser's and the host's: farther from the wall. */
+        public static final int MATE_SHARE_PERMILLE = 400;
 
         public Breach {
             Objects.requireNonNull(stage, "stage");
@@ -563,6 +570,17 @@ public final class Warp {
          */
         public static Breach tear(BreachRole role, long host, long guest, int side) {
             return new Breach(BreachStage.TEAR, role, host, guest, side, 0, TEAR_PERMILLE, TEAR_SHAKE_TICKS);
+        }
+
+        /**
+         * @param to who is told
+         * @return this cue as told to a crew of that role: a mate's shake at {@link #MATE_SHARE_PERMILLE}, as long;
+         *     the chaser's and the host's whole
+         */
+        public Breach toldTo(BreachRole to) {
+            Objects.requireNonNull(to, "to");
+            int shake = to == BreachRole.MATE ? shakePermille * MATE_SHARE_PERMILLE / 1000 : shakePermille;
+            return new Breach(stage, to, host, guest, side, tearInTicks, shake, shakeTicks);
         }
     }
 
