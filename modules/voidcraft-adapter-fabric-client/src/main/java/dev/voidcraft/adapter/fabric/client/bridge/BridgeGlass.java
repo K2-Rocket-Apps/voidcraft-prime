@@ -28,6 +28,15 @@ final class BridgeGlass {
     final Box table, rail;
     final double k;
     final double time;
+    double entering;
+
+    private double lift(double x, double y) {
+        if (entering >= 1 || x < rail.x() || y < rail.y() || y >= rail.bottom()) {
+            return 0;
+        }
+        double left = 1 - Math.min(1, Math.max(0, entering * 1.55 - .55 * (y - rail.y()) / rail.h()));
+        return u(9) * left * left;
+    }
 
     BridgeGlass(TacticalHoloFrame frame) {
         f = frame;
@@ -78,6 +87,7 @@ final class BridgeGlass {
         if (s.isEmpty() || max < 2) {
             return;
         }
+        y += lift(x, y);
         int n = length(s);
         double unit = Math.min(size * k, max / n);
         x -= align * n * unit * .5;
@@ -111,19 +121,26 @@ final class BridgeGlass {
     }
 
     void plate(Box b, int edge, double light, boolean lit) {
-        double x = b.x(), y = b.y(), r = b.right(), v = b.bottom();
+        double dy = b.equals(rail) ? 0 : lift(b.x(), b.y());
+        double x = b.x(), y = b.y() + dy, r = b.right(), v = b.bottom() + dy;
         double c = Math.min(u(4), b.h() * .28);
-        double[] path = {x + c, y, r, y, r, v - c, r - c, v, x, v, x, y + c};
+        double[] path = {x + c, y, r - c, y, r, y + c, r, v - c, r - c, v, x + c, v, x, v - c, x, y + c};
         p.normal();
-        p.polygon(path, 6, DARK, .95);
-        p.polygon(path, 6, edge, light);
+        p.polygon(path, 8, DARK, .95);
+        p.polygon(path, 8, edge, light * .77);
+        for (int i = 0; i < 7; i++) {
+            double height = (b.h() - 2) / 7.0;
+            double pad = Math.max(1, c - Math.min(i, 6 - i) * height);
+            fill(x + pad, y + 1 + height * i, b.w() - pad * 2, height, lit ? edge : INK,
+                    lit ? .018 + .03 * i : .065 - .01 * i);
+        }
         for (int i = 0; i < 6; i++) {
             double inset = c * (1 - i / 6.0);
-            fill(x + inset, y + c * i / 6, b.w() - inset, c / 6, WHITE, .08 - .011 * i);
+            fill(x + inset, y + c * i / 6, b.w() - inset * 2, c / 6, WHITE, .08 - .011 * i);
         }
-        p.outline(path, 6, edge, lit ? 1 : .45, lit ? 1.15 : .76);
+        p.outline(path, 8, edge, lit ? 1 : .35, lit ? 1.15 : .76);
         if (lit) {
-            p.line(x + c, y + .5, r, y + .5, WHITE, .85, .8);
+            p.line(x + c, y + .5, r - c, y + .5, WHITE, .85, .8);
         }
     }
 

@@ -22,7 +22,10 @@ final class BridgeTable {
     private HoloCam camera;
     private Box area;
     private double build;
-    private int wasWorking;
+    private int wasWorking, marked, lead = -1;
+    private double prevX, prevY, leadX, leadY;
+    private long snapped;
+    private final long[] landed = new long[16];
     private final long[] broken = new long[16];
 
     void begin(BridgeGlass glass, Box box) {
@@ -54,13 +57,21 @@ final class BridgeTable {
             double t = Math.PI * i / 96, next = t + Math.PI / 96;
             double dx = r * Math.cos(t), dy = h * Math.sin(t);
             double nx = r * Math.cos(next), ny = h * Math.sin(next);
-            g.p.quad(x, y, x + dx, y + dy, x + nx, y + ny, x, y, 0x4595b1, .24);
-            g.p.line(x + dx, y + dy, x + nx, y + ny, 0x63eeff, .44, 6);
-            g.p.line(x + dx, y + dy, x + nx, y + ny, 0xbaffff, 1, 1.8);
-            g.p.line(x + dx * .94, y + dy * .94, x + nx * .94, y + ny * .94, CYAN, .55, 1);
+            g.p.quad(x, y, x + dx, y + dy, x + nx, y + ny, x, y, 0x4595b1, .12);
+            g.p.line(x + dx, y + dy, x + nx, y + ny, 0x63eeff, .31, 6);
+            g.p.line(x + dx, y + dy, x + nx, y + ny, 0xbaffff, .92, 1.5);
+            g.p.line(x + dx * .94, y + dy * .94, x + nx * .94, y + ny * .94, CYAN, .29, .85);
+            for (int j = 1; j <= 4; j++) {
+                double step = j * .21;
+                g.p.line(x + step * dx, y + step * dy, x + step * nx, y + step * ny,
+                        CYAN, rise > .55 ? .21 : .085, .66);
+            }
+            if (i % 6 != 0) {
+                g.p.line(x + dx * 1.036, y + dy * 1.036, x + nx * 1.036, y + ny * 1.036, CYAN, .52, 1);
+            }
             if (i % 2 == 0) {
                 double s = i % 8 == 0 ? .91 : .955;
-                g.p.line(x + s * dx, y + s * dy, x + dx, y + dy, INK, .85, 1);
+                g.p.line(x + s * dx, y + s * dy, x + dx, y + dy, INK, .72, 1);
             }
         }
         double angle = .57 + .018 * g.time, co = Math.cos(angle), si = Math.sin(angle);
@@ -69,7 +80,7 @@ final class BridgeTable {
             for (int axis = 0; axis < 2; axis++) {
                 double u = axis == 0 ? co : -si, v = axis == 0 ? si : co;
                 g.p.line(x + r * (q * v - span * u), y - h * (q * u + span * v),
-                        x + r * (q * v + span * u), y - h * (q * u - span * v), INK, .26, .65);
+                        x + r * (q * v + span * u), y - h * (q * u - span * v), INK, .105, .55);
             }
         }
         for (int i = 0; i < 30; i++) {
@@ -88,17 +99,20 @@ final class BridgeTable {
         if (next != token) {
             token = next;
             born = f.nowMs;
-            wasWorking = 0;
+            wasWorking = marked = 0;
+            lead = -1;
             Arrays.fill(broken, 0);
         }
-        build = f.config.motionReduced() ? 1 : Math.min(1, (f.nowMs - born) / 1350.0);
+        build = f.config.motionReduced() ? 1 : Math.min(1, (f.nowMs - born) / 1500.0);
         double yaw = own ? screen.defenseYaw - .28 : screen.targetYaw;
+        double entrance = f.config.motionReduced() ? 0 : Math.max(0, 1 - (f.nowMs - born) / 2000.0);
+        yaw += .78 * entrance * entrance;
         double pitch = own ? screen.defensePitch + .09 : screen.targetPitch;
-        double zoom = own ? 1.22 : screen.targetZoom;
+        double zoom = (own ? 1.36 : screen.targetZoom) * (1 - .32 * entrance * entrance);
         double dx = own ? 0 : screen.panX;
         double dy = own ? 0 : screen.panY;
         double centre = area.x() + area.w() * .5;
-        deck(centre, area.y() + area.h() * .76, area.w() * .335, .46);
+        deck(centre, area.y() + area.h() * .79, area.w() * .337, .44);
         camera = HoloCam.orbit(area.x() + dx, area.y() + dy + area.h() * (.035 + .17 * (1 - build)),
                 area.w(), area.h(), yaw, pitch, 4.8, 0, 0, 0, .75 / zoom);
         BoxMesh mesh = own ? f.own.map(OwnShipHull.Model::mesh).orElse(null)
@@ -127,14 +141,20 @@ final class BridgeTable {
             double plane = build < 1 || screen.cut < .999 ? ceiling : Math.sin(g.time * 2) * ext[1];
             if (project(-ext[0], plane, -ext[2], a) && project(ext[0], plane, -ext[2], b)
                     && project(ext[0], plane, ext[2], c) && project(-ext[0], plane, ext[2], d)) {
+                int edge = build >= 1 && screen.cut < .999 ? GOLD : INK;
                 quad(CYAN, .22);
-                g.p.line(a[0], a[1], b[0], b[1], INK, 1, 2);
-                g.p.line(b[0], b[1], c[0], c[1], INK, 1, 2);
+                g.p.line(c[0], c[1], d[0], d[1], edge, 1, 2);
+                g.p.line(d[0], d[1], a[0], a[1], edge, 1, 2);
+                g.p.line(a[0], a[1], b[0], b[1], edge, 1, 2);
+                g.p.line(b[0], b[1], c[0], c[1], edge, 1, 2);
             }
         }
         if ((own && HoloDefensePage.charges(f) != null || !own && f.target.readings().shield().drawsShell())
-                && build > .65 && (own || screen.cut >= .99)) {
-            shell(ext, shields);
+                && build >= 1 && (own || screen.cut >= .99)) {
+            double grow = f.config.motionReduced() ? 1 : Math.min(1, Math.max(0, (f.nowMs - born - 1550) / 680.0));
+            if (grow > 0) {
+                shell(ext, shields, grow, !own && TargetDesk.aim(f) instanceof AimSpec.Salvo);
+            }
         }
     }
 
@@ -216,7 +236,8 @@ final class BridgeTable {
         g.pass(BridgePrograms.PARTS);
         AimSpec.Salvo salvo = TargetDesk.aim(f) instanceof AimSpec.Salvo selected ? selected : null;
         var networks = TargetDesk.networks(TargetDesk.contact(f));
-        boolean first = true;
+        int nextLead = -1, nextMarked = 0;
+        boolean motion = !f.config.motionReduced();
         int labelled = 0;
         for (var part : parts) {
             var v = part.cell();
@@ -276,33 +297,59 @@ final class BridgeTable {
                 g.pass(BridgePrograms.PARTS);
             }
             if (picked && !dead) {
+                if ((marked & bit) == 0) {
+                    landed[part.index()] = f.nowMs;
+                }
+                nextMarked |= bit;
+                double t = motion ? Math.min(1, (f.nowMs - landed[part.index()]) / 340.0) : 1;
                 g.pass(BridgePrograms.LOCK);
-                corners(x, y, r + 3 + Math.sin(g.time * 5), GOLD);
-                if (first && f.lock == LockState.LOCKED) {
-                    g.p.dashed(x, y, area.right(), area.y() + area.h() * .55, GOLD, .8, 5, g.time * 20);
-                    first = false;
+                double ease = (1 - t) * (1 - t);
+                corners(x, y, r + 3 + 26 * ease - 3 * Math.sin(t * Math.PI), GOLD, .8 * ease);
+                if (t < 1 && !f.config.flashReduced()) {
+                    g.p.ring(x, y, r + t * 22, WHITE, .72 * (1 - t), 1.3);
+                }
+                if (nextLead < 0 && f.lock == LockState.LOCKED) {
+                    nextLead = part.index();
+                    if (lead != nextLead) {
+                        prevX = lead < 0 ? area.right() : leadX;
+                        prevY = lead < 0 ? area.y() + area.h() * .55 : leadY;
+                        snapped = f.nowMs;
+                    }
+                    leadX = x;
+                    leadY = y;
+                    double u = motion ? Math.min(1, (f.nowMs - snapped) / 350.0) : 1;
+                    if (u < 1) {
+                        double px = prevX + (x - prevX) * u, py = prevY + (y - prevY) * u;
+                        g.p.line(prevX, prevY, px, py, GOLD, 1 - u, 2);
+                        g.p.ring(px, py, 3, INK, 1 - u, 1.4);
+                    }
+                    g.p.dashed(x, y, area.right(), area.y() + area.h() * .55, GOLD, .65, 5, g.time * 20);
                 }
                 g.pass(BridgePrograms.PARTS);
             }
-            double age = (f.nowMs - broken[part.index()]) / 900.0;
-            if (age >= 0 && age < 1 && !f.config.motionReduced() && !f.config.flashReduced()) {
+            double age = (f.nowMs - broken[part.index()]) / 1400.0;
+            if (dead && broken[part.index()] != 0 && age >= 0 && age < 1 && motion && !f.config.flashReduced()) {
+                g.p.line(x - 3, y + 3, x + 2, y - 3, GOLD, (1 - age) * (.7 + .3 * Math.sin(age * 33)), 2);
                 for (int j = 0; j < 18; j++) {
                     g.fill(x + Math.sin(j * 7.1) * age * 15, y - age * (8 + j) + age * age * 12,
                             1.4, 1.4, GOLD, 1 - age);
                 }
             }
         }
+        marked = nextMarked;
+        lead = nextLead;
     }
 
-    private void corners(double x, double y, double r, int colour) {
+    private void corners(double x, double y, double r, int colour, double angle) {
         for (int i = 0; i < 4; i++) {
-            int sx = (i & 1) == 0 ? 1 : -1, sy = (i & 2) == 0 ? 1 : -1;
-            g.fill(x + sx * r - (sx > 0 ? 5 : 0), y + sy * r, 6, 1, colour, 1);
-            g.fill(x + sx * r, y + sy * r - (sy > 0 ? 5 : 0), 1, 6, colour, 1);
+            double a = angle + i * Math.PI * .5, dx = Math.cos(a), dy = Math.sin(a);
+            double px = x + r * (dx - dy), py = y + r * (dy + dx);
+            g.p.line(px, py, px - dx * 6, py - dy * 6, colour, 1, 1.5);
+            g.p.line(px, py, px + dy * 6, py - dx * 6, colour, 1, 1.5);
         }
     }
 
-    private void shell(double[] half, boolean strong) {
+    private void shell(double[] half, boolean strong, double grow, boolean dim) {
         g.pass(BridgePrograms.SHIELD);
         double rx = half[0] * 1.28 + .11, ry = half[1] * 1.33 + .13, rz = half[2] * 1.25 + .11;
         for (int j = 0; j < 22; j++) {
@@ -311,14 +358,15 @@ final class BridgeTable {
                 double l = i * Math.PI / 24, m = l + Math.PI / 24;
                 double x = Math.cos(l) * Math.cos(t), y = Math.sin(t), z = Math.sin(l) * Math.cos(t);
                 double dot = x * camera.eyeX() / rx + y * camera.eyeY() / ry + z * camera.eyeZ() / rz;
-                if (dot < 1) {
+                if (dot < 1 || Math.abs(y) > grow) {
                     continue;
                 }
                 project(x * rx, y * ry, z * rz, a);
                 project(Math.cos(m) * Math.cos(t) * rx, y * ry, Math.sin(m) * Math.cos(t) * rz, b);
                 project(Math.cos(m) * Math.cos(u) * rx, Math.sin(u) * ry, Math.sin(m) * Math.cos(u) * rz, c);
                 project(Math.cos(l) * Math.cos(u) * rx, Math.sin(u) * ry, Math.sin(l) * Math.cos(u) * rz, d);
-                quad(0x7ac8f9, (strong ? .24 : .115) + .17 / dot);
+                double rim = 1.0 / dot;
+                quad(0x7ac8f9, (dim ? .46 : 1) * (strong ? .18 : .092) + .31 * rim * rim);
             }
         }
     }
