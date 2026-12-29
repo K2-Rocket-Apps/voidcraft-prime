@@ -1,0 +1,112 @@
+package dev.voidcraft.contract.warp;
+
+import dev.voidcraft.model.component.ComponentGrade;
+import dev.voidcraft.model.warp.Warp;
+import dev.voidcraft.model.warp.WarpFieldReading;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * ADR-0186: one player's warp scanner picture, {@code voidcraft:warp_scan}: their ship's scanner and every forming warp
+ * field it reads, each already reduced to what that scanner's class may tell. Built per player on the server, so a
+ * ship her stealth hides from them is not in it. A field is named by a handle local to the reading ship, never by a
+ * ship key, and its place by a bearing and a range from her, never by a coordinate.
+ *
+ * @param status whether the ship has a scanner and, if so, whether it reads
+ * @param grade the class of the scanner that reads (or, when every one is blind, the largest she carries)
+ * @param rows what it reads, at most {@link #MAX_ROWS}, nearest first; empty unless {@link Status#READING}
+ */
+public record WarpScanProjection(Status status, Optional<ComponentGrade> grade, List<Row> rows) {
+
+    /** The most fields one picture carries. */
+    public static final int MAX_ROWS = 16;
+
+    /** Whether a ship's warp scanner reads, and if not, why. New values go last. */
+    public enum Status {
+        /** She carries no warp scanner. */
+        NO_SCANNER,
+        /** Her scanner reads. */
+        READING,
+        /** Every scanner she carries is destroyed. */
+        DESTROYED,
+        /** Her scanners are below half their health, or knocked out. */
+        DAMAGED,
+        /** Her scanners are not served by her power. */
+        UNPOWERED,
+        /** Her own coils are over their heat limit and drown out any other field. */
+        HOT
+    }
+
+    /**
+     * One forming field, as its scanner's class may tell it. Every number a class may not read is
+     * {@link WarpFieldReading#UNKNOWN}, every name blank, every choice empty.
+     *
+     * @param handle the field, local to the reading ship and stable while it is read; what INTERCEPT names
+     * @param bearingDegrees which way she lies from the reading ship, 0 north (-Z), 90 east (+X), to 359
+     * @param elevationDegrees how far above (positive) or below her, -90 to 90
+     * @param rangeMetres how far she is, metres, to the nearest 100
+     * @param band where her drive is, from a standard scanner up
+     * @param chargePermille how full her field is, or unknown
+     * @param spinningUp whether she is spinning up
+     * @param coilClass her coils' class, from a capital scanner up
+     * @param coils how many coils she carries, 0 when not read
+     * @param fromName the system she leaves, blank when her lane is not read
+     * @param toName the system at her lane's end, blank when it is not read
+     * @param etaTicks how long until she arrives there, from a strategic scanner, or unknown
+     * @param kind her drive, from a capital scanner up
+     */
+    public record Row(int handle, int bearingDegrees, int elevationDegrees, int rangeMetres,
+            Optional<Warp.State> band, int chargePermille, boolean spinningUp, Optional<ComponentGrade> coilClass,
+            int coils, String fromName, String toName, long etaTicks, Optional<Warp.Kind> kind) {
+        public Row {
+            if (handle < 1 || bearingDegrees < 0 || bearingDegrees > 359 || elevationDegrees < -90
+                    || elevationDegrees > 90 || rangeMetres < 0 || rangeMetres > 1_000_000) {
+                throw new IllegalArgumentException("invalid warp scan row");
+            }
+            // The reading's own rules, minus its keys (a client needs the names, never the catalog keys).
+            new WarpFieldReading(band, chargePermille, spinningUp, coilClass, coils,
+                    toName.isEmpty() ? Optional.empty() : Optional.of(PLACEHOLDER),
+                    toName.isEmpty() ? Optional.empty() : Optional.of(PLACEHOLDER), fromName, toName, etaTicks, kind);
+        }
+
+        /**
+         * @param handle the field's handle
+         * @param bearingDegrees which way she lies
+         * @param elevationDegrees how far above or below
+         * @param rangeMetres how far, metres, already rounded
+         * @param reading what the scanner read of her
+         * @return the row that carries exactly the reading
+         */
+        public static Row of(int handle, int bearingDegrees, int elevationDegrees, int rangeMetres,
+                WarpFieldReading reading) {
+            Objects.requireNonNull(reading, "reading");
+            return new Row(handle, bearingDegrees, elevationDegrees, rangeMetres, reading.band(),
+                    reading.chargePermille(), reading.spinningUp(), reading.coilClass(), reading.coils(),
+                    reading.fromName(), reading.toName(), reading.etaTicks(), reading.kind());
+        }
+    }
+
+    private static final dev.voidcraft.model.celestial.CelestialKey PLACEHOLDER =
+            new dev.voidcraft.model.celestial.CelestialKey("voidcraft", "read");
+
+    public WarpScanProjection {
+        Objects.requireNonNull(status, "status");
+        Objects.requireNonNull(grade, "grade");
+        rows = List.copyOf(Objects.requireNonNull(rows, "rows"));
+        if (rows.size() > MAX_ROWS) {
+            throw new IllegalArgumentException("a warp scan picture carries at most " + MAX_ROWS + " fields");
+        }
+        if (status != Status.READING && !rows.isEmpty()) {
+            throw new IllegalArgumentException("a scanner that does not read has nothing to show");
+        }
+        if ((status == Status.NO_SCANNER) != grade.isEmpty()) {
+            throw new IllegalArgumentException("a scanner has a class; no scanner has none");
+        }
+    }
+
+    /** @return the picture of a ship with no warp scanner */
+    public static WarpScanProjection none() {
+        return new WarpScanProjection(Status.NO_SCANNER, Optional.empty(), List.of());
+    }
+}

@@ -271,4 +271,19 @@ class DisclosureMatrixTest {
         DisclosureMatrix.requireCompatible(KnowledgeField.COMBAT_STATUS, DisclosurePrecision.COARSE,
                 new DisclosedValue.Bucket(1, 2));
     }
+
+    /**
+     * ADR-0186: a warp field is read by a warp scanner, by its class, on its own channel; no scan tier earns it. Its
+     * row is a gate one entry wide at DEEP that no truth contributor fills, so a contact never carries it.
+     */
+    @Test
+    void warpFieldIsAScannerGateNeverAContactTier() {
+        FieldDisclosure row = DisclosureMatrix.INSTANCE.row(KnowledgeField.WARP_FIELD);
+        assertEquals(DisclosurePrecision.ABSENT, row.precisionAt(ScanTier.BASIC));
+        assertEquals(DisclosurePrecision.ABSENT, row.precisionAt(ScanTier.BETTER));
+        assertEquals(DisclosurePrecision.EXISTENCE, row.precisionAt(ScanTier.DEEP));
+        assertEquals(1, row.maximumEntries());
+        assertEquals(KnowledgeField.values().length - 1, KnowledgeField.WARP_FIELD.ordinal(),
+                "appended last, so every ordinal a contact payload already carries keeps its meaning");
+    }
 }

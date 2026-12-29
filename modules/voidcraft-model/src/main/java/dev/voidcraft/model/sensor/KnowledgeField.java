@@ -131,5 +131,13 @@ public enum KnowledgeField {
      * transporter scan lock held. Never a contact field: tracks travel only in the console's own view, built per
      * observer by {@code PersonnelSensing}, and this row is the gate it reads. Appended last.
      */
-    PERSONNEL_TRACKS
+    PERSONNEL_TRACKS,
+
+    /**
+     * Another ship's forming warp field (ADR-0186): read by a warp scanner, by the scanner's class
+     * ({@code WarpScannerClasses}), never by a scan tier. Never a contact field: the reading travels on
+     * {@code voidcraft:warp_scan} alone, built per player, and her stealth keeps it from those she is hidden from.
+     * Appended last.
+     */
+    WARP_FIELD
 }

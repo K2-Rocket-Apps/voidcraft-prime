@@ -25,6 +25,11 @@ public final class WarpPackets {
     public static final ResourceLocation EVENT = new ResourceLocation("voidcraft", "warp_event");
     /** The group the ship a crew is aboard goes to warp in, to her crew (the owner's order of 2026-12-29). */
     public static final ResourceLocation GROUP = new ResourceLocation("voidcraft", "warp_group");
+    /** ADR-0186: what a crew's own warp scanner reads, built for each player (their stealth rule included). */
+    public static final ResourceLocation SCAN = new ResourceLocation("voidcraft", "warp_scan");
+
+    private static final dev.voidcraft.contract.warp.WarpScanCodec SCAN_CODEC =
+            new dev.voidcraft.contract.warp.WarpScanCodec();
 
     private static final WarpCodec CODEC = new WarpCodec();
 
@@ -82,6 +87,40 @@ public final class WarpPackets {
             throw new IllegalArgumentException("trailing warp progress bytes");
         }
         return new CrewRecord(ship, progress, released);
+    }
+
+    /** Writes a warp scanner picture. */
+    public static void write(FriendlyByteBuf buffer, byte[] picture) {
+        buffer.writeByteArray(picture);
+    }
+
+    /** Reads a warp scanner picture, strictly. */
+    public static dev.voidcraft.contract.warp.WarpScanProjection readScan(FriendlyByteBuf buffer) {
+        if (buffer.readableBytes() > dev.voidcraft.contract.warp.WarpScanCodec.MAX_BYTES + 5) {
+            throw new IllegalArgumentException("warp scan picture exceeds its budget");
+        }
+        var picture = SCAN_CODEC.decode(buffer.readByteArray(dev.voidcraft.contract.warp.WarpScanCodec.MAX_BYTES));
+        if (buffer.isReadable()) {
+            throw new IllegalArgumentException("trailing warp scan bytes");
+        }
+        return picture;
+    }
+
+    /**
+     * Sends one player their warp scanner picture, already encoded for them.
+     *
+     * @param player who
+     * @param picture the picture's bytes
+     * @return whether the player's client accepted the channel and was sent it
+     */
+    public static boolean sendScan(ServerPlayer player, byte[] picture) {
+        if (player == null || !ServerPlayNetworking.canSend(player, SCAN)) {
+            return false;
+        }
+        FriendlyByteBuf buffer = PacketByteBufs.create();
+        write(buffer, picture);
+        ServerPlayNetworking.send(player, SCAN, buffer);
+        return true;
     }
 
     /** Writes a group record. */

@@ -370,6 +370,14 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     private final Map<ShipKey, Set<UUID>> spinUpTold = new HashMap<>();
     /** Whether a ship's stealth field hides her from a player (ADR-0148 D5); nobody until the bootstrap says. */
     private java.util.function.BiPredicate<ShipKey, UUID> hiddenFrom = (ship, player) -> false;
+
+    /** ADR-0186: how often each crew's warp scanner is read, ticks (once a second). */
+    public static final int SCAN_INTERVAL = 20;
+    /** ADR-0186: each crew's warp scanner picture, and the handles it names fields by. */
+    private final WarpScanService scans = new WarpScanService();
+    /** The last picture each player was sent, so an unchanged one is not sent again. */
+    private final Map<UUID, byte[]> scanSent = new HashMap<>();
+    private final dev.voidcraft.contract.warp.WarpScanCodec scanCodec = new dev.voidcraft.contract.warp.WarpScanCodec();
     /**
      * How near her corridor slot someone must be to be in it, metres: one farther away has been taken somewhere else
      * (a teleport, a scenario putting its player back), and is neither carried by her nor put out on her lane.
@@ -3221,6 +3229,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         // The group first: a crew is told her mates' real beats no later than her own transit.
         tellGroups();
         sendProgress();
+        scan();
         releaseSome();
         chunkDiagnostics();
         tellArrivals();
@@ -3322,6 +3331,153 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             }
             release(audience.sent(ship, engineId.orElse(audience.engineIdOf(ship)), busy, told, clock));
         }
+    }
+
+    /**
+     * ADR-0186: once a second, every crew in space is told what her own warp scanner reads: each forming field in its
+     * range, reduced to its class, without a ship her stealth hides from them. A picture is sent only when it
+     * changed; one who is no longer aboard a ship is sent the empty picture once, so their client lets go of it.
+     */
+    private void scan() {
+        if (clock % SCAN_INTERVAL != 0) {
+            return;
+        }
+        ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
+        if (level == null) {
+            return;
+        }
+        Map<ShipKey, List<UUID>> crews = new HashMap<>();
+        Map<UUID, ServerPlayer> online = new HashMap<>();
+        for (ServerPlayer player : level.players()) {
+            online.put(player.getUUID(), player);
+            ships.shipCarrying(player).ifPresent(ship -> crews.computeIfAbsent(ship, ignored -> new ArrayList<>())
+                    .add(player.getUUID()));
+        }
+        List<WarpScanService.Observer> observers = new ArrayList<>();
+        for (Map.Entry<ShipKey, List<UUID>> crew : crews.entrySet()) {
+            anchorOf(crew.getKey()).ifPresent(at -> observers.add(scannerOf(crew.getKey(), at, crew.getValue())));
+        }
+        List<WarpScanService.Target> targets = new ArrayList<>();
+        for (WarpRecord record : records.values()) {
+            fieldOf(record).ifPresent(field -> anchorOf(record.ship())
+                    .ifPresent(at -> targets.add(new WarpScanService.Target(record.ship(), at, field))));
+        }
+        Map<UUID, dev.voidcraft.contract.warp.WarpScanProjection> pictures =
+                scans.pictures(observers, targets, hiddenFrom, clock);
+        for (Map.Entry<UUID, dev.voidcraft.contract.warp.WarpScanProjection> picture : pictures.entrySet()) {
+            byte[] bytes = scanCodec.encode(picture.getValue());
+            if (!java.util.Arrays.equals(bytes, scanSent.get(picture.getKey()))
+                    && WarpPackets.sendScan(online.get(picture.getKey()), bytes)) {
+                scanSent.put(picture.getKey(), bytes);
+            }
+        }
+        byte[] none = scanCodec.encode(dev.voidcraft.contract.warp.WarpScanProjection.none());
+        for (java.util.Iterator<Map.Entry<UUID, byte[]>> it = scanSent.entrySet().iterator(); it.hasNext();) {
+            Map.Entry<UUID, byte[]> sent = it.next();
+            if (!pictures.containsKey(sent.getKey())) {
+                WarpPackets.sendScan(online.get(sent.getKey()), none);
+                it.remove();
+            }
+        }
+    }
+
+    private Optional<WorldPoint> anchorOf(ShipKey ship) {
+        return ships.directory().resolve(ship).value().flatMap(handle -> ships.state().frameOf(handle).value())
+                .map(ShipFrame::worldAnchor);
+    }
+
+    /** Her warp scanner as the scan reads it: the one that reads, or why none does. */
+    private WarpScanService.Observer scannerOf(ShipKey ship, WorldPoint at, List<UUID> crew) {
+        java.util.Collection<ComponentRecord> fitted = sources.registry().byCapability(ship,
+                dev.voidcraft.domain.sensor.WarpScannerTypes.CAPABILITY);
+        if (fitted.isEmpty()) {
+            return new WarpScanService.Observer(ship, at, dev.voidcraft.contract.warp.WarpScanProjection.Status
+                    .NO_SCANNER, Optional.empty(), crew);
+        }
+        Optional<dev.voidcraft.model.power.PowerAllocationView> view = sources.allocation().last(ship);
+        Predicate<dev.voidcraft.model.component.ComponentKey> powered = key -> view
+                .map(v -> v.attached().get(key)).map(share -> share.served() > 0).orElse(false);
+        boolean hot = recordOf(ship).heatMicro() > WarpRecord.HEAT_LIMIT;
+        Optional<ComponentRecord> reading = dev.voidcraft.domain.sensor.WarpScannerTypes.reading(fitted, powered,
+                hot);
+        if (reading.isPresent()) {
+            return new WarpScanService.Observer(ship, at, dev.voidcraft.contract.warp.WarpScanProjection.Status
+                    .READING, Optional.of(reading.get().grade()), crew);
+        }
+        ComponentRecord largest = fitted.stream().max(java.util.Comparator.comparingInt(
+                (ComponentRecord each) -> each.grade().sizeRank()).thenComparingLong(each -> -each.key().value()))
+                .orElseThrow();
+        return new WarpScanService.Observer(ship, at, statusOf(dev.voidcraft.domain.sensor.WarpScannerTypes
+                .blindness(largest, powered.test(largest.key()), hot)), Optional.of(largest.grade()), crew);
+    }
+
+    static dev.voidcraft.contract.warp.WarpScanProjection.Status statusOf(
+            dev.voidcraft.domain.sensor.WarpScannerTypes.Blindness blindness) {
+        return switch (blindness) {
+            case NONE -> dev.voidcraft.contract.warp.WarpScanProjection.Status.READING;
+            case DESTROYED -> dev.voidcraft.contract.warp.WarpScanProjection.Status.DESTROYED;
+            case DAMAGED -> dev.voidcraft.contract.warp.WarpScanProjection.Status.DAMAGED;
+            case UNPOWERED -> dev.voidcraft.contract.warp.WarpScanProjection.Status.UNPOWERED;
+            case HOT -> dev.voidcraft.contract.warp.WarpScanProjection.Status.HOT;
+        };
+    }
+
+    /**
+     * Her forming field as the server holds it, for the scan to reduce: her charge, drive, lowest working coil class
+     * and coil count, her lane, and the server's best figure for her time to arrival (what is left of the charge at
+     * her last served rate, what is left of her spin-up, then her transit).
+     */
+    private Optional<dev.voidcraft.domain.warp.WarpScan.Field> fieldOf(WarpRecord record) {
+        WarpFacts facts = lastFacts.get(record.ship());
+        if (!dev.voidcraft.domain.warp.WarpScan.forming(record.state()) || record.leg().isEmpty() || facts == null
+                || recovering.containsKey(record.ship())) {
+            return Optional.empty();
+        }
+        List<ComponentRecord> coils = healthyCoils(record.ship());
+        if (coils.isEmpty()) {
+            return Optional.empty();
+        }
+        dev.voidcraft.model.component.ComponentGrade lowest = coils.get(0).grade();
+        for (ComponentRecord coil : coils) {
+            if (WarpFactors.top(coil.grade()) < WarpFactors.top(lowest)) {
+                lowest = coil.grade();
+            }
+        }
+        long required = Math.max(1, facts.drive().requiredWattTicks());
+        int charge = (int) Math.min(1000, record.chargeWattTicks() * 1000 / required);
+        long eta = arrivalTicks(record, facts, machine.tuning().spinUpTicks(record.way()), clock);
+        return Optional.of(new dev.voidcraft.domain.warp.WarpScan.Field(record.state(), charge, record.way(), lowest,
+                facts.drive().coils(), record.leg().get(), eta));
+    }
+
+    /**
+     * @param record a drive record whose field is forming
+     * @param facts her facts of the last step
+     * @param spinUpTicks how long her spin-up holds her
+     * @param now the warp clock
+     * @return the server's best figure for how long until she arrives at the end of her lane, ticks
+     */
+    static long arrivalTicks(WarpRecord record, WarpFacts facts, int spinUpTicks, long now) {
+        long charge = 0;
+        if (record.state() == State.CHARGING) {
+            long left = Math.max(0, facts.drive().requiredWattTicks() - record.chargeWattTicks());
+            long rate = Math.max(1, facts.drive().servedWatts());
+            charge = (left + rate - 1) / rate;
+        }
+        long spin = record.state() == State.ENGAGING ? Math.max(0, spinUpTicks - (now - record.sinceTick()))
+                : spinUpTicks;
+        return charge + spin + Math.max(1, facts.drive().transitTicks());
+    }
+
+    /**
+     * ADR-0186: what a reading ship's warp scanner named by a handle in its latest pass, for INTERCEPT.
+     *
+     * @param observer the reading ship
+     * @param handle the handle her crew were told
+     * @return what it named, when it was read in the latest pass
+     */
+    Optional<WarpScanService.Read> scanned(ShipKey observer, int handle) {
+        return scans.resolve(observer, handle);
     }
 
     private void tell(ServerPlayer player, ShipKey ship, Warp.Progress progress) {

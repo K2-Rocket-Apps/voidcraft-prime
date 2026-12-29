@@ -1,0 +1,110 @@
+package dev.voidcraft.contract.warp;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.model.celestial.CelestialKey;
+import dev.voidcraft.model.component.ComponentGrade;
+import dev.voidcraft.model.sensor.KnowledgeBudget;
+import dev.voidcraft.model.warp.Warp;
+import dev.voidcraft.model.warp.WarpFieldReading;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
+/** ADR-0186: the warp scanner's picture as it crosses the wire, {@code voidcraft:warp_scan}. */
+class WarpScanCodecTest {
+
+    private static final CelestialKey LANE = new CelestialKey("voidcraft", "lane/sol-vael");
+    private static final CelestialKey VAEL = new CelestialKey("voidcraft", "system/vael");
+
+    private final WarpScanCodec codec = new WarpScanCodec();
+
+    private static WarpFieldReading capital() {
+        return new WarpFieldReading(Optional.of(Warp.State.READY), 1000, false, Optional.of(ComponentGrade.CAPITAL), 8,
+                Optional.of(LANE), Optional.of(VAEL), "Sol", "Vael", WarpFieldReading.UNKNOWN,
+                Optional.of(Warp.Kind.TRANSWARP));
+    }
+
+    @Test
+    void aPictureRoundTrips() {
+        WarpScanProjection picture = new WarpScanProjection(WarpScanProjection.Status.READING,
+                Optional.of(ComponentGrade.CAPITAL), List.of(
+                        WarpScanProjection.Row.of(3, 271, -4, 12_500, capital()),
+                        WarpScanProjection.Row.of(4, 10, 2, 4_000, WarpFieldReading.charging())));
+        WarpScanProjection back = codec.decode(codec.encode(picture));
+        assertEquals(picture, back);
+        assertEquals("Vael", back.rows().get(0).toName());
+        assertEquals(Optional.of(Warp.Kind.TRANSWARP), back.rows().get(0).kind());
+        assertEquals(Optional.empty(), back.rows().get(1).band());
+    }
+
+    /** What a light scanner may not read never reaches the wire: no lane name, no charge, no coils. */
+    @Test
+    void aLightReadingCarriesNothingMore() {
+        WarpScanProjection light = new WarpScanProjection(WarpScanProjection.Status.READING,
+                Optional.of(ComponentGrade.LIGHT), List.of(WarpScanProjection.Row.of(1, 0, 0, 3_000,
+                        WarpFieldReading.charging())));
+        byte[] bytes = codec.encode(light);
+        assertFalse(new String(bytes, StandardCharsets.ISO_8859_1).contains("Vael"));
+        WarpScanProjection.Row row = codec.decode(bytes).rows().get(0);
+        assertEquals(WarpFieldReading.UNKNOWN, row.chargePermille());
+        assertEquals(0, row.coils());
+        assertEquals("", row.toName());
+        assertEquals(WarpFieldReading.UNKNOWN, row.etaTicks());
+    }
+
+    /** One reading costs no more than one contact does (KnowledgeBudget.CONTACT_BYTES), at its longest. */
+    @Test
+    void budgetHolds() {
+        String longest = "\u0416".repeat(WarpFieldReading.NAME_LIMIT);
+        WarpFieldReading worst = new WarpFieldReading(Optional.of(Warp.State.ENGAGING), 1000, true,
+                Optional.of(ComponentGrade.STRATEGIC), 255, Optional.of(LANE), Optional.of(VAEL), longest, longest,
+                Long.MAX_VALUE / 2, Optional.of(Warp.Kind.RIPTIDE));
+        WarpScanProjection one = new WarpScanProjection(WarpScanProjection.Status.READING,
+                Optional.of(ComponentGrade.STRATEGIC), List.of(WarpScanProjection.Row.of(Integer.MAX_VALUE, 359, -90,
+                        60_000, worst)));
+        WarpScanProjection none = new WarpScanProjection(WarpScanProjection.Status.READING,
+                Optional.of(ComponentGrade.STRATEGIC), List.of());
+        int row = codec.encode(one).length - codec.encode(none).length;
+        assertTrue(row <= KnowledgeBudget.CONTACT_BYTES, "a reading costs " + row + " B");
+        List<WarpScanProjection.Row> full = new ArrayList<>();
+        for (int i = 0; i < WarpScanProjection.MAX_ROWS; i++) {
+            full.add(WarpScanProjection.Row.of(i + 1, 359, -90, 60_000, worst));
+        }
+        assertTrue(codec.encode(new WarpScanProjection(WarpScanProjection.Status.READING,
+                Optional.of(ComponentGrade.STRATEGIC), full)).length <= WarpScanCodec.MAX_BYTES);
+    }
+
+    @Test
+    void aBlindOrMissingScannerSendsItsCauseAndNoRows() {
+        for (WarpScanProjection.Status status : WarpScanProjection.Status.values()) {
+            if (status == WarpScanProjection.Status.READING) {
+                continue;
+            }
+            WarpScanProjection blind = new WarpScanProjection(status,
+                    status == WarpScanProjection.Status.NO_SCANNER ? Optional.empty()
+                            : Optional.of(ComponentGrade.STANDARD), List.of());
+            assertEquals(blind, codec.decode(codec.encode(blind)));
+        }
+        assertThrows(IllegalArgumentException.class, () -> new WarpScanProjection(
+                WarpScanProjection.Status.UNPOWERED, Optional.of(ComponentGrade.STANDARD),
+                List.of(WarpScanProjection.Row.of(1, 0, 0, 10, WarpFieldReading.charging()))),
+                "a blind scanner reads nothing");
+    }
+
+    @Test
+    void aMalformedPictureIsRefused() {
+        byte[] bytes = codec.encode(new WarpScanProjection(WarpScanProjection.Status.NO_SCANNER, Optional.empty(),
+                List.of()));
+        bytes[0] = (byte) (WarpScanCodec.VERSION + 1);
+        byte[] newer = bytes;
+        assertThrows(IllegalArgumentException.class, () -> codec.decode(newer));
+        assertThrows(IllegalArgumentException.class, () -> codec.decode(new byte[0]));
+        assertThrows(IllegalArgumentException.class, () -> codec.decode(new byte[WarpScanCodec.MAX_BYTES + 1]));
+    }
+}

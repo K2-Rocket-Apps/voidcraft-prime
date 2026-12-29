@@ -1,0 +1,182 @@
+package dev.voidcraft.bootstrap.warp;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.contract.warp.WarpScanCodec;
+import dev.voidcraft.contract.warp.WarpScanProjection;
+import dev.voidcraft.domain.warp.WarpLeg;
+import dev.voidcraft.domain.warp.WarpScan;
+import dev.voidcraft.model.celestial.CelestialKey;
+import dev.voidcraft.model.component.ComponentGrade;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.warp.Warp;
+import dev.voidcraft.model.warp.WarpFieldReading;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+/**
+ * ADR-0186 at the wire: each player is sent, as bytes, only what their own ship's warp scanner class may read, and
+ * nothing of a ship her stealth hides from them (ADR-0148 D5).
+ */
+class WarpScanServiceTest {
+
+    private static final CelestialKey LANE = new CelestialKey("voidcraft", "lane/sol-vael");
+    private static final CelestialKey SOL = new CelestialKey("voidcraft", "system/sol");
+    private static final CelestialKey VAEL = new CelestialKey("voidcraft", "system/vael");
+    private static final WarpLeg LEG = new WarpLeg(LANE, SOL, VAEL, 77L, 4.0e16, 0, "Sol", "Vael");
+
+    private static final ShipKey OURS = new ShipKey(1);
+    private static final ShipKey HERS = new ShipKey(2);
+    private static final ShipKey THIRD = new ShipKey(3);
+    private static final UUID PILOT = new UUID(0, 1);
+    private static final UUID ENGINEER = new UUID(0, 2);
+
+    private final WarpScanCodec codec = new WarpScanCodec();
+
+    private static WarpScanService.Observer observer(ComponentGrade grade) {
+        return new WarpScanService.Observer(OURS, new WorldPoint(0, 100, 0), WarpScanProjection.Status.READING,
+                Optional.of(grade), List.of(PILOT, ENGINEER));
+    }
+
+    private static WarpScanService.Target charging(ShipKey ship, double x, Warp.Kind kind) {
+        return new WarpScanService.Target(ship, new WorldPoint(x, 100, 0),
+                new WarpScan.Field(Warp.State.CHARGING, 400, kind, ComponentGrade.CAPITAL, 8, LEG, 6_000L));
+    }
+
+    private Map<UUID, byte[]> wire(WarpScanService service, List<WarpScanService.Observer> observers,
+            List<WarpScanService.Target> targets, java.util.function.BiPredicate<ShipKey, UUID> hidden, long tick) {
+        Map<UUID, WarpScanProjection> pictures = service.pictures(observers, targets, hidden, tick);
+        java.util.Map<UUID, byte[]> bytes = new java.util.HashMap<>();
+        pictures.forEach((player, picture) -> bytes.put(player, codec.encode(picture)));
+        return bytes;
+    }
+
+    @Test
+    void aLightCrewIsToldAFieldFormsAndNothingMore() {
+        WarpScanService service = new WarpScanService();
+        byte[] bytes = wire(service, List.of(observer(ComponentGrade.LIGHT)),
+                List.of(charging(HERS, 3_000, Warp.Kind.TRANSWARP)), (s, p) -> false, 20).get(PILOT);
+        assertFalse(new String(bytes, StandardCharsets.ISO_8859_1).contains("Vael"), "no lane on the wire");
+        WarpScanProjection.Row row = codec.decode(bytes).rows().get(0);
+        assertEquals(Optional.empty(), row.band());
+        assertEquals(WarpFieldReading.UNKNOWN, row.chargePermille());
+        assertEquals(Optional.empty(), row.kind());
+        assertEquals(90, row.bearingDegrees(), "she lies due east");
+        assertEquals(3_000, row.rangeMetres());
+    }
+
+    @Test
+    void aCapitalCrewIsToldHerLaneAndCoils() {
+        WarpScanService service = new WarpScanService();
+        WarpScanProjection picture = codec.decode(wire(service, List.of(observer(ComponentGrade.CAPITAL)),
+                List.of(charging(HERS, 12_340, Warp.Kind.TRANSWARP)), (s, p) -> false, 20).get(ENGINEER));
+        WarpScanProjection.Row row = picture.rows().get(0);
+        assertEquals("Vael", row.toName());
+        assertEquals(8, row.coils());
+        assertEquals(Optional.of(Warp.Kind.TRANSWARP), row.kind());
+        assertEquals(12_300, row.rangeMetres(), "to the nearest 100 m");
+        assertEquals(WarpFieldReading.UNKNOWN, row.etaTicks());
+    }
+
+    /**
+     * A cloaked ship is not read by those she is hidden from: the bytes they are sent are exactly those of a picture
+     * with nothing in it, and her handle does not resolve for INTERCEPT.
+     */
+    @Test
+    void aCloakedShipIsNotReadByThoseSheIsHiddenFrom() {
+        WarpScanService service = new WarpScanService();
+        Map<UUID, byte[]> sent = wire(service, List.of(observer(ComponentGrade.STRATEGIC)),
+                List.of(charging(HERS, 2_000, Warp.Kind.NORMAL)), (ship, player) -> ship.equals(HERS), 20);
+        byte[] empty = codec.encode(new WarpScanProjection(WarpScanProjection.Status.READING,
+                Optional.of(ComponentGrade.STRATEGIC), List.of()));
+        assertArrayEquals(empty, sent.get(PILOT));
+        assertArrayEquals(empty, sent.get(ENGINEER));
+        assertTrue(service.handles(OURS).isEmpty(), "no handle is made for a ship nobody aboard may read");
+    }
+
+    /** Hidden from one player and not the other: each is sent their own picture. */
+    @Test
+    void stealthIsDecidedForEachPlayer() {
+        WarpScanService service = new WarpScanService();
+        Map<UUID, byte[]> sent = wire(service, List.of(observer(ComponentGrade.STANDARD)),
+                List.of(charging(HERS, 2_000, Warp.Kind.NORMAL)),
+                (ship, player) -> ship.equals(HERS) && player.equals(ENGINEER), 20);
+        assertEquals(1, codec.decode(sent.get(PILOT)).rows().size());
+        assertEquals(0, codec.decode(sent.get(ENGINEER)).rows().size());
+    }
+
+    @Test
+    void noScannerNoField() {
+        WarpScanService service = new WarpScanService();
+        WarpScanService.Observer bare = new WarpScanService.Observer(OURS, new WorldPoint(0, 100, 0),
+                WarpScanProjection.Status.NO_SCANNER, Optional.empty(), List.of(PILOT));
+        WarpScanProjection picture = codec.decode(wire(service, List.of(bare),
+                List.of(charging(HERS, 100, Warp.Kind.NORMAL)), (s, p) -> false, 20).get(PILOT));
+        assertEquals(WarpScanProjection.none(), picture);
+        WarpScanService.Observer blind = new WarpScanService.Observer(OURS, new WorldPoint(0, 100, 0),
+                WarpScanProjection.Status.UNPOWERED, Optional.of(ComponentGrade.STRATEGIC), List.of(PILOT));
+        assertEquals(0, codec.decode(wire(service, List.of(blind), List.of(charging(HERS, 100, Warp.Kind.NORMAL)),
+                (s, p) -> false, 40).get(PILOT)).rows().size());
+    }
+
+    @Test
+    void aShipNeverReadsHerOwnField() {
+        WarpScanService service = new WarpScanService();
+        WarpScanProjection picture = codec.decode(wire(service, List.of(observer(ComponentGrade.STRATEGIC)),
+                List.of(charging(OURS, 0, Warp.Kind.NORMAL)), (s, p) -> false, 20).get(PILOT));
+        assertTrue(picture.rows().isEmpty());
+    }
+
+    /**
+     * A handle is the reading ship's own: stable while she is read, never a ship key, unrelated between two reading
+     * ships, and let go when she has not been read for a while. INTERCEPT resolves only a handle that is read now.
+     */
+    @Test
+    void handlesAreTheReadingShipsOwn() {
+        WarpScanService service = new WarpScanService();
+        WarpScanService.Observer theirs = new WarpScanService.Observer(THIRD, new WorldPoint(0, 100, 0),
+                WarpScanProjection.Status.READING, Optional.of(ComponentGrade.CAPITAL), List.of());
+        List<WarpScanService.Target> two = List.of(charging(HERS, 3_000, Warp.Kind.NORMAL),
+                charging(new ShipKey(99), 4_000, Warp.Kind.NORMAL));
+        service.pictures(List.of(observer(ComponentGrade.CAPITAL), theirs), two, (s, p) -> false, 20);
+        Map<ShipKey, Integer> ours = service.handles(OURS);
+        assertEquals(Set.of(HERS, new ShipKey(99)), ours.keySet());
+        assertNotEquals(ours.get(HERS), ours.get(new ShipKey(99)));
+        assertNotEquals((long) ours.get(HERS), HERS.value(), "a handle is not her key");
+        int hers = ours.get(HERS);
+        service.pictures(List.of(observer(ComponentGrade.CAPITAL)), two, (s, p) -> false, 40);
+        assertEquals(hers, service.handles(OURS).get(HERS), "stable while she is read");
+        assertEquals(Optional.of(HERS), service.resolve(OURS, hers).map(WarpScanService.Read::ship));
+        assertEquals(Optional.empty(), service.resolve(THIRD, hers + 1000));
+        service.pictures(List.of(observer(ComponentGrade.CAPITAL)), List.of(), (s, p) -> false, 60);
+        assertEquals(Optional.empty(), service.resolve(OURS, hers), "a field not read now is not resolved");
+        service.pictures(List.of(observer(ComponentGrade.CAPITAL)), List.of(), (s, p) -> false,
+                60 + WarpScanService.FORGET_TICKS);
+        assertTrue(service.handles(OURS).isEmpty(), "let go after a while unread");
+    }
+
+    /** At most sixteen fields a picture, the nearest. */
+    @Test
+    void thePictureIsBoundedNearestFirst() {
+        WarpScanService service = new WarpScanService();
+        List<WarpScanService.Target> many = new java.util.ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            many.add(charging(new ShipKey(100 + i), 50_000 - i * 1_000, Warp.Kind.NORMAL));
+        }
+        WarpScanProjection picture = codec.decode(wire(service, List.of(observer(ComponentGrade.STRATEGIC)), many,
+                (s, p) -> false, 20).get(PILOT));
+        assertEquals(WarpScanProjection.MAX_ROWS, picture.rows().size());
+        assertEquals(31_000, picture.rows().get(0).rangeMetres());
+        assertEquals(46_000, picture.rows().get(WarpScanProjection.MAX_ROWS - 1).rangeMetres());
+    }
+}
