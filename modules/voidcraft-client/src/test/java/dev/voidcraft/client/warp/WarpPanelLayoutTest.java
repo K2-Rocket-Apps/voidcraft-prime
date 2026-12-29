@@ -20,7 +20,7 @@ class WarpPanelLayoutTest {
         parts.addAll(layout.factors());
         parts.addAll(layout.gauges());
         parts.addAll(layout.orders());
-        parts.addAll(List.of(layout.back(), layout.checks(), layout.emergency()));
+        parts.addAll(List.of(layout.back(), layout.scanner(), layout.checks(), layout.emergency()));
         return parts;
     }
 

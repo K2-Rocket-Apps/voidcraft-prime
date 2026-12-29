@@ -621,7 +621,8 @@ public final class WarpClient {
     private static void renderHud(GuiGraphics graphics, float partialTick) {
         Minecraft minecraft = Minecraft.getInstance();
         // The warp panel shows the same record in full: the strip would only repeat it above the panel.
-        if (!VISUALS_ON || minecraft.options.hideGui || minecraft.screen instanceof WarpPanelScreen) {
+        if (!VISUALS_ON || minecraft.options.hideGui || minecraft.screen instanceof WarpPanelScreen
+                || minecraft.screen instanceof WarpScannerScreen) {
             return;
         }
         long now = System.nanoTime();

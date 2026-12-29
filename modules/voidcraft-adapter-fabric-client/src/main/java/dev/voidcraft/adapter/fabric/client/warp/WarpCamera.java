@@ -121,7 +121,7 @@ public final class WarpCamera {
         double k = WarpClient.visuals().snapClock(now);
         snapAt = WarpClient.visuals().current().state() == Warp.State.TRANSIT ? now - (long) (Math.max(SPACE_AFTER,
                 Double.isNaN(k) ? SPACE_AFTER : k) * 1e9) : 0;
-        if (client.screen instanceof WarpPanelScreen) {
+        if (client.screen instanceof WarpPanelScreen || client.screen instanceof WarpScannerScreen) {
             client.setScreen(null);
         }
     }
