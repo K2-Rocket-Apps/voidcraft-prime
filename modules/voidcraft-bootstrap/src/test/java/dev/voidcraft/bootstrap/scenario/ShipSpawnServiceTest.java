@@ -247,6 +247,7 @@ class ShipSpawnServiceTest {
         marker.put(ShipSpawnService.Kind.STRAKE, "strake-pad");
         marker.put(ShipSpawnService.Kind.HALCYON, "halcyon-pad");
         marker.put(ShipSpawnService.Kind.TEMPEST, "uss-tempest-assemble");
+        marker.put(ShipSpawnService.Kind.COSCO, "uss-cosco-assemble");
         marker.put(ShipSpawnService.Kind.BASTION, "bastion-pad");
         marker.put(ShipSpawnService.Kind.HORIZON, "horizon-pad");
         marker.put(ShipSpawnService.Kind.THESSALY, "thessaly-pad-0");
@@ -264,7 +265,7 @@ class ShipSpawnServiceTest {
         assertEquals(
                 List.of("endeavour", "endeavour2", "endeavour3", "endeavour4", "endeavour5", "resolution",
                         "resolution2", "resolution3", "resolution4", "resolution5", "drone", "strake", "halcyon",
-                        "tempest", "bastion", "horizon", "thessaly", "concordance", "aeternum"),
+                        "tempest", "cosco", "bastion", "horizon", "thessaly", "concordance", "aeternum"),
                 spawns.kinds());
         for (ShipSpawnService.Kind kind : ShipSpawnService.Kind.values()) {
             List<String> told = spawns.spawn(kind.id, FakeShipWorld.OVERWORLD, ASIDE, 0f, Optional.of(PLAYER));
@@ -317,7 +318,7 @@ class ShipSpawnServiceTest {
         assertTrue(
                 unknown.getMessage().contains("endeavour, endeavour2, endeavour3, endeavour4, endeavour5, resolution,"
                         + " resolution2, resolution3, resolution4, resolution5, drone, strake, halcyon, tempest,"
-                        + " bastion, horizon, thessaly, concordance"),
+                        + " cosco, bastion, horizon, thessaly, concordance"),
                 unknown.getMessage());
 
         spawns.spawn("drone", FakeShipWorld.OVERWORLD, ASIDE, 0f, Optional.of(PLAYER));

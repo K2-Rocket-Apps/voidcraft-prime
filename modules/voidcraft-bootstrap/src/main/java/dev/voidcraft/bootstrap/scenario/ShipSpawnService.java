@@ -103,6 +103,8 @@ public final class ShipSpawnService implements DevShipSpawnControl {
         HALCYON("halcyon", HalcyonHull.SHIP_NAME, HalcyonHull.ARENA),
         /** The USS Tempest (Issue #337): the capital sister ship, streamed in as the sandbox streams her. */
         TEMPEST("tempest", HullProfile.TEMPEST.shipKey(), CoscoSandbox.hullArena(HullProfile.TEMPEST)),
+        /** The USS Cosco (Issue #279): the million-block flagship, streamed in as the Tempest is. */
+        COSCO("cosco", HullProfile.COSCO.shipKey(), CoscoSandbox.hullArena(HullProfile.COSCO)),
         /** The USS Bastion: the capital assault warship, streamed in a section at a time as the Tempest is. */
         BASTION("bastion", BastionHull.SHIP_NAME, SandboxScenario.BASTION_ARENA),
         /** The four-deck STANDARD multipurpose cruiser. */
@@ -623,8 +625,8 @@ public final class ShipSpawnService implements DevShipSpawnControl {
                 yield new Standing(ship.name() + " is yours; /voidcraftdev ship despawn " + number
                         + " takes her away", " Three bridges, four electrical buses and two shuttle bays.", "her");
             }
-            case TEMPEST -> {
-                HullProfile profile = HullProfile.TEMPEST;
+            case TEMPEST, COSCO -> {
+                HullProfile profile = kind == Kind.COSCO ? HullProfile.COSCO : HullProfile.TEMPEST;
                 CrewedShip tempest = new CrewedShip(profile.shipKey());
                 CoscoHull[] hull = new CoscoHull[1];
                 SandboxScenario.Keeper[] keeper = new SandboxScenario.Keeper[1];
