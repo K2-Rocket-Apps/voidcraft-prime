@@ -465,7 +465,7 @@ final class WarpGpu {
     }
 
     /** A sheet {@code along} by {@code round}: x from 0 to 1, y once round in radians. */
-    private static VertexBuffer grid(int along, int round) {
+    static VertexBuffer grid(int along, int round) {
         BufferBuilder buffer = Tesselator.getInstance().getBuilder();
         buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION);
         int[][] corners = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};

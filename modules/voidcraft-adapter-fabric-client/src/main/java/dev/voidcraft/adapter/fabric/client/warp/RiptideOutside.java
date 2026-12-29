@@ -176,7 +176,8 @@ final class RiptideOutside implements WarpPainter {
                 s.trail() * (1 - 0.72 * s.stream()) * 0.9 * 1.25, false);
         if (!WarpMates.drawing()) {
             // However many ride in it, it is one stream.
-            WarpGpu.stream(pose, middle, h, 1, t, -11, 3.6, 0.8, s.stream() * 1.15, false);
+            double alone = WarpBreachLook.stream(pose, camera, t, s.stream() * 1.15, now);
+            WarpGpu.stream(pose, middle, h, 1, t, -11, 3.6, 0.8, s.stream() * 1.15 * alone, false);
         }
         skin(pose, camera, ship, h, o, now, calm, p, 1.7 + 0.5 * s.stream(), (1.05 - 0.35 * s.stream()) * 1.15);
         MovieOutside.engines(lights, TranswarpOutside.rolled(h, p.roll()), camera, o, p.engines(), 1, ENGINE);
