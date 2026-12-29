@@ -90,6 +90,34 @@ public final class WarpScenario implements ScenarioDefinition {
         default Optional<WorldVector> lane(String from, String to) {
             return Optional.empty();
         }
+
+        /**
+         * ADR-0187: the handle a ship's own warp scanner showed another under in its latest pass, the row a crew
+         * would read off the screen.
+         *
+         * @param observer the reading ship
+         * @param target the ship read
+         * @return the handle; empty when her scanner did not read that ship in its latest pass
+         */
+        default java.util.OptionalInt scanHandle(ShipKey observer, ShipKey target) {
+            return java.util.OptionalInt.empty();
+        }
+
+        /**
+         * @param chaser a ship
+         * @return where her slipstream chase stands
+         */
+        default Warp.ChaseJoin chase(ShipKey chaser) {
+            return Warp.ChaseJoin.NONE;
+        }
+
+        /**
+         * @param chaser a ship
+         * @return why her chase failed, {@link Warp.Refusal#NONE} unless it did
+         */
+        default Warp.Refusal chaseWhy(ShipKey chaser) {
+            return Warp.Refusal.NONE;
+        }
     }
 
     static final String SHIP = "Endeavour";
@@ -418,6 +446,8 @@ public final class WarpScenario implements ScenarioDefinition {
         private final boolean watch;
         private final Warp.Kind kind;
         private final WarpAutopilot pilot = new WarpAutopilot();
+        /** How she is armed, when it is not by her own route (ADR-0187: a chase arms her); null for her route. */
+        private final java.util.function.Function<ShipKey, List<String>> arm;
         private String answer = "";
         private boolean holdNoted;
 
@@ -427,9 +457,23 @@ public final class WarpScenario implements ScenarioDefinition {
          * @param kind how she is to travel
          */
         Leg(Orders orders, boolean watch, Warp.Kind kind) {
+            this(orders, watch, kind, null);
+        }
+
+        /**
+         * A leg armed some other way than by her own route: a chase's SLIPSTREAM, which plans the route to the end of
+         * the lane she pursues and arms her for it.
+         *
+         * @param orders how she is ordered
+         * @param watch whether the player watches from outside
+         * @param kind how she is to travel
+         * @param arm gives the order that arms her, and answers what she was told; null for her own route
+         */
+        Leg(Orders orders, boolean watch, Warp.Kind kind, java.util.function.Function<ShipKey, List<String>> arm) {
             this.orders = Objects.requireNonNull(orders, "orders");
             this.watch = watch;
             this.kind = Objects.requireNonNull(kind, "kind");
+            this.arm = arm;
         }
 
         /**
@@ -474,9 +518,13 @@ public final class WarpScenario implements ScenarioDefinition {
                 case WAY -> order(note, "warp", orders.drive(ship.value() + " " + kind.name().toLowerCase(
                         Locale.ROOT)));
                 case ARM -> {
-                    order(note, "nav", orders.navigation("plan " + ship.value() + " confirm " + DESTINATION
-                            + " fastest"));
-                    order(note, "warp", orders.drive(ship.value() + " arm"));
+                    if (arm != null) {
+                        order(note, "slipstream", arm.apply(ship));
+                    } else {
+                        order(note, "nav", orders.navigation("plan " + ship.value() + " confirm " + DESTINATION
+                                + " fastest"));
+                        order(note, "warp", orders.drive(ship.value() + " arm"));
+                    }
                 }
                 case CONFIRM -> order(note, "warp", orders.drive(ship.value() + " confirm"));
                 case ENGAGE -> order(note, "warp", orders.drive(ship.value() + " engage"));

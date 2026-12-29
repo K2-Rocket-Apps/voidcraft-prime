@@ -608,6 +608,34 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     }
 
     /**
+     * ADR-0187: the handle a ship's own warp scanner showed another under in its latest pass, for a server seat that
+     * reads its picture as a crew would (a scenario's crew).
+     *
+     * @param observer the reading ship
+     * @param target the ship read
+     * @return the handle; empty when her scanner did not read that ship in its latest pass
+     */
+    public java.util.OptionalInt scanHandle(ShipKey observer, ShipKey target) {
+        return scans.readNow(observer, target);
+    }
+
+    /**
+     * @param chaser a ship
+     * @return where her pursuit stands, {@link Warp.ChaseJoin#NONE} without one
+     */
+    public Warp.ChaseJoin chaseOf(ShipKey chaser) {
+        return chases.of(chaser).map(WarpChases.Pursuit::join).orElse(Warp.ChaseJoin.NONE);
+    }
+
+    /**
+     * @param chaser a ship
+     * @return why her pursuit failed, {@link Refusal#NONE} unless it did
+     */
+    public Refusal chaseWhy(ShipKey chaser) {
+        return chases.of(chaser).map(WarpChases.Pursuit::why).orElse(Refusal.NONE);
+    }
+
+    /**
      * @param ship a ship with a leg in hand
      * @return where the end of that leg brings her out, before she is stepped clear of anything there
      */
@@ -1581,7 +1609,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         Refusal refusal;
         if (pursuit.isEmpty()) {
             refusal = Refusal.NOTHING_TO_ABORT;
-        } else if (pursuit.get().join() == WarpChases.Join.IN_BUBBLE || settling.containsKey(ship.ship())
+        } else if (pursuit.get().join() == Warp.ChaseJoin.IN_BUBBLE || settling.containsKey(ship.ship())
                 || pendingMoves.containsKey(ship.ship())) {
             // In, or going in: she leaves the bubble by aborting her warp, as any ship of it does.
             refusal = Refusal.TOO_LATE;
@@ -1691,7 +1719,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         endRides();
         if (clock % dev.voidcraft.domain.warp.SlipstreamSolve.RESOLVE_TICKS == 0) {
             for (WarpChases.Pursuit pursuit : chases.all()) {
-                if (pursuit.join() == WarpChases.Join.PURSUING) {
+                if (pursuit.join() == Warp.ChaseJoin.PURSUING) {
                     solve(pursuit);
                 }
             }
@@ -1820,7 +1848,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     }
 
     private void failChase(ShipKey chaser, Refusal why) {
-        chases.of(chaser).filter(p -> p.join() == WarpChases.Join.BREAKING_IN).ifPresent(p -> tellBreach(chaser,
+        chases.of(chaser).filter(p -> p.join() == Warp.ChaseJoin.BREAKING_IN).ifPresent(p -> tellBreach(chaser,
                 hostOf(p.chased()), p.side(), Warp.BreachStage.FAILED, 0));
         chases.failed(chaser, why);
         LOGGER.info("WARP-CHASE ship={} failed: {}", chaser, why);

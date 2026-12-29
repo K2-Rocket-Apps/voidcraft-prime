@@ -166,6 +166,25 @@ class WarpScanServiceTest {
         assertTrue(service.handles(OURS).isEmpty(), "let go after a while unread");
     }
 
+    /**
+     * ADR-0187: a server seat (a scenario's crew, Lumen) picks the row its own picture shows for a ship, as a crew
+     * reads it off the screen: the handle read now, never one let go of or not read in this pass.
+     */
+    @Test
+    void aSeatFindsTheHandleItsPictureShowsHerUnderNow() {
+        WarpScanService service = new WarpScanService();
+        assertEquals(java.util.OptionalInt.empty(), service.readNow(OURS, HERS), "nothing read yet");
+        List<WarpScanService.Target> two = List.of(charging(HERS, 3_000, Warp.Kind.NORMAL),
+                charging(new ShipKey(99), 4_000, Warp.Kind.NORMAL));
+        service.pictures(List.of(observer(ComponentGrade.CAPITAL)), two, (s, p) -> false, 20);
+        assertEquals(java.util.OptionalInt.of(service.handles(OURS).get(HERS)), service.readNow(OURS, HERS));
+        assertEquals(Optional.of(HERS), service.resolve(OURS, service.readNow(OURS, HERS).getAsInt())
+                .map(WarpScanService.Read::ship));
+        assertEquals(java.util.OptionalInt.empty(), service.readNow(OURS, THIRD), "never read");
+        service.pictures(List.of(observer(ComponentGrade.CAPITAL)), List.of(), (s, p) -> false, 40);
+        assertEquals(java.util.OptionalInt.empty(), service.readNow(OURS, HERS), "held, but not read in this pass");
+    }
+
     /** At most sixteen fields a picture, the nearest. */
     @Test
     void thePictureIsBoundedNearestFirst() {

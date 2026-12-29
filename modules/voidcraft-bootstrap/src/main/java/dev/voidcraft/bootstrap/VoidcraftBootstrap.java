@@ -4440,6 +4440,22 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                     celestial(to));
                         }
 
+                        @Override
+                        public java.util.OptionalInt scanHandle(ShipKey observer, ShipKey target) {
+                            return warp == null ? java.util.OptionalInt.empty() : warp.scanHandle(observer, target);
+                        }
+
+                        @Override
+                        public dev.voidcraft.model.warp.Warp.ChaseJoin chase(ShipKey chaser) {
+                            return warp == null ? dev.voidcraft.model.warp.Warp.ChaseJoin.NONE
+                                    : warp.chaseOf(chaser);
+                        }
+
+                        @Override
+                        public dev.voidcraft.model.warp.Warp.Refusal chaseWhy(ShipKey chaser) {
+                            return warp == null ? dev.voidcraft.model.warp.Warp.Refusal.NONE : warp.chaseWhy(chaser);
+                        }
+
                         private dev.voidcraft.model.celestial.CelestialKey celestial(String key) {
                             int colon = key.indexOf(':');
                             return new dev.voidcraft.model.celestial.CelestialKey(key.substring(0, colon),
@@ -4458,6 +4474,19 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     .register(new dev.voidcraft.bootstrap.scenario.WarpScenario(false,
                             dev.voidcraft.model.warp.Warp.Kind.RIPTIDE, warpOrders))
                     .register(new dev.voidcraft.bootstrap.scenario.WarpScenario(true,
+                            dev.voidcraft.model.warp.Warp.Kind.RIPTIDE, warpOrders))
+                    // ADR-0187: the slipstream chase, from a chaser's bridge and from the quarry's, by each drive.
+                    .register(new dev.voidcraft.bootstrap.scenario.ChaseScenario(false,
+                            dev.voidcraft.model.warp.Warp.Kind.NORMAL, warpOrders))
+                    .register(new dev.voidcraft.bootstrap.scenario.ChaseScenario(true,
+                            dev.voidcraft.model.warp.Warp.Kind.NORMAL, warpOrders))
+                    .register(new dev.voidcraft.bootstrap.scenario.ChaseScenario(false,
+                            dev.voidcraft.model.warp.Warp.Kind.TRANSWARP, warpOrders))
+                    .register(new dev.voidcraft.bootstrap.scenario.ChaseScenario(true,
+                            dev.voidcraft.model.warp.Warp.Kind.TRANSWARP, warpOrders))
+                    .register(new dev.voidcraft.bootstrap.scenario.ChaseScenario(false,
+                            dev.voidcraft.model.warp.Warp.Kind.RIPTIDE, warpOrders))
+                    .register(new dev.voidcraft.bootstrap.scenario.ChaseScenario(true,
                             dev.voidcraft.model.warp.Warp.Kind.RIPTIDE, warpOrders)),
                     scenarioSystems, scenarioStage);
             scenarioManager = scenarios;
