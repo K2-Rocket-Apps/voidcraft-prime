@@ -7,14 +7,19 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.util.ArrayList;
 import java.util.BitSet;
+import java.util.List;
 import java.util.Objects;
 
 /**
  * The {@code voidcraft:hull_silhouette} payload (ADR-0134): one contact's shell, strict both ways.
  *
  * <p>Layout: an int version; the contact token (long); the three sizes (unsigned bytes, 1 to 32); a format byte; then
- * the cells. Format {@link #RAW} is the grid's bits, eight to a byte in grid order. Format {@link #RUNS} is the grid in
+ * the cells. Version 2 inserts a non-empty marker list before the cells: count (byte), then each
+ * previously disclosed cell (three ints) with its normalised mesh point (three floats). Unmarked shells
+ * retain the original version 1 encoding. Format {@link #RAW} is the grid's bits, eight to a byte in
+ * grid order. Format {@link #RUNS} is the grid in
  * grid order as alternating runs of empty and shell cells, starting with empty, each an unsigned varint; it is what a
  * shell (mostly empty grid) usually is shortest as. The encoder writes whichever is shorter, raw on a tie, and the
  * decoder refuses anything else: one shell has exactly one encoding. A payload over
@@ -23,7 +28,9 @@ import java.util.Objects;
 public final class HullSilhouetteCodec {
 
     /** The wire version. */
-    public static final int VERSION = 1;
+    public static final int VERSION = 2;
+    private static final int UNMARKED_VERSION = 1;
+    private static final int MARKER_BYTES = 3 * Integer.BYTES + 3 * Float.BYTES;
     /** The most bytes one silhouette may take on the wire. */
     public static final int MAXIMUM_BYTES = 2048;
     /** Cells as a bitset. */
@@ -48,12 +55,23 @@ public final class HullSilhouetteCodec {
         byte[] body = useRuns ? runs : raw;
         ByteArrayOutputStream bytes = new ByteArrayOutputStream(HEADER_BYTES + body.length);
         try (DataOutputStream out = new DataOutputStream(bytes)) {
-            out.writeInt(VERSION);
+            out.writeInt(silhouette.markers().isEmpty() ? UNMARKED_VERSION : VERSION);
             out.writeLong(silhouette.contact().value());
             out.writeByte(silhouette.sizeX());
             out.writeByte(silhouette.sizeY());
             out.writeByte(silhouette.sizeZ());
             out.writeByte(useRuns ? RUNS : RAW);
+            if (!silhouette.markers().isEmpty()) {
+                out.writeByte(silhouette.markers().size());
+                for (HullSilhouetteProjection.Marker marker : silhouette.markers()) {
+                    out.writeInt(marker.cellX());
+                    out.writeInt(marker.cellY());
+                    out.writeInt(marker.cellZ());
+                    out.writeFloat(marker.x());
+                    out.writeFloat(marker.y());
+                    out.writeFloat(marker.z());
+                }
+            }
             out.write(body);
         } catch (IOException cannotHappen) {
             throw new UncheckedIOException(cannotHappen);
@@ -73,7 +91,8 @@ public final class HullSilhouetteCodec {
         int cells = silhouette.sizeX() * silhouette.sizeY() * silhouette.sizeZ();
         BitSet shell = silhouette.shell();
         int body = Math.min(raw(shell, cells).length, runs(shell, cells).length);
-        return HEADER_BYTES + body <= MAXIMUM_BYTES;
+        int markers = silhouette.markers().isEmpty() ? 0 : 1 + silhouette.markers().size() * MARKER_BYTES;
+        return HEADER_BYTES + body + markers <= MAXIMUM_BYTES;
     }
 
     /**
@@ -88,7 +107,7 @@ public final class HullSilhouetteCodec {
         }
         try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(data))) {
             int version = in.readInt();
-            if (version != VERSION) {
+            if (version != VERSION && version != UNMARKED_VERSION) {
                 throw new IllegalArgumentException("unsupported silhouette version " + version);
             }
             ContactToken contact = new ContactToken(in.readLong());
@@ -102,6 +121,17 @@ public final class HullSilhouetteCodec {
             }
             int cells = sizeX * sizeY * sizeZ;
             int format = in.readUnsignedByte();
+            List<HullSilhouetteProjection.Marker> markers = new ArrayList<>();
+            if (version == VERSION) {
+                int count = in.readUnsignedByte();
+                if (count == 0 || count > HullSilhouetteProjection.MAX_MARKERS) {
+                    throw new IllegalArgumentException("invalid shell marker count");
+                }
+                for (int i = 0; i < count; i++) {
+                    markers.add(new HullSilhouetteProjection.Marker(in.readInt(), in.readInt(), in.readInt(),
+                            in.readFloat(), in.readFloat(), in.readFloat()));
+                }
+            }
             BitSet shell = switch (format) {
                 case RAW -> readRaw(in, cells);
                 case RUNS -> readRuns(in, cells);
@@ -110,7 +140,8 @@ public final class HullSilhouetteCodec {
             if (in.available() != 0) {
                 throw new IllegalArgumentException("trailing bytes after the silhouette");
             }
-            HullSilhouetteProjection silhouette = new HullSilhouetteProjection(contact, sizeX, sizeY, sizeZ, shell);
+            HullSilhouetteProjection silhouette =
+                    new HullSilhouetteProjection(contact, sizeX, sizeY, sizeZ, shell, markers);
             // Canonical: one shell has one encoding. A longer varint, or the longer of the two formats, is refused.
             if (!java.util.Arrays.equals(encode(silhouette), data)) {
                 throw new IllegalArgumentException("silhouette is not in its canonical encoding");

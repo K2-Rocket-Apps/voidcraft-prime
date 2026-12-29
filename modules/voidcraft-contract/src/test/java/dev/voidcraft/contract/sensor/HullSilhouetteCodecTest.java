@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.model.sensor.ContactToken;
 import java.util.Arrays;
 import java.util.BitSet;
+import java.util.List;
 import java.util.Random;
 import org.junit.jupiter.api.Test;
 
@@ -73,6 +74,26 @@ class HullSilhouetteCodecTest {
         HullSilhouetteProjection sixteen = new HullSilhouetteProjection(new ContactToken(1), 16, 16, 16, coarse);
         assertTrue(codec.fits(sixteen));
         assertEquals(sixteen.shell(), codec.decode(codec.encode(sixteen)).shell());
+    }
+
+    @Test
+    void markersAreBoundedCanonicalAndStrictlyDecoded() {
+        HullSilhouetteProjection.Marker p = new HullSilhouetteProjection.Marker(10, 3, -23, .25f, -.2f, .5f);
+        HullSilhouetteProjection marked = new HullSilhouetteProjection(
+                new ContactToken(2), 16, 16, 16, bitsOf(0), List.of(p));
+        byte[] bytes = codec.encode(marked);
+        assertEquals(marked, codec.decode(bytes));
+        assertEquals(2, bytes[3]);
+        assertTrue(codec.fits(marked));
+        assertThrows(IllegalArgumentException.class, () -> new HullSilhouetteProjection(
+                marked.contact(), 16, 16, 16, bitsOf(0), List.of(p, p)));
+        assertThrows(IllegalArgumentException.class, () -> new HullSilhouetteProjection.Marker(
+                0, 1, 2, Float.NaN, 0, 0));
+        assertThrows(MalformedContactPayloadException.class,
+                () -> codec.decode(Arrays.copyOf(bytes, bytes.length - 1)));
+        byte[] badCount = bytes.clone();
+        badCount[16] = 100;
+        assertThrows(MalformedContactPayloadException.class, () -> codec.decode(badCount));
     }
 
     @Test
