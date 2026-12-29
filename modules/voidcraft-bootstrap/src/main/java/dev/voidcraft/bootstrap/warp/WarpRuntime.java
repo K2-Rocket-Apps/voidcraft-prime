@@ -263,6 +263,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     private final dev.voidcraft.bootstrap.presentation.WarpCoilProjection coilLooks;
     /** ADR-0185: the drive cores' {@code phase}, at most 32 writes a tick across the server. */
     private final dev.voidcraft.bootstrap.presentation.WarpCoreProjection coreLooks;
+    /** ADR-0186: the warp scanners' {@code phase}, written once a scan, at most 32 writes a tick across the server. */
+    private final dev.voidcraft.bootstrap.presentation.WarpScannerProjection scannerLooks;
     private WarpConfig config;
 
     private final Map<ShipKey, WarpRecord> records = new LinkedHashMap<>();
@@ -415,6 +417,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         this.config = config;
         this.coilLooks = new dev.voidcraft.bootstrap.presentation.WarpCoilProjection(server, ships);
         this.coreLooks = new dev.voidcraft.bootstrap.presentation.WarpCoreProjection(server);
+        this.scannerLooks = new dev.voidcraft.bootstrap.presentation.WarpScannerProjection(server);
     }
 
     /**
@@ -3328,6 +3331,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         chunkDiagnostics();
         tellArrivals();
         coreLooks.endTick();
+        scannerLooks.endTick();
         clock++;
     }
 
@@ -3450,6 +3454,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         // Every ship in space that carries a warp scanner reads, crewed or not: a server seat (Lumen, automation, a
         // developer's order) may INTERCEPT from her picture too. A crewed ship with none is told she has none.
         List<WarpScanService.Observer> observers = new ArrayList<>();
+        Map<ShipKey, ShipFrame> scanning = new HashMap<>();
         for (ShipHandle handle : ships.directory().activeShips()) {
             ShipKey ship = handle.ship();
             List<UUID> crew = crews.getOrDefault(ship, List.of());
@@ -3458,7 +3463,10 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 continue;
             }
             ships.state().frameOf(handle).value().filter(frame -> frame.dimension().equals(SpaceDimension.KEY))
-                    .ifPresent(frame -> observers.add(scannerOf(ship, frame.worldAnchor(), crew)));
+                    .ifPresent(frame -> {
+                        observers.add(scannerOf(ship, frame.worldAnchor(), crew));
+                        scanning.put(ship, frame);
+                    });
         }
         List<WarpScanService.Target> targets = new ArrayList<>();
         for (WarpRecord record : records.values()) {
@@ -3468,6 +3476,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         wakes.forget(clock);
         Map<UUID, dev.voidcraft.contract.warp.WarpScanProjection> pictures =
                 scans.pictures(observers, targets, wakes, hiddenFrom, clock);
+        projectScanners(scanning);
         for (Map.Entry<UUID, dev.voidcraft.contract.warp.WarpScanProjection> picture : pictures.entrySet()) {
             byte[] bytes = scanCodec.encode(picture.getValue());
             if (!java.util.Arrays.equals(bytes, scanSent.get(picture.getKey()))
@@ -3525,9 +3534,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             return new WarpScanService.Observer(ship, at, dev.voidcraft.contract.warp.WarpScanProjection.Status
                     .NO_SCANNER, Optional.empty(), crew);
         }
-        Optional<dev.voidcraft.model.power.PowerAllocationView> view = sources.allocation().last(ship);
-        Predicate<dev.voidcraft.model.component.ComponentKey> powered = key -> view
-                .map(v -> v.attached().get(key)).map(share -> share.served() > 0).orElse(false);
+        Predicate<dev.voidcraft.model.component.ComponentKey> powered = servedOn(ship);
         boolean hot = recordOf(ship).heatMicro() > WarpRecord.HEAT_LIMIT;
         Optional<ComponentRecord> reading = dev.voidcraft.domain.sensor.WarpScannerTypes.reading(fitted, powered,
                 hot);
@@ -3540,6 +3547,46 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 .orElseThrow();
         return new WarpScanService.Observer(ship, at, statusOf(dev.voidcraft.domain.sensor.WarpScannerTypes
                 .blindness(largest, powered.test(largest.key()), hot)), Optional.of(largest.grade()), crew);
+    }
+
+    /** Whether the last power solve served a component of hers. */
+    private Predicate<dev.voidcraft.model.component.ComponentKey> servedOn(ShipKey ship) {
+        Optional<dev.voidcraft.model.power.PowerAllocationView> view = sources.allocation().last(ship);
+        return key -> view.map(v -> v.attached().get(key)).map(share -> share.served() > 0).orElse(false);
+    }
+
+    /**
+     * ADR-0186: what each of her intact warp scanners shows, from the scan just made: blind for why it reads nothing,
+     * reading for the one she reads by while her picture holds a forming field, idle otherwise. A ship that left
+     * space, or stopped being active, is forgotten.
+     */
+    private void projectScanners(Map<ShipKey, ShipFrame> scanning) {
+        scannerLooks.retain(scanning.keySet());
+        for (Map.Entry<ShipKey, ShipFrame> each : scanning.entrySet()) {
+            ShipKey ship = each.getKey();
+            java.util.Collection<ComponentRecord> fitted = sources.registry().byCapability(ship,
+                    dev.voidcraft.domain.sensor.WarpScannerTypes.CAPABILITY);
+            if (fitted.isEmpty()) {
+                continue;
+            }
+            Predicate<dev.voidcraft.model.component.ComponentKey> powered = servedOn(ship);
+            boolean hot = recordOf(ship).heatMicro() > WarpRecord.HEAT_LIMIT;
+            Optional<ComponentRecord> reading = dev.voidcraft.domain.sensor.WarpScannerTypes.reading(fitted, powered,
+                    hot);
+            boolean holds = scans.latest(ship).map(picture -> !picture.rows().isEmpty()).orElse(false);
+            Map<dev.voidcraft.model.space.BlockCell, dev.voidcraft.adapter.fabric.warp.WarpScannerPhase> phases =
+                    new HashMap<>();
+            for (ComponentRecord scanner : fitted) {
+                if (scanner.operatingState() == dev.voidcraft.model.component.ComponentOperatingState.DESTROYED) {
+                    continue; // its block is gone
+                }
+                phases.put(scanner.placement().cell(), dev.voidcraft.bootstrap.presentation.WarpScannerProjection
+                        .phaseOf(dev.voidcraft.domain.sensor.WarpScannerTypes.blindness(scanner,
+                                powered.test(scanner.key()), hot),
+                                reading.map(r -> r.key().equals(scanner.key())).orElse(false), holds));
+            }
+            scannerLooks.project(ship, each.getValue(), phases);
+        }
     }
 
     static dev.voidcraft.contract.warp.WarpScanProjection.Status statusOf(

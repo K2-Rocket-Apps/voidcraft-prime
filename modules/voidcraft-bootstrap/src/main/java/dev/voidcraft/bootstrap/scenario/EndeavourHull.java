@@ -9,6 +9,7 @@ import dev.voidcraft.domain.gravity.GravityGeneratorTypes;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.domain.sensor.SensorTypes;
+import dev.voidcraft.domain.sensor.WarpScannerTypes;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.tractor.TractorTypes;
 import dev.voidcraft.domain.weapon.WeaponTypes;
@@ -278,6 +279,12 @@ public final class EndeavourHull {
 
     static final BlockTypeId FLAK_LIGHT = GradedBlocks.variant(WeaponTypes.FLAK_CANNON_BLOCK, ComponentGrade.LIGHT);
     public static final List<BlockCell> MAGAZINES = List.of(new BlockCell(-3, 3, 22), new BlockCell(-3, 2, 23));
+    /**
+     * Her warp scanner (ADR-0186 B6): set into the nose's top course in place of a plating cell, open to space above,
+     * on the nose spine conduit below it and the arrays' feed behind it, and behind the bow camera's eye. Standard,
+     * as her other sensors are, though her coils are light (the logic plan's B12).
+     */
+    public static final BlockCell WARP_SCANNER_CELL = new BlockCell(0, 4, 23);
     public static final BlockCell SURVEY_ARRAY = new BlockCell(-1, 5, 22);
     public static final BlockCell SEARCH_ARRAY = new BlockCell(1, 5, 22);
     public static final BlockCell POINT_DEFENSE = new BlockCell(0, 7, 5);
@@ -847,6 +854,7 @@ public final class EndeavourHull {
         }
         ship.set(SURVEY_ARRAY, SensorTypes.SURVEY_ARRAY_BLOCK, BlockFacing.SOUTH);
         ship.set(SEARCH_ARRAY, SensorTypes.SEARCH_ARRAY_BLOCK, BlockFacing.SOUTH);
+        ship.set(WARP_SCANNER_CELL, WarpScannerTypes.WARP_SCANNER_BLOCK, BlockFacing.SOUTH);
         for (CameraMount camera : CAMERAS) {
             ship.set(camera.cell(), HULL_CAMERA, camera.facing());
         }

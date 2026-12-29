@@ -170,6 +170,8 @@ public final class EndeavourRefit {
         families.put(PowerTypes.CONDUIT_BLOCK, PowerTypes.TRUNK_GRADES);
         families.put(SensorTypes.SEARCH_ARRAY_BLOCK, SensorTypes.GRADES);
         families.put(SensorTypes.SURVEY_ARRAY_BLOCK, SensorTypes.GRADES);
+        families.put(dev.voidcraft.domain.sensor.WarpScannerTypes.WARP_SCANNER_BLOCK,
+                dev.voidcraft.domain.sensor.WarpScannerTypes.GRADES);
         families.put(EwarTypes.JAMMER_ARRAY_BLOCK, EwarTypes.GRADES);
         families.put(EwarTypes.DECOY_LAUNCHER_BLOCK, EwarTypes.GRADES);
         families.put(AtmosphereTypes.LIFE_SUPPORT_UNIT_BLOCK, AtmosphereTypes.LIFE_SUPPORT_GRADES);

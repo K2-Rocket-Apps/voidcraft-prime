@@ -58,8 +58,9 @@ public final class ResolutionHull {
             BENCH = mc("polished_andesite"),
             IRON = mc("iron_block");
 
-    /** Planned in the sensors plan (8.5); no such block is registered yet. */
+    /** Her warp scanner (ADR-0186), refitted to each version's class, and its bow cell between her arrays. */
     static final BlockTypeId WARP_SCANNER = v("warp_scanner_capital");
+    static final BlockCell WARP_SCANNER_CELL = c(0, 9, 24);
 
     /** The two drive cores that add Transwarp and Riptide to plain Warp (ADR-0185), and their cells. */
     static final BlockTypeId TRANSWARP_CORE = v("transwarp_core_capital"),
@@ -92,7 +93,7 @@ public final class ResolutionHull {
                     c(0, 2, -8));
     static final List<ReservedCell> WARP_CELLS =
             List.of(
-                    new ReservedCell(c(0, 9, 24), WARP_SCANNER, true, 0),
+                    new ReservedCell(WARP_SCANNER_CELL, WARP_SCANNER, true, 0),
                     new ReservedCell(TRANSWARP_CELL, TRANSWARP_CORE, false, 0),
                     new ReservedCell(RIPTIDE_CELL, RIPTIDE_CORE, false, 0));
     static final List<ReservedCell> SENSOR_CELLS =
@@ -581,7 +582,7 @@ public final class ResolutionHull {
         set(s, 0, 11, -5, WeaponTypes.FLAK_CANNON_BLOCK, BlockFacing.UP);
         set(s, -1, 9, 24, cap(SensorTypes.SURVEY_ARRAY_BLOCK), BlockFacing.SOUTH);
         set(s, 1, 9, 24, cap(SensorTypes.SEARCH_ARRAY_BLOCK), BlockFacing.SOUTH);
-        set(s, 0, 9, 24, WARP_SCANNER, BlockFacing.SOUTH);
+        s.set(WARP_SCANNER_CELL, WARP_SCANNER, BlockFacing.SOUTH);
         set(s, 1, 5, -2, HullFieldTypes.EMITTER_BLOCK);
         set(s, -1, 5, 7, GravityGeneratorTypes.GENERATOR_BLOCK);
         // ---- lower grid
