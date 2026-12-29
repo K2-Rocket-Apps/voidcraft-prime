@@ -26,6 +26,10 @@ public final class LitFarHullRenderer implements FarHullRenderer {
     private static final Logger LOG = LoggerFactory.getLogger("voidcraft/far-hull");
     private static final int VERTEX_BYTES = DefaultVertexFormat.POSITION_COLOR_NORMAL.getVertexSize();
 
+    /** In no warp: nothing of her cut off, and no light of it on her. */
+    private static final Passing WHOLE = new Passing(new org.joml.Vector4f(0, 0, 0, -1), new Vector3f(),
+            new Vector3f());
+
     private static ShaderInstance loaded;
 
     private final PlainFarHullRenderer plain = new PlainFarHullRenderer();
@@ -171,6 +175,10 @@ public final class LitFarHullRenderer implements FarHullRenderer {
     public void draw(Mesh mesh, Draw draw) {
         LitMesh made = (LitMesh) mesh;
         if (shader != null && made.lit instanceof Gpu gpu) {
+            Passing passing = draw.passing() == null ? WHOLE : draw.passing();
+            shader.safeGetUniform("Cut").set(passing.cut().x, passing.cut().y, passing.cut().z, passing.cut().w);
+            vector("Lamp", passing.lamp());
+            vector("LampColor", passing.light());
             gpu.buffer().bind();
             gpu.buffer().drawWithShader(draw.modelView(), frame.projection(), shader);
             return;

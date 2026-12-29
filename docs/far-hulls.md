@@ -63,8 +63,40 @@ in the subspace corridor's sector are sent to nobody, and a player in the sector
 20 km apart, do not see each other. Her spin-up is still seen from afar. The client draws no far hull and no distant
 ground with its camera in the corridor (`WarpCorridorView`), and never takes over a ship while her warp render motion
 runs (`VsWarpRenderMotion.moving`): the motion holds her where she was after her jump, or hides her, and a far copy at
-her last pose would be drawn beside it. A hello within a second of the last is held and the last
-one answered when the second is up, so a client cannot make the server resend everything every tick.
+her last pose would be drawn beside it.
+
+A ship that warps while this client holds only her far hull is not left standing until the stream drops her
+(`FarHullWarp`, `FarHullWarps`). The warp's outside picture finds her far hull where the event says she is, by place:
+the hull whose extent holds the point, which is her anchor. A point no far hull's extent holds is a ship this client
+holds no far hull of (one too small to be sent at that range), and is never given to the neighbour whose radius it is
+within; nor does an arrival awaited there hide that neighbour. It starts her motion through
+`FarHullWarp.start`, which gives the same motion to Valkyrien Skies for an engine copy of her and to the far pass for
+its own. The far pass draws her with `WarpRenderMatrix.toWorld`, the transform `VsWarpRenderMotion` gives the engine
+(the same pivot, order and stretch along her bow), and fits its range and projection to her moved, stretched hull.
+
+- **Departure.** While a motion that holds through her jump runs, she is drawn where she was: through the stream's
+  `GONE` at her snap, a pose that jumps to her corridor or destination, and the store's expiry; for at most 12 s after
+  the store let her go, and no motion longer than 45 s. When it ends she is let go at once, and one that ended hidden
+  is not drawn again from the stream's last word of her there. Her shape is kept (16 at most, 10 minutes) for her
+  return, so where she arrives she can be drawn with her first update rather than after her shape is sent again.
+- **Arrival.** The server tells the ARRIVE event as it moves her, and sends her far hull only once she has settled
+  (a ship arriving is away in warp), so the event comes first. A hull where an arrival is looked for, or one that
+  jumped into view (`ARRIVED`), is not drawn at rest until her arrival's motion starts: at most 0.5 s after the
+  picture stopped looking for her, or 1 s after she jumped into view.
+- **Handover.** Exactly one draws her: Valkyrien Skies, given the same motion, once it holds 90% of her; else the far
+  pass, which then keeps Valkyrien Skies' partial copy away. Decided once a client tick, and the far pass takes her at
+  once in a frame where the engine has let her go. While the far pass draws nothing (a shader pack, a failure, the warp
+  corridor) Valkyrien Skies' copy is all there is of her: it is given her motion and never kept away.
+- **Her light.** The warp's light round a ship past 95% of the view's far plane is drawn by the far pass, in its
+  range and over its depth (`FarHullPass.beyondFar`, `FarHullWarpLook`); for a far hull it moves, that is decided by
+  her place at rest and her radius (`FarHullWarp.nearest`), as her hull's range is, never by the event's radius, so the
+  two are always in one range. When the far pass will not draw it, or its look has failed, the warp draws all of it
+  itself; a failure of the look never turns far hulls off.
+- **Stealth.** A ship her stealth field hides from this player is never found, moved or held; one that cloaks in her
+  spin-up goes from the picture.
+
+A hello within a second of the last is held and the last one answered when the second is up, so a client cannot make
+the server resend everything every tick.
 
 ## Who draws her
 

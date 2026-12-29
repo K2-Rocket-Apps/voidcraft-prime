@@ -50,6 +50,24 @@
       "values": [0.0, 0.0, 0.0, 0.0]
     },
     {
+      "name": "Cut",
+      "type": "float",
+      "count": 4,
+      "values": [0.0, 0.0, 0.0, -1.0]
+    },
+    {
+      "name": "Lamp",
+      "type": "float",
+      "count": 3,
+      "values": [0.0, 0.0, 0.0]
+    },
+    {
+      "name": "LampColor",
+      "type": "float",
+      "count": 3,
+      "values": [0.0, 0.0, 0.0]
+    },
+    {
       "name": "Haze",
       "type": "float",
       "count": 3,

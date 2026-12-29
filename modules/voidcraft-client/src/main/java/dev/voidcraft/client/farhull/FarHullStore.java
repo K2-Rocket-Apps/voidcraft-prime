@@ -44,6 +44,7 @@ public final class FarHullStore {
         private final Map<Integer, FarHullWire.Assembler> assembling = new HashMap<>();
         private final Map<Integer, Double> requested = new HashMap<>();
         private int drawnLevel = -1;
+        private double arrivedAt = Double.NaN;
 
         Hull(long id) {
             this.id = id;
@@ -108,6 +109,14 @@ public final class FarHullStore {
                 }
             }
             return false;
+        }
+
+        /**
+         * @return the client's seconds when she last jumped into view (an update flagged
+         *     {@link FarHullEntry#ARRIVED}: a warp arrival or another jump), or NaN when she flew into it
+         */
+        public double arrivedAt() {
+            return arrivedAt;
         }
 
         /** @return the level drawn last frame, or -1; kept for the level choice's hysteresis */
@@ -185,8 +194,14 @@ public final class FarHullStore {
                 hull = new Hull(update.id());
                 hull.incarnation = update.incarnation() - 1; // so the first update counts as a new incarnation
                 hulls.put(update.id(), hull);
+                hull.retarget(update);
+                restore(hull, now);
+            } else {
+                hull.retarget(update);
             }
-            hull.retarget(update);
+            if (update.arrived()) {
+                hull.arrivedAt = now;
+            }
             hull.motion.accept(update, now);
         }
         return gone;
@@ -290,6 +305,70 @@ public final class FarHullStore {
         return gone;
     }
 
+    /** The most shapes kept for hulls away in warp ({@link #keepShape}); the oldest goes first. */
+    public static final int KEPT_SHAPES = 16;
+    /** How long a kept shape waits for her return. */
+    public static final double KEPT_SECONDS = 600.0;
+
+    /** One kept shape: her levels as they were, for the incarnation and revision they belong to. */
+    private record Kept(int incarnation, int revision, FarHullLevel[] levels, double at) { }
+
+    private final Map<Long, Kept> kept = new LinkedHashMap<>();
+
+    /**
+     * Keeps her shape as it is now, for when she comes back: a ship seen to warp away is dropped by the stream at her
+     * snap, and told of again as new where she arrives. If she comes back with the same incarnation and revision
+     * within {@link #KEPT_SECONDS}, her levels are hers again with her first update, so she can be drawn at once
+     * rather than when they have been asked for and sent again. At most {@link #KEPT_SHAPES}; the shapes are shared,
+     * not copied (they are immutable).
+     *
+     * @param id her engine id
+     * @param now the client's seconds
+     */
+    public void keepShape(long id, double now) {
+        Hull hull = hulls.get(id);
+        if (hull == null) {
+            return;
+        }
+        FarHullLevel[] levels = new FarHullLevel[3];
+        boolean any = false;
+        for (int level = 0; level < 3; level++) {
+            levels[level] = hull.levels[level];
+            any |= levels[level] != null;
+        }
+        kept.remove(id);
+        if (!any) {
+            return;
+        }
+        if (kept.size() >= KEPT_SHAPES) {
+            Iterator<Long> oldest = kept.keySet().iterator();
+            oldest.next();
+            oldest.remove();
+        }
+        kept.put(id, new Kept(hull.incarnation, hull.revision, levels, now));
+    }
+
+    /**
+     * Forgets her kept shape: her stealth field hides her from this player, and nothing of her is kept (ADR-0148).
+     *
+     * @param id her engine id
+     */
+    public void forgetShape(long id) {
+        kept.remove(id);
+    }
+
+    /** Gives a hull told of anew her kept shape, if it is of her incarnation and revision and not too old. */
+    private void restore(Hull hull, double now) {
+        Kept shape = kept.remove(hull.id);
+        if (shape == null || shape.incarnation() != hull.incarnation || shape.revision() != hull.revision
+                || now - shape.at() > KEPT_SECONDS) {
+            return;
+        }
+        for (int level = 0; level < 3; level++) {
+            hull.levels[level] = shape.levels()[level];
+        }
+    }
+
     /** @return her, if known */
     public Optional<Hull> hull(long id) {
         return Optional.ofNullable(hulls.get(id));
@@ -303,6 +382,7 @@ public final class FarHullStore {
     /** Forgets everything: a dimension change, a disconnect, or far hulls switched off. */
     public void clear() {
         hulls.clear();
+        kept.clear();
     }
 
     /** @return the counters, for diagnostics */

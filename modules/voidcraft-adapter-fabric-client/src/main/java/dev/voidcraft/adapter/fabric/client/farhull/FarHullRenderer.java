@@ -96,8 +96,24 @@ public interface FarHullRenderer {
      *     origin, along her own axes
      * @param alpha 0 to 1; the pass sends 1 (a fade belongs to the look, and must not show a see-through hull when
      *     the engine hands her over)
+     * @param passing what a warp she is in does to her, or null
      */
-    record Draw(long id, int level, double distance, double radius, Matrix4f modelView, float alpha) { }
+    record Draw(long id, int level, double distance, double radius, Matrix4f modelView, float alpha,
+            Passing passing) {
+        /** One in no warp. */
+        public Draw(long id, int level, double distance, double radius, Matrix4f modelView, float alpha) {
+            this(id, level, distance, radius, modelView, alpha, null);
+        }
+    }
+
+    /**
+     * What a warp does to a hull going through it, in view space.
+     *
+     * @param cut the plane she goes through: what of her has {@code dot(xyz, p) + w > 0} is not to be seen
+     * @param lamp where the warp's light on her is
+     * @param light that light, red, green, blue
+     */
+    record Passing(org.joml.Vector4f cut, Vector3f lamp, Vector3f light) { }
 
     /**
      * @param level one level of one hull's outer surface

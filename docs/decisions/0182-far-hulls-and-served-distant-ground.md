@@ -45,6 +45,13 @@ nothing.
    (from the snap until she is placed, or while recovery cannot say where she is) and every hull in the subspace
    corridor's sector are sent to nobody, a player in the sector is sent none, and the client draws neither far hulls
    nor distant ground with its camera there (ADR-0171 D2).
+   A warp seen from outside is still played on a far hull (amended 2026-12-29): a watcher 2 to 16 km off is told of
+   her warp events but holds no engine ship, so the client finds her far hull where an event says she is and moves it
+   with the same render motion, and the same transform, as an engine ship (`FarHullWarp`, `WarpRenderMatrix`). A
+   departure holds her drawn where she was through the stream's `GONE`, her jump and the store's expiry until it
+   ends; a hull that jumped into view or stands where an arrival is awaited is not drawn at rest until her arrival
+   plays (at most 1 s, or 0.5 s after the arrival stops waiting); her shape is kept from her departure for her return.
+   She is handed between the far pass and Valkyrien Skies in mid-motion, and her stealth field ends all of it.
 6. **Distant ground is the server's to serve.** On a server, the client asks for 512-block pages at 16, 32 or 64 m
    spacing (`voidcraft:terrain_*`, version 1, opt-in by a hello). The server reads loaded chunks, then saved full
    chunks of the current data version, then a flat world's layers, and marks every other column unknown. It runs the

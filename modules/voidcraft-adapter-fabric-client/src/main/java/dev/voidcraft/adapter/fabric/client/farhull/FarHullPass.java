@@ -66,8 +66,17 @@ public final class FarHullPass {
     private static long frame;
     private static long drawnLastFrame;
     private static boolean failed;
+    private static FarHullWarpLook look;
+    /** Whether the warp's look failed: it is no longer asked for anything, and the warp draws its light itself. */
+    private static boolean lookFailed;
 
-    private record Planned(FarHullStore.Hull hull, FarHullPose pose, double distance, int level, FarHullLevel shape) {
+    /**
+     * One hull to draw: at rest by her pose, or (with {@code moved}) by a warp's matrix ({@link FarHullWarps}).
+     *
+     * @param radius her bounding sphere's: her own, or her moved, stretched hull's
+     */
+    private record Planned(FarHullStore.Hull hull, FarHullPose pose, double distance, double radius, int level,
+            FarHullLevel shape, org.joml.Matrix4d moved) {
     }
 
     private FarHullPass() {
@@ -83,6 +92,40 @@ public final class FarHullPass {
         forgetMeshes();
         renderer = Objects.requireNonNull(next, "next");
         failed = false;
+    }
+
+    /** @param warp what the warp draws of ships past the end of the view */
+    public static void look(FarHullWarpLook warp) {
+        look = warp;
+        lookFailed = false;
+    }
+
+    /**
+     * How far the view goes for the warp's light, as this pass sees it: the warp leaves what is past 95% of it to this
+     * pass's {@link FarHullWarpLook#draw}, and draws everything else itself. Nought when this pass will not draw the
+     * look this frame (far hulls off, a shader pack, a failure of the pass or of the look, the warp corridor), so that
+     * the warp then draws all of it, as it did before far hulls drew it: the light is never left to nobody.
+     *
+     * @param context the frame
+     * @return the view's far plane, metres, or 0
+     */
+    public static double beyondFar(WorldRenderContext context) {
+        if (look == null || lookFailed || !active() || context.camera() == null || context.matrixStack() == null
+                || context.projectionMatrix() == null) {
+            return 0;
+        }
+        Vec3 camera = context.camera().getPosition();
+        if (WarpCorridorView.blind(context.world() == null ? null : context.world().dimension(), camera.x,
+                camera.z)) {
+            return 0;
+        }
+        return context.projectionMatrix().perspectiveFar();
+    }
+
+    private static void lookFailed(RuntimeException failure) {
+        lookFailed = true;
+        LOG.error("the warp's light past the end of the view failed; the warp draws it itself from now on, and far"
+                + " hulls go on", failure);
     }
 
     static void register() {
@@ -160,8 +203,10 @@ public final class FarHullPass {
         List<Planned> planned = new ArrayList<>();
         double nearest = Double.POSITIVE_INFINITY;
         double farthest = 0;
+        FarHullWarps warps = FarHullWarp.warps();
+        long nanos = System.nanoTime();
         for (FarHullStore.Hull hull : FarHullClient.store().hulls()) {
-            if (FarHullClient.owner(hull.id()) != Owner.FAR || !hull.ready(now)) {
+            if (FarHullClient.owner(hull.id()) != Owner.FAR || !hull.ready(now) || warps.skips(hull, nanos)) {
                 continue;
             }
             FarHullPose pose = hull.motion().at(now);
@@ -169,48 +214,55 @@ public final class FarHullPass {
             double dy = pose.worldAnchor().y() - eye.y;
             double dz = pose.worldAnchor().z() - eye.z;
             double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
-            boolean isBeyond = distance - hull.radius() > 0.95 * viewFar;
-            if (isBeyond != beyond) {
+            if (wholly(distance - hull.radius(), viewFar) != beyond) {
                 continue;
             }
-            int level = FarHullLevels.choose(hull.cellSizes(), distance, pixels, hull.drawnLevel());
-            if (level < 0) {
+            Planned each = plan(hull, pose, distance, hull.radius(), null, pixels, main);
+            if (each != null) {
+                planned.add(each);
+                nearest = Math.min(nearest, distance - hull.radius());
+                farthest = Math.max(farthest, distance + hull.radius());
+            }
+        }
+        // Far hulls in a warp: moved, stretched, and held through her jump, by the engine's own transform. Their range
+        // and their projection's near and far are their moved, stretched hull's, which can be fifty times her length.
+        for (FarHullWarps.Moving m : warps.frame(nanos, frame)) {
+            org.joml.Matrix4d moved = FarHullWarps.toWorld(m.pose(), m.offsets(), new org.joml.Matrix4d());
+            double[] sphere = FarHullWarps.bounds(moved, m.shape(), new double[4]);
+            double dx = sphere[0] - eye.x;
+            double dy = sphere[1] - eye.y;
+            double dz = sphere[2] - eye.z;
+            double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            // Her range is the one she is in at rest, and her warp's light is put in the same one
+            // (FarHullWarp.nearest): drawn out toward the eye in the view's own range, she would be cut off at its far
+            // plane.
+            double rest = FarHullWarps.rest(m.pose(), m.shape(), eye.x, eye.y, eye.z);
+            if (wholly(rest, viewFar) != beyond) {
                 continue;
             }
-            FarHullLevel shape = hull.drawable(level);
-            FarHullRenderer.Mesh mesh = MESHES.mesh(shape);
-            if (mesh == null) {
-                if (!MESHES.affords(shape.quadCount())) {
-                    level = coarserHeld(hull, level);
-                    shape = level < 0 ? null : hull.drawable(level);
-                    mesh = shape == null ? null : MESHES.mesh(shape);
-                    if (mesh == null) {
-                        continue;
-                    }
-                } else {
-                    MESHES.put(shape, renderer.upload(shape), shape.quadCount());
-                }
-            } else if (mesh.stale() && MESHES.affords(shape.quadCount())) {
-                MESHES.put(shape, renderer.upload(shape), shape.quadCount());
+            Planned each = plan(m.shape(), m.pose(), distance, sphere[3], moved, pixels, main);
+            if (each != null) {
+                planned.add(each);
+                nearest = Math.min(nearest, Math.max(distance - sphere[3], rest * 0.05));
+                farthest = Math.max(farthest, distance + sphere[3]);
             }
-            MESHES.used(shape, frame);
-            if (main) {
-                hull.drawnLevel(level);
-            }
-            planned.add(new Planned(hull, pose, distance, level, shape));
-            nearest = Math.min(nearest, distance - hull.radius());
-            farthest = Math.max(farthest, distance + hull.radius());
         }
         if (main && beyond) {
             drawnLastFrame = 0;
         }
-        if (planned.isEmpty()) {
+        double[] lights = beyond ? lookRange(eye, viewFar, nanos) : null;
+        if (lights != null) {
+            nearest = Math.min(nearest, lights[0]);
+            farthest = Math.max(farthest, lights[1]);
+        }
+        if (planned.isEmpty() && lights == null) {
             return;
         }
         Matrix4f drawProjection = projection;
         if (beyond) {
-            float near = (float) Math.max(1.0, nearest * 0.9);
-            float far = (float) Math.max(near + 1, farthest * 1.05);
+            float[] range = depthRange(nearest, farthest);
+            float near = range[0];
+            float far = range[1];
             drawProjection = new Matrix4f(projection);
             drawProjection.m22(-(far + near) / (far - near));
             drawProjection.m32(-(2 * far * near) / (far - near));
@@ -218,12 +270,50 @@ public final class FarHullPass {
         Matrix4f view = context.matrixStack().last().pose();
         boolean space = Minecraft.getInstance().level.dimension().location().toString().equals("voidcraft:space");
         float[] fog = RenderSystem.getShaderFogColor();
+        try {
+            drawPlanned(context, planned, drawProjection, view, eye, space, fog, main, beyond, nanos);
+            if (lights != null && !lookFailed) {
+                Matrix4f own = new Matrix4f(RenderSystem.getProjectionMatrix());
+                com.mojang.blaze3d.vertex.VertexSorting sorting = RenderSystem.getVertexSorting();
+                RenderSystem.setProjectionMatrix(drawProjection, sorting);
+                try {
+                    look.draw(context, viewFar, nanos);
+                } catch (RuntimeException failure) {
+                    lookFailed(failure);
+                } finally {
+                    RenderSystem.setProjectionMatrix(own, sorting);
+                }
+            }
+        } finally {
+            if (beyond) {
+                // The far hulls' depth is in their own range; what is drawn next is nearer and uses the view's. Cleared
+                // even after a failure, or the world would be depth-tested against it this frame.
+                RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
+            }
+        }
+        if (main) {
+            drawnLastFrame += planned.size();
+        }
+    }
+
+    private static void drawPlanned(WorldRenderContext context, List<Planned> planned, Matrix4f drawProjection,
+            Matrix4f view, Vec3 eye, boolean space, float[] fog, boolean main, boolean beyond, long nanos) {
         renderer.begin(new FarHullRenderer.Frame(drawProjection, space, new Vector3f(fog[0], fog[1], fog[2]),
                 sun(Minecraft.getInstance().level, view, space, context.tickDelta()), !main,
                 FarHullRenderer.Lighting.of(space, !main, beyond, SpaceSunlightPass.lights())));
         try {
             for (Planned each : planned) {
                 FarHullPose pose = each.pose();
+                if (each.moved() != null) {
+                    // T(-eye) M T(origin), in doubles so a hull far out keeps her precision, then the view's.
+                    org.joml.Matrix4d local = new org.joml.Matrix4d().translation(-eye.x, -eye.y, -eye.z)
+                            .mul(each.moved()).translate(each.shape().origin().x(), each.shape().origin().y(),
+                                    each.shape().origin().z());
+                    renderer.draw(MESHES.mesh(each.shape()), new FarHullRenderer.Draw(each.hull().id(), each.level(),
+                            each.distance(), each.radius(), new Matrix4f(view).mul(new Matrix4f(local)), 1f,
+                            beyond ? passing(lookPassing(each.hull().id(), eye, nanos), view) : null));
+                    continue;
+                }
                 Matrix4f modelView = new Matrix4f(view)
                         .translate((float) (pose.worldAnchor().x() - eye.x), (float) (pose.worldAnchor().y() - eye.y),
                                 (float) (pose.worldAnchor().z() - eye.z))
@@ -234,18 +324,109 @@ public final class FarHullPass {
                                 (float) (each.shape().origin().z() - pose.modelAnchor().z()));
                 // Always opaque: a fade would show a see-through hull at a handover from the engine's renderer.
                 renderer.draw(MESHES.mesh(each.shape()), new FarHullRenderer.Draw(each.hull().id(), each.level(),
-                        each.distance(), each.hull().radius(), modelView, 1f));
+                        each.distance(), each.radius(), modelView, 1f));
             }
         } finally {
             renderer.end();
         }
-        if (beyond) {
-            // The far hulls' depth is in their own range; what is drawn next is nearer and uses the view's.
-            RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
+    }
+
+    /** The warp's light's range past the end of the view, or null when there is none or the look failed. */
+    private static double[] lookRange(Vec3 eye, double viewFar, long nanos) {
+        if (look == null || lookFailed) {
+            return null;
         }
+        try {
+            return look.range(eye, viewFar, nanos);
+        } catch (RuntimeException failure) {
+            lookFailed(failure);
+            return null;
+        }
+    }
+
+    /** What the warp does to one far hull past the end of the view, or null. */
+    private static FarHullWarpLook.Passing lookPassing(long id, Vec3 eye, long nanos) {
+        if (look == null || lookFailed) {
+            return null;
+        }
+        try {
+            return look.passing(id, eye, nanos);
+        } catch (RuntimeException failure) {
+            lookFailed(failure);
+            return null;
+        }
+    }
+
+    /** What the warp does to her, from the world onto the view. */
+    static FarHullRenderer.Passing passing(FarHullWarpLook.Passing p, Matrix4f view) {
+        if (p == null) {
+            return null;
+        }
+        org.joml.Vector4f cut = new org.joml.Vector4f(0, 0, 0, -1);
+        if (p.through() != null) {
+            Vector3f out = view.transformDirection(new Vector3f((float) p.bow()[0], (float) p.bow()[1],
+                    (float) p.bow()[2])).normalize(p.ahead() ? 1 : -1);
+            cut.set(out, -out.dot(view.transformPosition(new Vector3f((float) p.through()[0], (float) p.through()[1],
+                    (float) p.through()[2]))));
+        }
+        return new FarHullRenderer.Passing(cut, view.transformPosition(new Vector3f((float) p.lamp()[0],
+                (float) p.lamp()[1], (float) p.lamp()[2])), new Vector3f(p.light()));
+    }
+
+    /**
+     * Chooses her level, and uploads its mesh within the frame's budget.
+     *
+     * @return what to draw, or null when nothing of her can be drawn this frame
+     */
+    private static Planned plan(FarHullStore.Hull hull, FarHullPose pose, double distance, double radius,
+            org.joml.Matrix4d moved, double pixels, boolean main) {
+        int level = FarHullLevels.choose(hull.cellSizes(), distance, pixels, hull.drawnLevel());
+        if (level < 0) {
+            return null;
+        }
+        FarHullLevel shape = hull.drawable(level);
+        FarHullRenderer.Mesh mesh = MESHES.mesh(shape);
+        if (mesh == null) {
+            if (!MESHES.affords(shape.quadCount())) {
+                level = coarserHeld(hull, level);
+                shape = level < 0 ? null : hull.drawable(level);
+                mesh = shape == null ? null : MESHES.mesh(shape);
+                if (mesh == null) {
+                    return null;
+                }
+            } else {
+                MESHES.put(shape, renderer.upload(shape), shape.quadCount());
+            }
+        } else if (mesh.stale() && MESHES.affords(shape.quadCount())) {
+            MESHES.put(shape, renderer.upload(shape), shape.quadCount());
+        }
+        MESHES.used(shape, frame);
         if (main) {
-            drawnLastFrame += planned.size();
+            hull.drawnLevel(level);
         }
+        return new Planned(hull, pose, distance, radius, level, shape, moved);
+    }
+
+    /**
+     * The near and far of the projection fitted to the hulls drawn beyond the view's far plane.
+     *
+     * @param nearest the least distance of any of their spheres from the eye
+     * @param farthest the greatest
+     * @return {near, far}
+     */
+    static float[] depthRange(double nearest, double farthest) {
+        float near = (float) Math.max(1.0, nearest * 0.9);
+        float far = (float) Math.max(near + 1, farthest * 1.05);
+        return new float[] {near, far};
+    }
+
+    /**
+     * @param nearest the nearest her sphere comes to the eye
+     * @param viewFar the view's far plane
+     * @return whether she is wholly beyond 95% of it, and drawn in the range fitted to the far hulls
+     */
+    static boolean wholly(double nearest, double viewFar) {
+        return nearest > 0.95 * viewFar;
     }
 
     /**
@@ -319,6 +500,15 @@ public final class FarHullPass {
                 }
             }
         }
+        FarHullWarp.warps().forEachShape(hull -> {
+            // A hull a warp holds after the store let her go keeps her meshes.
+            for (int level = 0; level < 3; level++) {
+                FarHullLevel shape = hull.drawable(level);
+                if (shape != null) {
+                    live.put(shape, Boolean.TRUE);
+                }
+            }
+        });
         MESHES.endFrame(frame, live::containsKey);
     }
 
