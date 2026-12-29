@@ -40,6 +40,7 @@ public final class ShipEmissionSource {
     private final ComponentRegistry registry;
     private final ShieldSnapshotSource shields;
     private StealthSignature stealth = StealthSignature.NONE;
+    private WarpSignature warp = WarpSignature.NONE;
 
     /**
      * @param registry the authoritative component registry
@@ -66,7 +67,8 @@ public final class ShipEmissionSource {
                 speedPermille(velocity),
                 illuminationPermille(ship),
                 Math.max(0, Math.min(1000, stealth.polarizationPermille(ship))),
-                Math.max(0, Math.min(1000, stealth.recentFirePermille(ship))));
+                Math.max(0, Math.min(1000, stealth.recentFirePermille(ship))),
+                Math.max(0, Math.min(1000, warp.fieldPermille(ship))));
     }
 
     /**
@@ -77,6 +79,16 @@ public final class ShipEmissionSource {
      */
     public void useStealthSignature(StealthSignature signature) {
         this.stealth = Objects.requireNonNull(signature, "signature");
+    }
+
+    /**
+     * Reads ADR-0186's forming warp fields too: a ship charging her drive is louder the fuller her field. A
+     * composition-root activity; without it no field is heard.
+     *
+     * @param signature the warp drive's signature
+     */
+    public void useWarpSignature(WarpSignature signature) {
+        this.warp = Objects.requireNonNull(signature, "signature");
     }
 
     private boolean shieldsRaised(ShipKey ship) {

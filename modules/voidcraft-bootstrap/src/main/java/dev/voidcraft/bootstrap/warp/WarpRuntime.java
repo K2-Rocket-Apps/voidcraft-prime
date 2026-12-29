@@ -378,6 +378,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     private final WarpScanService scans = new WarpScanService();
     /** ADR-0186 B3: the wakes ships leave where they go to warp and come out of it; a restart clears them. */
     private final WarpWakes wakes = new WarpWakes();
+    /** ADR-0186 B4: how full each forming field is, as of her last step, for the emission profile's warp term. */
+    private volatile Map<ShipKey, Integer> fieldLoudness = Map.of();
     /** The last picture each player was sent, so an unchanged one is not sent again. */
     private final Map<UUID, byte[]> scanSent = new HashMap<>();
     private final dev.voidcraft.contract.warp.WarpScanCodec scanCodec = new dev.voidcraft.contract.warp.WarpScanCodec();
@@ -3232,6 +3234,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         // The group first: a crew is told her mates' real beats no later than her own transit.
         tellGroups();
         sendProgress();
+        fieldLoudness = loudness();
         scan();
         releaseSome();
         chunkDiagnostics();
@@ -3383,6 +3386,33 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 it.remove();
             }
         }
+    }
+
+    /**
+     * ADR-0186 B4: how loud a ship's forming field is to another ship's sensors.
+     *
+     * @param ship a candidate
+     * @return how full her field is while it forms, 1000 while she spins up, and 0 when none forms
+     */
+    public int fieldPermille(ShipKey ship) {
+        return fieldLoudness.getOrDefault(ship, 0);
+    }
+
+    private Map<ShipKey, Integer> loudness() {
+        Map<ShipKey, Integer> loud = new HashMap<>();
+        for (WarpRecord record : records.values()) {
+            WarpFacts facts = lastFacts.get(record.ship());
+            if (!dev.voidcraft.domain.warp.WarpScan.forming(record.state()) || facts == null) {
+                continue;
+            }
+            long required = Math.max(1, facts.drive().requiredWattTicks());
+            int charge = record.state() == State.ENGAGING ? 1000
+                    : (int) Math.min(1000, record.chargeWattTicks() * 1000 / required);
+            if (charge > 0) {
+                loud.put(record.ship(), charge);
+            }
+        }
+        return loud.isEmpty() ? Map.of() : Map.copyOf(loud);
     }
 
     private Optional<WorldPoint> anchorOf(ShipKey ship) {

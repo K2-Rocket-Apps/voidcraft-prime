@@ -2454,6 +2454,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // ADR-0148: a polarized hull is louder, and so is a ship that just fired.
         ShipEmissionSource emissions = new ShipEmissionSource(registry, shieldSnapshots);
         emissions.useStealthSignature(hullFieldSystem);
+        // ADR-0186: a forming warp field is louder the fuller it is. The drive is built later, so it is read through
+        // the field it is published in; before it is, no field forms.
+        emissions.useWarpSignature(ship -> {
+            dev.voidcraft.bootstrap.warp.WarpRuntime drive = warp;
+            return drive == null ? 0 : drive.fieldPermille(ship);
+        });
         SensorWorldView sensorWorld = new ShipDirectorySensorWorldView(
                         ships.directory(),
                         ships.state(),

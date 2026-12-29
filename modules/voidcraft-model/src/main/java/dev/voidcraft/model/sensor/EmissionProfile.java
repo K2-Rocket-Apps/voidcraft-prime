@@ -20,7 +20,8 @@ public record EmissionProfile(
         int speedPermille,
         int activeSensorPermille,
         int polarizedPermille,
-        int recentFirePermille) {
+        int recentFirePermille,
+        int warpFieldPermille) {
 
     /** A hull that is doing nothing a sensor can hear. */
     public static final EmissionProfile SILENT = new EmissionProfile(false, 0, 0, 0);
@@ -31,6 +32,23 @@ public record EmissionProfile(
         requirePermille(activeSensorPermille, "activeSensorPermille");
         requirePermille(polarizedPermille, "polarizedPermille");
         requirePermille(recentFirePermille, "recentFirePermille");
+        requirePermille(warpFieldPermille, "warpFieldPermille");
+    }
+
+    /**
+     * A profile with no forming warp field (ADR-0186): the six terms every profile had before.
+     *
+     * @param shieldsRaised whether any shield region is up
+     * @param reactorOutputPermille reactor output as a fraction of its rating
+     * @param speedPermille speed as a fraction of the drive's rated speed
+     * @param activeSensorPermille how hard the ship's own sensors are illuminating
+     * @param polarizedPermille how energised her polarized hull is
+     * @param recentFirePermille how recently and loudly she fired
+     */
+    public EmissionProfile(boolean shieldsRaised, int reactorOutputPermille, int speedPermille,
+            int activeSensorPermille, int polarizedPermille, int recentFirePermille) {
+        this(shieldsRaised, reactorOutputPermille, speedPermille, activeSensorPermille, polarizedPermille,
+                recentFirePermille, 0);
     }
 
     /**
@@ -43,7 +61,7 @@ public record EmissionProfile(
      */
     public EmissionProfile(boolean shieldsRaised, int reactorOutputPermille, int speedPermille,
             int activeSensorPermille) {
-        this(shieldsRaised, reactorOutputPermille, speedPermille, activeSensorPermille, 0, 0);
+        this(shieldsRaised, reactorOutputPermille, speedPermille, activeSensorPermille, 0, 0, 0);
     }
 
     private static void requirePermille(int value, String name) {
