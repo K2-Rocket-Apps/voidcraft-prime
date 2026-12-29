@@ -41,6 +41,8 @@ import org.slf4j.LoggerFactory;
 public final class FarHullClient {
     private static final Logger LOG = LoggerFactory.getLogger("voidcraft/far-hull");
     private static final FarHullStore STORE = new FarHullStore();
+    /** ADR-0187: the ships a break-in shows from the corridor, apart from {@link #STORE}, which the far pass draws. */
+    private static final FarHullStore BREACH = new FarHullStore();
     private static final FarHullOwnership OWNERS = new FarHullOwnership();
     private static final Set<Long> DRAWN_FAR = new HashSet<>();
     private static volatile Set<Long> drawnFarView = Set.of();
@@ -61,6 +63,27 @@ public final class FarHullClient {
     /** @return the far hulls this client holds */
     static FarHullStore store() {
         return STORE;
+    }
+
+    /** @return the ships a break-in shows this client from the corridor ({@link BreachHulls}) */
+    static FarHullStore breachStore() {
+        return BREACH;
+    }
+
+    /** Takes a break-in's motions, whatever the far-hull setting: these are no distant ships. */
+    static void takeBreach(FarHullWire.Motion motion, double now) {
+        BREACH.accept(motion, now);
+    }
+
+    /** Gives a piece to the store whose hull it is a level of; the two never hold the same incarnation and revision. */
+    static void takePiece(FarHullWire.Piece piece) {
+        boolean breach = BREACH.hull(piece.id()).filter(h -> h.incarnation() == piece.incarnation()
+                && h.revision() == piece.revision()).isPresent();
+        if (breach) {
+            BREACH.accept(piece);
+        } else {
+            STORE.accept(piece);
+        }
     }
 
     /** @return who draws a hull, as decided this tick */
@@ -101,7 +124,18 @@ public final class FarHullClient {
                 LOG.debug("dropped a malformed far hull piece: {}", bad.getMessage());
                 return;
             }
-            client.execute(() -> STORE.accept(piece));
+            client.execute(() -> takePiece(piece));
+        });
+        ClientPlayNetworking.registerGlobalReceiver(FarHullNetworking.BREACH, (client, handler, buf, sender) -> {
+            FarHullWire.Motion motion;
+            try {
+                motion = FarHullWire.decodeMotion(buf.readByteArray(FarHullWire.MOTION_BYTES));
+            } catch (RuntimeException bad) {
+                malformed++;
+                LOG.debug("dropped a malformed break-in far hull motion: {}", bad.getMessage());
+                return;
+            }
+            client.execute(() -> takeBreach(motion, now()));
         });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(FarHullClient::reset));
         ClientTickEvents.END_CLIENT_TICK.register(FarHullClient::tick);
@@ -111,6 +145,7 @@ public final class FarHullClient {
     /** Forgets everything; the server is asked to start again at the next tick that can. */
     static void reset() {
         STORE.clear();
+        BREACH.clear();
         OWNERS.clear();
         DRAWN_FAR.clear();
         drawnFarView = Set.of();
@@ -127,6 +162,8 @@ public final class FarHullClient {
         if (level == null || client.player == null) {
             return;
         }
+        // A break-in's hulls go whatever the setting, and are let go when the server stops telling them.
+        BREACH.expire(now());
         ShipLodSettings settings = ShipLodSettingsStore.get();
         int range = settings.metres();
         if (range != helloRange && ClientPlayNetworking.canSend(FarHullNetworking.HELLO)) {
@@ -269,7 +306,8 @@ public final class FarHullClient {
         double now = now();
         lines.add("far hulls #999: setting=" + ShipLodSettingsStore.get().label() + " told=" + (helloRange < 0
                 ? "not yet" : helloRange + "m") + " " + STORE.describe() + " requests=" + requestsSent + " malformed="
-                + malformed + " drawnFar=" + DRAWN_FAR.size() + " " + FarHullPass.describe());
+                + malformed + " drawnFar=" + DRAWN_FAR.size() + " breach=" + BREACH.hulls().size() + " "
+                + FarHullPass.describe());
         for (FarHullStore.Hull hull : STORE.hulls()) {
             StringBuilder held = new StringBuilder();
             for (int l = 0; l < 3; l++) {

@@ -1567,6 +1567,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
 
     /** The slipstream chases in hand. */
     private final WarpChases chases = new WarpChases();
+    /** ADR-0187: each break-in as far as it has been told, for the far hulls the ships' crews are shown. */
+    private final WarpBreakIns breakIns = new WarpBreakIns();
     /** Guests recovered in their host's slot, to be taken back into his group once both are known. */
     private final Set<ShipKey> reboarding = new java.util.LinkedHashSet<>();
     /** Each hull's occupied blocks as counted for a shared bubble, once a warp. */
@@ -1802,13 +1804,20 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 case MATE -> mates;
             };
             for (ShipKey crew : crews) {
-                crewOf(crew, players).forEach(player -> WarpPackets.send(player, cue));
+                // A cue says where she comes through: withheld from those her stealth hides her from, as her warp's
+                // other events are (ADR-0148 D5). She cannot be cloaked in warp (ADR-0171); camouflage can be up.
+                crewOf(crew, players).stream().filter(player -> breachToldTo(role,
+                        hiddenFrom.test(chaser, player.getUUID()))).forEach(player -> WarpPackets.send(player, cue));
             }
         }
+        breakIns.told(chaser, host, stage, clock, recordOf(chaser).request(), recordOf(host).request());
         if (stage == Warp.BreachStage.BREAKING_IN) {
             // Red through each ship's own alert book, as every alert is raised; it lapses by itself after the film.
             sources.alarm().accept(chaser, dev.voidcraft.model.alert.ShipAlertKind.SLIPSTREAM_BREACH);
-            sources.alarm().accept(host, dev.voidcraft.model.alert.ShipAlertKind.SLIPSTREAM_BREACH);
+            if (!hiddenFrom.test(chaser, NOBODY_ABOARD)) {
+                // Not for a chaser her stealth hides from all of his crew: the alarm would give her away.
+                sources.alarm().accept(host, dev.voidcraft.model.alert.ShipAlertKind.SLIPSTREAM_BREACH);
+            }
         }
         LOGGER.info("WARP-BREACH stage={} chaser={} host={} side={} in={}", stage, chaser, host, side, in);
     }
@@ -1822,6 +1831,84 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      * @param chaser the ship breaking in
      * @return the mates, in place order
      */
+    /**
+     * ADR-0187 with ADR-0148 D5: whether one player is told a stage of a break-in. A cue says where the chaser comes
+     * through, so it is withheld from those her stealth hides her from, as the rest of her warp's events are; her own
+     * crew are aboard her and always told.
+     *
+     * @param role whose crew the player is of
+     * @param chaserHiddenFromThem whether the chaser's stealth hides her from them now
+     * @return whether they are told
+     */
+    static boolean breachToldTo(Warp.BreachRole role, boolean chaserHiddenFromThem) {
+        return role == Warp.BreachRole.CHASER || !chaserHiddenFromThem;
+    }
+
+    /**
+     * ADR-0187 with ADR-0182: the far hulls each player is shown for the break-ins still open, besides what plain
+     * sight shows them ({@link dev.voidcraft.domain.farhull.FarHullSight#shownInBreach}).
+     *
+     * @param open the break-ins still open, by engine id
+     * @param crews the players aboard a ship, by her engine id
+     * @param now this tick
+     * @return the ships each player is shown; nobody else is in it
+     */
+    static Map<UUID, Set<Long>> breachShown(List<dev.voidcraft.domain.farhull.FarHullSight.BreakIn> open,
+            java.util.function.LongFunction<List<UUID>> crews, long now) {
+        Map<UUID, Set<Long>> shown = new HashMap<>();
+        for (dev.voidcraft.domain.farhull.FarHullSight.BreakIn breakIn : open) {
+            Set<Long> parts = new java.util.LinkedHashSet<>(breakIn.mates());
+            parts.add(breakIn.chaser());
+            parts.add(breakIn.host());
+            for (long own : parts) {
+                Set<Long> seen = dev.voidcraft.domain.farhull.FarHullSight.shownInBreach(breakIn, own, now);
+                if (seen.isEmpty()) {
+                    continue;
+                }
+                for (UUID player : crews.apply(own)) {
+                    shown.computeIfAbsent(player, ignored -> new java.util.HashSet<>()).addAll(seen);
+                }
+            }
+        }
+        shown.replaceAll((player, ids) -> Set.copyOf(ids));
+        return Map.copyOf(shown);
+    }
+
+    /**
+     * ADR-0187 with ADR-0182: the far hulls each player aboard a ship of an open break-in is shown from the corridor,
+     * by engine id. Their stealth is the far hulls' to apply. Server thread.
+     *
+     * @return the ships each player is shown; empty while no break-in is open
+     */
+    public Map<UUID, Set<Long>> breachHulls() {
+        if (breakIns.isEmpty()) {
+            return Map.of();
+        }
+        List<dev.voidcraft.domain.farhull.FarHullSight.BreakIn> open = breakIns.open(clock, ship -> {
+            WarpRecord record = recordOf(ship);
+            return record.state() == State.TRANSIT ? java.util.OptionalLong.of(record.request())
+                    : java.util.OptionalLong.empty();
+        }, ship -> ships.engineIdFor(ship).map(java.util.OptionalLong::of).orElse(java.util.OptionalLong.empty()),
+                host -> groups.of(host).map(WarpGroups.Group::members).orElse(List.of()).stream()
+                        .filter(member -> !member.equals(host)).toList());
+        if (open.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, ShipKey> byId = new HashMap<>();
+        for (dev.voidcraft.domain.farhull.FarHullSight.BreakIn breakIn : open) {
+            for (long id : breakIn.mates()) {
+                ships.shipKeyForEngine(id).ifPresent(key -> byId.put(id, key));
+            }
+            ships.shipKeyForEngine(breakIn.chaser()).ifPresent(key -> byId.put(breakIn.chaser(), key));
+            ships.shipKeyForEngine(breakIn.host()).ifPresent(key -> byId.put(breakIn.host(), key));
+        }
+        List<ServerPlayer> players = server.getPlayerList().getPlayers();
+        return breachShown(open, id -> {
+            ShipKey key = byId.get(id);
+            return key == null ? List.of() : crewOf(key, players).stream().map(ServerPlayer::getUUID).toList();
+        }, clock);
+    }
+
     static List<ShipKey> breachMates(List<ShipKey> members, ShipKey host, ShipKey chaser) {
         List<ShipKey> mates = new ArrayList<>();
         for (ShipKey member : members) {
@@ -1845,7 +1932,11 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         long in = pursuit.solved().orElseThrow().catchTick() - clock;
         Warp.Breach cue = new Warp.Breach(Warp.BreachStage.CLOSING, Warp.BreachRole.HOST, hostId.get(),
                 guestId.get(), pursuit.side().ordinal(), (int) Math.max(0, Math.min(0xFFFF, in)), 0, 0);
-        crewOf(chased, server.getPlayerList().getPlayers()).forEach(player -> WarpPackets.send(player, cue));
+        crewOf(chased, server.getPlayerList().getPlayers()).stream().filter(player -> breachToldTo(
+                Warp.BreachRole.HOST, hiddenFrom.test(pursuit.chaser(), player.getUUID())))
+                .forEach(player -> WarpPackets.send(player, cue));
+        breakIns.told(pursuit.chaser(), chased, Warp.BreachStage.CLOSING, clock, recordOf(pursuit.chaser()).request(),
+                recordOf(chased).request());
         LOGGER.info("WARP-BREACH stage=CLOSING chaser={} chased={} in={}", pursuit.chaser(), chased, in);
     }
 

@@ -80,7 +80,8 @@ for the lead, the tear one knock of 1,000 for 88 ticks. Roles: `CHASER` (the shi
 owner) and `MATE`, appended, for every other ship already in the bubble (formation mates and earlier guests), at 40%
 of the shake for as long (`Breach.toldTo`, `WarpRuntime.breachMates`). `CLOSING` goes to the chased crew alone, and
 only when their own warp scanner reads. Both ships go to red alert at `BREAKING_IN` through their own alert book
-(`ShipAlertKind.SLIPSTREAM_BREACH`, critical, 200 ticks, lapsing by itself); mates are not raised.
+(`ShipAlertKind.SLIPSTREAM_BREACH`, critical, 200 ticks, lapsing by itself); mates are not raised. What stealth does
+to the cues is D13.
 
 ### D8. The Helm chase page: `voidcraft:warp_chase`
 
@@ -117,6 +118,50 @@ SLIPSTREAM once her scanner reads the Kestrel's field. They hold until the Kestr
 then go together, at most 600 ticks after the first is poised. The break-in comes about 35 to 40 s after the ships
 stand. A chaser whose scanner never read the Kestrel stays behind and says so.
 
+### D12. The ships of a break-in are shown from the corridor
+
+Until the tear the chaser and the host are in corridor slots 20 km apart, so neither client holds the other, and for
+the first moments after the move her chunks are still coming in. The far hulls (ADR-0182) withhold everything in the
+corridor. A break-in is the one exception (`FarHullSight.shownInBreach`, pure, beside `hidden`):
+
+- From the locked tear (`BREAKING_IN`) the chaser's crew are shown the host and his mates, and the crews of the host
+  and of every mate are shown the chaser. While she only closes, the crew of the ship she chases, who were told
+  `CLOSING`, are shown her, which gives them more time. Nobody else is shown anything of the corridor.
+- It ends `FarHullSight.AFTER_TEAR_TICKS` (200) after the tear, when it fails, or when either ship leaves the warp it
+  began in (her or his record no longer in `TRANSIT` under the same request). `WarpBreakIns` keeps each break-in as
+  far as it was told, in memory only: after a restart the corridor is blind until the next is told.
+- The server sends them on their own channel, `voidcraft:far_hull_breach` (`FarHullNetworking.BREACH`, the motion
+  message's bytes), from a stream of their own (`FarHullBreachStream`). No hello, distance or range decides it, so it
+  works with the player's far-hull setting off; the operator's `enabled=false` still turns it off. Every update is at
+  the world's origin, unturned and at rest: the pose is never used, so nothing sent says where a slot is. Each level is
+  pushed once, unasked, coarsest first, on `far_hull_shape`, inside the same per-player credit and server total as the
+  ordinary far hulls, a break-in's queue first. A hull still shown is updated every 40 ticks so the client keeps her.
+- A 300 m ship: her shape is demanded the tick her break-in opens and scanned in about 12 ticks (about 380 resident
+  sections at 32 a tick); her coarsest level (12 m cells, a few kilobytes) goes on the next tick; all three levels
+  are there in about 1.2 s at the default 8,192 bytes a tick, and in about 2 s at the ceiling of 32,768 quads for her
+  finest.
+  The tear is told 100 ticks ahead, so she is whole before it.
+- The client keeps them in a store of their own (`FarHullClient.breachStore`), which the far pass never draws, near or
+  far, and which hides no engine copy. `BreachHulls` is what the picture draws her with: `size`, `engineHas` (the far
+  hulls' handover rule, `FarHullOwnership.NEAR_COVERAGE`), and `draw`, which puts her middle where the picture says,
+  on its axes, stretched and rolled as `WarpRenderMatrix` does it, at the best level held whose mesh is up or can go up
+  inside the far pass's frame budget, and puts GL state back. Gone entries and the client's own expiry free them and
+  their meshes; a disconnect clears them.
+
+### D13. Stealth and a break-in
+
+The rules already say it, and nothing new is made for the chase. A cloaked ship cannot go to warp, and a ship in warp
+cannot raise her cloak (ADR-0171, `cloak engaged`, `IN_WARP`), so no chaser or host is ever cloaked in the corridor.
+Camouflage may be up, and it hides a ship from everyone not aboard her (ADR-0148 D5, `hiddenFromPlayer`). So:
+
+- Her far hull is withheld from everyone her stealth hides her from, as every far hull is (ADR-0182 decision 2).
+- A cue says where the chaser comes through, so, as a hidden ship's other warp events are (ADR-0171, ADR-0186 D4),
+  `CLOSING`, `BREAKING_IN`, `TEAR`, `JOINED` and `FAILED` are withheld from every player of the host's and mates' crews
+  she is hidden from (`WarpRuntime.breachToldTo`), and the host is not put on red alert for her. A camouflaged chaser
+  comes in unfelt and unseen; once in the bubble the engine still hides her from them.
+- Her own crew are aboard her and are always told. A camouflaged host or mate is withheld from the chaser's crew, who
+  then see their break-in into a bubble with nothing in it.
+
 ## What is off, and why
 
 - Flying inside the bubble is off and has no switch. A switch that did nothing would be a placeholder. Flight needs
@@ -127,14 +172,19 @@ stand. A chaser whose scanner never read the Kestrel stays behind and says so.
 - Knowing that a ship was lost while her crew were away is memory only. After a restart the sector rule still brings
   them out of a slot no ship holds, but not out of a host's bubble that still flies.
 - No bridge console draws the chase page yet. That is the look's part, in another checkout.
-- Nothing here has been run live. What only a running game shows: the scanner's 360 W on a capped plant, factor and
-  arm order timing, Riptide's halved read range at under 1 km, the break-in's timing against the film, and the cues on
-  each crew's screen.
+- A break-in's far hulls are not wired into the picture in this checkout: `WarpBreach.StandIn` is the look's, and it
+  calls `BreachHulls`.
+- Nothing here has been run live. What only a running game shows: whether a break-in's hull comes in time and looks
+  right where the picture puts her, the stand-in's hand-over to the engine's copy, the scanner's 360 W on a capped
+  plant, factor and arm order timing, Riptide's halved read range at under 1 km, the break-in's timing against the
+  film, and the cues on each crew's screen.
 
 ## Consequences
 
 - `Warp.ChaseJoin`, `Warp.BreachStage` and `Warp.BreachRole` (`MATE` appended) and the refusals `NOT_FASTER`,
   `CATCH_TOO_LATE`, `SHE_IS_FASTER` and `AHEAD_OF_HER` are wire order: new values go last.
+- A fifth far-hull channel, `voidcraft:far_hull_breach`, server to client, in the motion message's bytes. An older
+  client does not listen and is sent nothing on it.
 - Save schema 5 (`WarpSaveCodec`): `record.bubble` and the journal's `joining`. Schemas 1 to 4 read as no bubble. A
   newer file is refused and kept byte for byte, as before. No new file or directory.
 - Crew codec pin `dbaebb77...` (the slipstream payloads); `obfuscation/compatibility-inventory.pro` keeps both
