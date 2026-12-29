@@ -199,3 +199,15 @@ most of it is her own settle, which now reports what it waits for every ten seco
   aboard.
 - **Setup time is unchanged by this.** The corvettes were never the slow part; her own build is ADR-0069's,
   and ADR-0089 already moved the stalls out of it.
+
+## Amendment 1 (2026-12-29) — a streamed hull's own shipyard is narrowed too
+
+D3's `keepOnlyHerExtent` ran only for the arena's ground. A streamed hull's shipyard stayed force-loaded at the box her
+build was planned in plus 16 blocks, as large as the plan allowed, long after she was built. Now the step that discovers
+her components (`<name>-discovered`) narrows it to her own extent (`ChunkLoad.narrowTo`): the old tickets are released
+and her own chunks forced again in rows of at most `CHUNKS_FORCED_PER_TICK`, all in that tick, so no call exceeds the
+stage's per-call cap and no chunk of her is ever unforced in between. `-Dvoidcraft.scenario.keepWholeArena=true` keeps
+the whole box as before. `CoscoBuildScenarioTest` checks every chunk of her extent is still forced and none of the ring
+two chunks round it; `ScenarioChunkLoadTest` narrows a box to 594 chunks, more than one call may force, and checks all
+594 are held and all released after. Measurements are in
+[ADR-0030](0030-ship-shipyard-chunk-residency-keep-alive.md)'s fifth amendment.
