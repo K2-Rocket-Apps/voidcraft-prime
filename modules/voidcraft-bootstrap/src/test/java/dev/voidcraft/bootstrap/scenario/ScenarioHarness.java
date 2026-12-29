@@ -961,7 +961,8 @@ final class ScenarioHarness {
         engageAll = new dev.voidcraft.application.automation.EngageAllAutomation(
                 new dev.voidcraft.application.automation.EngageAllAutomation.Ports(stationGateway, stations,
                         world.directory(), world.state(), knowledge, lockRegistry, targetDesignations,
-                        navigableContacts, helm, weaponBanks, registry, engagementOrders, fireResults, sides));
+                        navigableContacts, helm, weaponBanks, registry, engagementOrders, fireResults, sides),
+                discoveredSubsystems, targetSolutions);
         courseKeeper = new dev.voidcraft.application.automation.CourseKeeper(
                 new dev.voidcraft.application.automation.CourseKeeper.Ports(
                         stationGateway, world.directory(), knowledge, navigableContacts, helm,

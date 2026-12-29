@@ -4,10 +4,12 @@ import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.bridge.TacticalAimButtons;
 import dev.voidcraft.adapter.fabric.bridge.TacticalBankButtons;
 import dev.voidcraft.adapter.fabric.bridge.TacticalFireControlButtons;
+import dev.voidcraft.adapter.fabric.client.tactical.FireResultClientState;
 import dev.voidcraft.client.tactical.holo.HoloCam;
 import dev.voidcraft.client.tactical.holo.HoloLayout.Box;
 import dev.voidcraft.client.tactical.holo.TargetFrame;
 import dev.voidcraft.contract.sensor.ContactProjection;
+import dev.voidcraft.model.firecontrol.SalvoCount;
 import dev.voidcraft.model.sensor.DisclosedValue;
 import dev.voidcraft.model.sensor.KnowledgeField;
 import dev.voidcraft.model.sensor.PowerNetworkReading;
@@ -356,6 +358,14 @@ final class TargetDesk {
         if (contact != null) {
             pen.caption(word("depth." + lower(contact.tier())), x, y + 24, HoloPen.GREEN, HoloPen.LEFT);
             pen.caption(word("age", contact.ageTicks() / 20), x, y + 35, HoloPen.INK, HoloPen.LEFT);
+            if (screen.picked == null || f.nowMs - screen.pickAt >= 1200) {
+                pen.captionFitted(f.words(f.target.readings().closing()), x, y + 46, 90,
+                        HoloPen.TEXT, HoloPen.LEFT);
+            }
+            f.command(new Box(x, table.bottom() - 68, 68, 15),
+                    Component.translatable("voidcraft.tactical.holo.key.pursue"), HoloPen.RED, true, false,
+                    BridgeStationBlockEntity.BUTTON_TACTICAL_PURSUE,
+                    Component.translatable("voidcraft.tactical.holo.key.pursue.tooltip"));
         } else if (f.designated == null) {
             pen.fitted(word("next"), table.x() + table.w() / 2.0, table.y() + table.h() * 0.43,
                     table.w() - 60, HoloPen.INK, HoloPen.CENTRE);
@@ -391,6 +401,17 @@ final class TargetDesk {
         }
         pen.rect(right - 6, handle - 2, right + 3, handle + 2, HoloPen.INK, 1);
         int footer = table.bottom() - 32;
+        int centre = table.x() + table.w() / 2;
+        f.ship.flatMap(FireResultClientState::salvo).ifPresent(result ->
+                pen.captionFitted(word("salvo", result.total(SalvoCount.FIRED), result.total(SalvoCount.HIT)),
+                        centre, footer, table.w() / 3, HoloPen.AMBER, HoloPen.CENTRE));
+        if (contact != null && f.latest.isPresent()) {
+            var result = f.latest.get();
+            if (result.contact().filter(contact.token()::equals).isPresent()) {
+                pen.captionFitted(word("damage", result.absorbed(), result.componentsHit(), result.blocksDestroyed()),
+                        x, footer - 14, table.w() - 32, HoloPen.AMBER, HoloPen.LEFT);
+            }
+        }
         pen.fitted(f.words(f.target.readings().shield().reading()), x, footer, table.w() / 3,
                 HoloPen.CYAN, HoloPen.LEFT);
         pen.fitted(f.words(f.target.readings().hull().reading()), right, footer, table.w() / 3,
