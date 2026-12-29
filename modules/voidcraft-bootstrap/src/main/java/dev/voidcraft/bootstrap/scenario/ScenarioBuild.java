@@ -847,8 +847,8 @@ public final class ScenarioBuild {
     /**
      * {@link #keepOnlyHerExtent(ScenarioRun, String, Holder)} for a hull streamed into a {@link ChunkLoad}: the
      * {@value #STREAMED_SHIPYARD_MARGIN} blocks round her bounds were room to stream her into, and every one of their
-     * chunks, forced, ticked every tick after she was built. Her own chunks are loaded already, so they are forced at
-     * once.
+     * chunks, forced, ticked every tick after she was built. Her own chunks are loaded already, so they are forced in
+     * this tick.
      */
     private static void keepOnlyHerExtent(ScenarioRun run, String name, ChunkLoad shipyard) {
         ScenarioContext ctx = run.context();
@@ -948,9 +948,10 @@ public final class ScenarioBuild {
         }
 
         /**
-         * Un-forces everything this load forced and forces one box in its place, at once: for chunks that are loaded
-         * already. Released first, as {@code keepOnlyHerExtent} does, because a stage forces only a chunk it does not
-         * already hold.
+         * Un-forces everything this load forced and forces one box in its place, all in this tick, a strip of
+         * {@value #CHUNKS_FORCED_PER_TICK} chunks a call (a stage forces no more than 512 at once): for chunks that are
+         * loaded already, so in the background, which loads nothing. Released first, as {@code keepOnlyHerExtent}
+         * does, because a stage forces only a chunk it does not already hold.
          *
          * @param stage the world
          * @param dimension where
@@ -963,7 +964,13 @@ public final class ScenarioBuild {
         int narrowTo(ScenarioStage stage, DimensionKey dimension, int minX, int minZ, int maxX, int maxZ) {
             int before = chunks();
             release(stage);
-            forced.add(stage.forceLoad(dimension, minX, minZ, maxX, maxZ));
+            for (int cz = minZ >> 4; cz <= maxZ >> 4; cz++) {
+                for (int cx = minX >> 4; cx <= maxX >> 4; cx += CHUNKS_FORCED_PER_TICK) {
+                    int toX = Math.min(maxX >> 4, cx + CHUNKS_FORCED_PER_TICK - 1);
+                    forced.add(stage.forceLoadInBackground(dimension, cx << 4, cz << 4, (toX << 4) + 15,
+                            (cz << 4) + 15));
+                }
+            }
             return before;
         }
 
