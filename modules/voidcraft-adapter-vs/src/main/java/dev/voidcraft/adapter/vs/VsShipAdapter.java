@@ -197,26 +197,19 @@ public final class VsShipAdapter {
     private static final String DIAGNOSTIC_PROPERTY = "voidcraft.force.diagnostic";
 
     /**
-     * Extra chunks of padding kept force-loaded around a ship's own block-region bound.
+     * Extra chunks kept resident around a ship's own block-region bound (ADR-0030 D2, as its fifth amendment has it).
      *
-     * <p>A bound-exact radius is not enough, and this was measured rather than assumed: a first
-     * attempt at this fix used vanilla {@code TicketType.FORCED}'s own {@code /forceload} radius of 2
-     * and still resolved a live fire to {@code REGION_NOT_RESIDENT}, at a cell a live-logged {@link
-     * #keepBlockRegionResident} trace showed was four chunks from that attempt's ticket centre against
-     * a radius of three. The cell a hit or an occupancy scan needs resident is not bounded by the
-     * ship's own solid blocks — {@code DamagePipeline.resolveOccupied} walks up to a mount's
-     * configured range (128 ship-local cells for a beam, {@code WeaponTuning.beamDefaults()}) beyond
-     * whatever it first strikes, straight through shipyard space nothing has necessarily built in, the
-     * same way {@link ShipLocatorPort#maxIntersectionEdgeMetres} already commits this port to
-     * answering a query up to {@value #MAX_INTERSECTION_EDGE_METRES} m across. Nine chunks (144 m) is
-     * comfortably past a beam's 128 m reach with room for a mount that is not centred on the ship's
-     * own bound; this adapter has no business importing a weapon-tuning constant to compute it exactly.
+     * <p>Two, because the engine ticks entities only from two chunks in from a ticket's edge, and a crew seat is an
+     * entity in the shipyard: with fewer her outermost chunks would stand still. Reads a block or two beside her hull
+     * (repairs, breach fields, landing sites) are inside them too.
      *
-     * <p>Since Issue #473 a new ship reaches this margin over a few ticks rather than in one
-     * ({@link ShipBlockResidency}). Until then a read out in it answers {@code REGION_NOT_RESIDENT}, and
-     * the walks named above take that as open space beyond the ship's own extent.
+     * <p>It was nine (144 m), sized for a beam's 128-cell walk past the hull after a margin of two answered a live fire
+     * with {@code REGION_NOT_RESIDENT} (Issue #95). Since ADR-0057 D4 every walk that leaves the hull takes a cell
+     * beyond the ship's own extent as empty when its chunk is not resident ({@code LiveDamageHull}, {@code
+     * WeaponRaycast}), and it is empty: nothing but her own blocks is ever in her shipyard. So the seven chunks more
+     * answered nothing differently, and cost a capital hull some 2,900 chunks held and 1,600 random-ticked every tick.
      */
-    static final int BLOCK_RESIDENCY_TICKET_RADIUS_MARGIN = 9;
+    static final int BLOCK_RESIDENCY_TICKET_RADIUS_MARGIN = 2;
 
     /**
      * How long a force-loaded chunk survives after this adapter's last renewal, in ticks.
@@ -1607,16 +1600,13 @@ public final class VsShipAdapter {
      * {@link ShipBlockPort} read against a just-seen-loaded ship does not race the engine's own,
      * player-proximity-driven chunk loading — see {@link #BLOCK_RESIDENCY_TICKET}.
      *
-     * <p>The centre-and-radius shape (rather than one ticket per chunk the ship touches) is one
-     * {@link net.minecraft.server.level.ServerChunkCache#addRegionTicket} call per ship per tick
-     * regardless of how many chunks that spans — proportional to the ship the same way {@link
-     * BlockAccess#extentOf} already reasons {@code getShipAABB()} is, not to every ship the server
-     * has loaded. A non-square footprint force-loads a little more than its own bound; that is the
-     * safe direction to be wrong in, unlike {@link BlockAccess#extentOf}'s treatment of the bound
-     * itself.
+     * <p>A few square tickets a ship, as wide as her narrow side and in a row along her long one ({@link
+     * #chunkTicketTilesFor}): one {@link net.minecraft.server.level.ServerChunkCache#addRegionTicket} call each per
+     * tick, however many chunks that spans. One square as wide as her long side held, for a capital hull twice as long
+     * as she is wide, half again as many chunks as she has beside her, every one of them ticking.
      *
-     * <p>Her own chunks are ticketed before this returns. The rest of the margin follows in steps, which
-     * {@link ShipBlockResidency#settle} takes once every ship has been asked for.
+     * <p>Her chunks and the margin are ticketed before this returns. What she no longer needs is let go of in steps,
+     * which {@link ShipBlockResidency#settle} takes once every ship has been asked for.
      */
     private void keepBlockRegionResident(LoadedServerShip ship, DimensionKey dimension) {
         ServerLevel level = levelOf(dimension);
@@ -1630,8 +1620,9 @@ public final class VsShipAdapter {
             // REGION_NOT_RESIDENT.
             return;
         }
-        ChunkTicketFootprint own = chunkTicketFootprintFor(voxels, 0);
-        blockResidency.keep(level, own.centre(), own.radius());
+        for (ChunkTicketFootprint tile : chunkTicketTilesFor(voxels)) {
+            blockResidency.keep(level, tile.centre(), tile.radius());
+        }
     }
 
     /**
@@ -1769,6 +1760,37 @@ public final class VsShipAdapter {
                         Math.max(centreZ - minChunkZ, maxChunkZ - centreZ))
                 + radiusMargin;
         return new ChunkTicketFootprint(new ChunkPos(centreX, centreZ), radius);
+    }
+
+    /**
+     * The square tickets, before their margin, that hold every chunk a ship's voxel bound touches: each as wide as her
+     * narrow side (one chunk wider when that is even), as few as cover her long side, the last pulled back to her end.
+     * Their union is her chunks exactly when her narrow side is odd, and one row more when it is even.
+     *
+     * @param voxels her bound, maxima exclusive
+     * @return the tiles, centre and radius each
+     */
+    static List<ChunkTicketFootprint> chunkTicketTilesFor(AABBic voxels) {
+        int minChunkX = voxels.minX() >> 4;
+        int maxChunkX = (voxels.maxX() - 1) >> 4;
+        int minChunkZ = voxels.minZ() >> 4;
+        int maxChunkZ = (voxels.maxZ() - 1) >> 4;
+        boolean alongX = maxChunkX - minChunkX >= maxChunkZ - minChunkZ;
+        int longMin = alongX ? minChunkX : minChunkZ;
+        int longMax = alongX ? maxChunkX : maxChunkZ;
+        int shortMin = alongX ? minChunkZ : minChunkX;
+        int shortMax = alongX ? maxChunkZ : maxChunkX;
+        int radius = (shortMax - shortMin + 1) / 2;
+        int side = 2 * radius + 1;
+        int across = (shortMin + shortMax) / 2;
+        int count = (longMax - longMin + side) / side;
+        List<ChunkTicketFootprint> tiles = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            int along = Math.min(longMin + radius + i * side, longMax - radius);
+            tiles.add(new ChunkTicketFootprint(alongX ? new ChunkPos(along, across) : new ChunkPos(across, along),
+                    radius));
+        }
+        return tiles;
     }
 
     /** @param centre chunk coordinates; {@code radius} chunks in every direction, inclusive */
@@ -3428,7 +3450,6 @@ public final class VsShipAdapter {
                 record.collisionMotionGeneration().incrementAndGet();
                 record.capitalDrag().workload().changed();
                 if (notifyStructure) {
-                    blockResidency.blocksChanged();
                     ShipStructureChange change = new ShipStructureChange(
                             record.handle(), plan.affectedRegion(), kindOf(added, removed, replaced),
                             tick, Optional.of(plan.plan()));

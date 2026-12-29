@@ -804,9 +804,9 @@ public final class FakeShipWorld {
 
     /**
      * Makes a ship's single-cell block reads refuse every cell outside the ship's own block extent
-     * with {@code REGION_NOT_RESIDENT}. That is the far end of a spinal mount's 256-cell walk on a
-     * live server, beyond the 144 m the Valkyrien Skies adapter keeps resident around a hull
-     * (ADR-0030 D2, ADR-0057 D4). Every other read in this fake is resident, which is more
+     * with {@code REGION_NOT_RESIDENT}. That is any walk past the hull on a live server, beyond the
+     * two chunks the Valkyrien Skies adapter keeps resident around it (ADR-0030 D2 as amended,
+     * ADR-0057 D4). Every other read in this fake is resident, which is more
      * permissive than live, and Issue #171's live run found two consumers — a weapon's own-hull walk
      * and the damage pipeline's ray — that only worked because of it. Region reads are not affected.
      *
