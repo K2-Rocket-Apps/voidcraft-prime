@@ -847,6 +847,7 @@
   "voidcraft.plot.fact_present.engine_presence": "drives",
   "voidcraft.plot.fact_present.presence": "present",
   "voidcraft.plot.fact_present.hull_silhouette": "shape resolved",
+  "voidcraft.plot.fact_present.warp_field": "warp field",
   "key.voidcraft.plot_page": "Next tactical plot page",
   "key.voidcraft.warp_camera": "Warp camera: watch her go from outside",
   "key.voidcraft.warp_camera.previous": "Warp camera: the angle before",
