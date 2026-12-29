@@ -120,6 +120,7 @@ public final class PersonalWeaponClient {
                 ArmoryRackRenderer::new);
         PersonalBeamRenderer.registerAll();
         PhaserMeshRenderer.registerAll();
+        AnnihilatorRenderer.register();
         PersonalSightHud.registerAll();
         PersonalWeaponHud.registerAll();
     }

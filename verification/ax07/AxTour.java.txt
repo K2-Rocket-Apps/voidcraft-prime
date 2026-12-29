@@ -1,0 +1,138 @@
+package dev.voidcraft.adapter.fabric.client.personal;
+
+import java.util.ArrayDeque;
+import java.util.Queue;
+import java.util.concurrent.atomic.AtomicInteger;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+
+/** Test entrypoint added only to a disposable copy of the compiled mod. */
+public final class AxTour implements ClientModInitializer {
+    private final Queue<Runnable> events = new ArrayDeque<>();
+    private final AtomicInteger pending = new AtomicInteger();
+    private int wait;
+    private int phase;
+    private Minecraft mc;
+
+    @Override
+    public void onInitializeClient() {
+        ClientTickEvents.END_CLIENT_TICK.register(this::tick);
+    }
+
+    private void tick(Minecraft client) {
+        if (wait-- > 0 || client.getOverlay() != null) return;
+        mc = client;
+        if (phase == 0 && client.screen instanceof TitleScreen) {
+            phase = 1;
+            client.options.pauseOnLostFocus = false;
+            client.options.bobView().set(false);
+            LevelSettings settings = new LevelSettings("AX07", GameType.CREATIVE, false, Difficulty.PEACEFUL,
+                    true, new GameRules(), WorldDataConfiguration.DEFAULT);
+            client.createWorldOpenFlows().createFreshLevel("AX07", settings, new WorldOptions(149L, false,
+                    false), r -> r.registryOrThrow(Registries.WORLD_PRESET).getOrThrow(
+                            WorldPresets.FLAT).createWorldDimensions());
+            wait = 40;
+        } else if (phase == 1 && client.player != null && client.level != null && client.screen == null) {
+            phase = 2;
+            script();
+        } else if (phase == 2) {
+            if (!events.isEmpty()) events.remove().run();
+            else if (pending.get() == 0) {
+                phase = 3;
+                System.out.println("AXTOUR DONE");
+                mc.stop();
+            }
+        }
+    }
+
+    private void step(int delay, Runnable task) {
+        events.add(() -> {
+            task.run();
+            wait = delay;
+        });
+    }
+
+    private void command(String line, int delay) {
+        step(delay, () -> mc.player.connection.sendCommand(line));
+    }
+
+    private void shot(String name) {
+        step(2, () -> {
+            pending.incrementAndGet();
+            Screenshot.grab(mc.gameDirectory, name + ".png", mc.getMainRenderTarget(), message -> {
+                System.out.println("AXTOUR " + name + " " + message.getString());
+                pending.decrementAndGet();
+            });
+        });
+    }
+
+    private void script() {
+        command("gamerule sendCommandFeedback false", 1);
+        command("gamerule doDaylightCycle false", 1);
+        command("gamerule doMobSpawning false", 1);
+        command("time set noon", 1);
+        command("weather clear", 1);
+        command("tp @s 0.5 -60 0.5 0 0", 5);
+        command("fill -15 -61 -15 15 -61 24 minecraft:gray_concrete", 4);
+        command("fill -14 -60 18 14 -49 18 minecraft:polished_deepslate", 4);
+        command("item replace entity @s hotbar.0 with minecraft:stick{VoidcraftAnnihilator:1}", 125);
+        step(4, () -> {
+            if (!AnnihilatorRenderer.matches(mc.player.getMainHandItem())) {
+                throw new IllegalStateException("AX07 marker or rig unavailable");
+            }
+            mc.gui.getChat().clearMessages(false);
+        });
+        int mode = 0;
+        for (String label : new String[]{"penetrator", "scatter", "heavy_beam", "super_torpedo"}) {
+            step(6, () -> {
+                mc.options.fov().set(70);
+                mc.options.setCameraType(CameraType.FIRST_PERSON);
+            });
+            if (mode++ > 0) {
+                command("ax07 next", 9);
+                shot(label + "-switch");
+                step(20, () -> { });
+            }
+            shot(label + "-first");
+            step(7, () -> {
+                mc.options.fov().set(34);
+                mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
+            });
+            shot(label + "-front");
+            command("ax07 preview", 18);
+            shot(label + "-charge");
+            step(5, () -> { });
+            shot(label + "-kick");
+            if (mode == 4) {
+                step(5, () -> { });
+                shot("super_torpedo-release");
+            }
+            step(48, () -> mc.options.setCameraType(CameraType.THIRD_PERSON_BACK));
+            shot(label + "-back");
+        }
+        step(3, () -> {
+            mc.options.fov().set(70);
+            mc.options.setCameraType(CameraType.FIRST_PERSON);
+        });
+        command("ax07 next", 34);
+        step(10, () -> mc.options.mainHand().set(HumanoidArm.LEFT));
+        shot("left-hand");
+        command("time set midnight", 50);
+        shot("night");
+        command("item replace entity @s hotbar.0 with minecraft:stick", 24);
+        shot("plain-stick");
+    }
+}
