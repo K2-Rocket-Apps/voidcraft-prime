@@ -34,6 +34,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 
 /**
  * The authoritative live set of ship components, indexed by identity, capability, and ship-local
@@ -740,6 +741,56 @@ public final class ComponentRegistry {
             }
         }
         return List.copyOf(records);
+    }
+
+    /**
+     * How many of {@link #byCapability} pass a test, without building that list: a console asks every tick.
+     *
+     * @param ship the ship
+     * @param capability the capability
+     * @param test which records count
+     * @return the count
+     */
+    public int countByCapability(ShipKey ship, CapabilityId capability, Predicate<ComponentRecord> test) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(capability, "capability");
+        Objects.requireNonNull(test, "test");
+        Map<CapabilityId, LinkedHashSet<ComponentKey>> byCapability = capabilityByShip.get(ship);
+        LinkedHashSet<ComponentKey> keys = byCapability == null ? null : byCapability.get(capability);
+        if (keys == null) {
+            return 0;
+        }
+        int count = 0;
+        for (ComponentKey key : keys) {
+            ComponentRecord record = byId.get(key);
+            if (record != null && test.test(record)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /**
+     * The first of {@link #byCapability}, without building that list.
+     *
+     * @param ship the ship
+     * @param capability the capability
+     * @return the first live record in registration order, or empty
+     */
+    public Optional<ComponentRecord> firstByCapability(ShipKey ship, CapabilityId capability) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(capability, "capability");
+        Map<CapabilityId, LinkedHashSet<ComponentKey>> byCapability = capabilityByShip.get(ship);
+        LinkedHashSet<ComponentKey> keys = byCapability == null ? null : byCapability.get(capability);
+        if (keys != null) {
+            for (ComponentKey key : keys) {
+                ComponentRecord record = byId.get(key);
+                if (record != null) {
+                    return Optional.of(record);
+                }
+            }
+        }
+        return Optional.empty();
     }
 
     /**
