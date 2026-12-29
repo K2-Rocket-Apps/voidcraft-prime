@@ -92,4 +92,40 @@ class WarpBreachCuesTest {
         assertTrue(cues.closing(T0 + 30 * SECOND + 1).isEmpty());
         assertEquals(List.of(), cues.views(T0), "closing is no break-in yet");
     }
+
+    @Test
+    void aTearLaterThanAnnouncedIsWaitedForAndTheBreakInIsNotDroppedAndBegunAgain() {
+        WarpBreachCues cues = new WarpBreachCues();
+        cues.told(notice(9, 100), T0);
+        // Announced for T0 + 5 s; her chunks were slow, so the server moves her 5.5 s after that.
+        long waiting = T0 + 10 * SECOND + SECOND / 4;
+        assertEquals(1, cues.views(waiting).size(), "still waiting for the tear, not dropped");
+        assertEquals(BreachStage.BREAKING_IN, cues.views(waiting).get(0).stage());
+        long late = T0 + 10 * SECOND + SECOND / 2;
+        cues.told(Warp.Breach.tear(BreachRole.CHASER, 41, 9, 0), late);
+        WarpBreachCues.View torn = cues.views(late).get(0);
+        assertEquals(BreachStage.TEAR, torn.stage());
+        assertEquals(0.0, torn.q(), 1e-9);
+        assertEquals(1, cues.views(late + 5 * SECOND).size(), "held five seconds past its real tear");
+        assertEquals(List.of(), cues.views(late + 5 * SECOND + 1));
+    }
+
+    @Test
+    void aTearThatNeverComesIsLetGoThirtySecondsPastItsTime() {
+        WarpBreachCues cues = new WarpBreachCues();
+        cues.told(notice(9, 100), T0);
+        assertEquals(1, cues.views(T0 + 35 * SECOND).size());
+        assertEquals(List.of(), cues.views(T0 + 35 * SECOND + 1), "the server said nothing more: let go");
+    }
+
+    @Test
+    void aChaseCalledOffEndsTheClosingWarning() {
+        WarpBreachCues cues = new WarpBreachCues();
+        cues.told(new Warp.Breach(BreachStage.CLOSING, BreachRole.HOST, 41, 9, 0, 600, 0, 0), T0);
+        cues.told(new Warp.Breach(BreachStage.CLOSING, BreachRole.HOST, 41, 12, 0, 600, 0, 0), T0);
+        cues.told(new Warp.Breach(BreachStage.FAILED, BreachRole.HOST, 41, 9, 0, 0, 0, 0), T0 + SECOND);
+        assertEquals(12, cues.closing(T0 + SECOND).orElseThrow().guest(), "another ship's warning is kept");
+        cues.told(new Warp.Breach(BreachStage.FAILED, BreachRole.HOST, 41, 12, 0, 0, 0, 0), T0 + 2 * SECOND);
+        assertTrue(cues.closing(T0 + 2 * SECOND).isEmpty(), "her chase came to nothing before she was due");
+    }
 }

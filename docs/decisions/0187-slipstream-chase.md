@@ -25,6 +25,23 @@ tunnel on the client, and recovery by observation. A guest is a group member tha
 (`Group.boarded`), after the leader has gone, at a fixed place off the bubble that never moves anyone already in it.
 Her host is the leader of the group of the ship she chased. Formation behaviour is not changed.
 
+A formation leader may order SLIPSTREAM (the owner's decision, 2026-12-29). Boarding another's bubble takes her out
+of her formation by `WarpGroups.left`, the way any leader who drops out leaves it, and the rest are treated exactly as
+then: each keeps her place, her own warp and her own end tick, and the first of them in formation order leads the rest
+(`Group.leader`), so a chaser of one of them breaks into that ship's bubble. Two things were added so that this holds
+afterwards, both in `WarpChaseRules`:
+
+- A guest boarding a group whose host leads it from place 0, or a group nobody times yet, sets its end and turbulence
+  timing to his (`timeByHost`). A host who leads only because the first ship broke away does not: before, every guest
+  who boarded him moved the end of every ship behind him by his drop beat and re-timed their turbulence by his request.
+  This held for a leader who dropped out any other way too.
+- A guest of hers rides with the new leader from then, at her place unchanged, in her saved record (`rehosted`,
+  `SlipstreamJoin.adopted`); a guest who is the new leader herself is no guest (`SlipstreamJoin.unboarded`). Without
+  it she rode in a slot her host had left, and after a restart was taken into the bubble he had broken into.
+
+Several of one formation breaking into one bubble on the same tick, as the scenario's chasers do, come in one after
+another in the order they ordered it, each at a place of her own.
+
 ### D2. The order: SLIPSTREAM
 
 `voidcraft:nav.slipstream` (NAVIGATION, the Helm's lease, as INTERCEPT is) carries `SlipstreamPayload(handle, side)`
@@ -52,11 +69,17 @@ another lane, or out of warp, fails the chase, said to her crew.
 Pursuers of one host whose catches fall within 10 s of the earliest go together, on the latest of those ticks. Each
 join is journalled (`JOIN_INTENT`) and its chunks built when the tear is locked, 100 ticks (5 s) ahead, and the fenced
 move is held for the tear's own tick. A host who has left that warp by then calls it off (`SlipstreamJoin.stayed`).
+Her chunk wait counts from the notice, so chunks that are slow hold the move past the tear, to the 200 ticks from her
+tickets every move is given (`WarpRuntime.moveGate`); TEAR is told when the move is made, and the client waits up to
+30 s past the announced tick for it (`WarpBreachCues.LATE_TEAR_TICKS`) rather than dropping the break-in and starting
+its film again. A ship whose join is journalled or under way is refused another SLIPSTREAM `TOO_LATE`, as cancel is.
 The guest is placed 400 m plus her radius off the bubble's occupied box (`BubbleSlots`), side by side with any guest
 already on that side, and journalled `IN_CORRIDOR` in the host's slot with `record.bubble` set in the same save (save
 schema 5). One bubble holds `chase_max_ships` ships (default 6, 2 to 6), its formation counted, and the riders of every
 ship in it are summed against 32 players, 64 entities and 24,576 blocks (`BUBBLE_FULL`), which keeps the capital
-hulls out.
+hulls out. A hull's blocks are counted once a warp (`WarpChaseRules.BlockCounts`, by her request) and forgotten when
+her warp ends. The chasers of one tear are let in one after another into the bubble as the tear found it
+(`WarpChaseRules.Room`), each counted against the next.
 
 ### D5. Endings follow the host
 
@@ -78,10 +101,16 @@ Ordinary sensors and weapons work between bubble mates.
 the side, the ticks to the tear and a shake (a strength and a length only). The strain before the tear is 450 permille
 for the lead, the tear one knock of 1,000 for 88 ticks. Roles: `CHASER` (the ship breaking in), `HOST` (the bubble's
 owner) and `MATE`, appended, for every other ship already in the bubble (formation mates and earlier guests), at 40%
-of the shake for as long (`Breach.toldTo`, `WarpRuntime.breachMates`). `CLOSING` goes to the chased crew alone, and
-only when their own warp scanner reads. Both ships go to red alert at `BREAKING_IN` through their own alert book
-(`ShipAlertKind.SLIPSTREAM_BREACH`, critical, 200 ticks, lapsing by itself); mates are not raised. What stealth does
-to the cues is D13.
+of the shake for as long (`Breach.toldTo`, `WarpChaseRules.breachCrews`). `CLOSING` goes to the chased crew alone, and
+only when their own warp scanner reads; it is marked told only once it was sent, so a pass on which it did not read
+asks again on the next tick. Every way a pursuit ends goes through `WarpChases.cancel`, which keeps what it still owes
+(`WarpChases.ended`): a break-in told and never made is told `FAILED` to everyone it was told to, and a `CLOSING` whose
+chaser never broke in is told `FAILED` to the chased crew, which ends their warning (`WarpBreachCues`) and her far
+hull (`WarpBreakIns`). That covers a cancel, a failed solve or join, a new order replacing the old, and the chaser's
+warp ending (`cleanUp`); the chased ship arriving or leaving her warp fails the next solve. A server stop ends every
+pursuit and disconnects every client, which forgets every cue. Both ships go to red alert at `BREAKING_IN` through
+their own alert book (`ShipAlertKind.SLIPSTREAM_BREACH`, critical, 200 ticks, lapsing by itself); mates are not raised
+(`WarpChaseRules.alarmed`). What stealth does to the cues is D13.
 
 ### D8. The Helm chase page: `voidcraft:warp_chase`
 

@@ -100,6 +100,19 @@ public final class SlipstreamJoin {
     }
 
     /**
+     * ADR-0187 D1: a guest whose host left the bubble to break into another's, and who now leads the ships left in it:
+     * no guest of anyone, on her own transit as it was timed.
+     *
+     * @param guest her drive
+     * @return her drive holding no bubble, its timing unchanged
+     */
+    public static WarpRecord unboarded(WarpRecord guest) {
+        WarpRecord.Builder b = guest.edit();
+        b.bubble = Optional.empty();
+        return b.build();
+    }
+
+    /**
      * Her record and journal once recovery has acted on a join.
      *
      * @param record her drive

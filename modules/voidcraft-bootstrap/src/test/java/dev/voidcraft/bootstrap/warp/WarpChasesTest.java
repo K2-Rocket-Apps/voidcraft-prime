@@ -74,11 +74,79 @@ class WarpChasesTest {
         assertEquals(1, closing.size());
         assertEquals(ONE, closing.get(0).chaser());
         assertEquals(1_000, closing.get(0).solved().orElseThrow().catchTick());
+        chases.toldClosing(ONE);
         assertEquals(List.of(), chases.closing(), "told once");
         chases.cancel(ONE);
         chases.pursue(ONE, HER, 3, BubbleSlots.Side.BEHIND, 10);
         chases.solved(ONE, at(1_200), 20);
         assertEquals(1, chases.closing().size(), "a new chase is told again");
+    }
+
+    @Test
+    void closingIsAskedForAgainUntilItHasReallyBeenTold() {
+        WarpChases chases = chasing(ONE);
+        chases.solved(ONE, at(1_000), 0);
+        assertEquals(1, chases.closing().size());
+        // Her scanner did not read on that pass, so nothing was sent: she is still to be told.
+        assertEquals(1, chases.closing().size(), "not marked told by being asked");
+        chases.toldClosing(ONE);
+        assertEquals(List.of(), chases.closing());
+        assertEquals(List.of(), chases.ended(), "told, and nothing has ended");
+    }
+
+    @Test
+    void aPursuitToldClosingThatEndsWhilePursuingIsCalledOffToTheChasedCrew() {
+        WarpChases cancelled = chasing(ONE);
+        cancelled.solved(ONE, at(1_000), 0);
+        cancelled.toldClosing(ONE);
+        cancelled.cancel(ONE);
+        List<WarpChases.Ended> ended = cancelled.ended();
+        assertEquals(1, ended.size());
+        assertEquals(WarpChases.Tell.CLOSING_CALLED_OFF, ended.get(0).tell());
+        assertEquals(ONE, ended.get(0).pursuit().chaser());
+        assertEquals(HER, ended.get(0).pursuit().chased());
+        assertEquals(List.of(), cancelled.ended(), "each ending given once");
+
+        WarpChases failed = chasing(ONE);
+        failed.solved(ONE, at(1_000), 0);
+        failed.toldClosing(ONE);
+        failed.failed(ONE, Refusal.NOT_AT_LEG_START);
+        assertEquals(List.of(WarpChases.Tell.CLOSING_CALLED_OFF),
+                failed.ended().stream().map(WarpChases.Ended::tell).toList());
+
+        WarpChases replaced = chasing(ONE);
+        replaced.solved(ONE, at(1_000), 0);
+        replaced.toldClosing(ONE);
+        replaced.pursue(ONE, new ShipKey(40), 5, BubbleSlots.Side.ABOVE, 30);
+        List<WarpChases.Ended> was = replaced.ended();
+        assertEquals(1, was.size(), "a new order calls off the warning the old one gave");
+        assertEquals(HER, was.get(0).pursuit().chased());
+    }
+
+    @Test
+    void aPursuitNeverToldClosingEndsWithNothingToTell() {
+        WarpChases chases = chasing(ONE);
+        chases.solved(ONE, at(1_000), 0);
+        chases.closing();
+        chases.cancel(ONE);
+        assertEquals(List.of(), chases.ended(), "her crew were never told she came");
+    }
+
+    @Test
+    void aBreakInToldThatEndsBeforeHerMoveIsToldAsFailed() {
+        WarpChases chases = chasing(ONE, TWO, THREE);
+        for (ShipKey chaser : List.of(ONE, TWO, THREE)) {
+            chases.solved(chaser, at(1_000), 0);
+        }
+        plan(chases, 900);
+        // Her warp ended (cleanUp cancels her), another's chase failed, the third got in.
+        chases.cancel(ONE);
+        chases.failed(TWO, Refusal.BUBBLE_FULL);
+        chases.joined(THREE);
+        chases.cancel(THREE);
+        List<WarpChases.Ended> ended = chases.ended();
+        assertEquals(List.of(ONE, TWO), ended.stream().map(e -> e.pursuit().chaser()).toList());
+        assertTrue(ended.stream().allMatch(e -> e.tell() == WarpChases.Tell.BREAK_IN_FAILED));
     }
 
     @Test

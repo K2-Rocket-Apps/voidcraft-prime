@@ -1,0 +1,385 @@
+package dev.voidcraft.bootstrap.warp;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.domain.warp.BubbleSlots;
+import dev.voidcraft.domain.warp.WarpLeg;
+import dev.voidcraft.domain.warp.WarpRecord;
+import dev.voidcraft.model.celestial.CelestialKey;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.warp.Warp;
+import dev.voidcraft.model.warp.Warp.DropCause;
+import dev.voidcraft.model.warp.Warp.Refusal;
+import dev.voidcraft.model.warp.Warp.State;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.OptionalLong;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.Test;
+
+/**
+ * ADR-0187: the decisions {@code WarpRuntime}'s chase makes, each in the one place the runtime asks for it: whether a
+ * SLIPSTREAM order is taken, who of a tear comes into a bubble and where, whether a held join is still made, how a
+ * guest is timed when she boards, what a formation does when its leader breaks away, and who is told which cue.
+ */
+class WarpChaseRulesTest {
+
+    private static final ShipKey HER = new ShipKey(5);
+    private static final ShipKey HOST = new ShipKey(9);
+    private static final ShipKey MATE = new ShipKey(10);
+    private static final ShipKey LEADER = new ShipKey(20);
+    private static final ShipKey FIRST = new ShipKey(21);
+    private static final ShipKey SECOND = new ShipKey(22);
+    private static final String LANE = "voidcraft:lane/a-b";
+    private static final WorldPoint HERE = new WorldPoint(0, 0, 0);
+    private static final WarpLeg LEG = new WarpLeg(new CelestialKey("voidcraft", "lane/a-b"),
+            new CelestialKey("voidcraft", "a"), new CelestialKey("voidcraft", "b"), 1L, 1e16, 0, "A", "B");
+
+    private static WarpRecord transit(ShipKey ship, long request) {
+        return new WarpRecord(ship, State.TRANSIT, request, 10, Optional.of(LEG), 0, 100, 100, 0, true, 100, 1000, 300,
+                DropCause.NONE, Refusal.NONE, 0, Optional.empty());
+    }
+
+    private static WarpRecord in(ShipKey ship, long request, State state) {
+        return new WarpRecord(ship, state, request, 10, Optional.of(LEG), 0, 100, 100, 0, true, 100, 1000, 300,
+                DropCause.NONE, Refusal.NONE, 0, Optional.empty());
+    }
+
+    private static WarpRecord.Bubble bubble(ShipKey host, long hostRequest) {
+        return new WarpRecord.Bubble(host, hostRequest, BubbleSlots.Side.BEHIND, 0, 0, 0, 455);
+    }
+
+    // ------------------------------------------------------------------------------------------------ the order
+
+    private static WarpChaseRules.OrderFacts facts(State mine) {
+        return new WarpChaseRules.OrderFacts(true, false, HER, Optional.of(HOST), true, true, true, false, false,
+                mine);
+    }
+
+    @Test
+    void aShipInWarpPursuesAndOneAtRestIsArmedForTheLaneFirst() {
+        assertEquals(new WarpChaseRules.Order(Refusal.NONE, WarpChaseRules.Arm.NONE),
+                WarpChaseRules.order(facts(State.TRANSIT)));
+        assertEquals(new WarpChaseRules.Order(Refusal.NONE, WarpChaseRules.Arm.INTERCEPT),
+                WarpChaseRules.order(facts(State.IDLE)), "a field: by INTERCEPT's route");
+        WarpChaseRules.OrderFacts wake = new WarpChaseRules.OrderFacts(true, false, HER, Optional.of(HOST), true,
+                false, false, false, false, State.IDLE);
+        assertEquals(new WarpChaseRules.Order(Refusal.NONE, WarpChaseRules.Arm.LANE_END),
+                WarpChaseRules.order(wake), "a wake: a route to its lane's end; a wake has no lane to read");
+        assertEquals(Refusal.COOLDOWN, WarpChaseRules.order(facts(State.COOLDOWN)).refusal());
+    }
+
+    @Test
+    void anOrderIsRefusedByNameInTheOrderTheRuntimeAlwaysChecked() {
+        assertEquals(Refusal.DISABLED, WarpChaseRules.order(new WarpChaseRules.OrderFacts(false, true, HER,
+                Optional.empty(), false, true, false, true, true, State.TRANSIT)).refusal());
+        assertEquals(Refusal.UNAVAILABLE, WarpChaseRules.order(new WarpChaseRules.OrderFacts(true, true, HER,
+                Optional.of(HOST), true, true, true, false, false, State.TRANSIT)).refusal());
+        assertEquals(Refusal.NO_WARP_READING, WarpChaseRules.order(new WarpChaseRules.OrderFacts(true, false, HER,
+                Optional.empty(), false, false, false, false, false, State.TRANSIT)).refusal(), "nothing by it");
+        assertEquals(Refusal.NO_WARP_READING, WarpChaseRules.order(new WarpChaseRules.OrderFacts(true, false, HER,
+                Optional.of(HER), true, true, true, false, false, State.TRANSIT)).refusal(), "herself");
+        assertEquals(Refusal.NO_WARP_READING, WarpChaseRules.order(new WarpChaseRules.OrderFacts(true, false, HER,
+                Optional.of(HOST), false, true, true, false, false, State.TRANSIT)).refusal(), "she is at rest");
+        assertEquals(Refusal.LANE_NOT_READ, WarpChaseRules.order(new WarpChaseRules.OrderFacts(true, false, HER,
+                Optional.of(HOST), true, true, false, false, false, State.TRANSIT)).refusal());
+        assertEquals(Refusal.BUSY, WarpChaseRules.order(new WarpChaseRules.OrderFacts(true, false, HER,
+                Optional.of(HOST), true, true, true, true, false, State.TRANSIT)).refusal(), "already a guest");
+    }
+
+    @Test
+    void aShipWhoseMoveIntoABubbleIsHeldOrUnderWayCannotOrderAnotherChase() {
+        // Her old join would still be made on its tear, and her new pursuit marked in the bubble she never chased.
+        assertEquals(Refusal.TOO_LATE, WarpChaseRules.order(new WarpChaseRules.OrderFacts(true, false, HER,
+                Optional.of(MATE), true, true, true, false, true, State.TRANSIT)).refusal());
+    }
+
+    // ------------------------------------------------------------------------------------------------- the room
+
+    private static WarpChaseRules.Comer comer(ShipKey ship, BubbleSlots.Side side, double radius,
+            WarpChaseRules.Load load) {
+        return new WarpChaseRules.Comer(ship, side, radius, load, true, true);
+    }
+
+    private static final WarpChaseRules.Load ONE_CREW = new WarpChaseRules.Load(1, 0, 3_000);
+
+    private static WarpChaseRules.Room room(int ships) {
+        List<WarpChaseRules.Load> aboard = new ArrayList<>();
+        for (int i = 0; i < ships; i++) {
+            aboard.add(ONE_CREW);
+        }
+        return new WarpChaseRules.Room(6, BubbleSlots.Box.of(40), aboard, List.of());
+    }
+
+    @Test
+    void aBubbleTakesSixShipsCountingItsOwnAndTheSeventhIsRefusedFull() {
+        WarpChaseRules.Room room = room(4);
+        assertTrue(room.admit(comer(new ShipKey(30), BubbleSlots.Side.BEHIND, 30, ONE_CREW)).refused().isEmpty());
+        assertTrue(room.admit(comer(new ShipKey(31), BubbleSlots.Side.ABOVE, 30, ONE_CREW)).refused().isEmpty(),
+                "the sixth");
+        assertEquals(Optional.of(Refusal.BUBBLE_FULL),
+                room.admit(comer(new ShipKey(32), BubbleSlots.Side.BELOW, 30, ONE_CREW)).refused());
+    }
+
+    @Test
+    void theBlocksOfEveryHullInItAreHeldTo24576() {
+        WarpChaseRules.Room room = new WarpChaseRules.Room(6, BubbleSlots.Box.of(40),
+                List.of(new WarpChaseRules.Load(1, 0, 20_000)), List.of());
+        WarpChaseRules.Load small = new WarpChaseRules.Load(0, 0, 4_576);
+        assertTrue(room.admit(comer(new ShipKey(30), BubbleSlots.Side.BEHIND, 20, small)).refused().isEmpty(),
+                "24,576 exactly");
+        assertEquals(Optional.of(Refusal.BUBBLE_FULL), room.admit(comer(new ShipKey(31), BubbleSlots.Side.BEHIND,
+                5, new WarpChaseRules.Load(0, 0, 1))).refused(), "one block more");
+        assertEquals(WarpRuntime.CHASE_MAX_BLOCKS, 24_576);
+    }
+
+    @Test
+    void thePlayersAndThingsOfEveryHullInItAreHeldToTheBubblesCarry() {
+        WarpChaseRules.Room room = new WarpChaseRules.Room(6, BubbleSlots.Box.of(40),
+                List.of(new WarpChaseRules.Load(30, 60, 100)), List.of());
+        assertEquals(Optional.of(Refusal.BUBBLE_FULL), room.admit(comer(new ShipKey(30), BubbleSlots.Side.BEHIND,
+                20, new WarpChaseRules.Load(3, 0, 100))).refused(), "33 players");
+        assertEquals(Optional.of(Refusal.BUBBLE_FULL), room.admit(comer(new ShipKey(31), BubbleSlots.Side.BEHIND,
+                20, new WarpChaseRules.Load(0, 5, 100))).refused(), "65 things");
+        assertTrue(room.admit(comer(new ShipKey(32), BubbleSlots.Side.BEHIND, 20,
+                new WarpChaseRules.Load(2, 4, 100))).refused().isEmpty(), "32 and 64 are carried");
+    }
+
+    @Test
+    void chasersOfOneTearAreEachGivenAPlaceOfTheirOwnAndARefusedOneTakesNone() {
+        WarpChaseRules.Room room = room(1);
+        WarpChaseRules.Admission one = room.admit(comer(new ShipKey(30), BubbleSlots.Side.BEHIND, 30, ONE_CREW));
+        WarpChaseRules.Admission refused = room.admit(new WarpChaseRules.Comer(new ShipKey(31),
+                BubbleSlots.Side.BEHIND, 30, ONE_CREW, true, false));
+        WarpChaseRules.Admission two = room.admit(comer(new ShipKey(32), BubbleSlots.Side.BEHIND, 30, ONE_CREW));
+        WarpChaseRules.Admission three = room.admit(comer(new ShipKey(33), BubbleSlots.Side.BEHIND, 30, ONE_CREW));
+        assertEquals(Optional.of(Refusal.UNAVAILABLE), refused.refused(), "no frame to place her by");
+        assertTrue(refused.slot().isEmpty());
+        BubbleSlots.Slot a = one.slot().orElseThrow();
+        BubbleSlots.Slot b = two.slot().orElseThrow();
+        BubbleSlots.Slot c = three.slot().orElseThrow();
+        assertEquals(List.of(0, 1, 2), List.of(a.rank(), b.rank(), c.rank()), "side by side in the row");
+        assertTrue(Math.abs(a.right() - b.right()) >= 60 && Math.abs(a.right() - c.right()) >= 60
+                && Math.abs(b.right() - c.right()) >= 60, "never one place for two");
+        assertEquals(BubbleSlots.place(BubbleSlots.Side.BEHIND, BubbleSlots.Box.of(40),
+                List.of(a.placed(30), b.placed(30)), 30), c, "the domain's own placing, given who came before");
+    }
+
+    @Test
+    void oneWhoseShipsHaveLeftTheirLanesIsRefusedBeforeAnythingIsCounted() {
+        WarpChaseRules.Room room = room(6);
+        assertEquals(Optional.of(Refusal.NO_WARP_READING), room.admit(new WarpChaseRules.Comer(new ShipKey(30),
+                BubbleSlots.Side.BEHIND, 30, ONE_CREW, false, true)).refused(), "not joinable, though full too");
+    }
+
+    @Test
+    void aHullsBlocksAreCountedOnceAWarpAndAnewTheNext() {
+        WarpChaseRules.BlockCounts counts = new WarpChaseRules.BlockCounts();
+        AtomicInteger asked = new AtomicInteger();
+        assertEquals(9_000, counts.of(HER, 4, 64_000, () -> {
+            asked.incrementAndGet();
+            return OptionalInt.of(9_000);
+        }));
+        assertEquals(9_000, counts.of(HER, 4, 64_000, () -> OptionalInt.of(12_000)), "the same warp: kept");
+        assertEquals(12_000, counts.of(HER, 5, 64_000, () -> OptionalInt.of(12_000)),
+                "her next warp: she was built on since");
+        assertEquals(4_096, counts.of(MATE, 1, 4_096, () -> {
+            throw new AssertionError("a hull this small is never counted block by block");
+        }));
+        assertEquals(64_000, counts.of(MATE, 2, 64_000, OptionalInt::empty), "uncounted: her extent");
+        counts.forget(HER);
+        assertEquals(1, counts.of(HER, 5, 64_000, () -> OptionalInt.of(1)), "forgotten when her warp ended");
+        assertEquals(1, asked.get());
+    }
+
+    // ------------------------------------------------------------------------------------------------- the tear
+
+    @Test
+    void aJoinHeldForItsTearIsMadeOnlyWhileBothAreStillInTheWarpSheCaught() {
+        WarpRecord.Bubble his = bubble(HOST, 7);
+        assertTrue(WarpChaseRules.stillJoinable(transit(HOST, 7), his, transit(HER, 3), false));
+        assertFalse(WarpChaseRules.stillJoinable(transit(HOST, 8), his, transit(HER, 3), false), "his next warp");
+        assertFalse(WarpChaseRules.stillJoinable(in(HOST, 7, State.DROPPING_OUT), his,
+                transit(HER, 3), false), "he is coming out");
+        assertFalse(WarpChaseRules.stillJoinable(transit(HOST, 7), his,
+                in(HER, 3, State.DROPPING_OUT), false), "she is");
+        assertFalse(WarpChaseRules.stillJoinable(transit(HOST, 7), his, transit(HER, 3), true), "he is observed");
+    }
+
+    @Test
+    void sheBoardsOnlyWhileHeIsInTransitOnTheWarpSheJoined() {
+        WarpRecord.Bubble his = bubble(HOST, 7);
+        assertTrue(WarpChaseRules.boardable(transit(HOST, 7), transit(HER, 3), his));
+        assertFalse(WarpChaseRules.boardable(transit(HOST, 8), transit(HER, 3), his));
+        assertFalse(WarpChaseRules.boardable(transit(HOST, 7), in(HER, 3, State.ARRIVING), his));
+    }
+
+    @Test
+    void aChunkWaitStartedAtTheNoticeStillWaitsPastTheTearForHerChunks() {
+        long tear = 1_000;
+        // Queued at the notice, 100 ticks ahead: the wait counts from then, one a tick.
+        assertEquals(WarpRuntime.MoveGate.CHUNKS, WarpRuntime.moveGate(false, 101, tear, tear),
+                "on the tear's own tick with her chunks not built, she is not moved anyway");
+        assertEquals(WarpRuntime.MoveGate.CHUNKS, WarpRuntime.moveGate(false, 199, tear + 98, tear));
+        assertEquals(WarpRuntime.MoveGate.ANYWAY,
+                WarpRuntime.moveGate(false, WarpRuntime.CHUNK_WAIT_TICKS, tear + 99, tear),
+                "the same 200 ticks any move is given, from her tickets");
+        assertEquals(WarpRuntime.MoveGate.TEAR, WarpRuntime.moveGate(true, 60, tear - 41, tear), "built: held");
+        assertEquals(WarpRuntime.MoveGate.MOVE, WarpRuntime.moveGate(true, 101, tear, tear));
+        assertEquals(WarpRuntime.MoveGate.MOVE, WarpRuntime.moveGate(true, 1, 50, 0), "any other move");
+    }
+
+    // -------------------------------------------------------------------------------- boarding and formations
+
+    @Test
+    void aGuestBoardingALoneHostTimesTheNewGroupByHim() {
+        WarpGroups groups = new WarpGroups();
+        WarpGroups.Group group = groups.boarded(HOST, LANE, Warp.Kind.NORMAL, 40, 20, 100, HER,
+                BubbleSlots.Side.BEHIND, new double[] {0, 0, 455}, 40, 20, 300);
+        WarpChaseRules.timeByHost(group, HOST, transit(HOST, 7), 1_100);
+        assertEquals(OptionalLong.of(1_100), group.endFor(HOST));
+        assertEquals(OptionalLong.of(1_100 + WarpGroups.dropBeatTicks(Warp.Kind.NORMAL, 1)), group.endFor(HER));
+        assertEquals(7, group.timing().orElseThrow().request());
+    }
+
+    /** A formation of three in the lane, her leader setting its end at 2,000 and its timing. */
+    private static WarpGroups.Group formation(WarpGroups groups) {
+        WarpGroups.Group group = groups.engaged(LEADER, LANE, Warp.Kind.NORMAL, HERE, 40, 20, 100);
+        groups.engaged(FIRST, LANE, Warp.Kind.NORMAL, HERE, 40, 20, 100);
+        groups.engaged(SECOND, LANE, Warp.Kind.NORMAL, HERE, 40, 20, 100);
+        group.went(LEADER, 120);
+        group.ends(2_000);
+        group.timing(transit(LEADER, 11));
+        return group;
+    }
+
+    @Test
+    void whenHerLeaderBreaksAwayTheFirstFollowerLeadsAndNobodysWarpChanges() {
+        WarpGroups groups = new WarpGroups();
+        WarpGroups.Group group = formation(groups);
+        OptionalLong firstEnd = group.endFor(FIRST);
+        OptionalLong secondEnd = group.endFor(SECOND);
+        // She breaks into another's bubble: boarding it takes her out of her formation, as any leaving does.
+        groups.boarded(HOST, LANE, Warp.Kind.NORMAL, 40, 20, 100, LEADER, BubbleSlots.Side.BEHIND,
+                new double[] {0, 0, 455}, 40, 20, 900);
+        assertEquals(FIRST, group.leader(), "the first of them in formation order");
+        assertEquals(List.of(FIRST, SECOND), group.members());
+        assertEquals(firstEnd, group.endFor(FIRST), "her own end tick");
+        assertEquals(secondEnd, group.endFor(SECOND));
+        // A chaser of a follower now breaks into the new leader's bubble, and boarding it moves nobody's end.
+        WarpGroups.Group same = groups.boarded(FIRST, LANE, Warp.Kind.NORMAL, 40, 20, 100, HER,
+                BubbleSlots.Side.ABOVE, new double[] {0, 455, 20}, 40, 20, 950);
+        assertEquals(group, same);
+        WarpChaseRules.timeByHost(group, FIRST, transit(FIRST, 12), firstEnd.getAsLong());
+        assertEquals(firstEnd, group.endFor(FIRST));
+        assertEquals(secondEnd, group.endFor(SECOND), "not moved by her beat");
+        assertEquals(11, group.timing().orElseThrow().request(), "its turbulence is timed as it was");
+        assertTrue(group.endFor(HER).getAsLong() > 2_000, "the guest drops out on her beat after the group");
+    }
+
+    @Test
+    void guestsOfALeaderWhoBreaksAwayAreTheNewLeadersAndOneWhoLeadsIsNoGuest() {
+        WarpGroups groups = new WarpGroups();
+        WarpGroups.Group group = formation(groups);
+        ShipKey guest = new ShipKey(40);
+        groups.boarded(LEADER, LANE, Warp.Kind.NORMAL, 40, 20, 100, guest, BubbleSlots.Side.BEHIND,
+                new double[] {0, 0, 455}, 40, 20, 400);
+        WarpRecord.Bubble ofLeader = new WarpRecord.Bubble(LEADER, 11, BubbleSlots.Side.BEHIND, 0, 0, 0, 455);
+        Map<ShipKey, WarpRecord.Bubble> bubbles = Map.of(guest, ofLeader);
+        groups.boarded(HOST, LANE, Warp.Kind.NORMAL, 40, 20, 100, LEADER, BubbleSlots.Side.BEHIND,
+                new double[] {0, 0, 455}, 40, 20, 900);
+        Map<ShipKey, Optional<WarpRecord.Bubble>> rehosted = WarpChaseRules.rehosted(LEADER, groups.of(FIRST),
+                ship -> Optional.ofNullable(bubbles.get(ship)), ship -> ship.equals(FIRST) ? 12 : 99);
+        assertEquals(Map.of(guest, Optional.of(new WarpRecord.Bubble(FIRST, 12, BubbleSlots.Side.BEHIND, 0, 0, 0,
+                455))), rehosted, "her place unchanged, under the first follower");
+
+        // A host with guests alone: the first guest leads the rest and is no guest herself.
+        WarpGroups alone = new WarpGroups();
+        ShipKey other = new ShipKey(41);
+        alone.boarded(LEADER, LANE, Warp.Kind.NORMAL, 40, 20, 100, guest, BubbleSlots.Side.BEHIND,
+                new double[] {0, 0, 455}, 40, 20, 400);
+        alone.boarded(LEADER, LANE, Warp.Kind.NORMAL, 40, 20, 100, other, BubbleSlots.Side.ABOVE,
+                new double[] {0, 455, 20}, 40, 20, 410);
+        alone.left(LEADER);
+        Map<ShipKey, WarpRecord.Bubble> theirs = Map.of(guest, ofLeader, other,
+                new WarpRecord.Bubble(LEADER, 11, BubbleSlots.Side.ABOVE, 0, 0, 455, 20));
+        Map<ShipKey, Optional<WarpRecord.Bubble>> led = WarpChaseRules.rehosted(LEADER, alone.of(guest),
+                ship -> Optional.ofNullable(theirs.get(ship)), ship -> 30);
+        assertEquals(Optional.empty(), led.get(guest));
+        assertEquals(Optional.of(new WarpRecord.Bubble(guest, 30, BubbleSlots.Side.ABOVE, 0, 0, 455, 20)),
+                led.get(other));
+        assertTrue(WarpChaseRules.rehosted(LEADER, Optional.empty(), ship -> Optional.empty(), ship -> 1).isEmpty(),
+                "nobody left behind her");
+    }
+
+    @Test
+    void aWholeFormationBreakingInOnOneTickEachComesInAtHerOwnPlace() {
+        WarpGroups groups = new WarpGroups();
+        WarpGroups.Group formation = formation(groups);
+        WarpChaseRules.Room room = new WarpChaseRules.Room(6, BubbleSlots.Box.of(40), List.of(ONE_CREW), List.of());
+        List<BubbleSlots.Slot> slots = new ArrayList<>();
+        for (ShipKey chaser : List.of(LEADER, FIRST, SECOND)) {
+            slots.add(room.admit(comer(chaser, BubbleSlots.Side.BEHIND, 20, ONE_CREW)).slot().orElseThrow());
+        }
+        WarpGroups.Group bubble = null;
+        for (int i = 0; i < 3; i++) {
+            ShipKey chaser = List.of(LEADER, FIRST, SECOND).get(i);
+            BubbleSlots.Slot slot = slots.get(i);
+            bubble = groups.boarded(HOST, LANE, Warp.Kind.NORMAL, 40, 20, 100, chaser, BubbleSlots.Side.BEHIND,
+                    new double[] {slot.right(), slot.up(), slot.back()}, 40, 20, 900);
+            WarpChaseRules.timeByHost(bubble, HOST, transit(HOST, 7), 1_500);
+        }
+        assertEquals(List.of(), formation.members(), "the formation is empty and gone");
+        assertTrue(groups.all().stream().noneMatch(g -> g == formation));
+        assertEquals(List.of(HOST, LEADER, FIRST, SECOND), bubble.members());
+        assertEquals(List.of(1, 2, 3), List.of(bubble.place(LEADER), bubble.place(FIRST), bubble.place(SECOND)));
+        assertNotEquals(bubble.offsetOf(LEADER, 1)[0], bubble.offsetOf(FIRST, 1)[0]);
+        assertEquals(OptionalLong.of(1_500 + WarpGroups.dropBeatTicks(Warp.Kind.NORMAL, 3)), bubble.endFor(SECOND));
+    }
+
+    // -------------------------------------------------------------------------------------------------- the cues
+
+    @Test
+    void eachStageGoesToTheChaserTheHostAndEveryOtherShipAlreadyInHisBubble() {
+        Map<Warp.BreachRole, List<ShipKey>> crews = WarpChaseRules.breachCrews(HER, HOST,
+                List.of(HOST, MATE, HER, LEADER));
+        assertEquals(List.of(HER), crews.get(Warp.BreachRole.CHASER));
+        assertEquals(List.of(HOST), crews.get(Warp.BreachRole.HOST));
+        assertEquals(List.of(MATE, LEADER), crews.get(Warp.BreachRole.MATE), "in place order, never her or him");
+        assertEquals(List.of(), WarpChaseRules.breachCrews(HER, HOST, List.of()).get(Warp.BreachRole.MATE),
+                "he flies alone");
+    }
+
+    @Test
+    void onlyTheBreakInRaisesRedAlertAndAHiddenChaserRaisesNoneAboardHim() {
+        assertEquals(List.of(HER, HOST),
+                WarpChaseRules.alarmed(Warp.BreachStage.BREAKING_IN, HER, HOST, false));
+        assertEquals(List.of(HER), WarpChaseRules.alarmed(Warp.BreachStage.BREAKING_IN, HER, HOST, true),
+                "the alarm would give her away");
+        for (Warp.BreachStage stage : List.of(Warp.BreachStage.CLOSING, Warp.BreachStage.TEAR,
+                Warp.BreachStage.JOINED, Warp.BreachStage.FAILED)) {
+            assertEquals(List.of(), WarpChaseRules.alarmed(stage, HER, HOST, false), stage.name());
+        }
+    }
+
+    @Test
+    void aWarningCalledOffGoesToTheChasedCrewAsTheHostsAndABreakInFailedToAllOfIt() {
+        WarpChases.Pursuit pursuit = new WarpChases.Pursuit(HER, MATE, 3, BubbleSlots.Side.BELOW, 0,
+                Warp.ChaseJoin.PURSUING, Optional.empty(), 0, Refusal.NONE);
+        assertEquals(Map.of(Warp.BreachRole.HOST, List.of(MATE)), WarpChaseRules.endingCrews(
+                new WarpChases.Ended(pursuit, WarpChases.Tell.CLOSING_CALLED_OFF), HOST, List.of(HOST, MATE)),
+                "she was told by her own scanner, though she flies in his bubble");
+        Map<Warp.BreachRole, List<ShipKey>> failed = WarpChaseRules.endingCrews(
+                new WarpChases.Ended(pursuit, WarpChases.Tell.BREAK_IN_FAILED), HOST, List.of(HOST, MATE));
+        assertEquals(List.of(HER), failed.get(Warp.BreachRole.CHASER));
+        assertEquals(List.of(HOST), failed.get(Warp.BreachRole.HOST));
+        assertEquals(List.of(MATE), failed.get(Warp.BreachRole.MATE));
+    }
+}
