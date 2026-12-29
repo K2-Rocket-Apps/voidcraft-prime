@@ -4,8 +4,9 @@
 The observer locks its free camera on the top-face impact point, so screen centre is the shield
 anchor. This deliberately excludes the centre's TNT flash: it asks for changed pixels in the
 surrounding 12..110 pixel annulus, where the expanding shield ripple is rendered. It complements
-the temporary probe injected immediately after ShieldFieldRenderer's tessellator completion;
-together the checks distinguish a decoded packet or a generic TNT particle from a shield draw.
+the temporary probe the smoke installs where the shield renderers draw a hit (Legacy's impact disc,
+Plasma's shell lit by it); together the checks distinguish a decoded packet or a generic TNT particle
+from a shield draw.
 """
 
 from __future__ import annotations
