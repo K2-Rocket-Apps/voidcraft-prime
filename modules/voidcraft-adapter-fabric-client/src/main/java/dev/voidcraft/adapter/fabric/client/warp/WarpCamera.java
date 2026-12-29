@@ -340,8 +340,11 @@ public final class WarpCamera {
         double la = f.la();
         double k = going(now);
         double q = coming(now);
+        WarpShots.Shot broken = transit(now) ? WarpBreach.shot(angle, now) : null;
         WarpShots.Shot shot;
-        if (angle != WarpShots.Angle.MOVIE) {
+        if (broken != null) {
+            shot = broken;
+        } else if (angle != WarpShots.Angle.MOVIE) {
             boolean leaving = !Double.isNaN(k);
             double through = transwarp() ? leaving ? TranswarpMotion.HOLE_AHEAD : TranswarpMotion.HOLE_BEHIND
                     : riptide() ? leaving ? dev.voidcraft.client.warp.RiptideMotion.WATER_AHEAD
@@ -367,7 +370,7 @@ public final class WarpCamera {
         } else {
             shot = WarpShots.charging((now - since) / 1e9, f);
         }
-        if (angle == WarpShots.Angle.MOVIE) {
+        if (angle == WarpShots.Angle.MOVIE && broken == null) {
             // A group is watched from where all of it is in the picture.
             double closer = 1 - (1 - closer(la)) * (1 - f.many());
             for (int a = 0; a < 3; a++) {
@@ -376,6 +379,7 @@ public final class WarpCamera {
         }
         if (transit(now)) {
             WarpStorm.shake(shot, la, now);
+            WarpBreach.shake(shot, la, now);
         }
         // While she comes about the camera keeps the way it opened, and goes only where she goes.
         WarpHull axes = snapAt == 0 && Double.isNaN(k) && opened != null ? opened : h;

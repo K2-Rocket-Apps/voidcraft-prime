@@ -50,6 +50,8 @@ final class WarpMates {
     /** Those in the lane with her, by ship, and when each was first seen in it. */
     private static final Map<Long, Mate> IN_LANE = new HashMap<>();
     private static Mate drawing;
+    /** How far from where she is the one drawn now is drawn, her lengths right, up and ahead, and how far rolled. */
+    private static double[] aside;
 
     /** One of them as she was beside her before the snap: her transform and her hull, at rest. */
     private record Beside(Matrix4d toWorld, WarpHull hull, double beat) {
@@ -121,6 +123,22 @@ final class WarpMates {
         return Math.max(0, group.stream().mapToDouble(Warp.Mate::beatSeconds).max().orElse(hers) - hers);
     }
 
+    /** @return whether any ship broke into the warp her own ship is in, her own among them (ADR-0187) */
+    static boolean guests() {
+        return !broken().isEmpty();
+    }
+
+    /** @return those who broke in, by ship */
+    static List<Long> broken() {
+        return WarpClient.visuals().group().stream().filter(Warp.Mate::guest).map(Warp.Mate::ship).toList();
+    }
+
+    /** @return the ship whose warp it is, -1 when she goes alone */
+    static long host() {
+        return WarpClient.visuals().group().stream().filter(mate -> mate.place() == 0).findFirst()
+                .map(Warp.Mate::ship).orElse(-1L);
+    }
+
     /** Once a frame, before anything of the warp is drawn: takes in those that have come into the lane. */
     static void look(long now) {
         if (RenderPass.secondary()) {
@@ -168,8 +186,12 @@ final class WarpMates {
         IN_LANE.keySet().retainAll(there);
         ALONG.retainAll(there);
         if (lane) {
-            IN_LANE.replaceAll((id, mate) -> mate.since() == 0
-                    ? new Mate(mate.place(), now + (long) (mate.place() * ENTRY_BEAT * 1e9)) : mate);
+            // Those who broke in, and all the others to her who did, are there already: nobody comes up from behind.
+            boolean broke = self().map(Warp.Mate::guest).orElse(false);
+            List<Long> guests = broken();
+            IN_LANE.replaceAll((id, mate) -> mate.since() != 0 ? mate : new Mate(mate.place(),
+                    broke || guests.contains(id) ? now - 60_000_000_000L
+                            : now + (long) (mate.place() * ENTRY_BEAT * 1e9)));
         }
     }
 
@@ -351,24 +373,44 @@ final class WarpMates {
         Level level = Minecraft.getInstance().level;
         for (Map.Entry<Long, Mate> e : IN_LANE.entrySet()) {
             // One who has cloaked keeps her place and her clocks, and is only not drawn (ADR-0148).
-            if (VsShipHide.hides(e.getKey()) || as(e.getValue(), () -> out(now))[2] < 0.5) {
+            if (VsShipHide.hides(e.getKey()) || as(e.getValue(), null, () -> out(now))[2] < 0.5) {
                 continue;
             }
-            WarpHull.of(level, e.getKey(), true).ifPresent(h -> as(e.getValue(), () -> {
+            WarpHull.of(level, e.getKey(), true).ifPresent(h -> as(e.getValue(), beside(e.getKey(), h, now), () -> {
                 draw.accept(e.getKey(), h);
                 return null;
             }));
         }
     }
 
-    private static <T> T as(Mate mate, Supplier<T> what) {
+    private static <T> T as(Mate mate, double[] by, Supplier<T> what) {
         Mate before = drawing;
+        double[] was = aside;
         drawing = mate;
+        aside = by;
         try {
             return what.get();
         } finally {
             drawing = before;
+            aside = was;
         }
+    }
+
+    /** Where a break-in has one of them drawn, for {@link #aside}; null when she is drawn where she is. */
+    private static double[] beside(long id, WarpHull h, long now) {
+        double[] by = WarpBreach.aside(id, now);
+        double roll = WarpBreach.roll(id, now);
+        if (by == null) {
+            return roll == 0 ? null : new double[] {0, 0, 0, roll};
+        }
+        double la = h.length();
+        return new double[] {by[0] / la, by[1] / la, by[2] / la, roll};
+    }
+
+    /** {@link #aside} of the ship drawn now; her own ship is only ever rolled. */
+    private static double[] aside(long now) {
+        return drawing == null ? new double[] {0, 0, 0, WarpBreach.ownRoll(now)}
+                : aside == null ? new double[4] : aside;
     }
 
     // ---------------------------------------------------------------------------------------------------------------
@@ -413,29 +455,35 @@ final class WarpMates {
         WarpMotion.Pose p = WarpStorm.thrown(WarpMotion.underWay(since(now, 0),
                 AccessibilityHolder.get().motionReduced()), now);
         double[] o = out(now);
-        return new WarpMotion.Pose(p.along() + o[0], p.right(), p.up(), p.stretch() * o[1], p.visible() && o[2] > 0,
+        double[] by = aside(now);
+        return new WarpMotion.Pose(p.along() + o[0] + by[2], p.right() + by[0], p.up() + by[1],
+                p.stretch() * o[1], p.visible() && o[2] > 0,
                 p.bubble(), p.reveal(), p.swell(), p.engines());
     }
 
     /** In the tunnel, too, each of the others comes up from behind, and goes on ahead. */
     static TranswarpMotion.Pose entered(TranswarpMotion.Pose p, long now) {
+        double[] by = aside(now);
         if (drawing == null) {
-            return p;
+            return by[3] == 0 ? p : new TranswarpMotion.Pose(p.along(), p.right(), p.up(), p.stretch(), p.visible(),
+                    p.roll() + by[3], p.pull(), p.engines());
         }
         WarpMotion.Pose in = WarpMotion.underWay(since(now, 0), AccessibilityHolder.get().motionReduced());
         double[] o = out(now);
-        return new TranswarpMotion.Pose(p.along() + in.along() + o[0], p.right(), p.up(),
-                p.stretch() * in.stretch() * o[1], p.visible() && o[2] > 0, p.roll(), p.pull(), p.engines());
+        return new TranswarpMotion.Pose(p.along() + in.along() + o[0] + by[2], p.right() + by[0], p.up() + by[1],
+                p.stretch() * in.stretch() * o[1], p.visible() && o[2] > 0, p.roll() + by[3], p.pull(), p.engines());
     }
 
     /** By Riptide each of the others goes on ahead as she leaves it. */
     static RiptideMotion.Pose leaving(RiptideMotion.Pose p, long now) {
+        double[] by = aside(now);
         if (drawing == null) {
-            return p;
+            return by[3] == 0 ? p : new RiptideMotion.Pose(p.along(), p.right(), p.up(), p.stretch(), p.visible(),
+                    p.roll() + by[3], p.light(), p.reveal(), p.engines());
         }
         double[] o = out(now);
-        return new RiptideMotion.Pose(p.along() + o[0], p.right(), p.up(), p.stretch() * o[1], p.visible() && o[2] > 0,
-                p.roll(), p.light(), p.reveal(), p.engines());
+        return new RiptideMotion.Pose(p.along() + o[0] + by[2], p.right() + by[0], p.up() + by[1],
+                p.stretch() * o[1], p.visible() && o[2] > 0, p.roll() + by[3], p.light(), p.reveal(), p.engines());
     }
 
     /** One of the others' hull while she is in the lane. */
@@ -451,7 +499,7 @@ final class WarpMates {
                 return new double[] {0, 0, 0, 1, WarpCamera.on() ? 0 : 1, 0};
             }
             boolean calm = AccessibilityHolder.get().motionReduced();
-            return WarpHull.of(Minecraft.getInstance().level, id, true).map(h -> as(mate, () -> {
+            return WarpHull.of(Minecraft.getInstance().level, id, true).map(h -> as(mate, beside(id, h, nanos), () -> {
                 WarpPainter painter = WarpPainter.own(nanos);
                 return painter == null ? MovieOutside.drawn(h, pose(nanos), clock(nanos), 1, true, calm)
                         : WarpClient.visuals().way() == Warp.Kind.TRANSWARP
@@ -498,6 +546,12 @@ final class WarpMates {
         List<Warp.Mate> group = WarpClient.visuals().group();
         if (group.size() < 2 || mine < 0) {
             return null;
+        }
+        // Those who broke in keep four hundred metres off: framed with them she would be a speck.
+        boolean broke = group.stream().anyMatch(mate -> mate.ship() == mine && mate.guest());
+        group = group.stream().filter(mate -> !broke && !mate.guest()).toList();
+        if (group.size() < 2) {
+            return WarpShots.Flock.alone(h.length());
         }
         Level level = Minecraft.getInstance().level;
         List<double[]> places = new ArrayList<>();
