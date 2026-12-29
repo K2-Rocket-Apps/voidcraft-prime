@@ -44,6 +44,10 @@ final class BridgeTactical {
     private double magnification = 5;
     private double opticalX, opticalY;
 
+    long buildMillis() {
+        return table.buildMillis();
+    }
+
     boolean dragCamera(double x, double y) {
         if (page != HoloPage.VIEW || !follow) {
             return false;

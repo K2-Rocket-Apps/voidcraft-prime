@@ -209,8 +209,21 @@ class TacticalHoloWordsTest {
     }
 
     @Test
+    void buildStartsAfterTheCameraAndStaggersNeighboursWithinOneLayer() {
+        assertTrue(TacticalSurface.build(.12) == 0);
+        assertTrue(Math.abs(TacticalSurface.build(.945) - .5) < .000001);
+        assertTrue(TacticalSurface.build(1.78) == 1);
+        for (int rows : new int[] {1, 8, 32, 96}) {
+            assertTrue(TacticalSurface.front(0, rows, 0) < .5);
+            assertTrue(TacticalSurface.front(1, rows, 1) > rows - .5);
+            assertTrue(TacticalSurface.front(.5, rows, .1) > rows * .5);
+            assertTrue(TacticalSurface.front(.5, rows, .9) < rows * .5);
+        }
+    }
+
+    @Test
     void bridgeUsesItsOwnRenderingPath() throws IOException {
-        for (String type : List.of("BridgeTactical", "BridgeGlass", "BridgeTable")) {
+        for (String type : List.of("BridgeTactical", "BridgeGlass", "BridgeTable", "TacticalSurface")) {
             String source = Files.readString(root().resolve(BRIDGE + type + ".java"));
             for (String legacy : List.of("HoloChrome.", "HologramShaders.", "HoloSolids.", "hologram_hull")) {
                 assertTrue(!source.contains(legacy), type + " references " + legacy);

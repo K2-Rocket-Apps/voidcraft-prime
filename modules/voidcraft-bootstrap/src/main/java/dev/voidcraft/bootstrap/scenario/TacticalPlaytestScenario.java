@@ -38,7 +38,7 @@ final class TacticalPlaytestScenario implements ScenarioDefinition {
 
     @Override
     public String summary() {
-        return "a fitted Endeavour, an allied escort, three corvettes and a moving capital refit with decoys";
+        return "a fitted Endeavour, an allied escort, USS Strake, three corvettes and a capital refit with decoys";
     }
 
     @Override
@@ -64,6 +64,9 @@ final class TacticalPlaytestScenario implements ScenarioDefinition {
     @Override
     public List<ScenarioStep> script(ScenarioRun run) {
         var extras = new ArrayList<ScenarioStep>();
+        // The demo's blade escort, built and powered like the sandbox ship. Keep the bow gun lane clear.
+        extras.addAll(SandboxScenario.strake(new CrewedShip(SandboxScenario.STRAKE), "blade", -43, 82,
+                BlockFacing.NORTH, true));
         var capital = new CrewedShip(CAPITAL);
         Blueprint refit = EndeavourTwoHull.blueprint();
         refit.set(new BlockCell(0, 5, 22), EwarTypes.DECOY_LAUNCHER_BLOCK, BlockFacing.SOUTH);
@@ -122,7 +125,7 @@ final class TacticalPlaytestScenario implements ScenarioDefinition {
         var mode = new CommandEnvelope(science.session(), science.takeSequence(), StationCommandKinds.EWAR_SET_MODE,
                 capital.handle(ctx.systems().directory()).orElseThrow(), science.station().id(),
                 new CommandTarget.OnComponent(decoy.key()), new CommandPayload.EwarModePayload(EwarMode.BARRAGE));
-        run.beat("Blue: " + own + " and " + escort + ". Red: the three corvettes and " + capital
+        run.beat("Blue: " + own + " and " + escort + ". Red: USS Strake, the three corvettes and " + capital
                 + ". Press T and wait for DEEP on the forward corvette. Start to release the capital patrol.");
         run.monitor(new Patrol(pilot, mode));
     }

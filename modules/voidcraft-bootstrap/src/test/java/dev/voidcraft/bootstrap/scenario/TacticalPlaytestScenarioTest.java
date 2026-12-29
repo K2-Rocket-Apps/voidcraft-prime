@@ -52,6 +52,9 @@ class TacticalPlaytestScenarioTest {
         var read = new ScenarioReadouts(ctx.systems());
         var own = ctx.ship(FleetScenario.ENDEAVOUR);
         var first = ctx.ship(FleetScenario.name(0));
+        var blade = ctx.ship(SandboxScenario.STRAKE);
+        assertTrue(!ctx.systems().sides().sameSide(own.key(), blade.key()));
+        assertEquals(6, read.components(blade.key(), dev.voidcraft.domain.power.PowerTypes.GENERATOR).size());
         var ally = ctx.ship("Escort");
         var capital = ctx.ship("Capital");
         assertTrue(ctx.systems().sides().sameSide(own.key(), ally.key()));

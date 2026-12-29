@@ -11,12 +11,10 @@ import dev.voidcraft.model.lock.LockState;
 import dev.voidcraft.model.targeting.AimSpec;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Optional;
 
 /** Block faces and the light table use the same camera as picks. No world lookups for a contact. */
 final class BridgeTable {
     private final double[] a = new double[4], b = new double[4], c = new double[4], d = new double[4];
-    private long[] order = new long[0];
     private long token = -1, born;
     private BridgeGlass g;
     private HoloCam camera;
@@ -27,6 +25,10 @@ final class BridgeTable {
     private long snapped;
     private final long[] landed = new long[16];
     private final long[] broken = new long[16];
+
+    long buildMillis() {
+        return surface == null || token < 0 ? -1 : last - born;
+    }
 
     void begin(BridgeGlass glass, Box box) {
         g = glass;
@@ -91,70 +93,221 @@ final class BridgeTable {
         }
     }
 
+    private TacticalSurface surface;
+    private Object source, disclosed;
+    private List<TargetDesk.Part> inventory = List.of();
+    private long last, touched, sequence, strikeAt;
+    private double spin, yaw, pitch, zoom, lift, slice = 1, glass;
+    private boolean flashHull;
+    private dev.voidcraft.model.space.ModelVector struck;
+    private final double[] ends = new double[4], starts = new double[4];
+
+    private void line(double x, double y, double z, double u, double v, double w, int rgb, double alpha, double width) {
+        if (project(x, y, z, starts) && project(u, v, w, ends)) {
+            g.p.line(starts[0], starts[1], ends[0], ends[1], rgb, alpha, width);
+        }
+    }
+
+    private void loop(double rx, double y, double rz, int n, int rgb, double alpha, double width) {
+        for (int i = 0; i < n; i++) {
+            double q = i * 2 * Math.PI / n, t = q + 2 * Math.PI / n;
+            line(Math.cos(q) * rx, y, Math.sin(q) * rz, Math.cos(t) * rx, y, Math.sin(t) * rz,
+                    rgb, alpha, width);
+        }
+    }
+
+    private static double rnd(int seed) {
+        double v = Math.sin(seed * 12.9898) * 43758.5453;
+        return v - Math.floor(v);
+    }
+
+    private void stage(double progress, double floor) {
+        g.pass(BridgePrograms.TABLE);
+        if (project(0, floor, 0, a)) {
+            g.p.bloom(a[0], a[1], Math.min(area.w(), a[3] * 1.3), 0x59b4d0, .34);
+        }
+        double amount = .85 - .43 * glass;
+        for (int i = 0; i < 144; i++) {
+            double q = i * Math.PI / 72, t = (i + 1) * Math.PI / 72;
+            double x = Math.cos(q), z = Math.sin(q);
+            double sweep = Math.pow(Math.max(0, Math.cos(q - g.time * Math.PI / 4)), 32);
+            if (project(0, floor, 0, a) && project(x, floor, z, b)
+                    && project(Math.cos(t), floor, Math.sin(t), c)) {
+                g.p.quad(a[0], a[1], b[0], b[1], c[0], c[1], a[0], a[1], CYAN, (.08 + .13 * sweep) * amount);
+            }
+            if (i % 2 == 0) {
+                double inner = i % 6 == 0 ? .925 : .96;
+                line(x * inner, floor, z * inner, x, floor, z, INK, .87 * amount, 1.3);
+            }
+            if (i % 12 < 10) {
+                line(x * 1.035, floor, z * 1.035, Math.cos(t) * 1.035, floor, Math.sin(t) * 1.035,
+                        CYAN, amount, 1.65);
+            }
+        }
+        loop(1, floor, 1, 144, CYAN, .21 * amount, 9);
+        loop(1, floor, 1, 144, CYAN, .46 * amount, 4);
+        loop(1, floor, 1, 144, INK, amount, 1.5);
+        loop(.92, floor, .92, 144, CYAN, .52 * amount, .75);
+        for (int i = -7; i <= 7; i++) {
+            double v = i * .125, u = Math.sqrt(.88 - v * v);
+            line(v, floor, -u, v, floor, u, CYAN, .13 * amount, .68);
+            line(-u, floor, v, u, floor, v, CYAN, .13 * amount, .68);
+        }
+        for (int i = 0; i < 12; i++) {
+            double q = i * Math.PI / 6 + g.time * .1;
+            line(Math.cos(q), floor, Math.sin(q), Math.cos(q) * .72, floor + .34 + .25 * (1 - progress),
+                    Math.sin(q) * .72, CYAN, .05 + .4 * (1 - progress), 1);
+        }
+        if (progress >= 1) {
+            return;
+        }
+        g.pass(BridgePrograms.SCAN);
+        double height = surface.bound[1] * (2 * Math.min(1, progress * 1.12) - 1);
+        double rx = 1.24 * surface.bound[0] + .10 * surface.bound[2], rz = 1.24 * surface.bound[2];
+        loop(rx, height, rz, 44, 0xe8fbff, .95 * (1 - progress * progress * progress), 1.65);
+        for (int i = 0; i < 46; i++) {
+            double q = rnd(i * 7 + 3) * 2 * Math.PI, r = Math.sqrt(rnd(i * 7 + 4));
+            double u = (rnd(i * 7 + 5) + g.time * (1.1 + rnd(i * 7 + 6))) % 1;
+            double x = Math.cos(q) * r * rx * .8, z = Math.sin(q) * r * rz * .8;
+            double y = floor + (height - floor) * u * u;
+            line(x, y, z, x, Math.min(height, y + .05 + .10 * u), z, CYAN,
+                    (1 - progress) * .9 * Math.sin(u * Math.PI), .92);
+        }
+    }
+
+    private void updateSurface(TacticalHoloFrame f, boolean own, HullSilhouetteClientState.Shell target,
+            List<TargetDesk.Part> parts) {
+        Object input = own ? f.own.orElse(null) : target == null ? null : target.silhouette();
+        if (input != source) {
+            source = input;
+            surface = null;
+            if (own && input != null) {
+                var voxels = f.ship.map(ShipHologram::of).map(ShipHologram::voxels).orElse(null);
+                var mesh = f.own.orElseThrow().mesh();
+                if (voxels != null && Math.max(voxels.sizeX(), Math.max(voxels.sizeY(), voxels.sizeZ())) <= 96) {
+                    mesh = BoxMesh.ofGrid(voxels.sizeX(), voxels.sizeY(), voxels.sizeZ(), voxels::occupied, 96);
+                }
+                surface = new TacticalSurface(mesh, voxels);
+            } else if (target != null) {
+                surface = new TacticalSurface(ContactMeshes.of(target, true), null);
+            }
+            disclosed = null;
+        }
+        if (target != null && (disclosed != input || !inventory.equals(parts))) {
+            surface.disclose(target.silhouette(), parts);
+            disclosed = input;
+            inventory = List.copyOf(parts);
+        }
+    }
+
     void ship(TacticalHoloScreen screen, boolean own, boolean shields, List<TargetDesk.Part> parts) {
         TacticalHoloFrame f = g.f;
-        Optional<HullSilhouetteClientState.Shell> target = !own && !f.foreignTarget && f.designated != null
-                ? HullSilhouetteClientState.shown(f.designated.token(), f.science) : Optional.empty();
-        long next = own ? -2 : target.isPresent() ? f.designated.token().value() : -1;
+        HullSilhouetteClientState.Shell target = !own && !f.foreignTarget && f.designated != null
+                ? HullSilhouetteClientState.shown(f.designated.token(), f.science).orElse(null) : null;
+        updateSurface(f, own, target, parts);
+        long next = surface == null ? -1 : own ? -2 : f.designated.token().value();
         if (next != token) {
             token = next;
-            born = f.nowMs;
+            born = last = touched = f.nowMs;
+            spin = glass = 0;
+            slice = 1;
             wasWorking = marked = 0;
             lead = -1;
             Arrays.fill(broken, 0);
+            strikeAt = -10000;
+            struck = null;
+            flashHull = false;
+            sequence = f.latest.map(r -> r.sequence()).orElse(-1L);
+            yaw = .45;
+            pitch = .95;
+            zoom = .42;
+            if (!own && target != null) {
+                screen.targetYaw = 2.35;
+                screen.targetPitch = .36;
+            }
         }
-        build = f.config.motionReduced() ? 1 : Math.min(1, (f.nowMs - born) / 1500.0);
-        double yaw = own ? screen.defenseYaw - .28 : screen.targetYaw;
-        double entrance = f.config.motionReduced() ? 0 : Math.max(0, 1 - (f.nowMs - born) / 2000.0);
-        yaw += .78 * entrance * entrance;
-        double pitch = own ? screen.defensePitch + .09 : screen.targetPitch;
-        double zoom = (own ? 1.36 : screen.targetZoom) * (1 - .32 * entrance * entrance);
-        double dx = own ? 0 : screen.panX;
-        double dy = own ? 0 : screen.panY;
-        double centre = area.x() + area.w() * .5;
-        deck(centre, area.y() + area.h() * .79, area.w() * .337, .44);
-        camera = HoloCam.orbit(area.x() + dx, area.y() + dy + area.h() * (.035 + .17 * (1 - build)),
-                area.w(), area.h(), yaw, pitch, 4.8, 0, 0, 0, .75 / zoom);
-        BoxMesh mesh = own ? f.own.map(OwnShipHull.Model::mesh).orElse(null)
-                : target.map(s -> ContactMeshes.of(s, true)).orElse(null);
-        if (mesh == null) {
+        if (surface == null) {
+            deck(area.w() * .50, area.y() + area.h() * .74, area.w() * .33, .48);
             return;
         }
-        double ceiling = mesh.lowest() + (mesh.highest() - mesh.lowest())
-                * Math.min(own ? 1 : screen.cut, build) + .0001;
+        boolean still = f.config.motionReduced();
+        boolean calm = still || f.config.flashReduced();
+        double age = still || own ? 10 : (f.nowMs - born) * .001;
+        double dt = Math.max(0, Math.min(.25, (f.nowMs - last) * .001));
+        last = f.nowMs;
+        build = TacticalSurface.build(age);
+        boolean aimed = !own && !(TargetDesk.aim(f) instanceof AimSpec.Centre);
+        if (screen.dragging || aimed) {
+            touched = f.nowMs;
+        } else if (!still && f.nowMs - touched > 5000) {
+            spin += .1 * dt;
+        }
+        double k = still || own && born == last ? 1 : 1 - Math.exp(-dt * (age < 2.1 ? 2.6 : 9));
+        double s = still || own ? 1 : 1 - Math.exp(-dt * (age < 2.1 ? 2.4 : 5.5));
+        yaw = HoloCam.turnToward(yaw, (own ? 2.35 + screen.defenseYaw - .8 : screen.targetYaw) + spin, k);
+        pitch += ((own ? screen.defensePitch + .05 : screen.targetPitch) - pitch) * k;
+        zoom += ((own ? 1 : screen.targetZoom) - zoom) * s;
+        glass += ((aimed || !own && screen.tab == 1 ? 1 : 0) - glass) * (still ? 1 : 1 - Math.exp(-7 * dt));
+        slice += ((own ? 1 : screen.cut) - slice) * (still ? 1 : 1 - Math.exp(-18 * dt));
+        lift = Math.max(-.62 + surface.bound[1] * .975 + (own ? .18 : .16), own ? -.04 : -.06)
+                + .012 * Math.sin(g.time * (own ? .7 : .8));
+        double scale = own ? .95 : .975;
+        double h = area.h() - (own ? 0 : g.u(14));
+        double focal = Math.min(area.w() * 1.68, h * 1.62) * zoom;
+        camera = HoloCam.orbit(area.x() + (own ? 0 : screen.panX),
+                area.bottom() - h + (own ? 0 : screen.panY), area.w(), h, yaw, pitch, 3.5 / scale,
+                0, -lift / scale, 0, 2 * Math.atan(h * .5 / focal));
+        stage(build, (-.62 - lift) / scale);
+        double high = slice >= .999 ? surface.mesh.highest() + .0001
+                : surface.mesh.lowest() + Math.max(surface.unit, surface.bound[1] * 2 * slice);
         f.tableCamera = camera;
-        f.tableMesh = mesh;
-        f.cutHeight = ceiling;
-        double[] ext = faces(mesh, ceiling, !own && TargetDesk.aim(f) instanceof AimSpec.Salvo);
-        if (target.isPresent()) {
-            markers(screen, target.get().silhouette(), parts, ceiling);
-        } else {
-            g.pass(BridgePrograms.PARTS);
-            for (var mount : f.own.orElseThrow().mounts()) {
-                if (mount.y() <= ceiling) {
-                    cube(mount.x(), mount.y(), mount.z(), .04, SYSTEM[mount.family().ordinal()], .95);
+        f.tableMesh = surface.mesh;
+        f.cutHeight = high;
+        f.latest.ifPresent(result -> {
+            if (result.sequence() != sequence) {
+                sequence = result.sequence();
+                if (!own && result.contact().filter(t -> t.value() == token).isPresent()) {
+                    switch (result.outcome()) {
+                        case HIT_SHIELD, HIT_HULL -> {
+                            flashHull = result.blocksDamaged() > 0 || result.blocksDestroyed() > 0;
+                            struck = result.face().map(face -> face.outwardAxis()).orElse(null);
+                            strikeAt = f.nowMs;
+                        }
+                        default -> { }
+                    }
                 }
             }
+        });
+        double since = (f.nowMs - strikeAt) * .001;
+        double wave = !calm && aimed && build >= 1 ? (f.nowMs - screen.focusAt) / 340.0 : -1;
+        g.pass(BridgePrograms.HULL);
+        surface.draw(g, camera, build, high, glass, wave, !calm && flashHull ? Math.exp(-since * 6) : 0, yaw, pitch);
+        if (build >= 1 && target != null) {
+            markers(screen, target.silhouette(), parts, high);
+        } else if (own && !shields) {
+            g.pass(BridgePrograms.PARTS);
+            for (var mount : f.own.orElseThrow().mounts()) {
+                double r = Math.min(.047, surface.unit * .65);
+                cube(mount.x(), mount.y(), mount.z(), r, SYSTEM[mount.family().ordinal()], .94);
+            }
         }
-        if (build < 1 || !own && screen.cut < .999 || !own && parts.isEmpty()) {
+        if (!own && build >= 1 && (slice < .999 || parts.isEmpty())) {
             g.pass(BridgePrograms.SCAN);
-            double plane = build < 1 || screen.cut < .999 ? ceiling : Math.sin(g.time * 2) * ext[1];
-            if (project(-ext[0], plane, -ext[2], a) && project(ext[0], plane, -ext[2], b)
-                    && project(ext[0], plane, ext[2], c) && project(-ext[0], plane, ext[2], d)) {
-                int edge = build >= 1 && screen.cut < .999 ? GOLD : INK;
-                quad(CYAN, .22);
-                g.p.line(c[0], c[1], d[0], d[1], edge, 1, 2);
-                g.p.line(d[0], d[1], a[0], a[1], edge, 1, 2);
-                g.p.line(a[0], a[1], b[0], b[1], edge, 1, 2);
-                g.p.line(b[0], b[1], c[0], c[1], edge, 1, 2);
+            double plane = slice < .999 ? high : Math.sin(g.time * 2) * surface.bound[1];
+            double x = surface.bound[0], z = surface.bound[2];
+            if (project(-x, plane, -z, a) && project(x, plane, -z, b)
+                    && project(x, plane, z, c) && project(-x, plane, z, d)) {
+                quad(CYAN, .16);
+                int edge = slice < .999 ? GOLD : INK;
+                g.p.line(a[0], a[1], b[0], b[1], edge, 1, 1.5);
+                g.p.line(b[0], b[1], c[0], c[1], edge, 1, 1.5);
+                g.p.line(c[0], c[1], d[0], d[1], edge, 1, 1.5);
+                g.p.line(d[0], d[1], a[0], a[1], edge, 1, 1.5);
             }
         }
-        if ((own && HoloDefensePage.charges(f) != null || !own && f.target.readings().shield().drawsShell())
-                && build >= 1 && (own || screen.cut >= .99)) {
-            double grow = f.config.motionReduced() ? 1 : Math.min(1, Math.max(0, (f.nowMs - born - 1550) / 680.0));
-            if (grow > 0) {
-                shell(ext, shields, grow, !own && TargetDesk.aim(f) instanceof AimSpec.Salvo);
-            }
+        boolean charged = own ? HoloDefensePage.charges(f) != null : f.target.readings().shield().drawsShell();
+        if (charged && age > 1.8 && slice >= .99) {
+            shell(surface.radius, shields, Math.min(1, (age - 1.8) / .7), aimed, calm ? 10 : since);
         }
     }
 
@@ -164,51 +317,6 @@ final class BridgeTable {
 
     private void quad(int colour, double alpha) {
         g.p.quad(a[0], a[1], b[0], b[1], c[0], c[1], d[0], d[1], colour, alpha);
-    }
-
-    private double[] faces(BoxMesh mesh, double high, boolean dim) {
-        g.pass(BridgePrograms.HULL);
-        double[] half = {.12, .12, .12};
-        if (order.length < mesh.faces()) {
-            order = new long[mesh.faces()];
-        }
-        int n = 0;
-        for (int i = 0; i < mesh.faces(); i++) {
-            int normal = mesh.normal(i);
-            double x = mesh.centre(i, 0), y = mesh.centre(i, 1), z = mesh.centre(i, 2);
-            if (y > high || (camera.eyeX() - x) * BoxMesh.normalComponent(normal, 0)
-                    + (camera.eyeY() - y) * BoxMesh.normalComponent(normal, 1)
-                    + (camera.eyeZ() - z) * BoxMesh.normalComponent(normal, 2) < 0) {
-                continue;
-            }
-            camera.toCamera(x, y, z, a);
-            order[n++] = ((long) (-a[2] * 100000) << 32) | i;
-        }
-        Arrays.sort(order, 0, n);
-        double[][] points = {a, b, c, d};
-        for (int j = 0; j < n; j++) {
-            int i = (int) order[j];
-            boolean ok = true;
-            for (int corner = 0; corner < 4; corner++) {
-                for (int axis = 0; axis < 3; axis++) {
-                    half[axis] = Math.max(half[axis], Math.abs(mesh.at(i, corner, axis)));
-                }
-                ok &= project(mesh.at(i, corner, 0), Math.min(high, mesh.at(i, corner, 1)),
-                        mesh.at(i, corner, 2), points[corner]);
-            }
-            if (!ok) {
-                continue;
-            }
-            int normal = mesh.normal(i);
-            int rgb = BoxMesh.normalComponent(normal, 1) > 0 ? 0x567481
-                    : BoxMesh.normalComponent(normal, 0) != 0 ? 0x304958 : 0x1b2a37;
-            quad(rgb, dim ? .58 : .94);
-            for (int edge = 0; edge < 4; edge++) {
-                double[] start = points[edge], end = points[(edge + 1) % 4];
-                g.p.line(start[0], start[1], end[0], end[1], 0xbdefff, dim ? .05 : .14, .54);
-            }
-        }
-        return half;
     }
 
     private void cube(double x, double y, double z, double r, int rgb, double alpha) {
@@ -285,7 +393,11 @@ final class BridgeTable {
                     }, TargetDesk.tooltip(part));
                 }
             }
-            cube(marker.x(), marker.y(), marker.z(), .047, dead ? 0x644849 : picked && bus == 0 ? GOLD : rgb,
+            double size = Math.max(.008, Math.min(.046, surface.unit * .59));
+            double elapsed = (f.nowMs - born) * .001 - 1.77 - .23 * (marker.y() + surface.bound[1]);
+            double fraction = motion ? Math.min(1, Math.max(0, elapsed / .32)) : 1;
+            double pop = 1 + (fraction - 1) * (fraction - 1) * (2.70158 * fraction - 1);
+            cube(marker.x(), marker.y(), marker.z(), size * Math.max(.01, pop), dead ? 0x644849 : picked && bus == 0 ? GOLD : rgb,
                     salvo == null || picked ? 1 : .44);
             if (bus != 0 && (labelled & (1 << bus)) == 0) {
                 labelled |= 1 << bus;
@@ -349,16 +461,16 @@ final class BridgeTable {
         }
     }
 
-    private void shell(double[] half, boolean strong, double grow, boolean dim) {
+    private void shell(double[] half, boolean strong, double grow, boolean dim, double since) {
         g.pass(BridgePrograms.SHIELD);
-        double rx = half[0] * 1.28 + .11, ry = half[1] * 1.33 + .13, rz = half[2] * 1.25 + .11;
+        double rx = half[0], ry = half[1], rz = half[2];
         for (int j = 0; j < 22; j++) {
             double t = Math.PI * (j / 22.0 - .5), u = t + Math.PI / 22;
             for (int i = 0; i < 48; i++) {
                 double l = i * Math.PI / 24, m = l + Math.PI / 24;
                 double x = Math.cos(l) * Math.cos(t), y = Math.sin(t), z = Math.sin(l) * Math.cos(t);
                 double dot = x * camera.eyeX() / rx + y * camera.eyeY() / ry + z * camera.eyeZ() / rz;
-                if (dot < 1 || Math.abs(y) > grow) {
+                if (dot < 1) {
                     continue;
                 }
                 project(x * rx, y * ry, z * rz, a);
@@ -366,7 +478,16 @@ final class BridgeTable {
                 project(Math.cos(m) * Math.cos(u) * rx, Math.sin(u) * ry, Math.sin(m) * Math.cos(u) * rz, c);
                 project(Math.cos(l) * Math.cos(u) * rx, Math.sin(u) * ry, Math.sin(l) * Math.cos(u) * rz, d);
                 double rim = 1.0 / dot;
-                quad(0x7ac8f9, (dim ? .46 : 1) * (strong ? .18 : .092) + .31 * rim * rim);
+                double pulse = 0;
+                if (struck != null && since < 2) {
+                    double cos = x * struck.x() + y * struck.y() + z * struck.z();
+                    double arc = Math.acos(Math.max(-1, Math.min(1, cos)));
+                    double wave = (arc - since * 1.8) * 8;
+                    pulse = Math.exp(-2 * since) * (Math.exp(-wave * wave) + Math.exp(-arc * arc * 4));
+                }
+                double close = g.f.config.flashReduced() ? 0 : .17 * Math.sin(grow * Math.PI);
+                double opacity = (dim ? .35 : 1) * (strong ? .19 : .097) + .51 * rim * rim;
+                quad(0x7ac8f9, Math.min(.88, opacity * grow + close + .62 * pulse));
             }
         }
     }

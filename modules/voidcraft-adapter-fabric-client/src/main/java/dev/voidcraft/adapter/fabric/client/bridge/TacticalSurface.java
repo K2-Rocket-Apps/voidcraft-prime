@@ -1,0 +1,184 @@
+package dev.voidcraft.adapter.fabric.client.bridge;
+
+import static dev.voidcraft.adapter.fabric.client.bridge.BridgeGlass.*;
+
+import dev.voidcraft.client.schematic.hologram.HullVoxels;
+import dev.voidcraft.client.tactical.holo.BoxMesh;
+import dev.voidcraft.client.tactical.holo.HoloCam;
+import dev.voidcraft.contract.sensor.HullSilhouetteProjection;
+import java.util.Arrays;
+import java.util.List;
+
+/** Per-voxel material and reveal data. Cached independently of the eye and the scan animation. */
+final class TacticalSurface {
+    final BoxMesh mesh;
+    final double unit;
+    final double[] radius = new double[3];
+    final double[] bound = new double[3];
+    final double rows;
+    private final double[] row, random, position;
+    private final int[] material;
+    private final long[] sorted;
+    private final double[][] vertex = new double[4][4];
+
+    TacticalSurface(BoxMesh mesh, HullVoxels own) {
+        this.mesh = mesh;
+        int count = mesh.faces();
+        row = new double[count];
+        position = new double[count];
+        random = new double[count];
+        material = new int[count];
+        sorted = new long[count];
+        double pitch = 0;
+        for (int i = 0; i < count; i++) {
+            for (int axis = 0; axis < 3; axis++) {
+                double base = mesh.at(i, 0, axis);
+                pitch = Math.max(pitch, Math.abs(base - mesh.at(i, 2, axis)));
+                bound[axis] = Math.max(bound[axis], Math.abs(base));
+                bound[axis] = Math.max(bound[axis], Math.abs(mesh.at(i, 2, axis)));
+            }
+        }
+        unit = Math.max(.0001, pitch);
+        rows = 2 * bound[1] / unit;
+        for (int axis = 0; axis < 3; axis++) {
+            radius[axis] = Math.max(bound[axis], axis == 1 ? .32 : .01) + Math.min(.17, 1.5 * unit);
+        }
+        double far = .81;
+        for (int i = 0; i < count; i++) {
+            double x = cell(i, 0), y = cell(i, 1), z = cell(i, 2);
+            row[i] = (y + bound[1]) / unit;
+            position[i] = .5 + z / (2 * bound[2]);
+            double hash = Math.sin((x + bound[0]) / unit * 12.99 + row[i] * 78.23
+                    + (z + bound[2]) / unit * 37.72) * 43758.5;
+            random[i] = hash - Math.floor(hash);
+            if (own != null) {
+                material[i] = colour(own, x, y, z);
+            }
+            far = Math.max(far, square(x / radius[0]) + square(y / radius[1]) + square(z / radius[2]));
+        }
+        for (int axis = 0; axis < 3; axis++) {
+            radius[axis] *= Math.sqrt(far) * 1.06 + .02;
+        }
+    }
+
+    private double cell(int face, int axis) {
+        return mesh.centre(face, axis) - .5 * unit * BoxMesh.normalComponent(mesh.normal(face), axis);
+    }
+
+    private static double square(double n) {
+        return n * n;
+    }
+
+    private static int colour(HullVoxels voxels, double x, double y, double z) {
+        double k = Math.max(voxels.sizeX(), Math.max(voxels.sizeY(), voxels.sizeZ())) * .5;
+        var family = voxels.familyAt((int) (x * k + voxels.sizeX() * .5), (int) (y * k + voxels.sizeY() * .5),
+                (int) (z * k + voxels.sizeZ() * .5));
+        if (family == null) {
+            return 0;
+        }
+        return switch (family) {
+            case POWER -> SYSTEM[3];
+            case SHIELDS -> SYSTEM[1];
+            case WEAPONS -> SYSTEM[0];
+            case PROPULSION -> SYSTEM[2];
+            case SENSORS -> SYSTEM[4];
+            case LIFE_SUPPORT -> SYSTEM[7];
+            case STATIONS -> 0xbad4e6;
+            default -> 0;
+        };
+    }
+
+    void disclose(HullSilhouetteProjection shell, List<TargetDesk.Part> parts) {
+        Arrays.fill(material, 0);
+        for (var part : parts) {
+            var v = part.cell();
+            if (v == null) {
+                continue;
+            }
+            var p = shell.marker(v.x(), v.y(), v.z()).orElse(null);
+            if (p == null) {
+                continue;
+            }
+            for (int i = 0; i < material.length; i++) {
+                if (Math.abs(cell(i, 0) - p.x()) < unit * .51 && Math.abs(cell(i, 1) - p.y()) < unit * .51
+                        && Math.abs(cell(i, 2) - p.z()) < unit * .51) {
+                    material[i] = part.hp() == 0 ? 0x4e3830 : part.colour();
+                }
+            }
+        }
+    }
+
+    static double build(double age) {
+        double t = Math.min(1, Math.max(0, (age - .12) / 1.65));
+        return t * t * (3 - 2 * t);
+    }
+
+    static double front(double progress, double rows, double jitter) {
+        double spread = 2.5 + rows * .30;
+        return progress * (rows + 4 + spread) - 2 - jitter * spread;
+    }
+
+    private static int channel(double base, double light, double rim, double glow, double fire) {
+        return (int) Math.min(255, 127.5 * (base * light + (.5 + .5 * base) * rim + (base + .35) * glow + fire));
+    }
+
+    void draw(BridgeGlass g, HoloCam eye, double build, double cut, double glass, double wave, double impact,
+            double yaw, double pitch) {
+        int faces = 0;
+        for (int i = 0; i < mesh.faces(); i++) {
+            if (row[i] - .5 > (cut + bound[1]) / unit || build < 1 && row[i] > front(build, rows, random[i])) {
+                continue;
+            }
+            double x = mesh.centre(i, 0), y = mesh.centre(i, 1), z = mesh.centre(i, 2);
+            int normal = mesh.normal(i);
+            if ((eye.eyeX() - x) * BoxMesh.normalComponent(normal, 0)
+                    + (eye.eyeY() - y) * BoxMesh.normalComponent(normal, 1)
+                    + (eye.eyeZ() - z) * BoxMesh.normalComponent(normal, 2) < 0) {
+                continue;
+            }
+            eye.toCamera(x, y, z, vertex[0]);
+            sorted[faces++] = ((long) (-vertex[0][2] * 100000) << 32) | i;
+        }
+        Arrays.sort(sorted, 0, faces);
+        double co = Math.cos(yaw), si = Math.sin(yaw);
+        double zLight = -.46 * Math.cos(pitch) + .78 * Math.sin(pitch);
+        double lx = -.42 * co - zLight * si, ly = .46 * Math.sin(pitch) + .78 * Math.cos(pitch);
+        double lz = -.42 * si + zLight * co;
+        for (int k = 0; k < faces; k++) {
+            int i = (int) sorted[k];
+            boolean valid = true;
+            for (int j = 0; j < 4; j++) {
+                valid &= eye.project(mesh.at(i, j, 0), Math.min(mesh.at(i, j, 1), cut), mesh.at(i, j, 2), vertex[j]);
+            }
+            if (!valid) {
+                continue;
+            }
+            double dx = eye.eyeX() - mesh.centre(i, 0), dy = eye.eyeY() - mesh.centre(i, 1);
+            double dz = eye.eyeZ() - mesh.centre(i, 2);
+            int n = mesh.normal(i);
+            double nx = BoxMesh.normalComponent(n, 0), ny = BoxMesh.normalComponent(n, 1);
+            double nz = BoxMesh.normalComponent(n, 2);
+            double facing = (dx * nx + dy * ny + dz * nz) / Math.sqrt(dx * dx + dy * dy + dz * dz);
+            double rim = Math.pow(Math.max(0, 1 - facing), 2.5) * (1 - .30 * glass);
+            double light = (.30 + .70 * Math.max(0, lx * nx + ly * ny + lz * nz)) * (.85 + random[i] * .3);
+            double band = (row[i] - (.5 + .48 * Math.sin(g.time * 1.1)) * rows) / Math.max(1.4, rows * .02);
+            light += .25 * Math.exp(-band * band);
+            double glow = build < 1 ? 1.5 * Math.exp(-(front(build, rows, random[i]) - row[i]) * 6 / (rows + 5)) : 0;
+            if (wave >= 0 && wave < 1.5) {
+                glow += .9 * Math.min(1, (1.5 - wave) * 2)
+                        * Math.exp(-square((position[i] - 1.06 + 1.12 * wave) / (.035 + unit / (2 * bound[2]))));
+            }
+            double heat = cut < mesh.highest() ? .5 * Math.exp(-Math.max(0, cut - mesh.centre(i, 1)) * 2.2 / unit) : 0;
+            if (random[i] > .74) {
+                heat += impact * .8;
+            }
+            int base = material[i] == 0 ? 0x3c8fb4 : material[i];
+            int rgb = channel((base >> 16 & 255) / 255.0, light, rim, glow, heat) << 16
+                    | channel((base >> 8 & 255) / 255.0, light, rim, glow, heat * .62) << 8
+                    | channel((base & 255) / 255.0, light, rim, glow, heat * .22);
+            double alpha = Math.min(1, Math.max(material[i] == 0 ? .80 * (1 - .26 * glass) : .98, glow * .9));
+            g.p.quad(vertex[0][0], vertex[0][1], vertex[1][0], vertex[1][1], vertex[2][0], vertex[2][1],
+                    vertex[3][0], vertex[3][1], rgb, alpha);
+        }
+    }
+}

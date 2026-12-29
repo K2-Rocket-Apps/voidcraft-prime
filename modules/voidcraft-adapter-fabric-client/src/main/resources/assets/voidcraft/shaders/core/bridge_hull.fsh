@@ -2,18 +2,17 @@
 uniform vec4 Desk;
 uniform vec4 Style;
 in vec4 ink;
+in vec2 tile;
 out vec4 fragColor;
 void main() {
-    vec2 p = gl_FragCoord.xy * Style.x;
-    vec2 q = (p - Desk.xy) / max(1.0, Desk.z);
-    float motion = Style.y;
-    float t = Desk.w * motion;
-    vec3 light = ink.rgb;
-    float alpha = ink.a;
-    float grain = 0.97 + 0.03 * cos(p.y * 2.0944);
-    float core = 1.0 - smoothstep(0.18, 0.7, length(q));
-    light = (light * vec3(0.95, 1.04, 1.09) + vec3(0.04, 0.08, 0.09) * core) * grain;
-    alpha *= 0.84 + 0.12 * core;
-    vec3 glow = vec3(1.0) - exp(-1.3 * light * Style.z);
-    fragColor = vec4(mix(light, glow, Style.w), clamp(alpha, 0.0, 1.0));
+    vec2 width = max(fwidth(tile), vec2(0.0001));
+    vec2 gap = min(tile, 1.0 - tile) / width;
+    float edge = 1.0 - clamp(min(gap.x, gap.y), 0.0, 1.0);
+    edge *= 0.45 * (1.0 - smoothstep(0.12, 0.30, max(width.x, width.y)));
+    vec3 light = ink.rgb * 2.0;
+    light += (light * 0.6 + 0.4) * edge;
+    vec3 lit = 1.0 - exp(-light * 1.3);
+    float lines = cos(gl_FragCoord.y * 3.14159265 * Style.x + Desk.w * Style.y * 2.0);
+    lit *= 1.0 - 0.18 * (0.5 + 0.5 * lines);
+    fragColor = vec4(lit, min(1.0, ink.a * 1.12 + 0.10 * ink.a));
 }

@@ -980,6 +980,11 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         super.removed();
     }
 
+    /** @return time in the current target reveal, or a negative value until the mesh arrives */
+    public long harnessBuildMillis() {
+        return bridge.buildMillis();
+    }
+
     /** @return the frame last drawn, for the live harness; empty before the first */
     public String harnessState() {
         TacticalHoloFrame f = frame;

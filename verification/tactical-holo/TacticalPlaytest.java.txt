@@ -58,6 +58,8 @@ public final class TacticalPlaytest implements ClientModInitializer {
     private long ship;
     private String readout = "";
     private int captured;
+    private int motionFrames;
+    private static final int[] REVEAL = {160, 400, 680, 920, 1100, 1360, 1650, 1900, 2210, 2530};
     private int attempts;
 
     @Override
@@ -95,6 +97,13 @@ public final class TacticalPlaytest implements ClientModInitializer {
             }
             if (++elapsed > (phase == Phase.STAGE || phase == Phase.JOIN ? 12_000 : 2_400)) {
                 throw new IllegalStateException("Timed out waiting for " + phase);
+            }
+            if (SMOKE && (phase == Phase.LOCK || phase == Phase.PICK) && motionFrames < REVEAL.length
+                    && client.screen instanceof TacticalHoloScreen holo) {
+                long at = holo.harnessBuildMillis();
+                if (at >= REVEAL[motionFrames]) {
+                    grab(client, "build-" + motionFrames++ + "-" + at);
+                }
             }
             if (wait > 0) {
                 wait--;
@@ -225,7 +234,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
                 }
             }
             case VERIFY -> {
-                if (captured == (SMOKE ? 9 : 2) && client.screen instanceof TacticalHoloScreen holo) {
+                if (captured == (SMOKE ? 9 + motionFrames : 2) && client.screen instanceof TacticalHoloScreen holo) {
                     String ready = WORLD + " ship=" + ship + " " + readout + " " + holo.harnessState();
                     Files.writeString(game.resolve("tactical-ready.txt"), ready, StandardOpenOption.CREATE_NEW);
                     LOG.info("TACTICALTEST READY {}", ready);
@@ -288,7 +297,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
             readout = "contact=" + target.contact().value() + " scan=" + target.tier()
                     + " quality=" + target.qualityPermille() + " lock=LOCKED";
             LOG.info("TACTICALTEST {}", readout);
-            next(Phase.PICK, 34);
+            next(Phase.PICK, SMOKE ? 65 : 34);
         }
     }
 
