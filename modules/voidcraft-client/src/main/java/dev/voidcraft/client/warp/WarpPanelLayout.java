@@ -11,6 +11,7 @@ import java.util.List;
  * @param height the panel's height
  * @param back the key back to the console
  * @param scanner the key to the warp scanner's screen, beside it
+ * @param chase the key to the chase's page, beside that
  * @param drives one tile for each drive, in {@code Warp.Kind} order
  * @param factors the nine factor keys, the lowest first
  * @param gauges the three gauges: field, coil heat, the lane run
@@ -19,8 +20,8 @@ import java.util.List;
  * @param hold the hold-to-authorise key inside it
  * @param orders the order keys along the foot
  */
-public record WarpPanelLayout(int height, Rect back, Rect scanner, List<Rect> drives, List<Rect> factors,
-        List<Rect> gauges, Rect checks, Rect emergency, Rect hold, List<Rect> orders) {
+public record WarpPanelLayout(int height, Rect back, Rect scanner, Rect chase, List<Rect> drives,
+        List<Rect> factors, List<Rect> gauges, Rect checks, Rect emergency, Rect hold, List<Rect> orders) {
 
     /** The panel's width. */
     public static final int WIDTH = 400;
@@ -42,6 +43,7 @@ public record WarpPanelLayout(int height, Rect back, Rect scanner, List<Rect> dr
     private static final int HOLD_WIDE = 128;
     private static final int GAUGES_WIDE = 196;
     private static final int SCANNER_WIDE = 84;
+    private static final int CHASE_WIDE = 70;
 
     public WarpPanelLayout {
         drives = List.copyOf(drives);
@@ -73,7 +75,9 @@ public record WarpPanelLayout(int height, Rect back, Rect scanner, List<Rect> dr
         Rect checks = new Rect(EDGE + GAUGES_WIDE + GAP, middle, inner - GAUGES_WIDE - GAP, room);
         Rect back = new Rect(WIDTH - EDGE - 44, 6, 44, 15);
         Rect scanner = new Rect(back.x() - GAP - SCANNER_WIDE, 6, SCANNER_WIDE, 15);
-        return new WarpPanelLayout(height, back, scanner, drives, factors, gauges, checks, emergency, hold, orders);
+        Rect chase = new Rect(scanner.x() - GAP - CHASE_WIDE, 6, CHASE_WIDE, 15);
+        return new WarpPanelLayout(height, back, scanner, chase, drives, factors, gauges, checks, emergency, hold,
+                orders);
     }
 
     /** @return the top of the two lines that say what she is doing, between the factors and the gauges */

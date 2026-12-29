@@ -426,6 +426,7 @@
 -keepnames class dev.voidcraft.adapter.fabric.client.transporter.TransporterConsoleScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.viewscreen.ViewscreenConsoleScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.viewscreen.ViewscreenFullscreenScreen
+-keepnames class dev.voidcraft.adapter.fabric.client.warp.WarpChaseScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.warp.WarpPanelScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.warp.WarpScannerScreen
 -keepnames class dev.voidcraft.adapter.fabric.devcommand.DevSettingsMenu

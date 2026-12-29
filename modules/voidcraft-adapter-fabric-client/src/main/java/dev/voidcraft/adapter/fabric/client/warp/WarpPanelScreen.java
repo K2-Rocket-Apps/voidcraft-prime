@@ -61,6 +61,7 @@ public final class WarpPanelScreen extends Screen {
     private int left;
     private int top;
     private ConsoleButton scanner;
+    private ConsoleButton chase;
     private long holdStart = -1;
     private long sentAt = Long.MIN_VALUE;
 
@@ -114,6 +115,24 @@ public final class WarpPanelScreen extends Screen {
             }
         }).bounds(left + scan.x(), top + scan.y(), scan.width(), scan.height()).accent(CYAN)
                 .tooltip(Tooltip.create(Component.translatable("voidcraft.warp.panel.scanner.tooltip"))).build());
+        // ADR-0187: the ships in warp she could catch, and SLIPSTREAM, which only the Helm gives.
+        Rect hunt = layout.chase();
+        chase = addRenderableWidget(ConsoleButton.command(chaseName(), b -> {
+            if (minecraft != null) {
+                minecraft.setScreen(new WarpChaseScreen(this, WarpChaseClient::chase, from == From.HELM, this::order));
+            }
+        }).bounds(left + hunt.x(), top + hunt.y(), hunt.width(), hunt.height()).accent(CYAN)
+                .tooltip(Tooltip.create(Component.translatable("voidcraft.warp.panel.chase.tooltip"))).build());
+    }
+
+    /** The chase's key says how it stands while there is one. */
+    private static Component chaseName() {
+        return Component.translatable(switch (WarpChaseClient.chase().join()) {
+            case NONE, FAILED -> "voidcraft.warp.panel.chase";
+            case PURSUING -> "voidcraft.warp.panel.chase.pursuing";
+            case BREAKING_IN -> "voidcraft.warp.panel.chase.breaking_in";
+            case IN_BUBBLE -> "voidcraft.warp.panel.chase.in_bubble";
+        });
     }
 
     /** The scanner's key says how many fields are forming near her, so a crew at this panel need not go and look. */
@@ -211,6 +230,7 @@ public final class WarpPanelScreen extends Screen {
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         renderBackground(graphics);
         scanner.setMessage(scannerName());
+        chase.setMessage(chaseName());
         WarpVisuals visuals = WarpClient.visuals();
         Warp.Progress p = visuals.current();
         int hue = p.state() == Warp.State.DROPPING_OUT || p.refusal() != Warp.Refusal.NONE ? RED
