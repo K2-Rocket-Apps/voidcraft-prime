@@ -75,6 +75,8 @@ public final class FarHullRuntime implements FarHullNetworking.Handler {
     private static final int MAX_DORMANT_SHAPES = 64;
     private static final int DORMANT_REFRESH_TICKS = 20;
     private static final int MISSING_RETRY_TICKS = 600;
+    /** How often every active hull's stealth is read, viewers or none, so her saved shape says it. */
+    private static final int STEALTH_TICKS = 20;
 
     private final MinecraftServer server;
     private final VsShipAdapter ships;
@@ -96,6 +98,8 @@ public final class FarHullRuntime implements FarHullNetworking.Handler {
     };
     private final Set<Long> dormantReading = new HashSet<>();
     private final Map<Long, Long> dormantMissing = new HashMap<>();
+    /** Active stealthed hulls whose file has been told so (restamped, or deleted when no shape was held). */
+    private final Set<Long> stealthKept = new HashSet<>();
     private final ConcurrentLinkedQueue<Loaded> loaded = new ConcurrentLinkedQueue<>();
     private final Map<Long, Long> retired = new HashMap<>();
     private final Map<Long, Served> served = new HashMap<>();
@@ -246,9 +250,11 @@ public final class FarHullRuntime implements FarHullNetworking.Handler {
             }
             FarHullLevel level = hull.shape().level(request.level());
             String key = request.id() + "/" + request.incarnation() + "/" + request.revision() + "/" + level.level();
-            if (!viewer.levels.add(key)) {
-                continue;
+            if (viewer.levels.contains(key) || !viewer.stream.answer(request.id(), request.incarnation(),
+                    request.revision(), request.level(), level.level())) {
+                continue; // queued already, or a substitute for a level she lacks that this player already has
             }
+            viewer.levels.add(key);
             byte[] body = encoded.computeIfAbsent(key, ignored -> FarHullWire.encodeLevel(level));
             while (encoded.size() > ENCODED_CACHE) {
                 encoded.remove(encoded.keySet().iterator().next());
@@ -278,6 +284,10 @@ public final class FarHullRuntime implements FarHullNetworking.Handler {
         }
         shapes.tick(tick);
         retired.values().removeIf(at -> tick - at > RETIRED_TICKS);
+        if (tick % STEALTH_TICKS == 0) {
+            keepStealth();
+            dormantMissing.values().removeIf(at -> tick - at >= MISSING_RETRY_TICKS);
+        }
         if (!config.enabled() || viewers.isEmpty()) {
             return;
         }
@@ -367,6 +377,49 @@ public final class FarHullRuntime implements FarHullNetworking.Handler {
                     candidate.shape(), candidate.active(), players.getOrDefault(candidate.id(), 0)));
         }
         tracks.keySet().removeIf(id -> !planned.containsKey(id) && !active.contains(id));
+    }
+
+    /**
+     * Reads every active hull's stealth, whether or not anybody is looking, and makes her saved shape say it: a held
+     * shape is restamped (and saved by {@link #save}), and a stealthed hull with no shape held has her old file
+     * deleted, so a hull that cloaks and then goes dormant is never served from a shape saved in plain sight
+     * (ADR-0182 decision 2). A file write the queue refused is tried again the next time.
+     */
+    private void keepStealth() {
+        Set<Long> activeIds = new HashSet<>();
+        for (ShipHandle handle : ships.directory().activeShips()) {
+            ShipKey key = handle.ship();
+            Optional<Long> id = ships.engineIdFor(key);
+            if (id.isEmpty()) {
+                continue;
+            }
+            long engineId = id.orElseThrow();
+            activeIds.add(engineId);
+            boolean stealthed = hidden.test(key, NOBODY);
+            Optional<FarHullShapes.Shape> held = shapes.stealth(key, stealthed);
+            if (!stealthed) {
+                stealthKept.remove(engineId);
+                continue;
+            }
+            dormantShapes.remove(engineId);
+            if (stealthKept.contains(engineId)) {
+                continue;
+            }
+            Runnable keep = held.isPresent() ? () -> {
+                try {
+                    store.write(engineId, held.orElseThrow());
+                } catch (java.io.IOException failure) {
+                    store.delete(engineId);
+                }
+            } : () -> store.delete(engineId);
+            try {
+                io.execute(keep);
+                stealthKept.add(engineId);
+            } catch (RuntimeException busy) {
+                LOGGER.debug("far hull file of stealthed {} left for the next pass", engineId);
+            }
+        }
+        stealthKept.retainAll(activeIds);
     }
 
     private Candidate activeCandidate(ShipHandle handle, long tick) {

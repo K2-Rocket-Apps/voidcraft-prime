@@ -12,10 +12,13 @@ import dev.voidcraft.client.farhull.ShipLodSettings;
 import dev.voidcraft.contract.farhull.FarHullWire;
 import io.netty.buffer.Unpooled;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.function.LongPredicate;
+import java.util.function.LongToDoubleFunction;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -143,15 +146,9 @@ public final class FarHullClient {
         double now = now();
         STORE.expire(now).forEach(OWNERS::forget);
         boolean handedBack = false;
-        Set<Long> far = new HashSet<>();
-        for (FarHullStore.Hull hull : STORE.hulls()) {
-            boolean loaded = VsClientNearHulls.loaded(level, hull.id());
-            double coverage = loaded ? VsClientNearHulls.coverage(level, hull.id()) : 0;
-            Owner owner = OWNERS.decide(hull.id(), loaded, coverage, hull.ready(now), now);
-            if (owner == Owner.FAR && loaded) {
-                far.add(hull.id());
-            }
-        }
+        ClientLevel here = level;
+        Set<Long> far = decide(OWNERS, STORE.hulls(), id -> VsClientNearHulls.loaded(here, id),
+                id -> VsClientNearHulls.coverage(here, id), FarHullPass.drawing(), now);
         for (long id : DRAWN_FAR) {
             if (!far.contains(id)) {
                 handedBack = true;
@@ -176,6 +173,33 @@ public final class FarHullClient {
                 requestsSent += requests.size();
             }
         }
+    }
+
+    /**
+     * Decides who draws each hull this tick.
+     *
+     * @param owners the decisions, kept for the hand-over's hold
+     * @param hulls every far hull held
+     * @param loaded whether the engine holds a ship (by engine id) on this client
+     * @param coverage the share of her chunk columns this client has, asked only of a loaded ship
+     * @param passDraws whether the far pass draws this frame (not under a shader pack, not after a failure)
+     * @param now the client's seconds
+     * @return the ships the far pass draws whose engine copy it stands in for, so the engine's must be hidden
+     */
+    static Set<Long> decide(FarHullOwnership owners, Collection<FarHullStore.Hull> hulls, LongPredicate loaded,
+            LongToDoubleFunction coverage, boolean passDraws, double now) {
+        Set<Long> far = new HashSet<>();
+        for (FarHullStore.Hull hull : hulls) {
+            boolean near = loaded.test(hull.id());
+            double share = near ? coverage.applyAsDouble(hull.id()) : 0;
+            // The far pass stands in for the engine's copy only while it draws: under a shader pack or after a
+            // failure it draws nothing, and hiding the engine's partial copy then left her drawn by nobody.
+            Owner owner = owners.decide(hull.id(), near, share, passDraws && hull.ready(now), now);
+            if (owner == Owner.FAR && near) {
+                far.add(hull.id());
+            }
+        }
+        return far;
     }
 
     /** The level she would be drawn at from the main camera, from her expected cell sizes. */

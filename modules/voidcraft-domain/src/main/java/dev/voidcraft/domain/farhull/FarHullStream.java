@@ -60,6 +60,10 @@ public final class FarHullStream {
         WorldVector velocity;
         Rotation rotation;
         WorldVector angular;
+        /** The revision {@link #answered} counts for; another revision starts it again. */
+        int answeredRevision = -1;
+        /** Bit {@code n}: level {@code n} of {@link #answeredRevision} has been sent to this player. */
+        int answered;
     }
 
     private final Map<Long, Sent> sent = new LinkedHashMap<>();
@@ -185,6 +189,37 @@ public final class FarHullStream {
     public static double angleBetween(Rotation a, Rotation b) {
         double dot = Math.abs(a.x() * b.x() + a.y() * b.y() + a.z() * b.z() + a.w() * b.w());
         return 2 * Math.acos(Math.min(1, dot));
+    }
+
+    /**
+     * Whether to answer one shape level this player asked for.
+     *
+     * @param id the hull
+     * @param incarnation the incarnation asked for
+     * @param revision the revision asked for
+     * @param requested the level asked for
+     * @param answered the level her shape holds for it (the nearest, when she lacks the one asked for)
+     * @return whether to send {@code answered}
+     */
+    public boolean answer(long id, int incarnation, int revision, int requested, int answered) {
+        Sent hull = sent.get(id);
+        if (hull == null || hull.incarnation != incarnation || hull.revision != revision || answered < 0
+                || answered > 2) {
+            return false;
+        }
+        if (hull.answeredRevision != revision) {
+            hull.answeredRevision = revision;
+            hull.answered = 0;
+        }
+        int bit = 1 << answered;
+        // A level she holds is sent whenever it is asked for (a client that lost one asks again). A level she lacks
+        // is asked for again every few seconds while the client lacks it, and would be answered with the same
+        // substitute every time: it is sent once a revision.
+        if (requested != answered && (hull.answered & bit) != 0) {
+            return false;
+        }
+        hull.answered |= bit;
+        return true;
     }
 
     /** @return the ids this player is being sent */

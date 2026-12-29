@@ -106,6 +106,11 @@ public final class FarHullPass {
         MESHES.clear();
     }
 
+    /** @return whether the pass draws far hulls this frame: on, not under a shader pack, not stopped by a failure */
+    static boolean drawing() {
+        return active();
+    }
+
     private static boolean active() {
         return !failed && ShipLodSettingsStore.get().enabled() && !GraphicsSettingsHolder.effective().shaderFallback()
                 && Minecraft.getInstance().level != null;

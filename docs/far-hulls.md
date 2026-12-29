@@ -31,9 +31,12 @@ one means the defaults and a warning; a bad value is reported by name and its de
 
 Plain sight, not sensors (ADR-0182 decision 1): a ship's outside shell at three levels of coarseness, her pose and
 velocity, nothing else. A ship cloaked or camouflaged from that player is never sent and is withdrawn as she becomes
-hidden. A ship in another dimension, out of range, retired, untracked or of an incarnation the client has not been
-told of is not sent. Motion is sent more often near (10 Hz at 500 m) than far (0.5 Hz at 10 km), and early when she
-departs from what the client would extrapolate. A jump or warp is flagged so the client snaps instead of sliding.
+hidden. Every active ship's stealth is read once a second, players looking or not, and her saved shape is stamped
+with it (restamped, or deleted when none is held), so a ship that cloaks and then goes dormant is not served from a
+shape saved in plain sight. A ship in another dimension, out of range, retired, untracked or of an incarnation the
+client has not been told of is not sent. Motion is sent more often near (10 Hz at 500 m) than far (0.5 Hz at
+10 km), and early when she departs from what the client would extrapolate. A jump or warp is flagged so the client
+snaps instead of sliding.
 
 A shape's colours are sampled, not voted (ADR-0182 decision 8). Every block has a fixed key, a hash of its ship-local
 position; a cell takes the colour of its block with the least key, so it is lit with a chance equal to the lit share
@@ -43,6 +46,10 @@ otherwise it takes their commonest hull colour. So the share of her outside that
 level: rows of small windows become scattered lit cells, an engine's solid glowing strip stays lit, and lamps behind
 the plating do not light a coarse cell over them. A grid costs 3 bytes a cell, at most 6,291,456 bytes, for each of
 the two hulls scanned at once.
+
+A level a shape lacks (a capital hull's finest can be over the quad cap) is answered with the nearest one held, once
+a revision for each player: the client asks again every five seconds while it lacks it, and is not sent the same
+substitute each time.
 
 The shapes come only from sections already resident for other reasons. A dormant ship (her chunks unloaded) is drawn
 from the shape saved the last time she was scanned (`<world>/voidcraft/far-hulls/hull-<id>.bin`), at rest.

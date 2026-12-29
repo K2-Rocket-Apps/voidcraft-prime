@@ -258,6 +258,30 @@ public final class FarHullShapes implements ShipStructureListener {
     }
 
     /**
+     * Her stealth now, whether or not anybody can see her. A held shape stamped otherwise is restamped (same surface,
+     * same revision) and handed to the {@link #onFinished} listener, so the copy saved for when she is dormant says
+     * whether she was hidden when she went: a stamp taken only when a scan finished let a hull scanned in plain sight
+     * and cloaked afterwards be served to everyone once dormant.
+     *
+     * @param ship the hull
+     * @param stealthed whether her stealth field hides her from those not aboard
+     * @return her shape as now held, or empty when none is
+     */
+    public Optional<Shape> stealth(ShipKey ship, boolean stealthed) {
+        Hull hull = hulls.get(Objects.requireNonNull(ship, "ship"));
+        if (hull == null) {
+            return Optional.empty();
+        }
+        hull.stealthed = stealthed;
+        if (hull.shape != null && hull.shape.stealthed() != stealthed) {
+            hull.shape = new Shape(hull.shape.ship(), hull.shape.epoch(), hull.shape.revision(), hull.shape.levels(),
+                    stealthed);
+            finished.accept(hull.shape);
+        }
+        return Optional.ofNullable(hull.shape);
+    }
+
+    /**
      * Drops a hull that no longer exists, at once.
      *
      * @param ship the hull

@@ -137,6 +137,28 @@ class FarHullStreamTest {
     }
 
     @Test
+    @DisplayName("a level her shape lacks is answered with the nearest held one once a revision, not every retry")
+    void aSubstituteLevelIsSentOnceARevision() {
+        // A capital hull's finest level can be over the quad cap, so her shape holds L1 and L2 only. The client asks
+        // for L0 again every five seconds while it lacks it; each answer was the whole of L1 again, for ever.
+        FarHullStream stream = new FarHullStream();
+        stream.plan(0, EYE, 48_000, CONFIG, List.of(at(1, 9_000, 260)), Set.of());
+        assertTrue(stream.answer(1, 1, 1, 0, 1), "the first ask for L0 is answered with L1");
+        assertTrue(!stream.answer(1, 1, 1, 0, 1), "a retry is not answered with L1 again");
+        assertTrue(stream.answer(1, 1, 1, 2, 2), "a level she holds is always sent when asked for");
+        assertTrue(!stream.answer(1, 1, 2, 0, 1), "not a revision this player was told of");
+        assertTrue(!stream.answer(7, 1, 1, 0, 1), "not a hull this player is sent");
+        FarHullStream.Sighting edited = new FarHullStream.Sighting(1, 1, 2, new WorldPoint(9_000, 100, 0),
+                new ModelPoint(0, 0, 0), Rotation.IDENTITY, WorldVector.ZERO, WorldVector.ZERO, 260, false, false);
+        stream.plan(2, EYE, 48_000, CONFIG, List.of(edited), Set.of());
+        assertTrue(stream.answer(1, 1, 2, 0, 1), "a new revision's L1 is new to the client");
+        assertTrue(!stream.answer(1, 1, 2, 0, 1));
+        stream.plan(4, EYE, 48_000, CONFIG, List.of(), Set.of());
+        stream.plan(6, EYE, 48_000, CONFIG, List.of(edited), Set.of());
+        assertTrue(stream.answer(1, 1, 2, 0, 1), "gone and sent again, the client was told to forget her levels");
+    }
+
+    @Test
     @DisplayName("predicted rotation integrates world-axis angular velocity")
     void predictedRotation() {
         Rotation start = Rotation.IDENTITY;

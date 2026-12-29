@@ -146,4 +146,35 @@ class FarHullShapesTest {
                 tick);
         assertEquals(1, shapes.shape(ship).orElseThrow().revision(), "a later epoch's file does not describe her");
     }
+
+    @Test
+    @DisplayName("cloaking after her last scan restamps her shape, so the copy saved for dormancy says she was hidden")
+    void aStealthChangeRestampsTheHeldShape() {
+        // The stamp was taken only when a scan finished. A hull scanned in plain sight, cloaked and then left to go
+        // dormant kept a saved shape saying "not stealthed", and after a restart she was served to every player.
+        FakeShipWorld world = new FakeShipWorld();
+        world.sectionReads(true);
+        ShipKey ship = ship(world);
+        FarHullShapes shapes = new FarHullShapes(world.directory(), world.blocks(), TINTS, Runnable::run);
+        List<FarHullShapes.Shape> saved = new java.util.ArrayList<>();
+        shapes.onFinished(saved::add);
+        long tick = 1;
+        for (int i = 0; i < 40 && shapes.shape(ship).isEmpty(); i++) {
+            shapes.demand(ship, false, tick);
+            shapes.tick(tick++);
+        }
+        assertEquals(1, saved.size());
+        assertTrue(!saved.get(0).stealthed());
+        assertTrue(shapes.stealth(ship, true).isPresent(), "her shape is held");
+        assertTrue(shapes.shape(ship).orElseThrow().stealthed(), "held: stamped hidden");
+        assertEquals(2, saved.size(), "and handed on to be saved");
+        assertTrue(saved.get(1).stealthed());
+        assertEquals(saved.get(0).revision(), saved.get(1).revision(), "the surface is unchanged: same revision");
+        shapes.stealth(ship, true);
+        assertEquals(2, saved.size(), "an unchanged stealth saves nothing");
+        shapes.stealth(ship, false);
+        assertEquals(3, saved.size());
+        assertTrue(!saved.get(2).stealthed());
+        assertTrue(shapes.stealth(new ShipKey(987_654L), true).isEmpty(), "nothing held of a hull never scanned");
+    }
 }
