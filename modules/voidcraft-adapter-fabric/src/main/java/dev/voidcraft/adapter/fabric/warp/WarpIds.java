@@ -3,8 +3,9 @@ package dev.voidcraft.adapter.fabric.warp;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * The warp coils', drive cores' and warp scanners' ids (Issue #43, ADR-0171; ADR-0185; ADR-0186), kept apart from {@link WarpRegistrations} so
- * they can be read without constructing the blocks: {@code ClientAssetCompletenessTest} reads ids by reflection.
+ * The warp coils', drive cores' and warp scanners' ids (Issue #43, ADR-0171; ADR-0185; ADR-0186), kept apart from
+ * {@link WarpRegistrations} so they can be read without constructing the blocks: {@code ClientAssetCompletenessTest}
+ * reads ids by reflection.
  */
 public final class WarpIds {
 

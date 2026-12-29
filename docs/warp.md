@@ -181,8 +181,8 @@ in her sensors' class.
 
 | Class | Reads to | Draw | What it reads of a field |
 |---|---|---|---|
-| Light | 5 km | 120 W | that it is there, its bearing, range and band |
-| Standard | 10 km | 120 W | and how full it is, and whether she is spinning up |
+| Light | 5 km | 120 W | that a field is forming, and its bearing and range |
+| Standard | 10 km | 120 W | and its band (charging, ready or spinning up) and how full it is |
 | Capital | 15 km | 120 W | and her coils, her lane, the system it ends in, and her drive |
 | Supercapital | 30 km | 480 W | and the wakes ships leave (15 minutes) |
 | Strategic | 60 km | 1,200 W | and her exact time to arrival; wakes for 30 minutes |

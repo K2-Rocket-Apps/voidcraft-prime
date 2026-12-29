@@ -31,7 +31,7 @@ capability `voidcraft:sensor/warp_scanner` (`WarpScannerTypes`).
 | Range (Warp, Transwarp) | 5 km | 10 km | 15 km | 30 km | 60 km |
 | Draw | 120 W | 120 W | 120 W | 480 W | 1,200 W |
 | Health | the class's own (60 to 1,500) | | | | |
-| Reads | the field and its band | + how full, spinning up | + coils, lane, its end, drive | + wakes | + exact time to arrival |
+| Reads | that a field forms | + its band, how full, spinning up | + coils, lane, its end, drive | + wakes | + exact time to arrival |
 
 A Riptide field is read at half range, and its wake lives a quarter as long. The draw is a sensor array's figure for
 the class (`SensorArrayTuning.powerPermille`), a continuous load every power solve names

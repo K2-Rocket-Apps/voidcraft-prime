@@ -36,8 +36,8 @@ class WarpInspectionScanTest {
         assertTrue(lines.contains("  fitted (0, 9, 24) capital: reading, she reads by it"), lines.toString());
         assertTrue(lines.contains("  fitted (0, 4, 23) standard: idle"), lines.toString());
         assertTrue(lines.contains("  fitted (2, 4, 23) light: blind (unpowered)"), lines.toString());
-        assertTrue(lines.stream().anyMatch(line -> line.startsWith("  field 1: bearing 271 elevation -4 range 12500 m")),
-                lines.toString());
+        assertTrue(lines.stream().anyMatch(line -> line.startsWith(
+                "  field 1: bearing 271 elevation -4 range 12500 m")), lines.toString());
     }
 
     @Test

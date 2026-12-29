@@ -15,7 +15,8 @@ class WarpScannerProjectionTest {
             if (blindness == Blindness.NONE) {
                 continue;
             }
-            assertEquals(WarpScannerPhase.BLIND, WarpScannerProjection.phaseOf(blindness, true, true), blindness.name());
+            assertEquals(WarpScannerPhase.BLIND, WarpScannerProjection.phaseOf(blindness, true, true),
+                    blindness.name());
             assertEquals(WarpScannerPhase.BLIND, WarpScannerProjection.phaseOf(blindness, false, false),
                     blindness.name());
         }

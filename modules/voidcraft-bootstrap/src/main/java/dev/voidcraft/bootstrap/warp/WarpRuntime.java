@@ -3795,8 +3795,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
 
     /**
      * Those told of a ship's spin-up whom her stealth now hides her from: a watcher 2 to 10 km off holds no Valkyrien
-     * Skies ship for her, so nothing on their client can hide the bubble it was shown. They are told the spin-up is over
-     * and let go of, which tells them less than her identity on the wire would (they are then never told where and
+     * Skies ship for her, so nothing on their client can hide the bubble it was shown. They are told the spin-up is
+     * over and let go of, which tells them less than her identity on the wire would (they are then never told where and
      * when she left).
      *
      * @param told who was told of her spin-up

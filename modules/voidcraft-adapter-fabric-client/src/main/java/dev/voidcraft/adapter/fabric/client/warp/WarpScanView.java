@@ -13,8 +13,8 @@ import java.util.Optional;
  * <ul>
  *   <li>{@code status()}: NO_SCANNER, READING, or why it is blind (DESTROYED, DAMAGED, UNPOWERED, HOT), and
  *       {@code grade()}, the class that reads.</li>
- *   <li>{@code rows()}, nearest first, at most 16: each field's {@code handle} (what INTERCEPT sends), bearing (0 north,
- *       90 east) and elevation in whole degrees, range to 100 m; from standard up {@code band} and
+ *   <li>{@code rows()}, nearest first, at most 16: each field's {@code handle} (what INTERCEPT sends), bearing
+ *       (0 north, 90 east) and elevation in whole degrees, range to 100 m; from standard up {@code band} and
  *       {@code chargePermille} and {@code spinningUp}; from capital up {@code coilClass}, {@code coils},
  *       {@code fromName}, {@code toName} and {@code kind}; at strategic {@code etaTicks}. A number not read is
  *       {@code WarpFieldReading.UNKNOWN}, a name not read is blank.</li>

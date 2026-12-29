@@ -134,9 +134,10 @@ final class LumenManual {
                 + scannerRange(ComponentGrade.STANDARD) + " standard, " + scannerRange(ComponentGrade.CAPITAL)
                 + " capital, " + scannerRange(ComponentGrade.SUPERCAPITAL) + " supercapital and "
                 + scannerRange(ComponentGrade.STRATEGIC) + " strategic; a Riptide field is read at half range. A"
-                + " larger class reads more: light the field and its band, standard how full it is and whether she"
-                + " is spinning up, capital her coils, her lane and her drive, supercapital the wake a ship leaves"
-                + " where she went to warp or came out, strategic her exact time to arrival. It reads nothing when destroyed, damaged, unpowered, or drowned by her own hot coils,"
+                + " larger class reads more: light only that a field forms, standard its band and how full it is and"
+                + " whether she is spinning up, capital her coils, her lane and her drive, supercapital the wake a"
+                + " ship leaves where she went to warp or came out, strategic her exact time to arrival. It reads"
+                + " nothing when destroyed, damaged, unpowered, or drowned by her own hot coils,"
                 + " and never a ship whose stealth hides her from this crew. From a field whose lane it reads, the"
                 + " Helm may order INTERCEPT: the drive arms for the end of her lane on the fastest route charted"
                 + " there, and the answer says when each ship would arrive.");

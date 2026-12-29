@@ -43,8 +43,9 @@ class WarpPowerBudgetTest {
     /**
      * Every gun bursting and every coil charging, then the same again with both cores on top, her warp scanner
      * drawing its class's figure throughout. The cores must take nothing any other load was served without them, and
-     * a ship whose plant carries the rest must carry it all, the cores and the scanner in full. A ship whose plant cannot carry her guns and coils even without the
-     * cores may shed a core only as its coils already were, by priority. No hull is that short now: Endeavour 2's was
+     * a ship whose plant carries the rest must carry it all, the cores and the scanner in full. A ship whose plant
+     * cannot carry her guns and coils even without the cores may shed a core only as its coils already were, by
+     * priority. No hull is that short now: Endeavour 2's was
      * until her deck trunk was graded ({@link #endeavourTwoBurstsEveryGunWhileHerCoilsAndCoresCharge}).
      */
     @ParameterizedTest
