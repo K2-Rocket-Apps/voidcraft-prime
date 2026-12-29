@@ -736,6 +736,35 @@ public final class WarpMachine {
     }
 
     /**
+     * A ship of a group, timed to come out on her beat after its leader (the owner's order of 2026-12-29): the rest of
+     * her transit is made to end on {@code endTick}. As a drag does, her leg is rebased at the fraction she has reached
+     * and transit restarts on this tick, so her place is the same on this tick and progress never runs backwards.
+     *
+     * @param record the ship's drive
+     * @param endTick the tick her transit is to end on
+     * @param tick the server tick
+     * @return the record timed so; unchanged when she is not in transit, already ends then, or the tick has gone
+     */
+    public Step retime(WarpRecord record, long endTick, long tick) {
+        if (record.state() != State.TRANSIT || endTick <= tick
+                || record.transitStartTick() + Math.max(1, record.transitTicks()) == endTick) {
+            return new Step(record, Refusal.NONE, List.of());
+        }
+        WarpLeg leg = record.leg().orElseThrow();
+        int reached = reachedAt(record, tick);
+        if (reached >= 999) {
+            return new Step(record, Refusal.NONE, List.of());
+        }
+        WarpRecord.Builder b = record.edit();
+        b.leg = Optional.of(new WarpLeg(leg.lane(), leg.from(), leg.to(), leg.routeDigest(), leg.distanceMetres(),
+                reached, leg.fromName(), leg.toName()));
+        b.transitStart = tick;
+        b.transitTicks = endTick - tick;
+        b.reached = reached;
+        return new Step(b.build(), Refusal.NONE, List.of());
+    }
+
+    /**
      * Drag (Issue #43, ADR-0171 D7): the rest of the transit lasts {@code percent} longer. Her place on the lane is
      * kept: the leg is rebased at the fraction she has reached, transit restarts on this tick, and only what remains
      * is lengthened, so progress never runs backwards.

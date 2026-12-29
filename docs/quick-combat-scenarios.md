@@ -577,6 +577,19 @@ x = 600, z = 40,000 in space, or, when a ship is parked there (one you spawned b
 of eight places round it, 192 blocks apart; your ship is never moved or deleted. Only when all nine are taken does the
 start fail, naming what is in the way and, for a spawned ship, the `/voidcraftdev ship despawn <n>` that clears it.
 
+A number after the name, 1 to 7, sends that many ships together, yours included: `scenario warp 5`,
+`scenario transwarp watch 7` or `scenario riptide 3 watch`. No number is one ship, exactly as above; 0, or 8 and more,
+is refused before anything is built. The others are Endeavours named B to G, built one after another in an arrowhead
+ahead of yours, so that from her bridge they are ahead, left and right: each rank is 90 m further out, 60 m further
+ahead, and 12 m up (ranks 1 and 3) or down (rank 2). The places are laid out along the lane, so the arrowhead holds once
+every ship has turned onto it, and no two touch while they turn. They charge together, and none engages until every
+ship that can still go is READY; then all engage on the same tick. A ship whose drive gives up or is called off does not
+hold the rest, and one still not ready half a minute after the first is stood down and named in chat. Chat has one set
+of lines for the group. They come out at the far end in the same formation. With `watch` you are put back on the lane
+far enough to see every ship in a 70 degree view, as they leave and as they arrive. `stop` takes every ship away.
+Valkyrien Skies sends a client only the ships within its `shipLoadDistance` (128 m by default): without raising it,
+from her bridge you see the first rank only, and the watcher's eye, which stands several hundred metres off, sees none.
+
 ## What you see
 
 You are switched to Creative where you stand — never moved, never spectator — so you can fly freely

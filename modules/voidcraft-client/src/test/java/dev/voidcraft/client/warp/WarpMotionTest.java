@@ -181,4 +181,21 @@ class WarpMotionTest {
         assertEquals(0.95, WarpMotion.netFromBridge(0, false), 1e-9);
         assertTrue(WarpMotion.netFromBridge(0.2, false) < 0, "she is thrown on through the net");
     }
+
+    @Test
+    void oneWhoDropsOutBeforeHerDrawsAwayAheadAndIsGone() {
+        org.junit.jupiter.api.Assertions.assertArrayEquals(new double[] {0, 1, 1},
+                WarpMotion.outOfLane(Double.NaN, false), 0);
+        org.junit.jupiter.api.Assertions.assertArrayEquals(new double[] {0, 1, 1},
+                WarpMotion.outOfLane(WarpMotion.LEAVING_SECONDS, false), 0);
+        double before = 0;
+        for (double left = 0.79; left > 0; left -= 0.01) {
+            double[] o = WarpMotion.outOfLane(left, false);
+            double at = left;
+            org.junit.jupiter.api.Assertions.assertTrue(o[0] > before && o[1] > 1 && o[2] == 1, () -> "at " + at);
+            before = o[0];
+        }
+        org.junit.jupiter.api.Assertions.assertEquals(0, WarpMotion.outOfLane(0, false)[2], 0);
+        org.junit.jupiter.api.Assertions.assertArrayEquals(new double[] {0, 1, 1}, WarpMotion.outOfLane(0.2, true), 0);
+    }
 }

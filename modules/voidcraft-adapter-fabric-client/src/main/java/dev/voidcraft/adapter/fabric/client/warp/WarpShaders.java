@@ -38,6 +38,12 @@ final class WarpShaders {
     static volatile ShaderInstance splash;
     static volatile ShaderInstance skin;
     static volatile ShaderInstance stream;
+    static volatile ShaderInstance model;
+    static volatile ShaderInstance lay;
+    static volatile ShaderInstance storm;
+    static volatile ShaderInstance buckled;
+    static volatile ShaderInstance rapids;
+    static volatile ShaderInstance struck;
 
     private WarpShaders() {
     }
@@ -64,7 +70,19 @@ final class WarpShaders {
             splash = null;
             skin = null;
             stream = null;
+            model = null;
+            lay = null;
+            storm = null;
+            buckled = null;
+            rapids = null;
+            struck = null;
             WarpGpu.reloaded();
+            load(context, "warp_storm", DefaultVertexFormat.POSITION, s -> storm = s);
+            load(context, "warp_tunnel_buckled", DefaultVertexFormat.POSITION, s -> buckled = s);
+            load(context, "warp_rapids", DefaultVertexFormat.POSITION, s -> rapids = s);
+            load(context, "warp_wall_struck", DefaultVertexFormat.POSITION, s -> struck = s);
+            load(context, "warp_model", DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL, s -> model = s);
+            load(context, "warp_lay", DefaultVertexFormat.POSITION, s -> lay = s);
             load(context, "warp_water", DefaultVertexFormat.POSITION, s -> water = s);
             load(context, "warp_splash", DefaultVertexFormat.POSITION, s -> splash = s);
             load(context, "warp_skin", DefaultVertexFormat.POSITION, s -> skin = s);
@@ -146,6 +164,24 @@ final class WarpShaders {
         }
         if (stream == shader) {
             stream = null;
+        }
+        if (model == shader) {
+            model = null;
+        }
+        if (lay == shader) {
+            lay = null;
+        }
+        if (storm == shader) {
+            storm = null;
+        }
+        if (buckled == shader) {
+            buckled = null;
+        }
+        if (rapids == shader) {
+            rapids = null;
+        }
+        if (struck == shader) {
+            struck = null;
         }
     }
 }

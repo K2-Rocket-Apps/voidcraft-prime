@@ -197,6 +197,45 @@ class WarpCodecTest {
     }
 
     @Test
+    void aTurbulenceCarriesItsSeedAndAnOlderEventIsStillRead() {
+        Warp.Event storm = new Warp.Event(Warp.EventKind.TURBULENCE, 1, 2, 3, 32f, 0.6f, -0.8f, Warp.Kind.RIPTIDE,
+                -0x123456789ABCDEFL);
+        byte[] told = codec.encode(storm);
+        assertEquals(WarpCodec.EVENT_BYTES, told.length);
+        assertEquals(storm, codec.decodeEvent(told));
+        assertEquals(-0x123456789ABCDEFL, codec.decodeEvent(told).seed());
+        byte[] v2 = Arrays.copyOf(told, WarpCodec.EVENT_V2_BYTES);
+        assertThrows(IllegalArgumentException.class, () -> codec.decodeEvent(v2));
+        v2[0] = 2;
+        assertEquals(0, codec.decodeEvent(v2).seed(), "a version 2 event has no seed");
+        assertEquals(Warp.Kind.RIPTIDE, codec.decodeEvent(v2).way());
+        assertEquals(0, new Warp.Event(Warp.EventKind.DEPART, 0, 0, 0, 10f, 1f, 0f).seed());
+    }
+
+    @Test
+    void aGroupIsToldInItsPlacesWithEachOnesBeat() {
+        Warp.Group group = new Warp.Group(41, List.of(new Warp.Mate(41, 0, 0), new Warp.Mate(-9, 1, 0.35),
+                new Warp.Mate(Long.MAX_VALUE, 6, 2.1)));
+        byte[] told = codec.encode(group);
+        assertTrue(told.length <= WarpCodec.MAX_GROUP_BYTES, "within its budget");
+        assertEquals(group, codec.decodeGroup(told));
+        Warp.Group alone = new Warp.Group(41, List.of());
+        assertEquals(alone, codec.decodeGroup(codec.encode(alone)));
+        assertThrows(IllegalArgumentException.class, () -> codec.decodeGroup(Arrays.copyOf(told, told.length - 1)));
+        assertThrows(IllegalArgumentException.class, () -> codec.decodeGroup(Arrays.copyOf(told, told.length + 1)));
+        byte[] version = told.clone();
+        version[0] = 9;
+        assertThrows(IllegalArgumentException.class, () -> codec.decodeGroup(version));
+        assertThrows(IllegalArgumentException.class, () -> new Warp.Mate(1, 7, 0), "seven places, 0 to 6");
+        assertThrows(IllegalArgumentException.class, () -> new Warp.Mate(1, 1, Double.NaN));
+        List<Warp.Mate> eight = new java.util.ArrayList<>();
+        for (int i = 0; i < 8; i++) {
+            eight.add(new Warp.Mate(i, Math.min(i, 6), 0));
+        }
+        assertThrows(IllegalArgumentException.class, () -> new Warp.Group(1, eight));
+    }
+
+    @Test
     void anythingElseIsRefused() {
         byte[] state = codec.encode(fullest());
         assertThrows(IllegalArgumentException.class, () -> codec.decodeState(Arrays.copyOf(state, state.length - 1)));

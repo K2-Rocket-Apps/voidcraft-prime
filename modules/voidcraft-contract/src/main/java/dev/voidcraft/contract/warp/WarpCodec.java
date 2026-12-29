@@ -53,8 +53,13 @@ public final class WarpCodec {
     private static final int STATE_V3 = 3;
     /** The crew record before the factor was said (ADR-0185). */
     private static final int STATE_V4 = 4;
-    /** The event record: version 2 says which way she goes to warp. Version 1 is still read, as an ordinary warp. */
-    public static final int EVENT_VERSION = 2;
+    /**
+     * The event record: version 2 says which way she goes to warp, version 3 a turbulence's seed. Versions 1 and 2 are
+     * still read, version 1 as an ordinary warp, both with no seed.
+     */
+    public static final int EVENT_VERSION = 3;
+    /** The event record that said which way but no seed. */
+    private static final int EVENT_V2 = 2;
     /** The largest version 1 crew record: version, request, five enums, two names, counters, the eta and checks. */
     public static final int MAX_STATE_V1_BYTES = 1 + 8 + 5 + 2 * (2 + 3 * Progress.MAX_NAME) + 4 * 2 + 8 + 2 * 4 + 1
             + 2 * Progress.MAX_CHECKS;
@@ -63,8 +68,10 @@ public final class WarpCodec {
             + 3;
     /** The version 1 event record: version, kind, three doubles, three floats. */
     public static final int EVENT_V1_BYTES = 1 + 1 + 3 * 8 + 3 * 4;
-    /** The event record: version 1's, then the kind of warp. */
-    public static final int EVENT_BYTES = EVENT_V1_BYTES + 1;
+    /** The version 2 event record: version 1's, then the kind of warp. */
+    public static final int EVENT_V2_BYTES = EVENT_V1_BYTES + 1;
+    /** The event record: version 2's, then the seed. */
+    public static final int EVENT_BYTES = EVENT_V2_BYTES + 8;
 
     /**
      * @param progress a crew record
@@ -190,6 +197,68 @@ public final class WarpCodec {
         }
     }
 
+    /** The group record's wire version. */
+    public static final int GROUP_VERSION = 1;
+    /** One mate on the wire: her engine id, her place and her beat. */
+    private static final int MATE_BYTES = 8 + 1 + 4;
+    /** The largest group record: version, the ship aboard, the count and seven mates. */
+    public static final int MAX_GROUP_BYTES = 1 + 8 + 1 + Warp.Mate.PLACES * MATE_BYTES;
+
+    /**
+     * @param group the group a crew's ship goes to warp in
+     * @return its bytes
+     */
+    public byte[] encode(Warp.Group group) {
+        Objects.requireNonNull(group, "group");
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream(MAX_GROUP_BYTES);
+        try (DataOutputStream out = new DataOutputStream(bytes)) {
+            out.writeByte(GROUP_VERSION);
+            out.writeLong(group.ship());
+            out.writeByte(group.mates().size());
+            for (Warp.Mate mate : group.mates()) {
+                out.writeLong(mate.ship());
+                out.writeByte(mate.place());
+                out.writeFloat((float) mate.beatSeconds());
+            }
+        } catch (IOException impossible) {
+            throw new UncheckedIOException(impossible);
+        }
+        return bytes.toByteArray();
+    }
+
+    /**
+     * @param bytes a group record's bytes
+     * @return the group
+     * @throws IllegalArgumentException when the bytes are not exactly one valid group record
+     */
+    public Warp.Group decodeGroup(byte[] bytes) {
+        Objects.requireNonNull(bytes, "bytes");
+        if (bytes.length < 10 || bytes.length > MAX_GROUP_BYTES) {
+            throw new IllegalArgumentException("a warp group is 10 to " + MAX_GROUP_BYTES + " bytes, got "
+                    + bytes.length);
+        }
+        try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes))) {
+            if (in.readUnsignedByte() != GROUP_VERSION) {
+                throw new IllegalArgumentException("unsupported warp group version");
+            }
+            long ship = in.readLong();
+            int count = in.readUnsignedByte();
+            if (bytes.length != 10 + count * MATE_BYTES) {
+                throw new IllegalArgumentException("a warp group of " + count + " is " + (10 + count * MATE_BYTES)
+                        + " bytes, got " + bytes.length);
+            }
+            List<Warp.Mate> mates = new ArrayList<>(count);
+            for (int i = 0; i < count; i++) {
+                long id = in.readLong();
+                int place = in.readUnsignedByte();
+                mates.add(new Warp.Mate(id, place, in.readFloat()));
+            }
+            return new Warp.Group(ship, mates);
+        } catch (IOException truncated) {
+            throw new IllegalArgumentException("truncated warp group", truncated);
+        }
+    }
+
     /**
      * @param event an observer's event
      * @return its bytes
@@ -207,6 +276,7 @@ public final class WarpCodec {
             out.writeFloat(event.headingX());
             out.writeFloat(event.headingZ());
             out.writeByte(event.way().ordinal());
+            out.writeLong(event.seed());
         } catch (IOException impossible) {
             throw new UncheckedIOException(impossible);
         }
@@ -220,17 +290,25 @@ public final class WarpCodec {
      */
     public Warp.Event decodeEvent(byte[] bytes) {
         Objects.requireNonNull(bytes, "bytes");
-        if (bytes.length != EVENT_BYTES && bytes.length != EVENT_V1_BYTES) {
+        int version = bytes.length == EVENT_BYTES ? EVENT_VERSION : bytes.length == EVENT_V2_BYTES ? EVENT_V2
+                : bytes.length == EVENT_V1_BYTES ? VERSION : -1;
+        if (version < 0) {
             throw new IllegalArgumentException("a warp event is " + EVENT_BYTES + " bytes, got " + bytes.length);
         }
         try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes))) {
-            if (in.readUnsignedByte() != (bytes.length == EVENT_V1_BYTES ? VERSION : EVENT_VERSION)) {
+            if (in.readUnsignedByte() != version) {
                 throw new IllegalArgumentException("unsupported warp event version");
             }
             EventKind kind = of(EventKind.values(), in.readUnsignedByte());
-            return new Warp.Event(kind, in.readDouble(), in.readDouble(), in.readDouble(), in.readFloat(),
-                    in.readFloat(), in.readFloat(), bytes.length == EVENT_V1_BYTES ? Warp.Kind.NORMAL
-                    : of(Warp.Kind.values(), in.readUnsignedByte()));
+            double x = in.readDouble();
+            double y = in.readDouble();
+            double z = in.readDouble();
+            float radius = in.readFloat();
+            float headingX = in.readFloat();
+            float headingZ = in.readFloat();
+            Warp.Kind way = version == VERSION ? Warp.Kind.NORMAL : of(Warp.Kind.values(), in.readUnsignedByte());
+            long seed = version == EVENT_VERSION ? in.readLong() : 0;
+            return new Warp.Event(kind, x, y, z, radius, headingX, headingZ, way, seed);
         } catch (IOException truncated) {
             throw new IllegalArgumentException("truncated warp event", truncated);
         }

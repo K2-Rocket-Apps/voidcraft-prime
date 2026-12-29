@@ -4373,6 +4373,18 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         public Optional<dev.voidcraft.model.space.WorldPoint> arrival(ShipKey ship) {
                             return warp == null ? Optional.empty() : warp.arrivalOf(ship);
                         }
+
+                        @Override
+                        public Optional<dev.voidcraft.model.space.WorldVector> lane(String from, String to) {
+                            return warp == null ? Optional.empty() : warp.laneDirection(celestial(from),
+                                    celestial(to));
+                        }
+
+                        private dev.voidcraft.model.celestial.CelestialKey celestial(String key) {
+                            int colon = key.indexOf(':');
+                            return new dev.voidcraft.model.celestial.CelestialKey(key.substring(0, colon),
+                                    key.substring(colon + 1));
+                        }
                     };
             ScenarioManager scenarios = new ScenarioManager(ScenarioCatalog.builtIn(hangars)
                     .register(new dev.voidcraft.bootstrap.scenario.WarpScenario(false,
