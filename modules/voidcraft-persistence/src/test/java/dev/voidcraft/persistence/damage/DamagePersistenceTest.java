@@ -110,8 +110,9 @@ class DamagePersistenceTest {
                 continue;
             }
             DamageRequest shot = externalRequest(11L).withShieldSource(source);
+            // The shot was accepted as sequence 11, so the watermark is 11 and the next attempt 12.
             DamageStateSnapshot queued = new DamageStateSnapshot(DamageStateSnapshot.SCHEMA_VERSION, SHIP, 1L, 2L,
-                    2L, 1L, 0L, List.of(), List.of(new QueuedDamage(1L, shot, new ModelPoint(1.5, 2.5, 3.5),
+                    12L, 11L, 0L, List.of(), List.of(new QueuedDamage(1L, shot, new ModelPoint(1.5, 2.5, 3.5),
                             new ModelPoint(0.5, 2.5, 3.5), Optional.empty(), Optional.empty(), 1L, 0)));
             byte[] bytes = codec.encode(queued);
             assertEquals(8, java.nio.ByteBuffer.wrap(bytes).getInt(Long.BYTES));
