@@ -1417,9 +1417,9 @@ Issues #999 and #1002, [ADR-0182](decisions/0182-far-hulls-and-served-distant-gr
 
 - `/voidcraftdev farhull` prints the server's far-hull service: on or off, the range rule, every viewer with the
   hulls they are sent, bytes sent and refused, and one line a ship (active or dormant, revision, quads and bytes per
-  level, how many players are sent her, whether she is stealthed). `breach=` on the first line, and one `break-in` line a
-  player, are ADR-0187's: the players sent a slipstream break-in's ships from the corridor, how many, and the levels
-  still queued for them.
+  level, how many players are sent her, whether she is stealthed). `breach=` on the first line, and one `break-in`
+  line a player, are ADR-0187's: the players sent a slipstream break-in's ships from the corridor, how many, and the
+  levels still queued for them.
 - `/voidcraftdev farhull gallery` spawns, in front of you in this dimension, an Endeavour at 1 km, a Tempest at 3 km,
   an Endeavour at 4 km, the Cosco at 8 km and a Tempest at 10 km, each by `ship spawn`. `farhull gallery space` does
   so only in `voidcraft:space`. A spawn whose ground is not ready is retried every second for ten minutes. Despawn them

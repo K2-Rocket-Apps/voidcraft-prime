@@ -137,8 +137,9 @@ corridor. A break-in is the one exception (`FarHullSight.shownInBreach`, pure, b
   pushed once, unasked, coarsest first, on `far_hull_shape`, inside the same per-player credit and server total as the
   ordinary far hulls, a break-in's queue first. A hull still shown is updated every 40 ticks so the client keeps her.
 - A 300 m ship: her shape is demanded the tick her break-in opens and scanned in about 12 ticks (about 380 resident
-  sections at 32 a tick); her coarsest level (12 m cells, a few kilobytes) goes on the next tick; all three levels are
-  there in about 1.2 s at the default 8,192 bytes a tick, and in about 2 s at the ceiling of 32,768 quads for her finest.
+  sections at 32 a tick); her coarsest level (12 m cells, a few kilobytes) goes on the next tick; all three levels
+  are there in about 1.2 s at the default 8,192 bytes a tick, and in about 2 s at the ceiling of 32,768 quads for her
+  finest.
   The tear is told 100 ticks ahead, so she is whole before it.
 - The client keeps them in a store of their own (`FarHullClient.breachStore`), which the far pass never draws, near or
   far, and which hides no engine copy. `BreachHulls` is what the picture draws her with: `size`, `engineHas` (the far
@@ -174,9 +175,9 @@ Camouflage may be up, and it hides a ship from everyone not aboard her (ADR-0148
 - A break-in's far hulls are not wired into the picture in this checkout: `WarpBreach.StandIn` is the look's, and it
   calls `BreachHulls`.
 - Nothing here has been run live. What only a running game shows: whether a break-in's hull comes in time and looks
-  right where the picture puts her, the stand-in's hand-over to the engine's copy, the scanner's 360 W on a capped plant, factor and
-  arm order timing, Riptide's halved read range at under 1 km, the break-in's timing against the film, and the cues on
-  each crew's screen.
+  right where the picture puts her, the stand-in's hand-over to the engine's copy, the scanner's 360 W on a capped
+  plant, factor and arm order timing, Riptide's halved read range at under 1 km, the break-in's timing against the
+  film, and the cues on each crew's screen.
 
 ## Consequences
 
