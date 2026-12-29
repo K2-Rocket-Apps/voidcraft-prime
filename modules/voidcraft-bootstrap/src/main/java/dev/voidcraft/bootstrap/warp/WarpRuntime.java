@@ -1762,6 +1762,11 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             ShipKey crew = role == Warp.BreachRole.CHASER ? chaser : host;
             crewOf(crew, players).forEach(player -> WarpPackets.send(player, cue));
         }
+        if (stage == Warp.BreachStage.BREAKING_IN) {
+            // Red through each ship's own alert book, as every alert is raised; it lapses by itself after the film.
+            sources.alarm().accept(chaser, dev.voidcraft.model.alert.ShipAlertKind.SLIPSTREAM_BREACH);
+            sources.alarm().accept(host, dev.voidcraft.model.alert.ShipAlertKind.SLIPSTREAM_BREACH);
+        }
         LOGGER.info("WARP-BREACH stage={} chaser={} host={} side={} in={}", stage, chaser, host, side, in);
     }
 

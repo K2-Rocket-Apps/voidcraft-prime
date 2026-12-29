@@ -280,7 +280,16 @@ public enum ShipAlertKind {
 
     /** Battery output is reserved for air. */
     LIFE_SUPPORT_LOCK(AlertLevel.WARNING, AlertLevel.WARNING, SubjectType.NONE, 0, Visibility.ANNOUNCED,
-            CommandDomain.POWER, CommandDomain.COMMAND, CommandDomain.DAMAGE_CONTROL);
+            CommandDomain.POWER, CommandDomain.COMMAND, CommandDomain.DAMAGE_CONTROL),
+
+    /**
+     * ADR-0187 C7: a ship is breaking into this ship's warp bubble, or this ship into another's. Raised once at the
+     * break-in's notice, through the same book as every alert: red from 100 ticks before the tear to the end of the
+     * film 4.4 s after it, then it lapses and her level is what her own alerts make it. Announced: the wall straining
+     * and the tear are felt by everyone aboard. Appended, so every kind before it keeps its number on the wire.
+     */
+    SLIPSTREAM_BREACH(AlertLevel.CRITICAL, AlertLevel.CRITICAL, SubjectType.NONE, 200, Visibility.ANNOUNCED,
+            CommandDomain.NAVIGATION, CommandDomain.COMMAND);
 
     /** The translation key prefix every kind's display name is under. */
     public static final String TRANSLATION_PREFIX = "voidcraft.ship_alert.";
