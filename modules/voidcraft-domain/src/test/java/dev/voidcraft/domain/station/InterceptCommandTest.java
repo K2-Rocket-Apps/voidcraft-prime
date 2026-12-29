@@ -59,13 +59,13 @@ class InterceptCommandTest {
     }
 
     @Test
-    void itIsAHelmNavigationActionAppendedLast() {
+    void itIsAHelmNavigationActionAppendedInItsTurn() {
         assertEquals("voidcraft:nav.intercept", StationCommandKinds.NAV_INTERCEPT.toString());
         assertEquals(CommandDomain.NAVIGATION, StationCommandKinds.NAV_INTERCEPT.domain());
         assertEquals(CommandDisposition.ACTION, StationCommandKinds.NAV_INTERCEPT.disposition());
         List<?> registered = StationCommandKinds.registered();
-        assertEquals(StationCommandKinds.NAV_INTERCEPT, registered.get(registered.size() - 1),
-                "appended, so no saved or sent kind moves");
+        assertEquals(registered.indexOf(StationCommandKinds.POWER_RELEASE_LIFE_SUPPORT_LOCK) + 1,
+                registered.indexOf(StationCommandKinds.NAV_INTERCEPT), "appended, so no saved or sent kind moves");
     }
 
     @Test

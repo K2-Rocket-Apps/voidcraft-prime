@@ -1,7 +1,10 @@
 package dev.voidcraft.adapter.fabric.client.warp;
 
 import dev.voidcraft.adapter.fabric.warp.WarpPackets;
+import dev.voidcraft.contract.warp.WarpChaseProjection;
 import dev.voidcraft.model.warp.Warp;
+import java.util.ArrayList;
+import java.util.List;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import org.slf4j.Logger;
@@ -9,12 +12,13 @@ import org.slf4j.LoggerFactory;
 
 /**
  * ADR-0187: the slipstream chase's channels on the client. Each receiver only stores what the server told it, in the
- * state classes the look reads ({@link #cues()}); it decides nothing and draws nothing.
+ * state classes the look reads ({@link #cues()}, {@link #chase()}); it decides nothing and draws nothing.
  */
 public final class WarpChaseClient {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/warp-chase");
     private static final WarpBreachCues CUES = new WarpBreachCues();
+    private static volatile WarpChaseView chase = WarpChaseView.NONE;
 
     private WarpChaseClient() {
     }
@@ -22,6 +26,37 @@ public final class WarpChaseClient {
     /** @return the break-ins this client's crew were told of; client thread only */
     public static WarpBreachCues cues() {
         return CUES;
+    }
+
+    /** @return the Helm chase page as the server last told this crew; {@link WarpChaseView#NONE} until it does */
+    public static WarpChaseView chase() {
+        return chase;
+    }
+
+    /**
+     * The server's page in the look's terms: a reckoning's words are its refusal's own text and fix, and a row
+     * nothing has been reckoned for yet is not possible and says nothing.
+     *
+     * @param page the page as it came off the wire
+     * @return the view
+     */
+    static WarpChaseView viewOf(WarpChaseProjection page) {
+        if (page.equals(WarpChaseProjection.NONE)) {
+            return WarpChaseView.NONE;
+        }
+        List<WarpChaseView.Row> rows = new ArrayList<>(page.rows().size());
+        for (WarpChaseProjection.Row row : page.rows()) {
+            WarpChaseView.Catch chance = row.chance().map(c -> new WarpChaseView.Catch(c.possible(), c.ticks(),
+                    c.permille(), c.yours(), c.hers(), c.possible() ? "" : c.why().text(),
+                    c.possible() ? "" : c.why().fix())).orElse(new WarpChaseView.Catch(false, 0, 0, 0, 0, "", ""));
+            String lane = row.fromName().isEmpty() || row.toName().isEmpty() ? ""
+                    : row.fromName() + " to " + row.toName();
+            rows.add(new WarpChaseView.Row(row.handle(), row.label(), row.kind().map(Enum::ordinal).orElse(-1),
+                    row.factor(), lane, row.toName(), row.progressPermille(), row.etaTicks(), row.wakeAgeTicks(),
+                    chance));
+        }
+        return new WarpChaseView(rows, page.chased(), WarpChaseView.Side.values()[page.side().ordinal()],
+                WarpChaseView.Join.values()[page.join().ordinal()], page.mates(), page.cap());
     }
 
     /** Registers the channels. Called once at client start. */
@@ -44,6 +79,23 @@ public final class WarpChaseClient {
                 CUES.told(cue, arrived);
             });
         });
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(CUES::clear));
+        ClientPlayNetworking.registerGlobalReceiver(WarpPackets.CHASE, (client, handler, buffer, sender) -> {
+            WarpChaseView view;
+            try {
+                view = viewOf(WarpPackets.readChase(buffer));
+            } catch (RuntimeException malformed) {
+                LOGGER.warn("Rejected a malformed warp chase page", malformed);
+                return;
+            }
+            client.execute(() -> {
+                if (client.getConnection() == handler) {
+                    chase = view;
+                }
+            });
+        });
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> {
+            CUES.clear();
+            chase = WarpChaseView.NONE;
+        }));
     }
 }

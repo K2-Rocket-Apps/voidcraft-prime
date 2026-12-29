@@ -50,6 +50,8 @@ final class SystemReadTools {
     private final Function<ShipKey, Optional<Warp.Progress>> warp;
     private Function<ShipKey, Optional<dev.voidcraft.contract.warp.WarpScanProjection>> scanner =
             ship -> Optional.empty();
+    private Function<ShipKey, Optional<dev.voidcraft.contract.warp.WarpChaseProjection>> chase =
+            ship -> Optional.empty();
     private final Function<ShipKey, Optional<PlanetTransition.Progress>> planet;
     private final Function<ShipKey, dev.voidcraft.model.power.EmergencyPowerStatus> emergency;
 
@@ -81,17 +83,27 @@ final class SystemReadTools {
         return this;
     }
 
+    /**
+     * ADR-0187 C9: each ship's Helm chase page, as her crew are sent it.
+     *
+     * @param chase the pages
+     * @return this
+     */
+    SystemReadTools withChase(Function<ShipKey, Optional<dev.voidcraft.contract.warp.WarpChaseProjection>> chase) {
+        this.chase = Objects.requireNonNull(chase, "chase");
+        return this;
+    }
+
     List<ComputerTool> all() {
         return List.of(
                 tool("ship_system_status", "Read one system as its console shows it. warp: state, leg, charge,"
                         + " heat, progress, ETA, confirmation, refusal, checklist. scanner: warp fields by handle,"
-                        + " wakes, INTERCEPT. planet: the latest orbit"
-                        + " transition, and while an orbit entry is flown its interception (status, distance to the"
-                        + " capture line, closing and relative speed, ETA, the acceleration it counts on)."
-                        + " defense: polarization, sections, emitters, cloak devices, breach fields, stealth,"
-                        + " inhibitors. drones: each drone by number, bays, behaviour. automation: switches, systems,"
-                        + " the crew's rules, journal. fixtures: doors, airlocks and breakers by number. environment:"
-                        + " sunlight and radiation outside, hull heat, shield block and any shelter.",
+                        + " wakes, INTERCEPT. chase: ships in warp to slipstream, the catch, the chase. planet: the"
+                        + " latest orbit transition and any interception flown (status, distance to the capture"
+                        + " line, speeds, ETA, acceleration). defense: polarization, sections, emitters, cloaks,"
+                        + " breach fields, stealth, inhibitors. drones: each drone by number, bays, behaviour."
+                        + " automation: switches, systems, rules, journal. fixtures: doors, airlocks and breakers by"
+                        + " number. environment: sunlight and radiation outside, hull heat, shield block, shelter.",
                         Set.of(), true, ToolSchema.object().choice("system", "which", SYSTEMS, true).build(),
                         this::status),
                 tool("emergency_power_status", "Read the Engineering emergency controller: mode, recovery phase,"
@@ -108,7 +120,7 @@ final class SystemReadTools {
     }
 
     private static final List<String> SYSTEMS = List.of("warp", "planet", "defense", "drones", "automation",
-            "fixtures", "environment", "scanner");
+            "fixtures", "environment", "scanner", "chase");
 
     private LumenToolResult status(LumenCaller caller, JsonValue.Obj args) {
         ShipKey ship = ship(caller);
@@ -116,6 +128,8 @@ final class SystemReadTools {
         Optional<JsonValue.Obj> body = switch (system) {
             case "warp" -> warp.apply(ship).map(SystemReadTools::warpBody);
             case "scanner" -> scanner.apply(ship).map(SystemReadTools::scannerBody);
+            case "chase" -> chase.apply(ship).filter(page -> !page.equals(
+                    dev.voidcraft.contract.warp.WarpChaseProjection.NONE)).map(SystemReadTools::chaseBody);
             case "planet" -> planet.apply(ship).map(SystemReadTools::planetBody);
             case "defense" -> BridgeStationBridge.defenseViews().flatMap(views -> views.apply(ship))
                     .map(SystemReadTools::defense);
@@ -128,6 +142,7 @@ final class SystemReadTools {
         return LumenToolResult.ok(body.orElseGet(() -> JsonValue.object().put("explanation", switch (system) {
             case "warp" -> "This ship has no warp drive running.";
             case "scanner" -> "This ship's warp scanner has not been read: she has none, or she is not in space.";
+            case "chase" -> "Her warp scanner reads no ship in warp, and there is no chase.";
             case "planet" -> "No planet transition has been asked for this ship since the server started.";
             case "defense" -> "This ship has no hull defense fitted.";
             case "drones" -> "This ship has no repair drones.";
@@ -178,6 +193,53 @@ final class SystemReadTools {
     }
 
     /** ADR-0186: exactly what the crew's picture holds, never more. */
+    private static JsonValue.Obj chaseBody(dev.voidcraft.contract.warp.WarpChaseProjection page) {
+        List<JsonValue> ships = new ArrayList<>();
+        for (dev.voidcraft.contract.warp.WarpChaseProjection.Row row : page.rows()) {
+            JsonValue.ObjBuilder each = JsonValue.object().put("handle", row.handle()).put("what", row.label());
+            row.kind().ifPresent(kind -> each.put("drive", words(kind)));
+            if (row.factor() != 0) {
+                each.put("warpFactor", row.factor());
+            }
+            if (!row.toName().isEmpty()) {
+                each.put("to", row.toName());
+            }
+            if (!row.fromName().isEmpty()) {
+                each.put("from", row.fromName());
+            }
+            if (row.progressPermille() > 0) {
+                each.put("progressPercent", row.progressPermille() / 10);
+            }
+            if (row.etaTicks() >= 0) {
+                each.put("etaSeconds", row.etaTicks() / 20);
+            }
+            if (row.wakeAgeTicks() > 0) {
+                each.put("wakeAgeSeconds", row.wakeAgeTicks() / 20);
+            }
+            row.chance().ifPresent(chance -> {
+                each.put("catchable", chance.possible());
+                if (chance.possible()) {
+                    each.put("catchSeconds", chance.ticks() / 20).put("catchPercent", chance.permille() / 10);
+                } else {
+                    each.put("why", chance.why().text()).put("fix", chance.why().fix());
+                }
+                if (chance.yours() != 0) {
+                    each.put("yourChaseFactor", chance.yours());
+                }
+                if (chance.hers() != 0) {
+                    each.put("herChaseFactor", chance.hers());
+                }
+            });
+            ships.add(each.build());
+        }
+        JsonValue.ObjBuilder body = JsonValue.object().put("chase", words(page.join()))
+                .put("ships", JsonValue.array(ships)).put("bubbleHolds", page.cap());
+        if (page.chased() != -1) {
+            body.put("chased", page.chased()).put("side", words(page.side())).put("shipsInHerBubble", page.mates());
+        }
+        return body.build();
+    }
+
     private static JsonValue.Obj scannerBody(dev.voidcraft.contract.warp.WarpScanProjection picture) {
         List<JsonValue> fields = new ArrayList<>();
         for (dev.voidcraft.contract.warp.WarpScanProjection.Row row : picture.rows()) {

@@ -817,6 +817,7 @@ final class ScenarioHarness {
         stationBus.register(new dev.voidcraft.domain.station.PlanetTransitionHandler(java.util.Optional::empty));
         dev.voidcraft.domain.station.WarpCommandHandler.all(java.util.Optional::empty).forEach(stationBus::register);
         stationBus.register(new dev.voidcraft.domain.station.InterceptCommandHandler(java.util.Optional::empty));
+        stationBus.register(new dev.voidcraft.domain.station.SlipstreamCommandHandler(java.util.Optional::empty));
         dev.voidcraft.domain.station.DroneCommandHandler.all(drones).forEach(stationBus::register);
         stationBus.register(new HelmIntentHandler(helmCommands));
         stationBus.register(new PowerPriorityHandler(registry, allocationCommands));

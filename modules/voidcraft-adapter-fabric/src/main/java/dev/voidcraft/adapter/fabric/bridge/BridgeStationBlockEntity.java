@@ -1767,13 +1767,16 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      *
      * @param player the seated operator
      * @param payload the order: a {@code WarpPayload}, (ADR-0185) a {@code WarpFactorPayload}, or (ADR-0186) an
-     *     {@code InterceptPayload}, sent as {@code nav.intercept} from the Helm or the Captain's chair
+     *     {@code InterceptPayload}, sent as {@code nav.intercept} from the Helm or the Captain's chair, or (ADR-0187)
+     *     a {@code SlipstreamPayload} or {@code SlipstreamCancelPayload}, sent as {@code nav.slipstream} from the same
      * @return the submission's answer, empty when this console gives no warp orders or the player holds no session here
      */
     public Optional<CommandAcknowledgement> submitWarp(Player player, CommandPayload payload) {
         if (!(payload instanceof CommandPayload.WarpPayload)
                 && !(payload instanceof CommandPayload.WarpFactorPayload)
-                && !(payload instanceof CommandPayload.InterceptPayload)) {
+                && !(payload instanceof CommandPayload.InterceptPayload)
+                && !(payload instanceof CommandPayload.SlipstreamPayload)
+                && !(payload instanceof CommandPayload.SlipstreamCancelPayload)) {
             throw new IllegalArgumentException("not a warp order: " + payload);
         }
         StationCommandKind kind;
@@ -1784,6 +1787,13 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                 return Optional.empty();
             }
             kind = dev.voidcraft.model.station.StationCommandKinds.NAV_INTERCEPT;
+        } else if (payload instanceof CommandPayload.SlipstreamPayload
+                || payload instanceof CommandPayload.SlipstreamCancelPayload) {
+            // ADR-0187: SLIPSTREAM is the Helm's navigation order, from the Captain's chair too, as INTERCEPT is.
+            if (!role.equals(StationRoles.HELM) && !role.equals(StationRoles.CAPTAIN)) {
+                return Optional.empty();
+            }
+            kind = dev.voidcraft.model.station.StationCommandKinds.NAV_SLIPSTREAM;
         } else if (role.equals(StationRoles.HELM)) {
             kind = dev.voidcraft.model.station.StationCommandKinds.WARP_HELM;
         } else if (role.equals(StationRoles.ENGINEERING)) {

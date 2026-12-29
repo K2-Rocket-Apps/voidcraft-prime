@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.domain.warp.BubbleSlots;
 import dev.voidcraft.domain.warp.SlipstreamSolve;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.warp.Warp;
 import dev.voidcraft.model.warp.Warp.Refusal;
 import java.util.List;
 import java.util.Map;
@@ -44,7 +45,7 @@ class WarpChasesTest {
         assertEquals(HER, pursuit.chased());
         assertEquals(3, pursuit.handle());
         assertEquals(BubbleSlots.Side.BEHIND, pursuit.side());
-        assertEquals(WarpChases.Join.PURSUING, pursuit.join());
+        assertEquals(Warp.ChaseJoin.PURSUING, pursuit.join());
         chases.cancel(ONE);
         assertTrue(chases.of(ONE).isEmpty());
     }
@@ -56,7 +57,7 @@ class WarpChasesTest {
         assertEquals(List.of(), plan(chases, 800), "not yet: more than its notice ahead");
         List<WarpChases.Tear> told = plan(chases, 900);
         assertEquals(List.of(new WarpChases.Tear(HER, 1_000, List.of(ONE))), told);
-        assertEquals(WarpChases.Join.BREAKING_IN, chases.of(ONE).orElseThrow().join());
+        assertEquals(Warp.ChaseJoin.BREAKING_IN, chases.of(ONE).orElseThrow().join());
         assertEquals(1_000, chases.of(ONE).orElseThrow().tearTick());
         assertEquals(List.of(), plan(chases, 920), "told once");
         assertEquals(List.of(), chases.due(999));
@@ -96,7 +97,7 @@ class WarpChasesTest {
         assertEquals(List.of(), plan(chases, 900), "the group's tear is the latest of the window, 1,150");
         List<WarpChases.Tear> told = plan(chases, 1_050);
         assertEquals(List.of(new WarpChases.Tear(HER, 1_150, List.of(ONE, TWO))), told);
-        assertEquals(WarpChases.Join.PURSUING, chases.of(THREE).orElseThrow().join(), "the next break-in");
+        assertEquals(Warp.ChaseJoin.PURSUING, chases.of(THREE).orElseThrow().join(), "the next break-in");
     }
 
     @Test
@@ -143,9 +144,9 @@ class WarpChasesTest {
         WarpChases chases = chasing(ONE, TWO);
         chases.failed(ONE, Refusal.BUBBLE_FULL);
         chases.joined(TWO);
-        assertEquals(WarpChases.Join.FAILED, chases.of(ONE).orElseThrow().join());
+        assertEquals(Warp.ChaseJoin.FAILED, chases.of(ONE).orElseThrow().join());
         assertEquals(Refusal.BUBBLE_FULL, chases.of(ONE).orElseThrow().why());
-        assertEquals(WarpChases.Join.IN_BUBBLE, chases.of(TWO).orElseThrow().join());
+        assertEquals(Warp.ChaseJoin.IN_BUBBLE, chases.of(TWO).orElseThrow().join());
         chases.solved(ONE, at(1_000), 0);
         chases.solved(TWO, at(1_000), 0);
         assertEquals(List.of(), plan(chases, 950), "neither breaks in again");

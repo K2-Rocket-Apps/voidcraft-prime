@@ -3,6 +3,7 @@ package dev.voidcraft.bootstrap.warp;
 import dev.voidcraft.domain.warp.BubbleSlots;
 import dev.voidcraft.domain.warp.SlipstreamSolve;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.warp.Warp.ChaseJoin;
 import dev.voidcraft.model.warp.Warp.Refusal;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -37,20 +38,6 @@ final class WarpChases {
     /** How far apart two catches may fall and still break in together: 10 s. */
     static final long WINDOW_TICKS = 200;
 
-    /** Where a pursuit stands, as the chaser's Helm shows it. Sent by ordinal: appended only. */
-    enum Join {
-        /** No pursuit. */
-        NONE,
-        /** Pursuing: solved and waiting to catch her. */
-        PURSUING,
-        /** The tear is told: the wall gives on {@link Pursuit#tearTick}. */
-        BREAKING_IN,
-        /** In her bubble, a guest. */
-        IN_BUBBLE,
-        /** It came to nothing; {@link Pursuit#why} says why. */
-        FAILED
-    }
-
     /**
      * One chaser's pursuit.
      *
@@ -64,7 +51,7 @@ final class WarpChases {
      * @param tearTick the tick the wall gives, once told; 0 before
      * @param why why it failed, or {@link Refusal#NONE}
      */
-    record Pursuit(ShipKey chaser, ShipKey chased, int handle, BubbleSlots.Side side, long since, Join join,
+    record Pursuit(ShipKey chaser, ShipKey chased, int handle, BubbleSlots.Side side, long since, ChaseJoin join,
             Optional<SlipstreamSolve.Catch> solved, long tearTick, Refusal why) {
         Pursuit {
             Objects.requireNonNull(chaser, "chaser");
@@ -75,7 +62,7 @@ final class WarpChases {
             Objects.requireNonNull(why, "why");
         }
 
-        private Pursuit with(Join next, Optional<SlipstreamSolve.Catch> catchNow, long tear, Refusal reason) {
+        private Pursuit with(ChaseJoin next, Optional<SlipstreamSolve.Catch> catchNow, long tear, Refusal reason) {
             return new Pursuit(chaser, chased, handle, side, since, next, catchNow, tear, reason);
         }
     }
@@ -114,7 +101,7 @@ final class WarpChases {
             throw new IllegalArgumentException("a ship does not chase herself");
         }
         cancel(chaser);
-        pursuits.put(chaser, new Pursuit(chaser, chased, handle, side, tick, Join.PURSUING, Optional.empty(), 0,
+        pursuits.put(chaser, new Pursuit(chaser, chased, handle, side, tick, ChaseJoin.PURSUING, Optional.empty(), 0,
                 Refusal.NONE));
     }
 
@@ -163,7 +150,7 @@ final class WarpChases {
      */
     void solved(ShipKey chaser, SlipstreamSolve.Catch solve, long now) {
         Pursuit pursuit = pursuits.get(chaser);
-        if (pursuit == null || pursuit.join() != Join.PURSUING) {
+        if (pursuit == null || pursuit.join() != ChaseJoin.PURSUING) {
             return;
         }
         Optional<SlipstreamSolve.Catch> was = pursuit.solved();
@@ -171,7 +158,7 @@ final class WarpChases {
                 && was.get().catchTick() <= now) {
             return;
         }
-        pursuits.put(chaser, pursuit.with(Join.PURSUING, Optional.of(solve), 0, Refusal.NONE));
+        pursuits.put(chaser, pursuit.with(ChaseJoin.PURSUING, Optional.of(solve), 0, Refusal.NONE));
     }
 
     /**
@@ -184,7 +171,7 @@ final class WarpChases {
         Pursuit pursuit = pursuits.get(chaser);
         if (pursuit != null) {
             cancel(chaser);
-            pursuits.put(chaser, pursuit.with(Join.FAILED, pursuit.solved(), pursuit.tearTick(), why));
+            pursuits.put(chaser, pursuit.with(ChaseJoin.FAILED, pursuit.solved(), pursuit.tearTick(), why));
         }
     }
 
@@ -196,13 +183,13 @@ final class WarpChases {
     void joined(ShipKey chaser) {
         Pursuit pursuit = pursuits.get(chaser);
         if (pursuit != null) {
-            pursuits.put(chaser, pursuit.with(Join.IN_BUBBLE, pursuit.solved(), pursuit.tearTick(), Refusal.NONE));
+            pursuits.put(chaser, pursuit.with(ChaseJoin.IN_BUBBLE, pursuit.solved(), pursuit.tearTick(), Refusal.NONE));
         }
     }
 
     /**
      * Plans each host's next break-in from the pursuits solved catchable, and tells it once it is
-     * {@link #NOTICE_TICKS} away: then it is locked and its chasers are {@link Join#BREAKING_IN}.
+     * {@link #NOTICE_TICKS} away: then it is locked and its chasers are {@link ChaseJoin#BREAKING_IN}.
      *
      * @param hostOf the bubble each chased ship flies in: her group's leader, or herself
      * @param arrivalOf the tick each host arrives, or null when it is not known (no break-in is planned into her)
@@ -212,7 +199,7 @@ final class WarpChases {
     List<Tear> plan(UnaryOperator<ShipKey> hostOf, Function<ShipKey, Long> arrivalOf, long now) {
         Map<ShipKey, List<Pursuit>> byHost = new LinkedHashMap<>();
         for (Pursuit p : pursuits.values()) {
-            if (p.join() == Join.PURSUING && p.solved().filter(SlipstreamSolve.Catch::catchable).isPresent()) {
+            if (p.join() == ChaseJoin.PURSUING && p.solved().filter(SlipstreamSolve.Catch::catchable).isPresent()) {
                 byHost.computeIfAbsent(hostOf.apply(p.chased()), host -> new ArrayList<>()).add(p);
             }
         }
@@ -247,7 +234,7 @@ final class WarpChases {
             Tear made = new Tear(host, tick, chasers);
             locked.put(host, made);
             for (Pursuit p : group) {
-                pursuits.put(p.chaser(), p.with(Join.BREAKING_IN, p.solved(), tick, Refusal.NONE));
+                pursuits.put(p.chaser(), p.with(ChaseJoin.BREAKING_IN, p.solved(), tick, Refusal.NONE));
             }
             told.add(made);
         }
@@ -263,7 +250,7 @@ final class WarpChases {
     List<Pursuit> closing() {
         List<Pursuit> out = new ArrayList<>();
         for (Pursuit p : pursuits.values()) {
-            if (p.join() == Join.PURSUING && p.solved().filter(SlipstreamSolve.Catch::catchable).isPresent()
+            if (p.join() == ChaseJoin.PURSUING && p.solved().filter(SlipstreamSolve.Catch::catchable).isPresent()
                     && closingTold.add(p.chaser())) {
                 out.add(p);
             }

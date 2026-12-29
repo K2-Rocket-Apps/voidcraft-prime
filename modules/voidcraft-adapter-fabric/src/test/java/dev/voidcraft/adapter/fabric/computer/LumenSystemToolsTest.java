@@ -279,6 +279,25 @@ class LumenSystemToolsTest {
     }
 
     @Test
+    void slipstreamOrdersSubmitTheHelmsChaseWithItsHandleAndSide() {
+        // ADR-0187: the chase page's keys send /warp slipstream <handle> <side> and /warp slipstream cancel from the
+        // Helm, nav.slipstream; the computer's orders are those commands, and nothing names a ship.
+        assertEquals(new CommandPayload.SlipstreamPayload(5, CommandPayload.SlipstreamPayload.ABOVE),
+                submitted("warp_order", JsonValue.object().put("order", "slipstream").put("handle", 5)
+                        .put("side", "above").build(), StationCommandKinds.NAV_SLIPSTREAM).payload());
+        assertEquals(new CommandPayload.SlipstreamPayload(5, CommandPayload.SlipstreamPayload.BEHIND),
+                submitted("warp_order", JsonValue.object().put("order", "slipstream").put("handle", 5).build(),
+                        StationCommandKinds.NAV_SLIPSTREAM).payload(), "no side is behind");
+        assertEquals(new CommandPayload.SlipstreamCancelPayload(), submitted("warp_order", JsonValue.object()
+                .put("order", "slipstream_cancel").build(), StationCommandKinds.NAV_SLIPSTREAM).payload());
+        assertThrows(IllegalArgumentException.class, () -> plan("warp_order", JsonValue.object()
+                .put("order", "slipstream").build()));
+        String schema = tool("warp_order").descriptor().parameters().toJson();
+        assertTrue(schema.contains("\"slipstream\"") && schema.contains("\"slipstream_cancel\"")
+                && schema.contains("\"side\"") && schema.contains("\"below\""), schema);
+    }
+
+    @Test
     void theComputerCanReachTheNewConsolesAndNoToolStandsInForSomebodysConsent() {
         assertTrue(ComputerConsoles.OFFERED.containsAll(List.of(StationRoles.TRANSPORTER, StationRoles.DEFENSE,
                 StationRoles.AUTOMATION)));

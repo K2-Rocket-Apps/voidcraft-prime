@@ -3062,6 +3062,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         }
         // ADR-0186: the Helm's INTERCEPT, judged by the same runtime.
         stationBus.register(new dev.voidcraft.domain.station.InterceptCommandHandler(() -> Optional.ofNullable(warp)));
+        stationBus.register(new dev.voidcraft.domain.station.SlipstreamCommandHandler(() -> Optional.ofNullable(warp)));
         // Issue #43, ADR-0171 D3: a ship in warp takes no flight, weapons, tractor or transporter command. Read when a
         // command is dispatched, so the runtime composed later in start-up is the one asked.
         stationBus.useDomainHold((ship, domain) -> {
@@ -3742,7 +3743,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         registry, allocation, helm, engageAll, consoleClaims,
                         ship -> Optional.ofNullable(warp).map(drive -> drive.assess(ship)),
                         ship -> Optional.ofNullable(planet).flatMap(planets -> planets.latestProgress(ship)),
-                        ship -> Optional.ofNullable(warp).flatMap(drive -> drive.scanOf(ship)));
+                        ship -> Optional.ofNullable(warp).flatMap(drive -> drive.scanOf(ship)),
+                        ship -> Optional.ofNullable(warp).map(drive -> drive.chasePageOf(ship)));
         lumen = lumenRuntime;
         bridgeReadouts.useLumen(lumenRuntime.seats());
         // ADR-0141 D5: each ship computer's own seat reads what its consoles would show, to the computer's tap only.
@@ -4439,6 +4441,22 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                     celestial(to));
                         }
 
+                        @Override
+                        public java.util.OptionalInt scanHandle(ShipKey observer, ShipKey target) {
+                            return warp == null ? java.util.OptionalInt.empty() : warp.scanHandle(observer, target);
+                        }
+
+                        @Override
+                        public dev.voidcraft.model.warp.Warp.ChaseJoin chase(ShipKey chaser) {
+                            return warp == null ? dev.voidcraft.model.warp.Warp.ChaseJoin.NONE
+                                    : warp.chaseOf(chaser);
+                        }
+
+                        @Override
+                        public dev.voidcraft.model.warp.Warp.Refusal chaseWhy(ShipKey chaser) {
+                            return warp == null ? dev.voidcraft.model.warp.Warp.Refusal.NONE : warp.chaseWhy(chaser);
+                        }
+
                         private dev.voidcraft.model.celestial.CelestialKey celestial(String key) {
                             int colon = key.indexOf(':');
                             return new dev.voidcraft.model.celestial.CelestialKey(key.substring(0, colon),
@@ -4457,6 +4475,19 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     .register(new dev.voidcraft.bootstrap.scenario.WarpScenario(false,
                             dev.voidcraft.model.warp.Warp.Kind.RIPTIDE, warpOrders))
                     .register(new dev.voidcraft.bootstrap.scenario.WarpScenario(true,
+                            dev.voidcraft.model.warp.Warp.Kind.RIPTIDE, warpOrders))
+                    // ADR-0187: the slipstream chase, from a chaser's bridge and from the quarry's, by each drive.
+                    .register(new dev.voidcraft.bootstrap.scenario.ChaseScenario(false,
+                            dev.voidcraft.model.warp.Warp.Kind.NORMAL, warpOrders))
+                    .register(new dev.voidcraft.bootstrap.scenario.ChaseScenario(true,
+                            dev.voidcraft.model.warp.Warp.Kind.NORMAL, warpOrders))
+                    .register(new dev.voidcraft.bootstrap.scenario.ChaseScenario(false,
+                            dev.voidcraft.model.warp.Warp.Kind.TRANSWARP, warpOrders))
+                    .register(new dev.voidcraft.bootstrap.scenario.ChaseScenario(true,
+                            dev.voidcraft.model.warp.Warp.Kind.TRANSWARP, warpOrders))
+                    .register(new dev.voidcraft.bootstrap.scenario.ChaseScenario(false,
+                            dev.voidcraft.model.warp.Warp.Kind.RIPTIDE, warpOrders))
+                    .register(new dev.voidcraft.bootstrap.scenario.ChaseScenario(true,
                             dev.voidcraft.model.warp.Warp.Kind.RIPTIDE, warpOrders)),
                     scenarioSystems, scenarioStage);
             scenarioManager = scenarios;

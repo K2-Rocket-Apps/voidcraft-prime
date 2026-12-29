@@ -502,6 +502,20 @@ public final class Warp {
         FAILED
     }
 
+    /** ADR-0187: where a chaser's pursuit stands, as her Helm shows it. Sent by ordinal: appended only. */
+    public enum ChaseJoin {
+        /** No pursuit. */
+        NONE,
+        /** Pursuing: solved and waiting to catch her. */
+        PURSUING,
+        /** The tear is told: the wall gives on its tick. */
+        BREAKING_IN,
+        /** In her bubble, a guest. */
+        IN_BUBBLE,
+        /** It came to nothing, and says why. */
+        FAILED
+    }
+
     /** ADR-0187: whose crew a cue is for. Ordinals are wire order. */
     public enum BreachRole {
         /** The chaser's own: they break in. */

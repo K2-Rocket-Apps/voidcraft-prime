@@ -80,7 +80,8 @@ public final class LumenRuntime {
             ComponentRegistry components, PowerAllocationSystem allocation, HelmSystem helm,
             EngageAllAutomation engageAll, ConsoleClaims claims) {
         return start(server, config, ships, gateway, permissions, matchSides, components, allocation, helm, engageAll,
-                claims, ship -> Optional.empty(), ship -> Optional.empty(), ship -> Optional.empty());
+                claims, ship -> Optional.empty(), ship -> Optional.empty(), ship -> Optional.empty(),
+                ship -> Optional.empty());
     }
 
     /**
@@ -100,6 +101,7 @@ public final class LumenRuntime {
      * @param warp each ship's warp progress, as her crew is told it
      * @param planet each ship's latest planet transition progress, as her crew was told it
      * @param scanner each ship's warp scanner picture (ADR-0186), as her crew are sent it
+     * @param chase each ship's Helm chase page (ADR-0187), as her crew are sent it
      * @return the runtime
      */
     public static LumenRuntime start(MinecraftServer server, LumenServerConfig config, VsShipAdapter ships,
@@ -111,7 +113,9 @@ public final class LumenRuntime {
             java.util.function.Function<dev.voidcraft.model.ship.ShipKey,
                     Optional<dev.voidcraft.model.planet.PlanetTransition.Progress>> planet,
             java.util.function.Function<dev.voidcraft.model.ship.ShipKey,
-                    Optional<dev.voidcraft.contract.warp.WarpScanProjection>> scanner) {
+                    Optional<dev.voidcraft.contract.warp.WarpScanProjection>> scanner,
+            java.util.function.Function<dev.voidcraft.model.ship.ShipKey,
+                    Optional<dev.voidcraft.contract.warp.WarpChaseProjection>> chase) {
         Objects.requireNonNull(config, "config");
         Objects.requireNonNull(claims, "claims");
         ShipComputers computers = new ShipComputers(components, ComputerPowerPort.ofAllocation(allocation),
@@ -156,7 +160,7 @@ public final class LumenRuntime {
             service.register(tool);
         }
         for (ComputerTool tool : new SystemReadTools(warp, planet, allocation::emergencyStatus)
-                .withScanner(scanner).all()) {
+                .withScanner(scanner).withChase(chase).all()) {
             service.register(tool);
         }
         for (ComputerTool tool : ConsoleTools.all()) {

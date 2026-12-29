@@ -225,6 +225,21 @@ final class WarpScanService {
     }
 
     /**
+     * ADR-0187: the handle a reading ship's latest picture shows a ship under, as a crew reads it off the screen; for a
+     * server seat (a scenario's crew) choosing the row it means. Never told to anybody as a ship.
+     *
+     * @param observer a reading ship
+     * @param target the ship read
+     * @return the handle she was read under in the latest pass; empty when she was not read in it
+     */
+    java.util.OptionalInt readNow(ShipKey observer, ShipKey target) {
+        Book book = books.get(Objects.requireNonNull(observer, "observer"));
+        Integer handle = book == null ? null : book.handles.get(Objects.requireNonNull(target, "target"));
+        return handle != null && book.now.containsKey(handle) ? java.util.OptionalInt.of(handle)
+                : java.util.OptionalInt.empty();
+    }
+
+    /**
      * @param observer a reading ship
      * @return the handles she holds, by the ship each names (for inspection and tests)
      */

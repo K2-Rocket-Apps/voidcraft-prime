@@ -305,6 +305,7 @@ final class DevCommandFixtureHarness {
         })).forEach(stationBus::register);
         // ADR-0186: the shipped INTERCEPT handler; with no runtime it answers every order UNAVAILABLE.
         stationBus.register(new dev.voidcraft.domain.station.InterceptCommandHandler(Optional::empty));
+        stationBus.register(new dev.voidcraft.domain.station.SlipstreamCommandHandler(Optional::empty));
         // Issue #716: the harness has no weapon system, so a weapon command is recorded as the bus hands it to
         // its handler; what the weapon system does with it is FlakFireTest's.
         stationBus.register(new RecordingWeaponHandler(StationCommandKinds.WEAPON_REQUEST_FIRE, weaponCommands));
