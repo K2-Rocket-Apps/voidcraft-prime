@@ -52,7 +52,7 @@ public final class ThrusterPlumeClientNetworking {
                 payload.shipId(), payload.modelAnchor(), payload.plumes(), ThrusterPlumeClientState.tick());
         if (originChanged) {
             ThrusterPlumeClientState.trails().forgetShip(payload.shipId());
-            dev.voidcraft.adapter.fabric.client.audio.ThrusterLoopClient.forget(client, payload.shipId());
+            dev.voidcraft.adapter.fabric.client.audio.EngineSoundClient.forget(client, payload.shipId());
         }
     }
 }

@@ -496,6 +496,7 @@ final class ScenarioHarness {
         dev.voidcraft.domain.transit.TurboliftTypes.registerInto(types);
         dev.voidcraft.domain.gravity.GravityGeneratorTypes.registerInto(types);
         dev.voidcraft.domain.warp.WarpCoilTypes.registerInto(types);
+        dev.voidcraft.domain.warp.WarpDriveCoreTypes.registerInto(types);
         // ADR-0136 D2: the ship computer's core, registered beside gravity as VoidcraftBootstrap registers it.
         dev.voidcraft.domain.computer.ComputerCoreTypes.registerInto(types);
         dev.voidcraft.domain.hangar.HangarConsoleTypes.registerInto(types);
@@ -521,6 +522,7 @@ final class ScenarioHarness {
         dev.voidcraft.domain.transit.TurboliftDiscoveryRules.registerInto(rules);
         dev.voidcraft.domain.gravity.GravityGeneratorDiscoveryRules.registerInto(rules);
         dev.voidcraft.domain.warp.WarpCoilTypes.registerDiscoveryInto(rules);
+        dev.voidcraft.domain.warp.WarpDriveCoreTypes.registerDiscoveryInto(rules);
         dev.voidcraft.domain.computer.ComputerCoreDiscoveryRules.registerInto(rules);
         dev.voidcraft.domain.hangar.HangarConsoleDiscoveryRules.registerInto(rules);
         ThrusterDiscoveryRules.registerInto(rules);
@@ -610,6 +612,8 @@ final class ScenarioHarness {
         gas = new CompartmentAtmosphereSystem(atmosphere, registry, allocation, AtmosphereTuning.defaults(),
                 Optional.of(journal));
         world.lifecycle().addLifecycleListener(gas);
+        allocation.rateLifeSupport(grade -> dev.voidcraft.model.atmosphere.LifeSupportMath.wattsFor(gas.tuning(),
+                grade));
         atmosphereDriver = new AtmosphereTickDriver(atmosphere, gas, 4_096);
         decompression = new DecompressionSystem(registry, atmosphere, atmosphere, gas, allocation, world.state(),
                 NO_ENTITIES, DecompressionTuning.defaults());
@@ -815,6 +819,7 @@ final class ScenarioHarness {
         stationBus.register(new PowerPriorityHandler(registry, allocationCommands));
         stationBus.register(new PowerBreakerHandler(registry, powerCommands));
         stationBus.register(new dev.voidcraft.domain.station.EmergencyPowerModeHandler(power));
+        stationBus.register(new dev.voidcraft.domain.station.LifeSupportLockHandler(allocation));
         stationBus.register(new AtmosphereDoorHandler(registry, decompression));
         stationBus.register(new AirlockCycleHandler(registry, airlocks));
         stationBus.register(new AirlockOverrideHandler(registry, decompression));
@@ -991,6 +996,8 @@ final class ScenarioHarness {
                 ship -> InterferenceBand.NONE, tractors::heldStrain).withCombat(combatStatus::record)
                         .withEnvironment(ship -> environment == null ? Optional.empty() : environment.readout(ship)),
                 () -> world.tick().tick());
+        allocation.attachLockInputs(combatStatus::status, shipConditions::level);
+        shipConditions.attachLifeSupportLock(ship -> allocation.lifeSupportStatus(ship).active());
         bridgeAlerts = bridgeAlertEntries.withConditionLevel(shipConditions::level);
         bridgeStatus = new BridgeStatusSourceImpl(reactors, helm, registry, bridgeAlerts,
                 HullCameraPowerPort.ofAllocation(allocation), knowledge, targetDesignations, viewerSelections,

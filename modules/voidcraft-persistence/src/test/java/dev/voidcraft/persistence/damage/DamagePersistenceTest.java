@@ -98,6 +98,34 @@ class DamagePersistenceTest {
         }
     }
 
+    @Test
+    void aQueuedShotKeepsItsShieldSourceAcrossARestartAtSchemaEight() {
+        DamageCodec codec = new DamageCodec();
+        // A queue that names no source is written at the schema an older build can still read.
+        byte[] plain = codec.encode(snapshot());
+        assertEquals(6, java.nio.ByteBuffer.wrap(plain).getInt(Long.BYTES));
+        for (dev.voidcraft.model.shield.ShieldHitSource source
+                : dev.voidcraft.model.shield.ShieldHitSource.values()) {
+            if (source == dev.voidcraft.model.shield.ShieldHitSource.OTHER) {
+                continue;
+            }
+            DamageRequest shot = externalRequest(11L).withShieldSource(source);
+            // The shot was accepted as sequence 11, so the watermark is 11 and the next attempt 12.
+            DamageStateSnapshot queued = new DamageStateSnapshot(DamageStateSnapshot.SCHEMA_VERSION, SHIP, 1L, 2L,
+                    12L, 11L, 0L, List.of(), List.of(new QueuedDamage(1L, shot, new ModelPoint(1.5, 2.5, 3.5),
+                            new ModelPoint(0.5, 2.5, 3.5), Optional.empty(), Optional.empty(), 1L, 0)));
+            byte[] bytes = codec.encode(queued);
+            assertEquals(8, java.nio.ByteBuffer.wrap(bytes).getInt(Long.BYTES));
+            DamageStateSnapshot restored = codec.decode(bytes);
+            assertEquals(queued, restored);
+            assertEquals(source, restored.queued().get(0).request().shieldSource());
+            assertArrayEquals(bytes, codec.encode(restored));
+            // The same body read as schema 7 has a byte left over: refused, never silently misread.
+            byte[] body = java.util.Arrays.copyOfRange(bytes, Long.BYTES + Integer.BYTES, bytes.length);
+            assertThrows(CorruptDamageDataException.class, () -> codec.decode(DamageCodec.frame(7, body)));
+        }
+    }
+
     private static DamageStateSnapshot readWithVersionSixGate(byte[] bytes) {
         // The previous reader rejected unsupported versions before reading any queue entries.
         int version = java.nio.ByteBuffer.wrap(bytes).getInt(Long.BYTES);

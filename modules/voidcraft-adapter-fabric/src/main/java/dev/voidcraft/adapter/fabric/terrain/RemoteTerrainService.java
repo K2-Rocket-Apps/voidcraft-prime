@@ -211,7 +211,7 @@ public final class RemoteTerrainService {
     private final TerrainDirtyBook dirty = new TerrainDirtyBook(MAX_DIRTY);
     /** Each connected player's share and hello gate, kept across their hellos so a hello cannot reset either. */
     private final Map<UUID, TerrainShare> shares = new HashMap<>();
-    private final Map<UUID, dev.voidcraft.domain.farhull.HelloGate> gates = new HashMap<>();
+    private final Map<UUID, dev.voidcraft.contract.farhull.HelloGate> gates = new HashMap<>();
     private final ThreadPoolExecutor worker = new ThreadPoolExecutor(1, 1, 30, TimeUnit.SECONDS,
             new ArrayBlockingQueue<>(64), runnable -> {
                 Thread thread = new Thread(runnable, "voidcraft-terrain-pages");
@@ -337,7 +337,7 @@ public final class RemoteTerrainService {
             return;
         }
         UUID id = player.getUUID();
-        if (gates.computeIfAbsent(id, ignored -> new dev.voidcraft.domain.farhull.HelloGate())
+        if (gates.computeIfAbsent(id, ignored -> new dev.voidcraft.contract.farhull.HelloGate())
                 .offer(radiusChunks, server.getTickCount())) {
             start(player, radiusChunks);
         }

@@ -61,7 +61,7 @@ final class TranswarpSky {
         double sway = WarpLook.sway();
         double k = v.snapClock(now);
         if (v.warpSpace(now) > 0) {
-            return TranswarpMotion.underWay(t, sway, calm);
+            return WarpStorm.thrown(TranswarpMotion.underWay(t, sway, calm), now);
         }
         double q = v.catchClock(now);
         return q >= 0 ? TranswarpMotion.arrival(q, t, sway, calm)
@@ -120,15 +120,22 @@ final class TranswarpSky {
         WarpHull h = hull.orElseGet(() -> new WarpHull(new double[] {camera.x, camera.y, camera.z},
                 new double[] {travel[1], 0, -travel[0]}, new double[] {0, 1, 0}, new double[] {travel[0], 0, travel[1]},
                 new double[] {20, 12, 60}));
+        // Where the group is, is measured from where she really is, as the camera measures it.
+        WarpHull rest = client.player == null ? h : WarpHold.aboard(client.player)
+                .flatMap(id -> WarpHull.of(client.level, id, true)).orElse(h);
         double la = h.length();
         TranswarpMotion.Pose p = pose(now);
         try {
             if (space > 0) {
-                double[] eye = outside ? inTunnel(h, camera, la)
-                        : new double[] {p.right() / TranswarpMotion.TUNNEL_RADIUS,
-                            p.up() / TranswarpMotion.TUNNEL_RADIUS, p.along() / TranswarpMotion.TUNNEL_RADIUS};
-                return WarpGpu.tunnel(pose, h.right(), h.up(), h.bow(), eye, t,
-                        TranswarpMotion.endLight(v.secondsToDropOut(now)), space);
+                dev.voidcraft.client.warp.WarpShots.Flock f = WarpMates.flock(rest, now);
+                double wide = f.tunnel();
+                // A group flies in one tunnel, wide enough for all of it; she is where in it her place is.
+                double[] eye = outside ? inTunnel(h, camera, f)
+                        : new double[] {(p.right() * la - f.centre()[0]) / wide, (p.up() * la - f.centre()[1]) / wide,
+                            p.along() * la / wide};
+                double end = TranswarpMotion.endLight(v.secondsToDropOut(now));
+                return WarpStorm.tunnel(pose, new double[][] {h.right(), h.up(), h.bow()}, eye, t, end, space, now)
+                        || WarpGpu.tunnel(pose, h.right(), h.up(), h.bow(), eye, t, end, space);
             }
             if (outside) {
                 return true;
@@ -158,13 +165,13 @@ final class TranswarpSky {
     }
 
     /** Where the Warp camera is in the tunnel, in its radii, never outside its wall. */
-    private static double[] inTunnel(WarpHull h, Vec3 camera, double la) {
-        double[] middle = h.at(camera, 0, 0, 0);
+    private static double[] inTunnel(WarpHull h, Vec3 camera, dev.voidcraft.client.warp.WarpShots.Flock f) {
+        double[] middle = h.at(camera, f.centre()[0], f.centre()[1], f.centre()[2]);
         double[][] axes = {h.right(), h.up(), h.bow()};
         double[] eye = new double[3];
         for (int a = 0; a < 3; a++) {
             eye[a] = -(middle[0] * axes[a][0] + middle[1] * axes[a][1] + middle[2] * axes[a][2])
-                    / (la * TranswarpMotion.TUNNEL_RADIUS);
+                    / f.tunnel();
         }
         double off = Math.hypot(eye[0], eye[1]);
         if (off > 0.86) {

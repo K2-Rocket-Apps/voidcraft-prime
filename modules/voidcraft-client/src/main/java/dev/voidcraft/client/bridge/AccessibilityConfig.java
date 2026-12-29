@@ -64,7 +64,7 @@ public record AccessibilityConfig(
      *
      * <p>This is the single accessibility volume path: the shield impact cue reaches it through
      * {@code ShieldImpactPresentation#audioVolume}, and every Issue #168 combat cue and the engine
-     * loop reach it through {@code CombatAudio} and {@code ThrusterLoopController}, and the tractor
+     * sounds reach it through {@code CombatAudio} and {@code EngineSoundController}, and the tractor
      * beam's hum through {@code TractorLoopController}. A new audio cue
      * calls this rather than reading {@link #volumeScale} itself, so the setting cannot be honoured
      * by some cues and forgotten by others.

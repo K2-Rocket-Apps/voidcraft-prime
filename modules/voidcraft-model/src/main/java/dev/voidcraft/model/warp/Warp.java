@@ -169,7 +169,14 @@ public final class Warp {
          * ADR-0171 Amendment 7: her field is full or filling, and it is still turning her onto her lane. Appended, so
          * no refusal's wire number moves.
          */
-        NOT_LINED_UP("she is still coming about onto her lane", "wait for her bow");
+        NOT_LINED_UP("she is still coming about onto her lane", "wait for her bow"),
+        /**
+         * ADR-0185: the drive her crew chose needs its core (a Transwarp or Riptide core), and she has none that works
+         * and is served. Appended, so no refusal's wire number moves.
+         */
+        NO_DRIVE_CORE("she has no working core for that drive", "fit and power its core, or choose Warp"),
+        /** ADR-0185: the factor asked for is past what her coils, or her drive's core, can reach. Appended. */
+        FACTOR_TOO_HIGH("her coils or core cannot reach that factor", "choose a lower factor");
 
         /**
          * ADR-0171 Amendment 5's classification of every restriction: whether an emergency warp overrides it. An
@@ -191,7 +198,7 @@ public final class Warp {
                         NAVIGATION_LOST, DESTROYED, DESTINATION_UNAVAILABLE, BLOCKED, POLICY, TOO_FAST,
                         IN_GRAVITY_WELL, NOT_IN_SPACE, NOT_CHARGED, BUBBLE_FULL, BUSY, NOTHING_TO_ABORT,
                         NOTHING_TO_RESUME, TOO_LATE, NOT_AUTHORISED, NOTHING_ARMED, NO_FUNCTIONAL_COIL,
-                        NOT_LINED_UP -> false;
+                        NOT_LINED_UP, NO_DRIVE_CORE, FACTOR_TOO_HIGH -> false;
             };
         }
 
@@ -233,7 +240,9 @@ public final class Warp {
         /** A restart could not continue the transit. */
         RECOVERY,
         /** The destination could not take her when she arrived (it left the registry, or nowhere was clear). */
-        DESTINATION_LOST
+        DESTINATION_LOST,
+        /** ADR-0185: the Transwarp or Riptide core carrying her was destroyed or damaged. Appended. */
+        DRIVE_CORE_LOST
     }
 
     /** One line of the guards checklist the crew sees: a check and whether it passes. */
@@ -271,12 +280,17 @@ public final class Warp {
      *     {@link #MAX_OVERRIDES}, each {@link Refusal#overridable() overridable}
      * @param legMetres the length of the leg she is on, metres, 0 when no leg is in hand: with the progress and the
      *     eta it is what her sensors read as the speed and the distance going by in transit
-     * @param kind which way she goes: the crew's choice, and an ordinary warp while an emergency one is authorised
+     * @param kind which way she goes: the crew's choice, or Warp for an emergency warp whose drive has no working core
+     * @param factor the warp factor she flies at (ADR-0185), 1 to 9; 0 from a sender that said none (version 4)
+     * @param topFactor the highest factor her chosen drive reaches now, 1 to 9; 0 from a sender that said none
+     * @param drives which drives she can choose now, a bitmask by {@link Kind} ordinal: bit 0 Warp (always), bit 1
+     *     Transwarp, bit 2 Riptide (a working core for each)
      */
     public record Progress(long request, State state, Refusal refusal, DropCause dropCause, String fromName,
             String toName, int chargePermille, int coilHeatPermille, int progressPermille, long etaTicks,
             boolean confirmed, float headingX, float headingZ, List<Check> checks, boolean emergency, int coils,
-            int functionalCoils, Refusal emergencyBlock, List<Refusal> overridden, double legMetres, Kind kind) {
+            int functionalCoils, Refusal emergencyBlock, List<Refusal> overridden, double legMetres, Kind kind,
+            int factor, int topFactor, int drives) {
 
         /** The longest system name sent. */
         public static final int MAX_NAME = 40;
@@ -308,9 +322,29 @@ public final class Warp {
                     || coils < 0 || coils > MAX_COILS || functionalCoils < 0 || functionalCoils > coils
                     || emergencyBlock.overridable() || overridden.size() > MAX_OVERRIDES
                     || overridden.stream().anyMatch(r -> !r.overridable())
-                    || !Double.isFinite(legMetres) || legMetres < 0) {
+                    || !Double.isFinite(legMetres) || legMetres < 0
+                    || factor < 0 || factor > WarpFactors.MAX || topFactor < 0 || topFactor > WarpFactors.MAX
+                    || (topFactor > 0 && factor > topFactor) || drives < 0 || drives >= 1 << Kind.values().length) {
                 throw new IllegalArgumentException("invalid warp progress");
             }
+        }
+
+        /** The record before ADR-0185 (wire version 4): no factor said, and Warp the only drive offered. */
+        public Progress(long request, State state, Refusal refusal, DropCause dropCause, String fromName,
+                String toName, int chargePermille, int coilHeatPermille, int progressPermille, long etaTicks,
+                boolean confirmed, float headingX, float headingZ, List<Check> checks, boolean emergency, int coils,
+                int functionalCoils, Refusal emergencyBlock, List<Refusal> overridden, double legMetres, Kind kind) {
+            this(request, state, refusal, dropCause, fromName, toName, chargePermille, coilHeatPermille,
+                    progressPermille, etaTicks, confirmed, headingX, headingZ, checks, emergency, coils,
+                    functionalCoils, emergencyBlock, overridden, legMetres, kind, 0, 0, 1);
+        }
+
+        /**
+         * @param way a drive
+         * @return whether she can choose it now
+         */
+        public boolean offers(Kind way) {
+            return (drives & 1 << way.ordinal()) != 0;
         }
 
         /** The record of an ordinary warp (wire versions 1 to 3). */
@@ -366,13 +400,21 @@ public final class Warp {
      * @param headingX the direction of travel's x, a unit vector in the horizontal plane with {@code headingZ}
      * @param headingZ the direction of travel's z
      * @param way which way she goes to warp, so those outside see the right one
+     * @param seed a {@link EventKind#TURBULENCE}'s own number, so every client draws its blows from the same sides;
+     *     zero for every other kind (wire version 3)
      */
     public record Event(EventKind kind, double x, double y, double z, float radius, float headingX, float headingZ,
-            Kind way) {
+            Kind way, long seed) {
 
         /** An ordinary warp's event (wire version 1). */
         public Event(EventKind kind, double x, double y, double z, float radius, float headingX, float headingZ) {
             this(kind, x, y, z, radius, headingX, headingZ, Kind.NORMAL);
+        }
+
+        /** An event with no seed (wire version 2). */
+        public Event(EventKind kind, double x, double y, double z, float radius, float headingX, float headingZ,
+                Kind way) {
+            this(kind, x, y, z, radius, headingX, headingZ, way, 0);
         }
 
         public Event {
@@ -382,6 +424,43 @@ public final class Warp {
                     || !Float.isFinite(headingX) || !Float.isFinite(headingZ)
                     || Math.abs(headingX * headingX + headingZ * headingZ - 1) > 0.01f) {
                 throw new IllegalArgumentException("invalid warp event");
+            }
+        }
+    }
+
+    /**
+     * One ship of a group that goes to warp as one (the owner's order of 2026-12-29), as her crew are told it.
+     *
+     * @param ship the ship, by the engine id the client knows her by
+     * @param place her place in the group, 0 the leader, to 6
+     * @param beatSeconds how long after the leader she snaps into the lane, seconds, to a float's precision
+     */
+    public record Mate(long ship, int place, double beatSeconds) {
+        /** The most places a group has. */
+        public static final int PLACES = 7;
+
+        public Mate {
+            if (place < 0 || place >= PLACES || !Double.isFinite(beatSeconds) || beatSeconds < 0
+                    || beatSeconds > 60) {
+                throw new IllegalArgumentException("invalid warp group mate");
+            }
+            // Told as a float: held as one, so what is sent is what is read.
+            beatSeconds = (float) beatSeconds;
+        }
+    }
+
+    /**
+     * The group the ship a crew is aboard goes to warp in: every ship of it, herself included, in place order; empty
+     * when she goes alone.
+     *
+     * @param ship the ship they are aboard, by her engine id
+     * @param mates the group's ships, at most {@link Mate#PLACES}
+     */
+    public record Group(long ship, List<Mate> mates) {
+        public Group {
+            mates = List.copyOf(Objects.requireNonNull(mates, "mates"));
+            if (mates.size() > Mate.PLACES) {
+                throw new IllegalArgumentException("a warp group is at most " + Mate.PLACES + " ships");
             }
         }
     }

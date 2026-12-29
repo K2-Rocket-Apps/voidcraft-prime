@@ -39,8 +39,9 @@ final class RiptideOutside implements WarpPainter {
 
     /** @return how she is drawn under way, from the Warp camera */
     static RiptideMotion.Pose underWay(long nanos, boolean calm) {
-        return RiptideMotion.underWay(WarpClient.visuals().secondsSinceJump(nanos), nanos / 1e9,
-                RiptideSky.stream(nanos).stream(), WarpLook.sway(), calm);
+        return WarpMates.leaving(WarpStorm.thrown(RiptideMotion.underWay(WarpMates.since(nanos,
+                WarpClient.visuals().secondsSinceJump(nanos)), WarpMates.clock(nanos),
+                RiptideSky.stream(nanos).stream(), WarpLook.sway(), calm), nanos), nanos);
     }
 
     static double[] drawn(WarpHull by, RiptideMotion.Pose p) {
@@ -92,9 +93,9 @@ final class RiptideOutside implements WarpPainter {
         }
         double flash = clock > 0 ? 4 * Math.exp(-3 * clock) : 0;
         float f = (float) (flash > 0.48 ? flash * (dim ? 0.25 : 1) : 0);
-        WarpLight.hull(context, turned, centre, p.stretch(), now / 1e9, new WarpLight.HullLight(seen,
+        WarpLight.hull(context, ship, turned, centre, p.stretch(), now / 1e9, new WarpLight.HullLight(seen,
                 WarpLight.KEY_SPACE, WarpLight.SIDE_SPACE, WarpLight.RIM, new double[] {0, la * 0.5, plane + la * 0.2},
-                new float[] {f * SPLASH[0], f * SPLASH[1], f * SPLASH[2]}), cut ? plane : Double.NaN);
+                new float[] {f * SPLASH[0], f * SPLASH[1], f * SPLASH[2]}), cut ? plane : Double.NaN, in ? 1 : -1);
         if (!cut && p.stretch() < 1.05) {
             WarpWindows.draw(context, Minecraft.getInstance().level, ship, seen);
         }
@@ -138,10 +139,11 @@ final class RiptideOutside implements WarpPainter {
         RiptideMotion.Pose p = underWay(now, calm);
         double[] o = drawn(h, p);
         WarpLight.corners(1);
-        WarpLight.hull(context, TranswarpOutside.rolled(h, p.roll()), h.at(camera, o[0], o[1], o[2]), p.stretch(),
-                now / 1e9, new WarpLight.HullLight(p.visible() ? 1 : 0, WarpLight.KEY_WARP, WarpLight.SIDE_WARP,
-                        WarpLight.RIM, new double[] {0, h.length() * 0.5, h.length() * 12}, new float[] {0, 0, 0}),
-                Double.NaN);
+        WarpLight.hull(context, ship, TranswarpOutside.rolled(h, p.roll()), h.at(camera, o[0], o[1], o[2]), p.stretch(),
+                now / 1e9, WarpStorm.lit(new WarpLight.HullLight(p.visible() ? 1 : 0, WarpLight.KEY_WARP,
+                        WarpLight.SIDE_WARP, WarpLight.RIM, new double[] {0, h.length() * 0.5, h.length() * 12},
+                        new float[] {0, 0, 0}), h, WarpStorm.spray(), now),
+                Double.NaN, 0);
         if (p.visible() && p.stretch() < 1.05) {
             WarpWindows.draw(context, Minecraft.getInstance().level, ship, 1);
         }
@@ -161,10 +163,14 @@ final class RiptideOutside implements WarpPainter {
         double[] middle = h.at(camera, 0, 0, 0);
         WarpGpu.stream(pose, middle, h, 0, t, -9, 0.35, RiptideSky.trailRadius(h, la),
                 s.trail() * (1 - 0.72 * s.stream()) * 0.9 * 1.25, false);
-        WarpGpu.stream(pose, middle, h, 1, t, -11, 3.6, 0.8, s.stream() * 1.15, false);
+        if (!WarpMates.drawing()) {
+            // However many ride in it, it is one stream.
+            WarpGpu.stream(pose, middle, h, 1, t, -11, 3.6, 0.8, s.stream() * 1.15, false);
+        }
         skin(pose, camera, ship, h, o, now, calm, p, 1.7 + 0.5 * s.stream(), (1.05 - 0.35 * s.stream()) * 1.15);
         MovieOutside.engines(lights, TranswarpOutside.rolled(h, p.roll()), camera, o, p.engines(), 1, ENGINE);
-        if (s.join() > 0.01) {
+        WarpStorm.sparks(lights, h, camera, o, false, WarpStorm.spray(), now);
+        if (s.join() > 0.01 && !WarpMates.drawing()) {
             lights.dot(h.at(camera, 0, 0, -la * 0.6), la * 1.7 * s.join(), JOIN, s.join() * 0.8, 0.3);
         }
     }

@@ -7,6 +7,7 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.vs.client.defense.VsShipHide;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.adapter.vs.client.warp.VsWarpRenderMotion;
 import dev.voidcraft.client.warp.WarpMotion;
@@ -115,12 +116,14 @@ final class MovieOutside {
     static void clear() {
         SIGHTINGS.clear();
         WarpWindows.clear();
+        WarpMates.clear();
         VsWarpRenderMotion.clear(Minecraft.getInstance().level);
     }
 
     /** Once a client tick: ships whose motion has ended get their own render transform back. */
     static void tick(Level level) {
         VsWarpRenderMotion.tidy(level);
+        WarpHullModel.tick(level);
     }
 
     static boolean busy(long now) {
@@ -139,13 +142,21 @@ final class MovieOutside {
         double t = now / 1e9;
         boolean gpu = WarpShaders.wall != null && WarpShaders.net != null && WarpShaders.line != null
                 && WarpShaders.dot != null;
+        WarpMates.look(now);
         if (!gpu) {
             cpu(context, now, crew);
             return;
         }
         for (WarpSightings.Sighting s : SIGHTINGS.live(now)) {
             Seen seen = (Seen) s.memo;
+            if (gone(s)) {
+                // She has gone, and so have we: she is in the lane with us now.
+                continue;
+            }
             find(level, s, seen, now);
+            if (hidden(seen)) {
+                continue;
+            }
             WarpPainter painter = WarpPainter.of(s.event().way());
             if (painter != null) {
                 double q = s.arriving() ? s.arrivalClock(now) : s.departureClock(now);
@@ -163,6 +174,21 @@ final class MovieOutside {
         WarpHull own = dev.voidcraft.adapter.fabric.client.render.RenderPass.secondary() ? null
                 : WarpCamera.watched().orElse(null);
         Long mine = own == null ? null : WarpHold.aboard(client.player).orElse(null);
+        WarpPainter lane = WarpPainter.own(now);
+        WarpLight.apart(() -> WarpMates.each(now, (id, h) -> {
+            if (lane == null) {
+                underWayLight(context, camera, id, h, now, WarpMates.clock(now), calm);
+            } else {
+                lane.underWayPicture(context, camera, id, h, now, WarpClient.visuals().secondsToDropOut(now), calm);
+            }
+        }));
+        WarpLight.apart(() -> WarpMates.each(now, (id, h, k) -> {
+            if (lane == null) {
+                hullLight(context, camera, id, h, false, k, t, calm, dim);
+            } else {
+                lane.picture(context, camera, id, h, h, k, true, now, calm, dim);
+            }
+        }));
         double going = WarpCamera.going(now);
         double coming = WarpCamera.coming(now);
         WarpPainter ours = own == null ? null : WarpPainter.own(now);
@@ -194,7 +220,7 @@ final class MovieOutside {
         try {
             for (WarpSightings.Sighting s : SIGHTINGS.live(now)) {
                 Seen seen = (Seen) s.memo;
-                if (WarpPainter.of(s.event().way()) != null) {
+                if (WarpPainter.of(s.event().way()) != null || gone(s)) {
                     continue;
                 }
                 WarpHull h = seen.rest != null ? from(seen) : WarpHull.ofEvent(s.event());
@@ -204,12 +230,28 @@ final class MovieOutside {
                     departure(pose, lights, camera, h, s.departureClock(now), t, calm, dim);
                 }
             }
+            WarpMates.each(now, (id, h) -> {
+                if (lane == null) {
+                    underWay(pose, lights, camera, h, now, WarpMates.clock(now), calm);
+                } else {
+                    lane.underWayLights(pose, lights, camera, id, h, now, calm);
+                }
+            });
+            if (lane == null) {
+                WarpMates.each(now, (id, h, k) -> departure(pose, lights, camera, h, k, t, calm, dim));
+            }
+            if (own == null && WarpPainter.own(now) != null) {
+                crewSparks(lights, client, camera, now);
+            }
             if (ours != null) {
                 if (WarpCamera.transit(now)) {
                     ours.underWayLights(pose, lights, camera, mine, own, now, calm);
                 }
             } else if (own == null) {
-                crew.ifPresent(b -> crewBubble(pose, client, camera, b, t));
+                crew.ifPresent(b -> crewBubble(pose, client, camera, b, t, now));
+                if (WarpPainter.own(now) == null) {
+                    crewSparks(lights, client, camera, now);
+                }
             } else if (!Double.isNaN(going)) {
                 departure(pose, lights, camera, own, going, t, calm, dim);
             } else if (!Double.isNaN(coming)) {
@@ -220,7 +262,8 @@ final class MovieOutside {
             lights.draw(pose);
         } finally {
             if (layered) {
-                WarpGpu.endLayer(WarpClient.visuals().flash(now, dim));
+                WarpGpu.endLayer(WarpClient.visuals().flash(now, dim)
+                        + (WarpCamera.on() && !WarpCamera.transit(now) ? 0 : WarpStorm.glare(now)));
             }
             restore();
         }
@@ -232,13 +275,16 @@ final class MovieOutside {
         for (WarpSightings.Sighting s : SIGHTINGS.live(now)) {
             double q = s.arriving() ? s.arrivalClock(now) : s.departureClock(now);
             WarpPainter painter = WarpPainter.of(s.event().way());
-            if (painter == null || Double.isInfinite(q)) {
+            if (painter == null || Double.isInfinite(q) || gone(s)) {
                 continue;
             }
             Seen seen = (Seen) s.memo;
             WarpHull rest = from(seen);
             painter.draw(pose, lights, camera, seen.ship, TranswarpOutside.measure(s.event(), rest, s.arriving()),
                     rest, q, !s.arriving(), now, calm, dim);
+        }
+        if (ours != null) {
+            WarpMates.each(now, (id, h, k) -> ours.draw(pose, lights, camera, id, h, h, k, true, now, calm, dim));
         }
         if (ours != null && (!Double.isNaN(going) || !Double.isNaN(coming))) {
             boolean in = !Double.isNaN(going);
@@ -253,13 +299,14 @@ final class MovieOutside {
     static boolean cuts(long now) {
         for (WarpSightings.Sighting s : SIGHTINGS.live(now)) {
             WarpPainter painter = WarpPainter.of(s.event().way());
-            if (painter != null
+            if (painter != null && !gone(s)
                     && painter.cuts(s.arriving() ? s.arrivalClock(now) : s.departureClock(now), !s.arriving())) {
                 return true;
             }
         }
         WarpPainter ours = WarpCamera.on() ? WarpPainter.own(now) : null;
-        return ours != null && (ours.cuts(WarpCamera.going(now), true) || ours.cuts(WarpCamera.coming(now), false));
+        return ours != null && (ours.cuts(WarpCamera.going(now), true) || ours.cuts(WarpCamera.coming(now), false)
+                || WarpMates.cuts(ours, now));
     }
 
     /**
@@ -362,6 +409,22 @@ final class MovieOutside {
         }
     }
 
+    /** Whether a ship seen going is in the lane with the player's own, and drawn there, or has cloaked since. */
+    private static boolean gone(WarpSightings.Sighting s) {
+        Seen seen = (Seen) s.memo;
+        return hidden(seen) || !s.arriving() && WarpMates.has(seen.ship);
+    }
+
+    /** Whether she is kept out of this client's frame (ADR-0148): her warp would show where she is. */
+    private static boolean hidden(Seen seen) {
+        return seen.ship != null && VsShipHide.hides(seen.ship);
+    }
+
+    /** @return how a ship going by the ordinary warp is drawn, {@code k} seconds from her snap */
+    static double[] going(WarpHull h, double k, long now, boolean calm) {
+        return drawn(h, WarpMotion.departure(k, now / 1e9, calm), now / 1e9, WarpMotion.departureSway(k), calm);
+    }
+
     /**
      * Where she is drawn: the Movie's pose, and her sway on top of it.
      *
@@ -377,7 +440,7 @@ final class MovieOutside {
         double[] s = WarpMotion.sway(t, transit);
         double k = calm ? 0 : sway * WarpLook.sway();
         return new double[] {(p.right() + s[0] * k) * la, (p.up() + s[1] * k) * la, (p.along() + s[2] * k) * la,
-            p.stretch(), p.visible() ? 1 : 0, s[3] * k};
+            p.stretch(), p.visible() ? 1 : 0, s[3] * k + (transit ? WarpStorm.frame(System.nanoTime()).roll() : 0)};
     }
 
     private static double distance(double[] a, double[] b) {
@@ -410,7 +473,7 @@ final class MovieOutside {
         double flash = q > 0 ? 4 * Math.exp(-3 * q) : 0;
         float f = (float) (flash > 0.12 * 4 ? flash * (dim ? 0.25 : 1) : 0);
         double amount = in ? 1 - WarpMotion.ease(2, WarpMotion.ARRIVAL_SECONDS, q) : WarpMotion.ease(-3, -1.8, q);
-        WarpLight.hull(context, h, h.at(camera, o[0], o[1], o[2]), p.stretch(), t, new WarpLight.HullLight(amount,
+        WarpLight.hull(context, ship, h, h.at(camera, o[0], o[1], o[2]), p.stretch(), t, new WarpLight.HullLight(amount,
                 WarpLight.KEY_SPACE, WarpLight.SIDE_SPACE, WarpLight.RIM,
                 new double[] {0, la * 0.5, ahead - o[2] + la * 0.2}, new float[] {f, f * 0.8f, f * 0.55f}));
         WarpWindows.draw(context, Minecraft.getInstance().level, ship, amount);
@@ -503,7 +566,7 @@ final class MovieOutside {
 
     private static void underWay(Matrix4f pose, WarpGpu.Lights lights, Vec3 camera, WarpHull h, long now, double t,
             boolean calm) {
-        WarpMotion.Pose p = WarpCamera.pose(now);
+        WarpMotion.Pose p = WarpMates.pose(now);
         double[] o = drawn(h, p, t, 1, true, calm);
         double bad = WarpClient.visuals().shudder(now, calm);
         float[] colour = new float[3];
@@ -511,26 +574,32 @@ final class MovieOutside {
             colour[a] = (float) (AMBER[a] + (RED[a] - AMBER[a]) * bad);
         }
         double flicker = 1 - bad * 0.35 * (0.5 + 0.5 * WarpMotion.jolt(t, 9));
-        WarpGpu.wall(pose, h.at(camera, o[0], o[1], o[2]), h.bubbleAxes(1, p.stretch()), t, 0.85 * flicker, 0, 1,
-                colour);
+        double[] centre = h.at(camera, o[0], o[1], o[2]);
+        double[][] axes = h.bubbleAxes(1, p.stretch());
+        if (!WarpStorm.wall(pose, centre, axes, t, 0.85, 0, AMBER, now)) {
+            WarpGpu.wall(pose, centre, axes, t, 0.85 * flicker, 0, 1, colour);
+        }
+        WarpStorm.sparks(lights, h, camera, o, false, WarpStorm.ion(), now);
         engines(lights, h, camera, o, p.engines(), 1);
     }
 
     private static void underWayLight(WorldRenderContext context, Vec3 camera, Long ship, WarpHull h, long now,
             double t, boolean calm) {
-        WarpMotion.Pose p = WarpCamera.pose(now);
+        WarpMotion.Pose p = WarpMates.pose(now);
         double[] o = drawn(h, p, t, 1, true, calm);
         WarpLight.corners(1);
-        WarpLight.hull(context, h, h.at(camera, o[0], o[1], o[2]), p.stretch(), t, new WarpLight.HullLight(1,
-                WarpLight.KEY_WARP, WarpLight.SIDE_WARP, WarpLight.RIM,
-                new double[] {0, h.length() * 0.5, h.length() * 12}, new float[] {0, 0, 0}));
+        WarpLight.hull(context, ship, h, h.at(camera, o[0], o[1], o[2]), p.stretch(), t,
+                WarpStorm.lit(new WarpLight.HullLight(1, WarpLight.KEY_WARP, WarpLight.SIDE_WARP, WarpLight.RIM,
+                        new double[] {0, h.length() * 0.5, h.length() * 12}, new float[] {0, 0, 0}), h,
+                        WarpStorm.ion(), now));
         WarpWindows.draw(context, Minecraft.getInstance().level, ship, 1);
     }
 
     // ---------------------------------------------------------------------------------------------------------------
     // Her crew
 
-    private static void crewBubble(Matrix4f pose, Minecraft client, Vec3 camera, double[] b, double t) {
+    private static void crewBubble(Matrix4f pose, Minecraft client, Vec3 camera, double[] b, double t,
+            long now) {
         if (client.player == null) {
             return;
         }
@@ -547,7 +616,23 @@ final class MovieOutside {
                     AMBER));
             return;
         }
+        if (b[1] >= 1 && WarpStorm.wall(pose, h.at(camera, 0, 0, 0), h.bubbleAxes(b[2], 1), t, b[0] * 0.45,
+                0.35 * b[0], AMBER, now)) {
+            return;
+        }
         WarpGpu.wall(pose, h.at(camera, 0, 0, 0), h.bubbleAxes(b[2], 1), t, b[0] * 0.45, 0.35 * b[0], b[1], AMBER);
+    }
+
+    /** What the blows of turbulence strike off her bubble, seen by her crew through her windows. */
+    private static void crewSparks(WarpGpu.Lights lights, Minecraft client, Vec3 camera, long now) {
+        if (client.player == null || !WarpStorm.on(now)
+                || dev.voidcraft.adapter.fabric.client.render.RenderPass.secondary()) {
+            return;
+        }
+        float[] colour = TranswarpSky.on(now) ? WarpStorm.shard() : RiptideSky.on(now) ? WarpStorm.spray()
+                : WarpStorm.ion();
+        WarpHold.aboard(client.player).flatMap(id -> WarpHull.of(client.level, id, false)).ifPresent(
+                h -> WarpStorm.sparks(lights, h, camera, new double[3], true, colour, now));
     }
 
     /**
@@ -619,7 +704,7 @@ final class MovieOutside {
             double[] window = local(h, centre, 7, 1);
             WarpLight.room(context, h, centre, window, amount, tint, sky, flashColour);
         } else {
-            WarpLight.hull(context, h, centre, 1, t, new WarpLight.HullLight(amount,
+            WarpLight.hull(context, null, h, centre, 1, t, new WarpLight.HullLight(amount,
                     space ? WarpLight.KEY_WARP : WarpLight.KEY_SPACE, space ? WarpLight.SIDE_WARP
                     : WarpLight.SIDE_SPACE,
                     WarpLight.RIM, new double[] {0, la * 0.5, la * (caught >= 0 ? 0.8 : 12)},
@@ -659,7 +744,7 @@ final class MovieOutside {
                     tunnel ? new float[] {0.55f + 0.3f * bad, 0.16f, 0.55f * (1 - 0.7f * bad)}
                             : new float[] {0.09f, 0.10f, 0.13f}, colour);
         } else {
-            WarpLight.hull(context, h, centre, 1, t, new WarpLight.HullLight(amount,
+            WarpLight.hull(context, null, h, centre, 1, t, new WarpLight.HullLight(amount,
                     tunnel ? TranswarpOutside.KEY_TUNNEL : WarpLight.KEY_SPACE,
                     tunnel ? TranswarpOutside.SIDE_TUNNEL : WarpLight.SIDE_SPACE, TranswarpOutside.RIM,
                     new double[] {0, la * 0.5, la * 3},
@@ -753,6 +838,9 @@ final class MovieOutside {
             for (WarpSightings.Sighting s : SIGHTINGS.live(now)) {
                 Seen seen = (Seen) s.memo;
                 find(client.level, s, seen, now);
+                if (gone(s)) {
+                    continue;
+                }
                 WarpHull h = seen.rest != null ? from(seen) : WarpHull.ofEvent(s.event());
                 double la = h.length();
                 Warp.Event e = s.event();

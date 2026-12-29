@@ -81,6 +81,22 @@ public final class WarpClient {
                 }
             });
         });
+        ClientPlayNetworking.registerGlobalReceiver(WarpPackets.GROUP, (client, handler, buffer, sender) -> {
+            Warp.Group group;
+            try {
+                group = WarpPackets.readGroup(buffer);
+            } catch (RuntimeException malformed) {
+                LOGGER.warn("Rejected a malformed warp group", malformed);
+                return;
+            }
+            client.execute(() -> {
+                if (client.getConnection() != handler) {
+                    return;
+                }
+                LOGGER.info("WARP-CLIENT group ship={} mates={}", group.ship(), group.mates());
+                VISUALS.grouped(group);
+            });
+        });
         ClientPlayNetworking.registerGlobalReceiver(WarpPackets.EVENT, (client, handler, buffer, sender) -> {
             Warp.Event event;
             try {
@@ -96,8 +112,8 @@ public final class WarpClient {
                 LOGGER.info(String.format(Locale.ROOT, "WARP-CLIENT event=%s at=(%.1f, %.1f, %.1f) radius=%.1f",
                         event.kind(), event.x(), event.y(), event.z(), event.radius()));
                 if (event.kind() == Warp.EventKind.TURBULENCE) {
-                    // Her own crew's: the tunnel shudders and reddens, and the alarm sounds where they stand.
-                    VISUALS.shudder(System.nanoTime());
+                    // Her own crew's warning: it strikes 2.4 s from now. The alarm sounds once, where they stand.
+                    VISUALS.warned(System.nanoTime(), event.seed());
                     WarpAudio.onShudder();
                 } else {
                     if (event.kind() == Warp.EventKind.DEPART && VISUALS.current().state() == Warp.State.ENGAGING
@@ -137,6 +153,15 @@ public final class WarpClient {
             }
         });
         WorldRenderEvents.AFTER_TRANSLUCENT.register(WarpEventEffects::render);
+        // Her hull is made ready while she charges, so that it is there from the Warp camera's first look at her.
+        WorldRenderEvents.AFTER_TRANSLUCENT.register(context -> {
+            Minecraft client = Minecraft.getInstance();
+            if (MOVIE && client.player != null && !RenderPass.secondary() && VISUALS.current().state().busy()) {
+                WarpHold.aboard(client.player).ifPresent(ship -> WarpHullModel.prepare(client.level, ship));
+            }
+        });
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents.CHUNK_LOAD.register(
+                (level, chunk) -> WarpHullModel.came(chunk.getPos().x, chunk.getPos().z));
         // After the sunlight, which is registered before it: the last thing done to the picture.
         WorldRenderEvents.LAST.register(WarpLight::finish);
         WarpLook.load();
@@ -148,6 +173,7 @@ public final class WarpClient {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             leftBehind(client);
             MovieOutside.tick(client.level);
+            MovieWarpAudio.silenceHidden(client.level);
         });
     }
 
@@ -449,6 +475,11 @@ public final class WarpClient {
      */
     public static void serverSecond() {
         FOLLOW.serverSecond();
+    }
+
+    /** A block changed on this client: a hull made ready with it is made again. */
+    public static void blockChanged(net.minecraft.core.BlockPos at) {
+        WarpHullModel.changed(at);
     }
 
     /** @return the visuals, read only by the sky pass and the harnesses */

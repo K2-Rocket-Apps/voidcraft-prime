@@ -175,6 +175,10 @@ public final class EndeavourRefit {
         families.put(AtmosphereTypes.LIFE_SUPPORT_UNIT_BLOCK, AtmosphereTypes.LIFE_SUPPORT_GRADES);
         families.put(GravityGeneratorTypes.GENERATOR_BLOCK, GravityGeneratorTypes.GRADES);
         families.put(WarpCoilTypes.COIL_BLOCK, WarpCoilTypes.GRADES);
+        families.put(dev.voidcraft.domain.warp.WarpDriveCoreTypes.TRANSWARP_CORE_BLOCK,
+                dev.voidcraft.domain.warp.WarpDriveCoreTypes.GRADES);
+        families.put(dev.voidcraft.domain.warp.WarpDriveCoreTypes.RIPTIDE_CORE_BLOCK,
+                dev.voidcraft.domain.warp.WarpDriveCoreTypes.GRADES);
         families.put(HullFieldTypes.EMITTER_BLOCK, HullFieldTypes.GRADES);
         families.put(CloakingDeviceTypes.DEVICE_BLOCK, CloakingDeviceTypes.GRADES);
         families.put(TractorTypes.EMITTER_BLOCK, TractorTypes.GRADES);

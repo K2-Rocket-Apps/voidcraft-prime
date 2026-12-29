@@ -5,6 +5,7 @@ import dev.voidcraft.model.warp.Warp.DropCause;
 import dev.voidcraft.model.warp.Warp.Kind;
 import dev.voidcraft.model.warp.Warp.Progress;
 import dev.voidcraft.model.warp.Warp.State;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
@@ -132,6 +133,8 @@ public final class WarpVisuals {
         engageAt = Long.MIN_VALUE;
         transitAt = Long.MIN_VALUE;
         unwindAt = Long.MIN_VALUE;
+        warnedAt = Long.MIN_VALUE;
+        group = List.of();
         // The way of a trip that is over for them: kept, it would time the next one's spin-up (review, 2026-12-28).
         way = Kind.NORMAL;
     }
@@ -467,30 +470,80 @@ public final class WarpVisuals {
         return (1 - t) * (1 - t);
     }
 
-    /** How long the field's shudder lasts after turbulence, nanoseconds. */
-    public static final long SHUDDER_NANOS = 1_600_000_000L;
-    private long shudderAt = Long.MIN_VALUE;
+    private List<Warp.Mate> group = List.of();
 
     /**
-     * Issue #43's turbulence: the crew were told the field shook.
+     * The group her ship goes to warp in was told (the owner's order of 2026-12-29).
+     *
+     * @param told the group, every ship of it in place order
+     */
+    public void grouped(Warp.Group told) {
+        group = told.mates().size() > 1 ? told.mates() : List.of();
+    }
+
+    /**
+     * @return the group her ship goes to warp in, every ship of it (herself too) in place order, each with her place
+     *     and her beat after the leader; empty when she goes alone
+     */
+    public List<Warp.Mate> group() {
+        return group;
+    }
+
+    /** When the crew were warned of turbulence ahead, or {@link Long#MIN_VALUE}. */
+    private long warnedAt = Long.MIN_VALUE;
+    private long turbulenceSeed;
+
+    /**
+     * Issue #43's turbulence, as the owner ordered it on 2026-12-29: the crew were warned it is ahead. It strikes
+     * {@link TurbulenceMotion#WARNING} seconds later, three times, and is over {@link TurbulenceMotion#END} seconds
+     * after its first blow.
      *
      * @param now the clock
+     * @param seed the turbulence's own number, from the server, the same for every ship of a group
      */
-    public void shudder(long now) {
-        shudderAt = now;
+    public void warned(long now, long seed) {
+        warnedAt = now;
+        turbulenceSeed = seed;
+    }
+
+    /** @return the seed of the turbulence last told, zero before any */
+    public long turbulenceSeed() {
+        return turbulenceSeed;
+    }
+
+    /** Seconds from the first blow, or {@code NaN} with no turbulence told. */
+    private double turbulenceClock(long now) {
+        return warnedAt == Long.MIN_VALUE ? Double.NaN : (now - warnedAt) / 1e9 - TurbulenceMotion.WARNING;
     }
 
     /**
      * @param now the clock
-     * @param reducedMotion whether motion is reduced: the shudder is then only a tint, never a shake
-     * @return how hard the field shudders, 0 to 1, fading over {@link #SHUDDER_NANOS}
+     * @param calm reduced motion: she is not thrown about
+     * @return the turbulence now, {@link TurbulenceMotion.Frame#NONE} outside it
+     */
+    public TurbulenceMotion.Frame turbulence(long now, boolean calm) {
+        return TurbulenceMotion.at(turbulenceClock(now), turbulenceSeed, calm);
+    }
+
+    /**
+     * @param index which blow, 0 to {@link TurbulenceMotion#blows()} - 1
+     * @param now the clock
+     * @return the blow now; with no turbulence told, one a thousand seconds off, so a shader never strikes it
+     */
+    public TurbulenceMotion.Blow blow(int index, long now) {
+        double q = turbulenceClock(now);
+        return TurbulenceMotion.blow(index, Double.isNaN(q) ? -1000 : q, turbulenceSeed);
+    }
+
+    /**
+     * @param now the clock
+     * @param reducedMotion whether motion is reduced: the shudder is then only a tint, never a shake, at half strength
+     * @return how hard the field shudders, 0 to 1: the lane's strain between the blows and their light
      */
     public double shudder(long now, boolean reducedMotion) {
-        if (shudderAt == Long.MIN_VALUE || now < shudderAt || now - shudderAt >= SHUDDER_NANOS) {
-            return 0;
-        }
-        double t = (now - shudderAt) / (double) SHUDDER_NANOS;
-        return (reducedMotion ? 0.5 : 1.0) * (1 - t);
+        TurbulenceMotion.Frame f = turbulence(now, false);
+        double hard = Math.max(0, Math.min(1, Math.max(f.strain(), f.flash() / 1.3)));
+        return (reducedMotion ? 0.5 : 1.0) * hard;
     }
 
     /**
@@ -614,6 +667,7 @@ public final class WarpVisuals {
             case INTERDICTED -> "something pulled us out";
             case RECOVERY -> "the drive was restarted";
             case DESTINATION_LOST -> "the destination could not take us";
+            case DRIVE_CORE_LOST -> "the drive core was lost";
         };
     }
 
@@ -648,6 +702,7 @@ public final class WarpVisuals {
             case NOT_CONFIRMED -> "Engineering confirmed";
             case NOT_CHARGED -> "field charged";
             case NOT_LINED_UP -> "bow on her lane";
+            case NO_DRIVE_CORE -> "drive core";
             default -> check.name().toLowerCase(java.util.Locale.ROOT).replace('_', ' ');
         };
     }

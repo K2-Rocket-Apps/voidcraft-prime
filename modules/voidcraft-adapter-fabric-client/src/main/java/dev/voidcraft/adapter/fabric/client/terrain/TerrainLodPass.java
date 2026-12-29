@@ -70,7 +70,6 @@ public final class TerrainLodPass {
     private static final long UPLOAD_WINDOW_NS = 2_000_000;
     private static final VertexFormat VERTEX_FORMAT = DefaultVertexFormat.POSITION_COLOR_TEX;
     private static final int GPU_BYTES_PER_VERTEX = VERTEX_FORMAT.getVertexSize() + Integer.BYTES;
-    private static final float NEAR = 0.05f;
     private static final List<ResourceLocation> MATERIAL_SPRITES = List.of(
             new ResourceLocation("block/grass_block_top"), new ResourceLocation("block/oak_leaves"),
             new ResourceLocation("block/spruce_leaves"), new ResourceLocation("block/water_still"),
@@ -311,8 +310,9 @@ public final class TerrainLodPass {
         double radius = PASS.settings.chunks() * TerrainLodPlan.CHUNK;
         float far = (float) Math.hypot(radius + 512.0, height + 128.0);
         if (far > projection.perspectiveFar()) {
-            projection.m22(-(far + NEAR) / (far - NEAR));
-            projection.m32(-(2 * far * NEAR) / (far - NEAR));
+            float near = projection.perspectiveNear();
+            projection.m22(-(far + near) / (far - near));
+            projection.m32(-(2 * far * near) / (far - near));
         }
         return projection;
     }

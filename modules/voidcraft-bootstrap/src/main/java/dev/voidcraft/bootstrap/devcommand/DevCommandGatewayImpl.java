@@ -134,24 +134,42 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
 
     @Override
     public List<String> warp(String request) {
+        String[] words = request.trim().isEmpty() ? new String[0] : request.trim().split("\\s+");
+        boolean status = words.length == 0 || words[0].equals("status");
+        // An order that names no ship, or none it can read, is answered with the easy form first (the owner,
+        // 2026-12-29); "warp 7" alone is the short form's (WarpShortForm) and never reaches here from the command.
+        long id = -1;
+        if (!status && words.length >= 2 && words[0].matches("\\d+")) {
+            try {
+                id = Long.parseLong(words[0]);
+            } catch (NumberFormatException tooLong) {
+                id = -1;
+            }
+        }
+        if (!status && id < 0) {
+            throw new DevCommandGatewayException(dev.voidcraft.application.devcommand.WarpShortForm.usage("warp"));
+        }
+        String word = status ? "" : words[1].toLowerCase(java.util.Locale.ROOT);
+        if (!status && !word.equals("inspect") && !word.equals("hazard") && !word.equals("turbulence")
+                && !word.equals("factor")) {
+            intentOf(word);
+        }
         dev.voidcraft.bootstrap.warp.WarpRuntime runtime = warps.get();
         if (runtime == null) {
             throw new DevCommandGatewayException("warp is not composed");
         }
-        String[] words = request.trim().isEmpty() ? new String[0] : request.trim().split("\\s+");
-        if (words.length == 0 || words[0].equals("status")) {
+        if (status) {
             return runtime.status();
         }
-        if (words.length < 2) {
-            throw new DevCommandGatewayException("expected: warp status | <ship> inspect|arm|confirm|engage|abort|"
-                    + "resume|return|hazard");
-        }
-        dev.voidcraft.model.ship.ShipKey key = new dev.voidcraft.model.ship.ShipKey(Long.parseLong(words[0]));
+        dev.voidcraft.model.ship.ShipKey key = new dev.voidcraft.model.ship.ShipKey(id);
         ShipHandle ship = ctx.shipDirectory().resolve(key).value().orElseThrow(
                 () -> new DevCommandGatewayException("no active ship " + key.value()));
-        String word = words[1].toLowerCase(java.util.Locale.ROOT);
         if (word.equals("inspect")) {
             return dev.voidcraft.bootstrap.warp.WarpInspection.lines(runtime, key);
+        }
+        if (word.equals("turbulence")) {
+            return List.of(runtime.turbulenceNow(key, words.length > 2 ? Integer.parseInt(words[2])
+                    : dev.voidcraft.bootstrap.warp.WarpRuntime.OPERATOR_TURBULENCE));
         }
         if (word.equals("hazard")) {
             if (words.length < 3) {
@@ -166,6 +184,23 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
                 case INTERDICTION, DISCLOSE -> 0;
             };
             return List.of(runtime.fireHazardNow(key, kind, magnitude));
+        }
+        if (word.equals("factor")) {
+            // ADR-0185: her warp factor, as the Helm sets it.
+            int factor;
+            try {
+                factor = words.length < 3 ? -1 : Integer.parseInt(words[2]);
+            } catch (NumberFormatException notANumber) {
+                factor = -1;
+            }
+            if (factor < dev.voidcraft.model.warp.WarpFactors.MIN
+                    || factor > dev.voidcraft.model.warp.WarpFactors.MAX) {
+                throw new DevCommandGatewayException("expected: /voidcraftdev warp factor <1-9> aboard her, or"
+                        + " /voidcraftdev warp <ship> factor <1-9>");
+            }
+            var payload = new dev.voidcraft.model.station.CommandPayload.WarpFactorPayload(factor);
+            return List.of(translating(() -> ctx.stationCommands().warp(ctx, ship, new ActorKey(1L),
+                    dev.voidcraft.model.station.StationCommandKinds.WARP_HELM, payload)));
         }
         dev.voidcraft.model.warp.Warp.Intent intent = intentOf(word);
         // ADR-0171 Amendment 5: the emergency override is the Captain's when the ship has a Captain's console, else the
@@ -201,8 +236,8 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
             case "normal" -> dev.voidcraft.model.warp.Warp.Intent.NORMAL;
             case "transwarp" -> dev.voidcraft.model.warp.Warp.Intent.TRANSWARP;
             case "riptide" -> dev.voidcraft.model.warp.Warp.Intent.RIPTIDE;
-            default -> throw new DevCommandGatewayException("expected inspect, arm, confirm, engage, abort, resume,"
-                    + " return, emergency, normal, transwarp or riptide");
+            default -> throw new DevCommandGatewayException(
+                    dev.voidcraft.application.devcommand.WarpShortForm.usage("warp"));
         };
     }
 
@@ -279,6 +314,60 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
         if (spaceRelocation == null) { throw new DevCommandGatewayException("ship relocation is not composed"); }
         try { return spaceRelocation.jump(ship.ship(), anchor); }
         catch (IllegalStateException refused) { throw new DevCommandGatewayException(refused.getMessage()); }
+    }
+
+    @Override
+    public String shieldShow(
+            Optional<ShipHandle> ship, List<dev.voidcraft.application.devcommand.ShieldShow.Step> steps,
+            java.util.OptionalDouble energy, dev.voidcraft.application.devcommand.ShieldShow.Caller caller) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(caller, "caller");
+        ShipHandle target = ship.isPresent() ? ship.get() : nearestHull(caller);
+        return shieldShows().start(target, steps, energy, caller);
+    }
+
+    @Override
+    public String shieldShowStop(Optional<ShipHandle> ship) {
+        return shieldShows().stop(Objects.requireNonNull(ship, "ship"));
+    }
+
+    private dev.voidcraft.bootstrap.shield.ShieldShowRunner shieldShows() {
+        if (spaceRelocation == null) {
+            throw new DevCommandGatewayException("shield show is not composed");
+        }
+        return dev.voidcraft.bootstrap.shield.ShieldShowRunner.of(
+                spaceRelocation.server(), spaceRelocation.ships(), ctx.shields());
+    }
+
+    /** The ship in the caller's dimension whose hull is nearest her, measured to her blocks rather than her centre. */
+    private ShipHandle nearestHull(dev.voidcraft.application.devcommand.ShieldShow.Caller caller) {
+        WorldPoint at = caller.position();
+        ShipHandle nearest = null;
+        double best = Double.POSITIVE_INFINITY;
+        for (ShipHandle candidate : ctx.shipDirectory().activeShips()) {
+            var frame = ctx.shipState().frameOf(candidate);
+            var hull = ctx.shipBlocks().extentOf(candidate);
+            if (!frame.isAvailable() || !hull.isAvailable()
+                    || !frame.orElseThrow().dimension().equals(caller.dimension())) {
+                continue;
+            }
+            double distance;
+            try {
+                distance = dev.voidcraft.application.devcommand.ShieldShow.distanceToHull(
+                        hull.orElseThrow(), frame.orElseThrow().toModel(at));
+            } catch (IllegalArgumentException notFinite) {
+                continue;
+            }
+            if (distance < best) {
+                best = distance;
+                nearest = candidate;
+            }
+        }
+        if (nearest == null) {
+            throw new DevCommandGatewayException("no ship with a hull near you in " + caller.dimension()
+                    + "; name one: shield show <weapon> <energy> <ship>");
+        }
+        return nearest;
     }
 
     @Override

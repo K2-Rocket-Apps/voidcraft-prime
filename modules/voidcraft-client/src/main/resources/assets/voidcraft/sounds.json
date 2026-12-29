@@ -70,11 +70,146 @@
       }
     ]
   },
-  "combat.thruster_loop": {
-    "subtitle": "subtitles.voidcraft.combat.thruster_loop",
+  "combat.engine_main_loop": {
+    "subtitle": "subtitles.voidcraft.combat.engine_main_loop",
     "sounds": [
       {
-        "name": "voidcraft:combat/thruster_loop",
+        "name": "voidcraft:engine/main_loop",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "combat.engine_maneuver_loop": {
+    "subtitle": "subtitles.voidcraft.combat.engine_maneuver_loop",
+    "sounds": [
+      {
+        "name": "voidcraft:engine/maneuver_loop",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.engine_lift_loop": {
+    "subtitle": "subtitles.voidcraft.combat.engine_lift_loop",
+    "sounds": [
+      {
+        "name": "voidcraft:engine/lift_loop",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "combat.engine_thruster_loop": {
+    "subtitle": "subtitles.voidcraft.combat.engine_thruster_loop",
+    "sounds": [
+      {
+        "name": "voidcraft:engine/thruster_loop",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.engine_main_ignite": {
+    "subtitle": "subtitles.voidcraft.combat.engine_main_ignite",
+    "sounds": [
+      {
+        "name": "voidcraft:engine/main_ignite",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "combat.engine_maneuver_ignite": {
+    "subtitle": "subtitles.voidcraft.combat.engine_maneuver_ignite",
+    "sounds": [
+      {
+        "name": "voidcraft:engine/maneuver_ignite",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.engine_lift_ignite": {
+    "subtitle": "subtitles.voidcraft.combat.engine_lift_ignite",
+    "sounds": [
+      {
+        "name": "voidcraft:engine/lift_ignite",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "combat.engine_main_surge": {
+    "subtitle": "subtitles.voidcraft.combat.engine_main_surge",
+    "sounds": [
+      {
+        "name": "voidcraft:engine/main_surge",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "combat.engine_main_cut": {
+    "subtitle": "subtitles.voidcraft.combat.engine_main_cut",
+    "sounds": [
+      {
+        "name": "voidcraft:engine/main_cut",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "combat.engine_maneuver_cut": {
+    "subtitle": "subtitles.voidcraft.combat.engine_maneuver_cut",
+    "sounds": [
+      {
+        "name": "voidcraft:engine/maneuver_cut",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.engine_lift_cut": {
+    "subtitle": "subtitles.voidcraft.combat.engine_lift_cut",
+    "sounds": [
+      {
+        "name": "voidcraft:engine/lift_cut",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "combat.engine_thruster_puff_1": {
+    "subtitle": "subtitles.voidcraft.combat.engine_thruster_puff_1",
+    "sounds": [
+      {
+        "name": "voidcraft:engine/thruster_puff_1",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.engine_thruster_puff_2": {
+    "subtitle": "subtitles.voidcraft.combat.engine_thruster_puff_2",
+    "sounds": [
+      {
+        "name": "voidcraft:engine/thruster_puff_2",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.engine_thruster_puff_3": {
+    "subtitle": "subtitles.voidcraft.combat.engine_thruster_puff_3",
+    "sounds": [
+      {
+        "name": "voidcraft:engine/thruster_puff_3",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.engine_cough_1": {
+    "subtitle": "subtitles.voidcraft.combat.engine_cough_1",
+    "sounds": [
+      {
+        "name": "voidcraft:engine/cough_1",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.engine_cough_2": {
+    "subtitle": "subtitles.voidcraft.combat.engine_cough_2",
+    "sounds": [
+      {
+        "name": "voidcraft:engine/cough_2",
         "attenuation_distance": 48
       }
     ]
@@ -1226,6 +1361,42 @@
       {
         "name": "voidcraft:combat/collision_landing_thud",
         "attenuation_distance": 96
+      }
+    ]
+  },
+  "power.breaker_open": {
+    "subtitle": "subtitles.voidcraft.power.breaker_open",
+    "sounds": [
+      {
+        "name": "voidcraft:power/breaker_open",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "power.breaker_close": {
+    "subtitle": "subtitles.voidcraft.power.breaker_close",
+    "sounds": [
+      {
+        "name": "voidcraft:power/breaker_close",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "life_support.lock_on": {
+    "subtitle": "subtitles.voidcraft.life_support.lock_on",
+    "sounds": [
+      {
+        "name": "voidcraft:power/life_support_lock_on",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "life_support.lock_off": {
+    "subtitle": "subtitles.voidcraft.life_support.lock_off",
+    "sounds": [
+      {
+        "name": "voidcraft:power/life_support_lock_off",
+        "attenuation_distance": 16
       }
     ]
   }

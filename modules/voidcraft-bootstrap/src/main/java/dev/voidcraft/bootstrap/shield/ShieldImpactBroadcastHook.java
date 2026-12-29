@@ -11,6 +11,7 @@ import dev.voidcraft.model.shield.ShieldBankSnapshot;
 import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldFieldGeometry;
 import dev.voidcraft.model.shield.ShieldFeedbackTuning;
+import dev.voidcraft.model.shield.ShieldHitSource;
 import dev.voidcraft.model.shield.ShieldImpactSeverity;
 import dev.voidcraft.model.shield.ShieldImpactSurface;
 import dev.voidcraft.model.shield.ShieldPresentationTransition;
@@ -91,17 +92,34 @@ public final class ShieldImpactBroadcastHook implements ShieldFailureEffectHook 
      * @param collapsed whether the region collapsed
      * @param transition which presentation this is
      * @param colour the struck ship's bubble colour
+     * @param source what struck, for an impact; {@link ShieldHitSource#OTHER} for a region-level edge
+     * @param absorbedEnergy the energy the impact's face absorbed; 0 for a region-level edge
      */
     record Presentation(
             ShieldImpactSeverity severity,
             boolean collapsed,
             ShieldPresentationTransition transition,
-            ShieldColour colour) {
+            ShieldColour colour,
+            ShieldHitSource source,
+            int absorbedEnergy) {
 
         Presentation {
             Objects.requireNonNull(severity, "severity");
             Objects.requireNonNull(transition, "transition");
             Objects.requireNonNull(colour, "colour");
+            Objects.requireNonNull(source, "source");
+            if (absorbedEnergy < 0) {
+                throw new IllegalArgumentException("absorbed energy must not be negative, got " + absorbedEnergy);
+            }
+        }
+
+        /** A region-level edge, which no hit drives: no source and no energy. */
+        Presentation(
+                ShieldImpactSeverity severity,
+                boolean collapsed,
+                ShieldPresentationTransition transition,
+                ShieldColour colour) {
+            this(severity, collapsed, transition, colour, ShieldHitSource.OTHER, 0);
         }
     }
 
@@ -117,8 +135,10 @@ public final class ShieldImpactBroadcastHook implements ShieldFailureEffectHook 
         if (!broadcasts(event.severity())) {
             return Optional.empty();
         }
+        // ADR-0063, 2026-12-28: what struck and how much the face absorbed, so the hit looks like what made it.
         return Optional.of(new Presentation(
-                event.severity(), event.collapsed(), ShieldPresentationTransition.IMPACT, event.colour()));
+                event.severity(), event.collapsed(), ShieldPresentationTransition.IMPACT, event.colour(),
+                event.source(), event.absorbedEnergy()));
     }
 
     /**
@@ -163,7 +183,34 @@ public final class ShieldImpactBroadcastHook implements ShieldFailureEffectHook 
             boolean collapsed,
             ShieldPresentationTransition transition,
             ShieldColour colour) {
+        return payloadFor(engineId, anchor, severity, collapsed, transition, colour, ShieldHitSource.OTHER, 0);
+    }
+
+    /**
+     * The wire form of one committed impact that names what struck it and how much its face absorbed
+     * (ADR-0063's 2026-12-28 amendment).
+     *
+     * @param engineId the Valkyrien Skies id the receiving client already holds for the struck ship
+     * @param anchor the server-computed ship-local face anchor
+     * @param severity the committed severity
+     * @param collapsed whether this impact collapsed the region
+     * @param transition which presentation this is
+     * @param colour the struck ship's bubble colour
+     * @param source what struck
+     * @param absorbedEnergy the energy the face absorbed, EU, non-negative
+     * @return the payload, ready to encode
+     */
+    public static ShieldImpactPacket.Payload payloadFor(
+            long engineId,
+            ShieldSurfaceAnchor anchor,
+            ShieldImpactSeverity severity,
+            boolean collapsed,
+            ShieldPresentationTransition transition,
+            ShieldColour colour,
+            ShieldHitSource source,
+            int absorbedEnergy) {
         Objects.requireNonNull(anchor, "anchor");
+        Objects.requireNonNull(source, "source");
         Objects.requireNonNull(severity, "severity");
         Objects.requireNonNull(transition, "transition");
         Objects.requireNonNull(colour, "colour");
@@ -179,7 +226,9 @@ public final class ShieldImpactBroadcastHook implements ShieldFailureEffectHook 
                 anchor.point().z(),
                 anchor.rippleRadiusCapMetres(),
                 anchor.halfExtentU(),
-                anchor.halfExtentV());
+                anchor.halfExtentV(),
+                source.wireId() & 0xFF,
+                absorbedEnergy);
     }
 
     /**
@@ -194,7 +243,8 @@ public final class ShieldImpactBroadcastHook implements ShieldFailureEffectHook 
             long engineId, ShieldSurfaceAnchor anchor, Presentation shown) {
         Objects.requireNonNull(shown, "shown");
         return payloadFor(
-                engineId, anchor, shown.severity(), shown.collapsed(), shown.transition(), shown.colour());
+                engineId, anchor, shown.severity(), shown.collapsed(), shown.transition(), shown.colour(),
+                shown.source(), shown.absorbedEnergy());
     }
 
     @Override

@@ -45,8 +45,16 @@ class TerrainPageBuilderTest {
 
     @Test
     void moreThanSixtyFourBiomesStayWithinThePalette() throws InterruptedException {
-        TerrainPageWire.Page page = TerrainPageBuilder.build(new TerrainPageWire.PageKey(0, 0, 0), (x, z) ->
-                new TerrainPageBuilder.Column(70, "minecraft:stone", "test:biome_" + (x + 513 * z) % 200));
+        // A biome a sample, counted by sample: by block, x + 513 z over samples 16 blocks apart named only 25.
+        int spacing = TerrainPageWire.spacing(0);
+        java.util.Set<String> asked = new java.util.HashSet<>();
+        TerrainPageWire.Page page = TerrainPageBuilder.build(new TerrainPageWire.PageKey(0, 0, 0), (x, z) -> {
+            String biome = "test:biome_" + (x / spacing + 17 * (z / spacing)) % 200;
+            asked.add(biome);
+            return new TerrainPageBuilder.Column(70, "minecraft:stone", biome);
+        });
+        assertTrue(asked.size() > TerrainPageWire.MAX_PALETTE, "the page is asked for more biomes than fit: "
+                + asked.size());
         assertEquals(TerrainPageWire.MAX_PALETTE, page.palette().size());
         assertEquals(page, TerrainPageWire.decodePage(TerrainPageWire.encodePage(page)));
     }

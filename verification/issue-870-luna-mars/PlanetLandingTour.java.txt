@@ -255,7 +255,7 @@ public final class PlanetLandingTour {
         add("star-map", 40, () -> pressKey(client, "voidcraft.helm.star_map"));
         pickBody(client);
         add("routed", 20, () -> grab(client, BODY + "-1-star-map"));
-        until("go-there", 40, 30, () -> pressKey(client, "screen.voidcraft.nav_map.go_warp"));
+        until("go-there", 40, 30, () -> pressKey(client, "screen.voidcraft.nav_map.go_drive"));
         until("arming", 20, 30, () -> warp() != Warp.State.IDLE);
         until("confirm", 60, 60, () -> {
             command(client, "warp confirm");

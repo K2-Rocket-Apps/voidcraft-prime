@@ -112,8 +112,11 @@ public final class WarpEars<S> {
             case ABOARD_WARPING -> UNDER_OWN;
             case OUTSIDE, IN_WARP -> 1;
         };
-        // Equal power: five ships at once are as loud together as one, and each is still heard from its own side.
-        return new Due(cue, volume / Math.sqrt(1 + together));
+        // The k-th to start together starts at sqrt(2 / (k (k + 1))): the first is as loud as one ship alone, and
+        // however many come at once (seven, in scenario warp 7) their power sums to under twice one's (3 dB) and,
+        // started in step, their level to under three times one's. Each is still heard from its own side.
+        // 1 / sqrt(k), as it was, let seven sum to 2.6 times one's power and four times its level.
+        return new Due(cue, volume * Math.sqrt(2.0 / ((together + 1.0) * (together + 2.0))));
     }
 
     /** Keeps the sound that was started for the last one due. */
@@ -138,6 +141,25 @@ public final class WarpEars<S> {
             }
         }
         return null;
+    }
+
+    /**
+     * Ships heard going or coming who are hidden from the listener since (ADR-0148 D11: camouflaged or cloaked, and
+     * they are not aboard her): their sounds stop, since a sound goes on telling where she is. Each is still
+     * remembered, so that she is not heard again for being told again.
+     *
+     * @param hidden whether a ship, by the server's word of her, is hidden from the listener now
+     * @return the sounds to stop, each once
+     */
+    public List<S> silence(java.util.function.Predicate<Warp.Event> hidden) {
+        List<S> stop = new ArrayList<>();
+        for (Voice<S> v : voices) {
+            if (v.sound != null && hidden.test(v.event)) {
+                stop.add(v.sound);
+                v.sound = null;
+            }
+        }
+        return stop;
     }
 
     /** Forgets every ship. @return the sounds to stop */

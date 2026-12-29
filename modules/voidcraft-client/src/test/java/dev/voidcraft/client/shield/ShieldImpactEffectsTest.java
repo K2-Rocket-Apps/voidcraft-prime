@@ -12,6 +12,8 @@ import dev.voidcraft.model.shield.ShieldBubbleSpec;
 import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldFeedbackTuning;
 import dev.voidcraft.model.shield.ShieldFieldGeometry;
+import dev.voidcraft.model.shield.ShieldHitEnergyScale;
+import dev.voidcraft.model.shield.ShieldHitSource;
 import dev.voidcraft.model.shield.ShieldImpactSeverity;
 import dev.voidcraft.model.shield.ShieldImpactSurface;
 import dev.voidcraft.model.shield.ShieldInteriorPolicy;
@@ -1187,5 +1189,167 @@ class ShieldImpactEffectsTest {
         double reduced = calm.ripples(1L, 0.0).get(0).bubbles().get(0).flare();
         double full = effects.ripples(1L, 0.0).get(0).bubbles().get(0).flare();
         assertTrue(reduced < full, reduced + " < " + full);
+    }
+
+    private static ShieldBubbleSpec onlyBubble(ShieldImpactEffects effects, long tick) {
+        List<ShieldBubbleSpec> bubbles = bubblesOf(effects, 7L, tick);
+        assertEquals(1, bubbles.size(), bubbles.toString());
+        return bubbles.get(0);
+    }
+
+    private static void hit(ShieldImpactEffects effects, ShieldSurfaceAnchor at, ShieldImpactSeverity severity,
+            boolean collapsed, ShieldHitSource source, double absorbed, long tick) {
+        effects.accept(7L, at, severity, collapsed, ShieldColour.DEFAULT, source, absorbed, tick, DEFAULTS);
+    }
+
+    @Test
+    @DisplayName("ADR-0063, 2026-12-28: a hit's bubble names what struck and how hard, on the energy scale")
+    void aHitsBubbleNamesWhatStruckAndHowHard() {
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        hit(effects, anchor(ShieldRegion.PORT), ShieldImpactSeverity.HEAVY, false, ShieldHitSource.TORPEDO,
+                2_000.0, 0L);
+        ShieldBubbleSpec bubble = onlyBubble(effects, 1L);
+        assertEquals(ShieldBubbleSpec.Kind.IMPACT, bubble.kind());
+        assertEquals(ShieldHitSource.TORPEDO, bubble.source());
+        assertEquals(ShieldHitEnergyScale.of(2_000.0), bubble.energy(), 1e-12);
+    }
+
+    @Test
+    @DisplayName("the source and energy change nothing the Legacy look already drew")
+    void theSourceChangesNothingElseInTheBubble() {
+        ShieldImpactEffects named = new ShieldImpactEffects(TUNING);
+        ShieldImpactEffects plain = new ShieldImpactEffects(TUNING);
+        hit(named, anchor(ShieldRegion.PORT), ShieldImpactSeverity.HEAVY, false, ShieldHitSource.SPINAL, 36_000.0,
+                0L);
+        plain.accept(7L, anchor(ShieldRegion.PORT), ShieldImpactSeverity.HEAVY, false, ShieldColour.DEFAULT, 0L,
+                DEFAULTS);
+        for (long tick = 0L; tick < ShieldImpactPresentation.BUBBLE_IMPACT_TICKS; tick += 3L) {
+            ShieldBubbleSpec a = onlyBubble(named, tick);
+            ShieldBubbleSpec b = onlyBubble(plain, tick);
+            assertEquals(new ShieldBubbleSpec(b.kind(), b.region(), b.origin(), b.frontFraction(), b.reachFraction(),
+                    b.intensity(), b.flare(), b.hotSpot(), b.originArgb(), b.fieldArgb(), a.source(), a.energy()), a,
+                    "tick " + tick);
+            assertEquals(ripplesOf(plain, 7L, tick), ripplesOf(named, 7L, tick), "tick " + tick);
+        }
+    }
+
+    @Test
+    @DisplayName("a hit with no named source is OTHER, its energy its intensity")
+    void aHitWithNoSourceIsOtherAtItsIntensity() {
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        effects.accept(7L, anchor(ShieldRegion.PORT), ShieldImpactSeverity.HEAVY, false, 0L, DEFAULTS);
+        ShieldBubbleSpec bubble = onlyBubble(effects, 1L);
+        assertEquals(ShieldHitSource.OTHER, bubble.source());
+        assertEquals(bubble.intensity(), bubble.energy(), 1e-12);
+    }
+
+    @Test
+    @DisplayName("while a beam strikes a face, a stronger torpedo shows as itself at once")
+    void aStrongerNewcomerShowsAsItself() {
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        ShieldSurfaceAnchor at = anchor(ShieldRegion.FORWARD);
+        hit(effects, at, ShieldImpactSeverity.WEAK, false, ShieldHitSource.BEAM, 250.0, 0L);
+        hit(effects, at, ShieldImpactSeverity.WEAK, false, ShieldHitSource.BEAM, 250.0, 1L);
+        hit(effects, at, ShieldImpactSeverity.HEAVY, false, ShieldHitSource.TORPEDO, 2_000.0, 2L);
+        ShieldBubbleSpec bubble = onlyBubble(effects, 2L);
+        assertEquals(ShieldHitSource.TORPEDO, bubble.source());
+        assertEquals(ShieldHitEnergyScale.of(2_000.0), bubble.energy(), 1e-12);
+    }
+
+    @Test
+    @DisplayName("a weaker hit inside the window does not take the face from the strongest one")
+    void aWeakerHitInsideTheWindowKeepsTheStrongest() {
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        ShieldSurfaceAnchor at = anchor(ShieldRegion.FORWARD);
+        hit(effects, at, ShieldImpactSeverity.HEAVY, false, ShieldHitSource.TORPEDO, 2_000.0, 0L);
+        hit(effects, at, ShieldImpactSeverity.WEAK, false, ShieldHitSource.BEAM, 250.0, 2L);
+        ShieldBubbleSpec bubble = onlyBubble(effects, 2L);
+        assertEquals(ShieldHitSource.TORPEDO, bubble.source());
+        assertEquals(ShieldHitEnergyScale.of(2_000.0), bubble.energy(), 1e-12);
+        // An equal hit is the newer one: the same weapon firing again, or another as hard.
+        hit(effects, at, ShieldImpactSeverity.HEAVY, false, ShieldHitSource.MISSILE, 2_000.0, 3L);
+        assertEquals(ShieldHitSource.MISSILE, onlyBubble(effects, 3L).source());
+    }
+
+    @Test
+    @DisplayName("once the strongest hit is older than the window, the fire still landing decides")
+    void theStrongestLetsGoOnceItIsOutsideTheWindow() {
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        ShieldSurfaceAnchor at = anchor(ShieldRegion.FORWARD);
+        long window = TUNING.coalesceWindowTicks();
+        hit(effects, at, ShieldImpactSeverity.HEAVY, false, ShieldHitSource.TORPEDO, 2_000.0, 0L);
+        hit(effects, at, ShieldImpactSeverity.WEAK, false, ShieldHitSource.BEAM, 250.0, window);
+        assertEquals(ShieldHitSource.TORPEDO, onlyBubble(effects, window).source(), "still inside the window");
+        hit(effects, at, ShieldImpactSeverity.WEAK, false, ShieldHitSource.BEAM, 250.0, window + 1L);
+        ShieldBubbleSpec bubble = onlyBubble(effects, window + 1L);
+        assertEquals(ShieldHitSource.BEAM, bubble.source());
+        assertEquals(ShieldHitEnergyScale.of(250.0), bubble.energy(), 1e-12);
+        assertEquals((int) Math.round((window + 1.0) * 1000.0 / TUNING.lifetimeTicks()),
+                ripplesOf(effects, 7L, window + 1L).get(0).agePermille(), "the run still did not restart");
+    }
+
+    @Test
+    @DisplayName("a collapse is drawn as the hit that brought the face down; a recovery and a strain glow as no hit")
+    void aCollapseCarriesItsHitAndTheStandingLooksCarryNone() {
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        hit(effects, anchor(ShieldRegion.FORWARD), ShieldImpactSeverity.COLLAPSE, true, ShieldHitSource.SPINAL,
+                12_000.0, 0L);
+        ShieldBubbleSpec collapse = onlyBubble(effects, 1L);
+        assertEquals(ShieldBubbleSpec.Kind.COLLAPSE, collapse.kind());
+        assertEquals(ShieldHitSource.SPINAL, collapse.source());
+        assertEquals(ShieldHitEnergyScale.of(12_000.0), collapse.energy(), 1e-12);
+
+        ShieldImpactEffects standing = new ShieldImpactEffects(TUNING);
+        standing.acceptRecovery(7L, anchor(ShieldRegion.AFT), ShieldColour.DEFAULT, 0L, DEFAULTS);
+        standing.acceptOverload(7L, anchor(ShieldRegion.PORT), true, ShieldColour.DEFAULT, 0L, DEFAULTS);
+        List<ShieldBubbleSpec> bubbles = bubblesOf(standing, 7L, 2L);
+        assertFalse(bubbles.isEmpty());
+        for (ShieldBubbleSpec bubble : bubbles) {
+            assertTrue(bubble.kind() == ShieldBubbleSpec.Kind.RECOVERY || bubble.kind() == ShieldBubbleSpec.Kind.STRAIN,
+                    bubble.toString());
+            assertEquals(ShieldHitSource.OTHER, bubble.source());
+            assertEquals(0.0, bubble.energy());
+        }
+    }
+
+    @Test
+    @DisplayName("a hit on a strained face shows as itself, and the strain that comes back carries no hit")
+    void aHitOnAStrainedFaceShowsAsItself() {
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        ShieldSurfaceAnchor at = anchor(ShieldRegion.PORT);
+        effects.acceptOverload(7L, at, true, ShieldColour.DEFAULT, 0L, DEFAULTS);
+        hit(effects, at, ShieldImpactSeverity.WEAK, false, ShieldHitSource.PHASER, 200.0, 1L);
+        ShieldBubbleSpec bubble = onlyBubble(effects, 2L);
+        assertEquals(ShieldBubbleSpec.Kind.IMPACT, bubble.kind());
+        assertEquals(ShieldHitSource.PHASER, bubble.source());
+        long after = 1L + TUNING.lifetimeTicks() + 200L;
+        for (ShieldBubbleSpec strain : bubblesOf(effects, 7L, after)) {
+            assertEquals(ShieldBubbleSpec.Kind.STRAIN, strain.kind());
+            assertEquals(ShieldHitSource.OTHER, strain.source());
+            assertEquals(0.0, strain.energy());
+        }
+    }
+
+    @Test
+    @DisplayName("a flak pepper is drawn as flak, as hard as the share of the shell its face absorbed")
+    void aFlakPepperIsFlakAtItsOwnEnergy() {
+        ShieldImpactEffects effects = new ShieldImpactEffects(TUNING);
+        ShieldSurfaceAnchor face = anchor(ShieldRegion.FORWARD);
+        var flashes = List.of(new ShieldImpactEffects.PepperFlash(face.point(), 0, 0.5),
+                new ShieldImpactEffects.PepperFlash(face.point().plus(face.tangentU().scaled(0.8)), 1, 0.4));
+        effects.acceptPepper(7L, face, flashes, 0.5, 150.0, ShieldColour.DEFAULT, 0L, DEFAULTS);
+        List<ShieldBubbleSpec> bubbles = bubblesOf(effects, 7L, 1L);
+        assertEquals(2, bubbles.size());
+        for (ShieldBubbleSpec bubble : bubbles) {
+            assertEquals(ShieldHitSource.FLAK, bubble.source());
+            assertEquals(ShieldHitEnergyScale.of(150.0), bubble.energy(), 1e-12);
+        }
+        // A pepper from code that knows no energy is still flak, at its own intensity.
+        ShieldImpactEffects plain = new ShieldImpactEffects(TUNING);
+        plain.acceptPepper(7L, face, flashes, 0.5, ShieldColour.DEFAULT, 0L, DEFAULTS);
+        for (ShieldBubbleSpec bubble : bubblesOf(plain, 7L, 1L)) {
+            assertEquals(ShieldHitSource.FLAK, bubble.source());
+            assertEquals(bubble.intensity(), bubble.energy(), 1e-12);
+        }
     }
 }

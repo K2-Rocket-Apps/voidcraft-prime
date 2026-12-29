@@ -172,7 +172,7 @@ class CapitalHullInventoryTest {
     void theActualProductionBastionIsTheOnlyHullTheAdditionalWorkloadCriterionChanges() {
         Hull bastion = inventory().stream().filter(hull -> hull.name().equals(BastionHull.SHIP_NAME)).findFirst()
                 .orElseThrow();
-        assertEquals(203_415L, bastion.blocks(), "count the actual production blueprint, not a scenario namesake");
+        assertEquals(203_379L, bastion.blocks(), "count the actual production blueprint, not a scenario namesake");
         assertEquals(608_000L, bastion.cells());
         assertFalse(bastion.capitalByBoundOnly(), "the old bound-only policy missed this measured workload");
         assertTrue(bastion.capital(), "the production Bastion must not enter the unbounded VS drag-map rebuild");

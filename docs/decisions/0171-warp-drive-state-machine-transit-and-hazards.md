@@ -486,6 +486,22 @@ Opus 5.6 replayed the owner's playtest in a real client. Two faults remained.
   `WarpLifetimeTest` runs the watch in the order of a tick's real calls (overboard, then the watch); `WarpStepOffTest`
   runs a walk-off, a jump the client has not heard of and a placement ahead of her transform tick by tick.
 
+## Amendment 10 (2026-12-28): drives that need cores, and warp factors 1 to 9
+
+[ADR-0185](0185-warp-drives-factors-and-cores.md) gives the three ways to go hardware and speeds:
+
+- Transwarp and Riptide each need a working core of their own (`voidcraft:transwarp_core`, `voidcraft:riptide_core`,
+  five classes each). Choosing one without its core is refused `NO_DRIVE_CORE`; choosing is `BUSY` from VALIDATING to
+  READY. A core lost while she prepares stands the drive down, and one lost in transit drops her out
+  (`DRIVE_CORE_LOST`). An emergency warp goes by the chosen drive if its core works, else by Warp.
+- The crew set a warp factor, 1 to 9 (`/warp factor <n>`), held to the top of her lowest coil class and her core's
+  class. At her top factor she flies as fast as D2's coils did; `transwarp_speed` and `riptide_speed` are no longer
+  read.
+- Warp charges in half the time; Transwarp in twice the time at half the heat a tick, and flies x1.5 over 3 ly and x2
+  over 10 ly of lane.
+- `warp.dat` is schema 4 (a factor and the core at arm appended); the crew's warp state is `WarpCodec` version 5.
+  Schema 3 files load as the top factor and no recorded core, so a warp in flight in an old save carries on.
+
 ## Evidence
 
 - Unit: `WarpMachineTest`, `WarpDriveModelTest`, `WarpRecoveryTest`, `WarpCommandHandlerTest`, `WarpStoreTest`,

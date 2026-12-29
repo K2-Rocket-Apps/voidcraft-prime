@@ -1,5 +1,5 @@
-# Actual BastionHull.blueprint().asSource() section occupancy; total 203415 blocks.
-# BastionHull git blob 2d0299cf17329c33eb9d48e0468eff47c6089c25.
+# Actual BastionHull.blueprint().asSource() section occupancy; total 203379 blocks.
+# BastionHull git blob ae228d3b3e5e289cfa5769967aeea790881c748b (with BastionPower, PR #1065).
 # Inclusive bounds -40,0,-95 to 39,39,94; absent sections contain zero blocks.
 sectionX,sectionY,sectionZ,count
 -3,0,-6,1249
@@ -16,15 +16,15 @@ sectionX,sectionY,sectionZ,count
 2,0,-5,1186
 -3,0,-4,1200
 -2,0,-4,1939
--1,0,-4,2052
+-1,0,-4,2048
 0,0,-4,2048
 1,0,-4,1937
 2,0,-4,1202
 -3,0,-3,965
--2,0,-3,1762
--1,0,-3,1824
-0,0,-3,1816
-1,0,-3,1762
+-2,0,-3,1761
+-1,0,-3,1820
+0,0,-3,1804
+1,0,-3,1761
 2,0,-3,965
 -3,0,-2,605
 -2,0,-2,1825
@@ -81,10 +81,10 @@ sectionX,sectionY,sectionZ,count
 1,1,-4,976
 2,1,-4,1259
 -3,1,-3,1105
--2,1,-3,776
+-2,1,-3,769
 -1,1,-3,768
 0,1,-3,768
-1,1,-3,776
+1,1,-3,769
 2,1,-3,1105
 -3,1,-2,784
 -2,1,-2,963

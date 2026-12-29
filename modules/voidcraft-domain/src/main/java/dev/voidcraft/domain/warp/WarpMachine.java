@@ -3,8 +3,10 @@ package dev.voidcraft.domain.warp;
 import dev.voidcraft.model.warp.Warp.Check;
 import dev.voidcraft.model.warp.Warp.DropCause;
 import dev.voidcraft.model.warp.Warp.Intent;
+import dev.voidcraft.model.warp.Warp.Kind;
 import dev.voidcraft.model.warp.Warp.Refusal;
 import dev.voidcraft.model.warp.Warp.State;
+import dev.voidcraft.model.warp.WarpFactors;
 import dev.voidcraft.model.alert.ShipAlertKind;
 import java.util.ArrayList;
 import java.util.List;
@@ -142,8 +144,69 @@ public final class WarpMachine {
             case ENGAGE -> engage(record, facts, tick);
             case ABORT -> abort(record, tick);
             case EMERGENCY -> emergency(record, facts, tick);
-            case NORMAL, TRANSWARP, RIPTIDE -> select(record, intent.kind());
+            case NORMAL, TRANSWARP, RIPTIDE -> select(record, intent.kind(), facts);
         };
+    }
+
+    /**
+     * ADR-0185: sets the warp factor she flies at, from the Helm or the Captain. Accepted before she spins up and in
+     * transit, where only the rest of the lane is flown at the new factor; refused while she spins up, drops out or
+     * arrives. A factor past her top (her coils', held to her core's) is refused, never quietly lowered.
+     *
+     * @param record the ship's drive
+     * @param factor the factor asked for, 1 to 9
+     * @param actor who asked
+     * @param facts the tick's facts
+     * @param tick the server tick
+     * @return the result
+     */
+    public Step factor(WarpRecord record, int factor, Actor actor, WarpFacts facts, long tick) {
+        Objects.requireNonNull(record, "record");
+        Objects.requireNonNull(actor, "actor");
+        Objects.requireNonNull(facts, "facts");
+        if (factor < WarpFactors.MIN || factor > WarpFactors.MAX) {
+            throw new IllegalArgumentException("a warp factor is 1 to 9, not " + factor);
+        }
+        if (actor == Actor.ENGINEERING) {
+            return refuse(record, Refusal.NOT_AUTHORISED);
+        }
+        if (record.state() == State.RECOVERING || record.state() == State.QUARANTINED) {
+            return refuse(record, Refusal.UNAVAILABLE);
+        }
+        if (!facts.enabled()) {
+            return refuse(record, Refusal.DISABLED);
+        }
+        if (record.state() == State.ENGAGING || record.state() == State.DROPPING_OUT
+                || record.state() == State.ARRIVING) {
+            return refuse(record, Refusal.TOO_LATE);
+        }
+        if (factor > facts.topFactor(record.way())) {
+            return refuse(record, Refusal.FACTOR_TOO_HIGH);
+        }
+        if (record.factor() == factor) {
+            return new Step(record, Refusal.NONE, List.of());
+        }
+        int before = effectiveFactor(record, facts);
+        WarpRecord.Builder b = record.edit();
+        b.factor = factor;
+        if (record.state() == State.TRANSIT && before != factor) {
+            long total = Math.max(1, record.transitTicks());
+            long remaining = total - Math.min(total, Math.max(0, tick - record.transitStartTick()));
+            rebase(b, record, tick, Math.max(1, Math.round(remaining * WarpFactors.speed(before)
+                    / WarpFactors.speed(factor))));
+        }
+        return new Step(b.build(), Refusal.NONE, List.of(new WarpEffect.Alert("Warp factor " + factor + ".")));
+    }
+
+    /**
+     * ADR-0185: the factor she flies at: her crew's, or her top when they chose none, never past her top.
+     *
+     * @param record the ship's drive
+     * @param facts the tick's facts
+     * @return the factor, 1 to 9
+     */
+    public static int effectiveFactor(WarpRecord record, WarpFacts facts) {
+        return WarpFactors.clamp(record.factor(), facts.topFactor(record.way()));
     }
 
     private static boolean allowed(Intent intent, Actor actor, Authority authority, WarpRecord record) {
@@ -165,13 +228,22 @@ public final class WarpMachine {
         };
     }
 
-    /** Picks the way she goes to warp: any time before she spins up. The field she holds serves any of them. */
-    private Step select(WarpRecord record, dev.voidcraft.model.warp.Warp.Kind kind) {
+    /**
+     * Picks the way she goes to warp, between warps only (ADR-0185: a field is charged for one drive, so the drive
+     * cannot change once she is armed). Transwarp and Riptide need their working core.
+     */
+    private Step select(WarpRecord record, Kind kind, WarpFacts facts) {
         if (record.state().inWarp()) {
             return refuse(record, Refusal.TOO_LATE);
         }
         if (record.kind() == kind) {
             return new Step(record, Refusal.NONE, List.of());
+        }
+        if (record.state().busy()) {
+            return refuse(record, Refusal.BUSY);
+        }
+        if (!facts.driveCores().available(kind)) {
+            return refuse(record, Refusal.NO_DRIVE_CORE);
         }
         WarpRecord.Builder b = record.edit();
         b.kind = kind;
@@ -193,7 +265,10 @@ public final class WarpMachine {
         if (route != Refusal.NONE) {
             return refuse(record, route);
         }
-        return begin(record, facts.route().warpLeg().orElseThrow(), tick);
+        if (!facts.driveCores().available(record.kind())) {
+            return refuse(record, Refusal.NO_DRIVE_CORE);
+        }
+        return begin(record, facts.route().warpLeg().orElseThrow(), facts, tick);
     }
 
     private Step resume(WarpRecord record, boolean back, WarpFacts facts, long tick) {
@@ -206,12 +281,19 @@ public final class WarpMachine {
         if (record.interrupted().isEmpty()) {
             return refuse(record, Refusal.NOTHING_TO_RESUME);
         }
+        if (!facts.driveCores().available(record.kind())) {
+            return refuse(record, Refusal.NO_DRIVE_CORE);
+        }
         WarpLeg dropped = record.interrupted().orElseThrow();
         WarpLeg leg = back ? dropped.returnedFrom(dropped.startPermille()) : dropped;
-        return begin(record, leg, tick);
+        return begin(record, leg, facts, tick);
     }
 
-    private Step begin(WarpRecord record, WarpLeg leg, long tick) {
+    /**
+     * Starts an attempt: the next request, the leg, and (ADR-0185) the class of the core her chosen drive goes by,
+     * empty for Warp, or for an emergency warp whose drive has no working core, which then goes by Warp.
+     */
+    private Step begin(WarpRecord record, WarpLeg leg, WarpFacts facts, long tick) {
         WarpRecord.Builder b = record.edit().to(State.VALIDATING, tick);
         b.request = record.request() + 1;
         b.leg = Optional.of(leg);
@@ -224,6 +306,7 @@ public final class WarpMachine {
         b.lowPower = 0;
         b.spent = 0;
         b.emergency = false;
+        b.coreAtArm = facts.driveCores().grade(record.kind());
         return new Step(b.build(), Refusal.NONE, List.of(new WarpEffect.Alert(
                 "Warp drive armed for " + leg.toName() + ". Checking her systems.")));
     }
@@ -245,7 +328,7 @@ public final class WarpMachine {
                 if (block != Refusal.NONE) {
                     return refuse(record, block);
                 }
-                Step armed = begin(record, facts.route().warpLeg().orElseThrow(), tick);
+                Step armed = begin(record, facts.route().warpLeg().orElseThrow(), facts, tick);
                 WarpRecord.Builder b = armed.record().edit();
                 b.emergency = true;
                 List<WarpEffect> effects = new ArrayList<>(authorised(record, facts));
@@ -266,6 +349,10 @@ public final class WarpMachine {
                 b.emergency = true;
                 b.refusal = Refusal.NONE;
                 b.lowPower = 0;
+                if (!facts.driveCores().available(record.kind())) {
+                    // ADR-0185: her chosen drive's core is gone, so this emergency warp goes by Warp.
+                    b.coreAtArm = Optional.empty();
+                }
                 List<WarpEffect> effects = new ArrayList<>(authorised(record, facts));
                 if (record.state() == State.CHARGING) {
                     effects.add(new WarpEffect.Alarm(ShipAlertKind.EMERGENCY_WARP_CHARGING));
@@ -387,7 +474,20 @@ public final class WarpMachine {
     public Step tick(WarpRecord record, WarpFacts facts, long tick) {
         Objects.requireNonNull(record, "record");
         Objects.requireNonNull(facts, "facts");
-        return switch (record.state()) {
+        Optional<WarpEffect> fellBack = Optional.empty();
+        if (record.emergency() && record.coreAtArm().isPresent() && !facts.driveCores().available(record.kind())
+                && (record.state() == State.VALIDATING || record.state() == State.CHARGING
+                || record.state() == State.READY || record.state() == State.ENGAGING)) {
+            // ADR-0185: an emergency warp that loses its drive's core before she leaves ordinary space (the spin-up
+            // included, where she is still under fire) goes by Warp, rather than standing down as an ordinary one
+            // does or dropping out on her first tick of transit: it is carried by whatever she has left.
+            WarpRecord.Builder b = record.edit();
+            b.coreAtArm = Optional.empty();
+            record = b.build();
+            fellBack = Optional.of(new WarpEffect.Alert("EMERGENCY WARP: her " + record.kind().word()
+                    + " core is lost. She goes by Warp."));
+        }
+        Step step = switch (record.state()) {
             case IDLE -> idle(record, facts);
             case VALIDATING -> validating(record, facts, tick);
             case CHARGING, READY -> charging(record, facts, tick);
@@ -396,6 +496,12 @@ public final class WarpMachine {
             case COOLDOWN -> cooldown(record, facts, tick);
             case DROPPING_OUT, ARRIVING, RECOVERING, QUARANTINED -> new Step(record, Refusal.NONE, List.of());
         };
+        if (fellBack.isEmpty()) {
+            return step;
+        }
+        List<WarpEffect> effects = new ArrayList<>(step.effects());
+        effects.add(0, fellBack.get());
+        return new Step(step.record(), step.refusal(), effects);
     }
 
     private Step idle(WarpRecord record, WarpFacts facts) {
@@ -511,6 +617,14 @@ public final class WarpMachine {
     }
 
     private Step engaging(WarpRecord record, WarpFacts facts, long tick) {
+        if (record.emergency() && record.coreAtArm().isEmpty() && record.kind() != Kind.NORMAL
+                && facts.drive().transitTicks() > 0 && facts.drive().transitTicks() != record.transitTicks()) {
+            // ADR-0185: an emergency warp that fell back to Warp in the spin-up was timed at ENGAGE by the drive it
+            // was armed for; the facts are now Warp's, so her trip is timed by the drive she goes by.
+            WarpRecord.Builder b = record.edit();
+            b.transitTicks = facts.drive().transitTicks();
+            record = b.build();
+        }
         if (record.emergency() && tick - record.sinceTick() < tuning.spinUpTicks(record.way())) {
             // ADR-0171 Amendment 5: she is still in ordinary space and under fire through the spin-up, so what she
             // needs to leave is checked on every tick of it, before the corridor move is ever named. What fails here
@@ -540,12 +654,17 @@ public final class WarpMachine {
         b.served += served;
         heat(b, served, facts);
         cool(b, facts, 1);
-        b.lowPower = served < tuning.lowPowerFraction() * sustain ? b.lowPower + 1 : 0;
+        // ADR-0185: a core that is not served is as short of power as coils that are not.
+        boolean shortPower = served < tuning.lowPowerFraction() * sustain
+                || !facts.driveCores().powered(tuning.lowPowerFraction());
+        b.lowPower = shortPower ? b.lowPower + 1 : 0;
         b.reached = reachedAt(record, tick);
         DropCause cause = DropCause.NONE;
         if (facts.drive().coils() == 0 || (record.emergency() && facts.drive().functional() == 0)) {
             // An emergency warp is carried by its working coils alone: the last of them lost is the drive lost.
             cause = DropCause.COIL_LOST;
+        } else if (coreLost(record, facts)) {
+            cause = DropCause.DRIVE_CORE_LOST;
         } else if (facts.core().scrammed() || !facts.core().producing()) {
             cause = DropCause.CORE_LOST;
         } else if (b.heat >= WarpRecord.HEAT_LIMIT) {
@@ -617,6 +736,35 @@ public final class WarpMachine {
     }
 
     /**
+     * A ship of a group, timed to come out on her beat after its leader (the owner's order of 2026-12-29): the rest of
+     * her transit is made to end on {@code endTick}. As a drag does, her leg is rebased at the fraction she has reached
+     * and transit restarts on this tick, so her place is the same on this tick and progress never runs backwards.
+     *
+     * @param record the ship's drive
+     * @param endTick the tick her transit is to end on
+     * @param tick the server tick
+     * @return the record timed so; unchanged when she is not in transit, already ends then, or the tick has gone
+     */
+    public Step retime(WarpRecord record, long endTick, long tick) {
+        if (record.state() != State.TRANSIT || endTick <= tick
+                || record.transitStartTick() + Math.max(1, record.transitTicks()) == endTick) {
+            return new Step(record, Refusal.NONE, List.of());
+        }
+        WarpLeg leg = record.leg().orElseThrow();
+        int reached = reachedAt(record, tick);
+        if (reached >= 999) {
+            return new Step(record, Refusal.NONE, List.of());
+        }
+        WarpRecord.Builder b = record.edit();
+        b.leg = Optional.of(new WarpLeg(leg.lane(), leg.from(), leg.to(), leg.routeDigest(), leg.distanceMetres(),
+                reached, leg.fromName(), leg.toName()));
+        b.transitStart = tick;
+        b.transitTicks = endTick - tick;
+        b.reached = reached;
+        return new Step(b.build(), Refusal.NONE, List.of());
+    }
+
+    /**
      * Drag (Issue #43, ADR-0171 D7): the rest of the transit lasts {@code percent} longer. Her place on the lane is
      * kept: the leg is rebased at the fraction she has reached, transit restarts on this tick, and only what remains
      * is lengthened, so progress never runs backwards.
@@ -641,12 +789,34 @@ public final class WarpMachine {
         // is lengthened. Her place is the same on this tick and runs on from it, so progress never runs backwards.
         long remaining = total - elapsed;
         WarpRecord.Builder b = record.edit();
+        rebase(b, record, tick, Math.max(1, remaining + remaining * Math.min(200, percent) / 100));
+        return new Step(b.build(), Refusal.NONE, List.of());
+    }
+
+    /**
+     * Rebases a transit at her place on this tick: the leg starts where she is, transit restarts now, and the rest
+     * lasts {@code remainingTicks}. Her place is the same on this tick and runs on from it, so it never runs back.
+     * Not done this close to the end, where there is no rest left to change.
+     */
+    private static void rebase(WarpRecord.Builder b, WarpRecord record, long tick, long remainingTicks) {
+        WarpLeg leg = record.leg().orElseThrow();
+        int reached = reachedAt(record, tick);
+        if (reached >= 999) {
+            return;
+        }
         b.leg = Optional.of(new WarpLeg(leg.lane(), leg.from(), leg.to(), leg.routeDigest(), leg.distanceMetres(),
                 reached, leg.fromName(), leg.toName()));
         b.transitStart = tick;
-        b.transitTicks = Math.max(1, remaining + remaining * Math.min(200, percent) / 100);
+        b.transitTicks = remainingTicks;
         b.reached = reached;
-        return new Step(b.build(), Refusal.NONE, List.of());
+    }
+
+    /**
+     * ADR-0185: whether the core this attempt was armed with is gone. Only an attempt armed with one can lose it, so
+     * a transit saved before cores existed is never dropped for a core it never had.
+     */
+    private static boolean coreLost(WarpRecord record, WarpFacts facts) {
+        return record.coreAtArm().isPresent() && !facts.driveCores().available(record.kind());
     }
 
     /**
@@ -713,6 +883,9 @@ public final class WarpMachine {
             checks.add(new Check(Refusal.NO_ROUTE, route == Refusal.NONE));
         }
         checks.add(new Check(Refusal.NO_DRIVE, facts.drive().coils() > 0 && facts.drive().damaged() == 0));
+        if (record.way() != Kind.NORMAL) {
+            checks.add(coreCheck(record, facts));
+        }
         checks.add(new Check(Refusal.CORE_OFFLINE, facts.core().producing() && !facts.core().overheated()
                 && !facts.core().coolingFailed()));
         // A full field that waits for her bow asks for its sustain load alone.
@@ -733,6 +906,12 @@ public final class WarpMachine {
         return checks;
     }
 
+    /** ADR-0185: the check her chosen drive's core passes when it works and is served. */
+    private Check coreCheck(WarpRecord record, WarpFacts facts) {
+        return new Check(Refusal.NO_DRIVE_CORE, facts.driveCores().available(record.way())
+                && facts.driveCores().powered(tuning.lowPowerFraction()));
+    }
+
     /** Whether a drive that is charging has all the field her leg takes. */
     private static boolean full(WarpRecord record, WarpFacts facts) {
         return record.state() == State.CHARGING
@@ -751,6 +930,9 @@ public final class WarpMachine {
         }
         checks.add(new Check(Refusal.NO_FUNCTIONAL_COIL, facts.drive().functional() > 0
                 && facts.drive().chargeWatts() > 0));
+        if (record.way() != Kind.NORMAL) {
+            checks.add(coreCheck(record, facts));
+        }
         checks.add(new Check(Refusal.CORE_OFFLINE, facts.core().producing()));
         checks.add(new Check(Refusal.INSUFFICIENT_POWER, record.refusal() != Refusal.INSUFFICIENT_POWER
                 && (!record.state().busy() || record.state() == State.READY
@@ -872,6 +1054,9 @@ public final class WarpMachine {
         if (facts.drive().coils() == 0) {
             return Refusal.NO_DRIVE;
         }
+        if (coreLost(record, facts)) {
+            return Refusal.NO_DRIVE_CORE;
+        }
         WarpLeg leg = record.leg().orElseThrow();
         if (leg.routeDigest() == 0) {
             return Refusal.NONE;
@@ -927,7 +1112,7 @@ public final class WarpMachine {
      * not a hold, but a drive with no working coil is (repair may bring one back); reactor heat warnings and critical
      * condition are not, but a reactor that produces nothing is. Every overridable refusal is absent here by design.
      */
-    private static Refusal physicalShipRefusal(WarpRecord record, WarpFacts facts) {
+    private Refusal physicalShipRefusal(WarpRecord record, WarpFacts facts) {
         // Minimum values must not make a drive out of nothing: a zero draw gives a field of one watt-tick, so a drive
         // with no working coil, or one whose coils draw nothing, is held here before any field is counted.
         if (facts.drive().functional() == 0 || facts.drive().chargeWatts() == 0) {
@@ -938,6 +1123,9 @@ public final class WarpMachine {
         }
         if (!facts.core().producing()) {
             return Refusal.CORE_OFFLINE;
+        }
+        if (!facts.driveCores().powered(tuning.lowPowerFraction())) {
+            return Refusal.NO_DRIVE_CORE;
         }
         if (!facts.navigationOk()) {
             return Refusal.NAVIGATION_LOST;
@@ -955,7 +1143,7 @@ public final class WarpMachine {
     }
 
     /** Both of an emergency attempt's physical checks, as the authorisation is judged. */
-    private static Refusal physicalBlock(WarpRecord record, WarpFacts facts) {
+    private Refusal physicalBlock(WarpRecord record, WarpFacts facts) {
         Refusal stop = emergencyContinuing(record, facts);
         return stop != Refusal.NONE ? stop : physicalShipRefusal(record, facts);
     }
@@ -993,7 +1181,7 @@ public final class WarpMachine {
     }
 
     /** What holds the drive where it is (it does not stand down), or NONE. */
-    private static Refusal shipRefusal(WarpRecord record, WarpFacts facts) {
+    private Refusal shipRefusal(WarpRecord record, WarpFacts facts) {
         if (facts.drive().damaged() > 0) {
             return Refusal.COIL_DAMAGED;
         }
@@ -1008,6 +1196,10 @@ public final class WarpMachine {
         }
         if (facts.core().overheated()) {
             return Refusal.CORE_OVERHEATED;
+        }
+        if (!facts.driveCores().powered(tuning.lowPowerFraction())) {
+            // ADR-0185: her drive's core holds the field until it is served, as unserved coils would.
+            return Refusal.NO_DRIVE_CORE;
         }
         if (!facts.navigationOk()) {
             return Refusal.NAVIGATION_LOST;
@@ -1177,6 +1369,7 @@ public final class WarpMachine {
             case INTERDICTED -> "something pulled us out";
             case RECOVERY -> "the drive was restarted";
             case DESTINATION_LOST -> "the destination could not take us";
+            case DRIVE_CORE_LOST -> "the drive core was lost";
         };
     }
 }

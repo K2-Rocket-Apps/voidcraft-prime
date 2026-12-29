@@ -175,7 +175,7 @@ public final class CaptureScenario implements ScenarioDefinition {
 
 
     /** The target the Endeavour's four warp cores are capped at, as in the sandbox (#241). */
-    static final int CORE_CAP_WATTS = SandboxScenario.CORE_CAP_WATTS;
+    static final int CORE_CAP_WATTS = SandboxScenario.STANDARD_CORE_CAP_WATTS;
 
     /** How often an emitter's engage is pressed again while the running corvette is not yet on its boresight. */
     static final int REPRESS_TICKS = 1;

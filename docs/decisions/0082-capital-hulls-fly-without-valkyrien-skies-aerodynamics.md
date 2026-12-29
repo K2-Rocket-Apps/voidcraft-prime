@@ -470,8 +470,9 @@ progress; no drone had become adrift or run out of charge in that phase. The com
 not verified by that failed run.
 
 The original inventory had retained `ScenarioHulls.bastion()`, a 1,598-block fixture. The production
-`BastionHull.blueprint()` has 203,415 occupied blocks inside an 80×40×190 bound: 608,000 cells, well below the
-2,000,000-cell guard. The guard never ran for it. This was the wrong proxy for the cost Amendment 2 had already
+`BastionHull.blueprint()` has 203,379 occupied blocks inside an 80×40×190 bound: 608,000 cells, well below the
+2,000,000-cell guard. (It had 203,415 until PR #1065 moved twenty batteries onto protected feeds and rerouted
+their conduits; the counts below are the current hull's.) The guard never ran for it. This was the wrong proxy for the cost Amendment 2 had already
 identified: processing queued block changes against the exposed-face sets. Moreover, disabling a replacement
 controller at the next P0 cannot stop a reconstruction step that has already entered its loop.
 
@@ -490,7 +491,7 @@ controller at the next P0 cannot stop a reconstruction step that has already ent
    | Scale probe 50k | 57,410 | 996,800 | Unchanged, aerodynamics retained |
    | Scale probe 100k | 103,688 | 1,931,770 | Unchanged, aerodynamics retained |
    | Scale probe 150k | 157,369 | 3,219,750 | Already guarded by its bound |
-   | Production USS Bastion | 203,415 | 608,000 | Newly guarded by workload |
+   | Production USS Bastion | 203,379 | 608,000 | Newly guarded by workload |
 
    The production Bastion is the only generated hull that changes relative to the previous 2M-bound rule.
    The smaller probes remain useful measurements of the enabled controller.
@@ -540,16 +541,16 @@ introduced.
 
 `CapitalHullInventoryTest` now includes the real production Bastion and separately names the old fixture;
 the published bound-only policy fails the production Bastion regression, and the amended inventory passes.
-`VsOccupiedBlockCountTest` uses the production generator's 174 occupied section counts (203,415 blocks) for
+`VsOccupiedBlockCountTest` uses the production generator's 174 occupied section counts (203,379 blocks) for
 complete legacy-load and partial-residency lower-bound/retry cases. It also checks the 512-section ceiling,
 unknown-vs-complete semantics and cache invalidation. `VsCapitalHullTest` checks the supported JSON format,
 legacy marker decoding and actual mapper roundtrips through JSON bytes, restart
 without bounds/chunks, bound-only qualification without a fabricated count, and observation release without
 loss of qualification. `ScenarioConstructionPreparationTest` drives the real streamed scenario steps through
-repeated refusal and acceptance: one materialized Bastion, one origin, the same 203,415-block advisory, and no
+repeated refusal and acceptance: one materialized Bastion, one origin, the same 203,379-block advisory, and no
 section commit until acceptance.
 
-`VsCapitalDragRealControllerTest` queues 203,415 events on the actual pinned controller. Protection before its
+`VsCapitalDragRealControllerTest` queues 203,379 events on the actual pinned controller. Protection before its
 first step makes that step leave the queue untouched, the protect-only callback itself never drains even
 after the gate would have opened, and ordinary reconciliation then takes exactly its bounded pass. A new
 controller repeats the test with a fresh four-firing gate. The existing in-flight race tests remain in place.

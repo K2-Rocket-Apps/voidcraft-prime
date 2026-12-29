@@ -15,10 +15,14 @@ import dev.voidcraft.domain.power.PowerTopologyScheduler;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.power.SpanningForestEngine;
 import dev.voidcraft.model.component.ComponentCause;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentHealth;
+import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentOperatingState;
+import dev.voidcraft.model.component.ComponentOrigin;
 import dev.voidcraft.model.component.ComponentPlacement;
 import dev.voidcraft.model.component.ComponentRecord;
+import dev.voidcraft.model.component.ComponentRevision;
 import dev.voidcraft.model.power.PowerNodeId;
 import dev.voidcraft.model.power.PowerPriority;
 import dev.voidcraft.model.power.PowerPublishedView;
@@ -33,6 +37,7 @@ import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.time.TickStamp;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -57,9 +62,12 @@ class PowerAllocationPersistenceTest {
         register(original.registry(), ship, PowerTypes.CONSUMER, 2, 8);
         drain(original.topology(), ship);
         original.allocation().solve(handle(original.topology(), ship), TICK).orElseThrow();
-        PowerAllocationPersister persister = new PowerAllocationPersister(
-                new FilePowerAllocationStore(directory, new PowerAllocationFrameCodec()));
+        FilePowerAllocationStore store = new FilePowerAllocationStore(directory, new PowerAllocationFrameCodec());
+        PowerAllocationPersister persister = new PowerAllocationPersister(store);
         persister.saveDirty(original.allocation());
+        assertTrue(store.loadAll().isEmpty(), "one tick of charge waits for the 100-tick window");
+        // Shutdown flushes what the window held back.
+        persister.flush(original.allocation());
         assertTrue(original.allocation().snapshotDirty().isEmpty());
 
         Fixture restored = Fixture.create();
@@ -77,6 +85,39 @@ class PowerAllocationPersistenceTest {
         assertEquals(0, restoredFlow.storageCharge(),
                 "restored stored energy must skip the first-charge, not replay it");
         assertEquals(56, restoredFlow.unused());
+    }
+
+    /**
+     * A save from before the new battery sizes: a placed standard battery recorded at 32 watt-ticks, holding 32.
+     * It comes back at 102,400 with its 32 kept, not filled and not lost, and charges at 102 W.
+     */
+    @Test
+    void aLegacyBatteryKeepsItsStoredEnergyUnderTheNewSize(@TempDir Path directory) {
+        Fixture fixture = Fixture.create();
+        ShipKey ship = new ShipKey(18L);
+        ComponentRecord battery = new ComponentRecord(new ComponentKey(900L), ship, PowerTypes.STORAGE,
+                ComponentOrigin.PHYSICAL, new ComponentPlacement(new BlockCell(1, 0, 0), UP),
+                new ComponentHealth(100, 100), ComponentOperatingState.OPERATIONAL, new ComponentRevision(1L),
+                Optional.of(new PowerLinkExtension(PowerTypes.STORAGE, 32, 2_048, true)), TICK,
+                ComponentCause.FIXTURE, ComponentGrade.STANDARD);
+        assertTrue(fixture.registry().restoreShip(ship, List.of(battery)).isAvailable());
+        PowerNodeId node = PowerNodeId.ofComponent(battery.key());
+        FilePowerAllocationStore store = new FilePowerAllocationStore(directory, new PowerAllocationFrameCodec());
+        store.save(new PowerAllocationPersistState(ship, Map.of(node, 32), Map.of()));
+        PowerAllocationPersister persister = new PowerAllocationPersister(store);
+        assertEquals(1, persister.loadAll(fixture.allocation()));
+        admit(fixture, ship);
+        fixture.registry().register(ship, PowerTypes.GENERATOR, new ComponentPlacement(new BlockCell(0, 0, 0), UP),
+                new ComponentHealth(100, 100), ComponentOperatingState.OPERATIONAL,
+                Optional.of(new PowerLinkExtension(PowerTypes.GENERATOR, 1_024, 2_048, true)),
+                ComponentCause.FIXTURE, TICK).orElseThrow();
+        drain(fixture.topology(), ship);
+
+        PowerPublishedView published = fixture.topology().published(ship).orElseThrow();
+        assertEquals(102_400, published.contributions().get(node).declaredCapacity(), "the new standard size");
+        var view = fixture.allocation().solve(handle(fixture.topology(), ship), new TickStamp(2L)).orElseThrow();
+        assertEquals(102, view.flows().values().iterator().next().storageCharge(), "charging at 102 W");
+        assertEquals(32 + 102, view.stored(node).orElseThrow(), "the 32 it held is kept");
     }
 
     @Test
@@ -171,7 +212,7 @@ class PowerAllocationPersistenceTest {
         FilePowerAllocationStore store =
                 new FilePowerAllocationStore(directory, new PowerAllocationFrameCodec());
         PowerAllocationPersister persister = new PowerAllocationPersister(store);
-        persister.saveDirty(fixture.allocation());
+        persister.flush(fixture.allocation());
         assertTrue(store.load(ship).isPresent());
 
         ShipHandle retired = new ShipHandle(ship, active.epoch().next());
