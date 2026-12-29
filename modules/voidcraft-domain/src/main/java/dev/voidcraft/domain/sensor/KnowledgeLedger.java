@@ -11,6 +11,7 @@ import dev.voidcraft.model.sensor.DecayPolicy;
 import dev.voidcraft.model.sensor.KnowledgeBudget;
 import dev.voidcraft.model.sensor.KnowledgeRefusal;
 import dev.voidcraft.model.sensor.ObserverId;
+import dev.voidcraft.model.sensor.PowerNetworkReading;
 import dev.voidcraft.model.sensor.Provenance;
 import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.sensor.SharePolicy;
@@ -514,6 +515,12 @@ public final class KnowledgeLedger {
         List<BelievedField> kept = new ArrayList<>(believed.size());
         for (BelievedField field : believed) {
             if (!field.survivesAt(tier)) {
+                continue;
+            }
+            // A network label indexes just the originating seat's own discovery. A peer earns its own
+            // labels on the next analysis, even when the reports draw identical subsystem cells.
+            if (field.field() == KnowledgeField.POWER_TOPOLOGY
+                    && PowerNetworkReading.decode(field.value()).isPresent()) {
                 continue;
             }
             if (!sameHull && OBSERVER_RELATIVE.contains(field.field())) {

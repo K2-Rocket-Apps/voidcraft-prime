@@ -5,6 +5,8 @@ import dev.voidcraft.model.sensor.Confidence;
 import dev.voidcraft.model.sensor.ContactEstimate;
 import dev.voidcraft.model.sensor.DecayPolicy;
 import dev.voidcraft.model.sensor.DisclosedValue;
+import dev.voidcraft.model.sensor.DisclosureMatrix;
+import dev.voidcraft.model.sensor.DisclosurePrecision;
 import dev.voidcraft.model.sensor.EmissionMath;
 import dev.voidcraft.model.sensor.EmissionTuning;
 import dev.voidcraft.model.sensor.IffRelation;
@@ -203,6 +205,14 @@ public final class SensorSweep {
         }
         focuses.put(ship, new Focus(observer, target, area.get()));
         return true;
+    }
+
+    /** Lease revocation cancels only the issuing seat's preference, preserving any newer Science order. */
+    public void releaseScanFocus(ObserverId observer, ShipKey ship) {
+        Focus current = focuses.get(ship);
+        if (current != null && current.observer().equals(observer)) {
+            focuses.remove(ship);
+        }
     }
 
     /** @return the live thermal and cadence state of the arrays this sweep drives */
@@ -459,6 +469,19 @@ public final class SensorSweep {
                 relations.relationOf(candidate.ship(), knowledge.context().ship()));
         List<BelievedField> believed = TruthReduction.reduce(
                 assembled, estimate, geometry, returned.tier(), knowledge.context().grants());
+        PowerNetworkSurvey networks = PowerNetworkSurvey.NONE;
+        if (returned.tier() == ScanTier.DEEP && DisclosureMatrix.INSTANCE.row(KnowledgeField.POWER_TOPOLOGY)
+                .admits(knowledge.context().grants())) {
+            networks = PowerNetworkSurvey.analyse(subsystems, components.publishedPower(candidate.ship()),
+                    discovered.networksOf(knowledge.context().id(), candidate.ship()));
+            if (!networks.readings().isEmpty()) {
+                believed = new ArrayList<>(believed);
+                for (var reading : networks.readings()) {
+                    believed.add(new BelievedField(KnowledgeField.POWER_TOPOLOGY,
+                            reading.encode(), DisclosurePrecision.EXACT));
+                }
+            }
+        }
         Observation observation = spoof.distort(knowledge.context().ship(), Observation.genuine(
                 candidate.ship(),
                 returned.tier(),
@@ -475,7 +498,7 @@ public final class SensorSweep {
         tally.observationsApplied++;
         if (returned.tier().atLeast(ScanTier.DEEP) && !observation.spoofed()
                 && knowledge.of(candidate.ship()).filter(record -> record.tier() == ScanTier.DEEP).isPresent()) {
-            discovered.record(knowledge.context().id(), candidate.ship(), subsystems, now, area);
+            discovered.record(knowledge.context().id(), candidate.ship(), subsystems, now, area, networks);
             tally.analysesRecorded++;
         }
     }

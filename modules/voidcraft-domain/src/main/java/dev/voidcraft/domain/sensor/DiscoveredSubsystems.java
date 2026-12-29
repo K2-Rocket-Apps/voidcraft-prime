@@ -1,6 +1,7 @@
 package dev.voidcraft.domain.sensor;
 
 import dev.voidcraft.model.sensor.ObserverId;
+import dev.voidcraft.model.sensor.PowerNetworkReading;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.targeting.HullArea;
 import dev.voidcraft.model.time.TickStamp;
@@ -58,7 +59,7 @@ public final class DiscoveredSubsystems {
         }
     }
 
-    private record Analysis(Discovery current, Map<HullArea, Discovery> regions) {
+    private record Analysis(Discovery current, Map<HullArea, Discovery> regions, PowerNetworkSurvey networks) {
     }
 
     private final Map<ObserverId, LinkedHashMap<ShipKey, Analysis>> byObserver =
@@ -86,12 +87,12 @@ public final class DiscoveredSubsystems {
      */
     public void record(
             ObserverId observer, ShipKey target, List<SubsystemIdentity> subsystems, TickStamp now) {
-        record(observer, target, subsystems, now, Optional.empty());
+        record(observer, target, subsystems, now, Optional.empty(), PowerNetworkSurvey.NONE);
     }
 
     /** A new region replaces just that region. The unqualified index always refers to the latest report. */
     void record(ObserverId observer, ShipKey target, List<SubsystemIdentity> subsystems, TickStamp now,
-            Optional<HullArea> area) {
+            Optional<HullArea> area, PowerNetworkSurvey networks) {
         Objects.requireNonNull(observer, "observer");
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(subsystems, "subsystems");
@@ -110,7 +111,18 @@ public final class DiscoveredSubsystems {
             }
             regions.put(area.get(), current);
         }
-        targets.put(target, new Analysis(current, Map.copyOf(regions)));
+        targets.put(target, new Analysis(current, Map.copyOf(regions), networks));
+    }
+
+    PowerNetworkSurvey networksOf(ObserverId observer, ShipKey target) {
+        Map<ShipKey, Analysis> targets = byObserver.get(observer);
+        Analysis held = targets == null ? null : targets.get(target);
+        return held == null ? PowerNetworkSurvey.NONE : held.networks();
+    }
+
+    /** Only labels belonging to this observer's own most recent analysis can resolve a network order. */
+    public List<PowerNetworkReading> networkReadings(ObserverId observer, ShipKey target) {
+        return networksOf(observer, target).readings();
     }
 
     /** Server-side regional observations, each with its own age. Empty for a whole-hull analysis. */

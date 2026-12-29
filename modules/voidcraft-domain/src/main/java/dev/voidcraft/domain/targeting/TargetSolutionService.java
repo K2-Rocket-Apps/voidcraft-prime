@@ -11,6 +11,8 @@ import dev.voidcraft.model.sensor.ContactToken;
 import dev.voidcraft.model.sensor.DisclosedValue;
 import dev.voidcraft.model.sensor.IffRelation;
 import dev.voidcraft.model.sensor.KnowledgeField;
+import dev.voidcraft.model.sensor.PowerNetworkReading;
+import dev.voidcraft.model.sensor.SubsystemClass;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.component.ComponentKey;
@@ -204,6 +206,9 @@ public final class TargetSolutionService {
             return List.of();
         }
         int analysisAge = ageOf(discovery.get(), now);
+        if (order != null && order.networkIndex() != 0) {
+            return networkEntries(context, record, order, discovery.get(), analysisAge);
+        }
         List<SubsystemAimPoint> entries = new ArrayList<>();
         for (SubsystemIdentity identity : discovery.get().subsystems()) {
             boolean selected = order == null
@@ -225,6 +230,40 @@ public final class TargetSolutionService {
         if (order != null && order.whole()) {
             entries.sort(java.util.Comparator.comparingInt(entry -> order.shipPriority(entry.subsystemClass())));
         }
+        return List.copyOf(entries);
+    }
+
+    private List<SubsystemAimPoint> networkEntries(ObserverContext context, ContactRecord record, AimSpec.Salvo order,
+            DiscoveredSubsystems.Discovery discovery, int analysisAge) {
+        if (record.tier() != ScanTier.DEEP || record.spoofed() || analysisAge > tuning.analysisFreshTicks()
+                || !record.lastObserved().equals(discovery.discoveredAt())
+                || !DisclosureMatrix.INSTANCE.row(KnowledgeField.POWER_TOPOLOGY).admits(context.grants())) {
+            return List.of();
+        }
+        Optional<PowerNetworkReading> selected = discovered.networkReadings(context.id(), record.target()).stream()
+                .filter(reading -> reading.index() == order.networkIndex()
+                        && reading.version() == order.networkVersion())
+                .filter(reading -> record.believed().stream().anyMatch(field ->
+                        field.field() == KnowledgeField.POWER_TOPOLOGY && field.value().equals(reading.encode())))
+                .findFirst();
+        if (selected.isEmpty()) {
+            return List.of();
+        }
+        List<SubsystemAimPoint> entries = new ArrayList<>();
+        for (SubsystemIdentity part : discovery.subsystems()) {
+            SubsystemClass type = part.subsystemClass();
+            if (part.index() >= 16 || (selected.get().members() & (1 << part.index())) == 0
+                    || !entitled(context, part)) {
+                continue;
+            }
+            if (type == SubsystemClass.POWER_PLANT || type == SubsystemClass.POWER_STORAGE
+                    || (order.destroy() && type == SubsystemClass.POWER)) {
+                if (order.destroy() || !offline(record, part.index())) {
+                    entries.add(aimPointOf(part, analysisAge));
+                }
+            }
+        }
+        entries.sort(Comparator.comparingInt(entry -> order.shipPriority(entry.subsystemClass())));
         return List.copyOf(entries);
     }
 

@@ -1,5 +1,6 @@
 package dev.voidcraft.model.targeting;
 
+import dev.voidcraft.model.sensor.PowerNetworkReading;
 import java.util.List;
 import java.util.Objects;
 import java.util.OptionalInt;
@@ -149,11 +150,17 @@ public sealed interface AimSpec {
         public static final int DESTROY = 1 << 24;
         public static final int SPREAD = 1 << 25;
         public static final int SHIP = 1 << 26;
+        private static final int NETWORK = 1 << 27;
 
         public Salvo {
             int members = argument & 0xffffff;
             boolean whole = (argument & SHIP) != 0;
-            if ((argument >>> 27) != 0 || whole != (members == 0)
+            if ((argument & NETWORK) != 0) {
+                if ((argument >>> 28) != 0 || whole || (members & 15) < 1
+                        || (members & 15) > PowerNetworkReading.MAX_INDEX || (members >>> 4) == 0) {
+                    throw new IllegalArgumentException("invalid network selection");
+                }
+            } else if ((argument >>> 27) != 0 || whole != (members == 0)
                     || Integer.bitCount(members >>> 16) > 4) {
                 throw new IllegalArgumentException("invalid salvo selection");
             }
@@ -176,12 +183,29 @@ public sealed interface AimSpec {
             return (argument & DESTROY) != 0;
         }
 
+        /** Network orders use the low 24 bits for the local label and the observed membership version. */
+        public static Salvo network(int index, int version, boolean destroy, boolean spread) {
+            if (index < 1 || index > PowerNetworkReading.MAX_INDEX
+                    || version < 1 || version > PowerNetworkReading.MAX_VERSION) {
+                throw new IllegalArgumentException("invalid network selection");
+            }
+            return new Salvo(NETWORK | index | (version << 4) | (destroy ? DESTROY : 0) | (spread ? SPREAD : 0));
+        }
+
+        public int networkIndex() {
+            return (argument & NETWORK) == 0 ? 0 : argument & 15;
+        }
+
+        public int networkVersion() {
+            return networkIndex() == 0 ? 0 : (argument >>> 4) & PowerNetworkReading.MAX_VERSION;
+        }
+
         public int parts() {
-            return argument & 0xffff;
+            return networkIndex() == 0 ? argument & 0xffff : 0;
         }
 
         public boolean includes(TargetGroup group) {
-            return (argument & group.bit()) != 0;
+            return networkIndex() == 0 && (argument & group.bit()) != 0;
         }
 
         public boolean matches(int index, dev.voidcraft.model.sensor.SubsystemClass type) {

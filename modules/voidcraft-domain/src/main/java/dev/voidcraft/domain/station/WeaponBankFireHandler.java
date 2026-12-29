@@ -197,7 +197,12 @@ public final class WeaponBankFireHandler implements StationCommandHandler {
                     .map(point -> new WeaponBankPlanner.SpreadTarget(point.aim(), true)).toList(), line, sequence);
         } else {
             // ADR-0095: a mount whose shot cannot reach the target's nearest skin is refused, not fired.
-            plan = WeaponBankPlanner.planAt(candidates, target.map(SeatAim.Target::aim), payload.aim(), line);
+            AimMode mode = payload.aim();
+            if (mode == AimMode.DESIGNATION_OR_BORESIGHT && target.isEmpty()
+                    && aim.requiresSolution(command.session(), ship)) {
+                mode = AimMode.DESIGNATION;
+            }
+            plan = WeaponBankPlanner.planAt(candidates, target.map(SeatAim.Target::aim), mode, line);
         }
         List<BankFireObserver.Planned> refusals = new ArrayList<>(plan.refusals().size());
         for (WeaponBankPlanner.Refusal refusal : plan.refusals()) {

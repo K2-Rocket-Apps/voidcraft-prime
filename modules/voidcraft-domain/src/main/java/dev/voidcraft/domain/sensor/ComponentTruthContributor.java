@@ -2,6 +2,7 @@ package dev.voidcraft.domain.sensor;
 
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.power.PowerLinkExtension;
+import dev.voidcraft.domain.power.PowerNetworkSystem;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.propulsion.ThrusterExtension;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
@@ -10,6 +11,7 @@ import dev.voidcraft.model.component.ComponentExtension;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentRecord;
+import dev.voidcraft.model.power.PowerPublishedView;
 import dev.voidcraft.model.sensor.DisclosureMatrix;
 import dev.voidcraft.model.sensor.KnowledgeField;
 import dev.voidcraft.model.sensor.ScanTier;
@@ -57,13 +59,16 @@ public final class ComponentTruthContributor implements ShipTruthContributor {
     /** The top of the scale an exact reactor output is bucketed against, in declared capacity. */
     public static final long REACTOR_SCALE_CAPACITY = 100_000L;
 
-    /** The top of the scale a power topology size is bucketed against, in nodes. */
-    public static final long POWER_TOPOLOGY_SCALE_NODES = 256L;
-
     private final ComponentRegistry registry;
     private final SubsystemCatalog catalog;
     private final int scanLimit;
     private final SubsystemSurveyIndex index;
+    private final Optional<PowerNetworkSystem> power;
+
+    /** Only the published topology may supply network membership. */
+    public ComponentTruthContributor(ComponentRegistry registry, SubsystemCatalog catalog, PowerNetworkSystem power) {
+        this(registry, catalog, DEFAULT_SCAN_LIMIT, Optional.of(power));
+    }
 
     /**
      * @param registry the authoritative component registry
@@ -80,6 +85,12 @@ public final class ComponentTruthContributor implements ShipTruthContributor {
      */
     public ComponentTruthContributor(
             ComponentRegistry registry, SubsystemCatalog catalog, int scanLimit) {
+        this(registry, catalog, scanLimit, Optional.empty());
+    }
+
+    private ComponentTruthContributor(ComponentRegistry registry, SubsystemCatalog catalog, int scanLimit,
+            Optional<PowerNetworkSystem> power) {
+        this.power = power;
         this.registry = Objects.requireNonNull(registry, "registry");
         this.catalog = Objects.requireNonNull(catalog, "catalog");
         if (scanLimit < 1) {
@@ -307,10 +318,8 @@ public final class ComponentTruthContributor implements ShipTruthContributor {
     }
 
     /**
-     * Reactor output is the generation the hull's own generators declare, and the power topology is
-     * how many nodes carry it. Both are read from the physical network rather than from a live
-     * allocation, because that is what a scan of somebody else's hull can actually resolve: you can
-     * see the plant they built, not the watts they are drawing this tick.
+     * The scan reads rated generation. Connectivity comes separately from the last published graph,
+     * with labels assigned only after checking the observing seat's disclosure rights.
      */
     private void contributePower(List<ComponentRecord> records, ShipTruth.Builder builder) {
         List<ComponentRecord> nodes = records.stream().filter(record -> registry.capabilitiesOf(record)
@@ -335,8 +344,11 @@ public final class ComponentTruthContributor implements ShipTruthContributor {
             builder.scalar(KnowledgeField.REACTOR_OUTPUT_EXACT,
                     Math.min(generation, REACTOR_SCALE_CAPACITY), REACTOR_SCALE_CAPACITY);
         }
-        builder.scalar(KnowledgeField.POWER_TOPOLOGY,
-                Math.min(nodes.size(), POWER_TOPOLOGY_SCALE_NODES), POWER_TOPOLOGY_SCALE_NODES);
+    }
+
+    Optional<PowerPublishedView> publishedPower(ShipKey ship) {
+        return power.filter(system -> system.computed(ship) && !system.dirty(ship))
+                .flatMap(system -> system.published(ship));
     }
 
     /**

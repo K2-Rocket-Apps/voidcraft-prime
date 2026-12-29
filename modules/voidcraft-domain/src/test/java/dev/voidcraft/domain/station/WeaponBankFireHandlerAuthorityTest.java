@@ -166,6 +166,7 @@ class WeaponBankFireHandlerAuthorityTest {
     private List<SeatAim.Target> tracks = List.of();
     /** Where the first gunner believes its designation is; a test may move it. */
     private ModelPoint designation = TARGET;
+    private boolean unavailableOrder;
     private long tick = 1L;
     private long sequence;
 
@@ -205,10 +206,15 @@ class WeaponBankFireHandlerAuthorityTest {
         SeatAim aim = new SeatAim() {
             @Override
             public Optional<Target> designated(StationSession session, ShipHandle seatShip, TickStamp now) {
-                return session.key().equals(GUNNER_SESSION)
+                return session.key().equals(GUNNER_SESSION) && !unavailableOrder
                         ? Optional.of(new SeatAim.Target(designation, OTHER_SHIP, new ContactToken(7L),
                                 1.0, Optional.empty(), guidanceAim))
                         : Optional.empty();
+            }
+
+            @Override
+            public boolean requiresSolution(StationSession session, ShipHandle seatShip) {
+                return unavailableOrder;
             }
 
             @Override
@@ -257,6 +263,19 @@ class WeaponBankFireHandlerAuthorityTest {
         assertEquals(List.of(FireRefusal.NOT_BEARING, FireRefusal.NOT_BEARING), observed.refusals());
         assertFalse(charged(bow.key()), "the bearing array spent its shot");
         assertTrue(charged(port.key()) && charged(aft.key()), "the others were never asked to fire");
+    }
+
+    @Test
+    void anUnavailableSalvoCannotBecomeABlindBankPress() {
+        ComponentRecord bow = readyPhaser(new BlockCell(0, 5, 0), BOW);
+        seatAndLease(GUNNER_SESSION, GUNNER, tactical);
+        unavailableOrder = true;
+        bankFire(GUNNER_SESSION, tactical, ship, BankSelector.ALL_BEARING, AimMode.DESIGNATION_OR_BORESIGHT);
+        assertTrue(observed.fired().isEmpty());
+        assertEquals(List.of(FireRefusal.NO_DESIGNATION), observed.refusals());
+        assertTrue(charged(bow.key()));
+        bankFire(GUNNER_SESSION, tactical, ship, BankSelector.ALL_BEARING, AimMode.BORESIGHT);
+        assertEquals(List.of(bow.key()), observed.fired(), "explicit blind fire remains a separate choice");
     }
 
     @Test

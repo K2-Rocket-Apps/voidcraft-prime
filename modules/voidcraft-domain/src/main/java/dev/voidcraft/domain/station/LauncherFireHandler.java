@@ -87,13 +87,16 @@ public final class LauncherFireHandler implements StationCommandHandler {
     public Optional<StationFault> apply(AdmittedCommand command) {
         ComponentKey launcher = ((CommandTarget.OnComponent) command.envelope().target()).component();
         var payload = (CommandPayload.LauncherFireRequestPayload) command.envelope().payload();
+        Optional<SeatAim.Target> selected = payload.target().flatMap(target -> aim.designated(
+                        command.session(), command.envelope().ship(), command.tick())
+                .filter(held -> held.ship().equals(target.ship())));
+        if (selected.isEmpty() && aim.requiresSolution(command.session(), command.envelope().ship())) {
+            return Optional.of(StationFault.of(StationFaultCode.TARGET_UNAVAILABLE,
+                    command.session().ship(), command.session().station()));
+        }
         LauncherResult<Void> result = launchers.requestLaunch(
                 LauncherCommandOrigin.SERVER, command.envelope().ship(), launcher,
-                payload.target(), payload.aimDirectionModel(),
-                payload.target().flatMap(target -> aim.designated(
-                                command.session(), command.envelope().ship(), command.tick())
-                        .filter(held -> held.ship().equals(target.ship()))
-                        .flatMap(SeatAim.Target::guidanceAim)),
+                payload.target(), payload.aimDirectionModel(), selected.flatMap(SeatAim.Target::guidanceAim),
                 StationAttackPrincipal.from(command),
                 command.envelope().sequence(),
                 command.tick());

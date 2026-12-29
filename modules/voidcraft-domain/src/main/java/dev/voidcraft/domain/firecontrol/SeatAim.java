@@ -70,6 +70,11 @@ public interface SeatAim {
      */
     Optional<Target> designated(StationSession session, ShipHandle ship, TickStamp tick);
 
+    /** A standing chosen aim that cannot be solved must hold fire instead of becoming an implicit blind shot. */
+    default boolean requiresSolution(StationSession session, ShipHandle ship) {
+        return false;
+    }
+
     /** Additional points at the designated contact, only for a spread order. */
     default List<Target> spread(StationSession session, ShipHandle ship, TickStamp tick) {
         return List.of();
@@ -202,6 +207,12 @@ public interface SeatAim {
             }
 
             @Override
+            public boolean requiresSolution(StationSession session, ShipHandle ship) {
+                return observerOn(session, ship).flatMap(observer -> designations.of(observer.id()))
+                        .filter(current -> !(current.aim() instanceof AimSpec.Centre)).isPresent();
+            }
+
+            @Override
             public List<Target> spread(StationSession session, ShipHandle ship, TickStamp tick) {
                 Optional<ObserverContext> observer = observerOn(session, ship);
                 Optional<TargetDesignation> current = observer.flatMap(o -> designations.of(o.id()));
@@ -212,7 +223,7 @@ public interface SeatAim {
                 List<Target> points = new ArrayList<>();
                 for (int index = 1; index < Math.min(8, entries.size()); index++) {
                     SubsystemAimPoint entry = entries.get(index);
-                    if (salvo.whole() && salvo.shipPriority(entry.subsystemClass())
+                    if ((salvo.whole() || salvo.networkIndex() != 0) && salvo.shipPriority(entry.subsystemClass())
                             != salvo.shipPriority(entries.get(0).subsystemClass())) {
                         break;
                     }
@@ -310,7 +321,7 @@ public interface SeatAim {
                 if (chosen.isPresent()) {
                     return chosen;
                 }
-                if (designation.aim() instanceof AimSpec.Salvo) {
+                if (!(designation.aim() instanceof AimSpec.Centre)) {
                     return Optional.empty();
                 }
                 // Its box as it is, carried to where this seat believes it is: the shape and attitude a seat
@@ -339,10 +350,15 @@ public interface SeatAim {
                 WorldPoint point;
                 if (aim instanceof AimSpec.Area area) {
                     point = AimPoints.area(hull.movedBy(error), area.area(), own.worldAnchor());
-                } else if (aim instanceof AimSpec.SystemClass) {
+                } else if (aim instanceof AimSpec.SystemClass
+                        || (aim instanceof AimSpec.Salvo order && order.networkIndex() != 0
+                        && !order.spread())) {
                     List<SubsystemAimPoint> entries = solutions.systemEntries(observer, designation, tick);
                     List<WorldPoint> where = new ArrayList<>(entries.size());
                     for (SubsystemAimPoint entry : entries) {
+                        if (aim instanceof AimSpec.Salvo && entry.subsystemClass() != entries.get(0).subsystemClass()) {
+                            break;
+                        }
                         where.add(AimPoints.cell(hull.axes(), error, entry.cell()));
                     }
                     int nearest = AimPoints.nearest(where, own.worldAnchor());
