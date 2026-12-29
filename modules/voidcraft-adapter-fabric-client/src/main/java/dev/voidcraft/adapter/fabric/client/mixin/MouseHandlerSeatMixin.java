@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.client.mixin;
 
 import dev.voidcraft.adapter.fabric.client.seat.SeatInput;
 import dev.voidcraft.adapter.fabric.client.seat.FighterFlightInput;
+import dev.voidcraft.adapter.fabric.client.warp.WarpInputGate;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
 import org.lwjgl.glfw.GLFW;
@@ -14,13 +15,31 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** ADR-0130 D6: while seated, the wheel moves the throttle lever rather than the hotbar. */
+/**
+ * ADR-0130 D6: while seated, the wheel moves the throttle lever rather than the hotbar. While the Warp camera is open
+ * ({@link WarpInputGate}) the mouse neither turns the player nor scrolls anything: the pilot is only watching.
+ */
 @Mixin(MouseHandler.class)
 public abstract class MouseHandlerSeatMixin {
 
     @Shadow
     @Final
     private Minecraft minecraft;
+
+    @Shadow
+    private double accumulatedDX;
+
+    @Shadow
+    private double accumulatedDY;
+
+    @Inject(method = "turnPlayer", at = @At("HEAD"))
+    private void voidcraft$noLookFromTheWarpView(CallbackInfo callback) {
+        // The movement is thrown away, not saved up: closing the view must not swing the player round.
+        if (WarpInputGate.holds()) {
+            accumulatedDX = 0.0;
+            accumulatedDY = 0.0;
+        }
+    }
 
     @Inject(method = "grabMouse", at = @At("HEAD"), cancellable = true)
     private void voidcraft$keyboardHelmKeepsCursorFree(CallbackInfo callback) {
@@ -46,7 +65,7 @@ public abstract class MouseHandlerSeatMixin {
 
     @Inject(method = "onScroll", at = @At("HEAD"), cancellable = true)
     private void voidcraft$wheelIsTheThrottle(long window, double xOffset, double yOffset, CallbackInfo callback) {
-        if (window == minecraft.getWindow().getWindow() && SeatInput.scrolled(yOffset)) {
+        if (window == minecraft.getWindow().getWindow() && (WarpInputGate.holds() || SeatInput.scrolled(yOffset))) {
             callback.cancel();
         }
     }

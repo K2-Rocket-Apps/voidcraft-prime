@@ -24,6 +24,18 @@ public record WarpTuning(double maxEngageSpeed, int spinUpTicks,
         }
     }
 
+    /**
+     * @param way which way she goes to warp
+     * @return how long ENGAGING holds her: transwarp's hole needs longer to open than a bubble does to form
+     */
+    public int spinUpTicks(dev.voidcraft.model.warp.Warp.Kind way) {
+        return switch (way) {
+            case NORMAL -> spinUpTicks;
+            case TRANSWARP -> spinUpTicks + 8;
+            case RIPTIDE -> spinUpTicks + 2;
+        };
+    }
+
     /** @return the standard numbers: 40 m/s, a 3 s spin-up, 5% a second, 50% for 3 s, cool below 30% */
     public static WarpTuning standard() {
         return new WarpTuning(40.0, 60, 50, 0.5, 60, 300_000L, 2);

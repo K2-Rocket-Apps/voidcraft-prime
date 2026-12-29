@@ -2,6 +2,7 @@ package dev.voidcraft.client.warp;
 
 import dev.voidcraft.model.warp.Warp;
 import dev.voidcraft.model.warp.Warp.DropCause;
+import dev.voidcraft.model.warp.Warp.Kind;
 import dev.voidcraft.model.warp.Warp.Progress;
 import dev.voidcraft.model.warp.Warp.State;
 import java.util.Locale;
@@ -30,6 +31,7 @@ public final class WarpVisuals {
     public static final long FLASH_NANOS = 700_000_000L;
 
     private Progress current = Progress.idle();
+    private Kind way = Kind.NORMAL;
     private long receivedAt;
     private long stateSince;
     private long flashAt = Long.MIN_VALUE;
@@ -41,18 +43,41 @@ public final class WarpVisuals {
      *
      * @param progress the record
      * @param now the client's monotonic clock, nanoseconds
+     * @return whether it was taken: an old trip's record changes nothing, and must sound nothing either
      */
-    public void accept(Progress progress, long now) {
+    public boolean accept(Progress progress, long now) {
         Objects.requireNonNull(progress, "progress");
-        if (progress.request() < current.request() && current.state() != State.IDLE) {
-            return;
+        if (progress.request() < current.request() && current.state() != State.IDLE
+                && progress.state() != State.IDLE) {
+            return false;
         }
         State before = current.state();
+        if (progress.state() == State.ENGAGING || progress.state() == State.TRANSIT) {
+            // Held after she is out: another kind picked for the next trip must not change this one's end.
+            way = progress.kind();
+        }
         if (progress.state() != before || progress.request() != current.request()) {
             stateSince = now;
+            if (progress.state() == State.ENGAGING && before != State.ENGAGING) {
+                engageAt = now;
+            }
+            if (before == State.ENGAGING && progress.state() != State.TRANSIT && engageAt != Long.MIN_VALUE) {
+                // Stood down in the spin-up: the bow is let down from where it was drawn to.
+                unwindFrom = Math.min(0, (now - engageAt) / 1e9 - spinUpSeconds(way));
+                unwindAt = now;
+            } else if (progress.state() == State.ENGAGING) {
+                unwindAt = Long.MIN_VALUE;
+            }
             if (progress.state() == State.TRANSIT && before != State.TRANSIT) {
-                flashAt = now;
+                // Joined in transit (a login mid-warp): she has long since gone, so nothing flashes.
+                boolean joined = before == State.IDLE;
+                flashAt = joined ? Long.MIN_VALUE : now;
                 flashRed = false;
+                transitAt = joined ? now - SPIN_UP_NANOS : now;
+                if (before != State.ENGAGING) {
+                    // Joined in transit: no bow was drawn, so none snaps.
+                    engageAt = Long.MIN_VALUE;
+                }
             }
             if (before == State.TRANSIT && progress.state() != State.TRANSIT) {
                 collapseAt = now;
@@ -63,15 +88,335 @@ public final class WarpVisuals {
         }
         current = progress;
         receivedAt = now;
+        return true;
     }
 
-    /** Forgets everything: a disconnect, a join, a dimension change. */
-    public void invalidate() {
+    /**
+     * What a trip was for this player when it ended for them, taken before anything of it is forgotten.
+     *
+     * @param request the trip's request
+     * @param way which kind of warp she went by
+     * @param clock where her spin-up had got to, on {@link #snapClock}; NaN when she was not spinning up
+     * @param heading the lane she was on, flat in world space, when the server had named one
+     */
+    public record Ended(long request, Kind way, double clock, Optional<double[]> heading) {
+
+        /** @throws NullPointerException for a null way or heading */
+        public Ended {
+            Objects.requireNonNull(way, "way");
+            Objects.requireNonNull(heading, "heading");
+        }
+    }
+
+    /**
+     * Forgets everything (a disconnect, a join, a dimension change, a release, a step-off), and gives back what the
+     * trip was. A caller that needs anything of the trip it ends takes it from this record: after this call the
+     * visuals hold no trip, and {@link #way()} reads {@link Kind#NORMAL} (round 5, 2026-12-28: a step-off asked for
+     * the way after forgetting it and drew a transwarp or a Riptide going with normal warp's bubble and net).
+     *
+     * @param now the client's monotonic clock, nanoseconds
+     * @return the trip as it was at {@code now}
+     */
+    public Ended end(long now) {
+        Ended ended = new Ended(current.request(), way, snapClock(now), heading());
+        forgetAll();
+        return ended;
+    }
+
+    private void forgetAll() {
         current = Progress.idle();
         receivedAt = 0;
         stateSince = 0;
         flashAt = Long.MIN_VALUE;
         collapseAt = Long.MIN_VALUE;
+        engageAt = Long.MIN_VALUE;
+        transitAt = Long.MIN_VALUE;
+        unwindAt = Long.MIN_VALUE;
+        // The way of a trip that is over for them: kept, it would time the next one's spin-up (review, 2026-12-28).
+        way = Kind.NORMAL;
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // The Movie's normal warp (the Voidcraft bridge demo): a clock for each of its moments, read by the sky's warp
+    // space, the bow and the net, and the camera's shake. 0 is the moment itself; negative is before it.
+
+    /** How long before the snap the bow is drawn: the server's 3 s spin-up. */
+    public static final double BOW_SECONDS = SPIN_UP_NANOS / 1e9;
+    /** How far short of the snap a drawn bow waits for it. */
+    static final double HELD_SECONDS = 1e-3;
+    /** How long after the snap the strings still whip. */
+    public static final double SNAP_SECONDS = 2.2;
+    /** How long the net goes on catching her after she drops out. */
+    public static final double CATCH_SECONDS = 3.4;
+    /** How long before the drop-out the net is already there, read from the eta. */
+    public static final double CATCH_LEAD_SECONDS = 0.6;
+
+    /**
+     * @param kind a kind of warp
+     * @return how long its spin-up is, from the first sign of it to the jump
+     */
+    public static double spinUpSeconds(Kind kind) {
+        return switch (kind) {
+            case NORMAL -> BOW_SECONDS;
+            case TRANSWARP -> TranswarpMotion.SPIN_UP_SECONDS;
+            case RIPTIDE -> RiptideMotion.SPIN_UP_SECONDS;
+        };
+    }
+
+    /** @return which kind of warp she is on, or was last on */
+    public Kind way() {
+        return way;
+    }
+
+    private double catchSeconds() {
+        return switch (way) {
+            case NORMAL -> CATCH_SECONDS;
+            case TRANSWARP -> TranswarpMotion.ARRIVAL_SECONDS;
+            case RIPTIDE -> RiptideMotion.ARRIVAL_SECONDS;
+        };
+    }
+
+    private long engageAt = Long.MIN_VALUE;
+    private long transitAt = Long.MIN_VALUE;
+    /** How many times faster than it was drawn the bow is let down when a spin-up is stood down. */
+    public static final double UNWIND_RATE = 2;
+    private long unwindAt = Long.MIN_VALUE;
+    private double unwindFrom;
+
+    /** The snap clock running back after a spin-up was stood down, NaN when none was or it is done. */
+    private double unwinding(long now) {
+        if (unwindAt == Long.MIN_VALUE || now < unwindAt || current.state() == State.TRANSIT) {
+            return Double.NaN;
+        }
+        double k = unwindFrom - (now - unwindAt) / 1e9 * UNWIND_RATE;
+        return k < -spinUpSeconds(way) ? Double.NaN : k;
+    }
+
+    /**
+     * @param now the clock
+     * @return seconds from the snap (the bubble forming and her going): from {@code -BOW_SECONDS} while the spin-up
+     *     draws the bow, to {@link #SNAP_SECONDS} after it; NaN outside that
+     */
+    public double snapClock(long now) {
+        double back = unwinding(now);
+        if (!Double.isNaN(back)) {
+            return back;
+        }
+        if (engageAt == Long.MIN_VALUE || !fresh(now)) {
+            return Double.NaN;
+        }
+        double k;
+        if (current.state() == State.ENGAGING) {
+            // Drawn and held until the server says she has gone: 0 is the snap itself, and nothing may flash before it.
+            k = Math.min(-HELD_SECONDS, (now - engageAt) / 1e9 - spinUpSeconds(way));
+        } else if (transitAt != Long.MIN_VALUE && transitAt >= engageAt
+                && (current.state() == State.TRANSIT || collapseAt >= transitAt)) {
+            k = (now - transitAt) / 1e9;
+        } else {
+            return Double.NaN;
+        }
+        return k > SNAP_SECONDS ? Double.NaN : k;
+    }
+
+    /**
+     * @param now the clock
+     * @return seconds from the drop-out: a little before it, read from the eta, to {@link #CATCH_SECONDS} after it;
+     *     NaN outside that
+     */
+    public double catchClock(long now) {
+        if (current.state() == State.TRANSIT && fresh(now)) {
+            double left = current.etaTicks() / 20.0 - (now - receivedAt) / 1e9;
+            return left <= CATCH_LEAD_SECONDS && current.etaTicks() > 0 ? -Math.max(0, left) : Double.NaN;
+        }
+        if (collapseAt != Long.MIN_VALUE && now >= collapseAt) {
+            double q = (now - collapseAt) / 1e9;
+            return q <= catchSeconds() ? q : Double.NaN;
+        }
+        return Double.NaN;
+    }
+
+    /**
+     * The Movie's bubble round her hull: it forms over the spin-up, sweeping on from her bow (its alpha from 3 s
+     * before the snap to 1.3 s before, its sweep from 3.1 s to 1.2 s before), holds the whole way in warp, and after
+     * the drop-out fades as it swells by two-fifths.
+     *
+     * @param now the clock
+     * @return {alpha, sweep 0 to 1, swell from 1}, or empty when there is no bubble
+     */
+    public Optional<double[]> bubble(long now) {
+        if (way != Kind.NORMAL) {
+            // The Movie's transwarp has the tunnel round her instead, and its Riptide her own light.
+            return Optional.empty();
+        }
+        double back = unwinding(now);
+        if (!Double.isNaN(back)) {
+            return Optional.of(new double[] {ease(-3, -1.3, back), ease(-3.1, -1.2, back), 1});
+        }
+        if (!fresh(now) && (collapseAt == Long.MIN_VALUE || now < collapseAt)) {
+            return Optional.empty();
+        }
+        if (current.state() == State.ENGAGING && engageAt != Long.MIN_VALUE) {
+            double x = (now - engageAt) / 1e9 - BOW_SECONDS;
+            return Optional.of(new double[] {ease(-3, -1.3, x), ease(-3.1, -1.2, x), 1});
+        }
+        if (current.state() == State.TRANSIT) {
+            return Optional.of(new double[] {1, 1, 1});
+        }
+        if (collapseAt != Long.MIN_VALUE && now >= collapseAt) {
+            double q = (now - collapseAt) / 1e9;
+            return q > CATCH_SECONDS ? Optional.empty()
+                    : Optional.of(new double[] {Math.exp(-q * 1.9), 1, 1 + 0.4 * (1 - Math.exp(-q * 3))});
+        }
+        return Optional.empty();
+    }
+
+    /** The Movie's {@code ez}: a smooth step from a to b. */
+    public static double ease(double a, double b, double v) {
+        double x = clamp((v - a) / (b - a));
+        return x * x * (3 - 2 * x);
+    }
+
+    /**
+     * @param now the clock
+     * @return seconds left in her transit, read from the eta; NaN when she is not in transit
+     */
+    public double secondsToDropOut(long now) {
+        if (current.state() != State.TRANSIT || !fresh(now) || current.etaTicks() <= 0) {
+            return Double.NaN;
+        }
+        return Math.max(0, current.etaTicks() / 20.0 - (now - receivedAt) / 1e9);
+    }
+
+    /**
+     * @param now the clock
+     * @return seconds since the jump that took her into the transit she is in, NaN when she is in none
+     */
+    public double secondsSinceJump(long now) {
+        return current.state() == State.TRANSIT && fresh(now) && transitAt != Long.MIN_VALUE ? (now - transitAt) / 1e9
+                : Double.NaN;
+    }
+
+    /**
+     * @param now the clock
+     * @return how much of the sky is warp space: all of it from just after the snap, inside its flash, and none from
+     *     the moment she drops out. The Movie cuts between the two; it never fades
+     */
+    public double warpSpace(long now) {
+        if (current.state() == State.TRANSIT && fresh(now) && transitAt != Long.MIN_VALUE) {
+            return now - transitAt >= (way == Kind.TRANSWARP ? TRANSWARP_CUT_NANOS : CUT_NANOS) ? 1 : 0;
+        }
+        return 0;
+    }
+
+    /** How long after the snap the sky cuts to warp space, inside the flash. */
+    static final long CUT_NANOS = (long) (WarpMotion.THROWN_SECONDS * 1e9);
+    private static final long TRANSWARP_CUT_NANOS = (long) (TranswarpMotion.CUT_SECONDS * 1e9);
+
+    /**
+     * How much of the Movie's slow look-round and roll the view has: it comes in through the spin-up, holds under way
+     * and settles after the drop-out, so the view never jumps into it or out of it.
+     *
+     * @param now the clock
+     * @return 0 to 1
+     */
+    public double swayAmount(long now) {
+        double k = snapClock(now);
+        if (!Double.isNaN(k)) {
+            return WarpMotion.ease(-3, -1.8, k);
+        }
+        if (current.state() == State.TRANSIT && fresh(now)) {
+            return 1;
+        }
+        double q = catchClock(now);
+        return Double.isNaN(q) ? 0 : 1 - WarpMotion.ease(1.6, catchSeconds(), q);
+    }
+
+    /**
+     * The Movie's shake aboard: it rises as the bow is drawn, peaks at the snap, and comes again, shorter, as the net
+     * catches her. Between them, under way, she rides smoothly.
+     *
+     * @param now the clock
+     * @param reducedMotion whether motion is reduced: none
+     * @return how hard she shakes, 0 to about 3.5 at the snap
+     */
+    public double shake(long now, boolean reducedMotion) {
+        if (reducedMotion) {
+            return 0;
+        }
+        double k = snapClock(now);
+        double q = catchClock(now);
+        if (way == Kind.TRANSWARP) {
+            double left = secondsToDropOut(now);
+            return TranswarpMotion.shake(k, Double.isNaN(left) ? q : -left, warpSpace(now) > 0)
+                    + shudder(now, false) * 0.8;
+        }
+        if (way == Kind.RIPTIDE) {
+            return RiptideMotion.shake(k, q) + shudder(now, false) * 0.8;
+        }
+        double s = 0;
+        if (!Double.isNaN(k)) {
+            s += bump(k, -1.2, -0.05, 0.2, 1.3) * 0.8 + 1.7 * WarpMotion.rattle(k, 0, 1);
+        }
+        if (!Double.isNaN(q)) {
+            s += bump(q, -0.3, 0, 0.2, 1.1) * 0.7 + 1.7 * WarpMotion.rattle(q, 0, 1);
+        }
+        return s + shudder(now, false) * 0.8;
+    }
+
+    /**
+     * @param now the clock
+     * @return whether she is anywhere in a warp the camera feels: drawing the bow, in warp space, or being caught
+     */
+    public boolean underWay(long now) {
+        return !Double.isNaN(snapClock(now)) || !Double.isNaN(catchClock(now))
+                || current.state() == State.TRANSIT && fresh(now);
+    }
+
+    /** Metres in one light-year (IAU). */
+    public static final double METRES_PER_LIGHT_YEAR = 9_460_730_472_580_800.0;
+    private static final double LIGHT_METRES_PER_SECOND = 299_792_458.0;
+
+    /**
+     * What her sensors read in transit: the speed and the distance going by, from the leg's length, the progress and
+     * the eta, run on between records so the numbers move every frame.
+     *
+     * @param now the clock
+     * @return the sensor line, or empty when there is nothing to read (no leg length, or not in transit)
+     */
+    public Optional<String> sensors(long now) {
+        Progress p = current;
+        double leg = p.legMetres();
+        if (p.state() != State.TRANSIT || !fresh(now) || leg <= 0 || p.etaTicks() <= 0) {
+            return Optional.empty();
+        }
+        double done = p.progressPermille() / 1000.0;
+        double left = leg * (1 - done);
+        double speed = left / (p.etaTicks() / 20.0);
+        double since = Math.max(0, (now - receivedAt) / 1e9);
+        double gone = Math.min(leg, leg * done + speed * since);
+        return Optional.of(String.format(Locale.ROOT, "speed %s c   gone %.2f ly   to go %.2f ly",
+                big(speed / LIGHT_METRES_PER_SECOND), gone / METRES_PER_LIGHT_YEAR,
+                Math.max(0, leg - gone) / METRES_PER_LIGHT_YEAR));
+    }
+
+    private static String big(double value) {
+        if (value >= 1e6) {
+            return String.format(Locale.ROOT, "%.2f million", value / 1e6);
+        }
+        if (value >= 1e3) {
+            return String.format(Locale.ROOT, "%,.0f", value);
+        }
+        return String.format(Locale.ROOT, "%.1f", value);
+    }
+
+    private static double smooth(double a, double b, double v) {
+        double x = clamp((v - a) / (b - a));
+        return x * x * (3 - 2 * x);
+    }
+
+    /** Up from a to b, held, down from c to d: the Movie's {@code bump}. */
+    static double bump(double t, double a, double b, double c, double d) {
+        return smooth(a, b, t) * (1 - smooth(c, d, t));
     }
 
     /** @return the last record */
@@ -269,6 +614,7 @@ public final class WarpVisuals {
             case INTERDICTED -> "something pulled us out";
             case RECOVERY -> "the drive was restarted";
             case DESTINATION_LOST -> "the destination could not take us";
+            case DRIVE_CORE_LOST -> "the drive core was lost";
         };
     }
 
@@ -302,6 +648,8 @@ public final class WarpVisuals {
             case TOO_FAST -> "speed";
             case NOT_CONFIRMED -> "Engineering confirmed";
             case NOT_CHARGED -> "field charged";
+            case NOT_LINED_UP -> "bow on her lane";
+            case NO_DRIVE_CORE -> "drive core";
             default -> check.name().toLowerCase(java.util.Locale.ROOT).replace('_', ' ');
         };
     }

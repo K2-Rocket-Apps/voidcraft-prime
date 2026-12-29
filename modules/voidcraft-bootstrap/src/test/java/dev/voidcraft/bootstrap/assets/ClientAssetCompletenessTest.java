@@ -131,7 +131,19 @@ final class ClientAssetCompletenessTest {
     // venting, hull breach, explosions aboard, decompression, ship ambience loops, doors, the airlock, reactor start
     // and stop, the Nullstar in flight, phaser and beam classes), about 590 KiB. The ambience loops are several
     // seconds each because a short loop is heard repeating.
-    private static final long MAX_TOTAL_SOUND_BYTES = 1536 * 1024;
+    // The warp proof of concept raised it to 2208 KiB: the bridge demo Movie's warp sound in five pieces (about
+    // 716 KiB, scripts/warp-sound/render.mjs), rendered through the Movie's own mixing desk at 48 kHz. The owner asked
+    // for them at full quality (libvorbis quality 10) rather than squeezed to fit, for now, so the budget grew to
+    // hold them.
+    // Transwarp and Riptide raised it to 4096 KiB: the Movie's sound for each in fourteen more pieces (six for
+    // transwarp, about 977 KiB, and eight for Riptide, about 908 KiB; together about 1884 KiB, render.mjs t and m),
+    // mono at 48 kHz and libvorbis quality 10 like the normal warp's. The owner asked for the Movie's sounds at full
+    // quality and never to swap or squeeze them, so the budget grew to hold them. The 137 files total about 4082 KiB,
+    // which leaves about 14 KiB: the next cue must raise it again.
+    // ADR-0189's engine sounds raised it to 4480 KiB: sixteen files under sounds/engine/ (four 4-second loops, the
+    // ignites, the surge, the cuts, three puffs and two coughs; about 332 KiB, scripts/render-engine-sounds.py) in
+    // place of the 18 KiB engine loop they replaced. The 152 files total about 4396 KiB.
+    private static final long MAX_TOTAL_SOUND_BYTES = 4480 * 1024;
 
     private static final int TICKS_PER_SECOND = 20;
 

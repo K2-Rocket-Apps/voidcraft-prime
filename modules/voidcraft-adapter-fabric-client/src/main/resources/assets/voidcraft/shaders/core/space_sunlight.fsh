@@ -19,6 +19,11 @@ uniform vec3 SunView;         // toward the star, in view space
 uniform vec3 SunColor;
 uniform vec4 Params;          // visible fraction, near fade start, near fade end, far fade end
 uniform vec2 ScreenSize;
+uniform vec4 Skip;            // a warping hull's half size, and how much of her light is the warp's own
+uniform vec3 SkipCenter;      // her middle, in view space
+uniform vec3 SkipX;           // her axes, in view space
+uniform vec3 SkipY;
+uniform vec3 SkipZ;
 
 out vec4 fragColor;
 
@@ -52,6 +57,12 @@ void main() {
 
     float distance = length(p);
     float weight = smoothstep(Params.y, Params.z, distance) * (1.0 - smoothstep(Params.w * 0.7, Params.w, distance));
+    if (Skip.w > 0.0) {
+        vec3 o = p - SkipCenter;
+        if (all(lessThan(abs(vec3(dot(o, SkipX), dot(o, SkipY), dot(o, SkipZ))), Skip.xyz))) {
+            weight *= 1.0 - Skip.w;
+        }
+    }
     float facing = dot(n, normalize(SunView));
     float key = smoothstep(-0.06, 0.55, facing) * Params.x;
     vec3 shade = vec3(0.30, 0.34, 0.45);

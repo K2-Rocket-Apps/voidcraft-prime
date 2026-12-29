@@ -80,6 +80,12 @@ and coverage radius. The 1% low divides the count of the slowest 1% of intervals
 Terrain VBO bytes are reported separately from total process RSS. Mesa software rendering does not expose
 discrete VRAM usage. Run the capture separately from the timed recordings.
 
+Set `TERRAIN_TARGET_FPS` to 60, 120 or 144 for an adaptive replay. The default is zero. The profile line
+also records process CPU use in core equivalents, the server's recent mean tick time at the end of the
+observation, peak visible terrain draws, peak pending meshes and adaptive pressure. The test JVM and the
+integrated server share that process. CPU use covers the whole process. The server tick time is a recent
+estimate, while TPS counts ticks over the entire observation.
+
 Set `TERRAIN_STRESS=1` alongside `TERRAIN_ROUTE=1` to launch and reverse the real hull with a one-step
 Valkyrien Skies physics impulse targeting 135 m/s horizontally. The witness requires three
 distinct motion observations and at least 320 m of physics displacement in each direction. The physics

@@ -6,6 +6,8 @@ import dev.voidcraft.client.bridge.ShieldImpactPresentation;
 import dev.voidcraft.model.shield.ShieldBubbleSpec;
 import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldFeedbackTuning;
+import dev.voidcraft.model.shield.ShieldHitEnergyScale;
+import dev.voidcraft.model.shield.ShieldHitSource;
 import dev.voidcraft.model.shield.ShieldImpactSeverity;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.shield.ShieldRippleLayers;
@@ -65,6 +67,15 @@ import java.util.Optional;
  * shields mid-fight is seen in the new colour from the next hit on, over every face at once, rather
  * than as a bubble patched in two colours. The colour is kept only while the ship has an effect.
  *
+ * <p><b>What struck, and how hard</b> (ADR-0063's 2026-12-28 amendment). Every hit arrives with the
+ * weapon or contact behind it and the energy its face absorbed, and each bubble spec carries both: the
+ * energy on {@link ShieldHitEnergyScale}. When hits coalesce, the strongest hit of the coalesce window
+ * decides both, so a torpedo landing among beam pulses shows as the torpedo at once, the pulses around it
+ * do not take the face back from it, and once it is older than the window the fire still landing decides
+ * again. Severity, reach and every Legacy value are decided exactly as before. A recovery or a strain glow
+ * is no hit: {@link ShieldHitSource#OTHER} at 0. A hit from code that names no energy reads at its own
+ * intensity, as {@link ShieldBubbleSpec}'s older constructor does.
+ *
  * <p>Single-threaded by contract: the client render thread owns an instance. It is not
  * synchronized, and a caller that needs it from another thread must hand the work over rather
  * than lock it.
@@ -117,8 +128,12 @@ public final class ShieldImpactEffects {
         }
     }
 
+    /**
+     * One flak hit's pepper; {@code absorbedEnergy} is the energy the hit's face absorbed, EU, or not a number
+     * when the caller named none.
+     */
     private record Pepper(long shipId, ShieldSurfaceAnchor anchor, List<PepperFlash> flashes, double strength,
-            ShieldColour colour, AccessibilityConfig config, long tick) {
+            double absorbedEnergy, ShieldColour colour, AccessibilityConfig config, long tick) {
         boolean expired(long nowTick) {
             int last = 0;
             for (PepperFlash flash : flashes) {
@@ -183,7 +198,38 @@ public final class ShieldImpactEffects {
             ShieldColour colour,
             long nowTick,
             AccessibilityConfig config) {
+        return accept(shipId, anchor, severity, collapsed, colour, ShieldHitSource.OTHER, Double.NaN, nowTick, config);
+    }
+
+    /**
+     * Records one committed impact, naming what struck and how much its face absorbed (ADR-0063's 2026-12-28
+     * amendment), and returns the one-shot cue a caller should fire for it.
+     *
+     * @param shipId the renderer's identity for the struck ship
+     * @param anchor the server-computed ship-local face anchor
+     * @param severity the committed severity
+     * @param collapsed whether the impact collapsed the region
+     * @param colour the struck ship's bubble colour, as the impact carried it
+     * @param source what struck the face
+     * @param absorbedEnergy the energy the face absorbed, EU; not a number when the caller has none, and the
+     *     hit then reads at its own intensity
+     * @param nowTick the current client tick
+     * @param config the viewer's accessibility settings
+     * @return the audio/text cue for this impact, empty when the outcome carries no signal at all
+     */
+    public Optional<ImpactCue> accept(
+            long shipId,
+            ShieldSurfaceAnchor anchor,
+            ShieldImpactSeverity severity,
+            boolean collapsed,
+            ShieldColour colour,
+            ShieldHitSource source,
+            double absorbedEnergy,
+            long nowTick,
+            AccessibilityConfig config) {
         Objects.requireNonNull(anchor, "anchor");
+        Objects.requireNonNull(source, "source");
+        Hit hit = new Hit(source, absorbedEnergy, nowTick);
         Objects.requireNonNull(severity, "severity");
         Objects.requireNonNull(colour, "colour");
         Objects.requireNonNull(config, "config");
@@ -208,7 +254,7 @@ public final class ShieldImpactEffects {
             // Inside the window the running ripple absorbs the new hit: it may only get worse,
             // and it does not restart. Restarting here is what would strobe under sustained fire.
             ship.put(anchor.region(),
-                    existing.absorbing(anchor, severity, collapsed, nowTick, config));
+                    existing.absorbing(anchor, severity, collapsed, nowTick, config, hit, tuning));
         } else if (existing != null && existing.kind == ShieldPresentationKind.COLLAPSE
                 && throughDownedField) {
             // A hit through a face that is down keeps the collapsed look — there is nothing to
@@ -222,13 +268,13 @@ public final class ShieldImpactEffects {
             // strained look comes back there once the ripple is done. Holding the strain patch
             // through the hit meant sustained fire on a hot face showed no hits at all.
             ship.put(anchor.region(),
-                    Effect.impact(anchor, severity, false, nowTick, config).resumingOverload());
+                    Effect.impact(anchor, severity, false, nowTick, config, hit).resumingOverload());
         } else {
             // A hit that lands in a region's residual-glow tail restarts it: the decaying glow is
             // replaced by the new hit's own held glow, which can step darker for a lighter hit.
             // Accepted rather than blended — the new band and core are what the eye follows, and
             // the glow is the settling of the field behind them, so it settles to the new hit's.
-            ship.put(anchor.region(), Effect.impact(anchor, severity, collapsed, nowTick, config));
+            ship.put(anchor.region(), Effect.impact(anchor, severity, collapsed, nowTick, config, hit));
         }
         colours.put(shipId, colour);
         enforceCaps(shipId);
@@ -394,6 +440,27 @@ public final class ShieldImpactEffects {
      */
     public void acceptPepper(long shipId, ShieldSurfaceAnchor anchor, List<PepperFlash> flashes, double strength,
             ShieldColour colour, long nowTick, AccessibilityConfig config) {
+        acceptPepper(shipId, anchor, flashes, strength, Double.NaN, colour, nowTick, config);
+    }
+
+    /**
+     * Records one committed flak hit's pepper, naming how much its face absorbed (ADR-0063's 2026-12-28
+     * amendment): every flash's bubble is {@link ShieldHitSource#FLAK} at that energy on
+     * {@link ShieldHitEnergyScale}. See {@link #acceptPepper(long, ShieldSurfaceAnchor, List, double,
+     * ShieldColour, long, AccessibilityConfig)}.
+     *
+     * @param shipId the renderer's identity for the struck ship
+     * @param anchor the server-committed anchor the pepper scatters around
+     * @param flashes the flashes, from the hit's plan
+     * @param strength the hit's share of a full shell, 0 to 1
+     * @param absorbedEnergy the energy the hit's face absorbed, EU; not a number when unknown, and the flashes
+     *     then read at their own intensity
+     * @param colour the struck ship's bubble colour, as the hit carried it
+     * @param nowTick the current client tick
+     * @param config the viewer's accessibility settings
+     */
+    public void acceptPepper(long shipId, ShieldSurfaceAnchor anchor, List<PepperFlash> flashes, double strength,
+            double absorbedEnergy, ShieldColour colour, long nowTick, AccessibilityConfig config) {
         Objects.requireNonNull(anchor, "anchor");
         Objects.requireNonNull(flashes, "flashes");
         Objects.requireNonNull(colour, "colour");
@@ -402,7 +469,8 @@ public final class ShieldImpactEffects {
             return;
         }
         double unit = Double.isFinite(strength) ? Math.max(0.0, Math.min(1.0, strength)) : 0.0;
-        peppers.addLast(new Pepper(shipId, anchor, List.copyOf(flashes), unit, colour, config, nowTick));
+        peppers.addLast(new Pepper(shipId, anchor, List.copyOf(flashes), unit, absorbedEnergy, colour, config,
+                nowTick));
         while (peppers.size() > MAX_PEPPERS) {
             peppers.removeFirst();
         }
@@ -508,11 +576,13 @@ public final class ShieldImpactEffects {
         double spread = Math.min(1.0, 0.35 + age / 3.0);
         ShieldImpactSeverity severity = pepper.strength() >= 0.5 ? ShieldImpactSeverity.HEAVY
                 : ShieldImpactSeverity.WEAK;
+        double intensity = clampUnit((0.55 + 0.45 * pepper.strength()) * fade * damp);
         return new ShieldBubbleSpec(ShieldBubbleSpec.Kind.IMPACT, pepper.anchor().region(), flash.point(),
-                reach * spread, reach, clampUnit((0.55 + 0.45 * pepper.strength()) * fade * damp),
+                reach * spread, reach, intensity,
                 clampUnit(fade * damp), clampUnit(fade * damp),
                 ShieldImpactPalette.coreArgb(severity, config, 1.0),
-                ShieldImpactPalette.bubbleArgb(config, pepper.colour()));
+                ShieldImpactPalette.bubbleArgb(config, pepper.colour()),
+                ShieldHitSource.FLAK, Hit.energyOf(pepper.absorbedEnergy(), intensity));
     }
 
     private static Optional<ShieldRippleSpec> pepperSpec(Pepper pepper, PepperFlash flash, double age) {
@@ -816,6 +886,51 @@ public final class ShieldImpactEffects {
         }
     }
 
+    /**
+     * One hit as presentation reads it (ADR-0063's 2026-12-28 amendment): what struck, the energy its face
+     * absorbed, and when it landed.
+     *
+     * @param source what struck
+     * @param absorbedEnergy the energy the face absorbed, EU; not a number when the caller named none
+     * @param tick the client tick it arrived on
+     */
+    private record Hit(ShieldHitSource source, double absorbedEnergy, long tick) {
+
+        /** What a standing look, a recovery or a strain glow, shows: no hit at all. */
+        static Hit none(long tick) {
+            return new Hit(ShieldHitSource.OTHER, 0.0, tick);
+        }
+
+        /** Whether this hit was at least as hard as {@code other}; a hit of unknown energy is the weakest. */
+        boolean atLeastAsHardAs(Hit other) {
+            return strength() >= other.strength();
+        }
+
+        private double strength() {
+            return Double.isNaN(absorbedEnergy) ? Double.NEGATIVE_INFINITY : absorbedEnergy;
+        }
+
+        /**
+         * The hit's lead over a run: the newcomer when it is at least as hard as the run's strongest, or the
+         * strongest is older than the coalesce window; otherwise the strongest stays.
+         */
+        Hit leadAfter(Hit newcomer, ShieldFeedbackTuning tuning) {
+            boolean stale = newcomer.tick() - tick > tuning.coalesceWindowTicks();
+            return stale || newcomer.atLeastAsHardAs(this) ? newcomer : this;
+        }
+
+        /** The spec's energy: the absorbed energy on the scale, or the given intensity when none was named. */
+        double energy(double intensity) {
+            return energyOf(absorbedEnergy, intensity);
+        }
+
+        static double energyOf(double absorbedEnergy, double intensity) {
+            return Double.isNaN(absorbedEnergy)
+                    ? Math.max(0.0, Math.min(1.0, intensity))
+                    : ShieldHitEnergyScale.of(absorbedEnergy);
+        }
+    }
+
     private static final class Effect {
 
         /** Core radius as a fraction of the held-collapse/overload/recovery patch's own radius. */
@@ -835,17 +950,8 @@ public final class ShieldImpactEffects {
          * later hit through the downed face must not restart; the start for everything else.
          */
         private final long bubbleTick;
-
-        private Effect(
-                ShieldPresentationKind kind,
-                ShieldSurfaceAnchor anchor,
-                ShieldImpactSeverity severity,
-                boolean collapsed,
-                long startTick,
-                long lastHitTick,
-                AccessibilityConfig config) {
-            this(kind, anchor, severity, collapsed, startTick, lastHitTick, config, false);
-        }
+        /** The run's strongest hit inside the coalesce window: what the bubble names and how hard. */
+        private final Hit hit;
 
         private Effect(
                 ShieldPresentationKind kind,
@@ -855,8 +961,8 @@ public final class ShieldImpactEffects {
                 long startTick,
                 long lastHitTick,
                 AccessibilityConfig config,
-                boolean resumeOverload) {
-            this(kind, anchor, severity, collapsed, startTick, lastHitTick, config, resumeOverload, startTick);
+                Hit hit) {
+            this(kind, anchor, severity, collapsed, startTick, lastHitTick, config, false, startTick, hit);
         }
 
         private Effect(
@@ -868,7 +974,9 @@ public final class ShieldImpactEffects {
                 long lastHitTick,
                 AccessibilityConfig config,
                 boolean resumeOverload,
-                long bubbleTick) {
+                long bubbleTick,
+                Hit hit) {
+            this.hit = hit;
             this.bubbleTick = bubbleTick;
             this.kind = kind;
             this.anchor = anchor;
@@ -882,13 +990,14 @@ public final class ShieldImpactEffects {
 
         /** This effect, handing its slot back to the strained look when it ends. */
         private Effect resumingOverload() {
-            return new Effect(kind, anchor, severity, collapsed, startTick, lastHitTick, config, true, bubbleTick);
+            return new Effect(kind, anchor, severity, collapsed, startTick, lastHitTick, config, true, bubbleTick,
+                    hit);
         }
 
         /** This effect, no longer handing its slot back to the strained look. */
         private Effect withoutOverloadResume() {
             return new Effect(kind, anchor, severity, collapsed, startTick, lastHitTick, config, false,
-                    bubbleTick);
+                    bubbleTick, hit);
         }
 
         /**
@@ -896,8 +1005,9 @@ public final class ShieldImpactEffects {
          * animation clock kept, so it neither restarts its flash nor strobes.
          */
         private Effect followedBy(ShieldSurfaceAnchor newAnchor, long hitTick, AccessibilityConfig newConfig) {
+            // The look stays the hit that brought the face down: what lands through a downed face meets no field.
             return new Effect(kind, newAnchor, severity, collapsed, startTick, hitTick, newConfig,
-                    resumeOverload, bubbleTick);
+                    resumeOverload, bubbleTick, hit);
         }
 
         /**
@@ -921,25 +1031,26 @@ public final class ShieldImpactEffects {
                 ShieldImpactSeverity severity,
                 boolean collapsed,
                 long startTick,
-                AccessibilityConfig config) {
+                AccessibilityConfig config,
+                Hit hit) {
             ShieldPresentationKind kind = collapsed
                     ? ShieldPresentationKind.COLLAPSE
                     : ShieldPresentationKind.ABSORPTION;
-            return new Effect(kind, anchor, severity, collapsed, startTick, startTick, config);
+            return new Effect(kind, anchor, severity, collapsed, startTick, startTick, config, hit);
         }
 
         /** A committed Issue #151 sustained-overload engagement. */
         private static Effect overload(
                 ShieldSurfaceAnchor anchor, long startTick, AccessibilityConfig config) {
             return new Effect(ShieldPresentationKind.OVERLOAD, anchor,
-                    ShieldImpactSeverity.OVERLOAD, false, startTick, startTick, config);
+                    ShieldImpactSeverity.OVERLOAD, false, startTick, startTick, config, Hit.none(startTick));
         }
 
         /** A committed Issue #151 recovery fade-in. */
         private static Effect recovery(
                 ShieldSurfaceAnchor anchor, long startTick, AccessibilityConfig config) {
             return new Effect(ShieldPresentationKind.RECOVERY, anchor,
-                    ShieldImpactSeverity.NONE, false, startTick, startTick, config);
+                    ShieldImpactSeverity.NONE, false, startTick, startTick, config, Hit.none(startTick));
         }
 
         /** Whether this effect came from the severity-carrying impact path: absorption or collapse. */
@@ -968,13 +1079,19 @@ public final class ShieldImpactEffects {
          * not held to the old ones for the rest of the effect's life. Only {@code startTick} is
          * kept, and keeping it is the whole point — it is what stops sustained fire strobing. The
          * hit tick advances, so the coalesce window slides with the fire.
+         *
+         * <p>What struck and how hard is the strongest hit inside the coalesce window ({@link Hit#leadAfter}):
+         * a harder newcomer takes it at once, and a lighter one only once the strongest is older than the
+         * window. The anchor is not chosen that way; it is the newest hit's, as before.
          */
         private Effect absorbing(
                 ShieldSurfaceAnchor newAnchor,
                 ShieldImpactSeverity newSeverity,
                 boolean newCollapsed,
                 long hitTick,
-                AccessibilityConfig newConfig) {
+                AccessibilityConfig newConfig,
+                Hit newHit,
+                ShieldFeedbackTuning tuning) {
             ShieldImpactSeverity worst =
                     newSeverity.ordinal() > severity.ordinal() ? newSeverity : severity;
             boolean stillCollapsed = collapsed || newCollapsed;
@@ -984,7 +1101,7 @@ public final class ShieldImpactEffects {
             // The bubble flickers from the moment the face fell, not from the first hit of the run.
             long newBubbleTick = stillCollapsed && !collapsed ? hitTick : bubbleTick;
             return new Effect(newKind, newAnchor, worst, stillCollapsed, startTick, hitTick, newConfig,
-                    resumeOverload && !stillCollapsed, newBubbleTick);
+                    resumeOverload && !stillCollapsed, newBubbleTick, hit.leadAfter(newHit, tuning));
         }
 
         private int glowTicks(ShieldFeedbackTuning tuning) {
@@ -1074,7 +1191,8 @@ public final class ShieldImpactEffects {
                     double hotSpot = clampUnit(ShieldImpactPresentation.bubbleHotSpot(severity, config) * fade);
                     yield Optional.of(new ShieldBubbleSpec(ShieldBubbleSpec.Kind.IMPACT, anchor.region(),
                             anchor.point(), reach * ShieldImpactPresentation.bubbleSpread(ticks), reach, intensity,
-                            flash, hotSpot, ShieldImpactPalette.coreArgb(severity, config, 1.0), fieldArgb));
+                            flash, hotSpot, ShieldImpactPalette.coreArgb(severity, config, 1.0), fieldArgb,
+                            hit.source(), hit.energy(intensity)));
                 }
                 case COLLAPSE -> {
                     double ticks = (nowTick - bubbleTick) + partialTick;
@@ -1086,7 +1204,8 @@ public final class ShieldImpactEffects {
                     yield Optional.of(new ShieldBubbleSpec(ShieldBubbleSpec.Kind.COLLAPSE, anchor.region(),
                             anchor.point(), reach * ShieldImpactPresentation.bubbleSpread(ticks), 1.0,
                             clampUnit(intensity), ticks < ShieldImpactPresentation.BUBBLE_SPREAD_TICKS ? flash : 0.0,
-                            0.0, ShieldImpactPalette.argb(ShieldImpactSeverity.COLLAPSE, config, 1.0), fieldArgb));
+                            0.0, ShieldImpactPalette.argb(ShieldImpactSeverity.COLLAPSE, config, 1.0), fieldArgb,
+                            hit.source(), hit.energy(clampUnit(intensity))));
                 }
                 case RECOVERY -> {
                     double ticks = (nowTick - startTick) + partialTick;
@@ -1096,7 +1215,8 @@ public final class ShieldImpactEffects {
                     }
                     yield Optional.of(new ShieldBubbleSpec(ShieldBubbleSpec.Kind.RECOVERY, anchor.region(),
                             anchor.point(), ShieldImpactPresentation.recoverySpread(ticks), 1.0,
-                            clampUnit(intensity), 0.0, 0.0, ShieldImpactPalette.recoveryArgb(config, 1.0), fieldArgb));
+                            clampUnit(intensity), 0.0, 0.0, ShieldImpactPalette.recoveryArgb(config, 1.0), fieldArgb,
+                            ShieldHitSource.OTHER, 0.0));
                 }
                 case OVERLOAD -> {
                     double strain = ripple.map(each -> clampUnit(ShieldImpactPresentation.STRAIN_BUBBLE_SHARE
@@ -1107,7 +1227,8 @@ public final class ShieldImpactEffects {
                     double reach = ShieldImpactPresentation.bubbleReach(ShieldImpactSeverity.OVERLOAD);
                     yield Optional.of(new ShieldBubbleSpec(ShieldBubbleSpec.Kind.STRAIN, anchor.region(),
                             anchor.point(), reach, reach, strain, 0.0, 0.0,
-                            ShieldImpactPalette.argb(ShieldImpactSeverity.OVERLOAD, config, 1.0), fieldArgb));
+                            ShieldImpactPalette.argb(ShieldImpactSeverity.OVERLOAD, config, 1.0), fieldArgb,
+                            ShieldHitSource.OTHER, 0.0));
                 }
             };
         }

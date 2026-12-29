@@ -121,6 +121,7 @@ public final class SpaceSkyRenderer {
         PoseStack poses = context.matrixStack();
         poses.pushPose();
         try {
+            dev.voidcraft.adapter.fabric.client.warp.WarpClient.turnSky(poses);
             RenderSystem.enableBlend();
             RenderSystem.disableCull();
             RenderSystem.depthMask(false);
@@ -175,7 +176,7 @@ public final class SpaceSkyRenderer {
             celestials.finish(SkyProjectionClientState.current());
             glyphs(buffer, tesselator, pose, glyphs, basis, seconds);
             // Issue #43, ADR-0171 D9: the crew's warp stretch and tunnel over the sky, from the warp records alone.
-            dev.voidcraft.adapter.fabric.client.warp.WarpClient.drawSky(pose, seconds);
+            dev.voidcraft.adapter.fabric.client.warp.WarpClient.drawSky(pose, seconds, context.camera().getPosition());
         } finally {
             RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
             RenderSystem.depthMask(true);

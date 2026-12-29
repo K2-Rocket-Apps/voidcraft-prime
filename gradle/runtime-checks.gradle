@@ -49,6 +49,14 @@ tasks.matching { it.name == "runServer" || it.name == "runClient" }.configureEac
         if (!warpFaultPause.isEmpty()) {
             it.jvmArgs("-Dvoidcraft.warp.faultPause=" + warpFaultPause)
         }
+        // The warp's film stage (WarpFilm): a bare picture with the Movie's field of view, for scripts/warp-poc.py
+        // --film.
+        if (Boolean.getBoolean("voidcraft.warp.times")) {
+            it.jvmArgs("-Dvoidcraft.warp.times=true")
+        }
+        if (Boolean.getBoolean("voidcraft.warp.film")) {
+            it.jvmArgs("-Dvoidcraft.warp.film=true")
+        }
         // ADR-0180: the environmental engine's kill switch, forwarded by name, so a rig that builds hulls beside Sol to
         // measure flight or gravity rather than heat can turn it off.
         String environment = System.getProperty("voidcraft.environment", "").trim()

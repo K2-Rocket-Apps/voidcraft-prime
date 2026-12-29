@@ -56,6 +56,11 @@ enum CastHull {
                     + " Engineering crew"), DogfightScenario.RAIDER),
     /** The sandbox's Endeavour. */
     ENDEAVOUR(CommandShips.ENDEAVOUR, SandboxScenario.ENDEAVOUR),
+    RESOLUTION(ResolutionRefit.ONE.option, ResolutionRefit.ONE.option.name()),
+    RESOLUTION_2(ResolutionRefit.TWO.option, ResolutionRefit.TWO.option.name()),
+    RESOLUTION_3(ResolutionRefit.THREE.option, ResolutionRefit.THREE.option.name()),
+    RESOLUTION_4(ResolutionRefit.FOUR.option, ResolutionRefit.FOUR.option.name()),
+    RESOLUTION_5(ResolutionRefit.FIVE.option, ResolutionRefit.FIVE.option.name()),
     /** The sandbox's USS Strake. */
     STRAKE(CommandShips.STRAKE, SandboxScenario.STRAKE),
     /**
@@ -123,6 +128,7 @@ enum CastHull {
             case BASTION -> ScenarioHulls.bastion();
             case HALCYON -> HalcyonHull.blueprint();
             case ENDEAVOUR -> EndeavourHull.blueprint();
+            case RESOLUTION, RESOLUTION_2, RESOLUTION_3, RESOLUTION_4, RESOLUTION_5 -> resolution().blueprint();
             case STRAKE -> StrakeHull.blueprint();
             case RESOLUTE -> ScenarioHulls.warship();
             // Laid on the hull it fights, so its mounts' height is the fight's; this is its stock lay, for its size.
@@ -145,6 +151,7 @@ enum CastHull {
             case BASTION -> ScenarioBuild.fitted(List.of(), PowerTypes.GENERATOR,
                     ScenarioHulls.BASTION_GENERATORS.size(), ShieldEmitterTypes.EMITTER, 6);
             case HALCYON -> HalcyonHull.fitted();
+            case RESOLUTION, RESOLUTION_2, RESOLUTION_3, RESOLUTION_4, RESOLUTION_5 -> resolution().fitted();
             case ENDEAVOUR -> SandboxScenario.fitted();
             case STRAKE -> StrakeHull.fitted();
             case RESOLUTE -> DogfightScenario.warshipFitted();
@@ -155,18 +162,18 @@ enum CastHull {
 
     /**
      * The cap a crew's engineer puts on the hull's standard reactor cores (#241), or none for a hull with no standard
-     * core to cap: {@link CombatSteps#capReactors} waits for one and would wait out its watchdog without.
+     * core to cap.
      *
      * @return the watts, or empty
      */
     OptionalInt capWatts() {
         return switch (this) {
             case TUG -> OptionalInt.of(TowScenario.CORE_CAP_WATTS);
-            case ENDEAVOUR -> OptionalInt.of(SandboxScenario.CORE_CAP_WATTS);
             case STRAKE -> OptionalInt.of(SandboxScenario.STRAKE_CORE_CAP_WATTS);
             case RESOLUTE, RAIDER -> OptionalInt.of(DogfightScenario.CORE_CAP_WATTS);
             // Her capital cores are coolable at their whole rating, as the Halcyon's light one is.
-            case DRONE, CORVETTE, BASTION, HALCYON, TEMPEST -> OptionalInt.empty();
+            case DRONE, CORVETTE, BASTION, HALCYON, TEMPEST, ENDEAVOUR,
+                    RESOLUTION, RESOLUTION_2, RESOLUTION_3, RESOLUTION_4, RESOLUTION_5 -> OptionalInt.empty();
         };
     }
 
@@ -180,6 +187,7 @@ enum CastHull {
         return switch (this) {
             case RESOLUTE -> dev.voidcraft.bootstrap.devcommand.DevCascadeHull.CRITICAL_CONDUIT_CELL;
             case ENDEAVOUR -> EndeavourHull.BREAKER;
+            case RESOLUTION, RESOLUTION_2, RESOLUTION_3, RESOLUTION_4, RESOLUTION_5 -> ResolutionHull.BREAKER;
             case STRAKE -> StrakeHull.BREAKER;
             case TUG, DRONE, CORVETTE, BASTION, HALCYON, RAIDER, TEMPEST -> new BlockCell(0, 1, 0);
         };
@@ -237,6 +245,8 @@ enum CastHull {
         }
         return switch (this) {
             case ENDEAVOUR -> SandboxScenario.endeavour(ship, prefix, dx, dz, bow, pad, blueprint, fitted);
+            case RESOLUTION, RESOLUTION_2, RESOLUTION_3, RESOLUTION_4, RESOLUTION_5 ->
+                    resolution().build(ship, dx, dz, blueprint, fitted, pad);
             case STRAKE -> SandboxScenario.strake(ship, prefix, dx, dz, bow, pad, blueprint, fitted);
             case HALCYON -> HalcyonHull.build(ship, prefix, dx, dz, blueprint, fitted, pad);
             case TUG, DRONE, CORVETTE, BASTION -> ScenarioBuild.ship(ScenarioLifecycle.SETUP, ship.name(),
@@ -248,6 +258,10 @@ enum CastHull {
                     + " DogfightScenario.raider builds it");
             case TEMPEST -> throw streamed();
         };
+    }
+
+    private ResolutionRefit resolution() {
+        return ResolutionRefit.byId(option.id()).orElseThrow();
     }
 
     private ScenarioException streamed() {

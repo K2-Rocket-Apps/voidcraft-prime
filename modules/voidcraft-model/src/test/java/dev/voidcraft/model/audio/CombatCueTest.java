@@ -26,10 +26,15 @@ class CombatCueTest {
     }
 
     @Test
-    @DisplayName("every event path lives under the combat namespace segment")
+    @DisplayName("every event path lives under the combat segment, but for the power panel's power and life support")
     void everyPathIsCombat() {
+        java.util.Set<CombatCue> power = java.util.EnumSet.of(CombatCue.POWER_BREAKER_OPEN,
+                CombatCue.POWER_BREAKER_CLOSE, CombatCue.LIFE_SUPPORT_LOCK_ON, CombatCue.LIFE_SUPPORT_LOCK_OFF);
         for (CombatCue cue : CombatCue.values()) {
-            assertTrue(cue.eventPath().startsWith("combat."), cue.eventPath());
+            String path = cue.eventPath();
+            boolean powerPath = path.startsWith("power.") || path.startsWith("life_support.");
+            assertEquals(power.contains(cue), powerPath, path);
+            assertTrue(path.startsWith("combat.") || powerPath, path);
         }
     }
 
@@ -37,11 +42,16 @@ class CombatCueTest {
     @DisplayName("only sustained sounds loop: engines, tractor, transporter core, turret motors, machines, Nullstar,"
             + " subspace and collision scrapes")
     void onlyTheSustainedCuesLoop() {
-        java.util.Set<CombatCue> loops = java.util.EnumSet.of(CombatCue.THRUSTER_LOOP, CombatCue.TRACTOR_LOOP,
+        java.util.Set<CombatCue> loops = java.util.EnumSet.of(CombatCue.ENGINE_MAIN_LOOP,
+                CombatCue.ENGINE_MANEUVER_LOOP, CombatCue.ENGINE_LIFT_LOOP, CombatCue.ENGINE_THRUSTER_LOOP,
+                CombatCue.TRACTOR_LOOP,
                 CombatCue.TRANSPORTER_CHARGE, CombatCue.TRANSPORTER_CORE_HUM, CombatCue.TRANSPORTER_SENSOR_SCAN,
                 CombatCue.TURRET_TRAVERSE_LIGHT, CombatCue.TURRET_TRAVERSE_STANDARD, CombatCue.TURRET_TRAVERSE_CAPITAL,
                 CombatCue.NULLSTAR_FLIGHT, CombatCue.REACTOR_HUM, CombatCue.MACHINERY_LOOP, CombatCue.VENT_LOOP,
-                CombatCue.CONSOLE_LOOP, CombatCue.WARP_TRANSIT, CombatCue.COLLISION_SCRAPE_LOOP);
+                CombatCue.CONSOLE_LOOP, CombatCue.WARP_TRANSIT, CombatCue.WARP_MOVIE_TRANSIT,
+                CombatCue.TRANSWARP_MOVIE_TRANSIT,
+                CombatCue.RIPTIDE_MOVIE_TRANSIT,
+                CombatCue.COLLISION_SCRAPE_LOOP);
         for (CombatCue cue : CombatCue.values()) {
             assertEquals(loops.contains(cue), cue.looping(), cue.toString());
         }

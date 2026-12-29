@@ -1,5 +1,6 @@
 package dev.voidcraft.domain.weapon;
 
+import dev.voidcraft.model.shield.ShieldHitSource;
 import dev.voidcraft.domain.damage.DamageOutcomeObserver;
 import dev.voidcraft.domain.projectile.NullstarContactHook;
 import dev.voidcraft.model.component.ComponentGrade;
@@ -669,7 +670,7 @@ public final class NullstarDetonationSystem implements NullstarContactHook, Dama
             DamageRequest request = new DamageRequest(
                     ship, frame, impact, origin, Optional.of(incoming), energy, NEUTRAL_FREQUENCY_DECI_GHZ,
                     kind, DamageIngress.PRIMARY, radius, travel, d.causeRef(), sequence, d.provenance,
-                    blastCentre, shell);
+                    blastCentre, shell, ShieldHitSource.NULLSTAR);
             result = damage.submit(request);
         } catch (IllegalArgumentException invalid) {
             guard(() -> d.ledger.refuse(energy));

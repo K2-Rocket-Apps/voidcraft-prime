@@ -22,5 +22,7 @@ public abstract class GameRendererFlakKickMixin {
         FlakTurretClient.applyCameraKick(pose, partialTick);
         // Issue #684 (E2): a crash's shake, from what this player felt after the dampers.
         CollisionAudioClient.applyShake(pose, partialTick);
+        // The warp's shake: the bow drawn, the snap, the sway under warp and the catch at the drop-out.
+        dev.voidcraft.adapter.fabric.client.warp.WarpClient.applyShake(pose, partialTick);
     }
 }

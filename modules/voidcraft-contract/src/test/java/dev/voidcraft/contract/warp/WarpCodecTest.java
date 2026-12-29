@@ -14,6 +14,8 @@ import org.junit.jupiter.api.Test;
 class WarpCodecTest {
 
     private final WarpCodec codec = new WarpCodec();
+    /** Version 5's tail: the factor, the top factor and the drives she may choose, a byte each (ADR-0185). */
+    private static final int V5_TAIL = 3;
 
     private static Warp.Progress fullest() {
         List<Warp.Check> checks = new ArrayList<>();
@@ -64,8 +66,9 @@ class WarpCodecTest {
     void aVersionOneRecordStillReadsAsADriveWithNoOverride() {
         Warp.Progress plain = fullest();
         byte[] v2 = codec.encode(plain);
-        // Version 1 is version 2 without its appended override: flag, two coil counts, block, an empty list.
-        byte[] v1 = Arrays.copyOf(v2, v2.length - (1 + 2 + 2 + 1 + 1));
+        // Version 1 is version 5 without its appended override (flag, two coil counts, block, an empty list), leg,
+        // way, and the factor tail.
+        byte[] v1 = Arrays.copyOf(v2, v2.length - (1 + 2 + 2 + 1 + 1) - 8 - 1 - V5_TAIL);
         v1[0] = (byte) WarpCodec.VERSION;
         assertTrue(v1.length <= WarpCodec.MAX_STATE_V1_BYTES);
         Warp.Progress read = codec.decodeState(v1);
@@ -77,8 +80,8 @@ class WarpCodecTest {
     @Test
     void anOverrideListThatNamesAPhysicalLimitOrIsTooLongIsRefused() {
         byte[] bytes = codec.encode(emergency());
-        int count = bytes.length - 1 - (int) Arrays.stream(Warp.Refusal.values()).filter(Warp.Refusal::overridable)
-                .count();
+        int count = bytes.length - V5_TAIL - 8 - 1 - 1 - (int) Arrays.stream(Warp.Refusal.values())
+                .filter(Warp.Refusal::overridable).count();
         byte[] physical = bytes.clone();
         physical[count + 1] = (byte) Warp.Refusal.IN_GRAVITY_WELL.ordinal();
         assertThrows(IllegalArgumentException.class, () -> codec.decodeState(physical));
@@ -91,6 +94,96 @@ class WarpCodecTest {
         assertThrows(IllegalArgumentException.class, () -> new Warp.Progress(1, Warp.State.IDLE, Warp.Refusal.NONE,
                 Warp.DropCause.NONE, "", "", 0, 0, 0, 0, false, 0f, 0f, List.of(), false, 1, 2, Warp.Refusal.NONE,
                 List.of()), "more working coils than coils");
+    }
+
+    /** Version 3: the leg's length, for her sensors' speed and distance, round-trips; version 2 reads as none. */
+    @Test
+    void theLegLengthRoundTripsAndAVersionTwoRecordReadsWithout() {
+        Warp.Progress base = emergency();
+        Warp.Progress leg = new Warp.Progress(base.request(), Warp.State.TRANSIT, Warp.Refusal.NONE,
+                Warp.DropCause.NONE, base.fromName(), base.toName(), 1000, 100, 420, 600, true, 0.6f, -0.8f,
+                base.checks(), true, 9, 9, Warp.Refusal.NONE, List.of(), 4.13e16);
+        byte[] bytes = codec.encode(leg);
+        assertEquals(WarpCodec.STATE_VERSION, bytes[0]);
+        assertTrue(bytes.length <= WarpCodec.MAX_STATE_BYTES, bytes.length + " > " + WarpCodec.MAX_STATE_BYTES);
+        assertEquals(leg, codec.decodeState(bytes));
+        byte[] v2 = Arrays.copyOf(bytes, bytes.length - V5_TAIL - 9);
+        v2[0] = (byte) WarpCodec.STATE_V2;
+        assertEquals(0.0, codec.decodeState(v2).legMetres());
+        byte[] negative = bytes.clone();
+        java.nio.ByteBuffer.wrap(negative, negative.length - V5_TAIL - 9, 8).putDouble(-1);
+        assertThrows(IllegalArgumentException.class, () -> codec.decodeState(negative));
+    }
+
+    @Test
+    void theWayRoundTripsAndOlderRecordsReadAsAnOrdinaryWarp() {
+        Warp.Progress base = fullest();
+        for (Warp.Kind way : Warp.Kind.values()) {
+            Warp.Progress sent = new Warp.Progress(base.request(), Warp.State.TRANSIT, Warp.Refusal.NONE,
+                    Warp.DropCause.NONE, base.fromName(), base.toName(), 1000, 100, 420, 600, true, 0.6f, -0.8f,
+                    base.checks(), false, 9, 9, Warp.Refusal.NONE, List.of(), 4.13e16, way);
+            byte[] bytes = codec.encode(sent);
+            assertEquals(sent, codec.decodeState(bytes));
+            byte[] v3 = Arrays.copyOf(bytes, bytes.length - V5_TAIL - 1);
+            v3[0] = 3;
+            assertEquals(Warp.Kind.NORMAL, codec.decodeState(v3).kind());
+            assertEquals(4.13e16, codec.decodeState(v3).legMetres());
+
+            Warp.Event event = new Warp.Event(Warp.EventKind.OPENING, 1, 2, 3, 46f, 0.6f, -0.8f, way);
+            byte[] told = codec.encode(event);
+            assertEquals(event, codec.decodeEvent(told));
+            byte[] old = Arrays.copyOf(told, WarpCodec.EVENT_V1_BYTES);
+            assertThrows(IllegalArgumentException.class, () -> codec.decodeEvent(old));
+            old[0] = (byte) WarpCodec.VERSION;
+            assertEquals(Warp.Kind.NORMAL, codec.decodeEvent(old).way());
+        }
+    }
+
+    /** ADR-0185: version 5 says the factor she flies at, her top, and which drives she can choose now. */
+    @Test
+    void versionFiveRoundTripsFactorTopAndDrives() {
+        Warp.Progress base = fullest();
+        for (int top = 1; top <= 9; top++) {
+            for (int drives : new int[] {0b001, 0b011, 0b101, 0b111}) {
+                Warp.Progress sent = new Warp.Progress(base.request(), Warp.State.TRANSIT, Warp.Refusal.NONE,
+                        Warp.DropCause.NONE, base.fromName(), base.toName(), 1000, 100, 420, 600, true, 0.6f, -0.8f,
+                        base.checks(), false, 9, 9, Warp.Refusal.NONE, List.of(), 4.13e16, Warp.Kind.RIPTIDE,
+                        (top + 1) / 2, top, drives);
+                byte[] bytes = codec.encode(sent);
+                assertEquals(WarpCodec.STATE_VERSION, bytes[0]);
+                assertEquals(5, WarpCodec.STATE_VERSION);
+                assertTrue(bytes.length <= WarpCodec.MAX_STATE_BYTES);
+                assertEquals(sent, codec.decodeState(bytes));
+            }
+        }
+        Warp.Progress sent = new Warp.Progress(base.request(), Warp.State.IDLE, Warp.Refusal.NONE,
+                Warp.DropCause.NONE, "", "", 0, 0, 0, 0, false, 0f, 0f, List.of(), false, 4, 4, Warp.Refusal.NONE,
+                List.of(), 0, Warp.Kind.NORMAL, 3, 5, 0b001);
+        byte[] bytes = codec.encode(sent);
+        byte[] tooFast = bytes.clone();
+        tooFast[tooFast.length - 3] = 10;
+        assertThrows(IllegalArgumentException.class, () -> codec.decodeState(tooFast), "no factor 10");
+        byte[] pastTop = bytes.clone();
+        pastTop[pastTop.length - 3] = 6;
+        assertThrows(IllegalArgumentException.class, () -> codec.decodeState(pastTop), "never past her top");
+        byte[] noSuchDrive = bytes.clone();
+        noSuchDrive[noSuchDrive.length - 1] = 0b1000;
+        assertThrows(IllegalArgumentException.class, () -> codec.decodeState(noSuchDrive), "three drives, three bits");
+    }
+
+    @Test
+    void versionFourStillReads() {
+        Warp.Progress base = fullest();
+        Warp.Progress sent = new Warp.Progress(base.request(), Warp.State.CHARGING, Warp.Refusal.NONE,
+                Warp.DropCause.NONE, base.fromName(), base.toName(), 400, 100, 0, 600, false, 0.6f, -0.8f,
+                base.checks(), false, 9, 9, Warp.Refusal.NONE, List.of(), 4.13e16, Warp.Kind.TRANSWARP, 4, 7, 0b011);
+        byte[] v4 = Arrays.copyOf(codec.encode(sent), codec.encode(sent).length - V5_TAIL);
+        v4[0] = 4;
+        Warp.Progress read = codec.decodeState(v4);
+        assertEquals(0, read.factor(), "a version 4 sender said no factor");
+        assertEquals(0, read.topFactor());
+        assertEquals(0b001, read.drives(), "and offered Warp alone");
+        assertEquals(Warp.Kind.TRANSWARP, read.kind());
     }
 
     @Test

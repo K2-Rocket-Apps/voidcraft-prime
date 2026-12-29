@@ -1,5 +1,8 @@
 package dev.voidcraft.domain.warp;
 
+import dev.voidcraft.model.component.ComponentGrade;
+import dev.voidcraft.model.warp.Warp.Kind;
+import dev.voidcraft.model.warp.WarpFactors;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -26,16 +29,20 @@ import java.util.Optional;
  * @param missionKilledOnly whether {@code destroyed} is only a mission kill (ADR-0121's MISSION_KILLED: weapons,
  *     propulsion or power capability lost) and not her terminal destruction. ADR-0171 Amendment 5: an emergency warp
  *     overrides a mission kill, never a destruction. False whenever {@code destroyed} is false.
+ * @param linedUp whether her bow points down her lane and has stopped turning; an ordinary warp is not READY until it
+ *     does, so she is always seen to turn onto her heading before she goes
+ * @param driveCores her Transwarp and Riptide cores (ADR-0185); not {@code core}, which is her reactors
  */
 public record WarpFacts(boolean enabled, RouteFact route, DriveFacts drive, CoreFacts core, boolean navigationOk,
         boolean critical, boolean destroyed, double speedMetresPerSecond, boolean inSpace, boolean inGravityWell,
         List<String> blockers, boolean policyHold, boolean destinationAvailable,
-        boolean bubbleFull, boolean missionKilledOnly) {
+        boolean bubbleFull, boolean missionKilledOnly, boolean linedUp, DriveCoreFacts driveCores) {
 
     public WarpFacts {
         Objects.requireNonNull(route, "route");
         Objects.requireNonNull(drive, "drive");
         Objects.requireNonNull(core, "core");
+        Objects.requireNonNull(driveCores, "driveCores");
         blockers = List.copyOf(Objects.requireNonNull(blockers, "blockers"));
         if (!Double.isFinite(speedMetresPerSecond) || speedMetresPerSecond < 0) {
             throw new IllegalArgumentException("speed must be finite and non-negative");
@@ -43,6 +50,25 @@ public record WarpFacts(boolean enabled, RouteFact route, DriveFacts drive, Core
         if (missionKilledOnly && !destroyed) {
             throw new IllegalArgumentException("a mission kill is one kind of out-of-the-fight");
         }
+    }
+
+    /** The facts of a ship with no Transwarp or Riptide core, as every ship was before ADR-0185. */
+    public WarpFacts(boolean enabled, RouteFact route, DriveFacts drive, CoreFacts core, boolean navigationOk,
+            boolean critical, boolean destroyed, double speedMetresPerSecond, boolean inSpace, boolean inGravityWell,
+            List<String> blockers, boolean policyHold, boolean destinationAvailable, boolean bubbleFull,
+            boolean missionKilledOnly, boolean linedUp) {
+        this(enabled, route, drive, core, navigationOk, critical, destroyed, speedMetresPerSecond, inSpace,
+                inGravityWell, blockers, policyHold, destinationAvailable, bubbleFull, missionKilledOnly, linedUp,
+                DriveCoreFacts.none());
+    }
+
+    /** The facts of a ship already pointing down her lane. */
+    public WarpFacts(boolean enabled, RouteFact route, DriveFacts drive, CoreFacts core, boolean navigationOk,
+            boolean critical, boolean destroyed, double speedMetresPerSecond, boolean inSpace, boolean inGravityWell,
+            List<String> blockers, boolean policyHold, boolean destinationAvailable, boolean bubbleFull,
+            boolean missionKilledOnly) {
+        this(enabled, route, drive, core, navigationOk, critical, destroyed, speedMetresPerSecond, inSpace,
+                inGravityWell, blockers, policyHold, destinationAvailable, bubbleFull, missionKilledOnly, true);
     }
 
     /**
@@ -59,6 +85,18 @@ public record WarpFacts(boolean enabled, RouteFact route, DriveFacts drive, Core
     /** @return whether she is destroyed outright (ADR-0121's terminal DESTROYED), which nothing overrides */
     public boolean wrecked() {
         return destroyed && !missionKilledOnly;
+    }
+
+    /**
+     * ADR-0185: the highest factor she can fly a drive at: her coils' top, held to her core's for a drive that has
+     * one (a light core reaches factor 3 whatever coils she carries).
+     *
+     * @param kind a drive
+     * @return its top factor, 1 to 9
+     */
+    public int topFactor(Kind kind) {
+        int coils = drive.coilTop();
+        return driveCores.grade(kind).map(grade -> Math.min(coils, WarpFactors.top(grade))).orElse(coils);
     }
 
     /** The confirmed route, as {@code RoutePlanBook.check} answers it, and the warp leg it offers from here. */
@@ -93,15 +131,27 @@ public record WarpFacts(boolean enabled, RouteFact route, DriveFacts drive, Core
      *     a tick served less adds the same share of it
      * @param requiredWattTicks the field a full charge holds for the leg she would fly (her drive model's)
      * @param transitTicks how long the leg's transit lasts (her drive model's)
+     * @param coilTop the top factor of the lowest class among her working coils (ADR-0185), 1 to 9; a standard coil's
+     *     when none works
      */
     public record DriveFacts(int coils, int damaged, long chargeWatts, long sustainWatts, long servedWatts,
-            long coolingMicroPerTick, long heatMicroAtRated, long requiredWattTicks, long transitTicks) {
+            long coolingMicroPerTick, long heatMicroAtRated, long requiredWattTicks, long transitTicks, int coilTop) {
         public DriveFacts {
             if (coils < 0 || damaged < 0 || chargeWatts < 0 || sustainWatts < 0 || servedWatts < 0
                     || coolingMicroPerTick < 0 || heatMicroAtRated < 0 || requiredWattTicks < 0
                     || transitTicks < 0) {
                 throw new IllegalArgumentException("drive facts are non-negative");
             }
+            if (coilTop < WarpFactors.MIN || coilTop > WarpFactors.MAX) {
+                throw new IllegalArgumentException("a top factor is 1 to 9, not " + coilTop);
+            }
+        }
+
+        /** Her coils as they were before ADR-0185: standard coils, top factor 5. */
+        public DriveFacts(int coils, int damaged, long chargeWatts, long sustainWatts, long servedWatts,
+                long coolingMicroPerTick, long heatMicroAtRated, long requiredWattTicks, long transitTicks) {
+            this(coils, damaged, chargeWatts, sustainWatts, servedWatts, coolingMicroPerTick, heatMicroAtRated,
+                    requiredWattTicks, transitTicks, WarpFactors.top(ComponentGrade.STANDARD));
         }
 
         public static DriveFacts none() {
@@ -117,6 +167,73 @@ public record WarpFacts(boolean enabled, RouteFact route, DriveFacts drive, Core
          */
         public int functional() {
             return Math.max(0, coils - damaged);
+        }
+    }
+
+    /**
+     * Her Transwarp and Riptide cores this tick (ADR-0185). A core counts here only when it works: operational and at
+     * full health. Whether it is served is the power its drive's attempt reserved for it on the last solve.
+     *
+     * @param transwarp the class of her working Transwarp core, empty when she has none that works
+     * @param riptide the class of her working Riptide core
+     * @param servedWatts what the allocator served the core of the drive in hand on the last solve
+     * @param demandWatts what that core asked for; zero when no attempt is in hand, or it goes by Warp
+     */
+    public record DriveCoreFacts(Optional<ComponentGrade> transwarp, Optional<ComponentGrade> riptide,
+            long servedWatts, long demandWatts) {
+        public DriveCoreFacts {
+            Objects.requireNonNull(transwarp, "transwarp");
+            Objects.requireNonNull(riptide, "riptide");
+            if (servedWatts < 0 || demandWatts < 0) {
+                throw new IllegalArgumentException("core watts are non-negative");
+            }
+        }
+
+        /** @return a ship with no drive core */
+        public static DriveCoreFacts none() {
+            return new DriveCoreFacts(Optional.empty(), Optional.empty(), 0, 0);
+        }
+
+        /**
+         * @param kind a drive
+         * @return the class of its working core; always empty for Warp, which needs none
+         */
+        public Optional<ComponentGrade> grade(Kind kind) {
+            return switch (kind) {
+                case NORMAL -> Optional.empty();
+                case TRANSWARP -> transwarp;
+                case RIPTIDE -> riptide;
+            };
+        }
+
+        /**
+         * @param kind a drive
+         * @return whether she has what it needs: Warp always, the others a working core
+         */
+        public boolean available(Kind kind) {
+            return kind == Kind.NORMAL || grade(kind).isPresent();
+        }
+
+        /**
+         * @return which drives she can choose now, a bit per {@link Kind} ordinal: Warp always, the others when their
+         *     core works (what {@code Warp.Progress.drives()} carries to her crew)
+         */
+        public int drives() {
+            int drives = 0;
+            for (Kind kind : Kind.values()) {
+                if (available(kind)) {
+                    drives |= 1 << kind.ordinal();
+                }
+            }
+            return drives;
+        }
+
+        /**
+         * @param fraction the share of its demand a core must be served to count as powered
+         * @return whether the core in hand is served enough; true when it asks for nothing
+         */
+        public boolean powered(double fraction) {
+            return demandWatts == 0 || servedWatts >= fraction * demandWatts;
         }
     }
 

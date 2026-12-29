@@ -12,6 +12,7 @@ pasting or scripting.
 /voidcraftdev scenario ambush           three ships: two raiders ambush a patrol ship
 /voidcraftdev scenario damage-control   a hull cascade, the repair, and the comeback
 /voidcraftdev scenario shield-stress    two gunboats drain, collapse and re-collapse a shielded target
+/voidcraftdev shield show [weapon] [energy] [ship]   no fight: each weapon's shield hit, the fall and return, 4 s apart
 /voidcraftdev scenario halcyon-flight   six Halcyons to compare six single-pilot control styles
 /voidcraftdev scenario sandbox          your ship, every console on her bridge, nobody aboard: fly her yourself
 /voidcraftdev scenario sandbox ship cosco       the million-block USS Cosco (the default): two bridges, eight airlocks
@@ -561,6 +562,20 @@ The player guide is [`hangars-and-shuttles.md`](hangars-and-shuttles.md) and the
 [ADR-0076](decisions/0076-hangars-shuttles-and-escape-pods.md). `HangarServiceTest` builds her,
 launches and recovers both craft, docks the shuttle on the bay's beam and refuses every precondition by
 name on every build.
+
+## Warp — the Endeavour goes to warp
+
+`/voidcraftdev scenario warp` is for seeing the warp drive, not for fighting. It builds the Endeavour in the space
+dimension, puts you on her bridge, confirms a route and charges her; she comes about onto her lane while she charges.
+When she is ready she goes by herself, once; press = to watch from outside (0 and - change the angle), or fly out.
+`/voidcraftdev scenario warp watch` puts you off her side instead, and takes you to where she arrives. One start is one
+jump: once she has arrived, or the warp is called off (it stays off), or her drive has refused one order ten times, she is
+yours and chat tells you how to go again. Unlike the other scenarios this one moves you; `stop` puts you back. See
+[`warp.md`](warp.md). `scenario transwarp` and `scenario transwarp watch` are the same trip by transwarp: space cracks
+open ahead of her and pulls her in; `scenario riptide` and `scenario riptide watch` by Riptide. She is built at
+x = 600, z = 40,000 in space, or, when a ship is parked there (one you spawned beside her, say), at the first clear one
+of eight places round it, 192 blocks apart; your ship is never moved or deleted. Only when all nine are taken does the
+start fail, naming what is in the way and, for a spawned ship, the `/voidcraftdev ship despawn <n>` that clears it.
 
 ## What you see
 

@@ -4,6 +4,7 @@
 - Date: 2026-10-12; owner-requested visual redo 2026-10-14
 - Owner scope: explicit visual extension to Issue #426, coordinated with Issue #431
 - Existing contracts: ADR-0042 and ADR-0114
+- Its attached jet is the fallback since [ADR-0190](0190-engine-fire-and-the-shared-light-layer.md); its wakes and history stand
 - Thruster-only develop integration: [#497](https://github.com/K2-Rocket-Apps/voidcraft-prime/pull/497)
 
 The owner requested visible flowing exhaust from the original nozzle models, plus a fading

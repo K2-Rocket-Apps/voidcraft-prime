@@ -995,21 +995,40 @@ public final class VsShipAdapter {
     }
 
     /**
+     * @param ship the Voidcraft key
+     * @return the engine id she is saved under in the persisted identity map, loaded or not
+     */
+    public Optional<Long> savedEngineIdOf(ShipKey ship) {
+        return identityRegistry.engineIdOf(Objects.requireNonNull(ship, "ship"));
+    }
+
+    /**
      * Every engine id the world has, loaded or not. A ship the assembler just created is in this set before it is
      * loaded, which is the set {@link #loadedEngineIds()} reads.
      *
      * @return those ids
      */
     public Set<Long> knownEngineIds() {
+        return engineIds().orElse(Set.of());
+    }
+
+    /**
+     * Every engine id the world has, loaded or not, or nothing when the engine's ship world is not there to ask (the
+     * server starting or stopping). Unlike {@link #knownEngineIds()}, an engine that cannot be asked is not read as one
+     * that holds no ship: what decides a ship is gone must take that as unknown (review, 2026-12-28).
+     *
+     * @return those ids, empty when the engine cannot be asked
+     */
+    public Optional<Set<Long>> engineIds() {
         ServerShipWorld shipWorld = serverShipWorld();
         if (shipWorld == null) {
-            return Set.of();
+            return Optional.empty();
         }
         Set<Long> ids = new java.util.HashSet<>();
         for (ServerShip ship : shipWorld.getAllShips()) {
             ids.add(ship.getId());
         }
-        return Set.copyOf(ids);
+        return Optional.of(Set.copyOf(ids));
     }
 
     /** @return the engine ids Valkyrien Skies currently has loaded */

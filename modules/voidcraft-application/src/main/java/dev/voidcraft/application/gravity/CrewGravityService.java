@@ -73,7 +73,13 @@ public final class CrewGravityService {
         /** Her frame could not be read this tick. Transient. */
         FRAME_UNAVAILABLE,
         /** No support was found under the footprint, and at least one cell was unreadable. Transient. */
-        DECK_UNREADABLE;
+        DECK_UNREADABLE,
+        /**
+         * Over her deck, inside a generator's reach, but her power is not known yet
+         * ({@link ArtificialGravity#awaitingPower}): no solve has read her topology since a lifecycle fence, which
+         * every warp move runs. Transient.
+         */
+        POWER_UNKNOWN;
 
         /** @return whether the crew member is held */
         public boolean held() {
@@ -82,7 +88,7 @@ public final class CrewGravityService {
 
         /** @return whether the answer is "not known this tick" rather than a confirmed release */
         public boolean transientUnknown() {
-            return this == FRAME_UNAVAILABLE || this == DECK_UNREADABLE;
+            return this == FRAME_UNAVAILABLE || this == DECK_UNREADABLE || this == POWER_UNKNOWN;
         }
     }
 
@@ -191,12 +197,88 @@ public final class CrewGravityService {
      * @return the verdict
      */
     public Verdict judgeAt(ShipHandle ship, ModelPoint feet) {
+        return judgeAt(ship, feet, DECK_SEARCH_CELLS);
+    }
+
+    /**
+     * Why a crew member whose feet are at a point of the ship's own frame is, or is not, held there, with how far
+     * below them a deck counts ({@link DeckSupport#reach}).
+     *
+     * @param ship the ship
+     * @param feet their feet, in the ship's own frame
+     * @param reach how far below the feet, along the ship's down, a deck counts, in blocks
+     * @return the verdict
+     */
+    public Verdict judgeAt(ShipHandle ship, ModelPoint feet, double reach) {
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(feet, "feet");
-        if (gravity.sourceAt(ship.ship(), feet).isEmpty()) {
+        boolean field = gravity.sourceAt(ship.ship(), feet).isPresent();
+        if (!field && !gravity.awaitingPower(ship.ship(), feet)) {
             return Verdict.NO_FIELD;
         }
-        return overDeck(ship, feet);
+        Verdict deck = deckBelow(ship, feet, reach).verdict();
+        return !field && deck == Verdict.HELD ? Verdict.POWER_UNKNOWN : deck;
+    }
+
+    /**
+     * Why a crew member is, or is not, held, by who they are to her field ({@link DeckSupport#reach}): one it does not
+     * hold yet is caught within {@link DeckSupport#CATCH_REACH} of her deck out in the open, and within
+     * {@link DeckSupport#SEARCH_CELLS} under her own ceiling (inside her: an airlock); one it holds who is flying is
+     * let go past {@link DeckSupport#SEARCH_CELLS}, as before; one it holds who is not flying stays held over any of
+     * her deck within {@link DeckSupport#FALL_REACH} below, and even when the jump has carried their feet out of the
+     * field, so long as the deck they will come down on is in it. Seen live (2026-12-28): a player who jumped on her
+     * roof was let go in mid-air and drifted off into space.
+     *
+     * @param ship the ship
+     * @param feet their feet, in the ship's own frame
+     * @param held whether her field holds them now
+     * @param flying whether they are flying of their own accord
+     * @return the verdict
+     */
+    public Verdict judge(ShipHandle ship, ModelPoint feet, boolean held, boolean flying) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(feet, "feet");
+        boolean field = gravity.sourceAt(ship.ship(), feet).isPresent();
+        // Her power not known yet (a warp move has just run her lifecycle fence) is not her field gone.
+        boolean unknown = !field && gravity.awaitingPower(ship.ship(), feet);
+        boolean falling = held && !flying;
+        if (!field && !unknown && !falling) {
+            return Verdict.NO_FIELD;
+        }
+        Deck deck = deckBelow(ship, feet, DeckSupport.reach(held, flying, !held && covered(ship, feet)));
+        if (field || unknown || deck.verdict() == Verdict.DECK_UNREADABLE) {
+            // Out of the field in a jump over a deck that cannot be read this moment: waited out, as anywhere else.
+            return unknown && deck.verdict() == Verdict.HELD ? Verdict.POWER_UNKNOWN : deck.verdict();
+        }
+        if (deck.verdict() != Verdict.HELD) {
+            return Verdict.NO_FIELD;
+        }
+        ModelPoint landing = new ModelPoint(feet.x(), deck.top(), feet.z());
+        if (gravity.sourceAt(ship.ship(), landing).isPresent()) {
+            return Verdict.HELD;
+        }
+        return gravity.awaitingPower(ship.ship(), landing) ? Verdict.POWER_UNKNOWN : Verdict.NO_FIELD;
+    }
+
+    /** Whether her own blocks are over the head: they are inside her. Unreadable cells are no ceiling. */
+    private boolean covered(ShipHandle ship, ModelPoint feet) {
+        BlockRegion region = DeckSupport.ceilingRegion(feet);
+        for (int x = region.min().x(); x <= region.max().x(); x++) {
+            for (int z = region.min().z(); z <= region.max().z(); z++) {
+                for (int y = region.min().y(); y <= region.max().y(); y++) {
+                    BlockCell cell = new BlockCell(x, y, z);
+                    ShipResult<List<BlockCollisionBox>> shape = blocks.collisionShape(ship, cell);
+                    if (shape.isAvailable()) {
+                        for (BlockCollisionBox box : shape.orElseThrow()) {
+                            if (DeckSupport.ceiling(feet, cell, box)) {
+                                return true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     /**
@@ -269,6 +351,16 @@ public final class CrewGravityService {
     }
 
     /**
+     * Why her power is not known, for a release's log line (final review 2, finding 4).
+     *
+     * @param ship the ship
+     * @return in words; "known" when it is
+     */
+    public String powerUnknownBecause(ShipHandle ship) {
+        return gravity.powerUnknownBecause(Objects.requireNonNull(ship, "ship").ship());
+    }
+
+    /**
      * Her speed, in metres a second, for diagnostics.
      *
      * @param ship the ship
@@ -279,11 +371,18 @@ public final class CrewGravityService {
         return motion.isAvailable() ? motion.orElseThrow().linearVelocityMetresPerSecond().length() : Double.NaN;
     }
 
-    private Verdict overDeck(ShipHandle ship, ModelPoint feet) {
-        BlockRegion region = DeckSupport.searchRegion(feet);
+    /** What is below the feet: a deck (and the height of its highest top), or why none counts. */
+    private record Deck(Verdict verdict, double top) {
+    }
+
+    private Deck deckBelow(ShipHandle ship, ModelPoint feet, double reach) {
+        BlockRegion region = DeckSupport.searchRegion(feet, reach);
         boolean unreadable = false;
+        double top = Double.NEGATIVE_INFINITY;
         for (int x = region.min().x(); x <= region.max().x(); x++) {
             for (int z = region.min().z(); z <= region.max().z(); z++) {
+                // Top down: the first support in a column is the highest there, so the column's search stops at it.
+                columns:
                 for (int y = region.max().y(); y >= region.min().y(); y--) {
                     BlockCell cell = new BlockCell(x, y, z);
                     ShipResult<List<BlockCollisionBox>> shape = blocks.collisionShape(ship, cell);
@@ -291,14 +390,18 @@ public final class CrewGravityService {
                         unreadable = true;
                     } else {
                         for (BlockCollisionBox box : shape.orElseThrow()) {
-                            if (DeckSupport.supports(feet, cell, box)) {
-                                return Verdict.HELD;
+                            if (DeckSupport.supports(feet, cell, box, reach)) {
+                                top = Math.max(top, DeckSupport.top(cell, box));
+                                break columns;
                             }
                         }
                     }
                 }
             }
         }
-        return unreadable ? Verdict.DECK_UNREADABLE : Verdict.NO_DECK;
+        if (top != Double.NEGATIVE_INFINITY) {
+            return new Deck(Verdict.HELD, top);
+        }
+        return new Deck(unreadable ? Verdict.DECK_UNREADABLE : Verdict.NO_DECK, Double.NaN);
     }
 }

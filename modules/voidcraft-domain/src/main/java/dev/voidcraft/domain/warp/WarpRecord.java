@@ -1,9 +1,12 @@
 package dev.voidcraft.domain.warp;
 
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.warp.Warp.DropCause;
+import dev.voidcraft.model.warp.Warp.Kind;
 import dev.voidcraft.model.warp.Warp.Refusal;
 import dev.voidcraft.model.warp.Warp.State;
+import dev.voidcraft.model.warp.WarpFactors;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -37,11 +40,18 @@ import java.util.Optional;
  * @param emergency whether this warp attempt runs under the emergency override (ADR-0171 Amendment 5). Scoped to the
  *     attempt: it is set only with a leg in hand and is cleared whenever the attempt ends (stood down, aborted,
  *     vented in spin-up, or placed at its lane point), so it never reaches another route or an ordinary warp
+ * @param kind the way her crew chose to go to warp, kept from one warp to the next
+ * @param factor the warp factor her crew chose (ADR-0185), 1 to 9, or 0 for her top; kept from one warp to the next.
+ *     What she flies is it held to her top ({@link WarpMachine#effectiveFactor})
+ * @param coreAtArm the class of the drive core this attempt was armed with (ADR-0185); empty for Warp, for an
+ *     emergency warp that fell back to Warp, and for every attempt saved before cores existed (schema 3), which is
+ *     why a transit with it empty is never dropped for a core it never had
  */
 public record WarpRecord(ShipKey ship, State state, long request, long sinceTick, Optional<WarpLeg> leg,
         long chargeWattTicks, long servedWattTicks, long spentWattTicks, long heatMicro, boolean confirmed,
         long transitStartTick, long transitTicks, int reachedPermille, DropCause dropCause, Refusal refusal,
-        int lowPowerTicks, Optional<WarpLeg> interrupted, boolean emergency) {
+        int lowPowerTicks, Optional<WarpLeg> interrupted, boolean emergency, Kind kind, int factor,
+        Optional<ComponentGrade> coreAtArm) {
 
     /** The coils' heat limit, millionths. */
     public static final long HEAT_LIMIT = 1_000_000L;
@@ -55,6 +65,11 @@ public record WarpRecord(ShipKey ship, State state, long request, long sinceTick
         Objects.requireNonNull(dropCause, "dropCause");
         Objects.requireNonNull(refusal, "refusal");
         Objects.requireNonNull(interrupted, "interrupted");
+        Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(coreAtArm, "coreAtArm");
+        if (factor != 0 && (factor < WarpFactors.MIN || factor > WarpFactors.MAX)) {
+            throw new IllegalArgumentException("a warp factor is 0 (her top) or 1 to 9, not " + factor);
+        }
         if (request < 0 || sinceTick < 0 || chargeWattTicks < 0 || servedWattTicks < 0 || spentWattTicks < 0
                 || heatMicro < 0 || heatMicro > HEAT_CEILING || transitStartTick < 0 || transitTicks < 0
                 || reachedPermille < 0 || reachedPermille > 1000 || lowPowerTicks < 0) {
@@ -71,6 +86,16 @@ public record WarpRecord(ShipKey ship, State state, long request, long sinceTick
         }
     }
 
+    /** A record as it was before ADR-0185 (schema 3): her top factor, and no core captured. */
+    public WarpRecord(ShipKey ship, State state, long request, long sinceTick, Optional<WarpLeg> leg,
+            long chargeWattTicks, long servedWattTicks, long spentWattTicks, long heatMicro, boolean confirmed,
+            long transitStartTick, long transitTicks, int reachedPermille, DropCause dropCause, Refusal refusal,
+            int lowPowerTicks, Optional<WarpLeg> interrupted, boolean emergency, Kind kind) {
+        this(ship, state, request, sinceTick, leg, chargeWattTicks, servedWattTicks, spentWattTicks, heatMicro,
+                confirmed, transitStartTick, transitTicks, reachedPermille, dropCause, refusal, lowPowerTicks,
+                interrupted, emergency, kind, 0, Optional.empty());
+    }
+
     /** A record of an ordinary warp, as every record was before ADR-0171 Amendment 5. */
     public WarpRecord(ShipKey ship, State state, long request, long sinceTick, Optional<WarpLeg> leg,
             long chargeWattTicks, long servedWattTicks, long spentWattTicks, long heatMicro, boolean confirmed,
@@ -78,7 +103,15 @@ public record WarpRecord(ShipKey ship, State state, long request, long sinceTick
             int lowPowerTicks, Optional<WarpLeg> interrupted) {
         this(ship, state, request, sinceTick, leg, chargeWattTicks, servedWattTicks, spentWattTicks, heatMicro,
                 confirmed, transitStartTick, transitTicks, reachedPermille, dropCause, refusal, lowPowerTicks,
-                interrupted, false);
+                interrupted, false, Kind.NORMAL);
+    }
+
+    /**
+     * @return the way this attempt goes: the crew's choice, except that an emergency warp whose chosen drive had no
+     *     working core goes by Warp (ADR-0185; before it, every emergency warp did, and a saved one still does)
+     */
+    public Kind way() {
+        return emergency && coreAtArm.isEmpty() ? Kind.NORMAL : kind;
     }
 
     /**
@@ -87,7 +120,7 @@ public record WarpRecord(ShipKey ship, State state, long request, long sinceTick
      */
     public static WarpRecord idle(ShipKey ship) {
         return new WarpRecord(ship, State.IDLE, 0, 0, Optional.empty(), 0, 0, 0, 0, false, 0, 0, 0, DropCause.NONE,
-                Refusal.NONE, 0, Optional.empty(), false);
+                Refusal.NONE, 0, Optional.empty(), false, Kind.NORMAL, 0, Optional.empty());
     }
 
     /** @return a builder starting from this record */
@@ -115,6 +148,9 @@ public record WarpRecord(ShipKey ship, State state, long request, long sinceTick
         int lowPower;
         Optional<WarpLeg> interrupted;
         boolean emergency;
+        Kind kind;
+        int factor;
+        Optional<ComponentGrade> coreAtArm;
 
         private Builder(WarpRecord r) {
             ship = r.ship;
@@ -135,6 +171,9 @@ public record WarpRecord(ShipKey ship, State state, long request, long sinceTick
             lowPower = r.lowPowerTicks;
             interrupted = r.interrupted;
             emergency = r.emergency;
+            kind = r.kind;
+            factor = r.factor;
+            coreAtArm = r.coreAtArm;
         }
 
         Builder to(State next, long tick) {
@@ -148,7 +187,7 @@ public record WarpRecord(ShipKey ship, State state, long request, long sinceTick
         public WarpRecord build() {
             return new WarpRecord(ship, state, request, sinceTick, leg, charge, served, spent,
                     Math.min(HEAT_CEILING, Math.max(0, heat)), confirmed, transitStart, transitTicks, reached,
-                    dropCause, refusal, lowPower, interrupted, emergency);
+                    dropCause, refusal, lowPower, interrupted, emergency, kind, factor, coreAtArm);
         }
     }
 }

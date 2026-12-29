@@ -274,6 +274,50 @@ class ReactorMathTest {
     }
 
     @Test
+    @DisplayName("every core is filled to its coolable line before any runs above it")
+    void meritOrderFillsEveryCoreToItsCoolableLineFirst() {
+        // A Strake's plant while her hull still streams in: the first core's ceiling has ramped, the others' not yet.
+        Map<PowerNodeId, Integer> caps = new LinkedHashMap<>();
+        caps.put(new PowerNodeId(1L), 992);
+        caps.put(new PowerNodeId(2L), 224);
+        caps.put(new PowerNodeId(3L), 224);
+        Map<PowerNodeId, Integer> coolable = Map.of(new PowerNodeId(1L), 528, new PowerNodeId(2L), 528,
+                new PowerNodeId(3L), 528);
+        Map<PowerNodeId, Integer> within = ReactorMath.meritOrderUtilized(caps, coolable, 900);
+        assertEquals(528, within.get(new PowerNodeId(1L)), "the first core stops at its line while others have room");
+        assertEquals(224, within.get(new PowerNodeId(2L)));
+        assertEquals(148, within.get(new PowerNodeId(3L)));
+        Map<PowerNodeId, Integer> above = ReactorMath.meritOrderUtilized(caps, coolable, 1_100);
+        assertEquals(652, above.get(new PowerNodeId(1L)), "only what no core can take within its line goes above it");
+        assertEquals(224, above.get(new PowerNodeId(2L)));
+        assertEquals(224, above.get(new PowerNodeId(3L)));
+        Map<PowerNodeId, Integer> full = ReactorMath.meritOrderUtilized(caps, coolable, 5_000);
+        assertEquals(992, full.get(new PowerNodeId(1L)), "never above a core's ceiling");
+    }
+
+    @Test
+    @DisplayName("a core's line this tick is what its cooling still removes, less its idle and decay heat")
+    void coolableLineFollowsTheCoolingTheCoreStillHas() {
+        // Auxiliary: removes 24 a tick, idles at 1, 50 heat per 100 W, passive floor 2.
+        ReactorState intact = ReactorState.initialRunning(DECLARED, AUX).withHeat(0);
+        assertEquals(AUX.coolableWatts(), ReactorMath.coolableWatts(intact, AUX), "intact: the profile's line");
+        assertEquals(46, ReactorMath.coolableWatts(intact, AUX));
+        assertEquals(22, ReactorMath.coolableWatts(intact.withCoolingDamage(500), AUX), "(12 - 1) * 100 / 50");
+        assertEquals(2, ReactorMath.coolableWatts(intact.withCoolant(0), AUX), "passive floor: (2 - 1) * 100 / 50");
+        ReactorState decaying = new ReactorState(ReactorMode.RUNNING, 0, ReactorState.TARGET_AUTO, 0,
+                AUX.coolantMax(), 0, 7, 0);
+        assertEquals(32, ReactorMath.coolableWatts(decaying, AUX), "(24 - 1 - 7) * 100 / 50");
+        ReactorState held = decaying.withCoolingDamage(1000).withCoolant(0);
+        assertEquals(0, ReactorMath.coolableWatts(held, AUX), "never negative");
+        // The line it is given is the line it holds: a tick at exactly that output gains no heat.
+        ReactorState damaged = intact.withCoolingDamage(500).withCeiling(DECLARED);
+        ReactorTick atLine = ReactorMath.tick(damaged, AUX, DECLARED, 22, false);
+        assertEquals(0, atLine.next().heat(), atLine.toString());
+        ReactorTick above = ReactorMath.tick(damaged, AUX, DECLARED, 24, false);
+        assertTrue(above.next().heat() > 0, above.toString());
+    }
+
+    @Test
     @DisplayName("the warp-core profile is selected at the declared-capacity threshold")
     void profileSelectionByDeclaredCapacity() {
         ReactorTuning tuning = ReactorTuning.defaults();

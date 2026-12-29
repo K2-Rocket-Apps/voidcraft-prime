@@ -420,6 +420,36 @@ public final class CombatAudio {
     }
 
     /**
+     * Plans a breaker the server opened or closed.
+     *
+     * @param closed whether it closed
+     * @param config the viewer's accessibility settings
+     * @param set the viewer's sound set
+     * @return the play, or empty for the classic set or a silenced viewer
+     */
+    public static Optional<CuePlay> breaker(boolean closed, AccessibilityConfig config, SoundSet set) {
+        return recorded(set)
+                ? play(closed ? CombatCue.POWER_BREAKER_CLOSE : CombatCue.POWER_BREAKER_OPEN, 1.0, NATURAL_PITCH,
+                        config)
+                : Optional.empty();
+    }
+
+    /**
+     * Plans the life support lock coming on or going off, heard at an Engineering console.
+     *
+     * @param on whether it came on
+     * @param config the viewer's accessibility settings
+     * @param set the viewer's sound set
+     * @return the play, or empty for the classic set or a silenced viewer
+     */
+    public static Optional<CuePlay> lifeSupportLock(boolean on, AccessibilityConfig config, SoundSet set) {
+        return recorded(set)
+                ? play(on ? CombatCue.LIFE_SUPPORT_LOCK_ON : CombatCue.LIFE_SUPPORT_LOCK_OFF, 1.0, NATURAL_PITCH,
+                        config)
+                : Optional.empty();
+    }
+
+    /**
      * Plans an airlock whose cycle the server reports equalising.
      *
      * @param config the viewer's accessibility settings

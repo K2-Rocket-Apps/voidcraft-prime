@@ -1,14 +1,21 @@
 package dev.voidcraft.adapter.fabric.client.warp;
 
+import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.bridge.ConsoleButton;
+import dev.voidcraft.adapter.fabric.client.bridge.ConsoleChrome;
+import dev.voidcraft.adapter.fabric.client.bridge.HoloChrome;
+import dev.voidcraft.client.bridge.EngineeringConsoleLayout.Rect;
+import dev.voidcraft.client.warp.WarpPanelLayout;
 import dev.voidcraft.client.warp.WarpVisuals;
 import dev.voidcraft.model.warp.Warp;
-import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.util.FormattedCharSequence;
 
 /**
@@ -18,6 +25,9 @@ import net.minecraft.util.FormattedCharSequence;
  * console may give. Each key sends {@code /warp <order>}, the typed order, so a press and a typed line are one path;
  * the station pipeline and the warp runtime decide both. Nothing here predicts: every figure is the last record's.
  *
+ * <p>ADR-0185: a tile for each drive, showing what it does to space, and a key for each factor from 1 to 9. A drive
+ * with no working core and a factor past her coils' reach say so and cannot be pressed.
+ *
  * <p>ADR-0171 Amendment 5: the panel also shows the emergency override (whether it is authorised, how many coils
  * work, what it overrides or would, and what physical limit still stops her), and the Captain's and the Helm's panels
  * carry the EMERGENCY WARP key. It must be held for {@link #HOLD_NANOS}, so it is never pressed by accident; letting go
@@ -25,29 +35,30 @@ import net.minecraft.util.FormattedCharSequence;
  */
 public final class WarpPanelScreen extends Screen {
 
-    private static final int WIDTH = 330;
-    private static final int HEIGHT = 296;
-    private static final int MIN_HEIGHT = 236;
     /** How long the EMERGENCY WARP key must be held. */
     static final long HOLD_NANOS = 2_000_000_000L;
-    private static final int EMERGENCY_KEY_WIDTH = 120;
-    private static final int EMERGENCY_BOX = 58;
-    private static final int CYAN = 0xFF7FE6FF;
-    private static final int AMBER = 0xFFFFC24D;
-    private static final int RED = 0xFFFF5A5A;
-    private static final int GREEN = 0xFF7DFF9A;
-    private static final int TEXT = 0xFFD8E8F0;
-    private static final int DIM = 0xFF7A8C99;
+    private static final int CYAN = 0x7FE6FF;
+    private static final int AMBER = 0xFFC24D;
+    private static final int RED = 0xFF5A5A;
+    private static final int GREEN = 0x7DFF9A;
+    private static final int TEXT = 0xFFE4EEF4;
+    private static final int DIM = 0xFF93A5B2;
+    /** The hue of each drive, in {@code Warp.Kind} order: its light in the Movie. */
+    private static final int[] HUES = {0x8FC8FF, 0xFF47D9, 0x3FA9FF};
+    /** The tear in Riptide's water, and the lit edge of Transwarp's blocks. */
+    private static final int TORN = 0xFF8F33;
+    private static final int BURST = 0xFFD6FA;
+    private static final List<Warp.Intent> WAYS =
+            List.of(Warp.Intent.NORMAL, Warp.Intent.TRANSWARP, Warp.Intent.RIPTIDE);
 
     /** Which console the panel was opened from, so only that console's orders are offered. */
     public enum From { HELM, ENGINEERING, CAPTAIN }
 
     private final Screen console;
     private final From from;
+    private WarpPanelLayout layout = WarpPanelLayout.of(300, WAYS.size(), 6);
     private int left;
     private int top;
-    /** The panel's height: its full height, or as much as the window has (the checks list is cut first). */
-    private int panelHeight = HEIGHT;
     private long holdStart = -1;
     private long sentAt = Long.MIN_VALUE;
 
@@ -61,53 +72,73 @@ public final class WarpPanelScreen extends Screen {
         this.from = from;
     }
 
-    @Override
-    protected void init() {
-        panelHeight = Math.max(MIN_HEIGHT, Math.min(HEIGHT, height - 8));
-        left = (width - WIDTH) / 2;
-        top = (height - panelHeight) / 2;
-        List<Warp.Intent> orders = new ArrayList<>();
-        switch (from) {
-            case HELM -> orders.addAll(List.of(Warp.Intent.ARM, Warp.Intent.ENGAGE, Warp.Intent.ABORT,
-                    Warp.Intent.RESUME, Warp.Intent.RETURN, Warp.Intent.CONFIRM));
-            case ENGINEERING -> orders.addAll(List.of(Warp.Intent.CONFIRM, Warp.Intent.ABORT));
+    private List<Warp.Intent> orders() {
+        return switch (from) {
+            case HELM -> List.of(Warp.Intent.ARM, Warp.Intent.ENGAGE, Warp.Intent.ABORT, Warp.Intent.RESUME,
+                    Warp.Intent.RETURN, Warp.Intent.CONFIRM);
+            case ENGINEERING -> List.of(Warp.Intent.CONFIRM, Warp.Intent.ABORT);
             // The Captain may engage only an emergency warp they authorised; the server refuses anything else.
-            case CAPTAIN -> orders.addAll(List.of(Warp.Intent.CONFIRM, Warp.Intent.ENGAGE, Warp.Intent.ABORT));
-        }
-        int keyWidth = 50;
-        int gap = 3;
-        int x = left + 10;
-        int y = top + panelHeight - 26;
-        for (Warp.Intent intent : orders) {
-            addRenderableWidget(ConsoleButton.command(Component.translatable("voidcraft.warp.panel."
-                    + intent.word()), b -> order(intent)).bounds(x, y, keyWidth, 18).build());
-            x += keyWidth + gap;
-        }
-        addRenderableWidget(ConsoleButton.command(Component.translatable("voidcraft.warp.panel.close"),
-                b -> onClose()).bounds(left + WIDTH - 52, top + 6, 44, 16)
-                .tooltip(Tooltip.create(Component.translatable("voidcraft.warp.panel.key.tooltip"))).build());
+            case CAPTAIN -> List.of(Warp.Intent.CONFIRM, Warp.Intent.ENGAGE, Warp.Intent.ABORT);
+        };
     }
 
-    private boolean emergencyKey() {
+    @Override
+    protected void init() {
+        List<Warp.Intent> orders = orders();
+        layout = WarpPanelLayout.of(height, WAYS.size(), orders.size());
+        left = (width - WarpPanelLayout.WIDTH) / 2;
+        top = (height - layout.height()) / 2;
+        for (int i = 0; i < WAYS.size(); i++) {
+            addRenderableWidget(new DriveTile(layout.drives().get(i), WAYS.get(i)));
+        }
+        for (int i = 0; i < WarpPanelLayout.FACTORS; i++) {
+            addRenderableWidget(new FactorKey(layout.factors().get(i), i + 1));
+        }
+        for (int i = 0; i < orders.size(); i++) {
+            Warp.Intent intent = orders.get(i);
+            Rect at = layout.orders().get(i);
+            addRenderableWidget(ConsoleButton.command(Component.translatable("voidcraft.warp.panel." + intent.word()),
+                    b -> order(intent.word())).bounds(left + at.x(), top + at.y(), at.width(), at.height())
+                    .accent(intent == Warp.Intent.ENGAGE ? GREEN : intent == Warp.Intent.ABORT ? RED : CYAN).build());
+        }
+        Rect back = layout.back();
+        addRenderableWidget(ConsoleButton.command(Component.translatable("voidcraft.warp.panel.close"), b -> onClose())
+                .bounds(left + back.x(), top + back.y(), back.width(), back.height()).accent(CYAN).build());
+    }
+
+    /** Engineering confirms or drops her out; which way and how fast she goes is the Helm's and the Captain's. */
+    private boolean flies() {
         return from != From.ENGINEERING;
     }
 
-    private int keyX() {
-        return left + WIDTH - 10 - EMERGENCY_KEY_WIDTH;
+    /** Whether the drive may still be changed: once the field is being made it is that drive's field. */
+    private static boolean settled(Warp.Progress p) {
+        return !p.state().busy() && !p.state().inWarp();
     }
 
-    private int keyY() {
-        return top + panelHeight - 26 - EMERGENCY_BOX + 34;
+    /** Whether the factor may be changed now: not while she goes in or comes out. */
+    private static boolean dials(Warp.Progress p) {
+        return switch (p.state()) {
+            case ENGAGING, DROPPING_OUT, ARRIVING, RECOVERING, QUARANTINED -> false;
+            default -> true;
+        };
     }
 
-    private boolean overKey(double mouseX, double mouseY) {
-        return emergencyKey() && mouseX >= keyX() && mouseX < keyX() + EMERGENCY_KEY_WIDTH && mouseY >= keyY()
-                && mouseY < keyY() + 18;
+    private void order(String words) {
+        if (minecraft != null && minecraft.player != null) {
+            minecraft.player.connection.sendCommand("warp " + words);
+        }
+    }
+
+    private boolean overHold(double mouseX, double mouseY) {
+        Rect key = layout.hold();
+        return flies() && mouseX >= left + key.x() && mouseX < left + key.right() && mouseY >= top + key.y()
+                && mouseY < top + key.bottom();
     }
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button == 0 && overKey(mouseX, mouseY)) {
+        if (button == 0 && overHold(mouseX, mouseY)) {
             holdStart = System.nanoTime();
             return true;
         }
@@ -123,10 +154,31 @@ public final class WarpPanelScreen extends Screen {
         return super.mouseReleased(mouseX, mouseY, button);
     }
 
-    private void order(Warp.Intent intent) {
-        if (minecraft != null && minecraft.player != null) {
-            minecraft.player.connection.sendCommand("warp " + intent.word());
+    /** One line of text at four fifths of its size, cut to fit. */
+    private void small(GuiGraphics graphics, Component text, int x, int y, int wide, int argb) {
+        graphics.pose().pushPose();
+        graphics.pose().translate(x, y, 0.0f);
+        graphics.pose().scale(0.8f, 0.8f, 1.0f);
+        graphics.drawString(font, ConsoleChrome.fit(font, text, wide * 5 / 4), 0, 0, argb, false);
+        graphics.pose().popPose();
+    }
+
+    private void smallCentred(GuiGraphics graphics, Component text, int centre, int y, int wide, int argb) {
+        int shown = Math.min(wide, font.width(text) * 4 / 5);
+        small(graphics, text, centre - shown / 2, y, wide, argb);
+    }
+
+    private int wrapped(GuiGraphics graphics, Component text, int x, int y, int wide, int most, int argb) {
+        List<FormattedCharSequence> lines = font.split(text, wide * 5 / 4);
+        graphics.pose().pushPose();
+        graphics.pose().translate(x, y, 0.0f);
+        graphics.pose().scale(0.8f, 0.8f, 1.0f);
+        int shown = Math.min(most, lines.size());
+        for (int i = 0; i < shown; i++) {
+            graphics.drawString(font, lines.get(i), 0, i * 11, argb, false);
         }
+        graphics.pose().popPose();
+        return y + shown * 9;
     }
 
     @Override
@@ -134,76 +186,119 @@ public final class WarpPanelScreen extends Screen {
         renderBackground(graphics);
         WarpVisuals visuals = WarpClient.visuals();
         Warp.Progress p = visuals.current();
-        int border = p.state() == Warp.State.DROPPING_OUT || p.refusal() != Warp.Refusal.NONE ? RED
-                : p.state() == Warp.State.TRANSIT || p.state() == Warp.State.READY ? CYAN : AMBER;
-        graphics.fill(left, top, left + WIDTH, top + panelHeight, 0xE0000A18);
-        graphics.renderOutline(left, top, WIDTH, panelHeight, border);
-        graphics.fill(left + 1, top + 1, left + WIDTH - 1, top + 26, 0x40206080);
-        graphics.drawString(font, title, left + 10, top + 9, CYAN);
-        int y = top + 32;
+        int hue = p.state() == Warp.State.DROPPING_OUT || p.refusal() != Warp.Refusal.NONE ? RED
+                : p.state() == Warp.State.TRANSIT || p.state() == Warp.State.READY ? HUES[p.kind().ordinal()]
+                : settled(p) ? CYAN : AMBER;
+        HoloChrome.panel(graphics, left, top, WarpPanelLayout.WIDTH, layout.height(), HoloChrome.argb(0xFF, hue), true);
+        HoloChrome.glowText(graphics, font, title, left + 10, top + 9, HoloChrome.argb(0xFF, HoloChrome.hot(hue, 0.4)));
+        factorName(graphics, p);
+        int words = top + layout.wordsY();
+        int inner = WarpPanelLayout.WIDTH - 2 * WarpPanelLayout.EDGE;
+        int x = left + WarpPanelLayout.EDGE + 2;
         if (p.state() == Warp.State.IDLE && p.request() == 0) {
-            for (var line : font.split(Component.translatable("voidcraft.warp.panel.idle"), WIDTH - 20)) {
-                graphics.drawString(font, line, left + 10, y, TEXT);
-                y += font.lineHeight + 2;
-            }
+            wrapped(graphics, Component.translatable("voidcraft.warp.panel.idle"), x, words + 4, inner - 4,
+                    (layout.emergency().y() - layout.wordsY() - 6) / 9, TEXT);
         } else {
-            graphics.drawString(font, visuals.headline(), left + 10, y, border);
-            y += font.lineHeight + 3;
-            graphics.drawString(font, visuals.detail(), left + 10, y, TEXT);
-            y += font.lineHeight + 8;
-            y = bar(graphics, y, Component.translatable("voidcraft.warp.panel.field").getString(),
-                    p.chargePermille() / 1000.0, CYAN);
-            y = bar(graphics, y, Component.translatable("voidcraft.warp.panel.heat").getString(),
-                    Math.min(1.0, p.coilHeatPermille() / 1000.0), p.coilHeatPermille() > 800 ? RED : AMBER);
-            y = bar(graphics, y, Component.translatable("voidcraft.warp.panel.lane").getString(),
-                    p.progressPermille() / 1000.0, GREEN);
-            if (p.etaTicks() > 0) {
-                graphics.drawString(font, (p.state() == Warp.State.TRANSIT ? "ARRIVAL IN " : "FULL IN ")
-                        + WarpVisuals.time(p.etaTicks()), left + 10, y, TEXT);
-                y += font.lineHeight + 4;
-            }
-            graphics.drawString(font, Component.translatable("voidcraft.warp.panel.checks"), left + 10, y, DIM);
-            y += font.lineHeight + 2;
-            int column = 0;
-            int rowY = y;
-            for (Warp.Check check : p.checks()) {
-                int x = left + 10 + column * ((WIDTH - 20) / 2);
-                String name = WarpVisuals.checkLabel(check.check(), check.passes());
-                graphics.drawString(font, (check.passes() ? "✔ " : "✕ ") + name, x, rowY,
-                        check.passes() ? GREEN : RED);
-                column++;
-                if (column == 2) {
-                    column = 0;
-                    rowY += font.lineHeight + 1;
-                }
-                if (rowY > top + panelHeight - 40 - EMERGENCY_BOX) {
-                    break;
-                }
-            }
+            graphics.drawString(font, ConsoleChrome.fit(font, Component.literal(visuals.headline()), inner - 4), x,
+                    words, HoloChrome.argb(0xFF, HoloChrome.hot(hue, 0.35)), false);
+            small(graphics, Component.literal(visuals.detail()), x, words + 12, inner - 4, TEXT);
+            gauges(graphics, p);
+            checks(graphics, p);
         }
         emergency(graphics, p, mouseX, mouseY);
         super.render(graphics, mouseX, mouseY, partialTick);
+        if (overHold(mouseX, mouseY) && holdStart < 0) {
+            graphics.renderTooltip(font, font.split(Component.translatable("voidcraft.warp.panel.emergency.tooltip"),
+                    220), mouseX, mouseY);
+        }
+    }
+
+    private void factorName(GuiGraphics graphics, Warp.Progress p) {
+        Rect first = layout.factors().get(0);
+        int x = left + WarpPanelLayout.EDGE + 2;
+        int y = top + first.y();
+        int room = WarpPanelLayout.FACTOR_LABEL - 6;
+        graphics.drawString(font, ConsoleChrome.fit(font, p.factor() == 0
+                ? Component.translatable("voidcraft.warp.panel.factor.none")
+                : Component.translatable("voidcraft.warp.panel.factor", p.factor()), room), x, y, TEXT, false);
+        if (p.topFactor() > 0) {
+            small(graphics, Component.translatable("voidcraft.warp.panel.factor.top", p.topFactor()), x, y + 10, room,
+                    DIM);
+        }
+    }
+
+    private void gauges(GuiGraphics graphics, Warp.Progress p) {
+        int heat = Math.min(1000, p.coilHeatPermille());
+        Component left3 = p.etaTicks() > 0 ? Component.literal(WarpVisuals.time(p.etaTicks()))
+                : Component.translatable("voidcraft.console.permille_percent", p.progressPermille() / 10);
+        boolean running = p.state() == Warp.State.TRANSIT;
+        gauge(graphics, 0, "voidcraft.warp.panel.field", p.chargePermille(), HUES[p.kind().ordinal()],
+                !running && p.etaTicks() > 0 ? left3
+                        : Component.translatable("voidcraft.console.permille_percent", p.chargePermille() / 10));
+        gauge(graphics, 1, "voidcraft.warp.panel.heat", heat, p.coilHeatPermille() > 800 ? RED : AMBER,
+                Component.translatable("voidcraft.console.permille_percent", p.coilHeatPermille() / 10));
+        gauge(graphics, 2, "voidcraft.warp.panel.lane", p.progressPermille(), GREEN, running ? left3
+                : Component.translatable("voidcraft.console.permille_percent", p.progressPermille() / 10));
+    }
+
+    /** A ring that fills, what it reads in its middle and its name under it. */
+    private void gauge(GuiGraphics graphics, int place, String key, int permille, int hue, Component reading) {
+        Rect at = layout.gauges().get(place);
+        int radius = Math.min(19, (at.height() - 13) / 2);
+        int cx = left + at.x() + at.width() / 2;
+        int cy = top + at.y() + radius + 1;
+        HoloChrome.ring(graphics, cx, cy, radius, 4, permille, HoloChrome.argb(0xFF, hue));
+        smallCentred(graphics, reading, cx, cy - 3, 2 * radius - 6, TEXT);
+        smallCentred(graphics, Component.translatable(key), cx, cy + radius + 4, at.width(), DIM);
+    }
+
+    /** What stops her first, by name; what is well only counted, so the one that matters is never off the list. */
+    private void checks(GuiGraphics graphics, Warp.Progress p) {
+        Rect at = layout.checks();
+        List<Warp.Check> failing = p.checks().stream().filter(check -> !check.passes()).toList();
+        int passed = p.checks().size() - failing.size();
+        HoloChrome.card(graphics, font, left + at.x(), top + at.y(), at.width(), at.height(), null,
+                failing.isEmpty() ? GREEN : RED);
+        int x = left + at.x() + 8;
+        int y = top + at.y() + 5;
+        int room = at.width() - 14;
+        MutableComponent heading = failing.isEmpty()
+                ? Component.translatable("voidcraft.warp.panel.checks.good", passed)
+                : Component.translatable("voidcraft.warp.panel.checks.bad", failing.size(), passed);
+        small(graphics, heading, x, y, room, HoloChrome.argb(0xFF, HoloChrome.hot(failing.isEmpty() ? GREEN : RED,
+                0.3)));
+        List<Warp.Check> listed = failing.isEmpty() ? p.checks() : failing;
+        int rows = (at.height() - 16) / 9;
+        int abreast = listed.size() > rows ? 2 : 1;
+        for (int i = 0; i < Math.min(listed.size(), rows * abreast); i++) {
+            Warp.Check check = listed.get(i);
+            small(graphics, Component.literal((check.passes() ? "✔ " : "✕ ")
+                    + WarpVisuals.checkLabel(check.check(), check.passes())), x + i % abreast * (room / 2),
+                    y + 10 + i / abreast * 9, room / abreast - 3, check.passes() ? DIM : TEXT);
+        }
     }
 
     /** The emergency override's box: its state, her coils, what it overrides, and the hold-to-authorise key. */
     private void emergency(GuiGraphics graphics, Warp.Progress p, int mouseX, int mouseY) {
-        int x = left + 10;
-        int y = top + panelHeight - 30 - EMERGENCY_BOX;
+        Rect box = layout.emergency();
+        int x = left + box.x() + 8;
+        int y = top + box.y();
         boolean authorised = p.emergency();
         boolean possible = p.emergencyPossible();
-        int colour = authorised ? RED : possible ? AMBER : DIM;
-        graphics.fill(left + 6, y - 2, left + WIDTH - 6, y + EMERGENCY_BOX - 2, authorised ? 0x40601010 : 0x30201008);
-        graphics.renderOutline(left + 6, y - 2, WIDTH - 12, EMERGENCY_BOX, colour);
+        int hue = authorised ? RED : possible ? AMBER : 0x6F8290;
+        HoloChrome.card(graphics, font, left + box.x(), y, box.width(), box.height(), null, hue);
         Component status = authorised ? Component.translatable("voidcraft.warp.panel.emergency.active")
                 : possible ? Component.translatable("voidcraft.warp.panel.emergency.possible")
                 : Component.translatable("voidcraft.warp.panel.emergency.blocked", p.emergencyBlock().text());
-        graphics.drawString(font, font.plainSubstrByWidth(status.getString(), WIDTH - 20), x, y + 2, colour);
-        int line = y + 2 + font.lineHeight + 2;
+        graphics.drawString(font, ConsoleChrome.fit(font, status, box.width() - 16), x, y + 6,
+                HoloChrome.argb(0xFF, HoloChrome.hot(hue, 0.3)), false);
+        int room = flies() ? layout.hold().x() - box.x() - 14 : box.width() - 16;
+        int line = y + 18;
         if (p.coils() > 0) {
-            graphics.drawString(font, Component.translatable("voidcraft.warp.panel.emergency.coils",
-                    p.functionalCoils(), p.coils()), x, line, p.functionalCoils() > 0 ? TEXT : RED);
+            small(graphics, Component.translatable("voidcraft.warp.panel.emergency.coils", p.functionalCoils(),
+                    p.coils()), x, line, room, p.functionalCoils() > 0 ? TEXT : HoloChrome.argb(0xFF, RED));
+            line += 9;
         }
-        line += font.lineHeight + 2;
         if (!p.overridden().isEmpty()) {
             StringBuilder text = new StringBuilder(Component.translatable(authorised
                     ? "voidcraft.warp.panel.emergency.overriding"
@@ -211,49 +306,191 @@ public final class WarpPanelScreen extends Screen {
             for (int i = 0; i < p.overridden().size(); i++) {
                 text.append(i == 0 ? "" : ", ").append(p.overridden().get(i).text());
             }
-            int room = emergencyKey() ? WIDTH - 30 - EMERGENCY_KEY_WIDTH : WIDTH - 20;
-            List<FormattedCharSequence> lines = font.split(Component.literal(text.toString()),
-                    room);
-            for (int i = 0; i < Math.min(2, lines.size()); i++) {
-                graphics.drawString(font, lines.get(i), x, line, AMBER);
-                line += font.lineHeight + 1;
-            }
+            small(graphics, Component.literal(text.toString()), x, line, room, HoloChrome.argb(0xFF, AMBER));
         }
-        if (!emergencyKey()) {
-            return;
+        if (flies()) {
+            hold(graphics, mouseX, mouseY);
         }
+    }
+
+    /** A deliberate key: hazard red, and a fill that climbs while it is held. */
+    private void hold(GuiGraphics graphics, int mouseX, int mouseY) {
         long now = System.nanoTime();
         double held = holdStart < 0 ? 0 : Math.min(1, (now - holdStart) / (double) HOLD_NANOS);
         if (held >= 1) {
             holdStart = -1;
             sentAt = now;
-            order(Warp.Intent.EMERGENCY);
+            order(Warp.Intent.EMERGENCY.word());
         }
-        int kx = keyX();
-        int ky = keyY();
-        boolean hover = overKey(mouseX, mouseY);
-        boolean justSent = now - sentAt < 1_500_000_000L;
-        // A deliberate key: hazard red, and a fill that climbs while it is held.
-        graphics.fill(kx, ky, kx + EMERGENCY_KEY_WIDTH, ky + 18, hover ? 0xC0401010 : 0xA0280808);
-        graphics.fill(kx, ky, kx + (int) (EMERGENCY_KEY_WIDTH * held), ky + 18, 0xE0C02020);
-        graphics.renderOutline(kx, ky, EMERGENCY_KEY_WIDTH, 18, justSent ? 0xFFFFFFFF : RED);
-        String label = Component.translatable(held > 0 ? "voidcraft.warp.panel.emergency.arm"
-                : "voidcraft.warp.panel.emergency").getString();
-        graphics.drawCenteredString(font, label, kx + EMERGENCY_KEY_WIDTH / 2, ky + 5, 0xFFFFE0E0);
-        if (hover && holdStart < 0) {
-            graphics.renderTooltip(font, font.split(Component.translatable("voidcraft.warp.panel.emergency.tooltip"),
-                    220), mouseX, mouseY);
+        Rect key = layout.hold();
+        int x = left + key.x();
+        int y = top + key.y();
+        boolean justSent = sentAt != Long.MIN_VALUE && now - sentAt < 1_500_000_000L;
+        HoloChrome.key(graphics, font, x, y, key.width(), key.height(), Component.empty(), true,
+                overHold(mouseX, mouseY) || justSent, RED);
+        graphics.fill(x + 2, y + 2, x + 2 + (int) ((key.width() - 4) * held), y + key.height() - 2, 0xC0C02020);
+        graphics.drawCenteredString(font, Component.translatable(held > 0 ? "voidcraft.warp.panel.emergency.arm"
+                : "voidcraft.warp.panel.emergency"), x + key.width() / 2, y + 5, 0xFFFFE0E0);
+    }
+
+    /** One drive: what it does to space, its name, and whether she has it and goes by it. */
+    private final class DriveTile extends AbstractButton {
+        private final Warp.Intent way;
+        private final int hue;
+        private String told = "";
+
+        private DriveTile(Rect at, Warp.Intent way) {
+            super(left + at.x(), top + at.y(), at.width(), at.height(),
+                    Component.translatable("voidcraft.warp.panel.way." + way.word()));
+            this.way = way;
+            this.hue = HUES[way.kind().ordinal()];
+        }
+
+        @Override
+        public void onPress() {
+            order(way.word());
+        }
+
+        private String standing(Warp.Progress p) {
+            return !p.offers(way.kind()) ? "no_core" : way.kind() == p.kind() ? "set"
+                    : !settled(p) ? "locked" : "ready";
+        }
+
+        @Override
+        protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+            Warp.Progress p = WarpClient.visuals().current();
+            String standing = standing(p);
+            boolean set = standing.equals("set");
+            active = flies() && standing.equals("ready");
+            if (!standing.equals(told)) {
+                told = standing;
+                setTooltip(Tooltip.create(Component.translatable("voidcraft.warp.panel.way." + way.word() + ".tooltip")
+                        .append("\n").append(Component.translatable("voidcraft.warp.panel.way.standing." + standing
+                                + ".tooltip"))));
+            }
+            boolean lit = set || standing.equals("ready");
+            HoloChrome.key(graphics, font, getX(), getY(), getWidth(), getHeight(), Component.empty(), lit,
+                    set || active && isHoveredOrFocused(), hue);
+            sight(graphics, way.kind(), getX() + 5, getY() + 4, getHeight() - 8, set, lit);
+            int x = getX() + getHeight() + 3;
+            int room = getWidth() - getHeight() - 7;
+            graphics.drawString(font, ConsoleChrome.fit(font, getMessage(), room), x, getY() + 8,
+                    lit ? TEXT : DIM, false);
+            small(graphics, Component.translatable("voidcraft.warp.panel.way.standing." + standing), x, getY() + 20,
+                    room, set ? HoloChrome.argb(0xFF, GREEN) : lit ? HoloChrome.argb(0xFF, HoloChrome.hot(hue, 0.4))
+                            : DIM);
+        }
+
+        @Override
+        protected void updateWidgetNarration(NarrationElementOutput narration) {
+            defaultButtonNarrationText(narration);
         }
     }
 
-    private int bar(GuiGraphics graphics, int y, String label, double amount, int colour) {
-        graphics.drawString(font, label, left + 10, y, DIM);
-        int x0 = left + 80;
-        int x1 = left + WIDTH - 50;
-        graphics.fill(x0, y + 1, x1, y + 7, 0xFF203040);
-        graphics.fill(x0, y + 1, x0 + (int) ((x1 - x0) * Math.max(0, Math.min(1, amount))), y + 7, colour);
-        graphics.drawString(font, Math.round(amount * 100) + "%", x1 + 6, y, TEXT);
-        return y + font.lineHeight + 4;
+    /**
+     * What a drive does to space, small: Warp's stars drawn out into strings, Transwarp's square way of blocks inside
+     * blocks, Riptide's water going round. It runs on the drive she goes by and stands still on the others.
+     */
+    private static void sight(GuiGraphics graphics, Warp.Kind kind, int x, int y, int size, boolean runs, boolean lit) {
+        graphics.fill(x, y, x + size, y + size, 0xFF03060C);
+        double time = runs && !AccessibilityHolder.get().motionReduced() ? System.nanoTime() / 1.0e9 : 0.4;
+        double cx = x + size / 2.0;
+        double cy = y + size / 2.0;
+        double half = size / 2.0;
+        int full = lit ? 0xFF : 0x60;
+        switch (kind) {
+            case NORMAL -> {
+                for (int i = 0; i < 14; i++) {
+                    double turn = i * 2.399963;
+                    double out = ((i * 0.37 + time * 0.8) % 1.0);
+                    double from = 2 + out * half;
+                    double to = Math.min(half * 1.35, from + 1.5 + out * 6);
+                    for (double r = from; r < to; r += 0.7) {
+                        dot(graphics, x, y, size, cx + Math.cos(turn) * r, cy + Math.sin(turn) * r,
+                                HoloChrome.argb((int) (full * Math.min(1, 0.25 + out)), HoloChrome.hot(HUES[0], out)));
+                    }
+                }
+            }
+            case TRANSWARP -> {
+                for (int ring = 3; ring >= 0; ring--) {
+                    double out = (ring + time * 0.9 % 1.0) / 4.0;
+                    int r = (int) Math.round(half * out * out + 1);
+                    int argb = HoloChrome.argb((int) (full * (0.35 + 0.65 * out)), HoloChrome.hot(HUES[1], 1 - out));
+                    if (r < half) {
+                        graphics.renderOutline((int) cx - r, (int) cy - r, 2 * r, 2 * r, argb);
+                    }
+                }
+                for (int i = 0; i < 4; i++) {
+                    int bx = i % 2 == 0 ? x + 1 : x + size - 5;
+                    int by = i < 2 ? y + 1 : y + size - 5;
+                    graphics.fill(bx, by, bx + 4, by + 4, 0xFF0B0712);
+                    graphics.renderOutline(bx, by, 4, 4, HoloChrome.argb(full, i == 1 ? BURST : HUES[1]));
+                }
+            }
+            case RIPTIDE -> {
+                for (int arm = 0; arm < 5; arm++) {
+                    for (double r = 1.5; r < half; r += 0.55) {
+                        double turn = arm * Math.PI * 2 / 5 + r * 0.33 - time * 2.4;
+                        dot(graphics, x, y, size, cx + Math.cos(turn) * r, cy + Math.sin(turn) * r,
+                                HoloChrome.argb((int) (full * (0.45 + 0.55 * r / half)),
+                                        arm == 0 ? TORN : HoloChrome.hot(HUES[2], 0.6 - 0.6 * r / half)));
+                    }
+                }
+            }
+        }
+    }
+
+    private static void dot(GuiGraphics graphics, int x, int y, int size, double px, double py, int argb) {
+        int at = (int) Math.floor(px);
+        int down = (int) Math.floor(py);
+        if (at >= x && at < x + size && down >= y && down < y + size) {
+            graphics.fill(at, down, at + 1, down + 1, argb);
+        }
+    }
+
+    /** One factor: a step of the dial, lit up to the one she goes at, and shut past what her coils and core reach. */
+    private final class FactorKey extends AbstractButton {
+        private final int factor;
+        private int toldTop = -1;
+
+        private FactorKey(Rect at, int factor) {
+            super(left + at.x(), top + at.y(), at.width(), at.height(),
+                    Component.translatable("voidcraft.warp.panel.factor", factor));
+            this.factor = factor;
+        }
+
+        @Override
+        public void onPress() {
+            order("factor " + factor);
+        }
+
+        @Override
+        protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+            Warp.Progress p = WarpClient.visuals().current();
+            boolean reach = factor <= p.topFactor();
+            active = flies() && reach && dials(p);
+            if (toldTop != p.topFactor()) {
+                toldTop = p.topFactor();
+                setTooltip(Tooltip.create(reach ? Component.translatable("voidcraft.warp.panel.factor.tooltip", factor)
+                        : Component.translatable("voidcraft.warp.panel.factor.past", toldTop)));
+            }
+            boolean on = reach && factor <= p.factor();
+            int hue = HUES[p.kind().ordinal()];
+            HoloChrome.key(graphics, font, getX(), getY(), getWidth(), getHeight(), Component.empty(), reach,
+                    on || active && isHoveredOrFocused(), hue);
+            int high = 3 + (getHeight() - 7) * factor / WarpPanelLayout.FACTORS;
+            int base = getY() + getHeight() - 2;
+            graphics.fill(getX() + 3, base - high, getX() + 6, base, HoloChrome.argb(on ? 0xFF : reach ? 0x50 : 0x20,
+                    HoloChrome.hot(hue, on ? 0.35 : 0)));
+            Component name = Component.literal(factor == p.factor() ? factor + "◂" : reach ? factor + "" : "×");
+            graphics.drawString(font, name, getX() + getWidth() / 2 - font.width(name) / 2 + 3, getY() + 5,
+                    factor == p.factor() ? 0xFFFFFFFF : reach ? TEXT : DIM, false);
+        }
+
+        @Override
+        protected void updateWidgetNarration(NarrationElementOutput narration) {
+            defaultButtonNarrationText(narration);
+        }
     }
 
     @Override
@@ -266,5 +503,15 @@ public final class WarpPanelScreen extends Screen {
         if (minecraft != null) {
             minecraft.setScreen(console);
         }
+    }
+
+    /** The Warp camera's key works from the panel too: it puts the panel away and looks. */
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (WarpCamera.isToggle(keyCode, scanCode)) {
+            WarpCamera.toggle();
+            return true;
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
     }
 }

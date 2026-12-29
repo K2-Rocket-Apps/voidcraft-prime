@@ -1,5 +1,6 @@
 package dev.voidcraft.domain.weapon;
 
+import dev.voidcraft.model.shield.ShieldHitSource;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.damage.DamageEngine;
 import dev.voidcraft.domain.damage.ProductionMaterialCatalog;
@@ -833,7 +834,9 @@ public final class WeaponSystem {
                     // Minted against the struck ship rather than the fire command's sequence; see
                     // DamageState.mintRequestSequence.
                     damage.mintRequestSequence(resolved.ship()),
-                    fire.provenance());
+                    fire.provenance())
+                    // What struck, for the shield's presentation only (ADR-0063, 2026-12-28).
+                    .withShieldSource(ShieldHitSource.of(extension.kind()));
             DamageResult<QueuedDamage> result = damage.submit(DamageOrigin.SERVER, request);
             submitted.add(result);
             notifyShot(new WeaponShotObserver.Shot(

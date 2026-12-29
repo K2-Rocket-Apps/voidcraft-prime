@@ -295,16 +295,22 @@ public final class ViewscreenRenderTargets {
             for (Slot each : slots) each.ready = false;
             return;
         }
-        // At most one pass this frame, at the scheduler's rate (ADR-0083 D1).
+        // At most one pass this frame, at the scheduler's rate (ADR-0083 D1); under warp, each picture every frame.
         long now = System.nanoTime();
         Candidate zero = candidateIn(0, first, second);
         Candidate one = candidateIn(1, first, second);
         scheduler.setSharePercent(dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.effective()
                 .workSharePercent());
+        boolean live = dev.voidcraft.adapter.fabric.client.warp.WarpClient.moving(now);
+        scheduler.setLive(live);
         int slot = scheduler.pick(frame, now, zero != null, zero == null ? 0.0 : zero.distanceMetres,
                 one != null, one == null ? 0.0 : one.distanceMetres);
         if (slot != ViewscreenPassScheduler.NONE) {
             renderCandidate(slot, slot == 0 ? zero : one, partialTick, now);
+            if (live && zero != null && one != null
+                    && scheduler.pick(frame, now, true, zero.distanceMetres, true, one.distanceMetres) == 1 - slot) {
+                renderCandidate(1 - slot, slot == 0 ? one : zero, partialTick, now);
+            }
         }
     }
 
@@ -382,6 +388,9 @@ public final class ViewscreenRenderTargets {
                 scheduler.rendered(index, frame, now, 0L);
                 return;
             }
+            // The warp's pull is on what the camera sees, and never on the marks laid over it.
+            dev.voidcraft.adapter.fabric.client.warp.WarpLight.screen(working,
+                    axis(candidate.pose.forward()), axis(candidate.pose.up()), fov);
             try {
                 // The picture's own pose and field of view: the reticle is part of the image, so it is on the
                 // ship in the image wherever and however large the image is shown (ADR-0066 D3).
@@ -443,6 +452,10 @@ public final class ViewscreenRenderTargets {
                     graphics.viewscreenWidth(), graphics.viewscreenHeight(), slot.policy.limit(),
                     (long) working.width * working.height * 8);
         }
+    }
+
+    private static double[] axis(dev.voidcraft.model.space.WorldVector v) {
+        return new double[] {v.x(), v.y(), v.z()};
     }
 
     private void report(long now, ViewscreenImage image) {

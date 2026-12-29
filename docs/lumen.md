@@ -112,7 +112,9 @@ still pairs two pads of her own; then `transporter_lock`, `transporter_energize`
 (ADR-0152 Amendments 10 and 25).
 
 Lumen gives the warp drive its orders as the crew do (Issue #43, [ADR-0171](decisions/0171-warp-drive-state-machine-transit-and-hazards.md)):
-`warp_order` with `arm`, `engage`, `abort`, `resume` or `return` is the Helm's `warp.helm` command, and `warp_confirm`
+`warp_order` with `arm`, `engage`, `abort`, `resume` or `return`, the way she goes, `normal`, `transwarp` or `riptide`
+(the warp panel's way keys), or `factor` with `factor` 1 to 9 (its factor keys, ADR-0185), is the Helm's `warp.helm`
+command, and `warp_confirm`
 is Engineering's `warp.engineering`. Both go through the station pipeline like a press on the warp panel, so a refusal
 (no confirmed route, the field not full, Engineering not yet confirmed, going too fast) comes back in the drive's own
 words. The route a warp flies is the one confirmed on the Helm's star map. `warp_emergency` is the emergency warp

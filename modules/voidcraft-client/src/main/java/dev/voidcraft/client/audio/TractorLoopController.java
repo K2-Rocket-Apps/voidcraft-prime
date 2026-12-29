@@ -15,7 +15,8 @@ import java.util.TreeMap;
 
 /**
  * Decides when a tractor beam's hum starts, sustains and stops, from the authoritative beams the
- * client already holds (ADR-0073 D5). The tractor counterpart of {@link ThrusterLoopController}, and
+ * client already holds (ADR-0073 D5). The tractor counterpart of the engine loop (now {@link
+ * EngineSoundController}), and
  * deliberately the same shape: slewed level, separate start and stop thresholds, loudest first under
  * a cap, cut only once silent.
  *

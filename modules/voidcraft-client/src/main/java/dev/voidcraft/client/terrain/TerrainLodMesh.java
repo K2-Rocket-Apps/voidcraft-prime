@@ -129,6 +129,10 @@ public final class TerrainLodMesh {
         TerrainLodMesh build() {
             int size = tile.blocks();
             int step = size == TerrainLodPlan.ROOT && (tile.coverage() || !crossesShore()) ? ROOT_EDGE : size / CELLS;
+            if (size == TerrainLodPlan.WIDE_ROOT) {
+                // Keep the canonical 128 m samples on the shared perimeter and subsample the interior.
+                step = ROOT_EDGE * 2;
+            }
             for (int z = 0; z < size; z += step) {
                 for (int x = 0; x < size; x += step) {
                     ShadedColumn fill = sample(x + step / 2, z + step / 2);

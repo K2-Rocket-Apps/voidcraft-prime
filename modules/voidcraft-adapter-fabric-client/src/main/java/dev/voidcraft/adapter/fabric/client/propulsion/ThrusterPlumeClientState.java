@@ -17,6 +17,7 @@ public final class ThrusterPlumeClientState {
 
     private static final ThrusterPlumeEffects EFFECTS = new ThrusterPlumeEffects();
     private static final ThrusterTrailHistory TRAILS = new ThrusterTrailHistory();
+    private static final EngineFires FIRES = new EngineFires();
 
     private static long clientTick;
     private static Object observedLevel;
@@ -35,6 +36,11 @@ public final class ThrusterPlumeClientState {
 
     public static ThrusterTrailHistory trails() {
         return TRAILS;
+    }
+
+    /** What each engine is doing over time, for the picture. */
+    static EngineFires fires() {
+        return FIRES;
     }
 
     /** Dimension changes do not fire connection callbacks; compare the actual level instance. */
@@ -83,6 +89,7 @@ public final class ThrusterPlumeClientState {
     public static void reset() {
         EFFECTS.clear();
         TRAILS.clear();
+        FIRES.clear();
         observedLevel = null;
     }
 }
