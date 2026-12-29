@@ -125,6 +125,25 @@ public final class WarpMotion {
         return new Pose(-7 * e, 0, 0, 1 + 2.5 * s, true, 1, 1, 1, 1.9);
     }
 
+    /** How long one of a group is seen going on ahead before she drops out of the lane, seconds. */
+    public static final double LEAVING_SECONDS = 0.8;
+
+    /**
+     * One of her group who drops out before her, seen from the lane: she draws away ahead, longer and longer, and is
+     * gone; what {@link #underWay} does as she comes in, the other way round.
+     *
+     * @param left seconds to her drop-out, NaN when it is not known
+     * @param calm reduced motion: she is there until she is gone
+     * @return {how far ahead she is, her lengths; how much longer; 1 while she is there}
+     */
+    public static double[] outOfLane(double left, boolean calm) {
+        if (!(left < LEAVING_SECONDS)) {
+            return new double[] {0, 1, 1};
+        }
+        double k = calm ? 0 : 1 - Math.max(0, left) / LEAVING_SECONDS;
+        return new double[] {9 * k * k * k, 1 + 2.5 * k * k, left > 0 ? 1 : 0};
+    }
+
     /** How far behind her middle the Movie's bridge looks out from, in her lengths. */
     public static final double BRIDGE_BACK = 0.45;
     /** How long after the snap the Movie's bridge is still in ordinary space, being thrown through the strings. */

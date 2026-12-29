@@ -49,6 +49,12 @@ final class TranswarpOutside implements WarpPainter {
         return new double[] {p.right() * la, p.up() * la, p.along() * la, p.stretch(), p.visible() ? 1 : 0, p.roll()};
     }
 
+    /** @return how she is drawn in the tunnel, thrown about in turbulence */
+    static TranswarpMotion.Pose underWay(long nanos, boolean calm) {
+        return WarpMates.entered(WarpStorm.thrown(TranswarpMotion.underWay(WarpMates.clock(nanos), WarpLook.sway(),
+                calm), nanos), nanos);
+    }
+
     /** @return how she is drawn, going or coming */
     static TranswarpMotion.Pose pose(double clock, boolean in, long nanos, boolean calm) {
         double t = nanos / 1e9;
@@ -127,9 +133,9 @@ final class TranswarpOutside implements WarpPainter {
         double open = (in ? TranswarpMotion.wayIn(clock) : TranswarpMotion.wayOut(clock)).open();
         double knock = blow == null ? 0 : blow.strength() * Math.exp(-blow.clock() * 3);
         float glow = (float) ((knock > 0.12 ? knock * 4 : open * (in ? 1.6 : 1.8)) * (dim && knock > 0.12 ? 0.25 : 1));
-        WarpLight.hull(context, turned, centre, p.stretch(), now / 1e9, new WarpLight.HullLight(seen,
+        WarpLight.hull(context, ship, turned, centre, p.stretch(), now / 1e9, new WarpLight.HullLight(seen,
                 WarpLight.KEY_SPACE, WarpLight.SIDE_SPACE, RIM, new double[] {0, 0, plane + la * (in ? -0.4 : 0.3)},
-                new float[] {glow, 0.38f * glow, 0.9f * glow}), cut ? plane : Double.NaN);
+                new float[] {glow, 0.38f * glow, 0.9f * glow}), cut ? plane : Double.NaN, in ? 1 : -1);
         if (!cut && p.stretch() < 1.05) {
             WarpWindows.draw(context, Minecraft.getInstance().level, ship, seen);
         }
@@ -179,14 +185,15 @@ final class TranswarpOutside implements WarpPainter {
     @Override
     public void underWayPicture(WorldRenderContext context, Vec3 camera, Long ship, WarpHull h, long now, double left,
             boolean calm) {
-        TranswarpMotion.Pose p = TranswarpMotion.underWay(now / 1e9, WarpLook.sway(), calm);
+        TranswarpMotion.Pose p = underWay(now, calm);
         double[] o = drawn(h, p);
         float end = (float) (2 * TranswarpMotion.endLight(left));
         WarpLight.corners(1);
         WarpLight.glow(1);
-        WarpLight.hull(context, rolled(h, p.roll()), h.at(camera, o[0], o[1], o[2]), p.stretch(), now / 1e9,
-                new WarpLight.HullLight(1, KEY_TUNNEL, SIDE_TUNNEL, RIM, new double[] {0, 0, h.length() * 5},
-                        new float[] {0.9f * end, 0.5f * end, end}), Double.NaN);
+        WarpLight.hull(context, ship, rolled(h, p.roll()), h.at(camera, o[0], o[1], o[2]), p.stretch(), now / 1e9,
+                WarpStorm.lit(new WarpLight.HullLight(1, KEY_TUNNEL, SIDE_TUNNEL, RIM,
+                        new double[] {0, 0, h.length() * 5}, new float[] {0.9f * end, 0.5f * end, end}), h,
+                        WarpStorm.shard(), now), Double.NaN, 0);
         WarpWindows.draw(context, Minecraft.getInstance().level, ship, 1);
     }
 
@@ -194,7 +201,7 @@ final class TranswarpOutside implements WarpPainter {
     @Override
     public void underWayLights(Matrix4f pose, WarpGpu.Lights lights, Vec3 camera, Long ship, WarpHull h, long now,
             boolean calm) {
-        TranswarpMotion.Pose p = TranswarpMotion.underWay(now / 1e9, WarpLook.sway(), calm);
+        TranswarpMotion.Pose p = underWay(now, calm);
         double[] o = drawn(h, p);
         WarpHull turned = rolled(h, p.roll());
         double la = h.length();
@@ -206,6 +213,7 @@ final class TranswarpOutside implements WarpPainter {
                     la * 0.03, WASH, 0, 0.7);
         }
         lights.dot(h.at(camera, o[0], o[1], o[2] + half * 1.05), la * 0.225, PROW, 1, 0.3);
+        WarpStorm.sparks(lights, h, camera, o, false, WarpStorm.shard(), now);
     }
 
     /** Her hull's axes as she is drawn, rolled about her bow. */

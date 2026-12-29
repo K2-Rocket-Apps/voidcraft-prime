@@ -114,11 +114,23 @@ final class RiptideSky {
         try {
             if (space > 0) {
                 double[] ahead = {travel[0], 0, travel[1]};
-                double[][] lean = MovieSky.lean(new double[] {-travel[1], 0, travel[0]}, new double[] {0, 1, 0}, ahead,
-                        now / 1e9, calm ? 0 : WarpLook.sway());
-                if (!WarpGpu.sky(pose, lean[0], lean[1], lean[2], t, space)) {
+                double[][] lean = WarpStorm.lean(MovieSky.lean(new double[] {-travel[1], 0, travel[0]},
+                        new double[] {0, 1, 0}, ahead,
+                        now / 1e9, calm ? 0 : WarpLook.sway()), now);
+                if (!WarpStorm.sky(pose, lean, t, space, false, now)
+                        && !WarpGpu.sky(pose, lean[0], lean[1], lean[2], t, space)) {
                     return false;
                 }
+                double[] eye = new double[2];
+                if (outside) {
+                    // Where the Warp camera stands in the stream, on the sky's own axes.
+                    double[] middle = h.at(camera, 0, 0, 0);
+                    for (int a = 0; a < 3; a++) {
+                        eye[0] -= middle[a] * lean[0][a] / la;
+                        eye[1] -= middle[a] * lean[1][a] / la;
+                    }
+                }
+                WarpStorm.rapids(pose, lean, eye, space, now);
             }
             if (outside) {
                 return true;

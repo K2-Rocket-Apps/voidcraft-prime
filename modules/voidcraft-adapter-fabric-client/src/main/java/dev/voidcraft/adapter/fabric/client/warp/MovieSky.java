@@ -87,8 +87,11 @@ final class MovieSky {
         double[] up = {0, 1, 0};
         double[] right = {-travel[1], 0, travel[0]};
         try {
-            double[][] lean = lean(right, up, ahead, System.nanoTime() / 1e9, sway);
-            if (space > 0 && !WarpGpu.sky(pose, lean[0], lean[1], lean[2], calm ? seconds * 0.25 : seconds, space)) {
+            long now = System.nanoTime();
+            double[][] lean = WarpStorm.lean(lean(right, up, ahead, now / 1e9, sway), now);
+            double clock = calm ? seconds * 0.25 : seconds;
+            if (space > 0 && !WarpStorm.sky(pose, lean, clock, space, true, now)
+                    && !WarpGpu.sky(pose, lean[0], lean[1], lean[2], clock, space)) {
                 return false;
             }
             if (Double.isNaN(snap) && Double.isNaN(caught)) {

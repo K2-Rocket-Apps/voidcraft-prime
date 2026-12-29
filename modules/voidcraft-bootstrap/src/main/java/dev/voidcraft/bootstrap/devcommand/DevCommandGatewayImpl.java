@@ -134,24 +134,41 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
 
     @Override
     public List<String> warp(String request) {
+        String[] words = request.trim().isEmpty() ? new String[0] : request.trim().split("\\s+");
+        boolean status = words.length == 0 || words[0].equals("status");
+        // An order that names no ship, or none it can read, is answered with the easy form first (the owner,
+        // 2026-12-29); "warp 7" alone is the short form's (WarpShortForm) and never reaches here from the command.
+        long id = -1;
+        if (!status && words.length >= 2 && words[0].matches("\\d+")) {
+            try {
+                id = Long.parseLong(words[0]);
+            } catch (NumberFormatException tooLong) {
+                id = -1;
+            }
+        }
+        if (!status && id < 0) {
+            throw new DevCommandGatewayException(dev.voidcraft.application.devcommand.WarpShortForm.usage("warp"));
+        }
+        String word = status ? "" : words[1].toLowerCase(java.util.Locale.ROOT);
+        if (!status && !word.equals("inspect") && !word.equals("hazard") && !word.equals("turbulence")) {
+            intentOf(word);
+        }
         dev.voidcraft.bootstrap.warp.WarpRuntime runtime = warps.get();
         if (runtime == null) {
             throw new DevCommandGatewayException("warp is not composed");
         }
-        String[] words = request.trim().isEmpty() ? new String[0] : request.trim().split("\\s+");
-        if (words.length == 0 || words[0].equals("status")) {
+        if (status) {
             return runtime.status();
         }
-        if (words.length < 2) {
-            throw new DevCommandGatewayException("expected: warp status | <ship> inspect|arm|confirm|engage|abort|"
-                    + "resume|return|hazard");
-        }
-        dev.voidcraft.model.ship.ShipKey key = new dev.voidcraft.model.ship.ShipKey(Long.parseLong(words[0]));
+        dev.voidcraft.model.ship.ShipKey key = new dev.voidcraft.model.ship.ShipKey(id);
         ShipHandle ship = ctx.shipDirectory().resolve(key).value().orElseThrow(
                 () -> new DevCommandGatewayException("no active ship " + key.value()));
-        String word = words[1].toLowerCase(java.util.Locale.ROOT);
         if (word.equals("inspect")) {
             return dev.voidcraft.bootstrap.warp.WarpInspection.lines(runtime, key);
+        }
+        if (word.equals("turbulence")) {
+            return List.of(runtime.turbulenceNow(key, words.length > 2 ? Integer.parseInt(words[2])
+                    : dev.voidcraft.bootstrap.warp.WarpRuntime.OPERATOR_TURBULENCE));
         }
         if (word.equals("hazard")) {
             if (words.length < 3) {
@@ -201,8 +218,8 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
             case "normal" -> dev.voidcraft.model.warp.Warp.Intent.NORMAL;
             case "transwarp" -> dev.voidcraft.model.warp.Warp.Intent.TRANSWARP;
             case "riptide" -> dev.voidcraft.model.warp.Warp.Intent.RIPTIDE;
-            default -> throw new DevCommandGatewayException("expected inspect, arm, confirm, engage, abort, resume,"
-                    + " return, emergency, normal, transwarp or riptide");
+            default -> throw new DevCommandGatewayException(
+                    dev.voidcraft.application.devcommand.WarpShortForm.usage("warp"));
         };
     }
 
