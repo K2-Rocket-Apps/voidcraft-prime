@@ -21,6 +21,11 @@ for source in ['client','observer']:
     ticks = np.array([int(t) for t in re.findall(r'FILM FRAME \d+ (\d+)',log)])
     assert len(ticks)>0 and (np.diff(ticks)>0).all()
     src = np.memmap(run/source/'capture.rgb',mode='r',dtype='u1',shape=(len(ticks),h,w,3))
+    if source == 'client' and (w,h)==(1280,720):
+        # At GUI scale 2 the standard panel divider occupies rows 636-637.
+        # The blue first-mode label must finish above it with at least a one-pixel gutter.
+        blue = src[5,::-1,136:330,2]
+        assert (blue[618:634]>150).sum()>60 and not (blue[634:636]>150).any(), 'label overlaps HUD divider'
     events = [(int(t),cue) for t,cue in re.findall(r'AXSOUND (\d+) (\w+\.\w+)',log)
               if ticks[0] <= int(t) <= ticks[-1]]
     fires = [t for t,cue in events if cue.endswith('.fire')]

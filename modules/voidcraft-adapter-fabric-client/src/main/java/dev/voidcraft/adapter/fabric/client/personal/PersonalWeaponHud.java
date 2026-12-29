@@ -74,14 +74,14 @@ public final class PersonalWeaponHud {
         }
         HoloChrome.panel(graphics, x, y, WIDTH, HEIGHT, HoloChrome.argb(0xFF, accent));
         Component name = stack.getHoverName();
-        graphics.drawString(font, name, x + 6, y + 4, 0xFFD8E8F0, false);
+        graphics.drawString(font, name, x + 6, y + (mode == null ? 4 : 3), 0xFFD8E8F0, false);
         if (mode == null) {
             HoloChrome.pill(graphics, font, x + 6, y + 15, WIDTH - 12,
                     Component.translatable("voidcraft.phaser.setting." + state.setting().key()),
                     HoloChrome.argb(0xFF, accent));
         } else {
             graphics.drawString(font, Component.translatable("voidcraft.ax07.mode." + mode.key()),
-                    x + 6, y + 16, HoloChrome.argb(0xFF, accent), false);
+                    x + 6, y + 11, HoloChrome.argb(0xFF, accent), false);
         }
         int barWidth = WIDTH - 40;
         int capFill = (int) Math.round(barWidth * (double) state.capacitorMilli() / tuning.capacitorCapacityMilli());

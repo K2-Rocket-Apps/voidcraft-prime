@@ -183,8 +183,7 @@ public final class AxLiveTour implements ClientModInitializer {
         command("time set 13150", 1);
         command("function voidcraft:ax07_range", 10);
         command("gamerule doMobLoot false", 1);
-        command("setblock 9 97 7 glass", 1);
-        command("tp AXCamera 9.5 98 7.6 90 13", 3);
+        command("tp AXCamera 0.5 96 -3.5 0 0", 3);
         command("item replace entity @s hotbar.0 with voidcraft:annihilator", 135);
         step(28, () -> {
             check(0);
@@ -195,6 +194,8 @@ public final class AxLiveTour implements ClientModInitializer {
         for (int i = 0; i < 4; i++) next();
         for (int take = 0; take < 2; take++) {
             if (take == 1) {
+                command("setblock 9 97 7 glass", 1);
+                command("tp AXCamera 9.5 98 7.6 90 13", 3);
                 command("function voidcraft:ax07_targets", 2);
                 command("item replace entity @s hotbar.0 with voidcraft:annihilator", 16);
                 step(18, () -> {
