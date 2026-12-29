@@ -14,7 +14,9 @@ import dev.voidcraft.model.collision.Joules;
 import dev.voidcraft.model.collision.MechanicalToGameEnergy;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.EnumSet;
 import java.util.Set;
@@ -89,8 +91,21 @@ class CollisionConfigHolderTest {
     }
 
     @Test
-    void aDanglingSymlinkIsRefusedNotTakenForNoFile() throws IOException {
-        Files.createSymbolicLink(file(), dir.resolve("nowhere.properties"));
+    void aDanglingLinkIsRefusedNotTakenForNoFile() throws IOException, InterruptedException {
+        try {
+            Files.createSymbolicLink(file(), dir.resolve("nowhere.properties"));
+        } catch (FileSystemException denied) {
+            if (!org.junit.jupiter.api.condition.OS.WINDOWS.isCurrentOs()) {
+                throw denied;
+            }
+            // Stock Windows accounts lack the symlink privilege. A dangling NTFS junction
+            // exercises the same missing-target check and needs no elevated permissions.
+            Process junction = new ProcessBuilder("cmd.exe", "/d", "/c", "mklink", "/J",
+                    CollisionConfigFiles.FILE, "nowhere.properties").directory(dir.toFile()).start();
+            assertEquals(0, junction.waitFor(), denied.toString());
+        }
+        assertTrue(Files.exists(file(), LinkOption.NOFOLLOW_LINKS));
+        assertFalse(Files.exists(file()));
         CollisionConfigHolder holder = holder(dir, null, EnumSet.allOf(CollisionGate.class));
         assertEquals(CollisionConfigLoad.Outcome.REFUSED, holder.current().outcome());
         assertFalse(holder.config().anyGateOn());

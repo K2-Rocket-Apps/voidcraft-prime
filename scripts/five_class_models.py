@@ -232,7 +232,12 @@ def _turned(point, axis, angle, origin):
     """Turns a point about an axis through an origin, by degrees, the way Minecraft's element rotation does."""
     if not angle:
         return point
-    c, s = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+    # The CRT and libm disagree by one ulp on sin(radians(45)). Keep the baked element basis
+    # identical on both platforms so a shadow probe on a face cannot change the packed atlas.
+    if abs(angle) == 45:
+        c, s = 0.7071067811865476, math.copysign(0.7071067811865475, angle)
+    else:
+        c, s = math.cos(math.radians(angle)), math.sin(math.radians(angle))
     x, y, z = (point[i] - origin[i] for i in range(3))
     x, y, z = {"x": (x, y * c - z * s, y * s + z * c), "y": (x * c + z * s, y, z * c - x * s),
                "z": (x * c - y * s, x * s + y * c, z)}[axis]
