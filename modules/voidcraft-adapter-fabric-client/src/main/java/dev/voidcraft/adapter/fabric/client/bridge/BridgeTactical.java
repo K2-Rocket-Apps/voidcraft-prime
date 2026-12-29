@@ -164,6 +164,22 @@ final class BridgeTactical {
         if (overlay != 0) {
             popup();
         }
+        if (overlay == 0) {
+            for (int i = f.keys.size() - 1; i >= 0; i--) {
+                var key = f.keys.get(i);
+                if (f.over(key.box())) {
+                    if (key.tooltip() != null) {
+                        String note = key.tooltip().getString();
+                        int width = Math.min(g.w / 3, g.u(length(note) + 12));
+                        int x = Math.min((int) f.mouseX + 5, g.w - width - 3);
+                        int y = Math.max(4, (int) f.mouseY - g.u(18));
+                        g.panel(new Box(x, y, width, g.u(14)), CYAN);
+                        g.text(note, x + 5, y + g.u(7), width - 10, INK);
+                    }
+                    break;
+                }
+            }
+        }
         if (tween < 1) {
             g.fill(g.rail.x(), g.rail.y() + g.rail.h() * tween, g.rail.w(), 1.6, CYAN, 1 - tween);
         }

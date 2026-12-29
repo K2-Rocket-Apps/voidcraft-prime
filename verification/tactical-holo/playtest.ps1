@@ -42,7 +42,7 @@ try {
     Get-Content -LiteralPath $ready
     $expected = @('01-tactical', '02-locked')
     if ($Smoke) {
-        $expected += @('03-power', '04-salvo')
+        $expected += @('03-power', '04-salvo', 'page-2', 'page-3', 'page-4', 'page-5', 'page-6')
     }
     foreach ($name in $expected) {
         $png = Get-Item -LiteralPath (Join-Path $game "screenshots\$name.png")

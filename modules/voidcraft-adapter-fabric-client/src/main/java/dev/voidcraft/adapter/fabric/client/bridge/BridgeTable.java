@@ -250,7 +250,18 @@ final class BridgeTable {
                 Box hit = new Box((int) (x - r), (int) (y - r), (int) (2 * r), (int) (2 * r));
                 f.partBoxes[part.index()] = hit;
                 if (!screen.boxMode) {
-                    g.hit(hit, () -> TargetDesk.pick(screen, f, part.index()), TargetDesk.tooltip(part));
+                    int selectedBus = bus;
+                    g.hit(hit, () -> {
+                        if (selectedBus == 0) {
+                            TargetDesk.pick(screen, f, part.index());
+                        } else {
+                            networks.stream().filter(net -> net.index() == selectedBus).findFirst().ifPresent(net -> {
+                                var order = AimSpec.Salvo.network(net.index(), net.version(),
+                                        salvo != null && salvo.destroy(), salvo != null && salvo.spread());
+                                screen.submitSet(f.designated.token().value(), order.argument());
+                            });
+                        }
+                    }, TargetDesk.tooltip(part));
                 }
             }
             cube(marker.x(), marker.y(), marker.z(), .047, dead ? 0x644849 : picked && bus == 0 ? GOLD : rgb,
