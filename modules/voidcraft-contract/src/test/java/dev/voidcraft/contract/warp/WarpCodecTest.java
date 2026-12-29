@@ -236,6 +236,48 @@ class WarpCodecTest {
     }
 
     @Test
+    void aGroupMateCarriesTheSideAGuestBrokeInOn() {
+        // ADR-0187 C7: a guest is told apart from a formation place by the side she came in on.
+        Warp.Group group = new Warp.Group(41, List.of(new Warp.Mate(41, 0, 0), new Warp.Mate(-9, 1, 0.35, 2),
+                new Warp.Mate(7, 2, 0.7)));
+        assertEquals(Warp.Mate.FORMATION, group.mates().get(2).side(), "a ship that went with her");
+        assertEquals(group, codec.decodeGroup(codec.encode(group)));
+        assertThrows(IllegalArgumentException.class, () -> new Warp.Mate(1, 1, 0, 3), "behind, above or below");
+        // A version 1 record (no sides) still reads, every mate a formation place.
+        byte[] v1 = {1, 0, 0, 0, 0, 0, 0, 0, 41, 1, 0, 0, 0, 0, 0, 0, 0, 41, 0, 0, 0, 0, 0};
+        assertEquals(new Warp.Group(41, List.of(new Warp.Mate(41, 0, 0))), codec.decodeGroup(v1));
+    }
+
+    @Test
+    void aBreachCueIsToldExactlyAndNothingElseIsTaken() {
+        Warp.Breach cue = new Warp.Breach(Warp.BreachStage.BREAKING_IN, Warp.BreachRole.CHASER, 41, -9, 1, 100,
+                Warp.Breach.STRAIN_PERMILLE, 100);
+        byte[] told = codec.encode(cue);
+        assertEquals(WarpCodec.BREACH_BYTES, told.length);
+        assertEquals(cue, codec.decodeBreach(told));
+        Warp.Breach tear = Warp.Breach.tear(Warp.BreachRole.HOST, 41, -9, 0);
+        assertEquals(Warp.Breach.TEAR_PERMILLE, tear.shakePermille());
+        assertEquals(Warp.Breach.TEAR_SHAKE_TICKS, tear.shakeTicks());
+        assertEquals(tear, codec.decodeBreach(codec.encode(tear)));
+        assertThrows(IllegalArgumentException.class, () -> codec.decodeBreach(Arrays.copyOf(told, told.length - 1)));
+        assertThrows(IllegalArgumentException.class, () -> codec.decodeBreach(Arrays.copyOf(told, told.length + 1)));
+        byte[] version = told.clone();
+        version[0] = 9;
+        assertThrows(IllegalArgumentException.class, () -> codec.decodeBreach(version));
+        byte[] stage = told.clone();
+        stage[1] = 9;
+        assertThrows(IllegalArgumentException.class, () -> codec.decodeBreach(stage));
+        byte[] side = told.clone();
+        side[19] = 3;
+        assertThrows(IllegalArgumentException.class, () -> codec.decodeBreach(side));
+        // The shake is a strength and a length: nothing in the cue can move anyone.
+        assertThrows(IllegalArgumentException.class, () -> new Warp.Breach(Warp.BreachStage.TEAR,
+                Warp.BreachRole.HOST, 1, 2, 0, 0, 1_001, 10));
+        assertThrows(IllegalArgumentException.class, () -> new Warp.Breach(Warp.BreachStage.TEAR,
+                Warp.BreachRole.HOST, 1, 2, 0, 0, 500, Warp.Breach.MAX_SHAKE_TICKS + 1));
+    }
+
+    @Test
     void anythingElseIsRefused() {
         byte[] state = codec.encode(fullest());
         assertThrows(IllegalArgumentException.class, () -> codec.decodeState(Arrays.copyOf(state, state.length - 1)));

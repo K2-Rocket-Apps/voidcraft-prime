@@ -65,6 +65,22 @@ class WarpChasesTest {
     }
 
     @Test
+    void theChasedCrewAreToldOnceThatAShipIsClosing() {
+        WarpChases chases = chasing(ONE);
+        assertEquals(List.of(), chases.closing(), "nothing solved yet");
+        chases.solved(ONE, at(1_000), 0);
+        List<WarpChases.Pursuit> closing = chases.closing();
+        assertEquals(1, closing.size());
+        assertEquals(ONE, closing.get(0).chaser());
+        assertEquals(1_000, closing.get(0).solved().orElseThrow().catchTick());
+        assertEquals(List.of(), chases.closing(), "told once");
+        chases.cancel(ONE);
+        chases.pursue(ONE, HER, 3, BubbleSlots.Side.BEHIND, 10);
+        chases.solved(ONE, at(1_200), 20);
+        assertEquals(1, chases.closing().size(), "a new chase is told again");
+    }
+
+    @Test
     void aBreakInIsNeverToldWithLessThanItsNotice() {
         WarpChases chases = chasing(ONE);
         chases.solved(ONE, at(950), 940);

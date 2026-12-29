@@ -27,6 +27,8 @@ public final class WarpPackets {
     public static final ResourceLocation GROUP = new ResourceLocation("voidcraft", "warp_group");
     /** ADR-0186: what a crew's own warp scanner reads, built for each player (their stealth rule included). */
     public static final ResourceLocation SCAN = new ResourceLocation("voidcraft", "warp_scan");
+    /** ADR-0187: a break-in's cues, to the crews of the chaser and of the bubble she breaks into. */
+    public static final ResourceLocation BREACH = new ResourceLocation("voidcraft", "warp_breach");
 
     private static final dev.voidcraft.contract.warp.WarpScanCodec SCAN_CODEC =
             new dev.voidcraft.contract.warp.WarpScanCodec();
@@ -148,6 +150,34 @@ public final class WarpPackets {
         FriendlyByteBuf buffer = PacketByteBufs.create();
         write(buffer, group);
         ServerPlayNetworking.send(player, GROUP, buffer);
+        return true;
+    }
+
+    /** Writes a breach cue. */
+    public static void write(FriendlyByteBuf buffer, Warp.Breach cue) {
+        buffer.writeByteArray(CODEC.encode(cue));
+    }
+
+    /** Reads a breach cue, strictly. */
+    public static Warp.Breach readBreach(FriendlyByteBuf buffer) {
+        if (buffer.readableBytes() > WarpCodec.BREACH_BYTES + 5) {
+            throw new IllegalArgumentException("warp breach cue exceeds its budget");
+        }
+        Warp.Breach cue = CODEC.decodeBreach(buffer.readByteArray(WarpCodec.BREACH_BYTES));
+        if (buffer.isReadable()) {
+            throw new IllegalArgumentException("trailing warp breach bytes");
+        }
+        return cue;
+    }
+
+    /** @return whether the player's client accepted the channel and was sent the cue */
+    public static boolean send(ServerPlayer player, Warp.Breach cue) {
+        if (player == null || !ServerPlayNetworking.canSend(player, BREACH)) {
+            return false;
+        }
+        FriendlyByteBuf buffer = PacketByteBufs.create();
+        write(buffer, cue);
+        ServerPlayNetworking.send(player, BREACH, buffer);
         return true;
     }
 

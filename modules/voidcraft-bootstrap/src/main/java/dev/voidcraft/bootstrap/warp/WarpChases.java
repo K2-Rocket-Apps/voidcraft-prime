@@ -96,6 +96,8 @@ final class WarpChases {
 
     private final Map<ShipKey, Pursuit> pursuits = new LinkedHashMap<>();
     private final Map<ShipKey, Tear> locked = new LinkedHashMap<>();
+    /** The chasers whose chased crew were told they come (C7's CLOSING), once a pursuit. */
+    private final java.util.Set<ShipKey> closingTold = new java.util.HashSet<>();
 
     /**
      * A chaser's crew ordered SLIPSTREAM: she pursues this ship, breaking in on this side. A pursuit she had is
@@ -123,6 +125,7 @@ final class WarpChases {
      */
     void cancel(ShipKey chaser) {
         pursuits.remove(chaser);
+        closingTold.remove(chaser);
         for (Map.Entry<ShipKey, Tear> tear : List.copyOf(locked.entrySet())) {
             if (tear.getValue().chasers().contains(chaser)) {
                 List<ShipKey> rest = new ArrayList<>(tear.getValue().chasers());
@@ -249,6 +252,23 @@ final class WarpChases {
             told.add(made);
         }
         return told;
+    }
+
+    /**
+     * ADR-0187 C7: the pursuits whose catch is solved and whose chased crew have not yet been told she comes, each
+     * given once a pursuit.
+     *
+     * @return those pursuits
+     */
+    List<Pursuit> closing() {
+        List<Pursuit> out = new ArrayList<>();
+        for (Pursuit p : pursuits.values()) {
+            if (p.join() == Join.PURSUING && p.solved().filter(SlipstreamSolve.Catch::catchable).isPresent()
+                    && closingTold.add(p.chaser())) {
+                out.add(p);
+            }
+        }
+        return out;
     }
 
     /**

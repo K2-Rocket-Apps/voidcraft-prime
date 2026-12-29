@@ -459,18 +459,96 @@ public final class Warp {
      * @param ship the ship, by the engine id the client knows her by
      * @param place her place in the group, 0 the leader, to 6
      * @param beatSeconds how long after the leader she snaps into the lane, seconds, to a float's precision
+     * @param side ADR-0187: the side a guest broke into the bubble on (0 behind, 1 above, 2 below, as
+     *     {@code BubbleSlots.Side}), or {@link #FORMATION} for a ship that went to warp with the group
      */
-    public record Mate(long ship, int place, double beatSeconds) {
+    public record Mate(long ship, int place, double beatSeconds, int side) {
         /** The most places a group has. */
         public static final int PLACES = 7;
+        /** The side of a ship that went to warp with her group rather than breaking into it. */
+        public static final int FORMATION = 255;
+
+        /** A ship that went to warp with her group. */
+        public Mate(long ship, int place, double beatSeconds) {
+            this(ship, place, beatSeconds, FORMATION);
+        }
 
         public Mate {
             if (place < 0 || place >= PLACES || !Double.isFinite(beatSeconds) || beatSeconds < 0
-                    || beatSeconds > 60) {
+                    || beatSeconds > 60 || (side != FORMATION && (side < 0 || side > 2))) {
                 throw new IllegalArgumentException("invalid warp group mate");
             }
             // Told as a float: held as one, so what is sent is what is read.
             beatSeconds = (float) beatSeconds;
+        }
+
+        /** @return whether she broke into the bubble as a guest */
+        public boolean guest() {
+            return side != FORMATION;
+        }
+    }
+
+    /** ADR-0187: how a break-in stands, in a crew's cue. Ordinals are wire order; new stages go last. */
+    public enum BreachStage {
+        /** A chaser's catch is solved: the crew of the ship she chases, if their scanner reads, are told she comes. */
+        CLOSING,
+        /** The tear is locked and told ahead: {@link Breach#tearInTicks()} until the wall rips. */
+        BREAKING_IN,
+        /** The wall rips now: the film's q = 0, sent when the chaser's move is really made. */
+        TEAR,
+        /** She is in the bubble, at her place. */
+        JOINED,
+        /** The break-in will not happen: what was told of it is let go. */
+        FAILED
+    }
+
+    /** ADR-0187: whose crew a cue is for. Ordinals are wire order. */
+    public enum BreachRole {
+        /** The chaser's own: they break in. */
+        CHASER,
+        /** The bubble's: a ship breaks into theirs. */
+        HOST
+    }
+
+    /**
+     * ADR-0187 C7: one cue of a break-in, told to one crew. The shake is a strength and a length only: nothing here
+     * names a place or an offset, so nobody is moved by it, and a client with reduced motion can drop it whole.
+     *
+     * @param stage how it stands
+     * @param role whose crew this is
+     * @param host the bubble's ship, by the engine id the client knows her by
+     * @param guest the chaser, likewise
+     * @param side the side she comes in on: 0 behind, 1 above, 2 below
+     * @param tearInTicks for {@link BreachStage#BREAKING_IN}, ticks until the tear; for {@link BreachStage#CLOSING},
+     *     ticks until she is on them; 0 otherwise
+     * @param shakePermille how hard the shake is, 0 to 1000
+     * @param shakeTicks how long it lasts from this cue, ticks
+     */
+    public record Breach(BreachStage stage, BreachRole role, long host, long guest, int side, int tearInTicks,
+            int shakePermille, int shakeTicks) {
+        /** The strain that builds against the wall before the tear: the film's 0.45. */
+        public static final int STRAIN_PERMILLE = 450;
+        /** The tear's one hard knock. */
+        public static final int TEAR_PERMILLE = 1_000;
+        /** How long the knock is felt: the film runs 4.4 s past the tear. */
+        public static final int TEAR_SHAKE_TICKS = 88;
+        /** The longest shake a cue may carry. */
+        public static final int MAX_SHAKE_TICKS = 400;
+
+        public Breach {
+            Objects.requireNonNull(stage, "stage");
+            Objects.requireNonNull(role, "role");
+            if (side < 0 || side > 2 || tearInTicks < 0 || tearInTicks > 0xFFFF || shakePermille < 0
+                    || shakePermille > 1_000 || shakeTicks < 0 || shakeTicks > MAX_SHAKE_TICKS) {
+                throw new IllegalArgumentException("invalid warp breach cue");
+            }
+        }
+
+        /**
+         * @return the cue of the tear itself: q = 0, and its one hard knock
+         */
+        public static Breach tear(BreachRole role, long host, long guest, int side) {
+            return new Breach(BreachStage.TEAR, role, host, guest, side, 0, TEAR_PERMILLE, TEAR_SHAKE_TICKS);
         }
     }
 
