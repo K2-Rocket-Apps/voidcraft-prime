@@ -14,6 +14,7 @@ import dev.voidcraft.domain.targeting.TargetSolution;
 import dev.voidcraft.domain.targeting.TargetSolutionService;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.helm.HullBox;
+import dev.voidcraft.model.projectile.ProjectileAim;
 import dev.voidcraft.model.sensor.ContactToken;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
@@ -324,8 +325,12 @@ public interface SeatAim {
                 } else {
                     return Optional.empty();
                 }
+                // The believed anchor includes the sensor error. Subtract it before changing axes so the
+                // round never stores that error as an offset, or learns the target's actual position.
+                ModelVector offset = hull.axes().toModel(point.minus(solution.aimPoint()));
+                ProjectileAim guidance = new ProjectileAim(offset, hull.axes().rotation());
                 return Optional.of(new Target(own.toModel(point), solution.target(), solution.contact(),
-                        AIM_REACH_METRES, Optional.empty()));
+                        AIM_REACH_METRES, Optional.empty(), Optional.of(guidance)));
             }
         };
     }
@@ -338,15 +343,23 @@ public interface SeatAim {
      * @param contact the seat's own token for it
      * @param reachMetres how far its hull may reach from there toward a mount: half its disclosed size
      *     (ADR-0095), so a mount is out of range only when its shot cannot reach the target's nearest skin
+     * @param box the believed hull for centre shots
+     * @param guidanceAim the target-local point selected by the same solution, if any
      */
     record Target(ModelPoint believedModel, ShipKey ship, ContactToken contact, double reachMetres,
-            Optional<WeaponBankPlanner.Box> box) {
+            Optional<WeaponBankPlanner.Box> box, Optional<ProjectileAim> guidanceAim) {
+
+        public Target(ModelPoint believedModel, ShipKey ship, ContactToken contact, double reachMetres,
+                Optional<WeaponBankPlanner.Box> box) {
+            this(believedModel, ship, contact, reachMetres, box, Optional.empty());
+        }
 
         public Target {
             Objects.requireNonNull(believedModel, "believedModel");
             Objects.requireNonNull(ship, "ship");
             Objects.requireNonNull(contact, "contact");
             Objects.requireNonNull(box, "box");
+            Objects.requireNonNull(guidanceAim, "guidanceAim");
             if (Double.isNaN(reachMetres) || reachMetres < 0.0) {
                 throw new IllegalArgumentException("reach must not be negative, got " + reachMetres);
             }

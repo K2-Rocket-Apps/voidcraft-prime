@@ -160,9 +160,9 @@ public final class WeaponBankFireHandler implements StationCommandHandler {
                         candidate.rangeMetres())
                 : OwnHullLine.Verdict.UNREADABLE;
         WeaponBankPlanner.Plan plan;
-        // Which ship each of a spread press's targets is, by its index in the plan: the designation first.
-        List<ShipKey> targetShips = new ArrayList<>();
-        target.ifPresent(designated -> targetShips.add(designated.ship()));
+        // Keep the solved point paired with its own ship in planner order, designation first.
+        List<SeatAim.Target> solved = new ArrayList<>();
+        target.ifPresent(solved::add);
         if (payload.aim() == AimMode.EVERY_HOSTILE || payload.aim() == AimMode.TRACKED) {
             // ADR-0106 (amending ADR-0093): the designation and every other target share the press, its guns spread
             // evenly over them. EVERY_HOSTILE's others are the hostiles this seat's sensors hold; TRACKED's are the
@@ -177,10 +177,10 @@ public final class WeaponBankFireHandler implements StationCommandHandler {
                         ? aim.tracked(command.session(), ship, command.tick())
                         : aim.hostiles(command.session(), ship, command.tick());
                 for (SeatAim.Target other : others) {
-                    if (targetShips.contains(other.ship())) {
+                    if (solved.stream().anyMatch(held -> held.ship().equals(other.ship()))) {
                         continue;
                     }
-                    targetShips.add(other.ship());
+                    solved.add(other);
                     targets.add(new WeaponBankPlanner.SpreadTarget(other.aim(),
                             tracked && aim.guiding(command.session(), other.ship()) && pastArmingRun(other, frame)));
                 }
@@ -210,11 +210,12 @@ public final class WeaponBankFireHandler implements StationCommandHandler {
                 fired += result.isAvailable() ? 1 : 0;
             } else {
                 // The planner fires a tube only with a target in hand; its round steers to the ship it was laid on.
-                Optional<TargetRef> round = shot.target() < targetShips.size()
-                        ? Optional.of(new TargetRef(targetShips.get(shot.target())))
-                        : target.map(designated -> new TargetRef(designated.ship()));
+                Optional<SeatAim.Target> selected = shot.target() < solved.size()
+                        ? Optional.of(solved.get(shot.target())) : target;
+                Optional<TargetRef> round = selected.map(held -> new TargetRef(held.ship()));
                 LauncherResult<Void> result = launchers.requestLaunch(LauncherCommandOrigin.SERVER, ship,
-                        candidate.key(), round, shot.aim(), principal, sequence, command.tick());
+                        candidate.key(), round, shot.aim(), selected.flatMap(SeatAim.Target::guidanceAim),
+                        principal, sequence, command.tick());
                 observer.onBankLaunch(command.session().key(), sequence, ship.ship(), candidate.key(),
                         candidate.bank(), round, result.fault(), command.tick());
                 fired += result.isAvailable() ? 1 : 0;

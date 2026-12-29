@@ -111,6 +111,7 @@ class SeatAimChosenAimTest {
         SeatAim.Target target = seatAim.designated(session, OWN, NOW).orElseThrow();
         WorldPoint engine = AimPoints.cell(theirFrame, believedCentre().minus(THERE), new BlockCell(0, 0, 8));
         near(ownFrame.toModel(engine), target.believedModel());
+        assertEquals(new ModelVector(0.5, 0.5, 8.5), target.guidanceAim().orElseThrow().offset());
         assertTrue(target.box().isEmpty(), "the planner must not move the guns off the chosen point");
         assertEquals(Math.sqrt(3.0) / 2.0, target.reachMetres(), 1e-12, "one cell");
     }
@@ -124,7 +125,9 @@ class SeatAimChosenAimTest {
         SeatAim.Target target = seatAim.designated(session, OWN, NOW).orElseThrow();
         HullBox believed = HullBox.of(theirFrame, new ModelPoint(0, 0, 0), new ModelVector(6, 4, 12))
                 .movedBy(believedCentre().minus(THERE));
-        near(ownFrame.toModel(AimPoints.area(believed, HullArea.STERN_UPPER, ORIGIN)), target.believedModel());
+        WorldPoint area = AimPoints.area(believed, HullArea.STERN_UPPER, ORIGIN);
+        near(ownFrame.toModel(area), target.believedModel());
+        assertEquals(theirFrame.toModel(area.minus(believedCentre())), target.guidanceAim().orElseThrow().offset());
     }
 
     @Test
@@ -135,5 +138,6 @@ class SeatAimChosenAimTest {
         SeatAim.Target target = seatAim.designated(session, OWN, NOW).orElseThrow();
         near(ownFrame.toModel(believedCentre()), target.believedModel());
         assertTrue(target.box().isPresent());
+        assertTrue(target.guidanceAim().isEmpty());
     }
 }

@@ -2939,7 +2939,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         stationBus.register(new dev.voidcraft.domain.station.WeaponBankFireHandler(registry, weaponBanks, weapons,
                 launchers, seatAim, ships.state(), ships.blocks(), fireResultLedger));
         stationBus.register(new dev.voidcraft.domain.station.PointDefenseModeAllHandler(registry, pointDefense));
-        stationBus.register(new LauncherFireHandler(registry, launchers, fireResultLedger));
+        stationBus.register(new LauncherFireHandler(registry, launchers, fireResultLedger, seatAim));
         stationBus.register(new PointDefenseModeHandler(registry, pointDefense));
         stationBus.register(new SensorModeHandler(registry, new ComponentCommands(registry)));
         stationBus.register(new FireControlModeHandler(registry, new ComponentCommands(registry)));
@@ -4309,7 +4309,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             devContext.attachEngagements(engageAll);
             devContext.attachCourseKeeper(courseKeeper);
             devContext.attachCrew(crewSystem);
-            // ADR-0183: `inspect sensors` reads the sweep's live array state and the served watts.
+            // ADR-0192: `inspect sensors` reads the sweep's live array state and the served watts.
             devContext.attachSensors(sensorSweep.runtime(), allocation);
             // ADR-0147: the ship automation, for `automation` and `inspect automation`.
             devContext.attachAutomation(automationBook, automationRules,

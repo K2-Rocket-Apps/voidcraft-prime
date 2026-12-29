@@ -1,6 +1,7 @@
 package dev.voidcraft.domain.station;
 
 import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.firecontrol.SeatAim;
 import dev.voidcraft.domain.launcher.LauncherCommandOrigin;
 import dev.voidcraft.domain.launcher.LauncherSystem;
 import dev.voidcraft.model.component.ComponentKey;
@@ -31,6 +32,7 @@ public final class LauncherFireHandler implements StationCommandHandler {
     private final ComponentRegistry components;
     private final LauncherSystem launchers;
     private final FireCommandObserver observer;
+    private final SeatAim aim;
 
     /**
      * @param components the registry stage 9 resolves against
@@ -47,6 +49,13 @@ public final class LauncherFireHandler implements StationCommandHandler {
      */
     public LauncherFireHandler(
             ComponentRegistry components, LauncherSystem launchers, FireCommandObserver observer) {
+        this(components, launchers, observer, SeatAim.NONE);
+    }
+
+    /** The same server solution as bank fire, restricted to the seat and target of this press. */
+    public LauncherFireHandler(ComponentRegistry components, LauncherSystem launchers,
+            FireCommandObserver observer, SeatAim aim) {
+        this.aim = Objects.requireNonNull(aim, "aim");
         this.components = Objects.requireNonNull(components, "components");
         this.launchers = Objects.requireNonNull(launchers, "launchers");
         this.observer = Objects.requireNonNull(observer, "observer");
@@ -81,6 +90,10 @@ public final class LauncherFireHandler implements StationCommandHandler {
         LauncherResult<Void> result = launchers.requestLaunch(
                 LauncherCommandOrigin.SERVER, command.envelope().ship(), launcher,
                 payload.target(), payload.aimDirectionModel(),
+                payload.target().flatMap(target -> aim.designated(
+                                command.session(), command.envelope().ship(), command.tick())
+                        .filter(held -> held.ship().equals(target.ship()))
+                        .flatMap(SeatAim.Target::guidanceAim)),
                 StationAttackPrincipal.from(command),
                 command.envelope().sequence(),
                 command.tick());

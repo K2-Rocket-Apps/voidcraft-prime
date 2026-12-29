@@ -28,6 +28,8 @@ import java.util.Optional;
  * @param spawnedAt the tick this projectile was created
  * @param sequence the originating launch command's sequence; the eventual DamageRequest carries a
  *     sequence the damage pipeline mints instead (ADR-0055 D5)
+ * @param provenance who fired the shot, when known
+ * @param guidanceAim the selected target-local point, empty for a centre or unguided round
  */
 public record ProjectileState(
         ProjectileKey key,
@@ -42,7 +44,8 @@ public record ProjectileState(
         ProjectilePhase phase,
         TickStamp spawnedAt,
         long sequence,
-        Optional<DamageProvenance> provenance) {
+        Optional<DamageProvenance> provenance,
+        Optional<ProjectileAim> guidanceAim) {
 
     public ProjectileState {
         Objects.requireNonNull(key, "key");
@@ -56,6 +59,10 @@ public record ProjectileState(
         Objects.requireNonNull(phase, "phase");
         Objects.requireNonNull(spawnedAt, "spawnedAt");
         Objects.requireNonNull(provenance, "provenance");
+        Objects.requireNonNull(guidanceAim, "guidanceAim");
+        if (guidanceAim.isPresent() && target.isEmpty()) {
+            throw new IllegalArgumentException("a chosen aim requires a target");
+        }
         if (travelledMetres < 0) {
             throw new IllegalArgumentException("travelledMetres must not be negative");
         }
@@ -65,6 +72,16 @@ public record ProjectileState(
         if (tuning.guidanceMode() == GuidanceMode.UNGUIDED && target.isPresent()) {
             throw new IllegalArgumentException("an unguided round must not carry a target");
         }
+    }
+
+    /** Rounds with no chosen aim retain centre guidance. */
+    public ProjectileState(
+            ProjectileKey key, ShipKey ownerShip, ComponentKey sourceLauncher,
+            ProjectileTuning tuning, Optional<TargetRef> target, WorldPoint position,
+            WorldVector velocity, int travelledMetres, LockQuality lastQuality,
+            ProjectilePhase phase, TickStamp spawnedAt, long sequence, Optional<DamageProvenance> provenance) {
+        this(key, ownerShip, sourceLauncher, tuning, target, position, velocity,
+                travelledMetres, lastQuality, phase, spawnedAt, sequence, provenance, Optional.empty());
     }
 
     /** Earlier test fixtures have no resolved attacker and stay unclassifiable. */
@@ -80,17 +97,17 @@ public record ProjectileState(
     public ProjectileState withMotion(WorldPoint newPosition, WorldVector newVelocity, int newTravelledMetres) {
         return new ProjectileState(key, ownerShip, sourceLauncher, tuning, target,
                 newPosition, newVelocity, newTravelledMetres, lastQuality, phase, spawnedAt,
-                sequence, provenance);
+                sequence, provenance, guidanceAim);
     }
 
     public ProjectileState withQuality(LockQuality quality) {
         return new ProjectileState(key, ownerShip, sourceLauncher, tuning, target,
-                position, velocity, travelledMetres, quality, phase, spawnedAt, sequence, provenance);
+                position, velocity, travelledMetres, quality, phase, spawnedAt, sequence, provenance, guidanceAim);
     }
 
     public ProjectileState withPhase(ProjectilePhase newPhase) {
         return new ProjectileState(key, ownerShip, sourceLauncher, tuning, target,
                 position, velocity, travelledMetres, lastQuality, newPhase, spawnedAt,
-                sequence, provenance);
+                sequence, provenance, guidanceAim);
     }
 }
