@@ -45,13 +45,13 @@ import org.junit.jupiter.api.Test;
 class CrewCodecTest {
 
     /**
-     * The shape version 3 is: every record, enum and sealed family reachable from {@link CrewShipSnapshot}, every
+     * The shape version 4 is: every record, enum and sealed family reachable from {@link CrewShipSnapshot}, every
      * station command payload included. When it changes, decide which kind of change it was before updating it.
      * A new enum constant or a new sealed variant is additive — no old file names it — so only this value changes.
      * A record component added, removed, retyped or reordered, or a constant or variant renamed or removed, makes
      * old files decode wrongly: bump {@link CrewCodec#VERSION} and decide what an old file means first.
      */
-    private static final String FORMAT_V3 =
+    private static final String FORMAT_V4 =
             // ADR-0140 adds explicit Helm handling. Frozen v1/v2 frames retain their original flags and default
             // to LEGACY handling; the versioned reader must not consume their following task bytes.
             // ADR-0147 appends CommandDomain.AUTOMATION and adds the AutomationEditPayload variant: both additive
@@ -86,7 +86,9 @@ class CrewCodecTest {
             // written by name, and no old file names them, so this is additive and only the pin moved. Warp.Kind is
             // not reachable from a crew file. An older build refuses a file holding one of the three as corrupt and
             // sets it aside, as it would EMERGENCY (olderWarpOrdersReadTheSame, theWaysOfGoingRoundTrip).
-            "c8ce91d23c0440228b64eb2ba71053dfc762d768654e0c569a9f5d722c719bf2";
+            // V4 replaces the optional subsystem index with AimSpec. RecordCodec converts the v1–v3 shape.
+            // SubsystemMarkPayload is additive. The frozen targeting fixture covers both old selection forms.
+            "d8de3b15d62e04d49b5456e9bb8672525b67f8fa813232e0c3ec6cd5a2813123";
 
     /**
      * The shape of {@link CrewIdentities}: two longs. Kept on its own pin and {@link CrewCodec#IDENTITIES_VERSION}
@@ -176,7 +178,7 @@ class CrewCodecTest {
         describe(CrewShipSnapshot.class, new LinkedHashSet<>(), shape);
         String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                 .digest(shape.toString().getBytes(StandardCharsets.UTF_8)));
-        assertEquals(FORMAT_V3, digest,
+        assertEquals(FORMAT_V4, digest,
                 "the crew model shape changed; review byte compatibility before updating the schema pin:\n" + shape);
     }
 
@@ -242,8 +244,12 @@ class CrewCodecTest {
         CrewShipSnapshot expected = warpOrders(Warp.Intent.ARM, Warp.Intent.EMERGENCY);
 
         assertEquals(expected, codec.decode(older));
-        assertEquals(OLDER_WARP_ORDERS, HexFormat.of().formatHex(codec.encode(expected)),
-                "an order the older build could give is written exactly as it wrote it");
+        byte[] rewritten = codec.encode(expected);
+        // Only the schema and its checksum move with the v4 targeting migration.
+        ByteBuffer.wrap(rewritten).putInt(Long.BYTES, 3);
+        reframe(rewritten);
+        assertEquals(OLDER_WARP_ORDERS, HexFormat.of().formatHex(rewritten),
+                "the warp payload and all surrounding task fields must retain their original bytes");
         for (Warp.Intent intent : List.of(Warp.Intent.ARM, Warp.Intent.CONFIRM, Warp.Intent.ENGAGE,
                 Warp.Intent.ABORT, Warp.Intent.RESUME, Warp.Intent.RETURN, Warp.Intent.EMERGENCY)) {
             CrewShipSnapshot one = warpOrders(intent);
