@@ -1109,6 +1109,10 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   The emergency override (ADR-0171 Amendment 5) is `/warp emergency`, the panels' held EMERGENCY WARP key, Lumen's
   `warp_emergency` and `/voidcraftdev warp <ship> emergency`. The tunnel and screen effects (Amendment 6) are
   prototyped in `verification/warp-visuals/prototype/index.html`, which opens in a browser.
+  Warp scanners, wakes and INTERCEPT ([ADR-0186](docs/decisions/0186-warp-scanners-wakes-and-intercept.md)):
+  `voidcraft:warp_scanner` (five classes) reads forming fields per class on `voidcraft:warp_scan`, never a ship her
+  stealth hides; `/voidcraftdev warp <ship> scan` prints the picture and each scanner's phase, and `warp <ship> intercept
+  <handle>` (or `/warp intercept <handle>`, `voidcraft:nav.intercept`) arms her for the end of a read field's lane.
 - **Batteries, breakers and the life support lock** ([ADR-0016](docs/decisions/0016-power-generation-storage-allocation.md)
   Amendment 1, PR #1065): battery sizes and limits are `PowerBlockRatings`. `LifeSupportLock` keeps batteries for life
   support once her plant is lost, and `power.release_life_support_lock` turns it off. It is not saved. Every breaker

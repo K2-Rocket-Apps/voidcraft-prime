@@ -502,6 +502,19 @@ Opus 5.6 replayed the owner's playtest in a real client. Two faults remained.
 - `warp.dat` is schema 4 (a factor and the core at arm appended); the crew's warp state is `WarpCodec` version 5.
   Schema 3 files load as the top factor and no recorded core, so a warp in flight in an old save carries on.
 
+## Amendment 11 (2026-12-29): warp scanners, wakes and INTERCEPT
+
+[ADR-0186](0186-warp-scanners-wakes-and-intercept.md) lets a crew see another ship's warp:
+
+- A warp scanner (`voidcraft:warp_scanner`, five classes, 5 to 60 km) reads forming fields, reduced to its class, on
+  `voidcraft:warp_scan`, never a ship her stealth hides from that crew. A ship that cloaks after her spin-up is sent to
+  those she is now hidden from as a cancelled spin-up, and her `DEPART` is withheld from them.
+- A ship leaves a wake where she goes to warp and comes out, read from supercapital up; wakes are not saved.
+- A forming field adds to her emission signature, the fuller the louder.
+- The Helm's INTERCEPT (`voidcraft:nav.intercept`) arms her for the end of a read field's lane through the ordinary
+  `ARM`; it adds four refusals (`NO_WARP_READING`, `LANE_NOT_READ`, `ALREADY_THERE`, `NO_INTERCEPT_ROUTE`), none
+  overridable. `warp.dat` and `WarpCodec` are unchanged.
+
 ## Evidence
 
 - Unit: `WarpMachineTest`, `WarpDriveModelTest`, `WarpRecoveryTest`, `WarpCommandHandlerTest`, `WarpStoreTest`,

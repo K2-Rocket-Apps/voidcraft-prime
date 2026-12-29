@@ -1,5 +1,6 @@
 package dev.voidcraft.bootstrap.computer;
 
+import dev.voidcraft.model.component.ComponentGrade;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -128,6 +129,17 @@ final class LumenManual {
                 + " usable route and destination, open space clear of gravity wells and blockers, and a full field;"
                 + " only the working coils charge and carry her. She is as vulnerable as ever while it charges and"
                 + " spins up, and it fails, as any warp does, when power, coils or the destination are lost.");
+        TOPICS.put("warp_scanner", "A warp scanner reads other ships' forming warp fields (charging, ready or"
+                + " spinning up) out to " + scannerRange(ComponentGrade.LIGHT) + " light, "
+                + scannerRange(ComponentGrade.STANDARD) + " standard, " + scannerRange(ComponentGrade.CAPITAL)
+                + " capital, " + scannerRange(ComponentGrade.SUPERCAPITAL) + " supercapital and "
+                + scannerRange(ComponentGrade.STRATEGIC) + " strategic; a Riptide field is read at half range. A"
+                + " larger class reads more: light the field and its band, standard how full it is and whether she"
+                + " is spinning up, capital her coils, her lane and her drive, supercapital the wake a ship leaves"
+                + " where she went to warp or came out, strategic her exact time to arrival. It reads nothing when destroyed, damaged, unpowered, or drowned by her own hot coils,"
+                + " and never a ship whose stealth hides her from this crew. From a field whose lane it reads, the"
+                + " Helm may order INTERCEPT: the drive arms for the end of her lane on the fastest route charted"
+                + " there, and the answer says when each ship would arrive.");
         TOPICS.put("planets", "A ship in space can ask to enter a bound planet's orbit: the Helm's INTERCEPT"
                 + " autopilot flies her with her own engines onto the planet's predicted track, and she is captured"
                 + " into upper orbit only when its capture line physically reaches her, arriving where she crossed"
@@ -168,6 +180,10 @@ final class LumenManual {
     }
 
     private LumenManual() {
+    }
+
+    private static String scannerRange(ComponentGrade grade) {
+        return dev.voidcraft.model.warp.WarpScannerClasses.rangeMetres(grade) / 1000 + " km";
     }
 
     static List<String> topics() {

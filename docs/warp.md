@@ -173,6 +173,36 @@ transit) has none. The client draws it with `TurbulenceMotion` (`WarpVisuals.tur
 or before the tick a save was loaded at is not met again after a restart, so its blows that landed before the save
 are in her saved heat and the rest do not land.
 
+## Warp scanners, wakes and INTERCEPT
+
+A warp scanner ([ADR-0186](decisions/0186-warp-scanners-wakes-and-intercept.md)) reads other ships' forming warp
+fields: charging, ready or spinning up. Every Endeavour carries one on her nose and every Resolution one on her bow,
+in her sensors' class.
+
+| Class | Reads to | Draw | What it reads of a field |
+|---|---|---|---|
+| Light | 5 km | 120 W | that it is there, its bearing, range and band |
+| Standard | 10 km | 120 W | and how full it is, and whether she is spinning up |
+| Capital | 15 km | 120 W | and her coils, her lane, the system it ends in, and her drive |
+| Supercapital | 30 km | 480 W | and the wakes ships leave (15 minutes) |
+| Strategic | 60 km | 1,200 W | and her exact time to arrival; wakes for 30 minutes |
+
+A Riptide field is read from half as far, and its wake lasts a quarter as long. A scanner reads nothing when it is
+destroyed, below half its health, unpowered, or drowned by her own coils running hot; the crew are told which. A ship
+whose stealth hides her from a crew is not read by them, nor is her wake; one who cloaks after she began to spin up is
+shown to them as a warp called off. A forming field is also louder to every other sensor, the fuller it is.
+
+A wake is left where a ship goes to warp and where she comes out. A supercapital scanner names the system at its other
+end. Wakes are kept in the server's memory only and are gone after a restart.
+
+INTERCEPT, from the Helm (or the Captain), takes a field the scanner reads by its handle, and, when her class reads that
+field's lane, plans and confirms the fastest route the ship has charted to the end of that lane, then arms the drive as
+ARM does: every core, factor, power and group rule still applies. The answer gives when each ship would arrive and the
+margin between them; hers is the earliest she could make unless the scanner is strategic. It is refused, in words, when
+the field is no longer read, its lane is not read, it ends where she already is, or no charted route reaches it. Give
+it with `/warp intercept <handle>` or through Lumen. The picture reaches the client (`WarpScanView`); no console draws it
+yet.
+
 ## Operators
 
 `config/voidcraft-warp.properties`:

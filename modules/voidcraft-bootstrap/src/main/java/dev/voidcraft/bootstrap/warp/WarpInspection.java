@@ -1,6 +1,7 @@
 package dev.voidcraft.bootstrap.warp;
 
 import dev.voidcraft.contract.warp.WarpScanProjection;
+import dev.voidcraft.domain.sensor.WarpScannerTypes;
 import dev.voidcraft.domain.warp.WarpFacts;
 import dev.voidcraft.domain.warp.WarpJournal;
 import dev.voidcraft.domain.warp.WarpRecord;
@@ -88,17 +89,40 @@ public final class WarpInspection {
      * @return the lines
      */
     public static List<String> scanLines(WarpRuntime runtime, ShipKey ship) {
+        return scanLines(runtime.scanOf(ship), runtime.wakeCount(), runtime.scannersOf(ship));
+    }
+
+    /**
+     * One warp scanner she carries, as {@code inspect} names it.
+     *
+     * @param cell its ship-local cell
+     * @param grade its class
+     * @param blindness why it reads nothing, or {@link WarpScannerTypes.Blindness#NONE}
+     * @param readsBy whether it is the one she reads by
+     */
+    public record Fitted(dev.voidcraft.model.space.BlockCell cell, dev.voidcraft.model.component.ComponentGrade grade,
+            WarpScannerTypes.Blindness blindness, boolean readsBy) {
+    }
+
+    /**
+     * @param scan her latest picture, or empty when she was not read
+     * @param wakeCount how many wakes the server keeps
+     * @param fitted each warp scanner she carries that is not destroyed
+     * @return the lines
+     */
+    static List<String> scanLines(Optional<WarpScanProjection> scan, int wakeCount, List<Fitted> fitted) {
         List<String> lines = new ArrayList<>();
-        Optional<WarpScanProjection> scan = runtime.scanOf(ship);
         if (scan.isEmpty()) {
             lines.add("scanner: not read (no warp scanner, or not in space)");
+            fittedLines(lines, fitted, false);
             return lines;
         }
         WarpScanProjection picture = scan.get();
         lines.add(String.format(Locale.ROOT, "scanner: %s %s, %d fields, %d wakes (server keeps %d)",
                 picture.grade().map(g -> g.name().toLowerCase(Locale.ROOT)).orElse("none"),
                 picture.status().name().toLowerCase(Locale.ROOT), picture.rows().size(), picture.wakes().size(),
-                runtime.wakeCount()));
+                wakeCount));
+        fittedLines(lines, fitted, !picture.rows().isEmpty());
         for (WarpScanProjection.Row row : picture.rows()) {
             lines.add(String.format(Locale.ROOT, "  field %d: bearing %d elevation %d range %d m; band %s charge %s"
                             + " spinning %s; coils %s x%d; lane %s -> %s; drive %s; eta %s",
@@ -119,6 +143,22 @@ public final class WarpInspection {
                 blank(answer.toName()), answer.yourArrivalTicks(), answer.herArrivalTicks(),
                 answer.exact() ? "exact" : "earliest", Math.floorDiv(answer.marginTicks(), 20))));
         return lines;
+    }
+
+    /** Each scanner block: its cell, class, and the phase it shows, and why when it is blind. */
+    private static void fittedLines(List<String> lines, List<Fitted> fitted, boolean holdsField) {
+        for (Fitted scanner : fitted) {
+            var phase = dev.voidcraft.bootstrap.presentation.WarpScannerProjection.phaseOf(scanner.blindness(),
+                    scanner.readsBy(), holdsField);
+            String shows = phase.getSerializedName();
+            if (scanner.blindness() != WarpScannerTypes.Blindness.NONE) {
+                shows += " (" + scanner.blindness().name().toLowerCase(Locale.ROOT) + ")";
+            } else if (scanner.readsBy()) {
+                shows += ", she reads by it";
+            }
+            lines.add(String.format(Locale.ROOT, "  fitted (%d, %d, %d) %s: %s", scanner.cell().x(),
+                    scanner.cell().y(), scanner.cell().z(), scanner.grade().name().toLowerCase(Locale.ROOT), shows));
+        }
     }
 
     private static String known(long value) {

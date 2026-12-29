@@ -3564,29 +3564,48 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         scannerLooks.retain(scanning.keySet());
         for (Map.Entry<ShipKey, ShipFrame> each : scanning.entrySet()) {
             ShipKey ship = each.getKey();
-            java.util.Collection<ComponentRecord> fitted = sources.registry().byCapability(ship,
-                    dev.voidcraft.domain.sensor.WarpScannerTypes.CAPABILITY);
+            List<WarpInspection.Fitted> fitted = scannersOf(ship);
             if (fitted.isEmpty()) {
                 continue;
             }
-            Predicate<dev.voidcraft.model.component.ComponentKey> powered = servedOn(ship);
-            boolean hot = recordOf(ship).heatMicro() > WarpRecord.HEAT_LIMIT;
-            Optional<ComponentRecord> reading = dev.voidcraft.domain.sensor.WarpScannerTypes.reading(fitted, powered,
-                    hot);
             boolean holds = scans.latest(ship).map(picture -> !picture.rows().isEmpty()).orElse(false);
             Map<dev.voidcraft.model.space.BlockCell, dev.voidcraft.adapter.fabric.warp.WarpScannerPhase> phases =
                     new HashMap<>();
-            for (ComponentRecord scanner : fitted) {
-                if (scanner.operatingState() == dev.voidcraft.model.component.ComponentOperatingState.DESTROYED) {
-                    continue; // its block is gone
-                }
-                phases.put(scanner.placement().cell(), dev.voidcraft.bootstrap.presentation.WarpScannerProjection
-                        .phaseOf(dev.voidcraft.domain.sensor.WarpScannerTypes.blindness(scanner,
-                                powered.test(scanner.key()), hot),
-                                reading.map(r -> r.key().equals(scanner.key())).orElse(false), holds));
+            for (WarpInspection.Fitted scanner : fitted) {
+                phases.put(scanner.cell(), dev.voidcraft.bootstrap.presentation.WarpScannerProjection.phaseOf(
+                        scanner.blindness(), scanner.readsBy(), holds));
             }
             scannerLooks.project(ship, each.getValue(), phases);
         }
+    }
+
+    /**
+     * ADR-0186: each warp scanner she carries that is not destroyed (its block is gone), why it is blind, and whether
+     * it is the one she reads by, as the scan judges them now.
+     *
+     * @param ship a ship
+     * @return her scanners, in key order
+     */
+    List<WarpInspection.Fitted> scannersOf(ShipKey ship) {
+        java.util.Collection<ComponentRecord> fitted = sources.registry().byCapability(ship,
+                dev.voidcraft.domain.sensor.WarpScannerTypes.CAPABILITY);
+        if (fitted.isEmpty()) {
+            return List.of();
+        }
+        Predicate<dev.voidcraft.model.component.ComponentKey> powered = servedOn(ship);
+        boolean hot = recordOf(ship).heatMicro() > WarpRecord.HEAT_LIMIT;
+        Optional<ComponentRecord> reading = dev.voidcraft.domain.sensor.WarpScannerTypes.reading(fitted, powered,
+                hot);
+        List<WarpInspection.Fitted> scanners = new ArrayList<>();
+        fitted.stream().sorted(java.util.Comparator.comparingLong(each -> each.key().value())).forEach(scanner -> {
+            if (scanner.operatingState() == dev.voidcraft.model.component.ComponentOperatingState.DESTROYED) {
+                return;
+            }
+            scanners.add(new WarpInspection.Fitted(scanner.placement().cell(), scanner.grade(),
+                    dev.voidcraft.domain.sensor.WarpScannerTypes.blindness(scanner, powered.test(scanner.key()), hot),
+                    reading.map(r -> r.key().equals(scanner.key())).orElse(false)));
+        });
+        return scanners;
     }
 
     static dev.voidcraft.contract.warp.WarpScanProjection.Status statusOf(

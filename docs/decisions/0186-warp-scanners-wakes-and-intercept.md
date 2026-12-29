@@ -1,0 +1,116 @@
+# ADR-0186: Warp scanners, wakes and INTERCEPT
+
+- Status: Proposed (the owner's 2026-12-28 warp request, PR B of the chase logic plan).
+- Date: 2026-12-29.
+- Amends [ADR-0171](0171-warp-drive-state-machine-transit-and-hazards.md) (Amendment 11 points here). Builds on
+  [ADR-0185](0185-warp-drives-factors-and-cores.md)'s drives, factors and cores,
+  [ADR-0174](0174-supercapital-and-strategic-component-classes.md)'s five classes and
+  [ADR-0148](0148-hull-polarization-breach-fields-and-cloaking.md)'s stealth. Keeps the Ship API boundary (ADR-0002
+  D1): nothing here names a Valkyrien Skies type outside the adapter.
+
+## Context
+
+A crew could not tell that another ship was about to go to warp, or where she went. The search and survey arrays
+reach 1.2 and 3.2 km, a forming warp field said nothing to any sensor, and nothing marked where a ship left or came
+out. The chase logic plan's PR B asks for a warp scanner in five classes, a `WARP_FIELD` knowledge field, wakes, a
+louder forming field and an INTERCEPT order the Helm can give without typing.
+
+The plan put the scanner's table in `model/survey/SurveyInstrumentClasses`, which exists only in #1064 (an open draft
+by somebody else, still moving). This PR stands without #1064: the table is `model/warp/WarpScannerClasses`, and
+`inspect sensors` and `sensors_long_range` stay #1064's.
+
+## Decisions
+
+### D1. Five classes
+
+`voidcraft:warp_scanner` (standard), `_light`, `_capital`, `_supercapital` and `_strategic`; component type and
+capability `voidcraft:sensor/warp_scanner` (`WarpScannerTypes`).
+
+| Class | Light | Standard | Capital | Supercapital | Strategic |
+|---|---|---|---|---|---|
+| Range (Warp, Transwarp) | 5 km | 10 km | 15 km | 30 km | 60 km |
+| Draw | 120 W | 120 W | 120 W | 480 W | 1,200 W |
+| Health | the class's own (60 to 1,500) | | | | |
+| Reads | the field and its band | + how full, spinning up | + coils, lane, its end, drive | + wakes | + exact time to arrival |
+
+A Riptide field is read at half range, and its wake lives a quarter as long. The draw is a sensor array's figure for
+the class (`SensorArrayTuning.powerPermille`), a continuous load every power solve names
+(`PowerAllocationSystem`). A ship reads by her largest scanner that is not blind; between equals, the lowest key.
+
+### D2. Blind, worst cause first
+
+`DESTROYED`, `DAMAGED` (below half health, or knocked out), `UNPOWERED` (the last solve did not serve it), `HOT` (her
+own coils over their heat limit drown out any other field). The crew's picture carries the worst cause of her largest
+scanner when none reads.
+
+### D3. `WARP_FIELD` and its own channel
+
+`KnowledgeField.WARP_FIELD` is appended, and `DisclosureMatrix` has a gate row for it: a crew is disclosed a warp field
+only through a scanner, never through a contact. The picture is not a `ContactProjection` and does not ride the science
+feed; it is `voidcraft:warp_scan` (`WarpScanCodec`, version 1), because the arrays' contacts end kilometres short of
+any scanner's range. The server reduces every field to what the observer's class may read
+(`WarpScan`, `WarpScanService`). Each crew is sent a picture of per-ship handles (no ship label, no key, no route:
+system names only, and only at capital and up), bearing and elevation in whole degrees, range to 100 m. It is
+sent once a second and only when it changed, and a player no longer aboard a scanning ship is sent the empty
+picture once. Every active ship in space with a scanner reads, crewed or not, so a server seat can act on her picture.
+
+### D4. Stealth
+
+A ship whose stealth hides her from a crew is not in their picture, and neither is her wake: the bytes sent are the
+same as if she were not there (`WarpScanServiceTest.aCloakedShipsWakeIsNotSentToThoseSheIsHiddenFrom`). A ship that
+cloaks after her spin-up began is sent, to every watcher she is now hidden from and who is not aboard, the spin-up's
+`CANCEL`, and they are not told her `DEPART`; their client runs the bubble back as it does for a cancelled warp.
+
+### D5. Wakes
+
+A ship leaves a `DEPARTED` wake where she went to warp and an `ARRIVED` wake where she came out (`WarpWakes`). A
+supercapital scanner reads both and names the system at the other end; strategic reads them twice as long (15 and
+30 minutes; Riptide a quarter). The server keeps at most 256, 32 a system, the oldest evicted first. A ship never
+reads her own. Wakes are not saved: a restart forgets them, which costs a chase at most half an hour of trail and keeps
+`warp.dat` unchanged.
+
+### D6. A forming field is loud
+
+`EmissionProfile` gains `warpFieldPermille`, weighted 400 by default (`EmissionTuning`): a charging field adds to her
+signature in proportion to how full it is, and a spin-up counts as full, so every sensor hears a ship about to go.
+
+### D7. INTERCEPT
+
+`voidcraft:nav.intercept` (`InterceptPayload(handle)`, NAVIGATION, from the Helm or the Captain) aims her at the end of
+the lane of a field her scanner reads now. Its refusals, in order: recovering is `UNAVAILABLE`, a warp in hand `BUSY`,
+a handle no longer read `NO_WARP_READING`, a lane her class does not read `LANE_NOT_READ`, a lane that ends where she
+is `ALREADY_THERE`, no charted route there `NO_INTERCEPT_ROUTE`. Otherwise the server plans and confirms the fastest
+route there and arms the drive by the ordinary `ARM`, so every core, factor, power, group and drive rule still decides.
+It is never refused for being late. The answer, kept in the crew's picture for a minute, gives both arrivals and the
+margin: hers is the earliest she could make (her coils' top factor over what is left of her lane; exact only at
+strategic), and ours assumes our coils charge at their rated draw. There is no per-row preview: it is worked out
+when the order is given. `/warp intercept <handle>`, `/voidcraftdev warp <ship> intercept <handle>`, and Lumen's
+`warp_order` with `order: "intercept"` and its `handle` give the same order; Lumen reads the picture through
+`ship_system_status` (`scanner`).
+
+### D8. Ten ships carry one
+
+Every Endeavour carries one at `(0, 4, 23)` in place of a nose plating cell, open to space above, on the nose spine
+conduit; standard, as her arrays are, though her coils are light, so Endeavour 2 to 5 carry capital, standard,
+supercapital and strategic. Every Resolution carries one at the bow cell `(0, 9, 24)` her design reserved, in her
+version's class. No hull block is added, moved or lost (`WarpScannerFittingTest`).
+
+### D9. The block shows the scan
+
+The block has a horizontal `facing` and a `phase` of `idle`, `reading` or `blind`, written by the server once a scan
+(`WarpScannerProjection`, sharing the cores' bounded writer `BlockPhaseProjection`): blind for any cause, reading for the
+one she reads by while her picture holds a field, idle otherwise. Its models are placeholders (the search array's of
+the same class) until its look is designed. No sound was added.
+
+## Consequences
+
+- The client holds the picture (`WarpScanView`) but no screen draws it yet; that, the INTERCEPT key and the block's look
+  are design work.
+- `/voidcraftdev warp <ship> scan` and `inspect` print the picture and each fitted scanner's cell, class and phase.
+
+## Evidence
+
+- Unit: `WarpScannerClassesTest`, `WarpScannerTypesTest`, `DisclosureMatrixTest`, `WarpScanTest`, `WarpScanCodecTest`,
+  `WarpScanServiceTest`, `WarpWakesTest`, `EmissionMathTest`, `WarpFieldEmissionTest`, `WarpInterceptTest`,
+  `InterceptCommandTest`, `WarpEventAudienceTest`, `WarpScannerFittingTest`, `WarpScannerProjectionTest`,
+  `WarpPowerBudgetTest`, `WarpInspectionScanTest`, `LumenWarpScannerManualTest`, `LumenSystemToolsTest`.
