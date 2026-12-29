@@ -141,8 +141,9 @@ public final class DogfightScenario implements ScenarioDefinition {
         }
         steps.add(CombatSteps.board(ScenarioLifecycle.RUNNING, "raider-board", raider,
                 EnumSet.of(CombatSteps.Station.TACTICAL, CombatSteps.Station.ENGINEERING)));
-        steps.add(CombatSteps.capReactors(ScenarioLifecycle.RUNNING, "raider-cores", raider,
-                cast.opponent().capWatts().orElseThrow()));
+        // A capital-cored opponent (the Endeavour since PR #1065) offers no cap and gets no cap step.
+        cast.opponent().capWatts().ifPresent(watts ->
+                steps.add(CombatSteps.capReactors(ScenarioLifecycle.RUNNING, "raider-cores", raider, watts)));
         steps.add(CombatSteps.claims(ScenarioLifecycle.RUNNING, "claims", List.of(resolute), List.of(raider)));
         String where = cast.fighter() == CastHull.RESOLUTE ? "starboard beam" : "bow";
         steps.add(ScenarioStep.act(ScenarioLifecycle.RUNNING, "raider-arrives", "announce the raider",

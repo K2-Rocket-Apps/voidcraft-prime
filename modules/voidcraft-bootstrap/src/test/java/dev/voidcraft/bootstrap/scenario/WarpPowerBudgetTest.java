@@ -42,9 +42,9 @@ class WarpPowerBudgetTest {
     /**
      * Every gun bursting and every coil charging, then the same again with both cores and the scanner's allowance on
      * top. The cores must take nothing any other load was served without them, and a ship whose plant carries the
-     * rest must carry it all, the cores in full. Endeavour 2, refitted to capital throughout, cannot burst every
-     * capital gun and charge her capital coils on one network even without the cores (the first solve shows it):
-     * there a core may be shed only as its coils already were, by priority.
+     * rest must carry it all, the cores in full. A ship whose plant cannot carry her guns and coils even without the
+     * cores may shed a core only as its coils already were, by priority. No hull is that short now: Endeavour 2's was
+     * until her deck trunk was graded ({@link #endeavourTwoBurstsEveryGunWhileHerCoilsAndCoresCharge}).
      */
     @ParameterizedTest
     @ValueSource(strings = {"endeavour", "endeavour2", "endeavour3", "endeavour4", "endeavour5", "resolution",
@@ -120,6 +120,24 @@ class WarpPowerBudgetTest {
             assertTrue(share != null && share.demand() >= watts && share.served() == share.demand(),
                     id + " " + solve.named(key) + " " + share);
         });
+    }
+
+    /**
+     * Endeavour 2's follow-up from ADR-0185: refitted to capital throughout, she bursts every capital gun while her
+     * capital coils charge and both cores and the scanner draw, every load served in full and no network over its
+     * conduit and breaker rating (an overloaded network stresses its breaker until it trips).
+     */
+    @Test
+    void endeavourTwoBurstsEveryGunWhileHerCoilsAndCoresCharge() {
+        var after = solve("endeavour2", true);
+        var published = after.rig.harness.systems.power().published(after.rig.ship.key()).orElseThrow();
+        String plant = "flows " + after.view.flows().values() + ", networks " + published.aggregates().values();
+        after.demands.forEach((key, watts) -> {
+            var share = after.view.attached().get(key);
+            assertTrue(share != null && share.served() == share.demand() && share.demand() >= watts,
+                    after.named(key) + " " + share + "; " + plant);
+        });
+        assertTrue(after.overRated().isEmpty(), "over rating " + after.overRated() + "; " + plant);
     }
 
     /** One solve: every gun's burst and every coil, and with {@code cores} both cores and the scanner's draw. */

@@ -1802,6 +1802,43 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     }
 
     /**
+     * One press on a panel of this console's own that names a target, such as the Engineering power panel's breaker
+     * keys: it takes the controls as a key press does, then submits under this seat's session and station. Nothing
+     * here checks authority: the station pipeline decides it against this seat's role, claims and lease.
+     *
+     * @param player the seated player
+     * @param kind the command kind
+     * @param target its target
+     * @param payload its payload
+     * @return the pipeline's answer, empty when the player holds no session here
+     */
+    public Optional<CommandAcknowledgement> pressFromSeat(
+            Player player, StationCommandKind kind, CommandTarget target, CommandPayload payload) {
+        Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(target, "target");
+        Objects.requireNonNull(payload, "payload");
+        if (!(level instanceof ServerLevel serverLevel) || host.station().isEmpty()) {
+            return Optional.empty();
+        }
+        StationGateway gateway = BridgeStationBridge.gateway().orElse(null);
+        Optional<SessionKey> session = sessionOf(player);
+        if (gateway == null || session.isEmpty()) {
+            return Optional.empty();
+        }
+        Optional<ShipHandle> handle = host.shipHandle(gateway, dimensionOf(serverLevel), cellOf(worldPosition));
+        if (handle.isEmpty()) {
+            return Optional.empty();
+        }
+        TickStamp now = tick(serverLevel);
+        host.takeControls(gateway, session.get(), false, now);
+        CommandAcknowledgement ack = gateway.submit(new CommandEnvelope(session.get(), NEXT_SEQUENCE.incrementAndGet(),
+                kind, handle.get(), host.station().orElseThrow(), target, payload), now);
+        BridgeStationDiagnostics.reportCommand(role, serverLevel, worldPosition, ack);
+        host.ship().ifPresent(ship -> reportSubmitRefusal(ack, ship, now));
+        return Optional.of(ack);
+    }
+
+    /**
      * Submits one command the ship computer asks for on this seat's operator's behalf (ADR-0136 D4): the same
      * envelope a console key builds, under this seat's own session, station and sequence counter, and it takes the
      * controls first exactly as a key press does, so ENGAGE ALL or a kept course stands down for it as for a key.

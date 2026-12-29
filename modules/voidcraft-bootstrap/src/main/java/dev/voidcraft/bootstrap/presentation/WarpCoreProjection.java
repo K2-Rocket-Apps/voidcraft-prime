@@ -97,9 +97,13 @@ public final class WarpCoreProjection {
      */
     public void project(ShipKey ship, ShipFrame frame, Map<BlockCell, WarpCorePhase> phases) {
         Objects.requireNonNull(phases, "phases");
+        if (phases.isEmpty()) {
+            // Every active ship is projected, cores or none: a ship with none leaves nothing to remember.
+            return;
+        }
         boolean changed = !phases.equals(shown.get(ship));
         int age = since.merge(ship, 1, Integer::sum);
-        if (phases.isEmpty() || (!changed && age < WarpCoilProjection.RECONCILE_TICKS)) {
+        if (!changed && age < WarpCoilProjection.RECONCILE_TICKS) {
             return;
         }
         ServerLevel level = level(frame.dimension());

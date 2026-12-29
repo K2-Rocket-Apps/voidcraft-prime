@@ -25,6 +25,9 @@ import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.launcher.LauncherTuning;
 import dev.voidcraft.model.pointdefense.PointDefenseTuning;
+import dev.voidcraft.model.power.PowerAllocationView;
+import dev.voidcraft.model.power.PowerBlockRatings;
+import dev.voidcraft.model.power.PowerNetworkId;
 import dev.voidcraft.model.power.PowerPublishedView;
 import dev.voidcraft.model.projectile.MunitionKind;
 import dev.voidcraft.model.ship.LifecycleReason;
@@ -40,11 +43,14 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 /** Real component discovery, published topology and allocator under reactor casualties. */
 class AeternumRedundancyTest {
     private static final ShipKey SHIP = new ShipKey(2601);
+    /** AUTO's longest try at a tie before it gives up: three attempts, 40 ticks apart. */
+    private static final int AUTO_WORST_CASE_TICKS = 3 * 40;
     private final ComponentRegistry registry = new ComponentRegistry(types());
     private final PowerNetworkSystem power = new PowerNetworkSystem(registry, new PowerTopologyScheduler(
             List.of(PowerTopologyBudgets.tierS(), PowerTopologyBudgets.tierL(), PowerTopologyBudgets.tierM()),
@@ -74,6 +80,7 @@ class AeternumRedundancyTest {
         assertEquals(4L, view.aggregates().values().stream().filter(a -> a.generationCapacity() > 0).count());
         var plants = new ArrayList<>(b.plants.entrySet());
         assertEquals(12, plants.size());
+        commission();
         checkLoads("intact");
         int cases = 0;
         for (int i = 0; i < plants.size(); i++) {
@@ -114,6 +121,17 @@ class AeternumRedundancyTest {
         System.out.printf("AETERNUM casualty=%s requested=%d served=%d isolated=%d%n",
                 casualty, requested, served, solved.isolatedDemand());
         assertEquals(0, solved.isolatedDemand(), casualty);
+        // A bus that lost two of its three plants is short of generation; her batteries must carry it at least as
+        // long as AUTO may take to close a tie to a neighbour (EmergencyPowerController: 3 attempts, 40 ticks apart).
+        view.aggregates().keySet().forEach(grid -> solved.flow(grid).ifPresent(flow -> {
+            if (flow.storageDischarge() > 0) {
+                long above = storedOn(view, solved, grid) - reserveOn(view, grid);
+                long ticks = above / flow.storageDischarge();
+                System.out.printf("AETERNUM casualty=%s %s carried by batteries for %d ticks%n", casualty, grid,
+                        ticks);
+                assertTrue(ticks >= AUTO_WORST_CASE_TICKS, casualty + ": " + grid + " carried only " + ticks);
+            }
+        }));
         assertEquals(requested, served, () -> casualty + ": network capacities=" + view.aggregates().values()
                 .stream().filter(a -> a.generationCapacity() > 0 || a.storageCapacity() > 0).toList()
                 + "; underfed fittings=" + records.values().stream()
@@ -125,6 +143,36 @@ class AeternumRedundancyTest {
                                 + allocation.networkAt(SHIP, r.placement().cell()) + " "
                                 + solved.attached().get(r.key()))
                         .toList());
+    }
+
+    /**
+     * A commissioned ship has charged her batteries. A fresh battery is empty, and only what is above its
+     * life-support reserve may feed combat loads (ADR-0016 Amendment 1), so a casualty judged on her first tick
+     * would be judged on a ship that never was.
+     */
+    private void commission() {
+        PowerPublishedView view = settle();
+        long capacity = view.aggregates().values().stream().mapToLong(a -> a.storageCapacity()).sum();
+        assertTrue(capacity > 0, "she carries batteries");
+        long stored = 0;
+        for (int i = 0; i < 2_000 && stored < capacity; i++) {
+            var solved = allocation.solve(handle, stamp()).orElseThrow();
+            stored = view.aggregates().keySet().stream().mapToLong(grid -> storedOn(view, solved, grid)).sum();
+        }
+        assertEquals(capacity, stored, "her batteries charge full before she fights");
+    }
+
+    private static long storedOn(PowerPublishedView view, PowerAllocationView solved, PowerNetworkId grid) {
+        return view.members().getOrDefault(grid, List.of()).stream()
+                .mapToLong(node -> solved.storedEnergy().getOrDefault(node, 0)).sum();
+    }
+
+    private long reserveOn(PowerPublishedView view, PowerNetworkId grid) {
+        return records.values().stream()
+                .filter(r -> r.typeId().equals(PowerTypes.STORAGE))
+                .filter(r -> allocation.networkAt(SHIP, r.placement().cell()).equals(Optional.of(grid)))
+                .mapToLong(r -> PowerBlockRatings.lifeSupportReserve(PowerBlockRatings.storageWattTicks(r.grade())))
+                .sum();
     }
 
     private static int demand(ComponentRecord r) {

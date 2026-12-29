@@ -48,7 +48,7 @@ freshly placed.
 | Maneuvering thruster (`thruster`) | 100 kN, 4 W | 250 kN, 8 W | 4 MN, 32 W |
 | Main / lift engine (`main_engine`, `lift_engine`) | 1 MN, 4 W | 2.5 MN, 8 W | 40 MN, 64 W |
 | Reactor core (`reactor_core`) | 384 W, coolable at 100% | 1,024 W (ADR-0017 warp-core profile; still #241) | 4,096 W, coolable at 100% |
-| Power storage (`power_storage`) | 16 watt-ticks | 32 watt-ticks | 1,024 watt-ticks |
+| Power storage (`power_storage`) | 38,400 watt-ticks, out 384 W, in 38 W | 102,400 watt-ticks, out 1,024 W, in 102 W | 409,600 watt-ticks, out 4,096 W, in 410 W |
 | Shield emitter (`shield_emitter`) | weight 0.5, cannot overcharge | weight 1 | weight 4 |
 | Search / survey array | range ×0.6, targets ×0.5, best tier one shallower | as configured | range ×1.5, targets ×2 |
 | Life support unit | gas moved and watts ×0.5 | as configured | gas moved and watts ×4 |
@@ -60,6 +60,11 @@ freshly placed.
 
 Where the table says "as configured", the standard hardware is configured in the domain and the
 class is a factor of it; every other number is absolute.
+
+A battery holds 100 ticks of its class's reactor core, gives out at most that core's watts, and charges at a
+thousandth of its size a tick. A fifth of it is held back for life support: nothing else may draw it. A battery
+saved at an old size (16, 32, 1,024, 8,192 or 65,536 watt-ticks) is read at the new size and keeps its energy
+([ADR-0016](decisions/0016-power-generation-storage-allocation.md) Amendment 1).
 
 ## Supercapital and strategic
 
@@ -83,7 +88,7 @@ required values are in [the five-class plan](design/five-class-expansion-plan.md
 | Maneuvering thruster | 16 MN, 128 W | 64 MN, 512 W |
 | Main / lift engine | 160 MN, 256 W | 640 MN, 1,024 W |
 | Reactor core | 16,384 W, coolable at 90% | 65,536 W, coolable at 80% |
-| Power storage | 8,192 watt-ticks | 65,536 watt-ticks |
+| Power storage | 1,638,400 watt-ticks, out 16,384 W, in 1,638 W | 6,553,600 watt-ticks, out 65,536 W, in 6,554 W |
 | Power conduit | `power_conduit_supercapital`: 512 W a cell | `power_conduit_strategic`: 2,048 W a cell |
 | Search / survey array | 3,600 m / 9,600 m, targets ×3, draw ×4 | 7,200 m / 19,200 m, targets ×4, draw ×10 |
 | Jammer / decoy | reach ×2, draw ×6; decoys three times as often | reach ×3, draw ×12; decoys four times as often |
@@ -106,7 +111,8 @@ it fired before is now the strategic round, inherited whole.
 - **Mass.** Every supercapital and strategic block is several times heavier than the VS default, so fitting one to a
   small hull does not make it uncontrollably fast.
 - **A graded trunk.** A ship with SC or ST plants needs graded conduit to carry their output; plain conduit is rated
-  32 W a cell as before.
+  32 W a cell as before. The conduit has no capital class. A capital plant too big for its plain conduit takes the
+  supercapital trunk where it needs one: Endeavour 2's deck trunk (ADR-0185) is the case.
 
 ### Drones
 

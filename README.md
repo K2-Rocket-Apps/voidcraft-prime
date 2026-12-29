@@ -36,18 +36,18 @@ Local artificial-gravity rear/front F5 cameras and the local avatar now share th
 collision-shortened camera booms and gravity loss/reactivation. Remote avatars retain their existing orientation.
 [Client captures, tests and qualification limits](verification/gravity-f5/README.md) record the evidence.
 
-File counts are from this branch's tree with the warp drive cores (ADR-0185) in, counted from the files themselves.
-The commit count names the `develop` base it was last taken at.
+File counts are from this branch's tree with the warp drive cores (ADR-0185) and the battery, breaker and USS
+Resolution work merged in, counted from tree paths. The commit count names the `develop` base it was last taken at.
 Annotation-based test-class and payload-channel counts are omitted rather than repeating unverified older numbers.
 
 | Measure | Count |
 |---|---|
-| Commits on the `develop` base | **1,758** through `2b3aef32e` |
+| Commits on the `develop` base | **1,954** through `b675377b6` |
 | ADR Markdown files in `docs/decisions/` | **190** |
-| Java files under `modules/` | **3,686 production** (`src/main`) and **1,838 test-source** (`src/test`) |
+| Java files under `modules/` | **3,698 production** (`src/main`) and **1,855 test-source** (`src/test`) |
 | Blockstate JSON definitions | **218**; `ClientAssetCompletenessTest` checks registered assets |
 | Top-level directories under `verification/` | **180**, including collision and assembly-core verification |
-| Tracked files under `scripts/` | **211**, including nested files |
+| Tracked files under `scripts/` | **213**, including nested files |
 
 | System | State | Evidence |
 |---|---|---|
@@ -403,7 +403,7 @@ entitlement source ([`docs/NETWORKING_PLAN.md`](docs/NETWORKING_PLAN.md)):
 A lifecycle snapshot or causal event that cannot be delivered flags the observer for resync rather than
 leaving it believing nothing happened. Serialisation consumes a per-observer projection, and the wire codec
 lives in `voidcraft-contract`, which can only see `voidcraft-model` — so a codec physically cannot name a
-domain truth type. 52 named `voidcraft:` payload channels are registered today, among them: `ship_alerts`,
+domain truth type. 54 named `voidcraft:` payload channels are registered today, among them: `ship_alerts`,
 `shield_impact`,
 `fire_result`, `tactical_readiness`, `tactical_picture`, `science_report`, `bridge_readout`, `ship_systems`,
 `weapon_fire`, `hull_impact`, `projectile_snapshot`, `projectile_event`, `thruster_v2`, `point_defense_fire`,

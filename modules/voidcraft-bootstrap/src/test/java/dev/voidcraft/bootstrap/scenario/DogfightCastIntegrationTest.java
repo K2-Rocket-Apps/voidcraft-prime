@@ -1,6 +1,7 @@
 package dev.voidcraft.bootstrap.scenario;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fake.FakeShipWorld;
@@ -10,6 +11,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.UUID;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -19,8 +21,8 @@ import org.junit.jupiter.params.provider.ValueSource;
  * Every ship a dogfight role offers is in at least one cast here.
  *
  * <p>The fight was designed for its two written hulls, so another cast is held to the engagement — both crews find
- * each other, lock and fire, the fighter flies and fights on — and its outcome is named: the opponent DISABLED, or the
- * fight UNDECIDED with what each side still has.
+ * each other, lock and fire, the fighter flies and fights on — and its outcome is named: the opponent DISABLED, or
+ * the fight UNDECIDED with what each side still has.
  */
 class DogfightCastIntegrationTest {
 
@@ -67,5 +69,28 @@ class DogfightCastIntegrationTest {
         List<CrewSeat> seats = run.context().crew().seats();
         manager.stop();
         DogfightScenarioIntegrationTest.assertNothingLeft(harness, stage, seats, PLAYER);
+    }
+
+    /**
+     * The Endeavour's four cores are capital since PR #1065, so she offers no cap: her script builds with no cap step
+     * for her, rather than throwing while it is written.
+     */
+    @Test
+    void theEndeavourAsOpponentBuilds() {
+        ScenarioHarness harness = new ScenarioHarness();
+        FakeScenarioStage stage = new FakeScenarioStage(harness.world);
+        DogfightScenario dogfight = new DogfightScenario();
+        ScenarioManager manager = new ScenarioManager(new ScenarioRegistry().register(dogfight), harness.systems,
+                stage);
+        harness.step(null);
+        manager.start("dogfight", new ScenarioStartRequest(FakeShipWorld.OVERWORLD,
+                new WorldPoint(0.5, FakeScenarioStage.SURFACE_Y + 1, 0.5), 0f, Optional.of(PLAYER),
+                OptionalInt.empty(), Optional.empty(), TowCastIntegrationTest.cast("opponent=endeavour")));
+        ScenarioRun run = manager.active().orElseThrow();
+        List<ScenarioStep> steps = dogfight.script(run);
+        assertFalse(steps.stream().anyMatch(step -> step.label().equals("raider-cores")),
+                "no cap step for capital cores");
+        assertTrue(steps.stream().anyMatch(step -> step.label().equals("resolute-cores")), "the Resolute is capped");
+        manager.stop();
     }
 }

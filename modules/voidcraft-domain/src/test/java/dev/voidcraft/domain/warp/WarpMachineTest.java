@@ -74,10 +74,11 @@ class WarpMachineTest {
         Optional<ComponentGrade> riptide = Optional.of(ComponentGrade.CAPITAL);
         long coreServed = 0;
         long coreDemand = 0;
+        long transit = TRANSIT;
 
         WarpFacts build() {
             return new WarpFacts(enabled, route, new WarpFacts.DriveFacts(coils, damaged, CHARGE_WATTS, SUSTAIN_WATTS,
-                    served, cooling, heatAtRated, REQUIRED, TRANSIT, coilTop),
+                    served, cooling, heatAtRated, REQUIRED, transit, coilTop),
                     new WarpFacts.CoreFacts(producing, overheated, coolingFailed, scrammed), nav, critical, destroyed,
                     speed, inSpace, well, blockers, policy, destination, bubbleFull, false, linedUp,
                     new WarpFacts.DriveCoreFacts(transwarp, riptide, coreServed, coreDemand));
@@ -460,6 +461,36 @@ class WarpMachineTest {
         b.kind = kind;
         b.coreAtArm = coreAtArm;
         return b.build();
+    }
+
+    @Test
+    void anEmergencyWarpThatLosesItsCoreInTheSpinUpGoesByWarpAndIsNotDroppedInTransit() {
+        // ADR-0185 D4: an emergency warp goes by the chosen drive if its core works, else by Warp. In the spin-up she
+        // is still in ordinary space, under fire: a core shot away there must not drop her out of her escape the
+        // first tick of transit.
+        WarpRecord.Builder b = WarpRecord.idle(SHIP).edit().to(State.ENGAGING, 10);
+        b.request = 1;
+        b.leg = Optional.of(LEG);
+        b.charge = REQUIRED;
+        b.served = REQUIRED;
+        b.transitTicks = TRANSIT;
+        b.emergency = true;
+        b.kind = Kind.TRANSWARP;
+        b.coreAtArm = Optional.of(ComponentGrade.CAPITAL);
+        WarpRecord spinning = b.build();
+        Builder gone = new Builder();
+        gone.transwarp = Optional.empty();
+        Step step = machine.tick(spinning, gone.build(), 11);
+        assertEquals(State.ENGAGING, step.record().state(), () -> "she is still spinning up: " + step.record());
+        assertEquals(Kind.NORMAL, step.record().way(), "her emergency warp now goes by Warp");
+        assertEquals(Kind.TRANSWARP, step.record().kind(), "her crew's choice is kept for the next warp");
+        // The next tick's facts are Warp's: her trip is timed by the drive she now goes by, not Transwarp's.
+        gone.transit = 3 * TRANSIT;
+        WarpRecord retimed = machine.tick(step.record(), gone.build(), 12).record();
+        assertEquals(3 * TRANSIT, retimed.transitTicks(), "her transit is Warp's length");
+        WarpRecord transit = machine.departed(retimed, 1, 20).record();
+        assertEquals(State.TRANSIT, machine.tick(transit, gone.build(), 21).record().state(),
+                "the core she no longer goes by cannot drop her");
     }
 
     @Test

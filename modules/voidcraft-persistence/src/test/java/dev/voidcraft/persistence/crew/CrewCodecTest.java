@@ -88,7 +88,9 @@ class CrewCodecTest {
             // sets it aside, as it would EMERGENCY (olderWarpOrdersReadTheSame, theWaysOfGoingRoundTrip).
             // ADR-0185 adds the WarpFactorPayload variant (one int): written by its simple name, and no old file
             // names it, so this is additive and only the pin moved (aWarpFactorOrderRoundTrips).
-            "08dd7064ccb373a8d8ecc6b9626a5938b642559f911d8fdd1df69f85d9e90d59";
+            // ADR-0016 Amendment 1 adds the LifeSupportLockReleasePayload variant (no components), additive in the
+            // same way. Each branch moved the pin for its own variant; this is the pin of the two together.
+            "7bf6a5c5c2e2a1be6c50235fb096c4ca3c5d27c67671e3ea72fefc446a7e6b20";
 
     /**
      * The shape of {@link CrewIdentities}: two longs. Kept on its own pin and {@link CrewCodec#IDENTITIES_VERSION}

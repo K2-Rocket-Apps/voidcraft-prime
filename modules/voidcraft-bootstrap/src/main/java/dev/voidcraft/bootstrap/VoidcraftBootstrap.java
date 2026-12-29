@@ -542,6 +542,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.bootstrap.navigation.NavigationRuntime navigation;
     /** Issue #43's warp drive (ADR-0171); null while it is not running. */
     private volatile dev.voidcraft.bootstrap.warp.WarpRuntime warp;
+    /** Where breaker and life support lock cues are sent, while a server runs. */
+    private volatile dev.voidcraft.bootstrap.power.PowerCueProjection.Sink powerCueSink;
+    private volatile dev.voidcraft.bootstrap.power.PowerCueProjection powerCues;
     /** Issue #39: the planet transition prototype; recovery always runs, admission is developer-only. */
     private volatile dev.voidcraft.bootstrap.planet.PlanetRuntime planet;
     /** The ship an unresolved planet transfer named at boot, read from the journal alone (fail-closed gate). */
@@ -700,6 +703,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // ADR-0178/0173: the repair drone feature's blocks (Stage 2: the GeckoLib PoC stand).
         dev.voidcraft.adapter.fabric.drone.RepairDroneRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.drone.DroneConsoleNetwork.register();
+        dev.voidcraft.adapter.fabric.power.PowerPanelNetwork.register();
         // ADR-0136: the ship computer core block and the Lumen channels.
         dev.voidcraft.adapter.fabric.computer.ComputerRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.computer.LumenNetworking.registerAll();
@@ -1703,6 +1707,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 Optional.of(discovery.journal()),
                 exteriorAir);
         ships.lifecycle().addLifecycleListener(atmosphereGas);
+        allocation.rateLifeSupport(grade -> dev.voidcraft.model.atmosphere.LifeSupportMath.wattsFor(
+                atmosphereGas.tuning(), grade));
         AtmosphereTickDriver atmosphereDriver =
                 new AtmosphereTickDriver(atmosphere, atmosphereGas, ATMOSPHERE_CELL_BUDGET);
         DecompressionSystem decompression = new DecompressionSystem(
@@ -2123,6 +2129,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
         }
         shipRoomNames = roomNames;
         roomNameStore = roomsReadable ? roomStore : null;
+        // The Engineering console's power panel: breakers numbered as the ship computer numbers them.
+        dev.voidcraft.bootstrap.power.PowerPanelProjector powerPanel = new dev.voidcraft.bootstrap.power
+                .PowerPanelProjector(power, allocation, dev.voidcraft.adapter.fabric.computer.ComputerViews::fixtures,
+                        ship -> atmosphere.published(ship)
+                                .map(dev.voidcraft.model.atmosphere.CompartmentPublishedView::lookup),
+                        roomNames::namesOf);
+        dev.voidcraft.adapter.fabric.power.PowerPanelNetwork.install(powerPanel::report);
         roomNamesSaved = roomNames.revision();
         siteCatalog.useNames(roomNames);
         dev.voidcraft.application.transporter.TransportCycleBroadcaster cycles =
@@ -2822,6 +2835,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ships.lifecycle().addLifecycleListener(reactors);
 
         StationRegistry stations = new StationRegistry();
+        powerCues = new dev.voidcraft.bootstrap.power.PowerCueProjection();
+        powerCueSink = new dev.voidcraft.bootstrap.power.PowerCueProjection.Sink(server, ships, registry, stations);
         // Plan section 11.2: during a LIVE match no boarder lands within 2 cells of a station, where her crew respawn.
         boardingPolicy.useStations(ship -> stations.stationsOf(ship).stream()
                 .map(dev.voidcraft.model.station.StationDescriptor::cell).toList());
@@ -2871,6 +2886,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         stationBus.register(new PowerPriorityHandler(registry, allocationCommands));
         stationBus.register(new PowerBreakerHandler(registry, powerCommands));
         stationBus.register(new dev.voidcraft.domain.station.EmergencyPowerModeHandler(power));
+        stationBus.register(new dev.voidcraft.domain.station.LifeSupportLockHandler(allocation));
         stationBus.register(new AtmosphereDoorHandler(registry, decompression));
         stationBus.register(new AirlockCycleHandler(registry, airlocks));
         stationBus.register(new AirlockOverrideHandler(registry, decompression));
@@ -3107,7 +3123,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 ship -> interference.field().bandAgainstSuite(ship, ships.tick()),
                 tractors::heldStrain).withCombat(combatStatus::record).withEnvironment(this::environmentReadout),
                 () -> ships.tick().tick());
-        allocation.attachShipCondition(shipConditions::current);
+        allocation.attachLockInputs(combatStatus::status, shipConditions::level);
         shipConditions.attachLifeSupportLock(ship -> allocation.lifeSupportStatus(ship).active());
         BridgeAlertSystem bridgeAlerts = bridgeAlertEntries.withConditionLevel(shipConditions::level);
         BridgeStatusSourceImpl bridgeStatus = new BridgeStatusSourceImpl(
@@ -5259,6 +5275,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
         active.hullImpactReplication().publish(active.ships().directory().activeShips());
         // ADR-0067: each seat's fire results, change-only, the tick they were decided.
         active.fireResults().publish(active.ships().directory().activeShips());
+        // P10: a breaker or the life support lock changed: its sound, and a prompt power panel report.
+        dev.voidcraft.bootstrap.power.PowerCueProjection cues = powerCues;
+        dev.voidcraft.bootstrap.power.PowerCueProjection.Sink cueSink = powerCueSink;
+        if (cues != null && cueSink != null) {
+            cues.publish(cueSink, active.power(), active.allocation(), active.ships().directory().activeShips());
+        }
     }
 
     private void stopRuntime(MinecraftServer server) {
@@ -5399,6 +5421,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
             droneBayPower = null;
             droneBayMachinery = null;
             dev.voidcraft.adapter.fabric.drone.DroneConsoleNetwork.clear();
+            dev.voidcraft.adapter.fabric.power.PowerPanelNetwork.clear();
+            powerCueSink = null;
+            powerCues = null;
             droneFleetPersister = null;
             dev.voidcraft.adapter.fabric.defense.BreachFieldAuthority.reset();
             dev.voidcraft.bootstrap.planet.PlanetRuntime stoppingPlanet = planet;
@@ -5504,7 +5529,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     failure.operation(), failure.ship(), failure.cause()));
             persistenceGuard.flush("power network state", () -> active.powerPersister().flush(active.power()));
             persistenceGuard.flush("power allocation state",
-                    () -> active.allocationPersister().saveDirty(active.allocation()));
+                    () -> active.allocationPersister().flush(active.allocation()));
             active.reactorPersister().flush(active.reactors(), failure -> LOGGER.error(
                     "Voidcraft reactor {} did not flush for {} during shutdown; pending state was not saved",
                     failure.operation(), failure.ship(), failure.cause()));
@@ -5709,6 +5734,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
             droneBayPower = null;
             droneBayMachinery = null;
             dev.voidcraft.adapter.fabric.drone.DroneConsoleNetwork.clear();
+            dev.voidcraft.adapter.fabric.power.PowerPanelNetwork.clear();
+            powerCueSink = null;
+            powerCues = null;
             droneFleetPersister = null;
             dev.voidcraft.adapter.fabric.defense.BreachFieldAuthority.reset();
             dev.voidcraft.bootstrap.planet.PlanetRuntime stoppingPlanet = planet;

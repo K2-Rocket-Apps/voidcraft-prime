@@ -104,6 +104,10 @@ public sealed interface CommandPayload {
     record AirlockOverridePayload() implements CommandPayload {
     }
 
+    /** Turns the life support lock off until power returns. No arguments: it has one meaning. */
+    record LifeSupportLockReleasePayload() implements CommandPayload {
+    }
+
     /**
      * Emergency reactor shutdown: output drops to zero at once.
      */

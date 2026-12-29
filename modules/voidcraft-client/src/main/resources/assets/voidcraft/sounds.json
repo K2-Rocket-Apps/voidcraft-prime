@@ -1363,5 +1363,41 @@
         "attenuation_distance": 96
       }
     ]
+  },
+  "power.breaker_open": {
+    "subtitle": "subtitles.voidcraft.power.breaker_open",
+    "sounds": [
+      {
+        "name": "voidcraft:power/breaker_open",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "power.breaker_close": {
+    "subtitle": "subtitles.voidcraft.power.breaker_close",
+    "sounds": [
+      {
+        "name": "voidcraft:power/breaker_close",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "life_support.lock_on": {
+    "subtitle": "subtitles.voidcraft.life_support.lock_on",
+    "sounds": [
+      {
+        "name": "voidcraft:power/life_support_lock_on",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "life_support.lock_off": {
+    "subtitle": "subtitles.voidcraft.life_support.lock_off",
+    "sounds": [
+      {
+        "name": "voidcraft:power/life_support_lock_off",
+        "attenuation_distance": 16
+      }
+    ]
   }
 }

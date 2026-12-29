@@ -92,20 +92,43 @@ public final class ResolutionHull {
                     c(0, 2, -8));
     static final List<ReservedCell> WARP_CELLS =
             List.of(
-                    new ReservedCell(c(0, 9, 24), WARP_SCANNER, true),
-                    new ReservedCell(TRANSWARP_CELL, TRANSWARP_CORE, false),
-                    new ReservedCell(RIPTIDE_CELL, RIPTIDE_CORE, false));
+                    new ReservedCell(c(0, 9, 24), WARP_SCANNER, true, 0),
+                    new ReservedCell(TRANSWARP_CELL, TRANSWARP_CORE, false, 0),
+                    new ReservedCell(RIPTIDE_CELL, RIPTIDE_CORE, false, 0));
     static final List<ReservedCell> SENSOR_CELLS =
             List.of(
-                    new ReservedCell(c(-1, 9, 24), cap(SensorTypes.SURVEY_ARRAY_BLOCK), false),
-                    new ReservedCell(c(1, 9, 24), cap(SensorTypes.SEARCH_ARRAY_BLOCK), false),
-                    new ReservedCell(c(-1, 3, BOW2), sup(v("deep_planet_scanner")), false),
-                    new ReservedCell(c(1, 3, BOW2), cap(v("planet_scanner")), false),
-                    new ReservedCell(c(0, 2, BOW2 + 1), sup(v("stellar_scanner")), false),
-                    new ReservedCell(c(0, 0, 13), sup(v("long_range_array")), false),
-                    new ReservedCell(c(0, 0, 11), cap(v("space_sensor")), false));
+                    new ReservedCell(c(-1, 9, 24), cap(SensorTypes.SURVEY_ARRAY_BLOCK), false, 0),
+                    new ReservedCell(c(1, 9, 24), cap(SensorTypes.SEARCH_ARRAY_BLOCK), false, 0),
+                    new ReservedCell(c(-1, 3, BOW2), sup(v("deep_planet_scanner")), false, 150),
+                    new ReservedCell(c(1, 3, BOW2), cap(v("planet_scanner")), false, 80),
+                    new ReservedCell(c(0, 2, BOW2 + 1), sup(v("stellar_scanner")), false, 100),
+                    new ReservedCell(c(0, 0, 13), sup(v("long_range_array")), false, 200),
+                    new ReservedCell(c(0, 0, 11), cap(v("space_sensor")), false, 80));
 
-    record ReservedCell(BlockCell cell, BlockTypeId planned, boolean air) {}
+    /** Every reserved cell, warp then sensors. */
+    static List<ReservedCell> reservedCells() {
+        List<ReservedCell> all = new java.util.ArrayList<>(WARP_CELLS);
+        all.addAll(SENSOR_CELLS);
+        return List.copyOf(all);
+    }
+
+    /**
+     * A cell kept for a block another job registers: air or plating until then, the planned block refitted to the
+     * version's class once it is registered.
+     *
+     * @param plannedWatts the planned draw at light, standard or capital class, from PR #1064's sensor numbers; 0
+     *     when the block is already registered (it draws for itself) or its draw is not known yet (the warp blocks)
+     */
+    record ReservedCell(BlockCell cell, BlockTypeId planned, boolean air, int plannedWatts) {
+        /** The planned draw in a class: four times at supercapital and ten times at strategic, as #1064 scales. */
+        int plannedWatts(ComponentGrade grade) {
+            return switch (grade) {
+                case SUPERCAPITAL -> plannedWatts * 4;
+                case STRATEGIC -> plannedWatts * 10;
+                default -> plannedWatts;
+            };
+        }
+    }
 
     private ResolutionHull() {}
 

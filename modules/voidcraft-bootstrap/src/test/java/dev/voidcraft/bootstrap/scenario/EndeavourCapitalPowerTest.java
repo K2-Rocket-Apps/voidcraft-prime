@@ -4,11 +4,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fake.FakeShipWorld;
+import dev.voidcraft.domain.atmosphere.ProductionSealCatalog;
 import dev.voidcraft.domain.component.GradedBlocks;
 import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.pointdefense.PointDefenseTypes;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.weapon.WeaponTypes;
+import dev.voidcraft.model.atmosphere.CellSubstance;
+import dev.voidcraft.model.atmosphere.SealCatalog;
+import dev.voidcraft.model.block.BlockSample;
 import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.launcher.LauncherTuning;
 import dev.voidcraft.model.pointdefense.PointDefenseTuning;
@@ -16,9 +20,13 @@ import dev.voidcraft.model.power.OverloadMath;
 import dev.voidcraft.model.power.PowerDegradeReason;
 import dev.voidcraft.model.power.ReactorTuning;
 import dev.voidcraft.model.projectile.MunitionKind;
+import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.weapon.WeaponTuning;
+import java.util.ArrayDeque;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -39,6 +47,76 @@ class EndeavourCapitalPowerTest {
         }
     }
 
+    /**
+     * The swap changed what stands in five cells, not where: four cores went capital and one cross-branch conduit
+     * became plating. Rebuilt as it was, the hull holds the same sealed air, counted by the production seal rules.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"endeavour", "endeavour3"})
+    void interiorAirIsUnchanged(String id) {
+        Blueprint now = id.equals("endeavour") ? EndeavourHull.blueprint() : EndeavourThreeHull.blueprint();
+        Blueprint before = id.equals("endeavour") ? EndeavourHull.blueprint() : EndeavourThreeHull.blueprint();
+        for (BlockCell core : EndeavourHull.WARP_CORE) {
+            before.set(core, PowerTypes.REACTOR_CORE_BLOCK);
+        }
+        BlockCell cut = EndeavourHull.BREAKER.offset(0, 0, -1);
+        assertEquals(EndeavourHull.PLATING, now.blocks().get(cut).type());
+        before.set(cut, EndeavourHull.CONDUIT);
+        assertEquals(now.size(), before.size());
+        int air = sealedAir(now);
+        System.out.printf("%s sealed air %d cells%n", id, air);
+        assertTrue(air > 1_000, "the count must see her rooms");
+        assertEquals(sealedAir(before), air);
+    }
+
+    /** Air cells in her box that no air path joins to the outside. */
+    private static int sealedAir(Blueprint hull) {
+        SealCatalog seals = ProductionSealCatalog.create();
+        int[] lo = {Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE};
+        int[] hi = {Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE};
+        hull.blocks().keySet().forEach(c -> {
+            int[] p = {c.x(), c.y(), c.z()};
+            for (int k = 0; k < 3; k++) {
+                lo[k] = Math.min(lo[k], p[k] - 1);
+                hi[k] = Math.max(hi[k], p[k] + 1);
+            }
+        });
+        java.util.function.Predicate<BlockCell> open = c -> {
+            var block = hull.blocks().get(c);
+            return block == null || seals.classify(new BlockSample(c, block.type(), true, block.facing()))
+                    .substance() == CellSubstance.AIR;
+        };
+        Set<BlockCell> outside = new HashSet<>();
+        var queue = new ArrayDeque<BlockCell>();
+        BlockCell corner = new BlockCell(lo[0], lo[1], lo[2]);
+        outside.add(corner);
+        queue.add(corner);
+        int[][] faces = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+        while (!queue.isEmpty()) {
+            BlockCell at = queue.poll();
+            for (int[] d : faces) {
+                BlockCell next = at.offset(d[0], d[1], d[2]);
+                if (next.x() < lo[0] || next.y() < lo[1] || next.z() < lo[2] || next.x() > hi[0]
+                        || next.y() > hi[1] || next.z() > hi[2] || !open.test(next) || !outside.add(next)) {
+                    continue;
+                }
+                queue.add(next);
+            }
+        }
+        int sealed = 0;
+        for (int x = lo[0]; x <= hi[0]; x++) {
+            for (int y = lo[1]; y <= hi[1]; y++) {
+                for (int z = lo[2]; z <= hi[2]; z++) {
+                    BlockCell c = new BlockCell(x, y, z);
+                    if (open.test(c) && !outside.contains(c)) {
+                        sealed++;
+                    }
+                }
+            }
+        }
+        return sealed;
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"endeavour", "endeavour3"})
     void aSandboxSpawnHasFourCoolableCapitalReactorsAndSparePower(String id) {
@@ -53,7 +131,8 @@ class EndeavourCapitalPowerTest {
         var run = manager.active().orElseThrow();
         harness.runUntil(manager, 6_000, () -> run.lifecycle() == ScenarioLifecycle.RUNNING || run.lifecycle().ended());
         assertEquals(ScenarioLifecycle.RUNNING, run.lifecycle(), String.valueOf(run.failure()));
-        var ship = run.context().ship(id.equals("endeavour") ? SandboxScenario.ENDEAVOUR : EndeavourThreeHull.SHIP_NAME);
+        var ship = run.context().ship(id.equals("endeavour") ? SandboxScenario.ENDEAVOUR
+                : EndeavourThreeHull.SHIP_NAME);
         harness.runUntil(manager, 200, () -> false);
         var records = harness.systems.registry().recordsOf(ship.key());
         long cores = records.stream().filter(record -> record.typeId().equals(PowerTypes.GENERATOR))

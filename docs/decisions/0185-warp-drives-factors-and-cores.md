@@ -95,11 +95,14 @@ a room. `scenario warp transwarp|riptide` still engages by itself.
 - The owner's world: a ship mid-Transwarp in a schema 3 save carries on; her next ARM needs a core.
 - Not done here: the warp scanner (ADR-0186), Riptide's wake and read range, and the shared bubble.
 - Power, measured by `WarpPowerBudgetTest` in the mod's own allocator: every Endeavour and Resolution charges warp with
-  both cores and the scanner's allowance in full, and with every gun bursting too, except Endeavour 2. Refitted to
-  capital throughout, she cannot burst every capital gun and charge her capital coils on `power-net#1` even without the
-  cores: 7,580 of 9,180 W served, the network at 10,572 W against a 7,520 W rating. With the cores it is 10,692 W; the
-  cores take nothing any other load had, and her Riptide core is shed by priority with her coils. Her plant is a
-  follow-up, not this ADR's to change.
+  both cores and the scanner's allowance in full, and with every gun bursting too. Endeavour 2 did not at first.
+  Refitted to capital throughout, her 16,384 W plant stood on plain conduit rated 7,520 W. Bursting every capital gun
+  while her capital coils charged put `power-net#1` at 10,572 W, 10,692 W with the cores. That tripped her one breaker
+  and cut off her battery bank: 7,580 of 9,180 W served. Her plant was big enough; her trunk was not. The follow-up
+  (`EndeavourTwoHull.DECK_TRUNK`) makes the 35 cells of her deck trunk, the run every branch hangs off, the
+  supercapital trunk (ADR-0174 D7, 512 W a cell). That rates the network above her whole plant. No cell, facing or
+  room moves, and no other conduit is graded (`EndeavourTwoHullTest`,
+  `WarpPowerBudgetTest.endeavourTwoBurstsEveryGunWhileHerCoilsAndCoresCharge`).
 
 ## Evidence
 

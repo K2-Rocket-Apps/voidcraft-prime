@@ -477,9 +477,10 @@ public final class WarpMachine {
         Optional<WarpEffect> fellBack = Optional.empty();
         if (record.emergency() && record.coreAtArm().isPresent() && !facts.driveCores().available(record.kind())
                 && (record.state() == State.VALIDATING || record.state() == State.CHARGING
-                || record.state() == State.READY)) {
-            // ADR-0185: an emergency warp that loses its drive's core before she spins up goes by Warp, rather than
-            // standing down as an ordinary one does: it is carried by whatever she has left.
+                || record.state() == State.READY || record.state() == State.ENGAGING)) {
+            // ADR-0185: an emergency warp that loses its drive's core before she leaves ordinary space (the spin-up
+            // included, where she is still under fire) goes by Warp, rather than standing down as an ordinary one
+            // does or dropping out on her first tick of transit: it is carried by whatever she has left.
             WarpRecord.Builder b = record.edit();
             b.coreAtArm = Optional.empty();
             record = b.build();
@@ -616,6 +617,14 @@ public final class WarpMachine {
     }
 
     private Step engaging(WarpRecord record, WarpFacts facts, long tick) {
+        if (record.emergency() && record.coreAtArm().isEmpty() && record.kind() != Kind.NORMAL
+                && facts.drive().transitTicks() > 0 && facts.drive().transitTicks() != record.transitTicks()) {
+            // ADR-0185: an emergency warp that fell back to Warp in the spin-up was timed at ENGAGE by the drive it
+            // was armed for; the facts are now Warp's, so her trip is timed by the drive she goes by.
+            WarpRecord.Builder b = record.edit();
+            b.transitTicks = facts.drive().transitTicks();
+            record = b.build();
+        }
         if (record.emergency() && tick - record.sinceTick() < tuning.spinUpTicks(record.way())) {
             // ADR-0171 Amendment 5: she is still in ordinary space and under fire through the spin-up, so what she
             // needs to leave is checked on every tick of it, before the corridor move is ever named. What fails here

@@ -268,8 +268,7 @@ public final class ReactorThermalSystem
                 if (committedTrips >= tuning.cascadeTripBudgetPerTick()) {
                     break;
                 }
-                PowerResult<Integer> switched = topology.setBreaker(
-                        live, trip.breaker(), false, tick);
+                PowerResult<Integer> switched = topology.tripBreaker(live, trip.breaker(), tick);
                 if (switched.isAvailable()) {
                     committedTrips++;
                     committed++;
@@ -607,6 +606,7 @@ public final class ReactorThermalSystem
                 utilizedTotal = 0;
             }
             Map<PowerNodeId, Integer> effective = new LinkedHashMap<>();
+            Map<PowerNodeId, Integer> coolable = new LinkedHashMap<>();
             // Only a network's sources can be reactors; its conduits are not read (Issue #279).
             for (PowerNodeId node : index.sources(entry.getKey())) {
                 PowerNodeContribution contribution = published.contributions().get(node);
@@ -618,8 +618,10 @@ public final class ReactorThermalSystem
                 }
                 effective.put(node, Math.min(
                         contribution.declaredCapacity(), state.ceilingWatts()));
+                coolable.put(node, ReactorMath.coolableWatts(
+                        state, profileOf(node, contribution.declaredCapacity())));
             }
-            utilized.putAll(ReactorMath.meritOrderUtilized(effective, utilizedTotal));
+            utilized.putAll(ReactorMath.meritOrderUtilized(effective, coolable, utilizedTotal));
         }
         return utilized;
     }

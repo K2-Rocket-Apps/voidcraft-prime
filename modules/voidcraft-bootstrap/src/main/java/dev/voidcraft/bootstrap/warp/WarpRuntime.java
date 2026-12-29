@@ -768,6 +768,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         }
         WarpRecord record = records.get(key);
         if (record == null) {
+            // ADR-0185: a ship that never armed, or whose record was set aside, still shows what her cores are
+            // (dormant, or damaged), never a phase her blocks kept from a drive record she no longer has.
+            ships.state().frameOf(ship).value().ifPresent(frame -> projectCores(ship, frame, WarpRecord.idle(key)));
             return;
         }
         if (record.state() == State.IDLE && record.chargeWattTicks() == 0 && record.heatMicro() == 0) {
@@ -2473,6 +2476,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             } else if (record.state() == State.IDLE
                     && forgetIdle(record.kind(), ships.savedEngineIdOf(ship), ships.engineIds())) {
                 records.remove(ship);
+                coreLooks.forget(ship);
                 journals.remove(ship);
                 lastSent.remove(ship);
                 lastFacts.remove(ship);
@@ -2892,10 +2896,13 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     }
 
     /** Whether two reports agree on everything the warp panel shows about whether, and how, she could leave. */
-    private static boolean sameReadiness(Warp.Progress a, Warp.Progress b) {
+    static boolean sameReadiness(Warp.Progress a, Warp.Progress b) {
+        // ADR-0185: the drive, the factor, her top and the drives she can choose are what the warp panel's keys are
+        // lit by; at rest nothing else is sent, so each change of them must count.
         return a.coils() == b.coils() && a.functionalCoils() == b.functionalCoils()
                 && a.emergencyBlock() == b.emergencyBlock() && a.overridden().equals(b.overridden())
-                && a.checks().equals(b.checks());
+                && a.checks().equals(b.checks()) && a.kind() == b.kind() && a.factor() == b.factor()
+                && a.topFactor() == b.topFactor() && a.drives() == b.drives();
     }
 
     private List<ServerPlayer> crewOf(ShipKey ship, List<ServerPlayer> players) {
