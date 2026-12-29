@@ -288,6 +288,7 @@
 -keep class dev.voidcraft.model.targeting.AimSpec { *; }
 -keep class dev.voidcraft.model.targeting.AimSpec$Area { *; }
 -keep class dev.voidcraft.model.targeting.AimSpec$Centre { *; }
+-keep class dev.voidcraft.model.targeting.AimSpec$Salvo { *; }
 -keep class dev.voidcraft.model.targeting.AimSpec$ScienceMark { *; }
 -keep class dev.voidcraft.model.targeting.AimSpec$Subsystem { *; }
 -keep class dev.voidcraft.model.targeting.AimSpec$SystemClass { *; }

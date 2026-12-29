@@ -1211,6 +1211,8 @@
   "voidcraft.tactical.subsystem.shield_emitter": "shield emitter",
   "voidcraft.tactical.subsystem.propulsion": "propulsion",
   "voidcraft.tactical.subsystem.power": "power",
+  "voidcraft.tactical.subsystem.power_plant": "power plant",
+  "voidcraft.tactical.subsystem.power_storage": "power storage",
   "voidcraft.tactical.subsystem.sensor": "sensor",
   "voidcraft.tactical.subsystem.life_support": "life support",
   "voidcraft.tactical.subsystem.door": "door",
