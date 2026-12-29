@@ -150,10 +150,17 @@ public final class AmbushScenario implements ScenarioDefinition {
                 r -> r.beat("Warden: TARGET CHANGE - Raider A to Raider B")));
         steps.add(CombatSteps.awaitLock("warden-lock-b", warden, raiderB));
         int[] salvos = {0};
+        CombatSteps.Impact[] beforeSalvos = new CombatSteps.Impact[1];
         steps.add(ScenarioStep.act(ScenarioLifecycle.RUNNING, "salvo-at-b", "count the salvos at B", r -> {
             salvos[0]++;
+            ScenarioReadouts read = new ScenarioReadouts(r.context().systems());
+            dev.voidcraft.model.ship.ShipKey b = raiderB.ship(r.context()).key();
+            if (salvos[0] == 1) {
+                beforeSalvos[0] = CombatSteps.Impact.read(read, b);
+            }
             if (salvos[0] > MAX_SALVOS_AT_B) {
-                throw new ScenarioException("Raider B still has power after " + MAX_SALVOS_AT_B + " salvos");
+                throw new ScenarioException("Raider B still has power after " + MAX_SALVOS_AT_B + " salvos: "
+                        + stillPowered(beforeSalvos[0], CombatSteps.Impact.read(read, b), read.generators(b).size()));
             }
             r.beat("Warden: salvo " + salvos[0] + " at Raider B");
         }));
@@ -182,6 +189,25 @@ public final class AmbushScenario implements ScenarioDefinition {
         steps.add(ScenarioStep.act(ScenarioLifecycle.RUNNING, "outcome-proof", "add the ambush's proof to the outcome",
                 r -> r.outcome(r.outcome() + "; " + proof[0])));
         return steps;
+    }
+
+    /**
+     * What the salvos at a raider that is still lit did, in the shield system's and damage engine's own numbers:
+     * what her bank stopped, what reached her hull, and how many cores still stand. A round her face stops detonates
+     * on her bubble (ADR-0108), so the two halves together say why she has power.
+     *
+     * @param before her bank and hull at the first salvo
+     * @param after now
+     * @param cores her warp cores still standing
+     * @return the description
+     */
+    static String stillPowered(CombatSteps.Impact before, CombatSteps.Impact after, int cores) {
+        return "her shields took " + (after.shieldTally().hits() - before.shieldTally().hits()) + " hits (absorbed "
+                + (after.shieldTally().absorbed() - before.shieldTally().absorbed()) + ", collapsed "
+                + (after.shieldTally().collapses() - before.shieldTally().collapses()) + " times); her hull lost "
+                + (after.tally().blocksRemoved() - before.tally().blocksRemoved()) + " blocks and "
+                + (after.tally().componentStrikes() - before.tally().componentStrikes()) + " components were struck; "
+                + cores + (cores == 1 ? " warp core" : " warp cores") + " still lit";
     }
 
     /**
