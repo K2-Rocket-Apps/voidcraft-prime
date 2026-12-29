@@ -56,6 +56,18 @@ class WarpScannerAnswerTest {
     }
 
     @Test
+    @DisplayName("too fast for a bubble to form, it claims no lead either, and says to slow her first")
+    void tooFastSheSlowsFirst() {
+        List<Component> said = WarpScannerScreen.said(new Intercept(3, Warp.Refusal.NONE, "Sirius", 400, 900, 500,
+                true, 0, true));
+        assertEquals(List.of(SAYS + "soonest", SAYS + "her", SAYS + "next.slow"),
+                said.stream().map(line -> contents(line).getKey()).toList());
+        assertEquals(List.of(SAYS + "stops.one", SAYS + "her.first", SAYS + "next.slow"),
+                WarpScannerScreen.said(new Intercept(3, Warp.Refusal.NONE, "Sirius", 900, 400, -500, true, 1, true))
+                        .stream().map(line -> contents(line).getKey()).toList());
+    }
+
+    @Test
     @DisplayName("refused, it says why and what to do")
     void aRefusalSaysWhatToDo() {
         List<Component> said = WarpScannerScreen.said(new Intercept(3, Warp.Refusal.BUSY, "", 0, 0, 0, false));
