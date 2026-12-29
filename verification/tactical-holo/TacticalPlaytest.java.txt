@@ -181,7 +181,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
                 var report = ScienceClientState.current();
                 if (report.isPresent() && !report.get().knowledge().contacts().isEmpty()) {
                     var console = (TacticalHoloScreen) client.screen;
-                    if (!console.harnessPickNear(-33, 85)) {
+                    if (!console.harnessPickNear(-42, 104)) {
                         if (elapsed > 240) {
                             throw new IllegalStateException("No disclosed echo near the blade escort berth");
                         }

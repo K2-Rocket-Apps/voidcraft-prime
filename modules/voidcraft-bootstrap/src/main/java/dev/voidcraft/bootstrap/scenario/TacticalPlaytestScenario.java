@@ -58,14 +58,15 @@ final class TacticalPlaytestScenario implements ScenarioDefinition {
 
     @Override
     public ArenaPlan arena() {
-        return new FleetScenario().arena();
+        // Reserve the full 109-block Strake pad beyond the flagship's bow.
+        return new ArenaPlan(-136, 136, -136, 166, 28);
     }
 
     @Override
     public List<ScenarioStep> script(ScenarioRun run) {
         var extras = new ArrayList<ScenarioStep>();
         // The demo's blade escort, built and powered like the sandbox ship. Keep the bow gun lane clear.
-        extras.addAll(SandboxScenario.strake(new CrewedShip(SandboxScenario.STRAKE), "blade", -33, 85,
+        extras.addAll(SandboxScenario.strake(new CrewedShip(SandboxScenario.STRAKE), "blade", -42, 104,
                 BlockFacing.NORTH, true));
         var capital = new CrewedShip(CAPITAL);
         Blueprint refit = EndeavourTwoHull.blueprint();
