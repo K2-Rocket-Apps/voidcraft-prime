@@ -11,9 +11,10 @@ The extra Fabric client entrypoint runs only on this launcher's classpath. The n
 screenshots stay intact. The console prints the directory before starting Minecraft. Look for
 `TACTICALTEST READY` in its `logs/latest.log` or open `tactical-ready.txt` there.
 
-Wait for the seated view. The launcher right-clicks the Endeavour's Tactical console, presses **T**, waits
-for a server-reported DEEP solution and matching LOCKED contact, and hands over at the Target screen.
-The fleet remains staged so you can look around. The two stills in `screenshots/` come from Minecraft.
+Wait for the seated view. The launcher right-clicks the Endeavour's Tactical console and selects the
+disclosed contact near Strake's berth. If it cannot earn DEEP and LOCKED there, it switches to the forward
+gunship. The handover requires a server-reported DEEP solution and matching LOCKED contact.
+The fleet remains staged so you can look around. Screenshots come from Minecraft.
 If setup fails, look for `TACTICALTEST FAILED` and the preceding phase in the client log.
 
 For a short live-fire run that closes the game automatically, use the command below. Width and height also work
@@ -23,7 +24,13 @@ in interactive mode.
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-holo\playtest.ps1 -Smoke -Width 1280 -Height 720
 ```
 
-Smoke starts the battle, waits for DEEP and LOCKED, clicks the POWER tab, waits for the server to acknowledge
+Smoke starts the battle and waits for a deep scan of the echo near Strake. It switches to GUNS and back
+to TARGET so the reveal starts with the detailed model. Each `build-<frame>-<ms>.png`
+records the elapsed time since the renderer received the mesh. Compare the frames with the same desk in
+the demo. Check the camera swing, the rising ring, the staggered blocks, the scan plane and the shield closure.
+The launcher captures `blade.png` and then selects the gunship straight ahead for the live-fire check.
+
+It waits for DEEP and LOCKED, clicks the POWER tab, waits for the server to acknowledge
 POWER, and presses Space. A pass requires a server salvo with at least one mount fired and four nonempty
 Minecraft screenshots, followed by captures of MAP, GUNS, SHIELDS, CAMERA and FLEET named
 `page-2.png` through `page-6.png`. The smoke client hides its window before creating the world.
@@ -31,7 +38,10 @@ The readiness file includes both fired and hit counts. A shot can miss.
 
 ## Board and fight
 
-The Endeavour faces three hostile corvettes. Corvette 1 lies straight ahead, 70 m off the bow aim point.
+The Endeavour faces USS Strake and three hostile corvettes. The scenario builds the real Strake blueprint
+with its six reactors at the sandbox power cap. Strake is a stationary target off the starboard bow.
+The console can only show details in the observer's sensor report.
+Corvette 1 lies straight ahead, 70 m off the bow aim point.
 The torpedo boat lies 150 m off the starboard bow and the third gunship 58 m off the port beam. The hostile
 Capital is a capital-grade Endeavour refit. Its pilot starts a cross-range patrol and Science activates its
 decoy launcher on battle start. The smaller Escort is on your team. Decoy returns depend on actual sensing.
@@ -42,7 +52,7 @@ before boarding. Operations has a light tractor, and the transporter alcove has 
 
 | Control | Action |
 |---|---|
-| 1â€“6 | Target, map, guns, shields, camera, fleet |
+| 1ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“6 | Target, map, guns, shields, camera, fleet |
 | T / R | Designate next contact / release |
 | POWER tab | Choose the power group on a sufficiently scanned target |
 | Shift+4 | Select the power group from Target |

@@ -625,19 +625,19 @@ final class BridgeTactical {
         };
     }
 
-    private String faceValue(int side) {
+    private long facePercent(int side) {
         var held = contact(f);
         if (held == null) {
-            return "?";
+            return -1;
         }
         // ShieldTruthContributor emits only raised faces, sorted by region. A partial list carries
         // no face IDs, so only a complete bank can be labelled without guessing which side fell.
         var states = held.entriesOf(dev.voidcraft.model.sensor.KnowledgeField.SHIELD_REGION_CHARGE);
         if (states.size() == 6
                 && states.get(side).value() instanceof dev.voidcraft.model.sensor.DisclosedValue.Exact q) {
-            return Math.round(q.value() / 10.0) + "%";
+            return Math.round(q.value() / 10.0);
         }
-        return "?";
+        return -1;
     }
 
     private void enemy(Box panel, int y) {
@@ -650,9 +650,10 @@ final class BridgeTactical {
         for (int i = 0; i < 6; i++) {
             int n = order[i];
             Box place = cell(panel, i, 3, y + g.u(12), g.u(13));
-            String face = faceValue(n);
-            double fill = face.endsWith("%") ? Double.parseDouble(face.substring(0, face.length() - 1)) / 100 : 0;
-            int tint = face.equals("0%") ? RED : 0x45c8ff;
+            long percent = facePercent(n);
+            String face = percent < 0 ? "?" : Long.toString(percent);
+            double fill = Math.max(0, percent / 100.0);
+            int tint = percent == 0 ? RED : 0x45c8ff;
             g.plate(place, tint, .12, false);
             g.fill(place.x() + 2, place.y() + 1, Math.min(1, fill) * (place.w() - 4), place.h() - 2, tint, .30);
             g.print(faceName(n) + " " + face, place.x() + place.w() / 2.0, place.y() + place.h() / 2.0,

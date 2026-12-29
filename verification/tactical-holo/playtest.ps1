@@ -42,7 +42,11 @@ try {
     Get-Content -LiteralPath $ready
     $expected = @('01-tactical', '02-locked')
     if ($Smoke) {
-        $expected += @('03-power', '04-salvo', 'page-2', 'page-3', 'page-4', 'page-5', 'page-6')
+        $reveals = @(Get-ChildItem -LiteralPath (Join-Path $game 'screenshots') -Filter 'build-*.png')
+        if ($reveals.Count -ne 10 -or ($reveals | Where-Object { $_.Length -eq 0 })) {
+            throw 'Expected ten nonempty frames of the detailed Tactical reveal.'
+        }
+        $expected += @('blade', '03-power', '04-salvo', 'page-2', 'page-3', 'page-4', 'page-5', 'page-6')
     }
     foreach ($name in $expected) {
         $png = Get-Item -LiteralPath (Join-Path $game "screenshots\$name.png")

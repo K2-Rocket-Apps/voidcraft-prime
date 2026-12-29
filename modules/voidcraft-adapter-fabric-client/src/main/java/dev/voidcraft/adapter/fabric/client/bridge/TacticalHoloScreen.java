@@ -1016,6 +1016,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         }
         return page.name() + " designated=" + (f.designated == null ? "none" : f.designated.token().value())
                 + " lock=" + f.lock + " contacts=" + f.contacts.contacts().size() + " keys=" + f.keys.size()
+                + " faces=" + (f.tableMesh == null ? 0 : f.tableMesh.faces())
                 + " own=" + f.own.isPresent() + " camera=" + HoloExteriorView.showing()
                 + " cameras=" + f.own.map(own -> own.cameras().size()).orElse(0);
     }
