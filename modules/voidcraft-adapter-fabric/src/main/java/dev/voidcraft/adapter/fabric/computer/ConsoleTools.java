@@ -61,11 +61,16 @@ public final class ConsoleTools {
     /** The Target page's aims, as {@code weapons_designate}'s {@code aim} choice names them (plan 3.1). */
     private static final List<String> AIMS = List.of("centre", "weapons", "shields", "engines", "power", "sensors",
             "science_mark", "bow_lower", "bow_upper", "midships_lower", "midships_upper", "stern_lower",
-            "stern_upper");
+            "stern_upper", "defense", "support", "ewar", "disable_ship", "spread_ship");
 
     private static dev.voidcraft.model.targeting.AimSpec aimOf(String name) {
         return switch (name) {
             case "centre" -> dev.voidcraft.model.targeting.AimSpec.centre();
+            case "defense", "support", "ewar" -> new dev.voidcraft.model.targeting.AimSpec.Salvo(
+                    dev.voidcraft.model.targeting.TargetGroup.valueOf(name.toUpperCase(Locale.ROOT)).bit());
+            case "disable_ship", "spread_ship" -> new dev.voidcraft.model.targeting.AimSpec.Salvo(
+                    dev.voidcraft.model.targeting.AimSpec.Salvo.SHIP
+                            | (name.equals("spread_ship") ? dev.voidcraft.model.targeting.AimSpec.Salvo.SPREAD : 0));
             case "science_mark" -> dev.voidcraft.model.targeting.AimSpec.scienceMark();
             case "weapons" -> system(dev.voidcraft.model.targeting.TargetSystem.WEAPONS);
             case "shields" -> system(dev.voidcraft.model.targeting.TargetSystem.SHIELDS);
@@ -362,8 +367,8 @@ public final class ConsoleTools {
                         Set.of(CommandDomain.WEAPONS), ToolSchema.object()
                                 .integer("contact_token", "the contact's token from this station's own list", 1,
                                         Long.MAX_VALUE, true)
-                                .choice("aim", "what on the contact to aim at", AIMS, false)
-                                .integer("subsystem_index", "a subsystem index this station's scans disclosed", 0,
+                                .choice("aim", "aim or ship order", AIMS, false)
+                                .integer("subsystem_index", "disclosed part index", 0,
                                         255, false).build(),
                         c -> {
                             Optional<String> aim = c.arguments().string("aim");
@@ -542,7 +547,7 @@ public final class ConsoleTools {
                         Set.of(CommandDomain.SENSORS), ToolSchema.object()
                                 .integer("contact_token", "the contact's token from this station's own list", 1,
                                         Long.MAX_VALUE, true)
-                                .integer("subsystem_index", "a subsystem index this station's scans disclosed", 0,
+                                .integer("subsystem_index", "disclosed part index", 0,
                                         255, false).build(),
                         c -> submit(StationCommandKinds.SENSOR_MARK_SUBSYSTEM, CommandTarget.NONE,
                                 new CommandPayload.SubsystemMarkPayload(longValue(c, "contact_token"),

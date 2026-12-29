@@ -95,6 +95,11 @@ class LumenSystemToolsTest {
     /** Plan 3.1 (ADR-0191): the Target page's aim keys are one choice on the designate tool. */
     @Test
     void weaponsDesignateTakesTheTargetPagesAims() {
+        var ship = new dev.voidcraft.model.targeting.AimSpec.Salvo(
+                dev.voidcraft.model.targeting.AimSpec.Salvo.SHIP);
+        assertEquals(new CommandPayload.TargetSelectionPayload(5L, ship), submitted("weapons_designate",
+                JsonValue.object().put("contact_token", 5).put("aim", "disable_ship").build(),
+                StationCommandKinds.TARGETING_SELECT).payload());
         assertEquals(new CommandPayload.TargetSelectionPayload(5L, new dev.voidcraft.model.targeting.AimSpec
                 .SystemClass(dev.voidcraft.model.targeting.TargetSystem.PROPULSION)), submitted("weapons_designate",
                 JsonValue.object().put("contact_token", 5).put("aim", "engines").build(),
