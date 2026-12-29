@@ -3532,8 +3532,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (warpDrives != null) {
             warpDrives.hiddenFrom(hiddenFromPlayer);
         }
+        // ADR-0187: the one exception to the corridor's blindness, the ships of a break-in shown to each other's crews.
+        java.util.function.Supplier<java.util.Map<java.util.UUID, java.util.Set<Long>>> breachHulls = () -> {
+            dev.voidcraft.bootstrap.warp.WarpRuntime drives = warp;
+            return drives == null ? java.util.Map.of() : drives.breachHulls();
+        };
         farHulls = new dev.voidcraft.bootstrap.farhull.FarHullRuntime(server, ships, hiddenFromPlayer, awayInWarp,
-                dev.voidcraft.bootstrap.farhull.FarHullConfig.load(
+                breachHulls, dev.voidcraft.bootstrap.farhull.FarHullConfig.load(
                         net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir()));
         // Issue #1002: distant terrain for players on this server (and on an integrated one opened to LAN).
         dev.voidcraft.adapter.fabric.terrain.RemoteTerrainService.install(

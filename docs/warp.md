@@ -222,6 +222,11 @@ cancel`, or Lumen's `warp_order`.
   Both crews are told 5 s ahead, the strain builds, and both ships go to red alert. The wall tears on the tick, with
   one hard knock. Every other ship already in her bubble feels it too, at 40% of the shake. Her own crew are also told
   a ship is closing, when their own warp scanner reads.
+- **Seeing her coming.** From the moment the tear is locked her crew are sent the far hull of the host and his mates,
+  and their crews hers, until 10 s after the tear, so the picture has them to draw while the ships' chunks come in. A
+  crew told she is closing is sent hers from then. Nothing else of the corridor is sent, and no place is. A ship whose
+  camouflage hides her is not sent, and a camouflaged chaser's break-in is not told to those she is hidden from, as
+  her other warp events are not; nobody can cloak in warp. See [`far-hulls.md`](far-hulls.md).
 - **Inside.** The chaser comes out 400 m off the bubble on the side chosen, beside any ship already on that side, and
   rides on held still. Sensors and weapons work between bubble mates. Flying inside the bubble is not built. When she
   arrives they all come out at her lane's end. When she drops out, aborts, loses her coils or core, or is lost, every

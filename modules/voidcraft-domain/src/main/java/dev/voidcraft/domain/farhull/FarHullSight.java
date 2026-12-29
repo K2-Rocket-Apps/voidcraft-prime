@@ -29,10 +29,79 @@ public final class FarHullSight {
      * @return whether she is withheld from the viewer: never sent, and taken off a client that has her
      */
     public static boolean hidden(Hull hull, boolean viewerInCorridor) {
-        if (viewerInCorridor || hull.away()) {
+        return hidden(hull, viewerInCorridor, false);
+    }
+
+    /**
+     * @param hull the hull
+     * @param viewerInCorridor whether the viewer is in the corridor's sector
+     * @param shownInBreach whether a break-in shows her to this viewer ({@link #shownInBreach}): then neither the
+     *     corridor nor her being away in warp withholds her, and only her stealth field does
+     * @return whether she is withheld from the viewer
+     */
+    public static boolean hidden(Hull hull, boolean viewerInCorridor, boolean shownInBreach) {
+        if (!shownInBreach && (viewerInCorridor || hull.away())) {
             return true;
         }
         return hull.active() ? hull.hiddenFromViewer() : hull.savedStealthed();
+    }
+
+    /** How long after the tear the ships of a break-in are still shown, ticks: while their chunks come in. */
+    public static final int AFTER_TEAR_TICKS = 200;
+
+    /**
+     * One break-in into a bubble (ADR-0187), by engine id.
+     *
+     * @param chaser her who breaks in
+     * @param host the ship whose bubble she breaks into; while she closes, the ship she chases
+     * @param mates every other ship already in his bubble
+     * @param stage how far it has got
+     * @param tornAt the tick the wall ripped, or -1 while it has not
+     * @param sameWarp whether both are still in the warps it began in
+     */
+    public record BreakIn(long chaser, long host, Set<Long> mates, Warp.BreachStage stage, long tornAt,
+            boolean sameWarp) {
+        public BreakIn {
+            mates = Set.copyOf(mates);
+        }
+    }
+
+    /**
+     * @param breakIn the break-in
+     * @param now this tick
+     * @return whether its ships are still shown: it has not failed, both are in that warp, and it is not
+     *     {@value #AFTER_TEAR_TICKS} ticks past the tear
+     */
+    public static boolean open(BreakIn breakIn, long now) {
+        return breakIn.sameWarp() && breakIn.stage() != Warp.BreachStage.FAILED
+                && (breakIn.tornAt() < 0 || now - breakIn.tornAt() <= AFTER_TEAR_TICKS);
+    }
+
+    /**
+     * The one exception to the corridor's blindness (ADR-0187): the ships of a break-in are shown to each other's
+     * crews, so the picture of her leaning on the wall and coming through has them to draw, and nothing else of the
+     * corridor is. From the moment the tear is locked her crew are shown the host and his mates, and theirs her; while
+     * she only closes, the crew of the ship she chases, who were told so, are shown her.
+     *
+     * @param breakIn the break-in
+     * @param own the ship the viewer is aboard
+     * @param now this tick
+     * @return the ships the viewer is shown for it; empty for everybody else
+     */
+    public static Set<Long> shownInBreach(BreakIn breakIn, long own, long now) {
+        if (!open(breakIn, now)) {
+            return Set.of();
+        }
+        if (breakIn.stage() == Warp.BreachStage.CLOSING) {
+            return own == breakIn.host() ? Set.of(breakIn.chaser()) : Set.of();
+        }
+        if (own == breakIn.chaser()) {
+            Set<Long> shown = new HashSet<>(breakIn.mates());
+            shown.add(breakIn.host());
+            shown.remove(own);
+            return Set.copyOf(shown);
+        }
+        return own == breakIn.host() || breakIn.mates().contains(own) ? Set.of(breakIn.chaser()) : Set.of();
     }
 
     /**

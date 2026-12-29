@@ -46,6 +46,55 @@ class FarHullSightTest {
         assertTrue(FarHullSight.hidden(active(false), true));
     }
 
+    private static final long CHASER = 11;
+    private static final long HOST = 22;
+    private static final long MATE = 33;
+
+    private static FarHullSight.BreakIn breakIn(Warp.BreachStage stage, long tornAt, boolean sameWarp) {
+        return new FarHullSight.BreakIn(CHASER, HOST, Set.of(MATE), stage, tornAt, sameWarp);
+    }
+
+    @Test
+    void onceTheTearIsLockedTheChasersCrewSeeTheBubbleAndItsCrewsSeeHer() {
+        FarHullSight.BreakIn locked = breakIn(Warp.BreachStage.BREAKING_IN, -1, true);
+        assertEquals(Set.of(HOST, MATE), FarHullSight.shownInBreach(locked, CHASER, 100));
+        assertEquals(Set.of(CHASER), FarHullSight.shownInBreach(locked, HOST, 100));
+        assertEquals(Set.of(CHASER), FarHullSight.shownInBreach(locked, MATE, 100));
+        // Red if anybody else in the corridor were shown either: the exception is theirs alone.
+        assertEquals(Set.of(), FarHullSight.shownInBreach(locked, 44, 100));
+    }
+
+    @Test
+    void whileSheClosesOnlyTheCrewToldItSeeHer() {
+        FarHullSight.BreakIn closing = breakIn(Warp.BreachStage.CLOSING, -1, true);
+        assertEquals(Set.of(CHASER), FarHullSight.shownInBreach(closing, HOST, 100));
+        // Nothing is locked yet: her own crew are shown nothing of him, and his mates were told nothing.
+        assertEquals(Set.of(), FarHullSight.shownInBreach(closing, CHASER, 100));
+        assertEquals(Set.of(), FarHullSight.shownInBreach(closing, MATE, 100));
+    }
+
+    @Test
+    void itEndsTwoHundredTicksAfterTheTearOrWhenItFailsOrEitherLeavesThatWarp() {
+        FarHullSight.BreakIn torn = breakIn(Warp.BreachStage.JOINED, 1_000, true);
+        assertEquals(Set.of(HOST, MATE), FarHullSight.shownInBreach(torn, CHASER, 1_000 + 200));
+        // Red if the corridor stayed open to them once her chunks have come.
+        assertEquals(Set.of(), FarHullSight.shownInBreach(torn, CHASER, 1_000 + 201));
+        assertFalse(FarHullSight.open(torn, 1_000 + 201));
+        assertEquals(Set.of(), FarHullSight.shownInBreach(breakIn(Warp.BreachStage.FAILED, -1, true), CHASER, 5));
+        assertEquals(Set.of(), FarHullSight.shownInBreach(breakIn(Warp.BreachStage.BREAKING_IN, -1, false), HOST,
+                5));
+    }
+
+    @Test
+    void aHullShownInABreakInIsShownInTheCorridorButHerStealthStillHidesHer() {
+        FarHullSight.Hull inSlot = new FarHullSight.Hull(true, false, false, true);
+        assertTrue(FarHullSight.hidden(inSlot, true, false), "no break-in: the corridor shows nothing");
+        assertFalse(FarHullSight.hidden(inSlot, true, true));
+        // Red if a break-in let a ship's camouflage be seen through.
+        assertTrue(FarHullSight.hidden(new FarHullSight.Hull(true, true, false, true), true, true));
+        assertTrue(FarHullSight.hidden(new FarHullSight.Hull(false, false, true, true), true, true));
+    }
+
     @Test
     void sheIsAwayFromTheSnapUntilSheIsPlacedAndWhileRecoveryCannotSayWhereSheIs() {
         Set<Warp.State> away = EnumSet.noneOf(Warp.State.class);

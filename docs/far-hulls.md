@@ -65,6 +65,13 @@ ground with its camera in the corridor (`WarpCorridorView`), and never takes ove
 runs (`VsWarpRenderMotion.moving`): the motion holds her where she was after her jump, or hides her, and a far copy at
 her last pose would be drawn beside it.
 
+One exception ([ADR-0187](decisions/0187-slipstream-chase.md) D12): the crews of a slipstream break-in are sent the
+ships it shows them (`FarHullSight.shownInBreach`): the chaser's crew the host and his mates, and theirs her, from the
+locked tear (from `CLOSING` for a crew told it) until 200 ticks after the tear. They go on `voidcraft:far_hull_breach`,
+whatever the player's distance setting, at no place, each level pushed coarsest first inside the same byte budgets,
+and stealth withholds them as it withholds every far hull. The client keeps them apart (`FarHullClient.breachStore`),
+so the far pass never draws them; the break-in's picture draws them where it puts them, with `BreachHulls`.
+
 A ship that warps while this client holds only her far hull is not left standing until the stream drops her
 (`FarHullWarp`, `FarHullWarps`). The warp's outside picture finds her far hull where the event says she is, by place:
 the hull whose extent holds the point, which is her anchor. A point no far hull's extent holds is a ship this client
@@ -119,12 +126,14 @@ again inside the same budget. The GPU bytes `/voidcraftfar` shows are those the 
 
 ## Commands
 
-- `/voidcraftfar` (client, no permission): the setting, the store, and one line a hull: her owner (near, far or
+- `/voidcraftfar` (client, no permission): the setting, the store (`breach=` counts a break-in's ships), and one line a
+  hull: her owner (near, far or
   none), the level drawn, the levels held, their bytes, and the age of her last update.
 - `/voidcraftfar distance <km>` sets the ship visual distance.
 - `/voidcraftfar terrain` prints the distant-ground pass's source and counters ([distant terrain](distant-terrain.md)).
 - `/voidcraftdev farhull` (developer flag, level 4): the server's view: range rule, viewers, bytes sent, and one line
-  a ship (active or dormant, revision, the quads and bytes of each level, how many players are sent her, stealthed).
+  a ship (active or dormant, revision, the quads and bytes of each level, how many players are sent her, stealthed),
+  and a `break-in` line for each player sent a break-in's ships (how many, and the levels queued).
 - `/voidcraftdev farhull gallery [space]` spawns an Endeavour at 1 km, a Tempest at 3 km, an Endeavour at 4 km, the
   Cosco at 8 km and a Tempest at 10 km in front of you, in this dimension or with `space` only in `voidcraft:space`.
   Each waits until its ground is there to build on, and gives up after ten minutes. The Cosco and both Tempests are
