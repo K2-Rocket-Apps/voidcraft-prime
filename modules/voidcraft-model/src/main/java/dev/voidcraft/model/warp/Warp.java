@@ -187,7 +187,18 @@ public final class Warp {
         /** ADR-0186: the lane she is lined up on ends in the system you are in. */
         ALREADY_THERE("her lane ends in the system you are in", "hold here and wait for her"),
         /** ADR-0186: no route from your own charts reaches the end of her lane. */
-        NO_INTERCEPT_ROUTE("no route you have charted reaches the end of her lane", "chart it on the star map");
+        NO_INTERCEPT_ROUTE("no route you have charted reaches the end of her lane", "chart it on the star map"),
+        /**
+         * ADR-0187: SLIPSTREAM catches only a ship whose chase factor is lower than yours (Warp counts one higher in a
+         * chase). Appended, as every refusal after it, so no refusal's wire number moves.
+         */
+        NOT_FASTER("her warp is as high as yours", "raise your warp factor"),
+        /** ADR-0187: you would reach her less than 10 s before she arrives, or after; a break-in needs that long. */
+        CATCH_TOO_LATE("she arrives before you could break into her bubble", "INTERCEPT her at her arrival instead"),
+        /** ADR-0187: your chase factor is the higher, but on this lane her drive is the faster (Transwarp). */
+        SHE_IS_FASTER("her drive is faster than yours on this lane", "INTERCEPT her at her arrival instead"),
+        /** ADR-0187: you are already further down her lane than she is, so you never come up behind her. */
+        AHEAD_OF_HER("you are ahead of her on her lane", "INTERCEPT her at her arrival instead");
 
         /**
          * ADR-0171 Amendment 5's classification of every restriction: whether an emergency warp overrides it. An
@@ -210,7 +221,7 @@ public final class Warp {
                         IN_GRAVITY_WELL, NOT_IN_SPACE, NOT_CHARGED, BUBBLE_FULL, BUSY, NOTHING_TO_ABORT,
                         NOTHING_TO_RESUME, TOO_LATE, NOT_AUTHORISED, NOTHING_ARMED, NO_FUNCTIONAL_COIL,
                         NOT_LINED_UP, NO_DRIVE_CORE, FACTOR_TOO_HIGH, NO_WARP_READING, LANE_NOT_READ, ALREADY_THERE,
-                        NO_INTERCEPT_ROUTE -> false;
+                        NO_INTERCEPT_ROUTE, NOT_FASTER, CATCH_TOO_LATE, SHE_IS_FASTER, AHEAD_OF_HER -> false;
             };
         }
 
