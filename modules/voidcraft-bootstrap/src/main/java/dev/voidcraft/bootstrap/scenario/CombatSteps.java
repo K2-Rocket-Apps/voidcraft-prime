@@ -454,6 +454,215 @@ public final class CombatSteps {
                 });
     }
 
+    /** How near the line to her target a fixed mount must point before the pilot is done turning, degrees. */
+    static final double BEARING_TOLERANCE_DEGREES = 1.0;
+
+    /** The rate the pilot turns her at, per degree she is off the line, a second: she slows as she comes onto it. */
+    static final double TURN_RATE_PER_DEGREE = 0.5;
+
+    /** The fastest the pilot turns her, degrees a second. */
+    static final double TURN_MAX_DEGREES_PER_SECOND = 3.0;
+
+    /** How far her turn rate may stray from the one the pilot wants before a key is pressed, degrees a second. */
+    static final double TURN_RATE_BAND = 0.2;
+
+    /** Below this rate a ship on the line has stopped turning, degrees a second. */
+    static final double TURN_SETTLED_DEGREES_PER_SECOND = 0.5;
+
+    /** Ticks her turn rate is measured across, from her own frames. */
+    static final int TURN_RATE_TICKS = 5;
+
+    /** How long she may come no nearer the line, a key held, before the scenario says she cannot turn. */
+    static final int TURN_STALL_TICKS = 200;
+
+    /** The longest the pilot is given to bring a fixed mount to bear. */
+    static final int BEAR_TIMEOUT_TICKS = 1_200;
+
+    /**
+     * The pilot turns the ship with her own Helm and thrusters until her primary weapon, a fixed mount, points at a
+     * target's plotted position, and stops her there. She is flown on her turn rate, measured from her own frames: the
+     * pilot wants a rate toward the line of {@value #TURN_RATE_PER_DEGREE} degrees a second for each degree she is off
+     * it, at most {@value #TURN_MAX_DEGREES_PER_SECOND}, and presses Yaw Left or Yaw Right when she turns slower than
+     * that and All Stop when she turns faster, so she slows onto the line rather than coasting past it. Nothing places
+     * her; every press goes through the station pipeline and every reading is the engine's own frame.
+     *
+     * <p>A ship that cannot be turned onto the line says why, in words, rather than waiting: a mount that is gone, a
+     * press the pipeline refused, a turn key held while she came no nearer the line for {@value #TURN_STALL_TICKS}
+     * ticks, or the step's own limit, each naming how far off she still is, how many thrusters she has left and how
+     * many of them are starved of power.
+     *
+     * @param label the step label
+     * @param side the ship turning
+     * @param target the ship her mount is to bear on
+     * @param meanwhile what goes on every tick while she turns, such as the other ships' fire
+     * @return the step
+     */
+    public static ScenarioStep bearOn(String label, CrewedShip side, CrewedShip target,
+            java.util.function.Consumer<ScenarioRun> meanwhile) {
+        Holder<CrewAction> press = new Holder<>();
+        Holder<String> pressed = new Holder<>();
+        Holder<Integer> key = new Holder<>();
+        Holder<Double> nearest = new Holder<>();
+        Holder<Long> nearestAt = new Holder<>();
+        Holder<Double> started = new Holder<>();
+        Deque<double[]> recent = new ArrayDeque<>();
+        return ScenarioStep.of(ScenarioLifecycle.RUNNING, label,
+                side + "'s pilot to bring the spinal mount to bear on " + target, BEAR_TIMEOUT_TICKS,
+                run -> {
+                    press.value = null;
+                    pressed.value = null;
+                    key.value = 0;
+                    nearest.value = Double.POSITIVE_INFINITY;
+                    nearestAt.value = run.elapsedTicks();
+                    started.value = null;
+                    recent.clear();
+                },
+                run -> {
+                    ScenarioContext ctx = run.context();
+                    meanwhile.accept(run);
+                    ScenarioReadouts read = new ScenarioReadouts(ctx.systems());
+                    if (side.weapon(ctx).isEmpty()) {
+                        return StepOutcome.fail(cannotBear(side, target, "her spinal mount is destroyed"));
+                    }
+                    if (press.value != null) {
+                        Optional<CommandAcknowledgement> drained = ctx.crew().drainOf(press.value);
+                        if (drained.isEmpty()) {
+                            return StepOutcome.CONTINUE;
+                        }
+                        if (drained.orElseThrow().status() != CommandStatus.APPLIED) {
+                            return StepOutcome.fail(cannotBear(side, target, "her pilot's " + pressed.value
+                                    + " press was " + drained.orElseThrow().status()
+                                    + drained.orElseThrow().reason().map(code -> " " + code).orElse("")));
+                        }
+                    }
+                    Optional<Double> off = bearingError(ctx, side, target);
+                    if (off.isEmpty()) {
+                        return StepOutcome.CONTINUE;
+                    }
+                    double error = off.orElseThrow();
+                    long now = run.elapsedTicks();
+                    if (started.value == null) {
+                        started.value = error;
+                    }
+                    recent.addLast(new double[] {now, error});
+                    while (recent.size() > TURN_RATE_TICKS + 1) {
+                        recent.removeFirst();
+                    }
+                    if (recent.size() < 2) {
+                        return StepOutcome.CONTINUE;
+                    }
+                    double[] first = recent.peekFirst();
+                    // How fast her error is changing, degrees a second: negative while she closes a positive one.
+                    double closing = (error - first[1]) / ((now - first[0]) / 20.0);
+                    if (Math.abs(error) < nearest.value - 0.5) {
+                        nearest.value = Math.abs(error);
+                        nearestAt.value = now;
+                    }
+                    boolean on = Math.abs(error) <= BEARING_TOLERANCE_DEGREES;
+                    if (on && Math.abs(closing) <= TURN_SETTLED_DEGREES_PER_SECOND) {
+                        if (key.value != 0) {
+                            press(run, side, HelmManeuvers.ALL_STOP, "ALL STOP", press, pressed);
+                            key.value = 0;
+                            return StepOutcome.CONTINUE;
+                        }
+                        run.beat(String.format(Locale.ROOT, "%s: spinal mount bears on %s (turned %.1f degrees,"
+                                + " %.1f off its line)", side, target, Math.abs(started.value - error), error));
+                        return StepOutcome.DONE;
+                    }
+                    if (!on && key.value != 0 && now - nearestAt.value > TURN_STALL_TICKS) {
+                        return StepOutcome.fail(cannotBear(side, target, String.format(Locale.ROOT,
+                                "her pilot held %s for %.0f s and she came no nearer the line, %.1f degrees off; %s",
+                                pressed.value, TURN_STALL_TICKS / 20.0, error, thrusters(read, side.ship(ctx).key()))));
+                    }
+                    // A turn about up (Yaw Left) closes a positive error; the pilot wants it closing at a rate that
+                    // falls as she comes onto the line.
+                    double wanted = -Math.max(-TURN_MAX_DEGREES_PER_SECOND,
+                            Math.min(TURN_MAX_DEGREES_PER_SECOND, TURN_RATE_PER_DEGREE * error));
+                    int choice = closing > wanted + TURN_RATE_BAND ? 1 : closing < wanted - TURN_RATE_BAND ? -1 : 0;
+                    if (choice == key.value) {
+                        return StepOutcome.CONTINUE;
+                    }
+                    boolean firstTurn = key.value == 0 && pressed.value == null;
+                    press(run, side, choice > 0 ? HelmManeuvers.YAW_LEFT : choice < 0 ? HelmManeuvers.YAW_RIGHT
+                            : HelmManeuvers.ALL_STOP, choice > 0 ? "YAW LEFT" : choice < 0 ? "YAW RIGHT" : "ALL STOP",
+                            press, pressed);
+                    key.value = choice;
+                    if (choice != 0) {
+                        nearestAt.value = Math.max(nearestAt.value, now - TURN_STALL_TICKS / 2);
+                    }
+                    String line = String.format(Locale.ROOT, "%s: pilot presses %s to bring the spinal mount onto %s"
+                            + " (%.1f degrees off, turning %.1f degrees a second)", side, pressed.value, target,
+                            error, closing == 0 ? 0.0 : -closing);
+                    if (firstTurn) {
+                        run.beat(line);
+                    } else {
+                        run.note(line);
+                    }
+                    return StepOutcome.CONTINUE;
+                },
+                run -> {
+                    ScenarioContext ctx = run.context();
+                    String where = bearingError(ctx, side, target)
+                            .map(error -> String.format(Locale.ROOT, "still %.1f degrees off", error))
+                            .orElse("her frame or the mount's line could not be read");
+                    return cannotBear(side, target, where + " after " + BEAR_TIMEOUT_TICKS / 20 + " s; "
+                            + thrusters(new ScenarioReadouts(ctx.systems()), side.ship(ctx).key()));
+                });
+    }
+
+    private static void press(ScenarioRun run, CrewedShip side, HelmManeuvers.Key key, String name,
+            Holder<CrewAction> press, Holder<String> pressed) {
+        press.value = run.context().crew().helm(side.pilot(), key);
+        pressed.value = name;
+        if (press.value.refusedLocally().isPresent()) {
+            throw new ScenarioException(cannotBear(side, null, "her pilot's " + name + " press was refused at the"
+                    + " console: " + press.value.describe()));
+        }
+    }
+
+    private static String cannotBear(CrewedShip side, CrewedShip target, String why) {
+        return side + " cannot bring her spinal mount to bear" + (target == null ? "" : " on " + target) + ": " + why;
+    }
+
+    /** Her thrusters as the allocator sees them: how many are left, and how many are starved of power. */
+    private static String thrusters(ScenarioReadouts read, ShipKey ship) {
+        int engines = read.components(ship, dev.voidcraft.domain.propulsion.ThrusterTypes.MAIN_ENGINE).size();
+        int manoeuvring = read.components(ship, dev.voidcraft.domain.propulsion.ThrusterTypes.MANEUVERING_THRUSTER)
+                .size();
+        return String.format(Locale.ROOT, "%d main engines and %d manoeuvring thrusters left, %d starved of power",
+                engines, manoeuvring, read.starved(ship).size());
+    }
+
+    /**
+     * Signed degrees, about the world's up, from where a ship's primary weapon points to the line from its muzzle to a
+     * target's plotted position (its frame's anchor, where a guided round steers too): positive is a turn about up.
+     *
+     * @param ctx the context
+     * @param side the ship whose mount it is
+     * @param target the ship
+     * @return the angle, empty when the mount is gone or either frame cannot be read
+     */
+    static Optional<Double> bearingError(ScenarioContext ctx, CrewedShip side, CrewedShip target) {
+        ScenarioReadouts read = new ScenarioReadouts(ctx.systems());
+        ScenarioShip ship = side.ship(ctx);
+        Optional<ComponentRecord> mount = side.weapon(ctx).flatMap(key -> read.component(ship.key(), key));
+        Optional<dev.voidcraft.model.space.ShipFrame> frame = read.frame(ship);
+        Optional<dev.voidcraft.model.space.ShipFrame> aim = read.frame(target.ship(ctx));
+        if (mount.isEmpty() || frame.isEmpty() || aim.isEmpty()) {
+            return Optional.empty();
+        }
+        WorldPoint muzzle = frame.orElseThrow().toWorld(mount.orElseThrow().placement().cell().centreInModel());
+        dev.voidcraft.model.space.WorldVector facing = frame.orElseThrow().toWorld(
+                mount.orElseThrow().placement().forward());
+        WorldPoint at = aim.orElseThrow().worldAnchor();
+        double tx = at.x() - muzzle.x();
+        double tz = at.z() - muzzle.z();
+        // (facing x line) . up, and facing . line, in the horizontal plane.
+        double cross = facing.z() * tx - facing.x() * tz;
+        double dot = facing.x() * tx + facing.z() * tz;
+        return Optional.of(Math.toDegrees(Math.atan2(cross, dot)));
+    }
+
     private static double displacement(ScenarioReadouts read, ScenarioShip ship, WorldPoint from) {
         if (from == null) {
             return 0.0;

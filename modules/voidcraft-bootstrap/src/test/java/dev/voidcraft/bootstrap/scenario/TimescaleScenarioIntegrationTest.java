@@ -164,27 +164,12 @@ class TimescaleScenarioIntegrationTest {
             String name = normal.run.definition().id();
             System.out.printf("%s: 1.0x %d server ticks; 0.5x %d server ticks (%d steps)%n",
                     name, normal.serverTicks, half.serverTicks, half.steps);
-            if (name.equals("ambush")) {
-                // Whether the Warden disables Raider B in six salvos waits on the owner's balance decision
-                // (AmbushScenarioIntegrationTest.theWardenDisablesRaiderB); the same fight at half speed must
-                // still end the same way, whichever way that is.
-                assertTrue(normal.run.lifecycle().ended(), name + ": " + normal.run.lifecycle());
-                assertEquals(normal.run.lifecycle(), half.run.lifecycle(), name + ": " + half.run.failure());
-                assertEquals(verdict(normal.run.failure()), verdict(half.run.failure()), name);
-            } else {
-                assertEquals(ScenarioLifecycle.COMPLETED, normal.run.lifecycle(), name + ": " + normal.run.failure());
-                assertEquals(ScenarioLifecycle.COMPLETED, half.run.lifecycle(), name + ": " + half.run.failure());
-            }
+            assertEquals(ScenarioLifecycle.COMPLETED, normal.run.lifecycle(), name + ": " + normal.run.failure());
+            assertEquals(ScenarioLifecycle.COMPLETED, half.run.lifecycle(), name + ": " + half.run.failure());
             assertEquals(normal.labels, half.labels, name);
             assertEquals(outcomeHead(normal.run.outcome()), outcomeHead(half.run.outcome()), name);
             assertEquals(half.serverTicks / 2, half.steps, name);
         }
-    }
-
-    /** A failure's verdict, before the shield and hull numbers that follow it. */
-    private static String verdict(String failure) {
-        int numbers = failure.indexOf(": her shields");
-        return numbers < 0 ? failure : failure.substring(0, numbers);
     }
 
     /** The verdict before its first comma, which is where tick-dependent detail begins. */
@@ -212,6 +197,10 @@ class TimescaleScenarioIntegrationTest {
         long steps;
 
         private Fight(ScenarioDefinition definition) {
+            if (definition instanceof AmbushScenario) {
+                // The Warden turns her spinal mount onto Raider B with her own thrusters.
+                harness.world.integrateRotation(true);
+            }
             manager = new ScenarioManager(new ScenarioRegistry().register(definition), harness.systems, stage);
             harness.step(null);
             manager.start(definition.id(), request());

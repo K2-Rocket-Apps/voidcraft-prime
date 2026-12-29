@@ -136,6 +136,18 @@ the designation moves to Raider B (**TARGET CHANGE**), locks it, and fires salvo
 both raiders keep launching as long as they have power. The outcome is `Raider B DISABLED`, read
 the same way as the dogfight's, plus the ambush's own proof.
 
+Each salvo at Raider B is a beam then a torpedo, as in the dogfight. A torpedo stops at a charged
+face's bubble ([ADR-0108](decisions/0108-shield-contact-and-world-block-impacts.md)), and B's port
+face would come back up on the very tick every second round from the tube arrived. The beam knocks
+the face down and the torpedo goes through to her hull. The Warden's spinal mount faces her bow, so
+before each salvo her pilot turns her onto B, about 26 degrees the first time. The pilot uses the
+Helm's YAW LEFT, YAW RIGHT and ALL STOP keys, so she turns on her own thrusters; she is never placed.
+Both raiders keep firing while she turns. If she cannot come round (her mount destroyed, a key
+refused, thrusters shot off or starved), the run fails and says so: `Warden cannot bring her spinal
+mount to bear on Raider B: ...`, with the main engines and manoeuvring thrusters she has left.
+After six salvos with Raider B still powered, the run fails and says what her shields stopped,
+what reached her hull and how many warp cores are still lit.
+
 What it proves beyond the dogfight, each checked rather than narrated: two contacts in one seat's
 knowledge; a designation cycled between them with the console's own Next Target; hits from **both**
 raiders committed against one hull — attributed by the damage pipeline's own cause references, so

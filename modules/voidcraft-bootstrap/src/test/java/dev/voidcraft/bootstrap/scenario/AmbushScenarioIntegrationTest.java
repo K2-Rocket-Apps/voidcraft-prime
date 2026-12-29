@@ -9,8 +9,9 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /** ADR-0058: {@code scenario ambush} from one command to a disabled raider, in-process. */
 class AmbushScenarioIntegrationTest {
@@ -48,24 +49,71 @@ class AmbushScenarioIntegrationTest {
     /**
      * The fight's end: B's plant gone, her array dark and her Launch refused for want of a designation.
      *
-     * <p>Since the harness's rounds meet bubbles as the game's do, the Warden cannot reach it: B's port face stops
-     * her first three torpedoes, and after that the tube's 100-tick cooldown against the face's 200-tick recovery
-     * lands every second round on the tick the face comes back up, where it is spent on the bubble (ADR-0108), so
-     * one round in two reaches B's hull and the plant is still lit after six. What changes that is the owner's
-     * balance decision (see the 2026-12-29 report on {@code claude/ambush-raider-power}).
+     * <p>B's port face, ahead of the Warden's torpedo tube, stops her first three rounds at its bubble
+     * (ADR-0108), and after that the tube's 100-tick cooldown against the face's 200-tick recovery lands every
+     * second round on the tick the face comes back up. So, as in the dogfight, the Warden turns her spinal mount
+     * onto B with her own Helm once she changes target, and each salvo is the beam, which knocks the face down,
+     * then the torpedo, which goes through to her hull.
      */
     @Test
-    @Disabled("Raider B is not disabled in six salvos against a working port face: awaiting the owner's balance "
-            + "decision (tube cooldown against face recovery, a collapsing round's remainder, or a fight the Warden's "
-            + "spinal mount joins)")
     void theWardenDisablesRaiderB() {
-        Fight fight = Fight.fought();
+        Fight fight = Fight.fought(Variation.AS_WRITTEN);
+        // As written, her third torpedo takes both of B's generators.
+        DogfightScenarioIntegrationTest.assertBeats(fight.stage, "power generator destroyed (0 left)");
+        assertDisabled(fight);
+    }
+
+    /**
+     * The same fight under what differs from one run to the next and from the fake to the game, so that it does
+     * not pass by luck: where the player stands and faces, the engine's three physics steps a tick, and Valkyrien
+     * Skies' block masses and inertia, which slow her turn. Where each torpedo lands differs with them, so B may
+     * go dark with a core still lit but cut off from her launcher and array; the scenario's verdict decides.
+     */
+    @ParameterizedTest
+    @EnumSource(value = Variation.class, names = "AS_WRITTEN", mode = EnumSource.Mode.EXCLUDE)
+    void theWardenDisablesRaiderBWhateverVaries(Variation variation) {
+        assertDisabled(Fight.fought(variation));
+    }
+
+    private static void assertDisabled(Fight fight) {
         assertEquals(ScenarioLifecycle.COMPLETED, fight.run.lifecycle(), fight.run.failure() + "\n"
                 + fight.transcript);
         assertTrue(fight.run.outcome().contains("Raider B DISABLED"), fight.run.outcome());
-        DogfightScenarioIntegrationTest.assertBeats(fight.stage, "power generator destroyed (0 left)",
+        DogfightScenarioIntegrationTest.assertBeats(fight.stage, "spinal mount bears on Raider B",
                 "Launch - refused at the console, NO_DESIGNATION");
         fight.clear();
+    }
+
+    /** What may differ between two runs of the ambush; yaw in Minecraft's convention, 0 facing south. */
+    enum Variation {
+        AS_WRITTEN(0.5, 0.5, 0f, 1, false),
+        ELSEWHERE_FACING_EAST(512.5, -384.5, -90f, 1, false),
+        FACING_NORTH(0.5, 0.5, 180f, 1, false),
+        THREE_PHYSICS_STEPS(0.5, 0.5, 0f, 3, false),
+        ENGINE_MASSES(0.5, 0.5, 0f, 1, true),
+        ALL_TOGETHER(-1_024.5, 2_048.5, 90f, 3, true);
+
+        private final double x;
+        private final double z;
+        private final float yaw;
+        private final int physicsSteps;
+        private final boolean engineMasses;
+
+        Variation(double x, double z, float yaw, int physicsSteps, boolean engineMasses) {
+            this.x = x;
+            this.z = z;
+            this.yaw = yaw;
+            this.physicsSteps = physicsSteps;
+            this.engineMasses = engineMasses;
+        }
+
+        void apply(ScenarioHarness harness) {
+            harness.physicsStepsPerTick = physicsSteps;
+            if (engineMasses) {
+                harness.blockMass = ScenarioHarness.ENGINE_MASSES;
+                harness.blockInertia = true;
+            }
+        }
     }
 
     /** One ambush, from one command to its end. */
@@ -73,17 +121,25 @@ class AmbushScenarioIntegrationTest {
             String transcript) {
 
         static Fight fought() {
+            return fought(Variation.AS_WRITTEN);
+        }
+
+        static Fight fought(Variation variation) {
             ScenarioHarness harness = new ScenarioHarness();
+            variation.apply(harness);
+            // The Warden turns her spinal mount onto Raider B with her own thrusters, so her torque turns her.
+            harness.world.integrateRotation(true);
             FakeScenarioStage stage = new FakeScenarioStage(harness.world);
             ScenarioManager manager = new ScenarioManager(
                     new ScenarioRegistry().register(new AmbushScenario()), harness.systems, stage);
             harness.step(null);
             manager.start("ambush", new ScenarioStartRequest(FakeShipWorld.OVERWORLD,
-                    new WorldPoint(0.5, FakeScenarioStage.SURFACE_Y + 1, 0.5), 0f, Optional.of(PLAYER)));
+                    new WorldPoint(variation.x, FakeScenarioStage.SURFACE_Y + 1, variation.z), variation.yaw,
+                    Optional.of(PLAYER)));
             ScenarioRun run = manager.active().orElseThrow();
             harness.runUntil(manager, 12_000, () -> run.lifecycle().ended());
             String transcript = String.join("\n", stage.announcements());
-            System.out.println(transcript);
+            System.out.println("== " + variation + "\n" + transcript);
             return new Fight(harness, stage, manager, run, transcript);
         }
 

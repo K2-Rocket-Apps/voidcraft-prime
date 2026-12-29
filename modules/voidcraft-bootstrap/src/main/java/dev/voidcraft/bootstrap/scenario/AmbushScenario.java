@@ -17,6 +17,14 @@ import java.util.List;
  * until B's plant is gone, its array is dark and its Launch key is refused for want of a
  * designation, while both raiders keep firing and several rounds are in the air at once.
  *
+ * <p>B's port face stands between her plant and the Warden's tube. A torpedo meets a charged face at its bubble
+ * (ADR-0108), and the tube's 100-tick cooldown against a collapsed face's 200-tick recovery would land every
+ * second round on the tick the face comes back. So, as in the dogfight, each salvo at B is her spinal mount's
+ * beam, which knocks the face down, then the torpedo, which goes through to the hull. Her mount faces her bow,
+ * so before each salvo her pilot turns her onto B with the Helm's yaw keys on her own thrusters
+ * ({@link CombatSteps#bearOn}); the raiders go on firing while she turns, and if she cannot come round the
+ * scenario says why.
+ *
  * <p>What this proves over the dogfight is the multi-contact path: two contacts in one seat's
  * knowledge, a designation cycled between them with Next Target, two attackers' hits committed
  * against one hull, and more than one round in flight at a time.
@@ -164,6 +172,25 @@ public final class AmbushScenario implements ScenarioDefinition {
             }
             r.beat("Warden: salvo " + salvos[0] + " at Raider B");
         }));
+        // B stands 28 degrees round from the beam her spinal mount looks along, so she turns onto B with her own
+        // Helm, and holds her there each salvo, while both raiders go on firing. Then the dogfight's volley: the
+        // beam brings B's face down and the torpedo follows it in.
+        long[] raiderPressedAt = {Long.MIN_VALUE, Long.MIN_VALUE};
+        steps.add(CombatSteps.bearOn("warden-bears-on-b", warden, raiderB, r -> {
+            ScenarioContext ctx = r.context();
+            ScenarioReadouts read = new ScenarioReadouts(ctx.systems());
+            List<CrewedShip> raiders = List.of(raiderA, raiderB);
+            for (int i = 0; i < raiders.size(); i++) {
+                CrewedShip raider = raiders.get(i);
+                dev.voidcraft.model.ship.ShipKey key = raider.ship(ctx).key();
+                boolean ready = raider.launcher(ctx).map(tube -> read.launcherReady(key, tube)).orElse(false)
+                        && read.roundsLoaded(key) > 0;
+                if (ready && !CombatSteps.dark(ctx, raider) && r.elapsedTicks() - raiderPressedAt[i] >= 20) {
+                    raiderPressedAt[i] = r.elapsedTicks();
+                    r.note(ctx.crew().launch(raider.gunner()).describe());
+                }
+            }
+        }));
         steps.add(ScenarioStep.of(ScenarioLifecycle.RUNNING, "raiders-answer", "the raiders to answer while they can",
                 1, r -> {
                     ScenarioContext ctx = r.context();
@@ -174,6 +201,7 @@ public final class AmbushScenario implements ScenarioDefinition {
                         }
                     }
                 }, r -> StepOutcome.DONE, r -> ""));
+        steps.add(CombatSteps.fire("warden-beam-b", warden, raiderB));
         steps.add(CombatSteps.salvo("warden-torpedo-b", warden, raiderB));
         steps.add(CombatSteps.awaitRounds("salvo-lands", raiderB, List.of(warden, raiderA, raiderB)));
         steps.add(ScenarioStep.of(ScenarioLifecycle.RUNNING, "salvo-assess", "Raider B's power to settle", 200,
