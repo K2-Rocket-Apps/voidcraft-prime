@@ -1,0 +1,7 @@
+{
+  "parent": "voidcraft:block/warp_scanner",
+  "textures": {
+    "particle": "voidcraft:block/warp_scanner_blind",
+    "skin": "voidcraft:block/warp_scanner_blind"
+  }
+}

@@ -4,21 +4,21 @@
       "model": "voidcraft:block/warp_scanner_strategic"
     },
     "facing=north,phase=reading": {
-      "model": "voidcraft:block/warp_scanner_strategic"
+      "model": "voidcraft:block/warp_scanner_strategic_reading"
     },
     "facing=north,phase=blind": {
-      "model": "voidcraft:block/warp_scanner_strategic"
+      "model": "voidcraft:block/warp_scanner_strategic_blind"
     },
     "facing=east,phase=idle": {
       "model": "voidcraft:block/warp_scanner_strategic",
       "y": 90
     },
     "facing=east,phase=reading": {
-      "model": "voidcraft:block/warp_scanner_strategic",
+      "model": "voidcraft:block/warp_scanner_strategic_reading",
       "y": 90
     },
     "facing=east,phase=blind": {
-      "model": "voidcraft:block/warp_scanner_strategic",
+      "model": "voidcraft:block/warp_scanner_strategic_blind",
       "y": 90
     },
     "facing=south,phase=idle": {
@@ -26,11 +26,11 @@
       "y": 180
     },
     "facing=south,phase=reading": {
-      "model": "voidcraft:block/warp_scanner_strategic",
+      "model": "voidcraft:block/warp_scanner_strategic_reading",
       "y": 180
     },
     "facing=south,phase=blind": {
-      "model": "voidcraft:block/warp_scanner_strategic",
+      "model": "voidcraft:block/warp_scanner_strategic_blind",
       "y": 180
     },
     "facing=west,phase=idle": {
@@ -38,11 +38,11 @@
       "y": 270
     },
     "facing=west,phase=reading": {
-      "model": "voidcraft:block/warp_scanner_strategic",
+      "model": "voidcraft:block/warp_scanner_strategic_reading",
       "y": 270
     },
     "facing=west,phase=blind": {
-      "model": "voidcraft:block/warp_scanner_strategic",
+      "model": "voidcraft:block/warp_scanner_strategic_blind",
       "y": 270
     }
   }

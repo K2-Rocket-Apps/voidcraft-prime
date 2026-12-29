@@ -1,0 +1,7 @@
+{
+  "parent": "voidcraft:block/warp_scanner_strategic",
+  "textures": {
+    "particle": "voidcraft:block/warp_scanner_strategic_reading",
+    "skin": "voidcraft:block/warp_scanner_strategic_reading"
+  }
+}

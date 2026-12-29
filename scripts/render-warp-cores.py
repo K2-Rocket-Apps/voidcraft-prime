@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the Transwarp and Riptide drive cores in all five classes and every phase.
+"""Draws the Transwarp and Riptide drive cores and the warp scanner in all five classes and every phase.
 
     python3 scripts/render-warp-cores.py                 # rewrite every file this script owns
     python3 scripts/render-warp-cores.py --check         # change nothing; fail when a committed file differs
@@ -7,7 +7,8 @@
 
 Transwarp opens a square way: frames set one in the next down to a magenta throat, and black cubes with lit edges round
 its mouth, more of them the bigger the class. Riptide is a drum with eight sides and water going round in it, blue with
-amber where it is torn. Which phase a core is in shows by its light alone, on one shape.
+amber where it is torn. The scanner is an eye in a turned square: hoops round a lens that
+feel space bend. Which phase a block is in shows by its light alone, on one shape.
 """
 import itertools
 import math
@@ -32,7 +33,7 @@ kit.PALETTES.update({
 # Both turn with the block, which their blockstates say once they are there.
 _turns = kit.turns
 kit.turns = lambda family: family in FAMILIES or _turns(family)
-kit.TEXELS.update(transwarp_core=2, riptide_core=2)
+kit.TEXELS.update(transwarp_core=2, riptide_core=2, warp_scanner=2)
 machines = kit.load_script("render-five-class-machines.py")
 Machine, Art, slab, armoured, recess = machines.Machine, machines.Art, machines.slab, machines.armoured, machines.recess
 octagon, frame, bolt = machines.octagon, machines.frame, machines.bolt
@@ -43,7 +44,9 @@ CLASSES = (LIGHT, STANDARD, CAPITAL, SC, ST)
 MAGENTA, BURST, VOID = rgb("#FF47D9"), rgb("#FFD6FA"), rgb("#0B0712")
 SPLASH, FOAM, DEEP, TORN = rgb("#3FA9FF"), rgb("#D9F4FF"), rgb("#06131F"), rgb("#FF8F33")
 # How brightly each phase burns, and the light it casts on the metal round it.
-BURN = {"": 0.0, "_selected": 0.35, "_charging": 0.7, "_engaged": 1.0, "_damaged": 0.25}
+BURN = {"": 0.0, "_selected": 0.35, "_charging": 0.7, "_engaged": 1.0, "_damaged": 0.25,
+        "_reading": 1.0, "_blind": 0.2}
+READINGS = ("", "_reading", "_blind")
 FIELD, FIELD_PALE, NIGHT = rgb("#5CE0C6"), rgb("#E2FFF7"), rgb("#07161A")
 
 
@@ -274,7 +277,80 @@ def riptide_core(grade):
     return build
 
 
-FAMILIES = {"transwarp_core": transwarp_core, "riptide_core": riptide_core}
+def lens(build, reach):
+    """What the scanner looks with: hoops of a warped grid drawn in to a bright eye; blind, only snow."""
+    def paint(spot):
+        art, burn = Art(spot.width, spot.height, NIGHT), BURN[build.look]
+        cx, cy = middle(spot)
+        for y, x in itertools.product(range(art.height), range(art.width)):
+            dx, dy = (x + 0.5 - cx) / spot.texels, (y + 0.5 - cy) / spot.texels
+            r = math.hypot(dx, dy)
+            if r >= reach:
+                continue
+            if build.look == "_blind":
+                art.lamp(x, y, x + 1, y + 1, burnt(kit.DANGER, NIGHT, FIELD_PALE, 0.55 if (x * 5 + y * 11 + x * y) % 7 < 2
+                                                   else 0.08))
+                continue
+            # A square grid pulled toward the middle, as a warp field pulls it.
+            pull = 1.0 + 1.6 / (0.5 + r)
+            line = min(abs(((v * pull / 2.2) + 0.5) % 1.0 - 0.5) for v in (dx, dy)) < 0.13
+            power = 0.75 if line else 0.12
+            if r < 1.4:
+                power = 1.1 - 0.3 * r
+            art.lamp(x, y, x + 1, y + 1, burnt(FIELD, NIGHT, FIELD_PALE, power * max(0.22, burn)))
+        return art
+    return paint
+
+
+def warp_scanner(grade):
+    """An eye in a turned square: a lens in a round hood, and hoops standing out before it, one more for each class."""
+    build, c = Machine("warp_scanner", grade, READINGS, budget=170), kit.PALETTES[grade]
+    skin, face = skins(grade)
+    reach, hoops = {LIGHT: (3.5, 0), STANDARD: (4.5, 0), CAPITAL: (5, 1), SC: (5.5, 1), ST: (6, 2)}[grade]
+    deep = {LIGHT: 2, STANDARD: 3, CAPITAL: 4, SC: 4, ST: 5}[grade]
+    half = math.ceil(reach)
+    inner = wash(build, FIELD, NIGHT, 0.5)
+    recess(build, (8 - half, 8 - half, 8 + half, 8 + half), deep, face, inner, lens(build, half), skin,
+           back(build, FIELD, FIELD_PALE, NIGHT, False))
+    build.shine((8 - half + 1, 8 - half + 1, deep), (8 + half - 1, 8 + half - 1, deep + 1), glow(FIELD, 0.8))
+    metal = shift(c.plate, -8)[:3]
+    ring = {"front": lit_step(build, FIELD, NIGHT, FIELD_PALE, metal, 1, 2), "inner": inner, "outer": slab(c.plate, 18, 2),
+            "back": slab(c.steel, 8)}
+    octagon(build, half, 1, -1, deep, ring, skip=("back",), name="hood")
+    # The feelers: a post in each corner, which hold the hoops and end in a lit tip.
+    if grade != LIGHT:
+        far = {STANDARD: 2, CAPITAL: 3, SC: 4, ST: 4}[grade]
+        off = 6.5 if half < 6 else 6.25
+        for sx, sy in itertools.product((-1, 1), repeat=2):
+            x, y = 8 + sx * off, 8 + sy * off
+            build.box((x - 0.5, y - 0.5, -far), (x + 0.5, y + 0.5, 0),
+                      {"north": lit_all(build), "all": slab(c.trim, 14, 1)}, "feeler")
+        for k in range(hoops):
+            at = -far + 0.5 + 1.5 * k
+            octagon(build, {CAPITAL: 4, SC: 5, ST: 6}[grade] - 2 * k, 0.5, at, at + 0.5, ring, name=f"hoop {k}")
+    if grade in (SC, ST):
+        front_armour(build, grade)
+    return build
+
+
+def lit_all(build):
+    def paint(spot):
+        art = Art(spot.width, spot.height, NIGHT)
+        colour = kit.DANGER if build.look == "_blind" else FIELD
+        return art.lamp(0, 0, art.width, art.height, burnt(colour, NIGHT, FIELD_PALE, max(0.2, BURN[build.look] * 0.9)))
+    return paint
+
+
+FAMILIES = {"transwarp_core": transwarp_core, "riptide_core": riptide_core, "warp_scanner": warp_scanner}
+
+
+def phases_of(family):
+    return READINGS if family == "warp_scanner" else PHASES
+
+
+def unlit(family):
+    """What the block calls the phase its plain model shows."""
+    return "idle" if family == "warp_scanner" else "dormant"
 
 
 def column(family, grade, size=230):
@@ -293,8 +369,8 @@ def sheets(families, grades=CLASSES):
     drawn = {}
     for family in families:
         mine = [cells for name, grade, wrong, cells in made if name == family]
-        phases = PHASES
-        labels = [phase.strip("_") or "dormant" for phase in phases] + ["from low on the other side"]
+        phases = phases_of(family)
+        labels = [phase.strip("_") or unlit(family) for phase in phases] + ["from low on the other side"]
         drawn[family] = kit.grid_sheet(list(zip(labels, zip(*mine))), title=family, size=230)
     for family, grade, wrong, _ in made:
         if wrong:
@@ -303,16 +379,18 @@ def sheets(families, grades=CLASSES):
 
 
 def states(family, grade):
-    """The block's states, a phase and the way it faces, and the item, which is the core with its light lit."""
+    """The block's states, a phase and the way it faces, and the item, which is the block with its light lit."""
     name = family + (f"_{grade}" if grade else "")
     variants = {}
-    for (facing, turn), phase in itertools.product((("north", 0), ("east", 90), ("south", 180), ("west", 270)), PHASES):
+    for (facing, turn), phase in itertools.product((("north", 0), ("east", 90), ("south", 180), ("west", 270)),
+                                                  phases_of(family)):
         variant = {"model": f"voidcraft:block/{name}{phase}"}
         if turn:
             variant["y"] = turn
-        variants[f"facing={facing},phase={phase.strip('_') or 'dormant'}"] = variant
+        variants[f"facing={facing},phase={phase.strip('_') or unlit(family)}"] = variant
+    lit = "_reading" if family == "warp_scanner" else "_charging"
     return {kit.ASSETS / "blockstates" / f"{name}.json": kit.encoded({"variants": variants}),
-            kit.ASSETS / "models" / "item" / f"{name}.json": kit.encoded({"parent": f"voidcraft:block/{name}_charging"})}
+            kit.ASSETS / "models" / "item" / f"{name}.json": kit.encoded({"parent": f"voidcraft:block/{name}{lit}"})}
 
 
 def main(arguments):
