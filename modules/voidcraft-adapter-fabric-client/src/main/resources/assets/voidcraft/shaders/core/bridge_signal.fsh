@@ -12,7 +12,7 @@ void main() {
     float alpha = ink.a;
     vec2 block = floor(p / 3.0);
     float signal = fract(sin(dot(block, vec2(17.73, 41.55))) * 684.75);
-    light *= 0.94 + signal * 0.06;
+    light *= 0.94 + signal * 0.06 - 0.08 * smoothstep(0.4, 1.0, length(q));
     vec3 glow = vec3(1.0) - exp(-1.3 * light * Style.z);
     fragColor = vec4(mix(light, glow, Style.w), clamp(alpha, 0.0, 1.0));
 }

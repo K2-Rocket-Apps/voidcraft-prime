@@ -215,7 +215,8 @@ final class TargetDesk {
             }
         } else if (screen.tab == 1 && !networks(contact).isEmpty()) {
             int slot = 0;
-            for (var net : networks(contact)) {
+            var buses = networks(contact);
+            for (var net : buses) {
                 boolean selected = salvo != null && salvo.networkIndex() == net.index()
                         && salvo.networkVersion() == net.version();
                 var next = AimSpec.Salvo.network(net.index(), net.version(),
@@ -223,6 +224,28 @@ final class TargetDesk {
                 f.key(cell(rail, slot++, 2, y, rows), word("network", letter(net.index()),
                         Integer.bitCount(net.members())), COLOURS[net.index() - 1], true, selected,
                         () -> screen.submitSet(contact.token().value(), next.argument()), word("network_tip"));
+            }
+            int line = y + ((slot + 1) / 2) * (rows + 3);
+            int room = lower - line - 15;
+            if (room >= 29) {
+                pen.labelFitted(word("on_bus"), rail.x(), line + 1, rail.w(), HoloPen.INK, HoloPen.LEFT);
+                int at = 0;
+                for (var net : buses) {
+                    if (salvo != null && salvo.networkIndex() != 0 && salvo.networkIndex() != net.index()) {
+                        continue;
+                    }
+                    for (Part part : parts) {
+                        if ((net.members() & (1 << part.index())) == 0 || (at / 3 + 1) * 18 + 10 > room) {
+                            continue;
+                        }
+                        boolean chosen = salvo != null && (salvo.matches(part.index(), part.type())
+                                || salvo.networkIndex() == net.index() && salvo.networkVersion() == net.version());
+                        Box key = cell(rail, at++, 3, line + 13, 15);
+                        f.key(key, word("member", letter(net.index()), shortName(part.type()), part.index() + 1),
+                                COLOURS[net.index() - 1], live, chosen,
+                                () -> pick(screen, f, part.index()), tooltip(part));
+                    }
+                }
             }
         } else if (screen.tab == 2 || screen.tab == 1) {
             int slot = 0;
@@ -266,7 +289,7 @@ final class TargetDesk {
         Component hint = parts.isEmpty() ? word(live ? "need_scan" : "next")
                 : salvo != null && salvo.whole() ? word("priority")
                 : word("resolved", parts.size(), contact.ageTicks() / 20);
-        pen.captionFitted(hint, rail.x(), lower - 11, rail.w(), HoloPen.INK, HoloPen.LEFT);
+        pen.fitted(hint, rail.x(), lower - 12, rail.w(), HoloPen.INK, HoloPen.LEFT);
         actions(screen, f, rail, lower, salvo);
     }
 
@@ -310,7 +333,7 @@ final class TargetDesk {
                 f.banks.fireAllBearing().enabled(), false, TacticalBankButtons.FIRE_ALL_BEARING,
                 TacticalConsolePanel.componentOf(f.banks.fireAllBearing().tooltip()));
         y += 29;
-        f.pen.caption(word("faces"), rail.x(), y, HoloPen.INK, HoloPen.LEFT);
+        f.pen.label(word("faces"), rail.x(), y, HoloPen.INK, HoloPen.LEFT);
         double[] charge = HoloDefensePage.charges(f);
         for (ShieldRegion face : ShieldRegion.values()) {
             int i = face.ordinal();
@@ -330,8 +353,10 @@ final class TargetDesk {
                 true, screen.trackView, () -> screen.trackView = !screen.trackView, null);
         y += 20;
         f.pen.fitted(f.lockWord(), rail.x(), y, rail.w() / 2, f.lockRgb(), HoloPen.LEFT);
-        f.pen.fitted(f.words(f.target.readings().range()), rail.right(), y, rail.w() / 2,
-                HoloPen.TEXT, HoloPen.RIGHT);
+        if (f.designated != null) {
+            f.pen.fitted(f.words(f.target.readings().range()), rail.right(), y, rail.w() / 2,
+                    HoloPen.TEXT, HoloPen.RIGHT);
+        }
     }
 
     static double cut(Box box, double y) {
@@ -356,8 +381,8 @@ final class TargetDesk {
             screen.panX = screen.panY = 0;
         }, null);
         if (contact != null) {
-            pen.caption(word("depth." + lower(contact.tier())), x, y + 24, HoloPen.GREEN, HoloPen.LEFT);
-            pen.caption(word("age", contact.ageTicks() / 20), x, y + 35, HoloPen.INK, HoloPen.LEFT);
+            pen.label(word("depth." + lower(contact.tier())), x, y + 24, HoloPen.GREEN, HoloPen.LEFT);
+            pen.label(word("age", contact.ageTicks() / 20), x, y + 35, HoloPen.INK, HoloPen.LEFT);
             if (screen.picked == null || f.nowMs - screen.pickAt >= 1200) {
                 pen.captionFitted(f.words(f.target.readings().closing()), x, y + 46, 90,
                         HoloPen.TEXT, HoloPen.LEFT);
@@ -393,7 +418,7 @@ final class TargetDesk {
         int start = table.y() + 52;
         int end = table.bottom() - 52;
         double handle = end - (end - start) * screen.cut;
-        pen.caption(word("cut"), right - 1, start - 12, HoloPen.CYAN, HoloPen.RIGHT);
+        pen.label(word("cut"), right - 9, start - 3, HoloPen.CYAN, HoloPen.RIGHT);
         pen.line(right, start, right, end, HoloPen.CYAN, 0.5);
         for (int i = 0; i <= 10; i++) {
             double tick = start + i * (end - start) / 10.0;
@@ -412,11 +437,15 @@ final class TargetDesk {
                         x, footer - 14, table.w() - 32, HoloPen.AMBER, HoloPen.LEFT);
             }
         }
-        pen.fitted(f.words(f.target.readings().shield().reading()), x, footer, table.w() / 3,
-                HoloPen.CYAN, HoloPen.LEFT);
-        pen.fitted(f.words(f.target.readings().hull().reading()), right, footer, table.w() / 3,
-                HoloPen.GREEN, HoloPen.RIGHT);
-        pen.captionFitted(word("gesture"), x, footer + 14, table.w() - 20, HoloPen.DIM, HoloPen.LEFT);
+        if (contact != null) {
+            var shield = f.target.readings().shield().reading();
+            var hull = f.target.readings().hull().reading();
+            pen.fitted(word("shield", f.words(shield)), x, footer, table.w() / 3, HoloPen.CYAN, HoloPen.LEFT);
+            if (hull instanceof dev.voidcraft.client.tactical.TacticalReading.Known) {
+                pen.fitted(word("hull", f.words(hull)), right, footer, table.w() / 3, HoloPen.GREEN, HoloPen.RIGHT);
+            }
+        }
+        pen.fitted(word("gesture"), x, footer + 14, table.w() - 20, HoloPen.DIM, HoloPen.LEFT);
     }
 
     static void release(TacticalHoloScreen screen, TacticalHoloFrame f, double x, double y) {
@@ -497,12 +526,15 @@ final class TargetDesk {
                 for (PowerNetworkReading net : links) {
                     if ((net.members() & (1 << part.index())) != 0) {
                         colour = COLOURS[net.index() - 1];
-                        lit = aim instanceof AimSpec.Salvo salvo && salvo.networkIndex() == net.index()
+                        lit |= aim instanceof AimSpec.Salvo salvo && salvo.networkIndex() == net.index()
                                 && salvo.networkVersion() == net.version();
                         pen.caption(Component.literal(letter(net.index())), x + 5, y - 7, colour, HoloPen.LEFT);
                         break;
                     }
                 }
+            }
+            if (lit) {
+                colour = HoloPen.VIOLET;
             }
             double phase = f.config.motionReduced() ? 1 : Math.min(1, (age - 160 * (point.z() + 1)) / 280.0);
             if (phase <= 0) {
