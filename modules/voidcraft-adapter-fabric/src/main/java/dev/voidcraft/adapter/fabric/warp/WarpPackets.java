@@ -29,7 +29,11 @@ public final class WarpPackets {
     public static final ResourceLocation SCAN = new ResourceLocation("voidcraft", "warp_scan");
     /** ADR-0187: a break-in's cues, to the crews of the chaser and of the bubble she breaks into. */
     public static final ResourceLocation BREACH = new ResourceLocation("voidcraft", "warp_breach");
+    /** ADR-0187 C9: the Helm chase page, built for each crew from their own scanner and pursuit. */
+    public static final ResourceLocation CHASE = new ResourceLocation("voidcraft", "warp_chase");
 
+    private static final dev.voidcraft.contract.warp.WarpChaseCodec CHASE_CODEC =
+            new dev.voidcraft.contract.warp.WarpChaseCodec();
     private static final dev.voidcraft.contract.warp.WarpScanCodec SCAN_CODEC =
             new dev.voidcraft.contract.warp.WarpScanCodec();
 
@@ -122,6 +126,35 @@ public final class WarpPackets {
         FriendlyByteBuf buffer = PacketByteBufs.create();
         write(buffer, picture);
         ServerPlayNetworking.send(player, SCAN, buffer);
+        return true;
+    }
+
+    /** Reads a Helm chase page, strictly. */
+    public static dev.voidcraft.contract.warp.WarpChaseProjection readChase(FriendlyByteBuf buffer) {
+        if (buffer.readableBytes() > dev.voidcraft.contract.warp.WarpChaseCodec.MAX_BYTES + 5) {
+            throw new IllegalArgumentException("warp chase page exceeds its budget");
+        }
+        var page = CHASE_CODEC.decode(buffer.readByteArray(dev.voidcraft.contract.warp.WarpChaseCodec.MAX_BYTES));
+        if (buffer.isReadable()) {
+            throw new IllegalArgumentException("trailing warp chase bytes");
+        }
+        return page;
+    }
+
+    /**
+     * Sends one player their crew's Helm chase page, already encoded.
+     *
+     * @param player who
+     * @param page the page's bytes
+     * @return whether the player's client accepted the channel and was sent it
+     */
+    public static boolean sendChase(ServerPlayer player, byte[] page) {
+        if (player == null || !ServerPlayNetworking.canSend(player, CHASE)) {
+            return false;
+        }
+        FriendlyByteBuf buffer = PacketByteBufs.create();
+        buffer.writeByteArray(page);
+        ServerPlayNetworking.send(player, CHASE, buffer);
         return true;
     }
 

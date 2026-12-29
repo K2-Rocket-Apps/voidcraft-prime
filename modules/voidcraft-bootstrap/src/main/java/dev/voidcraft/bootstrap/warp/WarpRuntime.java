@@ -400,6 +400,10 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     /** The last picture each player was sent, so an unchanged one is not sent again. */
     private final Map<UUID, byte[]> scanSent = new HashMap<>();
     private final dev.voidcraft.contract.warp.WarpScanCodec scanCodec = new dev.voidcraft.contract.warp.WarpScanCodec();
+    /** ADR-0187 C9: the Helm chase page each player was last sent. */
+    private final Map<UUID, byte[]> chaseSent = new HashMap<>();
+    private final dev.voidcraft.contract.warp.WarpChaseCodec chaseCodec =
+            new dev.voidcraft.contract.warp.WarpChaseCodec();
     /**
      * How near her corridor slot someone must be to be in it, metres: one farther away has been taken somewhere else
      * (a teleport, a scenario putting its player back), and is neither carried by her nor put out on her lane.
@@ -3886,8 +3890,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     public void onDisconnect(ServerPlayer player) {
         // Their client forgets every warp; back aboard, they are told her drive afresh.
         carriedBy.remove(player.getUUID());
-        // And their scan picture: the next scan sends it again however little it changed.
+        // And their scan picture and chase page: the next scan sends them again however little they changed.
         forgetScans(scanSent, player.getUUID());
+        forgetScans(chaseSent, player.getUUID());
         audience.disconnected(player.getUUID());
         Optional<ShipKey> aboard = ships.shipCarrying(player);
         if (aboard.isEmpty() || !records.containsKey(aboard.get())) {
@@ -3911,8 +3916,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      */
     public void onJoin(ServerPlayer player) {
         joined.add(player.getUUID());
-        // Their client cleared its scan picture on joining: a relog between two scans is sent it again.
+        // Their client cleared its scan picture and chase page on joining: a relog between two scans is sent them.
         forgetScans(scanSent, player.getUUID());
+        forgetScans(chaseSent, player.getUUID());
         WarpJournal.CrewRecord record = crewRecords.get(player.getUUID());
         if (record != null && journalOf(record.ship()).moveGeneration() != record.moveGeneration()) {
             placeOnJoin.put(player.getUUID(), record.ship());
@@ -4244,6 +4250,61 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         // changed dimension is told to let go of the picture too.
         deliverScans(encoded, scanSent, scanCodec.encode(dev.voidcraft.contract.warp.WarpScanProjection.none()),
                 (id, bytes) -> WarpPackets.sendScan(server.getPlayerList().getPlayer(id), bytes));
+        chasePages(crews);
+    }
+
+    /**
+     * ADR-0187 C9: right after the scan, every crew in space is told their Helm chase page, from the picture just
+     * made and their pursuit; sent only when it changed, and the empty page once to one no longer on such a crew.
+     */
+    private void chasePages(Map<ShipKey, List<UUID>> crews) {
+        Map<UUID, byte[]> encoded = new HashMap<>();
+        if (config.enabled() && config.chase()) {
+            for (Map.Entry<ShipKey, List<UUID>> crew : crews.entrySet()) {
+                dev.voidcraft.contract.warp.WarpChaseProjection page = chasePageOf(crew.getKey());
+                if (page.equals(dev.voidcraft.contract.warp.WarpChaseProjection.NONE)) {
+                    continue;
+                }
+                byte[] bytes = chaseCodec.encode(page);
+                crew.getValue().forEach(player -> encoded.put(player, bytes));
+            }
+        }
+        deliverScans(encoded, chaseSent, chaseCodec.encode(dev.voidcraft.contract.warp.WarpChaseProjection.NONE),
+                (id, bytes) -> WarpPackets.sendChase(server.getPlayerList().getPlayer(id), bytes));
+    }
+
+    /**
+     * ADR-0187 C9: one ship's Helm chase page, from her scanner's latest picture (as a crew member her stealth-hidden
+     * targets are hidden from would see it) and her pursuit, reckoned as the join is.
+     *
+     * @param ship the chasing ship
+     * @return her page
+     */
+    public dev.voidcraft.contract.warp.WarpChaseProjection chasePageOf(ShipKey ship) {
+        WarpRecord mine = recordOf(ship);
+        int yours = dev.voidcraft.domain.warp.SlipstreamSolve.chaseFactor(flownFactor(ship, mine), mine.way());
+        Optional<WarpChasePage.Pursued> pursued = chases.of(ship).map(p -> {
+            ShipKey host = hostOf(p.chased());
+            WarpRecord hers = recordOf(host);
+            int factor = flownFactor(host, hers);
+            Optional<WarpLeg> leg = hers.leg();
+            int progress = runOf(hers).map(run -> (int) Math.round(run.at(clock))).orElse(0);
+            Long arrival = arrivalTickOf(host);
+            dev.voidcraft.contract.warp.WarpChaseProjection.Row row = WarpChasePage.pursuedRow(p.handle(),
+                    hers.way(), factor,
+                    leg.map(l -> l.fromName().isBlank() ? l.from().path() : l.fromName()).orElse(""),
+                    leg.map(l -> l.toName().isBlank() ? l.to().path() : l.toName()).orElse(""), progress,
+                    arrival == null ? -1 : Math.max(0, arrival - clock), p.solved(), p.join(), p.why(), yours,
+                    dev.voidcraft.domain.warp.SlipstreamSolve.chaseFactor(factor, hers.way()), clock);
+            return new WarpChasePage.Pursued(p.handle(),
+                    dev.voidcraft.contract.warp.WarpChaseProjection.Side.values()[p.side().ordinal()],
+                    p.join(), row);
+        });
+        int mates = pursued.isEmpty() ? 0
+                : groups.of(hostOf(chases.of(ship).orElseThrow().chased())).map(g -> g.members().size()).orElse(1);
+        return WarpChasePage.build(scans.latest(ship), pursued,
+                handle -> scans.resolveWake(ship, handle).map(dev.voidcraft.domain.warp.WarpWakes.Wake::factor)
+                        .orElse(0), yours, mates, config.chaseMaxShips());
     }
 
     /**

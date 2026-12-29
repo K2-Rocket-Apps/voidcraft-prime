@@ -3743,7 +3743,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         registry, allocation, helm, engageAll, consoleClaims,
                         ship -> Optional.ofNullable(warp).map(drive -> drive.assess(ship)),
                         ship -> Optional.ofNullable(planet).flatMap(planets -> planets.latestProgress(ship)),
-                        ship -> Optional.ofNullable(warp).flatMap(drive -> drive.scanOf(ship)));
+                        ship -> Optional.ofNullable(warp).flatMap(drive -> drive.scanOf(ship)),
+                        ship -> Optional.ofNullable(warp).map(drive -> drive.chasePageOf(ship)));
         lumen = lumenRuntime;
         bridgeReadouts.useLumen(lumenRuntime.seats());
         // ADR-0141 D5: each ship computer's own seat reads what its consoles would show, to the computer's tap only.
