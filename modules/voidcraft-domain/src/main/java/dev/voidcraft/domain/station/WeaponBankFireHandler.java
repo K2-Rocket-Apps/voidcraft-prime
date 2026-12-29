@@ -163,6 +163,9 @@ public final class WeaponBankFireHandler implements StationCommandHandler {
         // Keep the solved point paired with its own ship in planner order, designation first.
         List<SeatAim.Target> solved = new ArrayList<>();
         target.ifPresent(solved::add);
+        if (target.isPresent() && payload.aim() != AimMode.BORESIGHT) {
+            solved.addAll(aim.spread(command.session(), ship, command.tick()));
+        }
         if (payload.aim() == AimMode.EVERY_HOSTILE || payload.aim() == AimMode.TRACKED) {
             // ADR-0106 (amending ADR-0093): the designation and every other target share the press, its guns spread
             // evenly over them. EVERY_HOSTILE's others are the hostiles this seat's sensors hold; TRACKED's are the
@@ -171,8 +174,10 @@ public final class WeaponBankFireHandler implements StationCommandHandler {
             boolean tracked = payload.aim() == AimMode.TRACKED;
             if (target.isPresent()) {
                 // A TRACKED press offers a tube only a target past a torpedo's arming run: one nearer is a dud.
-                targets.add(new WeaponBankPlanner.SpreadTarget(target.orElseThrow().aim(),
-                        !tracked || pastArmingRun(target.orElseThrow(), frame)));
+                for (SeatAim.Target point : solved) {
+                    targets.add(new WeaponBankPlanner.SpreadTarget(point.aim(),
+                            !tracked || pastArmingRun(point, frame)));
+                }
                 List<SeatAim.Target> others = tracked
                         ? aim.tracked(command.session(), ship, command.tick())
                         : aim.hostiles(command.session(), ship, command.tick());
@@ -187,6 +192,9 @@ public final class WeaponBankFireHandler implements StationCommandHandler {
             }
             // The press's own sequence turns the ties, so lone shots go round every target (ADR-0106).
             plan = WeaponBankPlanner.planSpread(candidates, targets, line, sequence);
+        } else if (solved.size() > 1) {
+            plan = WeaponBankPlanner.planSpread(candidates, solved.stream()
+                    .map(point -> new WeaponBankPlanner.SpreadTarget(point.aim(), true)).toList(), line, sequence);
         } else {
             // ADR-0095: a mount whose shot cannot reach the target's nearest skin is refused, not fired.
             plan = WeaponBankPlanner.planAt(candidates, target.map(SeatAim.Target::aim), payload.aim(), line);

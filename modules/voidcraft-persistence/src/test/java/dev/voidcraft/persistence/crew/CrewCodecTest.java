@@ -88,7 +88,7 @@ class CrewCodecTest {
             // sets it aside, as it would EMERGENCY (olderWarpOrdersReadTheSame, theWaysOfGoingRoundTrip).
             // V4 replaces the optional subsystem index with AimSpec. RecordCodec converts the v1–v3 shape.
             // SubsystemMarkPayload is additive. The frozen targeting fixture covers both old selection forms.
-            "d8de3b15d62e04d49b5456e9bb8672525b67f8fa813232e0c3ec6cd5a2813123";
+            "6dc811f744652616e02fb968de1747f7f4f3cd9f3b1a68702e4125fb8fc1caf3";
 
     /**
      * The shape of {@link CrewIdentities}: two longs. Kept on its own pin and {@link CrewCodec#IDENTITIES_VERSION}

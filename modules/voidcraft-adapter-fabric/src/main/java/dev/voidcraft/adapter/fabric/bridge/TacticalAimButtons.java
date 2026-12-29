@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.bridge;
 
 import dev.voidcraft.model.targeting.AimSpec;
 import dev.voidcraft.model.targeting.HullArea;
+import dev.voidcraft.model.targeting.TargetGroup;
 import dev.voidcraft.model.targeting.TargetSystem;
 import java.util.ArrayList;
 import java.util.List;
@@ -61,6 +62,47 @@ public final class TacticalAimButtons {
         }
     }
 
+    public static final int GROUP = 56;
+    public static final int WHOLE = 64;
+    public static final int DISABLE = 65;
+    public static final int DESTROY = 66;
+    public static final int FOCUS = 67;
+    public static final int SPREAD = 68;
+    public static final int CONFIRM_DESTROY = 69;
+    public static final int PART = 109;
+
+    private static Optional<AimSpec> order(int id, BridgeStatusSource.AimState held) {
+        int flags = held.aim() instanceof AimSpec.Salvo salvo ? salvo.argument() : 0;
+        int policy = flags & (AimSpec.Salvo.DESTROY | AimSpec.Salvo.SPREAD);
+        if (id >= PART) {
+            int index = id - PART;
+            if (!held.parts().contains(index)) {
+                return Optional.empty();
+            }
+            int mask = (flags & 0xffff) ^ (1 << index);
+            return Optional.of(mask == 0 ? AimSpec.centre() : new AimSpec.Salvo(mask | policy));
+        }
+        if (id < WHOLE) {
+            return Optional.of(new AimSpec.Salvo(TargetGroup.values()[id - GROUP].bit() | policy));
+        }
+        if (id == WHOLE) {
+            return Optional.of(new AimSpec.Salvo(AimSpec.Salvo.SHIP));
+        }
+        if (!(held.aim() instanceof AimSpec.Salvo current)) {
+            return Optional.empty();
+        }
+        return switch (id) {
+            case DISABLE -> Optional.of(new AimSpec.Salvo(flags & ~AimSpec.Salvo.DESTROY));
+            case DESTROY -> current.whole() ? Optional.empty()
+                    : Optional.of(new AimSpec.Salvo(flags | AimSpec.Salvo.DESTROY));
+            case CONFIRM_DESTROY -> current.whole() ? Optional.of(new AimSpec.Salvo(flags | AimSpec.Salvo.DESTROY))
+                    : Optional.empty();
+            case FOCUS -> Optional.of(new AimSpec.Salvo(flags & ~AimSpec.Salvo.SPREAD));
+            case SPREAD -> Optional.of(new AimSpec.Salvo(flags | AimSpec.Salvo.SPREAD));
+            default -> Optional.empty();
+        };
+    }
+
     private TacticalAimButtons() {
     }
 
@@ -77,6 +119,12 @@ public final class TacticalAimButtons {
         ids.add(MARK);
         ids.add(PART_PREVIOUS);
         ids.add(PART_NEXT);
+        for (int id = GROUP; id <= CONFIRM_DESTROY; id++) {
+            ids.add(id);
+        }
+        for (int index = 0; index < 16; index++) {
+            ids.add(PART + index);
+        }
         return List.copyOf(ids);
     }
 
@@ -92,7 +140,8 @@ public final class TacticalAimButtons {
 
     /** @return whether this Tactical key is an aim key */
     public static boolean isAimKey(int id) {
-        return id >= CENTRE && id <= PART_NEXT;
+        return id >= CENTRE && id <= PART_NEXT || id >= GROUP && id <= CONFIRM_DESTROY
+                || id >= PART && id < PART + 16;
     }
 
     /**
@@ -109,6 +158,9 @@ public final class TacticalAimButtons {
         }
         BridgeStatusSource.AimState held = state.get();
         AimSpec aim;
+        if (id >= GROUP) {
+            return order(id, held).map(value -> new Press(held.token(), value));
+        }
         if (id == CENTRE) {
             aim = AimSpec.centre();
         } else if (id < AREA_BASE) {

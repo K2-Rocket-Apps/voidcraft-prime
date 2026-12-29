@@ -16,6 +16,16 @@ import org.junit.jupiter.api.Test;
 class AimSpecTest {
 
     @Test
+    void salvoKeepsTheWholeSetAndRejectsEmptyOrOversizedOrders() {
+        AimSpec order = AimSpec.decode(5, 0x03058001);
+        assertEquals(0x03058001, order.argument());
+        assertThrows(IllegalArgumentException.class, () -> AimSpec.decode(5, 0));
+        assertThrows(IllegalArgumentException.class, () -> AimSpec.decode(5, 0x001f0000));
+        assertThrows(IllegalArgumentException.class, () -> AimSpec.decode(5, 0x04000001));
+        assertThrows(IllegalArgumentException.class, () -> AimSpec.decode(5, -1));
+    }
+
+    @Test
     @DisplayName("an old designation's subsystem index reads as a SUBSYSTEM aim, none as CENTRE")
     void anOldDesignationKeepsItsMeaning() {
         assertEquals(AimSpec.centre(), AimSpec.fromLegacy(OptionalInt.empty()));

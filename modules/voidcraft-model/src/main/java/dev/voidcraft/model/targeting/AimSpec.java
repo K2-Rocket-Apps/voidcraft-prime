@@ -140,6 +140,78 @@ public sealed interface AimSpec {
         }
     }
 
+    /**
+     * One atomic order over the current disclosed inventory. Bits 0..15 name explicit entries,
+     * 16..23 select up to four live filters, 24..26 carry goal, distribution and whole-ship mode.
+     * Every explicit entry must still be visible at execution. Group filters include later scans.
+     */
+    record Salvo(int argument) implements AimSpec {
+        public static final int DESTROY = 1 << 24;
+        public static final int SPREAD = 1 << 25;
+        public static final int SHIP = 1 << 26;
+
+        public Salvo {
+            int members = argument & 0xffffff;
+            boolean whole = (argument & SHIP) != 0;
+            if ((argument >>> 27) != 0 || whole != (members == 0)
+                    || Integer.bitCount(members >>> 16) > 4) {
+                throw new IllegalArgumentException("invalid salvo selection");
+            }
+        }
+
+        @Override
+        public int kind() {
+            return 5;
+        }
+
+        public boolean whole() {
+            return (argument & SHIP) != 0;
+        }
+
+        public boolean spread() {
+            return (argument & SPREAD) != 0;
+        }
+
+        public boolean destroy() {
+            return (argument & DESTROY) != 0;
+        }
+
+        public int parts() {
+            return argument & 0xffff;
+        }
+
+        public boolean includes(TargetGroup group) {
+            return (argument & group.bit()) != 0;
+        }
+
+        public boolean matches(int index, dev.voidcraft.model.sensor.SubsystemClass type) {
+            if (whole()) {
+                return shipPriority(type) < 5;
+            }
+            if (index >= 0 && index < 16 && (parts() & (1 << index)) != 0) {
+                return true;
+            }
+            for (TargetGroup group : TargetGroup.values()) {
+                if (includes(group) && group.covers(type)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /** Whole ship orders exhaust generation before weapons, other power and propulsion. */
+        public int shipPriority(dev.voidcraft.model.sensor.SubsystemClass type) {
+            return switch (type) {
+                case POWER_PLANT -> 0;
+                case WEAPON, LAUNCHER -> 1;
+                case POWER_STORAGE -> 2;
+                case POWER -> destroy() ? 3 : 5;
+                case PROPULSION -> 4;
+                default -> 5;
+            };
+        }
+    }
+
     /** @return the centre aim */
     static AimSpec centre() {
         return new Centre();
@@ -170,6 +242,8 @@ public sealed interface AimSpec {
      */
     static AimSpec decode(int kind, int argument) {
         switch (kind) {
+            case 5:
+                return new Salvo(argument);
             case KIND_CENTRE:
                 requireZero(kind, argument);
                 return centre();
@@ -202,6 +276,6 @@ public sealed interface AimSpec {
     /** @return one aim of each kind, for tests and the manual */
     static List<AimSpec> examples() {
         return List.of(centre(), new Area(HullArea.MIDSHIPS_UPPER), new Subsystem(3),
-                new SystemClass(TargetSystem.SHIELDS), scienceMark());
+                new SystemClass(TargetSystem.SHIELDS), scienceMark(), new Salvo(Salvo.SHIP));
     }
 }

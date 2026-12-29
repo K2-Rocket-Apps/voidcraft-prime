@@ -19,6 +19,17 @@ import org.junit.jupiter.api.Test;
  */
 class TacticalAimButtonsTest {
 
+    @Test
+    void wholeShipNeedsASeparateDestructionPressAndGuessesAreRefused() {
+        var ship = new AimSpec.Salvo(AimSpec.Salvo.SHIP);
+        assertEquals(ship, aimAfter(TacticalAimButtons.WHOLE, AimSpec.centre()));
+        var held = new BridgeStatusSource.AimState(77L, ship, List.of(0, 2, 5));
+        assertTrue(TacticalAimButtons.press(TacticalAimButtons.DESTROY, Optional.of(held)).isEmpty());
+        assertTrue(TacticalAimButtons.press(TacticalAimButtons.PART + 1, Optional.of(held)).isEmpty());
+        assertEquals(new AimSpec.Salvo(AimSpec.Salvo.SHIP | AimSpec.Salvo.DESTROY),
+                aimAfter(TacticalAimButtons.CONFIRM_DESTROY, ship));
+    }
+
     private static final BridgeStatusSource.AimState HELD = new BridgeStatusSource.AimState(
             77L, AimSpec.centre(), List.of(0, 2, 5));
 
@@ -27,7 +38,7 @@ class TacticalAimButtonsTest {
     void idsAreDistinctBytes() {
         List<Integer> ids = TacticalAimButtons.ids();
         assertEquals(ids.size(), new HashSet<>(ids).size());
-        assertEquals(1 + TargetSystem.values().length + HullArea.values().length + 3, ids.size());
+        assertEquals(1 + TargetSystem.values().length + HullArea.values().length + 3 + 14 + 16, ids.size());
         for (int id : ids) {
             assertTrue(id >= Byte.MIN_VALUE && id <= Byte.MAX_VALUE, "id " + id);
         }

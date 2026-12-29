@@ -149,7 +149,7 @@ public final class TargetSolutionService {
         if (aim instanceof AimSpec.Subsystem subsystem) {
             return subsystem(context, record, subsystem.index(), now);
         }
-        if (aim instanceof AimSpec.SystemClass) {
+        if (aim instanceof AimSpec.SystemClass || aim instanceof AimSpec.Salvo) {
             List<SubsystemAimPoint> entries = entriesOf(context, record, aim, now);
             if (entries.isEmpty()) {
                 return TargetSelection.refused(TargetRefusal.SUBSYSTEM_UNAVAILABLE);
@@ -184,7 +184,8 @@ public final class TargetSolutionService {
         Objects.requireNonNull(context, "context");
         Objects.requireNonNull(designation, "designation");
         Objects.requireNonNull(now, "now");
-        if (!(designation.aim() instanceof AimSpec.SystemClass)) {
+        if (!(designation.aim() instanceof AimSpec.SystemClass)
+                && !(designation.aim() instanceof AimSpec.Salvo)) {
             return List.of();
         }
         Optional<ContactRecord> held = ledger.resolve(context.id(), designation.contact());
@@ -196,7 +197,8 @@ public final class TargetSolutionService {
 
     private List<SubsystemAimPoint> entriesOf(
             ObserverContext context, ContactRecord record, AimSpec aim, TickStamp now) {
-        AimSpec.SystemClass system = (AimSpec.SystemClass) aim;
+        AimSpec.Salvo order = aim instanceof AimSpec.Salvo salvo ? salvo : null;
+        int required = order == null ? 0 : order.parts();
         Optional<DiscoveredSubsystems.Discovery> discovery = discovered.discoveryOf(context.id(), record.target());
         if (discovery.isEmpty()) {
             return List.of();
@@ -204,11 +206,35 @@ public final class TargetSolutionService {
         int analysisAge = ageOf(discovery.get(), now);
         List<SubsystemAimPoint> entries = new ArrayList<>();
         for (SubsystemIdentity identity : discovery.get().subsystems()) {
-            if (system.system().covers(identity.subsystemClass()) && entitled(context, identity)) {
+            boolean selected = order == null
+                    ? ((AimSpec.SystemClass) aim).system().covers(identity.subsystemClass())
+                    : order.matches(identity.index(), identity.subsystemClass());
+            if (selected && entitled(context, identity)) {
+                if (identity.index() < 16) {
+                    required &= ~(1 << identity.index());
+                }
+                if (order != null && !order.destroy() && offline(record, identity.index())) {
+                    continue;
+                }
                 entries.add(aimPointOf(identity, analysisAge));
             }
         }
+        if (required != 0) {
+            return List.of();
+        }
+        if (order != null && order.whole()) {
+            entries.sort(java.util.Comparator.comparingInt(entry -> order.shipPriority(entry.subsystemClass())));
+        }
         return List.copyOf(entries);
+    }
+
+    private static boolean offline(ContactRecord record, int index) {
+        for (var field : record.believed()) {
+            if (field.field() == dev.voidcraft.model.sensor.KnowledgeField.SUBSYSTEM_HEALTH && index-- == 0) {
+                return field.value() instanceof dev.voidcraft.model.sensor.DisclosedValue.Exact hp && hp.value() == 0;
+            }
+        }
+        return false;
     }
 
     /**

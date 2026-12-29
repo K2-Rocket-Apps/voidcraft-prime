@@ -245,6 +245,16 @@ class TargetSolutionServiceTest {
             }
         }
 
+        @Test
+        void wholeShipStartsAtTheReactorAndOneMissingMemberRejectsEverything() {
+            Scene scene = analysedBy(2L, SweepFixtures.tactical());
+            var whole = dev.voidcraft.model.targeting.AimSpec.decode(5, 1 << 26);
+            var result = aimed(scene, whole).solution().orElseThrow();
+            assertEquals(SubsystemClass.POWER_PLANT, result.subsystem().orElseThrow().subsystemClass());
+            var guessed = dev.voidcraft.model.targeting.AimSpec.decode(5, 0x8001);
+            assertFalse(aimed(scene, guessed).resolved());
+        }
+
         /** The Target page's part keys step through exactly the parts the seat's own analysis resolved. */
         @Test
         void toldPartsAreTheSeatsOwnAnalysisInIndexOrder() {

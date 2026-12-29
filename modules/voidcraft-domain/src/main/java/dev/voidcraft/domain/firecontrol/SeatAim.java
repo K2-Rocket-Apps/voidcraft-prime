@@ -70,6 +70,11 @@ public interface SeatAim {
      */
     Optional<Target> designated(StationSession session, ShipHandle ship, TickStamp tick);
 
+    /** Additional points at the designated contact, only for a spread order. */
+    default List<Target> spread(StationSession session, ShipHandle ship, TickStamp tick) {
+        return List.of();
+    }
+
     /**
      * The most other hostiles one {@code EVERY_HOSTILE} press aims at beside the designation (ADR-0093; raised by
      * ADR-0106 so a fleet's every ship is under fire at once).
@@ -197,6 +202,28 @@ public interface SeatAim {
             }
 
             @Override
+            public List<Target> spread(StationSession session, ShipHandle ship, TickStamp tick) {
+                Optional<ObserverContext> observer = observerOn(session, ship);
+                Optional<TargetDesignation> current = observer.flatMap(o -> designations.of(o.id()));
+                if (current.isEmpty() || !(current.get().aim() instanceof AimSpec.Salvo salvo) || !salvo.spread()) {
+                    return List.of();
+                }
+                List<SubsystemAimPoint> entries = solutions.systemEntries(observer.get(), current.get(), tick);
+                List<Target> points = new ArrayList<>();
+                for (int index = 1; index < Math.min(8, entries.size()); index++) {
+                    SubsystemAimPoint entry = entries.get(index);
+                    if (salvo.whole() && salvo.shipPriority(entry.subsystemClass())
+                            != salvo.shipPriority(entries.get(0).subsystemClass())) {
+                        break;
+                    }
+                    TargetDesignation part = current.get().withAim(new AimSpec.Subsystem(entry.index()));
+                    solved(observer.get(), part, ship, tick).filter(t -> t.guidanceAim().isPresent())
+                            .ifPresent(points::add);
+                }
+                return List.copyOf(points);
+            }
+
+            @Override
             public List<Target> hostiles(StationSession session, ShipHandle ship, TickStamp tick) {
                 Objects.requireNonNull(session, "session");
                 Objects.requireNonNull(ship, "ship");
@@ -282,6 +309,9 @@ public interface SeatAim {
                         aimed(observer, designation, solution, hull, own, tick));
                 if (chosen.isPresent()) {
                     return chosen;
+                }
+                if (designation.aim() instanceof AimSpec.Salvo) {
+                    return Optional.empty();
                 }
                 // Its box as it is, carried to where this seat believes it is: the shape and attitude a seat
                 // that has solved a contact sees of it, with the estimate's own position error (ADR-0095).
