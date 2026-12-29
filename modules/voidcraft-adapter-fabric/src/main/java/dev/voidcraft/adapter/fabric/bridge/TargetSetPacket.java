@@ -25,11 +25,11 @@ public final class TargetSetPacket {
             int bits = buffer.readInt();
             AimSpec.Salvo order;
             try {
-                order = new AimSpec.Salvo(bits);
+                order = bits == 0 ? null : new AimSpec.Salvo(bits);
             } catch (IllegalArgumentException invalid) {
                 return;
             }
-            if (order.whole() || !QUEUED.add(player.getUUID())) {
+            if (token <= 0 || (order != null && order.whole()) || !QUEUED.add(player.getUUID())) {
                 return;
             }
             server.execute(() -> {

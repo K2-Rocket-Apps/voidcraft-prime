@@ -85,6 +85,23 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
 
     /** How long the console takes to boot, milliseconds. */
     static final long BOOT_MS = 2_300;
+    private final BridgeTactical bridge = new BridgeTactical(this);
+    private boolean legacy;
+
+    void openClassic() {
+        legacy = true;
+        show(HoloPage.TARGET);
+    }
+
+    void designate(long token) {
+        var packet = net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create();
+        packet.writeInt(menu.containerId);
+        packet.writeLong(token);
+        packet.writeInt(0);
+        net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(
+                dev.voidcraft.adapter.fabric.bridge.TargetSetPacket.CHANNEL, packet);
+    }
+
 
     /** The page and the weapon family last shown: kept for the session, so reopening the console returns to them. */
     private static HoloPage page = HoloPage.TARGET;
@@ -165,6 +182,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
             if (!swapping) {
                 // Opened afresh, not by a swap: an H released while no console was open is not still down.
                 swapKeyDown = false;
+                page = HoloPage.TARGET;
             }
             swapping = false;
             HoloWeaponsPage.reset();
@@ -481,6 +499,10 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         graphics.pose().pushPose();
         graphics.pose().scale((float) scale, (float) scale, 1.0f);
         try {
+            if (!legacy) {
+                bridge.render(f, minecraft);
+                return;
+            }
             f.pen.alpha = Math.min(1.0, f.boot * 2.2);
             if (f.boot < 0.35 && !f.config.motionReduced() && !f.config.flashReduced() && (f.nowMs / 33) % 3 == 0) {
                 // The glass flickers as it comes up.
@@ -882,6 +904,9 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
             // A held key repeats; a command key is one press.
             return keyCode != GLFW.GLFW_KEY_ESCAPE || super.keyPressed(keyCode, scanCode, modifiers);
         }
+        if (!legacy && bridge.shortcut(keyCode)) {
+            return true;
+        }
         HoloPage[] pages = HoloPage.values();
         if (page == HoloPage.TARGET && hasShiftDown() && keyCode >= GLFW.GLFW_KEY_1
                 && keyCode <= GLFW.GLFW_KEY_5) {
@@ -909,7 +934,9 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
             case GLFW.GLFW_KEY_E -> send(BridgeStationBlockEntity.BUTTON_TACTICAL_ENGAGE_ALL);
             case GLFW.GLFW_KEY_V -> show(pages[(page.ordinal() + 1) % pages.length]);
             case GLFW.GLFW_KEY_C -> {
-                if (page == HoloPage.VIEW) {
+                if (!legacy && page == HoloPage.VIEW) {
+                    bridge.cycleCamera();
+                } else if (page == HoloPage.VIEW) {
                     HoloExteriorView.next(menu::status);
                 } else if (page == HoloPage.BATTLESPACE) {
                     tank.tankMode = (tank.tankMode + 1) % 4;

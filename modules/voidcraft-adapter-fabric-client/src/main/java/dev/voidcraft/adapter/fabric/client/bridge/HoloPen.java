@@ -219,11 +219,11 @@ final class HoloPen {
                 HoloDraw.normal();
             }
             RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
-            if (pass != null && adding) {
+            if (pass != null && (adding || pass == BridgePrograms.HULL || pass == BridgePrograms.PARTS)) {
                 pass.bind(frame);
             }
             HoloDraw.end();
-            if (pass != null && adding) {
+            if (pass != null && (adding || pass == BridgePrograms.HULL || pass == BridgePrograms.PARTS)) {
                 RenderSystem.setShader(net.minecraft.client.renderer.GameRenderer::getPositionColorShader);
             }
             HoloDraw.restore();

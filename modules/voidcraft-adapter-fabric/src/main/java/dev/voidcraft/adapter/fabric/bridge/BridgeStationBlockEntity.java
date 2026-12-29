@@ -1990,7 +1990,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         }
         var held = BridgeStationBridge.statusSource().flatMap(source ->
                 source.aimState(session.get(), host.ship().orElseThrow(), role));
-        if (held.isEmpty() || held.get().token() != token) {
+        if (order != null && (held.isEmpty() || held.get().token() != token)) {
             return;
         }
         var handle = host.shipHandle(gateway, dimensionOf(server), cellOf(worldPosition));
@@ -2001,7 +2001,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         host.takeControls(gateway, session.get(), false, now);
         gateway.submit(new CommandEnvelope(session.get(), NEXT_SEQUENCE.incrementAndGet(),
                 StationCommandKinds.TARGETING_SELECT, handle.get(), host.station().orElseThrow(), CommandTarget.NONE,
-                new CommandPayload.TargetSelectionPayload(token, order)), now);
+                new CommandPayload.TargetSelectionPayload(token,
+                        order == null ? dev.voidcraft.model.targeting.AimSpec.centre() : order)), now);
     }
 
     private Optional<CommandAcknowledgement> handleTacticalButton(

@@ -26,7 +26,7 @@ import net.minecraft.network.chat.Component;
 
 /** The targeting table only reads the seated observer's projection. Every action goes through the menu. */
 final class TargetDesk {
-    private static final String[] TABS = {"system", "power", "block", "area", "ship"};
+    static final String[] TABS = {"system", "power", "block", "area", "ship"};
     private static final int[] COLOURS = {
         0xff7663, 0x5ddcff, 0xffb961, 0xffdf68, 0x85ffae, 0xbe95ff, 0xf58eb0, 0x84e7cf
     };
@@ -38,7 +38,7 @@ final class TargetDesk {
         return Component.translatable("voidcraft.tactical.desk." + key, args);
     }
 
-    private static String lower(Enum<?> value) {
+    static String lower(Enum<?> value) {
         return value.name().toLowerCase(Locale.ROOT);
     }
 
@@ -47,7 +47,7 @@ final class TargetDesk {
         return new Box(box.x() + index % columns * w, y + index / columns * (height + 3), w - 3, height);
     }
 
-    private static ContactProjection contact(TacticalHoloFrame f) {
+    static ContactProjection contact(TacticalHoloFrame f) {
         if (!f.seatDesignates() || f.science.isEmpty()) {
             return null;
         }
@@ -59,22 +59,22 @@ final class TargetDesk {
         return null;
     }
 
-    private static AimSpec aim(TacticalHoloFrame f) {
+    static AimSpec aim(TacticalHoloFrame f) {
         return f.science.flatMap(report -> report.solution()).map(solution -> solution.aim()).orElse(AimSpec.centre());
     }
 
-    private record Part(int index, SubsystemClass type, long hp, DisclosedValue.Vector cell) {
+    record Part(int index, SubsystemClass type, long hp, DisclosedValue.Vector cell) {
         int colour() {
             for (TargetGroup group : TargetGroup.values()) {
                 if (group.covers(type)) {
-                    return COLOURS[group.ordinal()];
+                    return BridgeGlass.SYSTEM[group.ordinal()];
                 }
             }
             return HoloPen.DIM;
         }
     }
 
-    private static List<Part> parts(ContactProjection contact) {
+    static List<Part> parts(ContactProjection contact) {
         if (contact == null) {
             return List.of();
         }
@@ -104,7 +104,7 @@ final class TargetDesk {
         return result;
     }
 
-    private static List<PowerNetworkReading> networks(ContactProjection contact) {
+    static List<PowerNetworkReading> networks(ContactProjection contact) {
         if (contact == null) {
             return List.of();
         }
@@ -112,11 +112,11 @@ final class TargetDesk {
                 .flatMap(field -> PowerNetworkReading.decode(field.value()).stream()).limit(8).toList();
     }
 
-    private static String letter(int index) {
+    static String letter(int index) {
         return Character.toString('A' - 1 + index);
     }
 
-    private static void focus(TacticalHoloScreen screen, TacticalHoloFrame f, List<Part> parts, AimSpec aim) {
+    static void focus(TacticalHoloScreen screen, TacticalHoloFrame f, List<Part> parts, AimSpec aim) {
         long token = f.seatDesignates() ? f.designated.token().value() : -1;
         if (screen.framedToken != token || !aim.equals(screen.framedAim)) {
             boolean changed = screen.framedToken != token;
@@ -155,7 +155,7 @@ final class TargetDesk {
             double share = t * t * (3 - 2 * t);
             screen.targetYaw = HoloCam.turnToward(screen.fromYaw, screen.goal.yaw(), share);
             screen.targetPitch = screen.fromPitch + (screen.goal.pitch() - screen.fromPitch) * share;
-            screen.targetZoom = screen.fromZoom + (screen.goal.zoom() - screen.fromZoom) * share;
+            screen.targetZoom = screen.fromZoom + (Math.min(screen.goal.zoom(), 1.25) - screen.fromZoom) * share;
             if (t == 1) {
                 screen.goal = null;
             }
@@ -293,7 +293,7 @@ final class TargetDesk {
         actions(screen, f, rail, lower, salvo);
     }
 
-    private static void pick(TacticalHoloScreen screen, TacticalHoloFrame f, int index) {
+    static void pick(TacticalHoloScreen screen, TacticalHoloFrame f, int index) {
         int current = aim(f) instanceof AimSpec.Salvo order ? order.parts() : 0;
         int parts = current ^ (1 << index);
         int policy = aim(f) instanceof AimSpec.Salvo order
@@ -301,11 +301,11 @@ final class TargetDesk {
         screen.submitSet(f.designated.token().value(), parts == 0 ? 0 : parts | policy);
     }
 
-    private static Component shortName(SubsystemClass type) {
+    static Component shortName(SubsystemClass type) {
         return word("type." + lower(type));
     }
 
-    private static Component tooltip(Part part) {
+    static Component tooltip(Part part) {
         return word("detail", part.index() + 1, shortName(part.type()), part.hp() < 0 ? "?" : part.hp());
     }
 

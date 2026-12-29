@@ -146,6 +146,13 @@ final class HoloExteriorView {
     }
 
     /** Steps to the next source the viewer's rules allow, ending on the operator's own eyes and round again. */
+    static void requestEyes(IntUnaryOperator words) {
+        if (allowed(ViewerControlPanel.statusOf(words), Source.EYES)) {
+            wanted = Source.EYES;
+            stopFollow();
+        }
+    }
+
     static void next(IntUnaryOperator words) {
         Optional<ViewerStatus> status = ViewerControlPanel.statusOf(words);
         Source[] all = Source.values();

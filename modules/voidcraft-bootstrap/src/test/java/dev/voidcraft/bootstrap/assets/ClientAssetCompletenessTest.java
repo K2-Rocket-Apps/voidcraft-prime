@@ -268,6 +268,40 @@ final class ClientAssetCompletenessTest {
                 eventPaths.add(classic.getPath());
                 totalBytes += requireCueAssets(failures, sounds, lang, cue, classic, referenced, SoundSet.CLASSIC);
             }
+            // Seat-local feedback is never sent on the combat channel. Keep its own 80 KiB cap
+            // so adding UI samples cannot increase the allowance for any combat cue.
+            long seatBytes = 0;
+            for (String key : List.of("pickblock", "picksys", "pickzone", "picknet", "pickship", "scanned",
+                    "lock", "beam", "torp", "partdead", "partoff", "shieldhit", "hullhit")) {
+                String event = "tactical." + key;
+                eventPaths.add(event);
+                String resource = "sounds/tactical/" + key + ".ogg";
+                referenced.add(resource);
+                JsonObject definition = sounds.getAsJsonObject(event);
+                String subtitle = "subtitles.voidcraft." + event;
+                if (definition == null || !definition.has("subtitle") || !definition.has("sounds")
+                        || !subtitle.equals(definition.get("subtitle").getAsString()) || !lang.has(subtitle)
+                        || definition.getAsJsonArray("sounds").size() != 1
+                        || !(NAMESPACE + ":tactical/" + key).equals(
+                                soundName(definition.getAsJsonArray("sounds").get(0)))) {
+                    failures.add("Invalid Tactical cue or missing subtitle " + event);
+                }
+                try (InputStream in = ClientAssetCompletenessTest.class.getClassLoader()
+                        .getResourceAsStream("assets/" + NAMESPACE + "/" + resource)) {
+                    byte[] bytes = in == null ? new byte[0] : in.readAllBytes();
+                    OggInfo sound = OggInfo.parse(bytes);
+                    if (sound == null || sound.channels() != 1 || sound.sampleRate() <= 0 || sound.totalSamples() <= 0
+                            || sound.totalSamples() > sound.sampleRate() * 1.2) {
+                        failures.add("Expected a short mono Tactical cue at " + resource);
+                    }
+                    seatBytes += bytes.length;
+                } catch (IOException error) {
+                    failures.add(resource + " " + error);
+                }
+            }
+            if (seatBytes > 80 * 1024) {
+                failures.add("Tactical cues exceed 80 KiB");
+            }
             for (String key : sounds.keySet()) {
                 if (!eventPaths.contains(key)) {
                     failures.add("sounds.json declares \"" + key + "\", which no CombatCue registers");

@@ -47,7 +47,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
     private static final String WORLD = System.getProperty("voidcraft.tactical.world", "");
     private static final boolean SMOKE = Boolean.getBoolean("voidcraft.tactical.smoke");
 
-    private enum Phase { TITLE, JOIN, BUILD, STAGE, START, BOARD, OPEN, CONTACTS, LOCK, PICK, POWER, FIRE, ANSWER, VERIFY, DONE }
+    private enum Phase { TITLE, JOIN, BUILD, STAGE, START, BOARD, OPEN, CONTACTS, LOCK, PICK, POWER, FIRE, ANSWER, TOUR, VERIFY, DONE }
 
     private Phase phase = Phase.TITLE;
     private int elapsed;
@@ -108,6 +108,8 @@ public final class TacticalPlaytest implements ClientModInitializer {
         }
     }
 
+    private int tourPage = 2;
+
     private void advance(Minecraft client) throws IOException {
         Path game = client.gameDirectory.toPath().toAbsolutePath().normalize();
         switch (phase) {
@@ -118,6 +120,9 @@ public final class TacticalPlaytest implements ClientModInitializer {
                 if (!WORLD.matches("tactical-[a-f0-9]{12}") || !game.endsWith(WORLD)
                         || Files.exists(game.resolve("saves").resolve(WORLD))) {
                     throw new IllegalStateException("Expected a fresh playtest directory, got " + game);
+                }
+                if (SMOKE) {
+                    GLFW.glfwHideWindow(client.getWindow().getWindow());
                 }
                 client.createWorldOpenFlows().createFreshLevel(WORLD,
                         new LevelSettings(WORLD, GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
@@ -205,11 +210,22 @@ public final class TacticalPlaytest implements ClientModInitializer {
                         throw new IllegalStateException("No bank fired");
                     }
                     readout += " fired=" + fired + " hit=" + result.get().total(SalvoCount.HIT);
+                    press(client, GLFW.GLFW_KEY_2);
+                    next(Phase.TOUR, 18);
+                }
+            }
+            case TOUR -> {
+                grab(client, "page-" + tourPage);
+                if (++tourPage <= 6) {
+                    press(client, GLFW.GLFW_KEY_1 + tourPage - 1);
+                    next(Phase.TOUR, 34);
+                } else {
+                    press(client, GLFW.GLFW_KEY_1);
                     next(Phase.VERIFY, 10);
                 }
             }
             case VERIFY -> {
-                if (captured == (SMOKE ? 4 : 2) && client.screen instanceof TacticalHoloScreen holo) {
+                if (captured == (SMOKE ? 9 : 2) && client.screen instanceof TacticalHoloScreen holo) {
                     String ready = WORLD + " ship=" + ship + " " + readout + " " + holo.harnessState();
                     Files.writeString(game.resolve("tactical-ready.txt"), ready, StandardOpenOption.CREATE_NEW);
                     LOG.info("TACTICALTEST READY {}", ready);
@@ -272,7 +288,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
             readout = "contact=" + target.contact().value() + " scan=" + target.tier()
                     + " quality=" + target.qualityPermille() + " lock=LOCKED";
             LOG.info("TACTICALTEST {}", readout);
-            next(Phase.PICK, 10);
+            next(Phase.PICK, 34);
         }
     }
 
@@ -284,7 +300,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
         var rail = layout.beside().inset(7);
         double toGui = layout.unit() / window.getGuiScale();
         double x = (rail.x() + (rail.w() + 3) / 5 * 1.5) * toGui;
-        double y = (rail.y() + 28) * toGui;
+        double y = (layout.height() * .19) * toGui;
         screen.mouseClicked(x, y, 0);
         screen.mouseReleased(x, y, 0);
     }
