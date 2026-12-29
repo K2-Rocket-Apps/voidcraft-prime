@@ -44,10 +44,11 @@ final class BridgeGlass {
         w = f.layout.width();
         h = f.layout.height();
         k = Math.min(w / 640.0, h / 325.0);
-        int top = u(26);
-        int split = (int) (w * .613);
-        table = new Box(2, top, split - 4, h - top - u(33));
-        rail = new Box(split + 6, top + 3, w - split - 11, table.h() - 6);
+        int top = u(22), gap = u(4);
+        int panel = Math.max(u(224), Math.min(u(290), (int) (w * .365)));
+        int split = w - panel - gap;
+        table = new Box(0, top, split - gap, h - top - u(h >= u(330) ? 44 : 30));
+        rail = new Box(split, top + gap, panel, table.h() - 2 * gap);
         time = f.config.motionReduced() ? 0 : (f.nowMs % 60000) * .001;
     }
 
@@ -120,37 +121,61 @@ final class BridgeGlass {
         print(s, x, y, max, 1, rgb, 2);
     }
 
-    void plate(Box b, int edge, double light, boolean lit) {
-        double dy = b.equals(rail) ? 0 : lift(b.x(), b.y());
-        double x = b.x(), y = b.y() + dy, r = b.right(), v = b.bottom() + dy;
-        double c = Math.min(u(4), b.h() * .28);
-        double[] path = {x + c, y, r - c, y, r, y + c, r, v - c, r - c, v, x + c, v, x, v - c, x, y + c};
+    private static int blend(int base, int tint, double amount) {
+        int rgb = 0;
+        for (int i = 0; i < 24; i += 8) {
+            double from = base >> i & 255;
+            rgb |= (int) Math.round(from + ((tint >> i & 255) - from) * amount) << i;
+        }
+        return rgb;
+    }
+
+    // The demo cuts the upper left and lower right. A single slope crosses the entire plate.
+    private void surface(Box b, int edge, int top, int bottom, double opacity, double strength, boolean panel) {
+        double dy = panel ? 0 : lift(b.x(), b.y());
+        double x = b.x(), y = b.y() + dy, w = b.w(), h = b.h(), r = x + w, v = y + h;
+        double c = Math.min(u(panel ? 5 : 4), Math.min(w, h) / 2);
+        double[] path = {x + c, y, r, y, r, v - c, r - c, v, x, v, x, y + c};
         p.normal();
-        p.polygon(path, 8, DARK, .95);
-        p.polygon(path, 8, edge, light * .77);
-        for (int i = 0; i < 7; i++) {
-            double height = (b.h() - 2) / 7.0;
-            double pad = Math.max(1, c - Math.min(i, 6 - i) * height);
-            fill(x + pad, y + 1 + height * i, b.w() - pad * 2, height, lit ? edge : INK,
-                    lit ? .018 + .03 * i : .065 - .01 * i);
+        int steps = panel ? 24 : 9;
+        for (int i = 0; i < steps; i++) {
+            double ay = i * h / steps, by = (i + 1) * h / steps;
+            p.quad(x + Math.max(0, c - ay), y + ay, r - Math.max(0, ay + c - h), y + ay,
+                    r - Math.max(0, by + c - h), y + by, x + Math.max(0, c - by), y + by,
+                    blend(top, bottom, (i + .5) / steps), opacity);
         }
-        for (int i = 0; i < 6; i++) {
-            double inset = c * (1 - i / 6.0);
-            fill(x + inset, y + c * i / 6, b.w() - inset * 2, c / 6, WHITE, .08 - .011 * i);
-        }
-        p.outline(path, 8, edge, lit ? 1 : .35, lit ? 1.15 : .76);
+        p.outline(path, 6, edge, strength, panel ? .7 : .85);
+    }
+
+    void plate(Box b, int edge, double light, boolean lit) {
+        double amount = Math.min(1, light / .36);
+        int top = blend(0x123140, edge, lit ? Math.min(.82, .10 + light * 1.2) : light);
+        int bot = blend(0x081722, edge, lit ? Math.min(.6, .03 + .26 * amount) : .33 * light);
+        double dy = lift(b.x(), b.y());
         if (lit) {
-            p.line(x + c, y + .5, r - c, y + .5, WHITE, .85, .8);
+            for (int i = 0; i < 4; i++) {
+                fill(b.x(), b.y() + dy - i, b.w(), 1, edge, .2 - .05 * i);
+                fill(b.x(), b.bottom() + dy + i, b.w(), 1, edge, .2 - .05 * i);
+            }
+        }
+        surface(b, lit ? edge : blend(0x2f7f9c, edge, .25), top, bot, .96, lit ? 1 : .55, false);
+        if (lit) {
+            p.line(b.x() + u(4), b.y() + dy + .6, b.right(), b.y() + dy + .6,
+                    blend(edge, WHITE, .45), .9, 1.2);
         }
     }
 
     void panel(Box b, int edge) {
-        plate(b, edge, .022, false);
-        int x = b.x(), y = b.y();
-        fill(x + u(4), y, u(11), 1.3, edge, 1);
-        fill(x, y + u(4), 1.3, u(12), edge, 1);
-        p.line(x, y + u(4), x + u(4), y, edge, 1, 1.4);
-        fill(b.right() - u(15), b.bottom() - 1, u(11), 1.2, edge, 1);
+        surface(b, edge, 0x0b2230, 0x050d15, .93, .42, true);
+        double cut = u(5), span = Math.min(u(9), b.h() / 3.0);
+        for (int i = 0; i < 2; i++) {
+            double x = i == 0 ? b.x() + .5 : b.right() - .5;
+            double y = i == 0 ? b.y() + .5 : b.bottom() - .5;
+            double k = i == 0 ? 1 : -1;
+            p.line(x + cut * k, y, x + (cut + span) * k, y, edge, 1, 1.2);
+            p.line(x, y + cut * k, x, y + (cut + span) * k, edge, 1, 1.2);
+            p.line(x, y + cut * k, x + cut * k, y, edge, 1, 1.2);
+        }
     }
 
     void hit(Box b, Runnable action, Component hint) {

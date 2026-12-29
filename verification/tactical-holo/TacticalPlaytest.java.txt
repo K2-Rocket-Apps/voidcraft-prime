@@ -47,7 +47,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
     private static final String WORLD = System.getProperty("voidcraft.tactical.world", "");
     private static final boolean SMOKE = Boolean.getBoolean("voidcraft.tactical.smoke");
 
-    private enum Phase { TITLE, JOIN, BUILD, STAGE, START, BOARD, OPEN, CONTACTS, LOCK, PICK, POWER, FIRE, ANSWER, TOUR, VERIFY, DONE }
+    private enum Phase { TITLE, JOIN, BUILD, STAGE, START, BOARD, OPEN, CONTACTS, LOCK, PICK, POWER, FIRE, ANSWER, TOUR, BLADE, VERIFY, DONE }
 
     private Phase phase = Phase.TITLE;
     private int elapsed;
@@ -57,7 +57,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
     private String failed = "";
     private long ship;
     private String readout = "";
-    private int captured;
+    private int captured, extraShots;
     private int motionFrames;
     private static final int[] REVEAL = {160, 400, 680, 920, 1100, 1360, 1650, 1900, 2210, 2530};
     private int attempts;
@@ -98,7 +98,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
             if (++elapsed > (phase == Phase.STAGE || phase == Phase.JOIN ? 12_000 : 2_400)) {
                 throw new IllegalStateException("Timed out waiting for " + phase);
             }
-            if (SMOKE && (phase == Phase.LOCK || phase == Phase.PICK) && motionFrames < REVEAL.length
+            if (SMOKE && (phase == Phase.BLADE || phase == Phase.LOCK || phase == Phase.PICK) && motionFrames < REVEAL.length
                     && client.screen instanceof TacticalHoloScreen holo) {
                 long at = holo.harnessBuildMillis();
                 if (at >= REVEAL[motionFrames]) {
@@ -180,9 +180,15 @@ public final class TacticalPlaytest implements ClientModInitializer {
             case CONTACTS -> {
                 var report = ScienceClientState.current();
                 if (report.isPresent() && !report.get().knowledge().contacts().isEmpty()) {
+                    var console = (TacticalHoloScreen) client.screen;
+                    if (!console.harnessPickNear(-33, 85)) {
+                        if (elapsed > 240) {
+                            throw new IllegalStateException("No disclosed echo near the blade escort berth");
+                        }
+                        return;
+                    }
                     grab(client, "01-tactical");
-                    press(client, GLFW.GLFW_KEY_T);
-                    next(Phase.LOCK, 10);
+                    next(Phase.BLADE, 10);
                 }
             }
             case LOCK -> lock(client);
@@ -233,8 +239,26 @@ public final class TacticalPlaytest implements ClientModInitializer {
                     next(Phase.VERIFY, 10);
                 }
             }
+            case BLADE -> {
+                var report = ScienceClientState.current().orElseThrow();
+                boolean deep = report.solution().filter(solution -> solution.tier() == ScanTier.DEEP
+                        && report.locks().stream().anyMatch(lock -> lock.contact().equals(solution.contact())
+                        && lock.state() == LockState.LOCKED)).isPresent();
+                if (elapsed > 85 && (deep || elapsed > 440)) {
+                    LOG.info("TACTICALTEST blade deep={} elapsed={}", deep, elapsed);
+                    var console = (TacticalHoloScreen) client.screen;
+                    if (SMOKE || !deep) {
+                        if (!console.harnessPickNear(0, 94)) {
+                            throw new IllegalStateException("No disclosed echo at the bow gunship berth");
+                        }
+                        grab(client, "blade");
+                        extraShots++;
+                    }
+                    next(Phase.LOCK, 20);
+                }
+            }
             case VERIFY -> {
-                if (captured == (SMOKE ? 9 + motionFrames : 2) && client.screen instanceof TacticalHoloScreen holo) {
+                if (captured == (SMOKE ? 9 + motionFrames : 2) + extraShots && client.screen instanceof TacticalHoloScreen holo) {
                     String ready = WORLD + " ship=" + ship + " " + readout + " " + holo.harnessState();
                     Files.writeString(game.resolve("tactical-ready.txt"), ready, StandardOpenOption.CREATE_NEW);
                     LOG.info("TACTICALTEST READY {}", ready);

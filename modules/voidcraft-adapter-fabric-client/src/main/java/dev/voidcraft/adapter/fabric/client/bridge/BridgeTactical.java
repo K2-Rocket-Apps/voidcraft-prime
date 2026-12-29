@@ -44,6 +44,10 @@ final class BridgeTactical {
     private double magnification = 5;
     private double opticalX, opticalY;
 
+    Box tableBounds() {
+        return full ? new Box(2, g.table.y(), g.w - 4, g.table.h()) : g.table;
+    }
+
     long buildMillis() {
         return table.buildMillis();
     }
@@ -125,7 +129,7 @@ final class BridgeTactical {
         parts = parts(contact(f));
         selection = aim(f) instanceof AimSpec.Salvo s ? s : null;
         cues.tick(f, selection, parts);
-        Box box = full ? new Box(2, g.table.y(), g.w - 4, g.table.h()) : g.table;
+        Box box = tableBounds();
         if (!screen.bound()) {
             g.text(upper(Component.translatable("voidcraft.tactical.holo.unbound")), 12, g.h / 2, g.w - 24, GOLD);
         } else {
@@ -156,6 +160,7 @@ final class BridgeTactical {
             }
             foot(box);
             if (!full) {
+                g.fill(box.right(), 0, g.w - box.right(), g.h, 0x030a11, 1);
                 g.panel(g.rail, CYAN);
                 switch (page) {
                     case TARGET -> target();
@@ -195,7 +200,7 @@ final class BridgeTactical {
     }
 
     private void bars() {
-        int h = g.table.y() - 4;
+        int h = g.table.y() - 2;
         int x = (int) (g.w * .434);
         g.fill(0, 0, g.w, h + 3, DARK, 1);
         g.fill(0, h + 1, g.w, .75, CYAN, .66);
@@ -222,7 +227,25 @@ final class BridgeTactical {
             }
         }
         int y = g.table.bottom() + 3;
-        Box commands = new Box(5, y, g.w - 10, g.h - y - 4);
+        g.fill(0, y - 3, g.w, g.h - y + 3, DARK, 1);
+        Box commands = new Box(5, y, g.w - 10, Math.min(g.u(24), g.h - y - 4));
+        if (commands.bottom() + g.u(11) < g.h) {
+            int baseline = commands.bottom() + g.u(8);
+            String action = f.latest.map(result -> word("damage", result.absorbed(), result.componentsHit(),
+                    result.blocksDestroyed()).getString()).orElse(upper(f.lockWord()));
+            g.text(action, 10, baseline, g.w * .63, INK);
+            var charges = HoloDefensePage.charges(f);
+            if (charges != null && charges.length > 0) {
+                int weakest = 0;
+                for (int i = 1; i < charges.length; i++) {
+                    if (charges[i] < charges[weakest]) {
+                        weakest = i;
+                    }
+                }
+                g.right(t("your_shield") + "  " + faceName(weakest) + "  " + Math.round(charges[weakest] * 100)
+                        + "%", g.w - 10, baseline, g.w * .33, charges[weakest] < .25 ? GOLD : CYAN);
+            }
+        }
         g.panel(commands, CYAN);
         Box row = commands.inset(4);
         String[] labels = {t("t_next_ship"), t("r_let_go"), t("spc_fire"), t("g_torpedo"),
@@ -464,7 +487,12 @@ final class BridgeTactical {
                 : confirm ? t("this_wipes_out_the_whole_ship")
                 : selection == null ? t("click_a_key_or_click_her") : upper(f.lockWord());
         int y = heading(title, sub);
-        if (live) {
+        if (live && parts.isEmpty()) {
+            int start = b.right() - g.u(50);
+            g.fill(start, b.y() + g.u(5), g.u(50), g.u(4), CYAN, .17);
+            g.fill(start, b.y() + g.u(5), g.u(50) * Math.min(1, f.lockProgress), g.u(4), CYAN, 1);
+            g.hit(new Box(start, b.y(), g.u(50), g.u(13)), send(TacticalFireControlButtons.SCAN_TARGET), null);
+        } else if (live) {
             g.key(new Box(b.right() - g.u(50), b.y(), g.u(50), g.u(13)), t("scan"), CYAN, false,
                     send(TacticalFireControlButtons.SCAN_TARGET));
         }
@@ -566,7 +594,7 @@ final class BridgeTactical {
         g.fire(new Box(b.x(), y, b.w(), g.u(31)), t("fire"),
                 selection == null && aim(f) instanceof AimSpec.Centre ? null : fire());
         y += g.u(39);
-        enemy(b, Math.max(y, b.bottom() - g.u(55)));
+        enemy(b, y);
     }
 
     private void symbol(int i, int x, int y, int colour) {
@@ -622,8 +650,12 @@ final class BridgeTactical {
         for (int i = 0; i < 6; i++) {
             int n = order[i];
             Box place = cell(panel, i, 3, y + g.u(12), g.u(13));
-            g.plate(place, 0x56bcef, .18, false);
-            g.print(faceName(n) + " " + faceValue(n), place.x() + place.w() / 2.0, place.y() + place.h() / 2.0,
+            String face = faceValue(n);
+            double fill = face.endsWith("%") ? Double.parseDouble(face.substring(0, face.length() - 1)) / 100 : 0;
+            int tint = face.equals("0%") ? RED : 0x45c8ff;
+            g.plate(place, tint, .12, false);
+            g.fill(place.x() + 2, place.y() + 1, Math.min(1, fill) * (place.w() - 4), place.h() - 2, tint, .30);
+            g.print(faceName(n) + " " + face, place.x() + place.w() / 2.0, place.y() + place.h() / 2.0,
                     place.w() - 4, .93, INK, 1);
         }
         y += g.u(50);

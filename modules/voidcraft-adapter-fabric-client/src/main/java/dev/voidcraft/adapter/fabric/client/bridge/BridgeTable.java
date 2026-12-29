@@ -121,7 +121,7 @@ final class BridgeTable {
         return v - Math.floor(v);
     }
 
-    private void stage(double progress, double floor) {
+    private void stage(double progress, double floor, double radius) {
         g.pass(BridgePrograms.TABLE);
         if (project(0, floor, 0, a)) {
             g.p.bloom(a[0], a[1], Math.min(area.w(), a[3] * 1.3), 0x59b4d0, .34);
@@ -129,10 +129,10 @@ final class BridgeTable {
         double amount = .85 - .43 * glass;
         for (int i = 0; i < 144; i++) {
             double q = i * Math.PI / 72, t = (i + 1) * Math.PI / 72;
-            double x = Math.cos(q), z = Math.sin(q);
+            double x = radius * Math.cos(q), z = radius * Math.sin(q);
             double sweep = Math.pow(Math.max(0, Math.cos(q - g.time * Math.PI / 4)), 32);
             if (project(0, floor, 0, a) && project(x, floor, z, b)
-                    && project(Math.cos(t), floor, Math.sin(t), c)) {
+                    && project(radius * Math.cos(t), floor, radius * Math.sin(t), c)) {
                 g.p.quad(a[0], a[1], b[0], b[1], c[0], c[1], a[0], a[1], CYAN, (.08 + .13 * sweep) * amount);
             }
             if (i % 2 == 0) {
@@ -140,22 +140,23 @@ final class BridgeTable {
                 line(x * inner, floor, z * inner, x, floor, z, INK, .87 * amount, 1.3);
             }
             if (i % 12 < 10) {
-                line(x * 1.035, floor, z * 1.035, Math.cos(t) * 1.035, floor, Math.sin(t) * 1.035,
+                line(x * 1.035, floor, z * 1.035, Math.cos(t) * 1.035 * radius, floor, Math.sin(t) * 1.035 * radius,
                         CYAN, amount, 1.65);
             }
         }
-        loop(1, floor, 1, 144, CYAN, .21 * amount, 9);
-        loop(1, floor, 1, 144, CYAN, .46 * amount, 4);
-        loop(1, floor, 1, 144, INK, amount, 1.5);
-        loop(.92, floor, .92, 144, CYAN, .52 * amount, .75);
+        loop(radius, floor, radius, 144, CYAN, .21 * amount, 9);
+        loop(radius, floor, radius, 144, CYAN, .46 * amount, 4);
+        loop(radius, floor, radius, 144, INK, amount, 1.5);
+        loop(.92 * radius, floor, .92 * radius, 144, CYAN, .52 * amount, .75);
         for (int i = -7; i <= 7; i++) {
-            double v = i * .125, u = Math.sqrt(.88 - v * v);
+            double v = i * .125 * radius, u = Math.sqrt(.88 * radius * radius - v * v);
             line(v, floor, -u, v, floor, u, CYAN, .13 * amount, .68);
             line(-u, floor, v, u, floor, v, CYAN, .13 * amount, .68);
         }
         for (int i = 0; i < 12; i++) {
             double q = i * Math.PI / 6 + g.time * .1;
-            line(Math.cos(q), floor, Math.sin(q), Math.cos(q) * .72, floor + .34 + .25 * (1 - progress),
+            line(Math.cos(q) * radius, floor, Math.sin(q) * radius,
+                    Math.cos(q) * .72, floor + .34 + .25 * (1 - progress),
                     Math.sin(q) * .72, CYAN, .05 + .4 * (1 - progress), 1);
         }
         if (progress >= 1) {
@@ -249,15 +250,18 @@ final class BridgeTable {
         zoom += ((own ? 1 : screen.targetZoom) - zoom) * s;
         glass += ((aimed || !own && screen.tab == 1 ? 1 : 0) - glass) * (still ? 1 : 1 - Math.exp(-7 * dt));
         slice += ((own ? 1 : screen.cut) - slice) * (still ? 1 : 1 - Math.exp(-18 * dt));
-        lift = Math.max(-.62 + surface.bound[1] * .975 + (own ? .18 : .16), own ? -.04 : -.06)
+        // Tall ships, unlike the flat blade escort, need headroom above the emitter.
+        double scale = Math.min(own ? .95 : .975, .56 / Math.max(.1, surface.radius[1]));
+        lift = Math.max(-.62 + surface.bound[1] * scale + (own ? .18 : .16), own ? -.04 : -.06)
                 + .012 * Math.sin(g.time * (own ? .7 : .8));
-        double scale = own ? .95 : .975;
         double h = area.h() - (own ? 0 : g.u(14));
         double focal = Math.min(area.w() * 1.68, h * 1.62) * zoom;
+        double fit = Math.min(1, .94 / Math.max(1, surface.radius[0] * scale));
+        focal *= fit;
         camera = HoloCam.orbit(area.x() + (own ? 0 : screen.panX),
-                area.bottom() - h + (own ? 0 : screen.panY), area.w(), h, yaw, pitch, 3.5 / scale,
+                area.bottom() - h + (own ? 0 : screen.panY + .044 * h), area.w(), h, yaw, pitch, 3.5 / scale,
                 0, -lift / scale, 0, 2 * Math.atan(h * .5 / focal));
-        stage(build, (-.62 - lift) / scale);
+        stage(build, (-.62 - lift) / scale, .975 / scale);
         double high = slice >= .999 ? surface.mesh.highest() + .0001
                 : surface.mesh.lowest() + Math.max(surface.unit, surface.bound[1] * 2 * slice);
         f.tableCamera = camera;
@@ -291,14 +295,28 @@ final class BridgeTable {
                 cube(mount.x(), mount.y(), mount.z(), r, SYSTEM[mount.family().ordinal()], .94);
             }
         }
-        if (!own && build >= 1 && (slice < .999 || parts.isEmpty())) {
+        if (!own && parts.isEmpty()) {
             g.pass(BridgePrograms.SCAN);
-            double plane = slice < .999 ? high : Math.sin(g.time * 2) * surface.bound[1];
+            double x = surface.bound[0] + .06, y = surface.bound[1] + .06;
+            double sweep = still ? .5 : age * .55 % 1;
+            double z = surface.bound[2] * (1 - 2 * sweep);
+            line(-x, -y, z, x, -y, z, CYAN, .9, 1.35);
+            line(x, -y, z, x, y, z, CYAN, .9, 1.35);
+            line(x, y, z, -x, y, z, CYAN, .9, 1.35);
+            line(-x, y, z, -x, -y, z, CYAN, .9, 1.35);
+            for (int j = 1; j < 5; j++) {
+                double at = y * (j * .4 - 1);
+                line(-x, at, z, x, at, z, CYAN, .36, .52);
+            }
+        }
+        if (!own && build >= 1 && slice < .999) {
+            g.pass(BridgePrograms.SCAN);
+            double plane = high;
             double x = surface.bound[0], z = surface.bound[2];
             if (project(-x, plane, -z, a) && project(x, plane, -z, b)
                     && project(x, plane, z, c) && project(-x, plane, z, d)) {
                 quad(CYAN, .16);
-                int edge = slice < .999 ? GOLD : INK;
+                int edge = GOLD;
                 g.p.line(a[0], a[1], b[0], b[1], edge, 1, 1.5);
                 g.p.line(b[0], b[1], c[0], c[1], edge, 1, 1.5);
                 g.p.line(c[0], c[1], d[0], d[1], edge, 1, 1.5);
@@ -374,7 +392,7 @@ final class BridgeTable {
                 broken[part.index()] = f.nowMs;
             }
             wasWorking = dead ? wasWorking & ~bit : wasWorking | bit;
-            double r = Math.min(14, Math.max(4, a[3] * .05));
+            double r = Math.min(14, Math.max(4, a[3] * Math.min(.05, surface.unit * .65)));
             if (area.holds(x, y)) {
                 Box hit = new Box((int) (x - r), (int) (y - r), (int) (2 * r), (int) (2 * r));
                 f.partBoxes[part.index()] = hit;
@@ -397,7 +415,8 @@ final class BridgeTable {
             double elapsed = (f.nowMs - born) * .001 - 1.77 - .23 * (marker.y() + surface.bound[1]);
             double fraction = motion ? Math.min(1, Math.max(0, elapsed / .32)) : 1;
             double pop = 1 + (fraction - 1) * (fraction - 1) * (2.70158 * fraction - 1);
-            cube(marker.x(), marker.y(), marker.z(), size * Math.max(.01, pop), dead ? 0x644849 : picked && bus == 0 ? GOLD : rgb,
+            cube(marker.x(), marker.y(), marker.z(), size * Math.max(.01, pop),
+                    dead ? 0x644849 : picked && bus == 0 ? GOLD : rgb,
                     salvo == null || picked ? 1 : .44);
             if (bus != 0 && (labelled & (1 << bus)) == 0) {
                 labelled |= 1 << bus;

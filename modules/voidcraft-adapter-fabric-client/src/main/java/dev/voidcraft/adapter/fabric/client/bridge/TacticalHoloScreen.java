@@ -799,7 +799,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         dragStartX = x;
         dragStartY = y;
         dragToken = f.seatDesignates() ? f.designated.token().value() : -1;
-        HoloLayout.Box table = f.layout.hero();
+        HoloLayout.Box table = legacy ? f.layout.hero() : bridge.tableBounds();
         if (page == HoloPage.TARGET && table.holds(x, y) && x >= table.right() - 18) {
             slicing = true;
             cut = TargetDesk.cut(table, y);
@@ -843,7 +843,8 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
             case TARGET -> {
                 goal = null;
                 if (slicing && frame != null) {
-                    cut = TargetDesk.cut(frame.layout.hero(), mouseY * scale / frame.layout.unit());
+                    cut = TargetDesk.cut(legacy ? frame.layout.hero() : bridge.tableBounds(),
+                            mouseY * scale / frame.layout.unit());
                 } else if (boxMode && button == 0) {
                     return true;
                 } else if (button == 1) {
@@ -978,6 +979,28 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         PlayerViewFov.zoom(ViewZoom.minimum());
         HoloExteriorView.leave();
         super.removed();
+    }
+
+    /** Select the nearest disclosed echo within the playtest's staging tolerance. */
+    public boolean harnessPickNear(double dx, double dz) {
+        if (frame == null) {
+            return false;
+        }
+        double best = 22;
+        long chosen = 0;
+        for (var echo : frame.contacts.contacts()) {
+            if (echo.positioned()) {
+                double distance = Math.hypot(echo.positionX() - frame.ownX - dx, echo.positionZ() - frame.ownZ - dz);
+                if (distance < best) {
+                    best = distance;
+                    chosen = echo.token().value();
+                }
+            }
+        }
+        if (chosen > 0) {
+            designate(chosen);
+        }
+        return chosen > 0;
     }
 
     /** @return time in the current target reveal, or a negative value until the mesh arrives */

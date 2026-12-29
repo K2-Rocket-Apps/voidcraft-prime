@@ -65,7 +65,7 @@ final class TacticalPlaytestScenario implements ScenarioDefinition {
     public List<ScenarioStep> script(ScenarioRun run) {
         var extras = new ArrayList<ScenarioStep>();
         // The demo's blade escort, built and powered like the sandbox ship. Keep the bow gun lane clear.
-        extras.addAll(SandboxScenario.strake(new CrewedShip(SandboxScenario.STRAKE), "blade", -43, 82,
+        extras.addAll(SandboxScenario.strake(new CrewedShip(SandboxScenario.STRAKE), "blade", -33, 85,
                 BlockFacing.NORTH, true));
         var capital = new CrewedShip(CAPITAL);
         Blueprint refit = EndeavourTwoHull.blueprint();

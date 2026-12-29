@@ -83,8 +83,11 @@ class TacticalPlaytestScenarioTest {
         // A live console renews its player's lease every tick, even during the scan hold.
         run.monitor(step -> harness.stationGateway.touch(session, step.context().now()));
         harness.runUntil(manager, 65, () -> false);
-        long token = ctx.systems().bridge().nextDesignationToken(session, own.key(), StationRoles.TACTICAL)
-                .orElseThrow();
+        // Scan order varies with the additional vessel. Use this observer's echo of the bow gunship.
+        assertTrue(ctx.systems().bridge().nextDesignationToken(session, own.key(), StationRoles.TACTICAL).isPresent());
+        long token = ctx.systems().knowledge().all().stream()
+                .filter(k -> k.context().actor().equals(actor))
+                .flatMap(k -> k.of(first.key()).stream()).findFirst().orElseThrow().token().value();
         var handle = own.handle(ctx.systems().directory()).orElseThrow();
         var press = new CommandEnvelope(session, 1L, StationCommandKinds.TARGETING_SELECT, handle, station.id(),
                 CommandTarget.NONE, new CommandPayload.TargetSelectionPayload(token, OptionalInt.empty()));
