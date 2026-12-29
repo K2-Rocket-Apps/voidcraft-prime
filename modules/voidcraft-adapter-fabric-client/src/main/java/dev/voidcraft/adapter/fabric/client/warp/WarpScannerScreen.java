@@ -419,9 +419,9 @@ public final class WarpScannerScreen extends Screen {
         int x = left + at.x() + 2;
         int y = top + at.y() + 3;
         int room = at.width() - 4;
-        // Only a lead that is sure is green: with a stop on the way none is.
+        // Only a lead that is sure is green: with a stop on the way, or a ship to slow first, none is.
         int lines = WarpPanelScreen.wrapped(graphics, font, said.get(0), x, y, room, 2, HoloChrome.argb(0xFF,
-                !set ? RED : told.stops() == 0 && told.marginTicks() >= 0 ? GREEN : AMBER));
+                !set ? RED : told.leadSure() ? GREEN : AMBER));
         for (int i = 1; i < said.size(); i++) {
             lines += WarpPanelScreen.wrapped(graphics, font, said.get(i), x, y + 9 * lines, room,
                     4 - lines - (said.size() - 1 - i), TEXT);
@@ -431,24 +431,28 @@ public final class WarpScannerScreen extends Screen {
     /**
      * What came of an INTERCEPT, in the words its four lines have room for: what is sure of the race, and what is next.
      * How long a stop on the way takes is up to her crew, so a route with one is given the soonest it could be flown,
-     * beside her own time, and no lead; that it comes in after her is still sure when her time is.
+     * beside her own time, and no lead; that it comes in after her is still sure when her time is. So is a ship that
+     * moves too fast for a bubble to form: how long her crew take to slow her is up to them too.
      */
     static List<Component> said(Intercept told) {
         if (told.refusal() != Warp.Refusal.NONE) {
             return List.of(Component.literal(sentence(told.refusal().text())),
                     Component.literal(sentence(told.refusal().fix())));
         }
-        if (told.stops() == 0) {
+        if (told.stops() == 0 && !told.slowFirst()) {
             return List.of(margin(told), Component.translatable("voidcraft.warp.scan.answer.next"));
         }
         String stops = "voidcraft.warp.scan.answer.stops";
         String her = "voidcraft.warp.scan.answer.her";
         boolean after = told.exact() && told.marginTicks() < 0;
-        return List.of(Component.translatable(told.stops() == 1 ? stops + ".one" : stops, told.toName(),
-                WarpVisuals.time(told.yourArrivalTicks()), told.stops()),
+        return List.of(Component.translatable(switch (told.stops()) {
+            case 0 -> "voidcraft.warp.scan.answer.soonest";
+            case 1 -> stops + ".one";
+            default -> stops;
+        }, told.toName(), WarpVisuals.time(told.yourArrivalTicks()), told.stops()),
                 Component.translatable(after ? her + ".first" : told.exact() ? her : her + ".bound",
                         WarpVisuals.time(after ? -told.marginTicks() : told.herArrivalTicks())),
-                Component.translatable("voidcraft.warp.scan.answer.next.short"));
+                Component.translatable("voidcraft.warp.scan.answer.next." + (told.slowFirst() ? "slow" : "short")));
     }
 
     /** Her time is the earliest she could make unless it was read exactly, so a lead is at least so long. */
