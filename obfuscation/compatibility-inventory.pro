@@ -230,6 +230,7 @@
 -keep class dev.voidcraft.model.station.CommandPayload$HelmIntentPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$HelmThrottlePayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$HelmVerticalPayload { *; }
+-keep class dev.voidcraft.model.station.CommandPayload$InterceptPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$InvoluntaryAuthorizationPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$LauncherFireRequestPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$LifeSupportLockReleasePayload { *; }
@@ -424,6 +425,7 @@
 -keepnames class dev.voidcraft.adapter.fabric.client.viewscreen.ViewscreenConsoleScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.viewscreen.ViewscreenFullscreenScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.warp.WarpPanelScreen
+-keepnames class dev.voidcraft.adapter.fabric.client.warp.WarpScannerScreen
 -keepnames class dev.voidcraft.adapter.fabric.devcommand.DevSettingsMenu
 -keepnames class dev.voidcraft.adapter.fabric.devcommand.ScenarioCastMenu
 -keepnames class dev.voidcraft.adapter.fabric.devcommand.ScenarioPickerMenu
