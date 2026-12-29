@@ -205,8 +205,11 @@ public final class WarpSightings {
             return cameAt + (waiting ? (long) (ARRIVAL_WAIT * 1e9) : 0);
         }
 
-        /** @return whether it is over and can be forgotten */
-        boolean over(long now) {
+        /**
+         * @param now the clock, nanoseconds
+         * @return whether it is over and can be forgotten: played out, called off and run back, or never heard of again
+         */
+        public boolean over(long now) {
             if (arriving()) {
                 return opening && cameAt == Long.MIN_VALUE ? (now - arriveAt) / 1e9 > OPENING_GRACE
                         : arrivalClock(now) > lasts();

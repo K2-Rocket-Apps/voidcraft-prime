@@ -9,6 +9,11 @@ uniform vec3 SunColor;
 uniform vec3 Light;
 uniform vec4 Share;
 uniform vec3 Haze;
+// In a warp: the plane of the hole or the water she goes through, past which she is not here, and the light that falls
+// on her from it.
+uniform vec4 Cut;
+uniform vec3 Lamp;
+uniform vec3 LampColor;
 
 in vec3 hull;
 in vec3 at;
@@ -35,6 +40,9 @@ void main() {
     vec3 n = normalize(facing);
     vec3 eye = at / max(away, 0.01);
     float pixel = max(length(fwidth(hull)), 1e-4);
+    if (dot(Cut.xyz, at) + Cut.w > 0.0) {
+        discard;
+    }
 
     // Blocks, then plates of four and of sixteen, each gone before it would shimmer.
     vec3 into = hull - side * 0.5;
@@ -67,6 +75,7 @@ void main() {
         lit = skin * (0.72 + 0.38 * key) * Light.y;
         lit += SunColor * pow(max(dot(reflect(eye, n), Sun), 0.0), 20.0) * step(0.0, toSun) * 0.14 * Light.x;
     }
+    lit += (skin + 0.06) * LampColor * (0.3 + 0.7 * max(dot(n, normalize(Lamp - at + vec3(1e-4))), 0.0));
     // Lamps, windows and engines hold their own light, and more of it is seen in the dark.
     vec3 glow = paint * 1.35 + 0.10;
     lit = mix(lit, glow, lamp);

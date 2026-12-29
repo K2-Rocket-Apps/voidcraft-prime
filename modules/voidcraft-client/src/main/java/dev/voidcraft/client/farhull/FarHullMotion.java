@@ -69,6 +69,11 @@ public final class FarHullMotion {
         return base != null && now - receivedAt <= STALE_SECONDS;
     }
 
+    /** @return the client's seconds when the last update arrived, NaN before any */
+    public double receivedAt() {
+        return base == null ? Double.NaN : receivedAt;
+    }
+
     /** @return seconds since the last update */
     public double age(double now) {
         return base == null ? Double.POSITIVE_INFINITY : now - receivedAt;

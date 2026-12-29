@@ -51,6 +51,12 @@ interface WarpPainter {
     /** @return whether she may be part way through what she goes through, so that part of her is not to be seen */
     boolean cuts(double clock, boolean in);
 
+    /** @return where what she goes through is, her lengths ahead of her place */
+    double through(boolean in);
+
+    /** @return the light it throws on her, red, green, blue */
+    float[] shine(double clock, boolean in, boolean dim);
+
     /** @return how hard it shakes whoever watches from the camera */
     double rattle(WarpHull by, Vec3 camera, double clock, boolean in);
 }
