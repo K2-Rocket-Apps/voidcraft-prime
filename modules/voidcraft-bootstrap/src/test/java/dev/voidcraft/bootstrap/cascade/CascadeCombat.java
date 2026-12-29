@@ -302,6 +302,7 @@ final class CascadeCombat {
         bus.register(new PowerPriorityHandler(harness.registry, allocationCommands));
         bus.register(new PowerBreakerHandler(harness.registry, powerCommands));
         bus.register(new dev.voidcraft.domain.station.EmergencyPowerModeHandler(harness.power));
+        bus.register(new dev.voidcraft.domain.station.LifeSupportLockHandler(harness.allocation));
         bus.register(new AtmosphereDoorHandler(harness.registry, harness.decompression));
         bus.register(new AirlockCycleHandler(harness.registry, airlocks));
         bus.register(new AirlockOverrideHandler(harness.registry, harness.decompression));

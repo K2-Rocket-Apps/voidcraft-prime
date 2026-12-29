@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.OptionalLong;
 
 /**
@@ -27,6 +28,9 @@ import java.util.OptionalLong;
  * longest ship, widened all together when two hulls would come nearer than their sizes and {@link #GAP_METRES}. At the
  * far end they come out in the same shape, {@link #ARRIVAL_SPREAD} wider. One that leaves the group leaves the others
  * in their places.
+ *
+ * <p>A group goes at one speed: its slowest ship's warp factor (ADR-0185), so that none of them is flown past what her
+ * own coils or core reach, and every one drops out on her beat after the leader as she would at her own.
  *
  * <p>Pure; the server thread's; held in memory. Bounded by the ships in warp.
  */
@@ -100,6 +104,7 @@ final class WarpGroups {
         private OptionalLong snapped = OptionalLong.empty();
         private OptionalLong end = OptionalLong.empty();
         private Optional<WarpRecord> timing = Optional.empty();
+        private final Map<ShipKey, Integer> factors = new HashMap<>();
 
         private Group(String lane, Warp.Kind way, long formed) {
             this.lane = lane;
@@ -221,6 +226,42 @@ final class WarpGroups {
                     : OptionalLong.of(end.getAsLong() + dropBeatTicks(way, place));
         }
 
+        /**
+         * What one of its ships would fly at alone (ADR-0185): her crew's factor, held to her own top.
+         *
+         * @param ship a ship of it; one that is not is ignored
+         * @param factor her factor, 1 to 9
+         */
+        void flies(ShipKey ship, int factor) {
+            if (members.containsKey(ship)) {
+                factors.put(ship, factor);
+            }
+        }
+
+        /** @return the factor it goes at, its slowest ship's; empty until one of them has said hers */
+        OptionalInt factor() {
+            return factors.values().stream().mapToInt(Integer::intValue).min();
+        }
+
+        /**
+         * @param ship a ship of it
+         * @return the slowest factor the others of it have said, the most she may fly at with them; empty when none
+         *     has
+         */
+        OptionalInt besides(ShipKey ship) {
+            return factors.entrySet().stream().filter(e -> !e.getKey().equals(ship)).mapToInt(Map.Entry::getValue)
+                    .min();
+        }
+
+        /**
+         * @param ship a ship of it
+         * @param own what she would fly at alone
+         * @return what she flies at: her own, or the others' when that is slower
+         */
+        int flownAt(ShipKey ship, int own) {
+            return members.containsKey(ship) ? Math.min(own, besides(ship).orElse(own)) : own;
+        }
+
         private boolean takes(String lane, Warp.Kind way, WorldPoint at, long tick) {
             return this.lane.equals(lane) && this.way == way && snapped.isEmpty() && led()
                     && nextPlace < MAX_SHIPS && tick - formed <= JOIN_TICKS && tick >= formed
@@ -297,6 +338,7 @@ final class WarpGroups {
         Group group = of.remove(ship);
         if (group != null) {
             group.members.remove(ship);
+            group.factors.remove(ship);
             if (group.members.isEmpty()) {
                 groups.remove(group);
             }

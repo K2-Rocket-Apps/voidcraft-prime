@@ -4,6 +4,7 @@ import dev.voidcraft.domain.warp.WarpJournal;
 import dev.voidcraft.domain.warp.WarpLeg;
 import dev.voidcraft.domain.warp.WarpRecord;
 import dev.voidcraft.model.celestial.CelestialKey;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.warp.Warp.DropCause;
@@ -37,9 +38,14 @@ public final class WarpSaveCodec {
     /**
      * The schema this build writes, and the newest it reads. Schema 2 (ADR-0171 Amendment 5) appends each record's
      * emergency override; a schema 1 file is read as every warp ordinary, which is what it was. Schema 3 appends the
-     * way her crew chose to go to warp; older files are read as a normal warp.
+     * way her crew chose to go to warp; older files are read as a normal warp. Schema 4 (ADR-0185) appends the factor
+     * her crew chose (a byte, 0 for her top) and the class of the core the attempt was armed with (its
+     * {@link ComponentGrade#wireCode()}, or {@value #NO_CORE} for none); older files are read at her top factor
+     * with no core, so a transit saved before cores existed is never dropped for one.
      */
-    public static final int SCHEMA = 3;
+    public static final int SCHEMA = 4;
+    /** The byte schema 4 writes for an attempt armed with no core. */
+    public static final int NO_CORE = 255;
     /** The largest file this build reads. */
     public static final int MAX_BYTES = 8 * 1024 * 1024;
     /** The most ship entries a file holds. */
@@ -202,6 +208,8 @@ public final class WarpSaveCodec {
         writeLeg(out, r.interrupted());
         out.writeBoolean(r.emergency());
         out.writeUTF(r.kind().name());
+        out.writeByte(r.factor());
+        out.writeByte(r.coreAtArm().map(ComponentGrade::wireCode).orElse(NO_CORE));
     }
 
     private static WarpRecord readRecord(DataInputStream in, int schema) throws IOException {
@@ -224,8 +232,17 @@ public final class WarpSaveCodec {
         Optional<WarpLeg> interrupted = readLeg(in);
         boolean emergency = schema >= 2 && in.readBoolean();
         Kind kind = schema >= 3 ? Kind.valueOf(text(in)) : Kind.NORMAL;
+        int factor = schema >= 4 ? in.readUnsignedByte() : 0;
+        Optional<ComponentGrade> core = Optional.empty();
+        if (schema >= 4) {
+            int code = in.readUnsignedByte();
+            if (code != NO_CORE) {
+                core = Optional.of(ComponentGrade.fromWireCode(code)
+                        .orElseThrow(() -> new IllegalArgumentException("warp.dat names core class " + code)));
+            }
+        }
         return new WarpRecord(ship, state, request, since, leg, charge, served, spent, heat, confirmed, transitStart,
-                transitTicks, reached, cause, refusal, lowPower, interrupted, emergency, kind);
+                transitTicks, reached, cause, refusal, lowPower, interrupted, emergency, kind, factor, core);
     }
 
     private static void writeLeg(DataOutputStream out, Optional<WarpLeg> leg) throws IOException {

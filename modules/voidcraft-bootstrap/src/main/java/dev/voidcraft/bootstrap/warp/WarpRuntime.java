@@ -16,6 +16,7 @@ import dev.voidcraft.domain.power.PowerAllocationSystem;
 import dev.voidcraft.domain.power.ReactorThermalSystem;
 import dev.voidcraft.domain.sensor.SensorTypes;
 import dev.voidcraft.domain.warp.WarpCoilTypes;
+import dev.voidcraft.domain.warp.WarpDriveCoreTypes;
 import dev.voidcraft.domain.warp.WarpDriveModel;
 import dev.voidcraft.domain.warp.WarpEffect;
 import dev.voidcraft.domain.warp.WarpFacts;
@@ -58,6 +59,8 @@ import dev.voidcraft.model.warp.Warp;
 import dev.voidcraft.model.warp.Warp.Intent;
 import dev.voidcraft.model.warp.Warp.Refusal;
 import dev.voidcraft.model.warp.Warp.State;
+import dev.voidcraft.model.warp.WarpDriveRatings;
+import dev.voidcraft.model.warp.WarpFactors;
 import dev.voidcraft.persistence.warp.FileWarpStore;
 import dev.voidcraft.persistence.warp.WarpSaveCodec;
 import java.nio.file.Path;
@@ -256,6 +259,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     private final WarpMachine machine = new WarpMachine(WarpTuning.standard());
     private final ShipCrewCarrier crew = new ShipCrewCarrier();
     private final dev.voidcraft.bootstrap.presentation.WarpCoilProjection coilLooks;
+    /** ADR-0185: the drive cores' {@code phase}, at most 32 writes a tick across the server. */
+    private final dev.voidcraft.bootstrap.presentation.WarpCoreProjection coreLooks;
     private WarpConfig config;
 
     private final Map<ShipKey, WarpRecord> records = new LinkedHashMap<>();
@@ -391,6 +396,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         this.store = store;
         this.config = config;
         this.coilLooks = new dev.voidcraft.bootstrap.presentation.WarpCoilProjection(server, ships);
+        this.coreLooks = new dev.voidcraft.bootstrap.presentation.WarpCoreProjection(server);
     }
 
     /**
@@ -418,7 +424,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 || load.outcome() == FileWarpStore.Outcome.NEWER_SCHEMA_KEPT) {
             runtime.config = new WarpConfig(false, config.secondsPerLightYear(), config.arrivalStandoffMetres(),
                     config.arrivalSpeed(), config.halfTurnSeconds(), config.turnBankDegrees(),
-                    config.transwarpSpeed(), config.riptideSpeed(), config.origin() + "; held: " + load.detail());
+                    config.origin() + "; held: " + load.detail());
             LOGGER.error("WARP-LOAD {}; warp cannot be armed this run", load.detail());
         } else {
             LOGGER.info("WARP-LOAD {} ({} ships, {} crew records, clock {})", load.detail(), runtime.records.size(),
@@ -615,7 +621,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 block, overridden.size() > Warp.Progress.MAX_OVERRIDES
                         ? overridden.subList(0, Warp.Progress.MAX_OVERRIDES) : overridden,
                 r.leg().map(WarpLeg::distanceMetres).filter(d -> Double.isFinite(d) && d > 0).orElse(0.0),
-                r.way());
+                r.way(), facts == null ? 0 : WarpMachine.effectiveFactor(r, facts),
+                facts == null ? 0 : facts.topFactor(r.way()), facts == null ? 1 : facts.driveCores().drives());
     }
 
     /**
@@ -673,6 +680,31 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     }
 
     /**
+     * ADR-0185: the warp factor her crew ask for, from the station pipeline.
+     *
+     * @param ship the ship's incarnation
+     * @param factor the factor, 1 to 9
+     * @param actor who asked
+     * @param tick the tick
+     * @return why it was refused, or {@link Refusal#NONE}
+     */
+    @Override
+    public Refusal factor(ShipHandle ship, int factor, WarpMachine.Actor actor, TickStamp tick) {
+        Objects.requireNonNull(ship, "ship");
+        if (recovering.containsKey(ship.ship())) {
+            return Refusal.UNAVAILABLE;
+        }
+        WarpRecord record = recordOf(ship.ship());
+        WarpMachine.Step step = machine.factor(record, factor, actor, gather(ship, record), clock);
+        LOGGER.info("WARP-FACTOR ship={} factor={} actor={} state={} answer={}", ship.ship(), factor, actor,
+                record.state(), step.refusal());
+        if (step.accepted()) {
+            apply(ship, step, tick, false);
+        }
+        return step.refusal();
+    }
+
+    /**
      * Whether a crew member sits at an Engineering console or in the Captain's chair: when one does, the confirmation
      * is theirs; when nobody does (a one-seat ship, a ship flown short-handed), the Helm confirms her own warp.
      */
@@ -696,11 +728,21 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
 
     /**
      * P3, before the power solve: reserves the coils' watts the drive asked for on its last step, shared over her
-     * healthy coils by their rated draw.
+     * healthy coils by their rated draw, and (ADR-0185) her drive core's rating while an attempt armed with one is in
+     * hand.
      *
      * @param ship the incarnation
      */
     public void declareDemand(ShipHandle ship) {
+        WarpRecord record = records.get(ship.ship());
+        if (record != null && reservesCore(record) && !recovering.containsKey(ship.ship())) {
+            // ADR-0185: the core of the drive in hand draws its rating for as long as the attempt lasts.
+            WarpDriveCoreTypes.capabilityOf(record.kind())
+                    .flatMap(capability -> WarpDriveCoreTypes.working(
+                            sources.registry().byCapability(ship.ship(), capability)))
+                    .ifPresent(core -> sources.allocation()
+                            .reserveTransient(ship, core.key(), WarpDriveRatings.coreWatts(core.grade())));
+        }
         Long demand = demands.get(ship.ship());
         if (demand == null || demand <= 0) {
             return;
@@ -733,6 +775,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         }
         WarpRecord record = records.get(key);
         if (record == null) {
+            // ADR-0185: a ship that never armed, or whose record was set aside, still shows what her cores are
+            // (dormant, or damaged), never a phase her blocks kept from a drive record she no longer has.
+            ships.state().frameOf(ship).value().ifPresent(frame -> projectCores(ship, frame, WarpRecord.idle(key)));
             return;
         }
         if (record.state() == State.IDLE && record.chargeWattTicks() == 0 && record.heatMicro() == 0) {
@@ -1303,12 +1348,13 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         return "fired " + kind + " on " + ship + ": now " + recordOf(ship).state();
     }
 
-    /** Writes her coils' glow from her drive's committed state (ADR-0171 D9). */
+    /** Writes her coils' glow and her drive cores' phase from her drive's committed state (ADR-0171 D9, ADR-0185). */
     private void projectCoils(ShipHandle ship, WarpRecord record) {
         Optional<ShipFrame> frame = ships.state().frameOf(ship).value();
         if (frame.isEmpty()) {
             return;
         }
+        projectCores(ship, frame.get(), record);
         List<dev.voidcraft.model.space.BlockCell> healthy = new ArrayList<>();
         List<dev.voidcraft.model.space.BlockCell> faulted = new ArrayList<>();
         for (ComponentRecord coil : sources.registry().byCapability(ship.ship(), WarpCoilTypes.COIL_CAPABILITY)) {
@@ -1337,6 +1383,24 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         coilLooks.project(ship.ship(), frame.get(), healthy, faulted,
                 new dev.voidcraft.bootstrap.presentation.WarpCoilProjection.Look(glow,
                         glow == dev.voidcraft.adapter.fabric.warp.WarpCoilGlow.READY ? 4 : quarters));
+    }
+
+    /** ADR-0185: what each of her intact drive cores shows, from her committed drive record. */
+    private void projectCores(ShipHandle ship, ShipFrame frame, WarpRecord record) {
+        Map<dev.voidcraft.model.space.BlockCell, dev.voidcraft.adapter.fabric.warp.WarpCorePhase> phases =
+                new HashMap<>();
+        for (var capability : List.of(WarpDriveCoreTypes.TRANSWARP_CAPABILITY, WarpDriveCoreTypes.RIPTIDE_CAPABILITY)) {
+            for (ComponentRecord core : sources.registry().byCapability(ship.ship(), capability)) {
+                var kind = WarpDriveCoreTypes.kindOf(core);
+                if (kind.isEmpty() || core.operatingState()
+                        == dev.voidcraft.model.component.ComponentOperatingState.DESTROYED) {
+                    continue;
+                }
+                phases.put(core.placement().cell(), dev.voidcraft.bootstrap.presentation.WarpCoreProjection.phaseOf(
+                        kind.get(), record.state(), record.kind(), record.way(), WarpDriveCoreTypes.works(core)));
+            }
+        }
+        coreLooks.project(ship.ship(), frame, phases);
     }
 
     /**
@@ -2696,6 +2760,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             } else if (record.state() == State.IDLE
                     && forgetIdle(record.kind(), ships.savedEngineIdOf(ship), ships.engineIds())) {
                 records.remove(ship);
+                coreLooks.forget(ship);
                 journals.remove(ship);
                 lastSent.remove(ship);
                 lastFacts.remove(ship);
@@ -3007,6 +3072,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         chunkDiagnostics();
         tellArrivals();
         tellGroups();
+        coreLooks.endTick();
         clock++;
     }
 
@@ -3115,10 +3181,13 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     }
 
     /** Whether two reports agree on everything the warp panel shows about whether, and how, she could leave. */
-    private static boolean sameReadiness(Warp.Progress a, Warp.Progress b) {
+    static boolean sameReadiness(Warp.Progress a, Warp.Progress b) {
+        // ADR-0185: the drive, the factor, her top and the drives she can choose are what the warp panel's keys are
+        // lit by; at rest nothing else is sent, so each change of them must count.
         return a.coils() == b.coils() && a.functionalCoils() == b.functionalCoils()
                 && a.emergencyBlock() == b.emergencyBlock() && a.overridden().equals(b.overridden())
-                && a.checks().equals(b.checks());
+                && a.checks().equals(b.checks()) && a.kind() == b.kind() && a.factor() == b.factor()
+                && a.topFactor() == b.topFactor() && a.drives() == b.drives();
     }
 
     private List<ServerPlayer> crewOf(ShipKey ship, List<ServerPlayer> players) {
@@ -3207,7 +3276,12 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         Optional<NavigationService> nav = sources.navigation().get();
         WarpFacts.RouteFact route = nav.map(n -> routeFact(n, key)).orElse(WarpFacts.RouteFact.none());
         Optional<WarpLeg> leg = record.leg().or(route::warpLeg);
-        WarpDriveModel drive = driveOf(key, mass);
+        WarpFacts.DriveCoreFacts cores = driveCoresOf(key, record);
+        WarpDriveModel coils = driveOf(key, mass);
+        // A group goes at its slowest ship's factor: she is flown no faster than the others, and her top is theirs.
+        java.util.OptionalInt besides = groupSpeed(key, WarpFactors.clamp(record.factor(),
+                coils.topFactor(record.way(), cores.grade(record.way()))));
+        WarpDriveModel drive = flown(coils, record, cores, besides);
         WarpFacts.CoreFacts core = coreOf(key);
         long served = 0;
         for (ComponentRecord coil : sources.registry().byCapability(key, WarpCoilTypes.COIL_CAPABILITY)) {
@@ -3216,15 +3290,17 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         }
         double remaining = leg.map(WarpLeg::remainingMetres).orElse(0.0);
         boolean inSystem = leg.map(WarpLeg::inSystem).orElse(false);
-        long transit = leg.isPresent() ? config.transitTicks(drive.transitTicks(remaining), record.way()) : 0;
+        // ADR-0185: her factor, and her drive's speed read from the whole lane's length (Transwarp's perk).
+        long transit = leg.isPresent() ? drive.transitTicks(remaining, leg.get().distanceMetres()) : 0;
         if (inSystem) {
             // However short the jump, the tunnel lasts long enough to be seen and the arrival to be prepared.
             transit = Math.max(transit, SYSTEM_TRANSIT_TICKS);
         }
         WarpFacts.DriveFacts driveFacts = new WarpFacts.DriveFacts(drive.coils(), drive.damaged(),
                 drive.chargeWatts(), drive.sustainWatts(), served, drive.coolingMicroPerTick(core.coolingFailed()),
-                WarpDriveModel.HEAT_AT_RATED_MICRO, leg.isPresent() ? drive.requiredWattTicks(remaining) : 0,
-                transit);
+                drive.heatMicroAtRated(!record.state().inWarp()), leg.isPresent() ? drive.requiredWattTicks(remaining)
+                        : 0, transit, Math.min(coils.topFactor(Warp.Kind.NORMAL, Optional.empty()),
+                                besides.orElse(WarpFactors.MAX)));
         // A gravity well holds an interstellar departure; an in-system jump is how a ship leaves one body for another,
         // so it may start inside a body's approach (the owner's 2026-11-23 request).
         boolean inWell = !inSystem && nav.flatMap(n -> n.originOf(key)).map(origin -> origin
@@ -3243,7 +3319,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 // ADR-0171 Amendment 5: an ordinary warp is refused out of the fight either way; an emergency warp
                 // tells the two apart, and only ADR-0121's terminal DESTROYED holds it.
                 combat == ShipCombatStatus.MISSION_KILLED,
-                leg.isEmpty() || kinematics.isEmpty() || linedUp(key, leg.get(), kinematics.get()));
+                leg.isEmpty() || kinematics.isEmpty() || linedUp(key, leg.get(), kinematics.get()), cores);
         lastFacts.put(key, facts);
         return facts;
     }
@@ -3315,13 +3391,103 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         double mass = ships.directory().resolve(ship).value()
                 .flatMap(handle -> ships.state().kinematicsOf(handle).value())
                 .map(k -> k.mass().massKg()).orElse(WarpDriveModel.REFERENCE_MASS_KILOGRAMS);
-        WarpDriveModel drive = driveOf(ship, mass);
+        WarpRecord record = recordOf(ship);
+        WarpDriveModel drive = flown(driveOf(ship, mass), record, driveCoresOf(ship, record));
         return drive.chargeWatts() == 0 ? null : drive;
     }
 
     private WarpDriveModel driveOf(ShipKey ship, double mass) {
         return WarpDriveModel.of(sources.registry().byCapability(ship, WarpCoilTypes.COIL_CAPABILITY), mass,
                 config.secondsPerLightYear());
+    }
+
+    /**
+     * ADR-0185: her coils flown the way this attempt goes, at the factor she flies at: her crew's, held to her top.
+     *
+     * @param coils her coils' drive, as {@link WarpDriveModel#of} reads them
+     * @param record her drive record
+     * @param cores her drive cores
+     * @return the drive the machine is told of
+     */
+    static WarpDriveModel flown(WarpDriveModel coils, WarpRecord record, WarpFacts.DriveCoreFacts cores) {
+        return flown(coils, record, cores, java.util.OptionalInt.empty());
+    }
+
+    /**
+     * As above, in a group: no faster than the slowest of the others.
+     *
+     * @param besides the slowest factor the others of her group fly at; empty when she goes alone
+     * @return the drive the machine is told of
+     */
+    static WarpDriveModel flown(WarpDriveModel coils, WarpRecord record, WarpFacts.DriveCoreFacts cores,
+            java.util.OptionalInt besides) {
+        int top = Math.min(coils.topFactor(record.way(), cores.grade(record.way())),
+                besides.orElse(WarpFactors.MAX));
+        return coils.flying(record.way(), WarpFactors.clamp(record.factor(), top));
+    }
+
+    /**
+     * Tells her group the factor she would fly at alone, and reads the slowest of the others'.
+     *
+     * @param ship a ship
+     * @param own her crew's factor, held to her own top
+     * @return the slowest factor the others of her group fly at; empty when she goes alone
+     */
+    private java.util.OptionalInt groupSpeed(ShipKey ship, int own) {
+        Optional<WarpGroups.Group> group = groups.of(ship);
+        if (group.isEmpty()) {
+            return java.util.OptionalInt.empty();
+        }
+        group.get().flies(ship, own);
+        return group.get().besides(ship);
+    }
+
+    /**
+     * ADR-0185: her Transwarp and Riptide cores, and what the core of the attempt in hand was served on the last
+     * solve.
+     */
+    private WarpFacts.DriveCoreFacts driveCoresOf(ShipKey ship, WarpRecord record) {
+        WarpFacts.DriveCoreFacts fitted = driveCores(sources.registry(), ship);
+        if (!reservesCore(record)) {
+            return fitted;
+        }
+        Optional<dev.voidcraft.model.power.PowerConsumerShare> share = WarpDriveCoreTypes.capabilityOf(record.kind())
+                .flatMap(capability -> WarpDriveCoreTypes.working(sources.registry().byCapability(ship, capability)))
+                .flatMap(core -> sources.allocation().last(ship).map(view -> view.attached().get(core.key())));
+        return new WarpFacts.DriveCoreFacts(fitted.transwarp(), fitted.riptide(),
+                share.map(dev.voidcraft.model.power.PowerConsumerShare::served).orElse(0),
+                share.map(dev.voidcraft.model.power.PowerConsumerShare::demand).orElse(0));
+    }
+
+    /**
+     * ADR-0185: the working class of each drive core a ship carries, as the drive reads them (no power figures).
+     *
+     * @param registry the component registry
+     * @param ship a ship
+     * @return her cores, nothing served or asked
+     */
+    public static WarpFacts.DriveCoreFacts driveCores(ComponentRegistry registry, ShipKey ship) {
+        return new WarpFacts.DriveCoreFacts(
+                WarpDriveCoreTypes.working(registry.byCapability(ship, WarpDriveCoreTypes.TRANSWARP_CAPABILITY))
+                        .map(ComponentRecord::grade),
+                WarpDriveCoreTypes.working(registry.byCapability(ship, WarpDriveCoreTypes.RIPTIDE_CAPABILITY))
+                        .map(ComponentRecord::grade),
+                0, 0);
+    }
+
+    /**
+     * ADR-0185: whether this attempt draws on a drive core: it was armed with one, and it is being prepared or is in
+     * transit. Read from the record alone, never from what the machine asked of the coils, so a held field that asks
+     * nothing of its coils still keeps its core's demand, and the core is seen served the tick power returns.
+     *
+     * @param record her drive record
+     * @return whether her core is to be reserved this tick
+     */
+    static boolean reservesCore(WarpRecord record) {
+        State state = record.state();
+        return record.coreAtArm().isPresent() && record.kind() != Warp.Kind.NORMAL
+                && (state == State.VALIDATING || state == State.CHARGING || state == State.READY
+                || state == State.ENGAGING || state == State.TRANSIT);
     }
 
     private List<ComponentRecord> healthyCoils(ShipKey ship) {

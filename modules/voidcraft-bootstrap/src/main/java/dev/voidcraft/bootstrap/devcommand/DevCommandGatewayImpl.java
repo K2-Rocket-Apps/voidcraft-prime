@@ -150,7 +150,8 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
             throw new DevCommandGatewayException(dev.voidcraft.application.devcommand.WarpShortForm.usage("warp"));
         }
         String word = status ? "" : words[1].toLowerCase(java.util.Locale.ROOT);
-        if (!status && !word.equals("inspect") && !word.equals("hazard") && !word.equals("turbulence")) {
+        if (!status && !word.equals("inspect") && !word.equals("hazard") && !word.equals("turbulence")
+                && !word.equals("factor")) {
             intentOf(word);
         }
         dev.voidcraft.bootstrap.warp.WarpRuntime runtime = warps.get();
@@ -183,6 +184,23 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
                 case INTERDICTION, DISCLOSE -> 0;
             };
             return List.of(runtime.fireHazardNow(key, kind, magnitude));
+        }
+        if (word.equals("factor")) {
+            // ADR-0185: her warp factor, as the Helm sets it.
+            int factor;
+            try {
+                factor = words.length < 3 ? -1 : Integer.parseInt(words[2]);
+            } catch (NumberFormatException notANumber) {
+                factor = -1;
+            }
+            if (factor < dev.voidcraft.model.warp.WarpFactors.MIN
+                    || factor > dev.voidcraft.model.warp.WarpFactors.MAX) {
+                throw new DevCommandGatewayException("expected: /voidcraftdev warp factor <1-9> aboard her, or"
+                        + " /voidcraftdev warp <ship> factor <1-9>");
+            }
+            var payload = new dev.voidcraft.model.station.CommandPayload.WarpFactorPayload(factor);
+            return List.of(translating(() -> ctx.stationCommands().warp(ctx, ship, new ActorKey(1L),
+                    dev.voidcraft.model.station.StationCommandKinds.WARP_HELM, payload)));
         }
         dev.voidcraft.model.warp.Warp.Intent intent = intentOf(word);
         // ADR-0171 Amendment 5: the emergency override is the Captain's when the ship has a Captain's console, else the

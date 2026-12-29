@@ -466,13 +466,18 @@ public final class DevStationCommands {
      * @param actor the actor the seat is opened for
      * @param kind {@code warp.helm}, {@code warp.engineering} or (ADR-0171 Amendment 5's emergency override)
      *     {@code warp.command}
-     * @param payload the order
+     * @param payload the order: a {@code WarpPayload} or (ADR-0185) a {@code WarpFactorPayload}
      * @return the submission-stage outcome
      * @throws DevCommandException when no station on the ship may issue the kind's domain
      */
     public String warp(DevCommandContext ctx, ShipHandle ship, ActorKey actor, StationCommandKind kind,
-            CommandPayload.WarpPayload payload) {
+            CommandPayload payload) {
         Objects.requireNonNull(ctx, "ctx");
+        String order = payload instanceof CommandPayload.WarpPayload warp ? warp.intent().word()
+                : payload instanceof CommandPayload.WarpFactorPayload factor ? "factor " + factor.factor() : null;
+        if (order == null) {
+            throw new IllegalArgumentException("not a warp order: " + payload);
+        }
         boolean engineering = kind.equals(StationCommandKinds.WARP_ENGINEERING);
         boolean captain = kind.equals(StationCommandKinds.WARP_COMMAND);
         return submit(ctx.stationGateway(), ctx.stations(), ctx.stationProtocol().permissions(), ctx.tick(),
@@ -480,7 +485,7 @@ public final class DevStationCommands {
                         : captain ? "refused, NO_CAPTAIN_STATION" : "refused, NO_HELM_STATION",
                 engineering ? "voidcraft:engineering_console" : captain ? "voidcraft:captain_console"
                         : "voidcraft:helm_console",
-                " (warp " + payload.intent().word() + ")");
+                " (warp " + order + ")");
     }
 
     private static void requireEmitter(ComponentRegistry registry, ShipHandle ship, ComponentKey emitter) {

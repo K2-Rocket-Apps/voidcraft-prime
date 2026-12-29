@@ -200,6 +200,23 @@ public final class DevCommands {
                 return String.join("\n", gateway.warp(aboard.ship().value() + " turbulence"));
             });
         }
+        if (reading instanceof WarpShortForm.Factor factor) {
+            return runReporting(ctx, () -> {
+                DevCommandGateway gateway = requireGateway();
+                if (ctx.getSource().getPlayer() == null) {
+                    throw new DevCommandGatewayException(
+                            "From the console name the ship: /voidcraftdev warp <ship> factor <1-9>");
+                }
+                ShipHandle aboard;
+                try {
+                    aboard = resolveHere(ctx, gateway);
+                } catch (DevCommandGatewayException notAboard) {
+                    throw new DevCommandGatewayException("You are not aboard a ship. Stand on her deck, or name her:"
+                            + " /voidcraftdev warp <ship> factor <1-9>");
+                }
+                return String.join("\n", gateway.warp((aboard.ship().value() + " factor " + factor.factor()).trim()));
+            });
+        }
         if (reading instanceof WarpShortForm.Wrong wrong) {
             return runLines(ctx, () -> {
                 throw new DevCommandGatewayException(wrong.message());

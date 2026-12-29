@@ -1,5 +1,6 @@
 package dev.voidcraft.application.devcommand;
 
+import dev.voidcraft.model.warp.WarpFactors;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -10,7 +11,9 @@ import java.util.OptionalInt;
  * send seven ships). A number alone, or with {@code watch} on either side, or {@code watch} alone, starts the scenario
  * of that name exactly as {@code scenario <name> ...} does; {@code stop} is {@code scenario stop}. For {@code warp}
  * everything else is a ship order, read by the gateway as before, so a number followed by an order is still a ship and
- * bare {@code warp} is still the status. {@code transwarp} and {@code riptide} take nothing else.
+ * bare {@code warp} is still the status. {@code warp factor <1-9>} sets the warp factor of the ship the player stands
+ * aboard (ADR-0185), as {@code warp <ship> factor <1-9>} does for a named one. {@code transwarp} and {@code riptide}
+ * take nothing else.
  *
  * <p>Pure.
  */
@@ -23,12 +26,13 @@ public final class WarpShortForm {
     private static final String WATCH = "watch";
     private static final String STOP = "stop";
     private static final String TURBULENCE = "turbulence";
+    private static final String FACTOR = "factor";
 
     private WarpShortForm() {
     }
 
     /** What the words ask for. */
-    public sealed interface Reading permits Start, Stop, Turbulence, Orders, Wrong {
+    public sealed interface Reading permits Start, Stop, Turbulence, Factor, Orders, Wrong {
     }
 
     /**
@@ -47,6 +51,14 @@ public final class WarpShortForm {
 
     /** Turbulence ahead of the ship the player stands aboard, which must be in warp transit. */
     public record Turbulence() implements Reading {
+    }
+
+    /**
+     * The warp factor of the ship the player stands aboard. The word is passed on as typed, the gateway decides it.
+     *
+     * @param factor the word after {@code factor}; empty when none was typed
+     */
+    public record Factor(String factor) implements Reading {
     }
 
     /**
@@ -83,6 +95,9 @@ public final class WarpShortForm {
         }
         if (words.length == 1 && first.equals(TURBULENCE)) {
             return new Turbulence();
+        }
+        if (warp && words.length <= 2 && first.equals(FACTOR)) {
+            return new Factor(words.length == 2 ? words[1] : "");
         }
         if (words.length == 1 && first.equals(WATCH)) {
             return new Start(verb, OptionalInt.empty(), true);
@@ -128,10 +143,11 @@ public final class WarpShortForm {
         };
         return "/voidcraftdev " + verb + " 7 sends seven ships to warp" + how + " (" + MIN_SHIPS + " to "
                 + MAX_SHIPS + "; add watch to see them from outside; /voidcraftdev " + verb + " stop ends it;"
-                + " /voidcraftdev warp turbulence shakes the ship you are aboard in transit)."
+                + " /voidcraftdev warp turbulence shakes the ship you are aboard in transit;"
+                + " /voidcraftdev warp factor <1-9> sets her warp factor)."
                 + " Ship orders: /voidcraftdev warp status | <ship> inspect|arm|confirm|engage|abort|resume|return|"
-                + "emergency|normal|transwarp|riptide|turbulence | <ship> hazard turbulence|drag|interdiction|disclose"
-                + " [magnitude]";
+                + "emergency|normal|transwarp|riptide|turbulence | <ship> factor <1-9> | <ship> hazard"
+                + " turbulence|drag|interdiction|disclose [magnitude]";
     }
 
     /**
@@ -153,6 +169,12 @@ public final class WarpShortForm {
             all.add("status");
         }
         all.add(TURBULENCE);
+        if (verb.equals("warp")) {
+            all.add(FACTOR);
+            for (int i = WarpFactors.MIN; i <= WarpFactors.MAX; i++) {
+                all.add(FACTOR + " " + i);
+            }
+        }
         for (int i = MIN_SHIPS; i <= MAX_SHIPS; i++) {
             all.add(i + " " + WATCH);
         }

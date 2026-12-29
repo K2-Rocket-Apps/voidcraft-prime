@@ -1,0 +1,7 @@
+{
+  "parent": "voidcraft:block/transwarp_core_light",
+  "textures": {
+    "particle": "voidcraft:block/transwarp_core_light_engaged",
+    "skin": "voidcraft:block/transwarp_core_light_engaged"
+  }
+}

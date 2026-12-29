@@ -17,9 +17,14 @@ import java.util.Objects;
  * @param cell ship-local placement
  * @param demandWatts non-negative rated draw this tick, before transients
  * @param priority shedding band
+ * @param lifeSupport whether the consuming component is a life support unit
  */
 public record PowerAttachedLoad(
-        ComponentKey key, BlockCell cell, int demandWatts, PowerPriority priority) {
+        ComponentKey key, BlockCell cell, int demandWatts, PowerPriority priority, boolean lifeSupport) {
+
+    public PowerAttachedLoad(ComponentKey key, BlockCell cell, int demandWatts, PowerPriority priority) {
+        this(key, cell, demandWatts, priority, false);
+    }
 
     public PowerAttachedLoad {
         Objects.requireNonNull(key, "key");

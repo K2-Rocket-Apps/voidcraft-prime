@@ -167,4 +167,49 @@ class WarpGroupsTest {
         assertEquals(2_000, group.endFor(ship(0)).getAsLong());
         assertEquals(2_012, group.endFor(ship(1)).getAsLong());
     }
+
+    @Test
+    void aGroupGoesAtItsSlowestShipsFactor() {
+        // ADR-0185 and the owner's order of 2026-12-29: one group, one speed. The slowest ship sets it, so none of
+        // them is flown past what her own coils or core reach, and they still drop out each on her beat.
+        WarpGroups groups = new WarpGroups();
+        WarpGroups.Group group = engage(groups, 0, 1_000, HERE);
+        engage(groups, 1, 1_001, HERE);
+        engage(groups, 2, 1_002, HERE);
+        assertTrue(group.factor().isEmpty(), "until a ship says her factor, each flies her own");
+        group.flies(ship(0), 9);
+        assertEquals(9, group.factor().getAsInt());
+        group.flies(ship(1), 5);
+        group.flies(ship(2), 3);
+        assertEquals(3, group.factor().getAsInt(), "the slowest of them");
+        assertEquals(3, group.flownAt(ship(0), 9), "the leader goes no faster than the slowest");
+        assertEquals(3, group.flownAt(ship(2), 3), "and the slowest at her own");
+        assertEquals(5, group.besides(ship(2)).getAsInt(), "the most the slowest could go with the others");
+        assertEquals(3, group.besides(ship(0)).getAsInt());
+        group.flies(ship(2), 4);
+        assertEquals(4, group.factor().getAsInt(), "a factor said again replaces the one before");
+    }
+
+    @Test
+    void oneThatLeavesNoLongerHoldsTheOthersBack() {
+        WarpGroups groups = new WarpGroups();
+        WarpGroups.Group group = engage(groups, 0, 1_000, HERE);
+        engage(groups, 1, 1_001, HERE);
+        group.flies(ship(0), 8);
+        group.flies(ship(1), 2);
+        groups.left(ship(1));
+        assertEquals(8, group.factor().getAsInt());
+        group.flies(ship(1), 1);
+        assertEquals(8, group.factor().getAsInt(), "a ship not in it says nothing of its speed");
+        assertEquals(8, group.flownAt(ship(0), 8));
+    }
+
+    @Test
+    void aShipAloneOrNotYetToldFliesHerOwnFactor() {
+        WarpGroups groups = new WarpGroups();
+        WarpGroups.Group group = engage(groups, 0, 1_000, HERE);
+        assertEquals(6, group.flownAt(ship(0), 6));
+        group.flies(ship(0), 6);
+        assertEquals(6, group.flownAt(ship(0), 6));
+    }
 }

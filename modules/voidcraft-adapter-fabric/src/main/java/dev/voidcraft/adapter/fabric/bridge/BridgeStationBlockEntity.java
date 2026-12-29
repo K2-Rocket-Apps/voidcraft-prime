@@ -1766,10 +1766,14 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * seat's role, claims and lease, exactly as a key press.
      *
      * @param player the seated operator
-     * @param payload the order
+     * @param payload the order: a {@code WarpPayload}, or (ADR-0185) a {@code WarpFactorPayload}
      * @return the submission's answer, empty when this console gives no warp orders or the player holds no session here
      */
-    public Optional<CommandAcknowledgement> submitWarp(Player player, CommandPayload.WarpPayload payload) {
+    public Optional<CommandAcknowledgement> submitWarp(Player player, CommandPayload payload) {
+        if (!(payload instanceof CommandPayload.WarpPayload)
+                && !(payload instanceof CommandPayload.WarpFactorPayload)) {
+            throw new IllegalArgumentException("not a warp order: " + payload);
+        }
         StationCommandKind kind;
         if (role.equals(StationRoles.HELM)) {
             kind = dev.voidcraft.model.station.StationCommandKinds.WARP_HELM;
@@ -1794,6 +1798,43 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         }
         CommandAcknowledgement ack = submit(gateway, session.get(), handle.get(), tick(serverLevel), kind, payload);
         BridgeStationDiagnostics.reportCommand(role, serverLevel, worldPosition, ack);
+        return Optional.of(ack);
+    }
+
+    /**
+     * One press on a panel of this console's own that names a target, such as the Engineering power panel's breaker
+     * keys: it takes the controls as a key press does, then submits under this seat's session and station. Nothing
+     * here checks authority: the station pipeline decides it against this seat's role, claims and lease.
+     *
+     * @param player the seated player
+     * @param kind the command kind
+     * @param target its target
+     * @param payload its payload
+     * @return the pipeline's answer, empty when the player holds no session here
+     */
+    public Optional<CommandAcknowledgement> pressFromSeat(
+            Player player, StationCommandKind kind, CommandTarget target, CommandPayload payload) {
+        Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(target, "target");
+        Objects.requireNonNull(payload, "payload");
+        if (!(level instanceof ServerLevel serverLevel) || host.station().isEmpty()) {
+            return Optional.empty();
+        }
+        StationGateway gateway = BridgeStationBridge.gateway().orElse(null);
+        Optional<SessionKey> session = sessionOf(player);
+        if (gateway == null || session.isEmpty()) {
+            return Optional.empty();
+        }
+        Optional<ShipHandle> handle = host.shipHandle(gateway, dimensionOf(serverLevel), cellOf(worldPosition));
+        if (handle.isEmpty()) {
+            return Optional.empty();
+        }
+        TickStamp now = tick(serverLevel);
+        host.takeControls(gateway, session.get(), false, now);
+        CommandAcknowledgement ack = gateway.submit(new CommandEnvelope(session.get(), NEXT_SEQUENCE.incrementAndGet(),
+                kind, handle.get(), host.station().orElseThrow(), target, payload), now);
+        BridgeStationDiagnostics.reportCommand(role, serverLevel, worldPosition, ack);
+        host.ship().ifPresent(ship -> reportSubmitRefusal(ack, ship, now));
         return Optional.of(ack);
     }
 

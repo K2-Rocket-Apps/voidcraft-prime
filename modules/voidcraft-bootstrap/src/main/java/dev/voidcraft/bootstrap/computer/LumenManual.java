@@ -41,7 +41,11 @@ final class LumenManual {
                 + " target, scram, shut down, restart or flush coolant. An open breaker isolates everything behind"
                 + " it. A destroyed conduit can split a network so part of the ship has no generation; repair it with"
                 + " a Conduit Splicer. The Helm's power pips (engines, shields, weapons) divide twelve pips between"
-                + " the three families.");
+                + " the three families. A battery holds five seconds of its reactor class's output, charges at a"
+                + " thousandth of its size a tick, and keeps a fifth for life support. Out of the fight, with a"
+                + " network's plant dead, or critical and short of air, the life support lock makes that network's"
+                + " batteries feed only life support; Engineering or the Captain can order it off until power"
+                + " returns (breaker_order life_support_lock_off).");
         TOPICS.put("environment", "Stars heat and irradiate ships in space. Sunlight falls off with the inverse"
                 + " square: Earth orbit is warm and harmless, Mercury orbit warns, closer in damages. Raised,"
                 + " powered shields block most of the heat and much of the radiation and cost watts; more raised"

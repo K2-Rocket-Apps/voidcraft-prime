@@ -53,6 +53,24 @@ class WarpShortFormTest {
     }
 
     @Test
+    void factorWithItsWordIsTheFactorOfTheShipAboard() {
+        assertEquals(new WarpShortForm.Factor("5"), WarpShortForm.read("warp", "factor 5"));
+        assertEquals(new WarpShortForm.Factor("9"), WarpShortForm.read("warp", " Factor 9 "));
+        // The word is the gateway's to judge, so a missing or wrong one is refused there with its own sentence.
+        assertEquals(new WarpShortForm.Factor(""), WarpShortForm.read("warp", "factor"));
+        assertEquals(new WarpShortForm.Factor("ten"), WarpShortForm.read("warp", "factor ten"));
+        assertEquals(new WarpShortForm.Orders("12 factor 5"), WarpShortForm.read("warp", "12 factor 5"));
+        assertEquals(new WarpShortForm.Orders("factor 5 now"), WarpShortForm.read("warp", "factor 5 now"));
+        for (String verb : List.of("transwarp", "riptide")) {
+            assertInstanceOf(WarpShortForm.Wrong.class, WarpShortForm.read(verb, "factor 5"), verb);
+        }
+        assertTrue(WarpShortForm.usage("warp").contains("/voidcraftdev warp factor <1-9>"));
+        assertTrue(WarpShortForm.usage("warp").contains("<ship> factor <1-9>"));
+        assertTrue(WarpShortForm.suggestions("warp", "fa").contains("factor"));
+        assertTrue(WarpShortForm.suggestions("warp", "factor ").containsAll(List.of("factor 1", "factor 9")));
+    }
+
+    @Test
     void everyOrderThatWorkedBeforeIsPassedOnUnchanged() {
         for (String request : List.of("status", "status all", "12 inspect", "12 arm", "12 confirm", "12 engage",
                 "12 abort", "12 resume", "12 return", "12 emergency", "12 normal", "12 transwarp", "12 riptide",
