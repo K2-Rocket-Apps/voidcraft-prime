@@ -178,4 +178,72 @@ class WarpVisualsTest {
         assertEquals(Warp.Refusal.NO_ROUTE.text(), WarpVisuals.checkLabel(Warp.Refusal.NO_ROUTE, false));
         assertEquals("Engineering confirmed", WarpVisuals.checkLabel(Warp.Refusal.NOT_CONFIRMED, true));
     }
+
+    @Test
+    void turbulenceIsSeenComingThenStrikesThreeTimesFromItsOwnSides() {
+        WarpVisuals v = new WarpVisuals();
+        assertEquals(TurbulenceMotion.Frame.NONE, v.turbulence(0, false), "nothing before it is told");
+        assertEquals(0, v.shudder(0, false));
+        long warned = 10 * S;
+        v.warned(warned, 77);
+        assertEquals(77, v.turbulenceSeed());
+        long firstBlow = warned + (long) (TurbulenceMotion.WARNING * S);
+        assertSameFrame(TurbulenceMotion.at(0.5, 77, false), v.turbulence(firstBlow + S / 2, false));
+        assertSameFrame(TurbulenceMotion.at(0.5, 77, true), v.turbulence(firstBlow + S / 2, true));
+        TurbulenceMotion.Blow second = v.blow(1, firstBlow + 2 * S);
+        assertEquals(TurbulenceMotion.blow(1, 2.0, 77).side(), second.side(), 1e-12);
+        assertEquals(0.25, second.age(), 1e-9);
+        assertEquals(TurbulenceMotion.blow(1, 2.0, 77).power(), second.power(), 1e-12);
+        assertTrue(v.shudder(warned + S, false) > 0, "the lane shakes while it comes");
+        assertTrue(v.shudder(firstBlow + S / 100, false) > v.shudder(firstBlow - S / 100, false), "the blow");
+        assertEquals(v.shudder(firstBlow, false) * 0.5, v.shudder(firstBlow, true), 1e-12, "reduced: a tint");
+        long over = firstBlow + (long) (TurbulenceMotion.END * S);
+        assertEquals(TurbulenceMotion.Frame.NONE, v.turbulence(over, false));
+        assertEquals(0, v.shudder(over, false));
+        assertTrue(v.blow(0, over).age() > 0, "long struck");
+        for (long t = warned - S; t < over + S; t += S / 20) {
+            double shudder = v.shudder(t, false);
+            assertTrue(shudder >= 0 && shudder <= 1, "0 to 1 at " + t);
+        }
+    }
+
+    private static void assertSameFrame(TurbulenceMotion.Frame expected, TurbulenceMotion.Frame actual) {
+        assertArrayEquals(new double[] {expected.storm(), expected.front(), expected.strain(), expected.flash(),
+            expected.clear(), expected.right(), expected.up(), expected.along(), expected.yaw(), expected.pitch(),
+            expected.roll()}, new double[] {actual.storm(), actual.front(), actual.strain(), actual.flash(),
+                actual.clear(), actual.right(), actual.up(), actual.along(), actual.yaw(), actual.pitch(),
+                actual.roll()}, 1e-9);
+    }
+
+    @Test
+    void withNoTurbulenceItsBlowsAreLongInTheFutureAndFinite() {
+        WarpVisuals v = new WarpVisuals();
+        TurbulenceMotion.Blow none = v.blow(2, 5 * S);
+        assertTrue(Double.isFinite(none.age()) && none.age() < -100, "never struck: " + none);
+        assertEquals(0, v.turbulenceSeed());
+    }
+
+    @Test
+    void theEndOfHerTripForgetsTheTurbulence() {
+        WarpVisuals v = new WarpVisuals();
+        v.accept(at(State.TRANSIT, 500, DropCause.NONE), 0);
+        v.warned(S, 5);
+        v.end(2 * S);
+        assertEquals(TurbulenceMotion.Frame.NONE, v.turbulence(4 * S, false));
+    }
+
+    @Test
+    void herGroupIsToldInItsPlacesAndForgottenWithHerTrip() {
+        WarpVisuals v = new WarpVisuals();
+        assertEquals(List.of(), v.group(), "alone");
+        List<Warp.Mate> mates = List.of(new Warp.Mate(41, 0, 0), new Warp.Mate(42, 1, 0.35));
+        v.grouped(new Warp.Group(41, mates));
+        assertEquals(mates, v.group());
+        v.grouped(new Warp.Group(41, List.of(new Warp.Mate(41, 0, 0))));
+        assertEquals(List.of(), v.group(), "a group of one is alone");
+        v.grouped(new Warp.Group(41, mates));
+        v.accept(at(State.TRANSIT, 500, DropCause.NONE), 0);
+        v.end(S);
+        assertEquals(List.of(), v.group(), "her trip over, her group is forgotten");
+    }
 }

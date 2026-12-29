@@ -51,6 +51,10 @@ final class WarpAutopilot {
     private final Map<Order, Integer> tries = new EnumMap<>(Order.class);
     private boolean readyTold;
     private News news = News.NONE;
+    /** Whether, READY and settled, she waits to be sent with others ({@link #engage}) rather than going herself. */
+    private boolean heldForOthers;
+    /** Whether she was found READY, confirmed and settled on the last look, waiting only to be sent. */
+    private boolean poised;
 
     /**
      * One look at her, once a tick.
@@ -77,6 +81,7 @@ final class WarpAutopilot {
      */
     Order tick(Warp.State state, boolean confirmed, boolean way, Warp.Refusal hold, long now) {
         news = News.NONE;
+        poised = false;
         if (state != was) {
             changed(state, now);
             was = state;
@@ -100,7 +105,8 @@ final class WarpAutopilot {
         }
         Order order = switch (state) {
             case IDLE -> way ? Order.ARM : Order.WAY;
-            case READY -> !confirmed ? Order.CONFIRM : now - since >= READY_TICKS ? Order.ENGAGE : Order.NONE;
+            case READY -> !confirmed ? Order.CONFIRM : now - since < READY_TICKS ? Order.NONE
+                    : heldForOthers ? poise() : Order.ENGAGE;
             default -> Order.NONE;
         };
         if (order != Order.NONE) {
@@ -112,6 +118,51 @@ final class WarpAutopilot {
             notBefore = now + (order == Order.WAY && tries.get(order) == 1 ? WAY_TICKS : ORDER_TICKS);
         }
         return order;
+    }
+
+    private Order poise() {
+        poised = true;
+        return Order.NONE;
+    }
+
+    /**
+     * In a group: whether she waits, READY and settled, to be sent with the others rather than going by herself.
+     *
+     * @param held whether she waits
+     */
+    void hold(boolean held) {
+        heldForOthers = held;
+    }
+
+    /** @return whether the last look found her READY, confirmed and settled, waiting only to be sent */
+    boolean poised() {
+        return poised;
+    }
+
+    /**
+     * Sends her now: the engage she was held back from on this tick's look, counted and spaced as any order is.
+     *
+     * @param now the scenario's clock, ticks
+     * @return {@link Order#ENGAGE}, or {@link Order#NONE} when she was not poised
+     */
+    Order engage(long now) {
+        if (over || !poised) {
+            return Order.NONE;
+        }
+        poised = false;
+        if (tries.merge(Order.ENGAGE, 1, Integer::sum) > MAX_TRIES) {
+            over = true;
+            news = News.GAVE_UP;
+            return Order.NONE;
+        }
+        notBefore = now + ORDER_TICKS;
+        return Order.ENGAGE;
+    }
+
+    /** The others went without her: she is ordered nothing more, and nothing more is said of her. */
+    void standDown() {
+        over = true;
+        poised = false;
     }
 
     private void changed(Warp.State state, long now) {

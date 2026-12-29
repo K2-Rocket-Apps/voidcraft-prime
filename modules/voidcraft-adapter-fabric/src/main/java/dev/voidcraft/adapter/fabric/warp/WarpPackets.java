@@ -23,6 +23,8 @@ public final class WarpPackets {
     public static final ResourceLocation STATE = new ResourceLocation("voidcraft", "warp_state");
     /** A warp event, to observers near it. */
     public static final ResourceLocation EVENT = new ResourceLocation("voidcraft", "warp_event");
+    /** The group the ship a crew is aboard goes to warp in, to her crew (the owner's order of 2026-12-29). */
+    public static final ResourceLocation GROUP = new ResourceLocation("voidcraft", "warp_group");
 
     private static final WarpCodec CODEC = new WarpCodec();
 
@@ -80,6 +82,34 @@ public final class WarpPackets {
             throw new IllegalArgumentException("trailing warp progress bytes");
         }
         return new CrewRecord(ship, progress, released);
+    }
+
+    /** Writes a group record. */
+    public static void write(FriendlyByteBuf buffer, Warp.Group group) {
+        buffer.writeByteArray(CODEC.encode(group));
+    }
+
+    /** Reads a group record, strictly. */
+    public static Warp.Group readGroup(FriendlyByteBuf buffer) {
+        if (buffer.readableBytes() > WarpCodec.MAX_GROUP_BYTES + 5) {
+            throw new IllegalArgumentException("warp group exceeds its budget");
+        }
+        Warp.Group group = CODEC.decodeGroup(buffer.readByteArray(WarpCodec.MAX_GROUP_BYTES));
+        if (buffer.isReadable()) {
+            throw new IllegalArgumentException("trailing warp group bytes");
+        }
+        return group;
+    }
+
+    /** @return whether the player's client accepted the channel and was sent the group */
+    public static boolean send(ServerPlayer player, Warp.Group group) {
+        if (player == null || !ServerPlayNetworking.canSend(player, GROUP)) {
+            return false;
+        }
+        FriendlyByteBuf buffer = PacketByteBufs.create();
+        write(buffer, group);
+        ServerPlayNetworking.send(player, GROUP, buffer);
+        return true;
     }
 
     /** Writes an event. */

@@ -161,6 +161,18 @@ replaces or removes them by id): **turbulence** (a coil heat spike, the tunnel s
 transit takes longer), **interdiction** (a forced drop-out) and **disclosure** (the lane's hidden features appear on
 her charts). A transit meets at most 8, at points fixed by the transit, and each once.
 
+**Turbulence is seen coming** (the owner's order, 2026-12-29; `WarpTurbulence`, `WarpStorms`). Her crew are warned
+2.4 s (48 ticks) before it strikes: the `TURBULENCE` event, now carrying the turbulence's seed (event wire version 3),
+the alarm once, and "[WARP] Turbulence ahead. Brace." It strikes three times, at 0, 1.75 and 3.9 s, and its heat is
+split over the three blows (a third each, the last taking the remainder, so the sum is the hazard's); "Turbulence in the
+lane. The coils took a heat spike of N%." comes with the first blow, and "[WARP] We are through it." 7.9 s after it.
+It is placed where the lane plan puts it when that fits, and moved when it does not: its warning never within 3 s of
+the snap into the lane, and nothing of it within 2 s of the drop-out. A trip too short for that (under 306 ticks of
+transit) has none. The client draws it with `TurbulenceMotion` (`WarpVisuals.turbulence(now, calm)`, `blow(i, now)`,
+`turbulenceSeed()`; `shudder()` is the frame's strain and flash). It is met once: a turbulence whose warning was on
+or before the tick a save was loaded at is not met again after a restart, so its blows that landed before the save
+are in her saved heat and the rest do not land.
+
 ## Operators
 
 `config/voidcraft-warp.properties`:
@@ -293,6 +305,32 @@ The first three are shares of their normal strength: 0 is none, 3 the most. They
   `/voidcraftdev scenario stop` puts you back.
 - `/voidcraftdev scenario transwarp`, and `transwarp watch`, do the same by transwarp; `scenario riptide`, and
   `riptide watch`, by Riptide.
+- A number from 1 to 7 after any of them (`scenario warp 5`, `warp watch 5`, `warp 5 watch`) sends that many
+  Endeavours together, the player's own at the back of an arrowhead. They engage on the same tick and go as one
+  group (below). Each chosen arrival place is held until the ship stands in it, so that ships dropping out on the same
+  tick are never given one place (`WarpArrivals`). See [`quick-combat-scenarios.md`](quick-combat-scenarios.md).
+
+### Several ships go as one (2026-12-29)
+
+Ships that engage together form one group (`WarpGroups`): the same scenario order, or players' ships on the same
+lane in the same kind of warp engaged within 3 s of the group's first and within 600 m of one of its ships. The first
+to engage leads (place 0: the player's own ship in the scenario, which engages first); at most 7. The group shares
+the leader's corridor slot, each ship in the Movie's place to the leader's right, up and back, in lengths of the
+group's longest ship: `{0,0,0}, {1.25,.16,.5}, {-1.25,-.12,.6}, {.66,.86,1.35}, {-.66,-.82,1.45}, {1.9,-.5,2.1},
+{-1.9,.55,2.2}`, widened all together so that no two hulls come nearer than their half diagonals and 12 m. Each
+ship tickets her own place in it; a chunk two ships stand in is ticketed once. Ship n snaps into the lane n x 0.34 s
+(7 ticks) after the leader, n x 0.2 s (4 ticks) by Riptide, and is timed to drop out n x 0.6 s (12 ticks) after the
+leader, n x 0.14 s (3 ticks) by transwarp and n x 0.42 s (8 ticks) by Riptide (`WarpMachine.retime`, which keeps
+her progress continuous). They come out in the same shape, 1.7 times wider across and up (the back distances scale
+by 0.6 + 0.4 x 1.7, as the Movie's `slot(n, k)`). The group meets the hazards planned for the leader's warp, each
+ship as her own run crosses them, and its turbulence together, on one tick with one seed. One that drops out early,
+fails, or is called off leaves the group, and the others keep their places and their timing; a ship whose leader has
+not gone 5 s after her own spin-up goes without her, still in her place. Each grouped ship's crew are told her group
+every half second on `voidcraft:warp_group` (the ship aboard, then each ship's engine id, place and leave beat;
+`WarpVisuals.group()`, empty when alone). Groups are held in memory: after a restart in transit each ship finishes
+her warp on her own timing and comes out at her own lane point. Valkyrien Skies sends a client only the ships within
+its `shipLoadDistance` (128 m by default): the group spans up to about 2.5 lengths back and 1.9 across, so its far
+places are not drawn from the leader's bridge unless that is raised (Voidcraft does not reach into the engine for it).
 - `python scripts/warp-poc.py` boots a local server and a client and does the same. `--film DIR` films a jump from the
   bridge, the hull, four sides of her leaving, her turn and her arrival, with ffmpeg; the frames come from the game
   itself (`WarpFilm`), so nothing else on the screen is in them.

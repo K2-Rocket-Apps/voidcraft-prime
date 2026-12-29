@@ -987,6 +987,25 @@ public final class SandboxScenario implements ScenarioDefinition {
     }
 
     /**
+     * {@link #endeavour(CrewedShip, String, int, int, BlockFacing, boolean)} {@code dy} blocks above the arena origin
+     * as well: in space a formation stands at different heights ({@code scenario warp <n>}).
+     *
+     * @param endeavour her crew record, whose name is her scenario name
+     * @param prefix put before every label that is not already hers by name
+     * @param dx blocks east of the arena origin
+     * @param dy blocks above the arena origin
+     * @param dz blocks south of the arena origin
+     * @param bow where her bow points in the world
+     * @param pad whether to lay a pad under her
+     * @return the setup steps
+     */
+    public static List<ScenarioStep> endeavour(CrewedShip endeavour, String prefix, int dx, int dy, int dz,
+            BlockFacing bow, boolean pad) {
+        return endeavour(endeavour, prefix, dx, dy, dz, bow, pad, EndeavourHull.blueprint(), fitted(),
+                PresetDroneBays.ENDEAVOUR);
+    }
+
+    /**
      * {@link #endeavour(CrewedShip, String, int, int, BlockFacing, boolean)} built to a refit of her blueprint
      * (ADR-0138: a scenario that casts her in a role adds what the role needs, such as tractor emitters).
      *
@@ -1002,11 +1021,16 @@ public final class SandboxScenario implements ScenarioDefinition {
      */
     static List<ScenarioStep> endeavour(CrewedShip endeavour, String prefix, int dx, int dz, BlockFacing bow,
             boolean pad, Blueprint blueprint, ScenarioBuild.Fitted fitted) {
-        return endeavour(endeavour, prefix, dx, dz, bow, pad, blueprint, fitted, PresetDroneBays.ENDEAVOUR);
+        return endeavour(endeavour, prefix, dx, 0, dz, bow, pad, blueprint, fitted, PresetDroneBays.ENDEAVOUR);
     }
 
     private static List<ScenarioStep> endeavour(CrewedShip endeavour, String prefix, int dx, int dz, BlockFacing bow,
             boolean pad, Blueprint blueprint, ScenarioBuild.Fitted fitted, PresetDroneBays preset) {
+        return endeavour(endeavour, prefix, dx, 0, dz, bow, pad, blueprint, fitted, preset);
+    }
+
+    private static List<ScenarioStep> endeavour(CrewedShip endeavour, String prefix, int dx, int dy, int dz,
+            BlockFacing bow, boolean pad, Blueprint blueprint, ScenarioBuild.Fitted fitted, PresetDroneBays preset) {
         String name = endeavour.name();
         List<ScenarioStep> steps = new ArrayList<>();
         if (pad) {
@@ -1017,7 +1041,7 @@ public final class SandboxScenario implements ScenarioDefinition {
             }));
         }
         steps.addAll(turned(ScenarioBuild.ship(ScenarioLifecycle.SETUP, name,
-                r -> r.context().requireSite().cell(dx, 1, dz),
+                r -> r.context().requireSite().cell(dx, 1 + dy, dz),
                 (r, ship) -> ship.plateCentre(), (r, ship) -> blueprint, fitted),
                 pad, label(prefix, "endeavour-turn"), name, bow));
         steps.add(PresetDroneCommissioner.step(label(prefix, "endeavour-drone-bays"), name, preset));

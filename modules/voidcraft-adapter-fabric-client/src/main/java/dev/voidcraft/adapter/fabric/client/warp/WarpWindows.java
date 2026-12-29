@@ -122,7 +122,10 @@ final class WarpWindows {
 
                     @Override
                     public void onResourceManagerReload(ResourceManager manager) {
-                        Minecraft.getInstance().execute(WarpWindows::clear);
+                        Minecraft.getInstance().execute(() -> {
+                            WarpWindows.clear();
+                            WarpHullModel.clear();
+                        });
                     }
                 });
     }
@@ -168,7 +171,7 @@ final class WarpWindows {
         if (ship == null || amount <= 0.004 || RenderPass.secondary() || !WarpLight.ready()) {
             return;
         }
-        Optional<Matrix4dc> toWorld = VsClientShipTransforms.renderShipToWorld(level, ship);
+        Optional<Matrix4dc> toWorld = WarpHullModel.toWorld(level, ship);
         Optional<BlockRegion> extent = VsClientShipTransforms.blockExtent(level, ship);
         if (toWorld.isEmpty() || extent.isEmpty()) {
             return;
@@ -375,7 +378,7 @@ final class WarpWindows {
         }
     }
 
-    private static boolean shines(BlockState state) {
+    static boolean shines(BlockState state) {
         return state.is(HullRegistrations.LIGHT_STRIP_BLOCK) || state.getBlock() instanceof WarpCoilBlock
                 || state.getLightEmission() >= LAMP_LIGHT && state.canOcclude();
     }

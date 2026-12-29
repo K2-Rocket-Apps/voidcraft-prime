@@ -400,13 +400,21 @@ public final class Warp {
      * @param headingX the direction of travel's x, a unit vector in the horizontal plane with {@code headingZ}
      * @param headingZ the direction of travel's z
      * @param way which way she goes to warp, so those outside see the right one
+     * @param seed a {@link EventKind#TURBULENCE}'s own number, so every client draws its blows from the same sides;
+     *     zero for every other kind (wire version 3)
      */
     public record Event(EventKind kind, double x, double y, double z, float radius, float headingX, float headingZ,
-            Kind way) {
+            Kind way, long seed) {
 
         /** An ordinary warp's event (wire version 1). */
         public Event(EventKind kind, double x, double y, double z, float radius, float headingX, float headingZ) {
             this(kind, x, y, z, radius, headingX, headingZ, Kind.NORMAL);
+        }
+
+        /** An event with no seed (wire version 2). */
+        public Event(EventKind kind, double x, double y, double z, float radius, float headingX, float headingZ,
+                Kind way) {
+            this(kind, x, y, z, radius, headingX, headingZ, way, 0);
         }
 
         public Event {
@@ -416,6 +424,43 @@ public final class Warp {
                     || !Float.isFinite(headingX) || !Float.isFinite(headingZ)
                     || Math.abs(headingX * headingX + headingZ * headingZ - 1) > 0.01f) {
                 throw new IllegalArgumentException("invalid warp event");
+            }
+        }
+    }
+
+    /**
+     * One ship of a group that goes to warp as one (the owner's order of 2026-12-29), as her crew are told it.
+     *
+     * @param ship the ship, by the engine id the client knows her by
+     * @param place her place in the group, 0 the leader, to 6
+     * @param beatSeconds how long after the leader she snaps into the lane, seconds, to a float's precision
+     */
+    public record Mate(long ship, int place, double beatSeconds) {
+        /** The most places a group has. */
+        public static final int PLACES = 7;
+
+        public Mate {
+            if (place < 0 || place >= PLACES || !Double.isFinite(beatSeconds) || beatSeconds < 0
+                    || beatSeconds > 60) {
+                throw new IllegalArgumentException("invalid warp group mate");
+            }
+            // Told as a float: held as one, so what is sent is what is read.
+            beatSeconds = (float) beatSeconds;
+        }
+    }
+
+    /**
+     * The group the ship a crew is aboard goes to warp in: every ship of it, herself included, in place order; empty
+     * when she goes alone.
+     *
+     * @param ship the ship they are aboard, by her engine id
+     * @param mates the group's ships, at most {@link Mate#PLACES}
+     */
+    public record Group(long ship, List<Mate> mates) {
+        public Group {
+            mates = List.copyOf(Objects.requireNonNull(mates, "mates"));
+            if (mates.size() > Mate.PLACES) {
+                throw new IllegalArgumentException("a warp group is at most " + Mate.PLACES + " ships");
             }
         }
     }

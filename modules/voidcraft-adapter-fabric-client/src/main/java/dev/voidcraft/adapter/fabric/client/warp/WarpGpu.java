@@ -487,11 +487,11 @@ final class WarpGpu {
         shader.safeGetUniform("Size").set((float) size);
     }
 
-    private static void vector(ShaderInstance shader, String name, double[] v) {
+    static void vector(ShaderInstance shader, String name, double[] v) {
         shader.safeGetUniform(name).set((float) v[0], (float) v[1], (float) v[2]);
     }
 
-    private static void draw(VertexBuffer mesh, Matrix4f pose, ShaderInstance shader) {
+    static void draw(VertexBuffer mesh, Matrix4f pose, ShaderInstance shader) {
         mesh.bind();
         mesh.drawWithShader(new Matrix4f(RenderSystem.getModelViewMatrix()).mul(pose),
                 RenderSystem.getProjectionMatrix(), shader);
@@ -979,7 +979,7 @@ final class WarpGpu {
         DECLARED.apply();
     }
 
-    private static void additive() {
+    static void additive() {
         declareBlend();
         RenderSystem.enableBlend();
         RenderSystem.blendFunc(GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE_MINUS_SRC_COLOR);
@@ -992,12 +992,12 @@ final class WarpGpu {
     }
 
     /** Ends what {@link #additive} began. */
-    private static void unclamp() {
+    static void unclamp() {
         GL11.glDisable(GL32.GL_DEPTH_CLAMP);
     }
 
     /** The Movie's ball: a unit sphere, 72 round by 44 down, in quads. */
-    private static VertexBuffer ball() {
+    static VertexBuffer ball() {
         if (ball == null) {
             BufferBuilder buffer = Tesselator.getInstance().getBuilder();
             buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION);

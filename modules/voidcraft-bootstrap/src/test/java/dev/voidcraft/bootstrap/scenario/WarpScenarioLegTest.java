@@ -31,20 +31,24 @@ class WarpScenarioLegTest {
      * its warning line ({@code coolFor} ticks), which it may only cross after a while ({@code warmFor} ticks, or
      * {@link #CROSSES_WHEN_ARMED}: a core still heating reads fine until it is over).
      */
-    private static final class Drive implements WarpScenario.Orders {
+    static final class Drive implements WarpScenario.Orders {
         private final boolean refuses;
         private int coolFor;
         private int warmFor;
-        private Warp.State state = Warp.State.IDLE;
-        private Warp.Kind kind = Warp.Kind.NORMAL;
+        Warp.State state = Warp.State.IDLE;
+        Warp.Kind kind = Warp.Kind.NORMAL;
         private Warp.Refusal refusal = Warp.Refusal.NONE;
         private boolean confirmed;
         private boolean refusedArm;
         private int inState;
         private long tick;
-        private final List<String> orders = new ArrayList<>();
+        final List<String> orders = new ArrayList<>();
         private final List<String> pending = new ArrayList<>();
         private final List<Long> armedAt = new ArrayList<>();
+        /** When each engage was applied. */
+        final List<Long> engagedAt = new ArrayList<>();
+        /** How long her field takes to charge, ticks. */
+        int chargeFor = 200;
         private int refusals;
 
         Drive(boolean refuses) {
@@ -98,6 +102,7 @@ class WarpScenarioLegTest {
                 }
                 case "confirm" -> confirmed = state == Warp.State.READY;
                 case "engage" -> {
+                    engagedAt.add(tick);
                     if (state == Warp.State.READY && confirmed) {
                         go(Warp.State.ENGAGING);
                     }
@@ -144,7 +149,7 @@ class WarpScenarioLegTest {
             pending.clear();
             now.forEach(this::apply);
             switch (state) {
-                case CHARGING -> next(200, Warp.State.READY);
+                case CHARGING -> next(chargeFor, Warp.State.READY);
                 case ENGAGING -> next(100, Warp.State.TRANSIT);
                 case TRANSIT -> next(600, Warp.State.ARRIVING);
                 case ARRIVING -> next(40, Warp.State.COOLDOWN);

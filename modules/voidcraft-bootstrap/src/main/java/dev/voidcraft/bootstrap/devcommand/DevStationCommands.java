@@ -12,6 +12,7 @@ import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentResult;
 import dev.voidcraft.model.lock.TargetRef;
 import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.ShipFrame;
@@ -90,15 +91,31 @@ public final class DevStationCommands {
     private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft-dev-commands");
 
     /**
-     * The transport session id every developer fire seat is opened under.
+     * The first transport session id a developer seat is opened under; each ship has her own above it.
      *
      * <p>Not the actor's own value, which is what a physical console keys its session on (ADR-0019
      * D9): opening a later incarnation of a player's own session id would close the seat they are
-     * sitting in. One reserved id means one developer seat at a time, and each {@code fire} opens
-     * the next incarnation of it, so a second fire in the same tick supersedes the first — whose
-     * queued command the bus then reports as invalidated rather than silently dropping.
+     * sitting in. One id per ship means one developer seat per ship at a time: a second command to the
+     * same ship in the same tick opens the next incarnation of her seat and supersedes the first, whose
+     * queued command the bus then reports as invalidated rather than silently dropping, while commands
+     * to several ships in one tick (a scenario's convoy arming, confirming and engaging together) are
+     * each applied. Clear of the automations' bands (the highest, the ship computers', starts at
+     * {@code Long.MAX_VALUE - 2^25}) and of every player's.
      */
-    static final long DEV_FIRE_SESSION_ID = Long.MAX_VALUE;
+    static final long DEV_SESSION_BASE = Long.MAX_VALUE - (1L << 26);
+
+    /** How many ships have developer seats of their own before two share one. */
+    static final long DEV_SESSION_SLOTS = 1L << 24;
+
+    /**
+     * The transport session id a ship's developer seat is opened under.
+     *
+     * @param ship the ship the command is for
+     * @return her seat's id; two ships whose keys agree modulo {@link #DEV_SESSION_SLOTS} share one
+     */
+    static long sessionIdOf(ShipKey ship) {
+        return DEV_SESSION_BASE + Math.floorMod(ship.value(), DEV_SESSION_SLOTS);
+    }
 
     /** How many fired commands awaiting their drain outcome are remembered. */
     static final int MAX_PENDING = 64;
@@ -521,7 +538,7 @@ public final class DevStationCommands {
                     + " developer station commands are still waiting for their drain");
         }
 
-        SessionKey session = new SessionKey(DEV_FIRE_SESSION_ID, nextIncarnation++);
+        SessionKey session = new SessionKey(sessionIdOf(ship.ship()), nextIncarnation++);
         StationResult<StationSession> opened = gateway.openSession(
                 session, actor, ship, station.id(), StationAccessMode.SERVER, now);
         if (!opened.isAvailable()) {
@@ -582,8 +599,8 @@ public final class DevStationCommands {
                     + " by the station command pipeline on tick " + tick.tick()
                     + (acknowledgement.reason().filter(code -> code == StationFaultCode.LIFECYCLE_INVALIDATED)
                             .isPresent()
-                            ? " (the developer seat was reopened by a later developer command before this"
-                                    + " one drained, or the ship was fenced)"
+                            ? " (the ship's developer seat was reopened by a later developer command before"
+                                    + " this one drained, or the ship was fenced)"
                             : "");
             outcomes.add(outcome);
             if (outcomes.size() > MAX_PENDING) {

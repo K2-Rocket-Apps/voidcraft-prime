@@ -182,8 +182,9 @@ public final class WarpHold {
 
     /**
      * @param player the local player
-     * @return the ship they are aboard, which is still the last one while a jump has parted them from her, and while
-     *     they are in her bubble under warp
+     * @return the ship they are aboard: the one the Warp camera watches while it is open (it belongs to her until it
+     *     closes, live finding 2026-12-29); else the one carrying them, which is still the last one while a jump has
+     *     parted them from her, and while they are in her bubble from her arming to her arrival
      */
     static Optional<Long> aboard(Entity player) {
         long now = System.nanoTime();
@@ -191,12 +192,28 @@ public final class WarpHold {
         if (carrying.isPresent()) {
             rides = carrying.get();
             rode = now;
+        }
+        long watched = WarpCamera.ship();
+        if (watched >= 0) {
+            return Optional.of(watched);
+        }
+        if (carrying.isPresent()) {
             return carrying;
         }
-        boolean parted = rides >= 0 && now - rode <= LONGEST_NANOS && warping(now)
+        boolean warping = warping(now);
+        boolean parted = rides >= 0 && now - rode <= LONGEST_NANOS && warping
                 && VsClientShipTransforms.renderShipToWorld(player.level(), rides)
                         .map(toWorld -> parted(toWorld, rides, player.level(), player.position())).orElse(false);
-        return parted || rides >= 0 && warping(now) && inBubble(player) ? Optional.of(rides) : Optional.empty();
+        // A player off her deck in her bubble (jumping, flying over her, her gravity let go) goes with her: aboard from
+        // her arming, not only once she is under way, or the Warp camera and her picture blink while she charges.
+        return parted || rides >= 0 && (warping || spinningUp()) && inBubble(player) ? Optional.of(rides)
+                : Optional.empty();
+    }
+
+    /** Whether her drive is arming, charging or ready: the server takes whoever is in her bubble when she goes. */
+    private static boolean spinningUp() {
+        Warp.State state = WarpClient.visuals().current().state();
+        return state == Warp.State.VALIDATING || state == Warp.State.CHARGING || state == Warp.State.READY;
     }
 
     /** How far past her hull the server's bubble takes people along, metres; twice it over her. */
@@ -216,11 +233,21 @@ public final class WarpHold {
      *     unbounded when the client cannot tell (no such ship, or she is not loaded here)
      */
     static double pastBubble(Entity player) {
-        if (rides < 0) {
+        return pastBubble(player, rides);
+    }
+
+    /**
+     * @param player the local player
+     * @param ship a ship's client id, -1 for none
+     * @return how far past her bubble they are, metres, in her frame: 0 inside it, unbounded when the client cannot
+     *     tell (no such ship, or she is not loaded here)
+     */
+    static double pastBubble(Entity player, long ship) {
+        if (ship < 0) {
             return Double.POSITIVE_INFINITY;
         }
-        Optional<Matrix4dc> toWorld = VsClientShipTransforms.tickShipToWorld(player.level(), rides);
-        var extent = VsClientShipTransforms.blockExtent(player.level(), rides);
+        Optional<Matrix4dc> toWorld = VsClientShipTransforms.tickShipToWorld(player.level(), ship);
+        var extent = VsClientShipTransforms.blockExtent(player.level(), ship);
         if (toWorld.isEmpty() || extent.isEmpty()) {
             return Double.POSITIVE_INFINITY;
         }
