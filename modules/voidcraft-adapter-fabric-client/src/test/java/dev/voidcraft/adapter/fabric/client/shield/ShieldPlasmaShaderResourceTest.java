@@ -30,7 +30,8 @@ class ShieldPlasmaShaderResourceTest {
         String path = "/assets/voidcraft/shaders/core/" + name;
         try (InputStream stream = ShieldPlasmaShaderResourceTest.class.getResourceAsStream(path)) {
             assertNotNull(stream, path + " must be packed into the client resources");
-            return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+            // A Windows checkout's shaders end their lines in CRLF; the patterns below match on LF.
+            return new String(stream.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
         }
     }
 
