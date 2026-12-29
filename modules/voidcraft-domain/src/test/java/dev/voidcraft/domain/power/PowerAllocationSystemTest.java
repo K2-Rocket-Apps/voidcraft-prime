@@ -25,6 +25,7 @@ import dev.voidcraft.model.launcher.LauncherState;
 import dev.voidcraft.model.power.PowerAllocationView;
 import dev.voidcraft.model.power.PowerFaultCode;
 import dev.voidcraft.model.power.PowerNetworkFlow;
+import dev.voidcraft.model.power.PowerNodeId;
 import dev.voidcraft.model.power.PowerPriority;
 import dev.voidcraft.model.power.PowerPublishedView;
 import dev.voidcraft.model.power.PowerResult;
@@ -41,6 +42,7 @@ import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.telemetry.CausalKind;
 import dev.voidcraft.model.time.TickStamp;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -66,6 +68,7 @@ class PowerAllocationSystemTest {
     void setUp() {
         ComponentTypeCatalog catalog = new ComponentTypeCatalog();
         PowerTypes.registerInto(catalog);
+        dev.voidcraft.domain.atmosphere.AtmosphereTypes.registerInto(catalog);
         ThrusterTypes.registerInto(catalog);
         LauncherTypes.registerInto(catalog);
         HullCameraTypes.registerInto(catalog);
@@ -463,6 +466,35 @@ class PowerAllocationSystemTest {
                 view.attached().get(camera.key()).demand());
         assertEquals(HullCameraTypes.TUNING.powerDrawWatts(),
                 view.attached().get(camera.key()).served());
+    }
+
+    @Test
+    void aDeadPlantReservesBatteryPowerForAirRatherThanWeapons() {
+        ShipKey ship = admit(55);
+        var battery = register(ship, PowerTypes.STORAGE, cell(0), 102_400, 64);
+        register(ship, PowerTypes.CONDUIT, cell(1), 0, 64);
+        var tube = registerLauncher(ship, cell(2));
+        var air = registerLifeSupport(ship, cell(-1));
+        var batteryNode = PowerNodeId.ofComponent(battery.key());
+        allocation.install(new PowerAllocationPersistState(ship, Map.of(batteryNode, 102_400), Map.of()));
+        drain(ship);
+        allocation.reserveTransient(handle(ship), tube.key(), 80).orElseThrow();
+        allocation.reserveTransient(handle(ship), air.key(), 24).orElseThrow();
+        var solved = allocation.solve(handle(ship), stamp()).orElseThrow();
+        assertEquals(24, solved.attached().get(air.key()).served());
+        assertEquals(0, solved.attached().get(tube.key()).served());
+        assertEquals(102_376, solved.stored(batteryNode).orElseThrow());
+    }
+
+    private ComponentRecord registerLifeSupport(ShipKey ship, BlockCell cell) {
+        var unit = dev.voidcraft.domain.atmosphere.AtmosphereTypes.LIFE_SUPPORT_UNIT_BLOCK;
+        var catalog = new dev.voidcraft.domain.component.ComponentDiscoveryCatalog();
+        dev.voidcraft.domain.atmosphere.AtmosphereDiscoveryRules.registerInto(catalog);
+        var discovered = catalog.find(unit).orElseThrow().rule().discover(
+                new dev.voidcraft.model.block.BlockSample(cell, unit, true, Optional.empty())).orElseThrow();
+        return registry.registerGraded(ship, discovered.typeId(), discovered.grade(), discovered.placement(),
+                discovered.health(), discovered.operatingState(), discovered.extension(), ComponentCause.FIXTURE,
+                stamp()).orElseThrow();
     }
 
     private ComponentRecord registerLauncher(ShipKey ship, BlockCell cell) {

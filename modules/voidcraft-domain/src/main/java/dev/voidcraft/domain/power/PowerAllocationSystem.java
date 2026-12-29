@@ -110,6 +110,9 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
     private final Map<ShipKey, PowerAllocator.Index> indexes = new LinkedHashMap<>();
     private final Map<ShipKey, JournalKey> lastJournaled = new LinkedHashMap<>();
     private final Map<ShipKey, Long> journalSequences = new LinkedHashMap<>();
+    private final LifeSupportLock lifeSupportLock = new LifeSupportLock();
+    private java.util.function.Function<ShipKey, dev.voidcraft.model.condition.ShipCondition> shipCondition =
+            ship -> dev.voidcraft.model.condition.ShipCondition.nominal(ship, 0);
     private final Set<ShipKey> persistDirty = new LinkedHashSet<>();
     private final Set<ShipKey> retiredShips = new LinkedHashSet<>();
     private final Map<ShipKey, PowerAllocationPersistState> pendingInstall = new LinkedHashMap<>();
@@ -177,10 +180,10 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         PowerPublishedView published = publishedView.orElseGet(() -> PowerPublishedView.empty(ship.ship(), 0L));
         Map<PowerNodeId, Integer> extra = transients.getOrDefault(ship.ship(), Map.of());
         ActuatorLoads actuators = actuatorLoads(ship.ship());
-        List<PowerAttachedLoad> attached = attachedLoads(ship.ship(), actuators);
-        if (topology.emergency().mode(ship.ship()) == dev.voidcraft.model.power.EmergencyPowerMode.COMBAT) {
-            attached = combatPriorities(ship.ship(), attached);
-        }
+        List<PowerAttachedLoad> baseLoads = attachedLoads(ship.ship(), actuators);
+        List<PowerAttachedLoad> attached =
+                topology.emergency().mode(ship.ship()) == dev.voidcraft.model.power.EmergencyPowerMode.COMBAT
+                        ? combatPriorities(ship.ship(), baseLoads) : baseLoads;
         transients.remove(ship.ship());
         Map<PowerNodeId, Integer> previousStored =
                 stored.getOrDefault(ship.ship(), Map.of());
@@ -193,6 +196,17 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         Map<PowerNodeId, Integer> ceilings = governor.map(g -> g.generationCeilings(ship.ship())).orElse(Map.of());
         PowerAllocationView view = PowerAllocator.allocate(
                 published, index, previousStored, ranks, extra, attached, ceilings);
+        if (view.solvable() && lifeSupportLock.hasBatteries(published)) {
+            var lock = lifeSupportLock.select(ship.ship(), tick.tick(), published, index, view, attached,
+                    shipCondition.apply(ship.ship()),
+                    () -> PowerAllocator.allocate(published, Map.of(), ranks, extra, attached, ceilings));
+            if (!lock.isEmpty()) {
+                view = PowerAllocator.allocate(published, index, previousStored, ranks, extra, attached, ceilings, lock);
+            }
+            lifeSupportLock.measure(ship.ship(), published, view, index, attached);
+        } else if (view.solvable()) {
+            lifeSupportLock.forget(ship.ship());
+        }
         topology.emergency().observe(ship, tick, published, view, previousStored, ranks, extra, attached, ceilings);
         stored.put(ship.ship(), new LinkedHashMap<>(view.storedEnergy()));
         last.put(ship.ship(), view);
@@ -207,6 +221,21 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         writeActuatorFractions(ship.ship(), view, actuators.unpowerable(), tick);
         journalTransition(ship.ship(), view, tick);
         return Optional.of(view);
+    }
+
+    /** Reads the previous committed ship condition when choosing the life support source. */
+    public void attachShipCondition(
+            java.util.function.Function<ShipKey, dev.voidcraft.model.condition.ShipCondition> condition) {
+        shipCondition = Objects.requireNonNull(condition, "condition");
+    }
+
+    public LifeSupportLock.Status lifeSupportStatus(ShipKey ship) {
+        return lifeSupportLock.status(ship);
+    }
+
+    /** Called by the admitted Engineering or Captain station command. */
+    public boolean releaseLifeSupportLock(ShipHandle ship) {
+        return ship.equals(liveHandles.get(ship.ship())) && lifeSupportLock.release(ship.ship());
     }
 
     /**
@@ -502,7 +531,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                         || dev.voidcraft.domain.hullfield.HullFieldTypes.isEmitter(type)
                         || EwarTypes.tuningOf(type).isPresent();
             }
-            result.add(raise ? new PowerAttachedLoad(load.key(), load.cell(), load.demandWatts(), PowerPriority.HIGH)
+            result.add(raise ? new PowerAttachedLoad(load.key(), load.cell(), load.demandWatts(), PowerPriority.HIGH, load.lifeSupport())
                     : load);
         }
         return result;
@@ -584,7 +613,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                     record.key(),
                     record.placement().cell(),
                     demand,
-                    ranks.getOrDefault(node, PowerPriority.CRITICAL)));
+                    ranks.getOrDefault(node, PowerPriority.CRITICAL), true));
         }
         // Airlock pumps, same idiom, also CRITICAL. A parked lock draws nothing; Issue #129
         // reserves watts only while a cycle is actually moving gas, and a pump that is served less
@@ -1021,6 +1050,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         solvedBlind.remove(ship);
         lastJournaled.remove(ship);
         persistDirty.remove(ship);
+        lifeSupportLock.forget(ship);
         pendingInstall.remove(ship);
         journalSequences.remove(ship);
     }

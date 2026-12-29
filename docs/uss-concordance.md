@@ -58,7 +58,7 @@ Measured from the built blueprint and pinned by `OriginalHullTest.herManifestIsT
 | Computer cores | 2 |
 | Hull cameras | 6 |
 | Airlocks | 2 |
-| Strategic power conduit | 9,263 cells |
+| Strategic power conduit | 9,259 cells |
 
 Plus two bridges' stations (the flag bridge on deck 5 and the battle bridge on deck 4, both in the spindle), an
 Engineering console in each plant and a Transporter Operations console in each transporter room.
