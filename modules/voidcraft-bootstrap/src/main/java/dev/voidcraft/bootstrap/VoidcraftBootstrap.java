@@ -3062,6 +3062,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         }
         // ADR-0186: the Helm's INTERCEPT, judged by the same runtime.
         stationBus.register(new dev.voidcraft.domain.station.InterceptCommandHandler(() -> Optional.ofNullable(warp)));
+        stationBus.register(new dev.voidcraft.domain.station.SlipstreamCommandHandler(() -> Optional.ofNullable(warp)));
         // Issue #43, ADR-0171 D3: a ship in warp takes no flight, weapons, tractor or transporter command. Read when a
         // command is dispatched, so the runtime composed later in start-up is the one asked.
         stationBus.useDomainHold((ship, domain) -> {

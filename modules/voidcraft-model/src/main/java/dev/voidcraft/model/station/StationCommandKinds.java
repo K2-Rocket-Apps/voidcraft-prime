@@ -351,6 +351,14 @@ public final class StationCommandKinds {
             "voidcraft", "nav.intercept", CommandDomain.NAVIGATION, CommandDisposition.ACTION);
 
     /**
+     * SLIPSTREAM (ADR-0187): the Helm pursues a field or a wake her warp scanner reads, to break into its bubble on a
+     * side, or calls the chase off. NAVIGATION, under the Helm's lease, as INTERCEPT is; an action, each press decided
+     * from where both ships are now.
+     */
+    public static final StationCommandKind NAV_SLIPSTREAM = new StationCommandKind(
+            "voidcraft", "nav.slipstream", CommandDomain.NAVIGATION, CommandDisposition.ACTION);
+
+    /**
      * ENGAGE ALL on or off (ADR-0087): hand the ship's Helm and Tactical to the engagement automation,
      * which designates, locks, fires and flies through the same station commands a crew presses, or
      * take them back. Tactical's WEAPONS-domain order about the commanding ship itself
@@ -726,6 +734,7 @@ public final class StationCommandKinds {
                 DRONE_CANCEL_FABRICATION,
                 DRONE_SERVICE,
                 POWER_RELEASE_LIFE_SUPPORT_LOCK,
-                NAV_INTERCEPT);
+                NAV_INTERCEPT,
+                NAV_SLIPSTREAM);
     }
 }

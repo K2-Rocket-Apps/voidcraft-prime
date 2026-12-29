@@ -92,7 +92,9 @@ class CrewCodecTest {
             // same way. Each branch moved the pin for its own variant; this is the pin of the two together.
             // ADR-0186 adds the InterceptPayload variant (one int, a warp scan handle): written by its simple name,
             // and no old file names it, so this is additive and only the pin moved (anInterceptOrderRoundTrips).
-            "794fe710c6a392412f56d1f30d349ee5d8798355451130cb9b19f3d454866482";
+            // ADR-0187 adds SlipstreamPayload (two ints: a scan handle and the side) and SlipstreamCancelPayload (no
+            // components), additive in the same way (aSlipstreamOrderRoundTrips).
+            "dbaebb7766b47adbaef9a86a5c3832c4ffc0ea1d4d448f65800bcaac804c1bc6";
 
     /**
      * The shape of {@link CrewIdentities}: two longs. Kept on its own pin and {@link CrewCodec#IDENTITIES_VERSION}
@@ -298,6 +300,28 @@ class CrewCodecTest {
 
         assertEquals(sample, codec.decode(bytes));
         assertTrue(new String(bytes, StandardCharsets.ISO_8859_1).contains("InterceptPayload"));
+    }
+
+    @Test
+    @DisplayName("a SLIPSTREAM order and its cancel survive a crew snapshot round trip, by their variants' names")
+    void aSlipstreamOrderRoundTrips() {
+        CrewTask chase = CrewTask.posted(new CrewTaskId(1L), CrewSamples.SHIP, StationRoles.HELM,
+                new CrewWork.StationOrder(StationCommandKinds.NAV_SLIPSTREAM, CommandTarget.NONE,
+                        new CommandPayload.SlipstreamPayload(3, 2)),
+                CrewPriority.of(500, 500), java.util.Optional.empty(), CrewReachability.REACHABLE,
+                "order:slipstream", 1L, 10L);
+        CrewTask cancel = CrewTask.posted(new CrewTaskId(2L), CrewSamples.SHIP, StationRoles.HELM,
+                new CrewWork.StationOrder(StationCommandKinds.NAV_SLIPSTREAM, CommandTarget.NONE,
+                        new CommandPayload.SlipstreamCancelPayload()),
+                CrewPriority.of(500, 500), java.util.Optional.empty(), CrewReachability.REACHABLE,
+                "order:slipstream-cancel", 1L, 10L);
+        CrewShipSnapshot sample = new CrewShipSnapshot(CrewSamples.SHIP, 1L, 10L, List.of(), List.of(chase, cancel));
+        byte[] bytes = codec.encode(sample);
+
+        assertEquals(sample, codec.decode(bytes));
+        String text = new String(bytes, StandardCharsets.ISO_8859_1);
+        assertTrue(text.contains("SlipstreamPayload"));
+        assertTrue(text.contains("SlipstreamCancelPayload"));
     }
 
     private static CrewTask legacyTractorTask(

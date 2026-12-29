@@ -252,6 +252,8 @@
 -keep class dev.voidcraft.model.station.CommandPayload$ShieldFrequencyPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$ShieldOverchargePayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$ShieldReinforcementPayload { *; }
+-keep class dev.voidcraft.model.station.CommandPayload$SlipstreamCancelPayload { *; }
+-keep class dev.voidcraft.model.station.CommandPayload$SlipstreamPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$TargetReleasePayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$TargetSelectionPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$TargetTracksPayload { *; }
