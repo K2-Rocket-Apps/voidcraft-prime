@@ -73,5 +73,13 @@ public record WarpChaseView(List<Row> rows, int chased, Side side, Join join, in
             Objects.requireNonNull(why, "why");
             Objects.requireNonNull(fix, "fix");
         }
+
+        /**
+         * @return whether the order may be given: she can be caught, or nothing has been reckoned for her yet, which
+         *     is so of every ship until she is chased; the server decides it then
+         */
+        public boolean mayOrder() {
+            return possible || why.isEmpty();
+        }
     }
 }

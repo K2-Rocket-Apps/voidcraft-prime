@@ -10,6 +10,7 @@ import dev.voidcraft.client.warp.WarpMotion;
 import dev.voidcraft.client.warp.WarpShots;
 import dev.voidcraft.model.warp.Warp;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.renderer.ShaderInstance;
@@ -56,8 +57,13 @@ final class WarpBreachLook {
         if (other == null || RenderPass.secondary()) {
             return;
         }
+        // The first look at a new break-in is what sets whose axes it lies on, so those are read after it.
+        Collection<WarpBreach.Film> films = WarpBreach.films(now);
         WarpHull own = WarpBreach.own();
-        for (WarpBreach.Film f : WarpBreach.films(now)) {
+        if (own == null) {
+            return;
+        }
+        for (WarpBreach.Film f : films) {
             // Until a tunnel's wall is through there is nothing to be seen behind it.
             if (f.scene().way() == Warp.Kind.TRANSWARP && f.q(now) < -0.05 || f.much(now) < 0.5
                     || f.q(now) > 0 && other.engineHas(f.other())) {

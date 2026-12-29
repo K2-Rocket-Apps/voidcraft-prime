@@ -216,7 +216,7 @@ public final class WarpChaseScreen extends Screen {
                 HoloChrome.argb(0xFF, hue));
         go.setMessage(Component.translatable(chasing() ? "voidcraft.warp.chase.cancel"
                 : "voidcraft.warp.chase.slipstream"));
-        go.active = flies && (chasing() ? view.join() == Join.PURSUING : row != null && row.chance().possible());
+        go.active = flies && (chasing() ? view.join() == Join.PURSUING : row != null && row.chance().mayOrder());
         for (Approach way : approaches) {
             way.visible = row != null;
             way.active = flies && row != null && !chasing();
