@@ -7,19 +7,22 @@ wrong.
 
 ## The holographic console (the default since Issue #505)
 
-The holographic console opens on TARGET. Use a number key or click a tab. V advances one page.
+The console opens on TARGET. Use a number key or click a tab. V advances one page.
+H opens Help. F makes the current view fill the table. I opens the camera and Y returns to TARGET.
+J opens the local page selector. O opens the command list for scan, pursue, fight all, centre and
+Science mark. Escape closes a panel or full view before it releases the seat.
 For a powered ship and opponents, use the [Windows playtest](../verification/tactical-holo/PLAYTEST.md).
 
 | Key | Page | Controls |
 |---|---|---|
-| 1 | TARGET | T designates the next contact. Drag to orbit, right-drag to pan, scroll to zoom. RESET restores the table. |
-| 2 | MAP | Drag the holotank. Scroll to zoom. C cycles free, top, chase and duel cameras. |
-| 3 | GUNS | Choose a weapon family, inspect bearing arcs, fire a bank or individual mount, or change the fire-control sensor mode. NULLSTAR has its own confirmation. |
+| 1 | TARGET | T designates the next contact. Drag to orbit, right-drag to pan, scroll to zoom. Click the name to open MAP. |
+| 2 | MAP | Drag the holotank. Scroll to zoom. Click an observed contact to designate it. |
+| 3 | GUNS | Choose a weapon family, fire a bank or individual mount, or change the fire-control sensor mode. NULLSTAR has its own confirmation. |
 | 4 | SHIELDS | Inspect all six faces, charge, boost, colour, power and transport windows. |
-| 5 | CAMERA | C cycles exterior cameras. Drag to turn a camera and scroll for zoom. |
-| 6 | FLEET | Check the roster of contacts this seat has received, their reported relation and observation age beside the track camera. |
+| 5 | CAMERA | HER follows the designated track. CHASE shows your own ship. C cycles available views. |
+| 6 | FLEET | Review the observed contacts and current designation. Linking and formation controls are unavailable. |
 
-**Choose an aim.** Press T. A question mark means the seat lacks evidence. SCAN TARGET requests a survey
+**Choose an aim.** Press T. A question mark means the seat lacks evidence. SCAN requests a survey
 array if one is available. Science can take it back. A passing ship can lose its lock or move out of view.
 Release with R. A selected system lights when the server returns the new aim.
 
@@ -35,13 +38,20 @@ Release with R. A selected system lights when the server returns the new aim.
   up to eight points. Target selection alone never fires.
 
 **Fight.** Space fires bearing weapons. G requests a torpedo salvo. E toggles ENGAGE ALL, C opens or steps
-the camera, H switches layouts and Esc leaves the seat. Watch the server result at the bottom. A shot can
+the camera and Esc leaves the seat. Check the SHIELDS or FLEET event line. A shot can
 fire and miss. The old single-button path still handles the classic controls. Block and network selections
 send a bounded mask or versioned label with a menu ID and contact token over `voidcraft:target_set`.
 The server checks the menu, ship, session, designation and disclosed entries before changing the order.
+A zero mask on MAP requests a fresh centre designation. The station resolves the token in that seat's
+observer ledger. Labels for individual enemy shield faces require six disclosed charges in region order.
+When the list is shorter there is no reliable mapping between the entries and the faces.
 
-**The classic console below is kept for one release.** CLASSIC (or H) switches to it on the same menu for the session,
-H on the classic console switches back, and `-Dvoidcraft.tactical.layout=classic` opens it by default. The harnesses
+**Listen.** Controls stay silent. A short sound follows a confirmed selection, a lock or a fresh analysis.
+The quieter combat sounds follow the station's fire results. Offline feedback requires a previously
+working part that now has zero health on the same contact. A missing scan does not count as damage.
+
+**The classic console below is kept for one release.** Open H then CLASSIC for the previous holographic screen.
+Its CLASSIC control opens the original panel. H on that panel returns to the new layout, and `-Dvoidcraft.tactical.layout=classic` opens it by default. The harnesses
 that look for the classic screen's class or click it by position pass that property (`verification/tactical-banks/`,
 `holo-consoles/`, `engage-console/`, `issue-286-viewscreen/`, `combat-fixes/`, `hull-defense/` and
 `scripts/moving-endeavour-smoke.py`). Those that press keys by button id through the menu

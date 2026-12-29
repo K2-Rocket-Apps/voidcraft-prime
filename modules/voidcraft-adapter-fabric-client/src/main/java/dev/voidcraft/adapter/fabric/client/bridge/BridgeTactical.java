@@ -41,6 +41,25 @@ final class BridgeTactical {
     private HoloPage page;
     private int compact;
     private double bearing;
+    private double magnification = 5;
+    private double opticalX, opticalY;
+
+    boolean dragCamera(double x, double y) {
+        if (page != HoloPage.VIEW || !follow) {
+            return false;
+        }
+        opticalX = Math.max(-.4, Math.min(.4, opticalX + x / (g.w * magnification)));
+        opticalY = Math.max(-.4, Math.min(.4, opticalY + y / (g.h * magnification)));
+        return true;
+    }
+
+    boolean zoomCamera(double delta) {
+        if (page != HoloPage.VIEW || !follow) {
+            return false;
+        }
+        magnification = Math.max(1, Math.min(12, magnification * Math.pow(1.15, delta)));
+        return true;
+    }
     private final TacticalCues cues = new TacticalCues();
 
     BridgeTactical(TacticalHoloScreen host) {
@@ -165,8 +184,16 @@ final class BridgeTactical {
         Box tabs = new Box(x, 3, g.w - x - 5, h - 4);
         for (HoloPage tab : HoloPage.values()) {
             Box at = cell(tabs, tab.ordinal(), 6, 3, h - 4);
-            g.key(at, (tab.ordinal() + 1) + " " + upper(Component.translatable(tab.nameKey())), CYAN,
-                    page == tab, () -> show(tab));
+            boolean selected = page == tab;
+            g.plate(at, CYAN, selected ? .37 : f.over(at) ? .25 : .105, selected);
+            int size = g.u(10);
+            int x0 = at.x() + 3, y0 = at.y() + (at.h() - size) / 2;
+            g.p.outline(new double[] {x0, y0, x0 + size, y0, x0 + size, y0 + size, x0, y0 + size},
+                    4, CYAN, .78, 1);
+            g.print(Integer.toString(tab.ordinal() + 1), x0 + size * .5, y0 + size * .5, size - 2, .89, INK, 1);
+            g.print(upper(Component.translatable(tab.nameKey())), x0 + size + (at.w() - size - 4) * .5,
+                    at.y() + at.h() * .5, at.w() - size - 9, 1, selected ? WHITE : INK, 1);
+            g.hit(at, () -> show(tab), null);
             if (tab == page) {
                 g.fill(at.x() + 6, at.bottom() + 1, at.w() - 12, 1.6, CYAN, 1);
             }
@@ -184,7 +211,19 @@ final class BridgeTactical {
                 () -> shortcut(GLFW.GLFW_KEY_F)};
         int[] colour = {VIOLET, CYAN, RED, GOLD, RED, CYAN, VIOLET, CYAN};
         for (int i = 0; i < labels.length; i++) {
-            g.key(cell(row, i, 8, row.y(), row.h()), labels[i], colour[i], false, actions[i]);
+            Box key = cell(row, i, 8, row.y(), row.h());
+            g.plate(key, colour[i], g.f.over(key) ? .23 : .09, false);
+            int split = labels[i].indexOf(' ');
+            int keyWidth = g.u(i == 2 ? 20 : 11);
+            if (split > 0) {
+                int x0 = key.x() + 4, y0 = key.y() + key.h() / 2;
+                g.p.outline(new double[] {x0, y0 - 6, x0 + keyWidth, y0 - 6, x0 + keyWidth, y0 + 6, x0, y0 + 6},
+                        4, colour[i], .75, .8);
+                g.print(labels[i].substring(0, split), x0 + keyWidth * .5, y0, keyWidth - 2, .93, colour[i], 1);
+                g.print(labels[i].substring(split + 1), x0 + keyWidth + 3, y0,
+                        key.w() - keyWidth - 10, 1, actions[i] == null ? DIM : INK, 0);
+            }
+            g.hit(key, actions[i], null);
         }
     }
 
@@ -204,7 +243,8 @@ final class BridgeTactical {
         g.hit(new Box(0, 0, g.w, g.h), () -> overlay = 0, null);
         g.panel(pane, CYAN);
         Box r = pane.inset(8);
-        g.text(overlay >= 4 ? upper(Component.translatable(f.board.selected().nameKey())) : overlay == 1 ? t("tactical_help") : overlay == 2 ? t("tablet") : t("orders"),
+        g.text(overlay >= 4 ? upper(Component.translatable(f.board.selected().nameKey()))
+                : overlay == 1 ? t("tactical_help") : overlay == 2 ? t("tablet") : t("orders"),
                 r.x(), r.y() + 6, r.w(), CYAN);
         if (overlay >= 4) {
             bank(r);
@@ -323,7 +363,8 @@ final class BridgeTactical {
             Box inner = card.inset(6);
             metric(inner, y + g.u(22), t("hull"), hull(), GREEN);
             metric(inner, y + g.u(37), t("shield"), shield(), CYAN);
-            metric(inner, y + g.u(52), t("scan_age"), contact(f) == null ? "?" : contact(f).ageTicks() / 20 + " S", INK);
+            metric(inner, y + g.u(52), t("scan_age"),
+                    contact(f) == null ? "?" : contact(f).ageTicks() / 20 + " S", INK);
         }
         y = card.bottom() + g.u(6);
         Box facts = new Box(x, y, width, detail ? Math.min(g.u(138), box.bottom() - y - 4) : g.u(18));
@@ -348,7 +389,8 @@ final class BridgeTactical {
             }
             if (line + g.u(27) < facts.bottom()) {
                 g.text(t("weak_spots"), x + 6, line + g.u(14), width - 12, CYAN);
-                var weak = parts.stream().filter(part -> part.hp() >= 0).min(java.util.Comparator.comparingLong(Part::hp));
+                var weak = parts.stream().filter(part -> part.hp() >= 0)
+                        .min(java.util.Comparator.comparingLong(Part::hp));
                 g.text(weak.map(part -> upper(tooltip(part))).orElse(t("scan_her_first")),
                         x + 6, line + g.u(26), width - 12, GOLD);
             }
@@ -463,10 +505,18 @@ final class BridgeTactical {
                     screen.confirmUntil = 0;
                 }
             } : send(actions[i]);
-            g.key(cell(b, i, 4, y, g.u(20)), caption[i], lit ? GOLD : CYAN, lit, order ? change : null);
+            Box policy = cell(b, i, 4, y, g.u(20));
+            if (order) {
+                g.key(policy, caption[i], lit ? GOLD : CYAN, lit, change);
+            } else {
+                g.plate(policy, lit ? GOLD : CYAN, lit ? .38 : .06, lit);
+                g.print(caption[i], policy.x() + policy.w() * .5, policy.y() + policy.h() * .5,
+                        policy.w() - 4, .92, lit ? WHITE : DIM, 1);
+            }
         }
         y += g.u(25);
-        g.fire(new Box(b.x(), y, b.w(), g.u(31)), t("fire"), fire());
+        g.fire(new Box(b.x(), y, b.w(), g.u(31)), t("fire"),
+                selection == null && aim(f) instanceof AimSpec.Centre ? null : fire());
         y += g.u(39);
         enemy(b, y);
     }
@@ -507,7 +557,8 @@ final class BridgeTactical {
         // ShieldTruthContributor emits only raised faces, sorted by region. A partial list carries
         // no face IDs, so only a complete bank can be labelled without guessing which side fell.
         var states = held.entriesOf(dev.voidcraft.model.sensor.KnowledgeField.SHIELD_REGION_CHARGE);
-        if (states.size() == 6 && states.get(side).value() instanceof dev.voidcraft.model.sensor.DisclosedValue.Exact q) {
+        if (states.size() == 6
+                && states.get(side).value() instanceof dev.voidcraft.model.sensor.DisclosedValue.Exact q) {
             return Math.round(q.value() / 10.0) + "%";
         }
         return "?";
@@ -710,7 +761,8 @@ final class BridgeTactical {
             if (row == null || y + g.u(16) > r.bottom() - g.u(24)) {
                 continue;
             }
-            g.key(new Box(r.x(), y, r.w(), g.u(14)), side.sector().name() + "  " + upper(f.words(row.ready())), CYAN, false,
+            g.key(new Box(r.x(), y, r.w(), g.u(14)), side.sector().name() + "  " + upper(f.words(row.ready())),
+                    CYAN, false,
                     row.fire().enabled() ? send(TacticalBankButtons.bank(row.bank())) : null);
             y += g.u(16);
         }
@@ -833,14 +885,29 @@ final class BridgeTactical {
         if (shown.source() == HoloExteriorView.Source.EYES) {
             HoloExteriorView.followWithEyes(client, f, HoloExteriorView.followShare(f));
         } else if (shown.picture().isPresent()) {
-            ViewscreenRenderer.drawPicture(g.p.graphics, box.x(), box.y(), box.w(), box.h(), shown.picture().get());
+            // Magnify the approved optical feed in place. No camera can move to the enemy ship.
+            double power = tracking ? magnification : 1;
+            int w = (int) Math.ceil(Math.max(box.w(), box.h() * 16.0 / 9) * power);
+            int h = (int) Math.ceil(w * 9.0 / 16);
+            int left = (int) ((box.w() - w) * (.5 - (tracking ? opticalX : 0)));
+            int top = (int) ((box.h() - h) * (.5 - (tracking ? opticalY : 0)));
+            g.p.clip(box.x(), box.y(), box.w(), box.h());
+            ViewscreenRenderer.drawPicture(g.p.graphics, box.x() + left, box.y() + top, w, h, shown.picture().get());
+            g.p.unclip();
         } else {
             g.pass(BridgePrograms.GLASS);
             g.fill(box.x(), box.y(), box.w(), box.h(), DARK, 1);
             g.text(t("acquiring"), box.x() + 10, box.y() + 25, box.w() - 20, DIM);
         }
         g.pass(BridgePrograms.GLASS);
-        g.text(tracking && shown.picture().isPresent() ? t("her") : shown.source().name(), 10, box.y() + 10, box.w() / 3, INK);
+        g.text(tracking && shown.picture().isPresent() ? t("her") : shown.source().name(),
+                10, box.y() + 10, box.w() / 3, INK);
+        for (int corner = 0; corner < 4; corner++) {
+            int x = (corner & 1) == 0 ? box.x() + 5 : box.right() - 5;
+            int y = (corner & 2) == 0 ? box.y() + 20 : box.bottom() - 8;
+            g.p.line(x, y, x + ((corner & 1) == 0 ? 18 : -18), y, CYAN, .85, 1);
+            g.p.line(x, y, x, y + ((corner & 2) == 0 ? 18 : -18), CYAN, .85, 1);
+        }
         if (f.designated != null) {
             g.right(upper(f.designatedLabel()) + " " + range(), box.right() - 6, box.y() + 10, box.w() * .67, RED);
         }
@@ -849,7 +916,10 @@ final class BridgeTactical {
     private void optics() {
         int y = heading(t("watching_her"), t("drag_to_look_around_scroll_to_zoom"));
         String[] labels = {t("her"), t("chase"), t("next_cam"), t("your_bridge")};
-        Runnable[] ops = {() -> follow = true, () -> {
+        Runnable[] ops = {() -> {
+            follow = true;
+            opticalX = opticalY = 0;
+        }, () -> {
             follow = false;
             HoloExteriorView.reset();
         }, this::cycleCamera, () -> {

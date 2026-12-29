@@ -188,4 +188,37 @@ class TacticalHoloWordsTest {
         List<String> missing = keys.stream().filter(key -> !lang.has(key)).toList();
         assertTrue(missing.isEmpty(), "no string for: " + missing);
     }
+
+    @Test
+    void bridgeLabelsHaveTranslationsAndPixelWidths() throws IOException {
+        String page = Files.readString(root().resolve(BRIDGE + "BridgeTactical.java"));
+        Matcher labels = Pattern.compile("\\bt\\(\"([a-z0-9_]+)\"\\)").matcher(page);
+        JsonObject english = lang();
+        int seen = 0;
+        while (labels.find()) {
+            String key = "voidcraft.tactical.bridge." + labels.group(1);
+            assertTrue(english.has(key), key);
+            String text = english.get(key).getAsString();
+            assertTrue(!text.isBlank() && BridgeGlass.length(text) > 0, key);
+            seen++;
+        }
+        assertTrue(seen > 60, "the bridge page should be covered");
+        for (int i = 32; i < 127; i++) {
+            assertTrue(BridgeGlass.length(Character.toString((char) i)) > 0);
+        }
+    }
+
+    @Test
+    void bridgeUsesItsOwnRenderingPath() throws IOException {
+        for (String type : List.of("BridgeTactical", "BridgeGlass", "BridgeTable")) {
+            String source = Files.readString(root().resolve(BRIDGE + type + ".java"));
+            for (String legacy : List.of("HoloChrome.", "HologramShaders.", "HoloSolids.", "hologram_hull")) {
+                assertTrue(!source.contains(legacy), type + " references " + legacy);
+            }
+        }
+        String table = Files.readString(root().resolve(BRIDGE + "BridgeTable.java"));
+        for (String pass : List.of("TABLE", "HULL", "SHIELD", "SCAN", "LOCK", "PARTS")) {
+            assertTrue(table.contains("BridgePrograms." + pass), pass);
+        }
+    }
 }

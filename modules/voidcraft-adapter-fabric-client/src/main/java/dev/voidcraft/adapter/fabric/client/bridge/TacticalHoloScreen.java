@@ -829,6 +829,9 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
             return true;
         }
         double scale = minecraft.getWindow().getGuiScale();
+        if (!legacy && bridge.dragCamera(dragX, dragY)) {
+            return true;
+        }
         switch (page) {
             case BATTLESPACE -> {
                 tank.tankMode = 0;
@@ -880,6 +883,9 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
+        if (!legacy && bridge.zoomCamera(delta)) {
+            return true;
+        }
         if (delta == 0.0) {
             return true;
         }

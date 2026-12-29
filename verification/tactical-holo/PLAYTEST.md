@@ -25,7 +25,9 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
 
 Smoke starts the battle, waits for DEEP and LOCKED, clicks the POWER tab, waits for the server to acknowledge
 POWER, and presses Space. A pass requires a server salvo with at least one mount fired and four nonempty
-Minecraft screenshots. The readiness file includes both fired and hit counts. A shot can miss.
+Minecraft screenshots, followed by captures of MAP, GUNS, SHIELDS, CAMERA and FLEET named
+`page-2.png` through `page-6.png`. The smoke client hides its window before creating the world.
+The readiness file includes both fired and hit counts. A shot can miss.
 
 ## Board and fight
 
@@ -46,7 +48,10 @@ before boarding. Operations has a light tractor, and the transporter alcove has 
 | Shift+4 | Select the power group from Target |
 | Space / G | Fire bearing banks / torpedo salvo |
 | E | Toggle Engage All |
-| Esc | Leave the console and release the seat |
+| H then CLASSIC | Open the previous Tactical screen |
+| J / O | Open the local page selector or order list |
+| F / I / Y | Full view, camera or return to TARGET |
+| Esc | Close the current panel or leave the console and release the seat |
 
 To start hostile fire in an interactive run, press Esc and enter `/voidcraftdev scenario tactical start`.
 Right-click the same console on the forward right of the bridge and press T again. A newly acquired seat
