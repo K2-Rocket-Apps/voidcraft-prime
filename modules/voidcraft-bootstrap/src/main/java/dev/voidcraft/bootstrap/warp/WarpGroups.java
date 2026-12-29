@@ -29,6 +29,12 @@ import java.util.OptionalLong;
  * far end they come out in the same shape, {@link #ARRIVAL_SPREAD} wider. One that leaves the group leaves the others
  * in their places.
  *
+ * <p>Beats count from the leader's real snap, the tick she has gone, not the tick her move was asked for: a leader
+ * held for her corridor's chunks holds them all, and none goes before her (seen live, 2026-12-29: one counted gone
+ * when only queued, 51 ticks before she went, let all seven go within a few ticks of her). Each goes on her own beat
+ * from that snap, so one held in the middle holds nobody behind her. A leader held past the runtime's limit, or one who
+ * has left the group before she went, is not waited for: the first of the rest to go sets the beat the others keep.
+ *
  * <p>A group goes at one speed: its slowest ship's warp factor (ADR-0185), so that none of them is flown past what her
  * own coils or core reach, and every one drops out on her beat after the leader as she would at her own.
  *
@@ -88,6 +94,16 @@ final class WarpGroups {
                 centre.z() + rightZ * offset[0] - forward.z() * offset[2]);
     }
 
+    /** What a ship of a group, her spin-up done, is to do now. */
+    enum Go {
+        /** Go now: the leader, one on her beat, or one whose leader has left the group. */
+        NOW,
+        /** Hold: the leader has not gone, or her beat after the leader's snap has not come. */
+        WAIT,
+        /** Go without the leader, held past the limit: she sets the beat for the rest. */
+        WITHOUT_LEADER
+    }
+
     /** One ship of a group. */
     private record Member(ShipKey ship, int place, double length, double radius, WorldPoint from) {
     }
@@ -105,6 +121,8 @@ final class WarpGroups {
         private OptionalLong end = OptionalLong.empty();
         private Optional<WarpRecord> timing = Optional.empty();
         private final Map<ShipKey, Integer> factors = new HashMap<>();
+        private final Map<ShipKey, Long> went = new HashMap<>();
+        private boolean changed = true;
 
         private Group(String lane, Warp.Kind way, long formed) {
             this.lane = lane;
@@ -165,7 +183,84 @@ final class WarpGroups {
         void snapped(long tick) {
             if (snapped.isEmpty()) {
                 snapped = OptionalLong.of(tick);
+                changed = true;
             }
+        }
+
+        /** @return the tick the group's beats count from: the leader's real snap, or the one who went without her */
+        OptionalLong snap() {
+            return snapped;
+        }
+
+        /**
+         * One of it has really gone into the lane, her move made: the leader's is the group's snap.
+         *
+         * @param ship a ship of it; one that is not is ignored
+         * @param tick when
+         */
+        void went(ShipKey ship, long tick) {
+            if (!members.containsKey(ship)) {
+                return;
+            }
+            went.putIfAbsent(ship, tick);
+            changed = true;
+            if (place(ship) == 0) {
+                snapped(tick);
+            }
+        }
+
+        /**
+         * One of it, not the leader, is let go before the leader has gone (held past the limit, or the leader has
+         * left): her going sets the beat the others keep, as if the leader had gone her beat before.
+         *
+         * @param ship a ship of it
+         * @param tick when her move is asked for
+         */
+        void goes(ShipKey ship, long tick) {
+            int place = place(ship);
+            if (place > 0 && snapped.isEmpty()) {
+                snapped(tick - leaveBeatTicks(way, place));
+            }
+        }
+
+        /**
+         * @param ship a ship of it, her spin-up done
+         * @param clock the tick
+         * @param waited ticks since her spin-up was done
+         * @param limit how long she may wait for a leader who has not gone
+         * @return what she is to do
+         */
+        Go go(ShipKey ship, long clock, long waited, long limit) {
+            int place = place(ship);
+            if (place <= 0) {
+                return Go.NOW;
+            }
+            if (snapped.isPresent()) {
+                return clock >= snapped.getAsLong() + leaveBeatTicks(way, place) ? Go.NOW : Go.WAIT;
+            }
+            if (!led()) {
+                return Go.NOW;
+            }
+            return waited > limit ? Go.WITHOUT_LEADER : Go.WAIT;
+        }
+
+        /**
+         * @param ship a ship of it
+         * @return how long after the group's snap she goes, ticks: when she went, once she has; her beat before
+         */
+        long beatTicks(ShipKey ship) {
+            Long gone = went.get(ship);
+            if (gone != null && snapped.isPresent()) {
+                return Math.max(0, gone - snapped.getAsLong());
+            }
+            return leaveBeatTicks(way, Math.max(0, place(ship)));
+        }
+
+        /** @return whether what its crews are told has changed since this was last asked; asking clears it */
+        boolean takeChanged() {
+            boolean was = changed;
+            changed = false;
+            return was;
         }
 
         /**
@@ -186,11 +281,18 @@ final class WarpGroups {
         }
 
         /**
-         * @return the tick its last ship snaps into the lane, on her beat; empty before the leader has
+         * @return the tick its last ship snaps into the lane, on her beat or later when she went later; empty before
+         *     the leader has
          */
         OptionalLong lastSnap() {
-            return snapped.isEmpty() ? OptionalLong.empty()
-                    : OptionalLong.of(snapped.getAsLong() + leaveBeatTicks(way, Math.max(0, nextPlace - 1)));
+            if (snapped.isEmpty()) {
+                return OptionalLong.empty();
+            }
+            long last = snapped.getAsLong() + leaveBeatTicks(way, Math.max(0, nextPlace - 1));
+            for (long tick : went.values()) {
+                last = Math.max(last, tick);
+            }
+            return OptionalLong.of(last);
         }
 
         /**
@@ -270,6 +372,7 @@ final class WarpGroups {
 
         private void add(ShipKey ship, double length, double radius, WorldPoint from) {
             members.put(ship, new Member(ship, nextPlace++, length, radius, from));
+            changed = true;
             unit = Math.max(LEAST_UNIT, members.values().stream().mapToDouble(Member::length).max().orElse(0));
             // Widened all together until no two hulls come nearer than their sizes and the gap. In the lane, the
             // closer spread: coming out, every distance across is wider still.
@@ -321,6 +424,11 @@ final class WarpGroups {
         return group;
     }
 
+    /** @return every group, in the order they formed */
+    List<Group> all() {
+        return List.copyOf(groups);
+    }
+
     /**
      * @param ship a ship
      * @return her group, while she is in one
@@ -339,6 +447,8 @@ final class WarpGroups {
         if (group != null) {
             group.members.remove(ship);
             group.factors.remove(ship);
+            group.went.remove(ship);
+            group.changed = true;
             if (group.members.isEmpty()) {
                 groups.remove(group);
             }

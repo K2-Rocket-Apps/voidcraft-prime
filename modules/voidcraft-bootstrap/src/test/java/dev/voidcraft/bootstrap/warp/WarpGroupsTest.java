@@ -158,6 +158,119 @@ class WarpGroupsTest {
     }
 
     @Test
+    void nobodyGoesBeforeTheLeaderHasReallyGoneHoweverLongSheIsHeld() {
+        // Seen live (2026-12-29): a leader waiting 51 ticks for her corridor's chunks was counted as gone when her
+        // move was only queued, so all seven went within a few ticks of her. Her snap is when she has gone.
+        WarpGroups groups = new WarpGroups();
+        WarpGroups.Group group = engage(groups, 0, 0, HERE);
+        engage(groups, 1, 0, HERE);
+        engage(groups, 2, 0, HERE);
+        assertEquals(WarpGroups.Go.NOW, group.go(ship(0), 50, 0, 100), "the leader waits for nobody");
+        assertEquals(WarpGroups.Go.WAIT, group.go(ship(1), 50, 0, 100));
+        assertEquals(WarpGroups.Go.WAIT, group.go(ship(2), 150, 100, 100), "at the limit she still waits");
+        assertEquals(WarpGroups.Go.WITHOUT_LEADER, group.go(ship(2), 151, 101, 100), "past it she goes without her");
+        group.went(ship(0), 101);
+        assertEquals(101, group.snap().getAsLong(), "the leader's snap is when she went");
+        assertEquals(WarpGroups.Go.WAIT, group.go(ship(1), 107, 57, 100));
+        assertEquals(WarpGroups.Go.NOW, group.go(ship(1), 108, 58, 100), "her beat after the leader's real snap");
+        assertEquals(WarpGroups.Go.WAIT, group.go(ship(2), 114, 500, 100), "once she has gone, only the beat counts");
+        assertEquals(WarpGroups.Go.NOW, group.go(ship(2), 115, 500, 100));
+    }
+
+    @Test
+    void oneHeldInTheMiddleDoesNotBunchThoseBehindHer() {
+        WarpGroups groups = new WarpGroups();
+        WarpGroups.Group group = engage(groups, 0, 0, HERE);
+        for (int n = 1; n < 7; n++) {
+            engage(groups, n, 0, HERE);
+        }
+        group.went(ship(0), 200);
+        group.went(ship(1), 207);
+        group.went(ship(2), 214);
+        // The third is held for her chunks, 30 ticks: those behind her keep their own beats from the leader's snap.
+        for (int n = 4; n < 7; n++) {
+            long beat = 200 + WarpGroups.leaveBeatTicks(Warp.Kind.NORMAL, n);
+            assertEquals(WarpGroups.Go.WAIT, group.go(ship(n), beat - 1, 10, 100), "place " + n);
+            assertEquals(WarpGroups.Go.NOW, group.go(ship(n), beat, 10, 100), "place " + n);
+        }
+        group.went(ship(4), 228);
+        group.went(ship(3), 251);
+        assertEquals(51, group.beatTicks(ship(3)), "told as she really went");
+        assertEquals(28, group.beatTicks(ship(4)));
+        assertEquals(35, group.beatTicks(ship(5)), "not gone yet: her beat");
+        assertEquals(251, group.lastSnap().getAsLong(), "the last of them to go is the late one");
+    }
+
+    @Test
+    void oneWhoGoesWithoutTheLeaderSetsTheBeatForTheRest() {
+        WarpGroups groups = new WarpGroups();
+        WarpGroups.Group group = engage(groups, 0, 0, HERE);
+        for (int n = 1; n < 4; n++) {
+            engage(groups, n, 0, HERE);
+        }
+        // The leader is held past the limit: the second goes, and the others keep their beats from her.
+        group.goes(ship(2), 300);
+        assertEquals(300 - WarpGroups.leaveBeatTicks(Warp.Kind.NORMAL, 2), group.snap().getAsLong());
+        assertEquals(WarpGroups.Go.NOW, group.go(ship(1), 300, 200, 100));
+        assertEquals(WarpGroups.Go.WAIT, group.go(ship(3), 300, 200, 100), "not bunched onto her tick");
+        assertEquals(WarpGroups.Go.NOW, group.go(ship(3), 307, 200, 100));
+        group.went(ship(0), 320);
+        assertEquals(286, group.snap().getAsLong(), "a leader late after them does not move their beats");
+    }
+
+    @Test
+    void withTheLeaderLeftBeforeSheWentTheFirstOfTheRestGoesAtOnceAndTheOthersOnTheirBeats() {
+        WarpGroups groups = new WarpGroups();
+        WarpGroups.Group group = engage(groups, 0, 0, HERE);
+        for (int n = 1; n < 4; n++) {
+            engage(groups, n, 0, HERE);
+        }
+        groups.left(ship(0));
+        assertEquals(WarpGroups.Go.NOW, group.go(ship(1), 90, 0, 100));
+        group.goes(ship(1), 90);
+        assertEquals(WarpGroups.Go.WAIT, group.go(ship(2), 90, 0, 100));
+        assertEquals(WarpGroups.Go.NOW, group.go(ship(2), 97, 0, 100));
+    }
+
+    @Test
+    void whatTheCrewsAreToldIsNewWhenOneOfThemHasGone() {
+        WarpGroups groups = new WarpGroups();
+        WarpGroups.Group group = engage(groups, 0, 0, HERE);
+        engage(groups, 1, 0, HERE);
+        assertTrue(group.takeChanged(), "a new group is news");
+        assertFalse(group.takeChanged());
+        group.went(ship(0), 40);
+        assertTrue(group.takeChanged());
+        assertFalse(group.takeChanged());
+        group.went(ship(1), 47);
+        assertTrue(group.takeChanged());
+        assertEquals(List.of(group), groups.all());
+    }
+
+    @Test
+    void shipsArmedSideBySideAreGivenTheSamePlacesTheyWillHaveWhenTheyEngage() {
+        // A second book, kept from ARM, foresees each one's place in the group's slot, so her chunks are made long
+        // before she engages: in the same order, the same places in the same lengths.
+        WarpGroups armed = new WarpGroups();
+        WarpGroups engaged = new WarpGroups();
+        WarpGroups.Group early = null;
+        WarpGroups.Group late = null;
+        for (int n = 0; n < 7; n++) {
+            WorldPoint at = new WorldPoint(100 + n * 90, 64, 100);
+            early = armed.engaged(ship(n), LANE, Warp.Kind.NORMAL, at, 80 + n, 30 + n, 10);
+            late = engaged.engaged(ship(n), LANE, Warp.Kind.NORMAL, at, 80 + n, 30 + n, 400);
+        }
+        for (int n = 0; n < 7; n++) {
+            assertEquals(late.place(ship(n)), early.place(ship(n)));
+            double[] a = early.offset(early.place(ship(n)), 1);
+            double[] b = late.offset(late.place(ship(n)), 1);
+            for (int i = 0; i < 3; i++) {
+                assertEquals(b[i], a[i], 1e-9);
+            }
+        }
+    }
+
+    @Test
     void theGroupsEndIsTheLeadersAndEachDropsOutOnHerBeatAfterIt() {
         WarpGroups groups = new WarpGroups();
         WarpGroups.Group group = engage(groups, 0, 0, HERE);

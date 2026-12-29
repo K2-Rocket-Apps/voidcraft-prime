@@ -215,6 +215,8 @@ final class WarpMates {
         }
         carried = since(here.get());
         if (behind == 0) {
+            // The beat she really went on is told with her going.
+            herBeat = self().map(Warp.Mate::beatSeconds).orElse(herBeat);
             behind = after(group.stream().filter(mate -> BESIDE.containsKey(mate.ship())).toList(), herBeat);
         }
     }

@@ -1063,18 +1063,117 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             return;
         }
         ShipKey key = ship.ship();
+        double[] size = sizeOf(ship);
+        armedBeside.left(key);
+        WarpGroups.Group group = groups.engaged(key, record.leg().get().lane().toString(), record.way(),
+                frame.worldAnchor(), size[0], size[1], clock);
+        LOGGER.info("WARP-GROUP ship={} request={} place={} of {} leader={} unit={}m", key, record.request(),
+                group.place(key), group.members().size(), group.leader(), Math.round(group.unit()));
+        WarpJournal journal = journalOf(key);
+        if (group.place(key) == 0 && journal.stage() == WarpJournal.Stage.NONE && journal.slot() >= 0
+                && slotHeldByOthers(key, journal.slot(), journals, other -> groups.of(other)
+                        .filter(theirs -> theirs != group).isPresent())) {
+            // Foreseen at ARM in another's slot, she leads a group of her own: a slot of her own, never theirs.
+            int slot = freeSlot();
+            if (slot >= 0) {
+                journals.put(key, new WarpJournal(key, journal.request(), WarpJournal.Stage.NONE, slot,
+                        Optional.empty(), journal.moveGeneration()));
+                prepare(key, "corridor", slotPoint(slot));
+                dirty = true;
+                LOGGER.info("WARP-GROUP ship={} leads her own group: slot {} for her, not {}", key, slot,
+                        journal.slot());
+            }
+        }
+        // Placed once all of this tick's ships have engaged: every one who joins widens the places, and placing her
+        // at each re-made every place in between (seen live, 2026-12-29: a place made, given back and made again).
+        toPlace.add(group);
+    }
+
+    /** Groups an engage changed this tick, placed once at its end. */
+    private final Set<WarpGroups.Group> toPlace = new java.util.LinkedHashSet<>();
+
+    /** Places every group an engage changed: before a corridor move is asked for, and at the end of each tick. */
+    private void placeGroups() {
+        for (WarpGroups.Group group : List.copyOf(toPlace)) {
+            toPlace.remove(group);
+            if (!group.members().isEmpty()) {
+                placeGroup(group);
+            }
+        }
+    }
+
+    /** @return her length as the Movie measures it and half her bounding box's diagonal, metres */
+    private double[] sizeOf(ShipHandle ship) {
         Optional<BlockRegion> extent = ships.blocks().extentOf(ship).value();
         double dx = extent.map(e -> e.max().x() - e.min().x() + 1.0).orElse(16.0);
         double dy = extent.map(e -> e.max().y() - e.min().y() + 1.0).orElse(16.0);
         double dz = extent.map(e -> e.max().z() - e.min().z() + 1.0).orElse(16.0);
         // The Movie's length: her longest way across, breadth and height counted larger, along whichever axis is hers.
         double length = Math.max(Math.max(dx, dz), Math.max(Math.min(dx, dz) * 1.3, dy * 1.7));
-        double radius = 0.5 * Math.sqrt(dx * dx + dy * dy + dz * dz);
-        WarpGroups.Group group = groups.engaged(key, record.leg().get().lane().toString(), record.way(),
-                frame.worldAnchor(), length, radius, clock);
-        LOGGER.info("WARP-GROUP ship={} request={} place={} of {} leader={} unit={}m", key, record.request(),
-                group.place(key), group.members().size(), group.leader(), Math.round(group.unit()));
-        placeGroup(group);
+        return new double[] {length, 0.5 * Math.sqrt(dx * dx + dy * dy + dz * dz)};
+    }
+
+    /**
+     * Ships armed side by side on one lane, foreseen as the group they will be when they engage, by the same rules
+     * ({@link WarpGroups}): each one's place in the first one's slot is made from ARM.
+     */
+    private final WarpGroups armedBeside = new WarpGroups();
+
+    /** @return the group she is foreseen in as she starts charging; empty without a leg or a pose */
+    private Optional<WarpGroups.Group> foresee(ShipHandle ship, WarpRecord record) {
+        Optional<ShipFrame> frame = ships.state().frameOf(ship).value();
+        if (record.leg().isEmpty() || frame.isEmpty()) {
+            return Optional.empty();
+        }
+        double[] size = sizeOf(ship);
+        return Optional.of(armedBeside.engaged(ship.ship(), record.leg().get().lane().toString(), record.way(),
+                frame.get().worldAnchor(), size[0], size[1], clock));
+    }
+
+    /**
+     * Once a tick, after every ship's step: each ship foreseen in another's slot has her place there made, measured
+     * once all of that tick's ships have armed, so seven armed on one tick are ticketed once each.
+     */
+    private void prepareForeseen() {
+        for (WarpGroups.Group forming : armedBeside.all()) {
+            if (!forming.takeChanged()) {
+                continue;
+            }
+            ShipKey first = forming.leader();
+            Optional<WarpLeg> leg = recordOf(first).leg();
+            int slot = journalOf(first).slot();
+            if (leg.isEmpty() || slot < 0) {
+                continue;
+            }
+            WorldVector forward = direction(first, leg.get()).orElse(new WorldVector(0, 0, 1));
+            for (ShipKey member : forming.members()) {
+                WarpJournal journal = journalOf(member);
+                int place = forming.place(member);
+                if (place > 0 && journal.slot() == slot && journal.stage() == WarpJournal.Stage.NONE
+                        && groups.of(member).isEmpty()) {
+                    prepare(member, "corridor", WarpGroups.at(slotPoint(slot), forward, forming.offset(place, 1)));
+                }
+            }
+        }
+    }
+
+    /**
+     * @param ship a ship about to lead a group of her own
+     * @param slot the slot her journal names
+     * @param journals every ship's journal
+     * @param inAnotherGroup whether a ship has engaged in a group not hers
+     * @return whether another ship uses that slot apart from her group: one already moving through it, or one engaged
+     *     in another group; one only charging beside her is not, and goes with her or is moved when she engages
+     */
+    static boolean slotHeldByOthers(ShipKey ship, int slot, Map<ShipKey, WarpJournal> journals,
+            java.util.function.Predicate<ShipKey> inAnotherGroup) {
+        for (WarpJournal other : journals.values()) {
+            if (!other.ship().equals(ship) && other.slot() == slot
+                    && (other.stage() != WarpJournal.Stage.NONE || inAnotherGroup.test(other.ship()))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -1120,21 +1219,40 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
 
     /**
      * @return whether her spin-up done, she snaps now: the leader at once, every other ship on her beat after the
-     *     leader's snap, or without her once she has waited {@link #GROUP_WAIT_TICKS} for a leader who has not gone
+     *     leader's real snap (the tick she has gone, not the tick her move was asked for), or without her once she has
+     *     waited {@link #groupWaitLimit} for a leader who has not gone
      */
     private boolean onHerBeat(ShipKey ship, WarpRecord record) {
         Optional<WarpGroups.Group> group = groups.of(ship);
-        if (group.isEmpty() || group.get().leaveDelay(ship, clock) == 0) {
+        if (group.isEmpty()) {
             return true;
         }
         long ready = record.sinceTick() + machine.tuning().spinUpTicks(record.way());
-        if (clock - ready > GROUP_WAIT_TICKS) {
+        ShipKey leader = group.get().leader();
+        boolean leaderMoving = !leader.equals(ship) && (pendingMoves.containsKey(leader)
+                || settling.containsKey(leader));
+        WarpGroups.Go go = group.get().go(ship, clock, clock - ready, groupWaitLimit(leaderMoving));
+        if (go == WarpGroups.Go.WAIT) {
+            return false;
+        }
+        if (go == WarpGroups.Go.WITHOUT_LEADER) {
             // Still in her place in the group's slot, so she never snaps to where the leader is to go.
             LOGGER.warn("WARP-GROUP ship={} waited {} ticks for her leader {} to go; she goes without her", ship,
-                    clock - ready, group.get().leader());
-            return true;
+                    clock - ready, leader);
         }
-        return false;
+        // One who goes before the leader has gone sets the beat the rest keep; the leader's own is set when she goes.
+        group.get().goes(ship, clock);
+        return true;
+    }
+
+    /**
+     * @param leaderMoving whether the leader's move into the corridor is asked for, waiting for her chunks or settling
+     * @return how long one of her group waits for a leader who has not gone: while the leader's move is under way, as
+     *     long as it can take ({@link #CHUNK_WAIT_TICKS} for her chunks, then the move made anyway) and the usual wait
+     *     beyond it, so nobody goes before her; otherwise the usual wait, so a held leader holds nobody for ever
+     */
+    static long groupWaitLimit(boolean leaderMoving) {
+        return leaderMoving ? GROUP_WAIT_TICKS + CHUNK_WAIT_TICKS : GROUP_WAIT_TICKS;
     }
 
     /** The leader sets the group's end; every other ship is timed to drop out on her beat after it. */
@@ -1166,7 +1284,13 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
 
     /** Tells each grouped ship's crew her group, and a crew whose ship has left hers that she goes alone. */
     private void tellGroups() {
-        if (clock % GROUP_TELL_TICKS != 0 || (groupTold.isEmpty() && records.isEmpty())) {
+        // Told at once when one of a group has gone, so a crew still to go reads her mates' real beats before her own
+        // transit is told; otherwise every GROUP_TELL_TICKS.
+        boolean news = false;
+        for (WarpGroups.Group group : groups.all()) {
+            news |= group.takeChanged();
+        }
+        if ((clock % GROUP_TELL_TICKS != 0 && !news) || (groupTold.isEmpty() && records.isEmpty())) {
             return;
         }
         List<ServerPlayer> players = server.getPlayerList().getPlayers();
@@ -1181,7 +1305,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             for (ShipKey member : group.get().members()) {
                 int place = group.get().place(member);
                 ships.engineIdFor(member).ifPresent(id -> mates.add(new Warp.Mate(id, place,
-                        WarpGroups.leaveBeatTicks(group.get().way(), place) / 20.0)));
+                        group.get().beatTicks(member) / 20.0)));
             }
             grouped.add(ship);
             Warp.Group told = new Warp.Group(engineId.get(), mates);
@@ -1489,11 +1613,22 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         boolean charging = after.state() == State.VALIDATING || after.state() == State.CHARGING
                 || after.state() == State.READY || after.state() == State.ENGAGING;
         if (charging && journal.slot() < 0 && journal.stage() == WarpJournal.Stage.NONE) {
-            int slot = freeSlot();
+            // Seen live (2026-12-29): seven ships armed side by side each had a slot of their own made, which they
+            // gave back at ENGAGE for their places in the leader's, made only then; in a fresh world the leader waited
+            // 51 ticks behind all of it. Those armed beside her on her lane are foreseen as her group instead, and
+            // each one's place in the first one's slot is made from ARM.
+            Optional<WarpGroups.Group> forming = foresee(ship, after);
+            ShipKey first = forming.map(WarpGroups.Group::leader).orElse(key);
+            WarpJournal host = journalOf(first);
+            boolean share = !first.equals(key) && host.slot() >= 0 && host.stage() == WarpJournal.Stage.NONE
+                    && groups.of(first).isEmpty();
+            int slot = share ? host.slot() : freeSlot();
             if (slot >= 0) {
                 journals.put(key, new WarpJournal(key, after.request(), WarpJournal.Stage.NONE, slot, Optional.empty(),
                         journal.moveGeneration()));
-                prepare(key, "corridor", slotPoint(slot));
+                if (!share) {
+                    prepare(key, "corridor", slotPoint(slot));
+                }
                 dirty = true;
             }
         } else if (!charging && !after.state().inWarp() && journal.stage() == WarpJournal.Stage.NONE
@@ -1502,6 +1637,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             journals.put(key, new WarpJournal(key, journal.request(), WarpJournal.Stage.NONE, -1, Optional.empty(),
                     journal.moveGeneration()));
             release(key, "corridor");
+            armedBeside.left(key);
             dirty = true;
         }
     }
@@ -1753,6 +1889,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     }
 
     private void queueCorridorMove(ShipHandle ship, WarpRecord record) {
+        placeGroups();
         if (aligning.containsKey(ship.ship())) {
             // The engine still has her, turning her onto her lane. The move is named again next tick.
             return;
@@ -1770,7 +1907,6 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         Rotation heading = headingAlong(ship.ship(), leg).orElse(frame.get().rotation());
         Motion target = new Motion(new ShipFrame(frame.get().dimension(), frame.get().modelAnchor(), at, heading,
                 frame.get().scale()), WorldVector.ZERO, WorldVector.ZERO);
-        groups.of(ship.ship()).filter(g -> g.place(ship.ship()) == 0).ifPresent(g -> g.snapped(clock));
         WarpJournal journal = journalOf(ship.ship());
         journals.put(ship.ship(), new WarpJournal(ship.ship(), record.request(), WarpJournal.Stage.CORRIDOR_INTENT,
                 slot, Optional.of(at), journal.moveGeneration() + 1));
@@ -2059,6 +2195,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             journals.put(s.ship, new WarpJournal(s.ship, s.request, WarpJournal.Stage.IN_CORRIDOR, journal.slot(),
                     journal.target(), journal.moveGeneration()));
             apply(handle, machine.departed(record, s.request, clock), tick, false);
+            // Her real snap: the leader's is the group's, from which the others' beats count.
+            groups.of(s.ship).ifPresent(g -> g.went(s.ship, clock));
             announce(s.ship, Warp.EventKind.DEPART, s.source, s.radius, record);
             // Held again from when she is told to have gone: her move may have taken a while to settle.
             ships.engineIdFor(s.ship).ifPresent(VsDepartureWatch::departing);
@@ -2069,7 +2207,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 WorldVector along = direction(s.ship, leg).orElse(new WorldVector(0, 0, 0));
                 prepare(s.ship, "arrival", at, along.x() * config.arrivalSpeed(), along.z() * config.arrivalSpeed());
             }));
-            LOGGER.info("WARP-DEPART ship={} request={} slot={}", s.ship, s.request, journal.slot());
+            LOGGER.info("WARP-DEPART ship={} request={} slot={} tick={}{}", s.ship, s.request, journal.slot(), clock,
+                    groups.of(s.ship).map(g -> " place=" + g.place(s.ship) + " beat=" + g.beatTicks(s.ship))
+                            .orElse(""));
         } else {
             ships.holdStill(s.ship, false);
             // Issue #664 (B6): a hull the warp held, let go where she was moved, settles as recovery.
@@ -2306,6 +2446,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 || pendingMoves.containsKey(ship) || aligning.containsKey(ship) || journal.stage()
                 != WarpJournal.Stage.NONE || journal.slot() >= 0;
         List<WarpAudience.Release> releases = audience.ended(ship);
+        armedBeside.left(ship);
         if (!held && releases.isEmpty()) {
             return;
         }
@@ -2326,10 +2467,13 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                     stranded++;
                 }
             }
-            // Nobody may be left in a slot whose ship has gone, rostered or not (one who came aboard late).
+            // Nobody may be left in a slot whose ship has gone, rostered or not (one who came aboard late); but a slot
+            // her group, or the group she was foreseen with at ARM, is still moving through is theirs, and so are the
+            // crews standing in it.
+            boolean theirs = slotHeldByOthers(ship, journal.slot(), journals, other -> false);
             for (ServerPlayer player : level.players()) {
-                if (!riders.contains(player.getUUID()) && distance(slot, new WorldPoint(player.getX(), player.getY(),
-                        player.getZ())) <= IN_CORRIDOR_METRES) {
+                if (!theirs && !riders.contains(player.getUUID()) && distance(slot, new WorldPoint(player.getX(),
+                        player.getY(), player.getZ())) <= IN_CORRIDOR_METRES) {
                     strand(player, level, lane.get(), record);
                     stranded++;
                 }
@@ -3067,11 +3211,14 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         if (clock % SWEEP_INTERVAL == 0) {
             sweepRetired();
         }
+        placeGroups();
+        prepareForeseen();
+        // The group first: a crew is told her mates' real beats no later than her own transit.
+        tellGroups();
         sendProgress();
         releaseSome();
         chunkDiagnostics();
         tellArrivals();
-        tellGroups();
         coreLooks.endTick();
         clock++;
     }
