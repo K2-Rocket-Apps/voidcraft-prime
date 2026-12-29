@@ -59,18 +59,26 @@ public final class AxLiveTour implements ClientModInitializer {
         mc.stop();
     }
 
+    private int attempts;
+
     private void observe() {
         mc.options.pauseOnLostFocus = false;
-        if (phase == 0 && mc.screen instanceof TitleScreen && has("listening")) {
+        if (phase == 1 && mc.screen instanceof net.minecraft.client.gui.screens.DisconnectedScreen) {
+            if (attempts >= 3) throw new AssertionError("observer disconnected during login");
+            phase = 0;
+            mc.setScreen(new TitleScreen());
+            wait = 40;
+        } else if (phase == 0 && mc.screen instanceof TitleScreen && has("listening")) {
+            attempts++;
             phase = 1;
             String address = "127.0.0.1:" + port;
             mc.options.fov().set(63);
-            mc.options.hideGui = true;
             mc.options.bobView().set(false);
             mc.options.gamma().set(.78);
             ConnectScreen.startConnecting(mc.screen, mc, ServerAddress.parseString(address),
                     new ServerData("AX range", address, false), false);
         } else if (phase == 1 && mc.player != null && mc.level != null && mc.screen == null) {
+            mc.options.hideGui = true;
             signal("joined");
             phase = 2;
         } else if (phase == 2 && has("side")) {
@@ -142,11 +150,12 @@ public final class AxLiveTour implements ClientModInitializer {
                 try {
                     server.setUsesAuthentication(false);
                     server.getConnection().startTcpServerListener(java.net.InetAddress.getByName("127.0.0.1"), port);
-                    signal("listening");
+                    signal("bound");
                 } catch (Exception e) { throw new IllegalStateException(e); }
             });
             script();
         } else if (phase == 2) {
+            if (has("bound") && !has("listening") && mc.player.tickCount > 135) signal("listening");
             if (!has("joined")) return;
             if (!steps.isEmpty()) steps.remove().run();
             else if (!has("done")) signal("done");
