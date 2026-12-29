@@ -814,3 +814,12 @@ What has **not** been verified:
 - A GPU on Linux or macOS, an Intel or discrete AMD GPU, or Gemma 4 12B on any GPU: the GPU runs above were on one
   Windows laptop, with E2B and E4B only.
 - How a model on the GPU that draws the game affects the game's frame time.
+
+## Tactical targeting and scan focus
+
+Use `weapons_designate` with the operating seat's own `contact_token`. The extra `aim` choices
+`defense`, `support` and `ewar` select scanned groups. `disable_ship` starts with generation and
+`spread_ship` distributes shots within that priority. Both are disable orders. Firing is a separate action.
+Use `sensor_mode` with `mode=focus`, the Science seat's contact token and a region from 0 through 5.
+Omitting the region returns focus to automatic selection. The [playtest guide](../verification/tactical-holo/PLAYTEST.md)
+lists the operator-only commands for comparing the server's observations with the console.
