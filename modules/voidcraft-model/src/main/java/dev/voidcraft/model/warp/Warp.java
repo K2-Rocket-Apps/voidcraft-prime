@@ -265,7 +265,9 @@ public final class Warp {
         /** The destination could not take her when she arrived (it left the registry, or nowhere was clear). */
         DESTINATION_LOST,
         /** ADR-0185: the Transwarp or Riptide core carrying her was destroyed or damaged. Appended. */
-        DRIVE_CORE_LOST
+        DRIVE_CORE_LOST,
+        /** ADR-0187: she rode another ship's bubble as his guest, and it is gone. Appended. */
+        HOST_DROPPED
     }
 
     /** One line of the guards checklist the crew sees: a check and whether it passes. */

@@ -672,7 +672,9 @@ public final class WarpMachine {
         } else if (b.lowPower >= tuning.lowPowerDropTicks()) {
             cause = DropCause.POWER_LOST;
         }
-        if (cause != DropCause.NONE && b.reached < 1000) {
+        // ADR-0187 C5: a guest rides her host's field, not her own: what fails of her drive is nothing to her
+        // transit, which ends when his does (hostDropped).
+        if (cause != DropCause.NONE && b.reached < 1000 && record.bubble().isEmpty()) {
             return dropOut(b.build(), cause, tick);
         }
         if (b.reached >= 1000) {
@@ -716,6 +718,25 @@ public final class WarpMachine {
         WarpRecord.Builder b = record.edit();
         b.reached = reachedAt(record, tick);
         return dropOut(b.build(), DropCause.INTERDICTED, tick);
+    }
+
+    /**
+     * ADR-0187 C5: the bubble she rode as a guest is gone, and she drops out of it, alone, at {@code atPermille}: where
+     * her host dropped, or where she is when how his warp ended is not known. One drop, as every drop is: once she is
+     * out of transit nothing changes.
+     *
+     * @param record the guest's drive
+     * @param atPermille where along the lane she comes out; held short of the lane's end, as every drop is
+     * @param tick the server tick
+     * @return the drop-out, or no change when she is not in transit
+     */
+    public Step hostDropped(WarpRecord record, int atPermille, long tick) {
+        if (record.state() != State.TRANSIT) {
+            return new Step(record, Refusal.NONE, List.of());
+        }
+        WarpRecord.Builder b = record.edit();
+        b.reached = Math.max(0, Math.min(999, atPermille));
+        return dropOut(b.build(), DropCause.HOST_DROPPED, tick);
     }
 
     /**
@@ -1370,6 +1391,7 @@ public final class WarpMachine {
             case RECOVERY -> "the drive was restarted";
             case DESTINATION_LOST -> "the destination could not take us";
             case DRIVE_CORE_LOST -> "the drive core was lost";
+            case HOST_DROPPED -> "the bubble we rode collapsed";
         };
     }
 }

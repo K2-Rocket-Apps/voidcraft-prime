@@ -144,10 +144,11 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     /** Ticks a move waits for its journal entry to be on disk before the journal is saved again. */
     public static final int SAVE_RETRY_TICKS = 100;
     /**
-     * Test-only fault point ({@code -Dvoidcraft.warp.faultPause=corridor|arrival|join}, honoured only with the
+     * Test-only fault point ({@code -Dvoidcraft.warp.faultPause=corridor|arrival|join|bubble}, honoured only with the
      * developer commands flag): a move of that kind whose journal entry is on disk is held, not made, and said so once
      * ({@code WARP-FAULTPAUSE}), so a crash test can kill the server between the journal and the move. Both moves are
-     * otherwise made on the tick their entry is acknowledged, and the arrival settles in the same tick.
+     * otherwise made on the tick their entry is acknowledged, and the arrival settles in the same tick. {@code bubble}
+     * (ADR-0187 C8) holds a join after its move, before her place in the bubble is saved.
      */
     private final String faultPause = Boolean.getBoolean("voidcraft.devCommands")
             ? System.getProperty("voidcraft.warp.faultPause", "").trim() : "";
@@ -1686,6 +1687,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      */
     private void chase() {
         reboard();
+        endRides();
         if (clock % dev.voidcraft.domain.warp.SlipstreamSolve.RESOLVE_TICKS == 0) {
             for (WarpChases.Pursuit pursuit : chases.all()) {
                 if (pursuit.join() == WarpChases.Join.PURSUING) {
@@ -1862,6 +1864,15 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     /** Her join's move has settled: she is in the host's slot, a guest of his group, timed by him. */
     private void settleJoin(Settling s, WarpJournal journal) {
         ships.holdStill(s.ship, true);
+        if ("bubble".equals(faultPause)) {
+            // C8's second join point: moved into the bubble, her place in it not yet saved. A kill now is recovered
+            // as JOINED from the JOIN_INTENT on disk; she is held here until then.
+            if (faultPaused.add(s.ship)) {
+                LOGGER.warn("WARP-FAULTPAUSE ship={} request={} move=bubble moved and not yet saved; held", s.ship,
+                        s.request);
+            }
+            return;
+        }
         WarpRecord.Bubble bubble = s.join.orElseThrow();
         int hostSlot = journal.target().map(t -> slotNear(t, IN_CORRIDOR_METRES).orElse(-1)).orElse(-1);
         if (hostSlot < 0) {
@@ -1937,12 +1948,69 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             }
             WarpRecovery.GuestFate fate = WarpRecovery.guest(bubble.get(), Optional.ofNullable(records.get(host)),
                     mine.reachedPermille());
-            if (fate.fate() == WarpRecovery.Fate.STAY && board(guest, bubble.get())) {
-                reboarding.remove(guest);
-                chases.joined(guest);
-                LOGGER.info("WARP-REBOARD ship={} host={}: {}", guest, host, fate.reason());
+            switch (fate.fate()) {
+                case STAY -> {
+                    if (board(guest, bubble.get())) {
+                        reboarding.remove(guest);
+                        chases.joined(guest);
+                        LOGGER.info("WARP-REBOARD ship={} host={}: {}", guest, host, fate.reason());
+                    }
+                }
+                case ARRIVE -> {
+                    // He came out while the server was down: her own transit, timed at the join to his end plus her
+                    // beat, carries her out at her place beside him.
+                    reboarding.remove(guest);
+                    mine.leg().ifPresent(leg -> {
+                        WorldVector forward = direction(host, leg).orElse(new WorldVector(0, 0, 1));
+                        WorldPoint out = WarpGroups.at(new WorldPoint(0, 0, 0), forward, WarpGroups.guestOffset(
+                                new double[] {bubble.get().right(), bubble.get().up(), bubble.get().back()},
+                                WarpGroups.ARRIVAL_SPREAD));
+                        arrivalPlaces.inGroup(guest, leg.lane().toString(),
+                                new WorldVector(out.x(), out.y(), out.z()));
+                    });
+                    LOGGER.info("WARP-REBOARD ship={} host={}: {}", guest, host, fate.reason());
+                }
+                case DROP_OUT -> {
+                    reboarding.remove(guest);
+                    endRide(guest, mine);
+                }
+                case WAIT -> { }
             }
         }
+    }
+
+    /**
+     * ADR-0187 C5: every guest whose host's bubble is gone drops out of it, on the tick it went, by her own placement
+     * (journalled before she is moved, as every placement is), by the one rule recovery uses too. A guest still being
+     * moved in, waiting to be taken back after a restart, or being observed is left to those.
+     */
+    private void endRides() {
+        for (Map.Entry<ShipKey, WarpRecord> entry : List.copyOf(records.entrySet())) {
+            WarpRecord mine = entry.getValue();
+            ShipKey guest = entry.getKey();
+            if (mine.state() != State.TRANSIT || mine.bubble().isEmpty() || reboarding.contains(guest)
+                    || recovering.containsKey(guest) || pendingMoves.containsKey(guest)
+                    || settling.containsKey(guest) || recovering.containsKey(mine.bubble().get().host())) {
+                continue;
+            }
+            endRide(guest, mine);
+        }
+    }
+
+    /** Her ride's end, when it has one now: her drop-out applied as her own would be. */
+    private void endRide(ShipKey guest, WarpRecord mine) {
+        ShipKey host = mine.bubble().orElseThrow().host();
+        Optional<WarpMachine.Step> ending = dev.voidcraft.domain.warp.SlipstreamJoin.ending(machine, mine,
+                Optional.ofNullable(records.get(host)), clock);
+        Optional<ShipHandle> handle = ships.directory().resolve(guest).value();
+        if (ending.isEmpty() || handle.isEmpty()) {
+            return;
+        }
+        LOGGER.info("WARP-GUEST-OUT ship={} host={} at={} host-state={}", guest, host,
+                ending.get().record().reachedPermille(),
+                Optional.ofNullable(records.get(host)).map(r -> r.state().name()).orElse("gone"));
+        apply(handle.get(), ending.get(), new TickStamp(clock), false);
+        dirty = true;
     }
 
     /** The turbulence each ship in transit meets, warned of before it strikes (the owner's order, 2026-12-29). */
@@ -3515,6 +3583,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         release(ship, "corridor");
         release(ship, "arrival");
         release(ship, "recover");
+        release(ship, "join");
         rosters.remove(ship);
         pendingMoves.remove(ship);
         waitingForChunk.remove(ship);

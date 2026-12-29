@@ -1,6 +1,7 @@
 package dev.voidcraft.domain.warp;
 
 import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.warp.Warp.State;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.IntFunction;
@@ -134,5 +135,33 @@ public final class SlipstreamJoin {
                     slotPoint.apply(journal.slot()))));
             default -> Optional.empty();
         };
+    }
+
+    /**
+     * ADR-0187 C5: how a guest's ride ends, from her host's record by {@link WarpRecovery#guest}, the one rule used
+     * live and after a restart. While he rides on, while he is still being observed, and when he arrives (her own
+     * transit, timed to his end plus her beat, then carries her out beside him), nothing is done here. Otherwise she
+     * drops out alone, by her own placement: where he dropped, or where she is.
+     *
+     * @param machine the warp machine
+     * @param guest her drive
+     * @param host his record, when the runtime holds one
+     * @param tick the server tick
+     * @return her drop-out, or empty when nothing ends now (or she is no guest in transit)
+     */
+    public static Optional<WarpMachine.Step> ending(WarpMachine machine, WarpRecord guest, Optional<WarpRecord> host,
+            long tick) {
+        Objects.requireNonNull(machine, "machine");
+        Objects.requireNonNull(guest, "guest");
+        Objects.requireNonNull(host, "host");
+        if (guest.state() != State.TRANSIT || guest.bubble().isEmpty()) {
+            return Optional.empty();
+        }
+        WarpRecovery.GuestFate fate = WarpRecovery.guest(guest.bubble().get(), host,
+                WarpMachine.reachedAt(guest, tick));
+        if (fate.fate() != WarpRecovery.Fate.DROP_OUT) {
+            return Optional.empty();
+        }
+        return Optional.of(machine.hostDropped(guest, fate.permille(), tick));
     }
 }

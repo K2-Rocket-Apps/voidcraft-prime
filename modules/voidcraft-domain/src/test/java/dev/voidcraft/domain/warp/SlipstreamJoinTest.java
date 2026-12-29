@@ -135,4 +135,66 @@ class SlipstreamJoinTest {
         assertTrue(SlipstreamJoin.recover(inTransit(), inHerOwnSlot(), Action.RESUME_TRANSIT, SLOTS, 1).isEmpty(),
                 "and a journal with no join is not this one's");
     }
+
+    // ADR-0187 C5: how a guest's ride ends, decided from her host's record by the one rule used live and after a boot
+
+    private static final WarpMachine MACHINE = new WarpMachine(WarpTuning.standard());
+
+    private static WarpRecord guest() {
+        return SlipstreamJoin.adopted(inTransit(), BUBBLE);
+    }
+
+    private static WarpRecord host(State state, long request, int reached) {
+        WarpRecord.Builder b = new WarpRecord(HOST, State.TRANSIT, request, 10, Optional.of(LEG), 0, 100, 100, 0,
+                true, 100, 1000, reached, DropCause.NONE, Refusal.NONE, 0, Optional.empty()).edit();
+        if (state != State.TRANSIT) {
+            b.to(state, 500);
+            b.reached = reached;
+        }
+        return b.build();
+    }
+
+    @Test
+    void whileHeRidesOnSheRidesOnAndNothingIsMoved() {
+        assertEquals(Optional.empty(), SlipstreamJoin.ending(MACHINE, guest(),
+                Optional.of(host(State.TRANSIT, 7, 400)), 500));
+    }
+
+    @Test
+    void heDropsOutAndSheDropsOutWhereHeDidOnTheSameTick() {
+        WarpMachine.Step step = SlipstreamJoin.ending(MACHINE, guest(),
+                Optional.of(host(State.DROPPING_OUT, 7, 470)), 500).orElseThrow();
+        assertEquals(State.DROPPING_OUT, step.record().state());
+        assertEquals(DropCause.HOST_DROPPED, step.record().dropCause());
+        assertEquals(470, step.record().reachedPermille());
+        assertTrue(step.effects().contains(new WarpEffect.MoveToLanePoint(4, 470, false, DropCause.HOST_DROPPED)));
+    }
+
+    @Test
+    void heIsGoneHeldOrOnAnotherWarpAndSheDropsOutWhereSheIs() {
+        int here = WarpMachine.reachedAt(guest(), 500);
+        for (Optional<WarpRecord> his : java.util.List.of(Optional.<WarpRecord>empty(),
+                Optional.of(host(State.QUARANTINED, 7, 470)), Optional.of(host(State.TRANSIT, 8, 100)))) {
+            WarpMachine.Step step = SlipstreamJoin.ending(MACHINE, guest(), his, 500).orElseThrow();
+            assertEquals(State.DROPPING_OUT, step.record().state(), his.toString());
+            assertEquals(here, step.record().reachedPermille(), his.toString());
+        }
+    }
+
+    @Test
+    void heArrivesOrIsBeingObservedAndHerOwnTransitIsLeftToEndOnHerBeat() {
+        assertEquals(Optional.empty(), SlipstreamJoin.ending(MACHINE, guest(),
+                Optional.of(host(State.ARRIVING, 7, 1000)), 500));
+        assertEquals(Optional.empty(), SlipstreamJoin.ending(MACHINE, guest(),
+                Optional.of(host(State.RECOVERING, 7, 470)), 500));
+    }
+
+    @Test
+    void aShipThatIsNoGuestOrNoLongerInTransitHasNoEndingHere() {
+        assertEquals(Optional.empty(), SlipstreamJoin.ending(MACHINE, inTransit(),
+                Optional.of(host(State.DROPPING_OUT, 7, 470)), 500));
+        WarpRecord leaving = MACHINE.hostDropped(guest(), 470, 500).record();
+        assertEquals(Optional.empty(), SlipstreamJoin.ending(MACHINE, leaving,
+                Optional.of(host(State.DROPPING_OUT, 7, 470)), 501), "dropped once only");
+    }
 }

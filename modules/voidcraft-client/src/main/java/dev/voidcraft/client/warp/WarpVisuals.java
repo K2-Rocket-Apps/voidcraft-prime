@@ -668,6 +668,7 @@ public final class WarpVisuals {
             case RECOVERY -> "the drive was restarted";
             case DESTINATION_LOST -> "the destination could not take us";
             case DRIVE_CORE_LOST -> "the drive core was lost";
+            case HOST_DROPPED -> "the bubble we rode collapsed";
         };
     }
 

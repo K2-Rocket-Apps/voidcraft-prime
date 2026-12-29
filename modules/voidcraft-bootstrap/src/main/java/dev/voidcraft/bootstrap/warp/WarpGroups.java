@@ -202,8 +202,7 @@ final class WarpGroups {
                 return new double[] {0, 0, 0};
             }
             if (m.fixed().isPresent()) {
-                double[] f = m.fixed().get();
-                return new double[] {f[0] * spread, f[1] * spread, f[2] * (0.6 + 0.4 * spread)};
+                return guestOffset(m.fixed().get(), spread);
             }
             return offset(m.place(), spread);
         }
@@ -611,5 +610,17 @@ final class WarpGroups {
         double dy = a.y() - b.y();
         double dz = a.z() - b.z();
         return Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    /**
+     * ADR-0187: a guest's offset from her host at a spread, from the place she was given at the join: across and up
+     * scaled by the spread, and back never closer than six tenths of it, as a formation place is.
+     *
+     * @param fixed her place at the join: right, up and back, metres
+     * @param spread the spread, 1 in the corridor
+     * @return right, up and back, metres
+     */
+    static double[] guestOffset(double[] fixed, double spread) {
+        return new double[] {fixed[0] * spread, fixed[1] * spread, fixed[2] * (0.6 + 0.4 * spread)};
     }
 }
