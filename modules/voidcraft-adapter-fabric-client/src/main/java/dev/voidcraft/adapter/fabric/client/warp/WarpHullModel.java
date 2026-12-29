@@ -152,6 +152,9 @@ final class WarpHullModel {
         private BlockRegion box;
         /** The chunk columns she has blocks in; empty when that is not known. The rest of her box is never sent. */
         private LongSet columns = LongSets.EMPTY_SET;
+        /** Sections not read, since their chunk was not here and could still be hers; and when one last was not. */
+        private final LongOpenHashSet later = new LongOpenHashSet();
+        private long laterAt;
         private final LongOpenHashSet dirty = new LongOpenHashSet();
         /** Parts to be made again once all their chunks are here; until then the old ones are drawn. */
         private final LongOpenHashSet owed = new LongOpenHashSet();
@@ -321,6 +324,11 @@ final class WarpHullModel {
             hull.dirty.addAll(HullParts.beyond(null, box));
         }
         hull.level = level;
+        // What was left for a chunk that never came is asked about again: it may be known by now to be none of hers.
+        if (!hull.later.isEmpty() && now - hull.laterAt >= SELDOM_NANOS) {
+            hull.dirty.addAll(hull.later);
+            hull.later.clear();
+        }
         // One found too big is tried again when her box or her chunks have changed, and not sooner than seldom.
         if (hull.tooBig && (now - hull.tooBigAt < SELDOM_NANOS || !fresh && hull.came == 0)
                 || !hull.tooBig && !fresh && hull.dirty.isEmpty()
@@ -338,8 +346,14 @@ final class WarpHullModel {
             int x = SectionPos.x(at);
             int z = SectionPos.z(at);
             // A chunk that is not here is no hole in her: it is read when it comes.
-            if (here(level, hull.columns, x, z) && touches(box, at)) {
+            if (!touches(box, at)) {
+                continue;
+            }
+            if (here(level, hull.columns, x, z)) {
                 read.add(at);
+            } else {
+                hull.later.add(at);
+                hull.laterAt = now;
             }
         }
         hull.dirty.clear();
@@ -383,6 +397,8 @@ final class WarpHullModel {
             if (!here(hull.level, hull.columns, SectionPos.x(at), SectionPos.z(at))) {
                 // Gone since she was begun: it is read when it comes again ({@link #came}).
                 making.absent.add(at);
+                hull.later.add(at);
+                hull.laterAt = System.nanoTime();
             } else if (!making.regions.containsKey(at) && !making.absent.contains(at)) {
                 BlockPos from = SectionPos.of(at).origin();
                 making.regions.put(at, making.cache.createRegion(hull.level, from.offset(-1, -1, -1),
@@ -955,6 +971,7 @@ final class WarpHullModel {
                 for (int y = box.min().y() >> 4; y <= box.max().y() >> 4; y++) {
                     long at = SectionPos.asLong(chunkX, y, chunkZ);
                     hull.dirty.add(at);
+                    hull.later.remove(at);
                     if (hull.making != null) {
                         // A making copies a chunk once, as it is when first touched: what it made of this one may be
                         // of the chunk that was not here, and her blocks, the same when read again, would not say so.
@@ -1015,6 +1032,7 @@ final class WarpHullModel {
         hull.origin = null;
         hull.box = null;
         hull.dirty.clear();
+        hull.later.clear();
         hull.owed.clear();
         hull.built = 0;
         hull.came = 0;
