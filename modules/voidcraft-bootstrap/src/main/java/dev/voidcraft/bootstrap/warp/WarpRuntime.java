@@ -3322,6 +3322,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         tellGroups();
         sendProgress();
         fieldLoudness = loudness();
+        closeCloakedSpinUps();
         scan();
         releaseSome();
         chunkDiagnostics();
@@ -3724,6 +3725,63 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             return false;
         }
         return toldOfSpinUp || (!hidden && distanceSquared <= EVENT_RANGE * EVENT_RANGE);
+    }
+
+    /**
+     * Those told of a ship's spin-up whom her stealth now hides her from: a watcher 2 to 10 km off holds no Valkyrien
+     * Skies ship for her, so nothing on their client can hide the bubble it was shown. They are told the spin-up is over
+     * and let go of, which tells them less than her identity on the wire would (they are then never told where and
+     * when she left).
+     *
+     * @param told who was told of her spin-up
+     * @param riders who rides in her bubble (they have the tunnel, not the view from outside)
+     * @param hidden whether her stealth hides her from a player now
+     * @return those to tell it is over
+     */
+    static Set<UUID> closedByStealth(Set<UUID> told, Set<UUID> riders, Predicate<UUID> hidden) {
+        Set<UUID> closed = new java.util.HashSet<>();
+        for (UUID id : told) {
+            if (!riders.contains(id) && hidden.test(id)) {
+                closed.add(id);
+            }
+        }
+        return closed;
+    }
+
+    /** Tells each watcher a spinning-up ship has since cloaked from that her spin-up is over (see above). */
+    private void closeCloakedSpinUps() {
+        if (spinningUp.isEmpty()) {
+            return;
+        }
+        for (Map.Entry<ShipKey, Warp.Event> spin : spinningUp.entrySet()) {
+            ShipKey ship = spin.getKey();
+            Set<UUID> told = spinUpTold.getOrDefault(ship, Set.of());
+            if (told.isEmpty()) {
+                continue;
+            }
+            Set<UUID> riders = new java.util.HashSet<>();
+            for (Rider rider : rosters.getOrDefault(ship, List.of())) {
+                riders.add(rider.id());
+            }
+            Set<UUID> closed = closedByStealth(told, riders, id -> hiddenFrom.test(ship, id));
+            if (closed.isEmpty()) {
+                continue;
+            }
+            Warp.Event was = spin.getValue();
+            Warp.Event over = new Warp.Event(Warp.EventKind.CANCEL, was.x(), was.y(), was.z(), was.radius(),
+                    was.headingX(), was.headingZ(), was.way(), was.seed());
+            for (UUID id : closed) {
+                ServerPlayer player = server.getPlayerList().getPlayer(id);
+                if (player != null) {
+                    WarpPackets.send(player, over);
+                }
+            }
+            Set<UUID> still = new java.util.HashSet<>(told);
+            still.removeAll(closed);
+            spinUpTold.put(ship, Set.copyOf(still));
+            LOGGER.info("WARP-EVENT ship={} kind=CANCEL told={} (her stealth hides her from them since her spin-up)",
+                    ship, closed.size());
+        }
     }
 
     /**
