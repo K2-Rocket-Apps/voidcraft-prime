@@ -25,6 +25,20 @@ public interface CollisionGeometryPort {
 
     Cell terrainCell(DimensionKey dimension, BlockCell cell);
 
+    /**
+     * The highest cell of a terrain column that is not air: every cell above it reads {@link Shape#EMPTY}. An adapter
+     * that does not know, or whose column is not resident, answers {@link Integer#MAX_VALUE}, and the column is read
+     * cell by cell as before.
+     *
+     * @param dimension the world
+     * @param x block x
+     * @param z block z
+     * @return the highest non-air cell's y, or {@link Integer#MAX_VALUE}
+     */
+    default int terrainColumnTop(DimensionKey dimension, int x, int z) {
+        return Integer.MAX_VALUE;
+    }
+
     /** Current motion/geometry generation for this incarnation, or zero when it is unavailable. */
     long motionGeneration(ShipHandle ship);
 

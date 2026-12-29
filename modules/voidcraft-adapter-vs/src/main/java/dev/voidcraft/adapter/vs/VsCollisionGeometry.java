@@ -99,6 +99,17 @@ public final class VsCollisionGeometry implements CollisionGeometryPort, Collisi
     }
 
     @Override
+    public int terrainColumnTop(DimensionKey dimension, int x, int z) {
+        ServerLevel level = ships.levelOf(dimension);
+        if (level == null || ValkyrienSkies.api().isChunkInShipyard(level, x >> 4, z >> 4)) {
+            return Integer.MAX_VALUE;
+        }
+        LevelChunk chunk = level.getChunkSource().getChunkNow(x >> 4, z >> 4);
+        // The heightmap a chunk keeps as its blocks change: above it there is only air.
+        return chunk == null ? Integer.MAX_VALUE : chunk.getHeight(Heightmap.Types.WORLD_SURFACE, x & 15, z & 15);
+    }
+
+    @Override
     public long motionGeneration(ShipHandle ship) {
         return ships.collisionMotionGeneration(ship);
     }
