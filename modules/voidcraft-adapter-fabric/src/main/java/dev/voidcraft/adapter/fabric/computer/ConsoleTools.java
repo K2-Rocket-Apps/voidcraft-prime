@@ -50,7 +50,13 @@ import java.util.Set;
 public final class ConsoleTools {
 
     private static final List<String> REGIONS = List.of("forward", "aft", "port", "starboard", "dorsal", "ventral");
-    private static final List<String> WARP_ORDERS = List.of("arm", "engage", "abort", "resume", "return");
+    /**
+     * The Helm's warp orders, and the ways the warp panel's keys set (AGENTS.md's Lumen rule, review 2026-12-28): each
+     * is the {@code warp.helm} command its key sends. Riptide has no key on the panel (the owner decides what it
+     * offers), so the computer is not offered it either; it is added here when the panel gains its key.
+     */
+    static final List<String> WARP_ORDERS = List.of("arm", "engage", "abort", "resume", "return", "normal",
+            "transwarp");
 
     private ConsoleTools() {
     }
@@ -122,8 +128,9 @@ public final class ConsoleTools {
                 tool("warp_order", "Give the warp drive an order as the Helm: arm (check her systems and charge the"
                         + " field for the confirmed route's warp leg), engage (go to warp once the field is full and"
                         + " Engineering has confirmed, or an emergency warp is authorised), abort (drop out now),"
-                        + " resume (carry on down the lane after dropping out) or return (go back along it). Every"
-                        + " refusal says what is wrong.",
+                        + " resume (carry on down the lane after dropping out) or return (go back along it); or set the"
+                        + " way she goes, normal (an ordinary warp) or transwarp (three times as fast), before she is"
+                        + " in warp. Every refusal says what is wrong.",
                         Set.of(CommandDomain.NAVIGATION), ToolSchema.object()
                                 .choice("order", "the order", WARP_ORDERS, true).build(),
                         c -> submit(StationCommandKinds.WARP_HELM, CommandTarget.NONE,

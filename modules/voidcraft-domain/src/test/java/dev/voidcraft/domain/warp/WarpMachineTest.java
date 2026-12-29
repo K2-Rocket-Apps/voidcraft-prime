@@ -8,6 +8,7 @@ import dev.voidcraft.domain.warp.WarpMachine.Actor;
 import dev.voidcraft.domain.warp.WarpMachine.Step;
 import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.warp.Warp;
 import dev.voidcraft.model.warp.Warp.DropCause;
 import dev.voidcraft.model.warp.Warp.Intent;
 import dev.voidcraft.model.warp.Warp.Refusal;
@@ -64,12 +65,13 @@ class WarpMachineTest {
         boolean policy = false;
         boolean destination = true;
         boolean bubbleFull = false;
+        boolean linedUp = true;
 
         WarpFacts build() {
             return new WarpFacts(enabled, route, new WarpFacts.DriveFacts(coils, damaged, CHARGE_WATTS, SUSTAIN_WATTS,
                     served, cooling, heatAtRated, REQUIRED, TRANSIT),
                     new WarpFacts.CoreFacts(producing, overheated, coolingFailed, scrammed), nav, critical, destroyed,
-                    speed, inSpace, well, blockers, policy, destination, bubbleFull);
+                    speed, inSpace, well, blockers, policy, destination, bubbleFull, false, linedUp);
         }
     }
 
@@ -90,6 +92,30 @@ class WarpMachineTest {
             }
         }
         return new At(r, tick);
+    }
+
+    @Test
+    void aFullFieldWaitsForHerBowToComeOntoHerLane() {
+        Builder turning = new Builder();
+        turning.linedUp = false;
+        WarpRecord r = arm(WarpRecord.idle(SHIP), turning.build(), 1).record();
+        long tick = 2;
+        while (tick < 600) {
+            r = machine.tick(r, turning.build(), tick++).record();
+        }
+        assertEquals(State.CHARGING, r.state(), "she is still coming about");
+        assertTrue(r.chargeWattTicks() >= REQUIRED, "her field is full meanwhile");
+        // The crew are told what she waits for, and not that her power or her field is short.
+        turning.served = SUSTAIN_WATTS;
+        var checks = machine.checklist(r, turning.build());
+        assertEquals(List.of(Refusal.NOT_LINED_UP, Refusal.NOT_CONFIRMED),
+                checks.stream().filter(c -> !c.passes()).map(c -> c.check()).toList());
+        assertEquals(Refusal.NOT_LINED_UP,
+                machine.command(r, Intent.ENGAGE, Actor.HELM, false, turning.build(), tick).refusal());
+        r = machine.tick(r, good(), tick++).record();
+        assertEquals(State.READY, r.state(), "she is ready the tick her bow is on her lane");
+        r = machine.tick(r, turning.build(), tick).record();
+        assertEquals(State.READY, r.state(), "a knock off it does not take READY away; ENGAGE looks again");
     }
 
     private At inTransit() {
@@ -373,6 +399,31 @@ class WarpMachineTest {
         assertEquals(State.ENGAGING, r.state(), "she stays engaging until the runtime reports the move");
         assertEquals(State.ENGAGING, machine.departed(r, r.request() + 1, 300).record().state(),
                 "a report for another warp is ignored");
+    }
+
+    @Test
+    void herCrewPicksTheWayUntilSheSpinsUpAndItIsKept() {
+        At ready = ready();
+        Step picked = machine.command(ready.record(), Intent.TRANSWARP, Actor.HELM, false, good(), ready.tick());
+        assertTrue(picked.accepted());
+        assertEquals(State.READY, picked.record().state(), "the field she holds serves any way");
+        assertEquals(Warp.Kind.TRANSWARP, picked.record().way());
+        assertEquals(Refusal.NOT_AUTHORISED, machine.command(ready.record(), Intent.RIPTIDE, Actor.ENGINEERING, false,
+                good(), ready.tick()).refusal());
+
+        WarpRecord r = machine.command(picked.record(), Intent.CONFIRM, Actor.ENGINEERING, false, good(),
+                ready.tick()).record();
+        r = machine.command(r, Intent.ENGAGE, Actor.HELM, false, good(), ready.tick()).record();
+        assertEquals(Refusal.TOO_LATE, machine.command(r, Intent.NORMAL, Actor.HELM, false, good(),
+                ready.tick()).refusal());
+        long due = r.sinceTick() + WarpTuning.standard().spinUpTicks(Warp.Kind.TRANSWARP);
+        assertEquals(WarpTuning.standard().spinUpTicks() + 8, due - r.sinceTick());
+        assertTrue(machine.tick(r, good(), due - 1).effects().isEmpty(), "the hole is still opening");
+        assertEquals(1, machine.tick(r, good(), due).effects().size());
+
+        WarpRecord idle = machine.command(WarpRecord.idle(SHIP), Intent.RIPTIDE, Actor.CAPTAIN, false, good(), 1)
+                .record();
+        assertEquals(Warp.Kind.RIPTIDE, machine.command(idle, Intent.ARM, Actor.HELM, false, good(), 2).record().way());
     }
 
     @Test

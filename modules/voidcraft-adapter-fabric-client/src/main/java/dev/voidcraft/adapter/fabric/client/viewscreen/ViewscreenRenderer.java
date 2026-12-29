@@ -18,6 +18,7 @@ import dev.voidcraft.contract.sensor.TacticalPictureProjection;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.viewscreen.ViewerView;
+import dev.voidcraft.model.viewscreen.ViewscreenSignalState;
 import java.util.HashSet;
 import java.util.Optional;
 import java.util.OptionalDouble;
@@ -179,7 +180,9 @@ public final class ViewscreenRenderer {
      */
     private static Optional<ViewscreenRenderTargets.Picture> submit(ViewscreenBlockEntity screen, Level level,
             BlockPos position, Direction screenFacing, ViewscreenPanel panel) {
-        if (ViewscreenPresentation.useStaticTreatment(screen.signal(), AccessibilityHolder.get())) {
+        ViewscreenSignalState signal = dev.voidcraft.adapter.fabric.client.warp.WarpHold.signal(
+                panel.minimumCell(), screen.signal());
+        if (ViewscreenPresentation.useStaticTreatment(signal, AccessibilityHolder.get())) {
             return Optional.empty();
         }
         ViewerView view = screen.view();
@@ -214,7 +217,7 @@ public final class ViewscreenRenderer {
                 graphics.viewscreenWidth(), graphics.viewscreenHeight(),
                 coverage(panel, distance) * targets.coveragePercent() / 100.0);
         ViewscreenImage panelImage = seen;
-        TARGETS.submit(panelId, viewKey, shipId.get(), distance, screen.signal(), framed.get().pose(),
+        TARGETS.submit(panelId, viewKey, shipId.get(), distance, signal, framed.get().pose(),
                 screen.zoom(), view, framed.get().track(), panelImage, seen);
         return TARGETS.pictureFor(panelId);
     }
@@ -461,6 +464,11 @@ public final class ViewscreenRenderer {
      */
     private static Vec3 observer() {
         Minecraft client = Minecraft.getInstance();
+        // A warp jump parts a player from their ship for a few frames; the view is held in her room, and so is this.
+        Optional<Vec3> held = dev.voidcraft.adapter.fabric.client.warp.WarpHold.place();
+        if (held.isPresent()) {
+            return held.get();
+        }
         return client.player != null
                 ? client.player.position()
                 : client.gameRenderer.getMainCamera().getPosition();

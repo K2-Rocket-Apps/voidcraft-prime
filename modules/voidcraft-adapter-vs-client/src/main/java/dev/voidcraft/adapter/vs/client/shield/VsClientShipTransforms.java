@@ -237,6 +237,37 @@ public final class VsClientShipTransforms {
         return tightest == null ? Optional.empty() : Optional.of(tightest.getId());
     }
 
+    /**
+     * The ship whose world bound holds a point, the smallest when several do: the hull a warp event names by where
+     * it happened.
+     *
+     * @param level the client level
+     * @param x the point, world
+     * @param y the point, world
+     * @param z the point, world
+     * @return the ship's id, empty when no loaded ship holds the point
+     */
+    public static Optional<Long> shipAt(Level level, double x, double y, double z) {
+        if (level == null) {
+            return Optional.empty();
+        }
+        Ship tightest = null;
+        double smallest = Double.POSITIVE_INFINITY;
+        for (Ship ship : ValkyrienSkies.getShipsIntersecting(level, x, y, z)) {
+            org.joml.primitives.AABBic voxels = ship.getShipAABB();
+            if (voxels == null) {
+                continue;
+            }
+            double volume = (double) (voxels.maxX() - voxels.minX()) * (voxels.maxY() - voxels.minY())
+                    * (voxels.maxZ() - voxels.minZ());
+            if (volume < smallest) {
+                smallest = volume;
+                tightest = ship;
+            }
+        }
+        return tightest == null ? Optional.empty() : Optional.of(tightest.getId());
+    }
+
     /** How far outside a ship's voxel bound an entity may stand and still be aboard: the server's margin. */
     static final double ABOARD_MARGIN_METRES = 3.0;
 

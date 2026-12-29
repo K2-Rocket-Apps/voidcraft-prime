@@ -668,6 +668,24 @@ public final class HelmSystem implements ShipLifecycleListener, PowerDistributio
     }
 
     /**
+     * Takes her heading from the Helm while her warp field charges, or gives it back. Held, no stick, assist or
+     * autopilot turns or levels her: the warp coils' field swings her onto her lane, and a Helm still pushing the other
+     * way would fight it. The pilot keeps every other axis. Given back, she keeps whatever heading she has.
+     *
+     * @param ship the ship
+     * @param held whether the warp drive has her heading
+     */
+    public void holdHeadingForWarp(ShipKey ship, boolean held) {
+        Objects.requireNonNull(ship, "ship");
+        Session session = held ? sessionOf(ship) : sessions.get(ship);
+        if (session == null || session.headingHeldForWarp == held) {
+            return;
+        }
+        session.headingHeldForWarp = held;
+        session.lockedHeading = Optional.empty();
+    }
+
+    /**
      * What a planetary interception can count on (ADR-0181): the acceleration her stick can ask along her bow at the
      * throttle, bounded by what her committed thrusters, admitted as for a burn along the bow, can push that way over
      * her mass. Damage, starved power, heat and a closed throttle all show here the tick they bite.
@@ -861,6 +879,10 @@ public final class HelmSystem implements ShipLifecycleListener, PowerDistributio
                         // flown on that law whatever the pilot's keys use (ADR-0064 Amendment 1).
                         session.autopilot.isPresent() ? HoverVertical.FINE : session.vertical,
                         liftCapacity(ship.ship(), bound.kinematics()), corridorFloor(ship.ship(), session));
+        if (session.headingHeldForWarp) {
+            demand = new AccelerationRequest(demand.linearMetresPerSecondSquared(), ModelVector.ZERO,
+                    demand.supportMetresPerSecondSquared());
+        }
         var submitted = propulsionCommands.requestAcceleration(
                 PropulsionCommandOrigin.SERVER, ship, demand);
         if (!submitted.isAvailable()) {
@@ -1338,6 +1360,8 @@ public final class HelmSystem implements ShipLifecycleListener, PowerDistributio
         private int submitsThisTick;
         private static final int MAX_SUBMITS_PER_TICK = 8;
         private Optional<WorldVector> lockedHeading = Optional.empty();
+        /** The warp drive is swinging her onto her lane, so nothing the Helm asks may turn her. */
+        private boolean headingHeldForWarp;
         private AssistGains gains = AssistGains.STANDARD;
         private HelmStatus status = HelmStatus.IDLE;
         private Optional<ControlAuthoritySnapshot> authority = Optional.empty();

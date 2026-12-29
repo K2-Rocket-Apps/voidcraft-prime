@@ -4,6 +4,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.voidcraft.adapter.fabric.client.bridge.HelmFlightView;
 import dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClient;
+import dev.voidcraft.adapter.fabric.client.warp.WarpHold;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
@@ -48,7 +49,8 @@ public abstract class GameRendererGravityMixin {
             // The chase camera follows her heading in world space already; turned again, she left the frame.
             return;
         }
-        CrewGravityClient.viewShipRotation(minecraft.getCameraEntity()).ifPresent(ship -> {
+        WarpHold.viewShipRotation().or(() -> CrewGravityClient.viewShipRotation(minecraft.getCameraEntity()))
+                .ifPresent(ship -> {
             Quaternionf rotation = new Quaternionf((float) ship.x(), (float) ship.y(), (float) ship.z(),
                     (float) ship.w());
             if (Math.abs(rotation.dot(VOIDCRAFT$CULLED_FOR)) < VOIDCRAFT$TURNED) {

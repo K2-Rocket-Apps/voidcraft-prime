@@ -36,6 +36,17 @@ public interface ScenarioDefinition {
     }
 
     /**
+     * Where the scenario is really staged. One that needs a place of its own (open space, for a warp) names it here;
+     * the rest are staged where the player asked.
+     *
+     * @param request who asked, and from where
+     * @return the request the run is staged from
+     */
+    default ScenarioStartRequest settle(ScenarioStartRequest request) {
+        return request;
+    }
+
+    /**
      * Whether the observer is kept from breaking, placing or using anything in the arena while the
      * run stands. A scripted fight keeps its watcher's hands off the ships it is proving things
      * about; a scenario built for the player to operate by hand does not.
