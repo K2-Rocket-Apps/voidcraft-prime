@@ -242,6 +242,13 @@ public final class EndeavourHull {
             new BlockCell(-13, 6, -10), new BlockCell(11, 6, -11), new BlockCell(11, 6, -10),
             new BlockCell(13, 6, -11), new BlockCell(13, 6, -10));
 
+    /**
+     * Her two drive cores (ADR-0185): Transwarp in the +x nacelle and Riptide in the -x one, each on the
+     * nacelle's centreline in place of one plating cell, touching the conduit that feeds that nacelle's coils.
+     */
+    public static final BlockCell TRANSWARP_CORE_CELL = new BlockCell(12, 6, -12),
+            RIPTIDE_CORE_CELL = new BlockCell(-12, 6, -12);
+
     /** The class of block Endeavour 1's coils are built in; Endeavour 2 and 3 refit them. */
     static final BlockTypeId WARP_COIL = dev.voidcraft.domain.component.GradedBlocks.variant(
             dev.voidcraft.domain.warp.WarpCoilTypes.COIL_BLOCK, dev.voidcraft.model.component.ComponentGrade.LIGHT);
@@ -409,6 +416,11 @@ public final class EndeavourHull {
         for (BlockCell coil : WARP_COILS) {
             ship.set(coil, WARP_COIL);
         }
+        // ADR-0185: both drive cores in her coils' class, in place of a nacelle plating cell beside the coil feed.
+        ship.set(TRANSWARP_CORE_CELL, GradedBlocks.variant(dev.voidcraft.domain.warp.WarpDriveCoreTypes
+                .TRANSWARP_CORE_BLOCK, ComponentGrade.LIGHT));
+        ship.set(RIPTIDE_CORE_CELL, GradedBlocks.variant(dev.voidcraft.domain.warp.WarpDriveCoreTypes
+                .RIPTIDE_CORE_BLOCK, ComponentGrade.LIGHT));
     }
 
     /** The main hull's half-width at a row, or -1 where the main hull does not reach. */

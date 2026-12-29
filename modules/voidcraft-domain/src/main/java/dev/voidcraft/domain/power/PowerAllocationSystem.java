@@ -794,6 +794,14 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                 extra)) {
             addReserved(loads, ranks, extra, record, PowerPriority.NORMAL);
         }
+        // ADR-0185: a Transwarp or Riptide core draws only what the warp drive reserved for the attempt in hand, and
+        // sheds with the coils it serves (NORMAL).
+        for (var capability : List.of(dev.voidcraft.domain.warp.WarpDriveCoreTypes.TRANSWARP_CAPABILITY,
+                dev.voidcraft.domain.warp.WarpDriveCoreTypes.RIPTIDE_CAPABILITY)) {
+            for (ComponentRecord record : reserving(ship, capability, extra)) {
+                addReserved(loads, ranks, extra, record, PowerPriority.NORMAL);
+            }
+        }
         // A gravity generator is a continuous load for the same reason (ADR-0079): its field is on
         // only while it is served, so a brown-out that drops it is a crew that loses the deck.
         for (ComponentRecord record
@@ -1111,7 +1119,8 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                 || dev.voidcraft.domain.hullfield.CloakingDeviceTypes.isDevice(record.typeId())
                 || dev.voidcraft.domain.weapon.personal.ArmoryRackTypes.isRack(record)
                 || dev.voidcraft.domain.transporter.TransporterTypes.isPoweredType(record.typeId())
-                || dev.voidcraft.domain.warp.WarpCoilTypes.isCoil(record);
+                || dev.voidcraft.domain.warp.WarpCoilTypes.isCoil(record)
+                || dev.voidcraft.domain.warp.WarpDriveCoreTypes.kindOf(record).isPresent();
     }
 
     private static PowerPriority defaultPriority(ComponentRecord record) {
@@ -1126,8 +1135,10 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         if (dev.voidcraft.domain.hullfield.CloakingDeviceTypes.isDevice(record.typeId())) {
             return PowerPriority.HIGH;
         }
-        if (dev.voidcraft.domain.warp.WarpCoilTypes.isCoil(record)) {
-            // ADR-0171: a warp coil sheds with the ship's ordinary systems; Engineering can raise it.
+        if (dev.voidcraft.domain.warp.WarpCoilTypes.isCoil(record)
+                || dev.voidcraft.domain.warp.WarpDriveCoreTypes.kindOf(record).isPresent()) {
+            // ADR-0171: a warp coil sheds with the ship's ordinary systems; Engineering can raise it. ADR-0185: so
+            // does a drive core.
             return PowerPriority.NORMAL;
         }
         if (dev.voidcraft.domain.transporter.TransporterTypes.isPoweredType(record.typeId())) {

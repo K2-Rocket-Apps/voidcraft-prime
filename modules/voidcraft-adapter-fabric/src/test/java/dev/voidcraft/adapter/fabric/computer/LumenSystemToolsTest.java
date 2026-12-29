@@ -233,7 +233,25 @@ class LumenSystemToolsTest {
                 .payload());
         String schema = tool("warp_order").descriptor().parameters().toJson();
         assertTrue(schema.contains("\"normal\"") && schema.contains("\"transwarp\""), schema);
-        assertFalse(schema.contains("riptide"), "no key on the panel sends it: " + schema);
+    }
+
+    @Test
+    void warpOrderOffersRiptideAndFactor() {
+        // ADR-0185: the panel gains Riptide's key and the factor keys (/warp riptide, /warp factor n), so the
+        // computer is offered the same two orders, through the same warp.helm command.
+        assertEquals(new CommandPayload.WarpPayload(dev.voidcraft.model.warp.Warp.Intent.RIPTIDE), submitted(
+                "warp_order", JsonValue.object().put("order", "riptide").build(), StationCommandKinds.WARP_HELM)
+                .payload());
+        String schema = tool("warp_order").descriptor().parameters().toJson();
+        assertTrue(schema.contains("\"riptide\"") && schema.contains("\"factor\""), schema);
+    }
+
+    @Test
+    void factorOrderSubmitsTheFactorPayload() {
+        assertEquals(new CommandPayload.WarpFactorPayload(4), submitted("warp_order", JsonValue.object()
+                .put("order", "factor").put("factor", 4).build(), StationCommandKinds.WARP_HELM).payload());
+        assertThrows(IllegalArgumentException.class, () -> plan("warp_order", JsonValue.object()
+                .put("order", "factor").build()));
     }
 
     @Test

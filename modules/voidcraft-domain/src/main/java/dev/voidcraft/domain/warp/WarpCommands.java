@@ -19,4 +19,18 @@ public interface WarpCommands {
      * @return why it was refused, or {@link Refusal#NONE}
      */
     Refusal command(ShipHandle ship, Intent intent, WarpMachine.Actor actor, TickStamp tick);
+
+    /**
+     * ADR-0185: the warp factor her crew ask for, admitted as {@link #command} is. A runtime that knows no factors
+     * (a test's, or one from before them) refuses it as unavailable rather than pretending to take it.
+     *
+     * @param ship the ship's incarnation
+     * @param factor the factor, 1 to 9
+     * @param actor who asked
+     * @param tick the tick
+     * @return why it was refused, or {@link Refusal#NONE}
+     */
+    default Refusal factor(ShipHandle ship, int factor, WarpMachine.Actor actor, TickStamp tick) {
+        return Refusal.UNAVAILABLE;
+    }
 }

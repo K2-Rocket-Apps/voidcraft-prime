@@ -55,6 +55,8 @@ freshly placed.
 | Jammer array | strength ×0.5, noise only (no TARGETED) | as configured | strength ×2 (capped at full strength), draw ×3 |
 | Decoy launcher | strength ×0.5 | as configured | strength ×2 (capped at full strength), draw ×3, launches twice as often |
 | Artificial gravity generator (`gravity_generator`) | — (no light class) | 48-block field, 10 W (ADR-0079) | 96-block field, 40 W |
+| Warp coil (`warp_coil`) | 50 W charge, 12 W sustain, top factor 3 (0.7x) | 100 W, 25 W, top factor 5 (1.0x) | 400 W, 100 W, top factor 7 (1.4x) |
+| Transwarp / Riptide core (`transwarp_core`, `riptide_core`, [ADR-0185](decisions/0185-warp-drives-factors-and-cores.md)) | 60 W while its drive is in hand, top factor 3 | 60 W, top factor 5 | 60 W, top factor 7 |
 
 Where the table says "as configured", the standard hardware is configured in the domain and the
 class is a factor of it; every other number is absolute.
@@ -88,7 +90,8 @@ required values are in [the five-class plan](design/five-class-expansion-plan.md
 | Life support unit | ×12 | ×32 |
 | Gravity generator | 160-block field, 120 W | 256-block field, 320 W |
 | Tractor emitter | 60 MN, 224 m | 240 MN, 288 m |
-| Warp coil | rating 1,600, 400 W, factor 1.7 | rating 6,400, 1,600 W, factor 2.0 |
+| Warp coil | rating 1,600, 400 W, top factor 8 (1.7x) | rating 6,400, 1,600 W, top factor 9 (2.0x) |
+| Transwarp / Riptide core | 240 W while its drive is in hand, top factor 8 | 600 W, top factor 9 |
 
 The capital Nullstar round is **reduced** to 100,000 EU (reach 480, corridor 72) by the same ADR; the 250,000 EU round
 it fired before is now the strategic round, inherited whole.

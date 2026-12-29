@@ -821,6 +821,22 @@ public sealed interface CommandPayload {
     }
 
     /**
+     * The warp factor her crew ask her to fly at (ADR-0185), on the same three warp kinds and under the same lease as
+     * {@link WarpPayload}. Its own variant, not a field on that one, so crew files written before it read unchanged.
+     * The server decides whether her coils and core reach it.
+     *
+     * @param factor the factor, 1 to 9
+     */
+    record WarpFactorPayload(int factor) implements CommandPayload {
+        public WarpFactorPayload {
+            if (factor < dev.voidcraft.model.warp.WarpFactors.MIN
+                    || factor > dev.voidcraft.model.warp.WarpFactors.MAX) {
+                throw new IllegalArgumentException("a warp factor is 1 to 9, not " + factor);
+            }
+        }
+    }
+
+    /**
      * A planet transition the Helm asks for (Issue #41, ADR-0170): enter a body's orbit from its rendezvous range,
      * leave it from upper orbit, or cancel. The body is named by its stable key and an optional chart target; the
      * server resolves every coordinate and dimension itself, so nothing here can choose where the hull goes.

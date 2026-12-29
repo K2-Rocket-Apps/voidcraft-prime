@@ -90,6 +90,10 @@ public final class EndeavourThreeHull {
         family(table, GravityGeneratorTypes.GENERATOR_BLOCK, GravityGeneratorTypes.GRADES);
         family(table, dev.voidcraft.domain.warp.WarpCoilTypes.COIL_BLOCK,
                 dev.voidcraft.domain.warp.WarpCoilTypes.GRADES);
+        family(table, dev.voidcraft.domain.warp.WarpDriveCoreTypes.TRANSWARP_CORE_BLOCK,
+                dev.voidcraft.domain.warp.WarpDriveCoreTypes.GRADES);
+        family(table, dev.voidcraft.domain.warp.WarpDriveCoreTypes.RIPTIDE_CORE_BLOCK,
+                dev.voidcraft.domain.warp.WarpDriveCoreTypes.GRADES);
         family(table, HullFieldTypes.EMITTER_BLOCK, HullFieldTypes.GRADES);
         family(table, CloakingDeviceTypes.DEVICE_BLOCK, CloakingDeviceTypes.GRADES);
         family(table, ComputerCoreTypes.CORE_BLOCK, ComputerCoreTypes.GRADES);

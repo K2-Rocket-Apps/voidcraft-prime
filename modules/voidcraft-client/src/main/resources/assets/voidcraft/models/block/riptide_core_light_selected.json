@@ -1,0 +1,7 @@
+{
+  "parent": "voidcraft:block/riptide_core_light",
+  "textures": {
+    "particle": "voidcraft:block/riptide_core_light_selected",
+    "skin": "voidcraft:block/riptide_core_light_selected"
+  }
+}

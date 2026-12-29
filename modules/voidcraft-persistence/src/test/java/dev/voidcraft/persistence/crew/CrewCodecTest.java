@@ -86,7 +86,9 @@ class CrewCodecTest {
             // written by name, and no old file names them, so this is additive and only the pin moved. Warp.Kind is
             // not reachable from a crew file. An older build refuses a file holding one of the three as corrupt and
             // sets it aside, as it would EMERGENCY (olderWarpOrdersReadTheSame, theWaysOfGoingRoundTrip).
-            "c8ce91d23c0440228b64eb2ba71053dfc762d768654e0c569a9f5d722c719bf2";
+            // ADR-0185 adds the WarpFactorPayload variant (one int): written by its simple name, and no old file
+            // names it, so this is additive and only the pin moved (aWarpFactorOrderRoundTrips).
+            "08dd7064ccb373a8d8ecc6b9626a5938b642559f911d8fdd1df69f85d9e90d59";
 
     /**
      * The shape of {@link CrewIdentities}: two longs. Kept on its own pin and {@link CrewCodec#IDENTITIES_VERSION}
@@ -262,6 +264,21 @@ class CrewCodecTest {
         for (String name : List.of("NORMAL", "TRANSWARP", "RIPTIDE")) {
             assertTrue(latin.contains(name), name + " is written by name, so no other intent's bytes move");
         }
+    }
+
+    @Test
+    @DisplayName("a warp factor order survives a crew snapshot round trip, written by its variant's name")
+    void aWarpFactorOrderRoundTrips() {
+        CrewTask task = CrewTask.posted(new CrewTaskId(1L), CrewSamples.SHIP, StationRoles.HELM,
+                new CrewWork.StationOrder(StationCommandKinds.WARP_HELM, CommandTarget.NONE,
+                        new CommandPayload.WarpFactorPayload(4)),
+                CrewPriority.of(500, 500), java.util.Optional.empty(), CrewReachability.REACHABLE,
+                "order:warp-factor", 1L, 10L);
+        CrewShipSnapshot sample = new CrewShipSnapshot(CrewSamples.SHIP, 1L, 10L, List.of(), List.of(task));
+        byte[] bytes = codec.encode(sample);
+
+        assertEquals(sample, codec.decode(bytes));
+        assertTrue(new String(bytes, StandardCharsets.ISO_8859_1).contains("WarpFactorPayload"));
     }
 
     private static CrewTask legacyTractorTask(

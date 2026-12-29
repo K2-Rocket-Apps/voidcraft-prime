@@ -51,12 +51,11 @@ public final class ConsoleTools {
 
     private static final List<String> REGIONS = List.of("forward", "aft", "port", "starboard", "dorsal", "ventral");
     /**
-     * The Helm's warp orders, and the ways the warp panel's keys set (AGENTS.md's Lumen rule, review 2026-12-28): each
-     * is the {@code warp.helm} command its key sends. Riptide has no key on the panel (the owner decides what it
-     * offers), so the computer is not offered it either; it is added here when the panel gains its key.
+     * The Helm's warp orders, the ways the warp panel's keys set and its factor keys (AGENTS.md's Lumen rule, review
+     * 2026-12-28; ADR-0185): each is the {@code warp.helm} command its key sends.
      */
     static final List<String> WARP_ORDERS = List.of("arm", "engage", "abort", "resume", "return", "normal",
-            "transwarp");
+            "transwarp", "riptide", "factor");
 
     private ConsoleTools() {
     }
@@ -128,13 +127,13 @@ public final class ConsoleTools {
                 tool("warp_order", "Give the warp drive an order as the Helm: arm (check her systems and charge the"
                         + " field for the confirmed route's warp leg), engage (go to warp once the field is full and"
                         + " Engineering has confirmed, or an emergency warp is authorised), abort (drop out now),"
-                        + " resume (carry on down the lane after dropping out) or return (go back along it); or set the"
-                        + " way she goes, normal (an ordinary warp) or transwarp (three times as fast), before she is"
-                        + " in warp. Every refusal says what is wrong.",
+                        + " resume (carry on down the lane after dropping out) or return (go back along it); set the"
+                        + " way she goes before she arms, normal, transwarp or riptide (each needs its own core); or"
+                        + " factor, with factor 1 to 9, her warp factor. Every refusal says what is wrong.",
                         Set.of(CommandDomain.NAVIGATION), ToolSchema.object()
-                                .choice("order", "the order", WARP_ORDERS, true).build(),
-                        c -> submit(StationCommandKinds.WARP_HELM, CommandTarget.NONE,
-                                new CommandPayload.WarpPayload(warpIntent(c)))),
+                                .choice("order", "the order", WARP_ORDERS, true)
+                                .integer("factor", "the warp factor, for order factor", 1, 9, false).build(),
+                        c -> submit(StationCommandKinds.WARP_HELM, CommandTarget.NONE, warpPayload(c))),
                 tool("warp_confirm", "Engineering confirms the armed warp drive, which the Helm needs before it"
                         + " engages.", Set.of(CommandDomain.POWER), ToolSchema.none(),
                         c -> submit(StationCommandKinds.WARP_ENGINEERING, CommandTarget.NONE,
@@ -172,8 +171,13 @@ public final class ConsoleTools {
                                         (int) longValue(c, "seconds") * 20))));
     }
 
-    private static dev.voidcraft.model.warp.Warp.Intent warpIntent(ConsoleActionTool.Context c) {
-        return dev.voidcraft.model.warp.Warp.Intent.valueOf(string(c, "order").toUpperCase(Locale.ROOT));
+    private static CommandPayload warpPayload(ConsoleActionTool.Context c) {
+        String order = string(c, "order");
+        if (order.equals("factor")) {
+            return new CommandPayload.WarpFactorPayload(integer(c, "factor"));
+        }
+        return new CommandPayload.WarpPayload(dev.voidcraft.model.warp.Warp.Intent.valueOf(
+                order.toUpperCase(Locale.ROOT)));
     }
 
     /**

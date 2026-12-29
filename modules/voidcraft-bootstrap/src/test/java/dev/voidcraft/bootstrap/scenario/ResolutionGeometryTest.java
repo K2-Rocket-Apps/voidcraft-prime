@@ -25,11 +25,14 @@ class ResolutionGeometryTest {
     void everyDesignCellMatchesTheHandoffBlueprint() throws Exception {
         var design = ResolutionHull.designBlueprint();
         assertEquals(3_809, design.size());
-        // SHA-256 of the handoff CSV data rows, sorted with LF endings and excluding the header.
+        // SHA-256 of the handoff CSV data rows, sorted with LF endings and excluding the header. The handoff named
+        // the Riptide core by its working name, mix_core_capital (ADR-0185 renames it), so it is hashed as that.
         String cells = design.blocks().entrySet().stream().map(entry -> {
             var cell = entry.getKey();
             var placement = entry.getValue();
-            return cell.x() + "," + cell.y() + "," + cell.z() + "," + placement.type() + ","
+            String type = placement.type().equals(ResolutionHull.RIPTIDE_CORE) ? "voidcraft:mix_core_capital"
+                    : placement.type().toString();
+            return cell.x() + "," + cell.y() + "," + cell.z() + "," + type + ","
                     + placement.facing().map(facing -> facing.name().toLowerCase(Locale.ROOT)).orElse("");
         }).sorted().collect(Collectors.joining("\n", "", "\n"));
         assertEquals("03625a7b6e516df64d4bf064ee14159cf4a212a4c4a162c9162454f8054a8f70",
@@ -45,7 +48,9 @@ class ResolutionGeometryTest {
                 if (cell.air()) {
                     assertFalse(blocks.containsKey(cell.cell()));
                 } else {
-                    assertEquals(ScenarioHulls.PLATING, blocks.get(cell.cell()).type());
+                    var installed = blocks.get(cell.cell()).type();
+                    assertTrue(installed.equals(ScenarioHulls.PLATING)
+                            || OriginalHulls.catalog().find(installed).isPresent(), cell.toString());
                 }
             }
             for (var cell : ResolutionHull.SENSOR_CELLS) {
@@ -53,6 +58,29 @@ class ResolutionGeometryTest {
                 assertTrue(installed.equals(ScenarioHulls.PLATING)
                         || OriginalHulls.catalog().find(installed).isPresent(), cell.toString());
             }
+        }
+    }
+
+    @Test
+    void everyResolutionCarriesBothDriveCoresInHerClassOnHerPower() {
+        // ADR-0185: the two reserved core cells hold the registered cores, in each refit's class (Resolution 1's
+        // equipment, as her coils, is light), and each touches a conducting node of her generated grids.
+        for (var variant : ResolutionRefit.values()) {
+            var hull = variant.blueprint();
+            var nodes = ShipPowerHardwareTest.nodes(hull);
+            var grade = variant == ResolutionRefit.ONE ? dev.voidcraft.model.component.ComponentGrade.LIGHT
+                    : variant.grade;
+            var expected = Map.of(
+                    ResolutionHull.TRANSWARP_CELL, dev.voidcraft.domain.component.GradedBlocks.variant(
+                            dev.voidcraft.domain.warp.WarpDriveCoreTypes.TRANSWARP_CORE_BLOCK, grade),
+                    ResolutionHull.RIPTIDE_CELL, dev.voidcraft.domain.component.GradedBlocks.variant(
+                            dev.voidcraft.domain.warp.WarpDriveCoreTypes.RIPTIDE_CORE_BLOCK, grade));
+            expected.forEach((cell, block) -> {
+                assertEquals(block, hull.blocks().get(cell).type(), variant + " " + cell);
+                assertTrue(java.util.stream.Stream.of(cell.offset(1, 0, 0), cell.offset(-1, 0, 0),
+                        cell.offset(0, 1, 0), cell.offset(0, -1, 0), cell.offset(0, 0, 1), cell.offset(0, 0, -1))
+                        .anyMatch(nodes::containsKey), variant + " " + block + " touches no power node");
+            });
         }
     }
 

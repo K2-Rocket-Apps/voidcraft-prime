@@ -61,12 +61,10 @@ public final class ResolutionHull {
     /** Planned in the sensors plan (8.5); no such block is registered yet. */
     static final BlockTypeId WARP_SCANNER = v("warp_scanner_capital");
 
-    /**
-     * Planned in the master plan (section 9, B10): the two drive cores that add Transwarp and the
-     * Mix to plain Warp.
-     */
+    /** The two drive cores that add Transwarp and Riptide to plain Warp (ADR-0185), and their cells. */
     static final BlockTypeId TRANSWARP_CORE = v("transwarp_core_capital"),
-            MIX_CORE = v("mix_core_capital");
+            RIPTIDE_CORE = v("riptide_core_capital");
+    static final BlockCell TRANSWARP_CELL = c(12, 2, -4), RIPTIDE_CELL = c(-12, 2, -13);
 
     public static final BlockCell BREAKER = c(0, 3, -12);
     static final int NX = 12, NY = 2, NF = -3, NB = -27;
@@ -95,8 +93,8 @@ public final class ResolutionHull {
     static final List<ReservedCell> WARP_CELLS =
             List.of(
                     new ReservedCell(c(0, 9, 24), WARP_SCANNER, true),
-                    new ReservedCell(c(12, 2, -4), TRANSWARP_CORE, false),
-                    new ReservedCell(c(-12, 2, -13), MIX_CORE, false));
+                    new ReservedCell(TRANSWARP_CELL, TRANSWARP_CORE, false),
+                    new ReservedCell(RIPTIDE_CELL, RIPTIDE_CORE, false));
     static final List<ReservedCell> SENSOR_CELLS =
             List.of(
                     new ReservedCell(c(-1, 9, 24), cap(SensorTypes.SURVEY_ARRAY_BLOCK), false),
@@ -207,11 +205,11 @@ public final class ResolutionHull {
         // the heavy trunk round the lower plant: ten supercapital cells carry what the instruments
         // and coils pull
         for (int z = -13; z <= -4; z++) set(s, 0, 1, z, PowerTypes.CONDUIT_SUPERCAPITAL_BLOCK);
-        // the drive cores: Transwarp in the port nacelle on the upper grid, the Mix in the
+        // the drive cores: Transwarp in the port nacelle on the upper grid, Riptide in the
         // starboard one on the lower grid,
         // each in place of one plating cell, so no room, block count or wiring changes
         set(s, NX, NY, NF - 1, TRANSWARP_CORE, BlockFacing.SOUTH);
-        set(s, -NX, NY, -13, MIX_CORE, BlockFacing.SOUTH);
+        set(s, -NX, NY, -13, RIPTIDE_CORE, BlockFacing.SOUTH);
         s.name(c(0, 6, 11), "Bridge");
         s.name(c(0, 6, 5), "Midships");
         s.name(c(-4, 6, 6), "Captain's ready room");

@@ -53,14 +53,17 @@ enum ResolutionRefit {
                 result.set(new BlockCell(0, 1, z), PowerTypes.CONDUIT_SUPERCAPITAL_BLOCK);
             }
         }
+        var catalog = OriginalHulls.catalog();
         for (var reserved : ResolutionHull.WARP_CELLS) {
+            if (catalog.find(reserved.planned()).isPresent()) {
+                continue; // a registered block (the drive cores, ADR-0185) stays, refitted to her class
+            }
             if (reserved.air()) {
                 result.clear(reserved.cell());
             } else {
                 result.set(reserved.cell(), ScenarioHulls.PLATING);
             }
         }
-        var catalog = OriginalHulls.catalog();
         for (var reserved : ResolutionHull.SENSOR_CELLS) {
             if (catalog.find(reserved.planned()).isEmpty()) {
                 result.set(reserved.cell(), ScenarioHulls.PLATING);
@@ -113,9 +116,11 @@ enum ResolutionRefit {
 
     List<ScenarioStep> build(CrewedShip ship, int dx, int dz, Blueprint blueprint,
             ScenarioBuild.Fitted fitted, boolean pad) {
+        // Each version's labels are its own, so a spawn's steps name which Resolution they build.
+        String label = option.id();
         List<ScenarioStep> steps = new ArrayList<>();
         if (pad) {
-            steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, "resolution-pad", run -> {
+            steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, label + "-pad", run -> {
                 BlockCell centre = run.context().requireSite().cell(dx, 0, dz);
                 return BlockRegion.between(centre.offset(-15, 0, -28), centre.offset(15, 0, 28));
             }));
@@ -123,11 +128,11 @@ enum ResolutionRefit {
         steps.addAll(ScenarioBuild.ship(ScenarioLifecycle.SETUP, ship.name(),
                 run -> run.context().requireSite().cell(dx, 1, dz), (run, built) -> built.plateCentre(),
                 (run, built) -> blueprint, fitted));
-        steps.add(CombatSteps.board(ScenarioLifecycle.SETUP, "resolution-crew", ship,
+        steps.add(CombatSteps.board(ScenarioLifecycle.SETUP, label + "-crew", ship,
                 java.util.EnumSet.of(CombatSteps.Station.ENGINEERING, CombatSteps.Station.HELM)));
-        steps.add(CombatSteps.capReactors(ScenarioLifecycle.SETUP, "resolution-cores", ship, STANDARD_CORE_CAP_WATTS));
-        steps.add(SandboxScenario.fullPowerVertical("resolution-vertical", ship));
-        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "resolution-free", "release the setup stations", run -> {
+        steps.add(CombatSteps.capReactors(ScenarioLifecycle.SETUP, label + "-cores", ship, STANDARD_CORE_CAP_WATTS));
+        steps.add(SandboxScenario.fullPowerVertical(label + "-vertical", ship));
+        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, label + "-free", "release the setup stations", run -> {
             var context = run.context();
             context.crew().release(ship.engineer(), context.now());
             context.crew().release(ship.pilot(), context.now());

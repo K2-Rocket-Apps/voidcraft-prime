@@ -1766,10 +1766,14 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * seat's role, claims and lease, exactly as a key press.
      *
      * @param player the seated operator
-     * @param payload the order
+     * @param payload the order: a {@code WarpPayload}, or (ADR-0185) a {@code WarpFactorPayload}
      * @return the submission's answer, empty when this console gives no warp orders or the player holds no session here
      */
-    public Optional<CommandAcknowledgement> submitWarp(Player player, CommandPayload.WarpPayload payload) {
+    public Optional<CommandAcknowledgement> submitWarp(Player player, CommandPayload payload) {
+        if (!(payload instanceof CommandPayload.WarpPayload)
+                && !(payload instanceof CommandPayload.WarpFactorPayload)) {
+            throw new IllegalArgumentException("not a warp order: " + payload);
+        }
         StationCommandKind kind;
         if (role.equals(StationRoles.HELM)) {
             kind = dev.voidcraft.model.station.StationCommandKinds.WARP_HELM;
