@@ -283,13 +283,14 @@ public final class ThrusterPlumeRenderer {
     }
 
     /**
-     * How far along a jet the first block or water of the world stands in its way, and which way that faces. A ship's own
-     * blocks are not in the world but in the shipyard, so a jet is never stopped by its own hull here.
+     * How far along a jet the first block or water of the world stands in its way, and which way that faces. A ship's
+     * own blocks are not in the world but in the shipyard, so a jet is never stopped by its own hull here.
      */
     private static double blockedAt(ClientLevel level, Vector3d from, Vector3d along, double length, Vector3d wall) {
         Vec3 start = new Vec3(from.x, from.y, from.z);
         Vec3 end = start.add(along.x * length, along.y * length, along.z * length);
-        if (Math.max(from.y, end.y) < level.getMinBuildHeight() || Math.min(from.y, end.y) > level.getMaxBuildHeight()) {
+        if (Math.max(from.y, end.y) < level.getMinBuildHeight()
+                || Math.min(from.y, end.y) > level.getMaxBuildHeight()) {
             return Double.POSITIVE_INFINITY;
         }
         BlockHitResult hit = BlockGetter.traverseBlocks(start, end, level, (blocks, cell) -> {

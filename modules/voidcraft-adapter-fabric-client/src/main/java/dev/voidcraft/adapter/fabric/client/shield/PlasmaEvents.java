@@ -30,10 +30,11 @@ import org.joml.Vector3d;
  * <p>For the shader each is a matrix, its columns
  *
  * <ol>
- *   <li>where on the bubble it is (a direction from the middle) and its kind, 0 a hit, 1 a fall, 2 a recovery, 3 strain;
+ *   <li>where on the bubble it is (a direction from the middle) and its kind, 0 a hit, 1 a fall, 2 a recovery, 3
+ *       strain;
  *   <li>its age in seconds, its reach in metres, its power, and how far a beam is holding it open;
- *   <li>the weapon's colour, and in one number what struck it (whole, as {@link ShieldHitSource#wireId}) and a seed for its
- *       pattern (the rest);
+ *   <li>the weapon's colour, and in one number what struck it (whole, as {@link ShieldHitSource#wireId}) and a seed for
+ *       its pattern (the rest);
  *   <li>the field's colour, and how much of it is left as it goes out.
  * </ol>
  *
@@ -265,7 +266,8 @@ final class PlasmaEvents {
             double left = Math.min(1.0, (event.end() - now) / GOING_SECONDS);
             if (left > 0.0) {
                 out.add(pack(event.at, kind(event.kind), now - event.start, event.reach, event.power,
-                        event.held * (0.35 + 0.65 * Math.min(1.0, event.power)), event.own, event.source, event.seed, event.field, left));
+                        event.held * (0.35 + 0.65 * Math.min(1.0, event.power)), event.own, event.source, event.seed,
+                        event.field, left));
             }
         }
         return out;
@@ -282,8 +284,8 @@ final class PlasmaEvents {
     }
 
     /**
-     * Drops everything of one ship at once: one kept out of this client's frame (ADR-0148), whose hits must not still be
-     * cooling, or begin again, when she is seen once more.
+     * Drops everything of one ship at once: one kept out of this client's frame (ADR-0148), whose hits must not still
+     * be cooling, or begin again, when she is seen once more.
      *
      * @param ship the ship
      */

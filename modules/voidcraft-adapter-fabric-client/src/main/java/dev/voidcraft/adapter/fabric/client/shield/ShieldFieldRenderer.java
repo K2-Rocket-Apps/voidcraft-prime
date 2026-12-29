@@ -109,9 +109,9 @@ public final class ShieldFieldRenderer {
     }
 
     /**
-     * Takes every ship kept out of this client's frame (ADR-0148) out of the ships to draw, Plasma and Legacy alike, and
-     * forgets her Plasma events: a hit still cooling would show where a cloaked ship is, and one held under the cloak
-     * would play on when she is seen again. What the store still holds of her when she shows is drawn as new.
+     * Takes every ship kept out of this client's frame (ADR-0148) out of the ships to draw, Plasma and Legacy alike,
+     * and forgets her Plasma events: a hit still cooling would show where a cloaked ship is, and one held under the
+     * cloak would play on when she is seen again. What the store still holds of her when she shows is drawn as new.
      *
      * @param lit the ships to draw, by id; changed in place
      * @param events the Plasma events
@@ -182,8 +182,8 @@ public final class ShieldFieldRenderer {
             if (plasma) {
                 events.observe(ship.getKey(), shape, ship.getValue(), now);
             }
-            bubbles.add(new Bubble(ship.getKey(), ship.getValue(), shipToWorld.get(), shape, centre.distanceSquared(viewpoint),
-                    groundUnder(context.world(), shipToWorld.get(), extent.get())));
+            bubbles.add(new Bubble(ship.getKey(), ship.getValue(), shipToWorld.get(), shape,
+                    centre.distanceSquared(viewpoint), groundUnder(context.world(), shipToWorld.get(), extent.get())));
         }
         bubbles.sort(Comparator.comparingDouble(Bubble::distanceSquared));
         List<Bubble> nearest = bubbles.subList(0, Math.min(MAX_BUBBLES_PER_FRAME, bubbles.size()));

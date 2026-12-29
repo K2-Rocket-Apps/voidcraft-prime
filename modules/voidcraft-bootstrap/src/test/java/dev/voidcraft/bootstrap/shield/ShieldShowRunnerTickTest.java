@@ -56,7 +56,8 @@ class ShieldShowRunnerTickTest {
         shows.put("b", "b");
         List<String> failed = new ArrayList<>();
 
-        ShieldShowRunner.each(shows.values().iterator(), show -> !show.equals("a"), (show, failure) -> failed.add(show));
+        ShieldShowRunner.each(shows.values().iterator(), show -> !show.equals("a"),
+                (show, failure) -> failed.add(show));
 
         assertEquals(List.of("b"), List.copyOf(shows.keySet()));
         assertEquals(List.of(), failed);

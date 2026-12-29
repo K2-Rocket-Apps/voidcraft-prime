@@ -11,7 +11,8 @@ import org.slf4j.LoggerFactory;
 
 /**
  * The shaders of {@link EngineFireRenderer}. Standard Minecraft 1.20.1 GLSL 150 core shaders; no shader mod is needed.
- * Should one fail to load or to draw, {@link ThrusterPlumeRenderer} draws its plain jets until the next resource reload.
+ * Should one fail to load or to draw, {@link ThrusterPlumeRenderer} draws its plain jets until the next resource
+ * reload.
  *
  * <p>Each declares in its JSON the very blend it is drawn with, as the shield's do and for the same reason.
  */

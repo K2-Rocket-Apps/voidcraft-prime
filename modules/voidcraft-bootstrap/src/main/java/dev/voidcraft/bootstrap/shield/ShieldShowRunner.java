@@ -197,8 +197,8 @@ public final class ShieldShowRunner {
 
     /**
      * Plays each running show for one tick, and removes those that are over. It runs inside the server's own tick, so a
-     * show that throws is removed and handed to {@code failed}, once, and the tick goes on with the next: one broken cue
-     * must not take the integrated server down, nor stop every other ship's show.
+     * show that throws is removed and handed to {@code failed}, once, and the tick goes on with the next: one broken
+     * cue must not take the integrated server down, nor stop every other ship's show.
      *
      * @param running the running shows; a show is removed through it
      * @param playOn plays one show's tick; whether it goes on

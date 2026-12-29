@@ -25,8 +25,8 @@ import org.lwjgl.opengl.GL32;
  *
  * <p>In order: the light of the hits on the world, from the picture's own depth; what is behind the skin, bent by its
  * dents; then the shield's light, into a layer of its own that can hold more than white, which is blurred twice for its
- * glow and laid over the picture. The light layer has no depth of its own: every shader drops what the copied depth says
- * is hidden, and thins what comes close to it.
+ * glow and laid over the picture. The light layer has no depth of its own: every shader drops what the copied depth
+ * says is hidden, and thins what comes close to it.
  *
  * <p>Nothing is copied or drawn on a frame with no shield lit. Render thread only.
  */

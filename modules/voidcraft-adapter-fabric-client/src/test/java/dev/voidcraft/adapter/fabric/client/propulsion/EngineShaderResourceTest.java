@@ -125,7 +125,8 @@ class EngineShaderResourceTest {
     void stagesLink(EngineShaders.Part part) throws IOException {
         Map<String, String> handed = declared(OUT, stage(part, "vertex"));
         for (Map.Entry<String, String> taken : declared(IN, stage(part, "fragment")).entrySet()) {
-            assertEquals(taken.getValue(), handed.get(taken.getKey()), part + ": the fragment stage's " + taken.getKey());
+            assertEquals(taken.getValue(), handed.get(taken.getKey()),
+                    part + ": the fragment stage's " + taken.getKey());
         }
     }
 

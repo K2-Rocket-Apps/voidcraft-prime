@@ -23,13 +23,14 @@ import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL32;
 
 /**
- * Draws engines as fire that can be looked into: each jet is a box the shader walks the eye's way through, adding up the
- * light of the gas it meets. Jets light from the nozzle out, show the shock diamonds of a supersonic exhaust, surge
+ * Draws engines as fire that can be looked into: each jet is a box the shader walks the eye's way through, adding up
+ * the light of the gas it meets. Jets light from the nozzle out, show the shock diamonds of a supersonic exhaust, surge
  * when thrust jumps, tear off and fly away when cut, leave the throat glowing, cough when damaged, waver what is behind
  * them, light the hull and the ground, and break on whatever they blow against.
  *
  * <p>In order: what is behind the hot gas; the light on the world; then wakes and fire into the {@link LightLayer},
- * which lays them over the world with the shield's. Nothing is copied or drawn on a frame with no engine alight. Render thread only.
+ * which lays them over the world with the shield's. Nothing is copied or drawn on a frame with no engine alight. Render
+ * thread only.
  */
 final class EngineFireRenderer {
 

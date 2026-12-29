@@ -31,15 +31,17 @@ import org.lwjgl.opengl.GL30;
  *
  * <p>The layer has no depth of its own. Every shader that draws into it drops what the copied depth says is hidden.
  *
- * <p>One set of pictures for the player's own view and one for each size of viewscreen, which is drawn in the same frame.
- * A viewscreen's picture may fill only the lower left of what it is drawn on, so everything here is of the picture's size.
+ * <p>One set of pictures for the player's own view and one for each size of viewscreen, which is drawn in the same
+ * frame. A viewscreen's picture may fill only the lower left of what it is drawn on, so everything here is of the
+ * picture's size.
  *
- * <p>The shield and the engines draw into the same light, and it is laid over the world once, after both. Laid one after
- * the other, a ship's exhaust would cover the near side of the shield it burns behind, since neither leaves a depth.
+ * <p>The shield and the engines draw into the same light, and it is laid over the world once, after both. Laid one
+ * after the other, a ship's exhaust would cover the near side of the shield it burns behind, since neither leaves a
+ * depth.
  *
- * <p>Every view begins with nothing in its light, whatever the last one left: a view that failed before its light was laid
- * over leaves nothing for the next. A renderer that fails after it began to draw into the light drops it, so that what
- * it half drew is not laid over; a failure while laying it over is told to everyone who drew, and each falls back.
+ * <p>Every view begins with nothing in its light, whatever the last one left: a view that failed before its light was
+ * laid over leaves nothing for the next. A renderer that fails after it began to draw into the light drops it, so that
+ * what it half drew is not laid over; a failure while laying it over is told to everyone who drew, and each falls back.
  *
  * <p>Whoever draws with this ends with {@link #done}, however it went. Render thread only.
  */

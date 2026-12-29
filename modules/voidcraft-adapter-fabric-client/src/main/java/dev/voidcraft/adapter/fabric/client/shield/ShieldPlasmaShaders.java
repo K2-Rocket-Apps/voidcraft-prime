@@ -11,8 +11,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The shaders of the Plasma shield, {@link PlasmaShield}. Standard Minecraft 1.20.1 GLSL 150 core shaders; no shader mod
- * is needed. Should one fail to load or to draw, the Legacy shield is drawn until the next resource reload.
+ * The shaders of the Plasma shield, {@link PlasmaShield}. Standard Minecraft 1.20.1 GLSL 150 core shaders; no shader
+ * mod is needed. Should one fail to load or to draw, the Legacy shield is drawn until the next resource reload.
  *
  * <p>Each declares in its JSON the very blend it is drawn with: a core shader that declares none switches blending off
  * for its draw, and one that declares another may put that back, depending on what was drawn before it.

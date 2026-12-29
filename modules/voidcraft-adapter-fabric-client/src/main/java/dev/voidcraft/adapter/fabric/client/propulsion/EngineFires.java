@@ -11,8 +11,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * What every engine in view is doing over time: when it lit, how its thrust climbs, when it last jumped, when it was cut
- * and how hot its throat still is.
+ * What every engine in view is doing over time: when it lit, how its thrust climbs, when it last jumped, when it was
+ * cut and how hot its throat still is.
  *
  * <p>The server says a few times a second how hard each engine burns. A fire drawn straight from that would switch on,
  * step and switch off. This turns it into one that lights, surges and dies, and never makes one up: a fire begins only

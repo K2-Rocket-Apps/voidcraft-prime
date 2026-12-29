@@ -27,7 +27,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-/** What of {@link LightLayer} can be checked without OpenGL: who drew into a view's light, the day, and the composite. */
+/**
+ * What of {@link LightLayer} can be checked without OpenGL: who drew into a view's light, the day, and the
+ * composite.
+ */
 class LightLayerTest {
 
     private static final Path SOURCES = Path.of("modules", "voidcraft-adapter-fabric-client", "src", "main", "java");
@@ -84,7 +87,8 @@ class LightLayerTest {
         assertNull(book.lay(), "nothing of the last view is laid over this one");
         book.begin();
         assertTrue(book.draw("engine blur", "engine over", engines), "and whoever draws first clears again");
-        assertEquals(List.of(engines), book.lay().drawers(), "the last view's drawer is not told of this one's failure");
+        assertEquals(List.of(engines), book.lay().drawers(),
+                "the last view's drawer is not told of this one's failure");
     }
 
     @Test
@@ -213,7 +217,8 @@ class LightLayerTest {
         float alpha = mix(dark, thick, day);
         float[] out = new float[4];
         for (int c = 0; c < 3; c++) {
-            float body = mix(light[c] / Math.max(most, 1e-4f), 1f, 0.10f + 0.90f * smoothstep(0.9f, 5.0f, most)) * thick;
+            float body = mix(light[c] / Math.max(most, 1e-4f), 1f,
+                    0.10f + 0.90f * smoothstep(0.9f, 5.0f, most)) * thick;
             float src = mix(shown[c], Math.max(shown[c], body), day);
             out[c] = src + s[c] * (1f - alpha);
         }
