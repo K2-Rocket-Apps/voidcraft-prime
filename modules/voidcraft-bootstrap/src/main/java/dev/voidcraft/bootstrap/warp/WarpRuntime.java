@@ -1863,6 +1863,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
 
     /** Her join's move has settled: she is in the host's slot, a guest of his group, timed by him. */
     private void settleJoin(Settling s, WarpJournal journal) {
+        // ADR-0187 C6: a guest is held still in the bubble, as every ship in the corridor is. Flying inside it is off
+        // and has no switch yet: it waits for a live run to show her riders are not thrown about (chase-plan-2 C6).
         ships.holdStill(s.ship, true);
         if ("bubble".equals(faultPause)) {
             // C8's second join point: moved into the bubble, her place in it not yet saved. A kill now is recovered
@@ -1874,10 +1876,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             return;
         }
         WarpRecord.Bubble bubble = s.join.orElseThrow();
-        int hostSlot = journal.target().map(t -> slotNear(t, IN_CORRIDOR_METRES).orElse(-1)).orElse(-1);
-        if (hostSlot < 0) {
-            hostSlot = journalOf(bubble.host()).slot();
-        }
+        int hostSlot = journal.target().map(t -> hostSlotOf(t, journalOf(bubble.host()).slot()))
+                .orElse(journalOf(bubble.host()).slot());
         journals.put(s.ship, dev.voidcraft.domain.warp.SlipstreamJoin.joined(journal, hostSlot));
         // Her destination's tickets are her corridor tickets now; her own slot's are given back.
         release(s.ship, "corridor");
@@ -3151,7 +3151,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 WarpMachine.reachedAt(record, clock)), false));
         int stranded = 0;
         if (journal.slot() >= 0 && level != null && lane.isPresent()) {
-            WorldPoint slot = slotPoint(journal.slot());
+            // A guest's crew stand round her own place in the bubble, which can be over a kilometre from its slot
+            // point (ADR-0187 C6).
+            WorldPoint slot = record.bubble().isPresent() ? heldAt(journal) : slotPoint(journal.slot());
             Set<UUID> riders = new java.util.HashSet<>();
             for (Rider rider : rosters.getOrDefault(ship, List.of())) {
                 riders.add(rider.id());
@@ -3278,7 +3280,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             // The published frame must already be the one in her slot: a rider is never judged against the pose
             // she left (the state port can lag the engine's move by a tick or two).
             WarpJournal held = journalOf(ship);
-            if (held.slot() < 0 || distance(frame.get().worldAnchor(), slotPoint(held.slot())) > AT_TARGET_METRES) {
+            if (held.slot() < 0 || distance(frame.get().worldAnchor(), heldAt(held)) > AT_TARGET_METRES) {
                 continue;
             }
             List<Rider> kept = new ArrayList<>();
@@ -3297,15 +3299,15 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                             entity.isAlive(), entity.level().dimension().location());
                     continue;
                 }
-                if (distance(slotPoint(held.slot()), new WorldPoint(entity.getX(), entity.getY(), entity.getZ()))
-                        > IN_CORRIDOR_METRES) {
+                WorldPoint riderAt = new WorldPoint(entity.getX(), entity.getY(), entity.getZ());
+                if (riderTaken(frame.get().worldAnchor(), riderAt)) {
                     // Taken somewhere else (a teleport, a scenario): not dragged back to her lane two seconds later,
-                    // nor put back aboard by her placement watch.
+                    // nor put back aboard by her placement watch. Measured from her own ship (ADR-0187 C6): a guest
+                    // stands far behind the slot point of the bubble she rides.
                     outsideSince.remove(rider.id());
                     putOff(rider.id(), rider.name(), "taken", () -> { });
-                    LOGGER.info("WARP-LEFT ship={} rider={} was taken {} km from her slot", ship, rider.name(),
-                            Math.round(distance(slotPoint(held.slot()), new WorldPoint(entity.getX(), entity.getY(),
-                                    entity.getZ())) / 1000));
+                    LOGGER.info("WARP-LEFT ship={} rider={} was taken {} km from her ship", ship, rider.name(),
+                            Math.round(distance(frame.get().worldAnchor(), riderAt) / 1000));
                     continue;
                 }
                 boolean outside = !inBubble(extent.get(),
@@ -3483,8 +3485,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             // ADR-0187: a join in hand is finished from where she is, never by moving her again.
             Optional<dev.voidcraft.domain.warp.SlipstreamJoin.Recovered> join = dev.voidcraft.domain.warp.SlipstreamJoin
                     .recover(record, journal, decision.action(), WarpRuntime::slotPoint, journal.target()
-                            .map(target -> slotNear(target, IN_CORRIDOR_METRES).orElse(journal.slot()))
-                            .orElse(journal.slot()));
+                            .map(target -> hostSlotOf(target, journal.slot())).orElse(journal.slot()));
             if (join.isPresent()) {
                 handle.ifPresent(h -> ships.holdStill(ship, true));
                 handle.ifPresent(h -> rosters.put(ship, takeRoster(h)));
@@ -3900,6 +3901,37 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             }
         }
         return false;
+    }
+
+    /**
+     * ADR-0187 C6: the slot a place in the corridor is in, however far behind its slot point a guest stands. Slots
+     * are {@link #SLOT_SPACING} apart and every place in a bubble is within a few kilometres of its own, so the nearest
+     * slot point is the one.
+     *
+     * @param place a place in the corridor
+     * @param otherwise the slot to answer when the place is in none
+     * @return the slot
+     */
+    static int hostSlotOf(WorldPoint place, int otherwise) {
+        return slotNear(place, SLOT_SPACING / 2).orElse(otherwise);
+    }
+
+    /**
+     * @param journal a ship's journal
+     * @return where she is held in the corridor: her own place (a guest's in her host's bubble, a formation ship's
+     *     beside her leader), else her slot point
+     */
+    static WorldPoint heldAt(WarpJournal journal) {
+        return journal.target().orElse(slotPoint(journal.slot()));
+    }
+
+    /**
+     * @param shipAnchor where her ship is
+     * @param rider where a rider on her roster is
+     * @return whether he has been taken from her (a teleport, a scenario), measured from her own ship
+     */
+    static boolean riderTaken(WorldPoint shipAnchor, WorldPoint rider) {
+        return distance(shipAnchor, rider) > IN_CORRIDOR_METRES;
     }
 
     /**
