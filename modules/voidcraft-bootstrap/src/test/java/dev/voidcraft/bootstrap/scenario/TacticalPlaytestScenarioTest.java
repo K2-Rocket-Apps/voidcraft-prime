@@ -96,6 +96,13 @@ class TacticalPlaytestScenarioTest {
         assertTrue(ticks < 900, "Tactical never earned DEEP");
         assertEquals(LockState.LOCKED, ctx.systems().locks().of(new ObserverId(session.session()), first.key())
                 .orElseThrow().cycle().state());
+        // Keep this crew on the staged target through a full survey/structural sweep cycle.
+        // A coarser DEEP observation must reset the decay clock even when fire control was tighter.
+        for (int elapsed = 0; elapsed < 450; elapsed++) {
+            harness.step(manager);
+            assertEquals(LockState.LOCKED, ctx.systems().locks().of(new ObserverId(session.session()), first.key())
+                    .orElseThrow().cycle().state(), "lost a stationary powered contact at " + ctx.now());
+        }
         var diagnostics = new DevTargeting(harness.knowledge, harness.targetDesignations);
         assertTrue(diagnostics.scan(own.key()).stream().anyMatch(line -> line.contains("tier=DEEP")));
         var power = new CommandPayload.TargetSelectionPayload(token, new AimSpec.Salvo(TargetGroup.POWER.bit()));

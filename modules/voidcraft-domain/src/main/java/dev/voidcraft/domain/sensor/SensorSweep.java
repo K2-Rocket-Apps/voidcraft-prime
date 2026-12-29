@@ -553,7 +553,10 @@ public final class SensorSweep {
      * estimate gives way to a fresh coarse one.
      */
     private static boolean keepsTighterEstimate(ContactRecord held, ScanTier tier, double sigmaMetres, TickStamp now) {
-        return held.tier() == tier
+        // Every real analysis refreshes depth. Discarding the survey dish's DEEP look because a
+        // tighter estimate arrived just before it can leave more than a decay interval between
+        // analyses. Once the hold resets, the shallower returns cannot renew that lost depth.
+        return tier != ScanTier.DEEP && held.tier() == tier
                 && held.provenance() == Provenance.OWN_SENSORS
                 && held.estimate().positionSigmaMetres() < sigmaMetres
                 && now.tick() - held.lastObserved().tick() < TIGHTER_ESTIMATE_HOLD_TICKS;
