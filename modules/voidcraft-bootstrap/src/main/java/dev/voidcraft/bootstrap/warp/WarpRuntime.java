@@ -26,6 +26,7 @@ import dev.voidcraft.domain.warp.WarpMachine;
 import dev.voidcraft.domain.warp.WarpTurn;
 import dev.voidcraft.domain.warp.WarpRecord;
 import dev.voidcraft.domain.warp.WarpWakes;
+import dev.voidcraft.domain.warp.WarpIntercept;
 import dev.voidcraft.domain.warp.WarpRecovery;
 import dev.voidcraft.domain.warp.WarpStorms;
 import dev.voidcraft.domain.warp.WarpTurbulence;
@@ -719,6 +720,92 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             apply(ship, step, tick, false);
         }
         return step.refusal();
+    }
+
+    /**
+     * ADR-0186: INTERCEPT, from the station pipeline. The handle is resolved against the scan her crew were last sent;
+     * a route to the end of the lane it read is planned from her own charts and confirmed, and her warp is armed for it
+     * by the ordinary ARM, so her cores, factor, power and group decide it as for any warp. Her crew are shown the
+     * answer, with how much sooner (at least) or later she would arrive.
+     *
+     * @param ship the ship's incarnation
+     * @param handle the field's handle in her crew's picture
+     * @param actor who asked
+     * @param tick the tick
+     * @return why it was refused, or {@link Refusal#NONE}
+     */
+    @Override
+    public Refusal intercept(ShipHandle ship, int handle, WarpMachine.Actor actor, TickStamp tick) {
+        Objects.requireNonNull(ship, "ship");
+        Refusal refusal = planIntercept(ship, handle, actor, tick);
+        LOGGER.info("WARP-INTERCEPT ship={} handle={} actor={} answer={}", ship.ship(), handle, actor, refusal);
+        return refusal;
+    }
+
+    private Refusal planIntercept(ShipHandle ship, int handle, WarpMachine.Actor actor, TickStamp tick) {
+        if (recovering.containsKey(ship.ship())) {
+            return answer(ship.ship(), handle, WarpIntercept.Solve.refusedFor(Refusal.UNAVAILABLE), "");
+        }
+        if (recordOf(ship.ship()).state() != State.IDLE) {
+            return answer(ship.ship(), handle, WarpIntercept.Solve.refusedFor(Refusal.BUSY), "");
+        }
+        Optional<WarpScanService.Read> read = scans.resolve(ship.ship(), handle);
+        if (read.isEmpty()) {
+            return answer(ship.ship(), handle, WarpIntercept.Solve.refusedFor(Refusal.NO_WARP_READING), "");
+        }
+        dev.voidcraft.model.warp.WarpFieldReading her = read.get().reading();
+        Optional<NavigationService> nav = sources.navigation().get();
+        if (nav.isEmpty()) {
+            return answer(ship.ship(), handle, WarpIntercept.Solve.refusedFor(Refusal.UNAVAILABLE), her.toName());
+        }
+        Optional<CelestialKey> here = nav.get().originOf(ship.ship()).flatMap(o -> o instanceof RouteOrigin.InSpace
+                space ? Optional.of(space.system()) : Optional.empty());
+        Optional<WarpIntercept.Solve> refused = WarpIntercept.refuse(her, here);
+        if (refused.isPresent()) {
+            return answer(ship.ship(), handle, refused.get(), her.toName());
+        }
+        CelestialKey to = her.to().orElseThrow();
+        dev.voidcraft.domain.navigation.RoutePlanner.Result planned = nav.get().plan(ship.ship(), to,
+                dev.voidcraft.model.navigation.RoutePreference.FASTEST);
+        if (planned.plan().isEmpty() || !nav.get().plans().confirm(planned.plan().get(), nav.get().tick(),
+                nav.get().knowledge().revision(ship.ship()))) {
+            return answer(ship.ship(), handle, WarpIntercept.Solve.refusedFor(Refusal.NO_INTERCEPT_ROUTE),
+                    her.toName());
+        }
+        // Her ordinary ARM, after the route it needs: cores, factor, power and her group all decide it here.
+        Refusal armed = command(ship, Intent.ARM, actor, tick);
+        if (armed != Refusal.NONE) {
+            return answer(ship.ship(), handle, WarpIntercept.Solve.refusedFor(armed), her.toName());
+        }
+        int spinUp = machine.tuning().spinUpTicks(recordOf(ship.ship()).way());
+        WarpIntercept.Her hers;
+        if (her.etaTicks() != dev.voidcraft.model.warp.WarpFieldReading.UNKNOWN || !read.get().inSystem()) {
+            hers = WarpIntercept.her(her, Math.max(1.0, read.get().laneMetres()),
+                    machine.tuning().spinUpTicks(her.kind().orElse(Warp.Kind.NORMAL)), config.secondsPerLightYear());
+        } else {
+            // A jump within one system lasts its floor however short it is.
+            hers = new WarpIntercept.Her((her.spinningUp() ? 0
+                    : machine.tuning().spinUpTicks(her.kind().orElse(Warp.Kind.NORMAL))) + SYSTEM_TRANSIT_TICKS,
+                    false);
+        }
+        WarpFacts facts = lastFacts.get(ship.ship());
+        long charge = 0;
+        long transit = 0;
+        if (facts != null) {
+            long left = Math.max(0, facts.drive().requiredWattTicks() - recordOf(ship.ship()).chargeWattTicks());
+            long rate = Math.max(1, facts.drive().chargeWatts());
+            charge = (left + rate - 1) / rate;
+            transit = facts.drive().transitTicks();
+        }
+        return answer(ship.ship(), handle, WarpIntercept.solve(hers, to, here, charge, spinUp, transit),
+                her.toName());
+    }
+
+    /** Shows her crew the answer, and returns its refusal. */
+    private Refusal answer(ShipKey ship, int handle, WarpIntercept.Solve solve, String toName) {
+        scans.answered(ship, new dev.voidcraft.contract.warp.WarpScanProjection.Intercept(handle, solve.refusal(),
+                toName, solve.yourArrivalTicks(), solve.herArrivalTicks(), solve.marginTicks(), solve.exact()), clock);
+        return solve.refusal();
     }
 
     /**
@@ -3359,9 +3446,18 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             ships.shipCarrying(player).ifPresent(ship -> crews.computeIfAbsent(ship, ignored -> new ArrayList<>())
                     .add(player.getUUID()));
         }
+        // Every ship in space that carries a warp scanner reads, crewed or not: a server seat (Lumen, automation, a
+        // developer's order) may INTERCEPT from her picture too. A crewed ship with none is told she has none.
         List<WarpScanService.Observer> observers = new ArrayList<>();
-        for (Map.Entry<ShipKey, List<UUID>> crew : crews.entrySet()) {
-            anchorOf(crew.getKey()).ifPresent(at -> observers.add(scannerOf(crew.getKey(), at, crew.getValue())));
+        for (ShipHandle handle : ships.directory().activeShips()) {
+            ShipKey ship = handle.ship();
+            List<UUID> crew = crews.getOrDefault(ship, List.of());
+            if (crew.isEmpty() && sources.registry().byCapability(ship,
+                    dev.voidcraft.domain.sensor.WarpScannerTypes.CAPABILITY).isEmpty()) {
+                continue;
+            }
+            ships.state().frameOf(handle).value().filter(frame -> frame.dimension().equals(SpaceDimension.KEY))
+                    .ifPresent(frame -> observers.add(scannerOf(ship, frame.worldAnchor(), crew)));
         }
         List<WarpScanService.Target> targets = new ArrayList<>();
         for (WarpRecord record : records.values()) {
@@ -3512,6 +3608,22 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      */
     Optional<WarpScanService.Read> scanned(ShipKey observer, int handle) {
         return scans.resolve(observer, handle);
+    }
+
+    /**
+     * ADR-0186: what a ship's warp scanner read in its latest pass, as a crew member her stealth-hidden targets are
+     * hidden from would see it; for {@code inspect} and the developer's scan line.
+     *
+     * @param ship the reading ship
+     * @return her latest picture, empty when she has not been read
+     */
+    public Optional<dev.voidcraft.contract.warp.WarpScanProjection> scanOf(ShipKey ship) {
+        return scans.latest(ship);
+    }
+
+    /** @return how many wakes are kept, for {@code inspect warp} */
+    public int wakeCount() {
+        return wakes.size();
     }
 
     private void tell(ServerPlayer player, ShipKey ship, Warp.Progress progress) {

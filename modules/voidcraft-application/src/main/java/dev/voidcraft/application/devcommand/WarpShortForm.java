@@ -146,7 +146,8 @@ public final class WarpShortForm {
                 + " /voidcraftdev warp turbulence shakes the ship you are aboard in transit;"
                 + " /voidcraftdev warp factor <1-9> sets her warp factor)."
                 + " Ship orders: /voidcraftdev warp status | <ship> inspect|arm|confirm|engage|abort|resume|return|"
-                + "emergency|normal|transwarp|riptide|turbulence | <ship> factor <1-9> | <ship> hazard"
+                + "emergency|normal|transwarp|riptide|turbulence|scan | <ship> factor <1-9> | <ship> intercept <handle>"
+                + " | <ship> hazard"
                 + " turbulence|drag|interdiction|disclose [magnitude]";
     }
 

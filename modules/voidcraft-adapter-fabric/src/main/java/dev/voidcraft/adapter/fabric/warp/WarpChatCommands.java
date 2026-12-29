@@ -43,6 +43,12 @@ public final class WarpChatCommands {
                             int factor = IntegerArgumentType.getInteger(ctx, "factor");
                             return order(ctx, new CommandPayload.WarpFactorPayload(factor), "factor " + factor);
                         })));
+        // ADR-0186: INTERCEPT the field the warp scanner picture shows under this handle, which the panel's key sends.
+        warp.then(Commands.literal("intercept").then(Commands.argument("handle",
+                IntegerArgumentType.integer(1)).executes(ctx -> {
+                    int handle = IntegerArgumentType.getInteger(ctx, "handle");
+                    return order(ctx, new CommandPayload.InterceptPayload(handle), "intercept " + handle);
+                })));
         dispatcher.register(warp);
     }
 

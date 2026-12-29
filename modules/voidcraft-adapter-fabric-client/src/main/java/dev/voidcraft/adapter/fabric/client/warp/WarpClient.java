@@ -126,6 +126,27 @@ public final class WarpClient {
                 }
             });
         });
+        // ADR-0186: the crew's warp scanner picture, for the Helm's scanner view (WarpScanView).
+        ClientPlayNetworking.registerGlobalReceiver(WarpPackets.SCAN, (client, handler, buffer, sender) -> {
+            dev.voidcraft.contract.warp.WarpScanProjection picture;
+            try {
+                picture = WarpPackets.readScan(buffer);
+            } catch (RuntimeException malformed) {
+                LOGGER.warn("Rejected a malformed warp scan picture", malformed);
+                return;
+            }
+            client.execute(() -> {
+                if (client.getConnection() != handler) {
+                    return;
+                }
+                if (DIAGNOSTICS) {
+                    LOGGER.info("WARP-CLIENT scan status={} grade={} fields={} wakes={} intercept={}",
+                            picture.status(), picture.grade().orElse(null), picture.rows().size(),
+                            picture.wakes().size(), picture.intercept().map(i -> i.refusal()).orElse(null));
+                }
+                WarpScanView.received(picture);
+            });
+        });
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> client.execute(WarpClient::disconnected));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(WarpClient::disconnected));
         // A player placed aboard a hull before her new transform reached this client forgets her drag state here, so
@@ -458,6 +479,7 @@ public final class WarpClient {
         FOLLOW.forget();
         steppedOff = false;
         MovieWarpAudio.forgetTrip();
+        WarpScanView.forget();
         forget();
     }
 

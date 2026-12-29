@@ -36,9 +36,12 @@ public final class WarpScanCodec {
     /** The most one wake takes. */
     public static final int MAX_WAKE_BYTES = 4 + 2 + 1 + 4 + 1 + (2 + 3 * WarpFieldReading.NAME_LIMIT) + 4 + 1;
 
+    /** The most an INTERCEPT answer takes, with its presence byte. */
+    public static final int MAX_INTERCEPT_BYTES = 1 + 4 + 1 + (2 + 3 * WarpFieldReading.NAME_LIMIT) + 8 + 8 + 8 + 1;
+
     /** The most one picture takes. */
     public static final int MAX_BYTES = 1 + 1 + 1 + 1 + WarpScanProjection.MAX_ROWS * MAX_ROW_BYTES + 1
-            + WarpScanProjection.MAX_WAKES * MAX_WAKE_BYTES;
+            + WarpScanProjection.MAX_WAKES * MAX_WAKE_BYTES + MAX_INTERCEPT_BYTES;
 
     /**
      * @param picture a picture
@@ -85,6 +88,17 @@ public final class WarpScanCodec {
                 out.writeUTF(wake.otherName());
                 out.writeInt(wake.ageTicks());
                 out.writeByte(wake.kind().ordinal());
+            }
+            out.writeBoolean(picture.intercept().isPresent());
+            if (picture.intercept().isPresent()) {
+                WarpScanProjection.Intercept answer = picture.intercept().get();
+                out.writeInt(answer.handle());
+                out.writeByte(answer.refusal().ordinal());
+                out.writeUTF(answer.toName());
+                out.writeLong(answer.yourArrivalTicks());
+                out.writeLong(answer.herArrivalTicks());
+                out.writeLong(answer.marginTicks());
+                out.writeBoolean(answer.exact());
             }
         } catch (IOException impossible) {
             throw new UncheckedIOException(impossible);
@@ -165,10 +179,29 @@ public final class WarpScanCodec {
                 Warp.Kind kind = constant(Warp.Kind.values(), in.readUnsignedByte());
                 wakes.add(new WarpScanProjection.WakeRow(handle, bearing, elevation, range, end, other, age, kind));
             }
+            Optional<WarpScanProjection.Intercept> intercept = Optional.empty();
+            int present = in.readUnsignedByte();
+            if (present > 1) {
+                throw new IllegalArgumentException("invalid intercept presence");
+            }
+            if (present == 1) {
+                int handle = in.readInt();
+                Warp.Refusal refusal = constant(Warp.Refusal.values(), in.readUnsignedByte());
+                String to = in.readUTF();
+                long yours = in.readLong();
+                long hers = in.readLong();
+                long margin = in.readLong();
+                int exact = in.readUnsignedByte();
+                if (exact > 1) {
+                    throw new IllegalArgumentException("invalid intercept flag");
+                }
+                intercept = Optional.of(new WarpScanProjection.Intercept(handle, refusal, to, yours, hers, margin,
+                        exact == 1));
+            }
             if (in.available() != 0) {
                 throw new IllegalArgumentException("trailing warp scan bytes");
             }
-            return new WarpScanProjection(status, grade, rows, wakes);
+            return new WarpScanProjection(status, grade, rows, wakes, intercept);
         } catch (IOException truncated) {
             throw new IllegalArgumentException("truncated warp scan picture", truncated);
         }

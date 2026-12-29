@@ -1,5 +1,6 @@
 package dev.voidcraft.bootstrap.warp;
 
+import dev.voidcraft.contract.warp.WarpScanProjection;
 import dev.voidcraft.domain.warp.WarpFacts;
 import dev.voidcraft.domain.warp.WarpJournal;
 import dev.voidcraft.domain.warp.WarpRecord;
@@ -74,6 +75,57 @@ public final class WarpInspection {
                     Locale.ROOT) + (check.passes() ? "" : ": " + check.check().text()
                     + (check.check().fix().isEmpty() ? "" : " (" + check.check().fix() + ")")));
         }
+        lines.addAll(scanLines(runtime, ship));
         return lines;
+    }
+
+    /**
+     * ADR-0186: what her warp scanner read in its latest pass, as nobody aboard would be shown it: a stealth-hidden
+     * ship is left out, as it is from a crew she is hidden from.
+     *
+     * @param runtime the warp runtime
+     * @param ship the reading ship
+     * @return the lines
+     */
+    public static List<String> scanLines(WarpRuntime runtime, ShipKey ship) {
+        List<String> lines = new ArrayList<>();
+        Optional<WarpScanProjection> scan = runtime.scanOf(ship);
+        if (scan.isEmpty()) {
+            lines.add("scanner: not read (no warp scanner, or not in space)");
+            return lines;
+        }
+        WarpScanProjection picture = scan.get();
+        lines.add(String.format(Locale.ROOT, "scanner: %s %s, %d fields, %d wakes (server keeps %d)",
+                picture.grade().map(g -> g.name().toLowerCase(Locale.ROOT)).orElse("none"),
+                picture.status().name().toLowerCase(Locale.ROOT), picture.rows().size(), picture.wakes().size(),
+                runtime.wakeCount()));
+        for (WarpScanProjection.Row row : picture.rows()) {
+            lines.add(String.format(Locale.ROOT, "  field %d: bearing %d elevation %d range %d m; band %s charge %s"
+                            + " spinning %s; coils %s x%d; lane %s -> %s; drive %s; eta %s",
+                    row.handle(), row.bearingDegrees(), row.elevationDegrees(), row.rangeMetres(),
+                    row.band().map(Enum::name).orElse("-"), known(row.chargePermille()), row.spinningUp(),
+                    row.coilClass().map(Enum::name).orElse("-"), row.coils(), blank(row.fromName()),
+                    blank(row.toName()), row.kind().map(Enum::name).orElse("-"), known(row.etaTicks())));
+        }
+        for (WarpScanProjection.WakeRow wake : picture.wakes()) {
+            lines.add(String.format(Locale.ROOT, "  wake %d: %s %s, bearing %d range %d m, %d ticks old, drive %s",
+                    wake.handle(), wake.end(), wake.otherName(), wake.bearingDegrees(), wake.rangeMetres(),
+                    wake.ageTicks(), wake.kind()));
+        }
+        picture.intercept().ifPresent(answer -> lines.add(String.format(Locale.ROOT,
+                "  intercept %d: %s%s; to %s, you %d ticks, her %d ticks (%s), margin %d s", answer.handle(),
+                answer.refusal().name(), answer.refusal() == Warp.Refusal.NONE ? ""
+                        : " (" + answer.refusal().text() + "; " + answer.refusal().fix() + ")",
+                blank(answer.toName()), answer.yourArrivalTicks(), answer.herArrivalTicks(),
+                answer.exact() ? "exact" : "earliest", Math.floorDiv(answer.marginTicks(), 20))));
+        return lines;
+    }
+
+    private static String known(long value) {
+        return value == dev.voidcraft.model.warp.WarpFieldReading.UNKNOWN ? "?" : String.valueOf(value);
+    }
+
+    private static String blank(String name) {
+        return name.isEmpty() ? "?" : name;
     }
 }

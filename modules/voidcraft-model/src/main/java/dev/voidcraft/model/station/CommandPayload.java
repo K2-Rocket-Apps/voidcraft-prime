@@ -841,6 +841,21 @@ public sealed interface CommandPayload {
     }
 
     /**
+     * INTERCEPT (ADR-0186): the field her crew's warp scanner reads under this handle, the one their own picture
+     * shows. A handle is the reading ship's own, never another ship's key: the server resolves it against the scan it
+     * last sent this ship, so nothing here can name a ship the crew were not shown.
+     *
+     * @param handle the field's handle, at least 1
+     */
+    record InterceptPayload(int handle) implements CommandPayload {
+        public InterceptPayload {
+            if (handle < 1) {
+                throw new IllegalArgumentException("a warp scan handle is at least 1, not " + handle);
+            }
+        }
+    }
+
+    /**
      * A planet transition the Helm asks for (Issue #41, ADR-0170): enter a body's orbit from its rendezvous range,
      * leave it from upper orbit, or cancel. The body is named by its stable key and an optional chart target; the
      * server resolves every coordinate and dimension itself, so nothing here can choose where the hull goes.

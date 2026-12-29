@@ -151,7 +151,7 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
         }
         String word = status ? "" : words[1].toLowerCase(java.util.Locale.ROOT);
         if (!status && !word.equals("inspect") && !word.equals("hazard") && !word.equals("turbulence")
-                && !word.equals("factor")) {
+                && !word.equals("factor") && !word.equals("scan") && !word.equals("intercept")) {
             intentOf(word);
         }
         dev.voidcraft.bootstrap.warp.WarpRuntime runtime = warps.get();
@@ -166,6 +166,26 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
                 () -> new DevCommandGatewayException("no active ship " + key.value()));
         if (word.equals("inspect")) {
             return dev.voidcraft.bootstrap.warp.WarpInspection.lines(runtime, key);
+        }
+        if (word.equals("scan")) {
+            // ADR-0186: what her warp scanner read in its latest pass.
+            return dev.voidcraft.bootstrap.warp.WarpInspection.scanLines(runtime, key);
+        }
+        if (word.equals("intercept")) {
+            // ADR-0186: INTERCEPT the field her scanner shows under this handle, as the Helm presses it.
+            int handle;
+            try {
+                handle = words.length < 3 ? 0 : Integer.parseInt(words[2]);
+            } catch (NumberFormatException notANumber) {
+                handle = 0;
+            }
+            if (handle < 1) {
+                throw new DevCommandGatewayException("expected: /voidcraftdev warp <ship> intercept <handle>, a"
+                        + " handle from /voidcraftdev warp <ship> scan");
+            }
+            var payload = new dev.voidcraft.model.station.CommandPayload.InterceptPayload(handle);
+            return List.of(translating(() -> ctx.stationCommands().warp(ctx, ship, new ActorKey(1L),
+                    dev.voidcraft.model.station.StationCommandKinds.NAV_INTERCEPT, payload)));
         }
         if (word.equals("turbulence")) {
             return List.of(runtime.turbulenceNow(key, words.length > 2 ? Integer.parseInt(words[2])

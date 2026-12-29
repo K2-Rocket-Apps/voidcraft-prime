@@ -3058,6 +3058,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 .all(() -> Optional.ofNullable(warp))) {
             stationBus.register(handler);
         }
+        // ADR-0186: the Helm's INTERCEPT, judged by the same runtime.
+        stationBus.register(new dev.voidcraft.domain.station.InterceptCommandHandler(() -> Optional.ofNullable(warp)));
         // Issue #43, ADR-0171 D3: a ship in warp takes no flight, weapons, tractor or transporter command. Read when a
         // command is dispatched, so the runtime composed later in start-up is the one asked.
         stationBus.useDomainHold((ship, domain) -> {
@@ -3737,7 +3739,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 .start(server, lumenConfig, ships, stationGateway, stationProtocol.permissions(), matchSides,
                         registry, allocation, helm, engageAll, consoleClaims,
                         ship -> Optional.ofNullable(warp).map(drive -> drive.assess(ship)),
-                        ship -> Optional.ofNullable(planet).flatMap(planets -> planets.latestProgress(ship)));
+                        ship -> Optional.ofNullable(planet).flatMap(planets -> planets.latestProgress(ship)),
+                        ship -> Optional.ofNullable(warp).flatMap(drive -> drive.scanOf(ship)));
         lumen = lumenRuntime;
         bridgeReadouts.useLumen(lumenRuntime.seats());
         // ADR-0141 D5: each ship computer's own seat reads what its consoles would show, to the computer's tap only.

@@ -240,4 +240,33 @@ class WarpScanServiceTest {
                 .get(PILOT));
         assertTrue(picture.wakes().isEmpty());
     }
+
+    /**
+     * ADR-0186 B5: the answer to an INTERCEPT carries only what the scanner disclosed (the name at her lane's end)
+     * and the crew's own times: no catalog key, no route, and nothing of her beyond the lane.
+     */
+    @Test
+    void herRouteIsNeverSent() {
+        WarpScanService service = new WarpScanService();
+        List<WarpScanService.Observer> observers = List.of(observer(ComponentGrade.CAPITAL));
+        service.pictures(observers, List.of(charging(HERS, 5_000, Warp.Kind.NORMAL)), (s, p) -> false, 20);
+        WarpScanService.Read read = service.resolve(OURS, 1).orElseThrow();
+        assertEquals(4.0e16, read.laneMetres(), "her lane's length, a fact of the chart once her lane is read");
+        service.answered(OURS, new WarpScanProjection.Intercept(1, Warp.Refusal.NONE, read.reading().toName(),
+                1_300, 2_000, 700, false), 20);
+        byte[] bytes = wire(service, observers, List.of(charging(HERS, 5_000, Warp.Kind.NORMAL)), (s, p) -> false,
+                40).get(PILOT);
+        String text = new String(bytes, StandardCharsets.ISO_8859_1);
+        assertFalse(text.contains("voidcraft:") || text.contains("system/") || text.contains("lane/"),
+                "no catalog key reaches the wire");
+        WarpScanProjection.Intercept answer = codec.decode(bytes).intercept().orElseThrow();
+        assertEquals("Vael", answer.toName());
+        assertEquals(700, answer.marginTicks());
+        assertTrue(codec.decode(wire(service, observers, List.of(), (s, p) -> false,
+                20 + WarpScanService.ANSWER_TICKS).get(PILOT)).intercept().isEmpty(), "shown for a minute");
+        WarpScanService light = new WarpScanService();
+        light.pictures(List.of(observer(ComponentGrade.STANDARD)), List.of(charging(HERS, 5_000, Warp.Kind.NORMAL)),
+                (s, p) -> false, 20);
+        assertEquals(0, light.resolve(OURS, 1).orElseThrow().laneMetres(), "no lane read, no lane length kept");
+    }
 }

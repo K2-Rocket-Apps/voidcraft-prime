@@ -55,7 +55,7 @@ public final class ConsoleTools {
      * 2026-12-28; ADR-0185): each is the {@code warp.helm} command its key sends.
      */
     static final List<String> WARP_ORDERS = List.of("arm", "engage", "abort", "resume", "return", "normal",
-            "transwarp", "riptide", "factor");
+            "transwarp", "riptide", "factor", "intercept");
 
     private ConsoleTools() {
     }
@@ -129,11 +129,18 @@ public final class ConsoleTools {
                         + " Engineering has confirmed, or an emergency warp is authorised), abort (drop out now),"
                         + " resume (carry on down the lane after dropping out) or return (go back along it); set the"
                         + " way she goes before she arms, normal, transwarp or riptide (each needs its own core); or"
-                        + " factor, with factor 1 to 9, her warp factor. Every refusal says what is wrong.",
+                        + " factor, with factor 1 to 9, her warp factor; or intercept, with the handle of a field"
+                        + " ship_system_status scanner shows: plan a route to where that ship's lane ends and arm for"
+                        + " it. Every refusal says what is wrong.",
                         Set.of(CommandDomain.NAVIGATION), ToolSchema.object()
                                 .choice("order", "the order", WARP_ORDERS, true)
-                                .integer("factor", "the warp factor, for order factor", 1, 9, false).build(),
-                        c -> submit(StationCommandKinds.WARP_HELM, CommandTarget.NONE, warpPayload(c))),
+                                .integer("factor", "the warp factor, for order factor", 1, 9, false)
+                                .integer("handle", "the field's handle, for order intercept", 1, Integer.MAX_VALUE,
+                                        false).build(),
+                        c -> string(c, "order").equals("intercept")
+                                ? submit(StationCommandKinds.NAV_INTERCEPT, CommandTarget.NONE,
+                                        new CommandPayload.InterceptPayload(integer(c, "handle")))
+                                : submit(StationCommandKinds.WARP_HELM, CommandTarget.NONE, warpPayload(c))),
                 tool("warp_confirm", "Engineering confirms the armed warp drive, which the Helm needs before it"
                         + " engages.", Set.of(CommandDomain.POWER), ToolSchema.none(),
                         c -> submit(StationCommandKinds.WARP_ENGINEERING, CommandTarget.NONE,

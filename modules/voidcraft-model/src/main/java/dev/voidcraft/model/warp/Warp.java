@@ -176,7 +176,18 @@ public final class Warp {
          */
         NO_DRIVE_CORE("she has no working core for that drive", "fit and power its core, or choose Warp"),
         /** ADR-0185: the factor asked for is past what her coils, or her drive's core, can reach. Appended. */
-        FACTOR_TOO_HIGH("her coils or core cannot reach that factor", "choose a lower factor");
+        FACTOR_TOO_HIGH("her coils or core cannot reach that factor", "choose a lower factor"),
+        /**
+         * ADR-0186: INTERCEPT named a field her warp scanner no longer reads (it went, left range, or was never
+         * there). Appended, so no refusal's wire number moves.
+         */
+        NO_WARP_READING("that warp field is no longer read", "intercept a field your warp scanner reads now"),
+        /** ADR-0186: her crew's warp scanner reads the field forming but not where its lane goes. */
+        LANE_NOT_READ("your warp scanner does not read her lane", "fit a capital warp scanner or better"),
+        /** ADR-0186: the lane she is lined up on ends in the system you are in. */
+        ALREADY_THERE("her lane ends in the system you are in", "hold here and wait for her"),
+        /** ADR-0186: no route from your own charts reaches the end of her lane. */
+        NO_INTERCEPT_ROUTE("no route you have charted reaches the end of her lane", "chart it on the star map");
 
         /**
          * ADR-0171 Amendment 5's classification of every restriction: whether an emergency warp overrides it. An
@@ -198,7 +209,8 @@ public final class Warp {
                         NAVIGATION_LOST, DESTROYED, DESTINATION_UNAVAILABLE, BLOCKED, POLICY, TOO_FAST,
                         IN_GRAVITY_WELL, NOT_IN_SPACE, NOT_CHARGED, BUBBLE_FULL, BUSY, NOTHING_TO_ABORT,
                         NOTHING_TO_RESUME, TOO_LATE, NOT_AUTHORISED, NOTHING_ARMED, NO_FUNCTIONAL_COIL,
-                        NOT_LINED_UP, NO_DRIVE_CORE, FACTOR_TOO_HIGH -> false;
+                        NOT_LINED_UP, NO_DRIVE_CORE, FACTOR_TOO_HIGH, NO_WARP_READING, LANE_NOT_READ, ALREADY_THERE,
+                        NO_INTERCEPT_ROUTE -> false;
             };
         }
 

@@ -17,7 +17,8 @@ import java.util.Optional;
  * @param grade the class of the scanner that reads (or, when every one is blind, the largest she carries)
  * @param rows what it reads, at most {@link #MAX_ROWS}, nearest first; empty unless {@link Status#READING}
  */
-public record WarpScanProjection(Status status, Optional<ComponentGrade> grade, List<Row> rows, List<WakeRow> wakes) {
+public record WarpScanProjection(Status status, Optional<ComponentGrade> grade, List<Row> rows, List<WakeRow> wakes,
+        Optional<Intercept> intercept) {
 
     /** The most fields one picture carries. */
     public static final int MAX_ROWS = 16;
@@ -126,6 +127,31 @@ public record WarpScanProjection(Status status, Optional<ComponentGrade> grade, 
         }
     }
 
+    /**
+     * The answer to her crew's last INTERCEPT, shown for a minute (ADR-0186). Every figure comes from what their own
+     * scanner disclosed of the other ship and from their own drive; her time is the earliest she could arrive unless a
+     * strategic scanner read it exactly, so a margin is at least what it says.
+     *
+     * @param handle the field it named
+     * @param refusal why it was refused, or {@link Warp.Refusal#NONE} when a course was planned and her warp armed
+     * @param toName the end of the other ship's lane, blank when it was not read
+     * @param yourArrivalTicks when you would arrive, from the press, ticks; 0 when refused before a course
+     * @param herArrivalTicks when she would, from the press, ticks; 0 when refused before a course
+     * @param marginTicks how much sooner you arrive (negative: later); 0 when refused before a course
+     * @param exact whether her time was read exactly
+     */
+    public record Intercept(int handle, Warp.Refusal refusal, String toName, long yourArrivalTicks,
+            long herArrivalTicks, long marginTicks, boolean exact) {
+        public Intercept {
+            Objects.requireNonNull(refusal, "refusal");
+            Objects.requireNonNull(toName, "toName");
+            if (handle < 1 || yourArrivalTicks < 0 || herArrivalTicks < 0
+                    || toName.length() > WarpFieldReading.NAME_LIMIT) {
+                throw new IllegalArgumentException("invalid intercept answer");
+            }
+        }
+    }
+
     private static final dev.voidcraft.model.celestial.CelestialKey PLACEHOLDER =
             new dev.voidcraft.model.celestial.CelestialKey("voidcraft", "read");
 
@@ -134,6 +160,7 @@ public record WarpScanProjection(Status status, Optional<ComponentGrade> grade, 
         Objects.requireNonNull(grade, "grade");
         rows = List.copyOf(Objects.requireNonNull(rows, "rows"));
         wakes = List.copyOf(Objects.requireNonNull(wakes, "wakes"));
+        Objects.requireNonNull(intercept, "intercept");
         if (rows.size() > MAX_ROWS) {
             throw new IllegalArgumentException("a warp scan picture carries at most " + MAX_ROWS + " fields");
         }
@@ -159,7 +186,19 @@ public record WarpScanProjection(Status status, Optional<ComponentGrade> grade, 
      * @param rows the fields it reads
      */
     public WarpScanProjection(Status status, Optional<ComponentGrade> grade, List<Row> rows) {
-        this(status, grade, rows, List.of());
+        this(status, grade, rows, List.of(), Optional.empty());
+    }
+
+    /**
+     * A picture with no INTERCEPT answer.
+     *
+     * @param status whether the scanner reads
+     * @param grade its class
+     * @param rows the fields it reads
+     * @param wakes the wakes it reads
+     */
+    public WarpScanProjection(Status status, Optional<ComponentGrade> grade, List<Row> rows, List<WakeRow> wakes) {
+        this(status, grade, rows, wakes, Optional.empty());
     }
 
     /** @return the picture of a ship with no warp scanner */

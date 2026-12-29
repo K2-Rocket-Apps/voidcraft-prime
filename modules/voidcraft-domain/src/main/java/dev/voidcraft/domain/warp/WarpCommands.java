@@ -33,4 +33,18 @@ public interface WarpCommands {
     default Refusal factor(ShipHandle ship, int factor, WarpMachine.Actor actor, TickStamp tick) {
         return Refusal.UNAVAILABLE;
     }
+
+    /**
+     * ADR-0186: INTERCEPT, admitted as {@link #command} is: plan a route to the end of the lane the field named by
+     * this handle is lined up on, and arm her warp for it. A runtime that knows no scanner refuses it as unavailable.
+     *
+     * @param ship the ship's incarnation
+     * @param handle the field's handle in her crew's own scanner picture
+     * @param actor who asked
+     * @param tick the tick
+     * @return why it was refused, or {@link Refusal#NONE}
+     */
+    default Refusal intercept(ShipHandle ship, int handle, WarpMachine.Actor actor, TickStamp tick) {
+        return Refusal.UNAVAILABLE;
+    }
 }

@@ -102,12 +102,13 @@ public final class WarpCommandHandler implements StationCommandHandler {
             case NONE -> throw new IllegalArgumentException("an accepted order has no fault");
             case NOT_AUTHORISED -> StationFaultCode.NO_PERMISSION;
             case BUSY, COOLDOWN, TOO_LATE -> StationFaultCode.LIFECYCLE_BUSY;
-            case NO_ROUTE, ROUTE_STALE, NO_WARP_LEG, DESTINATION_UNAVAILABLE, NOTHING_TO_RESUME ->
+            case NO_ROUTE, ROUTE_STALE, NO_WARP_LEG, DESTINATION_UNAVAILABLE, NOTHING_TO_RESUME, NO_WARP_READING,
+                    NO_INTERCEPT_ROUTE ->
                     StationFaultCode.TARGET_UNAVAILABLE;
             case ROUTE_SUPERSEDED -> StationFaultCode.SUPERSEDED;
             case INSUFFICIENT_POWER, NOT_CHARGED -> StationFaultCode.INSUFFICIENT_RESOURCE;
             case DISABLED, UNAVAILABLE, NO_DRIVE, COIL_DAMAGED, CORE_OFFLINE, NAVIGATION_LOST, NO_FUNCTIONAL_COIL,
-                    NO_DRIVE_CORE -> StationFaultCode.COMPONENT_UNAVAILABLE;
+                    NO_DRIVE_CORE, LANE_NOT_READ -> StationFaultCode.COMPONENT_UNAVAILABLE;
             default -> StationFaultCode.WRONG_CONTEXT;
         };
     }

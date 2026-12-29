@@ -267,6 +267,18 @@ class LumenSystemToolsTest {
     }
 
     @Test
+    void interceptOrderSubmitsTheHelmsInterceptWithItsHandle() {
+        // ADR-0186: the panel's INTERCEPT key sends /warp intercept <handle> from the Helm, nav.intercept with the
+        // handle her scanner picture shows; the computer's order is that command, and nothing names a ship.
+        assertEquals(new CommandPayload.InterceptPayload(2), submitted("warp_order", JsonValue.object()
+                .put("order", "intercept").put("handle", 2).build(), StationCommandKinds.NAV_INTERCEPT).payload());
+        assertThrows(IllegalArgumentException.class, () -> plan("warp_order", JsonValue.object()
+                .put("order", "intercept").build()));
+        String schema = tool("warp_order").descriptor().parameters().toJson();
+        assertTrue(schema.contains("\"intercept\"") && schema.contains("\"handle\""), schema);
+    }
+
+    @Test
     void theComputerCanReachTheNewConsolesAndNoToolStandsInForSomebodysConsent() {
         assertTrue(ComputerConsoles.OFFERED.containsAll(List.of(StationRoles.TRANSPORTER, StationRoles.DEFENSE,
                 StationRoles.AUTOMATION)));

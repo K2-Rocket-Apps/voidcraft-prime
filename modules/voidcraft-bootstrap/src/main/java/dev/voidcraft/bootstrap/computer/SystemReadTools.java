@@ -48,6 +48,8 @@ final class SystemReadTools {
     private static final int LIMIT = 24;
 
     private final Function<ShipKey, Optional<Warp.Progress>> warp;
+    private Function<ShipKey, Optional<dev.voidcraft.contract.warp.WarpScanProjection>> scanner =
+            ship -> Optional.empty();
     private final Function<ShipKey, Optional<PlanetTransition.Progress>> planet;
     private final Function<ShipKey, dev.voidcraft.model.power.EmergencyPowerStatus> emergency;
 
@@ -68,10 +70,22 @@ final class SystemReadTools {
         this.planet = Objects.requireNonNull(planet, "planet");
     }
 
+    /**
+     * ADR-0186: each ship's warp scanner picture, as her crew are sent it.
+     *
+     * @param scanner the pictures
+     * @return this
+     */
+    SystemReadTools withScanner(Function<ShipKey, Optional<dev.voidcraft.contract.warp.WarpScanProjection>> scanner) {
+        this.scanner = Objects.requireNonNull(scanner, "scanner");
+        return this;
+    }
+
     List<ComputerTool> all() {
         return List.of(
                 tool("ship_system_status", "Read one system as its console shows it. warp: state, leg, charge,"
-                        + " heat, progress, ETA, confirmation, refusal, checklist. planet: the latest orbit"
+                        + " heat, progress, ETA, confirmation, refusal, checklist. scanner: warp fields by handle,"
+                        + " wakes, INTERCEPT. planet: the latest orbit"
                         + " transition, and while an orbit entry is flown its interception (status, distance to the"
                         + " capture line, closing and relative speed, ETA, the acceleration it counts on)."
                         + " defense: polarization, sections, emitters, cloak devices, breach fields, stealth,"
@@ -94,13 +108,14 @@ final class SystemReadTools {
     }
 
     private static final List<String> SYSTEMS = List.of("warp", "planet", "defense", "drones", "automation",
-            "fixtures", "environment");
+            "fixtures", "environment", "scanner");
 
     private LumenToolResult status(LumenCaller caller, JsonValue.Obj args) {
         ShipKey ship = ship(caller);
         String system = args.string("system").orElseThrow();
         Optional<JsonValue.Obj> body = switch (system) {
             case "warp" -> warp.apply(ship).map(SystemReadTools::warpBody);
+            case "scanner" -> scanner.apply(ship).map(SystemReadTools::scannerBody);
             case "planet" -> planet.apply(ship).map(SystemReadTools::planetBody);
             case "defense" -> BridgeStationBridge.defenseViews().flatMap(views -> views.apply(ship))
                     .map(SystemReadTools::defense);
@@ -112,6 +127,7 @@ final class SystemReadTools {
         };
         return LumenToolResult.ok(body.orElseGet(() -> JsonValue.object().put("explanation", switch (system) {
             case "warp" -> "This ship has no warp drive running.";
+            case "scanner" -> "This ship's warp scanner has not been read: she has none, or she is not in space.";
             case "planet" -> "No planet transition has been asked for this ship since the server started.";
             case "defense" -> "This ship has no hull defense fitted.";
             case "drones" -> "This ship has no repair drones.";
@@ -159,6 +175,44 @@ final class SystemReadTools {
                 .put("autoClosed", status.autoClosed()).put("manualOverrides", status.manualOverrides())
                 .put("starvedEquipment", status.starved()).put("networks", status.networks())
                 .put("candidates", status.candidates()).build());
+    }
+
+    /** ADR-0186: exactly what the crew's picture holds, never more. */
+    private static JsonValue.Obj scannerBody(dev.voidcraft.contract.warp.WarpScanProjection picture) {
+        List<JsonValue> fields = new ArrayList<>();
+        for (dev.voidcraft.contract.warp.WarpScanProjection.Row row : picture.rows()) {
+            JsonValue.ObjBuilder field = JsonValue.object().put("handle", row.handle())
+                    .put("bearingDegrees", row.bearingDegrees()).put("elevationDegrees", row.elevationDegrees())
+                    .put("rangeMetres", row.rangeMetres()).put("spinningUp", row.spinningUp());
+            row.band().ifPresent(band -> field.put("state", words(band)).put("chargePercent",
+                    row.chargePermille() / 10));
+            row.coilClass().ifPresent(grade -> field.put("coilClass", words(grade)).put("coils", row.coils()));
+            if (!row.toName().isEmpty()) {
+                field.put("from", row.fromName()).put("to", row.toName());
+            }
+            row.kind().ifPresent(kind -> field.put("drive", words(kind)));
+            if (row.etaTicks() != dev.voidcraft.model.warp.WarpFieldReading.UNKNOWN) {
+                field.put("etaSeconds", row.etaTicks() / 20);
+            }
+            fields.add(field.build());
+        }
+        List<JsonValue> wakes = new ArrayList<>();
+        for (dev.voidcraft.contract.warp.WarpScanProjection.WakeRow wake : picture.wakes()) {
+            wakes.add(JsonValue.object().put("handle", wake.handle()).put("end", words(wake.end()))
+                    .put("system", wake.otherName()).put("bearingDegrees", wake.bearingDegrees())
+                    .put("rangeMetres", wake.rangeMetres()).put("ageSeconds", wake.ageTicks() / 20)
+                    .put("drive", words(wake.kind())).build());
+        }
+        JsonValue.ObjBuilder body = JsonValue.object().put("status", words(picture.status()))
+                .put("class", picture.grade().map(SystemReadTools::words).orElse("none"))
+                .put("fields", JsonValue.array(fields)).put("wakes", JsonValue.array(wakes));
+        picture.intercept().ifPresent(answer -> body.put("intercept", JsonValue.object()
+                .put("handle", answer.handle()).put("refusal", words(answer.refusal()))
+                .put("to", answer.toName()).put("youArriveSeconds", answer.yourArrivalTicks() / 20)
+                .put("sheArrivesSeconds", answer.herArrivalTicks() / 20)
+                .put("marginSeconds", Math.floorDiv(answer.marginTicks(), 20))
+                .put("herTimeExact", answer.exact()).build()));
+        return body.build();
     }
 
     private static JsonValue.Obj warpBody(Warp.Progress p) {

@@ -104,8 +104,24 @@ class WarpScanCodecTest {
         for (int i = 0; i < WarpScanProjection.MAX_ROWS; i++) {
             rows.add(WarpScanProjection.Row.of(i + 1, 359, -90, 60_000, worst));
         }
+        String longName = "\u0416".repeat(WarpFieldReading.NAME_LIMIT);
         assertTrue(codec.encode(new WarpScanProjection(WarpScanProjection.Status.READING,
-                Optional.of(ComponentGrade.STRATEGIC), rows, full)).length <= WarpScanCodec.MAX_BYTES);
+                Optional.of(ComponentGrade.STRATEGIC), rows, full, Optional.of(new WarpScanProjection.Intercept(
+                        Integer.MAX_VALUE, Warp.Refusal.NO_INTERCEPT_ROUTE, longName, Long.MAX_VALUE, Long.MAX_VALUE,
+                        Long.MIN_VALUE, true)))).length <= WarpScanCodec.MAX_BYTES);
+    }
+
+    /** ADR-0186 B5: the answer to an INTERCEPT round-trips, refused or planned, and the budget holds. */
+    @Test
+    void anInterceptAnswerRoundTrips() {
+        for (WarpScanProjection.Intercept answer : List.of(
+                new WarpScanProjection.Intercept(2, Warp.Refusal.NONE, "Vael", 1_300, 2_000, 700, true),
+                new WarpScanProjection.Intercept(1, Warp.Refusal.LANE_NOT_READ, "", 0, 0, 0, false),
+                new WarpScanProjection.Intercept(3, Warp.Refusal.NONE, "Vael", 9_000, 2_000, -7_000, false))) {
+            WarpScanProjection picture = new WarpScanProjection(WarpScanProjection.Status.READING,
+                    Optional.of(ComponentGrade.CAPITAL), List.of(), List.of(), Optional.of(answer));
+            assertEquals(picture, codec.decode(codec.encode(picture)));
+        }
     }
 
     @Test

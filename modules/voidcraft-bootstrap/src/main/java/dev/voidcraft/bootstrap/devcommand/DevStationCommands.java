@@ -466,7 +466,8 @@ public final class DevStationCommands {
      * @param actor the actor the seat is opened for
      * @param kind {@code warp.helm}, {@code warp.engineering} or (ADR-0171 Amendment 5's emergency override)
      *     {@code warp.command}
-     * @param payload the order: a {@code WarpPayload} or (ADR-0185) a {@code WarpFactorPayload}
+     * @param payload the order: a {@code WarpPayload}, (ADR-0185) a {@code WarpFactorPayload}, or (ADR-0186) an
+     *     {@code InterceptPayload} on {@code nav.intercept}
      * @return the submission-stage outcome
      * @throws DevCommandException when no station on the ship may issue the kind's domain
      */
@@ -474,7 +475,9 @@ public final class DevStationCommands {
             CommandPayload payload) {
         Objects.requireNonNull(ctx, "ctx");
         String order = payload instanceof CommandPayload.WarpPayload warp ? warp.intent().word()
-                : payload instanceof CommandPayload.WarpFactorPayload factor ? "factor " + factor.factor() : null;
+                : payload instanceof CommandPayload.WarpFactorPayload factor ? "factor " + factor.factor()
+                : payload instanceof CommandPayload.InterceptPayload intercept ? "intercept " + intercept.handle()
+                : null;
         if (order == null) {
             throw new IllegalArgumentException("not a warp order: " + payload);
         }

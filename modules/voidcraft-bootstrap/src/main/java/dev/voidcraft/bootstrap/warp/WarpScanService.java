@@ -1,6 +1,7 @@
 package dev.voidcraft.bootstrap.warp;
 
 import dev.voidcraft.contract.warp.WarpScanProjection;
+import dev.voidcraft.domain.warp.WarpLeg;
 import dev.voidcraft.domain.warp.WarpScan;
 import dev.voidcraft.domain.warp.WarpWakes;
 import dev.voidcraft.model.component.ComponentGrade;
@@ -35,6 +36,9 @@ final class WarpScanService {
 
     /** How long a handle outlives the last reading of its field: long enough for a field read on and off. */
     static final long FORGET_TICKS = 20L * 60L;
+
+    /** How long the answer to an INTERCEPT is shown: a minute. */
+    static final long ANSWER_TICKS = 20L * 60L;
 
     /** A stand-in for "nobody in particular" when a ship has no crew to decide her stealth for. */
     private static final UUID NOBODY = new UUID(0L, 0L);
@@ -83,9 +87,12 @@ final class WarpScanService {
      * @param at where she was
      * @param distanceMetres how far she was
      * @param tick when
+     * @param laneMetres what is left of her lane, for INTERCEPT's earliest arrival; 0 unless the reading names her lane
+     *     (a fact of the chart, not of her, once her lane is read)
+     * @param inSystem whether her lane is a jump within one system, whose transit has a floor of its own
      */
     record Read(ShipKey ship, int handle, WarpFieldReading reading, WorldPoint at, double distanceMetres,
-            long tick) {
+            long tick, double laneMetres, boolean inSystem) {
     }
 
     private static final class Book {
@@ -96,6 +103,9 @@ final class WarpScanService {
         int nextWake = 1;
         final Map<WarpWakes.Wake, Integer> wakeHandles = new HashMap<>();
         final Map<Integer, WarpWakes.Wake> wakesNow = new HashMap<>();
+        WarpScanProjection.Intercept answer;
+        long answeredAt;
+        WarpScanProjection latest;
     }
 
     private final Map<ShipKey, Book> books = new HashMap<>();
@@ -147,7 +157,10 @@ final class WarpScanService {
                     if (field.isEmpty()) {
                         continue;
                     }
-                    read.add(new Read(target.ship(), 0, field.get(), target.at(), distance, tick));
+                    boolean lane = field.get().lane().isPresent();
+                    WarpLeg leg = target.field().leg();
+                    read.add(new Read(target.ship(), 0, field.get(), target.at(), distance, tick,
+                            lane ? leg.remainingMetres() : 0, lane && leg.inSystem()));
                 }
             }
             read.sort(Comparator.comparingDouble(Read::distanceMetres)
@@ -160,7 +173,8 @@ final class WarpScanService {
                     book.handles.put(each.ship(), handle);
                 }
                 book.lastRead.put(each.ship(), tick);
-                Read held = new Read(each.ship(), handle, each.reading(), each.at(), each.distanceMetres(), tick);
+                Read held = new Read(each.ship(), handle, each.reading(), each.at(), each.distanceMetres(), tick,
+                        each.laneMetres(), each.inSystem());
                 book.now.put(handle, held);
                 named.add(held);
             }
@@ -182,6 +196,7 @@ final class WarpScanService {
             for (UUID player : observer.crew()) {
                 pictures.put(player, picture(observer, named, book, player, hiddenFrom, tick));
             }
+            book.latest = picture(observer, named, book, NOBODY, hiddenFrom, tick);
         }
         books.keySet().retainAll(reading);
         return pictures;
@@ -228,6 +243,28 @@ final class WarpScanService {
         return book == null ? Optional.empty() : Optional.ofNullable(book.wakesNow.get(handle));
     }
 
+    /**
+     * @param observer a reading ship
+     * @return her latest picture as nobody aboard would be shown it, for inspection
+     */
+    Optional<WarpScanProjection> latest(ShipKey observer) {
+        Book book = books.get(Objects.requireNonNull(observer, "observer"));
+        return book == null ? Optional.empty() : Optional.ofNullable(book.latest);
+    }
+
+    /**
+     * Keeps the answer to her crew's INTERCEPT, shown in their picture for {@link #ANSWER_TICKS}.
+     *
+     * @param observer the ship that asked
+     * @param answer what it was answered
+     * @param tick when
+     */
+    void answered(ShipKey observer, WarpScanProjection.Intercept answer, long tick) {
+        Book book = books.computeIfAbsent(Objects.requireNonNull(observer, "observer"), ignored -> new Book());
+        book.answer = Objects.requireNonNull(answer, "answer");
+        book.answeredAt = tick;
+    }
+
     private static WarpScanProjection picture(Observer observer, List<Read> named, Book book, UUID player,
             BiPredicate<ShipKey, UUID> hiddenFrom, long tick) {
         if (observer.status() == WarpScanProjection.Status.NO_SCANNER) {
@@ -255,7 +292,11 @@ final class WarpScanService {
                 wakes.add(wakeRow(observer.at(), entry.getKey(), entry.getValue(), tick));
             }
         }
-        return new WarpScanProjection(observer.status(), observer.grade(), rows, wakes);
+        Optional<WarpScanProjection.Intercept> answer = book.answer != null && tick - book.answeredAt < ANSWER_TICKS
+                ? Optional.of(book.answer) : Optional.empty();
+        return new WarpScanProjection(observer.status(), observer.grade(),
+                observer.status() == WarpScanProjection.Status.READING ? rows : List.of(),
+                observer.status() == WarpScanProjection.Status.READING ? wakes : List.of(), answer);
     }
 
     /** Where a wake lies and which way it points, never whose it is. */

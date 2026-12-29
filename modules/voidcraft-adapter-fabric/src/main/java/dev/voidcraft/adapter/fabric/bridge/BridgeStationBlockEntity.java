@@ -1766,16 +1766,25 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * seat's role, claims and lease, exactly as a key press.
      *
      * @param player the seated operator
-     * @param payload the order: a {@code WarpPayload}, or (ADR-0185) a {@code WarpFactorPayload}
+     * @param payload the order: a {@code WarpPayload}, (ADR-0185) a {@code WarpFactorPayload}, or (ADR-0186) an
+     *     {@code InterceptPayload}, sent as {@code nav.intercept} from the Helm or the Captain's chair
      * @return the submission's answer, empty when this console gives no warp orders or the player holds no session here
      */
     public Optional<CommandAcknowledgement> submitWarp(Player player, CommandPayload payload) {
         if (!(payload instanceof CommandPayload.WarpPayload)
-                && !(payload instanceof CommandPayload.WarpFactorPayload)) {
+                && !(payload instanceof CommandPayload.WarpFactorPayload)
+                && !(payload instanceof CommandPayload.InterceptPayload)) {
             throw new IllegalArgumentException("not a warp order: " + payload);
         }
         StationCommandKind kind;
-        if (role.equals(StationRoles.HELM)) {
+        if (payload instanceof CommandPayload.InterceptPayload) {
+            // ADR-0186: INTERCEPT is the Helm's navigation order; the Captain's chair sends it too, and the pipeline
+            // decides it against the Captain's claim on the Helm (ADR-0132), as a key press.
+            if (!role.equals(StationRoles.HELM) && !role.equals(StationRoles.CAPTAIN)) {
+                return Optional.empty();
+            }
+            kind = dev.voidcraft.model.station.StationCommandKinds.NAV_INTERCEPT;
+        } else if (role.equals(StationRoles.HELM)) {
             kind = dev.voidcraft.model.station.StationCommandKinds.WARP_HELM;
         } else if (role.equals(StationRoles.ENGINEERING)) {
             kind = dev.voidcraft.model.station.StationCommandKinds.WARP_ENGINEERING;
