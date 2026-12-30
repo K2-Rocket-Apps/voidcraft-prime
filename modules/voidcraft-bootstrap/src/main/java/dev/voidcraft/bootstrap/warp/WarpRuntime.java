@@ -395,6 +395,17 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     public static final int SCAN_INTERVAL = 20;
     /** ADR-0186: each crew's warp scanner picture, and the handles it names fields by. */
     private final WarpScanService scans = new WarpScanService();
+
+    /**
+     * The star map's warp layer for one ship (ADR-0186, the master plan's section 8): what her own warp scanner
+     * read in its latest pass, as her crew were shown it.
+     *
+     * @param ship the ship whose map
+     * @return her traces; empty when she reads nothing
+     */
+    public List<dev.voidcraft.replication.navigation.NavMapProjector.WarpTrace> warpTraces(ShipKey ship) {
+        return scans.traces(ship);
+    }
     /** ADR-0186 B3: the wakes ships leave where they go to warp and come out of it; a restart clears them. */
     private final WarpWakes wakes = new WarpWakes();
     /** ADR-0186 B4: how full each forming field is, as of her last step, for the emission profile's warp term. */

@@ -3420,6 +3420,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         .map(fallen -> new dev.voidcraft.replication.navigation.NavMapProjector.Overboard(
                                 fallen.lane(), fallen.from(), fallen.permille(), fallen.name()))
                         .toList());
+                // The master plan's section 8: the map's warp layer is what her own warp scanner reads.
+                navigating.useWarpTraces(composedWarp::warpTraces);
             }
         } catch (RuntimeException failure) {
             warp = null;

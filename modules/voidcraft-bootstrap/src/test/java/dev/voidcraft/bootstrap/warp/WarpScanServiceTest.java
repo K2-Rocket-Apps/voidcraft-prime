@@ -324,4 +324,58 @@ class WarpScanServiceTest {
         given.retainAll(service.handles(new ShipKey(5)).values());
         assertTrue(given.isEmpty(), "no two books give the same handle");
     }
+
+    /**
+     * The star map's warp layer (the master plan's section 8): the map is given each field and wake the latest picture
+     * shows as nobody aboard would be shown it, placed from the rounded bearing and range the crew already read, never
+     * from her hull; with her lane only when the class reads it, and with how old it is and which scanner read it.
+     */
+    @Test
+    void theStarMapIsGivenWhatThePictureShowsAndNoMore() {
+        WarpScanService service = new WarpScanService();
+        service.pictures(List.of(observer(ComponentGrade.CAPITAL)), List.of(charging(HERS, 12_340, Warp.Kind.NORMAL)),
+                (s, p) -> false, 20);
+        List<dev.voidcraft.replication.navigation.NavMapProjector.WarpTrace> traces = service.traces(OURS);
+        assertEquals(1, traces.size());
+        dev.voidcraft.replication.navigation.NavMapProjector.WarpTrace field = traces.get(0);
+        assertEquals(dev.voidcraft.contract.navigation.NavMapView.WarpTraceKind.FIELD, field.kind());
+        assertEquals(12_300, field.at().x(), 1e-6, "from the range she was shown, to the nearest 100 m");
+        assertEquals(100, field.at().y(), 1e-6);
+        assertEquals(0, field.at().z(), 1e-6);
+        assertEquals(Optional.of(LANE), field.lane());
+        assertEquals(Optional.of(VAEL), field.towards());
+        assertEquals(ComponentGrade.CAPITAL, field.sensor());
+        assertEquals(0, field.ageTicks());
+        assertEquals(Optional.of(Warp.Kind.NORMAL), field.drive());
+
+        WarpScanService standard = new WarpScanService();
+        standard.pictures(List.of(observer(ComponentGrade.STANDARD)), List.of(charging(HERS, 9_000,
+                Warp.Kind.NORMAL)), (s, p) -> false, 20);
+        assertEquals(Optional.empty(), standard.traces(OURS).get(0).lane(), "a standard scanner reads no lane");
+        assertEquals(Optional.empty(), standard.traces(OURS).get(0).drive());
+
+        WarpScanService stealth = new WarpScanService();
+        stealth.pictures(List.of(observer(ComponentGrade.CAPITAL)), List.of(charging(HERS, 12_340, Warp.Kind.NORMAL)),
+                (s, p) -> s.equals(HERS) && p.equals(PILOT), 20);
+        assertTrue(stealth.traces(OURS).isEmpty(), "hidden from one of her crew, she is on nobody's map");
+        assertTrue(new WarpScanService().traces(OURS).isEmpty(), "nothing read, nothing on the map");
+    }
+
+    @Test
+    void aWakeOnTheMapCarriesItsLaneAndItsAge() {
+        WarpScanService service = new WarpScanService();
+        WarpWakes wakes = new WarpWakes();
+        wakes.left(new WarpWakes.Wake(HERS, WarpWakes.End.DEPARTED, new WorldPoint(0, 100, -2_000), LEG, 0,
+                Warp.Kind.TRANSWARP, 5));
+        service.pictures(List.of(observer(ComponentGrade.SUPERCAPITAL)), List.of(), wakes, (s, p) -> false, 1_200);
+        List<dev.voidcraft.replication.navigation.NavMapProjector.WarpTrace> traces = service.traces(OURS);
+        assertEquals(1, traces.size());
+        dev.voidcraft.replication.navigation.NavMapProjector.WarpTrace wake = traces.get(0);
+        assertEquals(dev.voidcraft.contract.navigation.NavMapView.WarpTraceKind.DEPARTED, wake.kind());
+        assertEquals(1_200, wake.ageTicks());
+        assertEquals(Optional.of(LANE), wake.lane());
+        assertEquals(Optional.of(VAEL), wake.towards());
+        assertEquals(-2_000, wake.at().z(), 1e-6, "due north, 2 km");
+        assertEquals(ComponentGrade.SUPERCAPITAL, wake.sensor());
+    }
 }
