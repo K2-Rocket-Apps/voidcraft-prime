@@ -13,6 +13,8 @@ import java.util.Optional;
 public final class ScenarioCaptions {
 
     private static final long NANOS_A_TICK = 50_000_000L;
+    /** How long the chat shows a line it was sent. */
+    private static final long CHAT_NANOS = 10_000_000_000L;
 
     /**
      * The caption to show now.
@@ -28,6 +30,8 @@ public final class ScenarioCaptions {
 
     private ScenarioCaption caption;
     private long since;
+    /** When the last caption's time is up, or was. */
+    private long quietFrom;
     private long sequence;
 
     /**
@@ -38,6 +42,7 @@ public final class ScenarioCaptions {
         Objects.requireNonNull(caption, "caption");
         this.caption = caption.clears() ? null : caption;
         this.since = nowNanos;
+        this.quietFrom = nowNanos + caption.holdTicks() * NANOS_A_TICK;
         sequence++;
     }
 
@@ -58,8 +63,17 @@ public final class ScenarioCaptions {
         return Optional.of(new Shown(caption, age / 1e9, (hold - age) / 1e9, sequence));
     }
 
+    /**
+     * @param nowNanos now
+     * @return whether the scenario has words up, or had until so lately that the chat still shows the same ones
+     */
+    public synchronized boolean speaks(long nowNanos) {
+        return sequence > 0 && nowNanos - quietFrom <= CHAT_NANOS;
+    }
+
     /** Forgets the caption: the client left the server. */
     public synchronized void clear() {
         caption = null;
+        sequence = 0;
     }
 }

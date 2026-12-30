@@ -225,16 +225,15 @@ class WarpChaseRulesTest {
     @Test
     void aChunkWaitStartedAtTheNoticeStillWaitsPastTheTearForHerChunks() {
         long tear = 1_000;
-        // Queued at the notice, 100 ticks ahead: the wait counts from then, one a tick.
-        assertEquals(WarpRuntime.MoveGate.CHUNKS, WarpRuntime.moveGate(false, 101, tear, tear),
+        assertEquals(WarpRuntime.MoveGate.CHUNKS, WarpRuntime.moveGate(false, tear - 41, tear));
+        assertEquals(WarpRuntime.MoveGate.CHUNKS, WarpRuntime.moveGate(false, tear, tear),
                 "on the tear's own tick with her chunks not built, she is not moved anyway");
-        assertEquals(WarpRuntime.MoveGate.CHUNKS, WarpRuntime.moveGate(false, 199, tear + 98, tear));
-        assertEquals(WarpRuntime.MoveGate.ANYWAY,
-                WarpRuntime.moveGate(false, WarpRuntime.CHUNK_WAIT_TICKS, tear + 99, tear),
-                "the same 200 ticks any move is given, from her tickets");
-        assertEquals(WarpRuntime.MoveGate.TEAR, WarpRuntime.moveGate(true, 60, tear - 41, tear), "built: held");
-        assertEquals(WarpRuntime.MoveGate.MOVE, WarpRuntime.moveGate(true, 101, tear, tear));
-        assertEquals(WarpRuntime.MoveGate.MOVE, WarpRuntime.moveGate(true, 1, 50, 0), "any other move");
+        assertEquals(WarpRuntime.MoveGate.CHUNKS,
+                WarpRuntime.moveGate(false, tear + 10L * WarpRuntime.CHUNK_WAIT_TICKS, tear),
+                "she never arrives on ground that is not there, however long it takes");
+        assertEquals(WarpRuntime.MoveGate.TEAR, WarpRuntime.moveGate(true, tear - 41, tear), "built: held");
+        assertEquals(WarpRuntime.MoveGate.MOVE, WarpRuntime.moveGate(true, tear, tear));
+        assertEquals(WarpRuntime.MoveGate.MOVE, WarpRuntime.moveGate(true, 50, 0), "any other move");
     }
 
     // -------------------------------------------------------------------------------- boarding and formations

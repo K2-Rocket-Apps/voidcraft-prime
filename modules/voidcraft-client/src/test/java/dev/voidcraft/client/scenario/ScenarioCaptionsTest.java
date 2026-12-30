@@ -1,6 +1,7 @@
 package dev.voidcraft.client.scenario;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.contract.scenario.ScenarioCaption;
@@ -8,6 +9,19 @@ import org.junit.jupiter.api.Test;
 
 /** What the picture shows of the scenario's words: the latest caption, until its time is up or the next comes. */
 class ScenarioCaptionsTest {
+
+    @Test
+    void theChatIsHiddenOnlyWhileAScenarioSpeaksAndAWhileAfter() {
+        ScenarioCaptions captions = new ScenarioCaptions();
+        assertFalse(captions.speaks(5 * SECOND), "a warp without a scenario: the chat is shown");
+        captions.accept(new ScenarioCaption("A", "", false, 40), 0);
+        assertTrue(captions.speaks(SECOND));
+        assertTrue(captions.speaks(11 * SECOND), "her words are in the chat too, for ten seconds");
+        assertFalse(captions.speaks(12 * SECOND + 1));
+        captions.accept(new ScenarioCaption("B", "", false, 40), 20 * SECOND);
+        captions.clear();
+        assertFalse(captions.speaks(20 * SECOND));
+    }
 
     private static final long SECOND = 1_000_000_000L;
 

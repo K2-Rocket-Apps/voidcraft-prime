@@ -1,6 +1,5 @@
 package dev.voidcraft.adapter.fabric.client.warp;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import java.util.List;
 import java.util.Optional;
 import java.util.regex.Matcher;
@@ -17,13 +16,15 @@ import net.minecraft.util.FormattedCharSequence;
  */
 public final class WarpCaption {
 
-    private static final Pattern CONTACT = Pattern.compile("(Contact in )(\\d+)( s)");
+    private static final Pattern CONTACT = Pattern.compile("(Contact in )(\\d{1,9})( s)");
     private static final double IN = 0.35;
     private static final double OUT = 0.6;
     /** The last text line ends this far above the bottom: over the hotbar, the bars and the action bar. */
     private static final int FOOT = 74;
-    /** Through one's own eyes the title is this far from the top: under the warp strip, away from chat and crosshair. */
-    private static final int HEAD = 50;
+    /** Through one's own eyes the title is this far from the top: under the warp strip, clear of chat and crosshair. */
+    static final int HEAD = 50;
+    /** As many failing checks as the strip lists. */
+    static final int MOST_CHECKS = 4;
     private static final int LEADING = 11;
     private static final int WHITE = 0xF4F8FF;
     private static final int SOFT = 0xC4D2E6;
@@ -41,15 +42,29 @@ public final class WarpCaption {
      */
     record Layout(float scale, int titleTop, int lineTop) {
 
-        /** @param high near the top of the screen, and not at its foot */
-        static Layout of(int width, int height, int titleWidth, int lines, boolean high) {
-            float scale = Math.min(2f, 0.9f * width / Math.max(1, titleWidth));
-            if (high) {
-                return new Layout(scale, HEAD, HEAD + 5 + Math.round(9 * scale));
+        /** @param head where the title starts, near the top of the screen; 0 for the screen's foot */
+        static Layout of(int width, int height, int titleWidth, int lines, int head) {
+            // Pushed down by a long strip, the title is small, so that the words still end over the crosshair.
+            float scale = Math.min(head > HEAD ? 1f : 2f, 0.9f * width / Math.max(1, titleWidth));
+            if (head > 0) {
+                return new Layout(scale, head, head + 5 + Math.round(9 * scale));
             }
             int lineTop = height - FOOT - lines * LEADING;
             return new Layout(scale, lineTop - 5 - Math.round(9 * scale), lineTop);
         }
+    }
+
+    /**
+     * Where the title starts through one's own eyes: under whatever the warp strip has up just now.
+     *
+     * @param strip whether the strip is drawn
+     * @param sensors whether it has the line of her sensors
+     * @param failing how many of the drive's checks fail
+     * @return pixels from the top
+     */
+    static int head(boolean strip, boolean sensors, int failing) {
+        return !strip ? HEAD : Math.max(HEAD, Math.max(sensors ? 54 : 0,
+                failing > 0 ? 43 + 10 * Math.min(MOST_CHECKS, failing) : 0));
     }
 
     /**
@@ -102,11 +117,11 @@ public final class WarpCaption {
      * @param warning whether it is a warning
      * @param age seconds since they came
      * @param left seconds until they go
-     * @param high near the top of the screen, for one's own eyes, and not at the foot of the Movie's picture
+     * @param head where the title starts through one's own eyes ({@link #head}); 0 for the foot of the Movie's picture
      * @param still whether motion is reduced
      */
     static void draw(GuiGraphics graphics, Font font, String title, String line, boolean warning, double age,
-            double left, boolean high, boolean still) {
+            double left, int head, boolean still) {
         double shown = shown(age, left);
         int alpha = (int) Math.round(255 * shown);
         // The font draws anything under 4 as opaque.
@@ -117,8 +132,7 @@ public final class WarpCaption {
         int height = graphics.guiHeight();
         List<FormattedCharSequence> small = line.isEmpty() ? List.of()
                 : font.split(Component.literal(counted(line, age)), Math.min(360, width * 7 / 10));
-        Layout at = Layout.of(width, height, font.width(title), small.size(), high);
-        RenderSystem.enableBlend();
+        Layout at = Layout.of(width, height, font.width(title), small.size(), head);
         int shade = (int) Math.round(120 * shown) << 24;
         int bottom = at.lineTop() + small.size() * LEADING;
         int middle = (at.titleTop() + bottom) / 2;

@@ -74,6 +74,7 @@
 -keep class dev.voidcraft.adapter.fabric.damage.mixin.PrimedTntTickMixin { *; }  # voidcraft.damage.mixins.json
 -keep class dev.voidcraft.adapter.fabric.gravity.mixin.LivingEntityPlanetGravityMixin { *; }  # voidcraft.gravity.mixins.json
 -keep class dev.voidcraft.adapter.fabric.gravity.mixin.ServerGamePacketListenerGravityMixin { *; }  # voidcraft.gravity.mixins.json
+-keep class dev.voidcraft.adapter.fabric.gravity.mixin.ServerGamePacketListenerPlacementMixin { *; }  # voidcraft.gravity.mixins.json
 -keep class dev.voidcraft.adapter.fabric.match.mixin.BlockItemPlaceMixin { *; }  # voidcraft.match.mixins.json
 -keep class dev.voidcraft.adapter.fabric.match.mixin.BucketItemEmptyMixin { *; }  # voidcraft.match.mixins.json
 -keep class dev.voidcraft.adapter.fabric.match.mixin.ChunkMapInvoker { *; }  # voidcraft.match.mixins.json
@@ -103,6 +104,7 @@
 -keep class dev.voidcraft.adapter.vs.mixin.ChunkMapUnloadPaceMixin { *; }  # voidcraft.unload-pace.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.LevelBlockChangeMixin { *; }  # voidcraft.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.LevelRainHeightMixin { *; }  # voidcraft.mixins.json
+-keep class dev.voidcraft.adapter.vs.mixin.LevelWeatherColumnMixin { *; }  # voidcraft.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.MinecraftPlayerIdentityMixin { *; }  # voidcraft.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.ServerLevelEntityGetterAccessor { *; }  # voidcraft.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.ServerLevelWeatherHeightMixin { *; }  # voidcraft.mixins.json
@@ -424,8 +426,10 @@
 -keepnames class dev.voidcraft.adapter.fabric.client.navigation.HelmNavigationMapScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.orientation.OrientationScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.personal.ArmoryRackScreen
+-keepnames class dev.voidcraft.adapter.fabric.client.personal.AxSettingsScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.personal.PersonalWeaponScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.power.PowerPanelScreen
+-keepnames class dev.voidcraft.adapter.fabric.client.profile.ProfileScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.scenario.DevSettingsScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.scenario.ScenarioCastScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.scenario.ScenarioPickerScreen

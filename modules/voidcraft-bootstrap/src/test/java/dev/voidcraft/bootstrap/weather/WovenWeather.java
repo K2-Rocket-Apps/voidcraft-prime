@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.OptionalLong;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Camera;
 import net.minecraft.client.GraphicsStatus;
@@ -42,8 +43,14 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.dedicated.DedicatedServer;
+import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.players.PlayerList;
+import net.minecraft.util.RandomSource;
+import net.minecraft.util.profiling.InactiveProfiler;
+import net.minecraft.util.profiling.ProfilerFiller;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.util.valueproviders.ConstantInt;
 import net.minecraft.world.level.GameRules;
@@ -171,6 +178,27 @@ public final class WovenWeather {
         shipOver(earth, 700);
         assertFalse(snowsAt(earth, ON_DECK), "snow on her deck at y 700");
         assertFalse(rainsAt(earth, ON_DECK), "rain on her deck at y 700");
+    }
+
+    /**
+     * The Cosco crash (2026-12-30): a ship's chunk ticked, Valkyrien Skies' snow and ice check read the height of the
+     * world column under it, and that column's chunk had a ticket but had not finished loading (her physics residency
+     * tickets every chunk new under her at once). Vanilla's {@code hasChunk} says yes to a ticketed chunk, so its
+     * {@code getChunk} waited for the load on the server thread, for seconds on a busy machine, until the watchdog
+     * ended the server. The whole woven {@code tickChunk} is run here: it must read her own column, never wait for the
+     * world's, and still read the world's when it is there.
+     */
+    public static void aShipsWeatherWaitsForNoChunk() throws ReflectiveOperationException {
+        ColumnWorld space = columnWorld();
+        shipOver(space, 200);
+        LevelChunk deck = deckChunk();
+        method(ServerLevel.class, "tickChunk", LevelChunk.class, int.class).invoke(space, deck, 0);
+        assertTrue(space.deckReads > 0, "her own column was read");
+        assertEquals(0, space.worldReads, "the world's column under her, ticketed and still loading, was waited for");
+
+        space.worldLoaded = true;
+        method(ServerLevel.class, "tickChunk", LevelChunk.class, int.class).invoke(space, deck, 0);
+        assertTrue(space.worldReads > 0, "the world's column, once loaded, is read as before");
     }
 
     /** What puts out a fire, soaks a wolf and lets a trident fly: rain on a block that sees the sky. */
@@ -321,12 +349,17 @@ public final class WovenWeather {
     // One ship, in the list Valkyrien Skies keeps for the server and in the one it keeps for the client.
 
     /** Puts {@link #ON_DECK} at a height over Earth. */
-    private static void shipOver(ServerWorld level, int y) throws ReflectiveOperationException {
+    private static void shipOver(ServerLevel level, int y) throws ReflectiveOperationException {
         Matrix4d shipToWorld = new Matrix4d().translate(8, y, 8)
                 .translate(-ON_DECK.getX() - 0.5, -ON_DECK.getY() - 0.5, -ON_DECK.getZ() - 0.5);
         Field ships = fieldOf(MinecraftServer.class, "VsiServerShipWorld");
+        // A server ship: Valkyrien Skies' own snow and ice check casts her to one. Read off the server's own list of
+        // ships rather than named: only the adapter may name an engine type (ADR-0002).
+        Class<?> serverShip = (Class<?>) element(ships.getType().getMethod("getAllShips").getGenericReturnType());
+        Object ship = answering(serverShip,
+                Map.of("getTransform", Map.of("getShipToWorld", shipToWorld), "getShipToWorld", shipToWorld));
         ships.set(level.getServer(), answering(ships.getType(), Map.of("isChunkInShipyard", true, "getAllShips",
-                Map.of("getByChunkPos", Map.of("getTransform", Map.of("getShipToWorld", shipToWorld))))));
+                Map.of("getByChunkPos", ship))));
     }
 
     /** Draws a 15 x 60 x 60 hull with its middle at a point of the client's world, or none. */
@@ -360,6 +393,16 @@ public final class WovenWeather {
     @SuppressWarnings("unchecked")
     private static Object answering(Class<?> type, Map<String, Object> answers) {
         return Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type}, (self, question, arguments) -> {
+            switch (question.getName()) {
+                case "equals":
+                    return self == arguments[0];
+                case "hashCode":
+                    return System.identityHashCode(self);
+                case "toString":
+                    return "answering " + type.getSimpleName();
+                default:
+                    break;
+            }
             Object answer = answers.get(question.getName());
             if (answer instanceof Map<?, ?> further) {
                 return answering(question.getReturnType(), (Map<String, Object>) further);
@@ -487,6 +530,128 @@ public final class WovenWeather {
         @Override
         public Holder<Biome> getBiome(BlockPos pos) {
             return Holder.direct(WARM_RAIN);
+        }
+    }
+
+    /** A world for {@code tickChunk}: every chunk is ticketed, her shipyard's are loaded, the world's are as set. */
+    private static ColumnWorld columnWorld() throws ReflectiveOperationException {
+        ColumnWorld level = blank(ColumnWorld.class);
+        level.key = EARTH;
+        level.type = skyLit();
+        level.deck = blank(HeightChunk.class);
+        level.deck.top = ON_DECK.getY();
+        level.deck.pos = new ChunkPos(ON_DECK);
+        level.ground = blank(HeightChunk.class);
+        level.ground.top = 63;
+        level.ground.pos = new ChunkPos(0, 0);
+        level.chunks = blank(ColumnChunks.class);
+        level.chunks.world = level;
+        Supplier<ProfilerFiller> quiet = () -> InactiveProfiler.INSTANCE;
+        set(Level.class, level, "profiler", quiet);
+        // Every draw picks the snow and ice branch of tickChunk (one tick in sixteen in a game).
+        set(Level.class, level, "random", Proxy.newProxyInstance(RandomSource.class.getClassLoader(),
+                new Class<?>[] {RandomSource.class}, (self, question, arguments) ->
+                        question.getReturnType() == int.class ? 0 : question.getReturnType() == long.class ? 0L
+                                : question.getReturnType() == boolean.class ? false : 0.0));
+        DedicatedServer server = blank(DedicatedServer.class);
+        set(ServerLevel.class, level, "server", server);
+        return level;
+    }
+
+    private static LevelChunk deckChunk() {
+        HeightChunk chunk = blank(HeightChunk.class);
+        chunk.top = ON_DECK.getY();
+        chunk.pos = new ChunkPos(ON_DECK);
+        return chunk;
+    }
+
+    private static boolean inShipyard(int chunkX) {
+        return chunkX > 1_000_000;
+    }
+
+    private static final class ColumnWorld extends ServerLevel {
+        private ResourceKey<Level> key;
+        private DimensionType type;
+        private HeightChunk deck;
+        private HeightChunk ground;
+        private ColumnChunks chunks;
+        private boolean worldLoaded;
+        private int deckReads;
+        private int worldReads;
+
+        private ColumnWorld() {
+            super(null, null, null, null, null, null, null, false, 0L, null, false, null);
+        }
+
+        @Override
+        public ResourceKey<Level> dimension() {
+            return key;
+        }
+
+        @Override
+        public DimensionType dimensionType() {
+            return type;
+        }
+
+        @Override
+        public Holder<Biome> getBiome(BlockPos pos) {
+            return Holder.direct(WARM_RAIN);
+        }
+
+        /** As the game's: a chunk with a ticket to be whole counts, loaded or not. */
+        @Override
+        public boolean hasChunk(int x, int z) {
+            return true;
+        }
+
+        /** As the game's on the server thread: waits until the chunk is loaded, here counted instead. */
+        @Override
+        public LevelChunk getChunk(int x, int z) {
+            if (inShipyard(x)) {
+                deckReads++;
+                return deck;
+            }
+            worldReads++;
+            return ground;
+        }
+
+        @Override
+        public ServerChunkCache getChunkSource() {
+            return chunks;
+        }
+    }
+
+    /** Only {@code getChunkNow}: what is loaded now, never waiting. */
+    private static final class ColumnChunks extends ServerChunkCache {
+        private ColumnWorld world;
+
+        private ColumnChunks() {
+            super(null, null, null, null, null, null, 0, 0, false, null, null, null);
+        }
+
+        @Override
+        public LevelChunk getChunkNow(int x, int z) {
+            return inShipyard(x) ? world.deck : world.worldLoaded ? world.ground : null;
+        }
+    }
+
+    /** A chunk whose every column's top block is at one height. */
+    private static final class HeightChunk extends LevelChunk {
+        private int top;
+        private ChunkPos pos;
+
+        private HeightChunk() {
+            super(null, null);
+        }
+
+        @Override
+        public int getHeight(Heightmap.Types types, int x, int z) {
+            return top;
+        }
+
+        @Override
+        public ChunkPos getPos() {
+            return pos;
         }
     }
 

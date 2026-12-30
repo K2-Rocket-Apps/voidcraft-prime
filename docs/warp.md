@@ -59,7 +59,9 @@ damaged when hit.
    it fills. While it fills, the warp field **turns her onto her lane**, leaning into the turn, whether or not her
    thrusters could: a half turn takes about 15 s, a smaller one less, and a short charge turns her faster. The Helm
    cannot steer while the field holds her heading; aborting stops the turn and gives her back. The field is not READY
-   until she points down her lane and is still.
+   until she points down her lane and is still. When another ship stands inside the circle her hull would sweep (a
+   capital hull among her escorts), she is not turned there at all: the crew are told, and she is turned onto her lane
+   as she goes into the corridor (ADR-0171 Amendment 15).
 3. **CONFIRM** (Engineering, or the Captain). The Helm confirms only when nobody is at Engineering or the Captain's
    console.
 4. **ENGAGE** (the Helm), once the field is full and she is slow enough (40 m/s), in open space, out of a gravity

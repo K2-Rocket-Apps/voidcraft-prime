@@ -9,8 +9,9 @@ import net.minecraft.world.level.ChunkPos;
 
 /**
  * Which shipyard regions {@link VsShipAdapter}'s block-residency tickets hold, and how wide (ADR-0030, Issue #473). A
- * ship's region is held whole on the tick she is seen, or grows. A gone ship's region is let go of a ring of chunks at a
- * time, within a budget of chunks a tick that every ship on the server shares, smaller in a tick that is late already.
+ * ship's region is held whole on the tick she is seen, or grows. A gone ship's region is let go of a ring of chunks at
+ * a time, within a budget of chunks a tick that every ship on the server shares, smaller in a tick that is late
+ * already.
  *
  * <p><b>Why in steps.</b> For a region ticket of radius {@code r} the engine holds a square of chunks
  * {@value #RIM_CHUNKS} wider than {@code r} on every side, because a whole chunk needs its neighbours part made.
@@ -29,8 +30,8 @@ final class ShipBlockResidency<L> {
 
     /**
      * The chunks held round a ship's own. The engine ticks entities only from two chunks in from a region's edge, and a
-     * crew seat is an entity in the shipyard, so without these two her outermost chunks would stand still. Reads a block
-     * or two beside her hull (repairs, breach fields, landing sites) are inside them too.
+     * crew seat is an entity in the shipyard, so without these two her outermost chunks would stand still. Reads a
+     * block or two beside her hull (repairs, breach fields, landing sites) are inside them too.
      */
     static final int MARGIN_CHUNKS = VsShipAdapter.BLOCK_RESIDENCY_TICKET_RADIUS_MARGIN;
 
@@ -91,10 +92,10 @@ final class ShipBlockResidency<L> {
     }
 
     /**
-     * So many chunks a tick. A ticket cannot let go of part of a ring, so a ring dearer than that is let go of whole and
-     * the ticks after it pay for it before the next. In late ticks it is the other way round: they put by for a ring
-     * first, so that none is let go of in the tick that made the server late. A tick lets go of one ring, or several
-     * that are no more than its share together; what it leaves over for that goes to the next of its kind.
+     * So many chunks a tick. A ticket cannot let go of part of a ring, so a ring dearer than that is let go of whole
+     * and the ticks after it pay for it before the next. In late ticks it is the other way round: they put by for a
+     * ring first, so that none is let go of in the tick that made the server late. A tick lets go of one ring, or
+     * several that are no more than its share together; what it leaves over for that goes to the next of its kind.
      */
     private static final class Budget {
         private int perTick;

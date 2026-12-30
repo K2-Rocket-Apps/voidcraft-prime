@@ -44,7 +44,8 @@ class WarpVisualsHoldTest {
         v.accept(at(State.ENGAGING), 0);
         heardEvery50ms(v, 0, 15 * S);
         double spinUp = WarpVisuals.spinUpSeconds(Warp.Kind.NORMAL);
-        assertEquals(-1e-3, v.snapClock(15 * S), 1e-9, "15 s with no warp record: still drawn, never let go");
+        double held = v.snapClock(15 * S);
+        assertTrue(held < 0 && held >= -WarpVisuals.HELD_SECONDS, "15 s with no warp record: still drawn, never let go");
         assertEquals(15 - spinUp, v.overdue(15 * S), 1e-9, "how long past its 3 s the spin-up has waited");
         assertTrue(v.strip(15 * S), "her strip stays");
         assertTrue(v.bubble(15 * S).isPresent(), "her warp light stays");
@@ -82,9 +83,15 @@ class WarpVisualsHoldTest {
         long gone = WarpVisuals.STALE_NANOS + S;
         assertTrue(Double.isNaN(v.snapClock(gone)), "unheard of: let go");
         v.heard(gone);
-        assertFalse(Double.isNaN(v.snapClock(gone)), "heard again before the client gave the trip up: held again");
+        v.heard(gone + S);
+        assertTrue(Double.isNaN(v.snapClock(gone + S)), "heard again, but not of her: nothing pops back");
+        assertEquals(0, v.overdue(gone + S));
         v.accept(at(State.TRANSIT), 16 * S);
         assertEquals(0, v.snapClock(16 * S), 1e-9);
+        v.accept(at(State.IDLE), 30 * S);
+        v.accept(at(State.ENGAGING), 31 * S);
+        heardEvery50ms(v, 31 * S, 45 * S);
+        assertFalse(Double.isNaN(v.snapClock(45 * S)), "her next spin-up is held as ever");
     }
 
     @Test

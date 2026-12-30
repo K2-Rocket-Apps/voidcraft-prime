@@ -263,7 +263,7 @@ class WarpBreachTest implements WarpBreach.Sight {
         }
     }
 
-    /** The words are "The main ship's stream is ahead": it is there from the moment she is told of, not seconds later. */
+    /** The words are "The main ship's stream is ahead": it is there as soon as she is told of, not seconds later. */
     @Test
     void theStreamSheChasesIsThereAsSoonAsTheChaseIsTold() {
         way = Warp.Kind.RIPTIDE;
@@ -307,7 +307,8 @@ class WarpBreachTest implements WarpBreach.Sight {
                 0, told, (at - tearAt) / 1e9, 0, ChaseBerths.of(0, 0), 0, together, 0, false));
         if (second && !alone) {
             out.add(new WarpBreachCues.View(HOST, 11, Warp.BreachRole.HOST, 1, told,
-                    (at - tearAt) / 1e9 - ChaseBerths.beat(way, 1) / 20.0, 0, ChaseBerths.of(1, 0), 1, together, 0, false));
+                    (at - tearAt) / 1e9 - ChaseBerths.beat(way, 1) / 20.0, 0, ChaseBerths.of(1, 0), 1, together, 0,
+                    false));
         }
         return out;
     }

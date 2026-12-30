@@ -48,6 +48,12 @@ section always yields the same blocks.
   name.
 - Sections are committed keel-up as whole `BlockMutationPlan`s within a per-tick mutation budget
   (`-Dvoidcraft.scenario.buildMutationsPerTick`).
+- *December 2026:* and within a time budget, 15 ms of a tick by default (`scenario.buildMillisPerTick`,
+  `-Dvoidcraft.scenario.buildMillisPerTick`, `0` for none): once a tick has spent it, the next plan waits for the
+  next tick, and at least one plan goes in every tick. A plan's blocks depend only on how far the build has come,
+  so the same plans go in, in the same order; only how many a tick changes. Her 344 plans had gone in five a tick,
+  250 to 578 ms of the server thread a tick (`StreamedBuildTimeBudgetTest`; `SandboxCoscoSlowStreamTest` is her
+  built one plan a tick).
 - Fitting and discovery are watched by a no-progress watchdog (`StepOutcome.PROGRESS`), not a fixed
   timeout, so a big ship that is still making progress is never failed for being big.
 

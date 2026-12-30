@@ -104,8 +104,8 @@ class VsShipAdapterChunkResidencyTest {
     @Test
     @DisplayName("the cell Issue #95 measured live is beyond the two-chunk margin, so it is read as open space")
     void theIssue95CellIsBeyondTheMargin() {
-        // A live run logged DamageEngine resolving REGION_NOT_RESIDENT at chunk (-1791868, 768127), a beam's walk past a
-        // 7x7x1 plate. The nine-chunk margin was sized to hold it; since ADR-0057 D4 every walk that leaves the hull
+        // A live run logged DamageEngine resolving REGION_NOT_RESIDENT at chunk (-1791868, 768127), a beam's walk past
+        // a 7x7x1 plate. The nine-chunk margin was sized to hold it; since ADR-0057 D4 every walk that leaves the hull
         // takes such a cell as the open space it is, and CrossHullBeamIntegrationTest fires through it on a fake world
         // that keeps nothing beyond her extent resident. Here: it is not resident, and her own chunk ticks entities.
         AABBic voxels = new AABBi(-28669955, 128, 12290044, -28669948, 129, 12290051);

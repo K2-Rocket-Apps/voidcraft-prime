@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.mixin;
 
 import dev.voidcraft.adapter.fabric.client.bridge.TacticalHoloScreen;
+import dev.voidcraft.adapter.fabric.client.scenario.ScenarioCaptionClient;
 import dev.voidcraft.adapter.fabric.client.warp.WarpCamera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -22,8 +23,9 @@ public abstract class ChatComponentTacticalViewMixin {
     private void voidcraft$noChatOverTheView(GuiGraphics graphics, int tickCount, int mouseX, int mouseY,
             CallbackInfo callback) {
         Minecraft client = Minecraft.getInstance();
-        // The Movie has the scenario's words on its own picture; opening the chat shows it as always.
-        if (TacticalHoloScreen.showsView(client.screen) || WarpCamera.on() && client.screen == null) {
+        // The Movie has a scenario's words on its own picture. Without one, and when the chat is opened, it is shown.
+        if (TacticalHoloScreen.showsView(client.screen) || WarpCamera.on() && client.screen == null
+                && ScenarioCaptionClient.captions().speaks(System.nanoTime())) {
             callback.cancel();
         }
     }

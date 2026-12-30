@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import org.joml.Quaterniond;
+import org.joml.Quaterniondc;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
 import org.junit.jupiter.api.Test;
@@ -94,5 +96,47 @@ class VsEntityDraggingTest {
         Vector3d withHerNewTransform = new Vector3d(CORRIDOR).add(inHerFrame);
         assertFalse(VsEntityDragging.teleported(withHerOldTransform, PILOT));
         assertTrue(VsEntityDragging.teleported(withHerNewTransform, PILOT), "the server would have put them there");
+    }
+
+    /** The Cosco's ENGAGE turn (cosco-play15): 88 degrees about her up, in place, in one move. */
+    private static final Vector3dc COSCO = new Vector3d(604.5, 195.7, 42592.5);
+    private static final Quaterniondc FACING = new Quaterniond().rotateY(Math.toRadians(-40));
+    private static final Quaterniondc TURNED = new Quaterniond().rotateY(Math.toRadians(-40 - 88));
+
+    @Test
+    void aTurnInPlaceIsATeleportTooAndDragsNobody() {
+        // Her position did not move, so nothing counted the turn a teleport; the client dragged its pilot round her a
+        // second time after the server had put him on her turned deck, and reported a position 239.5 m away.
+        EntityDraggingInformation pilot = steppedOff(0);
+        assertFalse(VsEntityDragging.teleported(COSCO, COSCO), "her position alone says nothing happened");
+        assertTrue(VsEntityDragging.teleported(COSCO, TURNED, COSCO, FACING));
+        assertTrue(VsEntityDragging.forgetIfTeleported(pilot, COSCO, TURNED, COSCO, FACING));
+        assertFalse(pilot.isEntityBeingDraggedByAShip(), "the server's placement stands");
+    }
+
+    @Test
+    void theHardestTurnAnyShipFliesStillCarriesHerCrew() {
+        // The Halcyon turns at 90 degrees a second, 4.5 a tick; a client five ticks behind sees 22.5 at once.
+        EntityDraggingInformation crew = steppedOff(0);
+        Quaterniondc tick = new Quaterniond(FACING).rotateY(Math.toRadians(4.5));
+        Vector3d flown = new Vector3d(COSCO).add(12.5, 0, 0);
+        assertFalse(VsEntityDragging.forgetIfTeleported(crew, flown, tick, COSCO, FACING));
+        assertTrue(crew.isEntityBeingDraggedByAShip());
+        assertFalse(VsEntityDragging.teleported(COSCO, new Quaterniond(FACING).rotateY(Math.toRadians(22.5)), COSCO,
+                FACING), "a lagging client's catch-up is not a teleport");
+    }
+
+    @Test
+    void aTurnIsMeasuredTheShortWayRoundWhicheverSignHerQuaternionHas() {
+        Quaterniond same = new Quaterniond(FACING);
+        same.x = -same.x;
+        same.y = -same.y;
+        same.z = -same.z;
+        same.w = -same.w;
+        assertEquals(0, VsEntityDragging.turnDegrees(FACING, same), 1e-6);
+        assertEquals(88, VsEntityDragging.turnDegrees(FACING, TURNED), 1e-6);
+        assertEquals(88, VsEntityDragging.turnDegrees(TURNED, FACING), 1e-6);
+        assertEquals(170, VsEntityDragging.turnDegrees(FACING,
+                new Quaterniond(FACING).rotateY(Math.toRadians(-190))), 1e-6, "the short way round");
     }
 }

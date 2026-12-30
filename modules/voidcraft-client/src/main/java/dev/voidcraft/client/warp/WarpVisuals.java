@@ -90,6 +90,7 @@ public final class WarpVisuals {
         }
         current = progress;
         receivedAt = now;
+        givenUp = false;
         return true;
     }
 
@@ -136,6 +137,7 @@ public final class WarpVisuals {
         unwindAt = Long.MIN_VALUE;
         warnedAt = Long.MIN_VALUE;
         heardAt = Long.MIN_VALUE;
+        givenUp = false;
         group = List.of();
         // The way of a trip that is over for them: kept, it would time the next one's spin-up (review, 2026-12-28).
         way = Kind.NORMAL;
@@ -149,6 +151,21 @@ public final class WarpVisuals {
     public static final double BOW_SECONDS = SPIN_UP_NANOS / 1e9;
     /** How far short of the snap a drawn bow waits for it. */
     static final double HELD_SECONDS = 1e-3;
+    /** How long a hull held at the snap for a late server takes to stop shaking, seconds. */
+    private static final double SETTLES_SECONDS = 0.5;
+
+    /**
+     * The snap clock of a ship nobody has said is gone yet: it runs to {@link #HELD_SECONDS} short of the snap, waits
+     * there, and in the next half second creeps through what is left without ever reaching it. The hull's shake goes
+     * by that last bit ({@link WarpMotion#departure}): whole when the word comes on time, gone when it is late.
+     *
+     * @param run seconds past the end of her spin-up, negative before it
+     * @return the clock, always under 0
+     */
+    static double heldClock(double run) {
+        return run < -HELD_SECONDS ? run : -HELD_SECONDS * (1 - 0.999 * WarpMotion.ease(0, SETTLES_SECONDS, run));
+    }
+
     /** How long after the snap the strings still whip. */
     public static final double SNAP_SECONDS = 2.2;
     /** How long the net goes on catching her after she drops out. */
@@ -213,7 +230,7 @@ public final class WarpVisuals {
         double k;
         if (current.state() == State.ENGAGING) {
             // Drawn and held until the server says she has gone: 0 is the snap itself, and nothing may flash before it.
-            k = Math.min(-HELD_SECONDS, (now - engageAt) / 1e9 - spinUpSeconds(way));
+            k = heldClock((now - engageAt) / 1e9 - spinUpSeconds(way));
         } else if (transitAt != Long.MIN_VALUE && transitAt >= engageAt
                 && (current.state() == State.TRANSIT || collapseAt >= transitAt)) {
             k = (now - transitAt) / 1e9;
@@ -433,11 +450,14 @@ public final class WarpVisuals {
 
     private boolean fresh(long now) {
         return current.state() == State.IDLE || now - receivedAt <= STALE_NANOS
-                || current.state() == State.ENGAGING && heardAt != Long.MIN_VALUE && now - heardAt <= STALE_NANOS;
+                || current.state() == State.ENGAGING && !givenUp && heardAt != Long.MIN_VALUE
+                && now - heardAt <= STALE_NANOS;
     }
 
     /** When anything at all was last heard from the server, or {@link Long#MIN_VALUE}. */
     private long heardAt = Long.MIN_VALUE;
+    /** Her spin-up was let go for a silence: only a record of hers takes it up again, not any packet that comes. */
+    private boolean givenUp;
 
     /**
      * Anything at all was heard from the server: a packet of any kind, however late its warp record is. The Cosco hang
@@ -450,6 +470,9 @@ public final class WarpVisuals {
      * @param now the client's monotonic clock when it was heard, nanoseconds
      */
     public void heard(long now) {
+        if (current.state() == State.ENGAGING && now - Math.max(heardAt, receivedAt) > STALE_NANOS) {
+            givenUp = true;
+        }
         if (heardAt == Long.MIN_VALUE || now > heardAt) {
             heardAt = now;
         }

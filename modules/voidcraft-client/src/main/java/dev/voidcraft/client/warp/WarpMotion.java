@@ -74,9 +74,9 @@ public final class WarpMotion {
             if (calm) {
                 return new Pose(-CROUCH * c * 0.25, 0, 0, 1, true, bubble, reveal, 1, engines);
             }
-            // Still by the instant she is held on while the server has yet to say she has gone: at 0.008 of her length a
-            // 300 m ship would be thrown metres from side to side, five times a second, for as long as that takes.
-            double s = 0.008 * c * (1 - ease(-0.05, -WarpVisuals.HELD_SECONDS, k));
+            // She shakes right up to the snap. Held there for a late server (WarpVisuals.heldClock) she comes to rest:
+            // at 0.008 of her length a 300 m ship would be thrown metres from side to side for as long as that takes.
+            double s = 0.008 * c * Math.min(1, -k / WarpVisuals.HELD_SECONDS);
             return new Pose(-CROUCH * c, jolt(t, 3) * s, jolt(t, 6) * s, 1 - 0.10 * c, true, bubble,
                     reveal, 1, engines);
         }

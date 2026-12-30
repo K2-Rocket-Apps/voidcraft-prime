@@ -1070,7 +1070,8 @@ public final class HelmNavigationMapScreen extends Screen {
             }
         }
         double[] ship = frame.ship().map(at -> new double[] {at[0], at[1]}).orElse(null);
-        int pointed = NavWarpMarks.drawAll(graphics, view, spots, ship, inMap(mouseX, mouseY) ? mouseX : -99, mouseY, t);
+        int pointed = NavWarpMarks.drawAll(graphics, view, spots, ship, inMap(mouseX, mouseY) ? mouseX : -99, mouseY,
+                t);
         label(graphics, NavWarpMarks.count(view).getString(), mapX + 6, mapY + mapHeight - 24, 0x5FE0BE);
         return pointed;
     }

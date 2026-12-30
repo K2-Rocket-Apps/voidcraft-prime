@@ -41,21 +41,42 @@ class WarpCaptionTest {
     void theyStandOverTheHotbarAndFitTheScreen() {
         for (int[] screen : new int[][] {{320, 240}, {427, 240}, {640, 360}, {960, 540}}) {
             for (int lines = 0; lines <= 5; lines++) {
-                WarpCaption.Layout at = WarpCaption.Layout.of(screen[0], screen[1], 420, lines, false);
+                WarpCaption.Layout at = WarpCaption.Layout.of(screen[0], screen[1], 420, lines, 0);
                 assertTrue(at.titleTop() >= 48, "clear of the warp strip at the top: " + at);
                 assertTrue(at.titleTop() + 9 * at.scale() <= at.lineTop(), "the title is over its line");
                 assertTrue(at.lineTop() + lines * 11 <= screen[1] - 68, "over the action bar");
                 assertTrue(420 * at.scale() <= screen[0], "no wider than the screen");
             }
         }
-        assertEquals(2f, WarpCaption.Layout.of(640, 360, 120, 1, false).scale());
+        assertEquals(2f, WarpCaption.Layout.of(640, 360, 120, 1, 0).scale());
+    }
+
+    /** The strip's checks reach further down the longer the list of them is; the words go under it, smaller. */
+    @Test
+    void theyStandUnderTheStripsFailingChecks() {
+        assertEquals(WarpCaption.HEAD, WarpCaption.head(false, false, 0));
+        assertEquals(WarpCaption.HEAD, WarpCaption.head(true, false, 0));
+        assertTrue(WarpCaption.head(true, true, 0) >= 50, "clear of her sensors' line");
+        for (int failing = 1; failing <= 6; failing++) {
+            int foot = 39 + 10 * Math.min(4, failing);
+            int head = WarpCaption.head(true, false, failing);
+            assertTrue(head > foot, failing + " checks end at " + foot + ", the title starts at " + head);
+            WarpCaption.Layout at = WarpCaption.Layout.of(427, 240, 200, 1, head);
+            assertTrue(at.lineTop() + 11 <= 240 / 2 - 8, "and over the crosshair still: " + at);
+        }
+    }
+
+    @Test
+    void aNumberTooLongToCountIsLeftAsItIs() {
+        String far = "Contact in 99999999999999999999 s";
+        assertEquals(far, WarpCaption.counted(far, 3));
     }
 
     @Test
     void throughOnesOwnEyesTheyLeaveTheChatAndTheCrosshairFree() {
         for (int[] screen : new int[][] {{427, 240}, {640, 360}, {960, 540}}) {
             for (int lines = 0; lines <= 2; lines++) {
-                WarpCaption.Layout at = WarpCaption.Layout.of(screen[0], screen[1], 200, lines, true);
+                WarpCaption.Layout at = WarpCaption.Layout.of(screen[0], screen[1], 200, lines, WarpCaption.HEAD);
                 assertTrue(at.titleTop() >= 48, "clear of the warp strip at the top: " + at);
                 assertTrue(at.titleTop() + 9 * at.scale() <= at.lineTop(), "the title is over its line");
                 assertTrue(at.lineTop() + lines * 11 <= screen[1] / 2 - 8, "over the crosshair: " + at);

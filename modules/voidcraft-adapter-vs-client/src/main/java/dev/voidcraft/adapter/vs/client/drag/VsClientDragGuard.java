@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.vs.client.drag;
 
+import dev.voidcraft.model.physics.TeleportTurn;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -7,9 +8,9 @@ import java.util.Objects;
 import java.util.OptionalLong;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
+import org.joml.Quaterniondc;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
-import org.joml.Quaterniondc;
 import org.valkyrienskies.core.api.ships.ClientShip;
 import org.valkyrienskies.core.api.ships.Ship;
 import org.valkyrienskies.mod.api.ValkyrienSkies;
@@ -62,7 +63,9 @@ public final class VsClientDragGuard {
         }
         Vector3dc now = ship.getTransform().getPositionInWorld();
         Vector3dc before = ship.getPrevTickTransform().getPositionInWorld();
-        boolean jumped = now.distance(before) > TELEPORT_METRES;
+        boolean jumped = now.distance(before) > TELEPORT_METRES
+                || TeleportTurn.teleported(turnDegrees(ship.getTransform().getShipToWorldRotation(),
+                        ship.getPrevTickTransform().getShipToWorldRotation()));
         boolean away = now.distance(entity.getX(), entity.getY(), entity.getZ()) > TELEPORT_METRES;
         if (!jumped && !away) {
             return OptionalLong.empty();
@@ -106,5 +109,10 @@ public final class VsClientDragGuard {
     private static double yaw(Quaterniondc rotation) {
         Vector3d bow = rotation.transform(new Vector3d(0, 0, 1));
         return Math.toDegrees(Math.atan2(bow.x, bow.z));
+    }
+
+    /** {@link TeleportTurn#degrees} between two of her rotations. */
+    public static double turnDegrees(Quaterniondc a, Quaterniondc b) {
+        return TeleportTurn.degrees(a.x(), a.y(), a.z(), a.w(), b.x(), b.y(), b.z(), b.w());
     }
 }

@@ -519,6 +519,7 @@ public final class WarpClient {
         overShip = -1;
         FOLLOW.forget();
         steppedOff = false;
+        lastGroup = null;
         MovieWarpAudio.forgetTrip();
         WarpScanView.forget();
         WarpHullModel.clear();
@@ -689,12 +690,14 @@ public final class WarpClient {
                     WarpPalette.of(VISUALS.emergency(), access.colorSafePalette(), shudder), MOVIE));
         }
         long told = System.nanoTime();
+        int head = WarpCamera.on() ? 0 : WarpCaption.head(VISUALS.strip(now), VISUALS.sensors(now).isPresent(),
+                (int) VISUALS.current().checks().stream().filter(check -> !check.passes()).count());
         var words = ScenarioCaptionClient.captions().current(told);
         words.ifPresent(w -> WarpCaption.draw(graphics, minecraft.font, w.caption().title(), w.caption().line(),
-                w.caption().warning(), w.ageSeconds(), w.leftSeconds(), !WarpCamera.on(), access.motionReduced()));
+                w.caption().warning(), w.ageSeconds(), w.leftSeconds(), head, access.motionReduced()));
         WarpCaption.closing(WarpChaseClient.cues().alert(told), words.isPresent()).ifPresent(alert -> WarpCaption.draw(
                 graphics, minecraft.font, Component.translatable(alert.translationKey(), alert.args()).getString(), "",
-                true, Math.max(0, 17 - alert.contactTicks() / 20.0), alert.contactTicks() / 20.0, !WarpCamera.on(),
+                true, Math.max(0, 17 - alert.contactTicks() / 20.0), alert.contactTicks() / 20.0, head,
                 access.motionReduced()));
         if (!VISUALS.strip(now)) {
             return;
@@ -739,7 +742,7 @@ public final class WarpClient {
             }
         }
         int row = bottom + 3;
-        for (Warp.Check check : failing.subList(0, Math.min(4, failing.size()))) {
+        for (Warp.Check check : failing.subList(0, Math.min(WarpCaption.MOST_CHECKS, failing.size()))) {
             graphics.drawCenteredString(minecraft.font, "✕ " + check.check().text(), centreX, row, 0xFFFF9A8A);
             row += line + 1;
         }

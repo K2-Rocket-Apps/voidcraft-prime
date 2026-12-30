@@ -200,14 +200,27 @@ class WarpMotionTest {
     }
 
     @Test
-    void sheStandsStillOnTheInstantBeforeTheSnapHoweverLongSheIsHeldThere() {
-        double most = 0;
+    void sheShakesRightUpToTheSnapAndSettlesOnlyWhenTheServerIsLate() {
+        double onTime = 0;
+        double before = 0;
         for (double t = 0; t < 20; t += 0.013) {
-            Pose held = WarpMotion.departure(-WarpVisuals.HELD_SECONDS, t, false);
-            assertEquals(0, held.right(), EPS, "held for a late server, she is not thrown about");
-            assertEquals(0, held.up(), EPS);
-            most = Math.max(most, Math.abs(WarpMotion.departure(-0.05, t, false).right()));
+            before = Math.max(before, Math.abs(WarpMotion.departure(-0.05, t, false).right()));
+            onTime = Math.max(onTime, Math.abs(WarpMotion.departure(WarpVisuals.heldClock(0.03), t, false).right()));
+            Pose late = WarpMotion.departure(WarpVisuals.heldClock(1), t, false);
+            assertEquals(0, late.right(), 2e-5, "held for a late server, she is not thrown about");
+            assertEquals(0, late.up(), 2e-5);
         }
-        assertTrue(most > 0.007, "she shakes as before until a twentieth of a second before the snap");
+        assertTrue(before > 0.007 && onTime > 0.9 * before, "her last shake is hers on time: " + onTime);
+    }
+
+    @Test
+    void theHeldClockRunsToTheSnapAndNeverReachesIt() {
+        assertEquals(-1.5, WarpVisuals.heldClock(-1.5), EPS);
+        double last = -3;
+        for (double run = -3; run < 60; run += 0.007) {
+            double k = WarpVisuals.heldClock(run);
+            assertTrue(k >= last && k < 0, "0 is the snap itself: " + run + " gave " + k);
+            last = k;
+        }
     }
 }
