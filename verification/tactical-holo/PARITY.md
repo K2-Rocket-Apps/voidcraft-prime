@@ -355,6 +355,24 @@ The extras disappeared on POWER because the selectable list still ended at sixte
       card. Check the end of a whole-ship Disable without using a timer
       to decide the outcome. Repeat the reduced-motion tour.
 
+## Runs 58–59
+
+- [x] Run 58 completed all six pages, eleven shots and eight hits. Normal
+      and quarter-speed comparisons show the incoming identity at 150 ms
+      and LEFT 100% in both assessment rows before firing. A direct DEEP
+      reading added 30 B/s across three contacts in the saturated patrol
+      test. Settled report plus map and reserve cost 12,267 of 12,288 B/s.
+- [x] Matched the segmented control spring and right-hand shield cell
+      dimensions in code. Added an independent reduced-motion test.
+- [ ] Run 59 failed whole-ship Disable after 9,600 ticks. The server
+      registered 367 shots and 316 hits. Confirmed hull hits included
+      strikes with no block or component change. Trace the damage path.
+- [ ] In run 59 the same cell moved from slot 21 to 20 to 18. At tick
+      2308 a different cell briefly took the label before the solution
+      caught up. The first genuine change of reactor came at tick 3274.
+      Verify the versioned solution on the moving ship. All 887 automated
+      checks passed with the versioned report and cell-based mark.
+
 ## Handover
 
 - [ ] No unexplained visual, audio or functional differences in the paired review.

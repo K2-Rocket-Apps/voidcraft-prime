@@ -69,3 +69,19 @@ Crew and alliance sharing discard this row. The desk uses a fresh tracked readin
 only when it can resolve the bank. A shot can hit a different sector, so a
 confirmed impact takes precedence for firing progress. This adds no channel or
 change to update cadence.
+
+## Focus during survey changes
+
+An extended Tactical part list and the seat's solution can arrive in either
+order. Losing a component can shift a reactor into another slot even while the
+crew keeps the same order. A slot is meaningful only within its own survey.
+
+Base reports keep the v4 encoding. When a DEEP Tactical salvo resolves an
+additional row (16–143), the v5 report uses one byte for that index and two
+for the existing per-observer map version (1–1023). This replaces the four
+index bytes. The map version identifies the disclosed arrangement, independent
+of the component's private identity and revision. No coordinates are added.
+The client requires a matching token, version, index and class before pointing
+at a row. It follows the disclosed cell across renumbering. A missing or
+stale row has no focus mark. Older clients that only support v4 cannot decode
+a v5 Tactical report. Update server and client together.
