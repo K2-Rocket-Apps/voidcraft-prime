@@ -325,12 +325,10 @@ def build_pistol():
     bevel(cylinder((8.0, 8.7), 0.42, 13.6, 13.85, "gold", name="coupling"), 0.05, 2)
     cylinder((8.0, 8.7), 0.18, 13.85, 13.9, "glow_cyan", segments=16, name="coupling_glow")
 
-    # Holographic sight: base, a framed window, a tinted glass pane and a lit reticle.
+    # Open sight. The field kit carries a split reticle outside the center of the aperture.
     bevel(cuboid((7.35, 10.3, 8.6), (8.65, 10.7, 10.7), "polymer", "sight_base"), 0.08)
     frame_cut = cuboid((7.56, 10.86, 9.0), (8.44, 12.0, 10.0), None, "sight_window", cutter=True)
     cut(bevel(cuboid((7.36, 10.7, 9.3), (8.64, 12.2, 9.7), "gunmetal", "sight_frame"), 0.08), frame_cut)
-    cuboid((7.56, 10.86, 9.48), (8.44, 12.0, 9.52), "glass", "sight_glass")
-    cylinder((8.0, 11.42), 0.07, 9.43, 9.47, "glow_red", segments=12, name="reticle")
     bevel(cuboid((7.82, 10.3, 4.1), (8.18, 10.85, 4.5), "gunmetal", "front_sight"), 0.05, 2)
     cuboid((7.95, 10.7, 4.08), (8.05, 10.8, 4.1), "glow_cyan", "front_sight_dot")
 

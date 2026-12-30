@@ -861,9 +861,10 @@ public final class DamagePipeline {
                 dirty.add(cell);
             }
             if (strike.destroyed()) {
-                mutations.add(mutationFor(cell, profile.remnant()));
+                BlockTypeId remnant = equivalent == null ? profile.remnant() : equivalent.remnant();
+                mutations.add(mutationFor(cell, remnant));
                 dirty.add(cell);
-                if (profile.remnant().equals(BlockTypeId.AIR)) {
+                if (remnant.equals(BlockTypeId.AIR)) {
                     // Only a cell that actually becomes empty can sever the hull. A solid remnant
                     // still conducts, so counting it as a cut would report a false split.
                     emptied.add(cell);

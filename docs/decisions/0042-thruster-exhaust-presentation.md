@@ -10,8 +10,8 @@ policy remain as recorded here.
 - **Status:** **Proposed** — the presentation channel Issue #157 specified: the committed
   propulsion solution reaches a client as a bounded set of per-actuator plumes, published on a
   change-driven, coalesced, rate-limited cadence to the clients inside the same 192 m interest
-  radius the shield and weapon channels already use; an engine-agnostic client store times each
-  plume's cutoff; and `voidcraft-adapter-vs-client` resolves the Valkyrien Skies render transform
+  radius the shield and weapon channels already use; an engine-agnostic client store holds each
+  ship's set (its cutoff fade now only for the engine sound, Amendment 1); and `voidcraft-adapter-vs-client` resolves the Valkyrien Skies render transform
   that welds the exhaust to a moving, rotating hull. Proved by model, replication, client,
   geometry, packet, interest, level-of-detail and bandwidth tests on every `./gradlew build`.
 - **Decision date:** 2026-09-19
@@ -26,7 +26,8 @@ policy remain as recorded here.
   `ThrusterPlumeDetailTest`, `ThrusterPlumeCadenceTest`, `ThrusterPlumeProjectorTest`,
   `ThrusterPlumeCoordinatorTest`, `ThrusterPlumeEffectsTest`, `ThrusterPlumeGeometryTest`,
   `ThrusterPlumePacketTest`, `ThrusterPlumeBroadcastTest`, `ThrusterPlumeClientStateTest`,
-  `ThrusterPlumeLodBoundTest` and `ThrusterPlumeBandwidthTest`, on every `./gradlew build`
+  `ThrusterPlumeLodBoundTest`, `ThrusterPlumeBandwidthTest` and (Amendment 1) `ThrusterPlumeBroadcastHookTest`,
+  on every `./gradlew build`
 
 ## Context
 
@@ -89,8 +90,9 @@ line-of-sight test — is recorded here as future work rather than claimed.
 
 Interest is measured from the nozzles themselves, not from the hull's anchor: a capital hull can
 be longer than 192 m, and an anchor-centred sphere refused a player standing on their own aft deck
-beside a firing engine. The anchor is used only for the empty payload that announces a cut, where
-there are no nozzles left to measure from.
+beside a firing engine. Since Amendment 1 a publication is also heard from every nozzle of the
+previous set that went out, and from the anchor when one did: whoever stood by an engine is told it
+is cut, however long the hull.
 
 ## Decision D3 — `ActuatorExclusionReason` never rides this channel; `impaired` is one deliberate bit
 
@@ -121,7 +123,8 @@ distinct. A sputtering, discoloured engine is also what a damaged one looks like
 ## Decision D4 — Change-driven, coalesced and rate-limited, with a heartbeat and a bounded repeat of a cut
 
 `ThrusterPlumeCadence` holds every timing number both sides read, and `ThrusterPlumeCoordinator`
-applies them: never more often than five ticks per ship; publish when the set differs materially
+applies them: never more often than five ticks per ship, except that an engine going out is told on
+the tick it goes out (Amendment 1); publish when the set differs materially
 from the last one delivered — a plume gained, lost or moved, or a magnitude that moved by at least
 three percent of rating; republish a live set every twenty ticks regardless; and repeat the empty
 set that announces a cut twice more before going quiet.
@@ -241,3 +244,62 @@ block. `ShieldFieldRenderer.SURFACE_OFFSET_METRES` exists for the same reason.
   thruster is a block a player can place. The client interpolates nothing between publications, so
   a throttle ramp arrives as steps of at least 3% of rating at 4 Hz; smoothing it is a follow-up,
   not a claim made here.
+
+## Amendment 1 (2026-12-30) — An engine going out is told on its tick, and the picture does not fade
+
+The owner reported that when a ship braked, or her power was cut, her thruster light kept glowing
+for up to two seconds, on every hull. Two causes were the client's: the drawn jets and wakes read
+the store's fading view, and `EngineFires` kept a cut engine's glow; commit `aac889bcf` drew the
+fresh set alone. The rest was the server's, and is decided here.
+
+**A cut is told on its tick.** D4's five-tick interval held every publication, a cut included, so a
+burn's end reached the client up to four ticks late. Inside the interval the coordinator now asks a
+ship that is burning one narrower question, `PlumeSource.stillBurning`: which of the plumes it last
+delivered still burn. When fewer do, it sends those survivors at once, at their current magnitudes;
+an engine that lit inside the interval, or one the per-ship cap would give a plume to now, still
+waits for the interval. Engines are matched by position and actuator class, the two fields the wire
+already carries, so the answer discloses nothing D2 does not. A dark ship is not asked. The
+projector's `stillBurning` ignores the cap: a plume the cap hands to a brighter engine is not an
+engine gone out, and `ThrusterPlumeBandwidthTest` asserts a steady capital fleet sends no cut.
+
+**The bound.** Every packet, a cut too, costs one interval of a per-ship budget (`paidUntil`), and an
+ordinary publication waits until the interval has passed *and* the budget is no more than one
+interval ahead. A single cut therefore delays nothing, a ship averages at most one packet an
+interval however it trims, and over any `w` ticks a ship sends at most `w / 5 + 2 + n` packets,
+where `n` (at most 12) is the set the cuts shrink. Asking costs one pass over a burning ship's
+feasible actuators a tick inside its interval, and no allocation beyond the at most twelve matched
+plumes. Measured by `ThrusterPlumeBandwidthTest` at ADR-0003's six-ship tier over 30 s, per
+observer:
+
+| Case | Mean | Peak second | Publications |
+|---|---|---|---|
+| Six ships holding a steady burn | 1.03 KiB/s | — | 180, no cuts |
+| Six ships manoeuvring every tick (D5's worst case) | 4.10 KiB/s | — | 720 |
+| Six ships trimming half their engines on and off every tick | 2.86 KiB/s | 4.22 KiB/s | 732 |
+| Six ships cutting one more main engine every tick, then relighting | 1.66 KiB/s | 8.30 KiB/s | 732 |
+
+The arithmetic worst case is unchanged, six ships times one full packet four times a second
+(4.10 KiB/s); the test gates the mean of both cutting fixtures at that plus the cut burst, and the
+count at the `w / 5 + 2 + n` ceiling.
+
+**Every way a burn ends reaches the wire.** Helm brakes and released thrust, a power cut and a
+thruster broken or removed all change the same tick's propulsion solution (P5 writes the power
+fraction before P6 solves), so each is told on that tick, where each was up to four ticks late. Two
+paths sent no cut at all, and the client burned until `CLIENT_STALE_TICKS` (three seconds) expired
+the ship:
+
+- A failed solve (the physics view unavailable) left the previous solution in place, and the
+  heartbeat republished it for as long as the failure lasted, with no thrust behind it.
+  `ThrusterPlumeBroadcastHook` now projects only a solution of this ship and this tick.
+- A ship leaving the active set (quiescing, reconciling, missing), retired, or seen under another
+  incarnation or engine identity was forgotten without a word. The hook now releases her: the
+  coordinator sends the empty set to her last address and dimension when she was burning.
+
+A cut is also heard from every nozzle of the set it ends, not only the survivors and the anchor: on a
+long hull a player beside the stern, more than 192 m from the anchor, otherwise never heard her stern
+engines go out.
+
+**The picture does not fade.** `ThrusterPlumeEffects.exhaust` keeps its `CLIENT_DECAY_TICKS` fade, but
+only the engine sound reads it; what is drawn is `freshExhaust`, the set the server last said burns
+(`ThrusterPlumeClientState.drawn`, `ThrusterPlumeClientStateTest`). A ship holding station on hover
+or weight support after her pilot leaves really burns, and still shows it.

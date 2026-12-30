@@ -20,6 +20,26 @@ class Assets(unittest.TestCase):
         self.assertIn('voidcraft.ax07.controls',lang)
         for mode in ['penetrator','scatter','heavy_beam','super_torpedo']:
             self.assertIn('voidcraft.ax07.mode.'+mode,lang)
+    def test_player_variant(self):
+        item = 'annihilator_player'
+        lang = json.loads((RES/'lang/en_us.json').read_text(encoding='utf8'))
+        self.assertIn('item.voidcraft.'+item, lang)
+        self.assertNotEqual(lang['item.voidcraft.annihilator'], lang['item.voidcraft.'+item])
+        self.assertEqual(json.loads((RES/'models/item'/f'{item}.json').read_text())['parent'], 'builtin/entity')
+        data = ROOT/'voidcraft-bootstrap/src/main/resources/data/voidcraft/recipes'
+        self.assertFalse(any('voidcraft:'+item in f.read_text(encoding='utf8') for f in data.rglob('*.json')))
+
+    def test_pistol_has_an_open_sight(self):
+        import struct
+        data = (RES/'models/mesh/phaser_pistol.vmesh').read_bytes()
+        lo_x, lo_y, lo_z, hi_x, hi_y, hi_z, count = struct.unpack_from('<6fI', data, 8)
+        for i in range(count):
+            x, y, z = struct.unpack_from('<3H', data, 44+i*13)
+            pos = [16*(lo+(hi-lo)*v/65535) for lo, hi, v in
+                   [(lo_x,hi_x,x),(lo_y,hi_y,y),(lo_z,hi_z,z)]]
+            self.assertFalse(9.475 < pos[2] < 9.525 and 10.85 < pos[1] < 12.01
+                             and 7.55 < pos[0] < 8.45, 'opaque lens covers the reticle')
+
     def test_sound_bank(self):
         table = json.loads((RES/'sounds.json').read_text())
         sounds=set()

@@ -26,6 +26,22 @@ class ProfileWireTest {
     }
 
     @Test
+    void appendedSystemIdentifiersAndTheHighestCurrentRowRoundTrip() {
+        assertEquals(81, TickWork.DIAGNOSTICS.ordinal());
+        assertEquals(82, TickWork.FAR_HULLS.ordinal());
+        assertEquals(83, TickWork.REMOTE_TERRAIN.ordinal());
+        assertEquals(84, TickWork.FAR_HULL_GALLERY.ordinal());
+        int highest = TickWork.values().length - 1;
+        var request = new ProfileRequest(ProfilePage.SYSTEM, highest, 0);
+        assertEquals(request, ProfileWire.request(ProfileWire.encode(request)).orElseThrow());
+        var row = new WorkDetail.Row(highest, 250, 1500, 10, 14, 1 << 3);
+        var page = new WorkDetail(ProfilePage.SYSTEMS, 0, 0, 1, 20, 0, 1000, -1, 0,
+                0, 250, 700, 50, 0, 250, 20, java.util.List.of(row));
+        var frame = new ProfileFrame(8, 8120, rate, Optional.of(page), false);
+        assertEquals(frame, ProfileWire.frame(ProfileWire.encode(frame)).orElseThrow());
+    }
+
+    @Test
     void dedicatedSummaryHasNoDetailTailAndMalformationsAreRejected() {
         var publicFrame = new ProfileFrame(7, 7567, rate, Optional.empty(), false);
         var pub = ProfileWire.encode(publicFrame);
