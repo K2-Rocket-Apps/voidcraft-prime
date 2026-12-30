@@ -687,6 +687,47 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
 
 ## Current handover
 
+- [x] Build 155 reached TARGET on the primary display at 1600 by 900
+      with five contacts, quality 864, DEEP, LOCKED and no engagement
+      or fire order. All 527 selected tests passed. Format, source and
+      compiled architecture checks were clean. All 18 tabs loaded in
+      tactical-review155.html. The demo frames for the four controls
+      follow the input times by at most 8 ms.
+- [x] The blocked path now appears independently of YOU. The forward
+      weapon glow was 0.81 px apart folded, 6.01 px during CUT and
+      2.14 px after VIEW. Keep the residual during CUT under review.
+- [ ] Compare the approach marker falloff and dash thickness. The game
+      glow is softer. The centre of the sector puts it higher and to
+      the right in the restored view. The SHIELD_ASPECT disclosure has
+      six buckets. Do not infer an exact direction from the world.
+- [x] Run 152 kept the hull level throughout. The order ended with
+      bank_held while the lock was valid. A later launcher impact hit
+      the hull without a confirmed Disable. The playtest correctly
+      failed its Disable assertion. Preserved the 1,715 frames and audio.
+- [x] Run 154 confirmed Disable at 58.559 seconds with 27 shots and
+      20 hits. Roll increased through 0.042, 0.193 and 0.267 radians.
+      The camera basis now applies the demo's pitch and roll to the
+      hull, marks, beam impacts, shield and picks. The projector stays
+      level. Compare the demo, run 150 and run 154 in that order in
+      Tactical-list-154.mp4 at normal speed and quarter speed.
+- [x] Verified all 1,855 frame timestamps and the six page pairs.
+      The reveal averaged 48.9 fps and the engagement 40.3 fps. All
+      nine chapter pairs played at both speeds. Tactical-review-154.mp4
+      has 18 chapters and two audio tracks. Both reveals measured
+      −46.7 dBFS RMS. The FIRE interval measured −26.6 in the demo
+      and −32.0 in Minecraft with different impacts and fire rates.
+- [ ] Align the initial light ring during a pending explicit pick when a
+      current silhouette is available. The header now stays on contact 1
+      throughout the handoff in first154.png. Keep the second resolution
+      change, CUT and optical camera angle open. The real CAMERA feed in
+      swing154.png shows a level ship after Disable. The tilt belongs to
+      the hologram and cannot be assumed to be a physics update.
+- [ ] Check the green moving light on a disclosed collapsed facing in a
+      new fight. The six-page recording 154 predates the shield approach
+      indicator. The red point on the rim comes from Inside.path. The
+      cyan YOU marker comes from Tac.over and has separate clip bounds.
+      Only the centre of the disclosed sector is available in Minecraft.
+
 - [x] Run 151 on the primary display reached TARGET at 1600 by 900,
       focused on contact 1 of five at DEEP and LOCKED with quality 864,
       no firing and no engagement order. All 523 selected tests ran
