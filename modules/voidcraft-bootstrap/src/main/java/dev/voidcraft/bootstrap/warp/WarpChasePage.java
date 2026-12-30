@@ -87,7 +87,12 @@ final class WarpChasePage {
             rows.add(new WarpChaseProjection.Row(field.handle(), FIELD, field.kind(), 0, field.fromName(),
                     field.toName(), 0, ticks(field.etaTicks()), 0, chance));
         }
-        for (WarpScanProjection.WakeRow wake : seen.wakes()) {
+        // The youngest wakes first: a young wake is one that can be caught, and old ones of ships long gone (a run of
+        // chases in one arena left fifteen) would push it off the page's eight rows.
+        List<WarpScanProjection.WakeRow> youngest = new ArrayList<>(seen.wakes());
+        youngest.sort(java.util.Comparator.comparingInt(WarpScanProjection.WakeRow::ageTicks)
+                .thenComparingInt(WarpScanProjection.WakeRow::handle));
+        for (WarpScanProjection.WakeRow wake : youngest) {
             // SLIPSTREAM names a field before a wake, so a wake under a field's number could not be chased by it.
             if (wake.end() != WarpScanProjection.WakeEnd.DEPARTED || !shown.add(wake.handle())) {
                 continue;

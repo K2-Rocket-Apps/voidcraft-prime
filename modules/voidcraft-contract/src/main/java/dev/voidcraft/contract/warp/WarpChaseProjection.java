@@ -13,7 +13,7 @@ import java.util.Optional;
  * latest picture and her pursuit, so it shows nothing the scanner picture does not, and the one she chases. Ships are
  * named by the reading ship's own handles, the ones SLIPSTREAM takes; no ship key and no place is in it.
  *
- * @param rows at most {@link #MAX_ROWS}, the one chased first, then the nearest
+ * @param rows at most {@link #MAX_ROWS}, the one chased first, then the nearest fields, then the youngest wakes
  * @param chased the handle of the one being chased, or -1 when there is no chase
  * @param side which side of her the chaser comes out on
  * @param join how the chase stands
