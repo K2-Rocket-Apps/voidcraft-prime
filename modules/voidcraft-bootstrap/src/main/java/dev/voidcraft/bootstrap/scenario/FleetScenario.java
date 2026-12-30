@@ -163,13 +163,13 @@ public final class FleetScenario implements ScenarioDefinition {
 
     @Override
     public List<ScenarioStep> script(ScenarioRun run) {
-        return script(run, SandboxScenario::endeavour, List.of(), List.of());
+        return script(run, SandboxScenario::endeavour, List.of(), List.of(), true);
     }
 
     // The Tactical playtest uses the same boarding, protection and combat loop with its own fitted arena.
     static List<ScenarioStep> script(ScenarioRun run,
             java.util.function.Function<CrewedShip, List<ScenarioStep>> buildFlagship,
-            List<ScenarioStep> additionalShips, List<ScenarioStep> commissioning) {
+            List<ScenarioStep> additionalShips, List<ScenarioStep> commissioning, boolean pads) {
         int count = run.context().size() > 0 ? run.context().size() : SIZE.defaultValue();
         Optional<HullProfile> capital = SandboxScenario.capital(run);
         boolean cosco = capital.isPresent();
@@ -207,8 +207,9 @@ public final class FleetScenario implements ScenarioDefinition {
         }
         for (int i = 0; i < count; i++) {
             int index = i;
-            steps.addAll(cosco ? corvette(index, endeavour.toString(), r -> coscoAim(r, flagship, hull[0], index), true)
-                    : corvette(index, flagship, r -> endeavourAim(r, index), false));
+            steps.addAll(cosco
+                    ? corvette(index, endeavour.toString(), r -> coscoAim(r, flagship, hull[0], index), true, pads)
+                    : corvette(index, flagship, r -> endeavourAim(r, index), false, pads));
         }
         // Task #54: every ship stands on its pad now, and the open arena between them need not tick.
         steps.addAll(additionalShips);
@@ -346,7 +347,7 @@ public final class FleetScenario implements ScenarioDefinition {
      *     rather than on the ground: a capital hull's rim stands far above the arena floor
      */
     private static List<ScenarioStep> corvette(int index, String flagship,
-            java.util.function.Function<ScenarioRun, WorldPoint> aimOf, boolean level) {
+            java.util.function.Function<ScenarioRun, WorldPoint> aimOf, boolean level, boolean pads) {
         Station station = STATIONS.get(index);
         String name = name(index);
         String key = ScenarioShip.keyOf(name);
@@ -370,8 +371,10 @@ public final class FleetScenario implements ScenarioDefinition {
             r.note(String.format(java.util.Locale.ROOT, "%s laid at (%d, %d, %d), on her point at y %.1f",
                     name, plate[0].x(), plate[0].y(), plate[0].z(), aim[0].y()));
         }));
-        steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, key + "-pad",
-                r -> FleetGeometry.corvettePad(plate[0], facing)));
+        if (pads) {
+            steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, key + "-pad",
+                    r -> FleetGeometry.corvettePad(plate[0], facing)));
+        }
         steps.addAll(ScenarioBuild.ship(ScenarioLifecycle.SETUP, name, r -> plate[0],
                 (r, ship) -> ship.plateCentre(),
                 (r, ship) -> {

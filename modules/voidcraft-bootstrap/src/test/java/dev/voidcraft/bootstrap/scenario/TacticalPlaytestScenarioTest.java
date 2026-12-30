@@ -9,6 +9,7 @@ import dev.voidcraft.bootstrap.devcommand.DevTargeting;
 import dev.voidcraft.domain.ewar.EwarTypes;
 import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.sensor.SensorTypes;
+import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.ewar.EwarExtension;
 import dev.voidcraft.model.ewar.EwarMode;
@@ -61,6 +62,8 @@ class TacticalPlaytestScenarioTest {
         assertTrue(ctx.systems().sides().owns(capital.key())
                 && !ctx.systems().sides().sameSide(own.key(), capital.key()));
         assertEquals(2, read.components(own.key(), LauncherTypes.MAGAZINE).size());
+        assertEquals(2, read.components(own.key(), WeaponTypes.PHASER_ARRAY).size());
+        assertTrue(!ctx.ground().isEmpty(), "the overworld engagement still needs pads");
         assertEquals(1, read.components(own.key(), SensorTypes.FIRE_CONTROL_ARRAY).size());
         assertEquals(1, read.components(own.key(), SensorTypes.STRUCTURAL_SCANNER).size());
         assertEquals(1, read.components(capital.key(), EwarTypes.DECOY_LAUNCHER).size());

@@ -1,5 +1,6 @@
 package dev.voidcraft.bootstrap.scenario;
 
+import dev.voidcraft.adapter.fabric.space.SpaceDimension;
 import dev.voidcraft.domain.ewar.EwarTypes;
 import dev.voidcraft.domain.match.SideId;
 import dev.voidcraft.domain.power.PowerTypes;
@@ -64,30 +65,34 @@ final class TacticalPlaytestScenario implements ScenarioDefinition {
 
     @Override
     public List<ScenarioStep> script(ScenarioRun run) {
+        // In orbit the ships float. Packed ice beneath them obstructs the optical camera.
+        boolean pads = !SpaceDimension.KEY.equals(run.context().dimension());
         var extras = new ArrayList<ScenarioStep>();
         // The demo's blade escort, built and powered like the sandbox ship. Keep the bow gun lane clear.
         extras.addAll(SandboxScenario.strake(new CrewedShip(SandboxScenario.STRAKE), "blade", -42, 104,
-                BlockFacing.NORTH, true));
+                BlockFacing.NORTH, pads));
         var capital = new CrewedShip(CAPITAL);
         Blueprint refit = EndeavourTwoHull.blueprint();
         refit.set(new BlockCell(0, 5, 22), EwarTypes.DECOY_LAUNCHER_BLOCK, BlockFacing.SOUTH);
-        extras.addAll(SandboxScenario.endeavour(capital, "capital", 82, 90, BlockFacing.SOUTH, true, refit,
+        extras.addAll(SandboxScenario.endeavour(capital, "capital", 82, 90, BlockFacing.SOUTH, pads, refit,
                 SandboxScenario.fitted()));
-        extras.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, "escort-pad", r -> {
-            BlockCell at = r.context().requireSite().cell(111, 0, 45);
-            return BlockRegion.between(at.offset(-8, 0, -6), at.offset(8, 0, 6));
-        }));
+        if (pads) {
+            extras.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, "escort-pad", r -> {
+                BlockCell at = r.context().requireSite().cell(111, 0, 45);
+                return BlockRegion.between(at.offset(-8, 0, -6), at.offset(8, 0, 6));
+            }));
+        }
         extras.addAll(ScenarioBuild.ship(ScenarioLifecycle.SETUP, ESCORT,
                 r -> r.context().requireSite().cell(111, 1, 45), (r, ship) -> ship.plateCentre(),
                 (r, ship) -> EndeavourHull.targetDrone(),
                 ScenarioBuild.fitted(List.of(StationRoles.TACTICAL), PowerTypes.GENERATOR, 2,
                         ShieldEmitterTypes.EMITTER, 1)));
-        return FleetScenario.script(run, TacticalPlaytestScenario::flagship, extras, List.of(
+        return FleetScenario.script(run, ship -> flagship(ship, pads), extras, List.of(
                 ScenarioStep.act(ScenarioLifecycle.SETUP, "tactical-commission", "assign sides and decoys",
-                        TacticalPlaytestScenario::commission)));
+                        TacticalPlaytestScenario::commission)), pads);
     }
 
-    private static List<ScenarioStep> flagship(CrewedShip ship) {
+    private static List<ScenarioStep> flagship(CrewedShip ship, boolean pads) {
         // A new, face-fed branch from the original nose spine. Both dishes see the forward gunship.
         Blueprint hull = EndeavourHull.blueprint();
         // The two added sensors draw 490 W. One capital core keeps the shields and nose bus fully served.
@@ -96,7 +101,11 @@ final class TacticalPlaytestScenario implements ScenarioDefinition {
         hull.set(new BlockCell(0, 6, 22), PowerTypes.CONDUIT_BLOCK);
         hull.set(new BlockCell(-1, 6, 22), SensorTypes.FIRE_CONTROL_ARRAY_BLOCK, BlockFacing.SOUTH);
         hull.set(new BlockCell(1, 6, 22), SensorTypes.STRUCTURAL_SCANNER_BLOCK, BlockFacing.SOUTH);
-        return SandboxScenario.endeavour(ship, "", 0, 0, BlockFacing.SOUTH, true, hull, SandboxScenario.fitted());
+        // Train one of the two existing light arrays down the firing lane. The side mounts
+        // cannot bear on Strake, and the bow turret covers just five degrees dead ahead.
+        hull.clear(EndeavourHull.STARBOARD_PHASER);
+        hull.set(new BlockCell(0, 6, 23), EndeavourHull.PHASER_ARRAY_LIGHT, BlockFacing.SOUTH);
+        return SandboxScenario.endeavour(ship, "", 0, 0, BlockFacing.SOUTH, pads, hull, SandboxScenario.fitted());
     }
 
     private static void commission(ScenarioRun run) {
