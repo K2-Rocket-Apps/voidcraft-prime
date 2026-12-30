@@ -56,7 +56,7 @@ final class BridgeTactical {
     private long changed;
     private HoloPage page;
     private int compact;
-    private double magnification = 1.46;
+    private double magnification = 1;
     private boolean hitView;
     private final int[] eyes = new int[HoloPage.values().length];
     private double yaw, pitch;
@@ -204,8 +204,7 @@ final class BridgeTactical {
         if (page != HoloPage.VIEW || !follow && HoloExteriorView.showing() != HoloExteriorView.Source.FWD) {
             return false;
         }
-        double base = !follow ? 1 : hitView ? 7 : 1.46;
-        magnification = Math.max(Math.max(1, .4 * base), Math.min(4 * base, magnification * Math.pow(1.15, delta)));
+        magnification = Math.max(follow ? .4 : 1, Math.min(4, magnification * Math.pow(1.15, delta)));
         return true;
     }
     private final TacticalVolley volley = new TacticalVolley();
@@ -833,6 +832,9 @@ final class BridgeTactical {
         g.p.outline(new double[] {x - r, y, x, y - r, x + r, y, x, y + r}, 4, rgb, 1, 1.45);
     }
 
+    private final double[] lostAbility = new double[4];
+    private long abilityAt, abilityToken;
+
     private void targetCard(Box box) {
         int x = box.x() + 3, y = box.y() + 2, h = g.u(21);
         int r = box.right() - 3;
@@ -860,20 +862,47 @@ final class BridgeTactical {
             return;
         }
         y += h + g.u(10);
-        g.text(t("she_can"), x + 1, y, g.u(54), DIM);
+        double px = box.x() + g.u(5);
+        String caption = t("she_can");
+        g.text(caption, px, y, g.u(54), DIM);
+        px += g.u(length(caption) + 6);
+        long token = f.designated.token().value();
+        double dt = Math.min(.1, Math.max(0, f.nowMs - abilityAt) * .001);
+        double step = token != abilityToken || f.config.motionReduced() ? 1 : 1 - Math.exp(-8 * dt);
+        abilityToken = token;
+        abilityAt = f.nowMs;
+        var report = contact(f);
+        boolean deep = report != null && report.tier() == dev.voidcraft.model.sensor.ScanTier.DEEP;
+        String[] names = {t("move"), t("shoot"), t("shield"), t("see")};
         int i = 0;
         for (TargetGroup group : List.of(TargetGroup.PROPULSION, TargetGroup.WEAPONS,
                 TargetGroup.SHIELDS, TargetGroup.SENSORS)) {
             boolean known = count(group, false) > 0;
             boolean works = count(group, true) > 0;
-            int px = x + g.u(57 + i * 51);
-            if (known && works) {
-                BridgeIcon.OK.draw(g, px + g.u(4), y, g.u(9), GREEN, 1);
-            } else {
-                g.text(known ? "x" : "?", px, y, 8, known ? RED : DIM);
+            if (group == TargetGroup.PROPULSION) {
+                known |= count(TargetGroup.EWAR, false) > 0;
+                works |= count(TargetGroup.EWAR, true) > 0;
+            } else if (group == TargetGroup.SHIELDS) {
+                known = true;
+                works = false;
+                for (int side = 0; side < 6; side++) {
+                    long charge = facePercent(side);
+                    known &= charge >= 0;
+                    works |= charge > 0;
+                }
+                known |= works;
             }
-            String[] names = {t("move"), t("shoot"), t("shield"), t("see")};
-            g.text(names[i], px + g.u(10), y, g.u(37), known ? INK : DIM);
+            known &= deep;
+            if (known) {
+                (works ? BridgeIcon.OK : BridgeIcon.NO).draw(g, px + g.u(4), y, g.u(8), works ? GREEN : RED, 1);
+            }
+            double width = length(names[i]);
+            g.text(names[i], px + g.u(10), y, g.u(width + 1), !known ? DIM : works ? INK : blend(RED, WHITE, .3));
+            lostAbility[i] += ((known && !works ? 1 : 0) - lostAbility[i]) * step;
+            if (known && lostAbility[i] > .02) {
+                g.fill(px + g.u(9), y - .5 * g.k, (width + 2) * g.k * lostAbility[i], g.k, RED, .95);
+            }
+            px += g.u(width + 16);
             i++;
         }
         drawAssessment(box);
@@ -2382,7 +2411,7 @@ final class BridgeTactical {
     private void selectLens(int index) {
         follow = index < 2;
         hitView = index == 1;
-        magnification = index == 3 ? 1 : hitView ? 7 : 1.46;
+        magnification = 1;
         yaw = pitch = 0;
         if (index == 2) {
             HoloExteriorView.reset();
@@ -2469,6 +2498,24 @@ final class BridgeTactical {
         }
     }
 
+    /** Guns.camera frames the observed length at 52 degrees. Crop the approved feed to that angle. */
+    private double opticalZoom(HoloExteriorView.Shown shown, Box viewport) {
+        var target = f.designated;
+        if (target == null || !target.sized() || shown.pose().isEmpty()) {
+            return Math.max(1, magnification * (hitView ? 7 : 1.46));
+        }
+        var view = shown.pose().orElseThrow();
+        double depth = (target.positionX() - view.eyeX()) * view.forwardX()
+                + (target.positionY() - view.eyeY()) * view.forwardY()
+                + (target.positionZ() - view.eyeZ()) * view.forwardZ();
+        double size = 2 * target.hullRadiusMetres();
+        double distance = (hitView ? Math.max(22, size * .55) : size * .98 + 22)
+                * Math.max(1.12, .85 * viewport.h() / viewport.w() + .40);
+        double targetFocal = viewport.h() / (2 * Math.tan(Math.toRadians(26)));
+        double feedFocal = view.focalPixels() * Math.max(viewport.h(), viewport.w() * 9. / 16) / view.height();
+        return Math.max(1, Math.min(12, magnification * depth / distance * targetFocal / feedFocal));
+    }
+
     private void trackedPicture(HoloExteriorView.Shown shown, Box viewport, double power,
             boolean atHit) {
         double[] target = new double[2];
@@ -2552,7 +2599,8 @@ final class BridgeTactical {
             // Magnify the approved optical feed in place. No camera can move to the enemy ship.
             g.p.clip(box.x(), box.y(), box.w(), box.h());
             boolean forward = shown.source() == HoloExteriorView.Source.FWD;
-            trackedPicture(shown, box, tracking || forward ? magnification : 1, tracking && hitView);
+            trackedPicture(shown, box, tracking ? opticalZoom(shown, box) : forward ? magnification : 1,
+                    tracking && hitView);
             g.p.unclip();
         } else {
             g.pass(BridgePrograms.GLASS);

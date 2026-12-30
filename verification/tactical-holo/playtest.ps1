@@ -27,6 +27,13 @@ New-Item -Path $game -ItemType Directory | Out-Null
     'soundCategory_record:0.0'
     'tutorialStep:none'
 ) | Set-Content -LiteralPath (Join-Path $game 'options.txt') -Encoding Ascii
+if ($env:VOIDCRAFT_TACTICAL_RANGE -eq '1') {
+    # The optical feed only sees ships loaded by this isolated integrated server.
+    $vs = Join-Path $game 'config\valkyrienskies'
+    New-Item -ItemType Directory -Path $vs -Force | Out-Null
+    @('shipLoadDistance = 416.0', 'shipUnloadDistance = 480.0') |
+        Set-Content -LiteralPath (Join-Path $vs 'vs-core-server.toml') -Encoding Ascii
+}
 if ($Smoke -and $env:VOIDCRAFT_TACTICAL_REDUCED -eq '1') {
     $config = Join-Path $game 'config'
     New-Item -ItemType Directory -Path $config -Force | Out-Null
