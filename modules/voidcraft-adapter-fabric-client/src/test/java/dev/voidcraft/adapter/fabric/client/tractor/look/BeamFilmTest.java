@@ -107,4 +107,49 @@ class BeamFilmTest {
             assertTrue(BeamFilm.looks(beams + 1, 10.0) <= BeamFilm.looks(beams, 10.0));
         }
     }
+
+    /** What the shader is told no part of it goes beyond; too little cuts the flare off, too much costs time. */
+    @Test
+    void theRoomItIsDrawnInHoldsAllOfIt() {
+        for (double length : new double[] {2.0, 6.0, 20.0, 47.0, 200.0}) {
+            for (double strain : new double[] {0.0, 0.5, 1.0}) {
+                BeamFilm.Width width = BeamFilm.Width.of(1.0, length, 60.0);
+                double most = 0.0;
+                for (int i = 0; i <= 1000; i++) {
+                    double u = i / 1000.0;
+                    double radius = (width.emitter() + (width.grip() - width.emitter()) * Math.pow(u, 1.4))
+                            * (1.0 + 0.7 * Math.exp(-u * length / width.emitter() * 0.35)) * (1.0 + 0.12 * strain);
+                    most = Math.max(most, radius * 1.5);
+                }
+                most += strain * strain * width.grip() * 0.4;
+                double reach = width.reach(length, strain);
+                assertTrue(reach >= most - 1e-9 && reach < most * 1.15, length + " m, " + strain + ": " + reach
+                        + " for " + most);
+            }
+        }
+    }
+
+    @Test
+    void theBoxItIsDrawnInFacesOutward() {
+        float[] box = BeamMeshes.box();
+        assertEquals(108, box.length);
+        for (int t = 0; t < box.length; t += 9) {
+            double[] a = {box[t + 3] - box[t], box[t + 4] - box[t + 1], box[t + 5] - box[t + 2]};
+            double[] b = {box[t + 6] - box[t], box[t + 7] - box[t + 1], box[t + 8] - box[t + 2]};
+            double out = (a[1] * b[2] - a[2] * b[1]) * (box[t] + box[t + 3] + box[t + 6])
+                    + (a[2] * b[0] - a[0] * b[2]) * (box[t + 1] + box[t + 4] + box[t + 7])
+                    + (a[0] * b[1] - a[1] * b[0]) * (box[t + 2] + box[t + 5] + box[t + 8] - 1.5);
+            assertTrue(out > 0.0, "triangle " + t / 9);
+        }
+    }
+
+    @Test
+    void everyMoteKnowsWhichItIs() {
+        float[] squares = BeamMeshes.squares(3);
+        assertEquals(54, squares.length);
+        assertEquals(0.0f, squares[2]);
+        assertEquals(0.0f, squares[17]);
+        assertEquals(1.0f, squares[20]);
+        assertEquals(2.0f, squares[53]);
+    }
 }

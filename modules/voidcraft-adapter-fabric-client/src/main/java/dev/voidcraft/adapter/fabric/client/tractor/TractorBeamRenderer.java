@@ -8,6 +8,9 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.fabric.client.render.LightLayer;
+import dev.voidcraft.adapter.fabric.client.tractor.look.TractorLook;
+import dev.voidcraft.adapter.fabric.client.tractor.look.TractorShaders;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.adapter.vs.client.tractor.TractorBeamGeometry;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
@@ -46,11 +49,28 @@ public final class TractorBeamRenderer {
 
     /** Registers the world-render hook. Called once at client start. */
     public static void registerAll() {
+        TractorShaders.register();
+        LightLayer.drawsLast(TractorBeamRenderer::film);
         WorldRenderEvents.AFTER_TRANSLUCENT.register(TractorBeamRenderer::render);
     }
 
+    /** The beam as the approved film has it, with the shields' and the engines' light, after all else in the world. */
+    private static void film(WorldRenderContext context) {
+        if (!TractorShaders.loaded() || context.world() == null || context.matrixStack() == null
+                || context.camera() == null) {
+            return;
+        }
+        double partialTick = clampUnit(context.tickDelta());
+        AccessibilityConfig accessibility = AccessibilityHolder.get();
+        TractorLook.draw(context, TractorBeamClientState.effects().beams(TractorBeamClientState.tick(),
+                TractorBeamClientState.partialTick(partialTick)), TractorBeamClientState.seconds(partialTick),
+                accessibility.motionReduced(), accessibility.flashReduced());
+    }
+
+    /** The plain ribbons, for when the film's shaders cannot be had. */
     private static void render(WorldRenderContext context) {
-        if (context.world() == null || context.matrixStack() == null || context.camera() == null) {
+        if (TractorShaders.loaded() || context.world() == null || context.matrixStack() == null
+                || context.camera() == null) {
             return;
         }
         double partialTick = clampUnit(context.tickDelta());

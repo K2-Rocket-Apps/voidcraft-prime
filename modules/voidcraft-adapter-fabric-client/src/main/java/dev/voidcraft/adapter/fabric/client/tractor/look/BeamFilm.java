@@ -57,6 +57,22 @@ final class BeamFilm {
             double grip = Math.min(7.6 * size, Math.min(length * 0.2, held * 0.5));
             return new Width(Math.max(0.2, Math.min(1.9 * size, length * 0.3)), Math.max(0.6, grip));
         }
+
+        /**
+         * How far from its straight axis any of it can be, not counting how far it is bowed.
+         *
+         * @param length the beam's length
+         * @param strain 0 to 1
+         */
+        double reach(double length, double strain) {
+            double most = 0.0;
+            for (int i = 0; i <= 16; i++) {
+                double u = i / 16.0;
+                most = Math.max(most, (emitter + (grip - emitter) * Math.pow(u, 1.4))
+                        * (1.0 + 0.7 * Math.exp(-u * length / emitter * 0.35)));
+            }
+            return most * 1.04 * 1.5 * (1.0 + 0.12 * strain) + strain * strain * grip * 0.4;
+        }
     }
 
     /**
