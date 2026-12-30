@@ -196,9 +196,14 @@ public final class CombatAudioClient {
         if (!dev.voidcraft.adapter.fabric.client.bridge.TacticalHoloScreen.quietTable(screen)) {
             return play.volume();
         }
+        return play.volume() * tableGain(play.cue());
+    }
+
+    static float tableGain(CombatCue cue) {
         // A single incoming beam generates impact, shield and alert events in the same tick.
         // The station displays alerts in its footer. Keep spatial sounds below the station cues.
-        return play.volume() * switch (play.cue()) {
+        return switch (cue) {
+            case INTERNAL_EXPLOSION, INTERNAL_EXPLOSION_MUFFLED, STRUCTURAL_GROAN -> .05f;
             case BEAM_IMPACT, PROJECTILE_IMPACT, TURRET_LOCK -> .055f;
             case EXPLOSION, SHIELD_COLLAPSE -> .10f;
             case PHASER_FIRE, PHASER_FIRE_LIGHT, PHASER_FIRE_CAPITAL, TORPEDO_LAUNCH -> .14f;
