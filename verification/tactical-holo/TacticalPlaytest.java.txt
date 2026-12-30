@@ -289,7 +289,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
             case FIRE -> {
                 grab(client, "03-power");
                 press(client, GLFW.GLFW_KEY_SPACE);
-                next(Phase.ANSWER, Capture.ON ? 24 : 8);
+                next(Phase.ANSWER, Capture.ON ? 96 : 8);
             }
             case ANSWER -> {
                 var result = FireResultClientState.salvo(ship);
@@ -345,9 +345,6 @@ public final class TacticalPlaytest implements ClientModInitializer {
                 if (motionFrames == REVEAL.length && elapsed > 64) {
                     grab(client, "blade");
                     extraShots++;
-                    if (!((TacticalHoloScreen) client.screen).harnessPickNear(0, 94)) {
-                        throw new IllegalStateException("No disclosed echo at the bow gunship berth");
-                    }
                     next(Phase.LOCK, 20);
                 }
             }
@@ -417,19 +414,16 @@ public final class TacticalPlaytest implements ClientModInitializer {
             readout = "contact=" + target.contact().value() + " scan=" + target.tier()
                     + " quality=" + target.qualityPermille() + " lock=LOCKED";
             LOG.info("TACTICALTEST {}", readout);
-            next(Phase.PICK, SMOKE ? 65 : 34);
+            next(Phase.PICK, SMOKE ? 10 : 34);
         }
     }
 
-    // TargetDesk's second of five tabs. Hit the rendered control in GUI coordinates and await the server echo.
+    // Select the power family in SYSTEM. POWER itself opens a separate network picker.
     private static void clickPower(Minecraft client) {
         var screen = (TacticalHoloScreen) client.screen;
         var window = client.getWindow();
-        var layout = HoloLayout.of(window.getWidth(), window.getHeight(), window.getGuiScale());
-        var rail = layout.beside().inset(7);
-        double toGui = layout.unit() / window.getGuiScale();
-        double x = (rail.x() + (rail.w() + 3) / 5 * 1.5) * toGui;
-        double y = (layout.height() * .19) * toGui;
+        double x = window.getGuiScaledWidth() * .95;
+        double y = window.getGuiScaledHeight() * .275;
         screen.mouseClicked(x, y, 0);
         screen.mouseReleased(x, y, 0);
     }

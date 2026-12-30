@@ -30,12 +30,17 @@ final class BridgeGlass {
     final double time;
     double entering;
 
-    private double lift(double x, double y) {
+    private double entrance(double x, double y) {
         if (entering >= 1 || x < rail.x() || y < rail.y() || y >= rail.bottom()) {
-            return 0;
+            return 1;
         }
-        double left = 1 - Math.min(1, Math.max(0, entering * 1.55 - .55 * (y - rail.y()) / rail.h()));
-        return u(9) * left * left;
+        int row = (int) ((y - rail.y()) / (k * 26));
+        double left = 1 - Math.min(1, Math.max(0, (entering - .03 - .045 * row) / .30));
+        return 1 - left * left * left;
+    }
+
+    double lift(double x, double y) {
+        return 16 * k * (1 - entrance(x, y));
     }
 
     BridgeGlass(TacticalHoloFrame frame) {
@@ -43,7 +48,11 @@ final class BridgeGlass {
         p = f.pen;
         w = f.layout.width();
         h = f.layout.height();
-        k = Math.min(w / 640.0, h / 325.0);
+        double px = frame.layout.unit();
+        double possible = Math.min(w * px / 600, h * px / 280);
+        double whole = Math.floor(possible + .02);
+        k = w <= h * 1.12 || possible < 1.34 ? Math.min(w / 600.0, h / 325.0)
+                : (possible / whole > 1.32 ? possible : whole) / px;
         int top = u(22), gap = u(4);
         int panel = Math.max(u(224), Math.min(u(290), (int) (w * .365)));
         int split = w - panel - gap;
@@ -88,6 +97,7 @@ final class BridgeGlass {
         if (s.isEmpty() || max < 2) {
             return;
         }
+        double fade = entrance(x, y);
         y += lift(x, y);
         int n = length(s);
         double unit = Math.min(size * k, max / n);
@@ -105,7 +115,7 @@ final class BridgeGlass {
                     while (end < 5 && (pixels & (16 >> end)) != 0) {
                         end++;
                     }
-                    fill(x + unit * c, y + r * unit, unit * (end - c), unit, colour, 1);
+                    fill(x + unit * c, y + r * unit, unit * (end - c), unit, colour, fade);
                     c = end - 1;
                 }
             }
@@ -132,7 +142,8 @@ final class BridgeGlass {
 
     // The demo cuts the upper left and lower right. A single slope crosses the entire plate.
     private void surface(Box b, int edge, int top, int bottom, double opacity, double strength, boolean panel) {
-        double dy = panel ? 0 : lift(b.x(), b.y());
+        double fade = panel ? 1 : entrance(b.x(), b.y());
+        double dy = panel ? 0 : 16 * k * (1 - fade);
         double x = b.x(), y = b.y() + dy, w = b.w(), h = b.h(), r = x + w, v = y + h;
         double c = Math.min(u(panel ? 5 : 4), Math.min(w, h) / 2);
         double[] path = {x + c, y, r, y, r, v - c, r - c, v, x, v, x, y + c};
@@ -142,9 +153,9 @@ final class BridgeGlass {
             double ay = i * h / steps, by = (i + 1) * h / steps;
             p.quad(x + Math.max(0, c - ay), y + ay, r - Math.max(0, ay + c - h), y + ay,
                     r - Math.max(0, by + c - h), y + by, x + Math.max(0, c - by), y + by,
-                    blend(top, bottom, (i + .5) / steps), opacity);
+                    blend(top, bottom, (i + .5) / steps), opacity * fade);
         }
-        p.outline(path, 6, edge, strength, panel ? .7 : .85);
+        p.outline(path, 6, edge, strength * fade, k * (panel ? .7 : .85));
     }
 
     void plate(Box b, int edge, double light, boolean lit) {

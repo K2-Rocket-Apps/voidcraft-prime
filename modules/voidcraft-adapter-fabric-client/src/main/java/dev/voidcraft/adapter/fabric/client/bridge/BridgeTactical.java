@@ -121,9 +121,8 @@ final class BridgeTactical {
             changed = f.nowMs;
             overlay = 0;
         }
-        double tween = f.config.motionReduced() ? 1 : Math.min(1, (f.nowMs - changed) / 250.0);
-        g.entering = tween;
-        g.p.alpha = Math.min(1, f.boot * 3.2) * (.3 + .7 * tween);
+        g.entering = f.config.motionReduced() ? 1 : (f.nowMs - changed) * .001;
+        g.p.alpha = Math.min(1, f.boot * 3.2);
         g.pass(BridgePrograms.GLASS);
         b = g.rail.inset(g.u(4));
         parts = parts(contact(f));
@@ -191,9 +190,6 @@ final class BridgeTactical {
                     break;
                 }
             }
-        }
-        if (tween < 1) {
-            g.fill(g.rail.x(), g.rail.y() + g.rail.h() * tween, g.rail.w(), 1.6, CYAN, 1 - tween);
         }
         g.p.flushText();
         g.p.program(f, null);
@@ -504,9 +500,7 @@ final class BridgeTactical {
             g.key(cell(b, i, 5, y, g.u(21)), upper(word(TABS[i])), CYAN, screen.tab == i, () -> {
                 screen.tab = index;
                 screen.confirmUntil = 0;
-                if (live && index == 1) {
-                    screen.send(TacticalAimButtons.GROUP + TargetGroup.POWER.ordinal());
-                } else if (live && index == 4) {
+                if (live && index == 4) {
                     screen.send(TacticalAimButtons.WHOLE);
                 }
             });

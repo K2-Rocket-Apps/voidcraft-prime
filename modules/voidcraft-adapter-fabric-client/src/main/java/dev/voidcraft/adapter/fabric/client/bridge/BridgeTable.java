@@ -7,7 +7,6 @@ import dev.voidcraft.client.tactical.holo.BoxMesh;
 import dev.voidcraft.client.tactical.holo.HoloCam;
 import dev.voidcraft.client.tactical.holo.HoloLayout.Box;
 import dev.voidcraft.contract.sensor.HullSilhouetteProjection;
-import dev.voidcraft.model.lock.LockState;
 import dev.voidcraft.model.targeting.AimSpec;
 import java.util.Arrays;
 import java.util.List;
@@ -20,10 +19,9 @@ final class BridgeTable {
     private HoloCam camera;
     private Box area;
     private double build;
-    private int wasWorking, marked, lead = -1;
-    private double prevX, prevY, leadX, leadY;
-    private long snapped;
-    private final long[] landed = new long[16];
+    private int wasWorking;
+    private final TacticalMarks marks = new TacticalMarks();
+    private long firedAt = -10000;
     private final long[] broken = new long[16];
 
     long buildMillis() {
@@ -185,12 +183,14 @@ final class BridgeTable {
             if (own && input != null) {
                 var voxels = f.ship.map(ShipHologram::of).map(ShipHologram::voxels).orElse(null);
                 var mesh = f.own.orElseThrow().mesh();
-                if (voxels != null && Math.max(voxels.sizeX(), Math.max(voxels.sizeY(), voxels.sizeZ())) <= 96) {
-                    mesh = BoxMesh.ofGrid(voxels.sizeX(), voxels.sizeY(), voxels.sizeZ(), voxels::occupied, 96);
+                if (voxels != null) {
+                    mesh = BoxMesh.closeUp(voxels.sizeX(), voxels.sizeY(), voxels.sizeZ(), voxels::occupied);
                 }
                 surface = new TacticalSurface(mesh, voxels);
             } else if (target != null) {
-                surface = new TacticalSurface(ContactMeshes.of(target, true), null);
+                var hull = target.silhouette();
+                surface = new TacticalSurface(BoxMesh.closeUp(hull.sizeX(), hull.sizeY(), hull.sizeZ(),
+                        hull::occupied), null);
             }
             disclosed = null;
         }
@@ -212,8 +212,8 @@ final class BridgeTable {
             born = last = touched = f.nowMs;
             spin = glass = 0;
             slice = 1;
-            wasWorking = marked = 0;
-            lead = -1;
+            wasWorking = 0;
+            firedAt = -10000;
             Arrays.fill(broken, 0);
             strikeAt = -10000;
             struck = null;
@@ -254,12 +254,12 @@ final class BridgeTable {
         double scale = Math.min(own ? .95 : .975, .56 / Math.max(.1, surface.radius[1]));
         lift = Math.max(-.62 + surface.bound[1] * scale + (own ? .18 : .16), own ? -.04 : -.06)
                 + .012 * Math.sin(g.time * (own ? .7 : .8));
-        double h = area.h() - (own ? 0 : g.u(14));
+        double h = area.h() - (own ? 0 : g.u(8));
         double focal = Math.min(area.w() * 1.68, h * 1.62) * zoom;
         double fit = Math.min(1, .94 / Math.max(1, surface.radius[0] * scale));
         focal *= fit;
         camera = HoloCam.orbit(area.x() + (own ? 0 : screen.panX),
-                area.bottom() - h + (own ? 0 : screen.panY + .044 * h), area.w(), h, yaw, pitch, 3.5 / scale,
+                area.bottom() - h + (own ? 0 : screen.panY), area.w(), h, yaw, pitch, 3.5 / scale,
                 0, -lift / scale, 0, 2 * Math.atan(h * .5 / focal));
         stage(build, (-.62 - lift) / scale, .975 / scale);
         double high = slice >= .999 ? surface.mesh.highest() + .0001
@@ -271,6 +271,7 @@ final class BridgeTable {
             if (result.sequence() != sequence) {
                 sequence = result.sequence();
                 if (!own && result.contact().filter(t -> t.value() == token).isPresent()) {
+                    firedAt = f.nowMs;
                     switch (result.outcome()) {
                         case HIT_SHIELD, HIT_HULL -> {
                             flashHull = result.blocksDamaged() > 0 || result.blocksDestroyed() > 0;
@@ -362,7 +363,7 @@ final class BridgeTable {
         g.pass(BridgePrograms.PARTS);
         AimSpec.Salvo salvo = TargetDesk.aim(f) instanceof AimSpec.Salvo selected ? selected : null;
         var networks = TargetDesk.networks(TargetDesk.contact(f));
-        int nextLead = -1, nextMarked = 0;
+        marks.begin(g, area, screen.focusAt);
         boolean motion = !f.config.motionReduced();
         int labelled = 0;
         for (var part : parts) {
@@ -416,7 +417,7 @@ final class BridgeTable {
             double fraction = motion ? Math.min(1, Math.max(0, elapsed / .32)) : 1;
             double pop = 1 + (fraction - 1) * (fraction - 1) * (2.70158 * fraction - 1);
             cube(marker.x(), marker.y(), marker.z(), size * Math.max(.01, pop),
-                    dead ? 0x644849 : picked && bus == 0 ? GOLD : rgb,
+                    dead ? 0x644849 : picked && bus == 0 ? 0xffdc86 : rgb,
                     salvo == null || picked ? 1 : .44);
             if (bus != 0 && (labelled & (1 << bus)) == 0) {
                 labelled |= 1 << bus;
@@ -428,35 +429,7 @@ final class BridgeTable {
                 g.pass(BridgePrograms.PARTS);
             }
             if (picked && !dead) {
-                if ((marked & bit) == 0) {
-                    landed[part.index()] = f.nowMs;
-                }
-                nextMarked |= bit;
-                double t = motion ? Math.min(1, (f.nowMs - landed[part.index()]) / 340.0) : 1;
-                g.pass(BridgePrograms.LOCK);
-                double ease = (1 - t) * (1 - t);
-                corners(x, y, r + 3 + 26 * ease - 3 * Math.sin(t * Math.PI), GOLD, .8 * ease);
-                if (t < 1 && !f.config.flashReduced()) {
-                    g.p.ring(x, y, r + t * 22, WHITE, .72 * (1 - t), 1.3);
-                }
-                if (nextLead < 0 && f.lock == LockState.LOCKED) {
-                    nextLead = part.index();
-                    if (lead != nextLead) {
-                        prevX = lead < 0 ? area.right() : leadX;
-                        prevY = lead < 0 ? area.y() + area.h() * .55 : leadY;
-                        snapped = f.nowMs;
-                    }
-                    leadX = x;
-                    leadY = y;
-                    double u = motion ? Math.min(1, (f.nowMs - snapped) / 350.0) : 1;
-                    if (u < 1) {
-                        double px = prevX + (x - prevX) * u, py = prevY + (y - prevY) * u;
-                        g.p.line(prevX, prevY, px, py, GOLD, 1 - u, 2);
-                        g.p.ring(px, py, 3, INK, 1 - u, 1.4);
-                    }
-                    g.p.dashed(x, y, area.right(), area.y() + area.h() * .55, GOLD, .65, 5, g.time * 20);
-                }
-                g.pass(BridgePrograms.PARTS);
+                marks.add(part, x, y, a[3] * surface.unit, .5 - marker.z() / (2 * surface.bound[2]));
             }
             double age = (f.nowMs - broken[part.index()]) / 1400.0;
             if (dead && broken[part.index()] != 0 && age >= 0 && age < 1 && motion && !f.config.flashReduced()) {
@@ -467,17 +440,12 @@ final class BridgeTable {
                 }
             }
         }
-        marked = nextMarked;
-        lead = nextLead;
-    }
-
-    private void corners(double x, double y, double r, int colour, double angle) {
-        for (int i = 0; i < 4; i++) {
-            double a = angle + i * Math.PI * .5, dx = Math.cos(a), dy = Math.sin(a);
-            double px = x + r * (dx - dy), py = y + r * (dy + dx);
-            g.p.line(px, py, px - dx * 6, py - dy * 6, colour, 1, 1.5);
-            g.p.line(px, py, px + dy * 6, py - dx * 6, colour, 1, 1.5);
+        g.pass(BridgePrograms.LOCK);
+        boolean firing = firedAt >= screen.focusAt && f.nowMs - firedAt < 1600;
+        if (!firing && salvo != null && salvo.whole() && project(0, 0, 0, a)) {
+            marks.whole(a[0], a[1], a[3]);
         }
+        marks.draw(screen, salvo, firing);
     }
 
     private void shell(double[] half, boolean strong, double grow, boolean dim, double since) {
