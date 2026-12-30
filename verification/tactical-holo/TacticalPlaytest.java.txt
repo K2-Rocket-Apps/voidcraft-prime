@@ -51,7 +51,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
     private enum Phase { TITLE, JOIN, BUILD, STAGE, START, BOARD, OPEN, PAIRED, CONTACTS, LOCK, PICK, POWER, FIRE, ANSWER,
         TOUR, CUT, RESTORE, RESTORED, BLOCKS, PICKED, LIKE, GUN_CARD, GUN_REPLY, LENS, CLEAR, PRESET, NETWORK_TAB,
         NETWORK_ACK, NETWORK_CLEAR, ENGAGE, STOP, MAP_SWITCH, MAP_BACK, FLEET_DRAG, FLEET_REPLY, BLADE, RETURN,
-        NEXT_ECHO, REACQUIRE, REVEALING, VERIFY, DONE }
+        NEXT_ECHO, REACQUIRE, REVEALING, DISABLED_MAP, VERIFY, DONE }
 
     private Phase phase = Phase.TITLE;
     private final Capture capture = new Capture();
@@ -417,6 +417,11 @@ public final class TacticalPlaytest implements ClientModInitializer {
                         }
                         LOG.info("TACTICALTEST hold {}", glass.harnessState());
                     }
+                    if (DISABLE) {
+                        press(client, GLFW.GLFW_KEY_2);
+                        next(Phase.DISABLED_MAP, 46);
+                        return;
+                    }
                     if (ENDURANCE) {
                         next(Phase.VERIFY, 20);
                         return;
@@ -424,6 +429,11 @@ public final class TacticalPlaytest implements ClientModInitializer {
                     press(client, GLFW.GLFW_KEY_2);
                     next(Phase.TOUR, Capture.ON ? 46 : 18);
                 }
+            }
+            case DISABLED_MAP -> {
+                grab(client, "disabled-map");
+                press(client, GLFW.GLFW_KEY_1);
+                next(Phase.VERIFY, 20);
             }
             case TOUR -> {
                 grab(client, "page-" + tourPage);

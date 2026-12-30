@@ -1840,7 +1840,7 @@ final class BridgeTactical {
     private record MapPin(OverlayContact contact, double x, double y, double radius, int colour) {
     }
 
-    private record MapLabel(MapPin pin, Box bounds, String text, int side) {
+    private record MapLabel(MapPin pin, Box bounds, String text, int side, boolean disabled) {
     }
 
     private static final class MapView {
@@ -1991,7 +1991,9 @@ final class BridgeTactical {
             if (fleet && side >= 0) {
                 caption = sideName(side) + " " + caption;
             }
-            int w = g.u(Math.max(24, length(caption) + (fleet ? 19 : 8))), h = g.u(13);
+            boolean disabled = !fleet && !scienceMap && fightState(contact) == FightState.DISABLED;
+            int w = g.u(Math.max(disabled ? length(t("disabled")) + 6 : 24, length(caption) + (fleet ? 19 : 8)));
+            int h = g.u(disabled ? 24 : 13);
             int baseX = Math.max(box.x() + 3, Math.min(box.right() - w - 3, (int) x - w / 2));
             int baseY = (int) (y - Math.min(g.u(26), pin.radius() * .55) - g.u(16));
             Box label = null;
@@ -2023,7 +2025,7 @@ final class BridgeTactical {
             if (fleet || Math.abs(label.x() - baseX) > 2 || Math.abs(label.y() - baseY) > g.u(20)) {
                 g.p.line(label.x() + w * .5, label.y() + h * .5, x, y, colour, .57, .68 * g.k);
             }
-            labels.add(new MapLabel(pin, label, caption, side));
+            labels.add(new MapLabel(pin, label, caption, side, disabled));
         }
         // Paint the entire leader layer before any lettering. A later ship's line can cross
         // another leader in a close formation but must never be drawn through its name.
@@ -2046,8 +2048,12 @@ final class BridgeTactical {
                 sideIcon(side, label.x() + g.u(7), label.y() + h * .5, colour);
             }
             int padding = fleet ? g.u(10) : 0;
-            g.print(caption, label.x() + (w + padding) * .5, label.y() + h * .5, w - 4 - padding,
+            double mid = label.y() + (entry.disabled() ? 6.5 * g.k : h * .5);
+            g.print(caption, label.x() + (w + padding) * .5, mid, w - 4 - padding,
                     1, contact.selected() ? WHITE : colour, 1);
+            if (entry.disabled()) {
+                g.print(t("disabled"), label.x() + w * .5, mid + g.u(11), w - 4, 1, GOLD, 1);
+            }
             mapKey(label, contact);
         }
         String count = f.contacts.contacts().size() + " " + t(fleet ? "ships" : "ships_on_sensors");
@@ -2147,10 +2153,50 @@ final class BridgeTactical {
         }
     }
 
+    private enum FightState { UNKNOWN, ACTIVE, DISABLED }
+
+    private FightState fightState(OverlayContact ship) {
+        if (!ship.drawable() || ship.dashed() || f.science.isEmpty() || f.reportHeldTicks > 40
+                || ship.ageTicks() > 40 - f.reportHeldTicks) {
+            return FightState.UNKNOWN;
+        }
+        for (var report : f.science.orElseThrow().knowledge().contacts()) {
+            if (!report.token().equals(ship.token()) || report.ageTicks() > 40 - f.reportHeldTicks
+                    || report.state() != dev.voidcraft.model.sensor.ContactState.TRACKED) {
+                continue;
+            }
+            var rows = report.entriesOf(dev.voidcraft.model.sensor.KnowledgeField.COMBAT_STATUS);
+            if (rows.size() == 1 && rows.get(0).value() instanceof dev.voidcraft.model.sensor.DisclosedValue.Bucket b
+                    && b.bucketCount() == dev.voidcraft.model.sensor.DisclosureMatrix.COMBAT_STATUS_BUCKETS) {
+                return b.index() == 0 ? FightState.ACTIVE : FightState.DISABLED;
+            }
+        }
+        return FightState.UNKNOWN;
+    }
+
+    private String fightCount(List<OverlayContact> roster) {
+        int foes = 0;
+        for (var ship : roster) {
+            var relation = ship.relation().orElse(null);
+            if (relation == null || relation == IffRelation.SUSPECT) {
+                return roster.size() + " " + t("ships_on_sensors");
+            }
+            if (relation == IffRelation.HOSTILE) {
+                var state = fightState(ship);
+                if (state == FightState.UNKNOWN) {
+                    return roster.size() + " " + t("ships_on_sensors");
+                }
+                foes += state == FightState.ACTIVE ? 1 : 0;
+            }
+        }
+        return foes == 0 ? t("no_enemies") : foes + " " + t(foes == 1 ? "one_enemy_left" : "enemies_left");
+    }
+
     private void contacts() {
         var roster = f.contacts.contacts();
         int y = scienceMap ? heading(t("local_battle"), t("map_hint"), VIOLET)
-                : heading(t("pick_a_ship"), roster.size() + " " + t("ships_on_sensors"));
+                : engaged() ? heading(t("fighting_everyone"), fightCount(roster), 0xff7a6a)
+                : heading(t("pick_a_ship"), fightCount(roster));
         int size = Math.min(5, roster.size());
         int height = scienceMap ? 19 : roster.size() > 4 ? 18 : 21;
         for (int i = 0; i < size; i++) {
@@ -2163,6 +2209,8 @@ final class BridgeTactical {
             g.text(name(ship), line.x() + g.u(20), mid, b.w() - g.u(105), WHITE);
             if (scienceMap) {
                 scanGrade(ship, mid);
+            } else if (fightState(ship) == FightState.DISABLED) {
+                g.text(t("disabled"), b.right() - g.u(90), mid, g.u(45), GOLD);
             } else if (f.reportHeldTicks <= 40 && ship.drawable() && !ship.dashed()) {
                 long token = ship.token().value();
                 mapBand(DashGeometry.shieldBand(f.science, token), mid - 3.5 * g.k, 0x45c8ff);
