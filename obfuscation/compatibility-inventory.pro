@@ -82,6 +82,7 @@
 -keep class dev.voidcraft.adapter.fabric.match.mixin.PlayerDropMixin { *; }  # voidcraft.match.mixins.json
 -keep class dev.voidcraft.adapter.fabric.match.mixin.RegionFileStorageAccessor { *; }  # voidcraft.match.mixins.json
 -keep class dev.voidcraft.adapter.fabric.match.mixin.SlotMayPlaceMixin { *; }  # voidcraft.match.mixins.json
+-keep class dev.voidcraft.adapter.fabric.persist.mixin.MinecraftServerSaveMixin { *; }  # voidcraft.persist.mixins.json
 -keep class dev.voidcraft.adapter.fabric.planet.mixin.LevelStorageSourceMixin { *; }  # voidcraft.planet.mixins.json
 -keep class dev.voidcraft.adapter.fabric.seat.mixin.SeatDismountMixin { *; }  # voidcraft.seat.mixins.json
 -keep class dev.voidcraft.adapter.fabric.space.mixin.LivingEntityAirSupplyMixin { *; }  # voidcraft.space.mixins.json

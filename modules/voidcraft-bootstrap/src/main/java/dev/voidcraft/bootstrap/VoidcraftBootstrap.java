@@ -471,6 +471,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private RuntimeState runtime;
     /** Keeps a store's I/O failure in P10 out of the server tick (the 2026-12-12 Windows crash). */
     private final PersistenceGuard persistenceGuard = new PersistenceGuard(LOGGER);
+    /** chasestage: the stores written on threads of their own, flushed at each world save and closed at stop. */
+    private final WriteBehindStores writeBehind = new WriteBehindStores(LOGGER);
     private volatile DevCommandContext devContext;
     private dev.voidcraft.bootstrap.collision.CollisionRange collisionRange;
     /** Issue #745: {@code /voidcraftdev ship space}; composed only with the developer commands. */
@@ -3818,8 +3820,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
         Path shieldDirectory = server.getWorldPath(LevelResource.ROOT)
                 .resolve("voidcraft")
                 .resolve("shields");
-        ShieldPersister shieldPersister = new ShieldPersister(
-                new FileShieldStore(shieldDirectory, new ShieldCodec()));
+        // chasestage: written on a thread of their own; the playtest's server thread waited 854 ms in one force.
+        dev.voidcraft.persistence.shield.WriteBehindShieldStore shieldFiles =
+                new dev.voidcraft.persistence.shield.WriteBehindShieldStore(
+                        new FileShieldStore(shieldDirectory, new ShieldCodec()), LOGGER::error);
+        writeBehind.add(shieldFiles);
+        ShieldPersister shieldPersister = new ShieldPersister(shieldFiles);
         try {
             shieldPersister.loadAll(shields);
         } catch (RuntimeException corruptOrUnsupported) {
@@ -3859,8 +3865,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         Path allocationDirectory = server.getWorldPath(LevelResource.ROOT)
                 .resolve("voidcraft")
                 .resolve("power-alloc");
-        PowerAllocationPersister allocationPersister = new PowerAllocationPersister(
-                new FilePowerAllocationStore(allocationDirectory, new PowerAllocationFrameCodec()));
+        dev.voidcraft.persistence.power.WriteBehindPowerAllocationStore allocationFiles =
+                new dev.voidcraft.persistence.power.WriteBehindPowerAllocationStore(
+                        new FilePowerAllocationStore(allocationDirectory, new PowerAllocationFrameCodec()), LOGGER::error);
+        writeBehind.add(allocationFiles);
+        PowerAllocationPersister allocationPersister = new PowerAllocationPersister(allocationFiles);
         try {
             allocationPersister.loadAll(allocation);
         } catch (RuntimeException corruptOrUnsupported) {
@@ -3872,8 +3881,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         Path reactorDirectory = server.getWorldPath(LevelResource.ROOT)
                 .resolve("voidcraft")
                 .resolve("reactor");
-        ReactorPersister reactorPersister = new ReactorPersister(
-                new FileReactorStore(reactorDirectory, new ReactorFrameCodec()));
+        dev.voidcraft.persistence.power.WriteBehindReactorStore reactorFiles =
+                new dev.voidcraft.persistence.power.WriteBehindReactorStore(
+                        new FileReactorStore(reactorDirectory, new ReactorFrameCodec()), LOGGER::error);
+        writeBehind.add(reactorFiles);
+        ReactorPersister reactorPersister = new ReactorPersister(reactorFiles);
         try {
             reactorPersister.loadAll(reactors);
         } catch (RuntimeException corruptOrUnsupported) {
@@ -5759,6 +5771,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             } catch (RuntimeException failure) {
                 LOGGER.error("Voidcraft drone fleet persistence did not flush during shutdown", failure);
             }
+            // chasestage: after every flush above has handed its last states over, the threads write them and stop.
+            writeBehind.closeAll();
             try {
                 dev.voidcraft.application.crew.CrewTickDriver crew = crews;
                 dev.voidcraft.persistence.crew.CrewPersister crewSaves = crewPersister;
