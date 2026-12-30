@@ -74,6 +74,9 @@ class PowerAllocationMemoTest {
             assertEquals(1_500, solving.allocation.solves(), "seed " + seed);
             assertTrue(remembering.allocation.solves() < 1_500 / 2,
                     "seed " + seed + ": the memo solved " + remembering.allocation.solves() + " of 1,500 ticks");
+            assertEquals(1_500, solving.allocation.loadBuilds(), "seed " + seed);
+            assertTrue(remembering.allocation.loadBuilds() < 1_500 / 2, "seed " + seed + ": the loads were built "
+                    + remembering.allocation.loadBuilds() + " times in 1,500 ticks");
         }
     }
 
@@ -99,6 +102,9 @@ class PowerAllocationMemoTest {
             assertEquals(2 * 1_500, solving.allocation.solves(), "seed " + seed);
             assertTrue(remembering.allocation.solves() < 1_500,
                     "seed " + seed + ": the memo solved " + remembering.allocation.solves() + " of 3,000");
+            assertEquals(2 * 1_500, solving.allocation.loadBuilds(), "seed " + seed);
+            assertTrue(remembering.allocation.loadBuilds() < 1_500, "seed " + seed + ": the loads were built "
+                    + remembering.allocation.loadBuilds() + " times in 3,000 solves");
         }
     }
 
