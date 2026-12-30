@@ -337,6 +337,24 @@ The extras disappeared on POWER because the selectable list still ended at sixte
       disabled transition and the remaining unknown readings. Keep the
       sensor limits on identity, orientation and hull precision.
 
+## Runs 55–57 and Fleet withdrawal
+
+- [x] Compared six pages, the reveal and fire in each capture at normal
+      and quarter speed. Runs 55 and 56 each recorded eleven shots and
+      eight hits. Run 57 recorded ten shots and seven hits.
+- [x] Widened the formation and checked the sightline. The chase camera
+      now has a 0.30 radian elevation and a brighter broadside. The hull
+      gauge reports the disclosed range. The build passed 760 checks.
+- [x] At 150 ms the old silhouette is gone. Compared the block fill, rim
+      and shield at 550, 900, 1200, 1990 and 4200 ms. The incoming header
+      was still missing in the first frame. The prior hit label did not
+      provide a shield direction before firing.
+- [x] Pair 5 confirmed withdrawal. The flagship retained its lock on
+      local contact 5 and Escort retained its lock on local contact 4.
+- [ ] Recheck the incoming header, fresh shield sector, outline and expanded
+      card. Check the end of a whole-ship Disable without using a timer
+      to decide the outcome. Repeat the reduced-motion tour.
+
 ## Handover
 
 - [ ] No unexplained visual, audio or functional differences in the paired review.
