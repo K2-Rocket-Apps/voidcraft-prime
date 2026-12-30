@@ -2321,6 +2321,14 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     }
 
     /**
+     * Where a lane hull's anchor stands: at {@code at} when it is given (a guest's box laid at the place she is to be
+     * put, when she has no frame there yet, and {@code where} is null), else her frame's own anchor.
+     */
+    static WorldPoint laneAnchor(Optional<WorldPoint> at, ShipFrame where) {
+        return at.isPresent() ? at.get() : where.worldAnchor();
+    }
+
+    /**
      * Her box in the bubble's lane frame: where she stands now, or, for one whose move into it is journalled, where
      * she is going; with {@code at}, her box with her anchor there, lying down the lane.
      */
@@ -2334,7 +2342,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         PendingMove move = pendingMoves.get(ship.ship());
         ShipFrame where = at.isPresent() ? null : move != null && move.join().isPresent() ? move.target().frame()
                 : frame.get();
-        WorldPoint anchor = at.orElseGet(where::worldAnchor);
+        WorldPoint anchor = laneAnchor(at, where);
         double rightX = -forward.z();
         double rightZ = forward.x();
         double dx = anchor.x() - origin.x();

@@ -4,10 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.warp.ChaseBerths;
 import dev.voidcraft.model.warp.Warp;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -31,6 +33,14 @@ class WarpBerthPlaceTest {
             }
         }
         return false;
+    }
+
+    @Test
+    void aGuestLaidAtHerPlaceNeedsNoFrameThere() {
+        // The first live run of the Movie's chase (2026-12-29) stopped the server at the tear's lock: her box laid at
+        // the place she is to be put has no frame there, and the anchor asked the missing frame all the same.
+        WorldPoint place = new WorldPoint(5_600_000, 128, 5_600_400);
+        assertEquals(place, WarpRuntime.laneAnchor(Optional.of(place), null));
     }
 
     @Test
