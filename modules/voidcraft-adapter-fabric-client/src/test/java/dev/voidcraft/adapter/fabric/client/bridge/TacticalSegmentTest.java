@@ -175,6 +175,19 @@ class TacticalSegmentTest {
     }
 
     @Test
+    void infoPausesSpinButTheCutSliderDoesNotCountAsAHandOnTheCamera() {
+        var orbit = new BridgeTable.Orbit();
+        orbit.reset(1000, false);
+        assertEquals(.004, orbit.advance(3100, .04, false, false, false), 1e-9);
+        assertEquals(0, orbit.advance(3140, .04, false, false, true));
+        assertEquals(.004, orbit.advance(3180, .04, false, false, false), 1e-9);
+        assertEquals(.004, orbit.advance(3220, .04, true, true, false), 1e-9);
+        assertEquals(0, orbit.advance(3260, .04, true, false, false));
+        assertEquals(0, orbit.advance(8260, .04, false, false, false));
+        assertEquals(.004, orbit.advance(8300, .04, false, false, false), 1e-9);
+    }
+
+    @Test
     void orbitStopsOnInputEvenWhenTheMouseIsReleasedBeforeTheNextFrame() {
         var orbit = new BridgeTable.Orbit();
         orbit.reset(1000, false);

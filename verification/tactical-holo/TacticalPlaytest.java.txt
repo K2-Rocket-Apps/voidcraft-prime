@@ -568,6 +568,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
                 next(Phase.INFO_CLOSED, 8);
             }
             case INFO_CLOSED -> {
+                grab(client, "info-closed");
                 if (((TacticalHoloScreen) client.screen).harnessState().contains("info=open")) {
                     throw new IllegalStateException("The sheet close key was covered");
                 }

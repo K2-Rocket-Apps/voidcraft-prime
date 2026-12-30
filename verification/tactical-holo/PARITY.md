@@ -687,6 +687,30 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
 
 ## Current handover
 
+- [x] Run 145 measured the automatic spin in radians. It remained at
+      0.2825 while INFO was open, resumed to 0.3267 at close and reached
+      0.4665 during the cut. The slider had been starting a five-second
+      camera hold. VIEW reset spin to zero and eased yaw to 2.35021.
+      The test ended on a focused 1600 by 900 primary window, contact
+      1 of five, DEEP and LOCKED at quality 864, without firing or
+      engagement. All 519 selected tests ran successfully. Formatting
+      and both architecture checks had zero findings.
+- [x] Replayed the same controls in the supplied demo, using the game
+      assembly times 4.825, 5.641, 6.083, 7.481 and 8.335 s. Each fell
+      inside the measured interval for the corresponding demo screenshot.
+      The 18-tab viewer labels the four updated controls separately
+      from the earlier movies. Compared the red forward blocks in
+      980 by 728 crops. In x 160–496, y 399–592, average positions of
+      pixels with red above 150, 1.55 times green and 1.3 times blue
+      were 8.77 px apart folded and 4.03 px apart during the cut, down
+      from 29.27 and 54.55 in 144. Both the input handling and capture
+      alignment changed. After reset the gap was still 13.83 px.
+- [ ] Check the remaining offset on reset, grid orientation, scan pulse,
+      self marker, header timing on the first live report and the
+      difference between the exterior shell and the demo interior.
+      Obtain new six-page footage after the header and orbit fixes.
+      Owner approval remains outstanding.
+
 - [x] Run 144 corrected the arrow glyphs, the contact strip and its
       30 ms name reveal, and the CAM and HOLOGRAM keys. INFO now uses
       FRONT, MIDDLE and BACK. The five-pixel drag cut to 57% and VIEW
@@ -698,7 +722,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
       Against the demo the mean channel error on the left arrow fell
       from 22.66 to 7.03 and the footer from 28.24 to 18.35. The six
       region readings still differ because their source data differ.
-- [ ] Recheck the cut pose while the INFO sheet is open. Tac.stage
+- [x] Recheck the cut pose while the INFO sheet is open. Tac.stage
       suspends automatic spin for the sheet, independently of the last
       manual drag. Timings between separately taken stills may also
       differ. Compare elapsed time in the moving camera.
@@ -742,7 +766,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
       were clean. Owner approval remains outstanding.
 - [x] Run 139 used one game client. The 1,642-frame recording held DEEP
       and LOCKED at the end. Firing stopped at cant_fight_now after 23
-      shots and 17 hits. From FIRE the game took 35.77 s to Disable.
+      shots and 17 hits. From the Space press at the start of ANSWER
+      the game took 34.08 s to Disable.
       Reviewed nine paired sections at both speeds, the 18-chapter
       export with both soundtracks, six page pairs and 14 viewer tabs.
       The recorder captured 44.7 fps during the reveal, 18.5 fps with

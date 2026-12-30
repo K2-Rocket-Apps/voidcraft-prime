@@ -198,6 +198,9 @@ final class BridgeTactical {
     }
 
     boolean dragCamera(double x, double y) {
+        if (page == HoloPage.TARGET && screen.slicing) {
+            return false;
+        }
         hand();
         if (page == HoloPage.BATTLESPACE || page == HoloPage.FLEET) {
             var view = page == HoloPage.FLEET ? fleetView : mapView;
@@ -372,6 +375,7 @@ final class BridgeTactical {
         parts = tableParts(f);
         sheetOpen = sheet.visible(f.seatDesignates() ? f.designated.token().value() : 0,
                 page == HoloPage.TARGET && overlay == 0 && !f.foreignTarget);
+        targetTable.sheetOpen = sheetOpen;
         selection = aim(f) instanceof AimSpec.Salvo s ? s : null;
         if (page != HoloPage.TARGET || screen.tab != 1 || overlay != 0 || !screen.bound() || client.isPaused()) {
             targetTable.trace.cancel();
@@ -1206,7 +1210,7 @@ final class BridgeTactical {
     }
 
     String infoState() {
-        return (sheetOpen ? " info=open" : "") + (detail ? "" : " readout=folded")
+        return (sheetOpen ? " info=open" : "") + (detail ? "" : " readout=folded" + table.orbitState())
                 + (sheetOpen && !sheetAvailable() ? " info=waiting" : "");
     }
 

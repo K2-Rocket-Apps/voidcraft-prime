@@ -41,6 +41,7 @@ final class BridgeTable {
     private boolean partDepth;
     dev.voidcraft.client.tactical.holo.WeaponFamily gun;
     boolean fixed;
+    boolean sheetOpen;
     final Orbit orbit = new Orbit();
 
     static final class Orbit {
@@ -63,6 +64,13 @@ final class BridgeTable {
 
         boolean idle(long now) {
             return now - touched > 5000;
+        }
+
+        double advance(long now, double dt, boolean dragging, boolean slicing, boolean paused) {
+            if (dragging && !slicing) {
+                touch(now);
+            }
+            return paused || !idle(now) ? 0 : .10 * dt;
         }
 
         void pan(double toX, double toY, double fraction) {
@@ -109,6 +117,10 @@ final class BridgeTable {
             releaseSurface();
             impacts.reset();
         }
+    }
+
+    String orbitState() {
+        return " spin=" + spin + " yaw=" + yaw + " buildMs=" + (last - born);
     }
 
     long buildMillis(long expected) {
@@ -667,11 +679,8 @@ final class BridgeTable {
         dim += ((outOfFight ? .45 : 0) - dim) * (still ? 1 : 1 - Math.exp(-2 * dt));
         build = TacticalSurface.build(age);
         boolean aimed = !own && !(TargetDesk.aim(f) instanceof AimSpec.Centre);
-        if (screen.dragging || aimed || fixed) {
-            orbit.touch(f.nowMs);
-        } else if (!still && orbit.idle(f.nowMs)) {
-            spin += .1 * dt;
-        }
+        boolean paused = still || fixed || !own && (aimed || firing || sheetOpen || screen.boxMode);
+        spin += orbit.advance(f.nowMs, dt, screen.dragging, !own && screen.slicing, paused);
         double strength = own ? shields ? .85 : .16 : aimed || screen.tab == 1 || screen.tab == 3 ? .1 : .30;
         bubble += (strength - bubble) * (still || changed ? 1 : 1 - Math.exp(-(own ? 6 : 5) * dt));
         double h = area.h() - (own ? 0 : g.u(8));
