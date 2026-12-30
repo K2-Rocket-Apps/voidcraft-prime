@@ -1,21 +1,39 @@
 package dev.voidcraft.bootstrap.scenario;
 
+import dev.voidcraft.application.scenario.ScenarioStage;
+import dev.voidcraft.application.scenario.ScenarioStageException;
 import dev.voidcraft.bootstrap.devcommand.DevCascadeHull;
+import dev.voidcraft.model.helm.DimensionGravity;
 import dev.voidcraft.model.repair.RepairKind;
 import dev.voidcraft.model.sensor.ScanTier;
+import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.WorldPoint;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 
 /**
  * {@code /voidcraftdev scenario ambush}: one patrol ship, two raiders, two bearings.
  *
- * <p>The <i>Warden</i> — the same fitted cascade hull as the <i>Resolute</i> — is on patrol when two
+ * <p>The <i>Warden</i> — the <i>Resolute</i>'s fitted cascade hull in its patrol fit
+ * ({@link ScenarioHulls#patrolWarship}) — is on patrol when two
  * raiders open fire at once: <i>Raider A</i> on her starboard beam, whose spinal mount stands on the
  * line to her Deck 6, and <i>Raider B</i> off her starboard quarter, 28 degrees round, whose guided
  * rounds have to turn in. Her array plots both. Her gunner takes A first, then changes target to B and fights it
  * until B's plant is gone, its array is dark and its Launch key is refused for want of a
  * designation, while both raiders keep firing and several rounds are in the air at once.
+ *
+ * <p>B's port face stands between her plant and the Warden's tube. A torpedo meets a charged face at its bubble
+ * (ADR-0108), and the tube's 100-tick cooldown against a collapsed face's 200-tick recovery would land every
+ * second round on the tick the face comes back. So, as in the dogfight, each salvo at B is her spinal mount's
+ * beam, which knocks the face down, then the torpedo, which goes through to the hull. Her mount looks along her
+ * starboard beam, at A, so before each salvo her pilot turns her onto B with the Helm's yaw keys on her own
+ * thrusters ({@link CombatSteps#bearOn}); the raiders go on firing while she turns, her damage control goes on
+ * mending what they cut ({@link CombatSteps#damageControl}), and if she cannot come round the scenario says why.
+ * None of her thrusters bears her weight, so it is fought in {@code voidcraft:space} ({@link #settle}), as the
+ * Fleet Battle is.
  *
  * <p>What this proves over the dogfight is the multi-contact path: two contacts in one seat's
  * knowledge, a designation cycled between them with Next Target, two attackers' hits committed
@@ -37,6 +55,9 @@ public final class AmbushScenario implements ScenarioDefinition {
     /** How many salvos the Warden fires at B before the scenario calls it undecided. */
     static final int MAX_SALVOS_AT_B = 6;
 
+    /** A raider that has not pressed Launch during the turn yet. */
+    private static final long NEVER = -1L;
+
     @Override
     public String id() {
         return "ambush";
@@ -50,6 +71,56 @@ public final class AmbushScenario implements ScenarioDefinition {
     @Override
     public String summary() {
         return "two raiders ambush the patrol ship Warden from two bearings; she changes target and disables one";
+    }
+
+    /**
+     * Where the ambush is fought: in {@code voidcraft:space}, as the Fleet Battle is (ADR-0124), wherever it is
+     * asked for. Before each salvo at Raider B the Warden turns on her own thrusters, and none of them bears her
+     * weight, so on a pad under gravity the pad holds her: on 2026-12-29 her 1.93 MN m of yaw torque turned her
+     * 1,960 t not at all on her ice pad, and at 3.2 degrees a second in space. An ambush asked for where a ship has
+     * weight is staged in space at the same x, y and z, and the player who asked is carried there to watch
+     * ({@link #carryToTheFight}).
+     */
+    @Override
+    public ScenarioStartRequest settle(ScenarioStartRequest request) {
+        if (DimensionGravity.metresPerSecondSquared(request.dimension()) == 0.0) {
+            return request;
+        }
+        return new ScenarioStartRequest(DimensionGravity.SPACE, request.origin(), request.yawDegrees(),
+                request.player(), request.size(), request.ship(), request.cast());
+    }
+
+    /**
+     * Carries the player who asked from another dimension to the point they asked from, in the fight's, facing the
+     * Warden; they are already a Creative observer, so they float there. {@code scenario stop} puts them back where
+     * they stood. A player already there, the console and a player offline are left alone.
+     */
+    private static ScenarioStep carryToTheFight(CrewedShip warden) {
+        return ScenarioStep.act(ScenarioLifecycle.SETUP, "carry-to-the-fight", "carry the player to the fight", run -> {
+            ScenarioContext ctx = run.context();
+            Optional<UUID> asker = ctx.request().player();
+            DimensionKey fought = ctx.requireSite().dimension();
+            if (asker.isEmpty() || ctx.stage().observerPosition(asker.orElseThrow(), fought).isPresent()) {
+                return;
+            }
+            WorldPoint feet = ctx.request().origin();
+            WorldPoint toward = new ScenarioReadouts(ctx.systems()).frame(warden.ship(ctx))
+                    .map(frame -> frame.worldAnchor()).orElse(feet);
+            Optional<ScenarioStage.ObserverSnapshot> before =
+                    ctx.stage().boardPlayerAcross(asker.orElseThrow(), fought, feet, toward);
+            if (before.isEmpty()) {
+                return;
+            }
+            ctx.resources().hold("the player, carried to the fight in " + fought, () -> {
+                if (!ctx.stage().returnPlayerAcross(before.orElseThrow())) {
+                    throw new ScenarioStageException("the player is offline; they will be put back where they stood"
+                            + " when they rejoin");
+                }
+            });
+            run.beat("The ambush is fought in " + fought + ", as the Fleet Battle is: the Warden turns onto Raider B"
+                    + " on her own thrusters, and on a pad under gravity she cannot. You were carried there to watch,"
+                    + " where you stood; /voidcraftdev scenario stop puts you back.");
+        });
     }
 
     @Override
@@ -82,7 +153,8 @@ public final class AmbushScenario implements ScenarioDefinition {
         List<ScenarioStep> steps = new ArrayList<>();
         steps.add(ScenarioBuild.survey());
         steps.addAll(DogfightScenario.warship(ScenarioLifecycle.SETUP, WARDEN,
-                r -> r.context().requireSite().cell(0, 1, 0), 10));
+                r -> r.context().requireSite().cell(0, 1, 0), 10, ScenarioHulls::patrolWarship));
+        steps.add(carryToTheFight(warden));
         steps.addAll(DogfightScenario.raider(ScenarioLifecycle.SETUP, RAIDER_A, WARDEN, 0.0));
         steps.addAll(DogfightScenario.raider(ScenarioLifecycle.SETUP, RAIDER_B, WARDEN, RAIDER_B_BEARING));
         steps.add(CombatSteps.board(ScenarioLifecycle.SETUP, "warden-board", warden,
@@ -150,12 +222,53 @@ public final class AmbushScenario implements ScenarioDefinition {
                 r -> r.beat("Warden: TARGET CHANGE - Raider A to Raider B")));
         steps.add(CombatSteps.awaitLock("warden-lock-b", warden, raiderB));
         int[] salvos = {0};
+        CombatSteps.Impact[] beforeSalvos = new CombatSteps.Impact[1];
         steps.add(ScenarioStep.act(ScenarioLifecycle.RUNNING, "salvo-at-b", "count the salvos at B", r -> {
             salvos[0]++;
+            ScenarioReadouts read = new ScenarioReadouts(r.context().systems());
+            dev.voidcraft.model.ship.ShipKey b = raiderB.ship(r.context()).key();
+            if (salvos[0] == 1) {
+                beforeSalvos[0] = CombatSteps.Impact.read(read, b);
+            }
             if (salvos[0] > MAX_SALVOS_AT_B) {
-                throw new ScenarioException("Raider B still has power after " + MAX_SALVOS_AT_B + " salvos");
+                double range = CombatSteps.bearing(r.context(), warden, raiderB)
+                        .map(CombatSteps.Bearing::rangeMetres).orElse(Double.NaN);
+                throw new ScenarioException("Raider B still has power after " + MAX_SALVOS_AT_B + " salvos: "
+                        + stillPowered(beforeSalvos[0], CombatSteps.Impact.read(read, b), read.generators(b).size(),
+                                read.speed(warden.ship(r.context())), range));
             }
             r.beat("Warden: salvo " + salvos[0] + " at Raider B");
+        }));
+        // B stands 28 degrees round from the beam her spinal mount looks along, so she turns onto B with her own
+        // Helm, and holds her there each salvo, while both raiders go on firing. Then the dogfight's volley: the
+        // beam brings B's face down and the torpedo follows it in.
+        // When each raider last pressed Launch here; NEVER until the first. (A Long.MIN_VALUE "never" overflowed in
+        // the subtraction below, so the raiders never fired while she turned: review finding 1, 2026-12-29.)
+        long[] raiderPressedAt = {NEVER, NEVER};
+        // Her damage control goes on working while she turns: the raiders' torpedoes come through her starboard
+        // face, steer at her centre of mass, which her main engines are level with, and cut the conduits that feed
+        // her thrusters. A crew that stood by while that happened left her with no main engine and her manoeuvring
+        // thrusters starved, coasting past the line (review finding 1, ENGINE_MASSES). It mends conduits and
+        // components; a lost thruster is not rebuilt, since a rebuilt block comes back without its facing.
+        java.util.function.Consumer<ScenarioRun> underFire = CombatSteps.damageControl(warden,
+                task -> task.kind() == RepairKind.CONDUIT || task.kind() == RepairKind.COMPONENT,
+                DevCascadeHull.CRITICAL_CONDUIT_CELL);
+        steps.add(CombatSteps.bearOn("warden-bears-on-b", warden, raiderB, r -> {
+            underFire.accept(r);
+            ScenarioContext ctx = r.context();
+            ScenarioReadouts read = new ScenarioReadouts(ctx.systems());
+            List<CrewedShip> raiders = List.of(raiderA, raiderB);
+            for (int i = 0; i < raiders.size(); i++) {
+                CrewedShip raider = raiders.get(i);
+                dev.voidcraft.model.ship.ShipKey key = raider.ship(ctx).key();
+                boolean ready = raider.launcher(ctx).map(tube -> read.launcherReady(key, tube)).orElse(false)
+                        && read.roundsLoaded(key) > 0;
+                if (ready && !CombatSteps.dark(ctx, raider)
+                        && (raiderPressedAt[i] == NEVER || r.elapsedTicks() - raiderPressedAt[i] >= 20)) {
+                    raiderPressedAt[i] = r.elapsedTicks();
+                    r.note(ctx.crew().launch(raider.gunner()).describe());
+                }
+            }
         }));
         steps.add(ScenarioStep.of(ScenarioLifecycle.RUNNING, "raiders-answer", "the raiders to answer while they can",
                 1, r -> {
@@ -167,6 +280,7 @@ public final class AmbushScenario implements ScenarioDefinition {
                         }
                     }
                 }, r -> StepOutcome.DONE, r -> ""));
+        steps.add(CombatSteps.fire("warden-beam-b", warden, raiderB));
         steps.add(CombatSteps.salvo("warden-torpedo-b", warden, raiderB));
         steps.add(CombatSteps.awaitRounds("salvo-lands", raiderB, List.of(warden, raiderA, raiderB)));
         steps.add(ScenarioStep.of(ScenarioLifecycle.RUNNING, "salvo-assess", "Raider B's power to settle", 200,
@@ -182,6 +296,32 @@ public final class AmbushScenario implements ScenarioDefinition {
         steps.add(ScenarioStep.act(ScenarioLifecycle.RUNNING, "outcome-proof", "add the ambush's proof to the outcome",
                 r -> r.outcome(r.outcome() + "; " + proof[0])));
         return steps;
+    }
+
+    /**
+     * What the salvos at a raider that is still lit did, in the shield system's and damage engine's own numbers:
+     * what her bank stopped, what reached her hull, and how many cores still stand. A round her face stops detonates
+     * on her bubble (ADR-0108), so the two halves together say why she has power.
+     *
+     * @param before her bank and hull at the first salvo
+     * @param after now
+     * @param cores her warp cores still standing
+     * @param speed how fast the Warden drifts, m/s: her pilot turns her and never stops her, so a turn's push can
+     *     add to it
+     * @param range from the Warden's spinal mount to B, metres; NaN when it cannot be read
+     * @return the description
+     */
+    static String stillPowered(CombatSteps.Impact before, CombatSteps.Impact after, int cores, double speed,
+            double range) {
+        return "her shields took " + (after.shieldTally().hits() - before.shieldTally().hits()) + " hits (absorbed "
+                + (after.shieldTally().absorbed() - before.shieldTally().absorbed()) + ", collapsed "
+                + (after.shieldTally().collapses() - before.shieldTally().collapses()) + " times); her hull lost "
+                + (after.tally().blocksRemoved() - before.tally().blocksRemoved()) + " blocks and "
+                + (after.tally().componentStrikes() - before.tally().componentStrikes()) + " components were struck; "
+                + cores + (cores == 1 ? " warp core" : " warp cores") + " still lit; "
+                + String.format(java.util.Locale.ROOT, "the Warden drifts at %.1f m/s, ", speed)
+                + (Double.isNaN(range) ? "Raider B's range could not be read"
+                        : String.format(java.util.Locale.ROOT, "Raider B %.0f m from her spinal mount", range));
     }
 
     /**
