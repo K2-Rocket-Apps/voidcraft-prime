@@ -250,6 +250,51 @@ public final class WarpLight {
         }
     }
 
+    /**
+     * Draws and lights a ship of a break-in that the engine does not hold yet, from the blocks the server sent of her.
+     *
+     * @param context the frame
+     * @param id the ship
+     * @param centre her middle, world
+     * @param axes her right, up and bow, world, as long as she is drawn
+     * @param size her own size, metres
+     * @param light the light on her, its flash in her own metres
+     * @return whether she was drawn: false while she is not ready
+     */
+    static boolean guest(WorldRenderContext context, long id, double[] centre, double[][] axes, double[] size,
+            HullLight light) {
+        if (RenderPass.secondary() || !ready()) {
+            return false;
+        }
+        WarpHull hull = WarpGuest.hull(centre, axes, size);
+        HullLight on = WarpGuest.light(light, axes);
+        double[] at = hull.at(context.camera().getPosition(), 0, 0, 0);
+        copyDepth();
+        boolean drawn = WarpHullModel.guest(context, id, centre, axes, model -> {
+            colour(model, "Center", new float[] {(float) at[0], (float) at[1], (float) at[2]});
+            axis(model, "AxisX", hull.right());
+            axis(model, "AxisY", hull.up());
+            axis(model, "AxisZ", hull.bow());
+            light(model, hull, WarpFrame.now() / 1e9, on, Double.NaN);
+            model.safeGetUniform("Gone").set(0f);
+        });
+        if (drawn) {
+            keep(new Lit(at, hull, WarpGuest.stretch(axes), on.amount()));
+        }
+        return drawn;
+    }
+
+    /** Takes the picture's depth as it is now: what may stand in front of a ship laid over it. */
+    private static void copyDepth() {
+        RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
+        RenderTarget to = sizedCopy();
+        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, main.frameBufferId);
+        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, to.frameBufferId);
+        GL30.glBlitFramebuffer(0, 0, to.width, to.height, 0, 0, to.width, to.height, GL11.GL_DEPTH_BUFFER_BIT,
+                GL11.GL_NEAREST);
+        main.bindWrite(true);
+    }
+
     /** The warp's light, the same on the picture of her and on her own faces. */
     private static void light(ShaderInstance shader, WarpHull hull, double seconds, HullLight light, double cut) {
         shader.safeGetUniform("Unit").set((float) (MOVIE_LENGTH / hull.length()));

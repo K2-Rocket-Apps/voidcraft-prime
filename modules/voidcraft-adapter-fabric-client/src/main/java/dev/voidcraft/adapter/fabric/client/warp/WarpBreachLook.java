@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.client.warp;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.VertexBuffer;
+import dev.voidcraft.adapter.fabric.client.farhull.FarHullClient;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
 import dev.voidcraft.client.warp.BreachFilm;
 import dev.voidcraft.client.warp.ChaseAway;
@@ -16,6 +17,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
@@ -89,6 +91,10 @@ final class WarpBreachLook {
             if (f.away() && f.much(now) < 0.5) {
                 continue;
             }
+            // Made ready behind the wall already, or she would be there only when it is torn.
+            long whom = f.chaser() ? f.host : f.guest;
+            FarHullClient.breachBlocks(whom).ifPresent(sent ->
+                    WarpHullModel.prepareGuest(Minecraft.getInstance().level, sent));
             if (!f.chaser() && !hidden(f, now, 0.2) && !other.engineHas(f.guest)) {
                 stand(context, other, f.guest, f.guestAt(), f.pose(), camera, f, now);
             }
@@ -122,9 +128,27 @@ final class WarpBreachLook {
             double left = WarpMotion.ease(0, 0.6, f.much(now));
             axes = new double[][] {scaled(axes[0], left), scaled(axes[1], left), scaled(axes[2], left)};
         }
-        other.draw(context, id, new double[] {camera.x + c[0] * k, camera.y + c[1] * k, camera.z + c[2] * k},
-                new double[][] {scaled(axes[0], k), scaled(axes[1], k), scaled(axes[2], k)}, 0, lamp,
-                WarpBreach.glow(f, now));
+        double[] centre = {camera.x + c[0] * k, camera.y + c[1] * k, camera.z + c[2] * k};
+        double[][] drawn = {scaled(axes[0], k), scaled(axes[1], k), scaled(axes[2], k)};
+        // Her own blocks once they are here, in the light everybody in the lane has; until then her outer shape.
+        if (!WarpLight.guest(context, id, centre, drawn, size, laneLight(f, at, axes, size, now))) {
+            other.draw(context, id, centre, drawn, 0, lamp, WarpBreach.glow(f, now));
+        }
+    }
+
+    /** @return the light on a ship in that lane, as the painter of each has it, with the break's in it */
+    private static WarpLight.HullLight laneLight(WarpBreach.Film f, double[] at, double[][] axes, double[] size,
+            long now) {
+        boolean tunnel = f.way() == Warp.Kind.TRANSWARP;
+        WarpHull h = WarpGuest.hull(at, new double[][] {unit(axes[0]), unit(axes[1]), unit(axes[2])}, size);
+        return WarpBreach.lit(new WarpLight.HullLight(1, tunnel ? TranswarpOutside.KEY_TUNNEL : WarpLight.KEY_WARP,
+                tunnel ? TranswarpOutside.SIDE_TUNNEL : WarpLight.SIDE_WARP,
+                tunnel ? TranswarpOutside.RIM : WarpLight.RIM, new double[] {0, h.length() * 0.5, h.length() * 12},
+                new float[] {0, 0, 0}), h, now);
+    }
+
+    private static double[] unit(double[] v) {
+        return scaled(v, 1 / Math.max(1e-9, Math.sqrt(WarpBreach.dot(v, v))));
     }
 
     /** @return how much nearer something is drawn so that all of it is inside the view, 1 when it is */

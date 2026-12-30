@@ -33,6 +33,15 @@ class WarpVisualsTest {
         assertEquals("WARP COILS VENTING", headline(Warp.Kind.TRANSWARP, State.COOLDOWN), "the coils are warp coils");
     }
 
+    @Test
+    void aPlaceKeepsItsOwnName() {
+        WarpVisuals v = new WarpVisuals();
+        v.accept(new Warp.Progress(1, State.ENGAGING, Refusal.NONE, DropCause.NONE, "WARP GATE", "Vega", 1000, 300, 0,
+                200, true, 0.6f, -0.8f, List.of(), false, 4, 4, Refusal.NONE, List.of(), 0, Warp.Kind.TRANSWARP, 0, 0,
+                1), 0);
+        assertEquals("ENGAGING  WARP GATE → Vega", v.headline());
+    }
+
     private static String headline(Warp.Kind kind, State state) {
         WarpVisuals v = new WarpVisuals();
         v.accept(new Warp.Progress(1, state, Refusal.NONE, DropCause.NONE, "Sol", "Alpha Centauri", 1000, 300, 0, 200,

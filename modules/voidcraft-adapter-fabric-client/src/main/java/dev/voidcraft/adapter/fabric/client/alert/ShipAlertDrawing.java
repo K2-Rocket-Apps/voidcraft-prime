@@ -71,7 +71,7 @@ public final class ShipAlertDrawing {
     static int widest(Font font, ShipAlertPresentation.Frame frame) {
         int widest = 0;
         for (ShipAlertPresentation.Row row : frame.rows()) {
-            widest = Math.max(widest, font.width(rowText(row)) + row.slidePixels());
+            widest = Math.max(widest, font.width(rowText(row)));
         }
         return widest + 6;
     }

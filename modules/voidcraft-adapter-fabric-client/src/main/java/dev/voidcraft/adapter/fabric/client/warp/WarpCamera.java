@@ -508,7 +508,7 @@ public final class WarpCamera {
         }
         long now = WarpFrame.now();
         WarpBreach.Film hers = WarpBreach.hers(now);
-        if (hers != null && hers.torn()) {
+        if (hers != null && hers.through()) {
             HELM.torn(now - (long) (hers.q(now) * 1e9));
         }
     }

@@ -71,6 +71,14 @@ class WarpBreachTest implements WarpBreach.Sight {
 
     /** The chaser's size comes late, the way it does over the wire: that frame is a frame like the one before it. */
     @Test
+    void onlySheWhoTearsInIsThrough() {
+        for (Warp.BreachStage stage : Warp.BreachStage.values()) {
+            assertEquals(stage == Warp.BreachStage.TEAR || stage == Warp.BreachStage.JOINED,
+                    WarpBreach.Film.through(stage), stage.name());
+        }
+    }
+
+    @Test
     void theCameraTheHoleAndTheShipAreLedOverWhenItIsLaidAnew() {
         String[] what = {"the camera", "what it looks at", "the hole", "the ship", "the lens"};
         double furthest = 0;

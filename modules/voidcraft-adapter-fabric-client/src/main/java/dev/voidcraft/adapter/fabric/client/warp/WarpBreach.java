@@ -267,6 +267,15 @@ final class WarpBreach {
             return berth;
         }
 
+        /** @return whether she is in: a break-in called off, or outrun, never was */
+        boolean through() {
+            return through(stage);
+        }
+
+        static boolean through(Warp.BreachStage stage) {
+            return stage == Warp.BreachStage.TEAR || stage == Warp.BreachStage.JOINED;
+        }
+
         boolean torn() {
             return stage != Warp.BreachStage.BREAKING_IN && stage != Warp.BreachStage.CLOSING;
         }

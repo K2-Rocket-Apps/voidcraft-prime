@@ -657,31 +657,24 @@ public final class WarpVisuals {
 
     /** @return the strip's headline, by the name of the drive she goes by */
     public String headline() {
-        String said = said(current);
-        String drive = switch (current.kind()) {
+        Progress p = current;
+        String drive = switch (p.kind()) {
             case NORMAL -> "WARP";
             case TRANSWARP -> "TRANSWARP";
             case RIPTIDE -> "RIPTIDE";
         };
-        return switch (current.state()) {
-            // The first of them only: what follows it are the names of places.
-            case VALIDATING, CHARGING, READY, ENGAGING, TRANSIT, ARRIVING -> said.replaceFirst("WARP", drive);
-            default -> said;
-        };
-    }
-
-    private static String said(Progress p) {
+        String how = p.emergency() ? "EMERGENCY " + drive : drive;
         return switch (p.state()) {
             case IDLE -> p.refusal() == Warp.Refusal.NONE ? "WARP DRIVE IDLE" : "WARP DRIVE STOOD DOWN";
-            case VALIDATING -> (p.emergency() ? "EMERGENCY WARP AUTHORIZED  " : "WARP DRIVE ARMED  ") + arrow(p);
-            case CHARGING -> (p.emergency() ? p.refusal() == Warp.Refusal.NONE ? "EMERGENCY WARP FIELD CHARGING  "
-                    : "EMERGENCY WARP HOLDING  " : p.refusal() == Warp.Refusal.NONE ? "CHARGING WARP FIELD  "
-                    : "WARP FIELD HOLDING  ") + arrow(p);
-            case READY -> (p.emergency() ? "EMERGENCY WARP READY  " : "WARP FIELD READY  ") + arrow(p);
-            case ENGAGING -> (p.emergency() ? "ENGAGING EMERGENCY WARP  " : "ENGAGING  ") + arrow(p);
-            case TRANSIT -> (p.emergency() ? "EMERGENCY WARP  " : "WARP  ") + arrow(p);
+            case VALIDATING -> how + (p.emergency() ? " AUTHORIZED  " : " DRIVE ARMED  ") + arrow(p);
+            case CHARGING -> (p.refusal() != Warp.Refusal.NONE ? how + (p.emergency() ? " HOLDING  "
+                    : " FIELD HOLDING  ") : p.emergency() ? how + " FIELD CHARGING  "
+                    : "CHARGING " + drive + " FIELD  ") + arrow(p);
+            case READY -> how + (p.emergency() ? " READY  " : " FIELD READY  ") + arrow(p);
+            case ENGAGING -> (p.emergency() ? "ENGAGING " + how : "ENGAGING") + "  " + arrow(p);
+            case TRANSIT -> how + "  " + arrow(p);
             case DROPPING_OUT -> "EMERGENCY DROP OUT";
-            case ARRIVING -> "DROPPING OUT OF WARP";
+            case ARRIVING -> "DROPPING OUT OF " + drive;
             case COOLDOWN -> "WARP COILS VENTING";
             case RECOVERING -> "WARP DRIVE RECOVERING";
             case QUARANTINED -> "WARP DRIVE HELD FOR THE OPERATOR";
