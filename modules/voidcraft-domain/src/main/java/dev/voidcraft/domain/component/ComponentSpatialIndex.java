@@ -4,6 +4,7 @@ import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -27,6 +28,15 @@ public final class ComponentSpatialIndex {
 
     private final Map<Cube, Set<ComponentKey>> keysByCube = new LinkedHashMap<>();
     private final Map<ComponentKey, BlockCell> cellByKey = new LinkedHashMap<>();
+    /**
+     * The keys at each occupied cell, in the order they were last put there: one {@link ComponentKey}, or an
+     * {@code ArrayList} of them when a cell holds more than one. A one-cell query (a breaker reading its own block
+     * every few ticks) reads this instead of every key of the cell's cube. Within a cube, the keys at one cell keep
+     * the cube's own order, since both move a re-put key to the end, so the answer is the cube scan's.
+     */
+    private final Map<BlockCell, Object> keysByCell = new HashMap<>();
+    /** How many indexed keys queries have read, for the test that a one-cell query reads only its cell. */
+    private long keysRead;
 
     /**
      * Indexes a component at a cell. A key already present is moved.
@@ -40,8 +50,10 @@ public final class ComponentSpatialIndex {
         BlockCell previous = cellByKey.put(key, cell);
         if (previous != null) {
             removeFromCube(key, previous);
+            removeFromCell(key, previous);
         }
         keysByCube.computeIfAbsent(Cube.of(cell), ignored -> new LinkedHashSet<>()).add(key);
+        addToCell(key, cell);
     }
 
     /**
@@ -54,6 +66,7 @@ public final class ComponentSpatialIndex {
         BlockCell cell = cellByKey.remove(key);
         if (cell != null) {
             removeFromCube(key, cell);
+            removeFromCell(key, cell);
         }
     }
 
@@ -86,6 +99,10 @@ public final class ComponentSpatialIndex {
             throw new IllegalArgumentException("maxMatches must be at least 1, got " + maxMatches);
         }
         List<ComponentKey> found = new ArrayList<>();
+        if (region.min().equals(region.max())) {
+            collectFromCell(region.min(), maxMatches, found);
+            return found;
+        }
         long regionCubes = cubeSpan(region);
         if (regionCubes <= keysByCube.size()) {
             collectByProbingCubes(region, maxMatches, found);
@@ -117,6 +134,52 @@ public final class ComponentSpatialIndex {
         }
     }
 
+    @SuppressWarnings("unchecked")
+    private void collectFromCell(BlockCell cell, int maxMatches, List<ComponentKey> found) {
+        Object at = keysByCell.get(cell);
+        if (at instanceof ComponentKey key) {
+            keysRead++;
+            found.add(key);
+        } else if (at != null) {
+            for (ComponentKey key : (List<ComponentKey>) at) {
+                keysRead++;
+                found.add(key);
+                if (found.size() > maxMatches) {
+                    return;
+                }
+            }
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private void addToCell(ComponentKey key, BlockCell cell) {
+        Object at = keysByCell.get(cell);
+        if (at == null) {
+            keysByCell.put(cell, key);
+        } else if (at instanceof ComponentKey only) {
+            List<ComponentKey> keys = new ArrayList<>(2);
+            keys.add(only);
+            keys.add(key);
+            keysByCell.put(cell, keys);
+        } else {
+            ((List<ComponentKey>) at).add(key);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private void removeFromCell(ComponentKey key, BlockCell cell) {
+        Object at = keysByCell.get(cell);
+        if (key.equals(at)) {
+            keysByCell.remove(cell);
+        } else if (at instanceof List<?>) {
+            List<ComponentKey> keys = (List<ComponentKey>) at;
+            keys.remove(key);
+            if (keys.size() == 1) {
+                keysByCell.put(cell, keys.get(0));
+            }
+        }
+    }
+
     private void collectByScanningOccupied(
             BlockRegion region, int maxMatches, List<ComponentKey> found) {
         for (Map.Entry<Cube, Set<ComponentKey>> entry : keysByCube.entrySet()) {
@@ -132,6 +195,7 @@ public final class ComponentSpatialIndex {
     private boolean collectFromCube(
             Set<ComponentKey> keys, BlockRegion region, int maxMatches, List<ComponentKey> found) {
         for (ComponentKey key : keys) {
+            keysRead++;
             BlockCell cell = cellByKey.get(key);
             if (cell != null && region.contains(cell)) {
                 found.add(key);
@@ -165,6 +229,10 @@ public final class ComponentSpatialIndex {
      */
     public int size() {
         return cellByKey.size();
+    }
+
+    long keysRead() {
+        return keysRead;
     }
 
     private void removeFromCube(ComponentKey key, BlockCell cell) {

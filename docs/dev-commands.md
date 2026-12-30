@@ -1333,6 +1333,16 @@ logged at INFO. Only the properties `gradle/runtime-checks.gradle` forwards by n
 (`voidcraft.devCommands`, `voidcraft.bridgeDiagnostics`, `voidcraft.scenario.buildMutationsPerTick`,
 `voidcraft.scenario.keepWholeArena`, `voidcraft.runJfr`, `voidcraft.runHeap`).
 
+**Measuring the server's tick.** `-Dvoidcraft.runJfr=<name>.jfr` starts a flight recording when the game JVM starts
+(written to `run/` when it exits, with `-XX:+DebugNonSafepoints`, so a sample inside an inlined method is put on that
+method). Start it this way rather than attaching `jcmd JFR.start` to a running server: an attach redefines classes (a
+122 ms pause on the shared machine) and the JIT then recompiles for seconds, inside whatever is being measured.
+`-Dvoidcraft.slowTickLog=<ms>` logs, on `voidcraft/slow-tick`, every whole tick longer than that many ms with its
+phases, which add up to it: `voidcraft-start`, `before-levels`, each level's own tick by dimension, `after-levels` and
+`voidcraft-end`, with the server thread's processor time and the garbage collection inside it
+(`slow tick 1234: 57.0 ms (cpu 41.0, gc 3) voidcraft-start 1.5, ...`). `-Dvoidcraft.runGcLog=<name>.log` writes a G1
+log beside it. `-Dvoidcraft.vs.worldResidency=false` (ADR-0030) is forwarded too, for a before-and-after run.
+
 **`-Dvoidcraft.scenario.keepWholeArena=true`** keeps a fleet's (and the Cosco sandbox's) whole surveyed arena
 force-loaded for the run, as before ADR-0097. Without it, once every ship stands, the run keeps loaded only the
 ground its ships stand on: every pad and drydock pylon it laid, a chunk each side. The server log says which

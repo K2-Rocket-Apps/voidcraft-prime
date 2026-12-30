@@ -14,6 +14,7 @@ import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
 import dev.voidcraft.model.thread.TickPhase;
 import java.util.List;
+import java.util.Objects;
 import java.util.OptionalInt;
 
 /**
@@ -62,6 +63,25 @@ public interface ShipBlockPort {
      */
     default OptionalInt occupiedBlockCountOf(ShipHandle ship) {
         return OptionalInt.empty();
+    }
+
+    /**
+     * Asks that the cells of {@code region} stay readable and writable for a while, though they are beyond the ship's
+     * blocks. A backend need keep only a little round a ship resident (two chunks, on Valkyrien Skies: ADR-0030's
+     * fifth amendment), so a caller that writes blocks where she has none yet, as a vessel spawner does with a
+     * template wider than its plate, holds that place first. A hold lapses some ticks after the last call, so a
+     * caller calls again every tick it is still wanted; a refused or not yet resident cell answers {@code
+     * REGION_NOT_RESIDENT} as before, and the caller tries again on a later tick.
+     *
+     * <p>Grants nothing a write would not otherwise have: it is about what is loaded, not what is allowed.
+     *
+     * @param ship the incarnation
+     * @param region ship-local cells, inclusive
+     * @return whether the backend took the hold; a backend that keeps every cell resident takes every one
+     */
+    default boolean holdResident(ShipHandle ship, BlockRegion region) {
+        Objects.requireNonNull(region, "region");
+        return true;
     }
 
     /**

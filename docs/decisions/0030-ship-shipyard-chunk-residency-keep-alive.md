@@ -1,9 +1,11 @@
 # ADR-0030: Ship shipyard-chunk residency keep-alive
 
 - **Status:** **Accepted** — `VsShipAdapter` renews a forced-chunk ticket every tick for every
-  loaded ship's own block-region bound, padded by nine chunks, in the ship's shipyard dimension. Since the
-  [fourth amendment](#fourth-amendment-issue-473-2026-12-22--a-region-is-taken-on-and-let-go-in-steps) a new ship
-  reaches that padding over a few ticks, and a gone ship's chunks are let go of in steps instead of lapsing together.
+  loaded ship's own block-region bound, padded by two chunks, in the ship's shipyard dimension. Since the
+  [fourth amendment](#fourth-amendment-issue-473-2026-12-22--a-region-is-taken-on-and-let-go-in-steps) a gone ship's
+  chunks are let go of in steps instead of lapsing together. Since the
+  [fifth](#fifth-amendment-2026-12-29--two-chunks-round-her-in-squares-as-wide-as-she-is) the padding is two chunks, not
+  nine, and a long hull is held by a row of squares as wide as her narrow side.
   Fixes `REGION_NOT_RESIDENT` at `WEAPON_PROJECTILE`, the one disclosed gap Issue #25 (PR #94) left
   open: live block destruction by a beam/spinal weapon is now proven against a real Valkyrien Skies
   ship, not merely resolved to `APPLIED` at the station command bus.
@@ -397,3 +399,74 @@ other runs of the same kind, with a flush every 150 ticks.
 An autosave still saves all that is held in one tick, as the engine means it to. With four fast players on normal terrain
 that tick took 2,072 / 937 ms with the pace and 1,058 / 726 ms with the engine alone, with some 1,900 chunks waiting that it
 left out. The two runs had made different amounts of the world by then, so this pair does not say what the pace adds there.
+
+## Fifth amendment (2026-12-29) — two chunks round her, in squares as wide as she is
+
+With the USS Cosco (1,180,244 blocks, 33 x 17 chunks) and a second large hull standing in `voidcraft:space` and nobody
+connected, the server's whole tick ran 51.8 ms median and 85.9 ms p95 on the shared test machine, with 14,057 chunks
+loaded in that dimension. A flight recording put two thirds of the tick in the level's own tick: vanilla's chunk tick over
+every ticking chunk (25%, nearly all of it random ticks: Valkyrien Skies has every ticking shipyard chunk of a loaded ship
+random-ticked with no player near), and Valkyrien Skies' own post-tick pass over every chunk holder (18%).
+
+Most of those chunks were this ADR's. The Cosco's ticket was one square as wide as her long side plus D2's nine chunks:
+radius 25, so 75 x 75 = 5,625 chunks held (the rim included), 51 x 51 whole and 47 x 47 = 2,209 ticking, against her own
+561.
+
+**Decision.**
+
+1. **The margin is two chunks** (`BLOCK_RESIDENCY_TICKET_RADIUS_MARGIN`), held on the tick she is seen. Two is what the
+   fourth amendment already held at once: the engine ticks entities only from two chunks in from a ticket's edge, a crew
+   seat is an entity in the shipyard, and a read a block or two beside the hull is inside them. D2's other seven chunks
+   were for walks that leave the hull, and every such walk already takes an unread cell beyond the ship's own extent as
+   the open space it is ([ADR-0057](0057-first-playable-combat-scenario-and-its-live-rig.md) D4, `LiveDamageHull`,
+   `WeaponRaycast`). Nothing but her own blocks is ever in her shipyard, so no read answers differently.
+   `FakeShipWorld.residentOnlyWithinHull` has long modelled the stricter case of nothing beyond her extent resident.
+   **Writes do answer differently**, and the review of this amendment found where: a vessel template reaches 64 cells
+   from its plate (ADR-0111's "Why 64" counted on the nine chunks), and its far sections were refused as
+   `REGION_NOT_RESIDENT` until the build stalled and gave up. A writer that puts blocks where she has none yet now holds
+   that place first: `ShipBlockPort.holdResident(ship, region)`, renewed every tick it is wanted, lapsing
+   `RESIDENCY_HOLD_TICKS` (40) after the last call, and reaching at most `RESIDENCY_HOLD_REACH` (128) cells beyond her
+   bound. The adapter tiles her bound and the held region together (`VsShipAdapter.heldBound`), so the hold costs
+   chunks only while it is wanted. `VesselSpawner` holds its template's footprint while it builds
+   (`VesselSpawnerTest.aLongKeelIsHeldResidentAndStands`, on `FakeShipWorld.residentWithinHullPlus(ship, 32)`, which
+   models this amendment's margin for reads and writes alike). `RepairSystem` holds the cells of a ship's open block
+   repairs the same way, every tick: once the rest of a shot-away boom is gone her bound shrinks, and its destroyed end
+   was refused as not resident (`RepairRestorationIntegrationTest.theEndOfAShotAwayBoomIsRepaired`).
+2. **A long hull is held by a row of squares** (`VsShipAdapter.chunkTicketTilesFor`), each as wide as her narrow side
+   (one chunk wider when that is even), as few as cover her long side, the last pulled back to her end. Their union is
+   her own chunks exactly, or one row more for an even narrow side. Each square is a region of `ShipBlockResidency`
+   like any other, so the grace and the stepped release apply to each.
+3. **The stepped widening of the fourth amendment's point 2 is gone**, with its budgets and the build-tick hold-back:
+   with the margin held at once there is nothing left to widen. The grace (point 3) and the stepped release (point 4)
+   are unchanged.
+
+For the Cosco that is two squares of radius 10: 61 x 45 = 2,745 chunks held, 37 x 21 = 777 whole and 33 x 17 = 561
+ticking, exactly her own (`VsShipAdapterChunkResidencyTest.aCapitalHullIsHeldByTilesNotOneSquare`). An Endeavour holds
+33 x 33 = 1,089, where she held 2,209 (`ShipBlockResidencyTest.aNewShipsWholeRegionIsHeldAtOnce`).
+
+**What this does not change.** The physics residency of the first three amendments (her world footprint and the
+radius-1 tickets at her shipyard chunks) is untouched: the engine needs it. A ship's own chunks are held, whole and
+ticking, as before, so her crops grow, her block entities tick and her changed chunks are saved as before. A taken-on
+region still costs its chunks in the tick she is first seen; that is now 1,089 for an Endeavour, not 1,089 then 1,120 more
+in steps.
+
+**Measured** with `snapshots/biglag.sh` (the Cosco spawned with `/voidcraftdev ship spawn cosco`, then the second hull,
+nobody connected), before and after this amendment and the two changes beside it (a streamed hull's forced shipyard
+narrowed to her own chunks, ADR-0097; the emissive fingerprint's power layout kept per published view):
+
+
+| Both ships out, nobody connected | Before | After |
+|---|---|---|
+| Whole server tick p50 / p95 / max | 51.8 / 85.9 / 513 ms | 23.3 / 38.1 / 254 ms |
+| Whole ticks over 50 ms (of ~700–800 sampled) | 459 | 13 |
+| Vanilla mspt p50 / p95 | 41.9 / 87.0 ms | 17.3 / 18.7 ms |
+| Chunks loaded in `voidcraft:space` | 14,057 | 9,622 |
+| Heap used | 1,860 MiB | 2,464 MiB |
+
+Two more changes went with them: the collision witness reads a terrain column only up to its highest block (and no
+heightmap at all where every section is air), and the Helm readout counts degraded thrusters without copying them into
+a list. The whole tick still includes vanilla's unload-and-save walk over every loaded chunk, which runs only while the
+tick has time to spare, so it pads the measured tick without holding the next one back. What is left is mostly
+proportional to the chunks still loaded (Valkyrien Skies' post-tick lookup of every chunk holder, the random ticks of
+her own chunks), and the power solve; the Cosco's build still falls up to 8 s behind, because it is paced by block
+count, not by time.

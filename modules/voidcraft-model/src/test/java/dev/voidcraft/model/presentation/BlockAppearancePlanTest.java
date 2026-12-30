@@ -123,6 +123,32 @@ class BlockAppearancePlanTest {
     }
 
     @Test
+    @DisplayName("a ship's published power layout is digested once per published view, not once a tick")
+    void theLayoutIsDigestedOncePerPublishedView() {
+        BlockAppearancePlan.Fingerprints<ShipKey> fingerprints = new BlockAppearancePlan.Fingerprints<>();
+        PowerPublishedView view = published();
+        for (int tick = 0; tick < 1_000; tick++) {
+            // The heat changes every tick; the layout does not.
+            ReactorThermalView thermal = thermal(ThermalAlarmLevel.NOMINAL, tick % 700, tick % 900, 1000);
+            assertEquals(BlockAppearancePlan.digest(thermal, view), fingerprints.of(SHIP, thermal, view),
+                    "tick " + tick + " fingerprints exactly as the whole digest does");
+        }
+        assertEquals(1, fingerprints.layoutsDigested());
+
+        PowerPublishedView republished = published();
+        ReactorThermalView thermal = thermal(ThermalAlarmLevel.WARNING, 0, 0, 1000);
+        assertEquals(BlockAppearancePlan.digest(thermal, republished), fingerprints.of(SHIP, thermal, republished));
+        assertEquals(2, fingerprints.layoutsDigested(), "a newly published view is digested");
+
+        ShipKey other = new ShipKey(8L);
+        fingerprints.of(other, thermal, republished);
+        assertEquals(3, fingerprints.layoutsDigested(), "each ship has her own");
+        fingerprints.forget(SHIP);
+        fingerprints.of(SHIP, thermal, republished);
+        assertEquals(4, fingerprints.layoutsDigested(), "a forgotten ship starts again");
+    }
+
+    @Test
     @DisplayName("an unloaded cell does not spend the budget or block the cell behind it")
     void unloadedCellDoesNotStallTheQueue() {
         BlockCell first = new BlockCell(1, 0, 0);
