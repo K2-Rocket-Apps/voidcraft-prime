@@ -167,20 +167,21 @@ public final class AutomationCodec {
         return new AutomationAction(kind, first, second, cell);
     }
 
+    /** The switches set away from their default, by name (ADR-0187 D18: before it, the ones turned off). */
     private static void writeSwitches(DataOutput out, ShipAutomationSwitches switches) throws IOException {
-        out.writeByte(switches.off().size());
-        for (AutomationSwitch off : switches.off()) {
-            out.writeUTF(off.name());
+        out.writeByte(switches.changed().size());
+        for (AutomationSwitch changed : switches.changed()) {
+            out.writeUTF(changed.name());
         }
     }
 
     private static ShipAutomationSwitches readSwitches(DataInput in) throws IOException {
         int count = bounded(in.readUnsignedByte(), AutomationSwitch.values().length, "switches");
-        Set<AutomationSwitch> off = EnumSet.noneOf(AutomationSwitch.class);
+        Set<AutomationSwitch> changed = EnumSet.noneOf(AutomationSwitch.class);
         for (int index = 0; index < count; index++) {
-            off.add(constant(AutomationSwitch.class, in.readUTF()));
+            changed.add(constant(AutomationSwitch.class, in.readUTF()));
         }
-        return new ShipAutomationSwitches(off);
+        return new ShipAutomationSwitches(changed);
     }
 
     // -----------------------------------------------------------------

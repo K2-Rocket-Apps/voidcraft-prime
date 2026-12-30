@@ -135,6 +135,26 @@ class AutomationRuleTest {
     }
 
     @Test
+    @DisplayName("following through warp: on for a pursuit and off for ENGAGE ALL until her crew say otherwise")
+    void warpFollowSwitchesHaveTheirOwnDefaults() {
+        ShipAutomationSwitches fresh = ShipAutomationSwitches.DEFAULT;
+        assertTrue(fresh.on(AutomationSwitch.WARP_FOLLOW_PURSUIT), "PURSUE follows through warp unless switched off");
+        assertFalse(fresh.on(AutomationSwitch.WARP_FOLLOW_ENGAGE), "ENGAGE ALL stays out of warp unless switched on");
+        assertTrue(AutomationSwitch.RETURN_FIRE.defaultOn());
+        assertFalse(AutomationSwitch.WARP_FOLLOW_ENGAGE.defaultOn());
+        ShipAutomationSwitches engage = fresh.with(AutomationSwitch.WARP_FOLLOW_ENGAGE, true);
+        assertTrue(engage.on(AutomationSwitch.WARP_FOLLOW_ENGAGE));
+        assertEquals(java.util.Set.of(AutomationSwitch.WARP_FOLLOW_ENGAGE), engage.changed(),
+                "only what her crew set away from its default is kept");
+        assertEquals(ShipAutomationSwitches.DEFAULT, engage.with(AutomationSwitch.WARP_FOLLOW_ENGAGE, false));
+        ShipAutomationSwitches pursuitOff = fresh.with(AutomationSwitch.WARP_FOLLOW_PURSUIT, false);
+        assertFalse(pursuitOff.on(AutomationSwitch.WARP_FOLLOW_PURSUIT));
+        AutomationRuleSet set = AutomationRuleSet.EMPTY.withSwitch(AutomationSwitch.WARP_FOLLOW_ENGAGE, true);
+        assertFalse(set.isEmpty(), "a switch set away from its default is kept on disk");
+        assertTrue(set.withSwitch(AutomationSwitch.WARP_FOLLOW_ENGAGE, false).isEmpty());
+    }
+
+    @Test
     @DisplayName("templates are valid rules, added switched off")
     void templates() {
         assertFalse(AutomationTemplates.names().isEmpty());

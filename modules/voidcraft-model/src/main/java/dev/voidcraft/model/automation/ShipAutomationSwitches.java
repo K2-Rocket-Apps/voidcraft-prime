@@ -7,16 +7,20 @@ import java.util.Set;
 /**
  * Which of a ship's switchable automations are on (ADR-0147 D5).
  *
- * @param off the switches turned off; every other one is on
+ * <p>Kept as the switches her crew set away from their default ({@link AutomationSwitch#defaultOn()}). Every switch
+ * before ADR-0187 D18 was on by default, so a file or message written then, which held the switches turned off, reads
+ * exactly as it was written.
+ *
+ * @param changed the switches set away from their default; every other one is at its default
  */
-public record ShipAutomationSwitches(Set<AutomationSwitch> off) {
+public record ShipAutomationSwitches(Set<AutomationSwitch> changed) {
 
-    /** Everything on: a ship nobody has touched. */
+    /** Everything at its default: a ship nobody has touched. */
     public static final ShipAutomationSwitches DEFAULT = new ShipAutomationSwitches(Set.of());
 
     public ShipAutomationSwitches {
-        Objects.requireNonNull(off, "off");
-        off = off.isEmpty() ? Set.of() : Set.copyOf(EnumSet.copyOf(off));
+        Objects.requireNonNull(changed, "changed");
+        changed = changed.isEmpty() ? Set.of() : Set.copyOf(EnumSet.copyOf(changed));
     }
 
     /**
@@ -24,7 +28,7 @@ public record ShipAutomationSwitches(Set<AutomationSwitch> off) {
      * @return whether it is on
      */
     public boolean on(AutomationSwitch which) {
-        return !off.contains(Objects.requireNonNull(which, "which"));
+        return which.defaultOn() != changed.contains(Objects.requireNonNull(which, "which"));
     }
 
     /**
@@ -34,8 +38,9 @@ public record ShipAutomationSwitches(Set<AutomationSwitch> off) {
      */
     public ShipAutomationSwitches with(AutomationSwitch which, boolean on) {
         Objects.requireNonNull(which, "which");
-        EnumSet<AutomationSwitch> next = off.isEmpty() ? EnumSet.noneOf(AutomationSwitch.class) : EnumSet.copyOf(off);
-        if (on) {
+        EnumSet<AutomationSwitch> next = changed.isEmpty() ? EnumSet.noneOf(AutomationSwitch.class)
+                : EnumSet.copyOf(changed);
+        if (on == which.defaultOn()) {
             next.remove(which);
         } else {
             next.add(which);

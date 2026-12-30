@@ -1,6 +1,7 @@
 package dev.voidcraft.contract.automation;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -112,5 +113,21 @@ class AutomationCodecTest {
                 .getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
         assertThrows(IllegalArgumentException.class, () -> AutomationCodec.readRule(new java.io.DataInputStream(
                 new java.io.ByteArrayInputStream(renamed))));
+    }
+
+    @Test
+    @DisplayName("a switch is kept as set away from its default: an ENGAGE ALL follow switched on round-trips")
+    void switchesSetAwayFromTheirDefaultRoundTrip() throws java.io.IOException {
+        dev.voidcraft.model.automation.AutomationRuleSet set = dev.voidcraft.model.automation.AutomationRuleSet.EMPTY
+                .withSwitch(AutomationSwitch.WARP_FOLLOW_ENGAGE, true)
+                .withSwitch(AutomationSwitch.RETURN_FIRE, false);
+        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        AutomationCodec.writeRuleSet(new java.io.DataOutputStream(bytes), set);
+        dev.voidcraft.model.automation.AutomationRuleSet back = AutomationCodec.readRuleSet(
+                new java.io.DataInputStream(new java.io.ByteArrayInputStream(bytes.toByteArray())));
+        assertEquals(set, back);
+        assertTrue(back.switches().on(AutomationSwitch.WARP_FOLLOW_ENGAGE));
+        assertTrue(back.switches().on(AutomationSwitch.WARP_FOLLOW_PURSUIT));
+        assertFalse(back.switches().on(AutomationSwitch.RETURN_FIRE));
     }
 }
