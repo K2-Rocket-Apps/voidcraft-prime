@@ -409,9 +409,7 @@ final class BridgeTactical {
                 table.end();
             }
             if (page == HoloPage.TARGET) {
-                if (!table.warming) {
-                    targetCard(box);
-                }
+                targetCard(box);
                 if (!table.warming && inset > .02 && overlay == 0) {
                     firingView(client, box);
                 }
@@ -890,13 +888,17 @@ final class BridgeTactical {
         g.key(new Box(r - h, y, h, h), ">", CYAN, false, send(BUTTON_TACTICAL_DESIGNATE_NEXT));
         Box name = new Box(x + h + 4, y, r - x - 2 * h - 8, h);
         g.plate(name, 0x859bb5, .16, false);
+        g.hit(name, () -> show(HoloPage.BATTLESPACE), null);
+        if (table.warming) {
+            incoming(name);
+            return;
+        }
         if (f.designated != null) {
             diamond(name.x() + g.u(9), y + h / 2, f.relationRgb(f.designated.relation().orElse(null)));
         }
         g.text(f.designated == null ? t("pick_a_ship") : upper(f.designatedLabel()),
                 name.x() + g.u(18), y + h * .5, name.w() * .68, WHITE);
         g.right(range(), name.right() - 5, y + h * .5, name.w() * .3, DIM);
-        g.hit(name, () -> show(HoloPage.BATTLESPACE), null);
         if (f.designated == null) {
             return;
         }
@@ -1048,13 +1050,36 @@ final class BridgeTactical {
                 ? WHITE : charge == 0 ? RED : 0x45c8ff;
     }
 
+    private void incoming(Box header) {
+        long current = f.seatDesignates() ? f.designated.token().value() : -1;
+        long expected = table.reveal.preview(current, f.nowMs);
+        int mid = header.y() + header.h() / 2;
+        if (expected > 0 && f.reportHeldTicks <= 40) {
+            for (var ship : f.contacts.contacts()) {
+                if (ship.token().value() != expected || !ship.drawable() || ship.dashed()
+                        || ship.ageTicks() > 40 - f.reportHeldTicks) {
+                    continue;
+                }
+                diamond(header.x() + g.u(9), mid, f.relationRgb(ship.relation().orElse(null)));
+                g.text(name(ship), header.x() + g.u(18), mid, header.w() * .68, WHITE);
+                if (ship.positioned()) {
+                    double d = Math.hypot(Math.hypot(ship.positionX() - f.ownX, ship.positionZ() - f.ownZ),
+                            ship.positionY() - f.ownY);
+                    g.right(upper(TacticalHoloFrame.range(d)), header.right() - 5, mid, header.w() * .3, DIM);
+                }
+                return;
+            }
+        }
+        g.text(t("scanning_her"), header.x() + g.u(18), mid, header.w() * .68, DIM);
+    }
+
     private void drawAssessment(Box box) {
         int x = box.x() + g.u(3), y = box.y() + g.u(43);
         int w = Math.min(g.u(140), (int) (box.w() * .6));
         boolean still = f.config.motionReduced();
         if (assessed != f.designated.token().value()) {
             assessed = f.designated.token().value();
-            seen = previous = f.nowMs;
+            seen = previous = f.nowMs - Math.max(0, Math.min(250, table.buildMillis(assessed)));
             cardHeight = 0;
             java.util.Arrays.fill(levels, 0);
             java.util.Arrays.fill(previousCharge, -1);

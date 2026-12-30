@@ -20,6 +20,11 @@ final class TacticalReveal {
                 && elapsed >= 0 && elapsed <= 250 ? elapsed : -1;
     }
 
+    /** A map pick can identify an existing contact before it becomes a designation. NEXT cannot. */
+    long preview(long disclosed, long now) {
+        return warming(disclosed, now, false) >= 0 ? wanted : 0;
+    }
+
     /** Credit a short round trip once, leaving the assembly visible even after a stall. */
     long lead(long disclosed, long now, boolean reduced) {
         if (at < 0 || disclosed <= 0 || disclosed == from || wanted != 0 && wanted != disclosed) {
