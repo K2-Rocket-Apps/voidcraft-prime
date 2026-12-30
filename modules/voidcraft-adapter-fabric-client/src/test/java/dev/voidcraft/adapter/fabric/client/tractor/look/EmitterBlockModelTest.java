@@ -10,6 +10,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /** An emitter is drawn by its renderer: its block is only the plate under it, and its item a picture of it. */
@@ -27,7 +29,7 @@ class EmitterBlockModelTest {
     @Test
     void theBlockIsAPlateThatTheDrawnFootHides() throws IOException {
         var elements = json("models/block/tractor_emitter_plate.json").getAsJsonArray("elements");
-        assertEquals(1, elements.size());
+        assertEquals(2, elements.size());
         var from = elements.get(0).getAsJsonObject().getAsJsonArray("from");
         var to = elements.get(0).getAsJsonObject().getAsJsonArray("to");
         // A model faces north, so what it is fixed by is its south side. The narrowest foot is one block wide.
@@ -39,6 +41,20 @@ class EmitterBlockModelTest {
         for (String grade : CLASSES) {
             assertEquals("voidcraft:block/tractor_emitter_plate",
                     json("models/block/tractor_emitter" + grade + ".json").get("parent").getAsString());
+        }
+    }
+
+    /** The plate covers no whole face: with a room behind it, one would look out into space round it. */
+    @Test
+    void withARoomBehindItTheHullIsStillClosed() throws IOException {
+        JsonObject back = json("models/block/tractor_emitter_plate.json").getAsJsonArray("elements").get(1)
+                .getAsJsonObject();
+        assertEquals("[0,0,16]", back.getAsJsonArray("from").toString());
+        assertEquals("[16,16,16]", back.getAsJsonArray("to").toString());
+        assertEquals(Set.of("north", "south"), back.getAsJsonObject("faces").keySet(), "seen from both sides");
+        for (String face : List.of("north", "south")) {
+            assertEquals("south", back.getAsJsonObject("faces").getAsJsonObject(face).get("cullface").getAsString(),
+                    "it would show round the foot on a hull that is solid there");
         }
     }
 

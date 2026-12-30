@@ -47,6 +47,7 @@ public final class TractorShaders {
     public static void register() {
         CoreShaderRegistrationCallback.EVENT.register(context -> {
             LOADED.clear();
+            EmitterPainter.forget();
             for (Part part : Part.values()) {
                 try {
                     context.register(new ResourceLocation("voidcraft", part.file), part.corners,
@@ -67,7 +68,7 @@ public final class TractorShaders {
     }
 
     /** Drops them after a failure while drawing, until the next resource reload. */
-    static void failed(Throwable failure) {
+    public static void failed(Throwable failure) {
         LOADED.clear();
         LOGGER.error("The tractor beam failed at draw time; drawing plain beams until reload", failure);
     }

@@ -270,7 +270,7 @@ class CombatAudioTest {
     }
 
     @Test
-    @DisplayName("a tractor beam that broke snaps; one its crew released, or that pushed clear, is silent")
+    @DisplayName("a tractor beam that broke snaps; one its crew released, or that pushed clear, lets go softly")
     void onlyABrokenTractorBeamSnaps() {
         assertEquals(CombatCue.TRACTOR_SNAP, CombatAudio.tractorEnd(true, FULL).orElseThrow().cue());
         assertEquals(CombatCue.TRACTOR_RELEASE, CombatAudio.tractorEnd(false, FULL).orElseThrow().cue());

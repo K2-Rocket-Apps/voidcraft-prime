@@ -5,10 +5,14 @@ import dev.voidcraft.adapter.fabric.client.bridge.TractorConsoleView.Key;
 import dev.voidcraft.adapter.fabric.client.bridge.TractorConsoleView.Level;
 import dev.voidcraft.adapter.fabric.client.bridge.TractorConsoleView.Tile;
 import dev.voidcraft.adapter.fabric.client.bridge.TractorHoloPage.Hit;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Set;
 import java.util.function.IntPredicate;
+import java.util.stream.IntStream;
 import org.lwjgl.glfw.GLFW;
 
 /**
@@ -54,6 +58,13 @@ final class TractorConsoleDesk {
     private int place = -1;
     private int page;
     private boolean full;
+    /** The keys that pick an emitter or a group. */
+    private static final int[] WALKS = {GLFW.GLFW_KEY_UP, GLFW.GLFW_KEY_DOWN, GLFW.GLFW_KEY_LEFT, GLFW.GLFW_KEY_RIGHT,
+        GLFW.GLFW_KEY_PAGE_DOWN, GLFW.GLFW_KEY_1, GLFW.GLFW_KEY_2, GLFW.GLFW_KEY_3, GLFW.GLFW_KEY_4, GLFW.GLFW_KEY_5,
+        GLFW.GLFW_KEY_6, GLFW.GLFW_KEY_7, GLFW.GLFW_KEY_8, GLFW.GLFW_KEY_9};
+
+    /** The keys that are down. */
+    private final Set<Integer> down = new HashSet<>();
 
     static Hotkey hotkey(Key key) {
         return switch (key) {
@@ -221,6 +232,25 @@ final class TractorConsoleDesk {
                         : Optional.empty();
             }
         };
+    }
+
+    /**
+     * The console opens: a key that was held on the way to it, as one walks with W, orders nothing before it is let go.
+     *
+     * @param is whether a key is down now
+     */
+    void alreadyDown(IntPredicate is) {
+        IntStream.concat(IntStream.of(WALKS), Arrays.stream(Key.values()).mapToInt(key -> hotkey(key).code()))
+                .filter(is).forEach(down::add);
+    }
+
+    /** @return whether that is a new press, and not the game repeating one */
+    boolean pressed(int code) {
+        return down.add(code);
+    }
+
+    void released(int code) {
+        down.remove(code);
     }
 
     /** @return whether holding its key down does it again and again */

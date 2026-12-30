@@ -97,7 +97,7 @@ BUDGETS = {
     "launcher_magazine": 110, "pointdefense_mount": 110, "flak_cannon": 90, "thruster": 100, "main_engine": 110,
     "lift_engine": 100, "reactor_core": 120, "power_storage": 110, "power_conduit": 60, "shield_emitter": 110,
     "search_array": 100, "survey_array": 100, "life_support_unit": 110, "jammer_array": 110, "decoy_launcher": 110,
-    "gravity_generator": 110, "warp_coil": 110, "tractor_emitter": 110, "hull_field_emitter": 110,
+    "gravity_generator": 110, "warp_coil": 110, "hull_field_emitter": 110,
     "cloaking_device": 110, "transporter_core": 100, "pattern_buffer": 100, "transporter_inhibitor": 90,
     "holo_projector": 110,
 }
@@ -366,7 +366,7 @@ PROUD_SIDE = 2
 OUTSIDE_FAMILIES = {
     "beam_mount", "spinal_mount", "phaser_array", "nullstar_launcher", "launcher_mount", "pointdefense_mount",
     "flak_cannon", "thruster", "main_engine", "lift_engine", "shield_emitter", "search_array", "survey_array",
-    "jammer_array", "decoy_launcher", "tractor_emitter", "hull_field_emitter",
+    "jammer_array", "decoy_launcher", "hull_field_emitter",
 }
 RULES = ("holes", "gaps", "culling", "proud", "pixels", "budget")
 

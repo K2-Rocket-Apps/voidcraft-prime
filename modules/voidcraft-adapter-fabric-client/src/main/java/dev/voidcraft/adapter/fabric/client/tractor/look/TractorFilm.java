@@ -4,6 +4,7 @@ import dev.voidcraft.adapter.fabric.client.tractor.look.BeamLives.Life;
 import dev.voidcraft.adapter.fabric.client.tractor.look.TractorCameraKeeper.Pair;
 import dev.voidcraft.adapter.fabric.client.tractor.look.TractorShots.Angle;
 import dev.voidcraft.adapter.fabric.client.tractor.look.TractorShots.Shot;
+import dev.voidcraft.adapter.vs.client.defense.VsShipHide;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.ModelPoint;
@@ -123,9 +124,14 @@ final class TractorFilm {
                 lead.sample().attachment());
     }
 
+    /** @return whether it is about a ship this player may not know of (ADR-0148) */
+    boolean hidden() {
+        return track != null && (VsShipHide.hides(track.source()) || VsShipHide.hides(track.target()));
+    }
+
     /** @return whether both ships can be found now */
     boolean there(ClientLevel level) {
-        return track != null && scene(level, track).isPresent();
+        return track != null && !hidden() && scene(level, track).isPresent();
     }
 
     /**

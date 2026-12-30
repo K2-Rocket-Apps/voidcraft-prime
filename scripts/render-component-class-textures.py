@@ -62,7 +62,6 @@ FAMILIES = {
     "decoy_launcher": BOTH,
     "gravity_generator": (CAPITAL,),
     "phaser_array": BOTH,
-    "tractor_emitter": BOTH,
 }
 
 BLUE_GREY = (118, 150, 196)

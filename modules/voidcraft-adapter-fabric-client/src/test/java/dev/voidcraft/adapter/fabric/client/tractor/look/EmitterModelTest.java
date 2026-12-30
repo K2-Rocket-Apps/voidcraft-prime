@@ -7,7 +7,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.security.MessageDigest;
+import java.util.HexFormat;
 import java.util.List;
+import java.util.function.IntPredicate;
 import org.junit.jupiter.api.Test;
 
 /** The baked Graviton as packed (tools/tractor/bake_emitter.py). */
@@ -28,6 +31,43 @@ class EmitterModelTest {
         assertEquals(10228, model.parts().get("E_body")[0].indices().length / 3);
         assertEquals(3832, model.parts().get("E_fore")[0].indices().length / 3);
         assertEquals(10, model.materials().size());
+    }
+
+    /**
+     * The file is byte for byte what {@code tools/tractor/bake_emitter.py} makes of the approved
+     * {@code emitter3d/models/graviton.glb}, whose SHA-256 is
+     * 49f6801f6c4b55bb1203412ad690dd61c5070d46bd8a5f5330c48e7507a7d6cf. The model itself is not in this repository.
+     */
+    @Test
+    void itIsTheApprovedModel() throws Exception {
+        try (InputStream in = EmitterModelTest.class.getResourceAsStream(
+                "/assets/voidcraft/tractor/graviton.emitter")) {
+            assertEquals("a73c348f3675b422f5cd5d9abcee7ac3b833e51bfb3195c61286416717f8544f",
+                    HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(in.readAllBytes())));
+        }
+    }
+
+    /** Its light is laid over the picture by itself: only its lamps have to be drawn for that. */
+    @Test
+    void theLampsAreASmallPartOfIt() throws IOException {
+        EmitterModel model = graviton();
+        IntPredicate lamp = of -> EmitterMesh.of(model.materials().get(of)).lamp() > 0.0f;
+        int all = 0;
+        int lamps = 0;
+        for (EmitterModel.Mesh[] levels : model.parts().values()) {
+            for (EmitterModel.Mesh mesh : levels) {
+                int[] few = mesh.only(lamp);
+                assertEquals(0, few.length % 3);
+                for (int index : few) {
+                    assertTrue(lamp.test(mesh.materials()[index]));
+                }
+                int[] rest = mesh.only(lamp.negate());
+                assertEquals(mesh.indices().length, few.length + rest.length, "no triangle is half a lamp");
+                all += mesh.indices().length;
+                lamps += few.length;
+            }
+        }
+        assertTrue(lamps > 0 && lamps < all / 2, lamps + " of " + all);
     }
 
     @Test

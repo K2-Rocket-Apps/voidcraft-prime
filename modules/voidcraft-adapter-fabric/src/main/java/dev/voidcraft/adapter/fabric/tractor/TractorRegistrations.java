@@ -71,7 +71,8 @@ public final class TractorRegistrations {
                 .mapColor(MapColor.COLOR_LIGHT_BLUE)
                 .strength(strength, resistance)
                 .sound(SoundType.METAL)
-                // Its block is a plate under what TractorLook draws, so the hull beside it has to be drawn too.
+                // Its block is a plate under what TractorLook draws, so the hull beside it has to be drawn too. Light
+                // goes into its cell for the same reason: in the dark, the hull round a narrow foot would be black.
                 .noOcclusion()
                 .requiresCorrectToolForDrops(), ComponentClassStats.tractorEmitter(grade));
     }

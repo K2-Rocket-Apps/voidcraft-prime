@@ -52,8 +52,8 @@ public final class TractorBeamRenderer {
     public static void registerAll() {
         TractorShaders.register();
         TractorLive.registerAll();
-        WorldRenderEvents.START.register(context -> TractorLook.begin(
-                TractorBeamClientState.seconds(clampUnit(context.tickDelta()))));
+        WorldRenderEvents.START.register(context -> TractorLook.begin(context.world(),
+                TractorBeamClientState.seconds(clampUnit(context.tickDelta())), beams(context)));
         // The first thing after the pass over block entities, whatever the player looks at.
         WorldRenderEvents.BEFORE_BLOCK_OUTLINE.register((context, looked) -> {
             if (TractorShaders.loaded() && context.world() != null && context.matrixStack() != null) {
@@ -74,9 +74,17 @@ public final class TractorBeamRenderer {
         }
         double partialTick = clampUnit(context.tickDelta());
         AccessibilityConfig accessibility = AccessibilityHolder.get();
-        TractorLook.draw(context, TractorBeamClientState.effects().beams(TractorBeamClientState.tick(),
-                TractorBeamClientState.partialTick(partialTick)), TractorBeamClientState.seconds(partialTick),
-                accessibility.motionReduced(), accessibility.flashReduced());
+        try {
+            TractorLook.draw(context, TractorBeamClientState.seconds(partialTick), accessibility.motionReduced(),
+                    accessibility.flashReduced());
+        } catch (RuntimeException | LinkageError failure) {
+            TractorShaders.failed(failure);
+        }
+    }
+
+    private static List<TractorBeamEffects.Beam> beams(WorldRenderContext context) {
+        return TractorBeamClientState.effects().beams(TractorBeamClientState.tick(),
+                TractorBeamClientState.partialTick(clampUnit(context.tickDelta())));
     }
 
     /** The plain ribbons, for when the film's shaders cannot be had. */
@@ -86,9 +94,7 @@ public final class TractorBeamRenderer {
             return;
         }
         double partialTick = clampUnit(context.tickDelta());
-        List<TractorBeamEffects.Beam> beams =
-                TractorBeamClientState.effects().beams(TractorBeamClientState.tick(),
-                        TractorBeamClientState.partialTick(partialTick));
+        List<TractorBeamEffects.Beam> beams = beams(context);
         if (beams.isEmpty()) {
             return;
         }

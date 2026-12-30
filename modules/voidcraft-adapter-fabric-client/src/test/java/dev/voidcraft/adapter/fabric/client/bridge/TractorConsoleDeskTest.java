@@ -198,6 +198,30 @@ class TractorConsoleDeskTest {
     }
 
     @Test
+    @DisplayName("a key held since before the console opened orders nothing until it is let go and pressed again")
+    void walkingIn() {
+        TractorConsoleDesk desk = new TractorConsoleDesk();
+        desk.alreadyDown(code -> code == GLFW.GLFW_KEY_W || code == GLFW.GLFW_KEY_LEFT);
+        assertFalse(desk.pressed(GLFW.GLFW_KEY_W), "the game repeats a key that is held, and it is no new press");
+        assertFalse(desk.pressed(GLFW.GLFW_KEY_LEFT));
+        assertTrue(desk.pressed(GLFW.GLFW_KEY_A));
+        assertFalse(desk.pressed(GLFW.GLFW_KEY_A));
+        desk.released(GLFW.GLFW_KEY_W);
+        assertTrue(desk.pressed(GLFW.GLFW_KEY_W));
+    }
+
+    @Test
+    @DisplayName("every key of the console that is held when it opens is known to be")
+    void walkingInOnAnyKey() {
+        for (Key key : Key.values()) {
+            TractorConsoleDesk desk = new TractorConsoleDesk();
+            int code = TractorConsoleDesk.hotkey(key).code();
+            desk.alreadyDown(any -> any == code);
+            assertFalse(desk.pressed(code), key.name());
+        }
+    }
+
+    @Test
     @DisplayName("what the mouse is on is explained in whole English words, a key with the key that presses it")
     void tips() {
         TractorConsoleView view = seen();

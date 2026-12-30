@@ -39,15 +39,16 @@ class TractorCameraKeyTest {
         assertTrue(keeper.isOpen());
         keeper.close();
         assertFalse(keeper.isOpen());
-        assertEquals(Optional.empty(), keeper.tick(2.0, true, true, false, false), "a closed one does not close");
+        assertEquals(Optional.empty(), keeper.tick(2.0, true, true, false, false, false),
+                "a closed one does not close");
     }
 
     @Test
     void aWarpAlwaysWinsTheKey() {
         TractorCameraKeeper keeper = new TractorCameraKeeper();
         keeper.open(1.0);
-        assertEquals(Optional.empty(), keeper.tick(1.1, false, false, true, true));
-        assertEquals(Optional.of(Close.WARP), keeper.tick(1.2, true, false, true, true));
+        assertEquals(Optional.empty(), keeper.tick(1.1, false, false, false, true, true));
+        assertEquals(Optional.of(Close.WARP), keeper.tick(1.2, true, false, false, true, true));
         assertFalse(keeper.isOpen());
     }
 
@@ -55,28 +56,37 @@ class TractorCameraKeyTest {
     void aHurtBringsThemBack() {
         TractorCameraKeeper keeper = new TractorCameraKeeper();
         keeper.open(1.0);
-        assertEquals(Optional.of(Close.HURT), keeper.tick(1.1, false, true, true, true));
+        assertEquals(Optional.of(Close.HURT), keeper.tick(1.1, false, true, false, true, true));
     }
 
     @Test
     void theLastShotIsSeenOutBeforeItCloses() {
         TractorCameraKeeper keeper = new TractorCameraKeeper();
         keeper.open(1.0);
-        assertEquals(Optional.empty(), keeper.tick(5.0, false, false, true, true));
+        assertEquals(Optional.empty(), keeper.tick(5.0, false, false, false, true, true));
         double release = TractorShots.Shot.RELEASE.seconds() + TractorShots.Shot.END.seconds();
-        assertEquals(Optional.empty(), keeper.tick(5.0 + release - 0.1, false, false, false, true));
-        assertEquals(Optional.of(Close.OVER), keeper.tick(5.0 + release + 1.1, false, false, false, true));
+        assertEquals(Optional.empty(), keeper.tick(5.0 + release - 0.1, false, false, false, false, true));
+        assertEquals(Optional.of(Close.OVER), keeper.tick(5.0 + release + 1.1, false, false, false, false, true));
     }
 
     @Test
     void aShipGoneForAFrameDoesNotCloseItAndOneGoneForGoodDoes() {
         TractorCameraKeeper keeper = new TractorCameraKeeper();
         keeper.open(1.0);
-        assertEquals(Optional.empty(), keeper.tick(2.0, false, false, true, false));
-        assertEquals(Optional.empty(), keeper.tick(3.0, false, false, true, true));
-        assertEquals(Optional.empty(), keeper.tick(4.0, false, false, true, false));
-        assertEquals(Optional.empty(), keeper.tick(8.9, false, false, true, false));
-        assertEquals(Optional.of(Close.LOST), keeper.tick(9.1, false, false, true, false));
+        assertEquals(Optional.empty(), keeper.tick(2.0, false, false, false, true, false));
+        assertEquals(Optional.empty(), keeper.tick(3.0, false, false, false, true, true));
+        assertEquals(Optional.empty(), keeper.tick(4.0, false, false, false, true, false));
+        assertEquals(Optional.empty(), keeper.tick(8.9, false, false, false, true, false));
+        assertEquals(Optional.of(Close.LOST), keeper.tick(9.1, false, false, false, true, false));
+    }
+
+    /** Another world, or a ship hidden from this viewer now, is not a ship that will be back in a moment. */
+    @Test
+    void whatCannotComeBackClosesItAtOnce() {
+        TractorCameraKeeper keeper = new TractorCameraKeeper();
+        keeper.open(1.0);
+        assertEquals(Optional.of(Close.LOST), keeper.tick(1.1, false, false, true, true, true));
+        assertFalse(keeper.isOpen());
     }
 
     @Test
@@ -128,7 +138,7 @@ class TractorCameraKeyTest {
     void hurtComesBeforeAWarp() {
         TractorCameraKeeper keeper = new TractorCameraKeeper();
         keeper.open(1.0);
-        assertEquals(Optional.of(Close.HURT), keeper.tick(1.1, true, true, true, true),
+        assertEquals(Optional.of(Close.HURT), keeper.tick(1.1, true, true, false, true, true),
                 "a viewer under fire gets their own eyes back, not another film");
     }
 }

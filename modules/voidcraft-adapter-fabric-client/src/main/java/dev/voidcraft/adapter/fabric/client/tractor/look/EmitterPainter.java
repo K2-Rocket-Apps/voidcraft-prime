@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.IntPredicate;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.resources.ResourceLocation;
@@ -36,11 +37,15 @@ final class EmitterPainter {
     /** How much of the sun's own light the metal shows: in space the sunlight pass lights every hull after this. */
     private static final float DAY = 0.55f;
 
-    private static @Nullable Map<String, VertexBuffer[]> parts;
+    private static @Nullable Map<String, Level[]> parts;
     private static VertexBuffer ball;
     private static VertexBuffer sparks;
 
     private EmitterPainter() {
+    }
+
+    /** A part at one level: all of it, and its lamps alone if it has any. */
+    private record Level(VertexBuffer whole, @Nullable VertexBuffer lamps) {
     }
 
     /**
@@ -81,7 +86,7 @@ final class EmitterPainter {
             RenderSystem.enableCull();
             Matrix4f view = new Matrix4f(RenderSystem.getModelViewMatrix()).mul(camera);
             for (Drawn one : emitters) {
-                parts(shader, view, one);
+                parts(shader, view, one, false);
             }
         } catch (RuntimeException | LinkageError | IOException failure) {
             TractorShaders.failed(failure);
@@ -113,7 +118,7 @@ final class EmitterPainter {
         ShaderInstance lamp = metal(Part.LAMP, 1.0f);
         screen(lamp, layer);
         for (Drawn one : emitters) {
-            parts(lamp, view, one);
+            parts(lamp, view, one, true);
         }
         RenderSystem.disableCull();
         ShaderInstance shader = TractorShaders.get(Part.FIELD);
@@ -147,9 +152,7 @@ final class EmitterPainter {
             return;
         }
         float[] mesh = EmitterSparks.mesh(all, right, up);
-        BufferBuilder buffer = new BufferBuilder(all.size() * 4 * DefaultVertexFormat.POSITION_TEX_COLOR
-                .getVertexSize());
-        buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+        BufferBuilder buffer = LightLayer.corners(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
         for (int i = 0; i < mesh.length; i += EmitterSparks.FLOATS) {
             buffer.vertex(mesh[i], mesh[i + 1], mesh[i + 2]).uv(mesh[i + 3], mesh[i + 4]).color(mesh[i + 5],
                     mesh[i + 6], mesh[i + 7], mesh[i + 8]).endVertex();
@@ -177,14 +180,19 @@ final class EmitterPainter {
         shader.safeGetUniform("Screen").set((float) layer.width(), (float) layer.height());
     }
 
-    private static void parts(ShaderInstance shader, Matrix4f view, Drawn one) throws IOException {
+    private static void parts(ShaderInstance shader, Matrix4f view, Drawn one, boolean lamps)
+            throws IOException {
         GravitonPose pose = one.pose();
         Vector3d core = placed(one.stand(), pose.core());
         shader.safeGetUniform("Core").set((float) core.x, (float) core.y, (float) core.z, 2.4f * one.width());
         shader.safeGetUniform("Glow").set(pose.field() == null ? 0.0f : (float) (pose.lens() * 1.1 + 0.2));
         shader.safeGetUniform("Lit").set(one.block(), one.sky());
         for (GravitonPose.Part part : pose.parts()) {
-            VertexBuffer mesh = model().get(part.name())[one.level()];
+            Level level = model().get(part.name())[one.level()];
+            VertexBuffer mesh = lamps ? level.lamps() : level.whole();
+            if (mesh == null) {
+                continue;
+            }
             shader.safeGetUniform("Place").set(new Matrix4f(one.stand()).mul(part.at()));
             shader.safeGetUniform("Lamp").set((float) pose.colour().x, (float) pose.colour().y,
                     (float) pose.colour().z, (float) part.light());
@@ -198,18 +206,36 @@ final class EmitterPainter {
         return new Vector3d(out);
     }
 
-    private static Map<String, VertexBuffer[]> model() throws IOException {
+    /** The game's resources are loaded again: the model may be another one now. */
+    static void forget() {
+        if (parts != null) {
+            for (Level[] levels : parts.values()) {
+                for (Level level : levels) {
+                    level.whole().close();
+                    if (level.lamps() != null) {
+                        level.lamps().close();
+                    }
+                }
+            }
+            parts = null;
+        }
+    }
+
+    private static Map<String, Level[]> model() throws IOException {
         if (parts == null) {
             EmitterModel model;
             try (InputStream stream = Minecraft.getInstance().getResourceManager().open(MODEL)) {
                 model = EmitterModel.read(stream);
             }
             List<EmitterMesh> stuff = model.materials().stream().map(EmitterMesh::of).toList();
-            Map<String, VertexBuffer[]> made = new HashMap<>();
+            IntPredicate lamp = of -> stuff.get(of).lamp() > 0.0f;
+            Map<String, Level[]> made = new HashMap<>();
             model.parts().forEach((name, levels) -> {
-                VertexBuffer[] buffers = new VertexBuffer[levels.length];
+                Level[] buffers = new Level[levels.length];
                 for (int i = 0; i < levels.length; i++) {
-                    buffers[i] = upload(levels[i], stuff);
+                    int[] lamps = levels[i].only(lamp);
+                    buffers[i] = new Level(upload(levels[i], levels[i].indices(), stuff),
+                            lamps.length == 0 ? null : upload(levels[i], lamps, stuff));
                 }
                 made.put(name, buffers);
             });
@@ -218,11 +244,10 @@ final class EmitterPainter {
         return parts;
     }
 
-    private static VertexBuffer upload(EmitterModel.Mesh mesh, List<EmitterMesh> stuff) {
-        BufferBuilder buffer = new BufferBuilder(mesh.indices().length
-                * DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL.getVertexSize());
-        buffer.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL);
-        for (int index : mesh.indices()) {
+    private static VertexBuffer upload(EmitterModel.Mesh mesh, int[] corners, List<EmitterMesh> stuff) {
+        BufferBuilder buffer = LightLayer.corners(VertexFormat.Mode.TRIANGLES,
+                DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL);
+        for (int index : corners) {
             EmitterMesh of = stuff.get(mesh.materials()[index]);
             int at = index * 3;
             buffer.vertex(mesh.places()[at], mesh.places()[at + 1], mesh.places()[at + 2]).uv(of.rough(), of.lamp())

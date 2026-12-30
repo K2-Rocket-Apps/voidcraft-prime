@@ -58,6 +58,14 @@ final class EmitterViews {
     private EmitterViews() {
     }
 
+    /** Another world: none of its emitters is one of the last one's, wherever it stands. */
+    static void clear() {
+        KEPT.clear();
+        SEEN.clear();
+        PLACED.clear();
+        drawn = List.of();
+    }
+
     /** A view begins. */
     static void begin(double seconds) {
         SEEN.clear();

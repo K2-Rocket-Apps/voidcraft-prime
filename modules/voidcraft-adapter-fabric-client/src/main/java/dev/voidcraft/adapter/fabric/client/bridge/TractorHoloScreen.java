@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.Window;
 import dev.voidcraft.adapter.fabric.bridge.OperationsConsoleMenu;
 import dev.voidcraft.adapter.fabric.client.alert.ShipAlertClientState;
@@ -11,10 +12,8 @@ import dev.voidcraft.client.alert.ShipAlertPresentation;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.tactical.holo.HoloLayout;
 import dev.voidcraft.client.tactical.holo.HoloLayout.Box;
-import java.util.HashSet;
 import java.util.Optional;
 import java.util.OptionalLong;
-import java.util.Set;
 import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.narration.NarratedElementType;
@@ -37,7 +36,6 @@ final class TractorHoloScreen extends AbstractContainerScreen<OperationsConsoleM
     private final TractorConsoleSource source;
     private final TractorConsoleDesk desk = new TractorConsoleDesk();
     private final ShipAlertPresentation alerts = new ShipAlertPresentation();
-    private final Set<Integer> held = new HashSet<>();
     private final long opened = Util.getMillis();
     private HoloLayout window;
     private TractorConsoleView view = TractorConsoleView.NO_SIGNAL;
@@ -54,6 +52,8 @@ final class TractorHoloScreen extends AbstractContainerScreen<OperationsConsoleM
         this.imageWidth = width;
         this.imageHeight = height;
         super.init();
+        long glass = minecraft.getWindow().getWindow();
+        desk.alreadyDown(code -> InputConstants.isKeyDown(glass, code));
     }
 
     private double units() {
@@ -159,7 +159,7 @@ final class TractorHoloScreen extends AbstractContainerScreen<OperationsConsoleM
         if (window == null) {
             return super.keyPressed(keyCode, scanCode, modifiers);
         }
-        boolean first = held.add(keyCode);
+        boolean first = desk.pressed(keyCode);
         if (keyCode == GLFW.GLFW_KEY_ESCAPE && desk.back()) {
             return true;
         }
@@ -175,7 +175,7 @@ final class TractorHoloScreen extends AbstractContainerScreen<OperationsConsoleM
 
     @Override
     public boolean keyReleased(int keyCode, int scanCode, int modifiers) {
-        held.remove(keyCode);
+        desk.released(keyCode);
         return super.keyReleased(keyCode, scanCode, modifiers);
     }
 

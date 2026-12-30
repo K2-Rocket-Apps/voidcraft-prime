@@ -10,6 +10,8 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.IntPredicate;
+import java.util.stream.IntStream;
 
 /**
  * An emitter's model as {@code tools/tractor/bake_emitter.py} packs it: its parts at rest, one emitter wide, each in
@@ -36,6 +38,12 @@ record EmitterModel(List<Material> materials, Map<String, Mesh[]> parts) {
 
     /** One part at one level: three numbers a corner for place and normal, one for its material. */
     record Mesh(float[] places, float[] normals, byte[] materials, int[] indices) {
+
+        /** @return the corners of those triangles that are made of some materials, three each */
+        int[] only(IntPredicate material) {
+            return IntStream.range(0, indices.length)
+                    .filter(i -> material.test(materials[indices[i]])).map(i -> indices[i]).toArray();
+        }
     }
 
     static EmitterModel read(InputStream stream) throws IOException {

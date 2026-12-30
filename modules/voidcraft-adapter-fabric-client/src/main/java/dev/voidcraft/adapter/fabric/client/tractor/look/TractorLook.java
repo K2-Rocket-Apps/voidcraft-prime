@@ -10,6 +10,7 @@ import dev.voidcraft.client.tractor.TractorBeamEffects;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.tractor.TractorBeamStyle;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -34,6 +35,7 @@ public final class TractorLook {
 
     private static final BeamLives LIVES = new BeamLives();
     private static List<BeamLives.Life> shown = List.of();
+    private static WeakReference<Object> in = new WeakReference<>(null);
     /** The clock wraps, so that the flow keeps its precision in a game that has run for days. */
     private static final double CLOCK = 3000.0;
 
@@ -45,26 +47,19 @@ public final class TractorLook {
 
     /**
      * @param context the view
-     * @param beams what the store holds now
      * @param seconds the clock beams live by
      * @param still no motion in the beam, for a viewer who asked for less of it
      * @param calm no shaking and no flicker
      */
-    public static void draw(WorldRenderContext context, List<TractorBeamEffects.Beam> beams, double seconds,
-            boolean still, boolean calm) {
+    public static void draw(WorldRenderContext context, double seconds, boolean still, boolean calm) {
         ClientLevel level = context.world();
         Vec3 eye = context.camera().getPosition();
         Vector3d camera = new Vector3d(eye.x, eye.y, eye.z);
         List<BeamPainter.Drawn> drawn = new ArrayList<>();
         List<BeamPainter.Lit> lights = new ArrayList<>();
         List<EmitterSparks.Sprite> sprites = new ArrayList<>();
-        shown = LIVES.now(seconds, beams);
         for (BeamLives.Life life : shown) {
             long target = life.sample().targetId();
-            if (VsShipHide.hides(life.source()) || VsShipHide.hides(target)) {
-                // ADR-0148: nothing is drawn from or to a ship hidden from this player.
-                continue;
-            }
             Optional<Matrix4dc> source = VsClientShipTransforms.renderShipToWorld(level, life.source());
             Optional<Matrix4dc> held = VsClientShipTransforms.renderShipToWorld(level, target);
             if (source.isEmpty() || held.isEmpty()) {
@@ -94,9 +89,11 @@ public final class TractorLook {
                 from.add(out);
             }
             int seed = Math.floorMod(life.sample().emitter().hashCode() * 31 + Long.hashCode(life.source()), 16);
+            int part = 0;
             for (BeamFilm.Piece piece : BeamFilm.pieces(life.sample().mode(), life.age(), life.ended(),
                     life.snapped(), life.strain())) {
-                drawn.add(new BeamPainter.Drawn(from, to, width, piece, seed));
+                // The halves of a torn one are not twins, and bend to the same side: that is the odd and even of it.
+                drawn.add(new BeamPainter.Drawn(from, to, width, piece, seed + 2 * part++));
             }
             BeamSparks sparks = BeamSparks.of(from, to, width, life.sample().mode(), life.age(), life.ended(),
                     life.snapped(), life.strain(), still ? 0.0 : seconds % CLOCK, still || calm);
@@ -137,14 +134,29 @@ public final class TractorLook {
                         (float) (extent.max().z() + 1.0 - z)));
     }
 
-    /** @return every beam as the last frame had it */
+    /** @return every beam this player may know of, as this frame has it */
     static List<BeamLives.Life> lives() {
         return shown;
     }
 
-    /** A view begins: the emitters of the last one are forgotten. */
-    public static void begin(double seconds) {
+    /**
+     * A view begins, whether or not any of this can be drawn in it: the emitters of the last one are forgotten, and
+     * the beams are a frame older.
+     *
+     * @param world which world this is; with another one nothing of the last goes on
+     * @param seconds the clock beams live by
+     * @param beams what the store holds now
+     */
+    public static void begin(Object world, double seconds, List<TractorBeamEffects.Beam> beams) {
+        if (in.get() != world) {
+            in = new WeakReference<>(world);
+            LIVES.clear();
+            EmitterViews.clear();
+        }
         EmitterViews.begin(seconds);
+        // ADR-0148: nothing here knows of a beam from or to a ship hidden from this player.
+        shown = LIVES.now(seconds, beams).stream().filter(life -> !VsShipHide.hides(life.source())
+                && !VsShipHide.hides(life.sample().targetId())).toList();
     }
 
     /** Draws the metal of the emitters the game's pass over block entities came by. */

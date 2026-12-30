@@ -57,17 +57,19 @@ final class TractorCameraKeeper {
      * @param now the clock
      * @param warp whether there is a warp to watch
      * @param hurt whether the viewer was hurt
+     * @param gone whether what it watches cannot come back: another world, or a ship hidden from the viewer
      * @param holds whether a beam holds, or is charging to
      * @param there whether both ships can be found
      * @return why it closes now, nothing while it stays open
      */
-    Optional<Close> tick(double now, boolean warp, boolean hurt, boolean holds, boolean there) {
+    Optional<Close> tick(double now, boolean warp, boolean hurt, boolean gone, boolean holds,
+            boolean there) {
         if (!open) {
             return Optional.empty();
         }
         held = holds ? now : held;
         lost = there ? Double.NaN : Double.isNaN(lost) ? now : lost;
-        Close why = hurt ? Close.HURT : warp ? Close.WARP : now - lost > LOST ? Close.LOST
+        Close why = hurt ? Close.HURT : warp ? Close.WARP : gone || now - lost > LOST ? Close.LOST
                 : now - held > SEEN_OUT ? Close.OVER : null;
         open = why == null;
         return Optional.ofNullable(why);

@@ -124,7 +124,7 @@ public final class TractorLive {
             leave();
             return;
         }
-        if (!FILM.about(wantedSource, wantedTarget)) {
+        if (!FILM.about(wantedSource, wantedTarget) || FILM.hidden()) {
             if (shows) {
                 shows = false;
                 ViewscreenRenderer.clearSeatView();

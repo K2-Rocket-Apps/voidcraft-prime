@@ -47,6 +47,8 @@ public final class TractorCamera {
     private static boolean titled;
     private static Component title = Component.empty();
     private static int health;
+    /** The world it was opened in. */
+    private static ClientLevel world;
 
     private TractorCamera() {
     }
@@ -120,6 +122,7 @@ public final class TractorCamera {
             return false;
         }
         KEEPER.open(now);
+        world = client.level;
         titled = now - closed > AGAIN;
         title = TractorCaptions.title(pair.map(seen -> seen.lead().sample().mode()).orElse(null));
         WarpInputGate.viewChanged(true);
@@ -133,9 +136,14 @@ public final class TractorCamera {
     public static void close() {
         if (KEEPER.isOpen()) {
             KEEPER.close();
-            closed = seconds();
-            WarpInputGate.viewChanged(false);
+            closed();
         }
+    }
+
+    private static void closed() {
+        closed = seconds();
+        world = null;
+        WarpInputGate.viewChanged(false);
     }
 
     /** @param step 1 for the next view, -1 for the one before */
@@ -164,11 +172,11 @@ public final class TractorCamera {
         Pair pair = TractorCameraKeeper.pair(TractorLook.lives(), FILM.track().source(),
                 FILM.track().target());
         Optional<TractorCameraKeeper.Close> why = KEEPER.tick(now, warp, hearts < health || !client.player.isAlive(),
-                pair != null || now - FILM.told() < 1.0, FILM.there(client.level));
+                client.level != world || FILM.hidden(), pair != null || now - FILM.told() < 1.0,
+                FILM.there(client.level));
         health = hearts;
         if (why.isPresent()) {
-            closed = now;
-            WarpInputGate.viewChanged(false);
+            closed();
             if (why.get() == TractorCameraKeeper.Close.WARP) {
                 client.player.displayClientMessage(Component.translatable("voidcraft.tractor_movie.warp")
                         .withStyle(ChatFormatting.GRAY), true);

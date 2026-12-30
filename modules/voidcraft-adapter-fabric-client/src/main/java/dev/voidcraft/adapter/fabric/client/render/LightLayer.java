@@ -55,6 +55,7 @@ public final class LightLayer {
     private static final BlendMode VANILLA = new BlendMode(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA,
             GL14.GL_FUNC_ADD);
     private static final BlendMode OPAQUE = new BlendMode();
+    private static BufferBuilder corners;
     private static VertexBuffer whole;
 
     private static final ResourceLocation AFTER_SUNLIGHT = new ResourceLocation("voidcraft", "light_after_sunlight");
@@ -413,12 +414,27 @@ public final class LightLayer {
 
     /** A mesh that stays on the card, three numbers a corner, three corners a triangle. */
     public static VertexBuffer triangles(float[] corners) {
-        BufferBuilder buffer = new BufferBuilder(corners.length * Float.BYTES);
-        buffer.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION);
+        BufferBuilder buffer = corners(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION);
         for (int i = 0; i < corners.length; i += 3) {
             buffer.vertex(corners[i], corners[i + 1], corners[i + 2]).endVertex();
         }
         return upload(buffer);
+    }
+
+    /**
+     * Where a mesh's corners are written on their way to the card, begun afresh. The game's builder never gives back
+     * the memory it takes, so there is one for all of them; it grows by itself.
+     */
+    public static BufferBuilder corners(VertexFormat.Mode mode, VertexFormat format) {
+        if (corners == null) {
+            corners = new BufferBuilder(1 << 16);
+        }
+        if (corners.building()) {
+            // What wrote the last one failed half way.
+            corners.discard();
+        }
+        corners.begin(mode, format);
+        return corners;
     }
 
     /** Puts a finished mesh on the card. */

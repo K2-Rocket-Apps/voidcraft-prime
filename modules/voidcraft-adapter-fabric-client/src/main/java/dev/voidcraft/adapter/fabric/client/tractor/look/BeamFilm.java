@@ -109,7 +109,7 @@ final class BeamFilm {
         }
         double left = (1.0 - ease(0.0, RELEASE, ended)) * reach;
         return left <= 0.0 ? List.of()
-                : List.of(new Piece(0.7 + left * 0.6, strain, way(mode), 0.0, left, 1.2, bow, motes * left));
+                : List.of(new Piece(power * (0.7 + left * 0.6), strain, way(mode), 0.0, left, 1.2, bow, motes * left));
     }
 
     private static double way(TractorMode mode) {
