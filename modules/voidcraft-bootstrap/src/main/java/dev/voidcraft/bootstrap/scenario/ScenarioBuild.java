@@ -564,10 +564,11 @@ public final class ScenarioBuild {
                     arena.forEach(ctx.stage()::release);
                     List<ScenarioStage.ForcedChunks> kept = new ArrayList<>();
                     try {
+                        Optional<BlockRegion> surveyed = ctx.site().map(ArenaSite::volume);
                         for (BlockRegion ground : ctx.ground()) {
+                            BlockRegion hold = groundHold(ground, surveyed);
                             kept.add(ctx.stage().forceLoad(ctx.dimension(),
-                                    ground.min().x() - GROUND_MARGIN_BLOCKS, ground.min().z() - GROUND_MARGIN_BLOCKS,
-                                    ground.max().x() + GROUND_MARGIN_BLOCKS, ground.max().z() + GROUND_MARGIN_BLOCKS));
+                                    hold.min().x(), hold.min().z(), hold.max().x(), hold.max().z()));
                         }
                     } finally {
                         ctx.arenaChunks(kept);
@@ -578,6 +579,35 @@ public final class ScenarioBuild {
                     run.beat("Arena: " + after + " of its " + before + " chunks kept loaded, under the pads and pylons"
                             + " the ships stand on; the rest loads as you go near it");
                 }).asStaging();
+    }
+
+    /**
+     * The ground one pad or pylon is held by once the arena is narrowed: it, and {@value #GROUND_MARGIN_BLOCKS} blocks
+     * round it that lie in the surveyed arena.
+     *
+     * <p>The margin is clipped to the arena on x and z because narrowing must never hold more than the arena held: a
+     * pad laid near the arena's edge grew its margin past it, and the Aeternum's three pads were held in 247 chunks
+     * where her whole arena was 221. Nothing beyond the arena was loaded while she was built and stood, so nothing
+     * there is needed once she is narrowed. The pad itself is always held whole, even where it reaches past the edge.
+     *
+     * @param ground the pad or pylon
+     * @param arena the surveyed arena, when the run has one
+     * @return the region to hold
+     */
+    static BlockRegion groundHold(BlockRegion ground, Optional<BlockRegion> arena) {
+        int minX = ground.min().x() - GROUND_MARGIN_BLOCKS;
+        int minZ = ground.min().z() - GROUND_MARGIN_BLOCKS;
+        int maxX = ground.max().x() + GROUND_MARGIN_BLOCKS;
+        int maxZ = ground.max().z() + GROUND_MARGIN_BLOCKS;
+        if (arena.isPresent()) {
+            BlockRegion surveyed = arena.get();
+            minX = Math.min(ground.min().x(), Math.max(surveyed.min().x(), minX));
+            minZ = Math.min(ground.min().z(), Math.max(surveyed.min().z(), minZ));
+            maxX = Math.max(ground.max().x(), Math.min(surveyed.max().x(), maxX));
+            maxZ = Math.max(ground.max().z(), Math.min(surveyed.max().z(), maxZ));
+        }
+        return BlockRegion.between(new BlockCell(minX, ground.min().y(), minZ),
+                new BlockCell(maxX, ground.max().y(), maxZ));
     }
 
     /**
