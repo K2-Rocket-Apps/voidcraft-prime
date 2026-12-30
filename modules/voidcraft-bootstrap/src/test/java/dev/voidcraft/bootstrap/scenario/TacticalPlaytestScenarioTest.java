@@ -112,6 +112,12 @@ class TacticalPlaytestScenarioTest {
         var held = harness.targetDesignations.of(id).orElseThrow();
         var solution = harness.targetSolutions.solve(plot.context(), held, ctx.now()).solution().orElseThrow();
         assertTrue(solution.subsystem().isPresent());
+        for (var mount : read.components(own.key(), WeaponTypes.PHASER_ARRAY)) {
+            assertTrue(read.weaponReady(own.key(), mount.key()), "both arrays need powered branches");
+            var weapon = (dev.voidcraft.model.weapon.WeaponExtension) mount.extension().orElseThrow();
+            var tuning = dev.voidcraft.model.weapon.WeaponTuning.forKind(weapon.kind(), mount.grade());
+            assertTrue(tuning.maxRangeCells() >= 360, "both arrays must reach the range target");
+        }
         manager.startStaged("tactical-range");
         var start = read.world(blade, blade.plateCentre()).orElseThrow();
         assertEquals(0, read.shieldTally(strake).hits());
@@ -119,6 +125,9 @@ class TacticalPlaytestScenarioTest {
         var press = new CommandEnvelope(lead.session(), 3L, fire.kind(), handle, station.id(),
                 fire.target(), fire.payload());
         assertEquals(CommandStatus.ACCEPTED, harness.stationGateway.submit(press, ctx.now()).status());
+        assertTrue(harness.runUntil(manager, 12, () -> read.components(own.key(), WeaponTypes.PHASER_ARRAY)
+                .stream().noneMatch(mount -> read.weaponReady(own.key(), mount.key()))) < 12,
+                "the first volley should discharge both forward arrays");
         assertTrue(harness.runUntil(manager, 240, () -> read.shieldTally(strake).hits() > 0
                 && read.world(blade, blade.plateCentre()).orElseThrow().distanceTo(start) > 1) < 240,
                 "Strake's pilot did not manoeuvre after the shield took fire");

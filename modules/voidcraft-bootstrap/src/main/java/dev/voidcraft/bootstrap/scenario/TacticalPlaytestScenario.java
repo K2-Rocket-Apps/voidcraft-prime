@@ -1,6 +1,7 @@
 package dev.voidcraft.bootstrap.scenario;
 
 import dev.voidcraft.adapter.fabric.bridge.HelmManeuvers;
+import dev.voidcraft.domain.component.GradedBlocks;
 import dev.voidcraft.domain.ewar.EwarTypes;
 import dev.voidcraft.domain.match.SideId;
 import dev.voidcraft.domain.power.PowerTypes;
@@ -8,6 +9,7 @@ import dev.voidcraft.domain.sensor.SensorTypes;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.actor.ActorKeys;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.ewar.EwarMode;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockFacing;
@@ -131,9 +133,18 @@ final class TacticalPlaytestScenario implements ScenarioDefinition {
         // Refit one of the two arrays for the 110 m engagement down the firing lane. The side mounts
         // cannot bear on Strake, and the bow turret covers just five degrees dead ahead.
         hull.clear(EndeavourHull.STARBOARD_PHASER);
-        // The 360 m formation uses the existing 480 m capital array. The patrol array reaches 128 m.
-        hull.set(new BlockCell(0, 6, 23), formation ? EndeavourTwoHull.capital(WeaponTypes.PHASER_ARRAY_BLOCK)
-                : WeaponTypes.PHASER_ARRAY_BLOCK, BlockFacing.SOUTH);
+        if (formation) {
+            // At 360 m the port array was out of range and the remaining 500-energy shot
+            // was often fully absorbed by the hull field. Give the range ship two bow arrays.
+            hull.clear(EndeavourHull.PORT_PHASER);
+            hull.set(new BlockCell(0, 6, 23), PowerTypes.CONDUIT_BLOCK);
+            var array = GradedBlocks.variant(WeaponTypes.PHASER_ARRAY_BLOCK, ComponentGrade.SUPERCAPITAL);
+            for (int x : new int[] {-1, 1}) {
+                hull.set(new BlockCell(x, 6, 23), array, BlockFacing.SOUTH);
+            }
+        } else {
+            hull.set(new BlockCell(0, 6, 23), WeaponTypes.PHASER_ARRAY_BLOCK, BlockFacing.SOUTH);
+        }
         return SandboxScenario.endeavour(ship, "", 0, 0, BlockFacing.SOUTH, pads, hull, SandboxScenario.fitted());
     }
 
