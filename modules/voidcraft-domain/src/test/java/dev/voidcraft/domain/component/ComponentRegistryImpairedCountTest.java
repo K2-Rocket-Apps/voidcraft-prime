@@ -57,6 +57,30 @@ class ComponentRegistryImpairedCountTest {
         }
     }
 
+    @Test
+    @DisplayName("each capability's list, remembered between changes, is the list a fresh build gives after 4,000 "
+            + "random mutations of every kind")
+    void theRememberedCapabilityListIsAFreshOne() {
+        for (long seed = 1; seed <= 4; seed++) {
+            Random random = new Random(seed);
+            ComponentRegistry registry = new ComponentRegistry(ProbeTypes.catalog());
+            for (int step = 0; step < 1_000; step++) {
+                mutate(registry, random, new TickStamp(step));
+                for (int ask = 0; ask < 2; ask++) {
+                    for (ShipKey ship : List.of(A, B)) {
+                        for (CapabilityId capability : CAPABILITIES) {
+                            List<ComponentRecord> fresh = registry.recordsOf(ship).stream()
+                                    .filter(record -> registry.hasCapability(ship, record.key(), capability))
+                                    .toList();
+                            assertEquals(fresh, registry.byCapability(ship, capability),
+                                    "seed " + seed + " step " + step + " " + ship + " " + capability);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private static void mutate(ComponentRegistry registry, Random random, TickStamp tick) {
         ShipKey ship = random.nextBoolean() ? A : B;
         List<ComponentRecord> live = registry.recordsOf(ship);
