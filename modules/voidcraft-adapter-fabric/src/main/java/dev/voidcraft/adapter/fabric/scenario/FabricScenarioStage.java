@@ -1012,6 +1012,12 @@ public final class FabricScenarioStage implements ScenarioStage {
     }
 
     @Override
+    public void caption(Optional<UUID> player, dev.voidcraft.contract.scenario.ScenarioCaption caption) {
+        player.map(uuid -> server.getPlayerList().getPlayer(uuid))
+                .ifPresent(online -> ScenarioCaptionPacket.send(online, caption));
+    }
+
+    @Override
     public OptionalLong lastServerTickNanos() {
         return lastCompletedTickNanos(server.tickTimes, server.getTickCount());
     }

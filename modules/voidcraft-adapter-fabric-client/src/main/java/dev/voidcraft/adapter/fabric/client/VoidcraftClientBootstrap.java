@@ -122,6 +122,7 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         dev.voidcraft.adapter.fabric.client.collision.CollisionEffectsClient.registerAll();
         dev.voidcraft.adapter.fabric.client.audio.CollisionAudioClient.registerAll();
         dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClientNetworking.registerAll();
+        dev.voidcraft.adapter.fabric.client.scenario.ScenarioCaptionClient.registerAll();
         // ADR-0136: Lumen, the ship computer: its channel, the Computer Station screen, the overlay and push-to-talk.
         dev.voidcraft.adapter.fabric.client.computer.LumenClientRegistrations.registerAll();
         // Issue #526: the Voidcraft key on the title screen and the pause menu, which opens the Voidcraft menu: Lumen's
