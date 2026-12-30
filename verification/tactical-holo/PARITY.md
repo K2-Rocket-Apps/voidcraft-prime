@@ -524,6 +524,78 @@ pixel identity or identical battle timing.
       on the primary display at (480, 246), five contacts and DEEP lock
       on contact 5. No fire order was issued during handover.
 
+## Selection and HOLD checks
+
+- [x] Runs 78 and 79 compared the transition from a set to its first
+      firing cell. Tac keeps the position and size springs moving while
+      Tags draws the group. The first live cell now inherits that frame.
+      The server confirmed 14 hits from 17 POWER shots and 64 from 73
+      shots in the separate Disable run. HOLD used to keep the firing
+      marks for up to 1.6 seconds after the last reply.
+- [x] A separate recording of Space during the demo's POWER volley showed
+      the battery tags and a closing inset together. Run 78 restored the
+      tags but the inset stayed open for four seconds. Run 80 verified
+      that the inset now closes at the demo's exponential rate on HOLD.
+      The four seconds apply only to a confirmed completion. The smoke
+      tour remains on TARGET for 36 ticks after HOLD before opening MAP.
+- [x] Run 80 fired 10 shots with 8 hits and finished the six pages.
+      Checked the HOLD transition at normal and quarter speed. FIRE measured
+      −34.1 dBFS RMS over 11.5 seconds in the game and −30.7 in the demo.
+      The recordings contain the actual reloads, impact counts and cues.
+      The demo used an earlier HOLD for the separate comparison so that
+      its target could still fight when the pilot released the guns.
+- [x] A zero-health cell can still be the server's last focused cell.
+      While a slot is unresolved no lock frame is drawn. A retained
+      endpoint expires after 350 ms or immediately on loss of disclosure
+      or lock. Reduced motion snaps to the current solution.
+- [x] Run 81 fell 42 ticks behind. The client cancelled on scan_expired
+      and the Disable test failed as intended. No stale-data fallback or
+      automatic resumption was added.
+
+The new timing and disclosure tests failed before implementation. The
+final local run passed 410 tests with zero skips, format findings or
+architecture violations. From the repository root on Java 17, the exact
+PowerShell commands for these gates and the recorded tours are below.
+
+```powershell
+.\gradlew.bat --daemon --console=plain --max-workers=3 :test --tests "*TacticalSegmentTest" `
+  --tests "*Tactical*Test" --tests "*Holo*Test" --tests "*ConsoleStatusWidthTest" `
+  --tests "*ConsoleScreenLiteralsTest" --tests "*TargetAimStripTest" --tests "*ContactPlotPanelTest" `
+  checkFormat checkArchitectureSources checkArchitectureBytecode
+$env:VOIDCRAFT_TACTICAL_RANGE = '1'
+$env:VOIDCRAFT_TACTICAL_CAPTURE = '1'
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-holo\playtest.ps1 -Smoke
+$env:VOIDCRAFT_TACTICAL_ENDURANCE = '1'
+$env:VOIDCRAFT_TACTICAL_DISABLE = '1'
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-holo\playtest.ps1 -Smoke
+```
+
+## Latest recordings and playable client
+
+- [x] Run 82 handed the primary display back to the player at (480, 246)
+      in a 1600 by 900 window. It reached DONE at DEEP, quality 896,
+      LOCKED on contact 5 with no active volley. Launched in a fresh
+      PowerShell with only VOIDCRAFT_TACTICAL_RANGE set to 1 using
+      the command from PLAYTEST.md without -Smoke.
+- [x] The isolated run 83 recorded 1,679 frames with original timestamps.
+      At tick 332 of the volley the server reported zero health on
+      reactor 19. At 334 it selected reactor 14. The NEXT PART review
+      aligns that switch with the demo's breaker-to-reactor switch.
+      The 11.5-second FIRE samples measured −32.8 dBFS RMS for Minecraft
+      and −31.3 for the demo.
+- [x] The Disable retry ended with 89 shots and 80 hits, LOCKED and
+      stopped on cant_fight_now. The first green action appeared 71.35 s
+      after FIRE in the game and 2.90 s after FIRE in the demo. Some
+      systems still have physically intact hardware in the live report.
+      The four-second view and gold completion frame faded before MAP.
+- [x] Verified the 12 viewer entries, including the six page pairs, the
+      new HOLD capture, the disabled map, boot and both orders. The
+      47.4-second side-by-side export cuts between events at original
+      speed. The viewer links both full game captures. The exported
+      tracks are Minecraft first and the bridge demo second. The game
+      camera, contact names, system readings, reloads and number of hits
+      reflect the live simulation. Exact identity is unproven.
+
 ## Current handover
 
 - [x] Review visual, audio and functional differences in the paired recordings.
