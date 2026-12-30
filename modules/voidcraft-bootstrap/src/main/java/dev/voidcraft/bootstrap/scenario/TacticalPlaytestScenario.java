@@ -73,7 +73,7 @@ final class TacticalPlaytestScenario implements ScenarioDefinition {
     @Override
     public ArenaPlan arena() {
         // Reserve the full 109-block Strake pad beyond the flagship's bow.
-        return new ArenaPlan(formation ? -152 : -136, formation ? 364 : 136, -136, formation ? 414 : 166, 28);
+        return formation ? new ArenaPlan(-724, 192, -152, 414, 28) : new ArenaPlan(-136, 136, -136, 166, 28);
     }
 
     @Override
@@ -85,14 +85,15 @@ final class TacticalPlaytestScenario implements ScenarioDefinition {
         extras.addAll(SandboxScenario.strake(new CrewedShip(SandboxScenario.STRAKE), "blade",
                 formation ? 33 : -42, formation ? 350 : 104,
                 formation ? BlockFacing.EAST : BlockFacing.NORTH, pads));
-        var capital = new CrewedShip(CAPITAL);
-        Blueprint refit = EndeavourTwoHull.blueprint();
-        if (!formation) {
+        if (formation) {
+            // Horizon occupies the distant lane. Both her hull and her return come from the real cruiser.
+            extras.addAll(SandboxScenario.horizonBuild(CAPITAL, -680, 230, pads));
+        } else {
+            Blueprint refit = EndeavourTwoHull.blueprint();
             refit.set(new BlockCell(0, 5, 22), EwarTypes.DECOY_LAUNCHER_BLOCK, BlockFacing.SOUTH);
+            extras.addAll(SandboxScenario.endeavour(new CrewedShip(CAPITAL), "capital", 82, 90,
+                    BlockFacing.SOUTH, pads, refit, SandboxScenario.fitted()));
         }
-        // Spread the actual formation around the ship. MAP and FLEET project the sensor positions.
-        extras.addAll(SandboxScenario.endeavour(capital, "capital", formation ? 308 : 82, formation ? -32 : 90,
-                BlockFacing.SOUTH, pads, refit, SandboxScenario.fitted()));
         // The escort has to see both the flagship and Strake with her port array.
         int escortX = formation ? 154 : 111;
         int escortZ = formation ? 115 : 45;
@@ -108,7 +109,9 @@ final class TacticalPlaytestScenario implements ScenarioDefinition {
                 ScenarioBuild.fitted(List.of(StationRoles.TACTICAL), PowerTypes.GENERATOR, 2,
                         ShieldEmitterTypes.EMITTER, 1)));
         // The dead-ahead gunship masks the distant broadside from both the dishes and the guns.
-        var stations = formation ? List.of(FleetScenario.STATIONS.get(2), FleetScenario.STATIONS.get(1))
+        // The 45-degree quarter is outside the forward search array's 240-degree cone.
+        var stations = formation ? List.of(FleetScenario.STATIONS.get(2),
+                new FleetScenario.Station("off her starboard quarter", 17, 320, new BlockCell(-9, 3, -9), true))
                 : FleetScenario.STATIONS;
         return FleetScenario.script(run, ship -> flagship(ship, pads), extras, List.of(
                 ScenarioStep.act(ScenarioLifecycle.SETUP, "tactical-commission", "assign sides",

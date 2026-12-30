@@ -537,25 +537,30 @@ public final class SandboxScenario implements ScenarioDefinition {
     }
 
     static List<ScenarioStep> horizonBuild() {
+        return horizonBuild(HorizonHull.SHIP_NAME, 0, 0, true);
+    }
+
+    static List<ScenarioStep> horizonBuild(String name, int dx, int dz, boolean pad) {
         List<ScenarioStep> steps = new ArrayList<>();
-        steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, "horizon-pad", r -> {
-            BlockCell at = r.context().requireSite().cell(0, 1, 0);
-            return BlockRegion.between(new BlockCell(at.x() - 24, at.y() - 1, at.z() - 47),
-                    new BlockCell(at.x() + 24, at.y() - 1, at.z() + 44));
-        }));
-        steps.addAll(ScenarioBuild.streamedShip(ScenarioLifecycle.SETUP, HorizonHull.SHIP_NAME,
-                r -> r.context().requireSite().cell(0, 1, 0), (r, ship) -> ship.plateCentre(),
+        if (pad) {
+            steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, "horizon-pad", r -> {
+                BlockCell at = r.context().requireSite().cell(dx, 1, dz);
+                return BlockRegion.between(new BlockCell(at.x() - 24, at.y() - 1, at.z() - 47),
+                        new BlockCell(at.x() + 24, at.y() - 1, at.z() + 44));
+            }));
+        }
+        steps.addAll(ScenarioBuild.streamedShip(ScenarioLifecycle.SETUP, name,
+                r -> r.context().requireSite().cell(dx, 1, dz), (r, ship) -> ship.plateCentre(),
                 (r, ship) -> HorizonHull.blueprint().asSource(), HorizonHull.fitted()));
-        steps.add(PresetDroneCommissioner.step("horizon-drone-bays", HorizonHull.SHIP_NAME,
-                PresetDroneBays.HORIZON));
+        steps.add(PresetDroneCommissioner.step("horizon-drone-bays", name, PresetDroneBays.HORIZON));
         // Her streamed build held her still (ScenarioBuild.streamedShip, task #54) so a half-built hull could not
         // tip; once she is whole she has to be let go, or Valkyrien Skies keeps her static and no thrust moves her.
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "horizon-let-go", "let her go, whole", r -> {
-            ScenarioShip ship = r.context().ship(HorizonHull.SHIP_NAME);
+            ScenarioShip ship = r.context().ship(name);
             boolean released = r.context().stage().holdStill(ship.key(), false);
-            r.note(HorizonHull.SHIP_NAME + " let go" + (released ? "" : " (the engine no longer had her)"));
+            r.note(name + " let go" + (released ? "" : " (the engine no longer had her)"));
         }).asStaging());
-        CrewedShip horizon = new CrewedShip(HorizonHull.SHIP_NAME);
+        CrewedShip horizon = new CrewedShip(name);
         steps.add(CombatSteps.board(ScenarioLifecycle.SETUP, "horizon-setup-engineer", horizon,
                 EnumSet.of(CombatSteps.Station.ENGINEERING, CombatSteps.Station.HELM)));
         steps.add(CombatSteps.capReactors(ScenarioLifecycle.SETUP, "horizon-cap-cores", horizon,

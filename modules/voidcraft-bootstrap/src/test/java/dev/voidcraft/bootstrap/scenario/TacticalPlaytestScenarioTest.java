@@ -78,6 +78,14 @@ class TacticalPlaytestScenarioTest {
         var gunship = ctx.ship(FleetScenario.name(0));
         var gunshipAt = read.world(gunship, gunship.plateCentre()).orElseThrow();
         var ownAt = read.world(own, own.plateCentre()).orElseThrow();
+        var horizon = ctx.ship("Capital");
+        var broadside = read.world(horizon, horizon.plateCentre()).orElseThrow();
+        assertTrue(broadside.x() < ownAt.x() - 600 && broadside.distanceTo(ownAt) < 760,
+                "Horizon must occupy the outer contact lane to starboard");
+        assertEquals(8, read.components(horizon.key(), WeaponTypes.PHASER_ARRAY).size());
+        var boat = ctx.ship(FleetScenario.name(1));
+        assertTrue(read.world(boat, boat.plateCentre()).orElseThrow().z() < ownAt.z() - 90,
+                "the aft quarter must be covered without crossing the main gun lane");
         assertTrue(gunshipAt.x() > ownAt.x() + 50, "the gunship must leave the scan and firing lanes open");
         assertEquals(1, read.components(own.key(), SensorTypes.STRUCTURAL_SCANNER).size());
         assertTrue(!ctx.systems().sides().sameSide(own.key(), ctx.ship(SandboxScenario.STRAKE).key()));
@@ -96,6 +104,8 @@ class TacticalPlaytestScenarioTest {
         assertTrue(!access.commands(wing, player));
         assertTrue(access.friendly(lead, wing));
         assertTrue(access.token(lead, wing.ship()) > 0, "flagship lost the escort");
+        assertTrue(access.token(lead, horizon.key()) > 0, "the outer ship must be a real sensor contact");
+        assertTrue(access.token(lead, boat.key()) > 0, "the stern contact must stay on sensors");
         assertTrue(access.token(wing, lead.ship()) > 0, "escort cannot see the flagship");
         assertEquals(Optional.of(strake), access.hostile(lead, access.token(lead, strake)));
         assertEquals(Optional.of(strake), access.hostile(wing, access.token(wing, strake)));
