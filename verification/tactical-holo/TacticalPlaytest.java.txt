@@ -51,6 +51,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
 
     private Phase phase = Phase.TITLE;
     private final Capture capture = new Capture();
+    private static final boolean ENDURANCE = SMOKE && "1".equals(System.getenv("VOIDCRAFT_TACTICAL_ENDURANCE"));
 
     /** The test client reads only its own render target. Each sample keeps its real presentation time. */
     private static final class Capture {
@@ -66,7 +67,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
                 return;
             }
             long now = System.nanoTime();
-            if (now - last < 22_000_000L || count >= 3600) {
+            if (now - last < (ENDURANCE ? 30_000_000L : 22_000_000L) || count >= 3600) {
                 return;
             }
             var target = client.getMainRenderTarget();
@@ -198,6 +199,16 @@ public final class TacticalPlaytest implements ClientModInitializer {
                     hits.put(result.sequence(), hit);
                 });
             }
+            if (ENDURANCE && phase == Phase.ANSWER && elapsed % 40 == 0
+                    && client.screen instanceof TacticalHoloScreen holo) {
+                var impact = FireResultClientState.tacticalImpact(ship);
+                LOG.info("TACTICALTEST sustain={} {} impact={}", elapsed, holo.harnessState(), impact);
+                if (!holo.harnessState().contains("firing=true") && elapsed >= 240) {
+                    wait = Math.min(wait, 40);
+                } else if (elapsed % 120 == 0 && elapsed >= 240 && wait > 80) {
+                    press(client, GLFW.GLFW_KEY_G);
+                }
+            }
             if (wait > 0) {
                 wait--;
                 return;
@@ -324,7 +335,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
                 previousSalvo = FireResultClientState.salvo(ship).map(s -> s.sequence()).orElse(-1L);
                 press(client, GLFW.GLFW_KEY_SPACE);
                 LOG.info("TACTICALTEST fire {}", ((TacticalHoloScreen) client.screen).harnessState());
-                next(Phase.ANSWER, Capture.ON ? 235 : 8);
+                next(Phase.ANSWER, ENDURANCE ? 1600 : Capture.ON ? 235 : 8);
             }
             case ANSWER -> {
                 var result = FireResultClientState.salvo(ship);
@@ -344,6 +355,10 @@ public final class TacticalPlaytest implements ClientModInitializer {
                             throw new IllegalStateException("HOLD failed to cancel the volley");
                         }
                         LOG.info("TACTICALTEST hold {}", glass.harnessState());
+                    }
+                    if (ENDURANCE) {
+                        next(Phase.VERIFY, 20);
+                        return;
                     }
                     press(client, GLFW.GLFW_KEY_2);
                     next(Phase.TOUR, Capture.ON ? 46 : 18);
@@ -704,11 +719,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
         var screen = (TacticalHoloScreen) client.screen;
         var window = client.getWindow();
         double x = window.getGuiScaledWidth() * px;
-        // These clicks address the fixed-height rows measured from the top of Desk.
         double y = window.getGuiScaledHeight() * py;
-        if (window.getWidth() == 1280 && window.getHeight() == 720) {
-            y *= 1.25;
-        }
         screen.mouseClicked(x, y, 0);
         screen.mouseReleased(x, y, 0);
     }
