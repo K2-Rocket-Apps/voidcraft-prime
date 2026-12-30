@@ -41,12 +41,13 @@ class TacticalHoloWordsTest {
             assertTrue(program.has("blend"), "opaque overlay masks the console " + name);
             JsonObject blend = program.getAsJsonObject("blend");
             // Premultiplied light must not be attenuated a second time.
-            String src = pass.equals("voxels") || pass.equals("shield") || pass.startsWith("parts")
+            String src = pass.equals("voxels") || pass.equals("shield") || pass.equals("edges")
+                    || pass.startsWith("parts")
                     ? "1" : "srcalpha";
             assertTrue(src.equals(blend.get("srcrgb").getAsString()), name);
             if (pass.equals("voxels") || pass.equals("parts")) {
                 assertTrue("1-srcalpha".equals(blend.get("dstrgb").getAsString()));
-            } else if (pass.equals("shield") || pass.equals("parts_back")) {
+            } else if (pass.equals("shield") || pass.equals("parts_back") || pass.equals("edges")) {
                 assertTrue("1-srccolor".equals(blend.get("dstrgb").getAsString()));
             }
             if (pass.equals("parts_back")) {

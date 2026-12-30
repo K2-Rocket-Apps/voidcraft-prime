@@ -15,6 +15,7 @@ import org.lwjgl.opengl.GL11;
 /** Per-voxel material and reveal data. Cached independently of the eye and the scan animation. */
 final class TacticalSurface {
     final BoxMesh mesh;
+    private final TacticalFolds folds;
     final double unit;
     final double[] radius = new double[3];
     final double[] bound = new double[3];
@@ -43,6 +44,7 @@ final class TacticalSurface {
         }
         unit = Math.max(.0001, pitch);
         rows = 2 * bound[1] / unit;
+        folds = new TacticalFolds(mesh, unit, bound);
         for (int axis = 0; axis < 3; axis++) {
             radius[axis] = Math.max(bound[axis], axis == 1 ? .32 : .01) + Math.min(.17, 1.5 * unit);
         }
@@ -185,6 +187,7 @@ final class TacticalSurface {
             RenderSystem.colorMask(true, true, true, true);
             RenderSystem.depthMask(false);
             emit(tint);
+            folds.draw(g, eye, yaw, pitch, cx, cy, unit, bound, plane, build, glass, tint);
             retained = true;
             return true;
         } finally {

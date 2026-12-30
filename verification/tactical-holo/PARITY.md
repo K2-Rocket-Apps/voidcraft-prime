@@ -68,6 +68,16 @@ cubes is still half the demo value and their depth lighting needs separate passe
 The demo shield collapse tail exceeds the seat's 1.2 s limit. Check its fade in the new
 16 kHz mono bank (81,708 bytes) against the original audio.
 
+Run 16 recorded all six pages, dragged the cut to 58% and restored 100%. The bank that
+stopped automatic fire reported COOLING with the other mounts outside their arcs. A new
+screenshot callback count replaces the hard-coded total that prevented client shutdown.
+Run 17 completed with 1,874 frames, 12 real shots, 11 confirmed hits and manual HOLD.
+The new edge pass traces merged convex and concave folds. Compare the remaining brightness
+and camera differences during the opening ring, especially 0.8 and 1.6 seconds. The firing
+inset still needs a matching aspect and crop. The power and shot audio segments measured
+about 1 and 1.4 dB louder than the reference. Missing impact cues trace to the bank totals.
+Verify the optional named strike, flash, face response, collapse cue and damage chips.
+
 ## Handover
 
 - [ ] No unexplained visual, audio or functional differences in the paired review.
