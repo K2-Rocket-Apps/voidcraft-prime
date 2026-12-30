@@ -132,6 +132,19 @@ final class BridgeTable {
         return " spin=" + spin + " yaw=" + yaw + " buildMs=" + (last - born);
     }
 
+    // Sample the camera actually used for the last draw, including the opening swing
+    // before an explicit pick is acknowledged. Never report the previous contact's mesh.
+    String projectorSample() {
+        if (camera == null || area == null || !warming && surface == null) {
+            return "";
+        }
+        double angle = Math.atan2(camera.left().z(), camera.left().x());
+        double elevation = Math.asin(-camera.forward().y());
+        double base = Math.min(area.w() * 1.68, (area.h() - g.u(8)) * 1.62);
+        int resolution = !warming && source instanceof HullSilhouetteProjection hull ? hull.resolution() : 0;
+        return angle + "\t" + elevation + "\t" + camera.focal() / base + "\t" + resolution;
+    }
+
     String listState() {
         return roll > 0 && token > 0 && !warming ? " listRad=" + roll : "";
     }

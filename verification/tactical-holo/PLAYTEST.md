@@ -84,6 +84,22 @@ time between consecutive screen draws within the same phase and page. This
 measures client frame intervals, including stalls. It does not measure server TPS.
 Enabling capture adds framebuffer readback and disk I/O to the measurement.
 
+The same run also writes `frame-cost.tsv`. Join its zero-based frame number
+to the data rows of `render-times.tsv`, which cover every draw. Video samples
+have their own numbering. `drawNanos` measures the screen render callbacks.
+`captureNanos` measures the following flush and sample call, including any
+readback and write for an earlier frame. To explain a long interval ending
+at draw N, compare the draw time for N and the capture time for N minus one.
+The remainder includes the engine, tick work and time waiting for presentation.
+These are elapsed CPU-side intervals. GPU work can finish asynchronously.
+
+In the reveal phase, `pickNanos` is elapsed time from the contact pick to
+the end of each screen draw. Match that to the demo's pointer event and
+record the demo's draw time alongside it. Yaw and pitch use radians. Zoom
+is the focal length divided by the table's base focal length. Resolution
+is the longest side of the disclosed grid, or zero during projector warmup.
+Blank projection fields mean there was no measured reveal camera that frame.
+
 The POWER tour checks that fire continues up to HOLD or stops because no live
 parts remain. An expired scan now fails the tour even after confirmed hits.
 

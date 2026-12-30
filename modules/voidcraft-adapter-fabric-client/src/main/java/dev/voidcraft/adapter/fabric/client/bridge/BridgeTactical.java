@@ -188,6 +188,10 @@ final class BridgeTactical {
         return targetTable.buildMillis(expected);
     }
 
+    String projectorSample() {
+        return page == HoloPage.TARGET ? targetTable.projectorSample() : "";
+    }
+
     void selecting(long expected, long now) {
         long current = f != null && f.seatDesignates() ? f.designated.token().value() : -1;
         if (expected != current) {

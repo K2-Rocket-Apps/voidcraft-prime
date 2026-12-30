@@ -1218,6 +1218,11 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         return bridge.buildMillis(expected);
     }
 
+    /** @return the drawn projector yaw, pitch, magnification and disclosed grid for the playtest clock */
+    public String harnessProjector() {
+        return bridge.projectorSample();
+    }
+
     /** @return the seat's observed aim and health for the live fight log */
     public String harnessAim() {
         var f = frame;

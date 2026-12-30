@@ -77,14 +77,21 @@ public final class TacticalPlaytest implements ClientModInitializer {
         private final long[] at = new long[120_000];
         private final Phase[] stages = new Phase[at.length];
         private final int[] pages = new int[at.length];
+        private final long[] draw = new long[at.length], record = new long[at.length];
+        private final String[] projector = new String[at.length];
+        private long start, pick;
         private int count;
         private boolean saved;
 
-        void rendered(Phase stage, int page) {
+        void rendered(Phase stage, int page, TacticalHoloScreen screen) {
             if (saved || count == at.length || stage == Phase.VERIFY || stage == Phase.DONE) {
                 return;
             }
             at[count] = System.nanoTime();
+            draw[count] = start == 0 ? -1 : at[count] - start;
+            if (stage == Phase.REVEALING) {
+                projector[count] = screen.harnessProjector();
+            }
             stages[count] = stage;
             pages[count++] = page;
         }
@@ -99,6 +106,15 @@ public final class TacticalPlaytest implements ClientModInitializer {
                 writer.write("phase\tpage\tnanos\n");
                 for (int i = 0; i < count; i++) {
                     writer.write(stages[i] + "\t" + pages[i] + "\t" + (at[i] - at[0]) + "\n");
+                }
+            }
+            Path costs = client.gameDirectory.toPath().resolve("frame-cost.tsv");
+            try (var writer = Files.newBufferedWriter(costs, StandardOpenOption.CREATE_NEW)) {
+                writer.write("frame\tphase\tpickNanos\tdrawNanos\tcaptureNanos\tyaw\tpitch\tzoom\tresolution\n");
+                for (int i = 0; i < count; i++) {
+                    String sample = projector[i];
+                    writer.write(i + "\t" + stages[i] + "\t" + (pick == 0 ? -1 : at[i] - pick) + "\t" + draw[i]
+                            + "\t" + record[i] + "\t" + (sample == null || sample.isEmpty() ? "\t\t\t" : sample) + "\n");
                 }
             }
             LOG.info("TACTICALTEST counted {} screen draws, capture={} capped={}",
@@ -249,20 +265,30 @@ public final class TacticalPlaytest implements ClientModInitializer {
         });
         if (Capture.ON || meter != null) {
             net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
-                if (screen instanceof TacticalHoloScreen) {
+                if (screen instanceof TacticalHoloScreen holo) {
+                    if (meter != null) {
+                        net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.beforeRender(screen)
+                                .register((view, graphics, mouseX, mouseY, delta) -> meter.start = System.nanoTime());
+                    }
                     net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.afterRender(screen)
                             .register((view, graphics, mouseX, mouseY, delta) -> {
                                 if (meter != null) {
-                                    meter.rendered(phase, tourPage);
+                                    meter.rendered(phase, tourPage, holo);
                                 }
                                 if (!Capture.ON) {
                                     return;
                                 }
+                                int sample = meter == null ? -1 : meter.count - 1;
+                                long begin = sample < 0 ? 0 : System.nanoTime();
                                 graphics.flush();
                                 try {
                                     capture.sample(client, phase, tourPage);
                                 } catch (IOException ex) {
                                     failed = ex.toString();
+                                } finally {
+                                    if (sample >= 0 && !meter.saved && meter.count < meter.at.length) {
+                                        meter.record[sample] = System.nanoTime() - begin;
+                                    }
                                 }
                             });
                 }
@@ -952,6 +978,9 @@ public final class TacticalPlaytest implements ClientModInitializer {
                     return;
                 }
                 // As in the reference, trigger assembly by changing contact, never by changing page.
+                if (meter != null) {
+                    meter.pick = System.nanoTime();
+                }
                 if (!((TacticalHoloScreen) client.screen).harnessPickNear(RANGE ? 33 : -42, RANGE ? 350 : 104)) {
                     throw new IllegalStateException("Lost the observed Strake contact");
                 }
