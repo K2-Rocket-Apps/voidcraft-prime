@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.client.shield;
 
 import dev.voidcraft.adapter.fabric.client.audio.CombatAudioClient;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.fabric.client.bridge.TacticalHoloScreen;
 import dev.voidcraft.adapter.fabric.shield.ShieldImpactPacket;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.audio.CombatAudio;
@@ -98,6 +99,9 @@ public final class ShieldImpactClientNetworking {
             case IMPACT -> {
                 Optional<ShieldImpactSeverity> severity =
                         ShieldImpactAnchors.severity(payload.severityOrdinal());
+                if (severity.isPresent() && client.screen instanceof TacticalHoloScreen desk) {
+                    desk.shieldImpact(payload.shipId(), anchor.get().point());
+                }
                 yield severity.isEmpty()
                         ? Optional.empty()
                         : effects.accept(

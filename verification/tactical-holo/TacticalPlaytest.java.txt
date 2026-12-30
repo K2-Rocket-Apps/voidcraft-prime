@@ -53,7 +53,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
     private enum Phase { TITLE, JOIN, BUILD, STAGE, START, BOARD, OPEN, PAIRED, CONTACTS, LOCK, PICK, POWER, FIRE, ANSWER,
         HOLD, TOUR, CUT, RESTORE, RESTORED, BLOCKS, PICKED, LIKE, GUN_CARD, GUN_REPLY, LENS, CLEAR, PRESET, NETWORK_TAB,
         NETWORK_ACK, NETWORK_CLEAR, ENGAGE, STOP, MAP_SWITCH, MAP_BACK, FLEET_DRAG, FLEET_REPLY, BLADE, RETURN,
-        NEXT_ECHO, REACQUIRE, REVEALING, DISABLED_MAP, OBSERVER, SURVEY_OUTER, VERIFY, DONE }
+        NEXT_ECHO, REACQUIRE, REVEALING, DISABLED_MAP, OBSERVER, SURVEY_OUTER, WAVES, VERIFY, DONE }
 
     private Phase phase = Phase.TITLE;
     private final Capture capture = new Capture();
@@ -61,6 +61,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
             ? new FrameTimes() : null;
     private String observedAim = "";
     private String lastReading = "";
+    private String lastWave = "";
     private static final boolean RANGE = "1".equals(System.getenv("VOIDCRAFT_TACTICAL_RANGE"));
     private static final String SCENARIO = RANGE ? "tactical-range" : "tactical";
     private static final boolean ENDURANCE = SMOKE && "1".equals(System.getenv("VOIDCRAFT_TACTICAL_ENDURANCE"));
@@ -258,6 +259,17 @@ public final class TacticalPlaytest implements ClientModInitializer {
             if (SMOKE && bladeToken > 0) {
                 traceReadings();
             }
+            if (phase == Phase.WAVES && client.screen instanceof TacticalHoloScreen desk) {
+                String bearing = desk.harnessWave();
+                if (!bearing.equals(lastWave)) {
+                    lastWave = bearing;
+                    LOG.info("TACTICALTEST wave={} elapsed={}", bearing, elapsed);
+                }
+                if (elapsed == 70) {
+                    grab(client, "incoming-guns");
+                    press(client, GLFW.GLFW_KEY_4);
+                }
+            }
             if (SMOKE && phase == Phase.REVEALING && motionFrames < REVEAL.length
                     && client.screen instanceof TacticalHoloScreen holo) {
                 long at = holo.harnessBuildMillis(bladeToken);
@@ -413,6 +425,9 @@ public final class TacticalPlaytest implements ClientModInitializer {
                     if (pair.active()) {
                         press(client, GLFW.GLFW_KEY_6);
                         next(Phase.PAIRED, 60);
+                    } else if (SMOKE && "1".equals(System.getenv("VOIDCRAFT_TACTICAL_WAVES"))) {
+                        press(client, GLFW.GLFW_KEY_3);
+                        next(Phase.WAVES, 140);
                     } else {
                         next(RANGE ? Phase.SURVEY_OUTER : Phase.CONTACTS, 65);
                     }
@@ -432,6 +447,11 @@ public final class TacticalPlaytest implements ClientModInitializer {
                         next(Phase.VERIFY, pair.wing() ? 30 : 100);
                     }
                 }
+            }
+            case WAVES -> {
+                grab(client, "incoming-shields");
+                press(client, GLFW.GLFW_KEY_1);
+                next(RANGE ? Phase.SURVEY_OUTER : Phase.CONTACTS, 65);
             }
             case SURVEY_OUTER -> surveyOuter((TacticalHoloScreen) client.screen);
             case CONTACTS -> {

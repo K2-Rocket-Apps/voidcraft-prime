@@ -204,6 +204,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
 
     /** The waves crossing the seat's own shield shell and the target's, and when its hull was last struck. */
     final List<HoloSolids.Ripple> ownRipples = new ArrayList<>();
+    private final TacticalWaves waves = new TacticalWaves();
     private final int[] chargeHeld = new int[6];
     private boolean chargesKnown;
 
@@ -445,7 +446,6 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         f.send = this::send;
         f.motion = tank.motion;
         f.trails = tank.trails;
-        f.ownRipples = ownRipples;
         f.science = ScienceClientState.current();
         ScienceProjection current = f.science.orElse(null);
         if (current != decoded) {
@@ -539,18 +539,25 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
                 m.m12(), m.m22());
     }
 
-    /**
-     * What this seat's own reports say just happened, turned into what the holograms show: a wave across the face of
-     * the seat's own shield whose charge fell, and across the target's shell or a flash of its hull when a fire
-     * result says this seat's shot struck it.
-     */
+    /** Accept a validated impact only while seated on the struck ship. */
+    public void shieldImpact(long shipId, dev.voidcraft.model.space.ModelPoint point) {
+        if (legacy || !bound() || frame == null || frame.ship.orElse(-1L) != shipId
+                || minecraft == null || minecraft.level == null || minecraft.player == null
+                || VsClientShipTransforms.shipCarrying(minecraft.player).orElse(-1L) != shipId) {
+            return;
+        }
+        VsClientShipTransforms.blockExtent(minecraft.level, shipId)
+                .ifPresent(hull -> waves.impact(shipId, hull, point, Util.getMillis()));
+    }
+
     private void effects(TacticalHoloFrame f) {
+        f.ownRipples = legacy ? ownRipples : waves.visible(bound() ? f.ship.orElse(-1L) : -1L, f.nowMs);
         ownRipples.removeIf(ripple -> f.nowMs - ripple.atMs() > HoloSolids.Ripple.LIFE_MS);
         f.readout.ifPresent(readout -> {
             for (var row : readout.tactical().regions()) {
                 int face = row.region().ordinal();
                 int charge = row.enabled() && !row.collapsed() ? row.chargePermille() : 0;
-                if (chargesKnown && charge < chargeHeld[face] - 20) {
+                if (legacy && chargesKnown && charge < chargeHeld[face] - 20) {
                     double[] axis = HoloDefensePage.AXES[face];
                     ownRipples.add(new HoloSolids.Ripple(axis[0], axis[1], axis[2], f.nowMs, 1.3));
                 }
@@ -1226,6 +1233,17 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
                 + " observedCell=" + part.cell();
     }
 
+    /** Latest own-ship strike for the isolated range capture. */
+    public String harnessWave() {
+        if (frame == null || frame.ownRipples.isEmpty()) {
+            return "quiet";
+        }
+        var all = frame.ownRipples;
+        var hit = all.get(all.size() - 1);
+        return page.name() + " count=" + all.size() + " at=" + hit.atMs()
+                + " direction=" + hit.dx() + "," + hit.dy() + "," + hit.dz();
+    }
+
     /** @return the frame last drawn, for the live harness, empty before the first */
     public String harnessState() {
         TacticalHoloFrame f = frame;
@@ -1243,6 +1261,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
                                 report, f.designated.token().value()).size()).orElse(0))
                 + " cut=" + Math.round(cut * 100) + " firing=" + bridge.firing() + " stopped=" + bridge.fireStop()
                 + " own=" + f.own.isPresent() + " camera=" + HoloExteriorView.showing()
+                + " waves=" + f.ownRipples.size()
                 + (page == HoloPage.VIEW ? " lensYaw=" + f.lensYaw + " lensPitch=" + f.lensPitch : "")
                 + " cameras=" + f.own.map(own -> own.cameras().size()).orElse(0)
                 + " engaged=" + (engage().phase() != EngagementPhase.OFF);

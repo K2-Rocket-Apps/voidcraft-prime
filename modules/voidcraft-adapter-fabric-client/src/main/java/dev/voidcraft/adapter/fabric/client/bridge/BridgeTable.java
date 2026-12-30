@@ -702,7 +702,7 @@ final class BridgeTable {
                                 if (targetWaves.size() == IMPACTS.length) {
                                     targetWaves.remove(0);
                                 }
-                                targetWaves.add(new Wave(struck.x(), struck.y(), struck.z(), strikeAt));
+                                targetWaves.add(new HoloSolids.Ripple(struck.x(), struck.y(), struck.z(), strikeAt, 1));
                             }
                         }
                         default -> { }
@@ -837,9 +837,13 @@ final class BridgeTable {
             for (var hit : f.ownRipples) {
                 double hot = 1 - (f.nowMs - hit.atMs()) / 250.;
                 if (hot > 0) {
-                    var radius = surface.radius;
-                    line(hit.dx() * 3, hit.dy() * 3, hit.dz() * 3, hit.dx() * radius[0],
-                            hit.dy() * radius[1], hit.dz() * radius[2], 0xff6a5a, hot, 1.8 * g.k);
+                    double contact = TacticalWaves.distance(hit.dx(), hit.dy(), hit.dz(), surface.radius);
+                    double reach = 3 / scale;
+                    double x = hit.dx() * contact, y = hit.dy() * contact, z = hit.dz() * contact;
+                    if (project(x, y, z, a)) {
+                        line(hit.dx() * reach, hit.dy() * reach, hit.dz() * reach, x, y, z,
+                                0xff6a5a, hot, .012 * a[3] / scale);
+                    }
                 }
             }
         }
@@ -1118,10 +1122,7 @@ final class BridgeTable {
     }
 
     private static final String[] IMPACTS = {"Impact", "Impact1", "Impact2", "Impact3", "Impact4", "Impact5"};
-    private record Wave(double dx, double dy, double dz, long atMs) { }
-
-    private final java.util.ArrayList<Wave> targetWaves = new java.util.ArrayList<>(IMPACTS.length);
-    private final java.util.ArrayList<Wave> ownWaves = new java.util.ArrayList<>(IMPACTS.length);
+    private final List<HoloSolids.Ripple> targetWaves = new java.util.ArrayList<>(IMPACTS.length);
     private double bubble;
 
     int shieldTint() {
@@ -1142,16 +1143,10 @@ final class BridgeTable {
         g.pass(BridgePrograms.SHIELD);
         var shader = BridgePrograms.SHIELD.shader();
         if (shader != null && shader.getUniform("Radii") != null) {
-            if (token == -2) {
-                ownWaves.clear();
-                var drops = g.f.ownRipples;
-                for (int i = Math.max(0, drops.size() - IMPACTS.length); i < drops.size(); i++) {
-                    var drop = drops.get(i);
-                    ownWaves.add(new Wave(drop.dx(), drop.dy(), drop.dz(), drop.atMs()));
-                }
-            }
-            var waves = token == -2 ? ownWaves : targetWaves;
-            boolean hit = since < 2 && !waves.isEmpty() && g.f.nowMs - waves.get(waves.size() - 1).atMs() < 2000;
+            var waves = token == -2 ? g.f.ownRipples : targetWaves;
+            long lifetime = token == -2 ? TacticalWaves.LIFETIME_MS + 1 : 2000;
+            boolean hit = since * 1000 < lifetime && !waves.isEmpty()
+                    && g.f.nowMs - waves.get(waves.size() - 1).atMs() < lifetime;
             double intensity = bubble + (hit ? .25 : 0);
             intensity *= grow;
             if (!g.f.config.flashReduced()) {
@@ -1168,14 +1163,14 @@ final class BridgeTable {
             for (int i = 0; i < IMPACTS.length; i++) {
                 var uniform = shader.safeGetUniform(IMPACTS[i]);
                 int index = waves.size() - 1 - i;
-                if (!hit || index < 0 || g.f.nowMs - waves.get(index).atMs() >= 2000) {
+                if (!hit || index < 0 || g.f.nowMs - waves.get(index).atMs() >= lifetime) {
                     uniform.set(0f, 0f, 0f, -1f);
                     continue;
                 }
                 var wave = waves.get(index);
-                double x = wave.dx() / half[0], y = wave.dy() / half[1], z = wave.dz() / half[2];
-                double norm = Math.max(1e-8, Math.sqrt(x * x + y * y + z * z));
-                uniform.set((float) (x / norm), (float) (y / norm), (float) (z / norm),
+                double distance = TacticalWaves.distance(wave.dx(), wave.dy(), wave.dz(), half);
+                uniform.set((float) (wave.dx() * distance / half[0]), (float) (wave.dy() * distance / half[1]),
+                        (float) (wave.dz() * distance / half[2]),
                         (g.f.nowMs - wave.atMs()) * .001f);
             }
             g.p.flushText();
