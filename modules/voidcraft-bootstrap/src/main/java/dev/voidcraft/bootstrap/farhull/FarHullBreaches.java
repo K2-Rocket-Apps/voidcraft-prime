@@ -100,6 +100,8 @@ public final class FarHullBreaches {
         final String name;
         /** By {@code id/incarnation/revision}: what has been sent of each ship, kept while the lane is. */
         final Map<String, Sending> sending = new HashMap<>();
+        /** Whether the log was told that their client does not listen on the break-in channel. */
+        boolean toldDeaf;
 
         Lane(String name) {
             this.name = name;
@@ -230,6 +232,11 @@ public final class FarHullBreaches {
                 }
             }
             if (!listens) {
+                if (!lane.toldDeaf) {
+                    lane.toldDeaf = true;
+                    LOGGER.info("FAR-HULL-BREACH deaf player={}: their client does not listen on the break-in channel"
+                            + " (canSend false); everything is sent again once it does, tick={}", lane.name, tick);
+                }
                 // What the stream took as queued was not: pushed again at the next plan.
                 lane.stream.resend();
             } else {
