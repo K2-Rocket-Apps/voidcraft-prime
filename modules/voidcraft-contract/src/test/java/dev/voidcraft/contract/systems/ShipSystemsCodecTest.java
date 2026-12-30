@@ -50,7 +50,8 @@ class ShipSystemsCodecTest {
     void environmentRoundTrips() {
         ShipSystemsProjection projection = ShipSystemsFixtures.defendedFrigate()
                 .withEnvironment(new SystemsEnvironment(
-                        List.of(1, 3, 112, 61, 1_250, 250, 45, 425, 350, 0, 1, 2, 45, 0, 118)));
+                        List.of(1, 3, 112, 61, 1_250, 250, 45, 425, 350, 0, 1, 2, 45, 0, 118,
+                                600, 250, 780, 3, 1_400)));
         ShipSystemsProjection decoded = codec.decode(codec.encode(projection));
         assertEquals(projection, decoded);
         assertTrue(decoded.environment().isPresent());

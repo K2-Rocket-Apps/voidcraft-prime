@@ -70,7 +70,6 @@ class StellarExposureTest {
         EnvironmentTick earth = hold(rested, 1.0, 1_000, EnvironmentProtection.NONE, 600.0, tuning);
         assertEquals(29.0, earth.thermal().hullCelsius(), 0.05);
         assertEquals(ThermalBand.WARM, earth.hullBand());
-        assertFalse(earth.harm().active());
         assertTrue(earth.interiorBand() == ThermalBand.WARM || earth.interiorBand() == ThermalBand.NOMINAL);
 
         double mercury = StellarFlux.solarMultiples(1.0, 57_909_050_000.0);
@@ -78,17 +77,13 @@ class StellarExposureTest {
         assertTrue(bare.thermal().hullCelsius() > tuning.warningCelsius());
         assertTrue(bare.thermal().hullCelsius() < tuning.strainCelsius());
         assertEquals(ThermalBand.WARNING, bare.hullBand());
-        assertTrue(bare.harm().active());
-        assertEquals(0, bare.harm().hullEnergy());
 
-        EnvironmentProtection shields = new EnvironmentProtection(
-                tuning.shieldThermalPermille(), tuning.shieldRadiationPermille());
+        // Issue #1055: what a shield stops is what its faces actually absorbed; a face that took 85% holds the line.
+        EnvironmentProtection shields = new EnvironmentProtection(850, 850);
         EnvironmentTick held = hold(rested, mercury, 1_000, shields, 600.0, tuning);
         assertTrue(
                 held.thermal().hullCelsius() < tuning.warningCelsius(),
                 "shielded hull " + held.thermal().hullCelsius());
-        assertFalse(held.harm().active());
-        assertTrue(held.shieldGameWatts() > earth.shieldGameWatts());
     }
 
     @Test
@@ -156,11 +151,14 @@ class StellarExposureTest {
                 EnvironmentTuningParser.parse(Map.of()).degreesPerSolar());
         assertFalse(EnvironmentTuningParser.parse(Map.of("enabled", "false")).enabled());
         assertThrows(IllegalArgumentException.class, () -> EnvironmentTuningParser.parse(Map.of("flux", "1")));
-        assertThrows(IllegalArgumentException.class, () -> EnvironmentTuningParser.parse(Map.of("version", "2")));
+        assertThrows(IllegalArgumentException.class, () -> EnvironmentTuningParser.parse(Map.of("version", "3")));
         assertThrows(IllegalArgumentException.class, () -> EnvironmentTuningParser.parse(Map.of("warm_celsius", "10")));
+        EnvironmentTuning defaults = EnvironmentTuning.defaults();
         assertThrows(IllegalArgumentException.class, () -> new EnvironmentTuning(
-                true, 9, 20, 40, 25, 10, 75, 100, 140, 2000,
-                2, 850, 700, 400, 20, 5, 4, 3, 2000, 20, 8, 100, 20, 20, 1, 2, 4, 1, 4, 100, 1200, true));
+                true, 9, 20, 40, 25, 10, 75, 100, 140, 2000, 400, 20, 5, 4, 3, 2000, 20, 8, 100, 1200, true,
+                defaults.thermalEnergyPerCellSolarSecond(), defaults.ionizingEnergyPerCellSolarSecond(),
+                defaults.exposureWindowSeconds(), defaults.raysPerSample(), defaults.radiationHalvingCost(),
+                defaults.roomEnergyPerDegree(), defaults.surveyReadsPerTick()));
     }
 
     @Test
@@ -180,16 +178,16 @@ class StellarExposureTest {
     }
 
     @Test
-    @DisplayName("six raised faces at full power block the configured permille, and a dark bank blocks nothing")
-    void shieldBlock() {
-        EnvironmentTuning tuning = EnvironmentTuning.defaults();
-        EnvironmentProtection full = ShieldEnvironmentMath.protection(6, 1_000, tuning);
-        assertEquals(tuning.shieldThermalPermille(), full.thermalBlockPermille());
-        assertEquals(tuning.shieldRadiationPermille(), full.radiationBlockPermille());
-        EnvironmentProtection half = ShieldEnvironmentMath.protection(6, 500, tuning);
-        assertEquals(tuning.shieldThermalPermille() / 2, half.thermalBlockPermille());
-        EnvironmentProtection down = ShieldEnvironmentMath.protection(0, 1_000, tuning);
-        assertEquals(EnvironmentProtection.NONE, down);
+    @DisplayName("issue #1055: a schema 1 file still loads; its retired shortcut keys are named and ignored")
+    void schemaOneLoads() {
+        Map<String, String> legacy = Map.of("version", "1", "hull_energy", "30", "shield_thermal_permille", "850",
+                "strikes_per_interval", "1", "comfort_celsius", "18");
+        EnvironmentTuning parsed = EnvironmentTuningParser.parse(legacy);
+        assertEquals(18.0, parsed.comfortCelsius());
+        assertEquals(java.util.List.of("hull_energy", "shield_thermal_permille", "strikes_per_interval"),
+                EnvironmentTuningParser.retiredKeys(legacy));
+        assertThrows(IllegalArgumentException.class,
+                () -> EnvironmentTuningParser.parse(Map.of("version", "2", "hull_energy", "30")));
     }
 
     @Test

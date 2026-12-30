@@ -121,7 +121,7 @@ public final class ShipEnvironmentBook {
      * @param protection the shield block
      * @param tuning thresholds
      * @param hullAttenuationPermille what her hull material stops
-     * @param coolingCelsius degrees her cooling loops take off the interior
+     * @param coolingFraction the share of the interior's heat her reactor loops carry away
      * @return the tick result, also stored
      */
     public EnvironmentTick sample(
@@ -131,7 +131,7 @@ public final class ShipEnvironmentBook {
             EnvironmentProtection protection,
             EnvironmentTuning tuning,
             int hullAttenuationPermille,
-            double coolingCelsius) {
+            double coolingFraction) {
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(exposure, "exposure");
         Objects.requireNonNull(protection, "protection");
@@ -153,7 +153,7 @@ public final class ShipEnvironmentBook {
                 elapsedTicks / 20.0,
                 tuning,
                 exposure.context(),
-                coolingCelsius);
+                coolingFraction);
         held.put(ship, new Held(
                 integrated.thermal(), integrated.dose(), tick, exposure, protection, Optional.of(integrated)));
         return integrated;
@@ -177,8 +177,8 @@ public final class ShipEnvironmentBook {
         double interior = Math.min(tuning.maxCelsius(), Math.max(0.0, interiorCelsius));
         ShipThermalState thermal = ShipThermalState.atCelsius(last.thermal().hullCelsius(), interior);
         EnvironmentTick updated = new EnvironmentTick(
-                thermal, last.dose(), last.solarMultiples(), last.doseRateNanoGrayPerSecond(), last.shieldGameWatts(),
-                last.hullBand(), ThermalBand.of(thermal.interiorCelsius(), tuning), last.radiationBand(), last.harm());
+                thermal, last.dose(), last.solarMultiples(), last.doseRateNanoGrayPerSecond(),
+                last.hullBand(), ThermalBand.of(thermal.interiorCelsius(), tuning), last.radiationBand());
         held.put(ship, new Held(
                 thermal, found.dose(), found.sampledAt(), found.exposure(), found.protection(),
                 Optional.of(updated)));

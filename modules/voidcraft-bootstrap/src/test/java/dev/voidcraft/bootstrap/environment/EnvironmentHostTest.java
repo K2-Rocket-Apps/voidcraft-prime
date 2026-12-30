@@ -90,8 +90,8 @@ class EnvironmentHostTest {
     }
 
     @Test
-    @DisplayName("heat that damages a component degrades it, so consoles see the damage")
-    void heatDegradesComponents() {
+    @DisplayName("issue #1055: heat never writes a component's health itself, however hot the hull")
+    void heatWritesNoHealthDirectly() {
         EnvironmentHost host = EnvironmentHost.open(root.resolve("world"), root.resolve("config"), null);
         FakeShipWorld world = FakeShipWorld.withOnePlateShip();
         ShipHandle handle = world.directory().activeShips().iterator().next();
@@ -102,31 +102,63 @@ class EnvironmentHostTest {
                 new ComponentPlacement(new BlockCell(0, 9, 0), new ModelVector(0, 1, 0)),
                 new ComponentHealth(100, 100), ComponentOperatingState.OPERATIONAL, Optional.empty(),
                 ComponentCause.FIXTURE, new TickStamp(1L)).orElseThrow();
-        host.runtime().book().restore(handle.ship(), ShipThermalState.atCelsius(120.0, 60.0), CrewDoseState.NONE, 0L);
+        host.runtime().book().restore(handle.ship(), ShipThermalState.atCelsius(400.0, 60.0), CrewDoseState.NONE, 0L);
         host.runtime().book().sample(handle.ship(), 20L, StellarExposure.NONE, EnvironmentProtection.NONE,
                 EnvironmentTuning.defaults());
-
-        assertEquals(0, host.harm(handle, registry, new TickStamp(10L)));
-        assertEquals(1, host.harm(handle, registry, new TickStamp(1_000L)));
-        ComponentRecord struck = registry.get(core.key()).orElseThrow();
-        assertEquals(98, struck.health().current());
-        assertEquals(ComponentOperatingState.DEGRADED, struck.operatingState());
+        host.absorb(handle, world.state(), EnvironmentHost.ShieldSink.NONE, EnvironmentHost.FieldSink.NONE,
+                new TickStamp(20L));
+        assertEquals(registry.get(core.key()).orElseThrow(), core, "nothing but a damage-pipeline strike touches it");
     }
 
     @Test
-    @DisplayName("a damage band claims hull energy the damage pipeline can submit")
-    void damageBandClaimsHullEnergy() {
+    @DisplayName("a lit face's energy goes to that face's shield, then the polarized hull, and the block is the result")
+    void energyGoesThroughShieldThenField() {
         EnvironmentHost host = EnvironmentHost.open(root.resolve("world"), root.resolve("config"), null);
         FakeShipWorld world = FakeShipWorld.withOnePlateShip();
         ShipHandle handle = world.directory().activeShips().iterator().next();
-        host.runtime().book().restore(handle.ship(), ShipThermalState.atCelsius(150.0, 60.0), CrewDoseState.NONE, 0L);
-        host.runtime().book().sample(handle.ship(), 20L, StellarExposure.NONE, EnvironmentProtection.NONE,
-                EnvironmentTuning.defaults());
-        assertEquals(0, host.claimHarm(handle, new TickStamp(10L)).hullEnergy());
-        assertEquals(30, host.claimHarm(handle, new TickStamp(1_000L)).hullEnergy());
-        assertEquals(30, EnvironmentTuning.defaults().hullEnergy());
+        for (long tick = 1; tick <= 20 && host.faces(handle.ship()).faces().size() < 6; tick++) {
+            host.surveyHull(handle, world.blocks(), new dev.voidcraft.model.damage.MaterialCatalog(), tick);
+        }
+        assertTrue(host.faces(handle.ship()).surveyed(), "the plate was surveyed");
+        ModelVector toward = world.frameOf(handle.ship()).toModel(new dev.voidcraft.model.space.WorldVector(0, 1, 0));
+        var sky = new dev.voidcraft.model.environment.ExposureContext(0.0, Optional.empty(), 0,
+                0.0, 1.0, 0.0, java.util.OptionalDouble.empty());
+        host.runtime().book().sample(handle.ship(), 40L,
+                new StellarExposure(55.0, 1_000, Optional.empty(), 0.0, Optional.empty(), sky),
+                EnvironmentProtection.NONE, EnvironmentTuning.defaults());
+        java.util.Map<dev.voidcraft.model.shield.ShieldRegion, Integer> offered = new java.util.EnumMap<>(
+                dev.voidcraft.model.shield.ShieldRegion.class);
+        EnvironmentHost.ShieldSink shield = (ship, face, energy, tick) -> {
+            offered.put(face, energy);
+            return energy / 4;
+        };
+        EnvironmentHost.FieldSink field = (ship, face, energy) -> energy / 3;
+        var load = host.absorb(handle, world.state(), shield, field, new TickStamp(40L));
+        var sunward = dev.voidcraft.model.environment.FaceExposure.sunward(
+                dev.voidcraft.model.environment.FaceExposure.weights(Optional.of(toward))).orElseThrow();
+        assertEquals(sunward, load.heaviest().orElseThrow().face());
+        assertTrue(offered.containsKey(sunward), "the sunward face's shield was asked: " + offered);
+        var face = load.byFace().get(sunward);
+        assertEquals(face.incoming() / 4, face.shieldAbsorbed());
+        assertEquals((face.incoming() - face.incoming() / 4) / 3, face.fieldAbsorbed());
+        assertTrue(host.load(handle.ship()).protection().thermalBlockPermille() >= 400,
+                host.load(handle.ship()).protection().toString());
+        var pose = host.measure(handle, world.state()).orElseThrow();
+        assertEquals(host.load(handle.ship()).protection(), pose.protection(), "the next sample uses what was taken");
+        assertTrue(pose.hullAttenuationPermille().isPresent(), "her lit side's armour reaches the pose");
     }
 
+    @Test
+    @DisplayName("cooling is what the reactor loops removed of the heat they carried; none without a reactor")
+    void coolingIsWhatTheLoopsRejected() {
+        assertEquals(0.0, EnvironmentHost.coolingFraction(Optional.empty()));
+    }
+
+    @Test
+    @DisplayName("a person outside every room, or in a breached one, has no hull between them and the sky")
+    void exposureFollowsTheRoom() {
+        assertFalse(EnvironmentHost.exposedAt(Optional.empty(), new BlockCell(0, 0, 0)));
+    }
     @Test
     @DisplayName("a hull above the warning line delivers its degrees over it to the reactors; a warm hull none")
     void ambientHeatFollowsTheHull() {
@@ -162,25 +194,6 @@ class EnvironmentHostTest {
     }
 
     @Test
-    @DisplayName("a ship not sampled this run takes no harm from the temperature she was saved with")
-    void unsampledShipTakesNoHarm() {
-        EnvironmentHost host = EnvironmentHost.open(root.resolve("world"), root.resolve("config"), null);
-        FakeShipWorld world = FakeShipWorld.withOnePlateShip();
-        ShipHandle handle = world.directory().activeShips().iterator().next();
-        ComponentTypeCatalog types = new ComponentTypeCatalog();
-        ComputerCoreTypes.registerInto(types);
-        ComponentRegistry registry = new ComponentRegistry(types);
-        ComponentRecord core = registry.register(handle.ship(), ComputerCoreTypes.CORE,
-                new ComponentPlacement(new BlockCell(0, 9, 0), new ModelVector(0, 1, 0)),
-                new ComponentHealth(100, 100), ComponentOperatingState.OPERATIONAL, Optional.empty(),
-                ComponentCause.FIXTURE, new TickStamp(1L)).orElseThrow();
-        host.runtime().book().restore(handle.ship(), ShipThermalState.atCelsius(150.0, 60.0), CrewDoseState.NONE, 0L);
-        assertEquals(0, host.harm(handle, registry, new TickStamp(10L)));
-        assertEquals(0, host.harm(handle, registry, new TickStamp(1_000L)));
-        assertEquals(100, registry.get(core.key()).orElseThrow().health().current());
-    }
-
-    @Test
     @DisplayName("a retired ship is forgotten and her file deleted")
     void retiredShipIsForgotten() {
         Path world = root.resolve("world");
@@ -196,17 +209,6 @@ class EnvironmentHostTest {
         host.save();
         assertFalse(Files.exists(file), "a later save does not bring her back");
         assertEquals(Optional.empty(), host.readout(ship));
-    }
-
-    @Test
-    @DisplayName("the surveyed hull material reaches the pose the sample uses")
-    void hullSurveyReachesThePose() {
-        EnvironmentHost host = EnvironmentHost.open(root.resolve("world"), root.resolve("config"), null);
-        FakeShipWorld world = FakeShipWorld.withOnePlateShip();
-        ShipHandle handle = world.directory().activeShips().iterator().next();
-        host.surveyHull(handle, world.blocks(), new dev.voidcraft.model.damage.MaterialCatalog(), 1L);
-        var pose = host.measure(handle, Optional.empty(), world.state()).orElseThrow();
-        assertEquals(java.util.OptionalInt.of(400), pose.hullAttenuationPermille());
     }
 
     @Test

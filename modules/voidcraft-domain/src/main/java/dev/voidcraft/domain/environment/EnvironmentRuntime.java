@@ -127,15 +127,15 @@ public final class EnvironmentRuntime {
                                     pose.x(), pose.y(), pose.z(), registry, celestialTick, layout, catalog, worlds),
                             pose.x(), pose.y(), pose.z(), celestialTick)
                     : air(pose);
-            double cooling = coolingCelsius(pose);
             int hull = pose.hullAttenuationPermille().orElse(tuning.hullAttenuationPermille());
-            taken.add(book.sample(ship, tick, exposure, pose.protection(), tuning, hull, cooling));
+            taken.add(book.sample(ship, tick, exposure, pose.protection(), tuning, hull, pose.coolingFraction()));
         }
         return List.copyOf(taken);
     }
 
     /**
-     * The temperature the rooms behind a ship's hull settle to: the hull less what the reactor loops remove.
+     * The temperature the rooms behind a ship's hull settle to: the hull less the share of its heat the reactor
+     * loops actually carried away.
      *
      * @param pose the ship's pose this tick
      * @param hullCelsius her hull
@@ -146,14 +146,13 @@ public final class EnvironmentRuntime {
         double base = pose.inSpace()
                 ? tuning.comfortCelsius()
                 : air(pose).context().ambientCelsius().orElse(tuning.comfortCelsius());
-        return ShipThermalMath.cooled(hullCelsius, base, coolingCelsius(pose));
+        return ShipThermalMath.cooled(hullCelsius, base, pose.coolingFraction());
     }
 
-    private double coolingCelsius(ShipPose pose) {
-        return Math.min(worlds.cooling().maxCelsius(), pose.coolingUnits() * worlds.cooling().degreesPerUnit());
-    }
-
-    /** On a world with data: the air's temperature, plus the heat of moving fast through it. */
+    /**
+     * On a world with data: the air's temperature, plus the heat of moving fast through it, arriving from the
+     * direction she is moving in, so the bow takes re-entry and her shield face there holds it off.
+     */
     private StellarExposure air(ShipPose pose) {
         EnvironmentWorlds.Planet planet = pose.surfaceBody().map(worlds.planets()::get).orElse(null);
         if (planet == null) {
@@ -161,7 +160,11 @@ public final class EnvironmentRuntime {
         }
         double over = Math.max(0.0, pose.speed() / worlds.reentry().thresholdMetresPerSecond() - 1.0);
         double heat = planet.atmospherePermille() / 1_000.0 * worlds.reentry().solarAtDouble() * over * over;
-        ExposureContext context = new ExposureContext(0.0, Optional.empty(), 0, 0.0, 0.0, 0.0,
+        double speed = pose.speed();
+        double x = speed > 0.0 ? pose.velocityX() / speed : 0.0;
+        double y = speed > 0.0 ? pose.velocityY() / speed : 0.0;
+        double z = speed > 0.0 ? pose.velocityZ() / speed : 0.0;
+        ExposureContext context = new ExposureContext(0.0, Optional.empty(), 0, x, y, z,
                 OptionalDouble.of(planet.ambientCelsius()));
         return new StellarExposure(heat, 0, Optional.empty(), 0.0, Optional.empty(), context);
     }
@@ -176,36 +179,50 @@ public final class EnvironmentRuntime {
      * @param inSpace true only in {@code voidcraft:space}
      * @param protection the shield block for this sample
      * @param surfaceBody the world whose air she is in, when she is on a planet's surface dimension
-     * @param speed metres per second
-     * @param coolingUnits spare reactor cooling, heat units
-     * @param hullAttenuationPermille what her hull material stops, empty for the tuning's
+     * @param velocityX world metres per second
+     * @param velocityY world metres per second
+     * @param velocityZ world metres per second
+     * @param coolingFraction the share of the interior's heat her reactor loops carry away, 0 to 1
+     * @param hullAttenuationPermille what her hull's lit side stops of the ionizing flux, empty for the tuning's
      */
     public record ShipPose(
             ShipKey ship, double x, double y, double z, boolean inSpace, EnvironmentProtection protection,
-            Optional<CelestialKey> surfaceBody, double speed, int coolingUnits, OptionalInt hullAttenuationPermille) {
+            Optional<CelestialKey> surfaceBody, double velocityX, double velocityY, double velocityZ,
+            double coolingFraction, OptionalInt hullAttenuationPermille) {
 
         /** A pose in space, or one with nothing else known. */
         public ShipPose(ShipKey ship, double x, double y, double z, boolean inSpace,
                 EnvironmentProtection protection) {
-            this(ship, x, y, z, inSpace, protection, Optional.empty(), 0.0, 0, OptionalInt.empty());
+            this(ship, x, y, z, inSpace, protection, Optional.empty(), 0.0, 0.0, 0.0, 0.0, OptionalInt.empty());
         }
 
-        /** This pose in a world's air. */
-        public ShipPose onSurface(Optional<CelestialKey> body, double metresPerSecond) {
-            return new ShipPose(ship, x, y, z, inSpace, protection, body, metresPerSecond, coolingUnits,
+        /** @return her speed, metres per second */
+        public double speed() {
+            return Math.sqrt(velocityX * velocityX + velocityY * velocityY + velocityZ * velocityZ);
+        }
+
+        /** This pose in a world's air, moving at a world velocity. */
+        public ShipPose onSurface(Optional<CelestialKey> body, double vx, double vy, double vz) {
+            return new ShipPose(ship, x, y, z, inSpace, protection, body, vx, vy, vz, coolingFraction,
                     hullAttenuationPermille);
         }
 
-        /** This pose with spare reactor cooling. */
-        public ShipPose cooledBy(int units) {
-            return new ShipPose(ship, x, y, z, inSpace, protection, surfaceBody, speed, units,
-                    hullAttenuationPermille);
+        /** This pose with the share of the interior's heat her reactor loops carry away. */
+        public ShipPose cooledBy(double fraction) {
+            return new ShipPose(ship, x, y, z, inSpace, protection, surfaceBody, velocityX, velocityY, velocityZ,
+                    fraction, hullAttenuationPermille);
         }
 
-        /** This pose with her hull material surveyed. */
+        /** This pose with her lit hull's ionizing stop. */
         public ShipPose hulledBy(OptionalInt attenuationPermille) {
-            return new ShipPose(ship, x, y, z, inSpace, protection, surfaceBody, speed, coolingUnits,
-                    attenuationPermille);
+            return new ShipPose(ship, x, y, z, inSpace, protection, surfaceBody, velocityX, velocityY, velocityZ,
+                    coolingFraction, attenuationPermille);
+        }
+
+        /** This pose with what her shields and polarization stopped. */
+        public ShipPose protectedBy(EnvironmentProtection block) {
+            return new ShipPose(ship, x, y, z, inSpace, block, surfaceBody, velocityX, velocityY, velocityZ,
+                    coolingFraction, hullAttenuationPermille);
         }
 
         /**
@@ -226,8 +243,9 @@ public final class EnvironmentRuntime {
             Objects.requireNonNull(protection, "protection");
             Objects.requireNonNull(surfaceBody, "surfaceBody");
             Objects.requireNonNull(hullAttenuationPermille, "hullAttenuationPermille");
-            if (!Double.isFinite(speed) || speed < 0.0 || coolingUnits < 0) {
-                throw new IllegalArgumentException("speed and cooling must be finite and non-negative");
+            if (!Double.isFinite(velocityX) || !Double.isFinite(velocityY) || !Double.isFinite(velocityZ)
+                    || !Double.isFinite(coolingFraction) || coolingFraction < 0.0 || coolingFraction > 1.0) {
+                throw new IllegalArgumentException("velocity must be finite and cooling in [0, 1]");
             }
             if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) {
                 throw new IllegalArgumentException("ship position must be finite");

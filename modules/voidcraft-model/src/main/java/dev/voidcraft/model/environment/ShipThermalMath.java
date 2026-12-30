@@ -59,7 +59,8 @@ public final class ShipThermalMath {
      * @param elapsedSeconds the interval
      * @param tuning time constants and the clamp
      * @param baseCelsius what the hull settles to with no flux
-     * @param coolingCelsius degrees the cooling loops take off the interior, never below the base
+     * @param coolingFraction the share of the hull's heat above the base the reactor loops carry out of the interior,
+     *     0 to 1: what the loops actually rejected of the heat they were given
      * @return the temperatures at the end of the interval
      */
     public static ShipThermalState advance(
@@ -69,12 +70,12 @@ public final class ShipThermalMath {
             double elapsedSeconds,
             EnvironmentTuning tuning,
             double baseCelsius,
-            double coolingCelsius) {
+            double coolingFraction) {
         requireElapsed(elapsedSeconds);
         double target = baseCelsius
                 + tuning.degreesPerSolar() * transmitted(solarMultiples, thermalBlockPermille);
         double hull = approach(state.hullCelsius(), target, elapsedSeconds, tuning.hullTimeConstantSeconds());
-        double cooled = cooled(hull, baseCelsius, coolingCelsius);
+        double cooled = cooled(hull, baseCelsius, coolingFraction);
         double interior = approach(
                 state.interiorCelsius(), cooled, elapsedSeconds, tuning.interiorTimeConstantSeconds());
         return ShipThermalState.atCelsius(clamp(hull, tuning), clamp(interior, tuning));
@@ -85,31 +86,18 @@ public final class ShipThermalMath {
      *
      * @param hullCelsius the hull
      * @param baseCelsius what the hull settles to with no flux; the loops never cool below it
-     * @param coolingCelsius degrees the loops take off
+     * @param coolingFraction the share of the heat above the base the loops carry away, 0 to 1
      * @return Celsius
      */
-    public static double cooled(double hullCelsius, double baseCelsius, double coolingCelsius) {
-        return Math.max(Math.min(hullCelsius, baseCelsius), hullCelsius - coolingCelsius);
-    }
-
-    /**
-     * Game watts to hold this thermal block against the flux. Zero when nothing is blocked.
-     *
-     * @param solarMultiples bolometric flux relative to the solar constant
-     * @param thermalBlockPermille fraction stopped
-     * @param tuning {@link EnvironmentTuning#shieldWattsAtOneSolar()}
-     * @return rounded watts, saturating at {@link Integer#MAX_VALUE}
-     */
-    public static int shieldGameWatts(double solarMultiples, int thermalBlockPermille, EnvironmentTuning tuning) {
-        double transmittedBlock = transmitted(solarMultiples, 1_000 - thermalBlockPermille);
-        if (transmittedBlock <= 0.0 || tuning.shieldWattsAtOneSolar() == 0) {
-            return 0;
+    public static double cooled(double hullCelsius, double baseCelsius, double coolingFraction) {
+        if (!Double.isFinite(coolingFraction)) {
+            throw new IllegalArgumentException("coolingFraction must be finite, got " + coolingFraction);
         }
-        double watts = tuning.shieldWattsAtOneSolar() * transmittedBlock;
-        if (watts >= Integer.MAX_VALUE) {
-            return Integer.MAX_VALUE;
+        if (hullCelsius <= baseCelsius) {
+            return hullCelsius;
         }
-        return (int) Math.round(watts);
+        double share = Math.max(0.0, Math.min(1.0, coolingFraction));
+        return baseCelsius + (hullCelsius - baseCelsius) * (1.0 - share);
     }
 
     /**
