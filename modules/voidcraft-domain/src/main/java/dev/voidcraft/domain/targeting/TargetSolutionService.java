@@ -53,6 +53,7 @@ public final class TargetSolutionService {
     private final DiscoveredSubsystems discovered;
     private final TargetSolutionTuning tuning;
     private final ScienceMarks marks;
+    private final TacticalFocus focus;
 
     /**
      * @param ledger the authoritative knowledge ledger
@@ -77,6 +78,14 @@ public final class TargetSolutionService {
             DiscoveredSubsystems discovered,
             TargetSolutionTuning tuning,
             ScienceMarks marks) {
+        this(ledger, discovered, tuning, marks, ship -> Optional.empty());
+    }
+
+    public TargetSolutionService(KnowledgeLedger ledger, DiscoveredSubsystems discovered,
+            TargetSolutionTuning tuning, ScienceMarks marks,
+            java.util.function.Function<dev.voidcraft.model.ship.ShipKey,
+                    Optional<dev.voidcraft.model.space.ShipFrame>> frames) {
+        this.focus = new TacticalFocus(Objects.requireNonNull(frames, "frames"));
         this.ledger = Objects.requireNonNull(ledger, "ledger");
         this.discovered = Objects.requireNonNull(discovered, "discovered");
         this.tuning = Objects.requireNonNull(tuning, "tuning");
@@ -157,7 +166,9 @@ public final class TargetSolutionService {
             if (entries.isEmpty()) {
                 return TargetSelection.refused(TargetRefusal.SUBSYSTEM_UNAVAILABLE);
             }
-            return TargetSelection.of(solutionOf(record, Optional.of(entries.get(0)), now));
+            var part = ledger.knowledgeOf(context.id())
+                    .map(seat -> focus.choose(seat, designation, record, entries)).orElse(entries.get(0));
+            return TargetSelection.of(solutionOf(record, Optional.of(part), now));
         }
         if (aim instanceof AimSpec.ScienceMark) {
             OptionalInt marked = markedIndex(context, record);

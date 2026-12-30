@@ -350,15 +350,10 @@ public interface SeatAim {
                 WorldPoint point;
                 if (aim instanceof AimSpec.Area area) {
                     point = AimPoints.area(hull.movedBy(error), area.area(), own.worldAnchor());
-                } else if (aim instanceof AimSpec.SystemClass
-                        || (aim instanceof AimSpec.Salvo order && order.networkIndex() != 0
-                        && !order.spread())) {
+                } else if (aim instanceof AimSpec.SystemClass) {
                     List<SubsystemAimPoint> entries = solutions.systemEntries(observer, designation, tick);
                     List<WorldPoint> where = new ArrayList<>(entries.size());
                     for (SubsystemAimPoint entry : entries) {
-                        if (aim instanceof AimSpec.Salvo && entry.subsystemClass() != entries.get(0).subsystemClass()) {
-                            break;
-                        }
                         where.add(AimPoints.cell(hull.axes(), error, entry.cell()));
                     }
                     int nearest = AimPoints.nearest(where, own.worldAnchor());
