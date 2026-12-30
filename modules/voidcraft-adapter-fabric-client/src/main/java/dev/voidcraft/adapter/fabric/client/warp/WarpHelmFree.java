@@ -42,7 +42,9 @@ public final class WarpHelmFree {
 
     /**
      * @return when the server let this crew's ship fly in the bubble she broke into, by the client's clock in
-     *     nanoseconds; empty until it does, and again once another break-in of hers begins or the trip ends
+     *     nanoseconds; empty until it does, and again once another break-in of hers begins, one comes to nothing, or
+     *     the connection ends. It does not end with her trip: a reader asks her crew record whether she still flies
+     *     in a bubble.
      */
     public OptionalLong since() {
         return free ? OptionalLong.of(freeAt) : OptionalLong.empty();
