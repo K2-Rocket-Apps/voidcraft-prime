@@ -7,6 +7,7 @@ import java.lang.reflect.Proxy;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
+import java.util.function.LongSupplier;
 import net.minecraft.world.level.Level;
 import org.joml.Quaterniondc;
 import org.joml.Vector3d;
@@ -56,11 +57,18 @@ public final class VsWarpRenderMotion {
         boolean holdsThroughJump();
     }
 
+    private static LongSupplier clock = System::nanoTime;
+
     private static final Map<Long, Provider> PROVIDERS = new HashMap<>();
     /** How long a moving ship may be missing before her motion is dropped, client ticks. */
     private static final int GONE_TICKS = 40;
 
     private VsWarpRenderMotion() {
+    }
+
+    /** @param frame the time each picture is drawn for: the one the camera and the light round a ship are drawn by */
+    public static void clock(LongSupplier frame) {
+        clock = frame;
     }
 
     private static long keptShip = -1;
@@ -223,7 +231,7 @@ public final class VsWarpRenderMotion {
             }
             double[] o;
             try {
-                o = m.at(System.nanoTime());
+                o = m.at(clock.getAsLong());
             } catch (RuntimeException failure) {
                 o = null;
             }
@@ -273,7 +281,8 @@ public final class VsWarpRenderMotion {
         Vector3d scale = WarpRenderMatrix.scaling(scaling, o, new Vector3d());
         ShipTransform base = t.copy(position, t.getPositionInShip(), WarpRenderMatrix.rotation(rotation, o), scale);
         return WarpRenderMatrix.stretched(o)
-                ? answering(ShipTransform.class, new Stretched(base, WarpRenderMatrix.stretch(o))) : base;
+                ? answering(ShipTransform.class, new Stretched(base, WarpRenderMatrix.about(
+                        t.getPositionInShip(), o), WarpRenderMatrix.stretch(o))) : base;
     }
 
     /** One transform, its matrices stretched along her bow; everything else is the transform's own. */
@@ -282,9 +291,8 @@ public final class VsWarpRenderMotion {
         private final org.joml.Matrix4d toWorld;
         private final org.joml.Matrix4d toModel;
 
-        Stretched(ShipTransform base, double stretch) {
+        Stretched(ShipTransform base, Vector3dc pivot, double stretch) {
             this.base = base;
-            Vector3dc pivot = base.getPositionInShip();
             this.toWorld = WarpRenderMatrix.stretch(new org.joml.Matrix4d(base.getShipToWorld()), pivot, stretch);
             this.toModel = new org.joml.Matrix4d(toWorld).invert();
         }

@@ -635,7 +635,7 @@ final class MovieOutside {
         double[] s = WarpMotion.sway(t, transit);
         double k = calm ? 0 : sway * WarpLook.sway();
         return new double[] {(p.right() + s[0] * k) * la, (p.up() + s[1] * k) * la, (p.along() + s[2] * k) * la,
-            p.stretch(), p.visible() ? 1 : 0, s[3] * k + (transit ? WarpStorm.frame(System.nanoTime()).roll() : 0)};
+            p.stretch(), p.visible() ? 1 : 0, s[3] * k + (transit ? WarpStorm.frame(WarpFrame.now()).roll() : 0)};
     }
 
     private static double distance(double[] a, double[] b) {

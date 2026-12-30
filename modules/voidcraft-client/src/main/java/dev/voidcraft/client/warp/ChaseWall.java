@@ -5,6 +5,10 @@ import java.util.List;
 /**
  * How big what holds a chased ship is drawn: her own bubble or tunnel to begin with, the Movie's one for all of them as
  * the others come up, and never so small that one of them sticks out of it. Pure.
+ *
+ * <p>A big ship's own is the wider of the two: a tunnel of 760 m round one of 400, where the Movie has whoever runs her
+ * down come through a wall 120 m from her. So hers draws in to it before they are there, and what they break is where
+ * they go through.
  */
 public final class ChaseWall {
 
@@ -32,7 +36,7 @@ public final class ChaseWall {
     public static double[] bubble(double[] own, double[] shared, double come, double[] host, List<Held> guests) {
         double[] r = new double[3];
         for (int a = 0; a < 3; a++) {
-            r[a] = own[a] + (Math.max(own[a], shared[a]) - own[a]) * come;
+            r[a] = own[a] + (shared[a] - own[a]) * come;
         }
         double reach = corners(r, new double[3], host);
         for (Held g : guests) {
@@ -50,13 +54,41 @@ public final class ChaseWall {
      * @return its radius round her middle
      */
     public static double round(double own, double shared, double come, List<Held> guests) {
-        double r = own + (Math.max(own, shared) - own) * come;
+        double r = own + (shared - own) * come;
         for (Held g : guests) {
-            double out = Math.hypot(Math.abs(g.middle()[0]) + g.size()[0] / 2,
-                    Math.abs(g.middle()[1]) + g.size()[1] / 2);
-            r = Math.max(r, out * 1.08 * g.much());
+            r = Math.max(r, out(g) * g.much());
         }
         return r;
+    }
+
+    /**
+     * How much wider the bubble is staged for those who are in it before the next one comes, so that the wall she meets
+     * is the one that is drawn, and stands still.
+     *
+     * @param radii the Movie's bubble for her who comes
+     * @param in those already in it
+     * @return 1 when they all fit
+     */
+    public static double room(double[] radii, List<Held> in) {
+        double reach = 0;
+        for (Held g : in) {
+            reach = Math.max(reach, corners(radii, g.middle(), g.size()));
+        }
+        return Math.max(1, reach * 1.03);
+    }
+
+    /** As above, for a tunnel or a stream. */
+    public static double room(double round, List<Held> in) {
+        double r = round;
+        for (Held g : in) {
+            r = Math.max(r, out(g));
+        }
+        return r / round;
+    }
+
+    /** How far from the middle of the lane the wall has to be for one of them. */
+    private static double out(Held g) {
+        return Math.hypot(Math.abs(g.middle()[0]) + g.size()[0] / 2, Math.abs(g.middle()[1]) + g.size()[1] / 2) * 1.08;
     }
 
     /** How far out the farthest corner of a box is, in the bubble's radii. */

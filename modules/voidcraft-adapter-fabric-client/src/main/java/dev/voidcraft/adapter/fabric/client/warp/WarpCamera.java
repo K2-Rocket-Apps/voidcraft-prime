@@ -339,13 +339,13 @@ public final class WarpCamera {
         if (hull.isEmpty()) {
             return Optional.empty();
         }
-        long now = System.nanoTime();
+        long now = WarpFrame.now();
         WarpHull h = hull.get();
         WarpShots.Flock f = WarpMates.flock(h, now);
         double la = f.la();
         double k = going(now);
         double q = coming(now);
-        WarpShots.Shot broken = transit(now) ? WarpBreach.shot(angle, now) : null;
+        WarpShots.Shot broken = breach(now);
         WarpShots.Shot shot;
         if (broken != null) {
             shot = broken;
@@ -448,8 +448,24 @@ public final class WarpCamera {
 
     /** @return the field of view the world is drawn with: the Movie's while the view is outside */
     public static double fov(double own) {
-        long now = System.nanoTime();
-        return !on ? own : (transwarp() && transit(now) ? TUNNEL_FOV : FOV) + (transit(now) ? WarpStorm.rush(now) : 0);
+        long now = WarpFrame.now();
+        if (!on) {
+            return own;
+        }
+        WarpShots.Shot broken = breach(now);
+        return (broken != null ? WarpShots.fov(broken.zoom()) : transwarp() && transit(now) ? TUNNEL_FOV : FOV)
+                + (transit(now) ? WarpStorm.rush(now) : 0);
+    }
+
+    /** The shot a chase is watched by now, or null. The lens is asked for before the place, so both take this one. */
+    private static WarpShots.Shot breach(long now) {
+        if (!transit(now)) {
+            return null;
+        }
+        WarpShots.Shot shot = WarpBreach.shot(angle, now);
+        // What shakes the camera moves the eye it is given.
+        return shot == null ? null : new WarpShots.Shot(shot.eye().clone(), shot.at().clone(), shot.roll(),
+                shot.zoom());
     }
 
     /**
@@ -463,7 +479,7 @@ public final class WarpCamera {
         if (WarpMates.hides(entity)) {
             return true;
         }
-        if (!on || !moves(System.nanoTime())) {
+        if (!on || !moves(WarpFrame.now())) {
             return false;
         }
         Optional<WarpHull> hull = hull(Minecraft.getInstance());

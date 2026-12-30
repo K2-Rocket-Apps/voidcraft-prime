@@ -15,6 +15,7 @@
     "LevelRendererTerrainLodMixin",
     "LevelRendererWeatherMixin",
     "LevelRendererPlanetSkyMixin",
+    "MinecraftFrameClockMixin",
     "MinecraftMainTargetMixin",
     "MinecraftProfilerAccessor",
     "RenderSystemAccessor",

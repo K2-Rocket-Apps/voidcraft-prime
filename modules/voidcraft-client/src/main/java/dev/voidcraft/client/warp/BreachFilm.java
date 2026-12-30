@@ -26,19 +26,24 @@ public final class BreachFilm {
         return ChaseRoad.END - ChaseRoad.tear(way);
     }
 
-    /** @return how far the wall is dented in by her, 0 to 1 */
-    public static double push(double q) {
-        return WarpMotion.bump(q, -4.0, -0.2, -0.1, 0.3);
+    /**
+     * @param later how long after the first of them she comes, seconds ({@link ChaseRoad#delay}): she is at the wall
+     *     only half as much later, and leans on it for longer
+     * @return how far the wall is dented in by her, 0 to 1
+     */
+    public static double push(double q, double later) {
+        return WarpMotion.bump(q, -4.0 - later / 2, -0.2, -0.1, 0.3);
     }
 
     /** @return how strongly rings run over the wall from where she leans, 0 to 1 */
-    public static double ripple(double q) {
-        return WarpMotion.bump(q, -4.3, -2.6, 0.8, 3.9) * (0.45 + 0.55 * WarpMotion.ease(-4.0, 0.0, q));
+    public static double ripple(double q, double later) {
+        double meets = -4.0 - later / 2;
+        return WarpMotion.bump(q, meets - 0.3, meets + 1.4, 0.8, 3.9) * (0.45 + 0.55 * WarpMotion.ease(meets, 0.0, q));
     }
 
     /** @return how far the cracks have run; past 1 they fade */
-    public static double crack(double q) {
-        return q > 0.0 ? 1.0 + q : Math.pow(WarpMotion.ease(-2.7, -0.05, q), 1.4);
+    public static double crack(double q, double later) {
+        return q > 0.0 ? 1.0 + q : Math.pow(WarpMotion.ease(-2.7 - later / 2, -0.05, q), 1.4);
     }
 
     /** @return how open the hole is, 0 to 1: torn in a second, healed shut behind her */
@@ -58,7 +63,34 @@ public final class BreachFilm {
 
     /** @return how much of her own bubble is there, 0 to 1: it comes with her, and bursts as she breaks in */
     public static double ownLeft(double q) {
-        return WarpMotion.ease(FIRST, FIRST + 0.5, q) * (1.0 - WarpMotion.ease(0.1, 1.0, q));
+        return 1.0 - WarpMotion.ease(0.1, 1.0, q);
+    }
+
+    /**
+     * @param much how much is left of a break-in that came to nothing, 1 to 0
+     * @return how far whoever tried has dropped back, or the one she was after has drawn off, her lengths
+     */
+    public static double dropped(double much) {
+        double gone = 1.0 - much;
+        return 7.0 * gone * gone;
+    }
+
+    /**
+     * How the picture itself is thrown over as the wall gives way ({@code movie.js}: {@code br}).
+     *
+     * @param first seconds from the first one's tear
+     * @param t a running clock, seconds
+     * @return the roll, radians
+     */
+    public static double lurch(Warp.Kind way, double first, double t) {
+        double after = Math.max(0.0, first);
+        return switch (way) {
+            case NORMAL -> WarpMotion.jolt(t, 3) * (0.35 * strain(first) + 2.2 * after * Math.exp(-1.5 * after))
+                    * 0.008;
+            case TRANSWARP -> WarpMotion.jolt(t, 3) * (0.45 * Bore.push(first)
+                    + (first > 0.0 ? 1.6 * Math.exp(-1.6 * after) : 0.0)) * 0.007;
+            case RIPTIDE -> WarpMotion.wob(t * 1.6, 3) * Soak.reach(first) * 1.2 * 0.007;
+        };
     }
 
     /** @return her own bubble's size: flung wide as it bursts */
@@ -67,8 +99,9 @@ public final class BreachFilm {
     }
 
     /** @return how much shorter her own bubble is as she leans on the wall: 1 at rest */
-    public static double ownSqueeze(double q) {
-        return 1.0 - 0.16 * WarpMotion.bump(q, -4.0, -2.6, -0.1, 0.2);
+    public static double ownSqueeze(double q, double later) {
+        double meets = -4.0 - later / 2;
+        return 1.0 - 0.16 * WarpMotion.bump(q, meets, meets + 1.4, -0.1, 0.2);
     }
 
     /** @return how much of the other bubble is stretched to hold her too, 0 to 1 */

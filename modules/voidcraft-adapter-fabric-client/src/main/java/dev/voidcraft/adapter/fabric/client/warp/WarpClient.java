@@ -171,7 +171,7 @@ public final class WarpClient {
             }
         });
         WorldRenderEvents.AFTER_SETUP.register(context -> {
-            if (MOVIE && !RenderPass.secondary() && MovieOutside.cuts(System.nanoTime())) {
+            if (MOVIE && !RenderPass.secondary() && MovieOutside.cuts(WarpFrame.now())) {
                 WarpLight.keepSky();
             }
         });
@@ -199,6 +199,7 @@ public final class WarpClient {
         WarpCamera.register();
         WarpWindows.register();
         // Until the engine holds the other ship of a break-in, she is drawn from her far hull.
+        VsWarpRenderMotion.clock(WarpFrame::now);
         WarpBreach.standIn(new WarpBreach.StandIn() {
             @Override
             public Optional<double[]> size(long id) {
@@ -419,7 +420,7 @@ public final class WarpClient {
         if (!VISUALS_ON || !MOVIE || AccessibilityHolder.get().motionReduced()) {
             return;
         }
-        long now = System.nanoTime();
+        long now = WarpFrame.now();
         double t = now / 1e9;
         Minecraft client = Minecraft.getInstance();
         double yaw = 0;
@@ -589,7 +590,7 @@ public final class WarpClient {
         if (!VISUALS_ON || !TUNNEL_ON) {
             return 0;
         }
-        long now = System.nanoTime();
+        long now = WarpFrame.now();
         AccessibilityConfig access = AccessibilityHolder.get();
         if (MOVIE) {
             // The Movie looks out along her bow: aboard, the bow is drawn ahead of her and warp space streams back
@@ -658,7 +659,7 @@ public final class WarpClient {
                 || minecraft.screen instanceof WarpScannerScreen) {
             return;
         }
-        long now = System.nanoTime();
+        long now = WarpFrame.now();
         int width = minecraft.getWindow().getGuiScaledWidth();
         int height = minecraft.getWindow().getGuiScaledHeight();
         WarpCamera.hint(graphics, minecraft, width, height);
@@ -699,7 +700,7 @@ public final class WarpClient {
             graphics.drawCenteredString(minecraft.font, detail, centreX, y + line + 2, 0xFFD8E8F0);
         }
         // Her sensors in transit: the speed and the distance going by, moving every frame.
-        java.util.Optional<String> sensors = VISUALS.sensors(System.nanoTime());
+        java.util.Optional<String> sensors = VISUALS.sensors(WarpFrame.now());
         if (sensors.isPresent()) {
             int sensorY = y + line * 2 + 14;
             int sensorWidth = minecraft.font.width(sensors.get());

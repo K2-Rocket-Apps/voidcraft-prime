@@ -42,8 +42,29 @@ public final class WarpShots {
      * @param eye where it is: across, up, along
      * @param at what it looks at
      * @param roll how far it leans, radians
+     * @param zoom how far its lens is opened, 1 as the Movie has it from outside; more is wider
      */
-    public record Shot(double[] eye, double[] at, double roll) { }
+    public record Shot(double[] eye, double[] at, double roll, double zoom) {
+
+        /** With the lens as it is. */
+        public Shot(double[] eye, double[] at, double roll) {
+            this(eye, at, roll, 1);
+        }
+
+        /** @return the same from elsewhere: what is seen, with its lens and its lean, moved */
+        public Shot moved(double[] by) {
+            return new Shot(new double[] {eye[0] + by[0], eye[1] + by[1], eye[2] + by[2]},
+                    new double[] {at[0] + by[0], at[1] + by[1], at[2] + by[2]}, roll, zoom);
+        }
+    }
+
+    /** Half the height of what the Movie's lens takes in from outside, a metre off. */
+    public static final double LENS = 0.42;
+
+    /** @return the vertical field of view of a shot, degrees */
+    public static double fov(double zoom) {
+        return 2 * Math.toDegrees(Math.atan(LENS * zoom));
+    }
 
     /** How long the arrival is watched before the viewer is back in their own eyes, seconds. */
     public static final double ARRIVAL_WATCHED = 5.0;

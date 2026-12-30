@@ -41,8 +41,8 @@ class WarpBreachShaderResourceTest {
     @Test
     void theSharedStreamDeclaresWhatItReadsAndIsSet() throws IOException {
         WarpModelShaderResourceTest.check("warp_soak", five(set("At", "Bx", "By", "Bz", "Reach", "Ends", "Wide",
-                "Guest", "Joiner", "Taper", "Sway", "Ripple", "Unit", "Inside", "Cold", "Bright"), "Meet", "Pull",
-                "Soak"));
+                "Guest", "Joiner", "Taper", "Sway", "Wind", "Ripple", "Knock", "Unit", "Inside", "Cold", "Bright"),
+                "Meet", "Pull", "Soak"));
     }
 
     @Test

@@ -5,9 +5,11 @@ import dev.voidcraft.adapter.fabric.client.render.RenderPass;
 import dev.voidcraft.adapter.vs.client.defense.VsShipHide;
 import dev.voidcraft.client.warp.BreachFilm;
 import dev.voidcraft.client.warp.ChaseAway;
+import dev.voidcraft.client.warp.ChaseCarry;
 import dev.voidcraft.client.warp.ChaseRoad;
 import dev.voidcraft.client.warp.ChaseShots;
 import dev.voidcraft.client.warp.ChaseWall;
+import dev.voidcraft.client.warp.FrameClock;
 import dev.voidcraft.client.warp.TranswarpMotion;
 import dev.voidcraft.client.warp.WarpMotion;
 import dev.voidcraft.client.warp.WarpShots;
@@ -42,8 +44,8 @@ final class WarpBreach {
     private static final double SETTLE = 0.3;
     /** How long the shared bubble takes to close round one whose break-in was not told here, seconds. */
     private static final double CLOSE = 2.5;
-    /** How long a break-in that came to nothing takes to fade, seconds. */
-    private static final double FADE = 0.6;
+    /** How long whoever gave up takes to drop back out of sight, seconds. */
+    private static final double FADE = 0.9;
     /** Where a break-in stands until the tear is told, however late that is: on the last frame before it. */
     private static final double HOLD = -0.13;
     private static final double[] UNKNOWN = {26, 14, 64};
@@ -92,13 +94,19 @@ final class WarpBreach {
         private ChaseRoad.Ship ship;
         private ChaseRoad road;
         private ChaseRoad.Pose pose;
+        private final ChaseCarry carry = new ChaseCarry();
+        /** Since when it is seen here. */
+        private final long born;
+        /** Whether her road was laid for the ships as they are, not as they were taken to be. */
+        private boolean sized;
         /** Where the chased ship is, or was before she got away; where each is drawn; where she comes in; world. */
         private double[] base;
         private double[] hostAt;
         private double[] guestAt;
         private double[] holeAt;
 
-        private Film(WarpBreachCues.View v) {
+        private Film(WarpBreachCues.View v, long now) {
+            born = now;
             host = v.host();
             guest = v.guest();
         }
@@ -131,6 +139,16 @@ final class WarpBreach {
         /** @return how much of what they do to each other is there: her lean on the wall, the pull of the stream */
         double grip(long now) {
             return away ? ChaseAway.hold(fled(now)) : much(now);
+        }
+
+        /** @return whether it came to nothing: whoever tried drops back */
+        boolean dropped() {
+            return lostAt != 0 && !away;
+        }
+
+        /** @return how much of it has come into sight since it was first told, 0 to 1 */
+        double shown(long now) {
+            return WarpMotion.ease(0, 0.5, (now - born) / 1e9);
         }
 
         /** @return whether the chased ship is getting away */
@@ -213,6 +231,7 @@ final class WarpBreach {
     /** How big what holds them is drawn now, so that it never jumps; null while there is nothing of it. */
     private static double[] wall;
     private static long walledAt;
+    private static Together drawn;
 
     private WarpBreach() {
     }
@@ -240,7 +259,8 @@ final class WarpBreach {
 
     /** @return the break-ins in hand now, each with its places worked out */
     static Collection<Film> films(long now) {
-        if (now - looked > 1_000_000L || now < looked) {
+        // Whatever has an older reading of the clock is shown what was worked out for the newer.
+        if (looked == 0 || now - looked > 1_000_000L) {
             looked = now;
             look(now);
         }
@@ -324,7 +344,7 @@ final class WarpBreach {
             return;
         }
         if (fresh) {
-            f = new Film(v);
+            f = new Film(v, now);
             FILMS.put(v.guest(), f);
         }
         f.stage = v.stage();
@@ -341,7 +361,7 @@ final class WarpBreach {
             f.tearAt = at;
         } else {
             // The reckoning shifts a little as they close: her clock is led to it, never set.
-            double k = 1 - Math.exp(-(now - f.toldAt) / 1e9 / (f.torn() ? 0.12 : 0.6));
+            double k = FrameClock.led(f.toldAt, now, f.torn() ? 0.12 : 0.6);
             f.tearAt += (long) ((at - f.tearAt) * k);
         }
         f.toldAt = now;
@@ -357,37 +377,85 @@ final class WarpBreach {
         if (!f.chaser() && from == null && host.isEmpty()) {
             return false;
         }
-        double k = f.placedAt == 0 ? 1 : 1 - Math.exp(-(now - f.placedAt) / 1e9 / SETTLE);
+        double k = f.placedAt == 0 ? 1 : FrameClock.led(f.placedAt, now, SETTLE);
         f.placedAt = now;
         f.hostSize = toward(f.hostSize, host.map(WarpHull::size).or(() -> held(f.host)).orElse(f.hostSize), k);
         f.guestSize = toward(f.guestSize, guest.map(WarpHull::size).or(() -> held(f.guest)).orElse(f.guestSize), k);
-        double la = Math.max(f.longest, ChaseBerths.length(f.guestSize));
-        int there = (int) WarpMates.broken().stream().filter(id -> !FILMS.containsKey(id)).count();
-        ChaseRoad.Stage stage = new ChaseRoad.Stage(WarpClient.visuals().way(), f.hostSize, la,
-                Math.min(ChaseBerths.MOST, Math.max(1, f.together + there)));
+        boolean sized = f.hostSize != UNKNOWN && f.guestSize != UNKNOWN;
+        ChaseRoad.Stage stage = stage(f, f.sized, host.orElse(null), level, now);
+        f.sized = sized;
+        double la = stage.longest();
         double[] rest = f.torn() && host.isPresent() && guest.isPresent()
                 ? on(less(guest.get().centre(), host.get().centre()))
                 : f.rest != null && f.torn() ? f.rest
                         : ChaseBerths.rest(stage.way(), f.berth, f.hostSize, la, stage.together());
         f.rest = f.rest == null ? rest : toward(f.rest, rest, k);
-        if (f.road == null || moved(f.stageOf.host(), stage.host()) || Math.abs(f.la() - la) > 0.02
+        boolean calm = AccessibilityHolder.get().motionReduced();
+        boolean other = f.road == null || moved(f.stageOf.host(), stage.host()) || Math.abs(f.la() - la) > 0.02
                 || f.stageOf.together() != stage.together() || f.stageOf.way() != stage.way()
-                || f.ship.berth() != f.berth || f.ship.order() != f.order || moved(f.ship.size(), f.guestSize)
-                || moved(f.ship.rest(), f.rest)) {
+                || f.stageOf.room() != stage.room() || f.ship.berth() != f.berth || f.ship.order() != f.order
+                || moved(f.ship.size(), f.guestSize);
+        if (other || moved(f.ship.rest(), f.rest)) {
+            double[] was = f.road == null ? null : f.road.pose(f.clock(now), calm).at();
             f.stageOf = stage;
             f.ship = new ChaseRoad.Ship(f.berth, f.order, f.guestSize, f.rest);
             f.road = new ChaseRoad(stage, f.ship);
+            if (other && was != null) {
+                f.carry.changed(was, f.road.pose(f.clock(now), calm).at(), now);
+            }
         }
-        f.pose = f.road.pose(f.clock(now), AccessibilityHolder.get().motionReduced());
+        ChaseRoad.Pose p = f.road.pose(f.clock(now), calm);
+        f.pose = new ChaseRoad.Pose(f.carry.led(p.at(), now), p.tan(), p.axes(), p.strain(), p.stretch(), p.glow());
         // Getting away, she draws ahead of where all of it stood, and whoever was after her falls back a little.
         double l = stage.length();
-        double[] ahead = off(new double[] {0, 0, ChaseAway.ahead(f.fled(now)) * l});
-        double[] at = plus(off(f.pose.at()), off(new double[] {0, 0, -ChaseAway.back(f.fled(now)) * l}));
+        // Whoever gives up drops back out of it; aboard her it is the other who draws off.
+        double lost = f.dropped() ? BreachFilm.dropped(f.much(now)) * l : 0;
+        double[] ahead = off(new double[] {0, 0, ChaseAway.ahead(f.fled(now)) * l + (f.chaser() ? lost : 0)});
+        double[] at = plus(off(f.pose.at()), off(new double[] {0, 0, -ChaseAway.back(f.fled(now)) * l
+                - (f.chaser() ? 0 : lost)}));
         f.base = f.chaser() ? less(own.centre(), at) : less(from != null ? from : host.get().centre(), ahead);
         f.hostAt = plus(f.base, ahead);
         f.guestAt = f.chaser() ? own.centre() : plus(f.base, at);
         f.holeAt = plus(f.base, off(f.road.hole()));
         return true;
+    }
+
+    /**
+     * What it is staged for. Once she is at the wall that stands as it is, whoever else comes or goes: the hole is
+     * where she leans on it. It is laid once more only when this client first has the ships' real sizes.
+     */
+    private static ChaseRoad.Stage stage(Film f, boolean sized, WarpHull host, Level level, long now) {
+        Warp.Kind way = WarpClient.visuals().way();
+        if (f.road != null && sized && f.stageOf.way() == way && f.clock(now) > ChaseRoad.TOUCH) {
+            return new ChaseRoad.Stage(way, f.hostSize, f.la(), f.stageOf.together(), f.stageOf.room());
+        }
+        double la = Math.max(f.longest, ChaseBerths.length(f.guestSize));
+        List<ChaseWall.Held> in = new ArrayList<>();
+        int there = 0;
+        for (long id : WarpMates.broken()) {
+            if (FILMS.containsKey(id)) {
+                continue;
+            }
+            there++;
+            WarpHull h = host == null ? null : id == mine ? own : there(level, id).orElse(null);
+            if (h != null && !(id != mine && VsShipHide.hides(id))) {
+                in.add(new ChaseWall.Held(on(less(h.centre(), host.centre())), h.size(), 1));
+            }
+        }
+        ChaseRoad.Stage alone = new ChaseRoad.Stage(way, f.hostSize, la, Math.min(ChaseBerths.MOST, Math.max(1,
+                f.together + there)));
+        double room = switch (way) {
+            case NORMAL -> ChaseWall.room(alone.radii(), in);
+            case TRANSWARP -> {
+                // Those she set out with fly in her tunnel too, and it is not drawn in past them.
+                WarpShots.Flock flock = f.host == mine ? WarpMates.flock(own, now) : null;
+                yield Math.max(ChaseWall.room(alone.round(), in), flock == null || flock.many() < 0.5 ? 1
+                        : flock.tunnel() / alone.round());
+            }
+            case RIPTIDE -> ChaseWall.room(alone.round() * 0.9, in);
+        };
+        // In steps, so that a ship who sways in her place does not lay it anew each frame.
+        return new ChaseRoad.Stage(way, f.hostSize, la, alone.together(), Math.ceil(room * 20 - 1e-6) / 20);
     }
 
     private static boolean moved(double[] a, double[] b) {
@@ -396,6 +464,9 @@ final class WarpBreach {
     }
 
     private static double[] toward(double[] from, double[] to, double k) {
+        if (from == UNKNOWN) {
+            return to;
+        }
         double[] out = new double[3];
         for (int a = 0; a < 3; a++) {
             out[a] = from[a] + (to[a] - from[a]) * k;
@@ -437,7 +508,7 @@ final class WarpBreach {
      * How far from where she is one of those in the bubble is drawn.
      *
      * @param id one of them, not the viewer's own ship
-     * @return metres to the right, up and ahead; null when she is drawn where she is
+     * @return metres to her own right, up and ahead; null when she is drawn where she is
      */
     static double[] aside(long id, long now) {
         if (films(now).isEmpty() || own == null || id == mine) {
@@ -454,11 +525,24 @@ final class WarpBreach {
             return null;
         }
         if (f != null) {
-            return on(less(f.guestAt, at.centre()));
+            // Giving up, she is let go to where she really is.
+            double[] by = along(at, less(f.guestAt, at.centre()));
+            double k = f.dropped() ? f.much(now) : 1;
+            return new double[] {by[0] * k, by[1] * k, by[2] * k};
         }
         // With the chased ship go all who were with her before.
         WarpHull host = there(level, hers.host).orElse(null);
-        return host == null ? null : on(less(hers.hostAt, host.centre()));
+        return host == null ? null : along(at, less(hers.hostAt, host.centre()));
+    }
+
+    /** @return a way in the world on a ship's own axes */
+    private static double[] along(WarpHull h, double[] world) {
+        return new double[] {dot(world, h.right()), dot(world, h.up()), dot(world, h.bow())};
+    }
+
+    /** @return where a ship is drawn who is {@code by} from where she is, on her own axes */
+    private static double[] moved(WarpHull h, double... by) {
+        return h.at(net.minecraft.world.phys.Vec3.ZERO, by[0], by[1], by[2]);
     }
 
     /** By Transwarp those who come together ride one tunnel as they are, until it is through or seen from outside. */
@@ -466,17 +550,34 @@ final class WarpBreach {
         return hers == null || hers.way() != Warp.Kind.TRANSWARP || hers.clock(now) > ChaseRoad.RIP || outside(now);
     }
 
-    /** @return {her roll, how far her bow is swung to the right, how far up}, radians, as she comes in */
-    static double[] turn(long id, long now) {
+    /** The film she comes in by, or null while she is drawn as in any warp: alone in the tunnel she comes by. */
+    private static Film coming(long id, long now) {
         films(now);
         Film f = FILMS.get(id);
-        if (f == null || f.chaser() && f.way() == Warp.Kind.TRANSWARP && f.clock(now) < ChaseRoad.RIP
-                && !outside(now)) {
+        return f == null || f.chaser() && f.way() == Warp.Kind.TRANSWARP && f.clock(now) < ChaseRoad.RIP
+                && !outside(now) ? null : f;
+    }
+
+    /** @return how much longer than she is she is drawn as she comes through a tunnel's wall, 1 when she is not */
+    static double stretch(long id, long now) {
+        Film f = coming(id, now);
+        return f == null ? 1 : 1 + (f.pose.stretch() - 1) * f.much(now);
+    }
+
+    /** @return {her roll, how far her bow is swung to her right, how far up}, radians, as she comes in */
+    static double[] turn(long id, long now) {
+        Film f = coming(id, now);
+        if (f == null) {
             return new double[3];
         }
-        double[][] a = f.pose.axes();
+        // As she lies in the film, seen from how she really lies.
+        WarpHull h = id == mine ? own : there(Minecraft.getInstance().level, id).orElse(own);
+        double[][] a = new double[3][];
+        for (int i = 0; i < 3; i++) {
+            a[i] = along(h, off(f.pose.axes()[i]));
+        }
         double k = f.much(now);
-        double level = Math.hypot(a[2][0], a[2][2]);
+        double level = Math.max(1e-6, Math.hypot(a[2][0], a[2][2]));
         // Right and up as they are with no roll, and how far she is rolled from them.
         double[] flat = {a[2][2] / level, 0, -a[2][0] / level};
         double cos = dot(a[0], flat);
@@ -487,7 +588,12 @@ final class WarpBreach {
 
     /** @return the turn of the viewer's own ship, as the Warp camera sees it */
     static double[] ownTurn(long now) {
-        return FILMS.isEmpty() ? new double[3] : turn(mine, now);
+        return FILMS.isEmpty() || own == null ? new double[3] : turn(mine, now);
+    }
+
+    /** @return the stretch of the viewer's own ship, as the Warp camera sees it */
+    static double ownStretch(long now) {
+        return FILMS.isEmpty() || own == null ? 1 : stretch(mine, now);
     }
 
     /**
@@ -505,6 +611,9 @@ final class WarpBreach {
         Collection<Film> films = films(now);
         if (own == null) {
             return null;
+        }
+        if (wall != null && now == walledAt) {
+            return drawn;
         }
         Level level = Minecraft.getInstance().level;
         Film any = films.stream().findFirst().orElse(null);
@@ -537,7 +646,9 @@ final class WarpBreach {
                 // Aboard her who comes it is seen as it will be when she gets there.
                 come = Math.max(come, FILMS.containsKey(mine) ? 1 : WarpMotion.ease(0, 9, f.clock(now)) * f.much(now));
                 grow = Math.max(grow, WarpMotion.ease(0, ChaseRoad.IN - ChaseRoad.RIP, f.first(now)));
-                shared = f.stageOf.radii();
+                double[] r = f.stageOf.radii();
+                shared = shared == null ? r : new double[] {Math.max(r[0], shared[0]), Math.max(r[1], shared[1]),
+                    Math.max(r[2], shared[2])};
                 round = Math.max(round, f.stageOf.round());
             }
         }
@@ -551,7 +662,7 @@ final class WarpBreach {
             WarpHull h = id == mine ? own : there(level, id).orElse(null);
             if (h != null) {
                 double[] by = aside(id, now);
-                double[] here = by == null ? h.centre() : plus(h.centre(), off(by));
+                double[] here = by == null ? h.centre() : moved(h, by);
                 double much = WarpMotion.ease(0, CLOSE, (now - SEEN.getOrDefault(id, now)) / 1e9);
                 guests.add(new ChaseWall.Held(on(less(here, at)), h.size(), much));
                 ids.add(id);
@@ -564,12 +675,13 @@ final class WarpBreach {
         if (guests.isEmpty()) {
             return null;
         }
-        if (in > 0) {
+        if (shared == null) {
+            // Nobody comes now. While somebody does it is as her film is staged, which has their room in it.
             int many = Math.min(ChaseBerths.MOST, in);
-            double[] r = ChaseBerths.bubble(size, longest, many);
-            shared = shared == null ? r : new double[] {Math.max(r[0], shared[0]), Math.max(r[1], shared[1]),
-                Math.max(r[2], shared[2])};
-            round = Math.max(round, ChaseBerths.round(size, longest, many));
+            shared = ChaseBerths.bubble(size, longest, many);
+            round = ChaseBerths.round(size, longest, many);
+            WarpShots.Flock flock = host == mine ? WarpMates.flock(own, now) : null;
+            round = flock == null || flock.many() < 0.5 ? round : Math.max(round, flock.tunnel());
         }
         double swell = 1 + 0.1 * grow;
         double lh = WarpMotion.shipLength(size[0], size[1], size[2]);
@@ -579,13 +691,14 @@ final class WarpBreach {
         double[] r = ChaseWall.bubble(WarpMotion.bubbleRadii(size[0], size[1], size[2]), new double[] {
             shared[0] * swell, shared[1] * swell, shared[2] * swell}, come, size, guests);
         double[] to = {r[0], r[1], r[2], ChaseWall.round(alone, tunnel ? round : round * 0.9, come, guests)};
-        double k = wall == null ? 1 : 1 - Math.exp(-(now - walledAt) / 1e9 / 0.7);
+        double k = wall == null ? 1 : FrameClock.led(walledAt, now, 0.7);
         for (int a = 0; a < 4; a++) {
             to[a] = wall == null ? to[a] : wall[a] + (to[a] - wall[a]) * k;
         }
         wall = to;
         walledAt = now;
-        return new Together(host, at, size, guests, ids, new double[] {to[0], to[1], to[2]}, to[3]);
+        drawn = new Together(host, at, size, guests, ids, new double[] {to[0], to[1], to[2]}, to[3]);
+        return drawn;
     }
 
     /** @return whether a ship's own bubble is not to be drawn: she is in one that holds others, or her own bursts */
@@ -679,8 +792,7 @@ final class WarpBreach {
         if (lead != null && lead.away && lead.chaser() && lead.much(now) > 0) {
             WarpShots.Shot after = ChaseAway.shot(angle, on(less(lead.guestAt, lead.base)), on(less(lead.hostAt,
                     lead.base)), lead.stageOf.length(), lead.la(), lead.fled(now));
-            double[] from = on(less(lead.base, own.centre()));
-            return new WarpShots.Shot(plus(after.eye(), from), plus(after.at(), from), after.roll());
+            return after.moved(on(less(lead.base, own.centre())));
         }
         if (lead == null || lead.lostAt != 0) {
             return null;
@@ -692,17 +804,24 @@ final class WarpBreach {
                 ships.add(seen(f));
             }
         }
+        com.mojang.blaze3d.platform.Window window = Minecraft.getInstance().getWindow();
         WarpShots.Shot shot = ChaseShots.shot(angle, new ChaseShots.Scene(lead.stageOf, ships, lead.road.hole(),
-                lead.rest), lead.chaser(), lead.clock(now));
+                lead.rest, window.getWidth() / (double) Math.max(1, window.getHeight())), lead.chaser(),
+                lead.clock(now));
         if (shot == null) {
             return null;
         }
-        double[] host = on(less(lead.hostAt, own.centre()));
-        return new WarpShots.Shot(plus(shot.eye(), host), plus(shot.at(), host), shot.roll());
+        if (!AccessibilityHolder.get().motionReduced() && ChaseShots.aboardHer(angle, lead.way(), lead.chaser(),
+                lead.clock(now))) {
+            // Aboard the chased ship the whole picture is thrown over as her wall gives way.
+            shot = new WarpShots.Shot(shot.eye(), shot.at(), shot.roll() + BreachFilm.lurch(lead.way(),
+                    lead.first(now), now / 1e9 % 1000), shot.zoom());
+        }
+        return shot.moved(on(less(lead.hostAt, own.centre())));
     }
 
     private static ChaseShots.Seen seen(Film f) {
-        return new ChaseShots.Seen(f.berth, f.pose.at(), f.pose.tan(), f.guestSize);
+        return new ChaseShots.Seen(f.berth, f.pose.at(), f.pose.tan(), f.guestSize, f.pose.axes()[0][1]);
     }
 
     /** @return whether a tunnel is watched from outside it now, where hers and the other's are both seen */

@@ -16,8 +16,9 @@ import org.joml.Vector3dc;
  * {@code o = {right, up, along, stretch, shown, roll}}, with
  * <pre>T(position + R (S o)) R Rz(roll) S' Sz(stretch) T(-pivot)</pre>
  * where {@code S'} is {@code S}, or {@code S} shrunk to a ten-thousandth when she is hidden, and {@code Sz} stretches
- * along her model {@code z} (her bow) about the pivot, only while she is shown and the stretch differs from 1. The
- * offsets are metres along her model axes before her scale; the stretch is at least 0.05.
+ * along her model {@code z} (her bow) about the pivot, or about her middle when that is told, only while she is shown
+ * and the stretch differs from 1. The offsets are metres along her model axes before her scale; the stretch is at least
+ * 0.05.
  */
 public final class WarpRenderMatrix {
 
@@ -98,7 +99,7 @@ public final class WarpRenderMatrix {
      * Stretches a ship-to-world matrix along her model {@code z} about her pivot, in place.
      *
      * @param toWorld her matrix, unstretched
-     * @param pivot her model point the stretch is about
+     * @param pivot her model point the stretch is about ({@link #about})
      * @param stretch how much
      * @return {@code toWorld}
      */
@@ -125,6 +126,11 @@ public final class WarpRenderMatrix {
         Vector3d scale = scaling(scaling, o, new Vector3d());
         dest.translation(at).rotate(rotation(rotation, o)).scale(scale)
                 .translate(-pivot.x(), -pivot.y(), -pivot.z());
-        return stretched(o) ? stretch(dest, pivot, stretch(o)) : dest;
+        return stretched(o) ? stretch(dest, about(pivot, o), stretch(o)) : dest;
+    }
+
+    /** @return her model point she is stretched about: her middle when it is told, as she is then turned about it */
+    static Vector3dc about(Vector3dc pivot, double[] o) {
+        return o.length > 10 ? new Vector3d(o[8], o[9], o[10]) : pivot;
     }
 }

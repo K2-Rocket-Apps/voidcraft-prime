@@ -118,7 +118,7 @@ public final class WarpLight {
      * @param opposite the corner opposite
      */
     public static void screenAt(Matrix4f matrix, float[] corner, float[] opposite) {
-        if (RenderPass.secondary() || !WarpClient.visuals().underWay(System.nanoTime())) {
+        if (RenderPass.secondary() || !WarpClient.visuals().underWay(WarpFrame.now())) {
             return;
         }
         SCREENS.add(new org.joml.Vector3f[] {matrix.transformPosition(corner[0], corner[1], corner[2],
@@ -467,7 +467,7 @@ public final class WarpLight {
      * @return whether it was drawn, and left the target bound
      */
     public static boolean screen(RenderTarget target, double[] forward, double[] up, double fovDegrees) {
-        long now = System.nanoTime();
+        long now = WarpFrame.now();
         WarpVisuals visuals = WarpClient.visuals();
         double snap = visuals.snapClock(now);
         double caught = visuals.catchClock(now);
@@ -520,7 +520,7 @@ public final class WarpLight {
     static void finish(WorldRenderContext context) {
         if (aboard != null && !RenderPass.secondary() && ready()) {
             // The Movie's glow is over its whole picture: what is outside spills its light into the room.
-            long now = System.nanoTime();
+            long now = WarpFrame.now();
             WarpGpu.glowPicture(WarpClient.visuals().swayAmount(now), WarpClient.visuals().flash(now,
                     dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder.get().flashReduced()));
         }
