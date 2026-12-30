@@ -2166,10 +2166,10 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         if (breakIns.isEmpty()) {
             return Map.of();
         }
-        List<dev.voidcraft.domain.farhull.FarHullSight.BreakIn> open = breakIns.open(clock, ship -> {
+        List<ServerPlayer> players = server.getPlayerList().getPlayers();
+        return breachHulls(breakIns, clock, ship -> {
             WarpRecord record = recordOf(ship);
-            return record.state() == State.TRANSIT ? java.util.OptionalLong.of(record.request())
-                    : java.util.OptionalLong.empty();
+            return inWarpOf(record.state(), record.request());
         }, ship -> ships.engineIdFor(ship).map(java.util.OptionalLong::of).orElse(java.util.OptionalLong.empty()),
                 host -> {
                     List<ShipKey> mates = new ArrayList<>(groups.of(host).map(WarpGroups.Group::members)
@@ -2177,27 +2177,63 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                     // The other chasers of her tear are beside her from her CLOSING on, and shown as his mates are.
                     chases.chasersInto(host).stream().filter(c -> !mates.contains(c)).forEach(mates::add);
                     return mates;
-                });
+                }, ships::shipKeyForEngine,
+                key -> crewOf(key, players).stream().map(ServerPlayer::getUUID).toList(),
+                (her, theirs) -> chases.toldAt(her, theirs) != null);
+    }
+
+    /**
+     * ADR-0187: the warp a break-in's ship is in, for {@link WarpBreakIns#open}: her request while she is in transit.
+     *
+     * @param state her drive's state
+     * @param request her warp's request
+     * @return her request while she is in that warp, else empty: she has left it
+     */
+    static java.util.OptionalLong inWarpOf(State state, long request) {
+        return state == State.TRANSIT ? java.util.OptionalLong.of(request) : java.util.OptionalLong.empty();
+    }
+
+    /**
+     * {@link #breachHulls()} over explicit reads of the runtime, so a test can run the same code.
+     *
+     * @param breakIns the break-ins as told
+     * @param now this tick
+     * @param transitRequest the request of a ship's warp while she is in it, else empty
+     * @param engineId a ship's engine id, empty while the engine does not know her
+     * @param mates every other ship already in a host's bubble, the other chasers of a tear among them
+     * @param keyOfEngine the ship of an engine id
+     * @param crewOf the players aboard a ship
+     * @param told whether a ship's crew (the second) were told of a chaser's chase (the first)
+     * @return the ships each player is shown, by engine id
+     */
+    static Map<UUID, Set<Long>> breachHulls(WarpBreakIns breakIns, long now,
+            java.util.function.Function<ShipKey, java.util.OptionalLong> transitRequest,
+            java.util.function.Function<ShipKey, java.util.OptionalLong> engineId,
+            java.util.function.Function<ShipKey, List<ShipKey>> mates,
+            java.util.function.LongFunction<Optional<ShipKey>> keyOfEngine,
+            java.util.function.Function<ShipKey, List<UUID>> crewOf,
+            java.util.function.BiPredicate<ShipKey, ShipKey> told) {
+        List<dev.voidcraft.domain.farhull.FarHullSight.BreakIn> open = breakIns.open(now, transitRequest, engineId,
+                mates);
         if (open.isEmpty()) {
             return Map.of();
         }
         Map<Long, ShipKey> byId = new HashMap<>();
         for (dev.voidcraft.domain.farhull.FarHullSight.BreakIn breakIn : open) {
             for (long id : breakIn.mates()) {
-                ships.shipKeyForEngine(id).ifPresent(key -> byId.put(id, key));
+                keyOfEngine.apply(id).ifPresent(key -> byId.put(id, key));
             }
-            ships.shipKeyForEngine(breakIn.chaser()).ifPresent(key -> byId.put(breakIn.chaser(), key));
-            ships.shipKeyForEngine(breakIn.host()).ifPresent(key -> byId.put(breakIn.host(), key));
+            keyOfEngine.apply(breakIn.chaser()).ifPresent(key -> byId.put(breakIn.chaser(), key));
+            keyOfEngine.apply(breakIn.host()).ifPresent(key -> byId.put(breakIn.host(), key));
         }
-        List<ServerPlayer> players = server.getPlayerList().getPlayers();
         return breachShown(open, id -> {
             ShipKey key = byId.get(id);
-            return key == null ? List.of() : crewOf(key, players).stream().map(ServerPlayer::getUUID).toList();
+            return key == null ? List.of() : crewOf.apply(key);
         }, (chaser, own) -> {
             ShipKey her = byId.get(chaser);
             ShipKey theirs = byId.get(own);
-            return her != null && theirs != null && chases.toldAt(her, theirs) != null;
-        }, clock);
+            return her != null && theirs != null && told.test(her, theirs);
+        }, now);
     }
 
     static List<ShipKey> breachMates(List<ShipKey> members, ShipKey host, ShipKey chaser) {
