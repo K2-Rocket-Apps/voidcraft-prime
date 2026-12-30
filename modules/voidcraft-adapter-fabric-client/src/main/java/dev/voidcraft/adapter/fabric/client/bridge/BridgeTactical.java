@@ -440,16 +440,21 @@ final class BridgeTactical {
             if (!full) {
                 g.fill(box.right(), 0, g.w - box.right(), g.h, 0x030a11, 1);
                 g.panel(g.rail, CYAN);
-                switch (page) {
-                    case TARGET -> target();
-                    case BATTLESPACE -> contacts();
-                    case WEAPONS -> guns();
-                    case DEFENSE -> shields();
-                    case VIEW -> optics();
-                    case FLEET -> fleet();
+                try {
+                    switch (page) {
+                        case TARGET -> target();
+                        case BATTLESPACE -> contacts();
+                        case WEAPONS -> guns();
+                        case DEFENSE -> shields();
+                        case VIEW -> optics();
+                        case FLEET -> fleet();
+                    }
+                } finally {
+                    g.endRow();
                 }
             }
         }
+        g.sweep(box);
         bars();
         if (overlay == 0 && page == HoloPage.FLEET) {
             dragOrder();
@@ -822,8 +827,8 @@ final class BridgeTactical {
 
     private void wholeShip(int y) {
         boolean destroy = selection != null && selection.whole() && selection.destroy();
-        double k = g.k, x = b.x(), w = b.w(), top = y + g.lift(x, y), fade = g.entrance(x, y);
-        g.paint(x, top, w, 53 * k, 5, GOLD, 0x0a1c28, 0x050d14, .9 * fade, .8 * fade, .8);
+        double k = g.k, x = b.x(), w = b.w();
+        g.paint(x, y, w, 53 * k, 5, GOLD, 0x0a1c28, 0x050d14, .9, .8, .8);
         g.text(t(destroy ? "hit_it_all" : "hit_in_order"), x + 7 * k, y + 9.5 * k, w - 14 * k, WHITE);
         double step = (w - 10 * k) / SHIP_ORDER.size();
         Part focus = aimedPart >= 0 && aimedPart < parts.size() ? parts.get(aimedPart) : null;
@@ -835,20 +840,20 @@ final class BridgeTactical {
             double left = x + 5 * k + step * i, mid = left + step * .5;
             double visible = n == 0 ? .2 : 1;
             int base = blend(0x0c2230, tint, here ? .5 : out ? 0 : .14);
-            g.paint(left + k, top + 19 * k, step - 2 * k, 27 * k, 3, out ? 0x5a2a2e : tint, base,
-                    0x060f17, fade, .9 * visible * fade, here ? 1.3 : .7);
-            BridgeIcon.GROUP[slot].draw(g, mid, top + 28 * k, 11 * k, out ? 0x7a4a4c : tint, visible * fade);
+            g.paint(left + k, y + 19 * k, step - 2 * k, 27 * k, 3, out ? 0x5a2a2e : tint, base,
+                    0x060f17, 1, .9 * visible, here ? 1.3 : .7);
+            BridgeIcon.GROUP[slot].draw(g, mid, y + 28 * k, 11 * k, out ? 0x7a4a4c : tint, visible);
             if (out) {
                 g.print(t("out"), mid + .5 * k, y + 39.5 * k, step - 3 * k, 1, 0xff6a70, 1);
             } else if (known) {
                 double fill = (step - 8 * k) * systemLevels[slot];
                 int ink = systemLevels[slot] > .6 ? GREEN : systemLevels[slot] > .3 ? GOLD : RED;
-                g.fill(left + 4 * k, top + 38 * k, step - 8 * k, 4 * k, 0x02070b, .8 * fade);
-                g.fill(left + 4 * k, top + 38 * k, fill, 4 * k, ink, fade);
-                g.fill(left + 4 * k, top + 38 * k, fill, 1.3 * k, WHITE, .35 * fade);
+                g.fill(left + 4 * k, y + 38 * k, step - 8 * k, 4 * k, 0x02070b, .8);
+                g.fill(left + 4 * k, y + 38 * k, fill, 4 * k, ink, 1);
+                g.fill(left + 4 * k, y + 38 * k, fill, 1.3 * k, WHITE, .35);
             }
             if (i + 1 < SHIP_ORDER.size()) {
-                g.fill(left + step - .8 * k, top + 31 * k, 1.6 * k, 1.6 * k, DIM, fade);
+                g.fill(left + step - .8 * k, y + 31 * k, 1.6 * k, 1.6 * k, DIM, 1);
             }
         }
     }
@@ -857,27 +862,26 @@ final class BridgeTactical {
         int i = group.ordinal(), tint = SYSTEM[i];
         boolean known = systemGauge(group, n), out = systemDown[i];
         g.button(tile, out && !selected ? 0x5a2a2e : tint, selected, n > 0);
-        double k = g.k, x = tile.x(), y = tile.y() + g.lift(tile.x(), tile.y()), w = tile.w(), h = tile.h();
-        double fade = g.entrance(x, tile.y());
+        double k = g.k, x = tile.x(), y = tile.y(), w = tile.w(), h = tile.h();
         BridgeIcon.GROUP[i].draw(g, x + k * 10.5, y + k * 9, k * 11, out ? 0x7a4a4c : selected ? WHITE : tint,
-                fade * (n > 0 ? 1 : .4));
+                n > 0 ? 1 : .4);
         if (out || !known) {
             g.right(out ? t("out") : "?", tile.right() - 4 * k, tile.y() + k * 9, w - 20 * k, out ? 0xff6a70 : DIM);
         } else {
             double full = w - 24 * k, value = systemLevels[i];
             int colour = value > .6 ? GREEN : value > .3 ? GOLD : RED;
-            g.fill(x + 19 * k, y + 7 * k, full, 4 * k, 0x02070b, .8 * fade);
-            g.fill(x + 19 * k, y + 7 * k, full * value, 4 * k, colour, fade);
-            g.fill(x + 19 * k, y + 7 * k, full * value, 1.3 * k, WHITE, .35 * fade);
+            g.fill(x + 19 * k, y + 7 * k, full, 4 * k, 0x02070b, .8);
+            g.fill(x + 19 * k, y + 7 * k, full * value, 4 * k, colour, 1);
+            g.fill(x + 19 * k, y + 7 * k, full * value, 1.3 * k, WHITE, .35);
         }
         String label = panelName(group);
         int text = n == 0 ? DIM : selected ? WHITE : out ? 0x9a6a6c : blend(INK, tint, .12);
         g.print(label, x + w * .5 + .5 * k, tile.bottom() - 6 * k, w - 3 * k, 1, text, 1);
         if (out) {
-            g.p.line(x + 3 * k, y + h - 3 * k, x + w * .35, y + h * .55, 0xff6a70, .6 * fade, .8 * k);
-            g.p.line(x + w * .35, y + h * .55, x + w * .5, y + h * .62, 0xff6a70, .6 * fade, .8 * k);
-            g.p.line(x + w * .5, y + h * .62, x + w - 3 * k, y + 3 * k, 0xff6a70, .6 * fade, .8 * k);
-            g.p.line(x + w * .35, y + h * .55, x + w * .3, y + 2 * k, 0xff6a70, .45 * fade, .7 * k);
+            g.p.line(x + 3 * k, y + h - 3 * k, x + w * .35, y + h * .55, 0xff6a70, .6, .8 * k);
+            g.p.line(x + w * .35, y + h * .55, x + w * .5, y + h * .62, 0xff6a70, .6, .8 * k);
+            g.p.line(x + w * .5, y + h * .62, x + w - 3 * k, y + 3 * k, 0xff6a70, .6, .8 * k);
+            g.p.line(x + w * .35, y + h * .55, x + w * .3, y + 2 * k, 0xff6a70, .45, .7 * k);
         }
         double q = (f.nowMs - systemLost[i]) / 1200.;
         if (systemLost[i] > 0 && q < 1 && !f.config.flashReduced() && !f.config.motionReduced()) {
@@ -1336,14 +1340,17 @@ final class BridgeTactical {
         // Do not present its gauges or leave an actionable order under the new name.
         if (table.warming) {
             int top = heading(t("scanning_her"), t("looking_inside_her_hull"), CYAN) - g.u(2);
+            g.row(0);
             for (int i = 0; i < TABS.length; i++) {
                 g.key(cell(b, i, 5, top, g.u(21)), upper(word(TABS[i])), CYAN, screen.tab == i, null);
             }
+            g.row(1);
             if (screen.tab == 0) {
                 for (var group : TargetGroup.values()) {
                     systemTile(group, cell(b, group.ordinal(), 4, top + g.u(25), g.u(25)), 0, false);
                 }
             }
+            g.endRow();
             g.fire(new Box(b.x(), top + g.u(106), b.w(), g.u(31)), t("fire"), null);
             return;
         }
@@ -1422,6 +1429,7 @@ final class BridgeTactical {
             g.key(new Box(b.right() - g.u(50), b.y(), g.u(50), g.u(13)), t("scan"), CYAN, false,
                     send(TacticalFireControlButtons.SCAN_TARGET));
         }
+        g.row(0);
         for (int i = 0; i < TABS.length; i++) {
             int index = i;
             g.key(cell(b, i, 5, y, g.u(21)), upper(word(TABS[i])), CYAN, screen.tab == i, () -> {
@@ -1438,6 +1446,7 @@ final class BridgeTactical {
             });
         }
         y += g.u(25);
+        g.row(1);
         if (screen.tab == 1) {
             var buses = networks(contact(f));
             int per = Math.max(1, Math.min(buses.size(), 3));
@@ -1477,6 +1486,7 @@ final class BridgeTactical {
             }
             y += g.u(57);
         }
+        g.endRow();
         if (volley.active()) {
             progress(y);
             y += g.u(24);
@@ -1586,7 +1596,7 @@ final class BridgeTactical {
             }
         } else {
             g.text(t(progress > 0 ? "finding" : "looking"), x, y + g.u(7.5), w, WHITE);
-            double top = y + g.u(16) + g.lift(key.x(), y), width = w - g.u(2);
+            double top = y + g.u(16), width = w - g.u(2);
             g.fill(x, top, width, g.u(3), 0x02070b, .8);
             g.fill(x, top, width * progress, g.u(3), colour, 1);
             if (progress > 0) {
@@ -2204,6 +2214,7 @@ final class BridgeTactical {
                 : heading(t("pick_a_ship"), fightCount(roster));
         int size = Math.min(5, roster.size());
         int height = scienceMap ? 19 : roster.size() > 4 ? 18 : 21;
+        g.row(0);
         for (int i = 0; i < size; i++) {
             var ship = roster.get((compact + i) % roster.size());
             Box line = new Box(b.x(), y, b.w(), g.u(height));
@@ -2235,6 +2246,7 @@ final class BridgeTactical {
                     () -> compact = (compact + size) % roster.size());
             y += g.u(20);
         }
+        g.row(1);
         if (scienceMap) {
             mapSwitch = new Box(b.x(), y, b.w(), g.u(24));
             g.pictured(mapSwitch, BridgeIcon.MAP, t("tactical_map"), CYAN,
@@ -2246,6 +2258,7 @@ final class BridgeTactical {
         mapSwitch = cell(b, 1, 2, y, g.u(21));
         g.pictured(mapSwitch, BridgeIcon.SCAN, t("science_map"), VIOLET, false,
                 () -> scienceMap = true, false);
+        g.endRow();
         engageKey(new Box(b.x(), y + g.u(25), b.w(), g.u(31)));
         enemy(b, y + g.u(63));
     }
@@ -2322,6 +2335,7 @@ final class BridgeTactical {
         int count = f.board.cards().size() - (f.board.card(WeaponFamily.POINT_DEFENSE).isPresent() ? 1 : 0);
         int columns = count == 4 ? 2 : Math.max(1, Math.min(3, count));
         boolean target = f.seatDesignates() && !f.foreignTarget && screen.bound();
+        g.row(0);
         for (var family : List.of(WeaponFamily.BEAMS, WeaponFamily.PHASERS, WeaponFamily.SPINAL,
                 WeaponFamily.TUBES, WeaponFamily.NULLSTAR, WeaponFamily.FLAK)) {
             var card = f.board.card(family).orElse(null);
@@ -2356,6 +2370,7 @@ final class BridgeTactical {
                     Component.translatable("voidcraft.tactical.bridge.shift_mounts"));
         }
         y += Math.max(2, (i + columns - 1) / columns) * (g.u(31) + 3);
+        g.row(1);
         rule(t("defense_guns"), y + g.u(5));
         if (f.board.card(WeaponFamily.POINT_DEFENSE).isPresent()) {
             g.hit(new Box(b.x(), y, b.w(), g.u(10)), () -> {
@@ -2375,6 +2390,7 @@ final class BridgeTactical {
                     f.banks.pointDefense().enabled() ? send(modes[j]) : null);
         }
         y += g.u(23);
+        g.row(2);
         boolean hasNullstar = f.board.card(WeaponFamily.NULLSTAR).isPresent();
         g.pictured(cell(b, 0, hasNullstar ? 2 : 1, y, g.u(20)), BridgeIcon.FLY, t("chase_her"), CYAN, false,
                 f.seatDesignates() ? send(BUTTON_TACTICAL_PURSUE) : null, false);
@@ -2384,6 +2400,7 @@ final class BridgeTactical {
                     send(BUTTON_TACTICAL_NULLSTAR_AUTO), false);
         }
         y += g.u(24);
+        g.endRow();
         engageKey(new Box(b.x(), y, b.w(), g.u(31)));
         y += g.u(41);
         rule(t("your_shield"), y);
@@ -2508,7 +2525,9 @@ final class BridgeTactical {
                 : word(down == 1 ? "side_down" : "sides_down_charging", down).getString();
         int y = raise ? heading(t("shields_are_down"), t("no_shield_protection"), RED)
                 : heading(t("click_a_side_of_your_ship"), hint);
+        g.row(0);
         faces(y, g.u(25), true);
+        g.row(1);
         y += g.u(57);
         boolean active = !raise && charges != null;
         g.pictured(cell(b, 0, 2, y, g.u(27)), BridgeIcon.UP, boost ? t("stop_boost") : t("make_stronger"),
@@ -2516,6 +2535,7 @@ final class BridgeTactical {
         g.pictured(cell(b, 1, 2, y, g.u(27)), BridgeIcon.WINDOW, t("open_a_window"), VIOLET,
                 false, active ? send(BUTTON_TACTICAL_WINDOW_BASE + face) : null, true);
         y += g.u(35);
+        g.row(2);
         rule(t("when_friends_ask_to_beam_in"), y);
         y += g.u(6);
         var status = TransporterStatusClient.status();
@@ -2530,6 +2550,7 @@ final class BridgeTactical {
                     auto ? send(BUTTON_TACTICAL_WINDOW_AUTO) : null);
         }
         y += g.u(24);
+        g.row(3);
         int slot = 0;
         for (var colour : List.of(ShieldColour.BLUE, ShieldColour.GREEN, ShieldColour.VIOLET, ShieldColour.AMBER)) {
             Box at = new Box(b.x() + slot++ * g.u(20), y, g.u(17), g.u(22));
@@ -2545,6 +2566,7 @@ final class BridgeTactical {
                 power.offered().isPresent() ? send(raise ? BUTTON_TACTICAL_SHIELD_ON
                         : BUTTON_TACTICAL_SHIELD_OFF) : null, false);
         y += g.u(26);
+        g.endRow();
         history(y + g.u(5));
     }
 
@@ -2985,6 +3007,7 @@ final class BridgeTactical {
         };
         int y = heading(t(title), t("drag_to_look_around_scroll_to_zoom"));
         String[] labels = {t("her"), t("the_hit"), t("behind_you"), t("your_bridge")};
+        g.row(0);
         for (int i = 0; i < 4; i++) {
             Box key = cell(b, i, 4, y, g.u(31));
             boolean selected = i == lens;
@@ -3003,6 +3026,7 @@ final class BridgeTactical {
             }
             g.hit(key, press, null);
         }
+        g.endRow();
         y += g.u(35);
         if (ok) {
             var shield = f.target.readings().shield();
@@ -3276,6 +3300,7 @@ final class BridgeTactical {
         String hint = assign >= 0 ? t("pick_a_ship") : size == 0 ? t("ask_friendly")
                 : view.leading() ? t("you_lead") : t("orders_at_key");
         int y = heading(size == 0 ? t("no_fleet_yet") : t("fleet_of") + " " + (size + 1), hint);
+        g.row(0);
         g.pictured(cell(b, 0, 2, y, g.u(20)), BridgeIcon.FIRE, t("fleet_fire"), CYAN, !linking,
                 () -> linking = false, false);
         g.pictured(cell(b, 1, 2, y, g.u(20)), BridgeIcon.CONTACT, t("link_ships"), GREEN, linking,
@@ -3284,6 +3309,7 @@ final class BridgeTactical {
                     assign = -1;
                 }, false);
         y += g.u(24);
+        g.row(1);
         if (linking) {
             linkPage(y);
             return;
@@ -3296,6 +3322,7 @@ final class BridgeTactical {
         g.pictured(cell(b, 1, 2, y, g.u(20)), BridgeIcon.NO, t("each_picks"), CYAN, false,
                 view.leading() ? () -> order(Action.FREE, 0, 0) : null, false);
         y += g.u(29);
+        g.row(2);
         rule(t("who_fires_on_what"), y);
         y += g.u(7);
         fleetRow(y, 0, selected, Action.NONE);
@@ -3317,6 +3344,7 @@ final class BridgeTactical {
             y += g.u(20);
         }
         y += g.u(7);
+        g.row(3);
         rule(t("fleet_orders"), y);
         y += g.u(7);
         for (int i = 0; i < 5; i++) {
@@ -3332,6 +3360,7 @@ final class BridgeTactical {
                     : command == Action.FOCUS ? focus : () -> order(command, 0, 0);
             g.key(key, i == 2 ? t("jump_together") : fleetWord(command), CYAN, false, send);
         }
+        g.endRow();
         history(y + g.u(51));
     }
 }
