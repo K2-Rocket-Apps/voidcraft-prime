@@ -1,6 +1,7 @@
 package dev.voidcraft.bootstrap;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -23,6 +24,8 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.MappedRegistry;
 import net.minecraft.core.Registry;
@@ -118,6 +121,19 @@ class ModInitializerRegistrationTest {
         long blocks = BuiltInRegistries.BLOCK.keySet().stream().filter(id -> id.getNamespace().equals("voidcraft"))
                 .count();
         assertTrue(blocks > 100, "the initializer registered Voidcraft's blocks, saw " + blocks);
+    }
+
+    @Test
+    @DisplayName("the AX-07 sound registry and sounds.json contain exactly the same events")
+    void everyAxSoundIsRegistered() {
+        assertInitialized();
+        Set<String> declared = jsonAsset("assets/voidcraft/sounds.json").orElseThrow().keySet().stream()
+                .filter(path -> path.startsWith("ax07.")).collect(Collectors.toSet());
+        Set<String> registered = BuiltInRegistries.SOUND_EVENT.keySet().stream()
+                .filter(id -> id.getNamespace().equals("voidcraft") && id.getPath().startsWith("ax07."))
+                .map(ResourceLocation::getPath).collect(Collectors.toSet());
+        assertFalse(declared.isEmpty(), "no AX-07 sounds declared");
+        assertEquals(declared, registered);
     }
 
     @Test
@@ -272,7 +288,10 @@ class ModInitializerRegistrationTest {
     }
 
     private static Optional<JsonObject> blockstateFile(ResourceLocation id) {
-        String path = "assets/" + id.getNamespace() + "/blockstates/" + id.getPath() + ".json";
+        return jsonAsset("assets/" + id.getNamespace() + "/blockstates/" + id.getPath() + ".json");
+    }
+
+    private static Optional<JsonObject> jsonAsset(String path) {
         InputStream stream = ModInitializerRegistrationTest.class.getClassLoader().getResourceAsStream(path);
         if (stream == null) {
             return Optional.empty();
