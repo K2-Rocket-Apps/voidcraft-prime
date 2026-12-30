@@ -36,6 +36,20 @@ Repeat the drag in the demo. Compare both views after about 1.5 seconds using
 `disabled-5.png`. The shot log includes the requested yaw and pitch in radians.
 The client still limits the optical viewpoint to its own ship's chase orbit.
 
+Set `VOIDCRAFT_TACTICAL_CARD` to `1` during the Disable smoke test to expand
+and collapse the contact card. Click at (176, 202) in the 1600 by 900 demo
+around four seconds into the volley. Click again about two seconds later.
+Compare `assessment-open.png` and `assessment-closed.png` and align the movies
+on the first frame where the plus changes to a minus and back. The card can
+show different damage because the two engagements resolve independently.
+
+The smoke log records changes to Strake's sensor tier, source, age limit
+and shield fields as `TACTICALTEST reading=`. Add the server age and the
+number of client ticks held. Beyond 40 ticks the desk must clear the
+facing mark and switch state, even if a bank still appears in the report.
+Check that the row below the charge bar stays put. A confirmed impact
+can identify the last hit separately from the missing facing.
+
 For draw timings, set `VOIDCRAFT_TACTICAL_TIMING` to `1` and
 `VOIDCRAFT_TACTICAL_CAPTURE` to `0` before launching. The harness writes
 `render-times.tsv` in the run directory at the end of the tour. Compare elapsed

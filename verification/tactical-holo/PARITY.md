@@ -687,6 +687,55 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
 
 ## Current handover
 
+- [x] Interactive run 134 uses 9d8cf3714. The previous world saved
+      all dimensions. At DONE the focused 1600 by 900 client was on
+      the primary display at (480, 246) with five contacts, DEEP on
+      contact 1, LOCKED at 864 and both firing and engagement off.
+      The 510 selected tests passed with no skips and zero findings in
+      format and both architecture checks. Played the nine Disable
+      sections at normal and quarter speed. Checked all 14 review tabs.
+      The viewer combines these with the earlier POWER and orbit runs.
+      Owner acceptance is outstanding.
+
+- [x] Run 133 includes develop through #1079. Verified 1,622 game frames,
+      six 3200 by 900 still pairs, both audio tracks in the 18-chapter
+      comparison and 12 local links. The 21-shot run scored 16 hits,
+      stopped on loss of fighting capability 28.03 seconds after FIRE
+      and held the lock. The demo stops earlier. Its reference for
+      the expanded card already shows a disabled target. The game has
+      one shield sector down at that point. Reviewed the atlas symbols,
+      restored full-size caption at 85 percent opacity and retained
+      the separate accessible palette.
+- [ ] The contact card motion comparison aligns the icon switches
+      separately on opening and closing. Tracked the white TACTICAL
+      heading at 60 samples per second for 0.8 s per transition. Both
+      travel 264 pixels and agree at 600 ms. The opening median error
+      was 1 px with a peak of 48 px at 50 ms. Closing had a 0.5 px
+      median and a 66 px peak at 33 ms. The capture includes repeated
+      frames. Compare at higher native frame rates before changing
+      the common rate of 12. The local card clip shows both transitions
+      at normal speed and a quarter speed, without audio.
+
+- [x] Run 130 recorded 23 expiry intervals on contact 1. The median
+      was two client ticks and the longest was eleven. DEEP, TRACKED
+      and OWN_SENSORS persisted through these gaps. The two buckets
+      could still be present beyond the 40-tick age limit. Keep their
+      values hidden then. Reserve the meter space to avoid shifting the
+      weakest side, damage and emitter rows on every lost reading.
+- [x] Run 131 opened and closed the contact card with a real mouse
+      press during Disable. Compared the expanded six rows and collapsed
+      six segments to Her at the same viewport. The first meter sample
+      now starts at its actual level. Hull and shield changes ease at
+      rates 6 and 8. A withdrawn value resets the animation. The lamp
+      follows a confirmed polarization switch with reduced flash support.
+      The 1,738 frames include 34 shots and 26 hits. All 510 selected
+      tests passed. Format flagged a 127-column line, split in 6547e2a85.
+- [ ] The demo resolves this fight earlier. An observer can receive
+      fewer named ships, a hull range, or a different distribution of
+      shield damage. The expanded card has no disclosed transport lock.
+      Keep it unread until there is an authorized reading for that target.
+      Neither the weapons lock nor the demo's scripted values qualify.
+
 - [x] Run 129 opened revision 5fdff710c in a new interactive range.
       Run 126 saved all dimensions. At DONE the new window was focused
       on the primary display at (480, 246), 1600 by 900. Contact 1 was
