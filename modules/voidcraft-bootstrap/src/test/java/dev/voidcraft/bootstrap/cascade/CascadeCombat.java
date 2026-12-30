@@ -359,6 +359,7 @@ final class CascadeCombat {
         bus.register(new dev.voidcraft.domain.station.TractorStrengthHandler(harness.registry, tractors));
         bus.register(new dev.voidcraft.domain.station.TractorLengthHandler(harness.registry, tractors));
         bus.register(new dev.voidcraft.domain.station.TractorSwitchHandler(harness.registry, tractors));
+        bus.register(new dev.voidcraft.domain.station.TractorAutoLevelHandler(tractors));
         bus.register(new dev.voidcraft.domain.station.TractorModeAllHandler(
                 tractors, ObserverDirectory.ofLedger(harness.knowledge)));
         bus.register(new dev.voidcraft.domain.station.ViewerRequestHandler(

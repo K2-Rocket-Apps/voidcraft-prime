@@ -1022,6 +1022,17 @@ public sealed interface CommandPayload {
     }
 
     /**
+     * The commanding ship's tractor level (tractor v2): Manual, Auto group or Auto catch. The target is the ship.
+     *
+     * @param level the level
+     */
+    record TractorAutoLevelPayload(dev.voidcraft.model.tractor.TractorAutoLevel level) implements CommandPayload {
+        public TractorAutoLevelPayload {
+            java.util.Objects.requireNonNull(level, "level");
+        }
+    }
+
+    /**
      * One change to the ship's automation (ADR-0147 D2). The envelope names the ship; the edit names nothing outside
      * her, and every rule in it was already bounded when it was built.
      *

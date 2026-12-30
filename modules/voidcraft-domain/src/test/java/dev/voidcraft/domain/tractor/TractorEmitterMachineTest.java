@@ -59,6 +59,18 @@ class TractorEmitterMachineTest {
     }
 
     @Test
+    @DisplayName("a standby still opening that is called with the hull held charges quick once it is open")
+    void bootingStandbyCalledChargesQuick() {
+        TractorEmitterMachine m = new TractorEmitterMachine(T);
+        assertEquals(Signal.BOOT_STARTED, m.arm(0));
+        assertEquals(Signal.NONE, m.engage(TractorMode.HOLD, true, HER, 10), "it is opening already");
+        assertEquals(Signal.NONE, run(m, 11, 35));
+        assertEquals(Signal.CHARGE_STARTED, m.tick(36, 1.0, 0.0, false));
+        assertTrue(m.quick(), "the ship holds the hull: a quick charge");
+        assertEquals(T.quickTicks(), m.phaseTicks());
+    }
+
+    @Test
     @DisplayName("a quick start (a hull held or lost in the last 5 s) charges 1.0 s with no boot")
     void quickStart() {
         TractorEmitterMachine m = new TractorEmitterMachine(T);

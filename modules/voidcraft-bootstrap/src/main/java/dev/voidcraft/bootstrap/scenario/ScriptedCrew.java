@@ -490,6 +490,18 @@ public final class ScriptedCrew {
     }
 
     /**
+     * Tactical's tractor level for the whole ship (tractor v2): Manual, Auto group or Auto catch.
+     *
+     * @param gunner the Tactical seat
+     * @param level the level
+     * @return what the press came to
+     */
+    public CrewAction tractorAutoLevel(CrewSeat gunner, dev.voidcraft.model.tractor.TractorAutoLevel level) {
+        return press(gunner, "set the tractors to " + level.name().toLowerCase(java.util.Locale.ROOT).replace('_', ' '),
+                TractorPresets.autoLevel(gunner.ship(), level));
+    }
+
+    /**
      * Engineering's reactor output target.
      *
      * @param engineer the Engineering seat

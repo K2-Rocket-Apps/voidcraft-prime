@@ -180,6 +180,21 @@ public final class TractorPresets {
     }
 
     /**
+     * The ship's tractor level (tractor v2): Manual, Auto group or Auto catch.
+     *
+     * @param ship the ship the console is on
+     * @param level the level
+     * @return the envelope body
+     */
+    public static TacticalFirePresets.Press autoLevel(ShipKey ship,
+            dev.voidcraft.model.tractor.TractorAutoLevel level) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(level, "level");
+        return new TacticalFirePresets.Submit(StationCommandKinds.TRACTOR_SET_AUTO_LEVEL,
+                new CommandTarget.OnShip(ship), new CommandPayload.TractorAutoLevelPayload(level));
+    }
+
+    /**
      * Tow length steps for one emitter slot, applied on the server to the setting the emitter holds when the
      * command drains (ADR-0081 D2), as strength steps are: the Tactical page's tow length keys.
      *

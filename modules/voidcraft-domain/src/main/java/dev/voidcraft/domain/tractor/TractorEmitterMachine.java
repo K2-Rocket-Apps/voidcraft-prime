@@ -61,6 +61,8 @@ public final class TractorEmitterMachine {
     private int underPowered;
     private int powered;
     private boolean syncHold;
+    /** An order taken while booting may charge quick once open (a called standby on a hull the ship holds). */
+    private boolean quickAfterBoot;
 
     /**
      * @param timing the emitter class's cycle
@@ -160,7 +162,11 @@ public final class TractorEmitterMachine {
             case COLD -> quickEligible ? charge(now, true) : boot(now, 0);
             case CLOSING -> boot(now, (int) Math.round(timing.bootTicks() * (1.0 - progress(now))));
             case READY, WARM -> charge(now, quickEligible || phase == TractorEmitterPhase.WARM);
-            case BOOTING, CHARGING -> Signal.NONE;
+            case BOOTING -> {
+                quickAfterBoot = quickEligible;
+                yield Signal.NONE;
+            }
+            case CHARGING -> Signal.NONE;
             case LATCHING, HOLDING -> Signal.NONE;
             case OFFLINE, TRIPPED, NO_POWER -> Signal.NONE;
         };
@@ -243,6 +249,7 @@ public final class TractorEmitterMachine {
     public void cancel(boolean stayArmed, long now) {
         ordered = false;
         syncHold = false;
+        quickAfterBoot = false;
         if (phase == TractorEmitterPhase.CHARGING) {
             if (armed || stayArmed) {
                 enter(TractorEmitterPhase.READY, now, 0);
@@ -378,7 +385,9 @@ public final class TractorEmitterMachine {
         switch (phase) {
             case BOOTING:
                 if (ordered) {
-                    return charge(now, false);
+                    boolean quickNow = quickAfterBoot;
+                    quickAfterBoot = false;
+                    return charge(now, quickNow);
                 }
                 enter(TractorEmitterPhase.READY, now, 0);
                 return Signal.NONE;
