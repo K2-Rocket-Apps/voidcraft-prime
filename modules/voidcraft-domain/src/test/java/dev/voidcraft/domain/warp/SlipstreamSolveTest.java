@@ -139,6 +139,21 @@ class SlipstreamSolveTest {
     }
 
     /**
+     * The live run of 2026-12-29: a chaser on top factor snapped into the lane 25 ticks behind a factor 1 Kestrel and
+     * was past her before the first solve, 20 ticks on. She came up on her between two solves, so she has caught her
+     * now; she was refused AHEAD_OF_HER, told nobody, and arrived alone.
+     */
+    @Test
+    void aChaserWhoPassedHerSinceBothWereMovingHasCaughtHerNow() {
+        SlipstreamSolve.Catch caught = SlipstreamSolve.solve(new SlipstreamSolve.Run(0, 0, 1.0), 5,
+                new SlipstreamSolve.Run(25, 0, 4.0), 7, 40);
+        // At tick 25 she is at 25 and you at 0; at 40 she is at 40 and you at 60: on her or past her since.
+        assertTrue(caught.catchable(), caught.toString());
+        assertEquals(40, caught.catchTick());
+        assertEquals(40, caught.catchPermille());
+    }
+
+    /**
      * A ship not yet in the lane holds her place until her own tick: a chaser still spinning up starts at 0 when she
      * snaps, and is solved from then.
      */
@@ -176,5 +191,23 @@ class SlipstreamSolveTest {
             assertFalse(refusal.text().isEmpty());
             assertFalse(refusal.fix().isEmpty());
         }
+    }
+
+    /**
+     * The owner's order of 2026-12-29: a tear comes no sooner than the Movie's 17 s after the catch is solved, so a
+     * catch made at once is too late when that tear would fall inside her last 10 s.
+     */
+    @Test
+    void tooLateReckonsWithTheTearsOwnEarliestTick() {
+        SlipstreamSolve.Run her = new SlipstreamSolve.Run(0, 0, 1.0);
+        SlipstreamSolve.Run yours = new SlipstreamSolve.Run(0, 0, 1.4);
+        long latest = her.arrivalTick() - SlipstreamSolve.JOIN_MIN_TICKS;
+        SlipstreamSolve.Catch fits = SlipstreamSolve.solve(her, 5, yours, 7, 0, latest);
+        assertTrue(fits.catchable(), fits.toString());
+        assertEquals(0, fits.catchTick(), "where she is level is where she is level");
+        SlipstreamSolve.Catch late = SlipstreamSolve.solve(her, 5, yours, 7, 0, latest + 1);
+        assertFalse(late.catchable());
+        assertEquals(Warp.Refusal.CATCH_TOO_LATE, late.why());
+        assertEquals(SlipstreamSolve.solve(her, 5, yours, 7, 0), SlipstreamSolve.solve(her, 5, yours, 7, 0, 0));
     }
 }

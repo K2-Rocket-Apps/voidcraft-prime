@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
@@ -347,13 +348,13 @@ class WarpChaseRulesTest {
     // -------------------------------------------------------------------------------------------------- the cues
 
     @Test
-    void eachStageGoesToTheChaserTheHostAndEveryOtherShipAlreadyInHisBubble() {
-        Map<Warp.BreachRole, List<ShipKey>> crews = WarpChaseRules.breachCrews(HER, HOST,
+    void eachStageGoesToEveryChaserOfHerTearTheHostAndEveryOtherShipAlreadyInHisBubble() {
+        Map<Warp.BreachRole, List<ShipKey>> crews = WarpChaseRules.breachCrews(List.of(HER, FIRST), HOST,
                 List.of(HOST, MATE, HER, LEADER));
-        assertEquals(List.of(HER), crews.get(Warp.BreachRole.CHASER));
+        assertEquals(List.of(HER, FIRST), crews.get(Warp.BreachRole.CHASER), "she and the one beside her");
         assertEquals(List.of(HOST), crews.get(Warp.BreachRole.HOST));
-        assertEquals(List.of(MATE, LEADER), crews.get(Warp.BreachRole.MATE), "in place order, never her or him");
-        assertEquals(List.of(), WarpChaseRules.breachCrews(HER, HOST, List.of()).get(Warp.BreachRole.MATE),
+        assertEquals(List.of(MATE, LEADER), crews.get(Warp.BreachRole.MATE), "in place order, never a chaser or him");
+        assertEquals(List.of(), WarpChaseRules.breachCrews(List.of(HER), HOST, List.of()).get(Warp.BreachRole.MATE),
                 "he flies alone");
     }
 
@@ -370,16 +371,65 @@ class WarpChaseRulesTest {
     }
 
     @Test
-    void aWarningCalledOffGoesToTheChasedCrewAsTheHostsAndABreakInFailedToAllOfIt() {
+    void anEndingGoesToEveryoneItWasToldToEachAsTheyWereToldIt() {
         WarpChases.Pursuit pursuit = new WarpChases.Pursuit(HER, MATE, 3, BubbleSlots.Side.BELOW, 0,
                 Warp.ChaseJoin.PURSUING, Optional.empty(), 0, Refusal.NONE);
+        WarpChases.Tear tear = new WarpChases.Tear(HOST, 1_000, Warp.Kind.NORMAL, List.of(FIRST, HER),
+                Map.of(FIRST, new WarpChases.Seat(0, 0, 2, 96), HER, new WarpChases.Seat(2, 1, 2, 96)));
         assertEquals(Map.of(Warp.BreachRole.HOST, List.of(MATE)), WarpChaseRules.endingCrews(
-                new WarpChases.Ended(pursuit, WarpChases.Tell.CLOSING_CALLED_OFF), HOST, List.of(HOST, MATE)),
-                "she was told by her own scanner, though she flies in his bubble");
-        Map<Warp.BreachRole, List<ShipKey>> failed = WarpChaseRules.endingCrews(
-                new WarpChases.Ended(pursuit, WarpChases.Tell.BREAK_IN_FAILED), HOST, List.of(HOST, MATE));
-        assertEquals(List.of(HER), failed.get(Warp.BreachRole.CHASER));
-        assertEquals(List.of(HOST), failed.get(Warp.BreachRole.HOST));
-        assertEquals(List.of(MATE), failed.get(Warp.BreachRole.MATE));
+                new WarpChases.Ended(pursuit, WarpChases.Tell.CLOSING_CALLED_OFF, Optional.empty(), Set.of(MATE)),
+                MATE), "she was told by her own scanner, and nobody else was told");
+        Map<Warp.BreachRole, List<ShipKey>> away = WarpChaseRules.endingCrews(new WarpChases.Ended(pursuit,
+                WarpChases.Tell.GOT_AWAY, Optional.of(tear), Set.of(HER, FIRST, HOST, MATE)), HOST);
+        assertEquals(List.of(HER, FIRST).stream().sorted(java.util.Comparator.comparingLong(ShipKey::value))
+                .toList(), away.get(Warp.BreachRole.CHASER), "every chaser of her tear as the chaser");
+        assertEquals(List.of(HOST), away.get(Warp.BreachRole.HOST));
+        assertEquals(List.of(MATE), away.get(Warp.BreachRole.MATE));
+        assertFalse(WarpChaseRules.endingCrews(new WarpChases.Ended(pursuit, WarpChases.Tell.BREAK_IN_FAILED,
+                Optional.of(tear), Set.of(HER)), HOST).containsKey(Warp.BreachRole.HOST),
+                "red if a crew never told were told it failed");
+    }
+
+    /**
+     * The owner flew {@code chase 5} (2026-12-29) and every chaser went in the Kestrel's group: a group warp, not a
+     * chase. A chaser goes in no group at all, by any path that makes one (an ENGAGE beside others, the foreseen group
+     * at ARM, a resume, which arms and engages again): she flies her own bubble, as in the Movie ("every ship is in her
+     * own bubble"), until she tears into her quarry's. A pursuit that failed still keeps her apart for the rest of that
+     * warp. After a restart, which forgets every pursuit, two ships both restored in the middle of a warp are kept
+     * apart until their warps are over, so a chaser and her quarry restored charging do not go as one.
+     */
+    @Test
+    void aChaserGoesInNoGroupByAnyPath() {
+        java.util.function.Function<ShipKey, Optional<ShipKey>> pursues = ship -> ship.equals(FIRST)
+                || ship.equals(SECOND) ? Optional.of(HOST) : Optional.empty();
+        java.util.function.Predicate<ShipKey> none = ship -> false;
+        assertTrue(WarpChaseRules.apart(FIRST, HOST, pursues, none), "she chases him");
+        assertTrue(WarpChaseRules.apart(HOST, FIRST, pursues, none), "he is chased by her");
+        assertTrue(WarpChaseRules.apart(FIRST, MATE, pursues, none), "nor with a ship already in warp beside him");
+        assertTrue(WarpChaseRules.apart(MATE, SECOND, pursues, none), "whoever engages beside her");
+        assertTrue(WarpChaseRules.apart(FIRST, SECOND, pursues, none), "two chasers each fly their own bubble");
+        assertFalse(WarpChaseRules.apart(HOST, MATE, pursues, none), "a group warp is still a group warp");
+        assertFalse(WarpChaseRules.apart(FIRST, FIRST, pursues, none), "nobody is apart from herself");
+
+        java.util.function.Predicate<ShipKey> restored = Set.of(HER, HOST)::contains;
+        java.util.function.Function<ShipKey, Optional<ShipKey>> forgotten = ship -> Optional.empty();
+        assertTrue(WarpChaseRules.apart(HER, HOST, forgotten, restored), "both restored mid-warp: kept apart");
+        assertFalse(WarpChaseRules.apart(HER, MATE, forgotten, restored), "one armed after the restart may join");
+    }
+
+    /**
+     * Seen live (2026-12-29): a chaser who rode the Kestrel's bubble to Alpha Centauri still held her pursuit there,
+     * IN_BUBBLE, and the Kestrel was still chased by her. A pursuit is her drive's, from the ARM SLIPSTREAM gave her to
+     * the end of that warp, however it ends.
+     */
+    @Test
+    void aPursuitEndsWhenHerDriveGoesBackToRest() {
+        assertTrue(WarpChaseRules.warpOver(Optional.of(State.ARRIVING), State.COOLDOWN), "she arrived");
+        assertTrue(WarpChaseRules.warpOver(Optional.of(State.TRANSIT), State.IDLE), "placed and idle");
+        assertTrue(WarpChaseRules.warpOver(Optional.of(State.READY), State.COOLDOWN), "her arm was aborted");
+        assertFalse(WarpChaseRules.warpOver(Optional.of(State.IDLE), State.VALIDATING), "SLIPSTREAM armed her");
+        assertFalse(WarpChaseRules.warpOver(Optional.of(State.ENGAGING), State.TRANSIT));
+        assertFalse(WarpChaseRules.warpOver(Optional.of(State.COOLDOWN), State.IDLE), "she was at rest already");
+        assertFalse(WarpChaseRules.warpOver(Optional.empty(), State.IDLE));
     }
 }

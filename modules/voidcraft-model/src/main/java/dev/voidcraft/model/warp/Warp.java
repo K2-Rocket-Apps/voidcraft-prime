@@ -499,7 +499,12 @@ public final class Warp {
         /** She is in the bubble, at her place. */
         JOINED,
         /** The break-in will not happen: what was told of it is let go. */
-        FAILED
+        FAILED,
+        /**
+         * The Movie's lost: a chase told (closing, or its tear locked and not yet made) ended because the ship chased
+         * outran it while both were still in warp. Told once, to the crews it was told to, in place of FAILED.
+         */
+        GOT_AWAY
     }
 
     /** ADR-0187: where a chaser's pursuit stands, as her Helm shows it. Sent by ordinal: appended only. */
@@ -542,9 +547,13 @@ public final class Warp {
      *     ticks until she is on them; 0 otherwise
      * @param shakePermille how hard the shake is, 0 to 1000
      * @param shakeTicks how long it lasts from this cue, ticks
+     * @param berth the Movie's berth she comes in at and flies in, 0 to 4 ({@link ChaseBerths#of})
+     * @param order her turn among those who tear in together, from 0
+     * @param together how many tear in together, 1 to {@link ChaseBerths#MOST}
+     * @param longest the longest of them as the Movie measures a ship ({@link ChaseBerths#length}), metres rounded up
      */
     public record Breach(BreachStage stage, BreachRole role, long host, long guest, int side, int tearInTicks,
-            int shakePermille, int shakeTicks) {
+            int shakePermille, int shakeTicks, int berth, int order, int together, int longest) {
         /** The strain that builds against the wall before the tear: the film's 0.45. */
         public static final int STRAIN_PERMILLE = 450;
         /** The tear's one hard knock. */
@@ -563,6 +572,31 @@ public final class Warp {
                     || shakePermille > 1_000 || shakeTicks < 0 || shakeTicks > MAX_SHAKE_TICKS) {
                 throw new IllegalArgumentException("invalid warp breach cue");
             }
+            if (berth < 0 || berth >= ChaseBerths.MOST || together < 1 || together > ChaseBerths.MOST || order < 0
+                    || order >= together || longest < 0 || longest > 0xFFFF) {
+                throw new IllegalArgumentException("invalid warp breach staging");
+            }
+        }
+
+        /**
+         * A cue with no staging of its own: the first and only one to come in, at her side's first berth.
+         */
+        public Breach(BreachStage stage, BreachRole role, long host, long guest, int side, int tearInTicks,
+                int shakePermille, int shakeTicks) {
+            this(stage, role, host, guest, side, tearInTicks, shakePermille, shakeTicks, ChaseBerths.of(side, 0), 0,
+                    1, 0);
+        }
+
+        /**
+         * @param berthIn her berth
+         * @param orderIn her turn
+         * @param togetherIn how many come together
+         * @param longestIn the longest of them, metres
+         * @return this cue with that staging
+         */
+        public Breach staged(int berthIn, int orderIn, int togetherIn, int longestIn) {
+            return new Breach(stage, role, host, guest, side, tearInTicks, shakePermille, shakeTicks, berthIn,
+                    orderIn, togetherIn, longestIn);
         }
 
         /**
@@ -580,7 +614,8 @@ public final class Warp {
         public Breach toldTo(BreachRole to) {
             Objects.requireNonNull(to, "to");
             int shake = to == BreachRole.MATE ? shakePermille * MATE_SHARE_PERMILLE / 1000 : shakePermille;
-            return new Breach(stage, to, host, guest, side, tearInTicks, shake, shakeTicks);
+            return new Breach(stage, to, host, guest, side, tearInTicks, shake, shakeTicks, berth, order, together,
+                    longest);
         }
     }
 

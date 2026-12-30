@@ -3,6 +3,7 @@ package dev.voidcraft.bootstrap.warp;
 import dev.voidcraft.domain.warp.BubbleSlots;
 import dev.voidcraft.domain.warp.WarpRecord;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.warp.ChaseBerths;
 import dev.voidcraft.model.warp.Warp;
 import dev.voidcraft.model.warp.Warp.Refusal;
 import dev.voidcraft.model.warp.Warp.State;
@@ -353,22 +354,101 @@ final class WarpChaseRules {
         return out;
     }
 
+    // ------------------------------------------------------------------------------------------------- the berths
+
+    /**
+     * A hull as the bubble's lane frame sees it: the middle of her box (metres to the slot point's right, up and
+     * forward, as {@link ChaseBerths} takes them) and its size on those axes.
+     *
+     * @param centre the middle of her box
+     * @param size her box's size on each axis
+     */
+    record Hull(double[] centre, double[] size) {
+        Hull {
+            centre = centre.clone();
+            size = size.clone();
+        }
+    }
+
+    /**
+     * Her box in the lane frame, from where her anchor stands and how her own axes lie in it.
+     *
+     * @param anchor where her anchor stands: right, up, forward of the slot point
+     * @param axes her model x, y and z axes, each as a lane-frame unit vector
+     * @param min her block extent's least corner, model coordinates
+     * @param max its far corner (exclusive), model coordinates
+     * @param modelAnchor the model point her anchor is
+     * @return her box
+     */
+    static Hull hullOf(double[] anchor, double[][] axes, double[] min, double[] max, double[] modelAnchor) {
+        double[] centre = anchor.clone();
+        double[] size = new double[3];
+        for (int i = 0; i < 3; i++) {
+            double mid = (min[i] + max[i]) / 2 - modelAnchor[i];
+            double span = max[i] - min[i];
+            for (int j = 0; j < 3; j++) {
+                centre[j] += axes[i][j] * mid;
+                size[j] += Math.abs(axes[i][j]) * span;
+            }
+        }
+        return new Hull(centre, size);
+    }
+
+    /** Her model axes as a hull in the corridor lies: bow (model +z) down the lane, model +x to her left. */
+    static final double[][] LANE_AXES = {{-1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+
+    /**
+     * ADR-0187 as the owner ordered it on 2026-12-29: where a guest flies in the bubble, the Movie's berth
+     * ({@link ChaseBerths#rest}) off the host's box, moved out by {@link ChaseBerths#clear} until her box is
+     * {@link ChaseBerths#ROOM} clear of every hull there (the formation, the guests, those on their way in), in place
+     * of the 400 m off the bubble she had before.
+     *
+     * @param kind the host's way, whose berths they are
+     * @param berth her berth
+     * @param together how many come in her tear
+     * @param longest the longest of them, metres
+     * @param host the host's box
+     * @param guest her box with her anchor at the slot point, lying down the lane
+     * @param others every hull already there or on its way in, the host among them
+     * @return her anchor's place: to the right, up and back of the slot point, as the group's offsets are
+     */
+    static double[] berthPlace(Warp.Kind kind, int berth, int together, int longest, Hull host, Hull guest,
+            List<Hull> others) {
+        double[] rest = ChaseBerths.rest(kind, berth, host.size(), longest, together);
+        double[] at = {host.centre()[0] + rest[0], host.centre()[1] + rest[1], host.centre()[2] + rest[2]};
+        List<double[][]> boxes = new java.util.ArrayList<>();
+        for (Hull other : others) {
+            boxes.add(new double[][] {other.centre(), other.size()});
+        }
+        double[] cleared = ChaseBerths.clear(at, guest.size(), boxes);
+        return new double[] {cleared[0] - guest.centre()[0], cleared[1] - guest.centre()[1],
+            -(cleared[2] - guest.centre()[2])};
+    }
+
     // --------------------------------------------------------------------------------------------------- the cues
 
     /**
-     * ADR-0187 D7: whose crews are told one stage of a break-in, by the role they are told as: the chaser's, the
-     * host's, and every other ship already in his bubble (formation mates and earlier guests), in place order.
+     * ADR-0187 D7 as the owner ordered it on 2026-12-29: whose crews are told one stage of one chaser's break-in, by
+     * the role they are told as: every chaser of her tear (hers first) as the CHASER, the host's, and every other
+     * ship already in his bubble (formation mates and earlier guests), in place order.
      *
-     * @param chaser the ship breaking in
+     * @param chasers the ships of her tear, she first
      * @param host the bubble's owner
      * @param members his group, in place order; empty when he flies alone
      * @return the ships whose crews are told, by role
      */
-    static Map<Warp.BreachRole, List<ShipKey>> breachCrews(ShipKey chaser, ShipKey host, List<ShipKey> members) {
+    static Map<Warp.BreachRole, List<ShipKey>> breachCrews(List<ShipKey> chasers, ShipKey host,
+            List<ShipKey> members) {
         Map<Warp.BreachRole, List<ShipKey>> crews = new EnumMap<>(Warp.BreachRole.class);
-        crews.put(Warp.BreachRole.CHASER, List.of(chaser));
+        crews.put(Warp.BreachRole.CHASER, List.copyOf(chasers));
         crews.put(Warp.BreachRole.HOST, List.of(host));
-        crews.put(Warp.BreachRole.MATE, WarpRuntime.breachMates(members, host, chaser));
+        List<ShipKey> mates = new java.util.ArrayList<>();
+        for (ShipKey member : members) {
+            if (!member.equals(host) && !chasers.contains(member)) {
+                mates.add(member);
+            }
+        }
+        crews.put(Warp.BreachRole.MATE, List.copyOf(mates));
         return crews;
     }
 
@@ -390,20 +470,61 @@ final class WarpChaseRules {
     }
 
     /**
-     * ADR-0187 D7: who is told a pursuit's ending, as {@link Warp.BreachStage#FAILED}. A warning called off goes to
-     * the chased crew alone, who were told it by their own scanner, as the host's; a break-in that failed goes to
-     * everyone it was told to.
+     * ADR-0187 D7: who is told a pursuit's ending ({@link Warp.BreachStage#FAILED}, or
+     * {@link Warp.BreachStage#GOT_AWAY}): everyone it was told to, and nobody else, each as they were told it: the
+     * crews of the chasers of her tear as the CHASER, the host's as the HOST, every other as a MATE.
      *
      * @param ended the ending
-     * @param host the bubble the chased ship flies in: her group's leader, or herself
-     * @param members that bubble's group, in place order
+     * @param host the bubble she was to break into
      * @return the ships whose crews are told, by role
      */
-    static Map<Warp.BreachRole, List<ShipKey>> endingCrews(WarpChases.Ended ended, ShipKey host,
-            List<ShipKey> members) {
-        return switch (ended.tell()) {
-            case CLOSING_CALLED_OFF -> Map.of(Warp.BreachRole.HOST, List.of(ended.pursuit().chased()));
-            case BREAK_IN_FAILED -> breachCrews(ended.pursuit().chaser(), host, members);
-        };
+    static Map<Warp.BreachRole, List<ShipKey>> endingCrews(WarpChases.Ended ended, ShipKey host) {
+        java.util.Set<ShipKey> chasers = new java.util.HashSet<>(ended.tear().map(WarpChases.Tear::chasers)
+                .orElse(List.of()));
+        chasers.add(ended.pursuit().chaser());
+        Map<Warp.BreachRole, List<ShipKey>> crews = new EnumMap<>(Warp.BreachRole.class);
+        for (ShipKey ship : ended.toldTo()) {
+            Warp.BreachRole role = chasers.contains(ship) ? Warp.BreachRole.CHASER
+                    : ship.equals(host) ? Warp.BreachRole.HOST : Warp.BreachRole.MATE;
+            crews.computeIfAbsent(role, ignored -> new java.util.ArrayList<>()).add(ship);
+        }
+        crews.replaceAll((role, ships) -> ships.stream().sorted(java.util.Comparator.comparingLong(ShipKey::value))
+                .toList());
+        return crews;
+    }
+
+    /**
+     * Whether two ships may not go to warp as one group (ADR-0187 as the owner amended it, 2026-12-29: a chase is
+     * not a group warp). A chaser goes in no group at all, by any path that makes one: she flies her own bubble, as in
+     * the Movie ("every ship is in her own bubble"), until she tears into her quarry's. Her pursuit keeps her apart
+     * while it stands, failed or not. A restart forgets every pursuit, so two ships both restored in the middle of a
+     * warp are kept apart until their warps are over.
+     *
+     * @param one a ship
+     * @param other another
+     * @param pursues the ship each pursues, or is being armed to pursue; empty for none
+     * @param restored whether a ship was restored by a restart in the middle of the warp she is in
+     * @return whether they may not go as one
+     */
+    static boolean apart(ShipKey one, ShipKey other, java.util.function.Function<ShipKey, Optional<ShipKey>> pursues,
+            java.util.function.Predicate<ShipKey> restored) {
+        if (one.equals(other)) {
+            return false;
+        }
+        return pursues.apply(one).isPresent() || pursues.apply(other).isPresent()
+                || restored.test(one) && restored.test(other);
+    }
+
+    /**
+     * Whether her drive's warp is over: it went from busy (armed, charging or in warp) to rest. A pursuit belongs to
+     * the warp SLIPSTREAM armed her for, and ends with it however it ends: arrived, dropped out, aborted or vented.
+     * Seen live (2026-12-29): a chaser who rode the Kestrel's bubble to Alpha Centauri still held her pursuit there.
+     *
+     * @param before her drive's state before this step, empty when she had no record
+     * @param now its state after
+     * @return whether her warp ended on this step
+     */
+    static boolean warpOver(Optional<State> before, State now) {
+        return before.filter(State::busy).isPresent() && !now.busy();
     }
 }

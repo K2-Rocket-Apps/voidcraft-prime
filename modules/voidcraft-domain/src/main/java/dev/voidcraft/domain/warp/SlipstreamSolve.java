@@ -127,6 +127,24 @@ public final class SlipstreamSolve {
      * @return whether, when and where you come up on her
      */
     public static Catch solve(Run her, int herChaseFactor, Run yours, int yourChaseFactor, long now) {
+        return solve(her, herChaseFactor, yours, yourChaseFactor, now, 0);
+    }
+
+    /**
+     * As {@link #solve(Run, int, Run, int, long)}, with the earliest tick her tear can come: the owner's order of
+     * 2026-12-29 tells a chase for the Movie's 17 s before its tear, so a catch made now is torn no sooner than that,
+     * and is too late when that tear would fall inside her last {@link #JOIN_MIN_TICKS}.
+     *
+     * @param her the ship chased
+     * @param herChaseFactor her chase factor
+     * @param yours the chaser
+     * @param yourChaseFactor yours
+     * @param now the tick it is solved on
+     * @param tearNotBefore the earliest tick the tear can come
+     * @return whether, when and where you come up on her; the catch is where you are level, whenever the tear
+     */
+    public static Catch solve(Run her, int herChaseFactor, Run yours, int yourChaseFactor, long now,
+            long tearNotBefore) {
         Objects.requireNonNull(her, "her");
         Objects.requireNonNull(yours, "yours");
         if (now < 0) {
@@ -141,7 +159,13 @@ public final class SlipstreamSolve {
         long latest = her.arrivalTick() - JOIN_MIN_TICKS;
         long caught;
         if (gap < -LEVEL_PERMILLE) {
-            return Catch.refused(Warp.Refusal.AHEAD_OF_HER);
+            // Past her now: caught already when she was not ahead of her once both were moving, for then she came up
+            // on her since (between two solves, or before the first).
+            long moving = Math.max(her.tick(), yours.tick());
+            if (her.at(moving) - yours.at(moving) < -LEVEL_PERMILLE) {
+                return Catch.refused(Warp.Refusal.AHEAD_OF_HER);
+            }
+            caught = from;
         } else if (gap <= LEVEL_PERMILLE) {
             caught = from;
         } else {
@@ -151,7 +175,7 @@ public final class SlipstreamSolve {
             }
             caught = from + (long) Math.ceil(gap / closing - 1e-9);
         }
-        if (caught > latest) {
+        if (Math.max(caught, tearNotBefore) > latest) {
             return Catch.refused(Warp.Refusal.CATCH_TOO_LATE);
         }
         return new Catch(true, caught, (int) Math.min(1000, Math.round(her.at(caught))), Warp.Refusal.NONE);

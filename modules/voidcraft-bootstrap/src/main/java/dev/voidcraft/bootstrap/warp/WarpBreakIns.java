@@ -48,6 +48,7 @@ final class WarpBreakIns {
                 }
             }
             case BREAKING_IN -> entries.put(chaser, new Entry(host, stage, -1, chaserRequest, hostRequest));
+            case GOT_AWAY -> entries.put(chaser, new Entry(host, stage, now, chaserRequest, hostRequest));
             case TEAR, JOINED -> {
                 long torn = was != null && was.tornAt() >= 0 ? was.tornAt() : now;
                 entries.put(chaser, new Entry(host, stage, torn, chaserRequest, hostRequest));
@@ -93,6 +94,19 @@ final class WarpBreakIns {
 
     private static boolean same(OptionalLong now, long then) {
         return now.isPresent() && now.getAsLong() == then;
+    }
+
+    /**
+     * @param chaser a ship
+     * @return the stage last told of her break-in while it is kept, for {@code warp <ship> inspect}
+     */
+    java.util.Optional<Warp.BreachStage> stageOf(ShipKey chaser) {
+        return java.util.Optional.ofNullable(entries.get(chaser)).map(Entry::stage);
+    }
+
+    /** @return how many break-ins are kept */
+    int size() {
+        return entries.size();
     }
 
     /** @return whether none is kept */

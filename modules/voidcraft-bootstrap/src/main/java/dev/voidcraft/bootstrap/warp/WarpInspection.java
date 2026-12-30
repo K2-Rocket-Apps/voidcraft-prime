@@ -76,8 +76,36 @@ public final class WarpInspection {
                     Locale.ROOT) + (check.passes() ? "" : ": " + check.check().text()
                     + (check.check().fix().isEmpty() ? "" : " (" + check.check().fix() + ")")));
         }
+        lines.add(runtime.chaseLine(ship));
         lines.addAll(scanLines(runtime, ship));
         return lines;
+    }
+
+    /**
+     * ADR-0187: one line of what a chase holds of her: her pursuit as it stands and what her crew's target was told,
+     * the break-in kept for the far hulls, the bubble she rides, a move into one journalled or under way, and who
+     * pursues her. Read only.
+     *
+     * @param pursuit her pursuit, while she has one
+     * @param closingTold whether the crew she chases were told CLOSING in it
+     * @param breakIn the stage last told of her break-in while it is kept
+     * @param bubble the bubble she rides, if she is a guest
+     * @param joining whether a move into a bubble is journalled or under way for her
+     * @param chasedBy every ship whose pursuit names her
+     * @return the line
+     */
+    static String chaseLine(Optional<WarpChases.Pursuit> pursuit, boolean closingTold,
+            Optional<Warp.BreachStage> breakIn, Optional<dev.voidcraft.domain.warp.WarpRecord.Bubble> bubble,
+            boolean joining, List<ShipKey> chasedBy) {
+        String chase = pursuit.map(p -> String.format(Locale.ROOT, "%s on %s (handle %d, %s), closing %s, tear at"
+                        + " %d, why %s", p.join(), p.chased(), p.handle(), p.side().name().toLowerCase(Locale.ROOT),
+                closingTold ? "told" : "not told", p.tearTick(), p.why()) + (p.why() == Warp.Refusal.NONE ? ""
+                        : " (" + p.why().text() + ")")).orElse("none");
+        return "chase: " + chase + "; break-in " + breakIn.map(Enum::name).orElse("none") + " kept; bubble "
+                + bubble.map(b -> b.host() + " " + b.side().name().toLowerCase(Locale.ROOT) + " rank " + b.rank())
+                        .orElse("none")
+                + "; join move " + (joining ? "held" : "none") + "; chased by " + (chasedBy.isEmpty() ? "nobody"
+                        : String.join(", ", chasedBy.stream().map(String::valueOf).toList()));
     }
 
     /**

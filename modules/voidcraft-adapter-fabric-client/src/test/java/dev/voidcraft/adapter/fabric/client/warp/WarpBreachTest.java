@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.client.warp.ChaseRoad;
 import dev.voidcraft.client.warp.WarpShots;
+import dev.voidcraft.model.warp.ChaseBerths;
 import dev.voidcraft.model.warp.Warp;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -36,6 +37,8 @@ class WarpBreachTest implements WarpBreach.Sight {
     private Warp.BreachStage told = Warp.BreachStage.BREAKING_IN;
     private long tearAt;
     private boolean second;
+    /** The second is told of no more, though the first keeps her place beside where she was. */
+    private boolean alone;
 
     @BeforeEach
     void begin() {
@@ -111,13 +114,13 @@ class WarpBreachTest implements WarpBreach.Sight {
     void theCameraIsLedOverWhenAnotherComes() {
         for (Warp.Kind kind : Warp.Kind.values()) {
             for (WarpShots.Angle angle : WarpShots.Angle.values()) {
-                for (int frames : new int[] {200, 560, 790, 900}) {
+                for (double when : new double[] {-10.5, -8.6, -6.5, -4.5, -0.9, 1}) {
                     WarpBreach.clear();
                     second = false;
                     way = kind;
                     hulls.put(HOST, at(SHIP, 0, 0, 0));
                     tearAt = now + 14_000_000_000L;
-                    for (int i = 0; i < frames; i++) {
+                    while ((now - tearAt) / 1e9 < when) {
                         WarpBreach.shot(angle, now);
                         step();
                     }
@@ -129,12 +132,45 @@ class WarpBreachTest implements WarpBreach.Sight {
                     double[][] is = picture(angle);
                     assertEquals(2, WarpBreach.films(now).size());
                     for (int i = 0; i < 2; i++) {
-                        assertEquals(far(first[i], was[i]), far(was[i], is[i]), 0.25, kind + " " + angle + " after " + frames
+                        assertEquals(far(first[i], was[i]), far(was[i], is[i]), 0.25, kind + " " + angle + " at " + when
                                 + ": " + i);
                     }
                 }
             }
         }
+    }
+
+    /** One of two gives up: what is seen of her fades, and when she is gone the camera has not jumped. */
+    @Test
+    void theCameraIsLedOverWhenOneOfThemIsGone() {
+        double furthest = 0;
+        for (Warp.Kind kind : Warp.Kind.values()) {
+            for (double when = -12; when < -1.5; when += 0.5) {
+                WarpBreach.clear();
+                second = true;
+                alone = false;
+                way = kind;
+                hulls.put(HOST, at(SHIP, 0, 0, 0));
+                tearAt = now + 14_000_000_000L;
+                while ((now - tearAt) / 1e9 < when) {
+                    WarpBreach.shot(WarpShots.Angle.MOVIE, now);
+                    step();
+                }
+                alone = true;
+                double[] was = null;
+                double[] is = null;
+                for (int i = 0; i < 200 && (i == 0 || WarpBreach.films(now).size() == 2); i++) {
+                    step();
+                    was = is;
+                    is = WarpBreach.shot(WarpShots.Angle.MOVIE, now).at();
+                }
+                assertEquals(1, WarpBreach.films(now).size(), "she is gone");
+                assertTrue(far(was, is) < 2, kind + " at " + when + ": " + far(was, is) + " m in one frame");
+                now += 3_000_000_000L;
+                furthest = Math.max(furthest, far(is, WarpBreach.shot(WarpShots.Angle.MOVIE, now).at()));
+            }
+        }
+        assertTrue(furthest > 5, "the camera had somewhere to go: " + furthest);
     }
 
     /** From the moment she leans on it the wall and her way through it stand, whoever else is told meanwhile. */
@@ -246,10 +282,13 @@ class WarpBreachTest implements WarpBreach.Sight {
             return List.of();
         }
         List<WarpBreachCues.View> out = new ArrayList<>();
+        // As the server stages it: a second who catches her in time makes it a tear of two, and the first is told so.
+        int together = second ? 2 : 1;
         out.add(new WarpBreachCues.View(HOST, GUEST, aboard == GUEST ? Warp.BreachRole.CHASER : Warp.BreachRole.HOST,
-                0, told, (at - tearAt) / 1e9, 0));
-        if (second) {
-            out.add(new WarpBreachCues.View(HOST, 11, Warp.BreachRole.HOST, 1, told, (at - tearAt) / 1e9 - 0.6, 0));
+                0, told, (at - tearAt) / 1e9, 0, ChaseBerths.of(0, 0), 0, together, 0, false));
+        if (second && !alone) {
+            out.add(new WarpBreachCues.View(HOST, 11, Warp.BreachRole.HOST, 1, told,
+                    (at - tearAt) / 1e9 - ChaseBerths.beat(way, 1) / 20.0, 0, ChaseBerths.of(1, 0), 1, together, 0, false));
         }
         return out;
     }
