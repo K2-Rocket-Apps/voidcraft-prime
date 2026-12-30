@@ -224,7 +224,7 @@ final class BridgeGlass {
         paint(x, y, w, h, panel ? 5 : 4, edge, top, bottom, opacity * fade, strength * fade, panel ? .7 : .85);
     }
 
-    private void paint(double x, double y, double w, double h, double corner, int edge, int top, int bottom,
+    void paint(double x, double y, double w, double h, double corner, int edge, int top, int bottom,
             double opacity, double strength, double width) {
         double r = x + w, v = y + h;
         double c = Math.min(k * corner, Math.min(w, h) / 2);

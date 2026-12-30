@@ -770,7 +770,7 @@ final class BridgeTactical {
     private final boolean[] systemDown = new boolean[systemLevels.length];
     private long gaugeToken = -1;
 
-    private void systemTile(TargetGroup group, Box tile, int n, boolean selected) {
+    private boolean systemGauge(TargetGroup group, int n) {
         long token = f.designated == null ? -1 : f.designated.token().value();
         if (token != gaugeToken) {
             java.util.Arrays.fill(systemUpdated, 0);
@@ -796,6 +796,49 @@ final class BridgeTactical {
         double dt = systemUpdated[i] == 0 || f.config.motionReduced() ? 10 : (f.nowMs - systemUpdated[i]) * .001;
         systemUpdated[i] = known ? f.nowMs : 0;
         systemLevels[i] += (health / Math.max(1, n) - systemLevels[i]) * (1 - Math.exp(-7 * dt));
+        return known;
+    }
+
+    private static final List<TargetGroup> SHIP_ORDER = List.of(TargetGroup.POWER, TargetGroup.WEAPONS,
+            TargetGroup.PROPULSION, TargetGroup.EWAR, TargetGroup.SHIELDS, TargetGroup.SENSORS,
+            TargetGroup.DEFENSE, TargetGroup.SUPPORT);
+
+    private void wholeShip(int y) {
+        boolean destroy = selection != null && selection.whole() && selection.destroy();
+        double k = g.k, x = b.x(), w = b.w(), top = y + g.lift(x, y), fade = g.entrance(x, y);
+        g.paint(x, top, w, 53 * k, 5, GOLD, 0x0a1c28, 0x050d14, .9 * fade, .8 * fade, .8);
+        g.text(t(destroy ? "hit_it_all" : "hit_in_order"), x + 7 * k, y + 9.5 * k, w - 14 * k, WHITE);
+        double step = (w - 10 * k) / SHIP_ORDER.size();
+        Part focus = aimedPart >= 0 && aimedPart < parts.size() ? parts.get(aimedPart) : null;
+        for (int i = 0; i < SHIP_ORDER.size(); i++) {
+            var group = SHIP_ORDER.get(i);
+            int slot = group.ordinal(), tint = SYSTEM[slot], n = count(group, false);
+            boolean known = systemGauge(group, n), out = systemDown[slot];
+            boolean here = focus != null && group.onPanel(focus.type(), focus.function());
+            double left = x + 5 * k + step * i, mid = left + step * .5;
+            double visible = n == 0 ? .2 : 1;
+            int base = blend(0x0c2230, tint, here ? .5 : out ? 0 : .14);
+            g.paint(left + k, top + 19 * k, step - 2 * k, 27 * k, 3, out ? 0x5a2a2e : tint, base,
+                    0x060f17, fade, .9 * visible * fade, here ? 1.3 : .7);
+            BridgeIcon.GROUP[slot].draw(g, mid, top + 28 * k, 11 * k, out ? 0x7a4a4c : tint, visible * fade);
+            if (out) {
+                g.print(t("out"), mid + .5 * k, y + 39.5 * k, step - 3 * k, 1, 0xff6a70, 1);
+            } else if (known) {
+                double fill = (step - 8 * k) * systemLevels[slot];
+                int ink = systemLevels[slot] > .6 ? GREEN : systemLevels[slot] > .3 ? GOLD : RED;
+                g.fill(left + 4 * k, top + 38 * k, step - 8 * k, 4 * k, 0x02070b, .8 * fade);
+                g.fill(left + 4 * k, top + 38 * k, fill, 4 * k, ink, fade);
+                g.fill(left + 4 * k, top + 38 * k, fill, 1.3 * k, WHITE, .35 * fade);
+            }
+            if (i + 1 < SHIP_ORDER.size()) {
+                g.fill(left + step - .8 * k, top + 31 * k, 1.6 * k, 1.6 * k, DIM, fade);
+            }
+        }
+    }
+
+    private void systemTile(TargetGroup group, Box tile, int n, boolean selected) {
+        int i = group.ordinal(), tint = SYSTEM[i];
+        boolean known = systemGauge(group, n), out = systemDown[i];
         g.button(tile, out && !selected ? 0x5a2a2e : tint, selected, n > 0);
         double k = g.k, x = tile.x(), y = tile.y() + g.lift(tile.x(), tile.y()), w = tile.w(), h = tile.h();
         double fade = g.entrance(x, tile.y());
@@ -1279,7 +1322,8 @@ final class BridgeTactical {
                 : confirm ? t("sure_tap_again") : selection == null ? t("pick_what_to_hit") : t("click_fire");
         String sub = !live ? t("t_next_ship") : parts.isEmpty() ? t("looking_inside_her_hull")
                 : confirm ? t("this_wipes_out_the_whole_ship")
-                : selection == null ? t("click_a_key_or_click_her") : upper(f.lockWord());
+                : selection == null ? t("click_a_key_or_click_her")
+                : selection.whole() ? t(selection.destroy() ? "until_gone" : "power_first") : upper(f.lockWord());
         if (screen.tab == 1 && live && !confirm && !parts.isEmpty()) {
             if (selection == null) {
                 sub = t("pick_network");
@@ -1381,6 +1425,9 @@ final class BridgeTactical {
                         live ? send(TacticalAimButtons.area(area)) : null);
             }
             y += g.u(60);
+        } else if (screen.tab == 4) {
+            wholeShip(y);
+            y += g.u(57);
         } else {
             for (var group : TargetGroup.values()) {
                 int index = group.ordinal(), n = count(group, false);

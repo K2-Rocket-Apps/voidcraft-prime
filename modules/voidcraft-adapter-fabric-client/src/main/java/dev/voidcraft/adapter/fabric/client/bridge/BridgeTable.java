@@ -966,10 +966,12 @@ final class BridgeTable {
                 salvo == null && screen.tab != 1 ? .34 : .85);
         g.pass(BridgePrograms.LOCK);
         boolean firing = this.firing || firedAt >= screen.focusAt && f.nowMs - firedAt < 1600;
-        if (!firing && salvo != null && salvo.whole() && project(0, 0, 0, a)) {
+        if (!firing && !outOfFight && salvo != null && salvo.whole() && project(0, 0, 0, a)) {
             marks.whole(a[0], a[1], a[3]);
         }
-        marks.draw(screen, salvo, firing, focused);
+        if (firing || !outOfFight || salvo == null || !salvo.whole() || salvo.destroy()) {
+            marks.draw(screen, salvo, firing, focused, parts);
+        }
         if (screen.tab == 1 && (salvo == null || salvo.networkIndex() == 0)) {
             for (var network : networks) {
                 networkLabel(screen, model, parts, high, salvo, network);
