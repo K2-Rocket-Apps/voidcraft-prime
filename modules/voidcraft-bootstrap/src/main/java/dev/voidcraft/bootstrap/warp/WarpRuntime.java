@@ -50,6 +50,7 @@ import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipKinematics;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldAabb;
@@ -2277,6 +2278,67 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         }
     }
 
+    /** @return a value to a tenth, for the server log */
+    private static double r1(double value) {
+        return Math.round(value * 10) / 10.0;
+    }
+
+    private Optional<ShipHandle> hostHandle(ShipKey ship) {
+        return ships.directory().resolve(ship).value();
+    }
+
+    /**
+     * Her box in the bubble's lane frame: where she stands now, or, for one whose move into it is journalled, where
+     * she is going; with {@code at}, her box with her anchor there, lying down the lane.
+     */
+    private Optional<WarpChaseRules.Hull> laneHull(ShipHandle ship, WorldPoint origin, WorldVector forward,
+            Optional<WorldPoint> at) {
+        Optional<BlockRegion> extent = ships.blocks().extentOf(ship).value();
+        Optional<ShipFrame> frame = ships.state().frameOf(ship).value();
+        if (extent.isEmpty() || frame.isEmpty()) {
+            return Optional.empty();
+        }
+        PendingMove move = pendingMoves.get(ship.ship());
+        ShipFrame where = at.isPresent() ? null : move != null && move.join().isPresent() ? move.target().frame()
+                : frame.get();
+        WorldPoint anchor = at.orElseGet(where::worldAnchor);
+        double rightX = -forward.z();
+        double rightZ = forward.x();
+        double dx = anchor.x() - origin.x();
+        double dz = anchor.z() - origin.z();
+        double[] lane = {dx * rightX + dz * rightZ, anchor.y() - origin.y(), dx * forward.x() + dz * forward.z()};
+        double[][] axes = new double[3][];
+        if (where == null) {
+            axes = WarpChaseRules.LANE_AXES;
+        } else {
+            ModelVector[] model = {new ModelVector(1, 0, 0), new ModelVector(0, 1, 0), new ModelVector(0, 0, 1)};
+            for (int i = 0; i < 3; i++) {
+                WorldVector w = where.rotation().rotate(model[i]);
+                axes[i] = new double[] {w.x() * rightX + w.z() * rightZ, w.y(), w.x() * forward.x()
+                        + w.z() * forward.z()};
+            }
+        }
+        BlockRegion e = extent.get();
+        ModelPoint m = frame.get().modelAnchor();
+        return Optional.of(WarpChaseRules.hullOf(lane, axes, new double[] {e.min().x(), e.min().y(), e.min().z()},
+                new double[] {e.max().x() + 1.0, e.max().y() + 1.0, e.max().z() + 1.0},
+                new double[] {m.x(), m.y(), m.z()}));
+    }
+
+    /** @return every hull in the host's bubble or on her way into it but this chaser, in its lane frame */
+    private List<WarpChaseRules.Hull> hullsIn(ShipKey host, WorldPoint origin, WorldVector forward, ShipKey chaser) {
+        Set<ShipKey> in = new java.util.LinkedHashSet<>(groups.of(host).map(WarpGroups.Group::members)
+                .orElse(List.of(host)));
+        in.add(host);
+        in.addAll(joiningInto(host));
+        in.remove(chaser);
+        List<WarpChaseRules.Hull> hulls = new ArrayList<>();
+        for (ShipKey ship : in) {
+            hostHandle(ship).flatMap(h -> laneHull(h, origin, forward, Optional.empty())).ifPresent(hulls::add);
+        }
+        return hulls;
+    }
+
     /** @return the loads given, with an empty one for each ship counted whose hull the engine does not know */
     private static List<WarpChaseRules.Load> padded(List<WarpChaseRules.Load> loads, int ships) {
         List<WarpChaseRules.Load> all = new ArrayList<>(loads);
@@ -2312,10 +2374,21 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         dev.voidcraft.domain.warp.BubbleSlots.Slot slot = admitted.slot().orElseThrow();
         WarpLeg leg = his.leg().orElseThrow();
         WorldVector forward = direction(host, leg).orElse(new WorldVector(0, 0, 1));
-        WorldPoint place = WarpGroups.at(slotPoint(hostJournal.slot()), forward,
-                new double[] {slot.right(), slot.up(), slot.back()});
-        WarpRecord.Bubble bubble = new WarpRecord.Bubble(host, his.request(), side, slot.rank(), slot.right(),
-                slot.up(), slot.back());
+        WorldPoint origin = slotPoint(hostJournal.slot());
+        // The Movie's berth beside him, moved out from everybody there (ADR-0187 as the owner ordered it): never
+        // 400 m off. Those of her tear already on their way in are among them, so two never take one place.
+        WarpChases.Seat seat = chases.tearOf(chaser).map(t -> t.seat(chaser))
+                .orElse(new WarpChases.Seat(ChaseBerths.of(side.ordinal(), slot.rank()), 0, 1,
+                        (int) Math.ceil(ChaseBerths.length(dimsOf(handle.get())))));
+        List<WarpChaseRules.Hull> there = hullsIn(host, origin, forward, chaser);
+        WarpChaseRules.Hull hostHull = hostHandle(host).flatMap(h -> laneHull(h, origin, forward, Optional.empty()))
+                .orElse(new WarpChaseRules.Hull(new double[3], new double[] {16, 16, 16}));
+        WarpChaseRules.Hull guestHull = laneHull(handle.get(), origin, forward, Optional.of(origin)).orElseThrow();
+        double[] offset = WarpChaseRules.berthPlace(his.way(), seat.berth(), seat.together(), seat.longest(),
+                hostHull, guestHull, there);
+        WorldPoint place = WarpGroups.at(origin, forward, offset);
+        WarpRecord.Bubble bubble = new WarpRecord.Bubble(host, his.request(), side, slot.rank(), offset[0],
+                offset[1], offset[2]);
         Rotation heading = headingAlong(host, leg).orElse(frame.get().rotation());
         Motion target = new Motion(new ShipFrame(frame.get().dimension(), frame.get().modelAnchor(), place, heading,
                 frame.get().scale()), WorldVector.ZERO, WorldVector.ZERO);
@@ -2323,8 +2396,12 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         long generation = saveNow();
         pendingMoves.put(chaser, new PendingMove(chaser, mine.request(), generation, target, false,
                 Warp.DropCause.NONE, Optional.of(bubble), tearTick));
-        LOGGER.info("WARP-JOIN ship={} host={} side={} rank={} place={} generation={} tear={}", chaser, host, side,
-                slot.rank(), place, generation, tearTick);
+        double[] rest = ChaseBerths.rest(his.way(), seat.berth(), hostHull.size(), seat.longest(), seat.together());
+        LOGGER.info("WARP-JOIN ship={} host={} side={} rank={} berth={} order={} together={} longest={} rest=({}, {},"
+                + " {}) box=({}, {}, {}) offset=({}, {}, {}) place={} generation={} tear={}", chaser, host, side,
+                slot.rank(), seat.berth(), seat.order(), seat.together(), seat.longest(), r1(rest[0]), r1(rest[1]),
+                r1(rest[2]), r1(guestHull.size()[0]), r1(guestHull.size()[1]), r1(guestHull.size()[2]),
+                r1(offset[0]), r1(offset[1]), r1(offset[2]), place, generation, tearTick);
         tellBreach(chaser, host, side, Warp.BreachStage.BREAKING_IN, (int) (tearTick - clock));
     }
 

@@ -3,6 +3,7 @@ package dev.voidcraft.bootstrap.warp;
 import dev.voidcraft.domain.warp.BubbleSlots;
 import dev.voidcraft.domain.warp.WarpRecord;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.warp.ChaseBerths;
 import dev.voidcraft.model.warp.Warp;
 import dev.voidcraft.model.warp.Warp.Refusal;
 import dev.voidcraft.model.warp.Warp.State;
@@ -351,6 +352,77 @@ final class WarpChaseRules {
                             was.right(), was.up(), was.back())));
         }
         return out;
+    }
+
+    // ------------------------------------------------------------------------------------------------- the berths
+
+    /**
+     * A hull as the bubble's lane frame sees it: the middle of her box (metres to the slot point's right, up and
+     * forward, as {@link ChaseBerths} takes them) and its size on those axes.
+     *
+     * @param centre the middle of her box
+     * @param size her box's size on each axis
+     */
+    record Hull(double[] centre, double[] size) {
+        Hull {
+            centre = centre.clone();
+            size = size.clone();
+        }
+    }
+
+    /**
+     * Her box in the lane frame, from where her anchor stands and how her own axes lie in it.
+     *
+     * @param anchor where her anchor stands: right, up, forward of the slot point
+     * @param axes her model x, y and z axes, each as a lane-frame unit vector
+     * @param min her block extent's least corner, model coordinates
+     * @param max its far corner (exclusive), model coordinates
+     * @param modelAnchor the model point her anchor is
+     * @return her box
+     */
+    static Hull hullOf(double[] anchor, double[][] axes, double[] min, double[] max, double[] modelAnchor) {
+        double[] centre = anchor.clone();
+        double[] size = new double[3];
+        for (int i = 0; i < 3; i++) {
+            double mid = (min[i] + max[i]) / 2 - modelAnchor[i];
+            double span = max[i] - min[i];
+            for (int j = 0; j < 3; j++) {
+                centre[j] += axes[i][j] * mid;
+                size[j] += Math.abs(axes[i][j]) * span;
+            }
+        }
+        return new Hull(centre, size);
+    }
+
+    /** Her model axes as a hull in the corridor lies: bow (model +z) down the lane, model +x to her left. */
+    static final double[][] LANE_AXES = {{-1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+
+    /**
+     * ADR-0187 as the owner ordered it on 2026-12-29: where a guest flies in the bubble, the Movie's berth
+     * ({@link ChaseBerths#rest}) off the host's box, moved out by {@link ChaseBerths#clear} until her box is
+     * {@link ChaseBerths#ROOM} clear of every hull there (the formation, the guests, those on their way in), in place of
+     * the 400 m off the bubble she had before.
+     *
+     * @param kind the host's way, whose berths they are
+     * @param berth her berth
+     * @param together how many come in her tear
+     * @param longest the longest of them, metres
+     * @param host the host's box
+     * @param guest her box with her anchor at the slot point, lying down the lane
+     * @param others every hull already there or on its way in, the host among them
+     * @return her anchor's place: to the right, up and back of the slot point, as the group's offsets are
+     */
+    static double[] berthPlace(Warp.Kind kind, int berth, int together, int longest, Hull host, Hull guest,
+            List<Hull> others) {
+        double[] rest = ChaseBerths.rest(kind, berth, host.size(), longest, together);
+        double[] at = {host.centre()[0] + rest[0], host.centre()[1] + rest[1], host.centre()[2] + rest[2]};
+        List<double[][]> boxes = new java.util.ArrayList<>();
+        for (Hull other : others) {
+            boxes.add(new double[][] {other.centre(), other.size()});
+        }
+        double[] cleared = ChaseBerths.clear(at, guest.size(), boxes);
+        return new double[] {cleared[0] - guest.centre()[0], cleared[1] - guest.centre()[1],
+            -(cleared[2] - guest.centre()[2])};
     }
 
     // --------------------------------------------------------------------------------------------------- the cues
