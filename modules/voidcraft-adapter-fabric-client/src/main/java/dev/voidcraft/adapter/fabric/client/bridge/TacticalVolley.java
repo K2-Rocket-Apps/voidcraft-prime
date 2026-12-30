@@ -4,6 +4,7 @@ import dev.voidcraft.adapter.fabric.bridge.TacticalBankButtons;
 import dev.voidcraft.adapter.fabric.client.tactical.FireResultClientState;
 import dev.voidcraft.model.firecontrol.SalvoCount;
 import dev.voidcraft.model.firecontrol.SalvoResult;
+import dev.voidcraft.model.firecontrol.WeaponBank;
 import dev.voidcraft.model.lock.LockState;
 import dev.voidcraft.model.sensor.PowerNetworkReading;
 import dev.voidcraft.model.sensor.ScanTier;
@@ -18,6 +19,7 @@ final class TacticalVolley {
     private Object readiness;
     private boolean waiting;
     private int refusedBanks;
+    private final int[] obstructed = new int[WeaponBank.COUNT];
     private String stop;
 
     String stoppedBy() {
@@ -82,6 +84,7 @@ final class TacticalVolley {
         order = null;
         waiting = false;
         refusedBanks = 0;
+        java.util.Arrays.fill(obstructed, 0);
         readiness = null;
     }
 
@@ -95,12 +98,27 @@ final class TacticalVolley {
         int mask = 0;
         for (var bank : result.banks()) {
             if (bank.count(SalvoCount.FIRED) == 0 && (bank.count(SalvoCount.OUT_OF_RANGE) > 0
-                    || bank.count(SalvoCount.OWN_HULL) > 0 || bank.count(SalvoCount.HELD) > 0
+                    || bank.count(SalvoCount.OWN_HULL) > 0 && bank.count(SalvoCount.COOLING) == 0
+                    || bank.count(SalvoCount.HELD) > 0
                     || bank.count(SalvoCount.CLOAKED) > 0)) {
                 mask |= 1 << bank.bank().index();
             }
         }
         return mask;
+    }
+
+    void observeBanks(SalvoResult result) {
+        refusedBanks = refusedBanks(result);
+        java.util.Arrays.fill(obstructed, 0);
+        for (var bank : result.banks()) {
+            obstructed[bank.bank().index()] = bank.count(SalvoCount.OWN_HULL);
+        }
+    }
+
+    // The status packet counts charged mounts in arc. A ready sibling behind the ship's
+    // plating must not keep requesting fire while the unobstructed one is still charging.
+    boolean canTrigger(WeaponBank bank, int readyBearing) {
+        return readyBearing > obstructed[bank.index()] && (refusedBanks & 1 << bank.index()) == 0;
     }
 
     // The readiness packet and the fire reply arrive independently. Two requests can
@@ -109,9 +127,17 @@ final class TacticalVolley {
         if (result.refused().isPresent() || result.total(SalvoCount.COOLING) == 0) {
             return false;
         }
-        for (var count : SalvoCount.values()) {
-            if (count != SalvoCount.COOLING && count != SalvoCount.NOT_BEARING && result.total(count) > 0) {
+        for (var bank : result.banks()) {
+            // An unrelated short-range weapon is common on FIRE ALL. Its rejection stays
+            // latched independently while a different bank finishes recharging.
+            if (bank.count(SalvoCount.OUT_OF_RANGE) > 0 && bank.count(SalvoCount.COOLING) > 0) {
                 return false;
+            }
+            for (var count : SalvoCount.values()) {
+                if (bank.count(count) > 0 && count != SalvoCount.COOLING && count != SalvoCount.NOT_BEARING
+                        && count != SalvoCount.OWN_HULL && count != SalvoCount.OUT_OF_RANGE) {
+                    return false;
+                }
             }
         }
         return true;
@@ -131,7 +157,7 @@ final class TacticalVolley {
         return f.seatDesignates() && !f.foreignTarget && f.lock == LockState.LOCKED && f.ship.isPresent()
                 && freshness(f.reportHeldTicks) == Report.CURRENT && f.banks.fireAllBearing().enabled()
                 && f.readiness.filter(r -> r.targetKnown() && r.banks().stream().anyMatch(b ->
-                        b.readyBearing() > 0 && (refusedBanks & 1 << b.bank().index()) == 0))
+                        canTrigger(b.bank(), b.readyBearing())))
                         .isPresent();
     }
 
@@ -202,6 +228,7 @@ final class TacticalVolley {
             waiting = false;
             var result = FireResultClientState.salvo(ship).orElse(null);
             if (result != null && cycling(result)) {
+                observeBanks(result);
                 readiness = f.readiness.orElse(null);
                 next = f.nowMs + 250;
                 return;
@@ -210,7 +237,7 @@ final class TacticalVolley {
                 cease("bank_held");
                 return;
             }
-            refusedBanks = refusedBanks(result);
+            observeBanks(result);
         }
         if (f.nowMs < next || !ready(f) || f.readiness.orElse(null) == readiness) {
             return;

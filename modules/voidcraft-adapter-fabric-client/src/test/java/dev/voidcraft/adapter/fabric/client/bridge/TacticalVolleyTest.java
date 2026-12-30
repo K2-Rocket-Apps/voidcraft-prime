@@ -17,6 +17,42 @@ import org.junit.jupiter.api.Test;
 
 class TacticalVolleyTest {
     @Test
+    void movingToTheNextReactorWaitsForTheClearArrayEvenWhenTheOtherSeesOwnHull() {
+        var phaser = new WeaponBank(BankFamily.PHASER, BankSector.BOW);
+        var beam = new WeaponBank(BankFamily.BEAM, BankSector.BOW);
+        var launcher = new WeaponBank(BankFamily.LAUNCHER, BankSector.BOW);
+        var mixed = SalvoResult.Bank.empty(phaser).plus(SalvoCount.COOLING).plus(SalvoCount.OWN_HULL);
+        var distant = SalvoResult.Bank.empty(beam).plus(SalvoCount.OUT_OF_RANGE);
+        var cycling = SalvoResult.Bank.empty(launcher).plus(SalvoCount.COOLING);
+        var result = new SalvoResult(9, Optional.empty(), Optional.empty(), List.of(mixed, distant, cycling));
+        assertEquals(true, TacticalVolley.cycling(result));
+        var volley = new TacticalVolley();
+        volley.observeBanks(result);
+        assertEquals(false, volley.canTrigger(phaser, 1));
+        assertEquals(true, volley.canTrigger(phaser, 2));
+        assertEquals(false, volley.canTrigger(beam, 1));
+        assertEquals(true, volley.canTrigger(launcher, 1));
+        assertEquals(false, volley.canTrigger(launcher, 0));
+        volley.hold();
+        assertEquals(true, volley.canTrigger(phaser, 1));
+        assertEquals(true, volley.canTrigger(beam, 1));
+    }
+
+    @Test
+    void noCoolingMountAndExplicitHoldsStillDisarm() {
+        var phaser = new WeaponBank(BankFamily.PHASER, BankSector.BOW);
+        var blocked = SalvoResult.Bank.empty(phaser).plus(SalvoCount.OWN_HULL);
+        assertEquals(false, TacticalVolley.cycling(new SalvoResult(1, Optional.empty(),
+                Optional.empty(), List.of(blocked))));
+        for (var reason : List.of(SalvoCount.CLOAKED, SalvoCount.HELD, SalvoCount.OFFLINE,
+                SalvoCount.NO_TARGET, SalvoCount.NO_POWER)) {
+            var held = blocked.plus(SalvoCount.COOLING).plus(reason);
+            assertEquals(false, TacticalVolley.cycling(new SalvoResult(1, Optional.empty(),
+                    Optional.empty(), List.of(held))));
+        }
+    }
+
+    @Test
     void aNetworkIncludesCurrentSurveyMembersAndIgnoresStaleRowsAndUnrelatedPower() {
         var bus = new PowerNetworkReading(2, 17, 1);
         var order = AimSpec.Salvo.network(2, 17, false, false);
