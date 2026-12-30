@@ -506,6 +506,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         graphics.pose().scale((float) scale, (float) scale, 1.0f);
         try {
             if (!legacy) {
+                f.latest = f.ship.flatMap(FireResultClientState::tacticalImpact);
                 bridge.render(f, minecraft);
                 return;
             }

@@ -37,3 +37,15 @@ ADR-0192 assigns fire-control arrays to Tactical. A temporary survey request mus
 on loss of its seat, target or hardware and must respect a later order by Science. A guided
 round carries its solved local point through the launch. Only a believed track can move that
 point. No client target coordinates or hidden live transforms may improve a shot.
+
+## Tactical bank impacts
+
+Bank totals remain independent of the four single-shot answers. For a bank shot that
+struck a contact known to the firing seat, keep its latest confirmed hull or shield hit.
+A later single-shot result takes precedence. Never create a contact from the struck ship.
+A late projectile may update the strike only while its original salvo is still retained.
+
+The normal fire-result frame stays at v2. An optional v3 frame carries one additional
+40-byte result after the single-shot rows, before the salvo flag. Its sequence belongs
+to the firing command and may differ from the latest bank order. Omit it if there is no
+salvo or the unused rows cannot accommodate it within the existing packet limit.

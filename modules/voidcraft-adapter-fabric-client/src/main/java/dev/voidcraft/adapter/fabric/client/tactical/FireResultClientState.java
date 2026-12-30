@@ -64,6 +64,12 @@ public final class FireResultClientState {
         return held == null ? Optional.empty() : held.projection().latest();
     }
 
+    /** Only the Tactical table consumes this optional result. Classic keeps its single-press history. */
+    public static Optional<FireResult> tacticalImpact(long shipId) {
+        Held held = SHIPS.get(shipId);
+        return held == null ? Optional.empty() : held.projection().bankImpact().or(held.projection()::latest);
+    }
+
     /**
      * The seat's last bank fire on one ship (Issue #272, ADR-0071).
      *
