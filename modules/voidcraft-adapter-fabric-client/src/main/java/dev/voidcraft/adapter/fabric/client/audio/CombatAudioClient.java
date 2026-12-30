@@ -194,7 +194,7 @@ public final class CombatAudioClient {
             case PHASER_FIRE, PHASER_FIRE_LIGHT, PHASER_FIRE_CAPITAL, TORPEDO_LAUNCH -> .14f;
             case SHIELD_IMPACT, HULL_IMPACT_LIGHT, HULL_IMPACT_HEAVY -> .13f;
             case ALERT_CAUTION -> .09f;
-            case ALERT_WARNING -> .35f;
+            case ALERT_WARNING -> .08f;
             default -> 1f;
         };
     }

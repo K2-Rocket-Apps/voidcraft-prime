@@ -77,7 +77,7 @@ final class TacticalCues {
                     } else if (selection.parts() != 0 || selection.mapVersion() != 0) {
                         play("pickblock", .09f);
                     } else {
-                        play("picksys", .089f);
+                        play("picksys", .13f);
                     }
                 } else if (current instanceof AimSpec.Area) {
                     play("pickzone", .095f);

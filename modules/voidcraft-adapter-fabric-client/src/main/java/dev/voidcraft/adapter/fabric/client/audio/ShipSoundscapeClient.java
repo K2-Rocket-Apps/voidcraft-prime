@@ -188,8 +188,9 @@ public final class ShipSoundscapeClient {
             }
             if (recorded) {
                 double motor = TURRETS.motorSpeed(turret.pos());
+                boolean quiet = dev.voidcraft.adapter.fabric.client.bridge.TacticalHoloScreen.quietTable(client.screen);
                 offer(candidates, turret.pos(), at.get(), listener, TurretSounds.motorOf(turret.grade()),
-                        TurretSounds.motorLevel(motor, turret.fastestDegreesPerTick()),
+                        TurretSounds.motorLevel(motor, turret.fastestDegreesPerTick()) * (quiet ? .15 : 1),
                         TurretSounds.motorPitch(motor, turret.fastestDegreesPerTick()));
             }
         });

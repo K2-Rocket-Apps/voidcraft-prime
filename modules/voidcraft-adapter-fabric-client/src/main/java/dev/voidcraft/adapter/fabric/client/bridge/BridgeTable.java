@@ -34,6 +34,7 @@ final class BridgeTable {
     private boolean partDepth;
     dev.voidcraft.client.tactical.holo.WeaponFamily gun;
     private final TacticalMarks marks = new TacticalMarks();
+    private final long[] found = new long[144];
     private dev.voidcraft.model.firecontrol.FireResult lastResult;
     private long firedAt = -10000;
 
@@ -426,12 +427,14 @@ final class BridgeTable {
         TacticalHoloFrame f = g.f;
         HullSilhouetteClientState.Shell target = !own && !f.foreignTarget && f.designated != null
                 ? HullSilhouetteClientState.shown(f.designated.token(), f.science).orElse(null) : null;
+        var previous = inventory;
         updateSurface(f, own, target, parts);
         long next = surface == null ? -1 : own ? -2 : f.designated.token().value();
         if (next != token) {
             token = next;
             born = last = touched = f.nowMs;
             java.util.Arrays.fill(busVersion, 0);
+            java.util.Arrays.fill(found, -1);
             touched -= own ? 5000 : 3000;
             spin = glass = 0;
             slice = 1;
@@ -448,6 +451,18 @@ final class BridgeTable {
                 screen.targetYaw = 2.35;
                 screen.targetPitch = .36;
             }
+        }
+        if (target != null && (inventory != previous || born == f.nowMs)) {
+            // Sense starts the clock at discovery, even while the hull is still assembling.
+            // Later health updates keep that clock. Losing disclosure forgets the part.
+            for (int i = 0; i < inventory.size(); i++) {
+                var part = inventory.get(i);
+                if (found[i] < 0 || i >= previous.size() || previous.get(i).type() != part.type()
+                        || !java.util.Objects.equals(previous.get(i).cell(), part.cell())) {
+                    found[i] = f.nowMs;
+                }
+            }
+            java.util.Arrays.fill(found, inventory.size(), found.length, -1);
         }
         if (surface == null) {
             field(area.x() + area.w() * .5, area.y() + area.h() * .70, CYAN, 1);
@@ -754,10 +769,11 @@ final class BridgeTable {
                 default -> false;
             };
             int size = large && part.function() != TargetGroup.Function.THRUST ? 150 : 118;
-            double elapsed = motion ? (f.nowMs - born) * .001 - 1.77 - .23 * (marker.y() + surface.bound[1]) : 1;
+            double stern = .5 - marker.z() / (2 * surface.bound[2]);
+            double delay = TargetGroup.POWER.onPanel(part.type(), part.function()) ? .12 * stern : 0;
+            double elapsed = motion ? (f.nowMs - found[part.index()]) * .001 - delay : 1;
             double u = Math.min(1, Math.max(0, elapsed / .32)) - 1;
             double pop = Math.max(.05, 1 + u * u * (2.4 * u + 1.4));
-            double stern = .5 - marker.z() / (2 * surface.bound[2]);
             double landed = motion ? (f.nowMs - screen.focusAt) * .001 - .32 * stern : 1;
             double alpha = picked ? 1 : salvo == null ? screen.tab == 2 ? 1 : .70 : salvo.whole() ? .16
                     : salvo.parts() != 0 || salvo.mapVersion() != 0 ? .45 : 0;
