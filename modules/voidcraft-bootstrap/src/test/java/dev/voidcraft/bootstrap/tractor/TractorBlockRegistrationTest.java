@@ -106,6 +106,8 @@ class TractorBlockRegistrationTest {
         assertTrue(registrations.contains("Registry.register(BuiltInRegistries.BLOCK, "
                         + "TractorIds.TRACTOR_EMITTER, TRACTOR_EMITTER_BLOCK)"),
                 "no player could place an emitter");
+        assertTrue(registrations.contains(".noOcclusion()"),
+                "its block is a thin plate, so without this the hull beside it would not be drawn");
         String block = sourceOf("modules", "voidcraft-adapter-fabric", "src", "main", "java",
                 "dev", "voidcraft", "adapter", "fabric", "tractor", "TractorEmitterBlock.java");
         assertTrue(block.contains("BlockStateProperties.FACING"),

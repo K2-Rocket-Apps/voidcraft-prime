@@ -9,7 +9,7 @@ as Java reads it:
   parts:  byte count, then for each: byte name length, name, 3 levels of detail; each level: int corners, the corners,
           int indices, the indices as unsigned shorts
 
-Level 0 is the model as it was made. Level 1 joins corners closer than 0.006 of an emitter, level 2 closer than 0.02,
+Level 0 is the model as it was made, with its foot cut short. Level 1 joins corners closer than 0.006 of an emitter, level 2 closer than 0.02,
 for an emitter that is far off.
 """
 import json
@@ -19,6 +19,8 @@ import sys
 
 LEVELS = (0.0, 0.006, 0.02)
 INNER = -1
+# How far its foot goes into the hull, in emitters: 0.84 blocks on the widest, so that it never shows in a room below.
+FOOT = -0.12
 TAKES_COLOUR = {"field light", "hard light", "cell light", "seed light"}
 
 
@@ -93,7 +95,7 @@ def bake(source, target):
                 first = len(corners)
                 places = numbers(doc, blob, part["attributes"]["POSITION"])
                 normals = numbers(doc, blob, part["attributes"]["NORMAL"])
-                corners += [(at, normal, part["material"]) for at, normal in zip(places, normals)]
+                corners += [((at[0], max(at[1], FOOT), at[2]), normal, part["material"]) for at, normal in zip(places, normals)]
                 index = numbers(doc, blob, part["indices"])
                 triangles += [tuple(first + i for i in index[n:n + 3]) for n in range(0, len(index), 3)]
             parts.append((node["name"], corners, triangles))

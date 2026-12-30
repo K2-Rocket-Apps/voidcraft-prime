@@ -1,8 +1,6 @@
 {
-  "parent": "block/orientable",
+  "parent": "voidcraft:block/tractor_emitter_plate",
   "textures": {
-    "top": "voidcraft:block/tractor_emitter_side_light",
-    "front": "voidcraft:block/tractor_emitter_front_light",
-    "side": "voidcraft:block/tractor_emitter_side_light"
+    "plate": "voidcraft:block/tractor_emitter_side_light"
   }
 }

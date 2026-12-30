@@ -71,6 +71,8 @@ public final class TractorRegistrations {
                 .mapColor(MapColor.COLOR_LIGHT_BLUE)
                 .strength(strength, resistance)
                 .sound(SoundType.METAL)
+                // Its block is a plate under what TractorLook draws, so the hull beside it has to be drawn too.
+                .noOcclusion()
                 .requiresCorrectToolForDrops(), ComponentClassStats.tractorEmitter(grade));
     }
 }

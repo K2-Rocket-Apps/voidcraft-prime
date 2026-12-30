@@ -64,6 +64,17 @@ class EmitterModelTest {
     }
 
     @Test
+    void itsFootStaysInsideTheBlockItStandsOn() throws IOException {
+        for (EmitterModel.Mesh[] levels : graviton().parts().values()) {
+            for (EmitterModel.Mesh mesh : levels) {
+                for (int i = 1; i < mesh.places().length; i += 3) {
+                    assertTrue(mesh.places()[i] * 7.0f > -0.9f, "the widest would reach through a one block hull");
+                }
+            }
+        }
+    }
+
+    @Test
     void lampsSayWhetherTheyTakeTheColourOfTheMomentAndPaintKeepsItsShade() throws IOException {
         List<EmitterModel.Material> materials = graviton().materials();
         EmitterMesh paint = EmitterMesh.of(materials.get(0));

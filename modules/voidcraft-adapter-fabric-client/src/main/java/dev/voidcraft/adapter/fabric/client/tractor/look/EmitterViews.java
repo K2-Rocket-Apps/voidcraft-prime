@@ -35,7 +35,7 @@ final class EmitterViews {
     /** What is remembered of an emitter from frame to frame. */
     private static final class Kept {
         private final EmitterMotion motion = new EmitterMotion();
-        private double width;
+        private EmitterRoom.Place place;
         private double looked = Double.NEGATIVE_INFINITY;
         private double seen;
         private Matrix4f stand;
@@ -73,14 +73,14 @@ final class EmitterViews {
         kept.seen = seconds;
         if (Math.abs(seconds - kept.looked) > LOOKS_AGAIN) {
             kept.looked = seconds;
-            kept.width = EmitterRoom.width(grade, hull(level, at, facing));
+            kept.place = EmitterRoom.place(grade, hull(level, at, facing));
         }
         GravitonPose.State state = kept.motion.at(told, seconds);
         state = calm ? EmitterMotion.calm(state) : state;
         kept.pose = GravitonPose.of(state, seconds, kept.motion.turned());
         // The block itself is solid: the light is what falls on the side it faces.
         SEEN.add(new Seen(kept, new Matrix4f(poses.last().pose()).mul(EmitterRoom.stand(facing.getStepX(),
-                facing.getStepY(), facing.getStepZ(), kept.width)), state, LevelRenderer.getLightColor(level,
+                facing.getStepY(), facing.getStepZ(), kept.place)), state, LevelRenderer.getLightColor(level,
                 at.relative(facing))));
         PLACED.put(at.immutable(), kept);
     }
@@ -96,7 +96,7 @@ final class EmitterViews {
             Kept kept = seen.kept();
             kept.stand = new Matrix4f(away).mul(seen.pose());
             double far = kept.stand.getTranslation(new Vector3f()).length();
-            all.add(new EmitterPainter.Drawn(kept.stand, EmitterRoom.level(far, kept.width), kept.pose,
+            all.add(new EmitterPainter.Drawn(kept.stand, EmitterRoom.level(far, kept.place.width()), kept.pose,
                     calm ? List.of() : EmitterSparks.of(kept.pose, seen.state(), seconds),
                     seen.light() >> 4 & 15, seen.light() >> 20 & 15));
         }
@@ -117,7 +117,8 @@ final class EmitterViews {
         }
         Vector3f core = kept.stand.transformPosition(new Vector3f((float) kept.pose.core().x,
                 (float) kept.pose.core().y, (float) kept.pose.core().z));
-        return Optional.of(new Root(new Vector3d(core), (kept.pose.radius() + 0.02) * kept.width, kept.width));
+        return Optional.of(new Root(new Vector3d(core), (kept.pose.radius() + 0.02) * kept.place.width(),
+                kept.place.width()));
     }
 
     static EmitterMotion.Told cold() {
