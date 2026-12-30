@@ -234,7 +234,7 @@ public final class HullSilhouetteReplicator {
     }
 
     /** HullOccupancy lays the grid from its minimum. BoxMesh centres each padded axis at half its cell count. */
-    private static float axis(int cell, int min, int count, double step, int resolution) {
+    static float axis(int cell, int min, int count, double step, int resolution) {
         return (float) (((cell + 0.5 - min) / step - count / 2.0) * 2.0 / resolution);
     }
 

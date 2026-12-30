@@ -3690,6 +3690,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         scienceReplication.useServerSeats(sensorObservers::serverSeat);
         // ADR-0134: contact shells beside the reports. The only place a decoy is told apart is here, server-side: the
         // shape behind one of an observer's decoys is its launcher's, read from that observer's own projections.
+        scienceReplication.useSubsystemMaps(discoveredSubsystems);
         scienceReplication.useSilhouettes(new ScienceReplicationHook.Silhouettes(hullSilhouettes,
                 new dev.voidcraft.replication.sensor.HullSilhouetteReplicator(hullSilhouettes),
                 new dev.voidcraft.domain.ewar.DecoyShapes(spoofProjections)::shapeOf));

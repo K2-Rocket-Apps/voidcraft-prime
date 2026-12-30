@@ -56,6 +56,14 @@ class TruthReductionTest {
                 ScanTier.DEEP, NONE).stream().noneMatch(b -> b.field() == KnowledgeField.SHIELD_REGION_CHARGE));
     }
 
+    @Test
+    void subsystemPagesRequireADeepWeaponsSeat() {
+        assertTrue(SurveyDetail.admits(ScanTier.DEEP, TACTICAL));
+        assertFalse(SurveyDetail.admits(ScanTier.BETTER, TACTICAL));
+        assertFalse(SurveyDetail.admits(ScanTier.DEEP, NONE));
+        assertFalse(SurveyDetail.admits(ScanTier.DEEP, SCIENCE));
+    }
+
     private static boolean carriesExact(List<BelievedField> believed, long value) {
         return believed.stream().anyMatch(field ->
                 field.value() instanceof DisclosedValue.Exact exact && exact.value() == value);

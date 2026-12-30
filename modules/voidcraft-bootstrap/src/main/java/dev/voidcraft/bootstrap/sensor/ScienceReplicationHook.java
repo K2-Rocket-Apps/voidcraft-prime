@@ -248,6 +248,11 @@ public final class ScienceReplicationHook {
     }
 
     private Optional<Silhouettes> silhouettes = Optional.empty();
+    private dev.voidcraft.replication.sensor.SubsystemMapReplicator maps;
+
+    public void useSubsystemMaps(dev.voidcraft.domain.sensor.DiscoveredSubsystems scans) {
+        maps = new dev.voidcraft.replication.sensor.SubsystemMapReplicator(scans);
+    }
 
     /**
      * Hands each player seat's own sensor picture to the ship computer's tap as it is built (ADR-0136 D5).
@@ -349,14 +354,27 @@ public final class ScienceReplicationHook {
         // Never in a tick the actor was sent a report, by any of their observers: each channel fits ADR-0003's per-tick
         // ceiling on its own, and a report and a shell together might not. The replicator is asked only for actors sent
         // nothing else this tick, because what it returns it records as sent.
+        if (maps != null) {
+            maps.retain(shellSeats);
+        }
         if (silhouettes.isPresent()) {
+            var geometry = silhouettes.orElseThrow();
             for (ShellSeat seat : shellSeatsDue) {
                 if (sentTo.contains(seat.actor())) {
                     continue;
                 }
-                for (dev.voidcraft.contract.sensor.HullSilhouetteProjection shell : shellsDue(silhouettes.orElseThrow(),
-                        seat.knowledge(), seat.report(), now)) {
+                var due = shellsDue(geometry, seat.knowledge(), seat.report(), now);
+                for (var shell : due) {
                     dev.voidcraft.adapter.fabric.sensor.HullSilhouetteSend.send(seat.player(), shell);
+                }
+                if (maps != null && due.isEmpty()) {
+                    var observer = seat.knowledge().context().id();
+                    maps.due(seat.knowledge(), seat.report(), geometry.service(),
+                            ship -> geometry.shapeOf().apply(observer, ship), now).ifPresent(page -> {
+                                if (dev.voidcraft.adapter.fabric.sensor.SubsystemMapPacket.send(seat.player(), page)) {
+                                    sentTo.add(seat.actor());
+                                }
+                            });
                 }
             }
         }

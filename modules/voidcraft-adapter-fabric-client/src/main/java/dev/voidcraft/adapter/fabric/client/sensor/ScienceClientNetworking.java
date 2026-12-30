@@ -23,7 +23,21 @@ public final class ScienceClientNetworking {
                     } catch (RuntimeException malformed) {
                         return;
                     }
-                    client.execute(() -> ScienceClientState.accept(report));
+                    client.execute(() -> {
+                        ScienceClientState.accept(report);
+                        TacticalMapClient.retain(report);
+                    });
+                });
+        ClientPlayNetworking.registerGlobalReceiver(
+                dev.voidcraft.adapter.fabric.sensor.SubsystemMapPacket.CHANNEL,
+                (client, handler, buf, responseSender) -> {
+                    dev.voidcraft.contract.sensor.SubsystemMapProjection page;
+                    try {
+                        page = dev.voidcraft.adapter.fabric.sensor.SubsystemMapPacket.read(buf);
+                    } catch (RuntimeException malformed) {
+                        return;
+                    }
+                    client.execute(() -> TacticalMapClient.accept(page));
                 });
         // ADR-0134: a contact's exterior shell, sent once per change for the few contacts that warrant one.
         ClientPlayNetworking.registerGlobalReceiver(
@@ -41,11 +55,13 @@ public final class ScienceClientNetworking {
                 (handler, sender, client) -> client.execute(() -> {
                     ScienceClientState.reset();
                     HullSilhouetteClientState.reset();
+                    TacticalMapClient.reset();
                 }));
         ClientPlayConnectionEvents.DISCONNECT.register(
                 (handler, client) -> client.execute(() -> {
                     ScienceClientState.reset();
                     HullSilhouetteClientState.reset();
+                    TacticalMapClient.reset();
                 }));
     }
 }

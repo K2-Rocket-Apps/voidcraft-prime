@@ -1,0 +1,97 @@
+package dev.voidcraft.replication.sensor;
+
+import dev.voidcraft.contract.sensor.HullSilhouetteProjection;
+import dev.voidcraft.contract.sensor.ScienceProjection;
+import dev.voidcraft.contract.sensor.SubsystemMapProjection;
+import dev.voidcraft.domain.sensor.DiscoveredSubsystems;
+import dev.voidcraft.domain.sensor.ObserverKnowledge;
+import dev.voidcraft.domain.sensor.SurveyDetail;
+import dev.voidcraft.domain.sensor.silhouette.HullSilhouetteService;
+import dev.voidcraft.model.sensor.KnowledgeField;
+import dev.voidcraft.model.sensor.ObserverId;
+import dev.voidcraft.model.sensor.ScanTier;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.time.TickStamp;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
+
+/** One changed page a second. A decoy never borrows the identities of its launcher. */
+public final class SubsystemMapReplicator {
+    private record Sent(long tick, SubsystemMapProjection page, TickStamp observed) {
+    }
+
+    private final Map<ObserverId, Long> last = new HashMap<>();
+    private final Map<ObserverId, Sent> sent = new HashMap<>();
+    private final DiscoveredSubsystems scans;
+
+    public SubsystemMapReplicator(DiscoveredSubsystems scans) {
+        this.scans = scans;
+    }
+
+    public void retain(Set<ObserverId> active) {
+        last.keySet().retainAll(active);
+        sent.keySet().retainAll(active);
+    }
+
+    public Optional<SubsystemMapProjection> due(ObserverKnowledge knowledge, ScienceProjection report,
+            HullSilhouetteService hulls, Function<ShipKey, Optional<ShipKey>> shapeOf, TickStamp now) {
+        var id = knowledge.context().id();
+        var previous = sent.get(id);
+        var solution = report.solution().filter(s -> SurveyDetail.admits(s.tier(), knowledge.context().grants()));
+        var contact = solution.flatMap(s -> report.knowledge().contacts().stream()
+                .filter(c -> c.token().equals(s.contact()) && c.tier() == ScanTier.DEEP
+                        && c.carries(KnowledgeField.SUBSYSTEM_INVENTORY) && c.carries(KnowledgeField.SUBSYSTEM_HEALTH)
+                        && c.carries(KnowledgeField.SUBSYSTEM_CELLS) && c.carries(KnowledgeField.HULL_SILHOUETTE))
+                .findFirst());
+        var held = contact.flatMap(c -> knowledge.byToken(c.token())).filter(r -> !r.spoofed());
+        if (held.isEmpty()) {
+            sent.remove(id);
+            return Optional.empty();
+        }
+        var record = held.orElseThrow();
+        if (now.tick() - last.getOrDefault(id, -20L) < 20 || previous != null
+                && previous.page().token().equals(record.token())
+                && previous.observed().equals(record.lastObserved())) {
+            return Optional.empty();
+        }
+        var ship = record.target();
+        if (shapeOf.apply(ship).filter(ship::equals).isEmpty()) {
+            return Optional.empty();
+        }
+        var snapshot = hulls.shells(ship, 0, record.lastObserved().tick()).orElse(null);
+        if (snapshot == null || snapshot.detail().isEmpty()) {
+            return Optional.empty();
+        }
+        var detail = scans.detailOf(id, ship, record.lastObserved());
+        var grid = snapshot.detail().orElseThrow();
+        var min = snapshot.extent().min();
+        double step = snapshot.cellSize(grid.resolution());
+        var rows = new ArrayList<SubsystemMapProjection.Part>();
+        for (var part : detail.cells()) {
+            var p = part.cell();
+            if (!snapshot.extent().contains(p)) {
+                continue;
+            }
+            var point = new HullSilhouetteProjection.Marker(p.x(), p.y(), p.z(),
+                    HullSilhouetteReplicator.axis(p.x(), min.x(), grid.sizeX(), step, grid.resolution()),
+                    HullSilhouetteReplicator.axis(p.y(), min.y(), grid.sizeY(), step, grid.resolution()),
+                    HullSilhouetteReplicator.axis(p.z(), min.z(), grid.sizeZ(), step, grid.resolution()));
+            rows.add(new SubsystemMapProjection.Part(point, part.type(), part.percent()));
+        }
+        var page = new SubsystemMapProjection(record.token(), rows);
+        if (previous != null && page.equals(previous.page())) {
+            sent.put(id, new Sent(previous.tick(), page, record.lastObserved()));
+            return Optional.empty();
+        }
+        if (previous == null && rows.isEmpty()) {
+            return Optional.empty();
+        }
+        last.put(id, now.tick());
+        sent.put(id, new Sent(now.tick(), page, record.lastObserved()));
+        return Optional.of(page);
+    }
+}

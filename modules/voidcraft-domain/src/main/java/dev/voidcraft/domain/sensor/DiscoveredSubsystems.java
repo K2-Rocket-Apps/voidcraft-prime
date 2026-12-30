@@ -59,7 +59,8 @@ public final class DiscoveredSubsystems {
         }
     }
 
-    private record Analysis(Discovery current, Map<HullArea, Discovery> regions, PowerNetworkSurvey networks) {
+    private record Analysis(Discovery current, Map<HullArea, Discovery> regions, PowerNetworkSurvey networks,
+            SurveyDetail detail) {
     }
 
     private final Map<ObserverId, LinkedHashMap<ShipKey, Analysis>> byObserver =
@@ -93,6 +94,11 @@ public final class DiscoveredSubsystems {
     /** A new region replaces just that region. The unqualified index always refers to the latest report. */
     void record(ObserverId observer, ShipKey target, List<SubsystemIdentity> subsystems, TickStamp now,
             Optional<HullArea> area, PowerNetworkSurvey networks) {
+        record(observer, target, subsystems, now, area, networks, SurveyDetail.EMPTY);
+    }
+
+    void record(ObserverId observer, ShipKey target, List<SubsystemIdentity> subsystems, TickStamp now,
+            Optional<HullArea> area, PowerNetworkSurvey networks, SurveyDetail detail) {
         Objects.requireNonNull(observer, "observer");
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(subsystems, "subsystems");
@@ -111,7 +117,14 @@ public final class DiscoveredSubsystems {
             }
             regions.put(area.get(), current);
         }
-        targets.put(target, new Analysis(current, Map.copyOf(regions), networks));
+        targets.put(target, new Analysis(current, Map.copyOf(regions), networks, detail));
+    }
+
+    /** The map must belong to exactly this observer's current accepted analysis. */
+    public SurveyDetail detailOf(ObserverId observer, ShipKey target, TickStamp observed) {
+        var targets = byObserver.get(observer);
+        var held = targets == null ? null : targets.get(target);
+        return held == null || !held.current().discoveredAt().equals(observed) ? SurveyDetail.EMPTY : held.detail();
     }
 
     PowerNetworkSurvey networksOf(ObserverId observer, ShipKey target) {

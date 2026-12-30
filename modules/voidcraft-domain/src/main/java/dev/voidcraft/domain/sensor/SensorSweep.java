@@ -366,8 +366,11 @@ public final class SensorSweep {
         List<SubsystemIdentity> subsystems = deepest.atLeast(ScanTier.DEEP)
                 ? components.identities(scan.orElseThrow()) : List.of();
         Optional<HullArea> area = region.map(SurveyRegion::area);
+        boolean detailed = earned.entrySet().stream().anyMatch(e -> SurveyDetail.admits(
+                e.getValue().returned().tier(), e.getKey().context().grants()));
+        var detail = detailed ? components.detail(scan.orElseThrow()) : SurveyDetail.EMPTY;
         earned.forEach((knowledge, best) -> applyObservation(
-                knowledge, candidate, assembled, best, subsystems, area, now, tally));
+                knowledge, candidate, assembled, best, subsystems, area, detail, now, tally));
     }
 
     /**
@@ -459,6 +462,7 @@ public final class SensorSweep {
             EarnedReturn best,
             List<SubsystemIdentity> subsystems,
             Optional<HullArea> area,
+            SurveyDetail detail,
             TickStamp now,
             Tally tally) {
         ScanReturn returned = best.returned();
@@ -519,7 +523,9 @@ public final class SensorSweep {
         tally.observationsApplied++;
         if (returned.tier().atLeast(ScanTier.DEEP) && !observation.spoofed()
                 && knowledge.of(candidate.ship()).filter(record -> record.tier() == ScanTier.DEEP).isPresent()) {
-            discovered.record(knowledge.context().id(), candidate.ship(), subsystems, now, area, networks);
+            var heldDetail = SurveyDetail.admits(returned.tier(), knowledge.context().grants())
+                    ? detail : SurveyDetail.EMPTY;
+            discovered.record(knowledge.context().id(), candidate.ship(), subsystems, now, area, networks, heldDetail);
             tally.analysesRecorded++;
         }
     }

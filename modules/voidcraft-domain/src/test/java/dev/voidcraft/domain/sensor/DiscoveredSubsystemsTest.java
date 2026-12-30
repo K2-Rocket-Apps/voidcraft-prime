@@ -25,6 +25,20 @@ class DiscoveredSubsystemsTest {
     private static final ShipKey TARGET = new ShipKey(500L);
     private static final TickStamp NOW = new TickStamp(100L);
 
+    @Test
+    void detailBelongsToOneObserverOneReturnAndDoesNotGrantNewAimIndices() {
+        var ledger = new DiscoveredSubsystems(2);
+        var detail = new SurveyDetail(List.of(
+                new SurveyDetail.Cell(new BlockCell(3, 5, 7), SubsystemClass.POWER_STORAGE, 42)));
+        ledger.record(ALICE, TARGET, twoSubsystems(), NOW, java.util.Optional.empty(), PowerNetworkSurvey.NONE, detail);
+        assertEquals(detail, ledger.detailOf(ALICE, TARGET, NOW));
+        assertEquals(SurveyDetail.EMPTY, ledger.detailOf(BOB, TARGET, NOW));
+        assertEquals(SurveyDetail.EMPTY, ledger.detailOf(ALICE, TARGET, new TickStamp(200)));
+        assertTrue(ledger.resolve(ALICE, TARGET, 2).isEmpty());
+        ledger.forgetObserver(ALICE);
+        assertEquals(SurveyDetail.EMPTY, ledger.detailOf(ALICE, TARGET, NOW));
+    }
+
     private static List<SubsystemIdentity> twoSubsystems() {
         return List.of(
                 new SubsystemIdentity(0, new ComponentKey(10L), new ComponentRevision(3L),
