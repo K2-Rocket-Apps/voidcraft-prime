@@ -212,6 +212,21 @@ class TacticalSegmentTest {
     }
 
     @Test
+    void bridgeFontCoalescesTheFullHeightOfStraightStemsWithoutFillingCounters() {
+        assertEquals(0, BridgeGlass.strokes(' ').length);
+        assertEquals(3, BridgeGlass.strokes('I').length);
+        int[] rows = new int[8];
+        for (var rect : BridgeGlass.strokes('O')) {
+            int bits = ((1 << rect.width()) - 1) << (5 - rect.x() - rect.width());
+            for (int row = rect.y(); row < rect.y() + rect.height(); row++) {
+                assertEquals(0, rows[row] & bits);
+                rows[row] |= bits;
+            }
+        }
+        org.junit.jupiter.api.Assertions.assertArrayEquals(new int[] {14, 17, 17, 17, 17, 17, 14, 0}, rows);
+    }
+
+    @Test
     void readoutRowsFollowTheContactHeaderAtThirtyFiveMillisecondIntervals() {
         assertEquals(0, BridgeGlass.readoutRow(.18, 0, false), 1e-9);
         assertEquals(.875, BridgeGlass.readoutRow(.305, 0, false), 1e-9);

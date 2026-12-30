@@ -279,6 +279,46 @@ final class BridgeGlass {
         return (c >= 32 && c <= 126 ? c - 32 : 31) * 9;
     }
 
+    record Stroke(int x, int y, int width, int height) {}
+
+    private static final Stroke[][] FONT = buildFont();
+
+    // Merge common vertical stems once. The shadow and foreground then use the same non-overlapping rectangles.
+    private static Stroke[][] buildFont() {
+        var result = new Stroke[DOTS.length() / 9][];
+        for (int i = 0; i < result.length; i++) {
+            int[] rows = new int[8];
+            for (int j = 0; j < rows.length; j++) {
+                rows[j] = Character.digit(DOTS.charAt(9 * i + j), 32);
+            }
+            var strokes = new java.util.ArrayList<Stroke>();
+            for (int y = 0; y < rows.length; y++) {
+                for (int x = 0; x < 5; x++) {
+                    if ((rows[y] & (16 >> x)) == 0) {
+                        continue;
+                    }
+                    int end = x + 1;
+                    while (end < 5 && (rows[y] & (16 >> end)) != 0) {
+                        end++;
+                    }
+                    int mask = ((1 << (end - x)) - 1) << (5 - end);
+                    int bottom = y;
+                    int run = mask | (mask << 1) | (mask >> 1);
+                    while (bottom < rows.length && (rows[bottom] & run) == mask) {
+                        rows[bottom++] &= ~mask;
+                    }
+                    strokes.add(new Stroke(x, y, end - x, bottom - y));
+                }
+            }
+            result[i] = strokes.toArray(Stroke[]::new);
+        }
+        return result;
+    }
+
+    static Stroke[] strokes(char letter) {
+        return FONT[glyph(letter) / 9];
+    }
+
     static int length(String s) {
         int n = 0;
         for (int i = 0; i < s.length(); i++) {
@@ -295,21 +335,16 @@ final class BridgeGlass {
         double unit = Math.min(size * k, max / n);
         x -= align * n * unit * .5;
         y -= unit * 3.5;
+        lettering(s, x + unit * .8, y + unit * .8, unit, 0, .6);
+        lettering(s, x, y, unit, colour, 1);
+    }
+
+    private void lettering(String s, double x, double y, double unit, int colour, double alpha) {
         for (int i = 0; i < s.length(); i++) {
             int offset = glyph(s.charAt(i));
-            for (int r = 0; r < 8; r++) {
-                int pixels = Character.digit(DOTS.charAt(offset + r), 32);
-                for (int c = 0; c < 5 && pixels > 0; c++) {
-                    if ((pixels & (16 >> c)) == 0) {
-                        continue;
-                    }
-                    int end = c + 1;
-                    while (end < 5 && (pixels & (16 >> end)) != 0) {
-                        end++;
-                    }
-                    fill(x + unit * c, y + r * unit, unit * (end - c), unit, colour, 1);
-                    c = end - 1;
-                }
+            for (Stroke stroke : strokes(s.charAt(i))) {
+                fill(x + unit * stroke.x, y + unit * stroke.y,
+                        unit * stroke.width, unit * stroke.height, colour, alpha);
             }
             x += unit * (DOTS.charAt(offset + 8) - '0' + 1);
         }
@@ -340,9 +375,8 @@ final class BridgeGlass {
 
     void paint(double x, double y, double w, double h, double corner, int edge, int top, int bottom,
             double opacity, double strength, double width) {
-        double r = x + w, v = y + h;
+        double r = x + w;
         double c = Math.min(k * corner, Math.min(w, h) / 2);
-        double[] path = {x + c, y, r, y, r, v - c, r - c, v, x, v, x, y + c};
         p.normal();
         int steps = Math.max(9, Math.min(40, (int) h));
         for (int i = 0; i < steps; i++) {
@@ -351,7 +385,31 @@ final class BridgeGlass {
                     r - Math.max(0, by + c - h), y + by, x + Math.max(0, c - by), y + by,
                     blend(top, bottom, (i + .5) / steps), opacity);
         }
-        p.outline(path, 6, edge, strength, k * width);
+        rim(x, y, w, h, c, edge, strength, k * width);
+    }
+
+    private void rim(double x, double y, double w, double h, double c, int colour, double opacity, double width) {
+        if (opacity <= 0) {
+            return;
+        }
+        double i = width / 2;
+        double right = x + w - i, bottom = y + h - i;
+        x += i;
+        y += i;
+        fill(x + c, y - i, w - c - i, width, colour, opacity);
+        fill(right - i, y, width, h - c - width, colour, opacity);
+        stroke(right, bottom - c, right - c, bottom, width, colour, opacity);
+        fill(x - i, bottom - i, w - c - i, width, colour, opacity);
+        fill(x - i, y + c, width, h - c - width, colour, opacity);
+        stroke(x, y + c, x + c, y, width, colour, opacity);
+    }
+
+    private void stroke(double x, double y, double u, double v, double width, int tint, double alpha) {
+        double length = Math.hypot(u - x, v - y);
+        if (length > .000001) {
+            double a = (y - v) * width / (2 * length), b = (u - x) * width / (2 * length);
+            p.quad(x + a, y + b, u + a, v + b, u - a, v - b, x - a, y - b, tint, alpha);
+        }
     }
 
     private void glow(double x, double y, double w, double h, double size, int tint, double alpha) {

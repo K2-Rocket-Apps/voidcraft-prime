@@ -1173,8 +1173,8 @@ final class BridgeTactical {
         g.fill(x, box.y() + g.u(24), g.k, g.u(21), colour, .85 * reveal);
         Box card = new Box(x, y, w, h);
         g.hit(card, () -> info = !info, null);
-        g.surface(card, blend(0x2f7f9c, colour, .6), blend(0x123140, colour, .13),
-                blend(0x081722, colour, .05), .95, .9, true);
+        g.paint(x, y, w, h, 4, blend(0x2f7f9c, colour, .6), blend(0x123140, colour, .13),
+                blend(0x081722, colour, .05), .95, .9, .9);
         g.fill(x + g.u(4), y + .5, w - g.u(4), g.k, blend(colour, WHITE, .45), .9 * reveal);
         g.p.clip(x, y, w, h);
         if (!still && !f.config.flashReduced() && age < .9) {
@@ -1188,9 +1188,14 @@ final class BridgeTactical {
         String state = fightStatus(ready);
         int sc = outOfFight() ? GOLD : ready ? GREEN : f.lockRgb();
         int badge = Math.min(w - g.u(25), g.u(BridgeGlass.length(state) + 8));
-        g.plate(new Box(l - g.u(2), y + g.u(2), badge, g.u(11)), sc, .26, true);
-        g.text(state, l + g.u(2), y + g.u(8), badge - g.u(5), blend(sc, WHITE, .35));
-        g.right(info ? "-" : "+", r, y + g.u(8), g.u(10), blend(colour, WHITE, .3));
+        g.paint(l - g.u(2), y + g.u(2), badge, g.u(11), 2, sc, blend(0x0a1a24, sc, .30),
+                blend(0x061019, sc, .18), 1, .9, .7);
+        g.text(state, l + g.u(2), y + 7.5 * g.k, badge - g.u(6), blend(sc, WHITE, .35));
+        int mark = blend(colour, WHITE, .3);
+        g.fill(r - 8 * g.k, y + 6.5 * g.k, 7 * g.k, 2 * g.k, mark, .9);
+        if (!info) {
+            g.fill(r - 5.5 * g.k, y + 4 * g.k, 2 * g.k, 7 * g.k, mark, .9);
+        }
         var hull = f.target.readings().hull();
         int bar = l + g.u(40), span = Math.max(1, r - bar - g.u(29));
         g.text(t("hull"), l, y + g.u(21), g.u(32), DIM);
@@ -1254,7 +1259,7 @@ final class BridgeTactical {
         int space = box.bottom() - top - g.u(8);
         if (space >= g.u(44)) {
             if (readSeen == 0 || f.nowMs - readSeen > 300) {
-                readAt = f.nowMs;
+                readAt = readSeen == 0 ? seen : f.nowMs;
                 readHeight = detail ? space / g.k : 17;
                 readHover = 0;
             }
