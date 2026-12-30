@@ -104,6 +104,34 @@ The extras disappeared on POWER because the selectable list still ended at sixte
       and reversed heading. MAP and FLEET have overlapping badges on the live eleven-contact plot.
       The battle still differs in range, enemy count, armour and observed damage.
 
+## Runs 20 through 24
+
+- [x] In run 20, nine of ten power parts were selectable. Run 21 included the breaker
+      alongside six reactors and three storage blocks. It completed 12 shots with 11 hits.
+      All eight system groups were available. A real click selected the 17th part.
+- [x] In runs 22 and 23, use BLOCK and ALL LIKE to pick the six observed reactors. Verify
+      selection on the server. Recheck the field shader after the overly bright run 22.
+      Run 23 showed separate battery labels, a dark field and the new optical pass on real imagery.
+- [x] Repeat the six-page recording at both playback speeds. In run 23 two shots hit
+      before the report expired. In run 24 eight shots hit before manual HOLD, followed by
+      the part and ALL LIKE checks. Both used the real DEEP Strake, 16 initial parts plus
+      48 further survey readings and an exterior with 8,290 faces. Video playhead skew
+      stayed below 10 ms. This measures playback synchronization only.
+- [x] Recheck the rising rim and block front at 0.55, 0.90, 1.20 and 1.99 seconds.
+      The scan now dims hull materials by system. Compare the lower density of glowing
+      internal blocks, especially in front of and below the power cluster.
+- [ ] Run 24 reveal, Power and fire segments measured -49.5, -49.0 and -36.0 dBFS RMS.
+      The 17 seat cues occupy 80,829 bytes, including CUT. Eight navigation and scan
+      samples use 12 kHz mono, combat samples remain 16 kHz. Recheck cue onset separately
+      from background battle sounds. The two recordings have different actual shot counts.
+- [ ] Check the independent GUNS, TARGET and chart camera positions across page switches.
+      Exercise direct PHASERS fire, selection highlights and the Shift-click mount controls.
+      Confirm the two-step Nullstar control cannot carry over to another target.
+- [ ] Check subsequent reveals by changing the designated contact. Page changes alone
+      should preserve the view. Recheck the inset crop, heading and shot tracking.
+- [ ] Live contacts, friendly orders and link consent still need a multiplayer comparison.
+      Preserve non-disclosure of unearned names, integrity, internal parts and threat data.
+
 ## Handover
 
 - [ ] No unexplained visual, audio or functional differences in the paired review.
