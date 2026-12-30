@@ -5075,8 +5075,11 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         long required = Math.max(1, facts.drive().requiredWattTicks());
         int charge = (int) Math.min(1000, record.chargeWattTicks() * 1000 / required);
         long eta = arrivalTicks(record, facts, machine.tuning().spinUpTicks(record.way()), clock);
+        // The master plan's section 7: how fast her warp can go. The factor she will fly at, and her top.
+        int top = Math.max(WarpFactors.MIN, Math.min(WarpFactors.MAX, facts.topFactor(record.way())));
+        int set = Math.min(top, flownFactor(record.ship(), record));
         return Optional.of(new dev.voidcraft.domain.warp.WarpScan.Field(record.state(), charge, record.way(), lowest,
-                facts.drive().coils(), record.leg().get(), eta));
+                facts.drive().coils(), record.leg().get(), eta, set, top));
     }
 
     /**

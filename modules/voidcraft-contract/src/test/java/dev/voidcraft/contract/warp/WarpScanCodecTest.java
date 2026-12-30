@@ -43,6 +43,23 @@ class WarpScanCodecTest {
         assertEquals(Optional.empty(), back.rows().get(1).band());
     }
 
+    /** The master plan's "how fast it can go": a capital reading's set and top factor cross the wire, version 3. */
+    @Test
+    void herFactorsRoundTrip() {
+        WarpFieldReading read = new WarpFieldReading(Optional.of(Warp.State.READY), 1000, false,
+                Optional.of(ComponentGrade.CAPITAL), 8, Optional.of(LANE), Optional.of(VAEL), "Sol", "Vael",
+                WarpFieldReading.UNKNOWN, Optional.of(Warp.Kind.NORMAL), 5, 7);
+        WarpScanProjection picture = new WarpScanProjection(WarpScanProjection.Status.READING,
+                Optional.of(ComponentGrade.CAPITAL), List.of(WarpScanProjection.Row.of(3, 271, -4, 12_500, read)));
+        byte[] bytes = codec.encode(picture);
+        assertEquals(3, WarpScanCodec.VERSION, "the row grew: the version moves");
+        assertEquals(3, bytes[0]);
+        WarpScanProjection.Row back = codec.decode(bytes).rows().get(0);
+        assertEquals(5, back.setFactor());
+        assertEquals(7, back.topFactor());
+        assertEquals(picture, codec.decode(bytes));
+    }
+
     /** What a light scanner may not read never reaches the wire: no lane name, no charge, no coils. */
     @Test
     void aLightReadingCarriesNothingMore() {

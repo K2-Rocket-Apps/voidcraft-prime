@@ -54,6 +54,35 @@ class WarpChasePageTest {
         }
     }
 
+    /**
+     * The master plan's section 7 item 1 and B10's solve: a capital scanner reads how fast her warp can go, so a
+     * forming field's row carries her set and top factor, and the page puts SLIPSTREAM's sum on it (her chase factor
+     * against yours) before she has gone. The catch itself is reckoned when she is in her lane.
+     */
+    @Test
+    void aFieldWhoseFactorIsReadShowsTheSumBeforeSheGoes() {
+        WarpScanProjection.Row slow = new WarpScanProjection.Row(3, 90, 0, 500, Optional.of(Warp.State.READY), 1000,
+                false, Optional.of(ComponentGrade.CAPITAL), 2, "Sol", "Alpha Centauri", -1,
+                Optional.of(Warp.Kind.NORMAL), 2, 3);
+        WarpScanProjection.Row fast = new WarpScanProjection.Row(4, 90, 0, 700, Optional.of(Warp.State.READY), 1000,
+                false, Optional.of(ComponentGrade.CAPITAL), 2, "Sol", "Sirius", -1, Optional.of(Warp.Kind.NORMAL), 6,
+                7);
+        WarpScanProjection picture = new WarpScanProjection(WarpScanProjection.Status.READING,
+                Optional.of(ComponentGrade.CAPITAL), List.of(slow, fast));
+        WarpChaseProjection page = WarpChasePage.build(Optional.of(picture), Optional.empty(), h -> 0, YOURS, 0, 6);
+
+        WarpChaseProjection.Row first = page.rows().get(0);
+        assertEquals(2, first.factor(), "her set factor");
+        assertEquals(3, first.topFactor(), "her top factor");
+        WarpChaseProjection.Catch sum = first.chance().orElseThrow();
+        assertEquals(YOURS, sum.yours());
+        assertEquals(SlipstreamSolve.chaseFactor(2, Warp.Kind.NORMAL), sum.hers());
+        assertEquals(Warp.Refusal.NOT_GONE_YET, sum.why(), "slower than you: the catch waits for her to go");
+        WarpChaseProjection.Catch second = page.rows().get(1).chance().orElseThrow();
+        assertEquals(Warp.Refusal.NOT_FASTER, second.why(), "as fast as you or faster: SLIPSTREAM cannot catch her");
+        assertEquals(SlipstreamSolve.chaseFactor(6, Warp.Kind.NORMAL), second.hers());
+    }
+
     @Test
     void nothingReadAndNoChaseIsTheEmptyPage() {
         assertEquals(WarpChaseProjection.NONE, WarpChasePage.build(Optional.empty(), Optional.empty(), h -> 0,

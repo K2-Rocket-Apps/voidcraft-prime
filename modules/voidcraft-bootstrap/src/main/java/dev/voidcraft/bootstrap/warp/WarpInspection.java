@@ -153,10 +153,11 @@ public final class WarpInspection {
         fittedLines(lines, fitted, !picture.rows().isEmpty());
         for (WarpScanProjection.Row row : picture.rows()) {
             lines.add(String.format(Locale.ROOT, "  field %d: bearing %d elevation %d range %d m; band %s charge %s"
-                            + " spinning %s; coils %s x%d; lane %s -> %s; drive %s; eta %s",
+                            + " spinning %s; coils %s x%d factor %s; lane %s -> %s; drive %s; eta %s",
                     row.handle(), row.bearingDegrees(), row.elevationDegrees(), row.rangeMetres(),
                     row.band().map(Enum::name).orElse("-"), known(row.chargePermille()), row.spinningUp(),
-                    row.coilClass().map(Enum::name).orElse("-"), row.coils(), blank(row.fromName()),
+                    row.coilClass().map(Enum::name).orElse("-"), row.coils(),
+                    row.setFactor() == 0 ? "-" : row.setFactor() + "/" + row.topFactor(), blank(row.fromName()),
                     blank(row.toName()), row.kind().map(Enum::name).orElse("-"), known(row.etaTicks())));
         }
         for (WarpScanProjection.WakeRow wake : picture.wakes()) {

@@ -17,8 +17,10 @@ import java.util.function.IntUnaryOperator;
  * ADR-0187 C9: the Helm chase page, built from what a crew's own warp scanner last read and from their pursuit. Pure:
  * the runtime gathers the inputs on the server thread once a second.
  *
- * <p>What it may show is what the picture shows: a forming field's drive, lane and time as her class reads them, and
- * a departed wake's drive and factor (a wake records both). Her factor in the field is not read, so a field row's is 0.
+ * <p>What it may show is what the picture shows: a forming field's drive, lane, time and (from a capital scanner up)
+ * her set and top factor as her class reads them, and a departed wake's drive and factor (a wake records both). A
+ * field whose factor is read carries SLIPSTREAM's sum, her chase factor against yours, before she has gone: NOT_FASTER
+ * when hers is as high as yours, else NOT_GONE_YET, because when and where the catch comes is reckoned in her lane.
  * The one chased is shown from the server's own reckoning, the numbers that decide the join (ADR-0187 C4): her crew
  * read her lane to order the chase, and the reckoning is what they chase by.
  */
@@ -81,11 +83,16 @@ final class WarpChasePage {
             if (!shown.add(field.handle())) {
                 continue;
             }
-            Optional<WarpChaseProjection.Catch> chance = field.toName().isEmpty()
-                    ? Optional.of(new WarpChaseProjection.Catch(Warp.Refusal.LANE_NOT_READ, 0, 0, yours, 0))
-                    : Optional.empty();
-            rows.add(new WarpChaseProjection.Row(field.handle(), FIELD, field.kind(), 0, field.fromName(),
-                    field.toName(), 0, ticks(field.etaTicks()), 0, chance));
+            Optional<WarpChaseProjection.Catch> chance = Optional.empty();
+            if (field.toName().isEmpty()) {
+                chance = Optional.of(new WarpChaseProjection.Catch(Warp.Refusal.LANE_NOT_READ, 0, 0, yours, 0));
+            } else if (field.setFactor() != 0 && field.kind().isPresent()) {
+                int hers = SlipstreamSolve.chaseFactor(field.setFactor(), field.kind().get());
+                chance = Optional.of(new WarpChaseProjection.Catch(hers >= yours ? Warp.Refusal.NOT_FASTER
+                        : Warp.Refusal.NOT_GONE_YET, 0, 0, yours, hers));
+            }
+            rows.add(new WarpChaseProjection.Row(field.handle(), FIELD, field.kind(), field.setFactor(),
+                    field.topFactor(), field.fromName(), field.toName(), 0, ticks(field.etaTicks()), 0, chance));
         }
         // The youngest wakes first: a young wake is one that can be caught, and old ones of ships long gone (a run of
         // chases in one arena left fifteen) would push it off the page's eight rows.

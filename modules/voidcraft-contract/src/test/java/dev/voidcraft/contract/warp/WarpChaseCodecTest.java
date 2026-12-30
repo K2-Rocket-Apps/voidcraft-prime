@@ -46,6 +46,24 @@ class WarpChaseCodecTest {
         assertArrayEquals(codec.encode(page), codec.encode(back));
     }
 
+    /** A field's row carries her top factor beside her set one (version 2), so the page can say how fast she can go. */
+    @Test
+    void herTopFactorRoundTrips() {
+        WarpChaseProjection.Row field = new WarpChaseProjection.Row(5, "Warp field", Optional.of(Warp.Kind.NORMAL), 5,
+                7, "Sol", "Sirius", 0, -1, 0, Optional.of(new WarpChaseProjection.Catch(Warp.Refusal.NOT_GONE_YET, 0,
+                        0, 8, 6)));
+        WarpChaseProjection page = new WarpChaseProjection(List.of(field), -1, WarpChaseProjection.Side.BEHIND,
+                Warp.ChaseJoin.NONE, 0, 6);
+        byte[] bytes = codec.encode(page);
+        assertEquals(2, WarpChaseCodec.VERSION);
+        assertEquals(2, bytes[0]);
+        WarpChaseProjection back = codec.decode(bytes);
+        assertEquals(page, back);
+        assertEquals(7, back.rows().get(0).topFactor());
+        assertThrows(IllegalArgumentException.class, () -> new WarpChaseProjection.Row(5, "Warp field",
+                Optional.empty(), 5, 4, "", "", 0, -1, 0, Optional.empty()), "a set factor above her top");
+    }
+
     @Test
     void theEmptyPageIsSmallAndRoundTrips() {
         byte[] bytes = codec.encode(WarpChaseProjection.NONE);

@@ -19,14 +19,14 @@ import java.util.Optional;
  */
 public final class WarpChaseCodec {
 
-    /** The wire version. */
-    public static final int VERSION = 1;
+    /** The wire version: 2 since a row carries her top factor. */
+    public static final int VERSION = 2;
 
     private static final int NONE = 255;
     private static final int NAME_BYTES = 2 + 3 * WarpFieldReading.NAME_LIMIT;
 
     /** The most one row takes: three names at their longest, three bytes a char. */
-    public static final int MAX_ROW_BYTES = 4 + NAME_BYTES + 1 + 1 + 2 * NAME_BYTES + 2 + 4 + 4 + 1
+    public static final int MAX_ROW_BYTES = 4 + NAME_BYTES + 1 + 1 + 1 + 2 * NAME_BYTES + 2 + 4 + 4 + 1
             + (1 + 4 + 2 + 1 + 1);
 
     /** The most one page takes. */
@@ -52,6 +52,7 @@ public final class WarpChaseCodec {
                 out.writeUTF(row.label());
                 out.writeByte(row.kind().map(Enum::ordinal).orElse(NONE));
                 out.writeByte(row.factor());
+                out.writeByte(row.topFactor());
                 out.writeUTF(row.fromName());
                 out.writeUTF(row.toName());
                 out.writeShort(row.progressPermille());
@@ -108,6 +109,7 @@ public final class WarpChaseCodec {
                 Optional<Warp.Kind> kind = kindCode == NONE ? Optional.empty()
                         : Optional.of(constant(Warp.Kind.values(), kindCode));
                 int factor = in.readUnsignedByte();
+                int top = in.readUnsignedByte();
                 String from = in.readUTF();
                 String to = in.readUTF();
                 int progress = in.readUnsignedShort();
@@ -126,7 +128,7 @@ public final class WarpChaseCodec {
                     int hers = in.readUnsignedByte();
                     chance = Optional.of(new WarpChaseProjection.Catch(why, ticks, permille, yours, hers));
                 }
-                rows.add(new WarpChaseProjection.Row(handle, label, kind, factor, from, to, progress, eta, age,
+                rows.add(new WarpChaseProjection.Row(handle, label, kind, factor, top, from, to, progress, eta, age,
                         chance));
             }
             if (in.available() != 0) {

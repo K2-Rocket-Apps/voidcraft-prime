@@ -2,6 +2,7 @@ package dev.voidcraft.domain.warp;
 
 import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.warp.Warp;
+import dev.voidcraft.model.warp.WarpFactors;
 import dev.voidcraft.model.warp.WarpFieldReading;
 import dev.voidcraft.model.warp.WarpScannerClasses;
 import java.util.Objects;
@@ -26,17 +27,26 @@ public final class WarpScan {
      * @param coils how many coils she carries, at least one
      * @param leg the lane she is lined up on
      * @param etaTicks the server's best figure for how long until she arrives at the lane's end, ticks
+     * @param setFactor the factor she will fly at, 1 to 9
+     * @param topFactor the highest her coils and core reach, at least {@code setFactor}
      */
     public record Field(Warp.State state, int chargePermille, Warp.Kind kind, ComponentGrade coilClass, int coils,
-            WarpLeg leg, long etaTicks) {
+            WarpLeg leg, long etaTicks, int setFactor, int topFactor) {
         public Field {
             Objects.requireNonNull(state, "state");
             Objects.requireNonNull(kind, "kind");
             Objects.requireNonNull(coilClass, "coilClass");
             Objects.requireNonNull(leg, "leg");
-            if (chargePermille < 0 || chargePermille > 1000 || coils < 1 || etaTicks < 0) {
+            if (chargePermille < 0 || chargePermille > 1000 || coils < 1 || etaTicks < 0
+                    || setFactor < WarpFactors.MIN || setFactor > topFactor || topFactor > WarpFactors.MAX) {
                 throw new IllegalArgumentException("invalid warp field");
             }
+        }
+
+        /** A field whose factors do not matter to the caller: factor 1 of 1. */
+        public Field(Warp.State state, int chargePermille, Warp.Kind kind, ComponentGrade coilClass, int coils,
+                WarpLeg leg, long etaTicks) {
+            this(state, chargePermille, kind, coilClass, coils, leg, etaTicks, WarpFactors.MIN, WarpFactors.MIN);
         }
     }
 
@@ -80,7 +90,7 @@ public final class WarpScan {
                 Optional.of(field.leg().to()), name(field.leg().fromName(), field.leg().from()),
                 name(field.leg().toName(), field.leg().to()),
                 WarpScannerClasses.readsEta(grade) ? field.etaTicks() : WarpFieldReading.UNKNOWN,
-                Optional.of(field.kind())));
+                Optional.of(field.kind()), field.setFactor(), field.topFactor()));
     }
 
     private static String name(String name, dev.voidcraft.model.celestial.CelestialKey key) {

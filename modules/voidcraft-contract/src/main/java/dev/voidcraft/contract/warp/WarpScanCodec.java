@@ -20,8 +20,8 @@ import java.util.Optional;
  */
 public final class WarpScanCodec {
 
-    /** The wire version. */
-    public static final int VERSION = 2;
+    /** The wire version: 3 since a capital reading carries her set and top factor with her coils. */
+    public static final int VERSION = 3;
 
     private static final int NONE = 255;
     private static final int BAND = 1;
@@ -30,7 +30,7 @@ public final class WarpScanCodec {
     private static final int KIND = 8;
 
     /** The most one row takes: names at their longest, three bytes a char. */
-    public static final int MAX_ROW_BYTES = 4 + 2 + 1 + 4 + 1 + 1 + 2 + 1 + 1
+    public static final int MAX_ROW_BYTES = 4 + 2 + 1 + 4 + 1 + 1 + 2 + 1 + 1 + 1 + 1
             + 2 * (2 + 3 * WarpFieldReading.NAME_LIMIT) + 8 + 1;
 
     /** The most one wake takes. */
@@ -70,6 +70,9 @@ public final class WarpScanCodec {
                 if (row.coilClass().isPresent()) {
                     out.writeByte(row.coilClass().get().ordinal());
                     out.writeByte(row.coils());
+                    // Her factors are read with her coils, from a capital scanner up: 0 and 0 when not read.
+                    out.writeByte(row.setFactor());
+                    out.writeByte(row.topFactor());
                 }
                 out.writeUTF(row.fromName());
                 out.writeUTF(row.toName());
@@ -152,9 +155,13 @@ public final class WarpScanCodec {
                 }
                 Optional<ComponentGrade> coilClass = Optional.empty();
                 int coils = 0;
+                int setFactor = 0;
+                int topFactor = 0;
                 if ((flags & COILS) != 0) {
                     coilClass = Optional.of(constant(ComponentGrade.values(), in.readUnsignedByte()));
                     coils = in.readUnsignedByte();
+                    setFactor = in.readUnsignedByte();
+                    topFactor = in.readUnsignedByte();
                 }
                 String from = in.readUTF();
                 String to = in.readUTF();
@@ -162,7 +169,7 @@ public final class WarpScanCodec {
                 Optional<Warp.Kind> kind = (flags & KIND) == 0 ? Optional.empty()
                         : Optional.of(constant(Warp.Kind.values(), in.readUnsignedByte()));
                 rows.add(new WarpScanProjection.Row(handle, bearing, elevation, range, band, charge,
-                        (flags & SPINNING) != 0, coilClass, coils, from, to, eta, kind));
+                        (flags & SPINNING) != 0, coilClass, coils, from, to, eta, kind, setFactor, topFactor));
             }
             int wakeCount = in.readUnsignedByte();
             if (wakeCount > WarpScanProjection.MAX_WAKES) {
