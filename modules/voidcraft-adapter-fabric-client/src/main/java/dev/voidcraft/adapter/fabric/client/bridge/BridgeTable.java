@@ -31,6 +31,7 @@ final class BridgeTable {
     int selectedFace;
     boolean firing;
     boolean outOfFight;
+    long completedAt = -1;
     private double dim;
     private double centreX, centreY;
     private final TacticalImpacts impacts = new TacticalImpacts();
@@ -974,11 +975,16 @@ final class BridgeTable {
         components.draw(g, camera, yaw, pitch, centreX, centreY, surface.unit,
                 salvo == null && screen.tab != 1 ? .34 : .85);
         g.pass(BridgePrograms.LOCK);
-        boolean firing = this.firing || firedAt >= screen.focusAt && f.nowMs - firedAt < 1600;
+        boolean finished = outOfFight && salvo != null && salvo.whole() && !salvo.destroy() && !this.firing;
+        boolean firing = !finished && (this.firing || firedAt >= screen.focusAt && f.nowMs - firedAt < 1600);
         if (!firing && !outOfFight && salvo != null && salvo.whole() && project(0, 0, 0, a)) {
             marks.whole(a[0], a[1], a[3]);
         }
-        if (firing || !outOfFight || salvo == null || !salvo.whole() || salvo.destroy()) {
+        if (finished) {
+            if (completedAt >= screen.focusAt && f.nowMs - completedAt < 2200) {
+                marks.finish(parts, (f.nowMs - completedAt) * .001);
+            }
+        } else {
             marks.draw(screen, salvo, firing, focused, parts);
         }
         if (screen.tab == 1 && (salvo == null || salvo.networkIndex() == 0)) {

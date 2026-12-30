@@ -126,6 +126,8 @@ final class TacticalMarks {
         }
         var f = glass.f;
         Pin current = null;
+        int count = pins.size();
+        double base = count > 90 ? 2.8 : count > 30 ? 3.9 : 5.6;
         war += ((firing ? .4 : 1) - war) * (reduced || fresh ? 1 : 1 - Math.exp(-8 * dt));
         for (Pin pin : pins) {
             if (firing && f.lock == LockState.LOCKED && pin.part.index() == index) {
@@ -136,35 +138,49 @@ final class TacticalMarks {
             if (t < 0) {
                 continue;
             }
-            double r = Math.max(5.6 * unit, pin.pixels * .82);
+            double r = Math.max(base * unit, pin.pixels * (count > 90 ? .62 : .82));
             boolean flash = t < .3 && !f.config.flashReduced();
-            corners(pin.x, pin.y, r * slam(t), flash ? WHITE : PICK, .95 * war, .72, .55);
+            corners(pin.x, pin.y, r * slam(t), flash ? WHITE : PICK, (count > 90 ? .7 : .95) * war, .72, .55);
             if (flash && t < .22) {
                 glass.p.ring(pin.x, pin.y, r * (1.2 + t * 9), WHITE, .5 * (1 - t / .22), .6 * unit);
             }
         }
         if (firing) {
             if (index >= 0) {
-                combat(current, true, -1);
+                combat(current, true, -1, false);
             }
         } else {
             lead = null;
             if (order.whole()) {
-                int known = 0, live = 0;
-                for (var part : parts) {
-                    if (part.hp() >= 0 && part.picked(order)) {
-                        known++;
-                        live += part.hp() > 0 ? 1 : 0;
-                    }
-                }
-                combat(null, false, known == 0 ? -1 : (double) live / known);
+                combat(null, false, wholeHealth(parts), false);
             } else if (!screen.boxMode && screen.tab < 2) {
                 labels(screen, order);
             }
         }
     }
 
-    private void combat(Pin focus, boolean firing, double ratio) {
+    private static double wholeHealth(List<TargetDesk.Part> parts) {
+        int known = 0, live = 0;
+        for (var part : parts) {
+            if (part.hp() >= 0) {
+                known++;
+                live += part.hp() > 0 ? 1 : 0;
+            }
+        }
+        return known == 0 ? -1 : (double) live / known;
+    }
+
+    void finish(List<TargetDesk.Part> parts, double elapsed) {
+        if (pins.isEmpty()) {
+            return;
+        }
+        double alpha = glass.p.alpha;
+        glass.p.alpha *= 1 - clamp((elapsed - 1.6) / .6);
+        combat(null, false, wholeHealth(parts), true);
+        glass.p.alpha = alpha;
+    }
+
+    private void combat(Pin focus, boolean firing, double ratio, boolean finished) {
         var cell = focus == null ? null : focus.part.cell();
         if (cell != null && lead != null && !cell.equals(lead) && !reduced) {
             previousX = sx.position;
@@ -195,17 +211,15 @@ final class TacticalMarks {
         double y = sy.follow((y0 + y1) / 2, 260, 26, dt, reset);
         double w = sw.follow((x1 - x0) / 2, 240, 22, dt, reset);
         double h = sh.follow((y1 - y0) / 2, 240, 22, dt, reset);
-        if (!firing) {
-            String label = net.minecraft.network.chat.Component.translatable("voidcraft.tactical.holo.whole_ship")
-                    .getString().toUpperCase(Locale.ROOT);
-            caption(label, ratio, x, y, w, h, GOLD, false);
+        if (!firing && !finished) {
+            wholeCaption(ratio, x, y, w, h);
             return;
         }
         double u = clamp(age / .34) - 1, turn = -u * u * u * 1.5;
         double far = -u * u * (2.4 * u + 1.4) * Math.max(60 * unit, 1.2 * w);
         double length = Math.min(12 * unit, Math.min(w, h) * .75 + 2 * unit);
         double co = Math.cos(turn), si = Math.sin(turn);
-        int rgb = 0xff5a4a;
+        int rgb = finished ? GOLD : 0xff5a4a;
         for (int i = 0; i < 4; i++) {
             int a = (i & 1) == 0 ? -1 : 1, b = (i & 2) == 0 ? -1 : 1;
             double px = x + a * (w + far) * co - b * (h + far) * si;
@@ -219,6 +233,10 @@ final class TacticalMarks {
             double b = y + h + q * 9 * unit, cut = 5 * unit;
             glass.p.outline(new double[] {l + cut, t, r, t, r, b - cut, r - cut, b, l, b, l, t + cut},
                     6, WHITE, .9 * (1 - q), 1.4 * unit);
+        }
+        if (finished) {
+            wholeCaption(ratio, x, y, w, h);
+            return;
         }
         if (focus != null) {
             for (int i = 0; i < 2; i++) {
@@ -434,6 +452,12 @@ final class TacticalMarks {
         glass.text(name, x + 5 * unit, y + 8 * unit, w - 8 * unit, WHITE);
         glass.p.alpha = before;
         return box;
+    }
+
+    private void wholeCaption(double ratio, double x, double y, double w, double h) {
+        String label = net.minecraft.network.chat.Component.translatable("voidcraft.tactical.holo.whole_ship")
+                .getString().toUpperCase(Locale.ROOT);
+        caption(label, ratio, x, y, w, h, GOLD, false);
     }
 
     private void single(Pin pin, double cx, double cy, double hw, double hh, int tint, boolean firing) {
