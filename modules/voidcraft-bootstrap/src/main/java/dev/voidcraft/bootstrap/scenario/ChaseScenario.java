@@ -87,6 +87,8 @@ public final class ChaseScenario implements ScenarioDefinition {
     static final int RIDE_TICKS = 900;
     /** The last words of every chase. */
     static final String OVER = "The chase is over.";
+    /** How long the tear's words stand before "all in" takes their place: the Movie's 3.4 s, near enough. */
+    static final int TEAR_READ_TICKS = 60;
     /** The cast picker's role for the ship chased. */
     static final String QUARRY_ROLE = "quarry";
     /** The cast picker's role for {@code chase-fly}'s one chaser. */
@@ -556,7 +558,7 @@ public final class ChaseScenario implements ScenarioDefinition {
      * @param quarryView whether the player is aboard the Kestrel
      * @param beat the beat
      * @param count how many chasers went, or (ALL_IN) are in
-     * @param seconds (CLOSING) seconds to the first tear
+     * @param seconds (CLOSING, BREAKING) seconds to the first tear
      * @return the line; empty when the beat is not told from that bridge
      */
     static String words(Warp.Kind kind, boolean quarryView, Beat beat, int count, int seconds) {
@@ -574,21 +576,29 @@ public final class ChaseScenario implements ScenarioDefinition {
                     case TRANSWARP -> many ? count + " tunnels chase her down." : "A second tunnel chases her down.";
                     case RIPTIDE -> many ? count + " ships come up like comets." : "A ship comes up like a comet.";
                 };
-                case AHEAD, FIRST_IN -> "";
+                case AHEAD -> "";
                 case CLOSING -> switch (kind) {
                     case NORMAL -> (many ? count + " VESSELS" : "VESSEL") + " CLOSING IN." + contact;
                     case TRANSWARP -> "SOMETHING IS CHASING US. Behind, and closing.";
                     case RIPTIDE -> (many ? count + " VESSELS" : "VESSEL") + " COMING ALONGSIDE.";
                 };
+                // Up to the tear the wall holds: the Movie says only that they close in, and how soon.
                 case BREAKING -> switch (kind) {
-                    case NORMAL -> "WARP BUBBLE BREACHED." + (many ? " In " + count + " places." : "");
+                    case NORMAL -> (many ? count + " VESSELS" : "VESSEL") + " CLOSING IN." + contact;
                     case TRANSWARP -> "TUNNEL WALL CRACKING. Another tunnel is boring in.";
                     case RIPTIDE -> "Your stream is pulling " + (many ? "them" : "it") + " in.";
                 };
-                case ALL_IN -> switch (kind) {
-                    case NORMAL -> many ? "They're all round you." : "They're right beside you.";
+                // The tear: the first of them is through the wall.
+                case FIRST_IN -> switch (kind) {
+                    case NORMAL -> "WARP BUBBLE BREACHED." + (many ? " In " + count + " places."
+                            : " Vessel in your bubble.");
                     case TRANSWARP -> (many ? count + " VESSELS" : "VESSEL") + " IN OUR TUNNEL.";
                     case RIPTIDE -> many ? count + " SHIPS IN OUR STREAM." : "IT'S IN OUR STREAM.";
+                };
+                case ALL_IN -> (many ? "They're all round you." : "They're right beside you.") + switch (kind) {
+                    case NORMAL -> "";
+                    case TRANSWARP -> " Nobody slowed down.";
+                    case RIPTIDE -> " All in one stream.";
                 };
             };
         }
@@ -681,6 +691,8 @@ public final class ChaseScenario implements ScenarioDefinition {
         private long herTransitAt = -1;
         private long firstPoised = -1;
         private long lastIn = -1;
+        /** When the tear's own words were told: his ship's, or on her bridge the first through her wall. */
+        private long tornAt = -1;
         private boolean dropped;
         private boolean over;
         /** When the player was brought aboard (or would have been, with nobody to bring), -1 before. */
@@ -960,6 +972,7 @@ public final class ChaseScenario implements ScenarioDefinition {
                 }
                 tell(Beat.CLOSING, went.size(), (Math.max(0, soonest) + 19) / 20, beat);
             }
+            int toTear = soonest == Integer.MAX_VALUE ? 0 : (Math.max(0, soonest) + 19) / 20;
             for (int i : went) {
                 Warp.ChaseJoin join = orders.chase(chasers.get(i));
                 Warp.Refusal outran = orders.chaseOutrun(chasers.get(i));
@@ -974,11 +987,13 @@ public final class ChaseScenario implements ScenarioDefinition {
                 }
                 was.put(i, join);
                 if (join == Warp.ChaseJoin.BREAKING_IN) {
-                    tell(Beat.BREAKING, went.size(), 0, beat);
+                    tell(Beat.BREAKING, went.size(), toTear, beat);
                 } else if (join == Warp.ChaseJoin.IN_BUBBLE) {
                     in.add(i);
-                    if (i == 0 && !aboardQuarry) {
-                        tell(Beat.FIRST_IN, 1, 0, beat);
+                    if (i == 0 && !aboardQuarry || aboardQuarry && in.size() == 1) {
+                        // His own ship's tear, or on her bridge the first through her wall.
+                        tell(Beat.FIRST_IN, aboardQuarry ? went.size() : 1, 0, beat);
+                        tornAt = now;
                     } else if (went.size() > 1) {
                         // The others are told by name as they come in.
                         beat.accept(names.get(i) + " is in " + (aboardQuarry ? "your" : "her") + " "
@@ -992,6 +1007,9 @@ public final class ChaseScenario implements ScenarioDefinition {
             }
             if (lastIn < 0 && !in.isEmpty() && in.size() + failed.size() == went.size()) {
                 lastIn = now;
+            }
+            // Not in the tick of the tear itself: its words are read first, as the Movie holds them to all in.
+            if (lastIn >= 0 && (tornAt < 0 || now - tornAt >= TEAR_READ_TICKS)) {
                 tell(Beat.ALL_IN, in.size(), 0, beat);
             }
         }
