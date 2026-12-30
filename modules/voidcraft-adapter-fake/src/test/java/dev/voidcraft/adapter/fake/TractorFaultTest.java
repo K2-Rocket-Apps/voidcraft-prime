@@ -158,7 +158,8 @@ class TractorFaultTest {
                         TractorMode.HOLD, TractorAim.BORESIGHT, Optional.empty(), Optional.empty(), rig.world.tick())
                         .isApplied());
             }
-            rig.ticks(3);
+            // Tractor v2: eight acquire and charge (a charging emitter counts against the cap), then latch.
+            rig.ticks(70);
             assertEquals(8, rig.tractors.linkCount(), "eight latched");
             return lastRefusal(rig);
         });
@@ -209,6 +210,29 @@ class TractorFaultTest {
                 rig.world.setVelocities(rig.target, new WorldVector(40.0, 0, 0), WorldVector.ZERO);
                 rig.tick();
             }
+            return ended(rig).orElseThrow();
+        });
+        scenarios.put(TractorFaultCode.CANT_HOLD, () -> {
+            // Tractor v2: torn off, the warm beam re-latches the same hull by itself (HOLD), and is torn off again
+            // within the window: the second break is "can't hold her".
+            TractorWorld rig = latched(TractorMode.HOLD);
+            ShipFrame start = rig.world.frameOf(rig.target);
+            ShipFrame home = rig.world.frameOf(rig.source);
+            long ends = 0;
+            for (int tick = 0; tick < 200 && ends < 2; tick++) {
+                boolean held = rig.tractors.linkCount() > 0;
+                if (!held) {
+                    // Torn free, both hulls are put back where they were, the hull in the warm beam's reach.
+                    rig.world.reposition(rig.target, start.worldAnchor(), start.rotation());
+                    rig.world.reposition(rig.source, home.worldAnchor(), home.rotation());
+                    rig.world.setVelocities(rig.source, WorldVector.ZERO, WorldVector.ZERO);
+                }
+                rig.world.setVelocities(rig.target, held ? new WorldVector(40.0, 0, 0) : WorldVector.ZERO,
+                        WorldVector.ZERO);
+                rig.tick();
+                ends = rig.events.stream().filter(event -> event.kind() == TractorLinkHook.Kind.ENDED).count();
+            }
+            assertEquals(2, ends, rig.events.toString());
             return ended(rig).orElseThrow();
         });
         scenarios.put(TractorFaultCode.POWER_LOST, () -> {
@@ -296,7 +320,7 @@ class TractorFaultTest {
     /** A rig whose fixture emitter has latched the target in boresight, in the given mode. */
     private static TractorWorld latched(TractorMode mode) {
         TractorWorld rig = new TractorWorld();
-        assertTrue(rig.command(mode).isApplied());
+        assertTrue(rig.press(mode).isApplied());
         rig.tick();
         link(rig);
         return rig;

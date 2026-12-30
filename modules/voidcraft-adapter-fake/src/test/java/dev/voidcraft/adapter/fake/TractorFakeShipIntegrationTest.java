@@ -27,7 +27,7 @@ class TractorFakeShipIntegrationTest {
     @DisplayName("a boresight hold latches the first foreign hull and publishes equal and opposite forces")
     void boresightHoldLatchesAndPublishesEqualAndOpposite() {
         TractorWorld rig = new TractorWorld();
-        assertTrue(rig.command(TractorMode.HOLD).isApplied());
+        assertTrue(rig.press(TractorMode.HOLD).isApplied());
         rig.tick();
 
         TractorViews.Emitter emitter = rig.tractors.emittersOf(rig.source).get(0);
@@ -54,7 +54,7 @@ class TractorFakeShipIntegrationTest {
     @DisplayName("fake-ship momentum is conserved: m₁Δv₁ + m₂Δv₂ ≈ 0 while the beam works")
     void linearMomentumIsConserved() {
         TractorWorld rig = new TractorWorld();
-        rig.command(TractorMode.HOLD);
+        rig.press(TractorMode.HOLD);
         rig.tick();
         rig.world.setVelocities(rig.target, new WorldVector(1.5, 0.2, -0.3), WorldVector.ZERO);
         ShipKinematics sourceBefore = kinematics(rig, rig.source);
@@ -79,7 +79,7 @@ class TractorFakeShipIntegrationTest {
     @DisplayName("each hull turns the way r × F says: the target's off-centre latch, the source's emitter")
     void angularResponseMatchesLeverCrossForce() {
         TractorWorld rig = new TractorWorld();
-        rig.command(TractorMode.HOLD);
+        rig.press(TractorMode.HOLD);
         rig.tick();
         rig.world.setVelocities(rig.target, new WorldVector(1.0, 0, 0), WorldVector.ZERO);
         rig.ticks(3);
@@ -96,7 +96,7 @@ class TractorFakeShipIntegrationTest {
     @DisplayName("a pull reels the target in toward the standoff and settles into a hold")
     void pullReelsIn() {
         TractorWorld rig = new TractorWorld();
-        rig.command(TractorMode.PULL);
+        rig.press(TractorMode.PULL);
         rig.tick();
         double start = rig.tractors.emittersOf(rig.source).get(0).link().orElseThrow().beamLength();
         rig.ticks(200);
@@ -109,7 +109,7 @@ class TractorFakeShipIntegrationTest {
     @DisplayName("a release lets go at once: no tractor force is published on the next tick")
     void releaseStopsPublishing() {
         TractorWorld rig = new TractorWorld();
-        rig.command(TractorMode.HOLD);
+        rig.press(TractorMode.HOLD);
         rig.tick();
         rig.world.setVelocities(rig.target, new WorldVector(1.0, 0, 0), WorldVector.ZERO);
         rig.ticks(3);

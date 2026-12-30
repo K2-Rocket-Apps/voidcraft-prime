@@ -101,7 +101,14 @@ public enum TractorFaultCode {
     NO_DOCK_POINT(true, false, true),
 
     /** DOCK was asked for a hull that does not fit the dock point's bay (ADR-0081 D3). */
-    DOCK_UNFIT(true, false, true);
+    DOCK_UNFIT(true, false, true),
+
+    /**
+     * Tractor v2's "Can't hold her": the hull strained a beam of this ship off a second time within
+     * {@link TractorTuning#CANT_HOLD_TICKS}. Automatic re-latch does not answer it. Appended, so every earlier
+     * ordinal holds.
+     */
+    CANT_HOLD(false, true, true);
 
     private final boolean refusesEngage;
     private final boolean breaksLink;

@@ -27,6 +27,7 @@ import dev.voidcraft.model.tractor.TractorWire;
 import dev.voidcraft.model.tractor.TractorAim;
 import dev.voidcraft.model.tractor.TractorBehaviour;
 import dev.voidcraft.model.tractor.TractorMode;
+import dev.voidcraft.model.tractor.TractorTuning;
 import dev.voidcraft.replication.tractor.TractorBeamCoordinator;
 import dev.voidcraft.replication.tractor.TractorBeamProjector;
 import java.lang.management.ManagementFactory;
@@ -103,12 +104,14 @@ class TractorBudgetTest {
         }
 
         // The engages spend the line budget eight a tick, so 64 of them take eight ticks of walks, plus the
-        // pipeline's own ticks from a request to its P7 resolution and the latch ramp's first solve.
-        int latchTicks = harness.runUntil(null, 40, () -> harness.tractors.linkCount() == TUGS * EMITTERS_PER_TUG);
+        // pipeline's own ticks from a request to its P7 resolution, and tractor v2's cold start (boot and charge).
+        int coldStart = TractorTuning.STANDARD.cycle().coldStartTicks();
+        int latchTicks = harness.runUntil(null, 40 + coldStart,
+                () -> harness.tractors.linkCount() == TUGS * EMITTERS_PER_TUG);
         assertEquals(TUGS * EMITTERS_PER_TUG, harness.tractors.linkCount(),
                 "every engage latched: " + events.stream().filter(e -> e.kind() != TractorLinkHook.Kind.LATCHED)
                         .toList());
-        assertTrue(latchTicks <= TUGS * EMITTERS_PER_TUG / BEHAVIOUR.lineChecksPerTick() + 4,
+        assertTrue(latchTicks <= TUGS * EMITTERS_PER_TUG / BEHAVIOUR.lineChecksPerTick() + 4 + coldStart,
                 "the budget, not the fixture, set how long latching took: " + latchTicks + " ticks");
 
         TractorBeamCoordinator coordinator = new TractorBeamCoordinator();

@@ -474,6 +474,22 @@ public final class ScriptedCrew {
     }
 
     /**
+     * One of Tactical's tractor switches on one emitter slot (tractor v2): Arm, Stay armed, Auto re-latch, Power.
+     *
+     * @param gunner the Tactical seat
+     * @param slot the emitter slot, 1-based
+     * @param which the switch
+     * @param on whether it is on
+     * @return what the press came to
+     */
+    public CrewAction tractorSwitch(CrewSeat gunner, int slot, dev.voidcraft.model.tractor.TractorEmitterSwitch which,
+            boolean on) {
+        return press(gunner, "switched Tractor T" + slot + " " + which.name().toLowerCase(java.util.Locale.ROOT)
+                        + (on ? " on" : " off"),
+                TractorPresets.setSwitch(systems.bridge(), gunner.ship(), slot, which, on));
+    }
+
+    /**
      * Engineering's reactor output target.
      *
      * @param engineer the Engineering seat

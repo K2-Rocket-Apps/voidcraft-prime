@@ -417,7 +417,8 @@ class TacticalTractorKeysAuthorityTest {
     }
 
     private static TractorViews.Link latch(ScenarioHarness harness, ShipKey ship) {
-        harness.runUntil(null, 10, () -> emitter(harness, ship).link().isPresent());
+        // Tractor v2: a cold emitter boots and charges (60 ticks standard) before it latches.
+        harness.runUntil(null, 200, () -> emitter(harness, ship).link().isPresent());
         TractorViews.Emitter emitter = emitter(harness, ship);
         return emitter.link().orElseThrow(() -> new AssertionError("no latch: " + emitter));
     }

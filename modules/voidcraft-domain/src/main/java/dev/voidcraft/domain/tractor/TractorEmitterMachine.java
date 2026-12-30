@@ -310,6 +310,17 @@ public final class TractorEmitterMachine {
     }
 
     /**
+     * Heat tripped it while it held no beam (a charge that ran hot): whatever it was doing is lost.
+     *
+     * @param now this tick
+     */
+    public void trip(long now) {
+        ordered = false;
+        armed = false;
+        enter(TractorEmitterPhase.TRIPPED, now, 0);
+    }
+
+    /**
      * Holds a full charge for the group's sync latch, or lets it go.
      *
      * @param hold whether to hold

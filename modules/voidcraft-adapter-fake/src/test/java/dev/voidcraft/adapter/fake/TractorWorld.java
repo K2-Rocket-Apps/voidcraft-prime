@@ -171,6 +171,43 @@ final class TractorWorld {
                 Optional.empty(), Optional.empty(), world.tick());
     }
 
+    /**
+     * Presses an engage and waits out tractor v2's start: ticks until the emitter latches or the press is refused
+     * by name, at most {@link #START_LIMIT_TICKS}. The cold start is 60 ticks on the standard class.
+     *
+     * @param mode the engage
+     * @return what the press answered
+     */
+    TractorCommandResult press(TractorMode mode) {
+        return press(mode, TractorAim.BORESIGHT);
+    }
+
+    TractorCommandResult press(TractorMode mode, TractorAim aim) {
+        int heard = events.size();
+        TractorCommandResult result = command(mode, aim);
+        if (result.isApplied() && mode.engages()) {
+            settle(emitter, heard);
+        }
+        return result;
+    }
+
+    /** Ticks until {@code key} latches or is refused after event {@code heard}, at most START_LIMIT_TICKS. */
+    void settle(ComponentKey key, int heard) {
+        for (int tick = 0; tick < START_LIMIT_TICKS; tick++) {
+            tick();
+            boolean linked = tractors.emittersOf(source).stream()
+                    .anyMatch(e -> e.emitter().equals(key) && e.link().isPresent());
+            boolean refused = events.subList(heard, events.size()).stream()
+                    .anyMatch(e -> e.emitter().equals(key) && e.kind() == TractorLinkHook.Kind.REFUSED);
+            if (linked || refused) {
+                return;
+            }
+        }
+    }
+
+    /** The longest {@link #press} waits: a strategic emitter's cold start with room to spare. */
+    static final int START_LIMIT_TICKS = 200;
+
     void useDesignations(TractorDesignations designations) {
         tractors.useDesignations(designations);
     }

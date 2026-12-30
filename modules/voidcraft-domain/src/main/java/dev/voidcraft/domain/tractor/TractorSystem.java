@@ -47,6 +47,7 @@ import dev.voidcraft.model.tractor.TractorDockMath;
 import dev.voidcraft.model.tractor.TractorEmitterExtension;
 import dev.voidcraft.model.tractor.TractorEmitterPhase;
 import dev.voidcraft.model.tractor.TractorEmitterSample;
+import dev.voidcraft.model.tractor.TractorEmitterSwitch;
 import dev.voidcraft.model.tractor.TractorFaultCode;
 import dev.voidcraft.model.tractor.TractorGroupEventKind;
 import dev.voidcraft.model.tractor.TractorMode;
@@ -120,6 +121,12 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
     private final List<TractorLinkHook> hooks = new ArrayList<>();
     private final List<TractorGroupHook> groupHooks = new ArrayList<>();
     private final List<TractorGroupEvent> groupEvents = new ArrayList<>();
+    /** Per source ship, the tick each hull it held was last let go: tractor v2's quick start window. */
+    private final Map<ShipKey, Map<ShipKey, Long>> heldRecently = new LinkedHashMap<>();
+    /** The crew's switches on each emitter (tractor v2); kept while the emitter's state comes and goes. */
+    private final Map<EmitterId, Switches> switches = new LinkedHashMap<>();
+    /** Per source ship, the tick each hull last strained a beam off: tractor v2's "Can't hold her". */
+    private final Map<ShipKey, Map<ShipKey, Long>> strainOuts = new LinkedHashMap<>();
     private Optional<TractorLineOfFire> lineOfFire = Optional.empty();
     private TractorProtection protection = TractorProtection.DENY_ALL;
     /** The most emitters one {@link #requestModeAll} order considers. */
@@ -285,6 +292,7 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
         Link held = state.linkId == null ? null : links.get(state.linkId);
         if (mode == TractorMode.RELEASE) {
             dropPending(state, tick);
+            cancelCycle(state, tick);
             if (held != null) {
                 endNow(held, TractorFaultCode.RELEASED_BY_CREW, tick);
             }
@@ -304,10 +312,19 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
         if (state.tripped) {
             return TractorCommandResult.refused(TractorFaultCode.EMITTER_OVERHEATED, "cooling below warning");
         }
+        Optional<TractorFaultCode> cycle = cycleRefusal(state, tick);
+        if (cycle.isPresent()) {
+            return TractorCommandResult.refused(cycle.get(), "the emitter's cycle");
+        }
         if (aim == TractorAim.DESIGNATED && observer.isEmpty()) {
             return TractorCommandResult.refused(TractorFaultCode.NO_DESIGNATION, "the seat holds no knowledge");
         }
+        if (keepsLock(state, mode, aim, observer)) {
+            return TractorCommandResult.applied();
+        }
         dropPending(state, tick);
+        // A press with another aim keeps the charge; its hull is acquired again in P7.
+        state.locked = null;
         state.pending = new Pending(mode, aim, observer, principal, ship, tick);
         return TractorCommandResult.applied();
     }
@@ -396,6 +413,7 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
             Link held = state.linkId == null ? null : links.get(state.linkId);
             if (mode == TractorMode.RELEASE) {
                 dropPending(state, tick);
+                cancelCycle(state, tick);
                 if (held != null) {
                     endNow(held, TractorFaultCode.RELEASED_BY_CREW, tick);
                 }
@@ -421,7 +439,17 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
                 first = first.or(() -> Optional.of(TractorFaultCode.EMITTER_OVERHEATED));
                 continue;
             }
+            Optional<TractorFaultCode> cycle = cycleRefusal(state, tick);
+            if (cycle.isPresent()) {
+                first = first.or(() -> cycle);
+                continue;
+            }
+            if (keepsLock(state, mode, aim, observer)) {
+                applied++;
+                continue;
+            }
             dropPending(state, tick);
+            state.locked = null;
             state.pending = new Pending(mode, aim, observer, principal, ship, tick, volley);
             volley.outstanding++;
             applied++;
@@ -691,8 +719,14 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
         for (EmitterState state : emitters.values()) {
             state.demandWatts = 0;
             ShipHandle ship;
+            boolean ownDraw = false;
             if (state.linkId != null && links.containsKey(state.linkId)) {
                 ship = links.get(state.linkId).source;
+            } else if (state.machine != null && state.machine.drawsOwnPower()
+                    && liveHandles.containsKey(state.id.ship())) {
+                // Tractor v2: booting, open, charging, warm and closing each draw a share of the class's full draw.
+                ship = liveHandles.get(state.id.ship());
+                ownDraw = true;
             } else if (state.pending != null) {
                 ship = state.pending.ship;
             } else {
@@ -704,8 +738,10 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
             }
             ComponentRecord record = found.orElseThrow();
             TractorTuning tuning = tuningOf(record);
-            int demand = TractorPowerHeatMath.demandWatts(
-                    tuning, extensionOf(record).strengthPermille(), state.lastLength);
+            int demand = ownDraw
+                    ? tuning.phaseDrawWatts(state.machine.phase(), extensionOf(record).strengthPermille())
+                    : TractorPowerHeatMath.demandWatts(
+                            tuning, extensionOf(record).strengthPermille(), state.lastLength);
             if (power.reserve(ship, record.key(), demand)) {
                 state.demandWatts = demand;
             }
@@ -738,6 +774,10 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
             if (state.pending != null) {
                 bindOne(pinned, state.pending.ship);
             }
+            if (state.locked != null) {
+                bindOne(pinned, state.locked.source);
+                bindOne(pinned, state.locked.target);
+            }
         }
     }
 
@@ -768,17 +808,439 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
                 solveLink(link, tick);
             }
         }
-        for (EmitterState state : emitters.values()) {
-            if (state.linkId == null && state.heat > 0.0) {
-                ComponentResult<ComponentRecord> found = components.get(state.id.emitter(), state.id.ship());
-                if (found.isAvailable() && TractorTypes.isEmitter(found.orElseThrow().typeId())) {
-                    TractorBehaviour behaviour = tuningOf(found.orElseThrow()).behaviour();
+        for (EmitterState state : new ArrayList<>(emitters.values())) {
+            ComponentResult<ComponentRecord> found = components.get(state.id.emitter(), state.id.ship());
+            if (!found.isAvailable() || !TractorTypes.isEmitter(found.orElseThrow().typeId())) {
+                continue;
+            }
+            ComponentRecord record = found.orElseThrow();
+            TractorBehaviour behaviour = tuningOf(record).behaviour();
+            if (state.linkId == null) {
+                // Tractor v2: a charge heats it, an open emitter (READY, WARM) keeps its heat, the rest cool.
+                TractorEmitterPhase phase = state.machine == null ? TractorEmitterPhase.COLD : state.machine.phase();
+                if (phase == TractorEmitterPhase.CHARGING) {
+                    state.heat = Math.min(behaviour.heatCeiling(), state.heat + TractorTuning.CHARGING_HEAT_PER_TICK);
+                } else if (phase != TractorEmitterPhase.READY && phase != TractorEmitterPhase.WARM
+                        && state.heat > 0.0) {
                     state.heat = TractorPowerHeatMath.heatStep(state.heat, 0.0, behaviour);
-                    state.tripped = TractorPowerHeatMath.tripped(state.heat, state.tripped, behaviour);
-                    state.damaging = TractorPowerHeatMath.damaging(state.heat, behaviour);
                 }
+                state.tripped = TractorPowerHeatMath.tripped(state.heat, state.tripped, behaviour);
+                state.damaging = TractorPowerHeatMath.damaging(state.heat, behaviour);
+            }
+            stepCycle(state, record, tick);
+        }
+    }
+
+    // -----------------------------------------------------------------
+    // Tractor v2: the emitter cycle
+    // -----------------------------------------------------------------
+
+    /** The emitter's cycle, made the first time it has something to do, cold or tripped from its saved state. */
+    private TractorEmitterMachine machineOf(EmitterState state, ComponentRecord record, TickStamp tick) {
+        if (state.machine == null) {
+            state.machine = TractorEmitterMachine.restored(
+                    tuningOf(record).cycle(), state.tripped, state.heat, switchedOff(state.id), tick.tick());
+        }
+        return state.machine;
+    }
+
+    /** Why the cycle refuses an engage now (tripped, no power), or empty. */
+    private Optional<TractorFaultCode> cycleRefusal(EmitterState state, TickStamp tick) {
+        ComponentResult<ComponentRecord> found = components.get(state.id.emitter(), state.id.ship());
+        if (!found.isAvailable()) {
+            return Optional.empty();
+        }
+        return machineOf(state, found.orElseThrow(), tick).engageRefusal();
+    }
+
+    /**
+     * A press on an emitter already charging at a hull, with the same aim: the lock and the charge stand, and only
+     * the mode it will latch in changes. A crew pressing again while it charges never loses the hull it has.
+     */
+    private boolean keepsLock(EmitterState state, TractorMode mode, TractorAim aim, Optional<ObserverId> observer) {
+        Link locked = state.locked;
+        if (locked == null || locked.order == null || locked.order.aim != aim
+                || (aim == TractorAim.DESIGNATED && !locked.order.observer.equals(observer))) {
+            return false;
+        }
+        if (mode == TractorMode.DOCK && locked.mode != TractorMode.DOCK) {
+            return false;
+        }
+        if (mode != TractorMode.DOCK) {
+            locked.dock = null;
+        }
+        if (mode == TractorMode.TOW && Double.isNaN(locked.lengthTarget)) {
+            locked.lengthTarget = towSettingOf(state.id);
+        }
+        locked.mode = mode;
+        return true;
+    }
+
+    /** The crew's Stay armed switch for this emitter. */
+    private boolean stayArmed(EmitterState state) {
+        Switches set = switches.get(state.id);
+        return set != null && set.stayArmed;
+    }
+
+    /** Whether automatic re-latch is on for a mode on this emitter: its switch, else the spec's default. */
+    private boolean autoReLatchOn(EmitterState state, TractorMode mode) {
+        Switches set = switches.get(state.id);
+        if (set != null && set.autoReLatch != null) {
+            return set.autoReLatch && mode != TractorMode.RELEASE;
+        }
+        return TractorTuning.AUTO_RELATCH_MODES.contains(mode);
+    }
+
+    private boolean switchedOff(EmitterId id) {
+        Switches set = switches.get(id);
+        return set != null && set.off;
+    }
+
+    /**
+     * Sets one of the crew's switches (tractor v2) on one emitter, or on every emitter aboard: Arm opens it to wait
+     * READY, Stay armed keeps it READY after a charge or a warm window ends, Auto re-latch overrides the mode's
+     * default, and Power off takes it OFFLINE, ending any beam it holds as {@code EMITTER_OFFLINE}.
+     *
+     * @param origin who asked; only {@link TractorCommandOrigin#SERVER} is honoured
+     * @param ship the incarnation
+     * @param emitter one emitter, or empty for every emitter aboard
+     * @param which the switch
+     * @param on whether it is on
+     * @param tick the ingesting tick
+     * @return applied when at least one emitter took it, or the first named refusal
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    public TractorCommandResult setSwitch(TractorCommandOrigin origin, ShipHandle ship, Optional<ComponentKey> emitter,
+            TractorEmitterSwitch which, boolean on, TickStamp tick) {
+        Objects.requireNonNull(origin, "origin");
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(emitter, "emitter");
+        Objects.requireNonNull(which, "which");
+        Objects.requireNonNull(tick, "tick");
+        if (origin != TractorCommandOrigin.SERVER) {
+            return TractorCommandResult.refused(TractorFaultCode.UNAUTHORIZED_ORIGIN, "client origin refused");
+        }
+        observeHandle(ship);
+        if (!ship.equals(liveHandles.get(ship.ship()))) {
+            return TractorCommandResult.refused(TractorFaultCode.SOURCE_LIFECYCLE, "not the live incarnation");
+        }
+        List<ComponentKey> keys = new ArrayList<>();
+        if (emitter.isPresent()) {
+            keys.add(emitter.get());
+        } else {
+            components.byCapability(ship.ship(), TractorTypes.TRACTOR_EMITTER).stream()
+                    .map(ComponentRecord::key).sorted((a, b) -> Long.compare(a.value(), b.value()))
+                    .forEach(keys::add);
+        }
+        int applied = 0;
+        Optional<TractorFaultCode> first = Optional.empty();
+        for (ComponentKey key : keys) {
+            Optional<TractorFaultCode> refused = setSwitchOn(new EmitterId(ship.ship(), key), which, on, tick);
+            if (refused.isPresent()) {
+                first = first.or(() -> refused);
+            } else {
+                applied++;
             }
         }
+        if (applied > 0) {
+            return TractorCommandResult.applied();
+        }
+        return TractorCommandResult.refused(first.orElse(TractorFaultCode.NO_EMITTER), which.name());
+    }
+
+    private Optional<TractorFaultCode> setSwitchOn(EmitterId id, TractorEmitterSwitch which, boolean on,
+            TickStamp tick) {
+        ComponentResult<ComponentRecord> found = components.get(id.emitter(), id.ship());
+        if (!found.isAvailable() || !TractorTypes.isEmitter(found.orElseThrow().typeId())) {
+            return Optional.of(TractorFaultCode.NO_EMITTER);
+        }
+        ComponentRecord record = found.orElseThrow();
+        Switches set = switches.computeIfAbsent(id, unused -> new Switches());
+        switch (which) {
+            case STAY_ARMED -> {
+                set.stayArmed = on;
+                EmitterState state = emitters.get(id);
+                if (!on && state != null && state.machine != null && !state.machine.armed()) {
+                    state.machine.disarm(false, tick.tick());
+                }
+            }
+            case AUTO_RELATCH -> set.autoReLatch = on;
+            case POWER -> {
+                set.off = !on;
+                EmitterState state = stateOf(id);
+                if (!on) {
+                    TractorMode mode = state.locked == null ? TractorMode.HOLD : state.locked.mode;
+                    boolean wasCharging = state.locked != null;
+                    state.locked = null;
+                    dropPending(state, tick);
+                    if (wasCharging) {
+                        recordFault(state, mode, TractorFaultCode.EMITTER_OFFLINE, tick);
+                    }
+                }
+                machineOf(state, record, tick).power(on, tick.tick());
+            }
+            case ARM -> {
+                Optional<TractorFaultCode> unusable = unusable(id.emitter(), id.ship());
+                if (on && unusable.isPresent()) {
+                    return unusable;
+                }
+                EmitterState state = stateOf(id);
+                TractorEmitterMachine machine = machineOf(state, record, tick);
+                if (on) {
+                    Optional<TractorFaultCode> refusal = machine.engageRefusal();
+                    if (refusal.isPresent()) {
+                        return refusal;
+                    }
+                    // Armed with no hull: the emitter's own sample shows it BOOTING; group events name a hull.
+                    machine.arm(tick.tick());
+                } else {
+                    machine.disarm(stayArmed(state), tick.tick());
+                }
+            }
+            default -> throw new IllegalStateException(which.name());
+        }
+        if (!set.stayArmed && set.autoReLatch == null && !set.off) {
+            switches.remove(id);
+        }
+        return Optional.empty();
+    }
+
+    /** A release or a lost aim: the charge stops, and the emitter waits open or folds. */
+    private void cancelCycle(EmitterState state, TickStamp tick) {
+        state.locked = null;
+        if (state.machine != null) {
+            state.machine.cancel(stayArmed(state), tick.tick());
+        }
+    }
+
+    /** The hull a charging emitter was aimed at is lost: the charge stops and the crew is told why. */
+    private void loseLock(EmitterState state, TractorFaultCode code, TickStamp tick) {
+        TractorMode mode = state.locked == null ? TractorMode.HOLD : state.locked.mode;
+        cancelCycle(state, tick);
+        recordFault(state, mode, code, tick);
+    }
+
+    private static void forgetOlder(Map<ShipKey, Map<ShipKey, Long>> memory, long before) {
+        memory.values().forEach(hulls -> hulls.values().removeIf(at -> at < before));
+        memory.values().removeIf(Map::isEmpty);
+    }
+
+    /** Whether the ship holds this hull now, or let it go within the quick start window. */
+    private boolean quickEligible(ShipKey source, ShipKey target, long now) {
+        for (Link link : links.values()) {
+            if (link.source.ship().equals(source) && link.target.ship().equals(target)) {
+                return true;
+            }
+        }
+        Map<ShipKey, Long> held = heldRecently.get(source);
+        Long at = held == null ? null : held.get(target);
+        return at != null && now - at <= TractorTuning.QUICK_WINDOW_TICKS;
+    }
+
+    /** One tick of an emitter's cycle, in P6, and what the system does about what it answers. */
+    private void stepCycle(EmitterState state, ComponentRecord record, TickStamp tick) {
+        TractorEmitterMachine machine = state.machine;
+        if (machine == null) {
+            return;
+        }
+        long now = tick.tick();
+        if (!operational(record)) {
+            // Offline or destroyed: the sample reads OFFLINE from the component; the cycle starts again cold.
+            if (state.locked != null) {
+                loseLock(state, record.operatingState() == ComponentOperatingState.DESTROYED
+                        ? TractorFaultCode.EMITTER_DESTROYED : TractorFaultCode.EMITTER_OFFLINE, tick);
+            }
+            state.machine = null;
+            return;
+        }
+        if (state.tripped && state.linkId == null && machine.phase() != TractorEmitterPhase.TRIPPED
+                && machine.phase() != TractorEmitterPhase.OFFLINE) {
+            TractorMode mode = state.locked == null ? TractorMode.HOLD : state.locked.mode;
+            state.locked = null;
+            dropPending(state, tick);
+            machine.trip(now);
+            recordFault(state, mode, TractorFaultCode.EMITTER_OVERHEATED, tick);
+        }
+        double served = Double.NaN;
+        if (machine.drawsOwnPower()) {
+            state.servedWatts = power.servedWatts(state.id.ship(), record.key());
+            served = TractorPowerHeatMath.servedFraction(state.servedWatts, state.demandWatts);
+        }
+        TractorEmitterMachine.Signal signal = machine.tick(now, served, state.heat, stayArmed(state));
+        switch (signal) {
+            case FIRE -> fire(state, record, tick);
+            case CHARGE_STARTED -> {
+                if (state.locked != null) {
+                    groupEvents.add(groupEvent(TractorGroupEventKind.CHARGE_START, state.locked, Optional.empty(),
+                            machine.phaseTicks(), tick));
+                }
+            }
+            case POWER_LOST -> {
+                TractorMode mode = state.locked != null ? state.locked.mode
+                        : state.pending != null ? state.pending.mode : TractorMode.HOLD;
+                state.locked = null;
+                dropPending(state, tick);
+                recordFault(state, mode, TractorFaultCode.POWER_LOST, tick);
+            }
+            default -> {
+            }
+        }
+        if (machine.phase() == TractorEmitterPhase.WARM && state.pending == null && state.locked == null
+                && state.lastOrder != null && now - state.lastAutoAttempt >= TractorTuning.AIM_CHECK_TICKS
+                && machine.autoReLatchDue(autoReLatchOn(state, machine.warmMode()), now)) {
+            state.lastAutoAttempt = now;
+            state.pending = state.lastOrder.again(machine.warmMode(), tick);
+        }
+    }
+
+    /** A full charge: the locked hull's beam latches in P8, or the charge is lost if the hull is. */
+    private void fire(EmitterState state, ComponentRecord record, TickStamp tick) {
+        Link link = state.locked;
+        state.locked = null;
+        TractorEmitterMachine machine = state.machine;
+        if (link == null) {
+            machine.cancel(stayArmed(state), tick.tick());
+            return;
+        }
+        if (!link.target.equals(liveHandles.get(link.target.ship()))) {
+            machine.cancel(stayArmed(state), tick.tick());
+            recordFault(state, link.mode, TractorFaultCode.TARGET_GONE, tick);
+            return;
+        }
+        TractorBehaviour behaviour = tuningOf(record).behaviour();
+        if (heldBySource(state.id.ship()) >= behaviour.maxLinksPerShip()
+                || links.size() + latching.size() >= behaviour.maxLinksServer()) {
+            machine.cancel(stayArmed(state), tick.tick());
+            recordFault(state, link.mode, TractorFaultCode.LINK_CAP, tick);
+            return;
+        }
+        latching.add(link);
+        machine.latched(behaviour.latchRampTicks(), tick.tick());
+    }
+
+    /**
+     * The nearest hull this ship holds (a beam on it, or a charge locked onto it) whose attachment lies inside an
+     * emitter's engage cone and range: what a boresight press with nothing on its line may join.
+     */
+    private Optional<ShipKey> joinableHull(ShipKey ship, WorldPoint from, WorldVector forward, double range,
+            double coneDegrees) {
+        ShipKey best = null;
+        double nearest = Double.POSITIVE_INFINITY;
+        for (Link held : beamsAndChargesOf(ship)) {
+            ShipKinematics targetView = views.get(held.target.ship());
+            if (targetView == null) {
+                continue;
+            }
+            WorldVector to = targetView.frame().toWorld(held.attachment).minus(from);
+            double distance = to.length();
+            if (!(distance > 0.0) || distance > range || distance >= nearest) {
+                continue;
+            }
+            double cos = to.dot(forward) / (distance * forward.length());
+            if (Math.toDegrees(Math.acos(Math.max(-1.0, Math.min(1.0, cos)))) <= coneDegrees) {
+                best = held.target.ship();
+                nearest = distance;
+            }
+        }
+        return Optional.ofNullable(best);
+    }
+
+    /** Where this ship holds a hull, nearest an emitter: the attachment of its nearest beam or charge on it. */
+    private Optional<WorldPoint> heldPoint(ShipKey ship, ShipKey target, WorldPoint from) {
+        WorldPoint best = null;
+        double nearest = Double.POSITIVE_INFINITY;
+        for (Link held : beamsAndChargesOf(ship)) {
+            ShipKinematics targetView = views.get(held.target.ship());
+            if (!held.target.ship().equals(target) || targetView == null) {
+                continue;
+            }
+            WorldPoint at = targetView.frame().toWorld(held.attachment);
+            double distance = at.minus(from).length();
+            if (distance < nearest) {
+                best = at;
+                nearest = distance;
+            }
+        }
+        return Optional.ofNullable(best);
+    }
+
+    /** The beams this ship holds and the charges it has locked, unbroken. */
+    private List<Link> beamsAndChargesOf(ShipKey ship) {
+        List<Link> held = new ArrayList<>();
+        for (Link link : links.values()) {
+            if (link.source.ship().equals(ship) && link.breaking == null) {
+                held.add(link);
+            }
+        }
+        for (EmitterState other : emitters.values()) {
+            if (other.locked != null && other.locked.source.ship().equals(ship)) {
+                held.add(other.locked);
+            }
+        }
+        return held;
+    }
+
+    /** Links one ship holds or latches this tick. */
+    private int heldBySource(ShipKey ship) {
+        int held = 0;
+        for (Link link : links.values()) {
+            if (link.source.ship().equals(ship)) {
+                held++;
+            }
+        }
+        for (Link link : latching) {
+            if (link.source.ship().equals(ship)) {
+                held++;
+            }
+        }
+        return held;
+    }
+
+    /**
+     * Walks again, every {@link TractorTuning#AIM_CHECK_TICKS}, the line of each charging emitter to the hull it is
+     * aimed at, within the tick's walk budget; a hull gone, out of range or behind something loses the charge.
+     *
+     * @return walks spent
+     */
+    private int checkLocks(TickStamp tick, int budget) {
+        int used = 0;
+        if (lineOfFire.isEmpty()) {
+            return 0;
+        }
+        for (EmitterState state : new ArrayList<>(emitters.values())) {
+            Link link = state.locked;
+            if (link == null) {
+                continue;
+            }
+            if (!link.target.equals(liveHandles.get(link.target.ship()))) {
+                loseLock(state, TractorFaultCode.TARGET_GONE, tick);
+                continue;
+            }
+            if (used >= budget || tick.tick() - state.lastAimCheck < TractorTuning.AIM_CHECK_TICKS) {
+                continue;
+            }
+            ShipKinematics sourceView = views.get(link.source.ship());
+            ShipKinematics targetView = views.get(link.target.ship());
+            if (sourceView == null || targetView == null) {
+                continue;
+            }
+            state.lastAimCheck = tick.tick();
+            used++;
+            WorldPoint from = sourceView.frame().toWorld(link.emitter);
+            WorldPoint to = targetView.frame().toWorld(link.attachment);
+            double range = components.get(state.id.emitter(), state.id.ship()).value()
+                    .flatMap(TractorTypes::tuningOf).map(TractorTuning::rangeMetres).orElse(0.0);
+            if (to.minus(from).length() > range) {
+                loseLock(state, TractorFaultCode.OUT_OF_RANGE, tick);
+                continue;
+            }
+            Optional<TractorFaultCode> blocked = lineOfFire.get().recheck(
+                    link.source, sourceView.frame(), link.emitter, link.target, to);
+            if (blocked.isPresent()) {
+                loseLock(state, blocked.get(), tick);
+            }
+        }
+        return used;
     }
 
     private void solveLink(Link link, TickStamp tick) {
@@ -793,7 +1255,7 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
             stageBreak(link, TractorFaultCode.EMITTER_DESTROYED);
             return;
         }
-        if (record.operatingState() == ComponentOperatingState.INOPERATIVE) {
+        if (record.operatingState() == ComponentOperatingState.INOPERATIVE || switchedOff(link.emitterId)) {
             stageBreak(link, TractorFaultCode.EMITTER_OFFLINE);
             return;
         }
@@ -978,7 +1440,8 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
      * Resolves pending engages and re-checks held links' lines, within the server-wide budget.
      *
      * <p>Order: links a damage commit struck first (their latch may be gone), then pending engages in
-     * the order they were requested, then held links whose re-check is due, from a cursor that
+     * the order they were requested, then charging locks whose re-check is due (tractor v2), then held links
+     * whose re-check is due, from a cursor that
      * rotates through the link ids so no link is starved. A pending engage the budget does not reach
      * waits for the next tick.
      *
@@ -1007,6 +1470,8 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
                 used++;
             }
         }
+        // Tractor v2: charging locks after new engages, so a fleet of charging emitters never starves an acquisition.
+        used += checkLocks(tick, budget - used);
         if (!links.isEmpty() && used < budget) {
             List<Long> order = new ArrayList<>(links.keySet());
             int start = 0;
@@ -1086,6 +1551,11 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
             return false;
         }
         ComponentRecord record = components.get(state.id.emitter(), state.id.ship()).orElseThrow();
+        Optional<TractorFaultCode> cycle = machineOf(state, record, tick).engageRefusal();
+        if (cycle.isPresent()) {
+            refuse(state, cycle.get(), tick);
+            return false;
+        }
         TractorTuning tuning = tuningOf(record);
         TractorBehaviour behaviour = tuning.behaviour();
         state.servedWatts = power.servedWatts(state.id.ship(), record.key());
@@ -1097,14 +1567,9 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
             }
             return false;
         }
-        int held = 0;
-        for (Link link : links.values()) {
-            if (link.source.ship().equals(state.id.ship())) {
-                held++;
-            }
-        }
-        for (Link link : latching) {
-            if (link.source.ship().equals(state.id.ship())) {
+        int held = heldBySource(state.id.ship());
+        for (EmitterState other : emitters.values()) {
+            if (other != state && other.locked != null && other.locked.source.ship().equals(state.id.ship())) {
                 held++;
             }
         }
@@ -1128,7 +1593,25 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
         ModelVector forward = record.placement().forward();
         ModelVector direction = forward;
         Optional<ShipKey> designated = Optional.empty();
-        if (pending.aim == TractorAim.DESIGNATED) {
+        if (pending.join != null) {
+            Optional<WorldPoint> joined = heldPoint(state.id.ship(), pending.join, frame.toWorld(emitter));
+            if (joined.isEmpty()) {
+                refuse(state, TractorFaultCode.NO_HULL_ON_LINE, tick);
+                return false;
+            }
+            WorldVector toHeld = joined.get().minus(frame.toWorld(emitter));
+            double distance = toHeld.length();
+            if (!(distance > 0.0) || distance > tuning.rangeMetres()) {
+                refuse(state, TractorFaultCode.NO_HULL_ON_LINE, tick);
+                return false;
+            }
+            direction = frame.toModel(toHeld.scaled(1.0 / distance));
+            if (angleDegrees(forward, direction) > behaviour.engageConeDegrees()) {
+                refuse(state, TractorFaultCode.NO_HULL_ON_LINE, tick);
+                return false;
+            }
+            designated = Optional.of(pending.join);
+        } else if (pending.aim == TractorAim.DESIGNATED) {
             TractorDesignations.Resolution resolution = designations.resolve(
                     pending.observer.orElseThrow(), pending.ship, tick);
             if (resolution.refusal().isPresent()) {
@@ -1155,6 +1638,18 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
         TractorLineOfFire.Outcome outcome = lineOfFire.get().engage(
                 pending.ship, frame, emitter, direction, tuning.rangeMetres(), designated);
         if (outcome.refusal().isPresent()) {
+            Optional<ShipKey> joinable = outcome.refusal().get() == TractorFaultCode.NO_HULL_ON_LINE
+                    && pending.aim == TractorAim.BORESIGHT && pending.join == null && !pending.automatic
+                    && pending.volley == null
+                    ? joinableHull(state.id.ship(), frame.toWorld(emitter), frame.toWorld(forward),
+                            tuning.rangeMetres(), behaviour.engageConeDegrees())
+                    : Optional.empty();
+            if (joinable.isPresent()) {
+                // Tractor v2 (plan 3.2, "aim ok"): nothing on its line, but the ship holds a hull inside this
+                // emitter's engage cone and range. The next tick's walk aims at that hull instead.
+                pending.join = joinable.get();
+                return true;
+            }
             refuse(state, outcome.refusal().get(), tick);
             return true;
         }
@@ -1197,12 +1692,35 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
         }
         link.nextCheck = tick.tick() + behaviour.lineCheckIntervalTicks();
         link.beamLength = length;
-        latching.add(link);
+        link.order = pending;
+        state.pending = null;
+        TractorEmitterMachine machine = state.machine;
+        if (pending.automatic && !machine.warmTarget().filter(latch.target().ship()::equals).isPresent()) {
+            // An automatic re-latch takes only the hull it lost, never whatever is on its line now.
+            return true;
+        }
         if (pending.volley != null) {
             pending.volley.bore = true;
             settle(pending.volley, tick);
         }
-        state.pending = null;
+        TractorEmitterMachine.Signal signal = machine.engage(pending.mode,
+                quickEligible(state.id.ship(), latch.target().ship(), tick.tick()), latch.target().ship(),
+                tick.tick(), pending.automatic);
+        if (signal == TractorEmitterMachine.Signal.FIRE) {
+            // Warm: the field is still up, the beam goes out this tick.
+            latching.add(link);
+            machine.latched(behaviour.latchRampTicks(), tick.tick());
+            return true;
+        }
+        state.locked = link;
+        state.lastAimCheck = tick.tick();
+        if (signal == TractorEmitterMachine.Signal.BOOT_STARTED) {
+            groupEvents.add(groupEvent(TractorGroupEventKind.BOOT_START, link, Optional.empty(),
+                    machine.phaseTicks(), tick));
+        } else if (signal == TractorEmitterMachine.Signal.CHARGE_STARTED) {
+            groupEvents.add(groupEvent(TractorGroupEventKind.CHARGE_START, link, Optional.empty(),
+                    machine.phaseTicks(), tick));
+        }
         return true;
     }
 
@@ -1238,6 +1756,11 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
             writeBack(state, tick);
         }
         emitters.values().removeIf(state -> state.idle(tick.tick()));
+        if (tick.tick() % TractorWire.EMITTER_REFRESH_TICKS == 0) {
+            long now = tick.tick();
+            forgetOlder(heldRecently, now - TractorTuning.QUICK_WINDOW_TICKS);
+            forgetOlder(strainOuts, now - TractorTuning.CANT_HOLD_TICKS);
+        }
         List<TractorLinkHook.Event> committed = List.copyOf(events);
         events.clear();
         for (TractorLinkHook.Event event : committed) {
@@ -1325,6 +1848,7 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
         if (transition.to() == ShipLifecycleState.RETIRED) {
             liveHandles.remove(key);
             emitters.keySet().removeIf(id -> id.ship().equals(key));
+            switches.keySet().removeIf(id -> id.ship().equals(key));
             journalSequences.remove(key);
         }
     }
@@ -1400,14 +1924,25 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
                     record.health().maximum() <= 0 ? 0 : record.health().current() * 1000 / record.health().maximum(),
                     tuning.grade(), extension.strengthPermille(), heat, tripped,
                     TractorPowerHeatMath.alarmOf(heat, tripped, tuning.behaviour()),
-                    state == null || state.pending == null ? Optional.empty() : Optional.of(state.pending.mode),
-                    state == null || state.pending == null ? Optional.empty() : Optional.of(state.pending.aim),
+                    // Tractor v2: an engage charging at its hull is still the engage the crew pressed.
+                    state == null ? Optional.empty()
+                            : state.pending != null ? Optional.of(state.pending.mode)
+                            : state.locked != null ? Optional.of(state.locked.mode) : Optional.empty(),
+                    state == null ? Optional.empty()
+                            : state.pending != null ? Optional.of(state.pending.aim)
+                            : state.locked != null && state.locked.order != null
+                                    ? Optional.of(state.locked.order.aim) : Optional.empty(),
                     state == null ? 0 : state.demandWatts,
                     state == null ? 0 : state.servedWatts,
                     link == null ? Optional.empty() : Optional.of(viewOf(link)),
                     state == null ? Optional.empty() : Optional.ofNullable(state.lastFault),
                     state == null ? 0L : state.lastFaultTick,
-                    extension.towLengthMetres()));
+                    extension.towLengthMetres(),
+                    switchedOff(new EmitterId(ship, record.key())) ? TractorEmitterPhase.OFFLINE
+                            : state == null || state.machine == null
+                                    ? link == null ? TractorEmitterPhase.COLD : TractorEmitterPhase.HOLDING
+                                    : state.machine.phase(),
+                    state != null && (state.machine != null && state.machine.armed() || stayArmed(state))));
         }
         return views;
     }
@@ -1530,7 +2065,8 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
         Objects.requireNonNull(tick, "tick");
         List<ComponentRecord> records = new ArrayList<>(components.byCapability(ship, TractorTypes.TRACTOR_EMITTER));
         records.sort((a, b) -> Long.compare(a.key().value(), b.key().value()));
-        List<TractorEmitterSample> samples = new ArrayList<>(Math.min(records.size(), TractorWire.MAX_EMITTERS_PER_SHIP));
+        List<TractorEmitterSample> samples =
+                new ArrayList<>(Math.min(records.size(), TractorWire.MAX_EMITTERS_PER_SHIP));
         for (ComponentRecord record : records) {
             if (samples.size() >= TractorWire.MAX_EMITTERS_PER_SHIP) {
                 break;
@@ -1555,20 +2091,29 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
                     TractorMode.RELEASE, 0, 0, 0, TractorEmitterSample.heatOf(extension.heat()));
         }
         int heat = TractorEmitterSample.heatOf(state.heat);
+        TractorEmitterMachine machine = state.machine;
+        long now = tick.tick();
         Link link = state.linkId == null ? null : links.get(state.linkId);
         if (link != null) {
             int strain = TractorEmitterSample.strainTwentiethsOf(link.strain, behaviour.strainLimit());
-            int ramp = behaviour.latchRampTicks();
-            if (link.ticksSolved < ramp) {
-                return new TractorEmitterSample(cell, grade, TractorEmitterPhase.LATCHING, ramp,
-                        (int) Math.max(0, link.ticksSolved), link.mode, 1, TractorEmitterSample.LEAD, strain, heat);
+            int flags = TractorEmitterSample.LEAD | autoFlag(state, link.mode);
+            if (machine != null && machine.phase() == TractorEmitterPhase.LATCHING) {
+                return new TractorEmitterSample(cell, grade, TractorEmitterPhase.LATCHING, machine.phaseTicks(),
+                        machine.elapsedTicks(now), link.mode, 1, flags, strain, heat);
             }
-            return new TractorEmitterSample(cell, grade, TractorEmitterPhase.HOLDING, 0, 0, link.mode, 1,
-                    TractorEmitterSample.LEAD, strain, heat);
+            return new TractorEmitterSample(cell, grade, TractorEmitterPhase.HOLDING, 0, 0, link.mode, 1, flags,
+                    strain, heat);
         }
-        if (state.pending != null) {
-            return new TractorEmitterSample(cell, grade, TractorEmitterPhase.CHARGING, 1, 0, state.pending.mode, 0, 0,
-                    0, heat);
+        if (machine != null && machine.phase() != TractorEmitterPhase.COLD) {
+            TractorEmitterPhase phase = machine.phase();
+            TractorMode mode = machine.ordered() ? machine.orderMode()
+                    : phase == TractorEmitterPhase.WARM ? machine.warmMode() : TractorMode.RELEASE;
+            int flags = (machine.quick() && phase == TractorEmitterPhase.CHARGING ? TractorEmitterSample.QUICK : 0)
+                    | (stayArmed(state) ? TractorEmitterSample.STAY_ARMED : 0)
+                    | (mode == TractorMode.RELEASE ? 0 : autoFlag(state, mode))
+                    | (machine.syncHolding() ? TractorEmitterSample.SYNC_HOLD : 0);
+            return new TractorEmitterSample(cell, grade, phase, machine.phaseTicks(), machine.elapsedTicks(now), mode,
+                    0, flags, 0, heat);
         }
         if (state.tripped) {
             return new TractorEmitterSample(cell, grade, TractorEmitterPhase.TRIPPED, 0, 0, TractorMode.RELEASE, 0, 0,
@@ -1576,6 +2121,10 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
         }
         return new TractorEmitterSample(cell, grade, TractorEmitterPhase.COLD, 0, 0, TractorMode.RELEASE, 0, 0, 0,
                 heat);
+    }
+
+    private int autoFlag(EmitterState state, TractorMode mode) {
+        return autoReLatchOn(state, mode) ? TractorEmitterSample.AUTO_RELATCH : 0;
     }
 
     private static int gradeIndex(ComponentRecord record) {
@@ -1644,7 +2193,17 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
         ledger.clearLink(link.id);
     }
 
-    private void endNow(Link link, TractorFaultCode code, TickStamp tick) {
+    private void endNow(Link link, TractorFaultCode cause, TickStamp tick) {
+        TractorFaultCode code = cause;
+        if (cause == TractorFaultCode.OVERSTRAINED) {
+            // Tractor v2: a second strain-out on the same hull within the window is "Can't hold her".
+            Map<ShipKey, Long> outs = strainOuts.computeIfAbsent(link.source.ship(), ship -> new LinkedHashMap<>());
+            Long last = outs.get(link.target.ship());
+            if (last != null && tick.tick() - last <= TractorTuning.CANT_HOLD_TICKS) {
+                code = TractorFaultCode.CANT_HOLD;
+            }
+            outs.put(link.target.ship(), tick.tick());
+        }
         links.remove(link.id);
         ledger.clearLink(link.id);
         EmitterState state = emitters.get(link.emitterId);
@@ -1654,10 +2213,18 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
             }
             state.lastFault = code;
             state.lastFaultTick = tick.tick();
+            if (state.machine != null) {
+                state.machine.linkEnded(code, link.target.ship(), link.mode, tick.tick());
+            }
+            if (link.order != null) {
+                state.lastOrder = link.order;
+            }
         }
+        heldRecently.computeIfAbsent(link.source.ship(), ship -> new LinkedHashMap<>())
+                .put(link.target.ship(), tick.tick());
         events.add(event(TractorLinkHook.Kind.ENDED, link, Optional.of(code), tick));
         TractorGroupEventKind kind = switch (code) {
-            case OVERSTRAINED -> TractorGroupEventKind.SNAP;
+            case OVERSTRAINED, CANT_HOLD -> TractorGroupEventKind.SNAP;
             case EMITTER_OVERHEATED -> TractorGroupEventKind.TRIP;
             default -> TractorGroupEventKind.RELEASE;
         };
@@ -1669,6 +2236,11 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
 
     private TractorGroupEvent groupEvent(
             TractorGroupEventKind kind, Link link, Optional<TractorFaultCode> reason, TickStamp tick) {
+        return groupEvent(kind, link, reason, 0, tick);
+    }
+
+    private TractorGroupEvent groupEvent(TractorGroupEventKind kind, Link link, Optional<TractorFaultCode> reason,
+            int durationTicks, TickStamp tick) {
         EmitterState state = emitters.get(link.emitterId);
         List<BlockCell> members = new ArrayList<>();
         for (Link other : links.values()) {
@@ -1683,7 +2255,7 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
                         ? members.subList(0, dev.voidcraft.model.tractor.TractorGroupCue.MAX_CELLS) : members,
                 List.of(), link.mode, TractorEmitterSample.strainTwentiethsOf(link.strain,
                         behaviourOf(link).strainLimit()),
-                TractorEmitterSample.heatOf(state == null ? 0.0 : state.heat), 0, reason);
+                TractorEmitterSample.heatOf(state == null ? 0.0 : state.heat), durationTicks, reason);
     }
 
     private static BlockCell cellOf(Link link) {
@@ -1697,6 +2269,10 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
     private void refuse(EmitterState state, TractorFaultCode code, TickStamp tick) {
         Pending pending = state.pending;
         state.pending = null;
+        if (pending != null && pending.automatic) {
+            // An automatic re-latch that cannot find its hull tries again; the warm field's own reason stands.
+            return;
+        }
         if (pending != null && pending.volley != null) {
             if (OUT_OF_POSITION.contains(code)) {
                 // Not in position for this order: it stands by, and says why only if nothing else latched.
@@ -1882,15 +2458,27 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
         final TickStamp requested;
         /** The master order this engage is one of, or null for a single emitter's own key. */
         final Volley volley;
+        /** Tractor v2: the system's own re-latch onto the hull its warm field remembers. */
+        final boolean automatic;
+        /**
+         * Tractor v2: a boresight press that found no hull on its line, joining a hull the ship already holds inside
+         * this emitter's engage cone; null while it looks down its line.
+         */
+        ShipKey join;
         int underPoweredTicks;
 
         Pending(TractorMode mode, TractorAim aim, Optional<ObserverId> observer, Optional<DamageProvenance> principal,
                 ShipHandle ship, TickStamp requested) {
-            this(mode, aim, observer, principal, ship, requested, null);
+            this(mode, aim, observer, principal, ship, requested, null, false);
         }
 
         Pending(TractorMode mode, TractorAim aim, Optional<ObserverId> observer, Optional<DamageProvenance> principal,
                 ShipHandle ship, TickStamp requested, Volley volley) {
+            this(mode, aim, observer, principal, ship, requested, volley, false);
+        }
+
+        Pending(TractorMode mode, TractorAim aim, Optional<ObserverId> observer, Optional<DamageProvenance> principal,
+                ShipHandle ship, TickStamp requested, Volley volley, boolean automatic) {
             this.mode = mode;
             this.aim = aim;
             this.observer = observer;
@@ -1898,6 +2486,12 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
             this.ship = ship;
             this.requested = requested;
             this.volley = volley;
+            this.automatic = automatic;
+        }
+
+        /** The same aim again, as the system's own re-latch. */
+        Pending again(TractorMode againMode, TickStamp now) {
+            return new Pending(againMode, aim, observer, principal, ship, now, null, true);
         }
     }
 
@@ -1937,6 +2531,14 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
         double lastLength;
         TractorFaultCode lastFault;
         long lastFaultTick;
+        /** Tractor v2's cycle; null until the emitter first has something to do. */
+        TractorEmitterMachine machine;
+        /** The hull acquired in P7 that the beam fires at when the charge completes; null when none. */
+        Link locked;
+        /** The engage that made the last beam, for an automatic re-latch. */
+        Pending lastOrder;
+        long lastAimCheck;
+        long lastAutoAttempt = Long.MIN_VALUE / 2;
 
         EmitterState(EmitterId id) {
             this.id = id;
@@ -1948,9 +2550,18 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
          * engage was refused or the last beam broke.
          */
         boolean idle(long now) {
-            return pending == null && linkId == null && heat <= 0.0 && !tripped
+            return pending == null && linkId == null && locked == null && heat <= 0.0 && !tripped
+                    && (machine == null || machine.idle())
                     && (lastFault == null || now - lastFaultTick >= FAULT_RETENTION_TICKS);
         }
+    }
+
+    /** The crew's switches on one emitter; an absent entry is every switch at its default. */
+    private static final class Switches {
+        boolean stayArmed;
+        /** Null is the mode's default ({@link TractorTuning#AUTO_RELATCH_MODES}). */
+        Boolean autoReLatch;
+        boolean off;
     }
 
     /** A DOCK link's dock point, its moving rest point, and how far the craft has come (ADR-0081 D3). */
@@ -1991,6 +2602,8 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
         double lengthTarget = Double.NaN;
         /** Where a DOCK link leads its craft; null in every other mode. */
         DockState dock;
+        /** The engage this link came from, for tractor v2's automatic re-latch. */
+        Pending order;
         TractorMode mode;
         long ticksSolved;
         double strain;

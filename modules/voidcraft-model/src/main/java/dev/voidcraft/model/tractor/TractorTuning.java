@@ -183,21 +183,43 @@ public record TractorTuning(
     }
 
     /**
-     * What this class draws at full output, the base every phase's share is of: full strength at full range.
+     * What this class draws at full output: full strength at full range.
      *
      * @return watts
      */
     public int fullDrawWatts() {
-        return TractorPowerHeatMath.demandWatts(this, TractorEmitterExtension.MAX_STRENGTH_PERMILLE, rangeMetres);
+        return fullDrawWatts(TractorEmitterExtension.MAX_STRENGTH_PERMILLE);
+    }
+
+    /**
+     * What an emitter of this class set to a strength draws at full range: the base every phase's share is of, so a
+     * crew that turns strength down turns the whole cycle's draw down with it.
+     *
+     * @param strengthPermille the emitter's strength setting
+     * @return watts
+     */
+    public int fullDrawWatts(int strengthPermille) {
+        return TractorPowerHeatMath.demandWatts(this, strengthPermille, rangeMetres);
+    }
+
+    /**
+     * What this class draws in one phase of its cycle at full strength.
+     *
+     * @param phase the phase
+     * @return watts, {@code 0} for a phase that draws nothing
+     */
+    public int phaseDrawWatts(TractorEmitterPhase phase) {
+        return phaseDrawWatts(phase, TractorEmitterExtension.MAX_STRENGTH_PERMILLE);
     }
 
     /**
      * What this class draws in one phase of its cycle, watts; a linked phase draws by strength and length instead.
      *
      * @param phase the phase
+     * @param strengthPermille the emitter's strength setting
      * @return watts, {@code 0} for a phase that draws nothing
      */
-    public int phaseDrawWatts(TractorEmitterPhase phase) {
+    public int phaseDrawWatts(TractorEmitterPhase phase, int strengthPermille) {
         int permille = switch (phase) {
             case COLD -> COLD_DRAW_PERMILLE;
             case BOOTING -> BOOTING_DRAW_PERMILLE;
@@ -207,6 +229,6 @@ public record TractorTuning(
             case CLOSING -> CLOSING_DRAW_PERMILLE;
             case OFFLINE, TRIPPED, NO_POWER, LATCHING, HOLDING -> 0;
         };
-        return (int) Math.ceil(fullDrawWatts() * permille / 1000.0);
+        return (int) Math.ceil(fullDrawWatts(strengthPermille) * permille / 1000.0);
     }
 }

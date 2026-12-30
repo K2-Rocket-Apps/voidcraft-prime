@@ -9,6 +9,7 @@ import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.tractor.TractorAim;
+import dev.voidcraft.model.tractor.TractorEmitterPhase;
 import dev.voidcraft.model.tractor.TractorFaultCode;
 import dev.voidcraft.model.tractor.TractorMode;
 import java.util.Objects;
@@ -45,6 +46,8 @@ public final class TractorViews {
      * @param lastFault the last refusal or end, if any
      * @param lastFaultTick when that was, or zero
      * @param towLengthSetting the crew's tow length setting in metres, zero when none is set (ADR-0081 D2)
+     * @param phase where its cycle stands (tractor v2): COLD when it has nothing to do
+     * @param armed whether the crew armed it or set Stay armed, so it waits READY
      */
     public record Emitter(
             ComponentKey emitter,
@@ -64,8 +67,11 @@ public final class TractorViews {
             Optional<Link> link,
             Optional<TractorFaultCode> lastFault,
             long lastFaultTick,
-            double towLengthSetting) {
+            double towLengthSetting,
+            TractorEmitterPhase phase,
+            boolean armed) {
         public Emitter {
+            Objects.requireNonNull(phase, "phase");
             Objects.requireNonNull(emitter, "emitter");
             Objects.requireNonNull(cell, "cell");
             Objects.requireNonNull(forward, "forward");
@@ -105,7 +111,8 @@ public final class TractorViews {
                 int demandWatts, int servedWatts, Optional<Link> link, Optional<TractorFaultCode> lastFault,
                 long lastFaultTick) {
             this(emitter, cell, forward, state, healthPermille, grade, strengthPermille, heat, tripped, alarm,
-                    pendingMode, pendingAim, demandWatts, servedWatts, link, lastFault, lastFaultTick, 0.0);
+                    pendingMode, pendingAim, demandWatts, servedWatts, link, lastFault, lastFaultTick, 0.0,
+                    link.isPresent() ? TractorEmitterPhase.HOLDING : TractorEmitterPhase.COLD, false);
         }
     }
 

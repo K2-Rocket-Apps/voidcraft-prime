@@ -32,7 +32,7 @@ class TractorEmitterStatePacketTest {
     }
 
     @Test
-    @DisplayName("every emitter's state survives the wire: cell, grade, phase, timing, mode, group, flags, strain, heat")
+    @DisplayName("every emitter state survives the wire: cell, grade, phase, timing, mode, group, flags, strain, heat")
     void roundTrip() {
         List<TractorEmitterSample> sent = new ArrayList<>();
         for (TractorEmitterPhase phase : TractorEmitterPhase.values()) {
