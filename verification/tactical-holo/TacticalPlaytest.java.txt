@@ -366,6 +366,11 @@ public final class TacticalPlaytest implements ClientModInitializer {
             }
             case LOCK -> lock(client);
             case PICK -> {
+                var solution = ScienceClientState.current().flatMap(report -> report.solution());
+                if (ScienceClientState.ticksSinceReport() > 20 || solution.isEmpty()
+                        || solution.get().tier() != ScanTier.DEEP) {
+                    return;
+                }
                 grab(client, "02-locked");
                 if (SMOKE) {
                     if (DISABLE) {
@@ -409,6 +414,10 @@ public final class TacticalPlaytest implements ClientModInitializer {
                     var glass = (TacticalHoloScreen) client.screen;
                     if (DISABLE && !glass.harnessState().contains("firing=false stopped=cant_fight_now")) {
                         throw new IllegalStateException("No confirmed disable. " + glass.harnessState());
+                    }
+                    if (!ENDURANCE && !glass.harnessState().contains("firing=true")
+                            && !glass.harnessState().contains("firing=false stopped=no_live_parts")) {
+                        throw new IllegalStateException("POWER stopped before HOLD. " + glass.harnessState());
                     }
                     if (glass.harnessState().contains("firing=true")) {
                         press(client, GLFW.GLFW_KEY_SPACE);

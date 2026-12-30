@@ -10,7 +10,10 @@ Owner approval is pending. An item is checked only after its result has been obs
 - [x] Record the full game framebuffer with presentation timestamps and a game-only audio track.
 - [x] Record the demo with the same console viewport and action sequence. Check playback at 1× and 0.25×.
 - [ ] Compare equal poses, crop, scale and scan state. Keep telemetry differences visible and explained.
-- [ ] Repeat on the smaller layout, check reduced motion and flash, and validate observer isolation and bandwidth.
+- [x] Repeat on the smaller layout, check reduced motion and flash, and validate observer isolation and bandwidth.
+
+The dated runs below preserve open questions as they arose. Later results supersede
+earlier ones. The handover list tracks the current decision.
 
 The first 1600 × 900 run captured 1,770 frames over 38.59 seconds with stereo OpenAL audio.
 Both shots hit. The test changed ships before firing and the demo opened the network tab without
@@ -419,9 +422,40 @@ The extras disappeared on POWER because the selectable list still ended at sixte
       follow current primary and detailed survey membership together.
       The regression failed before implementation. 899 tests passed
       afterward. Run 66 covered all six pages with 14 shots and 12 hits.
-- [ ] Recheck the smaller brackets on dense picks and the last gold
+- [x] Recheck the smaller brackets on dense picks and the last gold
       frame, which holds for 1.6 s and fades for 0.6 s. Recheck the
       integrated build against develop after the profiler merge.
+
+## Runs 67–70
+
+- [x] The whole-ship order finished with lock held in three successive
+      fights. Runs 67, 68 and 69 recorded 58 hits from 66 shots, 46 from
+      53 and 44 from 51. The closing label stays clear of the banner.
+      The live combat-loss action appeared 41.59 s after FIRE in run 69.
+      The demo took 2.90 s. The DISABLE chapter aligns those actions
+      separately and keeps each recording at its original speed.
+- [x] Run 69 showed contact 5 disabled in both the MAP roster and plot.
+      Three other hostiles remained active in the range. The mark relies
+      on fresh combat status, never a guess from a depleted shield.
+- [x] The integrated branch passed 947 selected tests, five registry
+      tests, formatting and both architecture checks. This includes the
+      profiler timing and AX-07 regressions reproduced on develop.
+- [x] Run 70 reached all six pages but lost fresh scan data after three
+      shots. The server logged a 40-tick delay. The old test passed on
+      any recorded hit or shot. Require a volley that is still firing
+      when HOLD is pressed or a confirmed exhaustion of its targets.
+      Keep the stale-scan stop in the game.
+
+## Run 71
+
+- [x] With other builds idle, the fresh DEEP assessment showed polarization
+      and the facing shield. The POWER volley stayed locked through 16 shots
+      and 14 hits. HOLD cancelled it. All six pages, the network picker and
+      the later fleet input completed.
+- [ ] The full CAMERA broadside measured approximately 279 pixels across
+      in a 775-pixel preview, versus 248 in the reference. Keep the near
+      size estimate for close-ups and use the middle of the disclosed size
+      interval for the full-ship view. Check the result at the same scale.
 
 ## Handover
 
