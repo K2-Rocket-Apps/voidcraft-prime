@@ -45,6 +45,17 @@ final class BridgeTable {
         return surface != null && build >= 1;
     }
 
+    void forgetUndisclosed(TacticalHoloFrame frame) {
+        if (token > 0 && (!frame.seatDesignates() || frame.designated.token().value() != token
+                || HullSilhouetteClientState.shown(frame.designated.token(), frame.science).isEmpty())) {
+            token = -1;
+            surface = null;
+            source = disclosed = null;
+            inventory = List.of();
+            impacts.reset();
+        }
+    }
+
     long buildMillis() {
         return surface == null || token < 0 ? -1 : last - born;
     }
@@ -445,7 +456,8 @@ final class BridgeTable {
         boolean still = f.config.motionReduced();
         boolean calm = still || f.config.flashReduced();
         double age = still || own ? 10 : (f.nowMs - born) * .001;
-        double dt = Math.max(0, Math.min(.25, (f.nowMs - last) * .001));
+        // Only integrate visible frames. Returning from a different page must not jump the orbit.
+        double dt = f.nowMs - last > 250 ? 0 : Math.max(0, (f.nowMs - last) * .001);
         last = f.nowMs;
         build = TacticalSurface.build(age);
         boolean aimed = !own && !(TargetDesk.aim(f) instanceof AimSpec.Centre);

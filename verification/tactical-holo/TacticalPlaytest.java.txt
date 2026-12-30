@@ -47,7 +47,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
     private static final String WORLD = System.getProperty("voidcraft.tactical.world", "");
     private static final boolean SMOKE = Boolean.getBoolean("voidcraft.tactical.smoke");
 
-    private enum Phase { TITLE, JOIN, BUILD, STAGE, START, BOARD, OPEN, CONTACTS, LOCK, PICK, POWER, FIRE, ANSWER, TOUR, CUT, RESTORE, RESTORED, BLOCKS, PICKED, LIKE, BLADE, RETURN, REVEALING, VERIFY, DONE }
+    private enum Phase { TITLE, JOIN, BUILD, STAGE, START, BOARD, OPEN, CONTACTS, LOCK, PICK, POWER, FIRE, ANSWER, TOUR, CUT, RESTORE, RESTORED, BLOCKS, PICKED, LIKE, GUN_CARD, GUN_REPLY, BLADE, RETURN, NEXT_ECHO, REACQUIRE, REVEALING, VERIFY, DONE }
 
     private Phase phase = Phase.TITLE;
     private final Capture capture = new Capture();
@@ -114,7 +114,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
     private int elapsed;
     private final java.util.Map<Long, Integer> firedShots = new java.util.HashMap<>();
     private final java.util.Map<Long, Integer> hits = new java.util.HashMap<>();
-    private long previousSalvo;
+    private long previousSalvo, bladeToken;
     private int wait;
     private boolean staged;
     private boolean firing;
@@ -181,7 +181,8 @@ public final class TacticalPlaytest implements ClientModInitializer {
             if (SMOKE && phase == Phase.REVEALING && motionFrames < REVEAL.length
                     && client.screen instanceof TacticalHoloScreen holo) {
                 long at = holo.harnessBuildMillis();
-                if (at >= REVEAL[motionFrames]) {
+                if (at >= REVEAL[motionFrames] && ScienceClientState.current().flatMap(r -> r.solution())
+                        .filter(v -> v.contact().value() == bladeToken).isPresent()) {
                     grab(client, "build-" + motionFrames++ + "-" + at);
                 }
             }
@@ -417,7 +418,33 @@ public final class TacticalPlaytest implements ClientModInitializer {
                 grab(client, "11-like");
                 var solution = ScienceClientState.current().flatMap(report -> report.solution());
                 LOG.info("TACTICALTEST like aim={}", solution.map(s -> s.aim()));
-                next(Phase.VERIFY, 3);
+                press(client, GLFW.GLFW_KEY_3);
+                next(Phase.GUN_CARD, 32);
+            }
+            case GUN_CARD -> {
+                previousSalvo = FireResultClientState.salvo(ship).map(s -> s.sequence()).orElse(-1L);
+                clickAt(client, .831, .208);
+                next(Phase.GUN_REPLY, 6);
+            }
+            case GUN_REPLY -> {
+                var reply = FireResultClientState.salvo(ship).filter(s -> s.sequence() > previousSalvo);
+                if (reply.isEmpty()) {
+                    if (elapsed > 100) {
+                        throw new IllegalStateException("No server acknowledgement of the PHASERS card");
+                    }
+                    return;
+                }
+                var salvo = reply.get();
+                LOG.info("TACTICALTEST gun card fired={} refusal={} banks={}", salvo.total(SalvoCount.FIRED),
+                        salvo.refused(), salvo.banks());
+                if (salvo.total(SalvoCount.FIRED) == 0 || salvo.banks().stream().anyMatch(bank ->
+                        bank.bank().family() != dev.voidcraft.model.firecontrol.BankFamily.PHASER
+                                && bank.count(SalvoCount.FIRED) > 0)) {
+                    throw new IllegalStateException("The family key did not discharge just the bearing phasers");
+                }
+                grab(client, "12-phasers");
+                press(client, GLFW.GLFW_KEY_1);
+                next(Phase.VERIFY, 12);
             }
             case BLADE -> {
                 var report = ScienceClientState.current().orElseThrow();
@@ -432,6 +459,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
                         }
                         // Re-enter TARGET with the full scan just as in the demo after cycling away and back.
                         press(client, GLFW.GLFW_KEY_3);
+                        bladeToken = report.solution().orElseThrow().contact().value();
                         next(Phase.RETURN, 44);
                     } else {
                         if (!deep && !((TacticalHoloScreen) client.screen).harnessPickNear(0, 94)) {
@@ -443,6 +471,24 @@ public final class TacticalPlaytest implements ClientModInitializer {
             }
             case RETURN -> {
                 press(client, GLFW.GLFW_KEY_1);
+                next(Phase.NEXT_ECHO, 6);
+            }
+            case NEXT_ECHO -> {
+                press(client, GLFW.GLFW_KEY_T);
+                next(Phase.REACQUIRE, 10);
+            }
+            case REACQUIRE -> {
+                if (ScienceClientState.current().flatMap(r -> r.solution())
+                        .filter(v -> v.contact().value() == bladeToken).isPresent()) {
+                    if (elapsed > 80) {
+                        throw new IllegalStateException("T did not switch away from Strake");
+                    }
+                    return;
+                }
+                // As in the reference, trigger assembly by changing contact, never by changing page.
+                if (!((TacticalHoloScreen) client.screen).harnessPickNear(-42, 104)) {
+                    throw new IllegalStateException("Lost the observed Strake contact");
+                }
                 next(Phase.REVEALING, 0);
             }
             case REVEALING -> {

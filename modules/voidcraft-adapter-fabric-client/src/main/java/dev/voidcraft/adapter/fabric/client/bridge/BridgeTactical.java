@@ -34,7 +34,11 @@ import org.lwjgl.glfw.GLFW;
 final class BridgeTactical {
     private final TacticalHoloScreen screen;
     private final TacticalPlotEffects plotEffects = new TacticalPlotEffects();
-    private final BridgeTable table = new BridgeTable();
+    // Tac.v, Guns.v and the plot have independent orbit, cut and projection state.
+    private final BridgeTable targetTable = new BridgeTable();
+    private final BridgeTable ownTable = new BridgeTable();
+    private final BridgeTable chart = new BridgeTable();
+    private BridgeTable table = targetTable;
     private BridgeGlass g;
     private TacticalHoloFrame f;
     private Box b;
@@ -97,7 +101,7 @@ final class BridgeTactical {
     }
 
     long buildMillis() {
-        return table.buildMillis();
+        return targetTable.buildMillis();
     }
 
     boolean dragCamera(double x, double y) {
@@ -194,6 +198,14 @@ final class BridgeTactical {
             page = TacticalHoloScreen.page();
             changed = f.nowMs;
             overlay = 0;
+        }
+        table = switch (page) {
+            case DEFENSE, WEAPONS -> ownTable;
+            case BATTLESPACE, FLEET -> chart;
+            default -> targetTable;
+        };
+        if (page != HoloPage.TARGET) {
+            targetTable.forgetUndisclosed(f);
         }
         g.entering = f.config.motionReduced() ? 1 : (f.nowMs - changed) * .001;
         g.p.alpha = Math.min(1, f.boot * 3.2);
