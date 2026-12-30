@@ -255,4 +255,9 @@ final class LedgeredStage implements ScenarioStage {
     public OptionalLong lastServerTickNanos() {
         return stage.lastServerTickNanos();
     }
+
+    @Override
+    public long nanoTime() {
+        return stage.nanoTime();
+    }
 }

@@ -1328,9 +1328,10 @@ public final class ScenarioBuild {
             int perTick, boolean exactly, long nanosPerTick) {
         ScenarioContext ctx = run.context();
         int committedThisTick = 0;
-        long tickStarted = System.nanoTime();
+        ScenarioStage clock = ctx.stage();
+        long tickStarted = nanosPerTick == 0 ? 0L : clock.nanoTime();
         while (committedThisTick < perTick && cursor.hasNext()
-                && (committedThisTick == 0 || nanosPerTick == 0 || System.nanoTime() - tickStarted < nanosPerTick)) {
+                && (committedThisTick == 0 || nanosPerTick == 0 || clock.nanoTime() - tickStarted < nanosPerTick)) {
             List<BlockMutation> mutations = cursor.peekPlan(at, exactly
                     ? Math.min(STREAMED_PLAN_MUTATIONS, perTick - committedThisTick) : STREAMED_PLAN_MUTATIONS);
             long started = System.nanoTime();
