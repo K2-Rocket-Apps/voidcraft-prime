@@ -288,6 +288,18 @@ final class BridgeGlass {
         f.keys.add(new TacticalHoloFrame.Key(b, action, hint));
     }
 
+    void pictured(Box at, BridgeIcon icon, String name, int tint, boolean selected, Runnable action,
+            boolean stacked) {
+        button(at, tint, selected, action != null);
+        double x = at.x() + at.w() * .5, y = at.y() + at.h() * .5;
+        double offset = Math.min(at.w() * .5 - u(7), (length(name) + 3) * k * .5);
+        icon.draw(this, stacked ? x : x - offset, stacked ? y - u(5) : y, u(11),
+                selected ? WHITE : tint, action == null ? .4 : 1);
+        print(name, stacked ? x : x + u(7), stacked ? y + u(7) : y, at.w() - u(stacked ? 2 : 17), 1,
+                action == null ? DIM : selected ? WHITE : blend(INK, tint, .12), 1);
+        hit(at, action, null);
+    }
+
     void key(Box b, String name, int rgb, boolean selected, Runnable action) {
         button(b, rgb, selected, action != null);
         print(name, b.x() + b.w() / 2.0, b.y() + b.h() / 2.0, b.w() - 5, 1,

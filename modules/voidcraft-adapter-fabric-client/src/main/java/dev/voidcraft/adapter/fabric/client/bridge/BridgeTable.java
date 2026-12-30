@@ -766,9 +766,13 @@ final class BridgeTable {
 
     private double bubble;
 
-    private int shieldTint() {
-        return switch (g.f.readout.flatMap(r -> r.tactical().colour())
-                .orElse(dev.voidcraft.model.shield.ShieldColour.DEFAULT)) {
+    int shieldTint() {
+        return shieldTint(g.f.readout.flatMap(r -> r.tactical().colour())
+                .orElse(dev.voidcraft.model.shield.ShieldColour.DEFAULT));
+    }
+
+    static int shieldTint(dev.voidcraft.model.shield.ShieldColour colour) {
+        return switch (colour) {
             case BLUE -> 0x45a8ff;
             case GREEN -> 0x3ff0c0;
             case AMBER -> 0xffb347;

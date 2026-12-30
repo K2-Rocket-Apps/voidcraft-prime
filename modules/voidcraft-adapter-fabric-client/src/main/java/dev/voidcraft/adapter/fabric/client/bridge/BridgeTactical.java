@@ -446,6 +446,11 @@ final class BridgeTactical {
             row(r, 2, t("fight_all"), BUTTON_TACTICAL_ENGAGE_ALL);
             row(r, 3, t("aim_at_centre"), TacticalAimButtons.CENTRE);
             row(r, 4, t("science_mark"), TacticalAimButtons.MARK);
+            int slot = 0;
+            for (SensorMode mode : List.of(SensorMode.PASSIVE, SensorMode.ACTIVE, SensorMode.FOCUSED)) {
+                g.key(cell(r, slot++, 3, r.y() + g.u(132), g.u(16)), mode.name(), CYAN, false,
+                        send(TacticalFireControlButtons.keyOf(mode)));
+            }
         }
         g.key(cell(r, 0, 2, r.bottom() - g.u(20), g.u(20)), t("classic"), GOLD, false, screen::openClassic);
         g.key(cell(r, 1, 2, r.bottom() - g.u(20), g.u(20)), t("back"), CYAN, false, () -> overlay = 0);
@@ -699,6 +704,32 @@ final class BridgeTactical {
     private long assessed = -1, seen, previous;
     private double cardHeight;
     private final double[] levels = new double[6];
+    private final long[] faceUntil = new long[6];
+    private final long[] previousCharge = new long[6];
+
+    private boolean outOfFight() {
+        var reading = contact(f);
+        return reading != null && reading.entriesOf(dev.voidcraft.model.sensor.KnowledgeField.COMBAT_STATUS)
+                .stream().anyMatch(field -> dev.voidcraft.model.combat.ShipCombatStatus.disclosesOut(field.value()));
+    }
+
+    private String fightStatus(boolean ready) {
+        if (outOfFight()) {
+            return t("cant_fight");
+        }
+        if (!ready || count(TargetGroup.WEAPONS, true) == 0) {
+            return upper(f.lockWord());
+        }
+        if (count(TargetGroup.POWER, true) == 0 || count(TargetGroup.PROPULSION, true) == 0) {
+            return t("guns_online");
+        }
+        return t(parts.stream().anyMatch(p -> p.hp() >= 0 && p.hp() <= 45) ? "hurt_fighting" : "ready_to_fight");
+    }
+
+    private int faceInk(int side, long charge) {
+        return !f.config.motionReduced() && !f.config.flashReduced() && f.nowMs < faceUntil[side]
+                ? WHITE : charge == 0 ? RED : 0x45c8ff;
+    }
 
     private void drawAssessment(Box box) {
         int x = box.x() + g.u(3), y = box.y() + g.u(43);
@@ -709,6 +740,8 @@ final class BridgeTactical {
             seen = previous = f.nowMs;
             cardHeight = 0;
             java.util.Arrays.fill(levels, 0);
+            java.util.Arrays.fill(previousCharge, -1);
+            java.util.Arrays.fill(faceUntil, 0);
         }
         double dt = Math.min(.25, (f.nowMs - previous) * .001);
         previous = f.nowMs;
@@ -735,8 +768,8 @@ final class BridgeTactical {
         }
         int l = x + g.u(6), r = card.right() - g.u(6);
         boolean ready = f.lock == dev.voidcraft.model.lock.LockState.LOCKED;
-        String state = ready && count(TargetGroup.WEAPONS, true) > 0 ? t("guns_online") : upper(f.lockWord());
-        int sc = ready ? GREEN : f.lockRgb();
+        String state = fightStatus(ready);
+        int sc = outOfFight() ? GOLD : ready ? GREEN : f.lockRgb();
         int badge = Math.min(w - g.u(25), g.u(BridgeGlass.length(state) + 8));
         g.plate(new Box(l - g.u(2), y + g.u(2), badge, g.u(11)), sc, .26, true);
         g.text(state, l + g.u(2), y + g.u(8), badge - g.u(5), blend(sc, WHITE, .35));
@@ -749,20 +782,25 @@ final class BridgeTactical {
             g.fill(bar, y + g.u(19), span * hull.lit() / (double) hull.count(), g.u(4), GREEN, 1);
         }
         g.right(hull(), r, y + g.u(21), g.u(28), WHITE);
-        g.text(t("lock_state"), l, y + g.u(32), w * .38, DIM);
-        g.right(upper(f.lockWord()), r, y + g.u(32), w * .55, ready ? INK : sc);
+        // The observer has no polarity telemetry. Never infer OFF from missing data.
+        g.text(t("polar"), l, y + g.u(32), w * .38, DIM);
+        g.right(t("not_read"), r, y + g.u(32), w * .55, DIM);
         g.text(t("shield"), l, y + g.u(43), g.u(38), DIM);
         int[] order = {2, 0, 3, 1, 4, 5};
         double step = (r - bar + g.k) / 6.;
         for (int i = 0; i < 6; i++) {
             int side = order[i];
             long pct = facePercent(side);
+            if (pct >= 0 && previousCharge[side] > pct) {
+                faceUntil[side] = f.nowMs + 350;
+            }
+            previousCharge[side] = pct;
             levels[side] += (Math.max(0, pct) * .01 - levels[side]) * (still ? 1 : 1 - Math.exp(-8 * dt));
             double left = bar + i * step;
             g.fill(left, y + g.u(39), step - g.k, g.u(8), CYAN, .13);
             if (pct >= 0) {
                 double n = g.u(8) * levels[side];
-                g.fill(left, y + g.u(47) - n, step - g.k, n, 0x45c8ff, .85);
+                g.fill(left, y + g.u(47) - n, step - g.k, n, faceInk(side, pct), .85);
                 if (pct == 0) {
                     g.p.line(left, y + g.u(39), left + step, y + g.u(47), RED, 1, g.k);
                 }
@@ -774,13 +812,17 @@ final class BridgeTactical {
                 g.text(faceName(side), l, v, w * .40, DIM);
                 g.fill(bar, v - g.u(2), span, g.u(4), DIM, .25);
                 if (pct >= 0) {
-                    g.fill(bar, v - g.u(2), span * levels[side], g.u(4), 0x45c8ff, 1);
+                    g.fill(bar, v - g.u(2), span * levels[side], g.u(4), faceInk(side, pct), 1);
                 }
                 g.right(pct < 0 ? "?" : pct + "%", r, v, g.u(28), WHITE);
             }
         }
-        g.text(t("scan_age"), l, y + g.u(54), w * .52, DIM);
-        g.right(contact(f) == null ? "?" : contact(f).ageTicks() / 20 + " S", r, y + g.u(54), w * .42, WHITE);
+        var struck = currentImpact().flatMap(FireResult::face);
+        int side = struck.map(Enum::ordinal).orElse(-1);
+        long pct = side < 0 ? -1 : facePercent(side);
+        String value = side < 0 ? "?" : faceName(side) + " " + (pct < 0 ? "?" : pct + "%");
+        g.text(t(side < 0 ? "toward_you" : "last_hit"), l, y + g.u(54), w * .5, DIM);
+        g.right(value, r, y + g.u(54), w * .49, pct == 0 ? RED : WHITE);
         g.p.unclip();
         int top = card.bottom() + g.u(6);
         int space = box.bottom() - top - g.u(4);
@@ -805,8 +847,12 @@ final class BridgeTactical {
         g.panel(facts, CYAN);
         int x = facts.x() + g.u(6), y = facts.y(), r = facts.right() - g.u(6);
         g.text(t("tactical"), x, y + g.u(9), facts.w() * .39, WHITE);
-        g.right(contact(f) == null ? "?" : upper(word("depth." + lower(contact(f).tier()))),
-                r - g.u(11), y + g.u(9), facts.w() * .47, GREEN);
+        var current = contact(f);
+        String depth = current == null ? "?" : current.tier() == dev.voidcraft.model.sensor.ScanTier.DEEP
+                ? t("deep_scanned") : upper(word("depth." + lower(current.tier())));
+        int width = Math.min(facts.w() - g.u(68), g.u(BridgeGlass.length(depth) + 7));
+        g.plate(new Box(r - width - g.u(10), y + g.u(3), width, g.u(12)), GREEN, .22, true);
+        g.right(depth, r - g.u(13), y + g.u(9), width - g.u(5), GREEN);
         g.right(detail ? "-" : "+", r, y + g.u(9), g.u(9), CYAN);
         g.hit(facts, () -> detail = !detail, null);
         if (!detail) {
@@ -825,18 +871,29 @@ final class BridgeTactical {
         }
         g.text(t("her_shield"), x, y + g.u(78), r - x, CYAN);
         Box inner = facts.inset(g.u(6));
-        metric(inner, y + g.u(89), t("strength"), shield(), CYAN);
+        int down = 0;
+        boolean complete = true;
         long min = 101;
         int side = -1;
         for (int i = 0; i < 6; i++) {
             long pct = facePercent(i);
+            complete &= pct >= 0;
+            down += pct == 0 ? 1 : 0;
             if (pct >= 0 && pct < min) {
                 min = pct;
                 side = i;
             }
         }
-        metric(inner, y + g.u(102), t("weakest_side"), side < 0 ? "?" : faceName(side) + " " + min + "%", GOLD);
-        metric(inner, y + g.u(115), t("emitters"), working(SubsystemClass.SHIELD_EMITTER), WHITE);
+        metric(inner, y + g.u(89), t("weakest_side"), side < 0 ? "?" : faceName(side) + " " + min + "%", GOLD);
+        metric(inner, y + g.u(101), t("sides_down"), !complete ? "?" : down == 0 ? t("none") : Integer.toString(down),
+                down == 0 ? WHITE : RED);
+        long emitters = parts.stream().filter(p -> p.type() == SubsystemClass.SHIELD_EMITTER).count();
+        String operational = working(SubsystemClass.SHIELD_EMITTER);
+        if (emitters > 0 && !operational.equals("?")) {
+            long live = parts.stream().filter(p -> p.type() == SubsystemClass.SHIELD_EMITTER && p.hp() > 0).count();
+            operational = live + " " + t("of") + " " + emitters + " " + t("working");
+        }
+        metric(inner, y + g.u(113), t("emitters"), operational, WHITE);
         g.text(t("weak_spots"), x, y + g.u(130), r - x, CYAN);
         var weak = parts.stream().filter(part -> part.hp() >= 0).min(java.util.Comparator.comparingLong(Part::hp));
         g.text(weak.map(part -> upper(tooltip(part))).orElse(t("scan_her_first")), x, y + g.u(142), r - x, GOLD);
@@ -1145,7 +1202,9 @@ final class BridgeTactical {
             return;
         }
         g.text(t("her_shield"), panel.x(), y + 4, panel.w() * .55, DIM);
-        g.right(shield(), panel.right(), y + 4, panel.w() * .44, CYAN);
+        if (facePercent(0) < 0) {
+            g.right(shield(), panel.right(), y + 4, panel.w() * .44, CYAN);
+        }
         int[] order = {0, 4, 2, 1, 5, 3};
         for (int i = 0; i < 6; i++) {
             int n = order[i];
@@ -1153,7 +1212,7 @@ final class BridgeTactical {
             long percent = facePercent(n);
             String face = percent < 0 ? "?" : Long.toString(percent);
             double fill = Math.max(0, percent / 100.0);
-            int tint = percent == 0 ? RED : 0x45c8ff;
+            int tint = faceInk(n, percent);
             g.plate(place, tint, .12, false);
             g.fill(place.x() + 2, place.y() + 1, Math.min(1, fill) * (place.w() - 4), place.h() - 2, tint, .30);
             g.print(faceName(n) + " " + face, place.x() + place.w() / 2.0, place.y() + place.h() / 2.0,
@@ -1504,7 +1563,7 @@ final class BridgeTactical {
                     Component.translatable("voidcraft.tactical.bridge.shift_mounts"));
         }
         y += Math.max(2, (i + columns - 1) / columns) * (g.u(31) + 3);
-        g.text(t("defense_guns"), b.x(), y + g.u(5), b.w(), DIM);
+        rule(t("defense_guns"), y + g.u(5));
         if (f.board.card(WeaponFamily.POINT_DEFENSE).isPresent()) {
             g.hit(new Box(b.x(), y, b.w(), g.u(10)), () -> {
                 TacticalHoloScreen.family(WeaponFamily.POINT_DEFENSE);
@@ -1519,28 +1578,30 @@ final class BridgeTactical {
             int mode = j;
             boolean selected = f.readiness.filter(r -> !r.pointDefense().isEmpty() && r.omittedPointDefense() == 0
                     && r.pointDefense().stream().allMatch(pd -> pd.mode().ordinal() == mode)).isPresent();
-            g.key(cell(b, j, 3, y, g.u(16)), names[j], GOLD, selected,
+            g.key(cell(b, j, 3, y, g.u(20)), names[j], GOLD, selected,
                     f.banks.pointDefense().enabled() ? send(modes[j]) : null);
         }
-        y += g.u(20);
-        g.key(cell(b, 0, 2, y, g.u(17)), t("chase_her"), CYAN, false,
-                f.seatDesignates() ? send(BUTTON_TACTICAL_PURSUE) : null);
-        g.key(cell(b, 1, 2, y, g.u(17)), screen.nullstarAuto() ? t("nullstar_auto") : t("nullstar_ask"),
-                VIOLET, screen.nullstarAuto(), f.board.card(WeaponFamily.NULLSTAR).isPresent()
-                        ? send(BUTTON_TACTICAL_NULLSTAR_AUTO) : null);
-        y += g.u(21);
-        g.fire(new Box(b.x(), y, b.w(), g.u(30)), t("fight_all"), send(BUTTON_TACTICAL_ENGAGE_ALL));
-        y += g.u(39);
-        g.text(t("your_shield"), b.x(), y, b.w(), DIM);
-        faces(y + g.u(6), g.u(13), false);
-        y += g.u(47);
-        if (y + g.u(20) < b.bottom()) {
-            g.text(t("fire_control"), b.x(), y, b.w(), DIM);
-            int slot = 0;
-            for (SensorMode mode : List.of(SensorMode.PASSIVE, SensorMode.ACTIVE, SensorMode.FOCUSED)) {
-                g.key(cell(b, slot++, 3, y + g.u(7), g.u(15)), mode.name(), CYAN, false,
-                        send(TacticalFireControlButtons.keyOf(mode)));
-            }
+        y += g.u(23);
+        boolean hasNullstar = f.board.card(WeaponFamily.NULLSTAR).isPresent();
+        g.pictured(cell(b, 0, hasNullstar ? 2 : 1, y, g.u(20)), BridgeIcon.FLY, t("chase_her"), CYAN, false,
+                f.seatDesignates() ? send(BUTTON_TACTICAL_PURSUE) : null, false);
+        if (hasNullstar) {
+            g.pictured(cell(b, 1, 2, y, g.u(20)), BridgeIcon.NULLSTAR,
+                    screen.nullstarAuto() ? t("nullstar_auto") : t("nullstar_ask"), 0xc79bff, screen.nullstarAuto(),
+                    send(BUTTON_TACTICAL_NULLSTAR_AUTO), false);
+        }
+        y += g.u(24);
+        g.fire(new Box(b.x(), y, b.w(), g.u(31)), t("fight_all"), send(BUTTON_TACTICAL_ENGAGE_ALL));
+        y += g.u(41);
+        rule(t("your_shield"), y);
+        faces(y + g.u(7), g.u(13), false);
+    }
+
+    private void rule(String label, int y) {
+        g.text(label, b.x(), y, b.w(), DIM);
+        double start = b.x() + g.u(length(label) + 4);
+        if (start < b.right()) {
+            g.fill(start, y, b.right() - start, .6 * g.k, CYAN, .25);
         }
     }
 
@@ -1579,18 +1640,40 @@ final class BridgeTactical {
         }
     }
 
+    private boolean boosted(int index) {
+        return f.readout.stream().flatMap(r -> r.tactical().regions().stream())
+                .anyMatch(row -> row.region().ordinal() == index && row.overchargeTargetPermille() > 1000);
+    }
+
     private void faces(int y, int h, boolean large) {
         int[] order = {0, 4, 2, 1, 5, 3};
         double[] charges = HoloDefensePage.charges(f);
         for (int i = 0; i < 6; i++) {
             int n = order[i];
             Box at = cell(b, i, 3, y, h);
-            g.plate(at, CYAN, .14, large && face == n);
-            String value = charges == null ? "?" : Math.round(100 * charges[n]) + "%";
-            g.text(faceName(n), at.x() + 4, at.y() + (large ? 7 : h / 2), at.w() * .55, INK);
-            g.right(value, at.right() - 3, at.bottom() - h * (large ? .3 : .5), at.w() * .43, WHITE);
-            if (large && charges != null) {
-                g.fill(at.x() + 4, at.bottom() - 9, (at.w() * .48) * Math.min(1, charges[n]), 3, GREEN, 1);
+            String value = charges == null ? "?" : Long.toString(Math.round(100 * charges[n]));
+            if (large) {
+                g.button(at, table.shieldTint(), face == n, charges != null);
+                g.text(faceName(n), at.x() + g.u(5), at.y() + g.u(8), at.w() * .7, face == n ? WHITE : INK);
+                if (boosted(n)) {
+                    BridgeIcon.UP.draw(g, at.right() - g.u(10), at.y() + g.u(8), g.u(9), GOLD, 1);
+                }
+                int width = Math.max(1, at.w() - g.u(34));
+                g.fill(at.x() + g.u(5), at.y() + g.u(16), width, g.u(4), 0x02070b, .8);
+                if (charges != null) {
+                    double fraction = Math.min(1, charges[n]);
+                    g.fill(at.x() + g.u(5), at.y() + g.u(16), width * fraction, g.u(4),
+                            fraction > .6 ? GREEN : fraction > .25 ? GOLD : RED, 1);
+                }
+                g.right(charges == null ? value : value + "%", at.right() - g.u(4), at.y() + g.u(18),
+                        g.u(25), charges != null && charges[n] == 0 ? RED : WHITE);
+            } else {
+                int tint = charges != null && charges[n] == 0 ? RED : 0x45c8ff;
+                g.plate(at, tint, .12, false);
+                if (charges != null) {
+                    g.fill(at.x() + 2, at.y() + 1, Math.min(1, charges[n]) * (at.w() - 4), h - 2, tint, .30);
+                }
+                g.print(faceName(n) + " " + value, at.x() + at.w() * .5, at.y() + h * .5, at.w() - 4, .93, INK, 1);
             }
             g.hit(at, () -> {
                 face = n;
@@ -1624,44 +1707,47 @@ final class BridgeTactical {
 
     private void shields() {
         int y = heading(t("click_a_side_of_your_ship"), t("then_make_it_stronger"));
-        faces(y, g.u(22), true);
-        y += g.u(50);
+        faces(y, g.u(25), true);
+        y += g.u(57);
         var charges = HoloDefensePage.charges(f);
-        boolean boost = charges != null && charges[face] > 1;
-        g.key(cell(b, 0, 2, y, g.u(25)), boost ? t("normal_power") : t("make_stronger"), GOLD, boost,
-                charges == null ? null : send(BUTTON_TACTICAL_OVERCHARGE_BASE + face * 2 + (boost ? 0 : 1)));
-        g.key(cell(b, 1, 2, y, g.u(25)), t("open_a_window"), VIOLET, false,
-                charges == null ? null : send(BUTTON_TACTICAL_WINDOW_BASE + face));
-        y += g.u(32);
-        g.text(t("when_friends_ask_to_beam_in"), b.x(), y, b.w(), DIM);
-        y += g.u(7);
-        var status = TransporterStatusClient.status();
-        boolean auto = status.isPresent() && status.get().autoApprove();
-        g.key(cell(b, 0, 2, y, g.u(17)), t("open_by_itself"), GOLD, auto,
-                !auto && status.isPresent() ? send(BUTTON_TACTICAL_WINDOW_AUTO) : null);
-        g.key(cell(b, 1, 2, y, g.u(17)), t("ask_me"), GOLD, !auto,
-                auto ? send(BUTTON_TACTICAL_WINDOW_AUTO) : null);
-        y += g.u(22);
-        int[] colours = {0x418cf9, GREEN, GOLD, VIOLET};
-        for (var colour : ShieldColour.values()) {
-            Box at = new Box(b.x() + colour.wireId() * g.u(20), y, g.u(17), g.u(18));
-            boolean chosen = f.readout.flatMap(r -> r.tactical().colour()).orElse(null) == colour;
-            int tint = colours[colour.wireId()];
-            g.plate(at, tint, chosen ? .45 : .12, chosen);
-            g.surface(at.inset(g.u(4)), tint, blend(tint, WHITE, .18), blend(tint, DARK, .30), 1, .7, false);
-            g.hit(at, send(BUTTON_TACTICAL_SHIELD_COLOUR_BASE + colour.wireId()), null);
-        }
+        boolean boost = boosted(face);
         var power = ShieldPowerControl.of(f.readout);
         boolean raise = power.offered().orElse(false);
-        g.key(new Box(b.x() + g.u(82), y, b.w() - g.u(82), g.u(18)), raise ? t("raise_shields") : t("lower_shields"),
-                RED, false, power.offered().isPresent() ? send(raise ? BUTTON_TACTICAL_SHIELD_ON
-                        : BUTTON_TACTICAL_SHIELD_OFF) : null);
-        y += g.u(23);
+        boolean active = !raise && charges != null;
+        g.pictured(cell(b, 0, 2, y, g.u(27)), BridgeIcon.UP, boost ? t("stop_boost") : t("make_stronger"),
+                GOLD, boost, active ? send(BUTTON_TACTICAL_OVERCHARGE_BASE + face * 2 + (boost ? 0 : 1)) : null, true);
+        g.pictured(cell(b, 1, 2, y, g.u(27)), BridgeIcon.WINDOW, t("open_a_window"), VIOLET,
+                false, active ? send(BUTTON_TACTICAL_WINDOW_BASE + face) : null, true);
+        y += g.u(35);
+        rule(t("when_friends_ask_to_beam_in"), y);
+        y += g.u(6);
+        var status = TransporterStatusClient.status();
+        boolean auto = status.isPresent() && status.get().autoApprove();
         if (status.filter(value -> !value.requests().isEmpty()).isPresent()) {
-            g.key(cell(b, 0, 2, y, g.u(14)), t("approve"), GREEN, false, send(BUTTON_TACTICAL_WINDOW_APPROVE));
-            g.key(cell(b, 1, 2, y, g.u(14)), t("deny"), RED, false, send(BUTTON_TACTICAL_WINDOW_DENY));
-            y += g.u(18);
+            g.key(cell(b, 0, 2, y, g.u(20)), t("approve"), GREEN, false, send(BUTTON_TACTICAL_WINDOW_APPROVE));
+            g.key(cell(b, 1, 2, y, g.u(20)), t("deny"), RED, false, send(BUTTON_TACTICAL_WINDOW_DENY));
+        } else {
+            g.key(cell(b, 0, 2, y, g.u(20)), t("open_by_itself"), GOLD, auto,
+                    !auto && status.isPresent() ? send(BUTTON_TACTICAL_WINDOW_AUTO) : null);
+            g.key(cell(b, 1, 2, y, g.u(20)), t("ask_me"), GOLD, status.isPresent() && !auto,
+                    auto ? send(BUTTON_TACTICAL_WINDOW_AUTO) : null);
         }
+        y += g.u(24);
+        int slot = 0;
+        for (var colour : List.of(ShieldColour.BLUE, ShieldColour.GREEN, ShieldColour.VIOLET, ShieldColour.AMBER)) {
+            Box at = new Box(b.x() + slot++ * g.u(20), y, g.u(17), g.u(22));
+            boolean chosen = f.readout.flatMap(r -> r.tactical().colour()).orElse(null) == colour;
+            int tint = BridgeTable.shieldTint(colour);
+            g.button(at, tint, chosen, true);
+            Box gem = new Box(at.x() + g.u(4), at.y() + g.u(6), g.u(9), g.u(10));
+            g.surface(gem, tint, tint, blend(tint, 0, .35), 1, .7, false);
+            g.hit(at, send(BUTTON_TACTICAL_SHIELD_COLOUR_BASE + colour.wireId()), null);
+        }
+        g.pictured(new Box(b.x() + g.u(82), y, b.w() - g.u(82), g.u(22)), BridgeIcon.SHIELDS,
+                raise ? t("raise_shields") : t("lower_shields"), raise ? GREEN : RED, false,
+                power.offered().isPresent() ? send(raise ? BUTTON_TACTICAL_SHIELD_ON
+                        : BUTTON_TACTICAL_SHIELD_OFF) : null, false);
+        y += g.u(26);
         history(y + g.u(5));
     }
 
