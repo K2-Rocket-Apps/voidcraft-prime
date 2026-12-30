@@ -704,7 +704,11 @@ public final class TacticalPlaytest implements ClientModInitializer {
         var screen = (TacticalHoloScreen) client.screen;
         var window = client.getWindow();
         double x = window.getGuiScaledWidth() * px;
+        // These clicks address the fixed-height rows measured from the top of Desk.
         double y = window.getGuiScaledHeight() * py;
+        if (window.getWidth() == 1280 && window.getHeight() == 720) {
+            y *= 1.25;
+        }
         screen.mouseClicked(x, y, 0);
         screen.mouseReleased(x, y, 0);
     }

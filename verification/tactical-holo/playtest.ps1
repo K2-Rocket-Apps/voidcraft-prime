@@ -27,6 +27,18 @@ New-Item -Path $game -ItemType Directory | Out-Null
     'soundCategory_record:0.0'
     'tutorialStep:none'
 ) | Set-Content -LiteralPath (Join-Path $game 'options.txt') -Encoding Ascii
+if ($Smoke -and $env:VOIDCRAFT_TACTICAL_REDUCED -eq '1') {
+    $config = Join-Path $game 'config'
+    New-Item -ItemType Directory -Path $config -Force | Out-Null
+    @{
+        motionReduced = $true
+        flashReduced = $true
+        shakeReduced = $true
+        volumeScale = 1.0
+        colorSafePalette = $false
+        textAlternatives = $false
+    } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $config 'voidcraft-accessibility.json') -Encoding Ascii
+}
 if ($Smoke -and $env:VOIDCRAFT_TACTICAL_CAPTURE -eq '1') {
     $env:ALSOFT_CONF = Join-Path $game 'alsoft.ini'
     $env:ALSOFT_DRIVERS = "wave"

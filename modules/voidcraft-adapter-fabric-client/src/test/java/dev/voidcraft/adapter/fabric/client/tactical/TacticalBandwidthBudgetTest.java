@@ -148,6 +148,10 @@ class TacticalBandwidthBudgetTest {
             int unsequencedTick = science + widestReadout + readiness;
             // Settled: contacts only ageing, nothing else moving. Science refreshes once a second.
             int settled = science * DRIFT_SENDS_PER_SECOND;
+            // A bounded change burst can run for several seconds on a large ship. One map slice
+            // or one subsystem page, plus even a full fleet update, fits beside the refresh.
+            int map = Math.max(1837, 14 + 17 * dev.voidcraft.contract.sensor.TacticalWirePage.LIMIT);
+            assertTrue(settled + map + 163 < tier.meanPerSecond());
             // Engaged: every gate open every interval, with the realistic Tactical readout.
             int engaged = (science + tacticalReadout + readiness) * GATED_SENDS_PER_SECOND;
             int readinessMax = readiness * GATED_SENDS_PER_SECOND;

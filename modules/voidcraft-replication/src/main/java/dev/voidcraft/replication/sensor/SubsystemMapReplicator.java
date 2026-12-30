@@ -37,6 +37,15 @@ public final class SubsystemMapReplicator {
         sent.keySet().retainAll(active);
     }
 
+    /** Part changes have priority over cable slices. Together they spend one map slot each second. */
+    public boolean available(ObserverId id, TickStamp now) {
+        return now.tick() - last.getOrDefault(id, -20L) >= 20;
+    }
+
+    public void sentWires(ObserverId id, TickStamp now) {
+        last.put(id, now.tick());
+    }
+
     public Optional<SubsystemMapProjection> due(ObserverKnowledge knowledge, ScienceProjection report,
             HullSilhouetteService hulls, Function<ShipKey, Optional<ShipKey>> shapeOf, TickStamp now) {
         var id = knowledge.context().id();
@@ -57,7 +66,7 @@ public final class SubsystemMapReplicator {
         long picks = chosen instanceof dev.voidcraft.model.targeting.AimSpec.Salvo order ? order.picks() : 0;
         long upper = chosen instanceof dev.voidcraft.model.targeting.AimSpec.Salvo order ? order.upper() : 0;
         long tail = chosen instanceof dev.voidcraft.model.targeting.AimSpec.Salvo order ? order.tail() : 0;
-        if (now.tick() - last.getOrDefault(id, -20L) < 20 || previous != null
+        if (!available(id, now) || previous != null
                 && previous.page().picks() == picks && previous.page().upper() == upper
                 && previous.page().tail() == tail
                 && previous.page().token().equals(record.token())

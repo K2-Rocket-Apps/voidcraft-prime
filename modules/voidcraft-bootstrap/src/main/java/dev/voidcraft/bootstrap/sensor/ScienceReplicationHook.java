@@ -385,11 +385,12 @@ public final class ScienceReplicationHook {
                                     sentTo.add(seat.actor());
                                 }
                             });
-                    if (wires != null && !sentTo.contains(seat.actor())) {
+                    if (wires != null && !sentTo.contains(seat.actor()) && maps.available(observer, now)) {
                         wires.due(seat.knowledge(), seat.report(), geometry.service(),
-                                ship -> geometry.shapeOf().apply(observer, ship), now).ifPresent(page -> {
+                                ship -> geometry.shapeOf().apply(observer, ship)).ifPresent(page -> {
                                     if (dev.voidcraft.adapter.fabric.sensor.TacticalWirePacket.send(
                                             seat.player(), page)) {
+                                        maps.sentWires(observer, now);
                                         sentTo.add(seat.actor());
                                     }
                                 });

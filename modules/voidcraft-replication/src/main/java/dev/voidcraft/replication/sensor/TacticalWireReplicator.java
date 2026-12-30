@@ -15,7 +15,6 @@ import dev.voidcraft.model.sensor.ObserverId;
 import dev.voidcraft.model.sensor.PowerNetworkReading;
 import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.ship.ShipKey;
-import dev.voidcraft.model.time.TickStamp;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -32,7 +31,6 @@ public final class TacticalWireReplicator {
     private record Key(ContactToken token, ShipKey ship, long generation, long topology, int revision, int mask) { }
     private record Transfer(Key key, List<Run> runs, int next) { }
     private final Map<ObserverId, Transfer> transfers = new HashMap<>();
-    private final Map<ObserverId, Long> last = new HashMap<>();
 
     public TacticalWireReplicator(DiscoveredSubsystems scans, PowerNetworkSystem power) {
         this.scans = scans;
@@ -41,11 +39,10 @@ public final class TacticalWireReplicator {
 
     public void retain(Set<ObserverId> observers) {
         transfers.keySet().retainAll(observers);
-        last.keySet().retainAll(observers);
     }
 
     public Optional<TacticalWirePage> due(ObserverKnowledge knowledge, ScienceProjection report,
-            HullSilhouetteService hulls, Function<ShipKey, Optional<ShipKey>> shapeOf, TickStamp now) {
+            HullSilhouetteService hulls, Function<ShipKey, Optional<ShipKey>> shapeOf) {
         var id = knowledge.context().id();
         var solution = report.solution().filter(s -> SurveyDetail.admits(s.tier(), knowledge.context().grants()));
         var contact = solution.flatMap(s -> report.knowledge().contacts().stream()
@@ -60,7 +57,7 @@ public final class TacticalWireReplicator {
         }
         var record = held.orElseThrow();
         var ship = record.target();
-        if (now.tick() - last.getOrDefault(id, -10L) < 10 || !power.computed(ship) || power.dirty(ship)
+        if (!power.computed(ship) || power.dirty(ship)
                 || shapeOf.apply(ship).filter(ship::equals).isEmpty()) {
             return Optional.empty();
         }
@@ -103,7 +100,6 @@ public final class TacticalWireReplicator {
         int start = part * TacticalWirePage.LIMIT;
         var page = new TacticalWirePage(key.token, key.revision, part, count,
                 transfer.runs.subList(start, Math.min(size, start + TacticalWirePage.LIMIT)));
-        last.put(id, now.tick());
         transfers.put(id, part + 1 == count ? new Transfer(key, List.of(), -1)
                 : new Transfer(key, transfer.runs, part + 1));
         return Optional.of(page);
