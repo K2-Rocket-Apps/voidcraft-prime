@@ -57,8 +57,9 @@ class SpaceVisualsTest {
             inBand = inBand.scaled(1.0 / inBand.length());
             assertTrue(GalaxyBackdrop.starDensity(inBand)
                     > 2.0 * GalaxyBackdrop.starDensity(GalaxyBackdrop.BAND_NORMAL));
-            assertTrue(luminance(GalaxyBackdrop.shade(inBand, false))
-                    > luminance(GalaxyBackdrop.shade(GalaxyBackdrop.BAND_NORMAL, false)));
+            assertTrue(luminance(GalaxyBackdrop.shade(GalaxyBackdrop.Sky.MILKY_WAY, inBand, false))
+                    > luminance(GalaxyBackdrop.shade(GalaxyBackdrop.Sky.MILKY_WAY, GalaxyBackdrop.BAND_NORMAL,
+                    false)));
         }
 
         private static int luminance(int pixel) {
