@@ -687,6 +687,21 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
 
 ## Current handover
 
+- [x] Run 164 matched the sign of the demo's left component of the
+      hull light. The prior vector failed a test of the left component
+      at -0.42. The shader now gets the same model-space light as the
+      fallback. All 626 selected tests, formatting and both architecture
+      checks passed. TARGET was DEEP, LOCKED, quality 864, weapons idle
+      on the primary display. Verified 18 viewer tabs.
+- [x] Tactical-light-164.png compares the demo, 163 and 164 at CUT.
+      Mean absolute Rec.709 luma error on the bow fell from 17.9 to
+      11.8 out of 255 and on one flank from 12.5 to 9.1. The deck
+      sample rose from 11.0 to 11.5. All four timed checks were
+      within 5 ms of the reference hover. CUT bow separation was 1.52 px.
+- [ ] Check sampling before changing materials. The running demo
+      reported 1800 by 1013 internally, scaled to 1600 by 900.4375
+      at all five checkpoints. Minecraft draws directly at 1600 by 900.
+
 - [x] Run 163 reached TARGET at 1600 by 900 on the primary display.
       Five contacts, DEEP quality 864, LOCKED on 1 and weapons idle.
       All 625 tests in the selected suite passed with no skips. Format
