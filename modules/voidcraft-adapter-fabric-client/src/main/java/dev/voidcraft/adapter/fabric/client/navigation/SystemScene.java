@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.navigation;
 
+import dev.voidcraft.client.navigation.MapNames;
 import dev.voidcraft.contract.navigation.NavMapView;
 import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.navigation.DestinationTier;
@@ -112,6 +113,8 @@ final class SystemScene {
         spinDrag += (float) (dx * 0.03);
     }
 
+    private final MapNames placed = new MapNames();
+
     private void begin(double x, double z, double dist, double tilt, double t) {
         fromX = targetX;
         fromZ = targetZ;
@@ -212,6 +215,8 @@ final class SystemScene {
             bodies.add(new Object[] {i, node.at().x() * scale, node.at().z() * scale,
                 radius(node.place().tier(), false), node.place()});
         }
+        List<Name> names = new ArrayList<>();
+        List<MapNames.Disc> discs = new ArrayList<>();
         bodies.sort(Comparator.comparingDouble((Object[] b) -> -camera.depth((double) b[1], 0, (double) b[2])));
         for (Object[] b : bodies) {
             int index = (int) b[0];
@@ -256,10 +261,6 @@ final class SystemScene {
                     graphics.drawString(font, "PRESS TO FLY", (int) (px - font.width("PRESS TO FLY") / 2.0),
                             (int) (py + r + 4), 0xC07FE6FF);
                 }
-                if (!surveyed) {
-                    graphics.drawString(font, "UNSURVEYED", (int) (px + Math.max(6, pr * 0.8) + 3), (int) py + 6,
-                            0xA0FFC870);
-                }
                 if (isSelected && !isFlown) {
                     double pulse = 1 + 0.08 * Math.sin(t * 4);
                     StarMapGfx.arc(graphics, px, py, (pr + 6) * pulse, 1.2, 0, 2 * Math.PI, 0xFFC24D, 0.9);
@@ -272,17 +273,25 @@ final class SystemScene {
                 String label = place.name().toUpperCase(Locale.ROOT);
                 int colour = isSelected ? 0xFFFFC24D : 0xFFBFE8FF;
                 int alpha = (int) Math.round(255 * Math.max(0.25, dim));
-                graphics.drawString(font, label, (int) (px + Math.max(6, pr * 0.8) + 3), (int) py - 4,
-                        (alpha << 24) | (colour & 0xFFFFFF));
+                boolean charted = place.tier() != DestinationTier.SYSTEM
+                        && place.level() != dev.voidcraft.model.navigation.ChartLevel.SURVEYED;
+                String second = charted ? "UNSURVEYED" : "";
+                names.add(isSelected ? 0 : names.size(), new Name(new MapNames.Want(place.key().toString(), px, py,
+                        Math.max(6, pr * 0.8) + 3, Math.max(font.width(label), font.width(second)),
+                        charted ? 19 : 9), label, second, (alpha << 24) | (colour & 0xFFFFFF)));
             }
+            discs.add(new MapNames.Disc(px, py, place.tier() == DestinationTier.SYSTEM ? Math.max(4, pr) + 2
+                    : Math.max(5, pr * 0.8)));
         }
 
         // Her ship and the ships her sensors hold.
         view.shipAt().flatMap(at -> camera.project(at.x() * scale, 0, at.z() * scale)).ifPresent(p -> {
             StarMapGfx.glow(graphics, p[0], p[1], 10, 0x60FF90, 0.6);
             StarMapGfx.triangle(graphics, p[0], p[1] - 6, p[0] - 4, p[1] + 4, p[0] + 4, p[1] + 4, 0xFF60FF90);
-            graphics.drawString(font, "YOU", (int) p[0] + 7, (int) p[1] - 4, 0xFF60FF90);
+            names.add(0, new Name(new MapNames.Want("you", p[0], p[1], 7, font.width("YOU"), 9), "YOU", "",
+                    0xFF60FF90));
         });
+        names(graphics, font, names, discs, new MapNames.Area(x0, y0, w, h));
         for (NavMapView.MapContact contact : view.contacts()) {
             camera.project(contact.at().x() * scale, 0, contact.at().z() * scale).ifPresent(p -> {
                 int rgb = switch (contact.relation()) {
@@ -297,6 +306,30 @@ final class SystemScene {
             });
         }
         warp(graphics, view, camera, scale, mouseX, mouseY, t);
+    }
+
+    /** A name to print: where it wants to be, its words, a second line under them, and its colour. */
+    private record Name(MapNames.Want want, String words, String second, int argb) {
+    }
+
+    /** Every name, clear of the others and of the bodies; one that had to move has a thin line back to its mark. */
+    private void names(GuiGraphics graphics, Font font, List<Name> names, List<MapNames.Disc> discs,
+            MapNames.Area area) {
+        List<MapNames.Spot> spots = placed.place(names.stream().map(Name::want).toList(), discs, area);
+        for (int i = 0; i < spots.size(); i++) {
+            Name name = names.get(i);
+            MapNames.Spot spot = spots.get(i);
+            if (spot.away() > 0) {
+                double toX = Math.max(spot.x() - 2, Math.min(spot.x() + name.want().width() + 1, name.want().x()));
+                double toY = Math.max(spot.y() - 1, Math.min(spot.y() + name.want().height(), name.want().y()));
+                StarMapGfx.softLine(graphics, name.want().x(), name.want().y(), toX, toY, 0.8, name.argb() & 0xFFFFFF,
+                        0.8, 0.8);
+            }
+            graphics.drawString(font, name.words(), (int) spot.x(), (int) spot.y(), name.argb());
+            if (!name.second().isEmpty()) {
+                graphics.drawString(font, name.second(), (int) spot.x(), (int) spot.y() + 10, 0xA0FFC870);
+            }
+        }
     }
 
     /** The warp layer, each trace the way it lies from her as the camera stands now. */
