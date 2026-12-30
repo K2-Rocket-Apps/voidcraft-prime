@@ -50,7 +50,7 @@ import org.joml.Vector3d;
  * </ul>
  *
  * <p>The picture is this client's own local observer, the one the command seat's camera feed uses
- * ({@link ViewscreenRenderer#submitSeatView}): it is rendered on this client from the world it already has loaded,
+ * ({@link ViewscreenRenderer#submitTacticalView}): it is rendered on this client from the world it already has loaded,
  * within the viewscreen pass's own budget (ADR-0083, ADR-0092), and it changes nothing aboard. The ship's main viewer,
  * what her screens show everyone, is untouched; that is the viewer console's to choose. Like the seat's feed, the
  * camera is refused when it would stand outside what this client has loaded or inside a block.
@@ -97,6 +97,23 @@ final class HoloExteriorView {
     private static volatile TacticalHoloFrame request;
     /** Whether the request is the Target page's track camera rather than the View page's chosen source. */
     private static volatile boolean trackRequest;
+    private static long requestedShip, requestedContact;
+    private static Source requestedSource;
+
+    // The renderer can keep a picture across scheduler intervals. Never present that picture
+    // as the first frame of a different source, ship or designated contact.
+    private static void observer(TacticalHoloFrame frame, Source source, long contact) {
+        long ship = frame.ship.orElseThrow();
+        if (request == null || requestedShip != ship || requestedContact != contact || requestedSource != source) {
+            ViewscreenRenderer.clearTacticalView();
+            refused = false;
+            requestedShip = ship;
+            requestedContact = contact;
+            requestedSource = source;
+        }
+        request = frame;
+        requestedAtMs = Util.getMillis();
+    }
     private static volatile long requestedAtMs;
     /** This frame's share of the glide for a hull camera, set by the page and spent in the world render. */
     private static volatile double pendingShare;
@@ -212,7 +229,7 @@ final class HoloExteriorView {
         showing = Source.EYES;
         request = null;
         refused = false;
-        ViewscreenRenderer.clearSeatView();
+        ViewscreenRenderer.clearTacticalView();
     }
 
     /**
@@ -350,20 +367,19 @@ final class HoloExteriorView {
         if (minecraft.level == null || minecraft.player == null || f.ship.isEmpty() || wanted == Source.EYES
                 || !allowed(status, wanted)) {
             request = null;
-            ViewscreenRenderer.clearSeatView();
+            ViewscreenRenderer.clearTacticalView();
             return eyes;
         }
         // The camera itself is placed inside the next world render (submit), where the viewscreen pass collects
         // its requests: a request made here, after this frame's pass has run, would always be a frame too late.
         pendingShare = Math.min(1.0, pendingShare + followShare(f));
         trackRequest = false;
-        request = f;
-        requestedAtMs = Util.getMillis();
+        observer(f, wanted, 0);
         if (refused) {
             return eyes;
         }
-        Optional<ViewscreenRenderTargets.Picture> picture = ViewscreenRenderer.seatPicture();
-        Optional<ViewscreenPose> taken = ViewscreenRenderer.seatPose();
+        Optional<ViewscreenRenderTargets.Picture> picture = ViewscreenRenderer.tacticalPicture();
+        Optional<ViewscreenPose> taken = ViewscreenRenderer.tacticalPose();
         if (picture.isEmpty() || taken.isEmpty()) {
             return new Shown(wanted, Optional.empty(), Optional.empty(), Vec3.ZERO);
         }
@@ -391,18 +407,17 @@ final class HoloExteriorView {
             if (trackRequest) {
                 request = null;
                 refused = false;
-                ViewscreenRenderer.clearSeatView();
+                ViewscreenRenderer.clearTacticalView();
             }
             return none;
         }
         trackRequest = true;
-        request = f;
-        requestedAtMs = Util.getMillis();
+        observer(f, Source.CHASE, f.designated.token().value());
         if (refused) {
             return none;
         }
-        Optional<ViewscreenRenderTargets.Picture> picture = ViewscreenRenderer.seatPicture();
-        Optional<ViewscreenPose> taken = ViewscreenRenderer.seatPose();
+        Optional<ViewscreenRenderTargets.Picture> picture = ViewscreenRenderer.tacticalPicture();
+        Optional<ViewscreenPose> taken = ViewscreenRenderer.tacticalPose();
         if (picture.isEmpty() || taken.isEmpty()) {
             return new Shown(Source.CHASE, Optional.empty(), Optional.empty(), Vec3.ZERO);
         }
@@ -437,7 +452,7 @@ final class HoloExteriorView {
         if (!(minecraft.screen instanceof TacticalHoloScreen) || Util.getMillis() - requestedAtMs > 500L) {
             // The page was left without saying so (a crash of the screen, a dimension change): give the slot back.
             request = null;
-            ViewscreenRenderer.clearSeatView();
+            ViewscreenRenderer.clearTacticalView();
             return;
         }
         ClientLevel level = minecraft.level;
@@ -482,7 +497,7 @@ final class HoloExteriorView {
         int guiWidth = minecraft.getWindow().getGuiScaledWidth();
         int guiHeight = minecraft.getWindow().getGuiScaledHeight();
         boolean inset = trackRequest && TacticalHoloScreen.page() != dev.voidcraft.client.tactical.holo.HoloPage.VIEW;
-        ViewscreenRenderer.submitSeatView(pose.get(), inset ? guiWidth / 2 : guiWidth,
+        ViewscreenRenderer.submitTacticalView(pose.get(), inset ? guiWidth / 2 : guiWidth,
                 inset ? guiHeight / 2 : guiHeight);
     }
 
@@ -527,7 +542,7 @@ final class HoloExteriorView {
 
     private static void refuse() {
         refused = true;
-        ViewscreenRenderer.clearSeatView();
+        ViewscreenRenderer.clearTacticalView();
     }
 
     /**

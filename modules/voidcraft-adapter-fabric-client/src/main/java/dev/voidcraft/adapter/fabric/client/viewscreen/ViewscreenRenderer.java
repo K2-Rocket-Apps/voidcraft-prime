@@ -344,17 +344,39 @@ public final class ViewscreenRenderer {
 
     /** @return the local exterior image, separate from every ship's authoritative viewer */
     public static Optional<ViewscreenRenderTargets.Picture> seatPicture() {
-        return TARGETS.pictureFor(Long.MAX_VALUE);
+        return TARGETS.tacticalOwner() ? Optional.empty() : TARGETS.pictureFor(Long.MAX_VALUE);
     }
 
     /** @return where the retained local exterior image was rendered, for camera diagnostics */
     public static Optional<ViewscreenPose> seatPose() {
-        return TARGETS.visualPose();
+        return TARGETS.tacticalOwner() ? Optional.empty() : TARGETS.visualPose();
     }
 
     /** Drops only the local exterior image, preserving ordinary viewscreens. */
     public static void clearSeatView() {
-        TARGETS.clearVisual();
+        TARGETS.clearSeat();
+    }
+
+    /** Requests the existing local observer for Tactical, subject to the same render budget and coverage cap. */
+    public static void submitTacticalView(ViewscreenPose pose, int guiWidth, int guiHeight) {
+        if (!ViewscreenWorldRenderer.isSecondaryPass()) {
+            TARGETS.submitTactical(pose, guiDemand(guiWidth, guiHeight));
+        }
+    }
+
+    /** @return only the image captured for Tactical */
+    public static Optional<ViewscreenRenderTargets.Picture> tacticalPicture() {
+        return TARGETS.tacticalOwner() ? TARGETS.pictureFor(Long.MAX_VALUE) : Optional.empty();
+    }
+
+    /** @return the actual pose of the Tactical image */
+    public static Optional<ViewscreenPose> tacticalPose() {
+        return TARGETS.tacticalOwner() ? TARGETS.visualPose() : Optional.empty();
+    }
+
+    /** Releases the Tactical observer without clearing a subsequent seat view. */
+    public static void clearTacticalView() {
+        TARGETS.clearTactical();
     }
 
     /** Samples a retained image into a HUD or a hologram texture; it schedules no render. */

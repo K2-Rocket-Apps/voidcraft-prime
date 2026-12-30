@@ -153,6 +153,42 @@ class ViewscreenRenderTargetsTest {
     }
 
     @Test
+    void anIdleFlightSeatCannotEvictTheLiveTacticalCameraEveryTick() {
+        var targets = new ViewscreenRenderTargets();
+        targets.passesEnabled(false);
+        targets.beginFrame();
+        targets.submitTactical(POSE, 0);
+        targets.finishFrame(0);
+        assertEquals(1, targets.activeTargetCount());
+        targets.clearSeat();
+        assertEquals(1, targets.activeTargetCount());
+        targets.clearTactical();
+        assertEquals(0, targets.activeTargetCount());
+    }
+
+    @Test
+    void handingTheLocalSlotBetweenOperatorsDropsTheOldImageAndProtectsTheNewLease() {
+        var targets = new ViewscreenRenderTargets();
+        targets.passesEnabled(false);
+        targets.beginFrame();
+        targets.submitVisual(POSE, 0);
+        targets.finishFrame(0);
+        targets.beginFrame();
+        targets.submitTactical(POSE, 0);
+        assertEquals(0, targets.activeTargetCount());
+        targets.finishFrame(0);
+        assertEquals(1, targets.activeTargetCount());
+        targets.beginFrame();
+        targets.submitVisual(POSE, 0);
+        assertEquals(0, targets.activeTargetCount());
+        targets.finishFrame(0);
+        targets.clearTactical();
+        assertEquals(1, targets.activeTargetCount());
+        targets.clearSeat();
+        assertEquals(0, targets.activeTargetCount());
+    }
+
+    @Test
     void localVisualUsesTheSharedPoolWithoutClaimingAnAuthoritativeSignal() {
         ViewscreenRenderTargets targets = new ViewscreenRenderTargets();
         targets.passesEnabled(false);

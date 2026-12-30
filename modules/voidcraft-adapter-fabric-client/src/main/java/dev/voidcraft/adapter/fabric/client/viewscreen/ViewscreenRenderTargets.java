@@ -70,6 +70,8 @@ public final class ViewscreenRenderTargets {
     private final Slot[] slots;
     private final java.util.function.BooleanSupplier supported;
     private final Candidate[] candidates = new Candidate[MAX_CANDIDATES];
+    // The local observer shares one pool entry. The flight seat resets on every unseated tick.
+    private boolean tactical;
     private final ViewscreenPassScheduler scheduler = new ViewscreenPassScheduler();
     private final ViewscreenPassTimings timings = new ViewscreenPassTimings();
     private final ViewscreenPassBreakdown breakdown = new ViewscreenPassBreakdown(LOGGER, VERBOSE);
@@ -169,6 +171,22 @@ public final class ViewscreenRenderTargets {
      *     the smallest preset
      */
     public void submitVisual(ViewscreenPose pose, double pixels) {
+        submitLocal(pose, pixels, false);
+    }
+
+    void submitTactical(ViewscreenPose pose, double pixels) {
+        submitLocal(pose, pixels, true);
+    }
+
+    boolean tacticalOwner() {
+        return tactical;
+    }
+
+    private void submitLocal(ViewscreenPose pose, double pixels, boolean fromTactical) {
+        if (fromTactical != tactical) {
+            clearVisual();
+            tactical = fromTactical;
+        }
         submit(Long.MAX_VALUE, 0L, 0.0, ViewscreenSignalState.NO_SIGNAL, Objects.requireNonNull(pose, "pose"));
         Candidate candidate = findCandidate(Long.MAX_VALUE);
         candidate.visual = true;
@@ -193,8 +211,21 @@ public final class ViewscreenRenderTargets {
         return null;
     }
 
+    void clearSeat() {
+        if (!tactical) {
+            clearVisual();
+        }
+    }
+
+    void clearTactical() {
+        if (tactical) {
+            clearVisual();
+        }
+    }
+
     /** Invalidates the local image at angle, chair and connection boundaries. */
     public void clearVisual() {
+        tactical = false;
         for (Candidate candidate : candidates) {
             if (candidate.visual) {
                 candidate.clear();
@@ -670,6 +701,7 @@ public final class ViewscreenRenderTargets {
 
     /** Destroys GPU buffers at client shutdown or world reset. */
     public void close() {
+        tactical = false;
         for (Candidate candidate : candidates) {
             candidate.clear();
         }
