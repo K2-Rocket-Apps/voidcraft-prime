@@ -262,7 +262,10 @@ cancel`, or Lumen's `warp_order`.
 
 The scenarios `/voidcraftdev scenario chase [1-5]`, `transwarp-chase` and `riptide-chase` run the Movie's chase by
 themselves: the Kestrel is in warp 8 s before the chasers go after her at a higher factor, and 45 s after the last is
-in she drops out with all of them beside her, and the scenario is over. Their `-quarry` forms put the player aboard the
+in she drops out with all of them beside her, and the scenario is over. All of it is set up before the player is
+brought aboard (he is told "Setting up: ..." meanwhile): he comes aboard when she is in warp and every chaser waits
+only to be sent, and goes 5 s later (ADR-0187 D11, as amended on 2026-12-30). One chaser by default; the Kestrel is a
+Resolution. Each line he is told is also a caption on his client (`voidcraft:scenario_caption`). Their `-quarry` forms put the player aboard the
 ship being chased, and `chase-fly` (`transwarp-chase-fly`, `riptide-chase-fly`) gives the player the chaser's Helm to
 catch, or lose, a Kestrel already in warp, who goes one factor faster once he is half way. Each is in the cast picker.
 `scenario warp [1-7]` is the group warp, and says so (see [`dev-commands.md`](dev-commands.md), "Warp").
