@@ -69,20 +69,25 @@ final class BridgeTactical {
     private FireResult seenShot;
     private WorldPoint focus;
     private double offsetX, offsetY, offsetZ;
-    private long viewToken = -1, viewUntil, lastView;
+    private long viewToken = -1, viewCompleted = -1, lastView;
     private double inset;
     private int aimedPart = -1;
     private FireResult impactAtStart;
     private long orderStarted = -1;
 
-    private void updateInset() {
+    static double insetStep(double value, double dt, boolean reduced, boolean firing, long sinceCompletion) {
+        double open = firing || sinceCompletion >= 0 && sinceCompletion < 4000 ? 1 : 0;
+        return reduced ? open : open + (value - open) * Math.exp(-9 * dt);
+    }
+
+    private void updateInset(boolean completed) {
         long token = f.seatDesignates() ? f.designated.token().value() : -1;
         long ship = f.ship.orElse(-1L);
         boolean reset = ship != focusShip || token != viewToken || !screen.bound();
         if (reset) {
             focusShip = ship;
             viewToken = token;
-            viewUntil = 0;
+            viewCompleted = -1;
             inset = 0;
             aimedPart = -1;
         }
@@ -91,16 +96,20 @@ final class BridgeTactical {
                 orderStarted = volley.started();
                 impactAtStart = f.latest.orElse(null);
             }
-            viewUntil = f.nowMs + 4000;
+            viewCompleted = -1;
             aimedPart = TargetDesk.focused(f, parts);
         } else {
+            if (completed && !reset) {
+                viewCompleted = f.nowMs;
+            }
             aimedPart = -1;
         }
         double dt = Math.min(.25, Math.max(0, (f.nowMs - lastView) * .001));
         lastView = f.nowMs;
         updateFocus(reset, dt);
-        double open = token > 0 && f.nowMs < viewUntil && f.reportHeldTicks <= 20 ? 1 : 0;
-        inset += (open - inset) * (f.config.motionReduced() ? 1 : 1 - Math.exp(-9 * dt));
+        boolean fresh = token > 0 && f.reportHeldTicks <= 20 && screen.bound();
+        inset = fresh ? insetStep(inset, dt, f.config.motionReduced(), volley.active(),
+                viewCompleted < 0 ? -1 : f.nowMs - viewCompleted) : 0;
     }
 
     // The contact names the result. Only an already visible beam from this ship near that
@@ -360,8 +369,8 @@ final class BridgeTactical {
         }
         table.firing = volley.active();
         table.fixed = eyes[page.ordinal()] != 0;
-        updateInset();
         boolean completed = wasFiring && !volley.active() && "cant_fight_now".equals(volley.stoppedBy());
+        updateInset(completed || wasFiring && !volley.active() && "no_live_parts".equals(volley.stoppedBy()));
         cues.tick(f, selection, parts, volley.active(), completed);
         recordEvents();
         if (completed) {
@@ -2825,7 +2834,8 @@ final class BridgeTactical {
         g.p.flushText();
         g.p.clip(box.x(), box.y(), box.w(), box.h());
         g.p.clip(x, y, w, h);
-        boolean aiming = aimedPart >= 0 && aimedPart < parts.size();
+        int slot = volley.active() ? aimedPart : TargetDesk.focused(f, parts);
+        boolean aiming = slot >= 0 && slot < parts.size();
         trackedPicture(view, viewport, opticalZoom(view, viewport, true, aiming), aiming);
         g.p.unclip();
         g.pass(BridgePrograms.GLASS);
@@ -2836,8 +2846,11 @@ final class BridgeTactical {
         if (f.config.flashReduced() || !volley.active() || Math.sin(g.time * 7) > 0) {
             g.p.ring(x + g.u(6), y + h - g.u(5), .9 * g.k, tint, inset, 1.8 * g.k);
         }
-        String label = aiming ? upper(parts.get(aimedPart).name()) : t("camera");
+        String label = aiming ? upper(parts.get(slot).name()) : t("camera");
+        double before = g.p.alpha;
+        g.p.alpha *= inset;
         g.text(label, x + g.u(11), y + h - g.u(5), w - g.u(14), WHITE);
+        g.p.alpha = before;
         g.p.unclip();
         if (inset > .95) {
             g.hit(viewport, () -> {

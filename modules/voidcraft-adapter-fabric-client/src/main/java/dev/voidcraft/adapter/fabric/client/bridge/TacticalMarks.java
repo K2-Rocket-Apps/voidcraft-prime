@@ -75,7 +75,7 @@ final class TacticalMarks {
     private BridgeGlass glass;
     private Box area;
     private double unit, age, dt, previousX, previousY, war;
-    private long set = -1, last, jumped = -10000;
+    private long set = -1, last, confirmed, jumped = -10000;
     private dev.voidcraft.model.sensor.DisclosedValue.Vector lead;
     private boolean reduced, fresh;
 
@@ -97,6 +97,25 @@ final class TacticalMarks {
         age = reduced ? 10 : (g.f.nowMs - set) * .001;
         dt = Math.min(.05, Math.max(0, (g.f.nowMs - last) * .001));
         last = g.f.nowMs;
+    }
+
+    // Damage and the replacement solution can arrive on separate ticks. The spent
+    // cell anchors the handoff only while the seat still has a lock on that cell.
+    static boolean keepPin(long health, int slot, int focus, boolean locked) {
+        return health != 0 || locked && slot == focus;
+    }
+
+    static boolean canBridge(dev.voidcraft.model.sensor.DisclosedValue.Vector cell,
+            List<TargetDesk.Part> parts, long elapsed, boolean locked) {
+        if (!locked || cell == null || elapsed < 0 || elapsed >= 350) {
+            return false;
+        }
+        for (var part : parts) {
+            if (cell.equals(part.cell())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     void add(TargetDesk.Part part, double x, double y, double pixels, double stern) {
@@ -185,8 +204,10 @@ final class TacticalMarks {
         }
         if (firing) {
             if (current != null) {
+                confirmed = last;
                 combat(current, true, -1, false);
-            } else {
+            } else if (!canBridge(lead, parts, last - confirmed, f.lock == LockState.LOCKED)) {
+                // No reticle is drawn during a gap, even when the previous endpoint is still known.
                 frame.clear();
                 jumped = -10000;
                 lead = null;

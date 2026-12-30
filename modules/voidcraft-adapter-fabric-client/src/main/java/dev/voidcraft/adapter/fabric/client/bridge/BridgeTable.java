@@ -967,7 +967,8 @@ final class BridgeTable {
                 }
                 cube(marker.x(), marker.y(), marker.z(), radius, rgb, alpha, kind);
             }
-            if (picked && !dead) {
+            if (picked && TacticalMarks.keepPin(part.hp(), part.index(), focused,
+                    f.lock == dev.voidcraft.model.lock.LockState.LOCKED)) {
                 marks.add(part, x, y, pixels, stern);
             }
         }

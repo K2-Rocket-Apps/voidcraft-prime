@@ -1,11 +1,42 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.client.tactical.holo.HoloLayout.Box;
 import org.junit.jupiter.api.Test;
 
 class TacticalSegmentTest {
+    @Test
+    void onlyCompletedOrdersHoldTheShotInsetOpenForFourSeconds() {
+        assertEquals(Math.exp(-.9), BridgeTactical.insetStep(1, .1, false, false, -1), 1e-9);
+        assertEquals(0, BridgeTactical.insetStep(1, .1, true, false, -1));
+        assertEquals(1, BridgeTactical.insetStep(0, .1, true, true, -1));
+        assertEquals(1, BridgeTactical.insetStep(1, .1, false, false, 3999));
+        assertEquals(Math.exp(-.9), BridgeTactical.insetStep(1, .1, false, false, 4000), 1e-9);
+    }
+
+    @Test
+    void anUnresolvedSlotCanBridgeOnlyAShortGapOnTheSameDisclosedCell() {
+        var cell = new dev.voidcraft.model.sensor.DisclosedValue.Vector(2, 3, 4, 1);
+        var parts = java.util.List.of(new TargetDesk.Part(0,
+                dev.voidcraft.model.sensor.SubsystemClass.POWER_PLANT, 0, cell));
+        assertTrue(TacticalMarks.canBridge(cell, parts, 200, true));
+        assertFalse(TacticalMarks.canBridge(cell, parts, 350, true));
+        assertFalse(TacticalMarks.canBridge(cell, parts, 200, false));
+        assertFalse(TacticalMarks.canBridge(cell, java.util.List.of(), 200, true));
+    }
+
+    @Test
+    void keepTheLastConfirmedAnchorWhileTheServerMovesOffADeadCell() {
+        assertTrue(TacticalMarks.keepPin(0, 21, 21, true));
+        assertFalse(TacticalMarks.keepPin(0, 21, 20, true));
+        assertFalse(TacticalMarks.keepPin(0, 21, 21, false));
+        assertFalse(TacticalMarks.keepPin(0, 21, -1, true));
+        assertTrue(TacticalMarks.keepPin(100, 20, 21, true));
+    }
+
     @Test
     void firingContractsFromTheSelectionAndHoldingReturnsToIt() {
         var frame = new TacticalMarks.LockFrame();
