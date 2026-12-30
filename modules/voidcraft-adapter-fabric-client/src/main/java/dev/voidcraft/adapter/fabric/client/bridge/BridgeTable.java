@@ -294,7 +294,7 @@ final class BridgeTable {
                     yaw + heading, pitch, 3.5 / scale, (z * si - x * co) / scale, -y / scale,
                     -(x * si + z * co) / scale, 2 * Math.atan(area.h() * .5 / camera.focal()));
             if (ship.render(g, local, 1, mesh.highest() + .001, 0, -1, 0,
-                    yaw + heading, pitch, centreX, centreY, tint, false, false)) {
+                    yaw + heading, pitch, centreX, centreY, tint, false, 0, 1)) {
                 TacticalSurface.clearDepth();
             }
             return true;
