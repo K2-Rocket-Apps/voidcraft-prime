@@ -118,8 +118,8 @@ final class WarpFilm {
     /**
      * Filming only: {@code warp-screen.txt} opens a screen for a picture of it. {@code use} presses the use key at what
      * is looked at, as a player opens the Helm; {@code map}, {@code scan} and {@code chase} open that screen over the
-     * one that is open; {@code look R D} turns the eyes R degrees right and D down, {@code what} only says what is open, and
-     * {@code close} closes them all.
+     * one that is open; {@code look R D} turns the eyes R degrees right and D down, {@code what} only
+     * says what is open, and {@code close} closes them all.
      */
     private static void open(Minecraft client) {
         Path cue = client.gameDirectory.toPath().resolve("warp-screen.txt");
