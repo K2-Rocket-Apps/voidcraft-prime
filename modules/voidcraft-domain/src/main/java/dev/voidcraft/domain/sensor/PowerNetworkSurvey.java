@@ -41,7 +41,6 @@ record PowerNetworkSurvey(int version, List<ComponentKey> slots, List<Integer> p
                 if (part.index() < 16 && (reading.members() & 1 << part.index()) != 0) {
                     view.networkOf(PowerNodeId.ofComponent(part.component()))
                             .ifPresent(net -> visible.put(net, reading.index()));
-                    break;
                 }
             }
         }
