@@ -91,7 +91,7 @@ ADR-0152 Amendment 5 adds nine, synthesised by `scripts/render-transporter-sound
 ADR-0016 Amendment 1 adds four, synthesised by `scripts/render-power-sounds.py` (numpy and ffmpeg's libvorbis;
 `--verify` decodes the committed files and prints their length and level). They are mono files under
 `sounds/power/`, with no third-party samples. The breaker cues are Vorbis quality 4 and the lock cues quality 2,
-which keeps every sound inside `ClientAssetCompletenessTest`'s 1.5 MiB total. The server sends them as `voidcraft:ship_cue` kinds from
+which kept the bank within its original 1.5 MiB budget. The server sends them as `voidcraft:ship_cue` kinds from
 `PowerCueProjection`, only for a breaker or lock change the power systems committed. Each plays at the breaker's
 block or at the Engineering console, through `ShipPoints`. The panel's own keys play nothing: a switch is heard
 when the server has thrown it.
@@ -214,7 +214,9 @@ describes the committed `beam_discharge` and `phaser_fire`: it looks for the old
 
 These are the recorded set's durations; the classic set's are the ones in the older tables on this page. The
 longer recorded flak samples mean a voice is counted as sounding for longer, so in the recorded set the same
-concurrent caps refuse sooner under sustained fire. The gate's cap on all sound files is 1536 KiB (it was 448 KiB): the first seventeen recorded cues took it to 768 KiB, and the twenty-eight in "The rest of the ship" to this.
+concurrent caps refuse sooner under sustained fire. The first seventeen recorded cues raised the cap from
+448 KiB to 768 KiB. The twenty-eight in "The rest of the ship" raised it to 1536 KiB. See [Assets](#assets)
+for the current limits.
 
 ### What has and has not been judged
 
@@ -428,8 +430,17 @@ third-party samples; `--verify` prints each file's length, level and, for a loop
 
 ## Assets
 
-Everything lives under `modules/voidcraft-client/src/main/resources/assets/voidcraft/`, the same
-directory as every other client asset:
+`ClientAssetCompletenessTest` keeps the recorded and classic `CombatCue` samples together under their
+unchanged **4480 KiB** cap. The AX-07 has a separate **160 KiB** cap for its 20 mono Ogg Vorbis files
+under `sounds/ax07/`. They total **157,432 bytes**. Neither set can borrow space from the other.
+
+`PersonalCombatRegistrations` registers charge, fire, impact, switch and cool for each of the four AX-07 modes.
+`AxEffects` plays them at unit pitch. The asset check verifies each `ax07.<mode>.<cue>` entry in `sounds.json`
+names exactly `voidcraft:ax07/<mode>_<cue>` and checks each sound lasts at most 2.5 seconds.
+`./gradlew registryTest` compares the AX-07 events in the live Minecraft registry with the JSON keys in both
+directions.
+
+The `CombatCue` assets live under `modules/voidcraft-client/src/main/resources/assets/voidcraft/`:
 
 - `sounds.json` — one entry per cue, keyed by the event path (`combat.beam_discharge`), each with a
   `subtitle` (lang key `subtitles.voidcraft.combat.*`, so every cue is captioned) and its samples, each
@@ -440,7 +451,7 @@ directory as every other client asset:
 
 Total added: **111 690 bytes** of samples (109 KiB) and 1 372 bytes of `sounds.json`. The tractor
 cues add 37 971 bytes (`tractor_engage` 9 384, `tractor_loop` 18 222, `tractor_break` 10 365), for
-**149 661 bytes** (146 KiB) in all. The gate caps the samples at 256 KiB.
+**149 661 bytes** (146 KiB) in all. The cap at that point was 256 KiB.
 
 The tractor hum is built like the first engine loop was (exactly 88 200 samples, every component a whole
 number of cycles in 2 s) but higher and more tonal: spectral centroid about 1.4 kHz against the
