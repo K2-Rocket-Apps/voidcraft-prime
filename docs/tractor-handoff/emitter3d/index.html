@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Tractor emitter in 3D</title>
+<meta name="claude:search" content="An interactive 3D model of the Voidcraft standard tractor emitter: turn, zoom and pan it, and play every animation with sound, from idle and the planned charge-up to firing, strain and overheat, the snap, power lost, push, pull and closing up. Shown at its real one-block game size on a hull beside a player, or at the bigger size the films draw it.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="em.css">
+</head><body>
+<header class="top">
+ <h1>The tractor emitter in 3D</h1>
+ <p class="lead">Three new emitter designs, modelled in Blender as real 3D parts with bevelled edges and metal and paint materials, running every animation with the lock-on and beam stream you liked, with sound. The three earlier designs are still here to compare. Add up to eight emitters, control one or all of them, and turn on the cinematic switches. Drag to turn, pinch or scroll to zoom, two fingers or a right drag to slide.</p>
+</header>
+<section id="stage" aria-label="The emitter model">
+ <canvas id="cv" aria-label="3D model of the tractor emitter"></canvas>
+ <div id="load">Building the emitter</div>
+ <div id="labels" aria-label="Emitter labels"></div>
+ <div id="read" aria-live="polite">
+  <div class="who" id="who">One emitter</div>
+  <div class="row"><b id="md">READY</b><span id="pl" hidden>PLANNED FOR THE GAME</span></div>
+  <p id="st">Idle.</p>
+  <div class="meter"><span>Heat <b id="ht">0</b> of 1000</span><i><u id="hb"></u></i></div>
+  <div class="meter"><span>Strain <b id="sv">0</b>, breaks at 20</span><i><u id="sb"></u></i></div>
+  <div class="meter" id="ch" hidden><span id="cl">Charging</span><i><u id="cb"></u></i></div>
+ </div>
+</section>
+<section class="bar" aria-label="Design">
+ <span class="lab">Design</span><div id="designs" class="chips"><button data-d="D" aria-pressed="true">D: Aegis <em>new</em></button><button data-d="E" aria-pressed="false">E: Graviton <em>new</em></button><button data-d="F" aria-pressed="false">F: Array <em>new</em></button><button data-d="A" aria-pressed="false">A: Iris</button><button data-d="B" aria-pressed="false">B: Orb</button><button data-d="C" aria-pressed="false">C: Reach</button></div><button id="trio" class="key">Show the new three</button><button id="trio0" class="key">Show the earlier three</button><span id="dname" class="res">Design D: Aegis</span>
+</section>
+<section class="bar" aria-label="Animations">
+ <span class="lab">Play</span><div id="anims" class="chips"></div>
+</section>
+<section class="bar" aria-label="Emitters">
+ <span class="lab">Emitters</span><button id="add" class="key">Add emitter</button><button id="rem" class="key">Remove</button><span id="ecount" class="res">1 of 8</span>
+ <button data-t="all" class="key tog" aria-pressed="true">Control all</button><span class="hint">Tap an emitter, or its label, to control just that one.</span>
+</section>
+<section class="bar" aria-label="Cinematic">
+ <span class="lab">Cinematic</span><button id="allon" class="key">Everything on</button><button data-t="ripple" class="key tog">Ripple start</button><button data-t="shared" class="key tog">One target ship</button><button data-t="slow" class="key tog">Slow motion</button><button data-t="orbit" class="key tog">Orbit camera</button><button data-t="glow" class="key tog">Big glow</button><button data-t="labels" class="key tog">Labels</button>
+</section>
+<section class="bar" aria-label="Look">
+ <span class="lab">Look</span><div id="views" class="chips"><button data-v="auto" aria-pressed="true">Follow the action</button><button data-v="close">Close up</button><button data-v="player">Beside a player</button><button data-v="beam">The whole beam</button></div>
+ <span class="lab">Size</span><div id="scale" class="chips"><button data-s="1" aria-pressed="true">Game size, 1 block</button><button data-s="4" aria-pressed="false">Film size</button></div>
+ <button id="snd" class="key" aria-pressed="true">Sound on</button><button id="fs" class="key">Full screen</button>
+ <label class="lab">Quality <select id="q"><option value="high">High, 1440p</option><option value="fast">Fast</option></select></label><span id="res" class="res"></span>
+</section>
+<section class="band">
+ <h2>The three new designs, built in Blender</h2>
+ <figure class="renders">
+  <div><img src="renders/aegis.jpg" alt="Render of Aegis: six black chrome blades in a floating crown over an octagonal plinth, with a lattice of hard light" loading="lazy"><figcaption><b>D: Aegis</b>, rendered in Cycles</figcaption></div>
+  <div><img src="renders/graviton.jpg" alt="Render of Graviton: four clamp arms round a black mass inside a glass-like field bubble on a navy foundation" loading="lazy"><figcaption><b>E: Graviton</b>, rendered in Cycles</figcaption></div>
+  <div><img src="renders/array.jpg" alt="Render of Array: a white turret holding a honeycomb dish of hex cells, every cell throwing a ray to one focal point" loading="lazy"><figcaption><b>F: Array</b>, rendered in Cycles</figcaption></div>
+ </figure>
+ <ul>
+  <li><b>D: Aegis</b> is hard light. Six tapered black chrome blades with lit cyan edges lie in a star on a stepped octagonal plinth. To boot, the seams light, the blades lift and turn into a floating crown, a white crystal seed rises inside it, and a lattice of hard light blooms across the crown. On a trip the blades are thrown outward.</li>
+  <li><b>E: Graviton</b> is a containment field like the Warp bubble. Four heavy clamp arms, each an upper arm, a forearm with a field coil and a projector head, lie folded over a black mirror mass. To boot, the arms unlock and swing up round it, the field flickers on and swells into a bubble, and an accretion ring spins up. Strain warps the bubble amber and a trip pops it.</li>
+  <li><b>F: Array</b> is a phased array. A white turret holds a honeycomb dish of hex cells on a trunnion. At rest the dish lies face down; to boot, the yellow locks drop, the turret rises, the dish flips face up and its wing cells unfold, the cells test-light ring by ring, and it aims. Every cell throws a ray to one focal point, where the beam forms.</li>
+  <li><b>What is real 3D:</b> each new design's body and every moving part (blades, seed, arm sections, mass, ring, turret, dish and each hex cell) is a Blender model on the page, moved by the animation. The lock-on, the beam stream, the field bubble, the lattice and the sparks are the page's own effects, unchanged.</li>
+  <li><b>The earlier three:</b> A: Iris, B: Orb and C: Reach are still on the design buttons, built from blocks as before.</li>
+  <li><b>Comparing:</b> Show the new three puts one of each in a row and plays them together, and Show the earlier three does the same for Iris, Orb and Reach. Every animation works on every design, and each has its own sounds.</li>
+ </ul>
+ <h2>What you're looking at</h2>
+ <ul>
+  <li><b>Iris's parts:</b> a stepped housing with bolts and heat vents, a chasing status ring, a ring of 16 lens segments, 12 copper coils, an iris of 8 blades that slides open, a core crystal that rises and turns, three projector prongs that stand up and lean in, two focus rings that lift and spin, corner fins that glow as it heats, a feed pipe, and eight layered armour plates on pistons.</li>
+  <li><b>Follow the action</b> moves the camera for each part of an animation. Any drag hands it back to you.</li>
+  <li><b>In the game today</b> the emitter is one block. The lens sits in a bezel with a ring of 12 coils and a projector in the middle, and corner fins carry the heat away. When it engages it latches at once and the force ramps in over 1 second.</li>
+  <li><b>The armour, planned:</b> eight plates lie closed over the ring of blocks round the lens. They open out and tilt back to charge and fire, and close again on release. Each plate has a blue inner edge and an amber outer stripe.</li>
+  <li><b>More emitters:</b> Add emitter puts up to eight round the hull. With Control all on, the animation buttons play on every emitter, one after another when Ripple start is on. Tap an emitter or its label to control just that one. Everything on fires them all and keeps every beam holding until you press it again. One target ship points every beam at a single big ship.</li>
+  <li><b>Game size and film size:</b> at game size the emitter is one block and every moving part fits inside it, apart from the planned plates, which open across about 3 blocks, beside a 1.8 m player. The films draw it about four times bigger so it reads from far away. Film size shows that version.</li>
+ </ul>
+ <h2>The animations and the rules behind them</h2>
+ <table class="stack"><thead><tr><th>Animation</th><th>What happens</th><th>In the game?</th></tr></thead><tbody>
+  <tr><td>Idle</td><td data-l="What">Closed, lens glowing low, green status light</td><td data-l="Game">Yes, as one block</td></tr>
+  <tr><td>Every other animation starts and ends the same way</td><td data-l="What">The armour pops out, energy spirals in, three rings spin up and pull in, it fires with a flash and a shock ring, and the beam lands with sparks off her hull. At the end the beam draws back with a flash and a ripple and the armour folds shut with a clunk</td><td data-l="Game">The firing and landing, yes. The armour and the charge are planned</td></tr>
+  <tr><td>Cold charge-up</td><td data-l="What">The full 3 s charge, close up</td><td data-l="Game">Planned</td></tr>
+  <tr><td>Quick charge</td><td data-l="What">The same with a 1 s charge, for an emitter joining a ship the crew already holds</td><td data-l="Game">Planned</td></tr>
+  <tr><td>Warm re-latch</td><td data-l="What">Her engine pulls past one beam, the link snaps, the emitter idles warm, then auto re-latch grabs her again with no charge</td><td data-l="Game">Planned. Today the crew engages again by hand</td></tr>
+  <tr><td>Fire and hold</td><td data-l="What">The beam holds her, with her grip glowing where it lands. Up to 1.5 MN inside 48 m</td><td data-l="Game">Yes</td></tr>
+  <tr><td>Strain and overheat</td><td data-l="What">The beam warms to amber and bends. Heat warns at 600 and throws sparks and smoke past 800. At 900 it trips: the beam collapses, the plates kick out, sparks burst and the four corner vents blow steam, then it closes to cool</td><td data-l="Game">The trip is in the game. The vent burst and armour are planned looks. Heat is shown faster than +10 a tick</td></tr>
+  <tr><td>Snap</td><td data-l="What">Strain reaches 20 and the beam tears in the middle with a burst of sparks. The emitter kicks and only that link ends</td><td data-l="Game">Yes, as OVERSTRAINED</td></tr>
+  <tr><td>Power lost</td><td data-l="What">Under 25% power for 20 ticks the lights stutter, the link drops, and the armour sinks shut with the status light blinking red</td><td data-l="Game">Yes, as POWER_LOST</td></tr>
+  <tr><td>Push</td><td data-l="What">Pulses run out along the beam as it reels out to 86 m, then it lets go from her end back</td><td data-l="Game">Yes, as PUSHED_CLEAR. Shown faster than 2 m/s</td></tr>
+  <tr><td>Pull and tow</td><td data-l="What">Motes run inward as it reels her in to the 12 m standoff, then tows her there</td><td data-l="Game">Yes. Shown faster than 2 m/s</td></tr>
+  <tr><td>Close up</td><td data-l="What">From holding: release, and the armour folds back over the lens</td><td data-l="Game">Release yes; the armour is planned</td></tr>
+ </tbody></table>
+</section>
+<script src="tb-gl.js"></script><script src="tb-sound.js"></script><script src="em.js"></script>
+</body></html>

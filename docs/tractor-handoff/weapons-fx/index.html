@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Weapons and tractor beams: the new look</title>
+<meta name="claude:search" content="Tow line: one cinematic film of the new tractor beam for the Voidcraft Prime Minecraft starship mod. The USS Cosco locks onto the drifting Strake with a volumetric tractor beam, the beam overstrains and snaps when her engine relights, both emitters re-latch, and the Cosco tows her out of a debris field past a block planet. Every number on screen follows the game's tractor rules. Plus the shader and sound plan for building it in the game.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head><body>
+<header class="top">
+ <h1>The tractor beam, the new look</h1>
+ <p class="lead">Three films, one for each thing a tractor beam does in the game. Tow line covers hold, pull and tow, Push off covers push, and Bringing her in covers dock. The ships are the game's own, built from their blocks, and every number on screen follows the game's tractor rules.</p>
+</header>
+
+<section id="tstage" aria-label="The film">
+ <canvas id="tgl" aria-label="Tow line, the tractor beam film"></canvas><canvas id="thud" aria-hidden="true"></canvas>
+ <div id="tload">Loading the ships</div>
+ <button id="tbig" hidden aria-label="Play the film"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg><span>Play the film</span></button>
+ <div id="thint" hidden>Turn your phone sideways to fill the screen</div>
+ <div id="tov" hidden><button id="tovp" class="key">Pause</button><button id="tovv" class="key">View: Film cut</button><input id="tovs" type="range" min="0" max="1000" value="0" aria-label="Move through the film"><button id="tovx" class="key">Exit full screen</button></div>
+</section>
+<section class="bar" aria-label="Film controls">
+ <button id="tplay" class="key lit">Play</button>
+ <input id="tseek" type="range" min="0" max="1000" value="0" aria-label="Move through the film"><span id="ttime">0:00 / 1:09</span>
+ <button id="tsnd" class="key" aria-pressed="true"><span>Sound on</span></button><input id="tvol" type="range" min="0" max="100" value="60" aria-label="Volume">
+ <button id="tfs" class="key">Full screen</button>
+ <label class="qual">Quality <select id="tq"><option value="high">High, 1440p</option><option value="max">Max, sharper than the screen</option><option value="auto">Auto, drops if slow</option></select></label><span id="tres" class="tres"></span>
+</section>
+<section class="bar views" aria-label="Choose a film">
+ <span class="vlab">Film</span>
+ <div id="tfilms" role="group" aria-label="Film"><button data-f="tow" aria-pressed="true">Tow line: hold, pull, tow</button><button data-f="push" aria-pressed="false">Push off: push</button><button data-f="dock" aria-pressed="false">Bringing her in: dock</button></div>
+</section>
+<section class="bar views" aria-label="Choose an emitter">
+ <span class="vlab">Emitter</span>
+ <div id="tems" role="group" aria-label="Emitter"><button data-e="grav" aria-pressed="true">Graviton, built in Blender</button><button data-e="classic" aria-pressed="false">The first armour emitter</button></div>
+</section>
+<section class="bar views" aria-label="Choose a view">
+ <span class="vlab">Watch from</span>
+ <div id="tviews" role="group" aria-label="View"></div>
+ <span class="vhint">One view for the whole film. Press V to switch.</span>
+</section>
+
+<section class="band" id="watch">
+ <h2>What happens in the film</h2>
+ <ol class="shots" id="shots" data-film="tow">
+  <li><button data-t="0">0:00</button><span><b>Adrift.</b> The Strake has lost her engines and tumbles toward the debris field, sparks and gas coming off her wounds.</span></li>
+  <li><button data-t="6.4">0:07</button><span><b>The Cosco drops out of warp</b> in a flash, light streaming off her hull as she sheds speed, and stops about 47 m out. A standard emitter reaches 96 m, but only gives full force inside 48 m. Her running lights come on.</span></li>
+  <li><button data-t="12.4">0:12</button><span><b>From the bridge,</b> the Strake comes into the 45° cone and locks. At 0:17 the crew engages.</span></li>
+  <li><button data-t="17.5">0:17</button><span><b>Charging, 3 seconds</b> <em class="planned">planned for the game, not in it yet</em>. Armour plates open round the emitter, energy streams in off the hull, three rings spin up one by one with a pulse that quickens, then it all pulls in and fires with a shock ring.</span></li>
+  <li><button data-t="20.12">0:20</button><span><b>The beam fires.</b> Its front races out, lands with a flash and a shock ring, and light runs over her hull from the grip. The force ramps in over 1 s.</span></li>
+  <li><button data-t="24.6">0:25</button><span><b>The hold.</b> The beam damps out her spin. Motes spiral along it, and it lights both hulls.</span></li>
+  <li><button data-t="31">0:31</button><span><b>Her engine relights</b> at 2.5 MN against one beam's 1.5. The beam warms to amber, kinks and strains.</span></li>
+  <li><button data-t="32.4">0:32</button><span><b>Overstrained.</b> Strain reaches 20 and the link breaks. The beam tears in the middle and both halves whip back.</span></li>
+  <li><button data-t="33">0:33</button><span><b>Back up with no boot-up</b> <em class="planned">planned, not in the game yet</em>. Only the snapped link ends. Emitter 1 is still warm, so it re-latches on the same ship with no charge. Emitter 2 was cold and takes a 1 second quick charge, because that ship just broke free. Both fire together: 3 MN, more than her engine. Watch it from Side or Above.</span></li>
+  <li><button data-t="35.5">0:36</button><span><b>Hauling her back.</b> Both beams run at full force and heat climbs past 600, then past 800, where the emitters start taking damage.</span></li>
+  <li><button data-t="41.6">0:42</button><span><b>Heat peaks at 864,</b> just short of the 900 trip. Her engine is dead and the heat bleeds off.</span></li>
+  <li><button data-t="46.4">0:46</button><span><b>Reeling in</b> to the 12 m standoff, shown six times faster than the game's 2 m/s.</span></li>
+  <li><button data-t="53.4">0:53</button><span><b>The tow.</b> The Cosco backs out of the debris with her in tow, past the planet.</span></li>
+  <li><button data-t="60.4">1:00</button><span><b>Release.</b> Both beams pull back into their emitters and the Strake's lamps come back on.</span></li>
+ </ol>
+ <ol class="shots" data-film="push" hidden>
+  <li><button data-t="0">0:00</button><span><b>Holding.</b> The Cosco has the Strake at the 12 m standoff, where a pull leaves her.</span></li>
+  <li><button data-t="5">0:05</button><span><b>The crew switches to PUSH.</b> The game reels her out at 2 m/s to 86 m, nine tenths of a standard beam's 96 m reach.</span></li>
+  <li><button data-t="9">0:09</button><span><b>Pushing out,</b> shown about three times faster. Pulses run out along the beam, and the force cap falls past 48 m.</span></li>
+  <li><button data-t="20.6">0:21</button><span><b>PUSHED CLEAR.</b> At 86 m the beam lets go from her end back to the emitter. This isn't a fault, so no alarm sounds.</span></li>
+  <li><button data-t="25">0:25</button><span><b>She drifts on</b> at 2 m/s. Auto re-latch stays off for a push <em class="planned">planned, not in the game yet</em>.</span></li>
+ </ol>
+ <ol class="shots" data-film="dock" hidden>
+  <li><button data-t="0">0:00</button><span><b>The runabout Halcyon</b> comes home with her engine out, drifting toward the Cosco.</span></li>
+  <li><button data-t="5.6">0:06</button><span><b>A cold emitter charges for 3 seconds</b> <em class="planned">planned, not in the game yet</em>, then fires and latches about 86 m out.</span></li>
+  <li><button data-t="9.3">0:09</button><span><b>DOCK mode.</b> The beam leads her toward the dock port on the saucer's rim at the game's 1 m/s, shown six times faster.</span></li>
+  <li><button data-t="15">0:15</button><span><b>It turns her</b> to the dock's angle, never faster than 0.15 rad/s, so her bow comes round to the port.</span></li>
+  <li><button data-t="19">0:19</button><span><b>DOCKED</b> once she's within 0.5 m, 3° and 0.2 m/s of the dock. The clamps close and the beam holds her there.</span></li>
+ </ol>
+</section>
+
+<section class="band alt" id="rules">
+ <h2>The game's rules in the film</h2>
+ <p>The readout in the corner is worked out tick by tick from the game's own numbers for a standard emitter (<code>TractorTuning.STANDARD</code> and <code>TractorBehaviour.DEFAULT</code>), run on a simple spring for the Strake. The tractor code itself says a 1.5 MN beam loses to a 2.5 MN main engine, so the film shows the beam breaking rather than winning.</p>
+ <div class="scroll"><table class="stack"><thead><tr><th>Rule</th><th>The game's number</th><th>In the film</th></tr></thead><tbody>
+  <tr><td data-l="Rule">Force and reach</td><td data-l="Number">1.5 MN, 96 m. Full force to 48 m, then down to 40% at 96 m</td><td data-l="Film">She is about 47 m out when it latches</td></tr>
+  <tr class="planned-row"><td data-l="Rule">Charge-up <em class="planned">planned for the game, not in it yet</em></td><td data-l="Number">Planned: 3 s for a standard emitter (2 to 6 s by grade), 1 s quick charge for a second emitter on a held target or a re-latch within 5 s. Full power and half-force heat while charging. Leaving the cone or range cancels it</td><td data-l="Film">The CHARGING bar after the crew engages, and the quick charge before both emitters fire. Today the game latches on the same tick or the next</td></tr>
+  <tr class="planned-row"><td data-l="Rule">When the charge is skipped <em class="planned">planned for the game, not in it yet</em></td><td data-l="Number">Planned: after its link ends, an emitter stays warm for 5 s. Same target in that time: no charge. A cold emitter joining a target the ship holds, or one that just broke free: 1 s. Anything else: the full charge. Warm costs a quarter of its power and stops it cooling, heat carries into the new link, and it can skip the charge once every 10 s</td><td data-l="Film">After the snap: emitter 1 re-latches warm, emitter 2 quick-charges, and both fire together. Today the game has no charge, and only the link that strained out ends; the emitter can engage again at once</td></tr>
+  <tr class="planned-row"><td data-l="Rule">Auto re-latch <em class="planned">planned for the game, not in it yet</em></td><td data-l="Number">Today a break just ends the link, and nothing engages again until the crew orders it. Planned: a switch per emitter, on for hold, pull, tow and dock, off for push. If a warm emitter's link strains out or slips out of cone or range and the ship comes back within 5 s, it grabs her again with no charge, and one idle emitter joins on a 1 s quick charge. Once per 10 s; strain out again and it stays off until the crew engages</td><td data-l="Film">Tow line at 0:33: emitter 1 grabs her again warm and emitter 2 joins</td></tr>
+  <tr><td data-l="Rule">Push</td><td data-l="Number">Reels out at 2 m/s to nine tenths of reach (86.4 m on a standard emitter), then lets go as PUSHED_CLEAR, which isn't a fault. A push still breaks if she leaves the 60° hold cone</td><td data-l="Film">Push off</td></tr>
+  <tr><td data-l="Rule">Dock</td><td data-l="Number">Leads her to the dock at 1 m/s, never more than 2 m ahead of her, and turns her no faster than 0.15 rad/s. DOCKED within 0.5 m, 3° and 0.2 m/s, then it holds her. A dock doesn't break when she leaves the cone</td><td data-l="Film">Bringing her in</td></tr>
+  <tr><td data-l="Rule">Latch ramp</td><td data-l="Number">20 ticks (1 s)</td><td data-l="Film">The force climbs over the first second after it lands</td></tr>
+  <tr><td data-l="Rule">Engage cone</td><td data-l="Number">45°</td><td data-l="Film">"In cone" on the bridge before the lock</td></tr>
+  <tr><td data-l="Rule">Strain</td><td data-l="Number">Grows by how far the spring asks past the cap, every tick. Breaks the link at 20</td><td data-l="Film">The strain bar fills in about a second against her engine, then the beam snaps</td></tr>
+  <tr><td data-l="Rule">Heat</td><td data-l="Number">+10 a tick at full force, −3 a tick cooling. Warning at 600, damage at 800, trip at 900</td><td data-l="Film">Peaks at 864 while both beams haul her back</td></tr>
+  <tr><td data-l="Rule">Reel and standoff</td><td data-l="Number">2 m/s to 12 m</td><td data-l="Film">Reeled in to 12 m, shown six times faster</td></tr>
+ </tbody></table></div>
+ <p class="note">Her mass isn't in the game data I have, so the spring uses 1,600 t. The snap comes about a second after her engine reaches full burn at any mass. A heavier ship would make the heat peak a little different.</p>
+</section>
+
+<section class="band" id="shaders">
+ <h2>How it gets built in the game</h2>
+ <p>New files go in <code>modules/voidcraft-adapter-fabric-client/src/main/resources/assets/voidcraft/shaders/core/</code>, each as a <code>.vsh</code>, <code>.fsh</code> and <code>.json</code>, registered through Fabric's core shader callback the same way <code>FlakFxShaders</code> does it, and written from a blank file. Each one has a fallback.</p>
+ <div class="scroll"><table class="stack"><thead><tr><th>Shader</th><th>What it draws</th><th>Inputs</th><th>Fallback</th></tr></thead><tbody>
+  <tr><td data-l="Shader"><code>tractor_volume</code></td><td data-l="Draws">The beam as a real volume: a soft body, a bright sheath, three helix strands, rings running the way the force goes, a white core, and the front that races out. Marched per pixel and stopped at the hull's depth, so it sinks into the ship it holds</td><td data-l="Inputs">A bounding cylinder mesh; uniforms emitter, grip, start and end radius, reach (head and tail), strength, strain, flow direction, bend; the depth buffer</td><td data-l="Fallback">A layered tube with the same colours and rings, no marching</td></tr>
+  <tr><td data-l="Shader"><code>tractor_motes</code></td><td data-l="Draws">Up to 900 motes a beam spiralling along it, faster when reeling, jittering under strain</td><td data-l="Inputs">One instanced quad; per-instance random numbers; the same beam uniforms</td><td data-l="Fallback">Off on Fast graphics</td></tr>
+  <tr><td data-l="Shader"><code>tractor_grip</code></td><td data-l="Draws">The held ship's block seams light up from the grip, a wave runs over her hull when it lands, and a rim of light outlines her while she is held</td><td data-l="Inputs">The <code>hull_skin</code> face path; up to 3 grips (point, radius, strength, colour)</td><td data-l="Fallback">A glow at the grip</td></tr>
+  <tr><td data-l="Shader"><code>combat_light</code></td><td data-l="Draws">Each beam lights both hulls as a long light, plus the emitter mouth and the grip as small lamps</td><td data-l="Inputs">Added to the hull lighting in <code>space_sunlight.fsh</code>: line lights for beams, point lights for the rest</td><td data-l="Fallback">Off with Iris or on Fast graphics</td></tr>
+  <tr><td data-l="Shader"><code>weapon_glow</code></td><td data-l="Draws">The charge rings, emitter flare, landing flash and shock ring, the snap's sparks</td><td data-l="Inputs">Position; UV0; Color; shape</td><td data-l="Fallback">Today's flash cards</td></tr>
+  <tr><td data-l="Shader">Heat shimmer</td><td data-l="Draws">The air-like bend around the beam and the shock ring when it lands</td><td data-l="Inputs">The volume pass writes how much it bends into a spare channel; a full-screen pass shifts the picture</td><td data-l="Fallback">Off with Iris, reduced motion or Fast graphics</td></tr>
+ </tbody></table></div>
+ <ul class="rules">
+  <li><b>Iris shader packs and Sodium:</b> the volume and shimmer fall back with a pack active, and everything draws after the translucent pass, as today.</li>
+  <li><b>Reduced motion:</b> no shake, no shimmer, rings stand still.</li>
+  <li><b>Reduced flashes:</b> the landing flash and the snap are capped at 40%.</li>
+  <li><b>Colour-safe palette:</b> blue to orange is kept, with the strain bar and the snap also told by motion and sound.</li>
+ </ul>
+</section>
+
+<section class="band alt" id="sounds">
+ <h2>The sounds</h2>
+ <p>Each goes in <code>modules/voidcraft-client/src/main/resources/assets/voidcraft/sounds.json</code> with a subtitle in <code>en_us.json</code>, made with the project's own sound script. The film's track is quiet on purpose: its loudest moment is the snap.</p>
+ <div class="scroll"><table class="stack"><thead><tr><th>Event</th><th>Subtitle</th><th>Plays when</th></tr></thead><tbody>
+  <tr><td data-l="Event"><code>combat.tractor_charge</code></td><td data-l="Subtitle">Tractor emitter charges</td><td data-l="When">Planned with the charge-up, not in the game yet: two clunks as the armour opens, a rising whine and sub swell, a pulse that speeds up with the light, a short pull-in hush, then the beam fires. Heard to 48 m</td></tr>
+  <tr><td data-l="Event"><code>combat.tractor_fire</code></td><td data-l="Subtitle">Tractor beam fires</td><td data-l="When">The beam reaches out: a deep thoom and a falling zing</td></tr>
+  <tr><td data-l="Event"><code>combat.tractor_engage</code></td><td data-l="Subtitle">Tractor beam locks</td><td data-l="When">Latched: a metal clank with a low thump</td></tr>
+  <tr><td data-l="Event"><code>combat.tractor_loop</code></td><td data-l="Subtitle">Tractor beam hums</td><td data-l="When">While held; pitch drops and the tone opens up with strain. The second emitter hums a fifth higher</td></tr>
+  <tr><td data-l="Event"><code>combat.tractor_strain</code></td><td data-l="Subtitle">Tractor beam strains</td><td data-l="When">While the spring asks past the cap: groaning metal and creaks</td></tr>
+  <tr><td data-l="Event"><code>combat.tractor_break</code></td><td data-l="Subtitle">Tractor beam snaps</td><td data-l="When">Overstrained: a crack, a falling whip and ringing metal</td></tr>
+  <tr><td data-l="Event"><code>combat.tractor_heat</code></td><td data-l="Subtitle">Tractor emitter overheating</td><td data-l="When">Heat crosses 600, and again at 800, on the bridge only</td></tr>
+  <tr><td data-l="Event"><code>combat.tractor_reel</code></td><td data-l="Subtitle">Tractor beam reels</td><td data-l="When">Pull, Push and Dock while the length changes</td></tr>
+  <tr><td data-l="Event"><code>combat.tractor_release</code></td><td data-l="Subtitle">Tractor beam lets go</td><td data-l="When">Released by the crew: a soft reversed whoosh and a falling chime</td></tr>
+ </tbody></table></div>
+</section>
+
+<section class="band" id="yours">
+ <h2>Your choices</h2>
+ <p>Each has my pick. Tell me any you want different.</p>
+ <div class="picks">
+  <div><h3>Strain colour</h3><p><b>My pick:</b> blue at rest, warming to amber as strain or heat climbs. <b>Or:</b> blue all the time, with only the shaking and the sound telling you.</p></div>
+  <div><h3>The snap</h3><p><b>My pick:</b> the beam tears in the middle and both halves whip back, with sparks. <b>Or:</b> a quick fade, like today's break.</p></div>
+  <div><h3>Camera shake</h3><p><b>My pick:</b> a short kick when a beam lands or snaps, off with reduced motion. <b>Or:</b> no shake.</p></div>
+ </div>
+ <p class="note">Weapons are on hold until you say you like this beam. No game code has been changed and no PR has been opened.</p>
+</section>
+
+<script src="tb-gl.js"></script><script src="tb-grav.js"></script><script src="tb-film.js"></script><script src="tb-modes.js"></script><script src="tb-sound.js"></script><script src="tb-play.js"></script>
+<script>document.querySelectorAll('.shots').forEach(l=>l.addEventListener('click',e=>{const b=e.target.closest('button[data-t]');if(!b)return;const s=document.getElementById('tstage');s.scrollIntoView({behavior:'smooth',block:'center'});window.__tow.at(+b.dataset.t+.05)}));</script>
+</body></html>
