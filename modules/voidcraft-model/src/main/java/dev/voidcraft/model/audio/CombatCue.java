@@ -107,14 +107,50 @@ public enum CombatCue {
      */
     PHASER_FIRE("combat.phaser_fire", false),
 
-    /** A tractor beam latching onto a hull. */
-    TRACTOR_ENGAGE("combat.tractor_engage", false),
+    /** An emitter opening: its lock lets go, its arms swing up and its field comes on. */
+    TRACTOR_BOOT("combat.tractor_boot", false),
 
-    /** A latched tractor beam's hum, sustained for as long as the server says the beam holds. */
-    TRACTOR_LOOP("combat.tractor_loop", true),
+    /** An emitter charging from cold, three seconds at pitch 1; played so that it ends as the beam fires. */
+    TRACTOR_CHARGE("combat.tractor_charge", false),
 
-    /** A tractor beam breaking — never a crew's own release, which is not an event to alarm anyone with. */
-    TRACTOR_BREAK("combat.tractor_break", false),
+    /** The one-second charge of an emitter whose ship already holds the hull. */
+    TRACTOR_CHARGE_QUICK("combat.tractor_charge_quick", false),
+
+    /** The beam leaving its emitter. */
+    TRACTOR_FIRE("combat.tractor_fire", false),
+
+    /** A beam landing on a hull. */
+    TRACTOR_LATCH("combat.tractor_latch", false),
+
+    /** A holding beam's hum, for as long as the server says it holds. */
+    TRACTOR_HUM("combat.tractor_hum", true),
+
+    /** A beam past half of what it can bear: a warning, and the hull groaning. */
+    TRACTOR_STRAIN("combat.tractor_strain", false),
+
+    /** A beam breaking, never a crew letting go. */
+    TRACTOR_SNAP("combat.tractor_snap", false),
+
+    /** An emitter too hot: the field pops, it vents and the alarm sounds. */
+    TRACTOR_TRIP("combat.tractor_trip", false),
+
+    /** An emitter losing its power and sinking shut. */
+    TRACTOR_POWER_DOWN("combat.tractor_power_down", false),
+
+    /** An emitter folding shut. */
+    TRACTOR_CLOSE("combat.tractor_close", false),
+
+    /** A crew letting go of a hull. */
+    TRACTOR_RELEASE("combat.tractor_release", false),
+
+    /** A beam pushing: soft thumps running outward, for as long as it pushes. */
+    TRACTOR_PUSH("combat.tractor_push", true),
+
+    /** A beam reeling a hull in, for as long as it does. */
+    TRACTOR_REEL("combat.tractor_reel", true),
+
+    /** Dock clamps closing on a hull. */
+    TRACTOR_DOCK_CLAMP("combat.tractor_dock_clamp", false),
 
     /** A handheld phaser pistol's damage discharge (ADR-0149); its setting picks the pitch and weight. */
     PHASER_PISTOL_DISCHARGE("combat.phaser_pistol_discharge", false),

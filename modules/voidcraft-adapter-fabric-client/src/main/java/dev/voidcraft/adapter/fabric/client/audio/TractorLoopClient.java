@@ -70,7 +70,7 @@ public final class TractorLoopClient {
             // ADR-0148: a beam from a ship hidden from this player hums for nobody.
             boolean hidden = dev.voidcraft.adapter.vs.client.defense.VsShipHide.hides(entry.getKey().sourceId());
             Optional<Vector3d> at = hidden ? Optional.empty() : pointOf(client, entry.getKey(), beams, listener);
-            if (at.isEmpty() || !CombatAudio.audible(CombatCue.TRACTOR_LOOP, at.get().distanceSquared(listener))) {
+            if (at.isEmpty() || !CombatAudio.audible(CombatCue.TRACTOR_HUM, at.get().distanceSquared(listener))) {
                 // Out of earshot or unplaceable: it must not hold one of the few hum slots against a
                 // beam the viewer can hear, so it is treated like a beam the server stopped reporting.
                 continue;
@@ -114,7 +114,7 @@ public final class TractorLoopClient {
                     if (loop == null) {
                         if (at != null) {
                             ThrusterLoopSoundInstance started =
-                                    new ThrusterLoopSoundInstance(CombatSounds.event(CombatCue.TRACTOR_LOOP));
+                                    new ThrusterLoopSoundInstance(CombatSounds.event(CombatCue.TRACTOR_HUM));
                             started.follow(at.x, at.y, at.z, command.volume(), command.pitch());
                             LOOPS.put(command.key(), started);
                             client.getSoundManager().play(started);
