@@ -269,6 +269,22 @@ The extras disappeared on POWER because the selectable list still ended at sixte
 - [ ] Repeat the tour with the revised formation and test consenting crew orders
       with two live players. Verify the inset during a sustained fight.
 
+## Run 44
+
+- [x] Reviewed the 77.65 s recording of the five-contact fight and all six pages at
+      normal and quarter speed, including the cut and restore. Ten shots fired, seven
+      hit. Strake had 172 visible wire runs during the salvo and 169 after damage.
+      The command sequence held POWER on the breaker until the operator stopped.
+- [x] The comparison caught the missing Fleet direction, count on the wrong side,
+      compressed map rows and the missing link to the sensor plot. Restored those
+      controls. The local plot uses only the Tactical seat's existing scan grades.
+- [ ] Exercise both map switch buttons and recheck heights, the shot inset, the
+      local scan plot and the battle. The demo's wider astronomy view, per-contact
+      names and health bars still need corresponding authorized data.
+- [ ] Confirm a handoff on the moving target in Minecraft. A static scenario unit
+      test used discovery order because the fixture omitted the production frame
+      lookup. Test the same selection as the game before inferring hit accuracy.
+
 ## Handover
 
 - [ ] No unexplained visual, audio or functional differences in the paired review.

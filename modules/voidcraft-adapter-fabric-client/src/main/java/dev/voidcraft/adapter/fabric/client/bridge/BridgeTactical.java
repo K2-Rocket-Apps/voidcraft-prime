@@ -56,6 +56,8 @@ final class BridgeTactical {
     private long changed;
     private HoloPage page;
     private int compact;
+    private boolean scienceMap;
+    private Box mapSwitch;
     private double magnification = 1;
     private boolean hitView;
     private final int[] eyes = new int[HoloPage.values().length];
@@ -307,6 +309,8 @@ final class BridgeTactical {
         fleetDestinations.clear();
         if (page != TacticalHoloScreen.page()) {
             page = TacticalHoloScreen.page();
+            scienceMap = false;
+            compact = 0;
             draggingFrom = assign = -1;
             changed = f.nowMs;
             overlay = 0;
@@ -1850,11 +1854,12 @@ final class BridgeTactical {
                     1, contact.selected() ? WHITE : colour, 1);
             mapKey(label, contact);
         }
-        String count = f.contacts.contacts().size() + " " + t("ships_on_sensors");
-        g.text(fleet ? t("fleet_view") : t("who_is_around_you") + ": " + count,
-                g.u(5), box.y() + g.u(8), box.w() * .72, CYAN);
+        String count = f.contacts.contacts().size() + " " + t(fleet ? "ships" : "ships_on_sensors");
+        String title = t(fleet ? "fleet_view" : "who_is_around_you") + ": " + count;
+        g.text(scienceMap ? t("science_map") : title, box.x() + g.u(6), box.y() + g.u(11.5),
+                box.w() * .72, scienceMap ? VIOLET : CYAN);
         if (fleet) {
-            g.right(f.contacts.contacts().size() + " " + t("ships"), box.right() - 10, box.y() + 12, 100, INK);
+            fleetHint(box);
             g.surface(legend, DARK, 0x04101a, 0x02060a, .75, .2, false);
             int[] tints = {GREEN, 0x42efc0, 0xa9caff, 0xe6dbb9, RED};
             for (int i = 0; i < tints.length; i++) {
@@ -1869,6 +1874,21 @@ final class BridgeTactical {
             }
         } else {
             shipsKey(box);
+        }
+    }
+
+    private void fleetHint(Box box) {
+        int left = box.x() + g.u(6), top = box.y() + g.u(27.5);
+        int width = box.w() - g.u(110);
+        int tint = blend(CYAN, WHITE, .30);
+        if (assign >= 0) {
+            String who = assign == 0 ? t("you") : fleetName(assign);
+            g.text(t("fleet_choose") + " " + who, left, top, width, WHITE);
+        } else if (screen.fleet().members().isEmpty()) {
+            g.text(t("invite_hint"), left, top, width, tint);
+        } else {
+            g.text(t("fleet_drag"), left, top, width, tint);
+            g.text(t("fleet_click"), left, top + g.u(10), width, tint);
         }
     }
 
@@ -1933,27 +1953,65 @@ final class BridgeTactical {
 
     private void contacts() {
         var roster = f.contacts.contacts();
-        int y = heading(t("pick_a_ship"), roster.size() + " " + t("ships_on_sensors"));
-        int size = Math.min(6, roster.size());
+        int y = scienceMap ? heading(t("local_battle"), t("map_hint"), VIOLET)
+                : heading(t("pick_a_ship"), roster.size() + " " + t("ships_on_sensors"));
+        int size = Math.min(5, roster.size());
+        int height = scienceMap ? 19 : roster.size() > 4 ? 18 : 21;
         for (int i = 0; i < size; i++) {
             var ship = roster.get((compact + i) % roster.size());
-            Box line = new Box(b.x(), y, b.w(), g.u(16));
+            Box line = new Box(b.x(), y, b.w(), g.u(height));
             int colour = f.relationRgb(ship.relation().orElse(null));
-            g.plate(line, colour, ship.selected() ? .38 : .12, ship.selected());
-            diamond(line.x() + g.u(9), y + line.h() / 2, colour);
-            g.text(name(ship), line.x() + g.u(18), y + line.h() / 2, b.w() * .57, INK);
+            g.button(line, colour, ship.selected(), true);
+            double mid = y + line.h() * .5;
+            BridgeIcon.CONTACT.draw(g, line.x() + g.u(10.5), mid, g.u(11), colour, 1);
+            g.text(name(ship), line.x() + g.u(20), mid, b.w() - g.u(105), WHITE);
+            if (scienceMap) {
+                scanGrade(ship, mid);
+            }
             if (ship.positioned()) {
-                double d = Math.hypot(ship.positionX() - f.ownX, ship.positionZ() - f.ownZ);
-                g.right(Math.round(d) + " M", b.right() - 4, y + line.h() / 2, b.w() * .3, INK);
+                double d = Math.hypot(Math.hypot(ship.positionX() - f.ownX, ship.positionZ() - f.ownZ),
+                        ship.positionY() - f.ownY);
+                g.right(Math.round(d) + " M", b.right() - g.u(5), mid, g.u(40), INK);
             }
             g.hit(line, () -> choose(ship), null);
-            y += g.u(18);
+            y += g.u(height + 2);
         }
-        g.key(cell(b, 0, 2, y, g.u(20)), t("aim_at_her"), CYAN, false, () -> show(HoloPage.TARGET));
-        g.key(cell(b, 1, 2, y, g.u(20)), t("more_ships"), VIOLET, false,
-                roster.size() > size ? () -> compact = (compact + size) % roster.size() : null);
-        engageKey(new Box(b.x(), y + g.u(24), b.w(), g.u(30)));
-        enemy(b, y + g.u(62));
+        y += g.u(2);
+        if (roster.size() > size) {
+            g.key(new Box(b.x(), y, b.w(), g.u(18)), t("more_ships"), CYAN, false,
+                    () -> compact = (compact + size) % roster.size());
+            y += g.u(20);
+        }
+        if (scienceMap) {
+            mapSwitch = new Box(b.x(), y, b.w(), g.u(24));
+            g.pictured(mapSwitch, BridgeIcon.MAP, t("tactical_map"), CYAN,
+                    false, () -> scienceMap = false, false);
+            return;
+        }
+        g.pictured(cell(b, 0, 2, y, g.u(21)), BridgeIcon.TARGET, t("aim_at_her"), RED, false,
+                f.designated == null ? null : () -> show(HoloPage.TARGET), false);
+        mapSwitch = cell(b, 1, 2, y, g.u(21));
+        g.pictured(mapSwitch, BridgeIcon.SCAN, t("science_map"), VIOLET, false,
+                () -> scienceMap = true, false);
+        engageKey(new Box(b.x(), y + g.u(25), b.w(), g.u(31)));
+        enemy(b, y + g.u(63));
+    }
+
+    Box mapSwitch(boolean science) {
+        return page == HoloPage.BATTLESPACE && !full && scienceMap == science ? mapSwitch : null;
+    }
+
+    private void scanGrade(OverlayContact ship, double mid) {
+        if (f.science.isEmpty()) {
+            return;
+        }
+        for (var report : f.science.orElseThrow().knowledge().contacts()) {
+            if (report.token().equals(ship.token())) {
+                boolean deep = report.tier() == dev.voidcraft.model.sensor.ScanTier.DEEP;
+                g.right(t("grade." + lower(report.tier())), b.right() - g.u(46), mid, g.u(44), deep ? GREEN : DIM);
+                return;
+            }
+        }
     }
 
     private final double[] loaded = new double[WeaponFamily.values().length];

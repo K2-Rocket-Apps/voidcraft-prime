@@ -1175,6 +1175,19 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         return target;
     }
 
+    /** Exercise the actual map switch hit box in the playtest. */
+    public boolean harnessSwitchPlot(boolean fromScience) {
+        var button = bridge.mapSwitch(fromScience);
+        if (legacy || button == null || minecraft == null || frame == null) {
+            return false;
+        }
+        double k = frame.layout.unit() / minecraft.getWindow().getGuiScale();
+        double x = (button.x() + button.w() * .5) * k, y = (button.y() + button.h() * .5) * k;
+        mouseClicked(x, y, 0);
+        mouseReleased(x, y, 0);
+        return bridge.mapSwitch(!fromScience) != null;
+    }
+
     /** @return time in the current target reveal, or a negative value until the mesh arrives */
     public long harnessBuildMillis() {
         return bridge.buildMillis();

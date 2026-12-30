@@ -47,7 +47,10 @@ public final class TacticalPlaytest implements ClientModInitializer {
     private static final String WORLD = System.getProperty("voidcraft.tactical.world", "");
     private static final boolean SMOKE = Boolean.getBoolean("voidcraft.tactical.smoke");
 
-    private enum Phase { TITLE, JOIN, BUILD, STAGE, START, BOARD, OPEN, CONTACTS, LOCK, PICK, POWER, FIRE, ANSWER, TOUR, CUT, RESTORE, RESTORED, BLOCKS, PICKED, LIKE, GUN_CARD, GUN_REPLY, LENS, CLEAR, PRESET, NETWORK_TAB, NETWORK_ACK, NETWORK_CLEAR, ENGAGE, STOP, FLEET_DRAG, FLEET_REPLY, BLADE, RETURN, NEXT_ECHO, REACQUIRE, REVEALING, VERIFY, DONE }
+    private enum Phase { TITLE, JOIN, BUILD, STAGE, START, BOARD, OPEN, CONTACTS, LOCK, PICK, POWER, FIRE, ANSWER,
+        TOUR, CUT, RESTORE, RESTORED, BLOCKS, PICKED, LIKE, GUN_CARD, GUN_REPLY, LENS, CLEAR, PRESET, NETWORK_TAB,
+        NETWORK_ACK, NETWORK_CLEAR, ENGAGE, STOP, MAP_SWITCH, MAP_BACK, FLEET_DRAG, FLEET_REPLY, BLADE, RETURN,
+        NEXT_ECHO, REACQUIRE, REVEALING, VERIFY, DONE }
 
     private Phase phase = Phase.TITLE;
     private final Capture capture = new Capture();
@@ -569,6 +572,20 @@ public final class TacticalPlaytest implements ClientModInitializer {
                 grab(client, "14-stopped");
                 client.gameMode.handleInventoryButtonClick(client.player.containerMenu.containerId,
                         dev.voidcraft.adapter.fabric.bridge.TacticalFireControlButtons.HOLD_FIRE);
+                press(client, GLFW.GLFW_KEY_2);
+                next(Phase.MAP_SWITCH, 26);
+            }
+            case MAP_SWITCH -> {
+                if (!((TacticalHoloScreen) client.screen).harnessSwitchPlot(false)) {
+                    throw new IllegalStateException("MAP failed to open the sensor plot");
+                }
+                next(Phase.MAP_BACK, 24);
+            }
+            case MAP_BACK -> {
+                grab(client, "14-science-map");
+                if (!((TacticalHoloScreen) client.screen).harnessSwitchPlot(true)) {
+                    throw new IllegalStateException("Sensor plot failed to return to MAP");
+                }
                 press(client, GLFW.GLFW_KEY_6);
                 next(Phase.FLEET_DRAG, 34);
             }
