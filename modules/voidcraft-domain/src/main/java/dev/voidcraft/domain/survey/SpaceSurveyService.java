@@ -7,6 +7,7 @@ import dev.voidcraft.domain.sensor.SensorSuiteIndex;
 import dev.voidcraft.domain.sensor.SensorTypes;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.celestial.CelestialKey;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentRecord;
@@ -22,10 +23,13 @@ import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
+import dev.voidcraft.model.survey.SurveyInstrument;
 import dev.voidcraft.model.survey.SurveyReading;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
@@ -292,6 +296,25 @@ public final class SpaceSurveyService {
             }
         }
         return reach;
+    }
+
+    /**
+     * ADR-0193: the best class of each charting kind working aboard her now, which is what surveys ahead of her in
+     * warp. Bounded by the instruments she carries.
+     *
+     * @param ship the ship
+     * @return each working charting kind's best class; empty with none working
+     */
+    public Map<SurveyInstrument, ComponentGrade> chartingGrades(ShipKey ship) {
+        Map<SurveyInstrument, ComponentGrade> best = new EnumMap<>(SurveyInstrument.class);
+        for (ComponentRecord record : registry.byCapability(ship, SurveyInstrumentTypes.SURVEY_INSTRUMENT)) {
+            Optional<SurveyInstrument> kind = WarpDestinationSurvey.instrumentOf(record.typeId());
+            if (kind.isEmpty() || !working(ship, record)) {
+                continue;
+            }
+            best.merge(kind.get(), record.grade(), (a, b) -> a.atLeast(b) ? a : b);
+        }
+        return Map.copyOf(best);
     }
 
     /**

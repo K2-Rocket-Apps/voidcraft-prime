@@ -203,6 +203,23 @@ class SpaceSurveyServiceTest {
     }
 
     @Test
+    @DisplayName("what surveys ahead in warp is the best working class of each charting kind; a space sensor is not one")
+    void chartingGrades() {
+        SpaceSurveyService service = service(8);
+        assertEquals(Map.of(), service.chartingGrades(SHIP));
+        instrument(SurveyInstrumentTypes.PLANET_SCANNER, ComponentGrade.LIGHT);
+        ComponentKey capital = instrument(SurveyInstrumentTypes.PLANET_SCANNER, ComponentGrade.CAPITAL);
+        instrument(SurveyInstrumentTypes.STELLAR_SCANNER, ComponentGrade.STANDARD);
+        spaceSensor(ComponentGrade.STRATEGIC);
+        assertEquals(Map.of(SurveyInstrument.PLANET_SCANNER, ComponentGrade.CAPITAL, SurveyInstrument.STELLAR_SCANNER,
+                ComponentGrade.STANDARD), service.chartingGrades(SHIP));
+        unpowered.add(capital);
+        assertEquals(Map.of(SurveyInstrument.PLANET_SCANNER, ComponentGrade.LIGHT, SurveyInstrument.STELLAR_SCANNER,
+                ComponentGrade.STANDARD), service.chartingGrades(SHIP), "an unpowered one does not read");
+        assertEquals(Map.of(), service.chartingGrades(OTHER));
+    }
+
+    @Test
     @DisplayName("her report carries her survey ahead in warp and her chart finds from her log, newest first")
     void reportCarriesWhatSheReadAhead() {
         SpaceSurveyService service = service(8);
