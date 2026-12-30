@@ -211,7 +211,26 @@ public final class ChaseScenario implements ScenarioDefinition {
     }
 
     private int count(ScenarioRun run) {
-        return mode == Mode.FLY ? 1 : run.context().size();
+        return mode == Mode.FLY ? 1 : chasersOf(run.context().size(), run.context().request());
+    }
+
+    /**
+     * How many chasers a start flies: the size asked for, or more when its cast names a later chaser (the owner's
+     * {@code cast chaser_1=endeavour chaser_2=resolution} from the console, which can name no size): a chaser named is
+     * a chaser flown.
+     *
+     * @param size the size the start resolved
+     * @param request the start
+     * @return the chasers, at most {@link #SIZE}'s most
+     */
+    static int chasersOf(int size, ScenarioStartRequest request) {
+        int named = 0;
+        for (int i = 1; i <= SIZE.max(); i++) {
+            if (request.castIn(CHASER_ROLE + "_" + i).isPresent()) {
+                named = i;
+            }
+        }
+        return Math.min(SIZE.max(), Math.max(size, named));
     }
 
     /**

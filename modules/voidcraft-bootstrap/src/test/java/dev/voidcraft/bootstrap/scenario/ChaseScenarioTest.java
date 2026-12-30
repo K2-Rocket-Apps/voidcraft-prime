@@ -665,6 +665,23 @@ class ChaseScenarioTest {
     }
 
     /** One chaser unless more are asked for. */
+    /**
+     * The owner's flight of 2026-12-30 was started from the console as {@code cast chaser_1=endeavour
+     * chaser_2=resolution}, which names no size: a chaser named is a chaser flown, so that cast is two chasers though
+     * the default is one.
+     */
+    @Test
+    void aCastThatNamesTheSecondChaserFliesTwo() {
+        ScenarioStartRequest cast = new ScenarioStartRequest(new DimensionKey("voidcraft", "space"),
+                new WorldPoint(0, 64, 0), 0, Optional.empty(), java.util.OptionalInt.empty(), Optional.empty(),
+                Map.of("chaser_1", "endeavour", "chaser_2", "resolution"));
+        assertEquals(2, ChaseScenario.chasersOf(1, cast));
+        assertEquals(3, ChaseScenario.chasersOf(3, cast), "a larger size asked for stands");
+        assertEquals(1, ChaseScenario.chasersOf(1, new ScenarioStartRequest(new DimensionKey("voidcraft", "space"),
+                new WorldPoint(0, 64, 0), 0, Optional.empty(), java.util.OptionalInt.empty(), Optional.empty(),
+                Map.of("quarry", "endeavour"))));
+    }
+
     @Test
     void oneChaserByDefault() {
         assertEquals(1, ChaseScenario.SIZE.defaultValue());
