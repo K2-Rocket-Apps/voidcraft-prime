@@ -1568,8 +1568,18 @@ final class BridgeTactical {
                 y += g.u(12);
             }
             if (y + g.u(7) <= panel.bottom()) {
-                // The health report says nothing about load or delivered watts.
-                metric(panel, y, t("power_made"), t("not_read"), DIM);
+                var reading = contact(f);
+                String powerRating = t("not_read");
+                if (reading != null) {
+                    var field = dev.voidcraft.model.sensor.KnowledgeField.REACTOR_OUTPUT_EXACT;
+                    for (var value : reading.entriesOf(field)) {
+                        if (value.value() instanceof dev.voidcraft.model.sensor.DisclosedValue.Exact watts) {
+                            powerRating = String.format(Locale.ROOT, "%,d W", watts.value());
+                            break;
+                        }
+                    }
+                }
+                metric(panel, y, t("rated_power"), powerRating, powerRating.equals(t("not_read")) ? DIM : WHITE);
                 y += g.u(12);
             }
             if (y + g.u(7) <= panel.bottom()) {

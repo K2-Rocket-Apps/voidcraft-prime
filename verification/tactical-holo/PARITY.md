@@ -183,6 +183,32 @@ The extras disappeared on POWER because the selectable list still ended at sixte
       ranges. Keep the actual distances, affiliation, hull knowledge and incoming fire.
       Current run has 11 echoes including decoys and a much closer Strake than the demo.
 
+## Runs 33 through 35
+
+- [x] Run 33 recorded 2,290 frames, 12 shots and 11 hits. The entire drag through
+      FLEET_REPLY is present. The boot review exposed two errors. The veil covered
+      both command bars and the first expensive frame skipped most of the trace.
+- [x] Run 34 captured 2,264 frames. The two bars remain visible through startup and
+      the own vessel name types in from the menu. The demo comparison now uses 132
+      timestamped images because the browser encoder skipped frames during the switch.
+      The first client frame can still stall on loading. The visual clock advances no
+      more than 100 ms per frame, as in game.js.
+- [x] Six overlapping shield impacts can coexist on the new shader. The client loaded
+      the shader, fired 12 shots and scored ten hits. Isolate a burst against one face
+      to verify the changing wave shape and the real impact position.
+- [x] Run 35 on 492ad57c0 captured 2,335 frames and 11 hits in 12 shots. The server
+      accepted the pick of network A at revision 1 and its release. Review at 1x and
+      0.25x covered all pages, plus FIRE, POWER, CUT and RESTORE.
+- [ ] Network A on live Strake showed only two reactors. The reference highlights ten
+      parts and calls seven of them reactors. The blueprint has six generator blocks,
+      three storage blocks and a breaker. Check the full scan, labels, framing, camera,
+      selection and cable lights. Keep rated capacity distinct from generated watts.
+- [x] The extra member packet measured 1,837 bytes at 128 extra rows with all selection
+      words, under the 2 KiB cap. 442 focused tests passed at d3be34b44. The three
+      power disclosure tests at 1e7dd4d46 passed independently. Removing a cable that
+      only changes the extended membership revoked the old aim while retaining all
+      primary slots. The other seat received no extra label.
+
 ## Handover
 
 - [ ] No unexplained visual, audio or functional differences in the paired review.
