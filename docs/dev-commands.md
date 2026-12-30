@@ -1327,7 +1327,7 @@ and recorded as `SERVER_ARGS` in `state.txt`: `COMBAT_SCENARIOS_SERVER_ARGS=-Dvo
 scripts/combat-scenarios-live.sh tow` reruns the tow with every station command the pipeline refuses
 logged at INFO. Only the properties `gradle/runtime-checks.gradle` forwards by name reach the game JVM
 (`voidcraft.devCommands`, `voidcraft.bridgeDiagnostics`, `voidcraft.scenario.buildMutationsPerTick`,
-`voidcraft.scenario.keepWholeArena`, `voidcraft.runJfr`, `voidcraft.runHeap`).
+`voidcraft.scenario.buildMillisPerTick`, `voidcraft.scenario.keepWholeArena`, `voidcraft.runJfr`, `voidcraft.runHeap`).
 
 **Measuring the server's tick.** `-Dvoidcraft.runJfr=<name>.jfr` starts a flight recording when the game JVM starts
 (written to `run/` when it exits, with `-XX:+DebugNonSafepoints`, so a sample inside an inlined method is put on that

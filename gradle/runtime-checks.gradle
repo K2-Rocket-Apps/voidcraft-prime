@@ -106,6 +106,12 @@ tasks.matching { it.name == "runServer" || it.name == "runClient" }.configureEac
         if (buildBudget != null && buildBudget.matches("[0-9]{1,9}")) {
             it.jvmArgs("-Dvoidcraft.scenario.buildMutationsPerTick=" + buildBudget)
         }
+        // How long of one tick a streamed hull's build may take (ServerConfig's scenario.buildMillisPerTick), so a
+        // run can be measured at another budget, or 0 for none, without a config file.
+        String buildMillis = System.getProperty("voidcraft.scenario.buildMillisPerTick")
+        if (buildMillis != null && buildMillis.matches("[0-9]{1,4}")) {
+            it.jvmArgs("-Dvoidcraft.scenario.buildMillisPerTick=" + buildMillis)
+        }
         // ADR-0082 Amendment 2 (Issue #338): the switch that leaves a disabled capital drag controller's
         // block-change queue undrained, as it was before the amendment, so one build can be soaked with and
         // without the drain (scripts/capital-hull-server-compare.sh, CAPITAL_DRAG_QUEUE). Forwarded by name,

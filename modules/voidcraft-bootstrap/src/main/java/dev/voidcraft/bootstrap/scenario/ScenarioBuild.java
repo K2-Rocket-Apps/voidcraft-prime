@@ -729,7 +729,7 @@ public final class ScenarioBuild {
                             return StepOutcome.CONTINUE;
                         }
                         StepOutcome streamed = stream(run, name, handle.orElseThrow(), ship.hullOrigin(), cursor,
-                                perTick.getAsInt(), true);
+                                perTick.getAsInt(), true, 0L);
                         if (!cursor.hasNext()) {
                             BlockCell from = ship.hullOrigin();
                             cursor.source.rooms().forEach((cell, room) -> ctx.systems().rooms().name(ship.key(),
@@ -1182,7 +1182,7 @@ public final class ScenarioBuild {
                         return awaitReturn(ctx, ship);
                     }
                     StepOutcome streamed = stream(run, name, handle.orElseThrow(), at.value, cursor,
-                            tunedMutationsPerTick(run), false);
+                            tunedMutationsPerTick(run), false, tunedNanosPerTick(run));
                     if (!cursor.hasNext()) {
                         run.beat(name + " built: " + cursor.summary(ctx.now().tick()));
                     }
@@ -1233,13 +1233,19 @@ public final class ScenarioBuild {
      * @param perTick how many blocks a tick may commit
      * @param exactly whether that is never passed, for which a section is split if it has to be; if not, the last plan
      *     of a tick may run over it
+     * @param nanosPerTick how long the tick may spend here before it leaves its next plan to the next tick, or zero for
+     *     no time budget; at least one plan goes in every tick. Only for a build that is not {@code exactly}: there
+     *     a plan's size depends on nothing but the cursor, so a time budget changes how many plans go in a tick and
+     *     never which blocks a plan holds or their order
      * @return done once every block is in
      */
     private static StepOutcome stream(ScenarioRun run, String name, ShipHandle ship, BlockCell at, StreamCursor cursor,
-            int perTick, boolean exactly) {
+            int perTick, boolean exactly, long nanosPerTick) {
         ScenarioContext ctx = run.context();
         int committedThisTick = 0;
-        while (committedThisTick < perTick && cursor.hasNext()) {
+        long tickStarted = System.nanoTime();
+        while (committedThisTick < perTick && cursor.hasNext()
+                && (committedThisTick == 0 || nanosPerTick == 0 || System.nanoTime() - tickStarted < nanosPerTick)) {
             List<BlockMutation> mutations = cursor.peekPlan(at, exactly
                     ? Math.min(STREAMED_PLAN_MUTATIONS, perTick - committedThisTick) : STREAMED_PLAN_MUTATIONS);
             long started = System.nanoTime();
@@ -1269,6 +1275,11 @@ public final class ScenarioBuild {
         OptionalInt asked = run.definition().hullBlocksPerTick();
         return asked.isEmpty() ? asked
                 : OptionalInt.of(Math.max(1, Math.min(asked.getAsInt(), tunedMutationsPerTick(run))));
+    }
+
+    /** The server's time budget for a streamed hull's tick, or none (zero) on a stage without server tuning. */
+    private static long tunedNanosPerTick(ScenarioRun run) {
+        return run.context().stage().buildTuning().map(ScenarioStage.BuildTuning::nanosPerTick).orElse(0L);
     }
 
     private static int tunedMutationsPerTick(ScenarioRun run) {
