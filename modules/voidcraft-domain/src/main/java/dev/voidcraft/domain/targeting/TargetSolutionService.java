@@ -284,7 +284,7 @@ public final class TargetSolutionService {
             if (type == SubsystemClass.POWER_PLANT || type == SubsystemClass.POWER_STORAGE
                     || (order.destroy() && type == SubsystemClass.POWER)) {
                 if (order.destroy() || !offline(record, part.index())) {
-                    entries.add(aimPointOf(part, held));
+                    entries.add(aimPointOf(part, analysisAge));
                 }
             }
         }
