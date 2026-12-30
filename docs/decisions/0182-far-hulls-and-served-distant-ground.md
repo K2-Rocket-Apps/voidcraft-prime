@@ -100,6 +100,46 @@ nothing.
   tick. That fault was in the scenario build's chunk loading, not in this decision's code, and is fixed by ADR-0097
   Amendment 1.
 
+## Amendment 2 (2026-12-30): a break-in's hulls are sent as their real outside blocks
+
+Counting decision 8's change of 2026-12-28 as the first. In the live test of 30 Dec 2026 the other ship of a slipstream
+break-in ([ADR-0187](0187-slipstream-chase.md) D12) was drawn as her far hull, one colour a cell, until the tear. The
+owner wants her as detailed as a ship near by. So, for the break-in only:
+
+1. **Who.** Exactly the crews already sent that breach hull (`FarHullSight.shownInBreach`), for as long as they are.
+   Decision 1's disclosure is unchanged: a ship cloaked or camouflaged from that player (decision 2) is never sent
+   her blocks, and a hull that hides half way is withdrawn with her far hull and her blocks are sent no further.
+2. **What.** Her outside shell (ADR-0134's exterior flood fill from outside her bounds) and, behind a see-through block
+   (air-like, invisible or not occluding: glass, panes, bars), one block more. As block states, properties included
+   (a stair's facing and half), from a palette, by ship-local 16-cubed section. No block entity data, no inventories,
+   no names, nothing further inside her.
+3. **Reading.** `HullBlockShells` reads only sections already resident, at most 16 a tick and two hulls at once, takes
+   no chunk ticket, and builds and encodes on the far-hull worker thread. A ship is read again at most every 100 ticks
+   while demanded and her structure changed, and forgotten 1,200 ticks after the last demand.
+4. **Caps, then the far hull.** Extent at most 4,194,304 cells, at most 65,536 shell blocks, at most 1,024 states in
+   the palette, at most 1 MiB encoded. The Tempest (256 by 60 by 200, 58,641 exterior cells) fits; the Cosco (padded
+   extent 22,230,600 cells, 219,014 exterior cells) does not, and is drawn as her far hull, as before. The extent cap
+   bounds one hull at 1,024 sections (8 MiB of section arrays on the client at worst, 16 hulls held at most), and the
+   encoded cap her sending at 128 ticks (6.4 s) at the default 8,192 bytes a tick per player, before other far-hull
+   traffic.
+5. **Sending.** On `voidcraft:far_hull_blocks` (`FarHullBlocksWire`, version 1, strict: a version byte, deflated
+   bodies of at most 16,384 bytes, at most 256 pieces a revision). Her blocks are queued for a player only after
+   every one of her far-hull levels, and drain inside the same per-player and total byte budgets. A client that does
+   not listen on the channel is marked deaf to blocks and keeps its far hulls; a server without it sends none, and the
+   client draws the far hull.
+6. **Client.** `FarHullBlockStore` (pure) holds at most 16 hulls by id and incarnation and drops one with the breach
+   store's hull; `FarHullClient.breachBlocks(id)` hands out `BreachHullBlocks`: bounds, `at(x, y, z)` in ship-local
+   cells (air where none), the sections that came, a version that moves as more arrives, and `complete()`. Until
+   complete the far hull is drawn.
+7. **Not turned on:** the same stream for ships merely near. The server takes it per hull and the client store is not
+   tied to the break-in, so it could be; nothing asks for it.
+
+Timing, from `FarHullBreachBlocksTest` (fake server, a Resolution-sized hull of 1,841 shell blocks in 4 sections):
+read in 2 ticks, 254 bytes in 2 pieces, whole 2 ticks after `CLOSING`, 338 ticks before the tear. The Tempest is an
+estimate, not measured: about 832 sections at 16 a tick (52 ticks) and 150 to 300 kB at 8,192 bytes a tick (20 to 40
+ticks), so 4 to 5 s against the default chase's 17 s from `CLOSING` to the tear. The meshing and drawing are not part
+of this amendment.
+
 ## Rejected
 
 - **Sending sensor contacts as far hulls.** It would make sight depend on a scan and leak what the crew knows to
@@ -115,7 +155,9 @@ Unit tests, all red without the code they test: `FarHullMesherTest`, `FarHullGri
 `FarHullConfigTest`, `FarHullGalleryTest`, `FarHullMotionTest`, `FarHullLevelsTest`, `FarHullOwnershipTest`,
 `FarHullStoreTest`, `FarHullLitShareTest` (decision 8), `ShipLodSettingsTest`, `VsClientNearHullsTest`,
 `TerrainPageWireTest`, `TerrainPageBuilderTest`, `TerrainPageMaterialsTest`, `RemoteTerrainPagesTest` and
-`RemoteTerrainServiceConfigTest`. Three sets were run red, then green, on Windows: decision 8's tests, the gallery's
+`RemoteTerrainServiceConfigTest`; Amendment 2's `HullBlockShellBuilderTest`, `HullBlockShellsTest`,
+`FarHullBlocksWireTest`, `FarHullBlockStoreTest`, `FarHullBreachBlocksTest` and `BreachHullBlocksTest`, each run red,
+then green, on Windows. Three sets were run red, then green, on Windows: decision 8's tests, the gallery's
 clamp test (`ShipSpawnServiceTest.aSpawnedCoscoIsHeldOnHerDrydockClampsAsTheTempestIs`) and the gallery's three tests of
 its done line in `FarHullGalleryTest`. The others were not run again for them. No two-client run has been made.
 `/voidcraftdev farhull gallery [space]` is the planned live check (Cosco, Tempest and Endeavours at 1 to 10 km).
