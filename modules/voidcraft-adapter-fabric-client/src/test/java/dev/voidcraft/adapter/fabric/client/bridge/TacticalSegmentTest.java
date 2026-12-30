@@ -9,6 +9,27 @@ import org.junit.jupiter.api.Test;
 
 class TacticalSegmentTest {
     @Test
+    void tableShowsOnlyTheDisclosedTargetHullBand() {
+        assertEquals(-1f, BridgeTable.integrity(false, 16, 16));
+        assertEquals(-1f, BridgeTable.integrity(true, 0, 0));
+        assertEquals(-1f, BridgeTable.integrity(true, 0, 16));
+        assertEquals(-1f, BridgeTable.integrity(true, 17, 16));
+        assertEquals(.625f, BridgeTable.integrity(true, 10, 16));
+        assertEquals(1f, BridgeTable.integrity(true, 16, 16));
+    }
+
+    @Test
+    void tableLightsFollowTheirOwnRiseRatesRegardlessOfFrameCount() {
+        for (int i = 0; i < 26; i++) {
+            double first = BridgeTable.moteHeight(i, 0);
+            double speed = .03 + .05 * BridgeTable.rnd(i * 5 + 4);
+            assertEquals(BridgeTable.rnd(i * 5 + 1), first, 1e-9);
+            assertEquals((first + speed * 1.75) % 1, BridgeTable.moteHeight(i, 1.75), 1e-9);
+            assertEquals(first, BridgeTable.moteHeight(i, 1 / speed), 1e-9);
+        }
+    }
+
+    @Test
     void orbitStopsOnInputEvenWhenTheMouseIsReleasedBeforeTheNextFrame() {
         var orbit = new BridgeTable.Orbit();
         orbit.reset(1000, false);

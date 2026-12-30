@@ -177,6 +177,7 @@ final class BridgeTable {
     private List<TargetDesk.Part> inventory = List.of();
     private long last, strikeAt;
     private double spin, yaw, pitch, zoom, lift, slice = 1, glass;
+    private double tableLight = .85;
     private boolean flashHull;
     private dev.voidcraft.model.space.ModelVector struck;
     private final double[] ends = new double[4], starts = new double[4];
@@ -204,7 +205,7 @@ final class BridgeTable {
         if (project(0, floor, 0, a)) {
             g.p.bloom(a[0], a[1], Math.min(area.w(), a[3] * 1.3), 0x59b4d0, .34);
         }
-        double amount = .85 - .43 * glass;
+        double amount = tableLight;
         for (int i = 0; i < 144; i++) {
             double q = i * Math.PI / 72, t = (i + 1) * Math.PI / 72;
             double x = radius * Math.cos(q), z = radius * Math.sin(q);
@@ -267,7 +268,7 @@ final class BridgeTable {
         camera = HoloCam.orbit(area.x(), centreY - area.h() * .5, area.w(), area.h(), angle, elevation,
                 3.5, 0, 0, 0, 2 * Math.atan(area.h() * .5 / focal));
         field(centreX, centreY + area.h() * .12, CYAN, 1);
-        emitter(-.62, 1, true);
+        emitter(-.62, 1, true, CYAN);
         if (!fleet) {
             for (double metres : new double[] {150, 400, 900}) {
                 double r = rangeRadius(metres);
@@ -360,7 +361,11 @@ final class BridgeTable {
         }
     }
 
-    private void emitter(double floor, double radius, boolean map) {
+    static float integrity(boolean target, int lit, int count) {
+        return target && lit > 0 && lit <= count ? (float) lit / count : -1f;
+    }
+
+    private void emitter(double floor, double radius, boolean map, int tint) {
         var shader = BridgePrograms.TABLE.shader();
         if (shader != null && shader.getUniform("Table") != null) {
             g.pass(BridgePrograms.TABLE);
@@ -368,15 +373,18 @@ final class BridgeTable {
                     (float) camera.focal());
             shader.safeGetUniform("Orbit").set((float) Math.cos(yaw), (float) Math.sin(yaw),
                     (float) Math.cos(pitch), (float) Math.sin(pitch));
-            shader.safeGetUniform("Viewport").set((float) centreX, (float) centreY, (float) g.h, 0f);
+            float arc = -1f;
+            if (!map && token > 0 && g.f.seatDesignates() && !g.f.foreignTarget) {
+                var hull = g.f.target.readings().hull();
+                arc = integrity(g.f.designated.token().value() == token, hull.lit(), hull.count());
+            }
+            shader.safeGetUniform("Viewport").set((float) centreX, (float) centreY, (float) g.h, arc);
             double wave = map || g.f.config.motionReduced() || g.f.config.flashReduced()
                     ? -1 : (last - strikeAt) / 1100.;
             float busy = map ? 1f : token == -2 ? .4f : g.f.science.flatMap(s -> s.solution())
                     .filter(s -> s.tier() == dev.voidcraft.model.sensor.ScanTier.DEEP).isPresent() ? .35f : 1f;
             shader.safeGetUniform("Table").set((float) floor, (float) radius, busy,
                     wave > 0 && wave < 1 ? (float) wave : -1f);
-            double strength = map || token == -2 ? 1 : .85 - .43 * glass;
-            int tint = blend(0, outOfFight ? GOLD : CYAN, strength);
             g.fill(area.x(), area.y(), area.w(), area.h(), tint, 1);
             g.p.flush();
         } else {
@@ -427,6 +435,18 @@ final class BridgeTable {
                         Math.cos(q) * .72 * radius, floor + (.34 + .25 * (1 - progress)) * radius,
                         Math.sin(q) * .72 * radius, .012 * radius, CYAN, .05 + .4 * (1 - progress));
             }
+            for (int i = 0; i < 26; i++) {
+                double q = rnd(i * 5 + 2) * 6.283 + g.time * .05;
+                double r = (.15 + .85 * rnd(i * 5 + 3)) * radius;
+                double h = moteHeight(i, g.time);
+                double alpha = .55 * Math.sin(h * Math.PI) * g.p.alpha;
+                if (alpha >= .004 && project(Math.cos(q) * r, floor + h * 1.05 * radius, Math.sin(q) * r, starts)) {
+                    double w = .014 * radius * starts[3];
+                    // A negative depth tags a round light in the same batch as the rays.
+                    HoloDraw.quad(buffer, starts[0] - w, starts[1] - w, starts[0] + w, starts[1] + w,
+                            -starts[2], HoloDraw.argb(alpha, 0x9febff));
+                }
+            }
             if (progress < 1 && !warming) {
                 sparks(buffer, progress, floor, radius);
             }
@@ -436,6 +456,10 @@ final class BridgeTable {
             HoloDraw.normal();
             HoloDraw.restore();
         }
+    }
+
+    static double moteHeight(int i, double seconds) {
+        return (rnd(i * 5 + 1) + seconds * (.03 + .05 * rnd(i * 5 + 4))) % 1;
     }
 
     private void sparks(BufferBuilder buffer, double progress, double floor, double radius) {
@@ -497,7 +521,7 @@ final class BridgeTable {
                 3.5, 0, .06, 0, 2 * Math.atan(height * .5 / focal));
         field(centreX, centreY + focal * .62 / 3.5 * .7, CYAN,
                 g.f.config.flashReduced() ? 1 : 1 + .8 * Math.exp(-age * 2));
-        emitter(-.56, 1, true);
+        emitter(-.56, 1, true, blend(0, CYAN, .85));
         rise(0, -.56, 1, false);
         yaw = oldYaw;
         pitch = oldPitch;
@@ -607,7 +631,10 @@ final class BridgeTable {
         double highlight = calm ? 1 : 1 + .8 * Math.exp(-age * 2);
         field(centreX, centreY + (own ? h * .18 : focal * .62 / 3.5 * .7),
                 shields ? shieldTint() : CYAN, own ? 1.1 : highlight);
-        emitter((-.62 - lift) / scale, 1 / scale, false);
+        double brightness = own ? 1 : aimed ? .42 : .85;
+        tableLight += (brightness - tableLight) * (still || changed ? 1 : 1 - Math.exp(-6 * dt));
+        int tableTint = own ? shields ? shieldTint() : CYAN : blend(0, outOfFight ? GOLD : CYAN, tableLight);
+        emitter((-.62 - lift) / scale, 1 / scale, false, tableTint);
         double high = slice >= .999 ? surface.mesh.highest() + .0001
                 : surface.mesh.lowest() + Math.max(surface.unit, surface.bound[1] * 2 * slice);
         f.tableCamera = camera;

@@ -36,6 +36,11 @@ void main() {
     k += pow(fract(angle - t * .06), 14.) * .12 * step(r, .97) * Table.z;
     float pulse = fract(t * .22);
     k += exp(-abs(r - pulse) * 34.) * (1. - pulse) * .28 * Table.z;
+    // The target card and rim fill the same number of disclosed hull bands.
+    if (Viewport.w >= 0.) {
+        float fraction = fract(.75 - angle + 1.);
+        k += step(1.055, r) * step(r, 1.092) * step(fraction, Viewport.w) * 1.1;
+    }
     if (Table.w > 0.) k += exp(-abs(r - Table.w * 1.3) * 16.) * (1. - Table.w) * 1.5;
     fragColor = vec4(sqrt(max(ink.rgb * k, vec3(0.))), ink.a);
 }
