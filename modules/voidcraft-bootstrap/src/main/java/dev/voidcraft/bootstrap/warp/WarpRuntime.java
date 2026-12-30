@@ -2160,11 +2160,11 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      * ADR-0187 with ADR-0182: the far hulls each player aboard a ship of an open break-in is shown from the corridor,
      * by engine id. Their stealth is the far hulls' to apply. Server thread.
      *
-     * @return the ships each player is shown; empty while no break-in is open
+     * @return the ships each player is shown, and the ticks to the tear of each; none while no break-in is open
      */
-    public Map<UUID, Set<Long>> breachHulls() {
+    public dev.voidcraft.domain.farhull.FarHullSight.BreachView breachHulls() {
         if (breakIns.isEmpty()) {
-            return Map.of();
+            return dev.voidcraft.domain.farhull.FarHullSight.BreachView.NONE;
         }
         List<ServerPlayer> players = server.getPlayerList().getPlayers();
         return breachHulls(breakIns, clock, ship -> {
@@ -2179,18 +2179,24 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                     return mates;
                 }, ships::shipKeyForEngine,
                 key -> crewOf(key, players).stream().map(ServerPlayer::getUUID).toList(),
-                (her, theirs) -> chases.toldAt(her, theirs) != null);
+                (her, theirs) -> chases.toldAt(her, theirs) != null,
+                chaser -> chases.tearOf(chaser).map(tear -> java.util.OptionalLong.of(tear.tickOf(chaser)))
+                        .orElse(java.util.OptionalLong.empty()));
     }
 
     /**
-     * ADR-0187: the warp a break-in's ship is in, for {@link WarpBreakIns#open}: her request while she is in transit.
+     * ADR-0187: the warp a break-in's ship is in, for {@link WarpBreakIns#open}: her request while she spins up for it
+     * or is in transit. A chaser is solved, staged and told CLOSING with the others of her tear while her drive may
+     * still be spinning up; taken for one who had left, her break-in was let go on the first look and nothing of it
+     * shown before her BREAKING_IN.
      *
      * @param state her drive's state
      * @param request her warp's request
      * @return her request while she is in that warp, else empty: she has left it
      */
     static java.util.OptionalLong inWarpOf(State state, long request) {
-        return state == State.TRANSIT ? java.util.OptionalLong.of(request) : java.util.OptionalLong.empty();
+        return state == State.ENGAGING || state == State.TRANSIT ? java.util.OptionalLong.of(request)
+                : java.util.OptionalLong.empty();
     }
 
     /**
@@ -2204,29 +2210,43 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      * @param keyOfEngine the ship of an engine id
      * @param crewOf the players aboard a ship
      * @param told whether a ship's crew (the second) were told of a chaser's chase (the first)
-     * @return the ships each player is shown, by engine id
+     * @param tearTick the tick a chaser tears in on, on this clock, while her tear is known
+     * @return the ships each player is shown, by engine id, and the ticks to the soonest tear each is in
      */
-    static Map<UUID, Set<Long>> breachHulls(WarpBreakIns breakIns, long now,
+    static dev.voidcraft.domain.farhull.FarHullSight.BreachView breachHulls(WarpBreakIns breakIns, long now,
             java.util.function.Function<ShipKey, java.util.OptionalLong> transitRequest,
             java.util.function.Function<ShipKey, java.util.OptionalLong> engineId,
             java.util.function.Function<ShipKey, List<ShipKey>> mates,
             java.util.function.LongFunction<Optional<ShipKey>> keyOfEngine,
             java.util.function.Function<ShipKey, List<UUID>> crewOf,
-            java.util.function.BiPredicate<ShipKey, ShipKey> told) {
+            java.util.function.BiPredicate<ShipKey, ShipKey> told,
+            java.util.function.Function<ShipKey, java.util.OptionalLong> tearTick) {
         List<dev.voidcraft.domain.farhull.FarHullSight.BreakIn> open = breakIns.open(now, transitRequest, engineId,
                 mates);
         if (open.isEmpty()) {
-            return Map.of();
+            return dev.voidcraft.domain.farhull.FarHullSight.BreachView.NONE;
         }
         Map<Long, ShipKey> byId = new HashMap<>();
+        Map<Long, Long> ticksToTear = new HashMap<>();
         for (dev.voidcraft.domain.farhull.FarHullSight.BreakIn breakIn : open) {
             for (long id : breakIn.mates()) {
                 keyOfEngine.apply(id).ifPresent(key -> byId.put(id, key));
             }
             keyOfEngine.apply(breakIn.chaser()).ifPresent(key -> byId.put(breakIn.chaser(), key));
             keyOfEngine.apply(breakIn.host()).ifPresent(key -> byId.put(breakIn.host(), key));
+            ShipKey chaser = byId.get(breakIn.chaser());
+            java.util.OptionalLong tear = chaser == null ? java.util.OptionalLong.empty() : tearTick.apply(chaser);
+            if (tear.isPresent()) {
+                long in = tear.getAsLong() - now;
+                List<Long> parts = new ArrayList<>(breakIn.mates());
+                parts.add(breakIn.chaser());
+                parts.add(breakIn.host());
+                for (long id : parts) {
+                    ticksToTear.merge(id, in, Math::min);
+                }
+            }
         }
-        return breachShown(open, id -> {
+        Map<UUID, Set<Long>> shown = breachShown(open, id -> {
             ShipKey key = byId.get(id);
             return key == null ? List.of() : crewOf.apply(key);
         }, (chaser, own) -> {
@@ -2234,6 +2254,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             ShipKey theirs = byId.get(own);
             return her != null && theirs != null && told.test(her, theirs);
         }, now);
+        return new dev.voidcraft.domain.farhull.FarHullSight.BreachView(shown, ticksToTear);
     }
 
     static List<ShipKey> breachMates(List<ShipKey> members, ShipKey host, ShipKey chaser) {

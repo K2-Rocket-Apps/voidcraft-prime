@@ -2,7 +2,9 @@ package dev.voidcraft.domain.farhull;
 
 import dev.voidcraft.model.warp.Warp;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * Who is shown a far hull, and what a stealthed hull's saved shape must say (ADR-0182 decisions 2 and 7). Pure:
@@ -66,6 +68,23 @@ public final class FarHullSight {
             boolean sameWarp) {
         public BreakIn {
             mates = Set.copyOf(mates);
+        }
+    }
+
+    /**
+     * What the break-ins show this tick (ADR-0187), for the far hulls.
+     *
+     * @param shown the ships each player is shown, by engine id
+     * @param ticksToTear for each ship shown, the ticks to the soonest tear of a break-in she is in (negative once it
+     *     is past), for the server's log; a ship whose tear is not known is not in it
+     */
+    public record BreachView(Map<UUID, Set<Long>> shown, Map<Long, Long> ticksToTear) {
+        /** Nothing shown. */
+        public static final BreachView NONE = new BreachView(Map.of(), Map.of());
+
+        public BreachView {
+            shown = Map.copyOf(shown);
+            ticksToTear = Map.copyOf(ticksToTear);
         }
     }
 

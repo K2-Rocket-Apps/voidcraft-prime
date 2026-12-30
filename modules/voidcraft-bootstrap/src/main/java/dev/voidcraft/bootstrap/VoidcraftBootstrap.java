@@ -3541,9 +3541,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
             warpDrives.hiddenFrom(hiddenFromPlayer);
         }
         // ADR-0187: the one exception to the corridor's blindness, the ships of a break-in shown to each other's crews.
-        java.util.function.Supplier<java.util.Map<java.util.UUID, java.util.Set<Long>>> breachHulls = () -> {
+        java.util.function.Supplier<dev.voidcraft.domain.farhull.FarHullSight.BreachView> breachHulls = () -> {
             dev.voidcraft.bootstrap.warp.WarpRuntime drives = warp;
-            return drives == null ? java.util.Map.of() : drives.breachHulls();
+            return drives == null ? dev.voidcraft.domain.farhull.FarHullSight.BreachView.NONE : drives.breachHulls();
         };
         farHulls = new dev.voidcraft.bootstrap.farhull.FarHullRuntime(server, ships, hiddenFromPlayer, awayInWarp,
                 breachHulls, dev.voidcraft.bootstrap.farhull.FarHullConfig.load(

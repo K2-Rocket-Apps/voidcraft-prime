@@ -18,6 +18,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiFunction;
 import java.util.function.BiPredicate;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * ADR-0187: the far hulls of the break-ins, apart from {@link FarHullRuntime}'s ordinary sight. Each player a break-in
@@ -25,8 +27,16 @@ import java.util.function.BiPredicate;
  * is over is told so, and then let go. Her stealth withholds her as it does every far hull; a shape not made yet is
  * demanded now, so it is there before the tear. The levels it queues are drained by {@link FarHullRuntime} inside the
  * player's byte budget. Server thread only.
+ *
+ * <p>Logged at INFO, once each on {@code voidcraft/far-hull}: {@code FAR-HULL-BREACH sending} when a player is first
+ * sent a ship of a break-in, {@code FAR-HULL-BREACH whole} when the last piece of her last level has gone to them, and
+ * {@code FAR-HULL-BREACH shape} when a ship a break-in demanded has her shape, with how long that took; each with the
+ * ticks before the tear.
  */
 public final class FarHullBreaches {
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/far-hull");
+    /** A ship whose shape a break-in has waited for this long is no longer waited for, ticks. */
+    private static final int SHAPE_WAIT_TICKS = 1_200;
 
     /**
      * One hull as the far hulls hold her this tick.
@@ -62,16 +72,62 @@ public final class FarHullBreaches {
          * @return whether it was sent; false when their client does not listen
          */
         boolean send(UUID player, byte[] motion);
+
+        /** @return their name, for the server's log */
+        default String name(UUID player) {
+            return player.toString();
+        }
+    }
+
+    /** One ship of a break-in as one player is being sent her, for the log. */
+    private static final class Sending {
+        final ShipKey key;
+        final int levels;
+        int gone;
+        /** The tick of her tear, or {@link Long#MIN_VALUE} while it is not known. */
+        long tearAt = Long.MIN_VALUE;
+        boolean whole;
+
+        Sending(ShipKey key, int levels) {
+            this.key = key;
+            this.levels = levels;
+        }
     }
 
     /** One player's break-in lane. */
     static final class Lane extends FarHullLane {
         final FarHullBreachStream stream = new FarHullBreachStream();
+        final String name;
+        /** By {@code id/incarnation/revision}: what has been sent of each ship, kept while the lane is. */
+        final Map<String, Sending> sending = new HashMap<>();
+
+        Lane(String name) {
+            this.name = name;
+        }
+
+        @Override
+        void sent(FarHullLane.Outgoing done, long tick) {
+            Sending her = sending.get(done.key.substring(0, done.key.lastIndexOf('/')));
+            if (her == null || her.whole) {
+                return;
+            }
+            her.gone |= 1 << done.level;
+            if ((her.gone & her.levels) == her.levels) {
+                her.whole = true;
+                LOGGER.info("FAR-HULL-BREACH whole player={} ship={} id={} levels={} tearIn={} tick={}", name,
+                        her.key, done.id, Integer.bitCount(her.levels), tearIn(her.tearAt, tick), tick);
+            }
+        }
     }
+
+    /** When a ship was first demanded by a break-in with no shape of her incarnation, while she waits for one. */
+    private record Waiting(long since, boolean heldBefore) { }
 
     private final FarHullShapes shapes;
     private final BiPredicate<ShipKey, UUID> hidden;
     private final Map<UUID, Lane> lanes = new LinkedHashMap<>();
+    private final Map<String, Waiting> waiting = new HashMap<>();
+    private final Set<String> made = new HashSet<>();
 
     /**
      * @param shapes the shapes service
@@ -96,17 +152,21 @@ public final class FarHullBreaches {
      * One plan.
      *
      * @param tick this tick
-     * @param shownInBreach the ships each player is shown by an open break-in, by engine id
+     * @param view the ships each player is shown by an open break-in, by engine id, and the ticks to their tears
      * @param hulls every hull the far hulls hold this tick, by engine id
      * @param crew the players
      * @param levelBytes one level's encoded body, by its key
      * @return the motion bytes sent
      */
-    public long plan(long tick, Map<UUID, Set<Long>> shownInBreach, Map<Long, Hull> hulls, Crew crew,
+    public long plan(long tick, FarHullSight.BreachView view, Map<Long, Hull> hulls, Crew crew,
             BiFunction<String, FarHullLevel, byte[]> levelBytes) {
+        Map<UUID, Set<Long>> shownInBreach = view.shown();
         if (shownInBreach.isEmpty() && lanes.isEmpty()) {
+            waiting.clear();
+            made.clear(); // bounded by the break-ins open at once
             return 0;
         }
+        waiting.values().removeIf(w -> tick - w.since() > SHAPE_WAIT_TICKS);
         long bytesSent = 0;
         Set<UUID> players = new HashSet<>(shownInBreach.keySet());
         players.addAll(lanes.keySet());
@@ -125,11 +185,22 @@ public final class FarHullBreaches {
                         true)) {
                     continue;
                 }
+                String incarnation = hull.key().value() + "@" + hull.epoch().value();
                 if (hull.active()) {
-                    shapes.demand(hull.key(), hull.stealthed(), tick);
+                    if (hull.shape() == null && !made.contains(incarnation)) {
+                        waiting.putIfAbsent(incarnation, new Waiting(tick, shapes.shape(hull.key()).isPresent()));
+                    }
+                    shapes.demand(hull.key(), hull.epoch(), hull.stealthed(), tick);
                 }
                 if (hull.shape() == null) {
                     continue;
+                }
+                Waiting waited = waiting.remove(incarnation);
+                if (waited != null && made.add(incarnation)) {
+                    LOGGER.info("FAR-HULL-BREACH shape ship={} id={} made in {} ticks of the corridor's demand"
+                            + " (a shape of another incarnation held before: {}) tearIn={} tick={}", hull.key(), ship,
+                            tick - waited.since(), waited.heldBefore() ? "yes" : "no",
+                            tearIn(view.ticksToTear(), ship), tick);
                 }
                 int levels = 0;
                 for (FarHullLevel level : hull.shape().levels()) {
@@ -144,7 +215,7 @@ public final class FarHullBreaches {
                 if (shown.isEmpty()) {
                     continue;
                 }
-                lane = new Lane();
+                lane = new Lane(crew.name(id));
                 lanes.put(id, lane);
             }
             FarHullBreachStream.Plan plan = lane.stream.plan(tick, shown);
@@ -158,7 +229,26 @@ public final class FarHullBreaches {
                     listens = false;
                 }
             }
-            if (listens) {
+            if (!listens) {
+                // What the stream took as queued was not: pushed again at the next plan.
+                lane.stream.resend();
+            } else {
+                for (FarHullBreachStream.Shown each : shown) {
+                    String key = each.id() + "/" + each.incarnation() + "/" + each.revision();
+                    Sending her = lane.sending.get(key);
+                    if (her == null) {
+                        her = new Sending(hulls.get(each.id()).key(), each.levels());
+                        lane.sending.put(key, her);
+                        LOGGER.info("FAR-HULL-BREACH sending player={} ship={} id={} incarnation={} revision={}"
+                                + " levels={} tearIn={} tick={}", lane.name, her.key, each.id(), each.incarnation(),
+                                each.revision(), Integer.bitCount(each.levels()), tearIn(view.ticksToTear(),
+                                        each.id()), tick);
+                    }
+                    Long in = view.ticksToTear().get(each.id());
+                    if (in != null) {
+                        her.tearAt = tick + in;
+                    }
+                }
                 for (FarHullBreachStream.Push push : plan.pushes()) {
                     FarHullLevel level = shapesOf.get(push.id()).level(push.level());
                     String key = push.id() + "/" + push.incarnation() + "/" + push.revision() + "/" + level.level();
@@ -174,6 +264,15 @@ public final class FarHullBreaches {
             }
         }
         return bytesSent;
+    }
+
+    private static String tearIn(Map<Long, Long> ticksToTear, long id) {
+        Long in = ticksToTear.get(id);
+        return in == null ? "unknown" : Long.toString(in);
+    }
+
+    private static String tearIn(long tearAt, long tick) {
+        return tearAt == Long.MIN_VALUE ? "unknown" : Long.toString(tearAt - tick);
     }
 
     /** @return the player's lane, or null while nothing of a break-in is shown them */

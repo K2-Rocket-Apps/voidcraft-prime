@@ -97,7 +97,7 @@ public final class FarHullRuntime implements FarHullNetworking.Handler {
     private final BiPredicate<ShipKey, UUID> hidden;
     private final Predicate<ShipKey> awayInWarp;
     /** ADR-0187: the ships each player is shown by an open break-in, by engine id. */
-    private final Supplier<Map<UUID, Set<Long>>> breaches;
+    private final Supplier<FarHullSight.BreachView> breaches;
     /** The break-in streams of the players shown one, kept until each has been told it is over. */
     private final FarHullBreaches breachLanes;
     private final FarHullConfig config;
@@ -158,11 +158,12 @@ public final class FarHullRuntime implements FarHullNetworking.Handler {
      * @param ships the ship adapter
      * @param hidden whether a ship is hidden from a player (stealthed and they are not aboard, ADR-0148 D5)
      * @param awayInWarp whether a ship is away in warp ({@link FarHullSight#awayInWarp}), so drawn by nobody
-     * @param breaches the ships each player is shown by an open break-in (ADR-0187), by engine id
+     * @param breaches the ships each player is shown by an open break-in (ADR-0187), by engine id, with the ticks to
+     *     each one's tear
      * @param config the operator's settings
      */
     public FarHullRuntime(MinecraftServer server, VsShipAdapter ships, BiPredicate<ShipKey, UUID> hidden,
-            Predicate<ShipKey> awayInWarp, Supplier<Map<UUID, Set<Long>>> breaches, FarHullConfig config) {
+            Predicate<ShipKey> awayInWarp, Supplier<FarHullSight.BreachView> breaches, FarHullConfig config) {
         this.server = Objects.requireNonNull(server, "server");
         this.ships = Objects.requireNonNull(ships, "ships");
         this.hidden = Objects.requireNonNull(hidden, "hidden");
@@ -307,20 +308,20 @@ public final class FarHullRuntime implements FarHullNetworking.Handler {
         if (!config.enabled()) {
             return;
         }
-        Map<UUID, Set<Long>> shownInBreach = tick % 2 == 0 ? breaches.get() : Map.of();
-        if (viewers.isEmpty() && breachLanes.size() == 0 && shownInBreach.isEmpty()) {
+        FarHullSight.BreachView view = tick % 2 == 0 ? breaches.get() : FarHullSight.BreachView.NONE;
+        if (viewers.isEmpty() && breachLanes.size() == 0 && view.shown().isEmpty()) {
             return;
         }
         for (Map.Entry<UUID, HelloGate> gate : gates.entrySet()) {
             gate.getValue().due(tick).ifPresent(range -> start(gate.getKey(), range));
         }
         if (tick % 2 == 0) {
-            plan(tick, shownInBreach);
+            plan(tick, view);
         }
         sendPieces(tick);
     }
 
-    private void plan(long tick, Map<UUID, Set<Long>> shownInBreach) {
+    private void plan(long tick, FarHullSight.BreachView shownInBreach) {
         Map<String, List<WorldPoint>> eyes = new HashMap<>();
         for (Viewer viewer : viewers.values()) {
             ServerPlayer player = server.getPlayerList().getPlayer(viewer.player);
@@ -373,7 +374,7 @@ public final class FarHullRuntime implements FarHullNetworking.Handler {
                 double distance = candidate.worldAnchor().distanceTo(eye);
                 if (candidate.active() && !hiddenHere && distance > interest.innerRadius()
                         && distance <= FarHullInterest.range(interest, candidate.radius(), viewer.range)) {
-                    shapes.demand(candidate.key(), candidate.stealthed(), tick);
+                    shapes.demand(candidate.key(), candidate.epoch(), candidate.stealthed(), tick);
                 }
                 if (candidate.shape() == null) {
                     continue;
@@ -407,9 +408,9 @@ public final class FarHullRuntime implements FarHullNetworking.Handler {
     }
 
     /** ADR-0187: each player a break-in shows ships to is sent them from the corridor ({@link FarHullBreaches}). */
-    private void planBreaches(long tick, Map<UUID, Set<Long>> shownInBreach,
+    private void planBreaches(long tick, FarHullSight.BreachView shownInBreach,
             Map<String, List<Candidate>> byDimension) {
-        if (shownInBreach.isEmpty() && breachLanes.size() == 0) {
+        if (shownInBreach.shown().isEmpty() && breachLanes.size() == 0) {
             return;
         }
         Map<Long, FarHullBreaches.Hull> hulls = new HashMap<>();
@@ -436,6 +437,12 @@ public final class FarHullRuntime implements FarHullNetworking.Handler {
             public boolean send(UUID player, byte[] motion) {
                 ServerPlayer online = server.getPlayerList().getPlayer(player);
                 return online != null && FarHullNetworking.sendBreach(online, motion);
+            }
+
+            @Override
+            public String name(UUID player) {
+                ServerPlayer online = server.getPlayerList().getPlayer(player);
+                return online == null ? player.toString() : online.getGameProfile().getName();
             }
         }, this::encodedLevel);
     }
