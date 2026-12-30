@@ -1462,6 +1462,10 @@ public final class ScenarioBuild {
         private int within;
         private int planSections;
         private int planWithin;
+        /** The last section a plan generated, by index and origin, kept because the next plan starts with it. */
+        private int keptIndex = -1;
+        private BlockCell keptOrigin;
+        private List<BlockMutation> keptSection = List.of();
         private final List<Long> commitNanos = new ArrayList<>();
         long blocks;
         int plans;
@@ -1476,6 +1480,9 @@ public final class ScenarioBuild {
             within = 0;
             planSections = 0;
             planWithin = 0;
+            keptIndex = -1;
+            keptOrigin = null;
+            keptSection = List.of();
             blocks = 0;
             plans = 0;
             stalls = 0;
@@ -1493,28 +1500,16 @@ public final class ScenarioBuild {
         /**
          * The next plan's mutations: whole sections from the cursor until the plan would pass {@code limit} blocks. A
          * section that is over the limit by itself is taken in parts; at {@value #STREAMED_PLAN_MUTATIONS}, all a
-         * section can hold, none is. Not consumed until {@link #accept}.
+         * section can hold, none is. Not consumed until {@link #accept}. The last section generated is kept: a plan
+         * that stops before it, or inside it, leaves it for the next plan, which then does not generate it again.
          */
         List<BlockMutation> peekPlan(BlockCell origin, int limit) {
             List<BlockMutation> mutations = new ArrayList<>();
             int taken = 0;
             int index = next;
             while (index < sections.size()) {
-                List<BlockMutation> section = new ArrayList<>();
-                source.fillSection(sections.get(index), new HullSource.Sink() {
-                    @Override
-                    public void place(int x, int y, int z, BlockTypeId type, Optional<BlockFacing> facing) {
-                        place(x, y, z, type, facing, BlockProperties.NONE);
-                    }
-
-                    @Override
-                    public void place(int x, int y, int z, BlockTypeId type, Optional<BlockFacing> facing,
-                            BlockProperties properties) {
-                        section.add(new BlockMutation.SetBlock(
-                                new BlockCell(origin.x() + x, origin.y() + y, origin.z() + z), type, facing,
-                                properties));
-                    }
-                });
+                List<BlockMutation> section = index == keptIndex && origin.equals(keptOrigin)
+                        ? keptSection : generate(index, origin);
                 List<BlockMutation> left = index == next ? section.subList(within, section.size()) : section;
                 if (taken > 0 && mutations.size() + left.size() > limit) {
                     break;
@@ -1531,6 +1526,28 @@ public final class ScenarioBuild {
             planSections = taken;
             planWithin = 0;
             return mutations;
+        }
+
+        private List<BlockMutation> generate(int index, BlockCell origin) {
+            List<BlockMutation> section = new ArrayList<>();
+            source.fillSection(sections.get(index), new HullSource.Sink() {
+                @Override
+                public void place(int x, int y, int z, BlockTypeId type, Optional<BlockFacing> facing) {
+                    place(x, y, z, type, facing, BlockProperties.NONE);
+                }
+
+                @Override
+                public void place(int x, int y, int z, BlockTypeId type, Optional<BlockFacing> facing,
+                        BlockProperties properties) {
+                    section.add(new BlockMutation.SetBlock(
+                            new BlockCell(origin.x() + x, origin.y() + y, origin.z() + z), type, facing,
+                            properties));
+                }
+            });
+            keptIndex = index;
+            keptOrigin = origin;
+            keptSection = section;
+            return section;
         }
 
         void accept(int mutations, long nanos) {
