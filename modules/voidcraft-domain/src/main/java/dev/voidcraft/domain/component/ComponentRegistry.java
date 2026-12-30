@@ -78,6 +78,11 @@ public final class ComponentRegistry {
      * exactly the impaired records {@link #byId} holds and {@link #countImpairedByCapability} need not read the rest.
      */
     private final Map<ShipKey, Set<ComponentKey>> impairedByShip = new HashMap<>();
+    /** Each ship's last change, as a number that only grows: see {@link #changeStamp}. */
+    private final Map<ShipKey, Long> changedAt = new HashMap<>();
+    private long changes;
+    /** {@link #changes} when live state was last abandoned, which changes every ship. */
+    private long abandonedAt;
     private final Set<ShipKey> dirtyShips = new LinkedHashSet<>();
     private final Set<ShipKey> retiredShips = new LinkedHashSet<>();
     private final Map<ShipKey, Long> dirtyGeneration = new LinkedHashMap<>();
@@ -806,6 +811,18 @@ public final class ComponentRegistry {
     }
 
     /**
+     * A number that is the same at two moments only if no record of this ship was registered, replaced or removed in
+     * between: every write of {@link #byId} raises it for the ships it touches, and abandoned live state for all.
+     *
+     * @param ship the ship
+     * @return its change stamp
+     */
+    public long changeStamp(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        return Math.max(changedAt.getOrDefault(ship, 0L), abandonedAt);
+    }
+
+    /**
      * The first of {@link #byCapability}, without building that list.
      *
      * @param ship the ship
@@ -1283,6 +1300,7 @@ public final class ComponentRegistry {
         }
         byId.clear();
         impairedByShip.clear();
+        abandonedAt = ++changes;
         byShip.clear();
         orderedByShip.clear();
         physicalOrderedByShip.clear();
@@ -1468,7 +1486,9 @@ public final class ComponentRegistry {
     /** The one way a record becomes live, or replaces the live record of its key. */
     private void putLive(ComponentRecord record) {
         ComponentRecord previous = byId.put(record.key(), record);
+        changed(record.ship());
         if (previous != null) {
+            changed(previous.ship());
             forgetImpaired(previous);
         }
         if (impaired(record)) {
@@ -1480,8 +1500,13 @@ public final class ComponentRegistry {
     private void removeLive(ComponentKey key) {
         ComponentRecord previous = byId.remove(key);
         if (previous != null) {
+            changed(previous.ship());
             forgetImpaired(previous);
         }
+    }
+
+    private void changed(ShipKey ship) {
+        changedAt.put(ship, ++changes);
     }
 
     private void forgetImpaired(ComponentRecord record) {
