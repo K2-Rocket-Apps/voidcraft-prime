@@ -143,7 +143,7 @@ The extras disappeared on POWER because the selectable list still ended at sixte
       The game had applied a second reveal delay. Start the part clock on discovery.
       The reveal and POWER intervals measured -33.4 and -30.1 dBFS, with WARNING playing
       over both. Compare again with the revised warning and turret levels.
-- [ ] Run 27 failed in game despite a successful Gradle exit. The disclosed extra rows
+- [x] Run 27 failed in game despite a successful Gradle exit. The disclosed extra rows
       oscillated between 96, 48 and zero. The server confirmed marker 60, then the
       designation disappeared before ALL LIKE returned. The gun card never received a
       reply. Verify an uninterrupted selection beyond index 63 and all matching parts.
@@ -156,6 +156,32 @@ The extras disappeared on POWER because the selectable list still ended at sixte
       shield charge drop and review the target bearing on the projection table.
 - [ ] Verify the FLEET link request, acceptance, target assignment and withdrawal from
       two active Tactical seats. Test when the second seat lacks its own contact.
+
+## Runs 29 through 32
+
+- [x] After the observer-specific progress fix the same 16 initial parts and 127 extra
+      parts remained stable on the six pages. Run 29 selected marker 142, expanded ALL LIKE,
+      got a matching designation and fired PHASERS. The demo lists 142 total, the live
+      build 143. Verify the physical block causing that difference before changing a count.
+- [x] Run 29 recorded 1,520 frames, seven shots and six hits. Internals are visible at
+      1.99 s. Review at normal and quarter speed covered the six pages and the cut.
+- [x] Run 30 recorded 1,895 frames and nine hits from nine shots. C cycled the lenses,
+      R cleared the pick with the contact still locked, E started automatic fire and SPACE
+      stopped it. The forward preset exposed an unusable view. Run 31 verified the new
+      bridge feed, 2,657 frames, 12 shots, ten hits, and no automatic fire after HOLD.
+- [x] Run 32 on 6c2008d14 fired 12 shots and scored 11 hits. The repeated HOLD stayed
+      off and the FLEET drag changed the designation from 3 to 1 with a fresh ACQUIRING
+      response. Screenshot 15 and logs cover the drag. Video reached its 2,700-frame
+      safety limit during ENGAGE. The next capture allows 3,600 frames.
+- [x] 436 focused tests passed including the distinct stop command. Format, architecture
+      and pin checks passed. Run 32 reveal, POWER and fire measured -43.9, -46.6 and
+      -33.6 dBFS against -46.8, -45.2 and -30.7 for the reference.
+- [ ] Compare the newly recorded desk boot against the game trace, labels, slide, bottom
+      key geometry and hints. Check actual vessel naming. Recheck sustained volleys with
+      multiple shield impacts, the shield brightness and the hero composition on CAMERA.
+- [ ] Match the test formation to the demo where permitted by real scanner and weapon
+      ranges. Keep the actual distances, affiliation, hull knowledge and incoming fire.
+      Current run has 11 echoes including decoys and a much closer Strake than the demo.
 
 ## Handover
 
