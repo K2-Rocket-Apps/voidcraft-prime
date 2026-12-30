@@ -7,6 +7,8 @@ import dev.voidcraft.model.firecontrol.BankSector;
 import dev.voidcraft.model.firecontrol.SalvoCount;
 import dev.voidcraft.model.firecontrol.SalvoResult;
 import dev.voidcraft.model.firecontrol.WeaponBank;
+import dev.voidcraft.model.sensor.PowerNetworkReading;
+import dev.voidcraft.model.sensor.SubsystemClass;
 import dev.voidcraft.model.targeting.AimSpec;
 import dev.voidcraft.model.targeting.TargetGroup;
 import java.util.List;
@@ -14,6 +16,28 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class TacticalVolleyTest {
+    @Test
+    void aNetworkIncludesCurrentSurveyMembersAndIgnoresStaleRowsAndUnrelatedPower() {
+        var bus = new PowerNetworkReading(2, 17, 1);
+        var order = AimSpec.Salvo.network(2, 17, false, false);
+        var parts = List.of(
+                new TargetDesk.Part(0, SubsystemClass.POWER_PLANT, 0, null),
+                new TargetDesk.Part(1, SubsystemClass.POWER_PLANT, 100, null),
+                new TargetDesk.Part(16, SubsystemClass.POWER_STORAGE, 75, null, null,
+                        TargetGroup.Function.STANDARD, 2, 17),
+                new TargetDesk.Part(17, SubsystemClass.POWER_PLANT, 100, null, null,
+                        TargetGroup.Function.STANDARD, 2, 16),
+                new TargetDesk.Part(18, SubsystemClass.POWER, 100, null, null,
+                        TargetGroup.Function.STANDARD, 2, 17));
+        var count = TacticalVolley.progress(order, parts, List.of(bus));
+        assertEquals(1, count.left());
+        assertEquals(1, count.down());
+        assertEquals(2, count.total());
+        assertEquals(0, TacticalVolley.progress(order, parts, List.of()).total());
+        var destroy = AimSpec.Salvo.network(2, 17, true, false);
+        assertEquals(2, TacticalVolley.progress(destroy, parts, List.of(bus)).left());
+    }
+
     @Test
     void aConfirmedMissionKillCompletesOnlyTheWholeShipDisableOrder() {
         var disable = new AimSpec.Salvo(AimSpec.Salvo.SHIP);
