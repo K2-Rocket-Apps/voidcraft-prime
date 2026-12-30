@@ -1,0 +1,45 @@
+package dev.voidcraft.bootstrap.profile;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import dev.voidcraft.model.profile.TickWork;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.EnumSet;
+import org.junit.jupiter.api.Test;
+
+/** Guard the composition root, including work outside the simulation-clock gates. */
+class TickCoverageTest {
+    @Test
+    void allSystemsAreClassifiedAndTheExistingMeterStillHasOneReader() throws IOException {
+        String source = Files.readString(Path.of("modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/"
+                + "bootstrap/VoidcraftBootstrap.java"));
+        String ticks = source.substring(source.indexOf("private void startTick("),
+                source.indexOf("private void stopRuntime("));
+        assertEquals(1, ticks.split("tickMeter.start", -1).length - 1);
+        assertEquals(1, ticks.split("tickMeter.read", -1).length - 1);
+        assertTrue(ticks.contains("profiles.start();"));
+        assertTrue(ticks.contains("timing.outside();"));
+        assertTrue(ticks.contains("profiles.end("));
+        var missing = EnumSet.allOf(TickWork.class);
+        missing.remove(TickWork.PROPULSION); // The propulsion batch owns its nested timing.
+        for (int phase = 0; phase <= 10; phase++) {
+            assertTrue(ticks.contains("timing.next(" + phase + ", "), "Missing phase " + phase);
+        }
+        boolean timed = false;
+        for (String line : ticks.lines().map(String::strip).toList()) {
+            if (line.startsWith("timing.next(")) {
+                timed = true;
+                missing.remove(TickWork.valueOf(line.split("TickWork[.]")[1].split("[,)]")[0]));
+            }
+            if (line.startsWith("timing.unassigned(")) {
+                timed = false;
+            }
+            if (line.startsWith("active.") || line.matches("[a-zA-Z]+[.]tick[(].*")) {
+                assertTrue(timed, line);
+            }
+        }
+        assertTrue(missing.isEmpty(), missing::toString);
+    }
+}
