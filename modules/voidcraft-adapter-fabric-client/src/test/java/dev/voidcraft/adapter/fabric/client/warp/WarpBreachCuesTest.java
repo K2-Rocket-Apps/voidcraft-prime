@@ -186,4 +186,72 @@ class WarpBreachCuesTest {
         assertEquals(List.of(), cues.views(told + 6 * SECOND + 1));
         assertTrue(cues.closing(told).isEmpty(), "she is no longer closing");
     }
+
+    /**
+     * The master plan's warnings, as a line on the bridge reads them from the cues alone: the chased crew, told CLOSING
+     * because their own scanner reads (the server sends CLOSING only then), see how many come and how long to the first
+     * contact, and every crew of the bubble sees the breach once it is torn.
+     */
+    @Test
+    void theClosingLineCountsTheShipsAndTheSecondsToTheFirstContact() {
+        WarpBreachCues cues = new WarpBreachCues();
+        assertEquals(Optional.empty(), cues.alert(T0), "nothing told, nothing said");
+        cues.told(new Warp.Breach(BreachStage.CLOSING, BreachRole.HOST, 41, 9, 0, 280, 0, 0), T0);
+        WarpBreachAlert one = cues.alert(T0).orElseThrow();
+        assertEquals(WarpBreachAlert.Kind.CLOSING, one.kind());
+        assertEquals(1, one.vessels());
+        assertEquals(280, one.contactTicks());
+        assertEquals("VESSEL CLOSING IN SLIPSTREAM - CONTACT 14 S", one.line());
+        cues.told(new Warp.Breach(BreachStage.CLOSING, BreachRole.HOST, 41, 12, 1, 300, 0, 0), T0);
+        WarpBreachAlert two = cues.alert(T0 + SECOND).orElseThrow();
+        assertEquals(2, two.vessels());
+        assertEquals(260, two.contactTicks(), "the first of them, a second on");
+        assertEquals("2 VESSELS CLOSING IN SLIPSTREAM - CONTACT 13 S", two.line());
+    }
+
+    /** The notice five seconds ahead keeps the warning of a crew that was warned, and gives none to one not warned. */
+    @Test
+    void theNoticeKeepsAWarningButGivesNoneToACrewWithNoScanner() {
+        WarpBreachCues warned = new WarpBreachCues();
+        warned.told(new Warp.Breach(BreachStage.CLOSING, BreachRole.HOST, 41, 9, 0, 300, 0, 0), T0);
+        warned.told(new Warp.Breach(BreachStage.BREAKING_IN, BreachRole.HOST, 41, 9, 0, 100,
+                Warp.Breach.STRAIN_PERMILLE, 100), T0 + 10 * SECOND);
+        WarpBreachAlert still = warned.alert(T0 + 10 * SECOND).orElseThrow();
+        assertEquals(WarpBreachAlert.Kind.CLOSING, still.kind());
+        assertEquals("VESSEL CLOSING IN SLIPSTREAM - CONTACT 5 S", still.line());
+
+        WarpBreachCues blind = new WarpBreachCues();
+        blind.told(new Warp.Breach(BreachStage.BREAKING_IN, BreachRole.HOST, 41, 9, 0, 100,
+                Warp.Breach.STRAIN_PERMILLE, 100), T0);
+        assertEquals(Optional.empty(), blind.alert(T0), "a ship without a warp scanner gets no warning (the owner)");
+    }
+
+    @Test
+    void theBreachIsSaidToEveryCrewOfTheBubbleOnceSheIsInAndTheChaserIsToldNeither() {
+        WarpBreachCues cues = new WarpBreachCues();
+        cues.told(Warp.Breach.tear(BreachRole.MATE, 41, 9, 0), T0);
+        WarpBreachAlert breached = cues.alert(T0 + SECOND).orElseThrow();
+        assertEquals(WarpBreachAlert.Kind.BREACHED, breached.kind());
+        assertEquals("WARP BUBBLE BREACHED - VESSEL IN SLIPSTREAM", breached.line());
+        assertEquals(Optional.empty(), cues.alert(T0 + 6 * SECOND), "held for the film's 5 s, then the line is gone");
+
+        WarpBreachCues chaser = new WarpBreachCues();
+        chaser.told(new Warp.Breach(BreachStage.CLOSING, BreachRole.CHASER, 41, 9, 0, 280, 0, 0), T0);
+        assertEquals(Optional.empty(), chaser.alert(T0), "her own break-in is her film, not a warning");
+        chaser.told(Warp.Breach.tear(BreachRole.CHASER, 41, 9, 0), T0 + 14 * SECOND);
+        assertEquals(Optional.empty(), chaser.alert(T0 + 14 * SECOND));
+    }
+
+    @Test
+    void aBreachOutranksAShipStillClosingAndBothAreCounted() {
+        WarpBreachCues cues = new WarpBreachCues();
+        cues.told(new Warp.Breach(BreachStage.CLOSING, BreachRole.HOST, 41, 12, 1, 400, 0, 0), T0);
+        cues.told(Warp.Breach.tear(BreachRole.HOST, 41, 9, 0), T0);
+        cues.told(Warp.Breach.tear(BreachRole.HOST, 41, 14, 2), T0);
+        WarpBreachAlert alert = cues.alert(T0).orElseThrow();
+        assertEquals(WarpBreachAlert.Kind.BREACHED, alert.kind());
+        assertEquals(2, alert.vessels());
+        assertEquals("WARP BUBBLE BREACHED - 2 VESSELS IN SLIPSTREAM", alert.line());
+        assertEquals(1, alert.closing(), "and one more still closing");
+    }
 }
