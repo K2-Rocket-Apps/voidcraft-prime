@@ -63,6 +63,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
     private static final String SCENARIO = RANGE ? "tactical-range" : "tactical";
     private static final boolean ENDURANCE = SMOKE && "1".equals(System.getenv("VOIDCRAFT_TACTICAL_ENDURANCE"));
     private static final boolean DISABLE = ENDURANCE && "1".equals(System.getenv("VOIDCRAFT_TACTICAL_DISABLE"));
+    private static final boolean CAMERA_DRAG = DISABLE && "1".equals(System.getenv("VOIDCRAFT_TACTICAL_CAMERA_DRAG"));
 
     /** Count completed Tactical draws even with capture off. No readback, flush or file access per sample. */
     private static final class FrameTimes {
@@ -290,6 +291,15 @@ public final class TacticalPlaytest implements ClientModInitializer {
                 } else if (elapsed % 120 == 0 && elapsed >= 240 && wait > 80) {
                     press(client, GLFW.GLFW_KEY_G);
                 }
+            }
+            if (CAMERA_DRAG && phase == Phase.DISABLED_MAP && tourPage == 5 && elapsed == 16) {
+                var glass = (TacticalHoloScreen) client.screen;
+                grab(client, "camera-auto");
+                double unit = client.getWindow().getGuiScaledWidth() / 1600.0;
+                double x = 410 * unit, y = 414 * unit, dx = 96 * unit;
+                glass.mouseClicked(x, y, 0);
+                glass.mouseDragged(x + dx, y, 0, dx, 0);
+                glass.mouseReleased(x + dx, y, 0);
             }
             if (wait > 0) {
                 wait--;

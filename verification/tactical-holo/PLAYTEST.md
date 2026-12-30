@@ -29,6 +29,13 @@ log for the selected cell, actual hits and stop reason. Leave framebuffer captur
 off for this long test unless you intend to record only the first 3,600 frames.
 After the stop the tour captures MAP, GUNS, SHIELDS, CAMERA and FLEET before returning to TARGET.
 
+For a repeatable CAMERA comparison, also set `VOIDCRAFT_TACTICAL_CAMERA_DRAG` to
+`1` for the Disable run. The harness captures `camera-auto.png` after 16 ticks
+on CAMERA and drags from (410, 414) to (506, 414) in a 1600 by 900 viewport.
+Repeat the drag in the demo. Compare both views after about 1.5 seconds using
+`disabled-5.png`. The shot log includes the requested yaw and pitch in radians.
+The client still limits the optical viewpoint to its own ship's chase orbit.
+
 For draw timings, set `VOIDCRAFT_TACTICAL_TIMING` to `1` and
 `VOIDCRAFT_TACTICAL_CAPTURE` to `0` before launching. The harness writes
 `render-times.tsv` in the run directory at the end of the tour. Compare elapsed

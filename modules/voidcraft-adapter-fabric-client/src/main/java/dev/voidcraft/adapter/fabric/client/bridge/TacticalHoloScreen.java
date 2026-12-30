@@ -1243,6 +1243,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
                                 report, f.designated.token().value()).size()).orElse(0))
                 + " cut=" + Math.round(cut * 100) + " firing=" + bridge.firing() + " stopped=" + bridge.fireStop()
                 + " own=" + f.own.isPresent() + " camera=" + HoloExteriorView.showing()
+                + (page == HoloPage.VIEW ? " lensYaw=" + f.lensYaw + " lensPitch=" + f.lensPitch : "")
                 + " cameras=" + f.own.map(own -> own.cameras().size()).orElse(0)
                 + " engaged=" + (engage().phase() != EngagementPhase.OFF);
     }
