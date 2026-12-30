@@ -363,8 +363,12 @@ public final class SensorSweep {
         boolean panel = deepest == ScanTier.DEEP && earned.entrySet().stream().allMatch(e ->
                 SurveyDetail.admits(e.getValue().returned().tier(), e.getKey().context().grants())
                         && !e.getKey().context().grants().contains(CommandDomain.SENSORS));
+        // One bounded scan for this crew. A new seat starts on the next first page. Other ships
+        // surveying the same target have independent cursors, including when a return is refused.
+        var pass = panel ? discovered.nextPass(earned.keySet().iterator().next().context().id(),
+                candidate.ship(), now) : SurveyDetail.EMPTY;
         Optional<ComponentTruthContributor.Scan> scan = deepest.atLeast(ScanTier.BETTER)
-                ? Optional.of(panel ? components.panelScan(candidate.ship(), region)
+                ? Optional.of(panel ? components.panelScan(candidate.ship(), region, pass)
                         : components.scan(candidate.ship(), region)) : Optional.empty();
         ShipTruth assembled = truth.assemble(candidate, deepest, scan);
         List<SubsystemIdentity> subsystems = deepest.atLeast(ScanTier.DEEP)

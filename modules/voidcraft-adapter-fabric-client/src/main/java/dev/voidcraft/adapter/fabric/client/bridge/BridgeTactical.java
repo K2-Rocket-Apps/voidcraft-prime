@@ -2180,7 +2180,8 @@ final class BridgeTactical {
             if (volley.active() || selection != null) {
                 g.fire(key, t(volley.active() ? "hold_fire" : "fire"), fire(), volley.active());
             } else {
-                g.pictured(key, BridgeIcon.TARGET, t("pick_what_to_hit"), RED, false, () -> show(HoloPage.TARGET), false);
+                g.pictured(key, BridgeIcon.TARGET, t("pick_what_to_hit"), RED, false,
+                        () -> show(HoloPage.TARGET), false);
             }
             y += g.u(35);
         }

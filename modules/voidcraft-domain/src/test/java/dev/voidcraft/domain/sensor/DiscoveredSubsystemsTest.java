@@ -30,12 +30,33 @@ class DiscoveredSubsystemsTest {
         assertEquals(2, both.cells().size());
         assertEquals(5, both.cells().get(0).observed());
         assertEquals(10, both.cells().get(1).observed());
-        assertTrue(second.appendTo(both, 46).cells().isEmpty());
+        assertEquals(2, second.appendTo(both, 95).cells().size());
+        assertEquals(2, second.appendTo(both, 205).cells().size());
+        assertTrue(second.appendTo(both, 206).cells().isEmpty());
         var reordered = new SurveyDetail(List.of(b), 0, 1, 6);
         assertTrue(reordered.appendTo(both, 11).cells().isEmpty());
         assertTrue(SurveyDetail.EMPTY.appendTo(both, 11).cells().isEmpty());
     }
 
+
+    @Test
+    void onlyAnAcceptedPageAdvancesThatObserverAndTheThirdPassReturnsToTheStart() {
+        var ledger = new DiscoveredSubsystems(4);
+        var records = twoSubsystems();
+        var cell = new SurveyDetail.Cell(records.get(0), 100);
+        for (int i = 0; i < 3; i++) {
+            var now = new TickStamp(5 + i * 30);
+            assertEquals(48 * i, ledger.nextPass(ALICE, TARGET, now).offset());
+            assertEquals(0, ledger.nextPass(BOB, TARGET, now).offset());
+            var batch = java.util.Collections.nCopies(i == 2 ? 32 : 48, cell);
+            var pass = new SurveyDetail(batch, 0, i * 48, 8);
+            ledger.record(ALICE, TARGET, records, now, java.util.Optional.empty(), PowerNetworkSurvey.NONE, pass);
+            var held = ledger.detailOf(ALICE, TARGET, now);
+            assertEquals(Math.min(128, 48 * (i + 1)), held.cells().size());
+            assertEquals(1, held.version());
+        }
+        assertEquals(0, ledger.nextPass(ALICE, TARGET, new TickStamp(66)).offset());
+    }
 
     private static final ObserverId ALICE = new ObserverId(1L);
     private static final ObserverId BOB = new ObserverId(2L);

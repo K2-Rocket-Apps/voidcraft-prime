@@ -2,6 +2,7 @@ package dev.voidcraft.domain.sensor;
 
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
+import dev.voidcraft.domain.targeting.TargetSolutionTuning;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.sensor.DisclosureMatrix;
 import dev.voidcraft.model.sensor.KnowledgeField;
@@ -20,6 +21,10 @@ public record SurveyDetail(List<Cell> cells, int version, int offset, long gener
         this(cells, version, 0, 0);
     }
 
+    static boolean expired(long observed, long now) {
+        return now < observed || now - observed > TargetSolutionTuning.DEFAULT.analysisFreshTicks();
+    }
+
     /** Only this observer's accepted passes, in contiguous index order. No shared ship truth cache. */
     SurveyDetail appendTo(SurveyDetail previous, long now) {
         if (generation == 0) {
@@ -28,7 +33,7 @@ public record SurveyDetail(List<Cell> cells, int version, int offset, long gener
         var result = new java.util.ArrayList<Cell>();
         if (previous.generation == generation) {
             for (var old : previous.cells) {
-                if (now < old.observed || now - old.observed > 40) {
+                if (expired(old.observed, now)) {
                     break;
                 }
                 result.add(old);

@@ -126,8 +126,8 @@ public final class ComponentTruthContributor implements ShipTruthContributor {
         return new Scan(index.window(ship, scanLimit, region), region);
     }
 
-    Scan panelScan(ShipKey ship, Optional<SurveyRegion> region) {
-        return index.panel(ship, scanLimit, region);
+    Scan panelScan(ShipKey ship, Optional<SurveyRegion> region, SurveyDetail pass) {
+        return index.panel(ship, scanLimit, region, pass);
     }
 
     SurveyDetail detail(Scan scan) {

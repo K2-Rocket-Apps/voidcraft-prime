@@ -74,7 +74,18 @@ public final class DiscoveredSubsystems {
     private int nextMapVersion;
 
     private record Analysis(Discovery current, Map<HullArea, Discovery> regions, PowerNetworkSurvey networks,
-            SurveyDetail detail) {
+            SurveyDetail detail, int nextOffset) {
+    }
+
+    // An unaccepted sweep must not advance the observer past a page they never earned.
+    SurveyDetail nextPass(ObserverId observer, ShipKey target, TickStamp now) {
+        var targets = byObserver.get(observer);
+        var held = targets == null ? null : targets.get(target);
+        if (held == null || held.nextOffset() == 0 || held.detail().cells().isEmpty()
+                || SurveyDetail.expired(held.detail().cells().get(0).observed(), now.tick())) {
+            return SurveyDetail.EMPTY;
+        }
+        return new SurveyDetail(List.of(), 0, held.nextOffset(), held.detail().generation());
     }
 
     private final Map<ObserverId, LinkedHashMap<ShipKey, Analysis>> byObserver =
@@ -133,10 +144,14 @@ public final class DiscoveredSubsystems {
         }
         var prior = previous != null && sameOrder(previous.current().subsystems(), subsystems)
                 ? previous.detail() : SurveyDetail.EMPTY;
+        int end = detail.offset() + detail.cells().size();
+        boolean full = detail.generation() != 0
+                && detail.cells().size() == ComponentTruthContributor.DEFAULT_SCAN_LIMIT - 16;
         detail = detail.appendTo(prior, now.tick());
+        int next = full && end < SurveyDetail.MAX_EXTRA && end <= detail.cells().size() ? end : 0;
         if (!detail.cells().isEmpty()) {
             int version;
-            if (previous != null && detail.sameMapping(previous.detail())
+            if (previous != null && previous.detail().version() != 0 && detail.sameMapping(previous.detail())
                     && sameOrder(previous.current().subsystems(), subsystems)) {
                 version = previous.detail().version();
             } else {
@@ -145,7 +160,7 @@ public final class DiscoveredSubsystems {
             }
             detail = new SurveyDetail(detail.cells(), version, 0, detail.generation());
         }
-        targets.put(target, new Analysis(current, Map.copyOf(regions), networks, detail));
+        targets.put(target, new Analysis(current, Map.copyOf(regions), networks, detail, next));
     }
 
     /** The map must belong to exactly this observer's current accepted analysis. */

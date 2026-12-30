@@ -58,12 +58,10 @@ final class SubsystemSurveyIndex implements ComponentLiveIndex {
     private final Map<ShipKey, NavigableSet<Entry>> hardware = new HashMap<>();
     private final Map<ShipKey, Buckets> regions = new HashMap<>();
     private final Map<ShipKey, Long> generation = new HashMap<>();
-    private final Map<ShipKey, Integer> cursor = new HashMap<>();
     private long serial;
     private final ComponentRegistry registry;
 
     private void invalidate(ShipKey ship) {
-        cursor.remove(ship);
         generation.put(ship, ++serial);
     }
     private final SubsystemCatalog catalog;
@@ -125,7 +123,6 @@ final class SubsystemSurveyIndex implements ComponentLiveIndex {
         regions.remove(ship);
         hardware.remove(ship);
         generation.remove(ship);
-        cursor.remove(ship);
     }
 
     @Override
@@ -134,7 +131,6 @@ final class SubsystemSurveyIndex implements ComponentLiveIndex {
         regions.clear();
         hardware.clear();
         generation.clear();
-        cursor.clear();
     }
 
     List<ComponentRecord> window(ShipKey ship, int limit, Optional<SurveyRegion> region) {
@@ -147,19 +143,16 @@ final class SubsystemSurveyIndex implements ComponentLiveIndex {
 
     // Every pass reads the same primary sixteen. Advance only through the indexed devices after them.
     // Never fetch a component record merely to skip it, or retain a cursor across a structural edit.
-    ComponentTruthContributor.Scan panel(ShipKey ship, int limit, Optional<SurveyRegion> region) {
+    ComponentTruthContributor.Scan panel(ShipKey ship, int limit, Optional<SurveyRegion> region,
+            SurveyDetail pass) {
         if (region.isPresent() || limit != ComponentTruthContributor.DEFAULT_SCAN_LIMIT) {
             return new ComponentTruthContributor.Scan(window(ship, limit, region, true), region);
         }
-        int offset = cursor.getOrDefault(ship, 0);
+        long current = generation.getOrDefault(ship, 0L);
+        int offset = pass.generation() == current ? pass.offset() : 0;
         int size = Math.min(limit, 16 + SurveyDetail.MAX_EXTRA - offset);
         var rows = window(ship, size, region, true, offset);
-        if (rows.size() == limit && offset + limit - 16 < SurveyDetail.MAX_EXTRA) {
-            cursor.put(ship, offset + limit - 16);
-        } else {
-            cursor.remove(ship);
-        }
-        return new ComponentTruthContributor.Scan(rows, region, offset, generation.getOrDefault(ship, 0L));
+        return new ComponentTruthContributor.Scan(rows, region, offset, current);
     }
 
     private List<ComponentRecord> window(ShipKey ship, int limit, Optional<SurveyRegion> region,
