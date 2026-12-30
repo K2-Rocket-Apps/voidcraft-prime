@@ -668,6 +668,12 @@ final class BridgeTactical {
         } else {
             g.text(latest.message(), pad, y, half, blend(latest.tint(), WHITE, .3));
         }
+        var alert = screen.newestAlert(f);
+        if (alert != null) {
+            var message = dev.voidcraft.adapter.fabric.client.alert.ShipAlertDrawing.rowText(alert);
+            g.right(message.getString(), g.w - pad, y, half, alert.colorArgb() & 0xFFFFFF);
+            return;
+        }
         double[] charge = HoloDefensePage.charges(f);
         if (charge == null || charge.length == 0) {
             return;

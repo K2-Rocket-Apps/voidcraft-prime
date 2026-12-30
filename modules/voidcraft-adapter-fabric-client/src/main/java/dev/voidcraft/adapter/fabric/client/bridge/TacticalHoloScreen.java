@@ -690,7 +690,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         return Component.literal(words.getString().toUpperCase(java.util.Locale.ROOT));
     }
 
-    private ShipAlertPresentation.Row newestAlert(TacticalHoloFrame f) {
+    ShipAlertPresentation.Row newestAlert(TacticalHoloFrame f) {
         if (minecraft == null || minecraft.player == null) {
             return null;
         }

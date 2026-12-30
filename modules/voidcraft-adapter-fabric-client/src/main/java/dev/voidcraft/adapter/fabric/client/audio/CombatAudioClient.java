@@ -105,7 +105,17 @@ public final class CombatAudioClient {
         plan.ifPresent(CombatAudioClient::viewer);
     }
 
+    static boolean visualAlert(boolean tactical, CombatCue cue) {
+        return tactical && (cue == CombatCue.ALERT_CAUTION || cue == CombatCue.ALERT_WARNING
+                || cue == CombatCue.ALERT_CRITICAL);
+    }
+
     static boolean viewer(CuePlay play) {
+        var screen = Minecraft.getInstance().screen;
+        boolean tactical = dev.voidcraft.adapter.fabric.client.bridge.TacticalHoloScreen.quietTable(screen);
+        if (visualAlert(tactical, play.cue())) {
+            return false;
+        }
         SoundSet set = SoundSetHolder.get();
         if (!LIMITER.tryAcquire(play.cue(), tick, set)) {
             return false;
@@ -187,14 +197,12 @@ public final class CombatAudioClient {
             return play.volume();
         }
         // A single incoming beam generates impact, shield and alert events in the same tick.
-        // Keep the station cues distinct from the spatial sounds, and preserve critical alarms.
+        // The station displays alerts in its footer. Keep spatial sounds below the station cues.
         return play.volume() * switch (play.cue()) {
             case BEAM_IMPACT, PROJECTILE_IMPACT, TURRET_LOCK -> .055f;
             case EXPLOSION, SHIELD_COLLAPSE -> .10f;
             case PHASER_FIRE, PHASER_FIRE_LIGHT, PHASER_FIRE_CAPITAL, TORPEDO_LAUNCH -> .14f;
             case SHIELD_IMPACT, HULL_IMPACT_LIGHT, HULL_IMPACT_HEAVY -> .13f;
-            case ALERT_CAUTION -> .09f;
-            case ALERT_WARNING -> .08f;
             default -> 1f;
         };
     }
