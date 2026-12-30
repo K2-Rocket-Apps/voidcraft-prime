@@ -301,6 +301,16 @@ final class TargetDesk {
         screen.submitSet(f.designated.token().value(), parts == 0 ? 0 : parts | policy);
     }
 
+    static Component displayName(SubsystemClass type) {
+        return switch (type) {
+            case POWER_STORAGE -> word("battery");
+            case POWER_PLANT -> word("reactor");
+            case SHIELD_EMITTER -> word("emitter");
+            case POINT_DEFENSE -> word("defense_gun");
+            default -> shortName(type);
+        };
+    }
+
     static Component shortName(SubsystemClass type) {
         return word("type." + lower(type));
     }

@@ -47,7 +47,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
     private static final String WORLD = System.getProperty("voidcraft.tactical.world", "");
     private static final boolean SMOKE = Boolean.getBoolean("voidcraft.tactical.smoke");
 
-    private enum Phase { TITLE, JOIN, BUILD, STAGE, START, BOARD, OPEN, CONTACTS, LOCK, PICK, POWER, FIRE, ANSWER, TOUR, CUT, RESTORE, BLADE, RETURN, REVEALING, VERIFY, DONE }
+    private enum Phase { TITLE, JOIN, BUILD, STAGE, START, BOARD, OPEN, CONTACTS, LOCK, PICK, POWER, FIRE, ANSWER, TOUR, CUT, RESTORE, RESTORED, BLADE, RETURN, REVEALING, VERIFY, DONE }
 
     private Phase phase = Phase.TITLE;
     private final Capture capture = new Capture();
@@ -380,7 +380,11 @@ public final class TacticalPlaytest implements ClientModInitializer {
                 if (!glass.harnessState().contains("cut=100 ")) {
                     throw new IllegalStateException("Cut slider did not restore");
                 }
-                next(Phase.VERIFY, 16);
+                next(Phase.RESTORED, 24);
+            }
+            case RESTORED -> {
+                grab(client, "08-restored");
+                next(Phase.VERIFY, 3);
             }
             case BLADE -> {
                 var report = ScienceClientState.current().orElseThrow();
