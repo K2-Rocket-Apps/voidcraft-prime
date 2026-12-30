@@ -51,6 +51,8 @@ public final class TacticalPlaytest implements ClientModInitializer {
 
     private Phase phase = Phase.TITLE;
     private final Capture capture = new Capture();
+    private static final boolean RANGE = "1".equals(System.getenv("VOIDCRAFT_TACTICAL_RANGE"));
+    private static final String SCENARIO = RANGE ? "tactical-range" : "tactical";
     private static final boolean ENDURANCE = SMOKE && "1".equals(System.getenv("VOIDCRAFT_TACTICAL_ENDURANCE"));
 
     /** The test client reads only its own render target. Each sample keeps its real presentation time. */
@@ -266,13 +268,13 @@ public final class TacticalPlaytest implements ClientModInitializer {
                 if (!client.level.dimension().location().toString().equals("voidcraft:space")) {
                     return;
                 }
-                client.player.connection.sendCommand("voidcraftdev scenario tactical");
+                client.player.connection.sendCommand("voidcraftdev scenario " + SCENARIO);
                 next(Phase.STAGE, 20);
             }
             case STAGE -> {
                 if (staged) {
                     if (SMOKE) {
-                        client.player.connection.sendCommand("voidcraftdev scenario tactical start");
+                        client.player.connection.sendCommand("voidcraftdev scenario " + SCENARIO + " start");
                         next(Phase.START, 10);
                     } else {
                         next(Phase.BOARD, 30);
@@ -301,7 +303,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
                 var report = ScienceClientState.current();
                 if (report.isPresent() && !report.get().knowledge().contacts().isEmpty()) {
                     var console = (TacticalHoloScreen) client.screen;
-                    if (!console.harnessPickNear(-42, 104)) {
+                    if (!console.harnessPickNear(RANGE ? -85 : -42, RANGE ? 350 : 104)) {
                         if (elapsed > 240) {
                             throw new IllegalStateException("No disclosed echo near the blade escort berth");
                         }
@@ -626,7 +628,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
                     return;
                 }
                 // As in the reference, trigger assembly by changing contact, never by changing page.
-                if (!((TacticalHoloScreen) client.screen).harnessPickNear(-42, 104)) {
+                if (!((TacticalHoloScreen) client.screen).harnessPickNear(RANGE ? -85 : -42, RANGE ? 350 : 104)) {
                     throw new IllegalStateException("Lost the observed Strake contact");
                 }
                 next(Phase.REVEALING, 0);

@@ -28,9 +28,15 @@ final class TacticalPlaytestScenario implements ScenarioDefinition {
     private static final String CAPITAL = "Capital";
     private static final String ESCORT = "Escort";
 
+    private final boolean formation;
+
+    TacticalPlaytestScenario(boolean formation) {
+        this.formation = formation;
+    }
+
     @Override
     public String id() {
-        return "tactical";
+        return formation ? "tactical-range" : "tactical";
     }
 
     @Override
@@ -40,6 +46,9 @@ final class TacticalPlaytestScenario implements ScenarioDefinition {
 
     @Override
     public String summary() {
+        if (formation) {
+            return "five contacts with USS Strake abeam at 360 m and a capital phaser on the bow";
+        }
         return "a fitted Endeavour, an allied escort, USS Strake, three corvettes and a capital refit with decoys";
     }
 
@@ -55,13 +64,13 @@ final class TacticalPlaytestScenario implements ScenarioDefinition {
 
     @Override
     public Optional<ScenarioSize> size() {
-        return Optional.of(new ScenarioSize("corvettes", 3, 3, 3));
+        return Optional.of(formation ? new ScenarioSize("corvettes", 2, 2, 2) : new ScenarioSize("corvettes", 3, 3, 3));
     }
 
     @Override
     public ArenaPlan arena() {
         // Reserve the full 109-block Strake pad beyond the flagship's bow.
-        return new ArenaPlan(-136, 136, -136, 166, 28);
+        return new ArenaPlan(formation ? -152 : -136, 136, -136, formation ? 414 : 166, 28);
     }
 
     @Override
@@ -70,11 +79,14 @@ final class TacticalPlaytestScenario implements ScenarioDefinition {
         boolean pads = !new DimensionKey("voidcraft", "space").equals(run.context().dimension());
         var extras = new ArrayList<ScenarioStep>();
         // The demo's blade escort, built and powered like the sandbox ship. Keep the bow gun lane clear.
-        extras.addAll(SandboxScenario.strake(new CrewedShip(SandboxScenario.STRAKE), "blade", -42, 104,
-                BlockFacing.NORTH, pads));
+        extras.addAll(SandboxScenario.strake(new CrewedShip(SandboxScenario.STRAKE), "blade",
+                formation ? -85 : -42, formation ? 350 : 104,
+                formation ? BlockFacing.EAST : BlockFacing.NORTH, pads));
         var capital = new CrewedShip(CAPITAL);
         Blueprint refit = EndeavourTwoHull.blueprint();
-        refit.set(new BlockCell(0, 5, 22), EwarTypes.DECOY_LAUNCHER_BLOCK, BlockFacing.SOUTH);
+        if (!formation) {
+            refit.set(new BlockCell(0, 5, 22), EwarTypes.DECOY_LAUNCHER_BLOCK, BlockFacing.SOUTH);
+        }
         extras.addAll(SandboxScenario.endeavour(capital, "capital", 82, 90, BlockFacing.SOUTH, pads, refit,
                 SandboxScenario.fitted()));
         if (pads) {
@@ -89,11 +101,11 @@ final class TacticalPlaytestScenario implements ScenarioDefinition {
                 ScenarioBuild.fitted(List.of(StationRoles.TACTICAL), PowerTypes.GENERATOR, 2,
                         ShieldEmitterTypes.EMITTER, 1)));
         return FleetScenario.script(run, ship -> flagship(ship, pads), extras, List.of(
-                ScenarioStep.act(ScenarioLifecycle.SETUP, "tactical-commission", "assign sides and decoys",
-                        TacticalPlaytestScenario::commission)), pads);
+                ScenarioStep.act(ScenarioLifecycle.SETUP, "tactical-commission", "assign sides",
+                        this::commission)), pads);
     }
 
-    private static List<ScenarioStep> flagship(CrewedShip ship, boolean pads) {
+    private List<ScenarioStep> flagship(CrewedShip ship, boolean pads) {
         // A new, face-fed branch from the original nose spine. Both dishes see the forward gunship.
         Blueprint hull = EndeavourHull.blueprint();
         // The two added sensors draw 490 W. One capital core keeps the shields and nose bus fully served.
@@ -105,11 +117,13 @@ final class TacticalPlaytestScenario implements ScenarioDefinition {
         // Refit one of the two arrays for the 110 m engagement down the firing lane. The side mounts
         // cannot bear on Strake, and the bow turret covers just five degrees dead ahead.
         hull.clear(EndeavourHull.STARBOARD_PHASER);
-        hull.set(new BlockCell(0, 6, 23), WeaponTypes.PHASER_ARRAY_BLOCK, BlockFacing.SOUTH);
+        // The 360 m formation uses the existing 480 m capital array. The patrol array reaches 128 m.
+        hull.set(new BlockCell(0, 6, 23), formation ? EndeavourTwoHull.capital(WeaponTypes.PHASER_ARRAY_BLOCK)
+                : WeaponTypes.PHASER_ARRAY_BLOCK, BlockFacing.SOUTH);
         return SandboxScenario.endeavour(ship, "", 0, 0, BlockFacing.SOUTH, pads, hull, SandboxScenario.fitted());
     }
 
-    private static void commission(ScenarioRun run) {
+    private void commission(ScenarioRun run) {
         var ctx = run.context();
         var sides = ctx.systems().sides();
         if (sides.ships() != 0 || sides.crew() != 0) {
@@ -129,6 +143,11 @@ final class TacticalPlaytestScenario implements ScenarioDefinition {
         ctx.request().player().ifPresent(player -> sides.assignCrew(ActorKeys.fromUuid(player), own.key()));
         for (var seat : ctx.crew().seats()) {
             sides.assignCrew(seat.actor(), seat.ship());
+        }
+        if (formation) {
+            run.beat("Blue: " + own + " and " + escort + ". Red: USS Strake, two corvettes and " + capital
+                    + ". Select the distant contact for a capital phaser engagement.");
+            return;
         }
         var read = new ScenarioReadouts(ctx.systems());
         var decoy = read.components(capital.key(), EwarTypes.DECOY_LAUNCHER).stream().findFirst()

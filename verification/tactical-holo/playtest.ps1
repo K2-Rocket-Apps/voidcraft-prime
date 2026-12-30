@@ -21,7 +21,7 @@ New-Item -Path $game -ItemType Directory | Out-Null
     'onboardAccessibility:false'
     'pauseOnLostFocus:false'
     'guiScale:2'
-    'renderDistance:10'
+    $(if ($env:VOIDCRAFT_TACTICAL_RANGE -eq '1') { 'renderDistance:26' } else { 'renderDistance:10' })
     'narrator:0'
     'soundCategory_music:0.0'
     'soundCategory_record:0.0'

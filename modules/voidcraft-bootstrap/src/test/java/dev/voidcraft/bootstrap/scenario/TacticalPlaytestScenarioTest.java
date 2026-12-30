@@ -36,6 +36,30 @@ import org.junit.jupiter.api.Test;
 
 class TacticalPlaytestScenarioTest {
     @Test
+    void fiveContactFormationHasNoDecoyLauncherAndARealObserver() {
+        var player = UUID.fromString("00000000-0000-0000-0000-00000000f1ee");
+        var harness = new ScenarioHarness();
+        var stage = new FakeScenarioStage(harness.world);
+        var manager = new ScenarioManager(ScenarioCatalog.builtIn(), harness.systems, stage);
+        harness.step(null);
+        manager.start("tactical-range", new ScenarioStartRequest(FakeShipWorld.OVERWORLD,
+                new WorldPoint(0.5, FakeScenarioStage.SURFACE_Y + 1, 0.5), 0f, Optional.of(player),
+                OptionalInt.empty()));
+        ScenarioRun run = manager.active().orElseThrow();
+        harness.runUntil(manager, 10_000, () -> run.lifecycle() == ScenarioLifecycle.STAGED || run.lifecycle().ended());
+        assertEquals(ScenarioLifecycle.STAGED, run.lifecycle(), run.failure() + "\n"
+                + String.join("\n", stage.announcements()));
+        ScenarioContext ctx = run.context();
+        var read = new ScenarioReadouts(ctx.systems());
+        assertEquals(6, ctx.ships().size());
+        assertTrue(read.components(ctx.ship("Capital").key(), EwarTypes.DECOY_LAUNCHER).isEmpty());
+        var own = ctx.ship(FleetScenario.ENDEAVOUR);
+        assertEquals(2, read.components(own.key(), WeaponTypes.PHASER_ARRAY).size());
+        assertEquals(1, read.components(own.key(), SensorTypes.STRUCTURAL_SCANNER).size());
+        assertTrue(!ctx.systems().sides().sameSide(own.key(), ctx.ship(SandboxScenario.STRAKE).key()));
+    }
+
+    @Test
     void firstContactEarnsDeepFromThePlayersOwnTacticalSeat() {
         var player = UUID.fromString("00000000-0000-0000-0000-00000000f1ee");
         var harness = new ScenarioHarness();
