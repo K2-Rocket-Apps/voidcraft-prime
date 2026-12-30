@@ -154,17 +154,18 @@ public final class BubbleFlight {
     }
 
     /**
-     * Where she comes out, from the lane point, when the warp ends with her flying: her berth's place moved by as far
-     * as she has flown from her berth, so she comes out where she is relative to him.
+     * Where she comes out, from the lane point, when the warp ends with her flying: his own place coming out, moved by
+     * where she is from him now (anchor to anchor), so she comes out where she is relative to him. Her berth's spread
+     * arrival place is not used once she flies: it would stretch a berth she has left.
      *
-     * @param berthArrival her berth's place at the far end, from the lane point
-     * @param berth where her berth is in the corridor
-     * @param now where she is now
-     * @return her place at the far end, from the lane point
+     * @param hisOut his own place coming out, from the lane point
+     * @param her her anchor now
+     * @param him his anchor now
+     * @return her place coming out, from the lane point
      */
-    static WorldVector liveOffset(WorldVector berthArrival, WorldPoint berth, WorldPoint now) {
-        return new WorldVector(berthArrival.x() + now.x() - berth.x(), berthArrival.y() + now.y() - berth.y(),
-                berthArrival.z() + now.z() - berth.z());
+    static WorldVector liveOffset(WorldVector hisOut, WorldPoint her, WorldPoint him) {
+        return new WorldVector(hisOut.x() + her.x() - him.x(), hisOut.y() + her.y() - him.y(),
+                hisOut.z() + her.z() - him.z());
     }
 
     /**

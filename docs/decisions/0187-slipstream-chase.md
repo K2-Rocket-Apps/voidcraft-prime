@@ -143,8 +143,10 @@ where she is (`BubbleFlight.Place`) and what the station bus's domain hold (ADR-
 - A held tractor or transporter press, and a `LED` guest's Helm press, is told to her crew in words (`WARP-HELD`, at
   most once in 100 ticks a ship and domain): a tractor beam or a transporter cannot reach across a warp bubble's field,
   and "the Helm is yours when she is through". Every other hold is as it was and says nothing new.
-- While she flies, her arrival offset follows her: the host's arrival, drop-out, abort or coil loss (D5) brings her out
-  where she is relative to him, not at her berth (`BubbleFlight.liveOffset`).
+- While she flies, her arrival offset follows her: his own place coming out plus where her anchor is from his now
+  (`BubbleFlight.liveOffset`), so the host's arrival, drop-out, abort or coil loss (D5) brings her out where she is
+  relative to him. Her berth's spread arrival place is not used once she flies: the first live run came out 34 m off,
+  the spread stretching a berth she had left.
 - After a restart a guest who was taken back into the bubble (`WarpRecovery.guestFate` STAY) is let go at once, from
   wherever the save put her: the film does not play again.
 - `WarpRecovery.seen()` is unchanged. It answers IN_SLOT within 2,000 m (`WarpRuntime.AT_TARGET_METRES`) of her target

@@ -127,13 +127,17 @@ class BubbleFlightTest {
 
     @Test
     void sheComesOutWhereSheIsRelativeToHim() {
-        WorldVector berthArrival = new WorldVector(30, 0, -50);
-        WorldPoint berth = new WorldPoint(5_620_020, 128, 5_599_970);
-        WorldPoint now = new WorldPoint(5_620_120, 138, 5_599_970);
-        WorldVector live = BubbleFlight.liveOffset(berthArrival, berth, now);
-        assertEquals(130, live.x(), 1e-9, "100 m to the side of her berth");
-        assertEquals(10, live.y(), 1e-9);
-        assertEquals(-50, live.z(), 1e-9);
-        assertEquals(berthArrival, BubbleFlight.liveOffset(berthArrival, berth, berth), "at her berth, her place");
+        // He comes out at his own place in the group; she exactly where she is from him, not at her berth's
+        // spread-out arrival place (the live run's 34 m: the spread stretched a berth she had flown away from).
+        WorldVector hisOut = new WorldVector(0, 0, 0);
+        WorldPoint him = new WorldPoint(5_620_000, 128, 5_600_000);
+        WorldPoint her = new WorldPoint(5_620_010, 390, 5_600_057);
+        WorldVector out = BubbleFlight.liveOffset(hisOut, her, him);
+        assertEquals(10, out.x(), 1e-9);
+        assertEquals(262, out.y(), 1e-9, "262 m over him in the bubble, 262 m over him out of it");
+        assertEquals(57, out.z(), 1e-9);
+        // A host who is himself placed in a group carries her with him.
+        WorldVector placed = BubbleFlight.liveOffset(new WorldVector(-40, 0, 30), her, him);
+        assertEquals(new WorldVector(-30, 262, 87), placed);
     }
 }

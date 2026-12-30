@@ -2779,7 +2779,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         Optional<WarpChaseRules.Hull> hers = laneHull(handle.get(), origin, forward, Optional.empty());
         Optional<WarpChaseRules.Hull> hisHull = laneHull(his.get(), origin, forward, Optional.empty());
         Optional<ShipKinematics> moving = ships.state().kinematicsOf(handle.get()).value();
-        if (hers.isEmpty() || hisHull.isEmpty() || moving.isEmpty()) {
+        Optional<ShipKinematics> him = ships.state().kinematicsOf(his.get()).value();
+        if (hers.isEmpty() || hisHull.isEmpty() || moving.isEmpty() || him.isEmpty()) {
             return;
         }
         if (flying.add(guest)) {
@@ -2795,11 +2796,11 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         }
         judgeKeepOut(guest, host, moving.get(), hers.get(), origin, forward);
         groups.of(guest).ifPresent(group -> {
-            WorldPoint berthOut = WarpGroups.at(new WorldPoint(0, 0, 0), forward,
-                    group.offsetOf(guest, WarpGroups.ARRIVAL_SPREAD));
+            WorldPoint hisOut = WarpGroups.at(new WorldPoint(0, 0, 0), forward,
+                    group.offsetOf(host, WarpGroups.ARRIVAL_SPREAD));
             arrivalPlaces.inGroup(guest, leg.lane().toString(), BubbleFlight.liveOffset(new WorldVector(
-                    berthOut.x(), berthOut.y(), berthOut.z()), journal.target().get(),
-                    moving.get().frame().worldAnchor()));
+                    hisOut.x(), hisOut.y(), hisOut.z()), moving.get().frame().worldAnchor(),
+                    him.get().frame().worldAnchor()));
         });
         if (clock % 100 == 0) {
             WorldVector v = moving.get().linearVelocityMetresPerSecond();
