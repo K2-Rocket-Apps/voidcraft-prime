@@ -253,7 +253,7 @@ public final class TargetSolutionService {
                         && order.matches(part.index(), part.subsystemClass(), row.function())) {
                     required.clear(part.index());
                     if (order.destroy() || row.percent() > 0) {
-                        entries.add(aimPointOf(part, held));
+                        entries.add(aimPointOf(part, held, detail.version()));
                     }
                 }
             }
@@ -313,7 +313,7 @@ public final class TargetSolutionService {
                 if ((type == SubsystemClass.POWER_PLANT || type == SubsystemClass.POWER_STORAGE
                         || order.destroy() && type == SubsystemClass.POWER)
                         && (order.destroy() || cell.percent() > 0)) {
-                    entries.add(aimPointOf(part, (int) age));
+                    entries.add(aimPointOf(part, (int) age, detail.version()));
                 }
             }
         }
@@ -423,13 +423,18 @@ public final class TargetSolutionService {
     }
 
     private static SubsystemAimPoint aimPointOf(SubsystemIdentity identity, int analysisAge) {
+        return aimPointOf(identity, analysisAge, 0);
+    }
+
+    private static SubsystemAimPoint aimPointOf(SubsystemIdentity identity, int analysisAge, int surveyVersion) {
         return new SubsystemAimPoint(
                 identity.index(),
                 identity.component(),
                 identity.revision(),
                 identity.subsystemClass(),
                 identity.cell(),
-                analysisAge);
+                analysisAge,
+                surveyVersion);
     }
 
     private TargetSelection subsystem(

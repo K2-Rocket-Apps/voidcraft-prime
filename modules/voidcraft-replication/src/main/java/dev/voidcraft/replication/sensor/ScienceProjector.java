@@ -155,6 +155,8 @@ public final class ScienceProjector {
                 aim.map(point -> OptionalInt.of(point.index())).orElseGet(OptionalInt::empty),
                 aim.map(SubsystemAimPoint::subsystemClass),
                 aim.map(point -> point.stale(analysisFreshTicks)).orElse(false),
-                chosen);
+                chosen,
+                chosen instanceof dev.voidcraft.model.targeting.AimSpec.Salvo
+                        ? aim.map(SubsystemAimPoint::surveyVersion).orElse(0) : 0);
     }
 }

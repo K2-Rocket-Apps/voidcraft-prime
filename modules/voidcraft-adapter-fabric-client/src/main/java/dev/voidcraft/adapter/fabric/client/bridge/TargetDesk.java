@@ -71,6 +71,28 @@ final class TargetDesk {
                 : f.science.map(s -> TacticalMapClient.version(s, f.designated.token().value())).orElse(0);
     }
 
+    static int focused(TacticalHoloFrame f, List<Part> parts) {
+        if (!f.seatDesignates() || f.reportHeldTicks > 40) {
+            return -1;
+        }
+        var solution = f.science.flatMap(report -> report.solution())
+                .filter(s -> s.contact().equals(f.designated.token())).orElse(null);
+        return focused(solution, version(f), parts);
+    }
+
+    static int focused(dev.voidcraft.contract.sensor.TargetSolutionProjection solution, int version, List<Part> parts) {
+        if (solution == null || solution.staleSubsystem()) {
+            return -1;
+        }
+        int slot = solution.subsystemIndex().orElse(-1);
+        if (slot < 0 || slot >= parts.size()
+                || slot >= 16 && (version == 0 || solution.surveyVersion() != version)) {
+            return -1;
+        }
+        var part = parts.get(slot);
+        return part.index() == slot && solution.subsystemClass().orElse(null) == part.type() ? slot : -1;
+    }
+
     static List<Part> tableParts(TacticalHoloFrame f) {
         var base = parts(contact(f));
         if (base.size() != 16 || version(f) == 0) {

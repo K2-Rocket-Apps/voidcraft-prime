@@ -92,8 +92,7 @@ final class BridgeTactical {
                 impactAtStart = f.latest.orElse(null);
             }
             viewUntil = f.nowMs + 4000;
-            aimedPart = f.science.flatMap(report -> report.solution()).filter(s -> !s.staleSubsystem()
-                    && s.contact().value() == token).map(s -> s.subsystemIndex().orElse(-1)).orElse(-1);
+            aimedPart = TargetDesk.focused(f, parts);
         } else {
             aimedPart = -1;
         }

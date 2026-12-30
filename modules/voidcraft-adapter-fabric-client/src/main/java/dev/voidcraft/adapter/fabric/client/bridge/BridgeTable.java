@@ -863,8 +863,7 @@ final class BridgeTable {
         var networks = TargetDesk.networks(TargetDesk.contact(f));
         marks.begin(g, area, screen.focusAt);
         boolean motion = !f.config.motionReduced();
-        int focused = firing ? f.science.flatMap(report -> report.solution()).filter(s -> !s.staleSubsystem()
-                && s.contact().equals(f.designated.token())).map(s -> s.subsystemIndex().orElse(-1)).orElse(-1) : -1;
+        int focused = firing ? TargetDesk.focused(f, parts) : -1;
         for (var part : parts) {
             var v = part.cell();
             if (v == null) {
@@ -970,7 +969,7 @@ final class BridgeTable {
         if (!firing && salvo != null && salvo.whole() && project(0, 0, 0, a)) {
             marks.whole(a[0], a[1], a[3]);
         }
-        marks.draw(screen, salvo, firing);
+        marks.draw(screen, salvo, firing, focused);
         if (screen.tab == 1 && (salvo == null || salvo.networkIndex() == 0)) {
             for (var network : networks) {
                 networkLabel(screen, model, parts, high, salvo, network);

@@ -41,7 +41,7 @@ final class TacticalMarks {
     private Box area;
     private double unit, age, dt, previousX, previousY, war;
     private long set = -1, last, jumped = -10000;
-    private int lead = -1;
+    private dev.voidcraft.model.sensor.DisclosedValue.Vector lead;
     private boolean reduced, fresh;
 
     void begin(BridgeGlass g, Box area, long at) {
@@ -54,7 +54,7 @@ final class TacticalMarks {
         if (fresh) {
             set = at;
             jumped = -10000;
-            lead = -1;
+            lead = null;
             java.util.Arrays.fill(tagYs, Double.NaN);
             java.util.Arrays.fill(tagXs, Double.NaN);
         }
@@ -119,18 +119,16 @@ final class TacticalMarks {
         }
     }
 
-    void draw(TacticalHoloScreen screen, AimSpec.Salvo order, boolean firing) {
+    void draw(TacticalHoloScreen screen, AimSpec.Salvo order, boolean firing, int index) {
         if (pins.isEmpty() || order == null) {
-            lead = -1;
+            lead = null;
             return;
         }
         var f = glass.f;
-        int index = f.science.flatMap(report -> report.solution()).filter(solution -> !solution.staleSubsystem()
-                && solution.contact().equals(f.designated.token())).map(s -> s.subsystemIndex().orElse(-1)).orElse(-1);
         Pin current = null;
         war += ((firing ? .4 : 1) - war) * (reduced || fresh ? 1 : 1 - Math.exp(-8 * dt));
         for (Pin pin : pins) {
-            if (firing && f.lock == LockState.LOCKED && (pin.part.index() == index || pins.size() == 1)) {
+            if (firing && f.lock == LockState.LOCKED && pin.part.index() == index) {
                 current = pin;
                 continue;
             }
@@ -146,9 +144,11 @@ final class TacticalMarks {
             }
         }
         if (firing) {
-            combat(current);
+            if (index >= 0) {
+                combat(current);
+            }
         } else {
-            lead = -1;
+            lead = null;
             if (!order.whole() && !screen.boxMode && screen.tab < 2) {
                 labels(screen, order);
             }
@@ -156,8 +156,8 @@ final class TacticalMarks {
     }
 
     private void combat(Pin focus) {
-        int index = focus == null ? -1 : focus.part.index();
-        if (index != lead && index >= 0 && lead >= 0 && !reduced) {
+        var cell = focus == null ? null : focus.part.cell();
+        if (cell != null && lead != null && !cell.equals(lead) && !reduced) {
             previousX = sx.position;
             previousY = sy.position;
             jumped = last;
@@ -180,8 +180,8 @@ final class TacticalMarks {
         if (x1 - x0 < 12 * unit || y1 - y0 < 8 * unit) {
             return;
         }
-        boolean reset = reduced || fresh || lead == -1 && index != -1 || sw.position == 0;
-        lead = index;
+        boolean reset = reduced || fresh || lead == null && cell != null || sw.position == 0;
+        lead = cell;
         double x = sx.follow((x0 + x1) / 2, 260, 26, dt, reset);
         double y = sy.follow((y0 + y1) / 2, 260, 26, dt, reset);
         double w = sw.follow((x1 - x0) / 2, 240, 22, dt, reset);

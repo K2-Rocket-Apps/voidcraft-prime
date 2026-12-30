@@ -41,6 +41,26 @@ class ScienceProjectionCodecTest {
 
     private final ScienceProjectionCodec codec = new ScienceProjectionCodec();
 
+    @Test
+    void supplementaryTacticalAimCarriesOnlyTheObserversMapVersionWithinTheOldSize() {
+        var choice = new dev.voidcraft.model.targeting.AimSpec.Salvo(dev.voidcraft.model.targeting.AimSpec.Salvo.SHIP);
+        var target = new TargetSolutionProjection(new ContactToken(1), ScanTier.DEEP, 900, 5,
+                OptionalInt.of(143), Optional.of(SubsystemClass.POWER_PLANT), false, choice, 1023);
+        var report = new ScienceProjection(KnowledgeProjection.empty(), List.of(), Optional.of(target),
+                List.of(), InterferenceBand.NONE, Optional.empty());
+        byte[] bytes = codec.encode(report);
+        assertEquals(report, codec.decode(bytes));
+        var legacy = new ScienceProjection(KnowledgeProjection.empty(), List.of(), Optional.of(solutionOf(1)),
+                List.of(), InterferenceBand.NONE, Optional.empty());
+        assertEquals(codec.encode(legacy).length - 1, bytes.length);
+        assertThrows(IllegalArgumentException.class, () -> new TargetSolutionProjection(
+                target.contact(), ScanTier.DEEP, 900, 5, OptionalInt.of(14), target.subsystemClass(),
+                false, choice, 1));
+        assertThrows(IllegalArgumentException.class, () -> new TargetSolutionProjection(
+                target.contact(), ScanTier.DEEP, 900, 5, target.subsystemIndex(), target.subsystemClass(),
+                false, choice, 1024));
+    }
+
     private static ContactProjection basicContact(long token) {
         return new ContactProjection(
                 new ContactToken(token),

@@ -1208,10 +1208,8 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         if (f == null || f.designated == null || !f.seatDesignates() || f.reportHeldTicks > 40) {
             return "unavailable";
         }
-        int index = f.science.flatMap(report -> report.solution())
-                .filter(s -> !s.staleSubsystem() && s.contact().equals(f.designated.token()))
-                .map(s -> s.subsystemIndex().orElse(-1)).orElse(-1);
         var rows = TargetDesk.tableParts(f);
+        int index = TargetDesk.focused(f, rows);
         if (index < 0 || index >= rows.size()) {
             return "unresolved " + index;
         }

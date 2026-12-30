@@ -33,6 +33,7 @@ import java.util.OptionalInt;
  * @param subsystemClass what that subsystem was disclosed as, empty for a whole-hull solution
  * @param staleSubsystem whether the designated subsystem has changed since the scan that found it
  * @param aim what the seat chose to aim at (plan 3.1); a subsystem aim names the same index
+ * @param surveyVersion the observer's own supplementary map version, zero for an unpaged solution
  */
 public record TargetSolutionProjection(
         ContactToken contact,
@@ -42,7 +43,14 @@ public record TargetSolutionProjection(
         OptionalInt subsystemIndex,
         Optional<SubsystemClass> subsystemClass,
         boolean staleSubsystem,
-        dev.voidcraft.model.targeting.AimSpec aim) {
+        dev.voidcraft.model.targeting.AimSpec aim,
+        int surveyVersion) {
+
+    public TargetSolutionProjection(ContactToken contact, ScanTier tier, int qualityPermille, int ageTicks,
+            OptionalInt subsystemIndex, Optional<SubsystemClass> subsystemClass, boolean staleSubsystem,
+            dev.voidcraft.model.targeting.AimSpec aim) {
+        this(contact, tier, qualityPermille, ageTicks, subsystemIndex, subsystemClass, staleSubsystem, aim, 0);
+    }
 
     /** A solution built before plan 3.1: aimed at its subsystem, or at the centre. */
     public TargetSolutionProjection(ContactToken contact, ScanTier tier, int qualityPermille, int ageTicks,
@@ -54,6 +62,11 @@ public record TargetSolutionProjection(
 
     public TargetSolutionProjection {
         Objects.requireNonNull(aim, "aim");
+        if (surveyVersion < 0 || surveyVersion > 1023 || surveyVersion != 0
+                && (tier != ScanTier.DEEP || !(aim instanceof dev.voidcraft.model.targeting.AimSpec.Salvo)
+                || subsystemIndex.orElse(-1) < 16 || subsystemIndex.orElse(-1) >= 16 + SubsystemMapProjection.LIMIT)) {
+            throw new IllegalArgumentException("invalid supplementary survey slot");
+        }
         Objects.requireNonNull(contact, "contact");
         Objects.requireNonNull(tier, "tier");
         Objects.requireNonNull(subsystemIndex, "subsystemIndex");
