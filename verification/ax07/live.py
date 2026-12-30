@@ -1,6 +1,6 @@
 """Isolated AX-07 check. Use with generated Loom launch files, without concurrent builds."""
 from pathlib import Path
-import json, shutil, socket, subprocess, tempfile
+import json, re, shutil, socket, subprocess, tempfile
 
 root = Path(__file__).resolve().parents[2]
 build = root / 'build'
@@ -56,27 +56,32 @@ with (run/'client.log').open('w') as stream, (run/'observer.log').open('w') as s
 log = (run/'client.log').read_text(errors='replace')
 print(log[-850:])
 assert result.returncode == 0 and 'AX LIVE DONE' in log,run
-assert 'AX RECOVERED' in log and 'AX TRIP' in log
+assert 'AX RECOVERED' in log and 'AX HOT UNLIMITED' in log
 log, stress = log.split("AX STRESS BEGIN")
-assert 'AX DENIED' in stress and stress.count('AX07 HEAVY_BEAM FIRE')==2
+assert 'AX DENIED' in stress and stress.count('AX07 HEAVY_BEAM FIRE')==3
 assert 'AX07 SUPER_TORPEDO IMPACT' in stress
 assert stress.count('AX07 HEAVY_BEAM SWITCH')+stress.count('AX07 SCATTER SWITCH')>=2
-assert 'AX07 SUPER_TORPEDO RELOAD' in log
+assert ' RELOAD ' not in log and 'AX07 paid ' not in log
+assert 'AX07 HEAVY_BEAM CHARGE' in stress
+rapid=[int(t) for t in re.findall(r'AX07 discharge PENETRATOR tick=(\d+) delay=\d+ heat=100', stress)]
+assert len(rapid)>=5 and any(b-a==1 for a,b in zip(rapid,rapid[1:])),rapid
+print('Heat 100, no cell or capacitor, server ticks',rapid)
+assert ' CHARGE ' not in '\n'.join(l for l in log.splitlines() if 'AX07 ' in l)
 assert log.count('FILM FIRE ')==8
 for mode in ['PENETRATOR','SCATTER','HEAVY_BEAM','SUPER_TORPEDO']:
-    for stage in ['CHARGE','FIRE','IMPACT']:
+    for stage in ['FIRE','IMPACT']:
         assert f'AX07 {mode} {stage}' in log,(mode,stage)
 assert log.count('AX07 PIERCED PENETRATOR')==2
 assert log.count('AX07 SUPER_TORPEDO IMPACT')==2
-assert log.count('AX07 HEAVY_BEAM IMPACT')==6
+assert log.count('AX07 HEAVY_BEAM IMPACT')==2
 assert log.count('AX07 SCATTER RAY')==10
-assert log.count('AX07 paid ')==12
+assert log.count('AX07 discharge ')==8
 assert log.count('scatter.impact')==2
 assert 'GL ERROR' not in log
 peer_log = (run/'observer.log').read_text(errors='replace')
 assert camera.returncode==0 and 'AX LIVE DONE' in peer_log
 for mode in ['penetrator','scatter','heavy_beam','super_torpedo']:
-    for cue in ['charge','fire','switch','impact','cool']:
+    for cue in ['fire','switch','impact','cool']:
         expected = 1 if (mode,cue)==('penetrator','switch') else 2
         assert peer_log.count(f'{mode}.{cue}')>=expected,(mode,cue)
 print('Verified server events, first-person and remote observer',run)

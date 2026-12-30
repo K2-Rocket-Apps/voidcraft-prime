@@ -3,6 +3,14 @@ package dev.voidcraft.adapter.fabric.client.personal;
 import dev.voidcraft.adapter.fabric.personal.AxSettings;
 import dev.voidcraft.model.personal.AxProfile;
 import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.block.BlockMutation;
+import dev.voidcraft.model.block.BlockMutationPlan;
+import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.block.PlanId;
+import dev.voidcraft.domain.ship.ShipBlockPort;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.ModelPoint;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -28,7 +36,10 @@ import net.minecraft.world.level.levelgen.presets.WorldPresets;
 public final class AxShipTour implements ClientModInitializer {
     private int phase,wait,mode,age;
     private final String hull=System.getProperty("ax.ship");
+    private final boolean slab=hull.equals("slab");
     private volatile ShipFrame frame;
+    private BlockCell base;
+    private int cursor;
     private volatile dev.voidcraft.model.space.WorldPoint torpedoTarget;
     private volatile dev.voidcraft.model.space.WorldPoint deck;
     private volatile boolean targetChecked;
@@ -58,7 +69,7 @@ public final class AxShipTour implements ClientModInitializer {
                 if(time>50) slow++;
                 n++;
             }
-            if (server.getTickCount()%10!=0) return;
+            if (!slab && server.getTickCount()%10!=0) return;
             try {
                 if(bootstrap==null) bootstrap=FabricLoader.getInstance().getEntrypoints("main",ModInitializer.class)
                         .stream().filter(o->o.getClass().getSimpleName().equals("VoidcraftBootstrap"))
@@ -67,12 +78,17 @@ public final class AxShipTour implements ClientModInitializer {
                 if(service==null) throw new AssertionError("ship spawn service disabled");
                 String info=service.getClass().getMethod("spawned").invoke(service).toString();
                 if(!info.equals(state)) System.out.println("AXSTAGE "+(state=info));
-                if(!info.contains("  built"))return;
+                if(!slab && !info.contains("  built"))return;
                 Object engine=field(field(bootstrap,"personalWeapons"),"damage");
                 Map<?,?> frames=(Map<?,?>)field(engine,"frames");
                 for(var entry:frames.entrySet()) {
                     long id=((dev.voidcraft.model.ship.ShipKey)entry.getKey()).value();
-                    if(info.contains("ship#"+id+" ")) {
+                    if(slab) {
+                        ShipHandle handle=(ShipHandle)field(entry.getValue(),"ship");
+                        ShipBlockPort blocks=(ShipBlockPort)field(engine,"blocks");
+                        if(buildSlab(blocks,handle))frame=(ShipFrame)field(entry.getValue(),"frame");
+                        break;
+                    } else if(info.contains("ship#"+id+" ")) {
                         frame=(ShipFrame)field(entry.getValue(),"frame");
                         break;
                     }
@@ -80,6 +96,35 @@ public final class AxShipTour implements ClientModInitializer {
             } catch(Exception ex) { throw new AssertionError(ex); }
         });
     }
+    // Test-only construction through the same ship block API as the cascade fixture.
+    // Solid, unpowered stone. The top half of a one-cell bore is left open for the torpedo.
+    private boolean buildSlab(ShipBlockPort blocks, ShipHandle handle) {
+        if(base==null) {
+            var extent=blocks.extentOf(handle);
+            if(!extent.isAvailable())return false;
+            base=extent.orElseThrow().min().offset(3,0,3);
+        }
+        int volume=35*35*36;
+        if(cursor==volume)return true;
+        var group=new java.util.ArrayList<BlockMutation>();
+        int begin=cursor;
+        var stone=new BlockTypeId("minecraft","stone");
+        while(cursor<volume && group.size()<240) {
+            int x=cursor%35-17, z=cursor/35%35-17, y=cursor/(35*35)+1;
+            cursor++;
+            if(x==0 && z==8 && y>19)continue;
+            group.add(new BlockMutation.SetBlock(base.offset(x,y,z),stone,java.util.Optional.empty()));
+        }
+        var result=blocks.commit(new BlockMutationPlan(handle,new PlanId(Long.MAX_VALUE-100000-begin),group));
+        if(!result.isAvailable()) {
+            cursor=begin;
+            if(completed%100==0)System.out.println("AX SLAB WAIT "+begin+" "+result.fault());
+        } else if(begin==0 || cursor==volume || completed%40==0) {
+            System.out.println("AX SLAB "+cursor+" / "+volume);
+        }
+        return false;
+    }
+
     private static Object field(Object o,String name) throws Exception {
         var f=o.getClass().getDeclaredField(name);
         f.setAccessible(true);
@@ -128,8 +173,13 @@ public final class AxShipTour implements ClientModInitializer {
     }
     private void tick(Minecraft client) {
         mc=client;
+        if(slab && phase==7 && mode!=3 && n<32) {
+            // Sweep the cross-section instead of repeatedly shooting down an empty channel.
+            mc.player.setYRot(n<15?90:-90);
+            mc.player.setXRot((float)Math.toDegrees(Math.atan2(12.62,Math.abs(n-15))));
+        }
         if(phase==7 && (wait==57 || wait==249 || wait==265 || wait==237 || wait==46
-                || wait==276 || wait==271 || wait==285 || wait==290)) {
+                || wait==276 || wait==271 || wait==285 || wait==290 || wait==280 || wait==295 || wait==66)) {
             net.minecraft.client.Screenshot.grab(mc.gameDirectory, "mode-"+mode+"-"+wait+".png",
                     mc.getMainRenderTarget(), c -> {});
         }
@@ -151,12 +201,12 @@ public final class AxShipTour implements ClientModInitializer {
         } else if(phase==2 && mc.screen==null){
             mc.player.getAbilities().flying=true;
             mc.player.onUpdateAbilities();
-            cmd("voidcraftdev ship spawn "+hull);
+            cmd(slab?"voidcraftdev ship spawnfixture":"voidcraftdev ship spawn "+hull);
             polling=true;
             wait=60;phase++;
         } else if(phase==3){
             if(frame==null) {
-                if(++age>9000 || age>100 && state.contains("no spawned ships"))
+                if(++age>9000 || !slab && age>100 && state.contains("no spawned ships"))
                     throw new AssertionError("Fixture failed "+state);
                 return;
             }
@@ -167,7 +217,11 @@ public final class AxShipTour implements ClientModInitializer {
                 choose(false);wait=10;return;
             }
             var p=frame.worldAnchor();
-            if(mode==3 && torpedoTarget!=null) {
+            if(slab) {
+                var start=frame.toWorld(new ModelPoint(base.x()+.5,base.y()+48,
+                        base.z()+.5+(mode==0?-14:mode==1?-7:mode==2?0:8)));
+                cmd(String.format(Locale.ROOT,"tp @s %.3f %.3f %.3f -90 90",start.x(),start.y(),start.z()));
+            } else if(mode==3 && torpedoTarget!=null) {
                 cmd(String.format(Locale.ROOT,"tp @s %.3f %.3f %.3f 0 90",torpedoTarget.x(),p.y()+49,
                         torpedoTarget.z()));
             } else cmd(String.format(Locale.ROOT,"tp @s %.3f %.3f %.3f 0 90",p.x()+.2,p.y()+49,p.z()+.2
@@ -201,7 +255,7 @@ public final class AxShipTour implements ClientModInitializer {
             }
             if(++mode==4) {
                 phase++;polling=false;
-                if(hull.equals("drone")) {mc.stop();return;}
+                if(slab || hull.equals("drone")) {mc.stop();return;}
                 choose(true);wait=15;
             } else {phase=4;wait=15;}
         } else if(phase==8 && deckChecked) {

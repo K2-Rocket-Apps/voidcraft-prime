@@ -41,7 +41,7 @@ for source in ['client','observer']:
     if source == 'observer' and fires[0]-start > 110:
         # Cut away the camera reset and enter as the runner comes back into frame.
         start += 43
-    stop = min(int(ticks[-1]),fires[-1]+(43 if source=='client' else 76))
+    stop = min(int(ticks[-1]),fires[-1]+(43 if source=='client' else 61))
     cues.extend(((t-start)*subframes+offset,cue) for t,cue in events if start<=t<=stop)
     takes.extend((src,int(np.argmin(abs(ticks-(start+t/subframes))))) for t in range((stop-start+1)*subframes))
     offset = len(takes)

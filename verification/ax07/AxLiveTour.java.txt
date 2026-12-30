@@ -274,13 +274,15 @@ public final class AxLiveTour implements ClientModInitializer {
                     if (!PersonalWeaponClient.onAttackPressed(mc)) throw new AssertionError("attack rejected");
                 });
                 step(2, () -> {
-                    if (mc.player.getMainHandItem().getTagElement("voidcraft_phaser") == null)
-                        throw new AssertionError("unpaid shot");
+                    var tag = mc.player.getMainHandItem().getTagElement("voidcraft_phaser");
+                    if (tag == null || tag.getBoolean("cell") || tag.getLong("cap") != 0
+                            || tag.getLong("cooldown") != 0 || tag.getBoolean("tripped"))
+                        throw new AssertionError("AX is using ordinary rifle limits");
                 });
             }
         }
         command("give @s voidcraft:phaser_power_pack", 4);
-        step(25, () -> KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_GRAVE_ACCENT)));
+        step(6, () -> KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_GRAVE_ACCENT)));
         step(8, () -> System.out.println("AX STRESS BEGIN"));
         command("tp AXCamera 2.5 96 0.5 0 0", 2);
         command("item replace entity AXCamera hotbar.0 with voidcraft:annihilator{ax07_mode:2}", 15);
@@ -301,11 +303,11 @@ public final class AxLiveTour implements ClientModInitializer {
                     .getGameProfile()));
         });
         command("item replace entity @a hotbar.0 with voidcraft:annihilator{ax07_mode:2}", 20);
-        step(22, () -> {
+        step(7, () -> {
             signal("paired");
             if (!PersonalWeaponClient.onAttackPressed(mc)) throw new AssertionError("paired trigger refused");
         });
-        step(25, () -> net.minecraft.client.Screenshot.grab(mc.gameDirectory, "paired.png",
+        step(36, () -> net.minecraft.client.Screenshot.grab(mc.gameDirectory, "paired.png",
                 mc.getMainRenderTarget(), c -> {}));
         step(2, () -> {
             if (!has("peer-fired")) throw new AssertionError("no paired shot");
@@ -322,19 +324,28 @@ public final class AxLiveTour implements ClientModInitializer {
             server.execute(() -> {
                 var holder = server.getPlayerList().getPlayer(id);
                 var tag = holder.getMainHandItem().getOrCreateTagElement("voidcraft_phaser");
-                tag.putBoolean("cell", true);
-                tag.putLong("cellMilli", 300000L);
-                tag.putLong("cap", 60000L);
+                tag.putBoolean("cell", false);
+                tag.putLong("cellMilli", 0L);
+                tag.putLong("cap", 0L);
+                tag.putBoolean("tripped", true);
+                tag.putLong("cooldown", holder.level().getGameTime()+500);
                 tag.putInt("heat", 99);
                 tag.putLong("last", holder.level().getGameTime());
                 holder.getMainHandItem().getOrCreateTag().putInt("ax07_mode", 0);
             });
         });
-        step(10, () -> PersonalWeaponClient.onAttackPressed(mc));
+        for (int shot=0; shot<8; shot++) {
+            step(0, () -> {
+                if (!PersonalWeaponClient.onAttackPressed(mc)) throw new AssertionError("empty weapon rejected");
+            });
+        }
+        step(6, () -> {});
         step(86, () -> {
-            if (AxEffects.heat(mc.player) != 1) throw new AssertionError("overheat did not trip");
+            var tag=mc.player.getMainHandItem().getTagElement("voidcraft_phaser");
+            if (tag.getBoolean("tripped") || tag.getLong("cooldown") != 0 || tag.getBoolean("cell")
+                    || AxEffects.heat(mc.player)<.75f) throw new AssertionError("legacy weapon still blocked");
             net.minecraft.client.Screenshot.grab(mc.gameDirectory, "hot.png", mc.getMainRenderTarget(), c -> {});
-            System.out.println("AX TRIP");
+            System.out.println("AX HOT UNLIMITED");
         });
         step(4, () -> {
             if (AxEffects.heat(mc.player) >= .41f) throw new AssertionError("still hot");
@@ -353,11 +364,21 @@ public final class AxLiveTour implements ClientModInitializer {
         command("fill -3 96 65 3 103 65 deepslate_tiles", 4);
         command("tp @s 0.5 96 22.5 0 0", 5);
         command("item replace entity @s hotbar.0 with voidcraft:annihilator{ax07_mode:3}", 18);
-        step(31, () -> PersonalWeaponClient.onAttackPressed(mc));
-        step(12, () -> net.minecraft.client.Screenshot.grab(mc.gameDirectory, "distance.png",
+        step(19, () -> PersonalWeaponClient.onAttackPressed(mc));
+        step(16, () -> net.minecraft.client.Screenshot.grab(mc.gameDirectory, "distance.png",
                 mc.getMainRenderTarget(), c -> {}));
         step(25, () -> net.minecraft.client.Screenshot.grab(mc.gameDirectory, "blast.png",
                 mc.getMainRenderTarget(), c -> {}));
+        step(15, () -> {
+            var buf=net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create();
+            int[] v=dev.voidcraft.model.personal.AxProfile.developer(2).encode();
+            v[6]=12;
+            dev.voidcraft.adapter.fabric.personal.AxSettings.write(buf,
+                    dev.voidcraft.model.personal.AxProfile.decode(v));
+            net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(
+                    dev.voidcraft.adapter.fabric.personal.AxSettings.CHANNEL,buf);
+        });
+        step(45, () -> PersonalWeaponClient.onAttackPressed(mc));
     }
 
     private void check(int expected) {
