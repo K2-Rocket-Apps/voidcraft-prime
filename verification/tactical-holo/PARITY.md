@@ -687,6 +687,35 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
 
 ## Current handover
 
+- [x] Compared POWER and HOLD in 115, then widened the real formation.
+      The Horizon cruiser is at about 720 m. The torpedo boat sits
+      inside the scanner cone on the aft quarter. Run 116 measured
+      63.1 fps for assembly and 53.4 for the fight without recording.
+      MAP and FLEET project the same live fire. FLEET draws the scale
+      from world metres and animates orders from the issuing ship.
+- [x] In 117 two remote contacts had no disclosed shell. In 118 the
+      seat surveyed those contacts in turn, then selected Strake.
+      In 119 the readings at lock and on FLEET were 100 for Strake
+      and 16 for all four other ships. No change to sensor permissions
+      or the number of shells transmitted per tick was required.
+- [x] Checked 1,472 captured frames in 119. The live lock passed from
+      reactor 21 to 19. Disable stopped after 20 shots and 15 hits.
+      FIRE to combat loss was 36.30 seconds against 3.04 in the demo.
+      The viewer aligns FIRE and combat loss separately. Both full
+      recordings preserve their own elapsed time.
+- [x] On 119 and 121 the only caution tone preceded OPEN. Warnings
+      remained visible in the footer. The 119 reveal measured −44.7
+      dBFS against −46.7. The first 2.9 seconds of combat measured
+      −21.1 against −26.8. Internal explosions still reached full gain.
+      SHIELDS showed the translation key when one sector went down.
+      Run 121 captured 1,496 frames and confirmed HOLD after six shots
+      and four hits. The reveal measured −46.3 against −46.8 dBFS.
+      Added tests for the damage mix and both charging messages, then
+      corrected the mix and the translation namespace. Run 119 passed
+      508 tests with no skips and no format, source or bytecode findings.
+      Played the nine Disable sections and the thirteen POWER sections
+      at normal and quarter speed.
+
 - [x] Matched the after-Disable state in run 114. The six pairs show
       TARGET at lock, then MAP through FLEET after confirmed combat loss.
       The firing order stopped after 28 shots and 24 hits. Both CAMERA
@@ -834,6 +863,8 @@ propulsion selectors below. Run separately from the interactive client.
     --tests "*ConsoleStatusWidthTest" --tests "*ConsoleScreenLiteralsTest" `
     --tests "*TargetAimStripTest" --tests "*ContactPlotPanelTest" `
     --tests "*Fleet*Test" --tests "*ScenarioFrameworkTest" --tests "*ObfuscationInventoryTest" `
+    --tests "*Horizon*Test" --tests "*SandboxScenarioIntegrationTest" `
+    --tests "*CombatAudio*Test" --tests "*ShipAlert*Test" `
     checkFormat checkArchitectureSources checkArchitectureBytecode
 # Additional merged-tree filters
 # --tests "*AxEventTest" --tests "*PersonalWeaponSystemTest" --tests "*ThrusterPlume*Test"
