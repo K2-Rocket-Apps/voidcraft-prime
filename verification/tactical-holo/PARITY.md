@@ -392,6 +392,37 @@ The extras disappeared on POWER because the selectable list still ended at sixte
       the whole-ship order separately from POWER. Check live sound and
       the earlier handoff, then recheck the smaller layout.
 
+## Runs 62–66
+
+- [x] Run 62 recorded all six pages at 1600 by 900. Compare against
+      the fourth demo take for SYSTEM and POWER. The server counted
+      19 shots and 16 hits. Playback completed at normal and quarter
+      speed including cut, restore and the transitions.
+- [x] Run 63 recorded the whole-ship order against the fifth demo take.
+      The server stopped the volley after 44 shots and 38 hits. The
+      first badge landed behind the left assessment card and the ship
+      stayed brightly lit after the stop. Moving the badge and easing
+      the system lights with the hull corrected these in run 65.
+- [x] Run 64 completed the 1280 by 720 reduced-motion tour through
+      the weapon card, camera lenses, network selection and fleet reply.
+      A short assessment card hides the last pair of lines together.
+- [x] Run 65 retained lock through 86 shots and 76 hits. With the
+      camera inset given time to close, the end card showed the
+      remaining charge on five faces and a collapsed left face.
+      The first green action appeared 63.73 s after FIRE in Minecraft
+      and 2.90 s after FIRE in the demo. DISABLE aligns that event
+      separately for review. FIRE preserves the original fight times.
+      Firing segments measured -32.3 and -31.3 dBFS RMS respectively.
+      The unused pickship cue no longer plays on a tab change.
+- [x] The target panel no longer reuses the previous contact's readings
+      underneath a pending name. The network counter and volley now
+      follow current primary and detailed survey membership together.
+      The regression failed before implementation. 899 tests passed
+      afterward. Run 66 covered all six pages with 14 shots and 12 hits.
+- [ ] Recheck the smaller brackets on dense picks and the last gold
+      frame, which holds for 1.6 s and fades for 0.6 s. Recheck the
+      integrated build against develop after the profiler merge.
+
 ## Handover
 
 - [ ] No unexplained visual, audio or functional differences in the paired review.
