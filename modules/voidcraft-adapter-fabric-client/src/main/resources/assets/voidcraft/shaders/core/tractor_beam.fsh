@@ -114,7 +114,8 @@ void main() {
     float shake = strain * strain * Shape.y * 0.28 * (1.0 - calm);
     vec3 sum = vec3(0.0);
     for (int i = 0; i < steps; i++) {
-        vec3 p = ray * (from + (float(i) + jitter) * each) - From;
+        float off = from + (float(i) + jitter) * each;
+        vec3 p = ray * off - From;
         float s = dot(p, axis);
         float u = clamp(s / far, 0.0, 1.0);
         float middle = sin(3.14159 * u);
@@ -147,7 +148,13 @@ void main() {
         float root = exp(-sq((s - first) / (R * 0.7))) * 0.9;
         float inside = smoothstep(1.5, 1.1, x) * smoothstep(0.0, R * 0.4, s - first + R * 0.2);
         float flicker = 1.0 + (1.0 - calm) * strain * 0.25 * sin(Time * 37.0 + s * 0.3 + seed) * n;
-        sum += (edge * (body * 0.1 + sheath * 0.5 + ring * 0.55) + wound * wind * 1.1
+        // The film is never this near. From a few metres its light would hide the emitter, the hull and the beam itself.
+        // So close up its haze thins, and what is left is the bright line down its middle and the strands round it.
+        float haze = mix(0.12, 1.0, smoothstep(3.0, 26.0, off));
+        core *= mix(1.8, 1.0, smoothstep(3.0, 26.0, off));
+        wind *= mix(3.0, 1.0, smoothstep(3.0, 26.0, off));
+        root *= mix(0.25, 1.0, smoothstep(8.0, 40.0, off));
+        sum += (edge * (body * 0.1 + sheath * 0.5 + ring * 0.55) * haze + wound * wind * 1.1 * haze
                 + white * (core * 0.7 + front * 4.0 + root * 1.6)) * inside * flicker;
     }
     fragColor = vec4(film(sum * State.x * each * 0.11), 1.0);

@@ -64,6 +64,22 @@ class EmitterModelTest {
     }
 
     @Test
+    void lampsSayWhetherTheyTakeTheColourOfTheMomentAndPaintKeepsItsShade() throws IOException {
+        List<EmitterModel.Material> materials = graviton().materials();
+        EmitterMesh paint = EmitterMesh.of(materials.get(0));
+        assertEquals(0.0f, paint.lamp());
+        assertEquals(0.0185f, paint.red() * paint.red(), 1e-4f);
+        assertEquals(0.0f, paint.fourth());
+        EmitterMesh field = EmitterMesh.of(materials.get(3));
+        assertEquals(5.0f, field.lamp(), 1e-4f);
+        assertEquals(1.0f, field.fourth());
+        EmitterMesh warning = EmitterMesh.of(materials.get(4));
+        assertEquals(4.0f, warning.lamp(), 1e-4f);
+        assertEquals(0.0f, warning.fourth());
+        assertEquals(0.55f, warning.green(), 1e-4f);
+    }
+
+    @Test
     void aFileThatIsNotOneIsRefused() {
         assertThrows(IOException.class, () -> EmitterModel.read(new ByteArrayInputStream(new byte[] {1, 2, 3, 4, 5})));
         assertThrows(IOException.class, () -> EmitterModel.read(new ByteArrayInputStream(new byte[0])));

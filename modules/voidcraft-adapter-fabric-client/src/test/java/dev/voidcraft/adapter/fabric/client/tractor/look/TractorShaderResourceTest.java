@@ -21,7 +21,8 @@ import org.junit.jupiter.api.Test;
 class TractorShaderResourceTest {
 
     private static final String ROOT = "/assets/voidcraft/shaders/core/";
-    private static final List<String> SHADERS = List.of("tractor_beam", "tractor_mote");
+    private static final List<String> SHADERS = List.of("tractor_beam", "tractor_mote", "tractor_metal", "tractor_lamp",
+            "tractor_field");
     private static final Pattern UNIFORM = Pattern.compile("(?m)^uniform (\\w+) (\\w+);");
     private static final Map<String, Integer> COUNT = Map.of("float", 1, "vec2", 2, "vec3", 3, "vec4", 4, "mat4", 16);
 
@@ -61,7 +62,8 @@ class TractorShaderResourceTest {
             assertNotNull(blend, shader + " must declare its blend");
             assertEquals("add", blend.get("func").getAsString(), shader);
             assertEquals("1", blend.get("srcrgb").getAsString(), shader);
-            assertEquals("1", blend.get("dstrgb").getAsString(), shader);
+            // The metal itself is solid.
+            assertEquals(shader.equals("tractor_metal") ? "0" : "1", blend.get("dstrgb").getAsString(), shader);
         }
     }
 
@@ -90,5 +92,16 @@ class TractorShaderResourceTest {
             }
             assertEquals(told, used, shader);
         }
+    }
+
+    /**
+     * The box is drawn by its far faces, so that the beam is there with the camera inside it. That needs its sides to
+     * keep their hand: side, up and along must turn like x, y and z, or the near faces are drawn and it vanishes.
+     */
+    @Test
+    void theBeamsBoxIsNotTurnedInsideOut() throws IOException {
+        String vertex = read("tractor_beam.vsh");
+        assertTrue(vertex.contains("vec3 side = normalize(cross(along, "), vertex);
+        assertTrue(vertex.contains("vec3 up = cross(along, side);"), vertex);
     }
 }
