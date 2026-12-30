@@ -15,7 +15,8 @@ class ProfileUiTest {
     void bothUnboundKeysAndTheClientCommandAreRegisteredAndTheDisplayUsesLiveData() throws Exception {
         assertTrue(Files.readString(ROOT.resolve("VoidcraftClientBootstrap.java")).contains("ProfileHud.register"));
         String hud = Files.readString(ROOT.resolve("profile/ProfileHud.java"));
-        for (String feature : List.of("GLFW_KEY_UNKNOWN", "ClientCommandRegistrationCallback", "vctps",
+        for (String feature : List.of("InputConstants.UNKNOWN.getValue()",
+                "ClientCommandRegistrationCallback", "vctps",
                 "HudRenderCallback", "ClientPlayConnectionEvents.DISCONNECT", "ProfileWire.request",
                 "ProfileWire.frame", "ClientPlayNetworking.canSend", "hideGui", "ProfileDisplay.parse",
                 "ATOMIC_MOVE", "getConfigDir", "history.clear()", "ProfilePage.OFF")) {

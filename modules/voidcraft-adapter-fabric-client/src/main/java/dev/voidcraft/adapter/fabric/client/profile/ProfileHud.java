@@ -28,7 +28,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import org.lwjgl.glfw.GLFW;
 
 /** Client-thread subscriptions. No world, role, measurement or enabled state is written to disk. */
 public final class ProfileHud {
@@ -58,7 +57,7 @@ public final class ProfileHud {
 
     private static KeyMapping key(String name) {
         return KeyBindingHelper.registerKeyBinding(new KeyMapping("key.voidcraft.performance." + name,
-                InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_UNKNOWN, CATEGORY));
+                InputConstants.Type.KEYSYM, InputConstants.UNKNOWN.getValue(), CATEGORY));
     }
 
     public static void register() {

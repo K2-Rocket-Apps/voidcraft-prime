@@ -29,6 +29,8 @@ failure before implementation, followed by the passing focused result.
 | 14 | Duplicate lease renewal disabled detail and resumed integrated server received denial | 31 focused |
 | 15 | Disabled sensor probe performed three lookups in a fleet tick | Zero disabled lookups in all three fleet reruns |
 | 16 | Summary graph reserved five unused detail rows | New compact, graph and short-page placement tests pass |
+| 17 | The key guard reported a duplicate GLFW unbound literal | Both unbound keys use Minecraft’s native unknown key and the unchanged key guard passes |
+| 18 | Obfuscation inventory missed the new screen | Regenerated one keep rule, all 10 inventory, HUD and key checks passed |
 
 The source guard includes every top-level timing label plus these nested batches and callbacks.
 Shared work has no individual owner. Phase totals are an alternative view of the same time.
