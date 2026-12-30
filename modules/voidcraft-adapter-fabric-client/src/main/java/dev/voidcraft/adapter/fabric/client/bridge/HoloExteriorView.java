@@ -508,7 +508,9 @@ final class HoloExteriorView {
         Vector3d across = side.normalize();
         Vector3d back = new Vector3d(up).cross(across);
         double azimuth = Math.atan2(.28, .86) + f.lensYaw;
-        double elevation = .30 + f.lensPitch;
+        // Guns.camera uses 0.30 radians about the contact. Convert that height to our own
+        // permitted camera sphere, leaving room to orbit even on distant contacts.
+        double elevation = Math.asin(Math.min(.93, Math.sin(.30) * to.length() / radius)) + f.lensPitch;
         Vector3d offset = across.mul(Math.cos(azimuth)).add(back.mul(Math.sin(azimuth)))
                 .mul(Math.cos(elevation)).add(new Vector3d(up).mul(Math.sin(elevation))).mul(radius);
         Vector3d eye = new Vector3d(centre).add(offset);

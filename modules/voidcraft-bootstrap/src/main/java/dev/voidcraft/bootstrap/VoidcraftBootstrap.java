@@ -2471,7 +2471,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         TargetSolutionService targetSolutions = new TargetSolutionService(
                 knowledge, discoveredSubsystems, TargetSolutionTuning.DEFAULT,
                 new dev.voidcraft.domain.targeting.ScienceMarks(),
-                ship -> ships.directory().resolve(ship).value().flatMap(handle -> ships.state().frameOf(handle).value()));
+                ship -> ships.directory().resolve(ship).value()
+                        .flatMap(handle -> ships.state().frameOf(handle).value()));
         // Plan 3.1: a retired ship's Science marks, and the marks others hold on her, go with her.
         ships.lifecycle().addLifecycleListener(transition -> {
             if (transition.to() == ShipLifecycleState.RETIRED) {
