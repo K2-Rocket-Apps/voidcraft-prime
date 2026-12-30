@@ -276,7 +276,7 @@ final class ClientAssetCompletenessTest {
             long seatBytes = 0;
             for (String key : List.of("pickblock", "picksys", "pickzone", "picknet", "pickship", "scanned",
                     "lock", "fire", "hold", "beam", "torp", "partdead", "partoff", "shieldhit", "shielddown",
-                    "hullhit", "cut")) {
+                    "hullhit", "cut", "disabled")) {
                 String event = "tactical." + key;
                 eventPaths.add(event);
                 String resource = "sounds/tactical/" + key + ".ogg";
@@ -294,11 +294,18 @@ final class ClientAssetCompletenessTest {
                         .getResourceAsStream("assets/" + NAMESPACE + "/" + resource)) {
                     byte[] bytes = in == null ? new byte[0] : in.readAllBytes();
                     OggInfo sound = OggInfo.parse(bytes);
+                    // The demo's one-shot completion cue has a three-second release. Give only that
+                    // cue its own allowance and keep the existing UI and combat limits unchanged.
+                    boolean completion = key.equals("disabled");
                     if (sound == null || sound.channels() != 1 || sound.sampleRate() <= 0 || sound.totalSamples() <= 0
-                            || sound.totalSamples() > sound.sampleRate() * 1.2) {
+                            || sound.totalSamples() > sound.sampleRate() * (completion ? 3.0 : 1.2)) {
                         failures.add("Expected a short mono Tactical cue at " + resource);
                     }
-                    seatBytes += bytes.length;
+                    if (!completion) {
+                        seatBytes += bytes.length;
+                    } else if (bytes.length > 13 * 1024) {
+                        failures.add("Tactical completion cue exceeds 13 KiB");
+                    }
                 } catch (IOException error) {
                     failures.add(resource + " " + error);
                 }

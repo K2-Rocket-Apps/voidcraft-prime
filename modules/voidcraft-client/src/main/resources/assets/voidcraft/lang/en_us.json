@@ -14,6 +14,7 @@
   "subtitles.voidcraft.tactical.fire": "Volley starts",
   "subtitles.voidcraft.tactical.cut": "Hologram slice moves",
   "subtitles.voidcraft.tactical.hold": "Volley stops",
+  "subtitles.voidcraft.tactical.disabled": "Target disabled",
   "subtitles.voidcraft.tactical.shielddown": "Shield face collapses",
   "subtitles.voidcraft.tactical.hullhit": "Shot hits hull",
   "block.voidcraft.ship_assembly_core": "Ship Assembly Core",

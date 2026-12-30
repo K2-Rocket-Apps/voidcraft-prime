@@ -356,7 +356,8 @@ final class BridgeTactical {
         table.firing = volley.active();
         table.fixed = eyes[page.ordinal()] != 0;
         updateInset();
-        cues.tick(f, selection, parts, volley.active());
+        boolean completed = wasFiring && !volley.active() && "cant_fight_now".equals(volley.stoppedBy());
+        cues.tick(f, selection, parts, volley.active(), completed);
         recordEvents();
         if (wasFiring && !volley.active() && volley.stoppedBy() != null && screen.bound() && f.seatDesignates()) {
             logEvent(t(volley.stoppedBy()), GOLD);

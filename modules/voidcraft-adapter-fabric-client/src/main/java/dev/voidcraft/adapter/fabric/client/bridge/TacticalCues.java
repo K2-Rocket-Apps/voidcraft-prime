@@ -36,7 +36,7 @@ final class TacticalCues {
     private AimSpec aim = AimSpec.centre();
 
     void tick(TacticalHoloFrame frame, AimSpec.Salvo selection, List<TargetDesk.Part> parts,
-            boolean armed) {
+            boolean armed, boolean completed) {
         now = frame.nowMs;
         long seat = frame.ship.orElse(-1L);
         if (ship != seat) {
@@ -54,7 +54,11 @@ final class TacticalCues {
         boolean deep = contact != null && contact.tier() == ScanTier.DEEP;
         boolean lock = target > 0 && frame.lock == LockState.LOCKED;
         var current = TargetDesk.aim(frame);
-        if (soundingVolley && (!armed || changed)) {
+        if (completed && initialised && !changed && target > 0) {
+            // Aim.finish uses the demo's "done" mapping. A held volley gets only the short release.
+            play("disabled", .096f);
+            soundingVolley = false;
+        } else if (soundingVolley && (!armed || changed)) {
             if (!changed && lock && current.equals(aim)) {
                 play("hold", .10f);
             }
