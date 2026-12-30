@@ -2250,17 +2250,22 @@ final class BridgeTactical {
         if (scienceMap) {
             mapSwitch = new Box(b.x(), y, b.w(), g.u(24));
             g.pictured(mapSwitch, BridgeIcon.MAP, t("tactical_map"), CYAN,
-                    false, () -> scienceMap = false, false);
+                    false, () -> switchMap(false), false);
             return;
         }
         g.pictured(cell(b, 0, 2, y, g.u(21)), BridgeIcon.TARGET, t("aim_at_her"), RED, false,
                 f.designated == null ? null : () -> show(HoloPage.TARGET), false);
         mapSwitch = cell(b, 1, 2, y, g.u(21));
         g.pictured(mapSwitch, BridgeIcon.SCAN, t("science_map"), VIOLET, false,
-                () -> scienceMap = true, false);
+                () -> switchMap(true), false);
         g.endRow();
         engageKey(new Box(b.x(), y + g.u(25), b.w(), g.u(31)));
         enemy(b, y + g.u(63));
+    }
+
+    private void switchMap(boolean science) {
+        scienceMap = science;
+        changed = net.minecraft.Util.getMillis();
     }
 
     private void mapBand(java.util.Optional<SeatHudModel.Band> reading, double top, int colour) {
@@ -2968,11 +2973,13 @@ final class BridgeTactical {
         }
         double z = (f.nowMs - cutAt) / 350.;
         if (z < 1 && !f.config.flashReduced() && !f.config.motionReduced()) {
+            g.p.additive();
             for (int i = 0; i < 14; i++) {
                 double y = box.y() + box.h() * BridgeTable.rnd((int) (g.time * 30) + i * 7);
                 g.fill(box.x(), y, box.w(), Math.min(box.bottom() - y, g.k * (1 + 3 * BridgeTable.rnd(i))),
                         0xbfefff, .35 * (1 - z));
             }
+            g.p.normal();
             g.fill(box.x(), box.y(), box.w(), box.h(), 0x02060a, .6 * (1 - z));
         }
         g.p.shade(box.x(), box.y(), box.right(), box.y() + g.u(26), 0x02070c, .75, .75, 0, 0);
