@@ -687,6 +687,66 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
 
 ## Current handover
 
+- [x] Run 126 opened the same badge revision as 125 on the primary
+      display at (480, 246), 1600 by 900, focused. The previous world
+      saved all dimensions. Automation reached DONE with contact 1 at
+      DEEP quality 864, LOCKED, five contacts and no firing or engagement
+      order. Compared the main and verification copies of the screen,
+      badge tests and combat audio source.
+- [x] Run 125 passed 505 tests with no skips and zero findings in the
+      format, source and bytecode checks. The final client rerun omitted
+      the Horizon and sandbox integration filters already run in 122.
+      Playback verified all nine Disable and thirteen POWER sections at
+      1× and ¼×. The recordings preserve the original presentation times
+      for each of the 1,285 frames of 125 and the 1,459 frames of 124.
+
+- [x] Run 125 used 9d4a4ed4e. The ten assembly samples showed a
+      990-face return at 185 and 450 ms and 8,290 faces at 693 ms.
+      The initial build ran at 55.1 fps while recording, combat at
+      22.0 fps and CAMERA at 18.4 fps. These are capture rates.
+      The game sound track measured −44.5 dBFS for the reveal and
+      −32.1 for the first 2.9 seconds of fire. The corresponding demo
+      measurements were −46.7 and −26.8. No alerts played in the 140
+      logged sounds after the screen opened.
+- [x] The recorded badge changed from green READY TO FIGHT through
+      amber HURT, STILL FIGHTING to red CAN'T FIGHT. The combat-status
+      bucket does not distinguish destruction from loss of capability.
+      The first handoff moved from reactor slot 21 to 18 at 32.601 s.
+      The order stopped after 11 shots and eight hits, 14.50 s from FIRE.
+      All five silhouettes were still disclosed on FLEET. The six
+      3200 by 900 comparisons use run 125. The 18-chapter video includes
+      POWER and HOLD from 124 before the colour change. Verified all
+      2,891 video frames and both audio streams, 14 tabs and nine file
+      links. The manual orbit comparison remains from run 87.
+- [x] Run 122 passed 509 selected tests without skips or failures.
+      Formatting and both module boundary checks had zero findings.
+- [ ] Owner review remains open. Compare the real firing intervals,
+      camera attitude, variable detail during acquisition and the
+      mix of station and world sounds. Keep the crew's actual range,
+      contact labels, shield charges, damage and permission checks.
+      A contact number stays visible until the scanner supplies a name.
+
+- [x] In 122 the server reported the right face at zero. SHIELDS showed
+      “1 side is down, charging up”. The recorded pick had 990 faces
+      at 193 ms and 8,290 at 466 ms. The first lock transfer from slot
+      21 to 20 happened at 33.004 seconds on the capture clock. Disable
+      fired 24 times, hit 18 times and ended 32.07 seconds after FIRE.
+      Captured 1,384 frames. Compared nine sections at both speeds.
+- [x] In 124 POWER fired seven times and hit five times before HOLD.
+      The capture has 1,459 frames. No alert tone played in either run
+      after OPEN. Both logged internal explosions with a maximum gain
+      of 0.05. The 122 assembly measured −46.6 dBFS against −46.7 and
+      the 124 POWER interval measured −44.5 against −45.2. Live fire
+      was quieter over the sampled windows, −32.8 against −26.8 on
+      Disable and −36.6 against −30.7 on POWER. Combat volleys and
+      damage sounds follow the actual ship and incoming projectiles.
+- [x] Run 123 opened the audio and shield fixes at (480, 246), 1600 by
+      900, on the primary display. Five returns, contact 1 at DEEP
+      quality 984, LOCKED, no firing or engagement. The lock transfer
+      comparison showed a green badge even for a damaged ship. Added
+      a separate test for the badge colours and split presentation of
+      disclosed combat condition from the state of the lock.
+
 - [x] Compared POWER and HOLD in 115, then widened the real formation.
       The Horizon cruiser is at about 720 m. The torpedo boat sits
       inside the scanner cone on the aft quarter. Run 116 measured
