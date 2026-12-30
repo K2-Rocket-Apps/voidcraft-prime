@@ -237,6 +237,12 @@ commands through `StationGateway`, so every lease, consent and refusal of ADR-01
   new handle and opens the same seats again (a new incarnation of the same sessions); if a crew member took the Helm
   or Tactical in between, it stands down with `STATION_CREWED`. The autopilot letting go for warp (`WARP`) does not
   end it. Warp recovery is untouched: nothing here moves, saves or restores a ship.
+- **Run live** on 2026-12-30 on a windowless dedicated server, no client, in `scenario chase-fly` with
+  `/voidcraftdev engage <chaser> on pursue-<Kestrel>` and no warp order given: a pursuit that broke into her bubble by
+  her wake and fought on inside, seated again after the move; one that could not catch her (both at factor 3),
+  ordered INTERCEPT, came out at the end of her lane and found her again; and one whose crew switched following off,
+  which said so and never touched her drive. 30 of 30 checks, judged from the server's `WARP-` lines and
+  `inspect combat`. A pursuit ordered while she still charges fights her as before and may destroy her first.
 
 ### D7. Cues: CLOSING, BREAKING_IN, TEAR, JOINED, FAILED, GOT_AWAY
 
