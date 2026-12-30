@@ -6,7 +6,7 @@ import java.util.Objects;
 
 /** One ordered slice of a Tactical observer's normalised, versioned power map. */
 public record TacticalWirePage(ContactToken token, int revision, int part, int count, List<Run> runs) {
-    public static final int LIMIT = 112;
+    public static final int LIMIT = 108;
     public static final int MAX_PAGES = 256;
 
     public TacticalWirePage {

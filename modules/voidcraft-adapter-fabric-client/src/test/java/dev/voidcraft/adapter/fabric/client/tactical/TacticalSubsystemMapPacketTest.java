@@ -20,11 +20,11 @@ class TacticalSubsystemMapPacketTest {
         var span = new dev.voidcraft.contract.sensor.TacticalWirePage.Run(8, (short) 0, (short) 1,
                 (short) 2, (short) 32767, (short) 1, (short) 2, 123, 150);
         var frame = new dev.voidcraft.contract.sensor.TacticalWirePage(new ContactToken(1),
-                0xfffff, 255, 256, Collections.nCopies(112, span));
+                0xfffff, 255, 256, Collections.nCopies(108, span));
         var buffer = new FriendlyByteBuf(Unpooled.buffer());
         try {
             dev.voidcraft.adapter.fabric.sensor.TacticalWirePacket.write(buffer, frame);
-            assertEquals(1918, buffer.readableBytes());
+            assertEquals(1850, buffer.readableBytes());
             assertEquals(frame, dev.voidcraft.adapter.fabric.sensor.TacticalWirePacket.read(buffer));
             dev.voidcraft.adapter.fabric.sensor.TacticalWirePacket.write(buffer, frame);
             buffer.writeByte(0);
