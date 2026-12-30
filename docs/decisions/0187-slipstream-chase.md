@@ -153,14 +153,15 @@ ticks, lapsing by itself); mates are not raised (`WarpChaseRules.alarmed`). What
 
 ### D8. The Helm chase page: `voidcraft:warp_chase`
 
-Once a second, right after the scan, each crew in space is sent `WarpChaseProjection` (`WarpChaseCodec` version 1,
-at most 8 rows): the one they chase first, from the server's own reckoning, then the forming fields and departed wakes
-their scanner's latest picture shows, by the handles SLIPSTREAM takes. A wake under a field's number is left out,
-because SLIPSTREAM names the field first. A field whose lane is not read says `LANE_NOT_READ`. Nothing is reckoned for
-a field still forming or a wake until both ships are in the lane. A reckoning's why is its `Refusal`'s ordinal, and the
-client takes its `text()` and `fix()`. It is sent only when it changes, and the empty page once to anyone who leaves the
-crew. The client keeps it as `WarpChaseView` (`WarpChaseClient.chase()`). Lumen reads it as `ship_system_status`
-`chase`, and its manual has a `slipstream` topic.
+Once a second, right after the scan, each crew in space is sent `WarpChaseProjection` (`WarpChaseCodec` version 1, at
+most 8 rows): the one they chase first, from the server's own reckoning, then the forming fields and departed wakes
+their scanner's latest picture shows, by the handles SLIPSTREAM takes, the wakes youngest first (the live run of
+`chase-fly` found the Kestrel's tenth of sixteen behind old wakes of earlier chases, and off the page). A wake under a
+field's number is left out, because SLIPSTREAM names the field first. A field whose lane is not read says
+`LANE_NOT_READ`. Nothing is reckoned for a field still forming or a wake until both ships are in the lane. A reckoning's
+why is its `Refusal`'s ordinal, and the client takes its `text()` and `fix()`. It is sent only when it changes, and the
+empty page once to anyone who leaves the crew. The client keeps it as `WarpChaseView` (`WarpChaseClient.chase()`). Lumen
+reads it as `ship_system_status` `chase`, and its manual has a `slipstream` topic.
 
 ### D9. CLOSING reads the chased ship's own scanner, in the corridor too
 
