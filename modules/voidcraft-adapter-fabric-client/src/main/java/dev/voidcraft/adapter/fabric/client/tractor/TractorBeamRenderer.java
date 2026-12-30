@@ -9,6 +9,8 @@ import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.render.LightLayer;
+import dev.voidcraft.adapter.fabric.tractor.TractorRegistrations;
+import dev.voidcraft.adapter.fabric.client.tractor.look.EmitterTold;
 import dev.voidcraft.adapter.fabric.client.tractor.look.TractorLive;
 import dev.voidcraft.adapter.fabric.client.tractor.look.TractorLook;
 import dev.voidcraft.adapter.fabric.client.tractor.look.TractorShaders;
@@ -20,6 +22,7 @@ import dev.voidcraft.model.tractor.TractorBeamStyle;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.client.renderer.GameRenderer;
@@ -52,6 +55,9 @@ public final class TractorBeamRenderer {
     public static void registerAll() {
         TractorShaders.register();
         TractorLive.registerAll();
+        // The Graviton model of every emitter, moved by what the server says of it (cold when it said nothing).
+        BlockEntityRendererRegistry.register(TractorRegistrations.EMITTER_BLOCK_ENTITY,
+                context -> TractorLook.renderer(EmitterTold.watch()));
         WorldRenderEvents.START.register(context -> TractorLook.begin(context.world(),
                 TractorBeamClientState.seconds(clampUnit(context.tickDelta())), beams(context)));
         // The first thing after the pass over block entities, whatever the player looks at.
