@@ -1209,7 +1209,13 @@ final class BridgeTactical {
         if (h < 4) {
             return;
         }
-        int colour = f.relationRgb(f.designated.relation().orElse(null));
+        var relation = f.designated.relation().orElse(null);
+        int colour = relation == null || f.config.colorSafePalette() ? f.relationRgb(relation) : switch (relation) {
+            case HOSTILE -> RED;
+            case FRIENDLY -> GREEN;
+            case NEUTRAL -> 0xe9d9a0;
+            case SUSPECT -> f.relationRgb(relation);
+        };
         g.p.additive();
         g.fill(x + .3 * g.k, box.y() + g.u(24), 1.2 * g.k, g.u(21), colour, .85 * reveal);
         g.p.normal();
@@ -1238,11 +1244,8 @@ final class BridgeTactical {
         g.paint(l - g.u(2), y + g.u(2), badge, g.u(11), 2, sc, blend(0x0a1a24, sc, .30),
                 blend(0x061019, sc, .18), 1, .9, .7);
         g.text(state, l + g.u(2), y + 7.5 * g.k, badge - g.u(6), blend(sc, WHITE, .35));
-        int mark = blend(colour, WHITE, .3);
-        g.fill(r - 8 * g.k, y + 6.5 * g.k, 7 * g.k, 2 * g.k, mark, .9);
-        if (!info) {
-            g.fill(r - 5.5 * g.k, y + 4 * g.k, 2 * g.k, 7 * g.k, mark, .9);
-        }
+        (info ? BridgeIcon.MINUS : BridgeIcon.PLUS).draw(g, r - 4.5 * g.k, y + 7.5 * g.k,
+                9 * g.k, blend(colour, WHITE, .3), .9);
         var hull = f.target.readings().hull();
         int bar = l + g.u(40), span = Math.max(1, r - bar - g.u(29));
         g.text(t("hull"), l, y + g.u(21), g.u(32), DIM);
@@ -1256,11 +1259,11 @@ final class BridgeTactical {
         g.right(hull(), r, y + g.u(21), g.u(28), WHITE);
         int polar = directBand(dev.voidcraft.model.sensor.KnowledgeField.HULL_POLARIZATION, 2);
         g.text(t("polar"), l, y + g.u(32), w * .38, DIM);
-        g.right(t(polar < 0 ? "not_read" : polar == 0 ? "off" : "on"), r, y + g.u(32), w * .55,
-                polar < 0 ? DIM : polar == 0 ? INK : VIOLET);
+        int polarTint = polar < 0 ? DIM : polar == 0 ? INK : 0xa98cff;
+        g.right(t(polar < 0 ? "not_read" : polar == 0 ? "off" : "on"), r, y + g.u(32), w * .55, polarTint);
         if (polar == 1) {
             g.fill(l + g.u(length(t("polar")) + 2), y + g.u(30), 3 * g.k, 3 * g.k,
-                    VIOLET, polarLamp(polar, g.time, still || f.config.flashReduced()));
+                    polarTint, polarLamp(polar, g.time, still || f.config.flashReduced()));
         }
         assessmentShields(l, r, y, bar, colour, dt, still, deep);
         g.p.unclip();
@@ -1293,7 +1296,10 @@ final class BridgeTactical {
             java.util.Arrays.fill(previousCharge, -1);
             java.util.Arrays.fill(faceUntil, 0);
             g.text(t("shield"), l, y + g.u(43), g.u(38), DIM);
-            g.print(t("scan_her_first"), r, y + g.u(43), r - bar, .9, GOLD, 2);
+            double alpha = g.p.alpha;
+            g.p.alpha *= .9;
+            g.right(t("scan_her_first"), r, y + 42.5 * g.k, r - bar, GOLD);
+            g.p.alpha = alpha;
             return;
         }
         if (info) {
@@ -1349,7 +1355,8 @@ final class BridgeTactical {
             g.fill(l, y + g.u(106), w, .6 * g.k, colour, .35);
             var charges = HoloDefensePage.charges(f);
             boolean off = ShieldPowerControl.of(f.readout).offered().orElse(false);
-            String mine = charges == null ? t("not_read") : Math.round(java.util.Arrays.stream(charges).sum() * 100 / 6) + "%";
+            String mine = charges == null ? t("not_read")
+                    : Math.round(java.util.Arrays.stream(charges).sum() * 100 / 6) + "%";
             g.text(t("your_shield"), l, y + 112.5 * g.k, w * .57, DIM);
             g.right(off ? t("off") : mine, r, y + 112.5 * g.k, w * .41, off ? GOLD : WHITE);
             // Transport lock is distinct from the weapons solution and has no Tactical disclosure.
@@ -1358,7 +1365,10 @@ final class BridgeTactical {
             String crew = crewReading();
             g.text(t("life_signs"), l, y + 132.5 * g.k, w * .5, DIM);
             g.right(crew, r, y + 132.5 * g.k, w * .49, crew.equals(t("not_read")) ? DIM : 0xffc27a);
-            g.print(t("white_side"), l, y + 142 * g.k, w, .85, DIM, 0);
+            double alpha = g.p.alpha;
+            g.p.alpha *= .85;
+            g.text(t("white_side"), l, y + 142.5 * g.k, w, DIM);
+            g.p.alpha = alpha;
             return;
         }
         int side = near >= 0 ? near : currentImpact().flatMap(FireResult::face).map(Enum::ordinal).orElse(-1);
