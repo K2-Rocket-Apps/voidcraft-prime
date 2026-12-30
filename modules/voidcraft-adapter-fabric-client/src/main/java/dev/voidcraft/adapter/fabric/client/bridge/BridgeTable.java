@@ -461,7 +461,6 @@ final class BridgeTable {
         if (next != token) {
             token = next;
             born = last = touched = f.nowMs;
-            java.util.Arrays.fill(busVersion, 0);
             java.util.Arrays.fill(found, -1);
             touched -= own ? 5000 : 3000;
             spin = glass = 0;
@@ -763,8 +762,7 @@ final class BridgeTable {
         faceColour(rgb, alpha, 2);
     }
 
-    private final int[] busVersion = new int[8];
-    private final long[] busAt = new long[8];
+    final TacticalNetworkTrace trace = new TacticalNetworkTrace();
 
     private void networkLabel(TacticalHoloScreen screen, HullSilhouetteProjection model, List<TargetDesk.Part> parts,
             double high, AimSpec.Salvo order, dev.voidcraft.model.sensor.PowerNetworkReading network) {
@@ -790,14 +788,13 @@ final class BridgeTable {
         double tx = Math.max(area.x() + g.u(10), Math.min(area.right() - g.u(28), b[0]));
         double ty = Math.max(area.y() + g.u(44), Math.min(area.bottom() - g.u(40), b[1]));
         int slot = network.index() - 1;
-        if (busVersion[slot] != network.version()) {
-            busVersion[slot] = network.version();
-            busAt[slot] = g.f.nowMs;
+        if (trace.progress(network) < 1) {
+            return;
         }
         boolean selected = order != null && order.networkIndex() == network.index()
                 && order.networkVersion() == network.version();
         double alpha = order != null && order.networkIndex() != 0 && !selected ? .45 : 1;
-        double age = g.f.config.motionReduced() ? 1 : (g.f.nowMs - busAt[slot]) * .001;
+        double age = g.f.config.motionReduced() ? 1 : (g.f.nowMs - trace.foundAt(network)) * .001;
         double t = Math.min(1, age / .30) - 1;
         double spring = 1 + t * t * (2.4 * t + 1.4);
         alpha *= Math.min(1, age / .1);
@@ -859,6 +856,15 @@ final class BridgeTable {
                     TargetDesk.pick(screen, f, part.index());
                 } else {
                     networks.stream().filter(net -> net.index() == selectedBus).findFirst().ifPresent(net -> {
+                        if (trace.progress(net) < 1) {
+                            trace.prefer(net);
+                            return;
+                        }
+                        if (salvo != null && salvo.networkIndex() == net.index()
+                                && salvo.networkVersion() == net.version()) {
+                            TargetDesk.pick(screen, f, part.index());
+                            return;
+                        }
                         var order = AimSpec.Salvo.network(net.index(), net.version(),
                                 salvo != null && salvo.destroy(), salvo != null && salvo.spread());
                         screen.submitSet(f.designated.token().value(), order.argument());

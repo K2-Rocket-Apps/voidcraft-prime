@@ -22,6 +22,7 @@ import dev.voidcraft.client.tactical.holo.WeaponFamily;
 import dev.voidcraft.model.firecontrol.FireResult;
 import dev.voidcraft.model.firecontrol.SalvoCount;
 import dev.voidcraft.model.sensor.IffRelation;
+import dev.voidcraft.model.sensor.PowerNetworkReading;
 import dev.voidcraft.model.sensor.SensorMode;
 import dev.voidcraft.adapter.fabric.bridge.TacticalFleetLinks.Action;
 import dev.voidcraft.model.sensor.SubsystemClass;
@@ -236,6 +237,7 @@ final class BridgeTactical {
     }
 
     private void letGo() {
+        targetTable.trace.cancel();
         volley.hold();
         if (f.seatDesignates() && !(aim(f) instanceof AimSpec.Centre)) {
             screen.send(TacticalAimButtons.CENTRE);
@@ -324,6 +326,14 @@ final class BridgeTactical {
         b = g.rail.inset(g.u(4));
         parts = tableParts(f);
         selection = aim(f) instanceof AimSpec.Salvo s ? s : null;
+        if (page != HoloPage.TARGET || screen.tab != 1 || overlay != 0 || !screen.bound() || client.isPaused()) {
+            targetTable.trace.cancel();
+        }
+        var ready = targetTable.trace.step(f.seatDesignates() ? f.designated.token().value() : -1,
+                networks(contact(f)), f.nowMs, f.config.motionReduced());
+        if (ready != null) {
+            pickNetwork(ready);
+        }
         boolean wasFiring = volley.active();
         if (overlay != 0 || client.isPaused() || engaged()) {
             volley.hold();
@@ -520,7 +530,7 @@ final class BridgeTactical {
         double tw = Math.max(54, Math.min(88, (g.w / g.k - 420) / 6));
         double x = g.w - g.k * (2 + 6 * (tw + 2));
         double vesselX = (16 + 1.5 * length(title)) * g.k;
-        g.print(vessel(), vesselX, 12 * g.k, x - 178 * g.k - vesselX, 1, blend(CYAN, DIM, .5), 0);
+        g.print(vessel(), vesselX, 12 * g.k, g.w - vesselX, 1, blend(CYAN, DIM, .5), 0);
         boolean waiting = screen.fleet().pending() != Action.NONE;
         g.capped(new Box((int) Math.round(x - 170 * g.k), keyY, g.u(80), keyH), "J", t("tablet"), null,
                 0x65b4ee, overlay == 2, () -> shortcut(GLFW.GLFW_KEY_J));
@@ -1194,21 +1204,15 @@ final class BridgeTactical {
         y += g.u(25);
         if (screen.tab == 1) {
             var buses = networks(contact(f));
+            int per = Math.max(1, Math.min(buses.size(), 3));
+            int height = g.u(buses.size() > 6 ? 21 : buses.size() > 3 ? 25 : 30);
             for (int i = 0; i < buses.size(); i++) {
-                var net = buses.get(i);
-                boolean lit = selection != null && selection.networkIndex() == net.index()
-                        && selection.networkVersion() == net.version();
-                var next = AimSpec.Salvo.network(net.index(), net.version(),
-                        selection != null && selection.destroy(), selection != null && selection.spread());
-                int colour = BUS[net.index() - 1];
-                String name = letter(net.index()) + "  " + Integer.bitCount(net.members()) + " " + t("parts");
-                g.key(cell(b, i, buses.size() < 3 ? 1 : 4, y, g.u(22)), name, colour, lit,
-                        () -> screen.submitSet(f.designated.token().value(), next.argument()));
+                networkKey(cell(b, i, per, y, height), buses.get(i));
             }
             if (buses.isEmpty()) {
                 g.text(t("scan_her_first"), b.x(), y + g.u(11), b.w(), GOLD);
             }
-            y += g.u(buses.size() > 4 || buses.size() == 2 ? 51 : 29);
+            y += (height + g.u(3)) * Math.max(1, (buses.size() + per - 1) / per);
         } else if (screen.tab == 2) {
             blocks(b, y);
             y += g.u(57);
@@ -1269,6 +1273,80 @@ final class BridgeTactical {
         g.fire(new Box(b.x(), y, b.w(), g.u(31)), t(engaged() ? "hold_fire" : "fire"), fire(), engaged());
         y += g.u(39);
         enemy(b, y);
+    }
+
+    private void pickNetwork(PowerNetworkReading net) {
+        if (!f.seatDesignates() || !networks(contact(f)).contains(net)) {
+            return;
+        }
+        var next = AimSpec.Salvo.network(net.index(), net.version(),
+                selection != null && selection.destroy(), selection != null && selection.spread());
+        screen.submitSet(f.designated.token().value(), next.argument());
+    }
+
+    private void networkKey(Box key, PowerNetworkReading net) {
+        var trace = targetTable.trace;
+        double progress = trace.progress(net);
+        boolean found = progress == 1;
+        boolean on = found ? selection != null && selection.networkIndex() == net.index()
+                && selection.networkVersion() == net.version() : trace.waiting(net);
+        int colour = BUS[net.index() - 1];
+        int total = 0, working = 0, batteries = 0;
+        boolean unknown = false;
+        for (var part : parts) {
+            if (part.index() >= 16 || (net.members() & 1 << part.index()) == 0) {
+                continue;
+            }
+            if (part.type() == SubsystemClass.POWER_PLANT) {
+                total++;
+                unknown |= part.hp() < 0;
+                if (part.hp() > 45) {
+                    working++;
+                }
+            } else if (part.type() == SubsystemClass.POWER_STORAGE) {
+                unknown |= part.hp() < 0;
+                if (part.hp() > 45) {
+                    batteries++;
+                }
+            }
+        }
+        boolean dark = found && !unknown && total > 0 && working + batteries == 0;
+        g.button(key, dark && !on ? 0x5a2a2e : found || on ? colour : 0x4e7484, on, true);
+        Box badge = new Box(key.x() + g.u(4), key.y() + g.u(4), g.u(13), g.u(13));
+        g.surface(badge, colour, blend(0x0a1a24, colour, found ? .55 : .2), 0x050d14, 1, 1, false);
+        g.print(letter(net.index()), key.x() + g.u(11), key.y() + g.u(10.5), g.u(11), 1, WHITE, 1);
+        int x = key.x() + g.u(21), w = key.w() - g.u(24), y = key.y();
+        if (found) {
+            String status = dark ? t("dark") : total == 0 ? Integer.bitCount(net.members()) + " " + t("parts")
+                    : (unknown ? "?" : working) + " " + t("of") + " " + total;
+            g.text(status, x, y + g.u(7.5), w, dark ? 0xff6a70 : WHITE);
+            g.text(t(total == 0 ? "power" : total == 1 ? "reactor" : "reactors"),
+                    x, y + g.u(17), w, on ? WHITE : blend(INK, colour, .12));
+            double age = (f.nowMs - trace.foundAt(net)) / 600.;
+            if (age < 1 && !f.config.flashReduced()) {
+                g.p.additive();
+                g.fill(key.x(), y, key.w(), key.h(), colour, .35 * (1 - age));
+                g.p.normal();
+            }
+        } else {
+            g.text(t(progress > 0 ? "finding" : "looking"), x, y + g.u(7.5), w, WHITE);
+            double top = y + g.u(16) + g.lift(key.x(), y), width = w - g.u(2);
+            g.fill(x, top, width, g.u(3), 0x02070b, .8);
+            g.fill(x, top, width * progress, g.u(3), colour, 1);
+            if (progress > 0) {
+                g.fill(x + width * progress - g.k, top - g.k, 1.6 * g.k, 5 * g.k, WHITE, 1);
+            }
+        }
+        g.hit(key, () -> {
+            if (!found) {
+                trace.prefer(net);
+            } else if (on && !volley.active()) {
+                letGo();
+            } else {
+                trace.cancel();
+                pickNetwork(net);
+            }
+        }, null);
     }
 
     private void blocks(Box panel, int y) {
