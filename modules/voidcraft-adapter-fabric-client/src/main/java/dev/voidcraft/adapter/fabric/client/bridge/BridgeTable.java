@@ -420,7 +420,8 @@ final class BridgeTable {
         double since = (f.nowMs - strikeAt) * .001;
         double wave = !calm && aimed && build >= 1 ? (f.nowMs - screen.focusAt) / 340.0 : -1;
         g.pass(BridgePrograms.HULL);
-        boolean depth = surface.render(g, camera, build, high, glass, wave, !calm && flashHull ? Math.exp(-since * 6) : 0,
+        boolean depth = surface.render(g, camera, build, high, glass, wave,
+                !calm && flashHull ? Math.exp(-since * 6) : 0,
                 yaw, pitch, centreX, centreY, own ? shields ? 0x4a90b8 : 0x4c84b0 : 0x3c8fb4, own, shields);
         try {
             if (build >= 1 && target != null) {

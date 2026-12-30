@@ -18,19 +18,22 @@ final class TacticalCues {
     private long token = -1;
     private long fire = -1, ship = -1, volley = -1, nextLaunch, nextHit;
     private FireOutcome outcome;
+    private boolean soundingVolley;
     private long nextEffect;
     private long nextLock;
     private int working;
     private boolean locked, scanned, initialised;
     private AimSpec aim = AimSpec.centre();
 
-    void tick(TacticalHoloFrame frame, AimSpec.Salvo selection, List<TargetDesk.Part> parts) {
+    void tick(TacticalHoloFrame frame, AimSpec.Salvo selection, List<TargetDesk.Part> parts,
+            boolean armed) {
         long seat = frame.ship.orElse(-1L);
         if (ship != seat) {
             initialised = false;
             ship = seat;
             volley = fire = -1;
             outcome = null;
+            soundingVolley = false;
             nextLock = nextEffect = nextLaunch = nextHit = 0;
         }
         var contact = TargetDesk.contact(frame);
@@ -39,6 +42,12 @@ final class TacticalCues {
         boolean deep = contact != null && contact.tier() == ScanTier.DEEP;
         boolean lock = target > 0 && frame.lock == LockState.LOCKED;
         var current = TargetDesk.aim(frame);
+        if (soundingVolley && (!armed || changed)) {
+            if (!changed && lock && current.equals(aim)) {
+                play("hold", .10f);
+            }
+            soundingVolley = false;
+        }
         int alive = 0;
         int offline = 0;
         for (var part : parts) {
@@ -78,6 +87,10 @@ final class TacticalCues {
         // cannot distinguish a shield from plating, or even identify the affected contact.
         frame.ship.flatMap(FireResultClientState::salvo).ifPresent(result -> {
             if (initialised && volley != result.sequence() && result.total(SalvoCount.FIRED) > 0) {
+                if (armed && !soundingVolley) {
+                    soundingVolley = true;
+                    play("fire", .094f);
+                }
                 boolean launch = result.banks().stream().anyMatch(bank -> bank.count(SalvoCount.FIRED) > 0
                         && bank.bank().family() == BankFamily.LAUNCHER);
                 discharge(frame.nowMs, launch);
@@ -90,13 +103,16 @@ final class TacticalCues {
                     case LAUNCHED, FIRED -> discharge(frame.nowMs, result.outcome() == FireOutcome.LAUNCHED);
                     case HIT_SHIELD, HIT_HULL -> {
                         if (frame.nowMs >= nextHit) {
-                            if (result.blocksDestroyed() > 0) {
+                            if (result.faceCollapsed()) {
+                                play("shielddown", .12f);
+                                nextHit = frame.nowMs + 500;
+                            } else if (result.blocksDestroyed() > 0) {
                                 play("partdead", .24f);
                                 nextHit = frame.nowMs + 350;
                             } else {
                                 boolean shield = result.outcome() == FireOutcome.HIT_SHIELD;
-                                play(shield ? "shieldhit" : "hullhit", shield ? .071f : .12f);
-                                nextHit = frame.nowMs + (shield ? 280 : 300);
+                                play(shield ? "shieldhit" : "hullhit", shield ? .071f : .15f);
+                                nextHit = frame.nowMs + (shield ? 280 : 260);
                             }
                         }
                     }

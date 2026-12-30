@@ -33,13 +33,21 @@ class TacticalHoloWordsTest {
     @Test
     void bridgePassesAreCompleteAndUseTheBatchedVertexFormat() throws IOException {
         Path root = Path.of("modules/voidcraft-adapter-fabric-client/src/main/resources/assets/voidcraft/shaders/core");
-        for (String pass : List.of("glass", "table", "hull", "edges", "scan", "parts", "lock", "shield",
+        for (String pass : List.of("glass", "table", "voxels", "hull", "edges", "scan", "parts", "lock", "shield",
                 "polar", "signal", "projection")) {
             String name = "bridge_" + pass;
             JsonObject program = JsonParser.parseString(Files.readString(root.resolve(name + ".json")))
                     .getAsJsonObject();
             assertTrue(program.has("blend"), "opaque overlay masks the console " + name);
-            assertTrue(program.getAsJsonObject("blend").get("srcrgb").getAsString().equals("srcalpha"));
+            JsonObject blend = program.getAsJsonObject("blend");
+            // The voxel and shield passes premultiply light and must not attenuate it a second time.
+            String src = pass.equals("voxels") || pass.equals("shield") ? "1" : "srcalpha";
+            assertTrue(src.equals(blend.get("srcrgb").getAsString()), name);
+            if (pass.equals("voxels")) {
+                assertTrue("1-srcalpha".equals(blend.get("dstrgb").getAsString()));
+            } else if (pass.equals("shield")) {
+                assertTrue("1-srccolor".equals(blend.get("dstrgb").getAsString()));
+            }
             for (String stage : List.of("vertex", "fragment")) {
                 assertTrue(program.get(stage).getAsString().equals("voidcraft:" + name));
             }

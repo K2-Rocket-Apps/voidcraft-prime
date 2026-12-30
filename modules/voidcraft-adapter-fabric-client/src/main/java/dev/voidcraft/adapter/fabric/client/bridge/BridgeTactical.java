@@ -45,7 +45,7 @@ final class BridgeTactical {
     private long changed;
     private HoloPage page;
     private int compact;
-    private double magnification = 1.95;
+    private double magnification = 1.30;
     private boolean hitView;
     private double opticalX, opticalY;
 
@@ -172,7 +172,7 @@ final class BridgeTactical {
             volley.update(screen, f, parts);
         }
         table.firing = volley.active();
-        cues.tick(f, selection, parts);
+        cues.tick(f, selection, parts, volley.active());
         recordEvents();
         Box box = tableBounds();
         table.selectedFace = face;
@@ -1369,7 +1369,7 @@ final class BridgeTactical {
         g.p.flushText();
         g.p.clip(box.x(), box.y(), box.w(), box.h());
         g.p.clip(x, y, w, h);
-        trackedPicture(view, viewport, 2.15, 0, 0);
+        trackedPicture(view, viewport, 1.64, 0, 0);
         g.p.unclip();
         g.pass(BridgePrograms.GLASS);
         g.p.outline(new double[] {x, y, x + w, y, x + w, y + h, x, y + h}, 4, RED, .9, g.k);
@@ -1444,7 +1444,7 @@ final class BridgeTactical {
         Runnable[] ops = {() -> {
             follow = true;
             hitView = false;
-            magnification = 1.95;
+            magnification = 1.30;
             opticalX = opticalY = 0;
         }, () -> {
             follow = true;

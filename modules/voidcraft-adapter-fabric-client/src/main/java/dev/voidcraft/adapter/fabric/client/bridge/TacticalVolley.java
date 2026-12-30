@@ -2,6 +2,8 @@ package dev.voidcraft.adapter.fabric.client.bridge;
 
 import dev.voidcraft.adapter.fabric.bridge.TacticalBankButtons;
 import dev.voidcraft.adapter.fabric.client.tactical.FireResultClientState;
+import dev.voidcraft.model.firecontrol.SalvoCount;
+import dev.voidcraft.model.firecontrol.SalvoResult;
 import dev.voidcraft.model.lock.LockState;
 import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.targeting.AimSpec;
@@ -13,6 +15,7 @@ final class TacticalVolley {
     private AimSpec order;
     private Object readiness;
     private boolean waiting;
+    private int refusedBanks;
 
     boolean active() {
         return order != null;
@@ -25,6 +28,7 @@ final class TacticalVolley {
     void hold() {
         order = null;
         waiting = false;
+        refusedBanks = 0;
         readiness = null;
     }
 
@@ -32,10 +36,25 @@ final class TacticalVolley {
         return f.ship.flatMap(FireResultClientState::salvo).map(result -> result.sequence()).orElse(-1L);
     }
 
+    // A charged mount may bear on a target beyond its reach. Such a bank cannot trigger
+    // another automatic order on its own, even when a fresh readiness report arrives.
+    static int refusedBanks(SalvoResult result) {
+        int mask = 0;
+        for (var bank : result.banks()) {
+            if (bank.count(SalvoCount.FIRED) == 0 && (bank.count(SalvoCount.OUT_OF_RANGE) > 0
+                    || bank.count(SalvoCount.OWN_HULL) > 0 || bank.count(SalvoCount.HELD) > 0
+                    || bank.count(SalvoCount.CLOAKED) > 0)) {
+                mask |= 1 << bank.bank().index();
+            }
+        }
+        return mask;
+    }
+
     boolean ready(TacticalHoloFrame f) {
         return f.seatDesignates() && !f.foreignTarget && f.lock == LockState.LOCKED && f.ship.isPresent()
                 && f.reportHeldTicks <= 20 && f.banks.fireAllBearing().enabled()
-                && f.readiness.filter(r -> r.targetKnown() && r.banks().stream().anyMatch(b -> b.readyBearing() > 0))
+                && f.readiness.filter(r -> r.targetKnown() && r.banks().stream().anyMatch(b ->
+                        b.readyBearing() > 0 && (refusedBanks & 1 << b.bank().index()) == 0))
                         .isPresent();
     }
 
@@ -98,10 +117,12 @@ final class TacticalVolley {
                 return;
             }
             waiting = false;
-            if (f.ship.flatMap(FireResultClientState::salvo).filter(s -> s.refused().isPresent()).isPresent()) {
+            var result = FireResultClientState.salvo(ship).orElse(null);
+            if (result == null || result.refused().isPresent() || result.total(SalvoCount.FIRED) == 0) {
                 hold();
                 return;
             }
+            refusedBanks = refusedBanks(result);
         }
         if (f.nowMs < next || !ready(f) || f.readiness.orElse(null) == readiness) {
             return;

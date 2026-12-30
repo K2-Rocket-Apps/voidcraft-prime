@@ -272,7 +272,8 @@ final class ClientAssetCompletenessTest {
             // so adding UI samples cannot increase the allowance for any combat cue.
             long seatBytes = 0;
             for (String key : List.of("pickblock", "picksys", "pickzone", "picknet", "pickship", "scanned",
-                    "lock", "beam", "torp", "partdead", "partoff", "shieldhit", "hullhit")) {
+                    "lock", "fire", "hold", "beam", "torp", "partdead", "partoff", "shieldhit", "shielddown",
+                    "hullhit")) {
                 String event = "tactical." + key;
                 eventPaths.add(event);
                 String resource = "sounds/tactical/" + key + ".ogg";
