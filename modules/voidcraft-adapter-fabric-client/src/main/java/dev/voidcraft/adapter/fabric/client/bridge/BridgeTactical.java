@@ -151,7 +151,7 @@ final class BridgeTactical {
             if (page == HoloPage.TARGET) {
                 targetCard(box);
             } else if (page == HoloPage.WEAPONS || page == HoloPage.DEFENSE) {
-                symbol(1, 12, box.y() + 13, GREEN);
+                BridgeIcon.SHIP.draw(g, 12, box.y() + 13, g.u(11), GREEN, 1);
                 g.text(t("your_ship"), 22, box.y() + 13, box.w() / 2, GREEN);
                 shipsKey(box);
                 if (page == HoloPage.DEFENSE) {
@@ -219,8 +219,12 @@ final class BridgeTactical {
             g.p.outline(new double[] {x0, y0, x0 + size, y0, x0 + size, y0 + size, x0, y0 + size},
                     4, CYAN, .78, 1);
             g.print(Integer.toString(tab.ordinal() + 1), x0 + size * .5, y0 + size * .5, size - 2, .89, INK, 1);
-            g.print(upper(Component.translatable(tab.nameKey())), x0 + size + (at.w() - size - 4) * .5,
-                    at.y() + at.h() * .5, at.w() - size - 9, 1, selected ? WHITE : INK, 1);
+            int icon = g.u(10);
+            BridgeIcon.PAGE[tab.ordinal()].draw(g, x0 + size + icon * .67, at.y() + at.h() * .5, icon,
+                    selected ? WHITE : CYAN, selected ? 1 : .85);
+            int start = x0 + size + icon + 4;
+            g.print(upper(Component.translatable(tab.nameKey())), start + (at.right() - start) * .5,
+                    at.y() + at.h() * .5, at.right() - start - 4, 1, selected ? WHITE : INK, 1);
             g.hit(at, () -> show(tab), null);
             if (tab == page) {
                 g.fill(at.x() + 6, at.bottom() + 1, at.w() - 12, 1.6, CYAN, 1);
@@ -276,7 +280,7 @@ final class BridgeTactical {
     private void shipsKey(Box box) {
         Box link = new Box(box.right() - g.u(63), box.y() + 4, g.u(58), g.u(18));
         g.key(link, t("ships"), CYAN, false, () -> show(HoloPage.BATTLESPACE));
-        symbol(4, link.x() + g.u(9), link.y() + link.h() / 2, CYAN);
+        BridgeIcon.MAP.draw(g, link.x() + g.u(9), link.y() + link.h() / 2, g.u(11), CYAN, 1);
     }
 
     private void foot(Box box) {
@@ -409,8 +413,7 @@ final class BridgeTactical {
             boolean works = count(group, true) > 0;
             int px = x + g.u(57 + i * 51);
             if (known && works) {
-                g.p.line(px, y, px + 3, y + 3, GREEN, 1, 1.35);
-                g.p.line(px + 3, y + 3, px + 8, y - 3, GREEN, 1, 1.35);
+                BridgeIcon.OK.draw(g, px + g.u(4), y, g.u(9), GREEN, 1);
             } else {
                 g.text(known ? "x" : "?", px, y, 8, known ? RED : DIM);
             }
@@ -552,7 +555,7 @@ final class BridgeTactical {
                 int colour = SYSTEM[index];
                 g.plate(tile, colour, lit ? .35 : f.over(tile) ? .24 : .105, lit);
                 int cx = tile.x() + g.u(9), cy = tile.y() + g.u(8);
-                symbol(index, cx, cy, colour);
+                BridgeIcon.GROUP[index].draw(g, cx, cy, g.u(11), colour, n > 0 ? 1 : .4);
                 if (n > 0) {
                     g.fill(cx + 8, cy - 2, tile.right() - cx - 13, 4, RED, .38);
                     g.fill(cx + 8, cy - 2, (tile.right() - cx - 13) * count(group, true) / (double) n,
@@ -595,23 +598,6 @@ final class BridgeTactical {
                 selection == null && aim(f) instanceof AimSpec.Centre ? null : fire());
         y += g.u(39);
         enemy(b, y);
-    }
-
-    private void symbol(int i, int x, int y, int colour) {
-        int r = g.u(4);
-        if (i == 0 || i >= 4) {
-            g.p.ring(x, y, r, colour, 1, 1.7);
-            g.fill(x - r - 2, y, r * 2 + 4, 1, colour, 1);
-            g.fill(x, y - r - 2, 1, r * 2 + 4, colour, 1);
-        } else if (i == 3) {
-            g.p.line(x + 3, y - r, x - 3, y, colour, 1, 2);
-            g.p.line(x - 3, y, x + 3, y, colour, 1, 2);
-            g.p.line(x + 3, y, x - 3, y + r, colour, 1, 2);
-        } else {
-            g.p.outline(new double[] {x - r, y - r, x + r, y - r, x + r, y, x, y + r, x - r, y},
-                    5, colour, 1, 1);
-            g.fill(x, y - r, 1, r * 2, colour, 1);
-        }
     }
 
     private static String faceName(int face) {
@@ -798,13 +784,14 @@ final class BridgeTactical {
             var family = card.family();
             Box at = cell(b, i++, 3, y, g.u(29));
             boolean chosen = f.board.selected() == family;
-            g.plate(at, SYSTEM[family.ordinal()], chosen ? .29 : .13, chosen);
-            symbol(family.ordinal(), at.x() + g.u(9), at.y() + g.u(10), SYSTEM[family.ordinal()]);
+            g.plate(at, BridgeIcon.tint(family), chosen ? .29 : .13, chosen);
+            BridgeIcon.weapon(family).draw(g, at.x() + g.u(9), at.y() + g.u(10), g.u(11),
+                    BridgeIcon.tint(family), 1);
             g.print(upper(Component.translatable(family.nameKey())), at.x() + at.w() * .57,
                     at.y() + g.u(8), at.w() - g.u(18), .98, INK, 1);
             g.print(card.ready() + " / " + card.total(), at.x() + at.w() * .5, at.y() + g.u(18),
                     at.w() - 5, .91, card.ready() > 0 ? GREEN : DIM, 1);
-            g.fill(at.x() + 4, at.bottom() - 3, at.w() - 8, 1, SYSTEM[family.ordinal()], 1);
+            g.fill(at.x() + 4, at.bottom() - 3, at.w() - 8, 1, BridgeIcon.tint(family), 1);
             g.hit(at, () -> {
                 TacticalHoloScreen.family(family);
                 overlay = 4;
@@ -1020,7 +1007,7 @@ final class BridgeTactical {
             Box lens = cell(b, i, 4, y, g.u(30));
             g.plate(lens, CYAN, i == 0 && follow ? .26 : .09, i == 0 && follow);
             int centre = lens.x() + lens.w() / 2;
-            symbol(i == 3 ? 1 : i, centre, y + g.u(9), CYAN);
+            BridgeIcon.LENS[i].draw(g, centre, y + g.u(9), g.u(11), CYAN, 1);
             g.print(labels[i], centre, y + g.u(22), lens.w() - 6, .96, INK, 1);
             g.hit(lens, ops[i], null);
         }

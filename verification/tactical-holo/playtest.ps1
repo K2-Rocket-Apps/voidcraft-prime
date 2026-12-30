@@ -23,8 +23,17 @@ New-Item -Path $game -ItemType Directory | Out-Null
     'guiScale:2'
     'renderDistance:10'
     'narrator:0'
+    'soundCategory_music:0.0'
+    'soundCategory_record:0.0'
     'tutorialStep:none'
 ) | Set-Content -LiteralPath (Join-Path $game 'options.txt') -Encoding Ascii
+if ($Smoke -and $env:VOIDCRAFT_TACTICAL_CAPTURE -eq '1') {
+    $env:ALSOFT_CONF = Join-Path $game 'alsoft.ini'
+    $env:ALSOFT_DRIVERS = "wave"
+    $audio = (Join-Path $game 'tactical.wav').Replace('\', '/')
+    @('[general]', 'channels = stereo', 'sample-type = int16', 'frequency = 48000', '[wave]', "file = $audio") |
+        Set-Content -LiteralPath $env:ALSOFT_CONF -Encoding Ascii
+}
 Write-Host "Tactical playtest files in $game"
 Write-Host "Follow $game\logs\latest.log for TACTICALTEST messages."
 Push-Location -LiteralPath $root

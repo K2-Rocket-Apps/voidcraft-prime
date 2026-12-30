@@ -292,7 +292,7 @@ final class BridgeTable {
             g.pass(BridgePrograms.PARTS);
             for (var mount : f.own.orElseThrow().mounts()) {
                 double r = Math.min(.047, surface.unit * .65);
-                cube(mount.x(), mount.y(), mount.z(), r, SYSTEM[mount.family().ordinal()], .94);
+                cube(mount.x(), mount.y(), mount.z(), r, BridgeIcon.tint(mount.family()), .94);
             }
         }
         if (!own && parts.isEmpty()) {

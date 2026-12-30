@@ -50,6 +50,67 @@ public final class TacticalPlaytest implements ClientModInitializer {
     private enum Phase { TITLE, JOIN, BUILD, STAGE, START, BOARD, OPEN, CONTACTS, LOCK, PICK, POWER, FIRE, ANSWER, TOUR, BLADE, RETURN, REVEALING, VERIFY, DONE }
 
     private Phase phase = Phase.TITLE;
+    private final Capture capture = new Capture();
+
+    /** The test client reads only its own render target. Each sample keeps its real presentation time. */
+    private static final class Capture {
+        private static final boolean ON = SMOKE && "1".equals(System.getenv("VOIDCRAFT_TACTICAL_CAPTURE"));
+        private java.nio.channels.FileChannel frames;
+        private java.io.BufferedWriter timing;
+        private java.nio.ByteBuffer pixels;
+        private long origin, last;
+        private int count;
+
+        void sample(Minecraft client, Phase phase, int page) throws IOException {
+            if (!ON || phase == Phase.DONE || phase == Phase.VERIFY) {
+                return;
+            }
+            long now = System.nanoTime();
+            if (now - last < 15_000_000L || count >= 2700) {
+                return;
+            }
+            var target = client.getMainRenderTarget();
+            int width = target.width, height = target.height;
+            Path directory = client.gameDirectory.toPath();
+            if (frames == null) {
+                origin = now;
+                frames = java.nio.channels.FileChannel.open(directory.resolve("tactical.rgba"),
+                        StandardOpenOption.WRITE, StandardOpenOption.CREATE_NEW);
+                timing = Files.newBufferedWriter(directory.resolve("frames.tsv"), StandardOpenOption.CREATE_NEW);
+                timing.write("frame\tseconds\tphase\tpage\twidth\theight\taudioBytes\n");
+                pixels = java.nio.ByteBuffer.allocateDirect(width * height * 4);
+            }
+            if (width * height * 4 != pixels.capacity()) {
+                throw new IOException("The recording window changed size");
+            }
+            last = now;
+            int previous = org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL11.GL_TEXTURE_BINDING_2D);
+            target.bindRead();
+            try {
+                pixels.clear();
+                org.lwjgl.opengl.GL11.glGetTexImage(org.lwjgl.opengl.GL11.GL_TEXTURE_2D, 0,
+                        org.lwjgl.opengl.GL11.GL_RGBA, org.lwjgl.opengl.GL11.GL_UNSIGNED_BYTE, pixels);
+            } finally {
+                com.mojang.blaze3d.platform.GlStateManager._bindTexture(previous);
+            }
+            while (pixels.hasRemaining()) {
+                frames.write(pixels);
+            }
+            Path sound = directory.resolve("tactical.wav");
+            timing.write(count++ + "\t" + (now - origin) * 1e-9 + "\t" + phase + "\t" + page
+                    + "\t" + width + "\t" + height + "\t" + (Files.exists(sound) ? Files.size(sound) : 0) + "\n");
+        }
+
+        void finish() throws IOException {
+            if (frames != null) {
+                timing.close();
+                frames.close();
+                frames = null;
+                pixels = null;
+                LOG.info("TACTICALTEST recorded {} frames", count);
+            }
+        }
+    }
     private int elapsed;
     private int wait;
     private boolean staged;
@@ -77,6 +138,21 @@ public final class TacticalPlaytest implements ClientModInitializer {
                 failed = text;
             }
         });
+        if (Capture.ON) {
+            net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
+                if (screen instanceof TacticalHoloScreen) {
+                    net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.afterRender(screen)
+                            .register((view, graphics, mouseX, mouseY, delta) -> {
+                                graphics.flush();
+                                try {
+                                    capture.sample(client, phase, tourPage);
+                                } catch (IOException ex) {
+                                    failed = ex.toString();
+                                }
+                            });
+                }
+            });
+        }
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
     }
 
@@ -207,13 +283,13 @@ public final class TacticalPlaytest implements ClientModInitializer {
                         && order.includes(TargetGroup.POWER)) {
                     readout += " aim=POWER";
                     LOG.info("TACTICALTEST server acknowledged POWER");
-                    next(Phase.FIRE, 4);
+                    next(Phase.FIRE, Capture.ON ? 32 : 4);
                 }
             }
             case FIRE -> {
                 grab(client, "03-power");
                 press(client, GLFW.GLFW_KEY_SPACE);
-                next(Phase.ANSWER, 8);
+                next(Phase.ANSWER, Capture.ON ? 24 : 8);
             }
             case ANSWER -> {
                 var result = FireResultClientState.salvo(ship);
@@ -226,14 +302,14 @@ public final class TacticalPlaytest implements ClientModInitializer {
                     }
                     readout += " fired=" + fired + " hit=" + result.get().total(SalvoCount.HIT);
                     press(client, GLFW.GLFW_KEY_2);
-                    next(Phase.TOUR, 18);
+                    next(Phase.TOUR, Capture.ON ? 46 : 18);
                 }
             }
             case TOUR -> {
                 grab(client, "page-" + tourPage);
                 if (++tourPage <= 6) {
                     press(client, GLFW.GLFW_KEY_1 + tourPage - 1);
-                    next(Phase.TOUR, 34);
+                    next(Phase.TOUR, Capture.ON ? 46 : 34);
                 } else {
                     press(client, GLFW.GLFW_KEY_1);
                     next(Phase.VERIFY, 10);
@@ -276,6 +352,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
                 }
             }
             case VERIFY -> {
+                capture.finish();
                 if (captured == (SMOKE ? 9 + motionFrames : 2) + extraShots
                         && client.screen instanceof TacticalHoloScreen holo) {
                     String ready = WORLD + " ship=" + ship + " " + readout + " " + holo.harnessState();
