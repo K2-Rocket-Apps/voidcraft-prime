@@ -4486,6 +4486,24 @@ public final class VoidcraftBootstrap implements ModInitializer {
                             return warp == null ? java.util.OptionalInt.empty() : warp.chaseTearIn(chaser);
                         }
 
+                        @Override
+                        public dev.voidcraft.model.warp.Warp.Refusal chaseOutrun(ShipKey chaser) {
+                            return warp == null ? dev.voidcraft.model.warp.Warp.Refusal.NONE
+                                    : warp.chaseOutrun(chaser);
+                        }
+
+                        @Override
+                        public java.util.OptionalDouble laneMetres(String from, String to) {
+                            return warp == null ? java.util.OptionalDouble.empty()
+                                    : warp.laneMetres(celestial(from), celestial(to));
+                        }
+
+                        @Override
+                        public java.util.OptionalDouble secondsPerLightYear() {
+                            return warp == null ? java.util.OptionalDouble.empty()
+                                    : java.util.OptionalDouble.of(warp.secondsPerLightYear());
+                        }
+
                         private dev.voidcraft.model.celestial.CelestialKey celestial(String key) {
                             int colon = key.indexOf(':');
                             return new dev.voidcraft.model.celestial.CelestialKey(key.substring(0, colon),
