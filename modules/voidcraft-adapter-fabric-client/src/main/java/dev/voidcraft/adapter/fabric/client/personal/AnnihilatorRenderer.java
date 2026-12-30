@@ -95,9 +95,23 @@ final class AnnihilatorRenderer {
         return stack.is(PersonalCombatRegistrations.ANNIHILATOR);
     }
 
-    static PhaserHold.Vec tip(LivingEntity body) {
-        boolean lance = AxMode.of(body.getMainHandItem()) == AxMode.PENETRATOR;
-        return new PhaserHold.Vec(8, 9.07, lance ? -15.64 : -11.5);
+    static PhaserHold.Vec tip(LivingEntity body, float partial) {
+        if (rig == null) {
+            return new PhaserHold.Vec(8, 9.07, -15.64);
+        }
+        var motion = AxEffects.motion(body.getId());
+        AxMode selected = AxMode.of(body.getMainHandItem());
+        Mode mode = MODES[selected.ordinal()];
+        Frame pose = motion != null && motion.mode() == selected && motion.kind() == AxEvent.Kind.FIRE
+                ? discharge(mode, motion, motion.age(partial)) : idle(rig, mode, (body.tickCount + partial) / 20);
+        return rig.tip(pose.clip, pose.seconds);
+    }
+
+    private static Frame discharge(Mode mode, AxEffects.Motion motion, float age) {
+        float length = Math.max(10, motion.duration());
+        float seconds = age < length ? age / length * rig.duration(mode.discharge)
+                : rig.duration(mode.discharge) + (age - length) / 15;
+        return preview(rig, mode, rig.duration(mode.charge) + seconds);
     }
 
     static Frame preview(AnnihilatorRig model, Mode current, float seconds) {
@@ -159,10 +173,7 @@ final class AnnihilatorRenderer {
                 sample = new Frame(mode.charge, rig.duration(mode.charge) * t, 185 + Math.round(70 * t));
                 flare = t * t * .24f;
             } else if (motion.kind() == AxEvent.Kind.FIRE) {
-                float length = Math.max(10, motion.duration());
-                float seconds = age < length ? age / length * rig.duration(mode.discharge)
-                        : rig.duration(mode.discharge) + (age - length) / 15;
-                sample = preview(rig, mode, rig.duration(mode.charge) + seconds);
+                sample = discharge(mode, motion, age);
                 flare = .72f * (float) Math.exp(-age * .32);
             }
         } else if (full && selected == AxMode.PENETRATOR && PersonalWeaponClientState.ticksSinceEquip() < 16) {
@@ -177,14 +188,14 @@ final class AnnihilatorRenderer {
         float heat = AxEffects.heat(entity);
         float heating = Math.max(0, (heat - .34f) / .66f);
         float glowLevel = Math.max(flash, heating);
-        int reflected = Math.max(light & 255, (int) (92 + 148 * glowLevel)) | light & 0xffff0000;
-        rig.sample(poses, sample.clip, sample.seconds, (name, mesh) -> {
+        int reflected = Math.max(light & 255, (int) (134 + 106 * glowLevel)) | light & 0xffff0000;
+        rig.sample(poses, sample.clip, sample.seconds, heating, (name, mesh) -> {
             if (!launched || !name.equals("Super_Torpedo")) {
                 lit(buffer, poses.last(), full ? mesh.full() : mesh.reduced(), reflected);
             }
         });
         VertexConsumer glow = buffers.getBuffer(emission);
-        rig.sample(poses, sample.clip, sample.seconds, (name, mesh) -> {
+        rig.sample(poses, sample.clip, sample.seconds, heating, (name, mesh) -> {
             if (launched && name.equals("Super_Torpedo")) {
                 return;
             }
@@ -193,7 +204,9 @@ final class AnnihilatorRenderer {
             var level = full ? mesh.full() : mesh.reduced();
             int tint = mix(rgb, 0xffffff, Math.max(flash, pulse * .85f));
             if (name.startsWith("Vent_") && heating > 0) {
-                int hot = mix(0x200803, heat == 1 ? 0xff4721 : 0xff9136, heating);
+                float temperature = heating * (.8f + .2f
+                        * (float) Math.sin(time * 8 - name.charAt(name.length() - 1)));
+                int hot = mix(0x30120b, heat == 1 ? 0xff5721 : 0xff9136, temperature);
                 PhaserMeshRenderer.emit(glow, poses.last().pose(), poses.last().normal(), level,
                         0, level.litTriangles(), LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY,
                         hot, .3125f, .75f);

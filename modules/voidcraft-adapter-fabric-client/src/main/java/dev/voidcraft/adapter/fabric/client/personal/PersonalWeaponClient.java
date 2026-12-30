@@ -504,7 +504,7 @@ public final class PersonalWeaponClient {
                 return Optional.empty();
             }
             PhaserHold.Vec muzzle = AnnihilatorRenderer.matches(body.getMainHandItem())
-                    ? hold.view(AnnihilatorRenderer.tip(body)) : hold.muzzle();
+                    ? hold.view(AnnihilatorRenderer.tip(body, partialTick)) : hold.muzzle();
             if (leftHanded) {
                 muzzle = new PhaserHold.Vec(-muzzle.x(), muzzle.y(), muzzle.z());
             }
@@ -537,7 +537,7 @@ public final class PersonalWeaponClient {
             return Optional.empty();
         }
         PhaserHold.Vec model = AnnihilatorRenderer.matches(body.getMainHandItem())
-                ? hold.model(AnnihilatorRenderer.tip(body)) : hold.muzzle();
+                ? hold.model(AnnihilatorRenderer.tip(body, partialTick)) : hold.muzzle();
         double mx = (leftHanded ? -model.x() : model.x()) / 16.0;
         var deck = CrewGravityAvatar.pose(body, partialTick);
         if (deck.isPresent()) {

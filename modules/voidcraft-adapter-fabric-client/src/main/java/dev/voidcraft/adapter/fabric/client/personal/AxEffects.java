@@ -111,11 +111,24 @@ public final class AxEffects {
                 partial).orElse(e.from());
     }
 
+    // Both batches iterate backwards. An older active beam must survive a cascade of fresh scars.
+    static int priority(int type) {
+        return switch (type) {
+            case 6, 12 -> 0;
+            case 8, 9, 10 -> 1;
+            default -> 2;
+        };
+    }
+
     private static void add(AxEvent e, int type, int life, int delay) {
-        if (LIVE.size() >= 96) {
+        int at = LIVE.size();
+        while (at > 0 && priority(LIVE.get(at - 1).type) > priority(type)) {
+            at--;
+        }
+        LIVE.add(at, new Effect(e, PersonalWeaponClientState.now() + delay, type, life));
+        if (LIVE.size() > 96) {
             LIVE.remove(0);
         }
-        LIVE.add(new Effect(e, PersonalWeaponClientState.now() + delay, type, life));
     }
 
     private static void receive(Minecraft client, AxEvent e) {
@@ -169,7 +182,7 @@ public final class AxEffects {
                 if (heavy) {
                     LIVE.removeIf(x -> x.type == 3 && x.event.shooter() == e.shooter());
                 }
-                add(e, e.mode().ordinal() + 1, heavy ? 15 : 7, 0);
+                add(e, e.mode().ordinal() + 1, heavy ? 17 : 7, 0);
             }
             case IMPACT -> {
                 if (e.hit()) {
@@ -222,16 +235,29 @@ public final class AxEffects {
                     * (AccessibilityHolder.get().shakeReduced() ? .25 : 1);
             poses.mulPose(Axis.XP.rotationDegrees((float) (strength * Math.sin(2 * wave) * Math.exp(-.32 * wave))));
         }
-        if (m == null || m.kind != AxEvent.Kind.FIRE || m.age(delta) > 9) {
+        if (m == null || m.kind != AxEvent.Kind.FIRE) {
             return;
         }
         float t = m.age(delta);
-        float k = (float) (Math.exp(-.43 * t) * mc.options.damageTiltStrength().get());
+        boolean beam = m.mode == AxMode.HEAVY_BEAM && t < m.duration();
+        if (t > 9 && !beam) {
+            return;
+        }
+        double kick = (1 - Math.exp(-5 * t)) * Math.exp(-.43 * t) * switch (m.mode) {
+            case PENETRATOR -> .85;
+            case SCATTER -> 1.45;
+            case HEAVY_BEAM -> .65;
+            case SUPER_TORPEDO -> 1.95;
+        };
+        if (beam) {
+            kick += .078 * Math.sin(2.4 * t) * Math.min(1, (m.duration() - t) / 3);
+        }
+        float k = (float) (kick * mc.options.damageTiltStrength().get());
         k *= m.profile.shake() / 100f;
         if (AccessibilityHolder.get().shakeReduced()) {
             k *= .25f;
         }
-        poses.mulPose(Axis.XP.rotationDegrees(k * (1 + .28f * m.mode.ordinal())));
+        poses.mulPose(Axis.XP.rotationDegrees(k));
         poses.mulPose(Axis.ZP.rotationDegrees(k * .62f * (float) Math.sin(t * 3.4)));
     }
 }

@@ -90,7 +90,7 @@ public final class PersonalWeaponAnimation {
         boolean right = entity.getMainArm() == HumanoidArm.RIGHT;
         double headYaw = right ? model.head.yRot : -model.head.yRot;
         PhaserHold.ThirdPerson hold = AnnihilatorRenderer.matches(stack)
-                ? PhaserHold.axThird(AxPoses.sample(entity, partial, false), headYaw, model.head.xRot,
+                ? PhaserHold.axThird(AxPoses.sample(entity, partial), headYaw, model.head.xRot,
                         model.rightArm.y, slim(entity))
                 : PhaserHold.thirdPerson(inputs, headYaw, model.head.xRot, model.rightArm.y, slim(entity));
         lastPosedEntity = entity.getId();
@@ -205,7 +205,7 @@ public final class PersonalWeaponAnimation {
         PersonalWeaponPose.Inputs inputs = inputs(entity, stack, walkPhase, walk, age, partialTick);
         double shoulderY = entity.isCrouching() ? 5.2 : 2.0;
         if (AnnihilatorRenderer.matches(stack)) {
-            return PhaserHold.axThird(AxPoses.sample(entity, partialTick, false), right ? netHeadYaw : -netHeadYaw,
+            return PhaserHold.axThird(AxPoses.sample(entity, partialTick), right ? netHeadYaw : -netHeadYaw,
                     headPitch, shoulderY, slim(entity));
         }
         return PhaserHold.thirdPerson(inputs, right ? netHeadYaw : -netHeadYaw, headPitch, shoulderY, slim(entity));
@@ -262,7 +262,7 @@ public final class PersonalWeaponAnimation {
             return null;
         }
         if (AnnihilatorRenderer.matches(stack)) {
-            return PhaserHold.axFirst(AxPoses.sample(player, partialTick, true), slim(player));
+            return PhaserHold.axFirst(AxPoses.sample(player, partialTick), slim(player));
         }
         PersonalWeaponPose.Inputs inputs = inputs(player, stack, player.walkDist * 0.6f, Math.min(1.0f,
                 (float) player.getDeltaMovement().horizontalDistance() * 6.0f), player.tickCount + partialTick,

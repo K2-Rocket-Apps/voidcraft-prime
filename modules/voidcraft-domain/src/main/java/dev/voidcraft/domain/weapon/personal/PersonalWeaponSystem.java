@@ -101,8 +101,9 @@ public final class PersonalWeaponSystem {
         this.fields = Objects.requireNonNull(fields, "fields");
     }
 
-    public void observeAx(java.util.function.Consumer<dev.voidcraft.model.personal.AxReport> sink) {
-        stress.observe(sink);
+    public void observeAx(java.util.function.Consumer<dev.voidcraft.model.personal.AxReport> sink,
+            java.util.function.IntSupplier stride) {
+        stress.observe(sink, stride);
     }
 
     /** @param port the ordinary-world adapter, installed before the first tick */

@@ -70,6 +70,28 @@ class AnnihilatorRigTest {
     }
 
     @Test
+    void ventOpeningUsesHeatAndBeamSocketFollowsCarriage() throws IOException {
+        var rig = new AnnihilatorRig(AnnihilatorRigTest::resource);
+        PoseStack poses = new PoseStack();
+        Map<String, Matrix4f> hot = new HashMap<>();
+        rig.sample(poses, "AN_Idle", 0, 1, (name, mesh) -> hot.put(name, new Matrix4f(poses.last().pose())));
+        assertTrue(sample(rig, "AN_Vent_Open", rig.duration("AN_Vent_Open")).get("Vent_1_0")
+                .equals(hot.get("Vent_1_0"), .001f));
+        assertEquals(-15.64, rig.tip("AN_Idle", 0).z(), .001);
+        assertEquals(-13.58, rig.tip("AN_Launch", 0).z(), .001);
+        assertFalse(rig.tip("AN_Fire_Penetrator", .1f).equals(rig.tip("AN_Idle", 0)));
+    }
+
+    @Test
+    void activeDischargesSurviveScarAndVentPressure() {
+        for (int active : new int[] {1, 2, 3, 4, 5, 7, 11}) {
+            assertTrue(AxEffects.priority(active) > AxEffects.priority(6));
+            assertTrue(AxEffects.priority(active) > AxEffects.priority(12));
+        }
+        assertTrue(AxEffects.priority(10) > AxEffects.priority(6));
+    }
+
+    @Test
     void rejectsBrokenPartsAsAUnit() {
         assertThrows(IOException.class, () -> new AnnihilatorRig(path ->
                 path.endsWith("pulse.vmesh") ? new byte[8] : resource(path)));

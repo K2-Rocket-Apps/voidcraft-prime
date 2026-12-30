@@ -479,14 +479,10 @@ public final class PhaserHold {
         return new ViewArm(pivot, rotation);
     }
 
-    /**
-     * A small rotation scaled toward none: fine for the few degrees a hip hold turns, where the axis-angle
-     * interpolation of a general rotation is not needed.
-     */
     /** A weight-bearing AX-07 hold. Both arms and emitter use the same rigid transform. */
     public static FirstPerson axFirst(AxMotion.Pose motion, boolean slim) {
         double aim = motion.aim();
-        Vec grip = Vec.lerp(new Vec(.28, -.37, -.60), new Vec(.016, -.353, -.50), aim)
+        Vec grip = Vec.lerp(new Vec(.28, -.37, -.60), new Vec(.002, -.341, -.53), aim)
                 .plus(new Vec(motion.x(), motion.y(), motion.z()));
         Rot turn = Rot.aboutY(Math.toRadians(4 * (1 - aim) + motion.yaw()))
                 .times(Rot.aboutX(Math.toRadians(1.5 * (1 - aim) + motion.pitch())))
@@ -501,7 +497,7 @@ public final class PhaserHold {
     /** Keep the support hand registered while the muzzle swings and the shoulder absorbs recoil. */
     public static ThirdPerson axThird(AxMotion.Pose p, double yaw, double look, double y, boolean slim) {
         double twist = clamp(.48 + .78 * yaw - .18 * p.sprint(), -.42, 1.35);
-        double pitch = clamp(look, -1.36, 1.36) + .17 * (1 - p.aim()) - Math.toRadians(p.pitch());
+        double pitch = clamp(look, -1.36, 1.36) + .20 * (1 - p.brace()) - Math.toRadians(p.pitch());
         Vec shoulders = new Vec(0, y, 0);
         Rot alignment = Rot.aboutY(yaw).times(Rot.aboutX(pitch));
         Rot rotation = alignment.times(Rot.aboutY(-Math.toRadians(p.yaw())))
@@ -510,13 +506,27 @@ public final class PhaserHold {
                 -3.4 + 10 * p.z())));
         Rot torso = Rot.aboutY(twist);
         double centre = slim ? .5 : 1;
-        double scale = .585;
+        double scale = .70;
+        // The support socket moves with the long chassis. Bring the assembly back inside
+        // the reach of a rigid player arm when looking steeply across the shoulder.
+        Vec pivot = shoulders.plus(torso.apply(new Vec(5, 0, 0)));
+        Vec support = grip.plus(rotation.apply(RIFLE.support().minus(RIFLE.grip())).times(scale));
+        Vec reach = support.minus(pivot);
+        double max = HAND_FAR * MAX_ARM_SCALE;
+        double length = Math.sqrt(reach.dot(reach));
+        if (length > max) {
+            grip = grip.plus(reach.times(max / length - 1));
+        }
         ThirdPerson partial = new ThirdPerson(twist, grip, rotation, scale, RIFLE, null, null, 0);
         Arm right = solveArm(shoulders.plus(torso.apply(new Vec(-5, 0, 0))), grip, -centre);
-        Arm left = solveArm(shoulders.plus(torso.apply(new Vec(5, 0, 0))), partial.model(RIFLE.support()), centre);
+        Arm left = solveArm(pivot, partial.model(RIFLE.support()), centre);
         return new ThirdPerson(twist, grip, rotation, scale, RIFLE, right, left, 1);
     }
 
+    /**
+     * A small rotation scaled toward none: fine for the few degrees a hip hold turns, where the axis-angle
+     * interpolation of a general rotation is not needed.
+     */
     private static Rot slerpSmall(Rot rotation, double aim) {
         double yaw = Math.atan2(rotation.xz(), rotation.zz());
         double pitch = Math.asin(clamp(-rotation.yz(), -1.0, 1.0));

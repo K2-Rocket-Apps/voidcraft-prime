@@ -94,7 +94,6 @@ public final class PersonalWeaponServer {
         ServerPlayNetworking.registerGlobalReceiver(AxSettings.CHANNEL, (server, player, handler, buf, responder) ->
                 AxSettings.read(buf).ifPresent(profile -> server.execute(() -> AxServer.configure(player, profile))));
         ServerTickEvents.START_SERVER_TICK.register(server -> AxMetrics.start());
-        ServerTickEvents.END_SERVER_TICK.register(server -> AxMetrics.end());
         ServerTickEvents.START_SERVER_TICK.register(PersonalWeaponServer::tickCutting);
     }
 
@@ -249,6 +248,15 @@ public final class PersonalWeaponServer {
                 dimensionOf(player), new WorldPoint(eye.x, eye.y, eye.z), new WorldVector(aim.x, aim.y, aim.z),
                 phaser.family(), fire.next().setting(), fire.shot().orElseThrow(), ++sequence);
         target.submit(request);
+    }
+
+    /** Called after the simulation phase, including P8 and the downstream invalidations. */
+    public static void finishAxTick() {
+        AxMetrics.end();
+    }
+
+    public static int axStride() {
+        return AxMetrics.stride();
     }
 
     public static void reportAx(MinecraftServer server, dev.voidcraft.model.personal.AxReport report) {

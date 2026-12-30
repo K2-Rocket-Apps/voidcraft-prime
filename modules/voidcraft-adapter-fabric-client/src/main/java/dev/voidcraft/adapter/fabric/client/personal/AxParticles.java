@@ -5,6 +5,7 @@ import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import dev.voidcraft.adapter.fabric.personal.AxEvent;
 import java.util.List;
 import java.util.Random;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
@@ -35,7 +36,7 @@ final class AxParticles {
                 float age = fx.age(ctx.tickDelta());
                 boolean blast = fx.type() == 7;
                 boolean vent = fx.type() == 8 && fx.event().kind()
-                        == dev.voidcraft.adapter.fabric.personal.AxEvent.Kind.COOL;
+                        == AxEvent.Kind.COOL;
                 if (age < 0 || age > 18 || !blast && !vent && fx.type() != 6) {
                     continue;
                 }
@@ -58,7 +59,7 @@ final class AxParticles {
                     Vec3 v = new Vec3(seed.nextGaussian(), seed.nextDouble() * 2 - .55,
                             seed.nextGaussian()).scale(speed);
                     if (!vent && !blast) {
-                        v = v.add(direction.scale(e.kind().name().equals("EXIT") ? .24 : -.12));
+                        v = v.add(direction.scale(e.kind() == AxEvent.Kind.EXIT ? .24 : -.12));
                     }
                     double life = (blast ? 18 : 11) * (.46 + .54 * seed.nextDouble());
                     if (age >= life) {

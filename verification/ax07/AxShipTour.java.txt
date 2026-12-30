@@ -81,7 +81,8 @@ public final class AxShipTour implements ClientModInitializer {
     }
     private void tick(Minecraft client) {
         mc=client;
-        if(phase==7 && (wait==57 || wait==249 || wait==265 || wait==237 || wait==46)) {
+        if(phase==7 && (wait==57 || wait==249 || wait==265 || wait==237 || wait==46
+                || wait==276 || wait==271 || wait==285 || wait==290)) {
             net.minecraft.client.Screenshot.grab(mc.gameDirectory, "mode-"+mode+"-"+wait+".png",
                     mc.getMainRenderTarget(), c -> {});
         }
@@ -129,6 +130,7 @@ public final class AxShipTour implements ClientModInitializer {
             phase++;wait=18;
         } else if(phase==6){
             if(AxSettings.of(mc.player.getMainHandItem()).mode()!=mode)throw new AssertionError("profile rejected");
+            mc.gui.getChat().clearMessages(false);
             System.out.println("AXBENCH START "+hull+" "+mode+" "+mc.player.position()+" "+
                     mc.player.getLookAngle()+" "+frame.worldAnchor());
             n=slow=0; peak=sum=0;

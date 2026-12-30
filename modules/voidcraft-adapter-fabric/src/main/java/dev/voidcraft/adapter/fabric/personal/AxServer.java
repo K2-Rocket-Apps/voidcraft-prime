@@ -259,7 +259,7 @@ final class AxServer {
     static void report(MinecraftServer server, AxReport r) {
         AxMetrics.report(r);
         ServerPlayer player = server.getPlayerList().getPlayer(r.shooter());
-        if (player == null || r.refused()) {
+        if (player == null || r.refused() || !PersonalWeaponServer.dimensionOf(player).equals(r.dimension())) {
             return;
         }
         AxMode mode = AxMode.values()[r.profile().mode()];

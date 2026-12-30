@@ -60,6 +60,7 @@ assert 'AX RECOVERED' in log and 'AX TRIP' in log
 log, stress = log.split("AX STRESS BEGIN")
 assert stress.count('AX07 HEAVY_BEAM FIRE')==2
 assert stress.count('AX07 HEAVY_BEAM SWITCH')+stress.count('AX07 SCATTER SWITCH')>=2
+assert 'AX07 SUPER_TORPEDO RELOAD' in log
 assert log.count('FILM FIRE ')==8
 for mode in ['PENETRATOR','SCATTER','HEAVY_BEAM','SUPER_TORPEDO']:
     for stage in ['CHARGE','FIRE','IMPACT']:

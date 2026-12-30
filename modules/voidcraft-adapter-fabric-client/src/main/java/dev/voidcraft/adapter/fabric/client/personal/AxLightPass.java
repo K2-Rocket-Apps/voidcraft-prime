@@ -60,6 +60,7 @@ final class AxLightPass {
         float tick = ctx.tickDelta();
         SOCKETS.clear();
         int count = 0;
+        boolean rocketDrawn = false;
         for (int i = effects.size() - 1; i >= 0 && count < LIMIT; --i) {
             var fx = effects.get(i);
             float age = fx.age(tick);
@@ -86,6 +87,7 @@ final class AxLightPass {
                 start = end.subtract(forward.scale(Math.min(5, end.distanceTo(eye) * .76)));
                 if (!e.hit() && age < 2.5 && eye.distanceToSqr(end) < 16384 && forward.lengthSqr() > .99) {
                     rocket(ctx, end.subtract(eye), forward);
+                    rocketDrawn = true;
                 }
             } else if (fx.type() <= 2) {
                 double head = Math.min(1, (age + .4) / (fx.type() == 1 ? 1.8 : 3.3));
@@ -115,6 +117,9 @@ final class AxLightPass {
             TINT[j + 2] = (color & 255) / 255f;
             TINT[j + 3] = fx.life();
         }
+        if (rocketDrawn) {
+            Minecraft.getInstance().renderBuffers().bufferSource().endBatch();
+        }
         if (count != 0) {
             composite(ctx, count);
             AxParticles.draw(ctx, effects);
@@ -132,7 +137,6 @@ final class AxLightPass {
         poses.scale(1.6f, 1.6f, 1.6f);
         AnnihilatorRenderer.rocket(poses, buffers, 0x00d000d0);
         poses.popPose();
-        buffers.endBatch();
     }
 
     private static void composite(WorldRenderContext ctx, int count) {

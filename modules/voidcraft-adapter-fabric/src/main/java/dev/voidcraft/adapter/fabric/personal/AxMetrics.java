@@ -64,6 +64,9 @@ final class AxMetrics {
     }
 
     static void end() {
+        if (start == 0 || window == 0) {
+            return;
+        }
         long now = System.nanoTime();
         double ms = (now - start) / 1e6;
         total += ms;
@@ -80,12 +83,18 @@ final class AxMetrics {
                         Math.round(destroyed / seconds), shield, field, armor, depth, components, disconnected,
                         total / ticks, peak, queued, refused, bytes);
             }
-            clear();
+            resetWindow();
             window = now;
         }
     }
 
     static void clear() {
+        resetWindow();
+        start = pressure = 0;
+        stride = 1;
+    }
+
+    private static void resetWindow() {
         window = bytes = armor = shield = field = 0;
         components = disconnected = damaged = destroyed = depth = queued = refused = ticks = 0;
         peak = total = 0;

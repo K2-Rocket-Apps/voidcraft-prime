@@ -34,7 +34,7 @@ void main() {
         float age=Start[i].w, k=End[i].w;
         float u=clamp(age/Tint[i].w,0.,1.);
         float gain=Intensity[i];
-        float fade=gain*(1.-smoothstep(.46,1.,u));
+        float fade=gain*(1.-smoothstep(k==3.?.71:.46,1.,u));
         vec3 span=b-a;
         float len=max(length(span),.001);
         vec3 axis=span/len;
@@ -61,6 +61,10 @@ void main() {
                 float pulse=exhaust ? (.05+.95*h/len) : 1.;
                 plasma+=fade*flicker*pulse*((.92+c*.72)*gaussian(l*1.6)
                     +c*(.64*gaussian(l*.67)+.28*corona+.07*gaussian(l*.103)));
+                if (k==2.) {
+                    float filament=gaussian(44.*(r-.16-.07*sin(h*4.-age)-.025*sin(h*14.+age)));
+                    plasma+=fade*c*filament*.42*smoothstep(.3,2.,h);
+                }
                 if (beam || exhaust) {
                     vec3 radial=(foot-ray*z)/max(.001,r);
                     float strand=dot(radial,vec3(sin(h*2.-age),cos(h*2.-age),sin(h*3.+age)));
@@ -99,7 +103,7 @@ void main() {
             bool shield=k>8.5 && k<10.5;
             bool launch=k>10.5;
             float reach=blast ? max(5.,Width[i]) : shield ? 3.7 : 1.25;
-            float power=blast?3.3:mark?.9:vent?.45:1.8;
+            float power=blast?3.3:mark?1.2:vent?.76:1.8;
             float flash=gain*exp(-u*(blast?5.:mark?9.:vent?2.:3.));
             light+=c*power*fog(d,blast?reach*1.8:mark?2.5:shield?6.:3.6)*flash;
             if (mark && device<1.) {

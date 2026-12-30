@@ -29,11 +29,11 @@ final class AxPoses {
         FILTERS.computeIfAbsent(e, ignored -> new AxMotion()).step(
                 moving ? Math.hypot(e.getX() - e.xOld, e.getZ() - e.zOld) : 0,
                 moving ? e.getY() - e.yOld : 0, e.onGround() || !moving,
-                e.isSprinting() && !firing, aim || firing, e.isCrouching(),
-                e.getYRot() - e.yRotO, e.getXRot() - e.xRotO);
+                e.isSprinting() && !firing, aim, e.isCrouching(),
+                e.getYRot() - e.yRotO, e.getXRot() - e.xRotO, firing);
     }
 
-    static AxMotion.Pose sample(LivingEntity e, float delta, boolean first) {
+    static AxMotion.Pose sample(LivingEntity e, float delta) {
         var filter = FILTERS.getOrDefault(e, STILL);
         var motion = AxEffects.motion(e.getId());
         double kick = 0;

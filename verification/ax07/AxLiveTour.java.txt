@@ -181,6 +181,7 @@ public final class AxLiveTour implements ClientModInitializer {
     }
 
     private void runLane(int cap) {
+        command("tp @s 0.5 96 -4.25 0 0", 4);
         step(12, () -> mc.options.framerateLimit().set(cap));
         step(14, () -> mc.options.keyUp.setDown(true));
         step(9, () -> {
@@ -188,6 +189,7 @@ public final class AxLiveTour implements ClientModInitializer {
             mc.options.keySprint.setDown(true);
         });
         step(2, () -> {
+            if (!mc.player.isSprinting()) throw new AssertionError("sprint missing");
             System.out.println("AXRUN " + mc.player.isSprinting() + " " + frames);
             mc.options.keyJump.setDown(true);
         });
@@ -205,6 +207,7 @@ public final class AxLiveTour implements ClientModInitializer {
             mc.options.keyUse.setDown(true);
         });
         step(9, () -> {
+            if (!mc.player.isUsingItem()) throw new AssertionError("aim missing");
             System.out.println("AXAIM " + mc.player.isUsingItem() + " " + frames + " " + mc.getFps());
             mc.options.keyUse.setDown(false);
         });
@@ -219,7 +222,7 @@ public final class AxLiveTour implements ClientModInitializer {
         command("time set 13150", 1);
         command("function voidcraft:ax07_range", 10);
         command("gamerule doMobLoot false", 1);
-        command("tp AXCamera 0.5 96 -3.5 0 0", 3);
+        command("tp AXCamera 3.5 96 -4 0 0", 3);
         command("item replace entity @s hotbar.0 with voidcraft:annihilator", 135);
         step(28, () -> {
             check(0);
@@ -245,7 +248,9 @@ public final class AxLiveTour implements ClientModInitializer {
                     recording = false;
                     signal("side");
                 });
+                command("tp AXCamera 5.25 96 1.5 90 6", 4);
                 runLane(60);
+                command("tp AXCamera 9.5 98 7.6 90 13", 6);
             }
             for (int i = 0; i < 4; i++) {
                 if (i != 0) next();
@@ -261,6 +266,8 @@ public final class AxLiveTour implements ClientModInitializer {
                 });
             }
         }
+        command("give @s voidcraft:phaser_power_pack", 4);
+        step(25, () -> KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_GRAVE_ACCENT)));
         step(8, () -> System.out.println("AX STRESS BEGIN"));
         command("tp AXCamera 2.5 96 0.5 0 0", 2);
         step(5, () -> {
@@ -269,10 +276,12 @@ public final class AxLiveTour implements ClientModInitializer {
                     .getGameProfile()));
         });
         command("item replace entity @a hotbar.0 with voidcraft:annihilator{ax07_mode:2}", 20);
-        step(48, () -> {
+        step(22, () -> {
             signal("paired");
             if (!PersonalWeaponClient.onAttackPressed(mc)) throw new AssertionError("paired trigger refused");
         });
+        step(25, () -> net.minecraft.client.Screenshot.grab(mc.gameDirectory, "paired.png",
+                mc.getMainRenderTarget(), c -> {}));
         step(2, () -> {
             if (!has("peer-fired")) throw new AssertionError("no paired shot");
             System.out.println("AXPAIR " + mc.getFps());
@@ -305,7 +314,16 @@ public final class AxLiveTour implements ClientModInitializer {
         step(4, () -> {
             if (AxEffects.heat(mc.player) >= .41f) throw new AssertionError("still hot");
             System.out.println("AX RECOVERED");
+            mc.options.keyShift.setDown(true);
         });
+        step(5, () -> mc.options.keyUse.setDown(true));
+        step(5, () -> {
+            mc.options.keyShift.setDown(false);
+            mc.options.keyUse.setDown(false);
+            if (!(mc.screen instanceof AxSettingsScreen)) throw new AssertionError("operator panel not opened");
+            net.minecraft.client.Screenshot.grab(mc.gameDirectory, "setup.png", mc.getMainRenderTarget(), c -> {});
+        });
+        step(2, () -> mc.setScreen(null));
     }
 
     private void check(int expected) {

@@ -3,7 +3,7 @@ package dev.voidcraft.client.personal;
 /** Simulation runs at 20 Hz. Rendering samples the same interval without integrating a second time. */
 public final class AxMotion {
     public record Pose(double x, double y, double z, double pitch, double yaw, double roll,
-            double aim, double sprint, double walk, double kick, double reload) { }
+            double aim, double brace, double sprint, double walk, double kick, double reload) { }
 
     private static final class Spring {
         double before;
@@ -27,6 +27,7 @@ public final class AxMotion {
 
     private final Spring gait = new Spring();
     private final Spring run = new Spring();
+    private final Spring brace = new Spring();
     private final Spring raise = new Spring();
     private final Spring crouch = new Spring();
     private final Spring lift = new Spring();
@@ -39,6 +40,12 @@ public final class AxMotion {
 
     public void step(double distance, double dy, boolean ground, boolean sprint, boolean aiming,
             boolean sneaking, double yawDelta, double pitchDelta) {
+        step(distance, dy, ground, sprint, aiming, sneaking, yawDelta, pitchDelta, false);
+    }
+
+    public void step(double distance, double dy, boolean ground, boolean sprint, boolean aiming,
+            boolean sneaking, double yawDelta, double pitchDelta, boolean firing) {
+        brace.approach(firing || aiming ? 1 : 0, 1.52);
         double pace = ground && distance < .8 ? Math.min(1, distance / .21) : 0;
         gait.approach(pace, .87);
         run.approach(sprint && !aiming ? pace : 0, .77);
@@ -100,6 +107,6 @@ public final class AxMotion {
                         - 5.8 * reload + .35 * vibration,
                 .9 * swing + 9.5 * sprint + yaw + .1 * breath,
                 -.74 * swing - 10 * sprint - .65 * yaw - 14 * reload + .35 * kick,
-                aim, sprint, walk, kick, reload);
+                aim, brace.sample(t), sprint, walk, kick, reload);
     }
 }

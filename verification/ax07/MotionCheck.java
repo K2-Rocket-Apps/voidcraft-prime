@@ -4,6 +4,19 @@ import dev.voidcraft.client.personal.PhaserHold;
 /** No game or GPU needed. Replay identical simulation samples at different render cadences. */
 public class MotionCheck {
     public static void main(String[] args) {
+        AxMotion hip = new AxMotion();
+        for (int frame=0; frame<20;frame++) {
+            hip.step(0,0,true,false,false,false,0,0,true);
+        }
+        var pose = hip.pose(.5,20,0,0,0);
+        if (pose.aim() > .001 || pose.brace() < .98) throw new AssertionError("forced ADS while hip firing");
+        for (double pitch : new double[] {-.9,0,.9}) {
+            var other = PhaserHold.axThird(pose,0,pitch,2,false);
+            if (other.scale()<.67) throw new AssertionError("compact rifle scale");
+            var support = other.model(other.anchors().support());
+            var miss = other.left().pointAlong(1,10).minus(support);
+            if (miss.dot(miss) > 3) throw new AssertionError("support grip out of reach " + miss);
+        }
         double expected = replay(30);
         for (int hz : new int[] {60, 144, 240}) {
             if (Math.abs(replay(hz)-expected)>1e-8) throw new AssertionError("render rate changed state");

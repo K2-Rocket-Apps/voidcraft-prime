@@ -52,6 +52,7 @@ final class AxShipStress implements DamageOutcomeObserver {
     private final Map<UUID, Long> resume = new HashMap<>();
     private long clock;
     private int admitted;
+    private java.util.function.IntSupplier stride = () -> 1;
     private Consumer<AxReport> observer = ignored -> { };
 
     AxShipStress(DamageEngine engine) {
@@ -59,7 +60,8 @@ final class AxShipStress implements DamageOutcomeObserver {
         engine.addOutcomeObserver(this);
     }
 
-    void observe(Consumer<AxReport> sink) {
+    void observe(Consumer<AxReport> sink, java.util.function.IntSupplier stride) {
+        this.stride = stride;
         observer = sink;
     }
 
@@ -69,6 +71,9 @@ final class AxShipStress implements DamageOutcomeObserver {
         resume.values().removeIf(until -> until <= clock);
         admitted = 0;
         pending.values().removeIf(p -> clock > p.job.expires);
+        if (waiting.isEmpty() || clock % stride.getAsInt() != 0) {
+            return;
+        }
         for (int n = waiting.size(); n > 0 && admitted < 4; n--) {
             Job job = waiting.removeFirst();
             if (clock <= job.expires && !offer(job)) {
@@ -184,7 +189,8 @@ final class AxShipStress implements DamageOutcomeObserver {
                         job.index + 1, job.remaining - match.spend, job.expires));
             }
         }
-        observer.accept(new AxReport(job.shot.shooter(), job.ship.ship().value(), job.profile(), first, last,
+        observer.accept(new AxReport(job.shot.shooter(), job.shot.dimension(), job.ship.ship().value(),
+                job.profile(), first, last,
                 plan == null ? 0 : plan.integrityChanges().size(), removed,
                 plan == null ? 0 : plan.energy().shieldAbsorbed(), plan == null ? 0 : plan.energy().fieldAbsorbed(),
                 plan == null ? 0 : plan.energy().armorSpent(), plan == null ? 0 : plan.componentStrikes().size(),
