@@ -56,7 +56,9 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
 ```
 
 For the five-contact formation set `$env:VOIDCRAFT_TACTICAL_RANGE = "1"` in the launching shell.
-The scenario is `tactical-range`. The flagship has a capital phaser covering Strake's berth at 360 m.
+The scenario is `tactical-range`. The flagship has a forward-facing supercapital phaser on each
+side mount. Strake crosses their firing lanes about 350 m ahead.
+The gunship sits off the port beam to keep the firing lane and the scan clear.
 Strake's pilot orders lateral thrust on first impact and brakes after the crossing. Escort has a
 working search array and an outside Tactical console. The capital refit has no decoy launcher in this
 formation. Use `/voidcraftdev scenario tactical-range start` to start the staged battle manually.

@@ -50,7 +50,7 @@ final class TacticalPlaytestScenario implements ScenarioDefinition {
     @Override
     public String summary() {
         if (formation) {
-            return "five contacts with USS Strake abeam at 360 m and a capital phaser on the bow";
+            return "five contacts with USS Strake abeam at 350 m and a forward-facing phaser on each side";
         }
         return "a fitted Endeavour, an allied escort, USS Strake, three corvettes and a capital refit with decoys";
     }
@@ -83,7 +83,7 @@ final class TacticalPlaytestScenario implements ScenarioDefinition {
         var extras = new ArrayList<ScenarioStep>();
         // The demo's blade escort, built and powered like the sandbox ship. Keep the bow gun lane clear.
         extras.addAll(SandboxScenario.strake(new CrewedShip(SandboxScenario.STRAKE), "blade",
-                formation ? -85 : -42, formation ? 350 : 104,
+                formation ? 33 : -42, formation ? 350 : 104,
                 formation ? BlockFacing.EAST : BlockFacing.NORTH, pads));
         var capital = new CrewedShip(CAPITAL);
         Blueprint refit = EndeavourTwoHull.blueprint();
@@ -107,9 +107,12 @@ final class TacticalPlaytestScenario implements ScenarioDefinition {
                 (r, ship) -> escort(),
                 ScenarioBuild.fitted(List.of(StationRoles.TACTICAL), PowerTypes.GENERATOR, 2,
                         ShieldEmitterTypes.EMITTER, 1)));
+        // The dead-ahead gunship masks the distant broadside from both the dishes and the guns.
+        var stations = formation ? List.of(FleetScenario.STATIONS.get(2), FleetScenario.STATIONS.get(1))
+                : FleetScenario.STATIONS;
         return FleetScenario.script(run, ship -> flagship(ship, pads), extras, List.of(
                 ScenarioStep.act(ScenarioLifecycle.SETUP, "tactical-commission", "assign sides",
-                        this::commission)), pads);
+                        this::commission)), pads, stations);
     }
 
     private static Blueprint escort() {
@@ -130,19 +133,15 @@ final class TacticalPlaytestScenario implements ScenarioDefinition {
         hull.set(new BlockCell(0, 6, 22), PowerTypes.CONDUIT_BLOCK);
         hull.set(new BlockCell(-1, 6, 22), SensorTypes.FIRE_CONTROL_ARRAY_BLOCK, BlockFacing.SOUTH);
         hull.set(new BlockCell(1, 6, 22), SensorTypes.STRUCTURAL_SCANNER_BLOCK, BlockFacing.SOUTH);
-        // Refit one of the two arrays for the 110 m engagement down the firing lane. The side mounts
-        // cannot bear on Strake, and the bow turret covers just five degrees dead ahead.
-        hull.clear(EndeavourHull.STARBOARD_PHASER);
         if (formation) {
-            // At 360 m the port array was out of range and the remaining 500-energy shot
-            // was often fully absorbed by the hull field. Give the range ship two bow arrays.
-            hull.clear(EndeavourHull.PORT_PHASER);
-            hull.set(new BlockCell(0, 6, 23), PowerTypes.CONDUIT_BLOCK);
+            // Keep Endeavour's two side feeds. The light arrays cannot reach 360 m, and their
+            // outboard arcs miss the forward lane. Aim the range refit along the hull instead.
             var array = GradedBlocks.variant(WeaponTypes.PHASER_ARRAY_BLOCK, ComponentGrade.SUPERCAPITAL);
-            for (int x : new int[] {-1, 1}) {
-                hull.set(new BlockCell(x, 6, 23), array, BlockFacing.SOUTH);
-            }
+            hull.set(EndeavourHull.PORT_PHASER, array, BlockFacing.SOUTH);
+            hull.set(EndeavourHull.STARBOARD_PHASER, array, BlockFacing.SOUTH);
         } else {
+            // Refit one array for the original 110 m engagement down the firing lane.
+            hull.clear(EndeavourHull.STARBOARD_PHASER);
             hull.set(new BlockCell(0, 6, 23), WeaponTypes.PHASER_ARRAY_BLOCK, BlockFacing.SOUTH);
         }
         return SandboxScenario.endeavour(ship, "", 0, 0, BlockFacing.SOUTH, pads, hull, SandboxScenario.fitted());

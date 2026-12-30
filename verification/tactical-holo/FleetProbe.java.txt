@@ -108,7 +108,7 @@ public final class FleetProbe {
             }
             if (expected == 0) {
                 if (!ordered) {
-                    ordered = screen.harnessPickNear(-85, 350);
+                    ordered = screen.harnessPickNear(33, 350);
                     next = elapsed + 40;
                     return null;
                 }

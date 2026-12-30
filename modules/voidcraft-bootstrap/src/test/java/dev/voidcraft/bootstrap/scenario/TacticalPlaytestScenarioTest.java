@@ -70,6 +70,15 @@ class TacticalPlaytestScenarioTest {
         assertTrue(read.components(ctx.ship("Capital").key(), EwarTypes.DECOY_LAUNCHER).isEmpty());
         var own = ctx.ship(FleetScenario.ENDEAVOUR);
         assertEquals(2, read.components(own.key(), WeaponTypes.PHASER_ARRAY).size());
+        for (int x : new int[] {-8, 8}) {
+            var location = own.hullOrigin().offset(x, 4, 2);
+            assertTrue(read.componentAt(own.key(), WeaponTypes.PHASER_ARRAY, location).isPresent(),
+                    "range phaser missing from Endeavour side mount " + x);
+        }
+        var gunship = ctx.ship(FleetScenario.name(0));
+        var gunshipAt = read.world(gunship, gunship.plateCentre()).orElseThrow();
+        var ownAt = read.world(own, own.plateCentre()).orElseThrow();
+        assertTrue(gunshipAt.x() > ownAt.x() + 50, "the gunship must leave the scan and firing lanes open");
         assertEquals(1, read.components(own.key(), SensorTypes.STRUCTURAL_SCANNER).size());
         assertTrue(!ctx.systems().sides().sameSide(own.key(), ctx.ship(SandboxScenario.STRAKE).key()));
         var escort = ctx.ship("Escort");

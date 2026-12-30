@@ -354,7 +354,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
                 var report = ScienceClientState.current();
                 if (report.isPresent() && !report.get().knowledge().contacts().isEmpty()) {
                     var console = (TacticalHoloScreen) client.screen;
-                    if (!console.harnessPickNear(RANGE ? -85 : -42, RANGE ? 350 : 104)) {
+                    if (!console.harnessPickNear(RANGE ? 33 : -42, RANGE ? 350 : 104)) {
                         if (elapsed > 240) {
                             throw new IllegalStateException("No disclosed echo near the blade escort berth");
                         }
@@ -731,8 +731,9 @@ public final class TacticalPlaytest implements ClientModInitializer {
                         bladeToken = report.solution().orElseThrow().contact().value();
                         next(Phase.RETURN, 44);
                     } else {
-                        if (!deep && !((TacticalHoloScreen) client.screen).harnessPickNear(0, 94)) {
-                            throw new IllegalStateException("No disclosed echo at the bow gunship berth");
+                        if (!deep && !((TacticalHoloScreen) client.screen).harnessPickNear(
+                                RANGE ? 67 : 0, RANGE ? 7 : 94)) {
+                            throw new IllegalStateException("No disclosed echo at the gunship berth");
                         }
                         next(Phase.LOCK, 20);
                     }
@@ -755,7 +756,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
                     return;
                 }
                 // As in the reference, trigger assembly by changing contact, never by changing page.
-                if (!((TacticalHoloScreen) client.screen).harnessPickNear(RANGE ? -85 : -42, RANGE ? 350 : 104)) {
+                if (!((TacticalHoloScreen) client.screen).harnessPickNear(RANGE ? 33 : -42, RANGE ? 350 : 104)) {
                     throw new IllegalStateException("Lost the observed Strake contact");
                 }
                 next(Phase.REVEALING, 0);
