@@ -687,6 +687,31 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
 
 ## Current handover
 
+- [x] Matched the after-Disable state in run 114. The six pairs show
+      TARGET at lock, then MAP through FLEET after confirmed combat loss.
+      The firing order stopped after 28 shots and 24 hits. Both CAMERA
+      views return to PICK WHAT TO HIT. Confirmed the six visible facts
+      and heading rules. The game shows a size band and rated watts.
+      The shell does not disclose total block count. The visible ship
+      attitude, sector charges, contact identifiers and other ships'
+      positions still differ. Draw rates without recording were 58.4 fps
+      for assembly and 31.9 for combat. Checked all 14 viewer tabs.
+      The final panel revision passed 428 focused tests, with no skips,
+      formatting findings, source or bytecode boundary violations.
+
+- [x] Run 113 opened build dab7cedf3 on the primary display at
+      (480, 246), 1600 × 900, focused. Contact 1 was DEEP and LOCKED
+      with quality 896, five contacts, no firing or engagement. The
+      previous world logged that all dimensions were saved.
+- [x] Run 112 passed 461 selected tests with no skips. Format, source
+      boundaries and bytecode boundaries were clean. Played 13 sections
+      at normal and quarter speed. From 0.30 to 1.00 s after FIRE the
+      mix measured −28.8 dBFS against −29.3 in the demo. The following
+      second measured −62.2 against −25.1. Keep the quiet intervals
+      between actual events. A global increase would also raise the
+      overlapping effects. Updated the panel rules and bottom inset
+      after the recorded tour.
+
 - [x] Measured draws with framebuffer capture off, another interactive
       world open and JFR on the smoke client. Run 109 showed 29.9 fps
       during assembly and 18.4 while firing. Reusing the surface buffers
