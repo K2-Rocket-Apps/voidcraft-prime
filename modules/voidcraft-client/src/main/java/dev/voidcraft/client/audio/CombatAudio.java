@@ -654,6 +654,22 @@ public final class CombatAudio {
     }
 
     /**
+     * One of the tractor's one-shots (tractor v2): the boot, fire, latch, strain, snap, trip, power down, close or
+     * release. The charge is {@link #tractorCharge}, which is timed to end as the beam fires.
+     *
+     * @param cue a tractor one-shot
+     * @param config the viewer's accessibility settings
+     * @return the cue to play, or empty when the viewer has muted audio
+     */
+    public static Optional<CuePlay> tractorCue(CombatCue cue, AccessibilityConfig config) {
+        Objects.requireNonNull(cue, "cue");
+        if (!cue.name().startsWith("TRACTOR_") || cue.looping()) {
+            throw new IllegalArgumentException("not a tractor one-shot: " + cue);
+        }
+        return play(cue, 1.0, NATURAL_PITCH, config);
+    }
+
+    /**
      * Whether a cue whose source is this far from the listener could be heard at all.
      *
      * <p>Asked before a play spends any rate-limit budget: a shield collapse on a ship out of earshot

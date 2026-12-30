@@ -2,8 +2,10 @@ package dev.voidcraft.client.audio;
 
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.tractor.TractorBeamEffects.Beam;
+import dev.voidcraft.model.audio.CombatCue;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.tractor.TractorBeamSample;
+import dev.voidcraft.model.tractor.TractorMode;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -69,20 +71,28 @@ public final class TractorLoopController {
     }
 
     /**
-     * Which hum: the source ship and the emitter's cell on it.
+     * Which loop: the source ship, the emitter's cell on it (for a group, its first emitter's) and which sound.
      *
      * @param sourceId the Valkyrien Skies id of the ship the beam leaves
      * @param emitter the emitter's cell centre in that ship's model space
+     * @param cue the loop: {@link CombatCue#TRACTOR_HUM}, or the reel, push or tow beside it
      */
-    public record Key(long sourceId, ModelPoint emitter) implements Comparable<Key> {
+    public record Key(long sourceId, ModelPoint emitter, CombatCue cue) implements Comparable<Key> {
 
         private static final Comparator<Key> ORDER = Comparator.comparingLong(Key::sourceId)
                 .thenComparingDouble(key -> key.emitter().x())
                 .thenComparingDouble(key -> key.emitter().y())
-                .thenComparingDouble(key -> key.emitter().z());
+                .thenComparingDouble(key -> key.emitter().z())
+                .thenComparingInt(key -> key.cue().ordinal());
 
         public Key {
             Objects.requireNonNull(emitter, "emitter");
+            Objects.requireNonNull(cue, "cue");
+        }
+
+        /** The hum of one emitter. */
+        public Key(long sourceId, ModelPoint emitter) {
+            this(sourceId, emitter, CombatCue.TRACTOR_HUM);
         }
 
         @Override
@@ -136,6 +146,82 @@ public final class TractorLoopController {
             hums.merge(key, hum, (a, b) -> a.level() >= b.level() ? a : b);
         }
         return hums;
+    }
+
+    /** Which group an emitter's beam is in aboard its ship, {@code 0} for none (tractor v2's emitter states). */
+    @FunctionalInterface
+    public interface GroupOf {
+        int groupOf(long sourceId, ModelPoint emitter);
+    }
+
+    /**
+     * Tractor v2's loops: one hum a group, however many of its beams hold (an emitter of no group hums on its own),
+     * and beside it the reel while it pulls, the push while it pushes and the tow while it tows.
+     *
+     * @param beams the beams the store is drawing this tick
+     * @param groups each beam's group
+     * @return each loop, keyed by its group's first emitter
+     */
+    public static Map<Key, Hum> loopsOf(List<Beam> beams, GroupOf groups) {
+        Map<Key, Hum> loops = new TreeMap<>();
+        for (Map.Entry<Key, List<Beam>> entry : groupsOf(beams, groups).entrySet()) {
+            double level = 0.0;
+            int band = 0;
+            for (Beam beam : entry.getValue()) {
+                level = Math.max(level, beam.intensity());
+                band = Math.max(band, beam.sample().strainBand());
+            }
+            loops.put(entry.getKey(), new Hum(level, band));
+        }
+        return loops;
+    }
+
+    /**
+     * The beams behind each loop of {@link #loopsOf}, for where it sounds.
+     *
+     * @param beams the beams the store is drawing this tick
+     * @param groups each beam's group
+     * @return each loop's held beams
+     */
+    public static Map<Key, List<Beam>> groupsOf(List<Beam> beams, GroupOf groups) {
+        Objects.requireNonNull(beams, "beams");
+        Objects.requireNonNull(groups, "groups");
+        Map<Key, ModelPoint> firsts = new TreeMap<>();
+        Map<Beam, Key> anchors = new java.util.LinkedHashMap<>();
+        for (Beam beam : beams) {
+            if (beam.ending()) {
+                continue;
+            }
+            int group = groups.groupOf(beam.sourceId(), beam.sample().emitter());
+            Key byGroup = group > 0 ? new Key(beam.sourceId(), new ModelPoint(group, 0.0, 0.0))
+                    : new Key(beam.sourceId(), beam.sample().emitter());
+            anchors.put(beam, byGroup);
+            firsts.merge(byGroup, beam.sample().emitter(), (a, b) -> ORDER_POINTS.compare(a, b) <= 0 ? a : b);
+        }
+        Map<Key, List<Beam>> loops = new TreeMap<>();
+        for (Map.Entry<Beam, Key> entry : anchors.entrySet()) {
+            Beam beam = entry.getKey();
+            ModelPoint first = firsts.get(entry.getValue());
+            loops.computeIfAbsent(new Key(beam.sourceId(), first), key -> new ArrayList<>()).add(beam);
+            CombatCue mode = modeLoop(beam.sample().mode());
+            if (mode != null) {
+                loops.computeIfAbsent(new Key(beam.sourceId(), first, mode), key -> new ArrayList<>()).add(beam);
+            }
+        }
+        return loops;
+    }
+
+    private static final Comparator<ModelPoint> ORDER_POINTS = Comparator.comparingDouble(ModelPoint::x)
+            .thenComparingDouble(ModelPoint::y).thenComparingDouble(ModelPoint::z);
+
+    /** @return the loop a beam's mode has beside its hum, or {@code null} for none */
+    static CombatCue modeLoop(TractorMode mode) {
+        return switch (mode) {
+            case PULL -> CombatCue.TRACTOR_REEL;
+            case PUSH -> CombatCue.TRACTOR_PUSH;
+            case TOW -> CombatCue.TRACTOR_TOW;
+            default -> null;
+        };
     }
 
     /**

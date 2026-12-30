@@ -9,6 +9,7 @@ import dev.voidcraft.client.audio.TractorLoopController.Key;
 import dev.voidcraft.client.audio.TractorLoopController.Kind;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.tractor.TractorBeamEffects.Beam;
+import dev.voidcraft.model.audio.CombatCue;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.tractor.TractorBeamPhase;
 import dev.voidcraft.model.tractor.TractorBeamSample;
@@ -16,6 +17,7 @@ import dev.voidcraft.model.tractor.TractorMode;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -134,5 +136,51 @@ class TractorLoopControllerTest {
         assertEquals(2, stopped.size());
         assertTrue(stopped.stream().allMatch(command -> command.kind() == Kind.STOP));
         assertEquals(0, controller.activeLoops());
+    }
+    private static TractorBeamSample in(double x, TractorMode mode) {
+        return new TractorBeamSample(new ModelPoint(x, 1.5, 3.5), 22L, new ModelPoint(0.5, 2.5, -30.5), mode, 1,
+                TractorBeamPhase.HELD);
+    }
+
+    private static Key loop(long source, double x, CombatCue cue) {
+        return new Key(source, new ModelPoint(x, 1.5, 3.5), cue);
+    }
+
+    @Test
+    @DisplayName("a group hums once however many of its beams hold, and reels as one")
+    void oneHumAGroup() {
+        Map<Key, Hum> loops = TractorLoopController.loopsOf(List.of(
+                new Beam(1L, in(2.5, TractorMode.PULL), 0.8, false),
+                new Beam(1L, in(0.5, TractorMode.PULL), 1.0, false),
+                new Beam(1L, in(4.5, TractorMode.PULL), 0.6, false)), (ship, emitter) -> 1);
+
+        assertEquals(Set.of(loop(1L, 0.5, CombatCue.TRACTOR_HUM), loop(1L, 0.5, CombatCue.TRACTOR_REEL)),
+                loops.keySet());
+        assertEquals(1.0, loops.get(loop(1L, 0.5, CombatCue.TRACTOR_HUM)).level(), 1e-9, "its loudest beam");
+    }
+
+    @Test
+    @DisplayName("a push and a tow have their loops, a hold only its hum, an ending beam none")
+    void modeLoops() {
+        Map<Key, Hum> loops = TractorLoopController.loopsOf(List.of(
+                new Beam(1L, in(0.5, TractorMode.PUSH), 1.0, false),
+                new Beam(2L, in(0.5, TractorMode.TOW), 1.0, false),
+                new Beam(3L, in(0.5, TractorMode.HOLD), 1.0, false),
+                new Beam(4L, in(0.5, TractorMode.PULL), 1.0, true)), (ship, emitter) -> 1);
+
+        assertEquals(Set.of(loop(1L, 0.5, CombatCue.TRACTOR_HUM), loop(1L, 0.5, CombatCue.TRACTOR_PUSH),
+                loop(2L, 0.5, CombatCue.TRACTOR_HUM), loop(2L, 0.5, CombatCue.TRACTOR_TOW),
+                loop(3L, 0.5, CombatCue.TRACTOR_HUM)), loops.keySet());
+    }
+
+    @Test
+    @DisplayName("emitters of no group hum each on their own")
+    void ungroupedHumApart() {
+        Map<Key, Hum> loops = TractorLoopController.loopsOf(List.of(
+                new Beam(1L, in(0.5, TractorMode.HOLD), 1.0, false),
+                new Beam(1L, in(2.5, TractorMode.HOLD), 1.0, false)), (ship, emitter) -> 0);
+
+        assertEquals(Set.of(loop(1L, 0.5, CombatCue.TRACTOR_HUM), loop(1L, 2.5, CombatCue.TRACTOR_HUM)),
+                loops.keySet());
     }
 }

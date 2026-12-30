@@ -4,7 +4,13 @@ import dev.voidcraft.adapter.fabric.tractor.TractorEmitterStatePacket;
 import dev.voidcraft.adapter.fabric.tractor.TractorGroupEventPacket;
 import dev.voidcraft.client.tractor.TractorEmitterStates;
 import dev.voidcraft.client.tractor.TractorGroupCueLog;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.tractor.TractorEmitterSample;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 
@@ -28,7 +34,20 @@ public final class TractorEmitterClientState {
     private static final TractorEmitterStates EMITTERS = new TractorEmitterStates();
     private static final TractorGroupCueLog CUES = new TractorGroupCueLog();
 
+    private static final List<EmitterListener> LISTENERS = new CopyOnWriteArrayList<>();
+
+    /** Told of every emitter packet as the store takes it, with what the store knew of that ship before. */
+    @FunctionalInterface
+    public interface EmitterListener {
+        void heard(long sourceId, Map<BlockCell, TractorEmitterSample> before, List<TractorEmitterSample> now);
+    }
+
     private TractorEmitterClientState() {
+    }
+
+    /** Adds a listener; called on the client thread as each emitter packet is stored. */
+    public static void onEmitters(EmitterListener listener) {
+        LISTENERS.add(listener);
     }
 
     /** @return the emitter store */
@@ -51,7 +70,7 @@ public final class TractorEmitterClientState {
         ClientPlayNetworking.registerGlobalReceiver(TractorEmitterStatePacket.CHANNEL,
                 (client, handler, buf, responseSender) -> {
                     TractorEmitterStatePacket.Payload payload = TractorEmitterStatePacket.read(buf);
-                    client.execute(() -> EMITTERS.accept(payload.sourceId(), payload.emitters(), tick()));
+                    client.execute(() -> take(payload.sourceId(), payload.emitters()));
                 });
         ClientPlayNetworking.registerGlobalReceiver(TractorGroupEventPacket.CHANNEL,
                 (client, handler, buf, responseSender) -> {
@@ -66,6 +85,17 @@ public final class TractorEmitterClientState {
             EMITTERS.reset();
             CUES.reset();
         }));
+    }
+
+    private static void take(long sourceId, List<TractorEmitterSample> now) {
+        Map<BlockCell, TractorEmitterSample> before = new HashMap<>();
+        for (TractorEmitterStates.View view : EMITTERS.forShip(sourceId)) {
+            before.put(view.sample().cell(), view.sample());
+        }
+        EMITTERS.accept(sourceId, now, tick());
+        for (EmitterListener listener : LISTENERS) {
+            listener.heard(sourceId, before, now);
+        }
     }
 
     /** Forgets ships the server stopped refreshing. Called once a client tick, after the beam clock advances. */

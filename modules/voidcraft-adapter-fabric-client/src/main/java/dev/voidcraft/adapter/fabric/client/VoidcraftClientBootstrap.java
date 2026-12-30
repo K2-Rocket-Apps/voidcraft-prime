@@ -243,6 +243,7 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         ShipSoundscapeClient.registerAll();
         EngineSoundClient.registerAll();
         TractorLoopClient.registerAll();
+        dev.voidcraft.adapter.fabric.client.audio.TractorSoundClient.registerAll();
         // ADR-0152 Amendment 17: a transporter core's hum, scan and charge, and a part's failure spark.
         dev.voidcraft.adapter.fabric.client.audio.TransporterLoopClient.registerAll();
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
@@ -296,6 +297,7 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
             EngineSoundClient.tick(client);
             ShipSoundscapeClient.tick(client);
             TractorLoopClient.tick(client);
+            dev.voidcraft.adapter.fabric.client.audio.TractorSoundClient.tick(client);
             // Issue #160's venting presentation: advances the particle budget's own tick clock and
             // spawns this tick's directional venting particles for every ship with known
             // decompression state, reading DecompressionClientState fresh each tick so a sealed or
