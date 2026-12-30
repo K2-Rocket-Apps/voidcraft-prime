@@ -1,7 +1,7 @@
 package dev.voidcraft.adapter.vs.client.mixin;
 
-import dev.voidcraft.adapter.vs.VsEntityDragging;
 import dev.voidcraft.adapter.vs.client.drag.VsClientDragGuard;
+import dev.voidcraft.model.physics.TeleportTurn;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -14,7 +14,7 @@ import org.valkyrienskies.core.api.ships.properties.ShipTransform;
  *
  * <p>The Cosco hang (2026-12-29): a turn in place by a teleport (a warp's ENGAGE turn) is snapped in the network
  * interpolation too, so the client's tick transform takes the whole turn in one tick and the dragger can tell it
- * from flight ({@link VsEntityDragging#TELEPORT_DEGREES}); eased over several ticks, each step looked flown and
+ * from flight ({@link TeleportTurn#DEGREES}); eased over several ticks, each step looked flown and
  * carried her crew round her a second time. How a turn is drawn between two ticks is left as it was.
  */
 @Mixin(targets = "org.valkyrienskies.core.impl.shadow.Eg", remap = false)
@@ -31,8 +31,8 @@ public abstract class ShipTeleportInterpolationMixin {
             at = @At("HEAD"), cancellable = true)
     private static void voidcraft$snapNetworkJump(ShipTransform previous, ShipTransform current, ShipTransform network,
             CallbackInfoReturnable<ShipTransform> result) {
-        if (VsEntityDragging.turnDegrees(current.getShipToWorldRotation(), network.getShipToWorldRotation())
-                > VsEntityDragging.TELEPORT_DEGREES) {
+        if (TeleportTurn.teleported(VsClientDragGuard.turnDegrees(current.getShipToWorldRotation(),
+                network.getShipToWorldRotation()))) {
             result.setReturnValue(network);
             return;
         }

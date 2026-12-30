@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.vs;
 
+import dev.voidcraft.model.physics.TeleportTurn;
 import java.util.Objects;
 import java.util.OptionalDouble;
 import net.minecraft.world.entity.Entity;
@@ -34,13 +35,8 @@ public final class VsEntityDragging {
      */
     public static final double TELEPORT_METRES = 2_000;
 
-    /**
-     * The turn, in degrees, beyond which a ship is taken to have been turned by a teleport rather than flown round in
-     * one tick. The hardest any ship turns is the Halcyon's 90 degrees a second, 4.5 a tick, and a client five ticks
-     * behind sees 22.5 at once; a warp's ENGAGE turn swings her in place by up to 180 (the Cosco hang, 2026-12-29:
-     * 88 degrees, her position unchanged, so nothing counted it a teleport).
-     */
-    public static final double TELEPORT_DEGREES = 30;
+    /** {@link TeleportTurn#DEGREES}. */
+    public static final double TELEPORT_DEGREES = TeleportTurn.DEGREES;
 
     private VsEntityDragging() { }
 
@@ -94,8 +90,7 @@ public final class VsEntityDragging {
      * @return degrees, 0 to 180
      */
     public static double turnDegrees(Quaterniondc a, Quaterniondc b) {
-        double dot = Math.abs(a.x() * b.x() + a.y() * b.y() + a.z() * b.z() + a.w() * b.w());
-        return Math.toDegrees(2 * Math.acos(Math.min(1, dot)));
+        return TeleportTurn.degrees(a.x(), a.y(), a.z(), a.w(), b.x(), b.y(), b.z(), b.w());
     }
 
     /**
