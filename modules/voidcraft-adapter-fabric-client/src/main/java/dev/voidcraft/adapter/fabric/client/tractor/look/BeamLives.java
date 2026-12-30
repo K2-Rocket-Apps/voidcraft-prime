@@ -44,7 +44,7 @@ final class BeamLives {
             boolean snapped, double strain) {
 
         private boolean over() {
-            return ended >= 0.0 && BeamFilm.pieces(sample.mode(), age, ended, snapped, strain).isEmpty();
+            return ended >= BeamSparks.LASTS;
         }
     }
 

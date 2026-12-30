@@ -1,6 +1,6 @@
 #version 150
 
-// A glow, a streak, a ripple or a shock ring: the page's own shapes (tractor handoff, tb-gl.js P.spr).
+// A glow, a streak, a ripple, a shock ring or a lens flare: the page's own shapes (tractor handoff, tb-gl.js P.spr).
 uniform sampler2D Depth;
 uniform vec2 Screen;
 
@@ -19,7 +19,7 @@ vec3 film(vec3 light) {
 
 void main() {
     bool hidden = texture(Depth, gl_FragCoord.xy / Screen).r < gl_FragCoord.z;
-    if (hidden && kind < 2) {
+    if (hidden && (kind < 2 || kind == 4)) {
         discard;
     }
     float r = length(corner);
@@ -32,6 +32,9 @@ void main() {
     } else if (kind == 2) {
         float x = r - 0.82;
         a = (exp(-x * x * 900.0) * 1.2 + exp(-x * x * 70.0) * 0.35) * smoothstep(1.0, 0.95, r);
+    } else if (kind == 4) {
+        vec2 u = corner * corner;
+        a = (exp(-u.y * 260.0) * exp(-u.x * 3.0) + exp(-(u.x + u.y) * 14.0) * 0.4) * smoothstep(1.0, 0.7, abs(corner.x));
     } else {
         float x = r - 0.7;
         a = exp(-x * x * 500.0) * smoothstep(1.0, 0.9, r) * 0.5 + exp(-r * r * 3.0) * 0.03 * smoothstep(1.0, 0.8, r);

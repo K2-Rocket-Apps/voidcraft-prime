@@ -7,8 +7,10 @@ import dev.voidcraft.adapter.fabric.client.render.EvenNoise;
 import dev.voidcraft.adapter.fabric.client.render.LightLayer;
 import dev.voidcraft.adapter.fabric.client.tractor.look.TractorShaders.Part;
 import java.io.IOException;
+import java.util.Comparator;
 import java.util.List;
 import net.minecraft.client.renderer.ShaderInstance;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
@@ -23,6 +25,8 @@ final class BeamPainter {
 
     /** How many motes the film gives one beam. */
     static final int MOTES = 900;
+    /** The most lights on hulls in one view: past these the nearest are drawn. */
+    static final int SHINES = 16;
 
     private static VertexBuffer box;
     private static VertexBuffer motes;
@@ -50,6 +54,32 @@ final class BeamPainter {
     }
 
     /**
+     * The held hull's own blocks.
+     *
+     * @param blocks from the camera's place to them, counted from a block of hers near the grip
+     * @param low the first corner of her room there
+     * @param high the last corner of it
+     */
+    record Hull(Matrix4f blocks, Vector3f low, Vector3f high) {
+    }
+
+    /** One light on the hulls round it; {@code hull} is there when it lights the held one's seams. */
+    record Lit(BeamSparks.Shine shine, @Nullable Hull hull) {
+
+        /** How far from the middle of its line it still shows. */
+        double room() {
+            BeamSparks.Grip grip = shine.grip();
+            return shine.from().distance(shine.to()) * 0.5 + (grip == null || hull == null ? shine.reach() * 3.2
+                    : Math.min(grip.front() + 5.0, 70.0));
+        }
+
+        /** How large it is on the screen, about. */
+        double seen() {
+            return room() / Math.max(1.0, new Vector3d(shine.from()).add(shine.to()).mul(0.5).length());
+        }
+    }
+
+    /**
      * @param pose the camera's pose
      * @param look which way the camera looks, unit
      * @param up which way is up on its screen, unit
@@ -58,9 +88,11 @@ final class BeamPainter {
      * @param calm no shaking and no flicker
      * @param dust how many of the motes to draw, 0 to 1
      * @param emitters the emitters in view
+     * @param lights what lights the hulls
+     * @param sprites the small lights at the beams' ends, placed from the camera
      */
     static void draw(Matrix4f pose, Vector3f look, Vector3f up, List<Drawn> beams, float seconds, boolean calm,
-            float dust, List<EmitterPainter.Drawn> emitters) {
+            float dust, List<EmitterPainter.Drawn> emitters, List<Lit> lights, List<EmitterSparks.Sprite> sprites) {
         LightLayer layer = LightLayer.now();
         boolean taken = false;
         boolean lighting = false;
@@ -88,6 +120,7 @@ final class BeamPainter {
                 box().bind();
                 box().drawWithShader(view, projection, beam);
             }
+            shine(layer, view, projection, look, lights, seconds, calm);
             GL11.glCullFace(GL11.GL_BACK);
             GL11.glDisable(GL32.GL_DEPTH_CLAMP);
             RenderSystem.disableCull();
@@ -109,6 +142,7 @@ final class BeamPainter {
             if (!emitters.isEmpty()) {
                 EmitterPainter.light(layer, view, emitters, seconds, new Vector3d(right), new Vector3d(up));
             }
+            EmitterPainter.sprites(layer, view, sprites, new Vector3d(right), new Vector3d(up));
         } catch (RuntimeException | LinkageError | IOException failure) {
             if (lighting) {
                 layer.drop();
@@ -127,6 +161,37 @@ final class BeamPainter {
             RenderSystem.enableCull();
             RenderSystem.defaultBlendFunc();
             RenderSystem.disableBlend();
+        }
+    }
+
+    /** What the lights do to the hulls: a ball each, by its far side, as the beams' boxes. */
+    private static void shine(LightLayer layer, Matrix4f view, Matrix4f projection, Vector3f look, List<Lit> lights,
+            float seconds, boolean calm) {
+        if (lights.isEmpty()) {
+            return;
+        }
+        ShaderInstance shader = shader(Part.SHINE, layer, seconds);
+        shader.safeGetUniform("Look").set(look.x, look.y, look.z);
+        shader.safeGetUniform("Calm").set(calm ? 1.0f : 0.0f);
+        List<Lit> most = lights.stream().filter(one -> one.seen() > 0.02)
+                .sorted(Comparator.comparingDouble(Lit::seen).reversed()).limit(SHINES).toList();
+        for (Lit one : most) {
+            BeamSparks.Shine light = one.shine();
+            BeamSparks.Grip grip = one.hull() == null ? null : light.grip();
+            shader.safeGetUniform("From").set((float) light.from().x, (float) light.from().y, (float) light.from().z);
+            shader.safeGetUniform("To").set((float) light.to().x, (float) light.to().y, (float) light.to().z);
+            shader.safeGetUniform("Room").set((float) one.room());
+            shader.safeGetUniform("Lamp").set((float) light.colour().x, (float) light.colour().y,
+                    (float) light.colour().z, (float) light.strength());
+            shader.safeGetUniform("Shape").set((float) light.reach(), grip == null ? 0.0f : (float) grip.front(),
+                    grip == null ? 0.0f : (float) grip.power(), grip == null ? 0.0f : (float) grip.wave());
+            if (grip != null) {
+                shader.safeGetUniform("Hull").set(one.hull().blocks());
+                shader.safeGetUniform("Low").set(one.hull().low().x, one.hull().low().y, one.hull().low().z);
+                shader.safeGetUniform("High").set(one.hull().high().x, one.hull().high().y, one.hull().high().z);
+            }
+            EmitterPainter.ball().bind();
+            EmitterPainter.ball().drawWithShader(view, projection, shader);
         }
     }
 

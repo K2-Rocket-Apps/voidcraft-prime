@@ -21,6 +21,7 @@ public final class TractorShaders {
         LAMP("tractor_lamp", DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL),
         FIELD("tractor_field"),
         SPARK("tractor_glow", DefaultVertexFormat.POSITION_TEX_COLOR),
+        SHINE("tractor_shine"),
         BLUR("shield_blur"),
         GLOW("shield_glow");
 

@@ -20,7 +20,9 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4d;
 import org.joml.Matrix4dc;
+import org.joml.Matrix4f;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 
@@ -53,6 +55,8 @@ public final class TractorLook {
         Vec3 eye = context.camera().getPosition();
         Vector3d camera = new Vector3d(eye.x, eye.y, eye.z);
         List<BeamPainter.Drawn> drawn = new ArrayList<>();
+        List<BeamPainter.Lit> lights = new ArrayList<>();
+        List<EmitterSparks.Sprite> sprites = new ArrayList<>();
         for (BeamLives.Life life : LIVES.now(seconds, beams)) {
             long target = life.sample().targetId();
             if (VsShipHide.hides(life.source()) || VsShipHide.hides(target)) {
@@ -92,8 +96,17 @@ public final class TractorLook {
                     life.snapped(), life.strain())) {
                 drawn.add(new BeamPainter.Drawn(from, to, width, piece, seed));
             }
+            BeamSparks sparks = BeamSparks.of(from, to, width, life.sample().mode(), life.age(), life.ended(),
+                    life.snapped(), life.strain(), still ? 0.0 : seconds % CLOCK, still || calm);
+            sprites.addAll(sparks.sprites());
+            for (BeamSparks.Shine shine : sparks.shines()) {
+                BeamPainter.Hull hull = shine.grip() == null ? null
+                        : VsClientShipTransforms.blockExtent(level, target).map(extent -> hull(held.get(), camera,
+                                life.sample().attachment(), extent)).orElse(null);
+                lights.add(new BeamPainter.Lit(shine, hull));
+            }
         }
-        if (drawn.isEmpty() && EmitterViews.drawn().isEmpty()) {
+        if (drawn.isEmpty() && lights.isEmpty() && sprites.isEmpty() && EmitterViews.drawn().isEmpty()) {
             return;
         }
         float dust = switch (Minecraft.getInstance().options.particles().get()) {
@@ -103,7 +116,23 @@ public final class TractorLook {
         };
         BeamPainter.draw(context.matrixStack().last().pose(), context.camera().getLookVector(),
                 context.camera().getUpVector(), drawn, still ? 0.0f : (float) (seconds % CLOCK), still || calm, dust,
-                EmitterViews.drawn());
+                EmitterViews.drawn(), lights, sprites);
+    }
+
+    /**
+     * A ship's blocks as a shader can hold them: her yard is millions of blocks from the world's middle, so they are
+     * counted from the one that is held.
+     */
+    static BeamPainter.Hull hull(Matrix4dc shipToWorld, Vector3d camera, ModelPoint grip, BlockRegion extent) {
+        double x = Math.floor(grip.x());
+        double y = Math.floor(grip.y());
+        double z = Math.floor(grip.z());
+        Matrix4d blocks = new Matrix4d().translation(-x, -y, -z).mul(new Matrix4d(shipToWorld).invert())
+                .translate(camera);
+        return new BeamPainter.Hull(new Matrix4f(blocks), new Vector3f((float) (extent.min().x() - x),
+                (float) (extent.min().y() - y), (float) (extent.min().z() - z)),
+                new Vector3f((float) (extent.max().x() + 1.0 - x), (float) (extent.max().y() + 1.0 - y),
+                        (float) (extent.max().z() + 1.0 - z)));
     }
 
     /** A view begins: the emitters of the last one are forgotten. */

@@ -4,8 +4,8 @@ package dev.voidcraft.adapter.fabric.client.tractor.look;
  * What the shader is told of a corner's material, packed into the colour and the two texture numbers a vertex of the
  * game's own format has. Pure.
  *
- * <p>A lamp gives its own light's colour, with 1 in the fourth number when it takes the light of the moment instead, and
- * how strong it is in the second texture number. Everything else gives the root of its own colour, which keeps the
+ * <p>A lamp gives its own light's colour, with 1 in the fourth number when it takes the light of the moment instead,
+ * and how strong it is in the second texture number. Everything else gives the root of its own colour, which keeps the
  * dark paints apart in eight bits, and how much it is metal. The first texture number is how rough it is.
  *
  * @param red 0 to 1

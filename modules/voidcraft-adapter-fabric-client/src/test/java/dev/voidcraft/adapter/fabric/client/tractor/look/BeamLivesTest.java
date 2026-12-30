@@ -56,7 +56,7 @@ class BeamLivesTest {
     }
 
     @Test
-    void aBrokenBeamGoesOnUntilItsHalvesAreHome() {
+    void aBrokenBeamGoesOnUntilItsSparksAreOut() {
         BeamLives lives = new BeamLives();
         lives.now(100.0, List.of(held(1, 3)));
         BeamLives.Life torn = lives.now(101.0,
@@ -65,7 +65,8 @@ class BeamLivesTest {
         assertEquals(0.0, torn.ended(), 1e-9);
         // The store lets go of it after 0.3 s, before the film does.
         assertEquals(0.4, lives.now(101.4, List.of()).get(0).ended(), 1e-9);
-        assertTrue(lives.now(101.6, List.of()).isEmpty());
+        assertEquals(1, lives.now(102.3, List.of()).size());
+        assertTrue(lives.now(101.0 + BeamSparks.LASTS + 0.01, List.of()).isEmpty());
     }
 
     @Test
@@ -75,7 +76,7 @@ class BeamLivesTest {
         assertFalse(lives.now(101.0, List.of(beam(1, TractorMode.HOLD, 0, TractorBeamPhase.RELEASED, true))).get(0)
                 .snapped());
         assertEquals(1, lives.now(101.6, List.of()).size());
-        assertTrue(lives.now(101.8, List.of()).isEmpty());
+        assertTrue(lives.now(101.0 + BeamSparks.LASTS + 0.01, List.of()).isEmpty());
     }
 
     /** A late packet lets a held beam fade; when the next one comes it is still held, and does not fire again. */

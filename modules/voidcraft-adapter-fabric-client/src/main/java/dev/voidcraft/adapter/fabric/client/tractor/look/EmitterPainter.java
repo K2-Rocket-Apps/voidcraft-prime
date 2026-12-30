@@ -135,7 +135,7 @@ final class EmitterPainter {
             for (EmitterSparks.Sprite s : one.sprites()) {
                 all.add(new EmitterSparks.Sprite(s.kind(), placed(one.stand(), s.at()), s.to() == null ? null
                         : placed(one.stand(), s.to()), s.size() * one.width(), s.red(), s.green(), s.blue(),
-                        s.strength()));
+                        s.strength(), null, s.stretch()));
             }
         }
         sprites(layer, view, all, right, up);
@@ -232,7 +232,7 @@ final class EmitterPainter {
         return LightLayer.upload(buffer);
     }
 
-    private static VertexBuffer ball() {
+    static VertexBuffer ball() {
         if (ball == null) {
             ball = LightLayer.triangles(BeamMeshes.ball(48, 32));
         }

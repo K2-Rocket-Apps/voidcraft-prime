@@ -112,4 +112,23 @@ class EmitterSparksTest {
         assertEquals(2.0, mesh[second + EmitterSparks.FLOATS + 1], 1e-6);
         assertEquals(1 + 4 * Kind.STREAK.ordinal(), mesh[second + EmitterSparks.FLOATS + 3], 1e-6);
     }
+
+    @Test
+    void aRingRoundABeamLiesAcrossItAndAFlareAlongTheScreen() {
+        Vector3d right = new Vector3d(1.0, 0.0, 0.0);
+        Vector3d up = new Vector3d(0.0, 1.0, 0.0);
+        Vector3d axis = new Vector3d(1.0, 2.0, 0.5).normalize();
+        float[] ring = EmitterSparks.mesh(List.of(new Sprite(Kind.RING, new Vector3d(0.0, 0.0, -9.0), null, 3.0, 1.0,
+                1.0, 1.0, 1.0, axis, 1.0)), right, up);
+        for (int i = 0; i < ring.length; i += EmitterSparks.FLOATS) {
+            Vector3d arm = new Vector3d(ring[i], ring[i + 1], ring[i + 2] + 9.0);
+            assertEquals(0.0, arm.dot(axis), 1e-5, "every corner lies in the plane across the beam");
+            assertEquals(3.0 * Math.sqrt(2.0), arm.length(), 1e-5);
+        }
+        float[] flare = EmitterSparks.mesh(List.of(new Sprite(Kind.FLARE, new Vector3d(0.0, 0.0, -9.0), null, 0.5, 1.0,
+                1.0, 1.0, 1.0, null, 14.0)), right, up);
+        assertEquals(-7.0f, flare[0], 1e-5f);
+        assertEquals(-0.5f, flare[1], 1e-5f);
+        assertEquals(4.0f * Kind.FLARE.ordinal() - 1.0f, flare[3], 1e-5f);
+    }
 }

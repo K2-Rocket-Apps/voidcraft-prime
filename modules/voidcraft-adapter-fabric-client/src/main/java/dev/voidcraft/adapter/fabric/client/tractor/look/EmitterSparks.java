@@ -21,10 +21,10 @@ final class EmitterSparks {
     }
 
     /** In the order {@code tractor_glow.fsh} knows them. */
-    enum Kind { GLOW, STREAK, RING, WAVE }
+    enum Kind { GLOW, STREAK, RING, WAVE, FLARE }
 
     /**
-     * One light, a square that faces the eye.
+     * One light: a square that faces the eye, or lies across {@code facing}.
      *
      * @param kind its shape
      * @param at its middle, or where a streak begins
@@ -34,9 +34,16 @@ final class EmitterSparks {
      * @param green its colour
      * @param blue its colour
      * @param strength how bright it is
+     * @param facing what a ring lies across, unit; nothing for the eye
+     * @param stretch how many times as wide as high it is, along the screen
      */
     record Sprite(Kind kind, Vector3d at, @Nullable Vector3d to, double size, double red, double green, double blue,
-            double strength) {
+            double strength, @Nullable Vector3d facing, double stretch) {
+
+        Sprite(Kind kind, Vector3d at, @Nullable Vector3d to, double size, double red, double green, double blue,
+                double strength) {
+            this(kind, at, to, size, red, green, blue, strength, null, 1.0);
+        }
     }
 
     static List<Sprite> of(GravitonPose pose, GravitonPose.State state, double t) {
@@ -127,7 +134,7 @@ final class EmitterSparks {
         int n = 0;
         for (Sprite sprite : sprites) {
             Vector3d middle = sprite.at();
-            Vector3d wide = new Vector3d(right).mul(sprite.size());
+            Vector3d wide = new Vector3d(right).mul(sprite.size() * sprite.stretch());
             Vector3d high = new Vector3d(up).mul(sprite.size());
             if (sprite.to() != null) {
                 wide = new Vector3d(sprite.to()).sub(sprite.at()).mul(0.5);
@@ -135,6 +142,12 @@ final class EmitterSparks {
                 high = new Vector3d(wide).cross(new Vector3d(middle).negate());
                 high = high.lengthSquared() < 1e-18 ? new Vector3d(up) : high.normalize();
                 high.mul(sprite.size());
+            } else if (sprite.facing() != null) {
+                Vector3d facing = sprite.facing();
+                wide = new Vector3d(facing).cross(Math.abs(facing.y) < 0.9 ? new Vector3d(0.0, 1.0, 0.0)
+                        : new Vector3d(1.0, 0.0, 0.0)).normalize();
+                high = new Vector3d(facing).cross(wide).normalize().mul(sprite.size());
+                wide.mul(sprite.size());
             }
             float strength = (float) Math.sqrt(Math.min(1.0, Math.max(0.0, sprite.strength() / STRONGEST)));
             for (int k = 0; k < 4; k++) {
