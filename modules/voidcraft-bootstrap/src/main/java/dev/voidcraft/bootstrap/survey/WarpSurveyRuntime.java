@@ -43,7 +43,7 @@ public final class WarpSurveyRuntime {
 
     private final WarpSurveyPass pass;
     private final WarpSurveyCodec codec = new WarpSurveyCodec();
-    /** What each player was last sent, as made at tick 0, so a picture that only aged is not sent again. */
+    /** What each player was last sent, made as of one fixed tick, so a picture that only aged is not sent again. */
     private final Map<UUID, byte[]> sent = new HashMap<>();
     private final byte[] none;
 
@@ -89,7 +89,8 @@ public final class WarpSurveyRuntime {
         Map<WarpSurveyPass.Sight, byte[]> contents = new HashMap<>();
         for (Map.Entry<UUID, WarpSurveyPass.Sight> player : pictured.entrySet()) {
             WarpSurveyPass.Sight sight = player.getValue();
-            byte[] content = contents.computeIfAbsent(sight, each -> codec.encode(projectionOf(each, catalog, 0)));
+            byte[] content = contents.computeIfAbsent(sight,
+                    each -> codec.encode(projectionOf(each, catalog, Long.MAX_VALUE)));
             if (Arrays.equals(content, sent.get(player.getKey()))) {
                 continue;
             }

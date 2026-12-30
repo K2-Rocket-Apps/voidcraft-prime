@@ -222,4 +222,22 @@ class WarpDestinationSurveyTest {
         assertEquals(found, log.finds(SHIP).size());
         assertFalse(log.finds(SHIP).isEmpty());
     }
+
+    @Test
+    @DisplayName("a later trip down the same lane to the same end goes on with that survey from where she is then")
+    void sameLaneAgain() {
+        WorldPoint byMars = near(MARS, 50_000);
+        // First trip: the planet scanner works only for the first 100 permille, then is off to the end.
+        step(toSol(byMars, 0), SurveyInstrument.PLANET_SCANNER, ComponentGrade.STRATEGIC, 100);
+        step(toSol(byMars, 100), SurveyInstrument.PLANET_SCANNER, ComponentGrade.STRATEGIC, 120);
+        survey.step(rig.service, SHIP, toSol(byMars, 1000), Map.of(), 140);
+        assertEquals(100, log.warpSurvey(SHIP).orElseThrow().tracks().get(0).travelledPermille());
+        // A second trip down the same lane, from its start: her lane clock starts again where she is.
+        step(toSol(byMars, 0), SurveyInstrument.PLANET_SCANNER, ComponentGrade.STRATEGIC, 200);
+        step(toSol(byMars, 150), SurveyInstrument.PLANET_SCANNER, ComponentGrade.STRATEGIC, 220);
+        WarpSurvey again = log.warpSurvey(SHIP).orElseThrow();
+        assertEquals(250, again.tracks().get(0).travelledPermille(), "100 from the first trip, 150 on this one");
+        assertEquals(150, again.lastReachedPermille());
+        assertEquals(100, again.startedTick(), "the same survey");
+    }
 }

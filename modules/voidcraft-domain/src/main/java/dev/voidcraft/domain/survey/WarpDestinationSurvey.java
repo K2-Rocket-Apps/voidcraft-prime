@@ -151,8 +151,8 @@ public final class WarpDestinationSurvey {
             }
             held = new WarpSurvey(transit.lane(), transit.toward(), serverTick, -1, List.of());
         }
-        // The lane is the clock: what she travelled since the last pass. A warp begun again from further back (a new
-        // trip down the same lane) counts nothing until she passes the last point again.
+        // The lane is the clock: what she travelled since the last pass. A later trip down the same lane starts from
+        // further back: that pass counts nothing, and the survey goes on from where she is then.
         int travelled = held.lastReachedPermille() < 0 ? 0
                 : Math.max(0, transit.reachedPermille() - held.lastReachedPermille());
         Map<SurveyInstrument, WarpSurvey.Track> tracks = new EnumMap<>(SurveyInstrument.class);

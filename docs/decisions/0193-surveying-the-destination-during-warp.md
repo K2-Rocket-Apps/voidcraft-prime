@@ -58,7 +58,8 @@ that kind's track so far.
 ### D3. Which survey: named by lane and end
 
 A ship holds one survey, named by her lane and its end system (`WarpSurvey`). A RESUME down the same lane goes on from
-its progress; a RETURN or another warp starts a new one, and the old finds stay. It stays after an arrival, a drop-out
+its progress, and so does a later trip down the same lane to the same end, from where she is then; a RETURN or a warp
+anywhere else starts a new one, and the old finds stay. It stays after an arrival, a drop-out
 or an abort, so a ship that drops out keeps what she had, and her crew see it held (`underway` false, no instrument
 reading).
 
