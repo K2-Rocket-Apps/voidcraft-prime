@@ -3215,6 +3215,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 knowledge, iff, matchSides, bridgeStatus, ships::tick, (ship, player) -> {
                     var host = survivalOwnership;
                     return host != null && host.book().ownerOf(ship).filter(player::equals).isPresent();
+                }, ship -> {
+                    ScenarioManager manager = scenarioManager;
+                    return manager == null ? "" : manager.active().stream()
+                            .flatMap(run -> run.context().ships().stream())
+                            .filter(vessel -> vessel.key().equals(ship))
+                            .map(vessel -> vessel.name()).findFirst().orElse("");
                 }));
         BridgeStationBridge.installClock(clock);
         // The orientation dialog measures reach to where a ship's block is now, through her live frame,

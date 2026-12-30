@@ -307,7 +307,7 @@ final class BridgeTactical {
         if (page != TacticalHoloScreen.page()) {
             page = TacticalHoloScreen.page();
             draggingFrom = assign = -1;
-            changed = f.nowMs + Math.round(1150 * Math.max(0, .45 - f.boot));
+            changed = f.nowMs;
             overlay = 0;
         }
         table = switch (page) {
@@ -318,7 +318,7 @@ final class BridgeTactical {
         if (page != HoloPage.TARGET) {
             targetTable.forgetUndisclosed(f);
         }
-        g.entering = f.config.motionReduced() ? 1 : (f.nowMs - changed) * .001;
+        g.entering = f.config.motionReduced() ? 1 : Math.min((f.nowMs - changed) * .001, g.time - .5175);
         g.p.alpha = 1;
         g.pass(BridgePrograms.GLASS);
         b = g.rail.inset(g.u(4));
@@ -438,6 +438,10 @@ final class BridgeTactical {
     }
 
     private String vessel() {
+        String name = screen.vesselName();
+        if (!name.isEmpty()) {
+            return name;
+        }
         return f.ship.map(id -> Component.translatable("voidcraft.tactical.bridge.vessel", id).getString())
                 .orElse("");
     }
@@ -450,7 +454,7 @@ final class BridgeTactical {
         double boot = f.boot, k = g.k;
         double veil = 1 - BridgeGlass.out((boot - .45) / .5);
         g.pass(BridgePrograms.GLASS);
-        g.fill(0, 0, g.w, g.h, 0x01040a, .94 * veil);
+        g.fill(0, g.table.y(), g.w, g.table.h(), 0x01040a, .94 * veil);
         double fraction = BridgeGlass.out(boot / .4);
         double opacity = Math.min(1, (1 - boot) / .3) * .9;
         g.p.additive();

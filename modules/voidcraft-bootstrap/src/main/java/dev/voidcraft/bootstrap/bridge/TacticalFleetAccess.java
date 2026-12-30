@@ -25,8 +25,14 @@ import java.util.function.Supplier;
 
 /** Translate an order between two existing plots. This never adds a contact to either plot. */
 public record TacticalFleetAccess(KnowledgeLedger ledger, IffAssessor iff, MatchSideRegistry sides,
-        BridgeStatusSourceImpl status, Supplier<TickStamp> now, BiPredicate<ShipKey, UUID> owner)
+        BridgeStatusSourceImpl status, Supplier<TickStamp> now, BiPredicate<ShipKey, UUID> owner,
+        java.util.function.Function<ShipKey, String> vesselName)
         implements TacticalFleetChannel.Authority {
+    @Override
+    public String aboard(ShipKey ship) {
+        return vesselName.apply(ship);
+    }
+
     private Optional<ObserverKnowledge> plot(Seat seat) {
         return ledger.knowledgeOf(new ObserverId(seat.session().session()))
                 .filter(held -> held.context().ship().equals(seat.ship()));

@@ -107,6 +107,17 @@ class TacticalFleetLinksTest implements TacticalFleetLinks.Access {
     }
 
     @Test
+    void vesselLabelStaysWithinTwelveVanillaShortsAndClearsUnusedCharacters() {
+        var slots = new net.minecraft.world.inventory.SimpleContainerData(12);
+        TacticalConsoleMenu.encodeLabel(slots, "USS Endeavour ABCDEFGHIJKLMN");
+        assertEquals("USS ENDEAVOUR ABCDEFGHIJ", TacticalConsoleMenu.decodeLabel(slots));
+        TacticalConsoleMenu.encodeLabel(slots, "Strake!");
+        assertEquals("STRAKE!", TacticalConsoleMenu.decodeLabel(slots));
+        TacticalConsoleMenu.encodeLabel(slots, "");
+        assertEquals("", TacticalConsoleMenu.decodeLabel(slots));
+    }
+
+    @Test
     void evenTheLargestViewUsesOnly163BytesIncludingTheMenuAndRejectsTrailingBytes() {
         var view = new View(true, Collections.nCopies(TacticalFleetLinks.LIMIT, new Member(3, 7, Action.FORM)),
                 Action.NONE, 0, 0, 0);

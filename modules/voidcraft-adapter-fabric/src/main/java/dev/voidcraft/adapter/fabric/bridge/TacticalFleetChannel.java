@@ -28,6 +28,8 @@ public final class TacticalFleetChannel {
 
     public interface Authority extends TacticalFleetLinks.Access {
         boolean commands(Seat seat, UUID player);
+
+        String aboard(dev.voidcraft.model.ship.ShipKey ship);
     }
 
     private final Authority access;
@@ -42,6 +44,10 @@ public final class TacticalFleetChannel {
 
     public static void install(Authority access) {
         current = new TacticalFleetChannel(access);
+    }
+
+    static String aboard(dev.voidcraft.model.ship.ShipKey ship) {
+        return current == null ? "" : current.access.aboard(ship);
     }
 
     static void clear() {

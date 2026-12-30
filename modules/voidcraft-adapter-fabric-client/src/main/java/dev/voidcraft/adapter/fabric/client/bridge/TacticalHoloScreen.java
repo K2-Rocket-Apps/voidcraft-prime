@@ -110,6 +110,10 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         });
     }
 
+    String vesselName() {
+        return bound() ? menu.vesselName() : "";
+    }
+
     TacticalFleetLinks.View fleet() {
         return bound() && Util.getMillis() - fleetAt < 10000 ? fleet : TacticalFleetLinks.View.EMPTY;
     }
