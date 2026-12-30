@@ -196,6 +196,11 @@ public final class ProfileHud {
         }
     }
 
+    int availableRows() {
+        var current = history.latest();
+        return current == null ? 0 : current.detail().map(d -> d.rows().size()).orElse(0);
+    }
+
     String status() {
         Minecraft client = Minecraft.getInstance();
         String state;

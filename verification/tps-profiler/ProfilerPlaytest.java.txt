@@ -26,10 +26,16 @@ import org.lwjgl.glfw.GLFW;
 public final class ProfilerPlaytest implements ClientModInitializer {
     private static final String WORLD = System.getProperty("voidcraft.profiler.world");
     private int ticks, state, pictures;
-    private volatile boolean allowed;
+    private volatile boolean allowed, staged;
 
     @Override
     public void onInitializeClient() {
+        net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            String text = message.getString();
+            if (text.contains("STAGED. Nothing fires") || text.contains("STAGED:")) {
+                staged = true;
+            }
+        });
         ServerAdminCommands.PERMISSION_CHECK.register((source, node) ->
                 node.equals("voidcraft.debug.tps") ? (allowed ? TriState.TRUE : TriState.FALSE) : TriState.DEFAULT);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
@@ -56,7 +62,7 @@ public final class ProfilerPlaytest implements ClientModInitializer {
     }
 
     private void advance(Minecraft client) throws Exception {
-        if (++ticks > 1800) {
+        if (++ticks > (state == 4 ? 9000 : 1800)) {
             throw new IOException("Timeout at phase " + state);
         }
         var game = client.gameDirectory.toPath().toAbsolutePath().normalize();
@@ -102,33 +108,62 @@ public final class ProfilerPlaytest implements ClientModInitializer {
                     shot(client, "editor");
                     editor.onClose();
                     allowed = true;
-                    client.player.connection.sendCommand("vcprofile systems");
+                    client.player.connection.sendCommand("voidcraftdev scenario fleet ship endeavour 3");
                 }
             }
             case 4 -> {
-                if (client.screen instanceof ProfileScreen && ticks > 120) {
+                if (staged) {
+                    client.player.connection.sendCommand("vcprofile systems");
+                    state++;
+                    ticks = 0;
+                }
+            }
+            case 5 -> {
+                if (ready(client, ProfilePage.SYSTEMS)) {
                     shot(client, "systems");
                     client.player.connection.sendCommand("vcprofile ships");
                 }
             }
-            case 5 -> {
-                if (client.screen instanceof ProfileScreen && ticks > 120) {
-                    shot(client, "ships");
-                    allowed = false;
-                }
-            }
             case 6 -> {
-                if (ticks > 110) {
-                    shot(client, "revoked");
+                if (ready(client, ProfilePage.SHIPS)) {
+                    shot(client, "ships");
+                    client.screen.mouseClicked(35, 157, 0);
                 }
             }
             case 7 -> {
-                if (pictures == 5) {
-                    Files.writeString(game.resolve("tps-pass.txt"), "Captured five frames for inspection.");
+                if (ready(client, ProfilePage.SHIP)) {
+                    shot(client, "single-ship");
+                    client.screen.mouseClicked(35, 157, 0);
+                }
+            }
+            case 8 -> {
+                if (ready(client, ProfilePage.SYSTEM)) {
+                    shot(client, "selected-system");
+                    allowed = false;
+                }
+            }
+            case 9 -> {
+                if (ticks > 110 && client.screen instanceof ProfileScreen screen && screen.detail() == null) {
+                    shot(client, "revoked");
+                    client.player.connection.sendCommand("voidcraftdev scenario stop");
+                }
+            }
+            case 10 -> {
+                if (pictures == 7) {
+                    Files.writeString(game.resolve("tps-pass.txt"), "Captured seven frames for inspection.");
                     client.stop();
                 }
             }
             default -> throw new IllegalStateException();
         }
+    }
+
+    private boolean ready(Minecraft client, ProfilePage page) {
+        if (ticks <= 100 || !(client.screen instanceof ProfileScreen screen)) {
+            return false;
+        }
+        var detail = screen.detail();
+        return detail != null && detail.shipCount() >= 4 && detail.view() == page && !detail.rows().isEmpty()
+                && detail.rows().get(0).peakUs() > 0;
     }
 }

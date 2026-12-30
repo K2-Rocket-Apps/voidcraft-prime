@@ -35,14 +35,19 @@ public record ProfileDisplay(double x, double y, double scale, int alpha, int ro
         return compact ? 208 : 294;
     }
 
-    public int panelHeight() {
-        return compact ? 38 : 122 + 11 * rows;
+    public int panelHeight(int availableRows) {
+        return compact ? 38 : 122 + 11 * Math.min(rows, Math.max(0, availableRows));
     }
 
     public Box layout(int width, int height) {
-        double zoom = Math.min(scale, Math.min((double) width / panelWidth(), (double) height / panelHeight()));
+        return layout(width, height, rows);
+    }
+
+    public Box layout(int width, int height, int availableRows) {
+        double zoom = Math.min(scale, Math.min((double) width / panelWidth(),
+                (double) height / panelHeight(availableRows)));
         int w = Math.min(width, (int) Math.ceil(panelWidth() * zoom));
-        int h = Math.min(height, (int) Math.ceil(panelHeight() * zoom));
+        int h = Math.min(height, (int) Math.ceil(panelHeight(availableRows) * zoom));
         return new Box((int) Math.round(x * (width - w)), (int) Math.round(y * (height - h)), w, h, zoom);
     }
 
@@ -53,19 +58,27 @@ public record ProfileDisplay(double x, double y, double scale, int alpha, int ro
         return desired <= snap ? 0 : desired >= room - snap ? 1 : (double) desired / room;
     }
 
-    private ProfileDisplay position(int left, int top, int width, int height, int snap) {
-        var box = layout(width, height);
+    private ProfileDisplay position(int left, int top, int width, int height, int snap, int availableRows) {
+        var box = layout(width, height, availableRows);
         return new ProfileDisplay(offset(left, width - box.width(), snap, x),
                 offset(top, height - box.height(), snap, y), scale, alpha, rows, span, compact);
     }
 
     public ProfileDisplay move(int left, int top, int width, int height) {
-        return position(left, top, width, height, 5);
+        return move(left, top, width, height, rows);
+    }
+
+    public ProfileDisplay move(int left, int top, int width, int height, int availableRows) {
+        return position(left, top, width, height, 5, availableRows);
     }
 
     public ProfileDisplay nudge(int dx, int dy, int width, int height) {
-        var box = layout(width, height);
-        return position(box.x() + dx, box.y() + dy, width, height, 0);
+        return nudge(dx, dy, width, height, rows);
+    }
+
+    public ProfileDisplay nudge(int dx, int dy, int width, int height, int availableRows) {
+        var box = layout(width, height, availableRows);
+        return position(box.x() + dx, box.y() + dy, width, height, 0, availableRows);
     }
 
     public ProfileDisplay anchor(int index) {

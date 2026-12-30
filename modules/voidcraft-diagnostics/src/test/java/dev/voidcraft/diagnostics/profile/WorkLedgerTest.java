@@ -81,6 +81,12 @@ class WorkLedgerTest {
     void offDoesNotReadClockAndSkippedSystemContributesZeroToMean() {
         var off = new WorkLedger(() -> { throw new AssertionError("timed disabled detail"); });
         off.begin(false);
+        assertFalse(off.enabled());
+        ledger.begin(true);
+        assertTrue(ledger.enabled());
+        ledger.finish(1000, -1, 0);
+        assertFalse(ledger.enabled());
+        ledger.reset();
         off.next(7, TickWork.DAMAGE);
         off.enter(first);
         off.leave();

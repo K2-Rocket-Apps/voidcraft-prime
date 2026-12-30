@@ -31,13 +31,13 @@ final class ProfileChart {
     }
 
     static void hud(GuiGraphics g, ProfileHud owner, ProfileDisplay settings) {
-        var box = settings.layout(g.guiWidth(), g.guiHeight());
+        var box = settings.layout(g.guiWidth(), g.guiHeight(), owner.availableRows());
         g.pose().pushPose();
         g.pose().translate(box.x(), box.y(), 0);
         g.pose().scale((float) box.scale(), (float) box.scale(), 1);
         int w = settings.panelWidth();
-        g.fill(0, 0, w, settings.panelHeight(), (settings.alpha() * 255 / 100 << 24) | 0x081622);
-        g.fill(0, 0, 2, settings.panelHeight(), CYAN);
+        g.fill(0, 0, w, settings.panelHeight(owner.availableRows()), (settings.alpha() * 255 / 100 << 24) | 0x081622);
+        g.fill(0, 0, 2, settings.panelHeight(owner.availableRows()), CYAN);
         summary(g, owner, settings, w);
         var sample = owner.history.latest();
         if (!settings.compact() && sample != null) {

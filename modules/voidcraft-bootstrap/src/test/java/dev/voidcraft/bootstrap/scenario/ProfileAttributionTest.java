@@ -46,14 +46,25 @@ class ProfileAttributionTest {
         harness.propulsion.profile(work);
         harness.helm.profile(work);
         harness.flight.profile(work);
+        harness.shields.profile(work);
+        var lookups = new java.util.concurrent.atomic.AtomicInteger();
+        harness.sensorSweep.profile(work, ship -> {
+            lookups.incrementAndGet();
+            return harness.world.directory().resolve(ship).value().orElse(null);
+        });
+        work.begin(false);
+        harness.step(manager);
+        assertEquals(0, lookups.get(), "No registry lookup in off or aggregate-only mode");
         work.begin(true);
         work.next(1, TickWork.PHYSICS_INGEST);
         harness.step(manager);
         work.finish(timer.get() + 100_000, -1, 0);
+        assertEquals(true, lookups.get() > 0, "The crewed fleet exercised sensor attribution");
         var ships = work.page(ProfilePage.SHIPS, 0, 0);
         assertEquals(4, ships.shipCount());
         assertEquals(ships.shipsUs(), ships.rows().stream().mapToInt(r -> r.meanUs()).sum());
-        for (TickWork system : java.util.List.of(TickWork.DAMAGE, TickWork.PROPULSION, TickWork.HELM)) {
+        for (TickWork system : java.util.List.of(TickWork.DAMAGE, TickWork.PROPULSION, TickWork.HELM,
+                TickWork.SHIELDS)) {
             var ranked = work.page(ProfilePage.SYSTEM, system.ordinal(), 0);
             assertEquals(4, ranked.rows().stream().filter(r -> r.calls() > 0).count(), system.name());
         }
@@ -79,6 +90,8 @@ class ProfileAttributionTest {
                 rig.propulsion.profile(probe);
                 rig.damage.profile(probe);
                 rig.flight.profile(probe);
+                rig.shields.profile(probe);
+                rig.sensorSweep.profile(probe, ship -> rig.world.directory().resolve(ship).value().orElse(null));
                 t.advance();
                 long cpu = bean.getCurrentThreadCpuTime();
                 long alloc = allocated(bean, thread);

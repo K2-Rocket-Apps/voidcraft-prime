@@ -77,7 +77,7 @@ final class ProfileScreen extends Screen {
     }
 
     private void editor() {
-        var box = preview.layout(width, height);
+        var box = preview.layout(width, height, owner.availableRows());
         int y = box.y() + box.height() / 2 < height / 2 ? height - 38 : 2;
         int anchor = (preview.x() > .5 ? 1 : 0) + (preview.y() > .5 ? 2 : 0);
         action(0, 4, y, "scale", " " + Math.round(100 * preview.scale()) + "%",
@@ -103,7 +103,7 @@ final class ProfileScreen extends Screen {
         });
     }
 
-    private WorkDetail detail() {
+    WorkDetail detail() {
         var sample = owner.history.latest();
         return sample == null ? null : sample.detail().orElse(null);
     }
@@ -179,7 +179,7 @@ final class ProfileScreen extends Screen {
             if (dragging) {
                 return;
             }
-            int y = preview.layout(width, height).y() > 45 ? 40 : height - 48;
+            int y = preview.layout(width, height, owner.availableRows()).y() > 45 ? 40 : height - 48;
             g.drawCenteredString(font, tr(failed ? "failed" : "hint"), width / 2, y, 0xffffff);
         } else {
             g.pose().pushPose();
@@ -201,7 +201,7 @@ final class ProfileScreen extends Screen {
         if (super.mouseClicked(x, y, key)) {
             return true;
         }
-        var b = preview.layout(width, height);
+        var b = preview.layout(width, height, owner.availableRows());
         if (edit && key == 0 && x >= b.x() && x < b.x() + b.width() && y >= b.y() && y < b.y() + b.height()) {
             dragging = true;
             dx = (int) x - b.x();
@@ -214,7 +214,7 @@ final class ProfileScreen extends Screen {
     @Override
     public boolean mouseDragged(double x, double y, int button, double moveX, double moveY) {
         if (dragging) {
-            preview = preview.move((int) x - dx, (int) y - dy, width, height);
+            preview = preview.move((int) x - dx, (int) y - dy, width, height, owner.availableRows());
             return true;
         }
         return super.mouseDragged(x, y, button, moveX, moveY);
@@ -235,7 +235,7 @@ final class ProfileScreen extends Screen {
         if (edit && key >= GLFW.GLFW_KEY_RIGHT && key <= GLFW.GLFW_KEY_UP) {
             int across = key == GLFW.GLFW_KEY_RIGHT ? 1 : key == GLFW.GLFW_KEY_LEFT ? -1 : 0;
             int down = key == GLFW.GLFW_KEY_DOWN ? 1 : key == GLFW.GLFW_KEY_UP ? -1 : 0;
-            update(preview.nudge(across, down, width, height));
+            update(preview.nudge(across, down, width, height, owner.availableRows()));
             return true;
         }
         return super.keyPressed(key, scan, modifiers);

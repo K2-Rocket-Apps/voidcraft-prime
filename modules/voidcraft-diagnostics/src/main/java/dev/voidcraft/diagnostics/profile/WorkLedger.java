@@ -39,6 +39,11 @@ public final class WorkLedger implements ShipProbe {
         this.clock = clock;
     }
 
+    @Override
+    public boolean enabled() {
+        return enabled;
+    }
+
     public void begin(boolean detailed) {
         enabled = detailed;
         if (enabled) {

@@ -189,7 +189,7 @@ public final class SensorSweep {
         int sweeps = Math.min(budget.shipsPerTick(), crewed.size());
         for (int visited = 0; visited < sweeps; visited++) {
             ShipKey ship = crewed.get(Math.floorMod(shipCursor + visited, crewed.size()));
-            probe.enter(probe == ShipProbe.OFF ? null : handles.apply(ship), TickWork.SENSORS);
+            probe.enter(probe.enabled() ? handles.apply(ship) : null, TickWork.SENSORS);
             try {
                 sweepShip(ship, now, tally);
             } finally {

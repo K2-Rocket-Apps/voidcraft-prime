@@ -35,4 +35,17 @@ class ProfileDisplayTest {
         assertEquals(.5, config.nextScale().scale());
         assertEquals(100, config.nextAlpha().alpha());
     }
+
+    @Test
+    void graphOnlyAndShortPagesReserveExactlyTheirVisibleRows() {
+        var display = ProfileDisplay.DEFAULT.compact(false).rows(8).anchor(3);
+        var graph = display.layout(640, 400, 0);
+        assertEquals(122, graph.height());
+        assertEquals(400, graph.y() + graph.height());
+        assertEquals(144, display.layout(640, 400, 2).height());
+        assertEquals(210, display.layout(640, 400, 12).height());
+        assertEquals(38, display.compact(true).layout(640, 400, 0).height());
+        var drag = display.move(45, 275, 640, 400, 0);
+        assertEquals(278, drag.layout(640, 400, 0).y());
+    }
 }

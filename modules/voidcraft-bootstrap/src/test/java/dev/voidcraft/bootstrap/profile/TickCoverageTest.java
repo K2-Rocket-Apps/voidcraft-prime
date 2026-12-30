@@ -59,6 +59,9 @@ class TickCoverageTest {
         for (String unit : java.util.List.of("sensor/SensorSweep", "shield/ShieldSystem")) {
             String body = Files.readString(modules.resolve("voidcraft-domain/src/main/java/dev/voidcraft/domain/"
                     + unit + ".java"));
+            if (unit.startsWith("sensor/")) {
+                assertTrue(body.contains("probe.enabled() ? handles.apply(ship) : null"));
+            }
             assertTrue(body.contains("probe.enter(") && body.contains("probe.leave()"), unit);
         }
     }
