@@ -2964,8 +2964,8 @@ final class BridgeTactical {
         int x = box.right() - g.u(25) - w + (int) Math.round(slide * (w + g.u(30)));
         int y = box.y() + g.u(26);
         Box viewport = new Box(x, y, w, h);
-        f.lensYaw = f.config.motionReduced() ? 0 : Math.sin(g.time * .25) * .35;
-        f.lensPitch = 0;
+        f.lensYaw = TacticalLens.insetYaw(g.time);
+        f.lensPitch = TacticalLens.INSET_PITCH;
         var view = HoloExteriorView.prepareTrack(client, f, screen.getMenu()::status, viewport);
         if (view.picture().isEmpty()) {
             return;
@@ -3099,7 +3099,7 @@ final class BridgeTactical {
     private void camera(Minecraft client, Box box) {
         boolean tracking = follow && f.designated != null && f.designated.positioned();
         f.lensYaw = tracking && yaw == 0 && !f.config.motionReduced() ? Math.sin(g.time * .12) * .5 : yaw;
-        f.lensPitch = pitch;
+        f.lensPitch = .30 + pitch;
         var shown = tracking ? HoloExteriorView.prepareTrack(client, f, screen.getMenu()::status, box)
                 : HoloExteriorView.prepare(client, f, screen.getMenu()::status);
         g.p.flushText();

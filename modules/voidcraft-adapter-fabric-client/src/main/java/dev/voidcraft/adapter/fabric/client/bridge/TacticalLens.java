@@ -6,7 +6,14 @@ import org.joml.Vector3d;
 
 /** Project a requested contact view onto the firing ship's permitted chase orbit. */
 final class TacticalLens {
+    static final double INSET_PITCH = Math.atan(.34);
+
     private TacticalLens() {
+    }
+
+    // Tac.close rotates the return vector in the XZ plane. Guns.camera adds azimuth instead.
+    static double insetYaw(double seconds) {
+        return -.35 * Math.sin(seconds * .25);
     }
 
     static String sizeBand(int bucket, int count) {
@@ -30,12 +37,17 @@ final class TacticalLens {
         double distance = to.length();
         var forward = new Vector3d(to).normalize();
         var across = new Vector3d(up).cross(forward).normalize();
-        var above = new Vector3d(forward).cross(across);
+        var level = new Vector3d(across).cross(up);
         double turn = Math.max(-1.45, Math.min(1.45, yaw));
-        double angle = Math.acos(Math.cos(pitch) * Math.cos(turn));
+        // The requested eye is pitched above the deck, independent of the contact's elevation.
+        // Resolve its direction into components along and perpendicular to the sightline.
+        var ray = level.mul(-Math.cos(turn) * Math.cos(pitch))
+                .fma(-Math.sin(turn) * Math.cos(pitch), across).fma(Math.sin(pitch), up);
+        double axial = -ray.dot(forward);
+        var tangent = ray.fma(axial, forward);
+        double angle = Math.atan2(tangent.length(), axial);
         // Beyond the tangent point there is no eye on our own orbit that can see this angle.
         angle = Math.min(angle, Math.asin(Math.min(1, limit / distance)));
-        var tangent = above.mul(Math.sin(pitch)).sub(across.mul(Math.sin(turn) * Math.cos(pitch)));
         if (tangent.lengthSquared() < 1e-16) {
             return forward.mul(-base);
         }

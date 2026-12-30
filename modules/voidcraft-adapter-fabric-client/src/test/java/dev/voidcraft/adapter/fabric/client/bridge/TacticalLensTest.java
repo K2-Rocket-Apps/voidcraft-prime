@@ -37,6 +37,30 @@ class TacticalLensTest {
     }
 
     @Test
+    void insetSweepsAgainstTheFullLensAndRisesByThirtyFourPercentOfRange() {
+        var contact = new Vector3d(0, 0, 340);
+        var up = new Vector3d(0, 1, 0);
+        for (double seconds : new double[] {0, Math.PI * 2, Math.PI * 6}) {
+            double angle = .35 * Math.sin(seconds * .25);
+            var ray = TacticalLens.offset(contact, up, 60, 180, TacticalLens.insetYaw(seconds),
+                    TacticalLens.INSET_PITCH).sub(contact);
+            assertEquals(angle, Math.atan2(ray.x, -ray.z), 1e-8);
+            assertEquals(.34, ray.y / Math.hypot(ray.x, ray.z), 1e-8);
+        }
+    }
+
+    @Test
+    void cameraElevationIsRelativeToTheDeckEvenForContactsAboveAndBelow() {
+        var up = new Vector3d(0, 1, 0);
+        for (double height : new double[] {-45, 45}) {
+            var contact = new Vector3d(0, height, 220);
+            var ray = TacticalLens.offset(contact, up, 42, 145, .21, .30).sub(contact).normalize();
+            assertEquals(.30, Math.asin(ray.y), 1e-8);
+            assertEquals(.21, Math.atan2(-ray.x, -ray.z), 1e-8);
+        }
+    }
+
+    @Test
     void theTrackAnglesAreMeasuredAtTheContact() {
         var contact = new Vector3d(0, 0, 340);
         var up = new Vector3d(0, 1, 0);

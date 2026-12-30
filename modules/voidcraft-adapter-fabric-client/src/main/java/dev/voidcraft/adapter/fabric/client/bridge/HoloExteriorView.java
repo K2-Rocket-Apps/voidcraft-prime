@@ -512,7 +512,7 @@ final class HoloExteriorView {
         double room = client.options.getEffectiveRenderDistance() * 12.0
                 - centre.distance(player.x, player.y, player.z) - 1;
         double limit = Math.max(radius, Math.min(radius * 2.5, room));
-        Vector3d offset = TacticalLens.offset(to, up, radius, limit, f.lensYaw, .30 + f.lensPitch);
+        Vector3d offset = TacticalLens.offset(to, up, radius, limit, f.lensYaw, f.lensPitch);
         Vector3d eye = new Vector3d(centre).add(offset);
         Vector3d forward = to.sub(offset);
         if (forward.lengthSquared() < 1 || new Vector3d(up).cross(forward).lengthSquared() < 1.0e-9) {
