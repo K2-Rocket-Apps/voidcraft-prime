@@ -68,6 +68,8 @@ public final class WarpBreachCues {
          * her, so it is what lets the warning stand through the notice that follows it.
          */
         boolean warned;
+        /** Whether the server said her tear waits for its ground: she is still coming, however late. */
+        boolean waits;
 
         Held(Warp.Breach cue, long tearAt, long shakeFrom) {
             this.cue = cue;
@@ -108,6 +110,18 @@ public final class WarpBreachCues {
                 held.put(key, away);
             }
             case FAILED -> held.remove(key);
+            // Her ground is not there yet: what is seen of it stays at the wall until TEAR or FAILED is told.
+            case HELD -> {
+                Held waiting = was != null ? was : new Held(new Warp.Breach(BreachStage.BREAKING_IN, cue.role(),
+                        cue.host(), cue.guest(), cue.side(), 0, 0, 0, cue.berth(), cue.order(), cue.together(),
+                        cue.longest()), nanos, nanos);
+                waiting.waits = waiting.cue.stage() == BreachStage.CLOSING
+                        || waiting.cue.stage() == BreachStage.BREAKING_IN;
+                held.put(key, waiting);
+            }
+            // Her own Helm answers: WarpHelmFree's.
+            case FREE -> {
+            }
         }
         Held now = held.get(key);
         if (now != null) {
@@ -136,9 +150,9 @@ public final class WarpBreachCues {
                     && nanos - h.tearAt <= HOLD_TICKS * TICK_NANOS) {
                 torn++;
             } else if ((stage == BreachStage.CLOSING || stage == BreachStage.BREAKING_IN) && h.warned
-                    && nanos <= h.tearAt) {
+                    && (h.waits || nanos <= h.tearAt)) {
                 closing++;
-                first = Math.min(first, h.tearAt - nanos);
+                first = Math.min(first, Math.max(0, h.tearAt - nanos));
             }
         }
         if (torn > 0) {
@@ -151,6 +165,15 @@ public final class WarpBreachCues {
         return Optional.empty();
     }
 
+    /** @return whether nothing more of it is shown; one held for its ground is never given up as late */
+    private static boolean over(Held h, long nanos) {
+        return switch (h.cue.stage()) {
+            case GOT_AWAY -> nanos - h.awayAt > AWAY_TICKS * TICK_NANOS;
+            case BREAKING_IN, CLOSING -> !h.waits && nanos - h.tearAt > LATE_TEAR_TICKS * TICK_NANOS;
+            default -> nanos - h.tearAt > HOLD_TICKS * TICK_NANOS;
+        };
+    }
+
     private static double qOf(Held h, long nanos) {
         return (nanos - h.tearAt) / (double) (20 * TICK_NANOS);
     }
@@ -161,9 +184,7 @@ public final class WarpBreachCues {
      */
     public List<View> views(long nanos) {
         List<View> out = new ArrayList<>();
-        held.values().removeIf(h -> h.cue.stage() == BreachStage.GOT_AWAY ? nanos - h.awayAt > AWAY_TICKS * TICK_NANOS
-                : nanos - h.tearAt > (h.cue.stage() == BreachStage.BREAKING_IN
-                        || h.cue.stage() == BreachStage.CLOSING ? LATE_TEAR_TICKS : HOLD_TICKS) * TICK_NANOS);
+        held.values().removeIf(h -> over(h, nanos));
         for (Held h : held.values()) {
             boolean away = h.cue.stage() == BreachStage.GOT_AWAY;
             double q = away ? h.awayQ : qOf(h, nanos);

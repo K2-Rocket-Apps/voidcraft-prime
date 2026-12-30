@@ -18,6 +18,7 @@ public final class WarpChaseClient {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/warp-chase");
     private static final WarpBreachCues CUES = new WarpBreachCues();
+    private static final WarpHelmFree HELM_FREE = new WarpHelmFree();
     private static volatile WarpChaseView chase = WarpChaseView.NONE;
 
     private WarpChaseClient() {
@@ -26,6 +27,14 @@ public final class WarpChaseClient {
     /** @return the break-ins this client's crew were told of; client thread only */
     public static WarpBreachCues cues() {
         return CUES;
+    }
+
+    /**
+     * @return when the server said this crew's Helm answers again in the bubble they broke into (exacthull finding
+     *     3); client thread only
+     */
+    public static WarpHelmFree helmFree() {
+        return HELM_FREE;
     }
 
     /** @return the Helm chase page as the server last told this crew; {@link WarpChaseView#NONE} until it does */
@@ -78,6 +87,7 @@ public final class WarpChaseClient {
                 LOGGER.info("WARP-CLIENT breach stage={} role={} host={} guest={} side={} in={}", cue.stage(),
                         cue.role(), cue.host(), cue.guest(), cue.side(), cue.tearInTicks());
                 CUES.told(cue, arrived);
+                HELM_FREE.told(cue, arrived);
             });
         });
         ClientPlayNetworking.registerGlobalReceiver(WarpPackets.CHASE, (client, handler, buffer, sender) -> {
@@ -96,6 +106,7 @@ public final class WarpChaseClient {
         });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> {
             CUES.clear();
+            HELM_FREE.clear();
             chase = WarpChaseView.NONE;
         }));
     }

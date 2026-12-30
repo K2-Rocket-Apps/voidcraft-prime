@@ -3,47 +3,56 @@ package dev.voidcraft.adapter.fabric.client.warp;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voidcraft.model.warp.ChaseBerths;
+import dev.voidcraft.model.warp.Warp;
+import dev.voidcraft.model.warp.Warp.BreachRole;
+import dev.voidcraft.model.warp.Warp.BreachStage;
 import org.junit.jupiter.api.Test;
 
 /** The Warp camera only watches, so a pilot who has broken into her bubble is told that the Helm answers again. */
 class WarpHelmPromptTest {
 
     private static final long SECOND = 1_000_000_000L;
+    private static final long OPENED = 30 * SECOND;
     private static final long TEAR = 40 * SECOND;
-    private static final long LED = ChaseBerths.LED_TICKS * SECOND / 20;
+    private static final long FREE = 53 * SECOND;
 
-    private final WarpHelmPrompt prompt = new WarpHelmPrompt();
+    private final WarpHelmFree helm = new WarpHelmFree();
 
-    @Test
-    void nothingIsSaidOfTheHelmWithoutABreakIn() {
-        assertFalse(prompt.free(TEAR));
-        assertFalse(prompt.news(TEAR));
+    private boolean shown(long now) {
+        return WarpHelmPrompt.shown(helm.since(), OPENED, now);
+    }
+
+    private static Warp.Breach freed() {
+        return new Warp.Breach(BreachStage.FREE, BreachRole.CHASER, 41, 9, 0, 0, 0, 0);
     }
 
     @Test
-    void itIsNotHersWhileTheSlipstreamStillLeadsHer() {
-        prompt.torn(TEAR);
-        assertFalse(prompt.free(TEAR + LED - 1));
-        assertFalse(prompt.news(TEAR + LED - 1));
+    void nothingIsSaidOfTheHelmUntilTheServerLetsHerGo() {
+        assertFalse(shown(OPENED + SECOND), "she never broke in");
+        helm.told(Warp.Breach.tear(BreachRole.CHASER, 41, 9, 0), TEAR);
+        assertFalse(shown(TEAR + 600 * SECOND), "a slow server leads her longer, and that is no news");
     }
 
     @Test
     void itIsSaidOnceSheIsLetGoAndForLongEnoughToRead() {
-        prompt.torn(TEAR);
-        long free = TEAR + LED + WarpHelmPrompt.SETTLES;
-        assertFalse(prompt.free(free - 1));
-        assertTrue(prompt.free(free));
-        assertTrue(prompt.news(free));
-        assertTrue(prompt.news(free + WarpHelmPrompt.READ - 1));
-        assertFalse(prompt.news(free + WarpHelmPrompt.READ));
-        assertTrue(prompt.free(free + 600 * SECOND));
+        helm.told(freed(), FREE);
+        assertTrue(shown(FREE));
+        assertTrue(shown(FREE + WarpHelmPrompt.READ - 1));
+        assertFalse(shown(FREE + WarpHelmPrompt.READ));
+    }
+
+    @Test
+    void itIsSaidAgainToAPilotWhoOpensTheViewLater() {
+        helm.told(freed(), FREE);
+        long later = FREE + 300 * SECOND;
+        assertTrue(WarpHelmPrompt.shown(helm.since(), later, later + SECOND));
+        assertFalse(WarpHelmPrompt.shown(helm.since(), later, later + WarpHelmPrompt.OPENED + 1));
     }
 
     @Test
     void itIsForgottenWhenTheTripIsOver() {
-        prompt.torn(TEAR);
-        prompt.over();
-        assertFalse(prompt.free(TEAR + 100 * SECOND));
+        helm.told(freed(), FREE);
+        helm.clear();
+        assertFalse(shown(FREE + SECOND));
     }
 }

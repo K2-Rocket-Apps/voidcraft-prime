@@ -57,7 +57,6 @@ public final class WarpCamera {
     private static int health;
     /** Whose the view is, and when it closes: the ship it opened on, until the key, a hurt, a step off or the end. */
     private static final WarpCameraKeeper KEEPER = new WarpCameraKeeper();
-    private static final WarpHelmPrompt HELM = new WarpHelmPrompt();
     /** Which way was ahead when the view opened, so that she is seen to turn in front of a camera that does not. */
     private static WarpHull opened;
     private static long ship = -1;
@@ -503,13 +502,7 @@ public final class WarpCamera {
     /** Keeps account of the viewer's own break-in, view open or not: it may be opened long after she is through. */
     private static void helm() {
         if (WarpClient.visuals().current().state() != Warp.State.TRANSIT) {
-            HELM.over();
-            return;
-        }
-        long now = WarpFrame.now();
-        WarpBreach.Film hers = WarpBreach.hers(now);
-        if (hers != null && hers.through()) {
-            HELM.torn(now - (long) (hers.q(now) * 1e9));
+            WarpChaseClient.helmFree().clear();
         }
     }
 
@@ -518,8 +511,8 @@ public final class WarpCamera {
      * another's bubble and flies again, that she does, because this view holds the flight keys.
      */
     static void hint(GuiGraphics graphics, Minecraft client, int width, int height) {
-        long now = WarpFrame.now();
-        if (on && HELM.news(now) || on && HELM.free(now) && System.nanoTime() - since <= 8_000_000_000L) {
+        long now = System.nanoTime();
+        if (on && WarpHelmPrompt.shown(WarpChaseClient.helmFree().since(), since, now)) {
             graphics.drawCenteredString(client.font, Component.translatable("voidcraft.warp_camera.fly",
                     toggle.getTranslatedKeyMessage()), width / 2, height - 24, 0xFF7FE7FF);
             return;

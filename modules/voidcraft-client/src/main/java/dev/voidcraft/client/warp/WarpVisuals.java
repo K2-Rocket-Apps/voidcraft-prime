@@ -687,6 +687,10 @@ public final class WarpVisuals {
         if (p.refusal() != Warp.Refusal.NONE && (p.state() == State.IDLE || p.state() == State.CHARGING)) {
             return p.refusal().text() + (p.refusal().fix().isEmpty() ? "" : ": " + p.refusal().fix());
         }
+        if (p.waiting() != Warp.Waiting.NONE) {
+            // Longer than anybody should wait without a word: why, in place of the times that no longer run.
+            return p.waiting().text();
+        }
         return switch (p.state()) {
             case VALIDATING -> p.emergency() ? String.format(Locale.ROOT, "checking what she has left: %d of %d coils"
                     + " working", p.functionalCoils(), p.coils()) : "checking her systems";

@@ -49,6 +49,53 @@ class WarpBreachCuesTest {
     }
 
     @Test
+    void aTearHeldForItsGroundIsWaitedForAsLongAsItTakesAndThenTears() {
+        WarpBreachCues cues = new WarpBreachCues();
+        cues.told(notice(9, 100), T0);
+        long due = T0 + 5 * SECOND;
+        cues.told(new Warp.Breach(BreachStage.HELD, BreachRole.CHASER, 41, 9, 0, 0, 0, 0), due);
+        long late = due + 170 * SECOND;
+        WarpBreachCues.View view = cues.views(late).get(0);
+        assertEquals(BreachStage.BREAKING_IN, view.stage(), "she is at the wall and not through it");
+        assertTrue(view.q() > 0, "past the tick it was due, where the film stands still before the tear");
+        cues.told(Warp.Breach.tear(BreachRole.CHASER, 41, 9, 0), late);
+        assertEquals(0.0, cues.views(late).get(0).q(), 1e-9);
+        assertEquals(List.of(), cues.views(late + 6 * SECOND), "and it ends as any other");
+    }
+
+    @Test
+    void aTearHeldThatComesToNothingIsGoneAtOnce() {
+        WarpBreachCues cues = new WarpBreachCues();
+        cues.told(notice(9, 100), T0);
+        cues.told(new Warp.Breach(BreachStage.HELD, BreachRole.CHASER, 41, 9, 0, 0, 0, 0), T0 + 5 * SECOND);
+        cues.told(new Warp.Breach(BreachStage.FAILED, BreachRole.CHASER, 41, 9, 0, 0, 0, 0), T0 + 60 * SECOND);
+        assertEquals(List.of(), cues.views(T0 + 60 * SECOND));
+    }
+
+    @Test
+    void aClientThatOnlyHeardItIsHeldShowsHerAtTheWallAndATornOneIsNotPutBack() {
+        WarpBreachCues cues = new WarpBreachCues();
+        Warp.Breach waits = new Warp.Breach(BreachStage.HELD, BreachRole.HOST, 41, 9, 1, 0, 0, 0);
+        cues.told(waits, T0);
+        assertEquals(BreachStage.BREAKING_IN, cues.views(T0 + 40 * SECOND).get(0).stage());
+        assertEquals(1, cues.views(T0 + 40 * SECOND).get(0).side());
+        cues.told(Warp.Breach.tear(BreachRole.HOST, 41, 9, 1), T0 + 41 * SECOND);
+        cues.told(waits, T0 + 41 * SECOND + 1);
+        assertEquals(BreachStage.TEAR, cues.views(T0 + 42 * SECOND).get(0).stage());
+        assertEquals(List.of(), cues.views(T0 + 48 * SECOND));
+    }
+
+    @Test
+    void theHostStaysWarnedWhileTheTearIsHeld() {
+        WarpBreachCues cues = new WarpBreachCues();
+        cues.told(new Warp.Breach(BreachStage.CLOSING, BreachRole.HOST, 41, 9, 0, 100, 0, 0), T0);
+        cues.told(new Warp.Breach(BreachStage.HELD, BreachRole.HOST, 41, 9, 0, 0, 0, 0), T0 + 5 * SECOND);
+        WarpBreachAlert alert = cues.alert(T0 + 30 * SECOND).orElseThrow();
+        assertEquals(WarpBreachAlert.Kind.CLOSING, alert.kind());
+        assertEquals(0, alert.contactTicks());
+    }
+
+    @Test
     void theShakeIsTheStrainUntilTheTearThenOneHardKnockForItsLength() {
         WarpBreachCues cues = new WarpBreachCues();
         cues.told(notice(9, 100), T0);

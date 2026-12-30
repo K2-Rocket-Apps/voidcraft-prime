@@ -292,6 +292,40 @@ final class WarpChaseRules {
     }
 
     /**
+     * Why a join held for its tear cannot be made, in the words of what really happened: the host left the warp she
+     * caught, he is being recovered, or her own warp ended. Read in that order, his before hers.
+     *
+     * @param his the host's drive
+     * @param bubble the bubble her join is for
+     * @param mine hers
+     * @param hostRecovering whether his warp is being observed after a restart
+     * @return the refusal her crew read; empty when it can be made
+     */
+    static Optional<Refusal> whyNotJoinable(WarpRecord his, WarpRecord.Bubble bubble, WarpRecord mine,
+            boolean hostRecovering) {
+        if (stillJoinable(his, bubble, mine, hostRecovering)) {
+            return Optional.empty();
+        }
+        if (hostRecovering) {
+            return Optional.of(Refusal.HOST_RECOVERING);
+        }
+        if (his.state() != State.TRANSIT || his.request() != bubble.hostRequest()) {
+            return Optional.of(Refusal.HOST_LEFT_WARP);
+        }
+        return Optional.of(Refusal.OWN_WARP_ENDED);
+    }
+
+    /**
+     * ADR-0187 D13: who is told that a guest's lead is over: her own crew, whose Helm answers again, and nobody else.
+     *
+     * @param guest the ship that joined
+     * @return the crews told, by role
+     */
+    static Map<Warp.BreachRole, List<ShipKey>> freedCrews(ShipKey guest) {
+        return Map.of(Warp.BreachRole.CHASER, List.of(guest));
+    }
+
+    /**
      * @param his the host's drive
      * @param mine the guest's
      * @param bubble the bubble she was moved into
