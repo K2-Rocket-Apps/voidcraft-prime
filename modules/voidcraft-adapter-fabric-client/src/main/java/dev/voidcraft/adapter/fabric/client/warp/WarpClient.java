@@ -132,6 +132,11 @@ public final class WarpClient {
         // the jump does not carry them a second time when it comes (VsClientDragGuard). Whoever the transform reaches
         // first is kept from being dragged by it at the dragger itself (VsTeleportDragMixin, "VS-DRAG side=client").
         ClientTickEvents.START_CLIENT_TICK.register(client -> {
+            long heard = ServerHeard.last();
+            if (heard != Long.MIN_VALUE && client.getConnection() != null) {
+                // A spin-up is held while the server is heard from at all (the Cosco hang, 2026-12-29).
+                VISUALS.heard(heard);
+            }
             if (client.player != null) {
                 VsClientDragGuard.guard(client.player).ifPresent(ship -> LOGGER.info(
                         "WARP-CLIENT drag guard: forgot ship {} (placed away from her, or she teleported)", ship));
