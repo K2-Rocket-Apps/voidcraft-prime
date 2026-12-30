@@ -22,8 +22,12 @@ import net.minecraft.client.gui.GuiGraphics;
  */
 public final class ShipAlertHud {
 
-    /** The HUD panel's width in GUI pixels. */
+    /** The HUD panel's width in GUI pixels, when every alert in it fits. */
     public static final int WIDTH = 220;
+    /** As wide as it may grow for a longer one ("WARP BUBBLE BREACHED - VESSEL IN SLIPSTREAM" was cut at 220). */
+    static final int MOST = 330;
+    /** Half of what the warp strip takes at the middle of the top edge, with room to spare. */
+    private static final int STRIP_HALF = 125;
 
     private static final int MARGIN = 6;
 
@@ -63,10 +67,20 @@ public final class ShipAlertHud {
         float factor = HudLayout.push(graphics);
         try {
             int screenWidth = (int) Math.floor(graphics.guiWidth() / factor);
-            int width = Math.min(WIDTH, screenWidth - 2 * MARGIN);
+            int width = width(ShipAlertDrawing.widest(client.font, frame), screenWidth);
             ShipAlertDrawing.draw(graphics, client.font, frame, screenWidth - width - MARGIN, MARGIN, width, true);
         } finally {
             graphics.pose().popPose();
         }
+    }
+
+    /**
+     * @param widest what the longest alert needs, GUI pixels
+     * @param screen the screen's width
+     * @return the panel's width: grown for a long alert, but clear of the warp strip and never off the screen
+     */
+    static int width(int widest, int screen) {
+        int room = Math.min(MOST, screen / 2 - STRIP_HALF - MARGIN);
+        return Math.min(Math.max(WIDTH, Math.min(widest, room)), screen - 2 * MARGIN);
     }
 }

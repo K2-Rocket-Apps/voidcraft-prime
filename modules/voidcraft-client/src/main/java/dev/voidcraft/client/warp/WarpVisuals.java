@@ -655,9 +655,22 @@ public final class WarpVisuals {
         return current.state() != State.IDLE || current.refusal() != Warp.Refusal.NONE && now - stateSince < 8e9;
     }
 
-    /** @return the strip's headline */
+    /** @return the strip's headline, by the name of the drive she goes by */
     public String headline() {
-        Progress p = current;
+        String said = said(current);
+        String drive = switch (current.kind()) {
+            case NORMAL -> "WARP";
+            case TRANSWARP -> "TRANSWARP";
+            case RIPTIDE -> "RIPTIDE";
+        };
+        return switch (current.state()) {
+            // The first of them only: what follows it are the names of places.
+            case VALIDATING, CHARGING, READY, ENGAGING, TRANSIT, ARRIVING -> said.replaceFirst("WARP", drive);
+            default -> said;
+        };
+    }
+
+    private static String said(Progress p) {
         return switch (p.state()) {
             case IDLE -> p.refusal() == Warp.Refusal.NONE ? "WARP DRIVE IDLE" : "WARP DRIVE STOOD DOWN";
             case VALIDATING -> (p.emergency() ? "EMERGENCY WARP AUTHORIZED  " : "WARP DRIVE ARMED  ") + arrow(p);
