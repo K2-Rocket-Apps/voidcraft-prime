@@ -55,11 +55,47 @@ public final class TacticalPlaytest implements ClientModInitializer {
 
     private Phase phase = Phase.TITLE;
     private final Capture capture = new Capture();
+    private final FrameTimes meter = SMOKE && "1".equals(System.getenv("VOIDCRAFT_TACTICAL_TIMING"))
+            ? new FrameTimes() : null;
     private String observedAim = "";
     private static final boolean RANGE = "1".equals(System.getenv("VOIDCRAFT_TACTICAL_RANGE"));
     private static final String SCENARIO = RANGE ? "tactical-range" : "tactical";
     private static final boolean ENDURANCE = SMOKE && "1".equals(System.getenv("VOIDCRAFT_TACTICAL_ENDURANCE"));
     private static final boolean DISABLE = ENDURANCE && "1".equals(System.getenv("VOIDCRAFT_TACTICAL_DISABLE"));
+
+    /** Count completed Tactical draws even with capture off. No readback, flush or file access per sample. */
+    private static final class FrameTimes {
+        private final long[] at = new long[120_000];
+        private final Phase[] stages = new Phase[at.length];
+        private final int[] pages = new int[at.length];
+        private int count;
+        private boolean saved;
+
+        void rendered(Phase stage, int page) {
+            if (saved || count == at.length || stage == Phase.VERIFY || stage == Phase.DONE) {
+                return;
+            }
+            at[count] = System.nanoTime();
+            stages[count] = stage;
+            pages[count++] = page;
+        }
+
+        void save(Minecraft client) throws IOException {
+            if (saved) {
+                return;
+            }
+            saved = true;
+            Path report = client.gameDirectory.toPath().resolve("render-times.tsv");
+            try (var writer = Files.newBufferedWriter(report, StandardOpenOption.CREATE_NEW)) {
+                writer.write("phase\tpage\tnanos\n");
+                for (int i = 0; i < count; i++) {
+                    writer.write(stages[i] + "\t" + pages[i] + "\t" + (at[i] - at[0]) + "\n");
+                }
+            }
+            LOG.info("TACTICALTEST counted {} screen draws, capture={} capped={}",
+                    count, Capture.ON, count == at.length);
+        }
+    }
 
     /** The test client reads only its own render target. Each sample keeps its real presentation time. */
     private static final class Capture {
@@ -154,11 +190,17 @@ public final class TacticalPlaytest implements ClientModInitializer {
                 failed = text;
             }
         });
-        if (Capture.ON) {
+        if (Capture.ON || meter != null) {
             net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
                 if (screen instanceof TacticalHoloScreen) {
                     net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.afterRender(screen)
                             .register((view, graphics, mouseX, mouseY, delta) -> {
+                                if (meter != null) {
+                                    meter.rendered(phase, tourPage);
+                                }
+                                if (!Capture.ON) {
+                                    return;
+                                }
                                 graphics.flush();
                                 try {
                                     capture.sample(client, phase, tourPage);
@@ -241,6 +283,9 @@ public final class TacticalPlaytest implements ClientModInitializer {
         } catch (RuntimeException | IOException problem) {
             try {
                 capture.finish();
+                if (meter != null) {
+                    meter.save(client);
+                }
             } catch (IOException saveFailure) {
                 problem.addSuppressed(saveFailure);
             }
@@ -468,9 +513,15 @@ public final class TacticalPlaytest implements ClientModInitializer {
                 next(Phase.TOUR, Capture.ON ? 46 : 18);
             }
             case DISABLED_MAP -> {
-                grab(client, "disabled-map");
-                press(client, GLFW.GLFW_KEY_1);
-                next(Phase.VERIFY, 20);
+                grab(client, tourPage == 2 ? "disabled-map" : "disabled-" + tourPage);
+                if (tourPage < 6) {
+                    tourPage++;
+                    press(client, GLFW.GLFW_KEY_1 + tourPage - 1);
+                    next(Phase.DISABLED_MAP, 46);
+                } else {
+                    press(client, GLFW.GLFW_KEY_1);
+                    next(Phase.VERIFY, 20);
+                }
             }
             case TOUR -> {
                 grab(client, "page-" + tourPage);
@@ -769,6 +820,9 @@ public final class TacticalPlaytest implements ClientModInitializer {
             }
             case VERIFY -> {
                 capture.finish();
+                if (meter != null) {
+                    meter.save(client);
+                }
                 if (elapsed > 600) {
                     throw new IllegalStateException("Screenshot callbacks: " + captured + " of " + requestedShots);
                 }

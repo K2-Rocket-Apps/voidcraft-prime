@@ -27,6 +27,14 @@ also requests torpedoes through G. It fails if the desk does not cease on a
 confirmed loss of combat capability. Check the focus and sustain lines in the
 log for the selected cell, actual hits and stop reason. Leave framebuffer capture
 off for this long test unless you intend to record only the first 3,600 frames.
+After the stop the tour captures MAP, GUNS, SHIELDS, CAMERA and FLEET before returning to TARGET.
+
+For draw timings, set `VOIDCRAFT_TACTICAL_TIMING` to `1` and
+`VOIDCRAFT_TACTICAL_CAPTURE` to `0` before launching. The harness writes
+`render-times.tsv` in the run directory at the end of the tour. Compare elapsed
+time between consecutive screen draws within the same phase and page. This
+measures client frame intervals, including stalls. It does not measure server TPS.
+Enabling capture adds framebuffer readback and disk I/O to the measurement.
 
 The POWER tour checks that fire continues up to HOLD or stops because no live
 parts remain. An expired scan now fails the tour even after confirmed hits.

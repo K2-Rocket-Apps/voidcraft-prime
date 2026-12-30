@@ -95,7 +95,15 @@ try {
         }
         $expected += @('blade', $pick, '04-salvo')
         if ($pick -eq '03-disable') {
-            $expected += 'disabled-map'
+            $expected += @('disabled-map', 'disabled-3', 'disabled-4', 'disabled-5', 'disabled-6')
+        }
+        if ($env:VOIDCRAFT_TACTICAL_TIMING -eq '1') {
+            $samples = Import-Csv -Delimiter "`t" -LiteralPath (Join-Path $game 'render-times.tsv')
+            foreach ($stage in 'REVEALING', 'ANSWER') {
+                if (@($samples | Where-Object { $_.phase -eq $stage }).Count -lt 2) {
+                    throw "Insufficient render samples for $stage"
+                }
+            }
         }
         if ($env:VOIDCRAFT_TACTICAL_ENDURANCE -ne '1') {
             $expected += @('page-2', 'page-3', 'page-4', 'page-5', 'page-6')
