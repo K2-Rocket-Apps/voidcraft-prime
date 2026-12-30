@@ -53,4 +53,21 @@ class WarpInspectionChaseTest {
         assertEquals(" (the drive is already placing her; it cannot be stopped now)",
                 WarpRuntime.words(Refusal.TOO_LATE));
     }
+
+    /** A solve is logged when its answer changes, not every second it stays the same. */
+    @Test
+    void aSolveIsLoggedWhenItsAnswerChanges() {
+        dev.voidcraft.domain.warp.SlipstreamSolve.Catch ahead = dev.voidcraft.domain.warp.SlipstreamSolve.solve(
+                new dev.voidcraft.domain.warp.SlipstreamSolve.Run(0, 100, 1.0), 5,
+                new dev.voidcraft.domain.warp.SlipstreamSolve.Run(0, 300, 1.4), 7, 0);
+        dev.voidcraft.domain.warp.SlipstreamSolve.Catch caught = dev.voidcraft.domain.warp.SlipstreamSolve.solve(
+                new dev.voidcraft.domain.warp.SlipstreamSolve.Run(40, 400, 1.0), 5,
+                new dev.voidcraft.domain.warp.SlipstreamSolve.Run(40, 400, 1.4), 7, 40);
+        assertEquals(Optional.of("solved: AHEAD_OF_HER" + WarpRuntime.words(Refusal.AHEAD_OF_HER)),
+                WarpRuntime.solvedLine(Optional.empty(), ahead));
+        assertEquals(Optional.empty(), WarpRuntime.solvedLine(Optional.of(ahead), ahead));
+        assertEquals(Optional.of("solved: catch at 40 (400 permille)"),
+                WarpRuntime.solvedLine(Optional.of(ahead), caught));
+        assertEquals(Optional.empty(), WarpRuntime.solvedLine(Optional.of(caught), caught));
+    }
 }

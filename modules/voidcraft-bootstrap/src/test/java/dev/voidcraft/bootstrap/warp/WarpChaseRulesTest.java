@@ -392,4 +392,20 @@ class WarpChaseRulesTest {
         assertFalse(WarpChaseRules.apart(FIRST, SECOND, pursues), "two chasers of one ship may go as one");
         assertFalse(WarpChaseRules.apart(HOST, MATE, pursues), "nobody else is kept apart");
     }
+
+    /**
+     * Seen live (2026-12-29): a chaser who rode the Kestrel's bubble to Alpha Centauri still held her pursuit there,
+     * IN_BUBBLE, and the Kestrel was still chased by her. A pursuit is her drive's, from the ARM SLIPSTREAM gave her to
+     * the end of that warp, however it ends.
+     */
+    @Test
+    void aPursuitEndsWhenHerDriveGoesBackToRest() {
+        assertTrue(WarpChaseRules.warpOver(Optional.of(State.ARRIVING), State.COOLDOWN), "she arrived");
+        assertTrue(WarpChaseRules.warpOver(Optional.of(State.TRANSIT), State.IDLE), "placed and idle");
+        assertTrue(WarpChaseRules.warpOver(Optional.of(State.READY), State.COOLDOWN), "her arm was aborted");
+        assertFalse(WarpChaseRules.warpOver(Optional.of(State.IDLE), State.VALIDATING), "SLIPSTREAM armed her");
+        assertFalse(WarpChaseRules.warpOver(Optional.of(State.ENGAGING), State.TRANSIT));
+        assertFalse(WarpChaseRules.warpOver(Optional.of(State.COOLDOWN), State.IDLE), "she was at rest already");
+        assertFalse(WarpChaseRules.warpOver(Optional.empty(), State.IDLE));
+    }
 }

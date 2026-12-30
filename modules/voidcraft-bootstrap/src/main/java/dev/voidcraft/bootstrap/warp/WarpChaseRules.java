@@ -421,4 +421,17 @@ final class WarpChaseRules {
         return pursues.apply(one).filter(other::equals).isPresent()
                 || pursues.apply(other).filter(one::equals).isPresent();
     }
+
+    /**
+     * Whether her drive's warp is over: it went from busy (armed, charging or in warp) to rest. A pursuit belongs to
+     * the warp SLIPSTREAM armed her for, and ends with it however it ends: arrived, dropped out, aborted or vented.
+     * Seen live (2026-12-29): a chaser who rode the Kestrel's bubble to Alpha Centauri still held her pursuit there.
+     *
+     * @param before her drive's state before this step, empty when she had no record
+     * @param now its state after
+     * @return whether her warp ended on this step
+     */
+    static boolean warpOver(Optional<State> before, State now) {
+        return before.filter(State::busy).isPresent() && !now.busy();
+    }
 }

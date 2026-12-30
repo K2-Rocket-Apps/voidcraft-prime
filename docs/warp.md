@@ -219,6 +219,8 @@ cancel`, or Lumen's `warp_order`.
   ship on a long lane can outrun a higher Warp factor), and the catch must come at least 10 s before she arrives. Each
   refusal says what would change it.
 - **The break-in.** Chasers that would catch her within 10 s of one another go together, on the latest of their ticks.
+  One already on her way after her but not yet reckoned is waited for, up to 10 s past the first catch, so chasers
+  that left a moment apart still break in as one. A chase is the warp it was ordered for: when that warp is over, it is.
   Both crews are told 5 s ahead, the strain builds, and both ships go to red alert. The wall tears on the tick, with
   one hard knock. Every other ship already in her bubble feels it too, at 40% of the shake. Her own crew are also told
   a ship is closing, on the first second their own warp scanner reads. A chase that ends before its move is made

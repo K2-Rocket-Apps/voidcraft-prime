@@ -1772,7 +1772,10 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         for (WarpChases.Pursuit closing : chases.closing()) {
             tellClosing(closing);
         }
-        for (WarpChases.Tear tear : chases.plan(this::hostOf, this::arrivalTickOf, clock)) {
+        for (WarpChases.Tear tear : chases.plan(this::hostOf, this::arrivalTickOf, chaser -> {
+            State state = recordOf(chaser).state();
+            return state == State.ENGAGING || state == State.TRANSIT;
+        }, clock)) {
             LOGGER.info("WARP-CHASE host={} tear={} in={} chasers={}", tear.host(), tear.tick(), tear.tick() - clock,
                     tear.chasers());
             // ADR-0187 C7: each join is saved and its chunks built now, 100 ticks ahead, and the move is held for the
@@ -2031,10 +2034,30 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             failChase(chaser, Refusal.NOT_AT_LEG_START);
             return;
         }
-        chases.solved(chaser, dev.voidcraft.domain.warp.SlipstreamSolve.solve(her.get(),
-                dev.voidcraft.domain.warp.SlipstreamSolve.chaseFactor(flownFactor(host, hers), hers.way()),
+        dev.voidcraft.domain.warp.SlipstreamSolve.Catch answer = dev.voidcraft.domain.warp.SlipstreamSolve.solve(
+                her.get(), dev.voidcraft.domain.warp.SlipstreamSolve.chaseFactor(flownFactor(host, hers), hers.way()),
                 yours.get(), dev.voidcraft.domain.warp.SlipstreamSolve.chaseFactor(flownFactor(chaser, mine),
-                        mine.way()), clock), clock);
+                        mine.way()), clock);
+        Optional<dev.voidcraft.domain.warp.SlipstreamSolve.Catch> was = pursuit.solved();
+        chases.solved(chaser, answer, clock);
+        solvedLine(was, answer).ifPresent(line -> LOGGER.info("WARP-CHASE ship={} on={} {}", chaser,
+                pursuit.chased(), line));
+    }
+
+    /**
+     * What the server log says of a pursuit's solve: only when its answer changes, a refusal in her crew's words.
+     *
+     * @param was the solve before, if any
+     * @param now this one
+     * @return the line, or empty when the answer is the one it was
+     */
+    static Optional<String> solvedLine(Optional<dev.voidcraft.domain.warp.SlipstreamSolve.Catch> was,
+            dev.voidcraft.domain.warp.SlipstreamSolve.Catch now) {
+        if (was.isPresent() && was.get().why() == now.why()) {
+            return Optional.empty();
+        }
+        return Optional.of(now.catchable() ? "solved: catch at " + now.catchTick() + " (" + now.catchPermille()
+                + " permille)" : "solved: " + now.why() + words(now.why()));
     }
 
     /** A refusal's words for the server log, as her crew are told them: empty for {@link Refusal#NONE}. */
@@ -2590,6 +2613,12 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         State now = step.record().state();
         if (!now.inWarp()) {
             leaveGroup(key);
+        }
+        if (WarpChaseRules.warpOver(Optional.ofNullable(before).map(WarpRecord::state), now)) {
+            // ADR-0187: her pursuit was this warp's; whatever it still owes the crews it told is told now.
+            chases.cancel(key);
+            tellChaseEndings();
+            chaseBlocks.forget(key);
         }
         boolean powered = now == State.VALIDATING || now == State.CHARGING || now == State.READY
                 || now == State.TRANSIT;

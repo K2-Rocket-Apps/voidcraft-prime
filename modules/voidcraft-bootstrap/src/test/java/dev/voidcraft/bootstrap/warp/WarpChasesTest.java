@@ -230,4 +230,41 @@ class WarpChasesTest {
                 Map.of(HER, ARRIVAL)::get, 900);
         assertEquals(List.of(new WarpChases.Tear(HER, 1_000, List.of(ONE))), told);
     }
+
+    /**
+     * Seen live (2026-12-29): two chasers went together, the second 8 ticks behind the first on her formation beat;
+     * the first caught the Kestrel at once and her tear was locked before the second had even left, who then broke in
+     * by a tear of her own 101 ticks later. One under way but not yet solved is waited for, within the window.
+     */
+    @Test
+    void aSecondChaserAlreadyUnderWayIsWaitedForAndBreaksInWithTheFirst() {
+        WarpChases chases = chasing(ONE, TWO);
+        chases.solved(ONE, at(1_005), 1_000);
+        java.util.function.Predicate<ShipKey> underWay = ship -> ship.equals(TWO);
+        assertEquals(List.of(), chases.plan(ship -> ship, Map.of(HER, ARRIVAL)::get, underWay, 1_000),
+                "the second is under way and not yet solved");
+        chases.solved(TWO, at(1_012), 1_020);
+        assertEquals(List.of(new WarpChases.Tear(HER, 1_120, List.of(ONE, TWO))),
+                chases.plan(ship -> ship, Map.of(HER, ARRIVAL)::get, underWay, 1_020));
+    }
+
+    @Test
+    void oneUnderWayIsWaitedForNoLongerThanTheWindow() {
+        WarpChases chases = chasing(ONE, TWO);
+        chases.solved(ONE, at(1_005), 1_000);
+        java.util.function.Predicate<ShipKey> underWay = ship -> ship.equals(TWO);
+        long last = 1_005 + WarpChases.WINDOW_TICKS - WarpChases.NOTICE_TICKS;
+        assertEquals(List.of(), chases.plan(ship -> ship, Map.of(HER, ARRIVAL)::get, underWay, last - 1));
+        assertEquals(List.of(new WarpChases.Tear(HER, last + WarpChases.NOTICE_TICKS, List.of(ONE))),
+                chases.plan(ship -> ship, Map.of(HER, ARRIVAL)::get, underWay, last));
+    }
+
+    @Test
+    void oneNotUnderWayIsNotWaitedFor() {
+        WarpChases chases = chasing(ONE, TWO);
+        chases.solved(ONE, at(1_005), 1_000);
+        assertEquals(List.of(new WarpChases.Tear(HER, 1_100, List.of(ONE))),
+                chases.plan(ship -> ship, Map.of(HER, ARRIVAL)::get, ship -> false, 1_000),
+                "the second is still charging: she may never go");
+    }
 }

@@ -139,6 +139,21 @@ class SlipstreamSolveTest {
     }
 
     /**
+     * The live run of 2026-12-29: a chaser on top factor snapped into the lane 25 ticks behind a factor 1 Kestrel and
+     * was past her before the first solve, 20 ticks on. She came up on her between two solves, so she has caught her
+     * now; she was refused AHEAD_OF_HER, told nobody, and arrived alone.
+     */
+    @Test
+    void aChaserWhoPassedHerSinceBothWereMovingHasCaughtHerNow() {
+        SlipstreamSolve.Catch caught = SlipstreamSolve.solve(new SlipstreamSolve.Run(0, 0, 1.0), 5,
+                new SlipstreamSolve.Run(25, 0, 4.0), 7, 40);
+        // At tick 25 she is at 25 and you at 0; at 40 she is at 40 and you at 60: on her or past her since.
+        assertTrue(caught.catchable(), caught.toString());
+        assertEquals(40, caught.catchTick());
+        assertEquals(40, caught.catchPermille());
+    }
+
+    /**
      * A ship not yet in the lane holds her place until her own tick: a chaser still spinning up starts at 0 when she
      * snaps, and is solved from then.
      */

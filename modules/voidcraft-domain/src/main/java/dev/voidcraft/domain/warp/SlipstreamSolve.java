@@ -141,7 +141,13 @@ public final class SlipstreamSolve {
         long latest = her.arrivalTick() - JOIN_MIN_TICKS;
         long caught;
         if (gap < -LEVEL_PERMILLE) {
-            return Catch.refused(Warp.Refusal.AHEAD_OF_HER);
+            // Past her now: caught already when she was not ahead of her once both were moving, for then she came up
+            // on her since (between two solves, or before the first).
+            long moving = Math.max(her.tick(), yours.tick());
+            if (her.at(moving) - yours.at(moving) < -LEVEL_PERMILLE) {
+                return Catch.refused(Warp.Refusal.AHEAD_OF_HER);
+            }
+            caught = from;
         } else if (gap <= LEVEL_PERMILLE) {
             caught = from;
         } else {

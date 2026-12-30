@@ -212,6 +212,24 @@ final class WarpChases {
      * @return the break-ins told on this tick, to be announced
      */
     List<Tear> plan(UnaryOperator<ShipKey> hostOf, Function<ShipKey, Long> arrivalOf, long now) {
+        return plan(hostOf, arrivalOf, chaser -> false, now);
+    }
+
+    /**
+     * As {@link #plan(UnaryOperator, Function, long)}, waiting for a chaser of the same host whose drive is already
+     * under way but who is not solved yet: she comes into the same tear, as long as it is no later than
+     * {@link #WINDOW_TICKS} after the earliest catch. Seen live (2026-12-29): two chasers went together, the second
+     * 8 ticks behind the first on her formation beat; the first caught the Kestrel at once, and her tear was locked
+     * before the second had left, who then broke in alone 101 ticks later.
+     *
+     * @param hostOf the bubble each chased ship flies in: her group's leader, or herself
+     * @param arrivalOf the tick each host arrives, or null when it is not known (no break-in is planned into her)
+     * @param underWay whether a chaser's drive is under way (engaging or in transit), so her solve is coming
+     * @param now the tick
+     * @return the break-ins told on this tick, to be announced
+     */
+    List<Tear> plan(UnaryOperator<ShipKey> hostOf, Function<ShipKey, Long> arrivalOf,
+            java.util.function.Predicate<ShipKey> underWay, long now) {
         Map<ShipKey, List<Pursuit>> byHost = new LinkedHashMap<>();
         for (Pursuit p : pursuits.values()) {
             if (p.join() == ChaseJoin.PURSUING && p.solved().filter(SlipstreamSolve.Catch::catchable).isPresent()) {
@@ -241,6 +259,11 @@ final class WarpChases {
             }
             long tear = group.get(group.size() - 1).solved().orElseThrow().catchTick();
             if (now < tear - NOTICE_TICKS) {
+                continue;
+            }
+            boolean awaited = pursuits.values().stream().anyMatch(p -> p.join() == ChaseJoin.PURSUING
+                    && p.solved().isEmpty() && underWay.test(p.chaser()) && hostOf.apply(p.chased()).equals(host));
+            if (awaited && now < Math.min(earliest + WINDOW_TICKS, latest) - NOTICE_TICKS) {
                 continue;
             }
             long tick = Math.max(tear, now + NOTICE_TICKS);

@@ -67,12 +67,20 @@ resumed and a re-based leg are all solved alike, every 20 ticks once both are in
 the chase factor: a Warp drive chases one factor above the one it flies (never past 9), Transwarp and Riptide at their
 own (`NOT_FASTER`). When and where come from the real speeds, which include each drive's transit multiplier, so a
 Transwarp ship on a long lane is never caught by a Warp ship of the same class (`SHE_IS_FASTER`). A chaser ahead of
-her is `AHEAD_OF_HER`, and a catch later than 200 ticks (10 s) before she arrives is `CATCH_TOO_LATE`. A chaser on
-another lane, or out of warp, fails the chase, said to her crew.
+her is `AHEAD_OF_HER`, unless she was not ahead once both were moving: then she came up on her since, between two
+solves or before the first, and has caught her (the first live run's top-factor chaser, 25 ticks behind a factor 1
+Kestrel, was past her before her first solve and was refused, unsaid). Each change of a pursuit's answer is logged
+`WARP-CHASE ship=... on=... solved: ...`, a refusal in her crew's words. A catch later than 200 ticks (10 s) before
+she arrives is `CATCH_TOO_LATE`. A chaser on another lane, or out of warp, fails the chase, said to her crew.
 
 ### D4. A break-in is told ahead and made on its tick
 
-Pursuers of one host whose catches fall within 10 s of the earliest go together, on the latest of those ticks. Each
+Pursuers of one host whose catches fall within 10 s of the earliest go together, on the latest of those ticks. A
+pursuer of the same host whose drive is already under way but who is not solved yet is waited for, no later than a
+tear 10 s after the earliest catch (`WarpChases.plan`): the first live run (2026-12-29) caught the Kestrel at once,
+and the second chaser, 8 ticks behind the first on her formation beat, broke in by a tear of her own 101 ticks later.
+A pursuit belongs to the warp SLIPSTREAM armed her for and ends when her drive is at rest again, however it ended
+(`WarpChaseRules.warpOver`); before, one who rode the bubble to its end still held hers, `IN_BUBBLE`, there. Each
 join is journalled (`JOIN_INTENT`) and its chunks built when the tear is locked, 100 ticks (5 s) ahead, and the fenced
 move is held for the tear's own tick. A host who has left that warp by then calls it off (`SlipstreamJoin.stayed`).
 Her chunk wait counts from the notice, so chunks that are slow hold the move past the tear, to the 200 ticks from her
@@ -150,8 +158,9 @@ the slot. Anyone else is brought out only from a slot no ship holds. Nobody aboa
 chased). The Kestrel and 1 to 5 chasers (default 2), all Endeavours, are built in open space. Each chaser carries a
 capital warp scanner in place of her own, which is one block. The Kestrel goes at factor 1. Each chaser orders
 SLIPSTREAM once her scanner reads the Kestrel's field. They hold until the Kestrel engages and every chaser is poised,
-then go together, at most 600 ticks after the first is poised. The break-in comes about 35 to 40 s after the ships
-stand. A chaser whose scanner never read the Kestrel stays behind and says so.
+then go together, at most 600 ticks after the first is poised. The first live run (2026-12-29, a dedicated server,
+no client) measured the tear 22 to 23 s after the ships stand with Warp, 32 s with Riptide and 53 s with Transwarp,
+whose drive is slower to charge: the catch itself comes at once, and only the 100-tick notice is left before it. A chaser whose scanner never read the Kestrel stays behind and says so.
 
 ### D12. The ships of a break-in are shown from the corridor
 
