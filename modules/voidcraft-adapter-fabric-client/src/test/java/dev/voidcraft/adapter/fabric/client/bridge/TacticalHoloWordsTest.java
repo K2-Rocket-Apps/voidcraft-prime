@@ -210,7 +210,7 @@ class TacticalHoloWordsTest {
     @Test
     void bridgeLabelsHaveTranslationsAndPixelWidths() throws IOException {
         String page = Files.readString(root().resolve(BRIDGE + "BridgeTactical.java"));
-        Matcher labels = Pattern.compile("\\bt\\(\"([a-z0-9_]+)\"\\)").matcher(page);
+        Matcher labels = Pattern.compile("\\bt\\(\"([a-z0-9_]+)\"[),]").matcher(page);
         JsonObject english = lang();
         int seen = 0;
         while (labels.find()) {
@@ -221,6 +221,10 @@ class TacticalHoloWordsTest {
             seen++;
         }
         assertTrue(seen > 60, "the bridge page should be covered");
+        for (String hint : List.of("side_down", "sides_down_charging")) {
+            assertTrue(page.contains("t(\"" + hint + "\", down)"), hint);
+            assertTrue(english.get("voidcraft.tactical.bridge." + hint).getAsString().contains("%s"), hint);
+        }
         for (int i = 32; i < 127; i++) {
             assertTrue(BridgeGlass.length(Character.toString((char) i)) > 0);
         }

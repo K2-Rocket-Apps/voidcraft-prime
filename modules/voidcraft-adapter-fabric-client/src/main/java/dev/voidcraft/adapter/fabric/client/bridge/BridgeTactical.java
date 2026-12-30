@@ -246,6 +246,10 @@ final class BridgeTactical {
         return Component.translatable("voidcraft.tactical.bridge." + key).getString();
     }
 
+    private static String t(String key, int count) {
+        return Component.translatable("voidcraft.tactical.bridge." + key, count).getString();
+    }
+
     private static String upper(Component text) {
         return text.getString().toUpperCase(Locale.ROOT);
     }
@@ -2653,7 +2657,7 @@ final class BridgeTactical {
         boolean raise = power.offered().orElse(false);
         int down = charges == null ? 0 : (int) java.util.Arrays.stream(charges).filter(c -> c <= 0).count();
         String hint = down == 0 ? t("then_make_it_stronger")
-                : word(down == 1 ? "side_down" : "sides_down_charging", down).getString();
+                : down == 1 ? t("side_down", down) : t("sides_down_charging", down);
         int y = raise ? heading(t("shields_are_down"), t("no_shield_protection"), RED)
                 : heading(t("click_a_side_of_your_ship"), hint);
         g.row(0);
