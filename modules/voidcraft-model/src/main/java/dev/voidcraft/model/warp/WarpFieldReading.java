@@ -23,10 +23,13 @@ import java.util.Optional;
  * @param toName the name of {@link #to}, blank when it is not read
  * @param etaTicks how long until she arrives at {@link #to}, ticks, from a strategic scanner; else {@link #UNKNOWN}
  * @param kind her drive, from a capital scanner up
+ * @param setFactor the warp factor she will fly at (her crew's, held to her top and her group's), from a capital
+ *     scanner up, read with her coils; 0 when not read (the master plan's section 7: "how fast it can go")
+ * @param topFactor the highest her coils and core reach, from a capital scanner up; 0 when not read
  */
 public record WarpFieldReading(Optional<Warp.State> band, int chargePermille, boolean spinningUp,
         Optional<ComponentGrade> coilClass, int coils, Optional<CelestialKey> lane, Optional<CelestialKey> to,
-        String fromName, String toName, long etaTicks, Optional<Warp.Kind> kind) {
+        String fromName, String toName, long etaTicks, Optional<Warp.Kind> kind, int setFactor, int topFactor) {
 
     /** What an unread number holds. */
     public static final int UNKNOWN = -1;
@@ -65,6 +68,17 @@ public record WarpFieldReading(Optional<Warp.State> band, int chargePermille, bo
         if (band.isEmpty() && (chargePermille != UNKNOWN || spinningUp)) {
             throw new IllegalArgumentException("a charge is read with the drive's band");
         }
+        if ((setFactor == 0) != (topFactor == 0) || (setFactor != 0 && (coilClass.isEmpty()
+                || setFactor < WarpFactors.MIN || topFactor > WarpFactors.MAX || setFactor > topFactor))) {
+            throw new IllegalArgumentException("her set and top factor are read together, with her coils, set <= top");
+        }
+    }
+
+    /** A reading with no factor read: every class below capital, and capital readings made before factors were. */
+    public WarpFieldReading(Optional<Warp.State> band, int chargePermille, boolean spinningUp,
+            Optional<ComponentGrade> coilClass, int coils, Optional<CelestialKey> lane, Optional<CelestialKey> to,
+            String fromName, String toName, long etaTicks, Optional<Warp.Kind> kind) {
+        this(band, chargePermille, spinningUp, coilClass, coils, lane, to, fromName, toName, etaTicks, kind, 0, 0);
     }
 
     /** @return a light scanner's reading: a field is forming, and nothing more */

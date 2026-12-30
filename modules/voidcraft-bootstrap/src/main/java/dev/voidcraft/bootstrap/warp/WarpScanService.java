@@ -105,6 +105,7 @@ final class WarpScanService {
         WarpScanProjection.Intercept answer;
         long answeredAt;
         WarpScanProjection latest;
+        List<dev.voidcraft.replication.navigation.NavMapProjector.WarpTrace> traces = List.of();
     }
 
     private final Map<ShipKey, Book> books = new HashMap<>();
@@ -209,6 +210,7 @@ final class WarpScanService {
                 pictures.put(player, picture(observer, named, book, player, hiddenFrom, tick));
             }
             book.latest = picture(observer, named, book, NOBODY, hiddenFrom, tick);
+            book.traces = traces(observer, named, book, hiddenFrom, tick);
         }
         books.keySet().retainAll(reading);
         return pictures;
@@ -277,6 +279,73 @@ final class WarpScanService {
     Optional<WarpScanProjection> latest(ShipKey observer) {
         Book book = books.get(Objects.requireNonNull(observer, "observer"));
         return book == null ? Optional.empty() : Optional.ofNullable(book.latest);
+    }
+
+    /**
+     * The star map's warp layer (the master plan's section 8): each field and wake her latest picture shows, placed
+     * from the rounded bearing, elevation and range her crew were shown, never from the hull itself; with its lane
+     * only where the class reads it. One map serves the whole crew, so a ship hidden from any of them is on none.
+     *
+     * @param observer a reading ship
+     * @return what her map's warp layer holds; empty when she reads nothing
+     */
+    List<dev.voidcraft.replication.navigation.NavMapProjector.WarpTrace> traces(ShipKey observer) {
+        Book book = books.get(Objects.requireNonNull(observer, "observer"));
+        return book == null ? List.of() : book.traces;
+    }
+
+    private static List<dev.voidcraft.replication.navigation.NavMapProjector.WarpTrace> traces(Observer observer,
+            List<Read> named, Book book, BiPredicate<ShipKey, UUID> hiddenFrom, long tick) {
+        if (observer.status() != WarpScanProjection.Status.READING || observer.grade().isEmpty()) {
+            return List.of();
+        }
+        ComponentGrade sensor = observer.grade().get();
+        List<dev.voidcraft.replication.navigation.NavMapProjector.WarpTrace> out = new ArrayList<>();
+        for (Read each : named) {
+            if (hiddenFromAny(each.ship(), observer, hiddenFrom)) {
+                continue;
+            }
+            WarpScanProjection.Row row = row(observer.at(), each);
+            out.add(new dev.voidcraft.replication.navigation.NavMapProjector.WarpTrace(
+                    dev.voidcraft.contract.navigation.NavMapView.WarpTraceKind.FIELD,
+                    placed(observer.at(), row.bearingDegrees(), row.elevationDegrees(), row.rangeMetres()),
+                    each.reading().lane(), each.reading().to(), 0, sensor, each.reading().kind()));
+        }
+        List<Map.Entry<Integer, WarpWakes.Wake>> wakes = new ArrayList<>(book.wakesNow.entrySet());
+        wakes.sort(Map.Entry.comparingByKey());
+        for (Map.Entry<Integer, WarpWakes.Wake> entry : wakes) {
+            WarpWakes.Wake wake = entry.getValue();
+            if (hiddenFromAny(wake.ship(), observer, hiddenFrom)) {
+                continue;
+            }
+            WarpScanProjection.WakeRow row = wakeRow(observer.at(), entry.getKey(), wake, tick);
+            boolean departed = wake.end() == WarpWakes.End.DEPARTED;
+            out.add(new dev.voidcraft.replication.navigation.NavMapProjector.WarpTrace(departed
+                    ? dev.voidcraft.contract.navigation.NavMapView.WarpTraceKind.DEPARTED
+                    : dev.voidcraft.contract.navigation.NavMapView.WarpTraceKind.ARRIVED,
+                    placed(observer.at(), row.bearingDegrees(), row.elevationDegrees(), row.rangeMetres()),
+                    Optional.of(wake.leg().lane()), Optional.of(wake.leg().to()), row.ageTicks(), sensor,
+                    Optional.of(wake.kind())));
+        }
+        return List.copyOf(out);
+    }
+
+    /** Where the crew were told it lies: whole degrees and the nearest 100 m, from her own place. */
+    private static WorldPoint placed(WorldPoint from, int bearing, int elevation, int range) {
+        double up = Math.toRadians(elevation);
+        double round = Math.toRadians(bearing);
+        double flat = range * Math.cos(up);
+        return new WorldPoint(from.x() + flat * Math.sin(round), from.y() + range * Math.sin(up),
+                from.z() - flat * Math.cos(round));
+    }
+
+    private static boolean hiddenFromAny(ShipKey target, Observer observer, BiPredicate<ShipKey, UUID> hidden) {
+        for (UUID player : observer.crew()) {
+            if (hidden.test(target, player)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

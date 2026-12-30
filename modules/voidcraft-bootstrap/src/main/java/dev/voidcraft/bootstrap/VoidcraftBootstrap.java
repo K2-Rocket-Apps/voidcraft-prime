@@ -2409,9 +2409,19 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     tow.get().wrench().plus(swing.get().wrench())));
         });
         // Issue #672 (C5): a kinetic shield's one-time impulse rides the same frame, applied on its first step only.
+        // The master plan's section 9: a guest flying in a warp bubble is pushed out of another hull the same way.
         propulsion.useExternalImpulses((ship, tick) -> {
             dev.voidcraft.domain.collision.KineticShieldBarrier barrier = kineticShields;
-            return barrier == null ? Optional.empty() : barrier.externalWrench(ship, tick);
+            Optional<dev.voidcraft.domain.propulsion.ExternalWrenchSource.ExternalWrench> shield = barrier == null
+                    ? Optional.empty() : barrier.externalWrench(ship, tick);
+            dev.voidcraft.bootstrap.warp.WarpRuntime flying = warp;
+            Optional<dev.voidcraft.domain.propulsion.ExternalWrenchSource.ExternalWrench> keep = flying == null
+                    ? Optional.empty() : flying.keepOutImpulse(ship, tick);
+            if (shield.isEmpty() || keep.isEmpty()) {
+                return shield.or(() -> keep);
+            }
+            return Optional.of(new dev.voidcraft.domain.propulsion.ExternalWrenchSource.ExternalWrench(ship, tick,
+                    shield.get().wrench().plus(keep.get().wrench())));
         });
         registry.addListener(tractors);
         ships.lifecycle().addLifecycleListener(tractors);
@@ -3071,11 +3081,16 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // ADR-0186: the Helm's INTERCEPT, judged by the same runtime.
         stationBus.register(new dev.voidcraft.domain.station.InterceptCommandHandler(() -> Optional.ofNullable(warp)));
         stationBus.register(new dev.voidcraft.domain.station.SlipstreamCommandHandler(() -> Optional.ofNullable(warp)));
-        // Issue #43, ADR-0171 D3: a ship in warp takes no flight, weapons, tractor or transporter command. Read when a
-        // command is dispatched, so the runtime composed later in start-up is the one asked.
+        // Issue #43, ADR-0171 D3: a ship in warp takes no flight, weapons, tractor or transporter command, but bubble
+        // mates shoot and a guest past her break-in flies (the master plan's section 9); a tractor or a transport is
+        // refused to her crew in words. Read when a command is dispatched, so the runtime composed later is asked.
         stationBus.useDomainHold((ship, domain) -> {
             dev.voidcraft.bootstrap.warp.WarpRuntime running = warp;
-            return running != null && running.holds(ship, domain);
+            boolean held = running != null && running.holds(ship, domain);
+            if (held) {
+                running.tellHeld(ship, domain);
+            }
+            return held;
         });
         stationBus.start();
         // Observers are reconciled against open station sessions every tick, and retiring one has
@@ -3428,6 +3443,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         .map(fallen -> new dev.voidcraft.replication.navigation.NavMapProjector.Overboard(
                                 fallen.lane(), fallen.from(), fallen.permille(), fallen.name()))
                         .toList());
+                // The master plan's section 8: the map's warp layer is what her own warp scanner reads.
+                navigating.useWarpTraces(composedWarp::warpTraces);
             }
         } catch (RuntimeException failure) {
             warp = null;

@@ -137,6 +137,18 @@ final class WarpArrivals {
     }
 
     /**
+     * She flew out of her bubble's edge and left her group (the master plan's section 9): she comes out alone at her
+     * own point of the lane, by nobody's place, and not beside those she left normal space with.
+     *
+     * @param ship the ship
+     */
+    void alone(ShipKey ship) {
+        placed.remove(ship);
+        left.remove(ship);
+        held.remove(ship);
+    }
+
+    /**
      * She stands in her place now, or her warp is over: her place is let go, and where she left too once no ship that
      * left near her for the same lane is still to come out.
      *

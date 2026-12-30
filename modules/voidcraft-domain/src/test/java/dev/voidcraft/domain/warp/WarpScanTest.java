@@ -74,6 +74,36 @@ class WarpScanTest {
                 "a supercapital scanner reads a forming field as a capital one does; it adds wakes");
     }
 
+    /**
+     * The master plan's section 7, item 1: "how fast it can go". From capital up a scanner reads the factor she has set
+     * and the top her coils and core reach; a standard or light one does not get those numbers.
+     */
+    @Test
+    void capitalReadsHerSetAndTopFactor() {
+        WarpScan.Field fast = new WarpScan.Field(Warp.State.READY, 400, Warp.Kind.NORMAL, ComponentGrade.CAPITAL, 8,
+                LEG, 6_000L, 5, 7);
+        WarpFieldReading capital = WarpScan.read(Optional.of(ComponentGrade.CAPITAL), 9_000, fast).orElseThrow();
+        assertEquals(5, capital.setFactor(), "her set factor, from a capital scanner up");
+        assertEquals(7, capital.topFactor(), "her top factor, with the coils' class");
+        WarpFieldReading standard = WarpScan.read(Optional.of(ComponentGrade.STANDARD), 9_000, fast).orElseThrow();
+        assertEquals(0, standard.setFactor(), "a standard scanner reads no factor");
+        assertEquals(0, standard.topFactor());
+        WarpFieldReading light = WarpScan.read(Optional.of(ComponentGrade.LIGHT), 3_000, fast).orElseThrow();
+        assertEquals(0, light.setFactor());
+        assertEquals(0, light.topFactor());
+    }
+
+    @Test
+    void aFactorIsReadOnlyWithHerCoils() {
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> new WarpFieldReading(
+                Optional.of(Warp.State.READY), 400, false, Optional.empty(), 0, Optional.empty(), Optional.empty(), "",
+                "", WarpFieldReading.UNKNOWN, Optional.empty(), 5, 7), "a factor without the coils' class");
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> new WarpFieldReading(
+                Optional.of(Warp.State.READY), 400, false, Optional.of(ComponentGrade.CAPITAL), 8, Optional.of(LANE),
+                Optional.of(VAEL), "Sol", "Vael", WarpFieldReading.UNKNOWN, Optional.of(Warp.Kind.NORMAL), 8, 7),
+                "a set factor above her top");
+    }
+
     @Test
     void strategicAddsExactEta() {
         WarpFieldReading reading = WarpScan.read(Optional.of(ComponentGrade.STRATEGIC), 59_000,

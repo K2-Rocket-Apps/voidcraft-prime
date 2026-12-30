@@ -36,6 +36,8 @@ class WarpScenarioLegTest {
         private int coolFor;
         private int warmFor;
         Warp.State state = Warp.State.IDLE;
+        /** Why her last transit ended early, as the production drive reports it. */
+        Warp.DropCause dropCause = Warp.DropCause.NONE;
         Warp.Kind kind = Warp.Kind.NORMAL;
         private Warp.Refusal refusal = Warp.Refusal.NONE;
         private boolean confirmed;
@@ -186,7 +188,7 @@ class WarpScenarioLegTest {
         }
 
         private Warp.Progress progress(List<Warp.Check> checks) {
-            return new Warp.Progress(1, state, refusal, Warp.DropCause.NONE, "", "", 0, 0, 0, 0,
+            return new Warp.Progress(1, state, refusal, dropCause, "", "", 0, 0, 0, 0,
                     confirmed && state == Warp.State.READY, 0f, 0f, checks, false, 0, 0, Warp.Refusal.NONE,
                     List.of(), 0, kind);
         }

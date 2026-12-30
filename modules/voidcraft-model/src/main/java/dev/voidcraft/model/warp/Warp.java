@@ -198,7 +198,13 @@ public final class Warp {
         /** ADR-0187: your chase factor is the higher, but on this lane her drive is the faster (Transwarp). */
         SHE_IS_FASTER("her drive is faster than yours on this lane", "INTERCEPT her at her arrival instead"),
         /** ADR-0187: you are already further down her lane than she is, so you never come up behind her. */
-        AHEAD_OF_HER("you are ahead of her on her lane", "INTERCEPT her at her arrival instead");
+        AHEAD_OF_HER("you are ahead of her on her lane", "INTERCEPT her at her arrival instead"),
+        /**
+         * The master plan's section 7: her field is forming and her factor is read, lower than yours, but she has not
+         * gone; when and where you would catch her is reckoned once she is in her lane. Appended.
+         */
+        NOT_GONE_YET("she has not gone to warp yet: the catch is reckoned when she goes",
+                "SLIPSTREAM her now and you follow her when she goes");
 
         /**
          * ADR-0171 Amendment 5's classification of every restriction: whether an emergency warp overrides it. An
@@ -221,7 +227,8 @@ public final class Warp {
                         IN_GRAVITY_WELL, NOT_IN_SPACE, NOT_CHARGED, BUBBLE_FULL, BUSY, NOTHING_TO_ABORT,
                         NOTHING_TO_RESUME, TOO_LATE, NOT_AUTHORISED, NOTHING_ARMED, NO_FUNCTIONAL_COIL,
                         NOT_LINED_UP, NO_DRIVE_CORE, FACTOR_TOO_HIGH, NO_WARP_READING, LANE_NOT_READ, ALREADY_THERE,
-                        NO_INTERCEPT_ROUTE, NOT_FASTER, CATCH_TOO_LATE, SHE_IS_FASTER, AHEAD_OF_HER -> false;
+                        NO_INTERCEPT_ROUTE, NOT_FASTER, CATCH_TOO_LATE, SHE_IS_FASTER, AHEAD_OF_HER,
+                        NOT_GONE_YET -> false;
             };
         }
 
@@ -267,7 +274,9 @@ public final class Warp {
         /** ADR-0185: the Transwarp or Riptide core carrying her was destroyed or damaged. Appended. */
         DRIVE_CORE_LOST,
         /** ADR-0187: she rode another ship's bubble as his guest, and it is gone. Appended. */
-        HOST_DROPPED
+        HOST_DROPPED,
+        /** The master plan's section 9: she flew past the edge of the bubble she rode, and came out alone. Appended. */
+        LEFT_BUBBLE
     }
 
     /** One line of the guards checklist the crew sees: a check and whether it passes. */

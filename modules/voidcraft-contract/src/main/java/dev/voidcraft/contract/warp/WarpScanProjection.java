@@ -60,10 +60,13 @@ public record WarpScanProjection(Status status, Optional<ComponentGrade> grade, 
      * @param toName the system at her lane's end, blank when it is not read
      * @param etaTicks how long until she arrives there, from a strategic scanner, or unknown
      * @param kind her drive, from a capital scanner up
+     * @param setFactor the factor she will fly at, from a capital scanner up; 0 when not read
+     * @param topFactor the highest her coils and core reach, from a capital scanner up; 0 when not read
      */
     public record Row(int handle, int bearingDegrees, int elevationDegrees, int rangeMetres,
             Optional<Warp.State> band, int chargePermille, boolean spinningUp, Optional<ComponentGrade> coilClass,
-            int coils, String fromName, String toName, long etaTicks, Optional<Warp.Kind> kind) {
+            int coils, String fromName, String toName, long etaTicks, Optional<Warp.Kind> kind, int setFactor,
+            int topFactor) {
         public Row {
             if (handle < 1 || bearingDegrees < 0 || bearingDegrees > 359 || elevationDegrees < -90
                     || elevationDegrees > 90 || rangeMetres < 0 || rangeMetres > 1_000_000) {
@@ -72,7 +75,16 @@ public record WarpScanProjection(Status status, Optional<ComponentGrade> grade, 
             // The reading's own rules, minus its keys (a client needs the names, never the catalog keys).
             new WarpFieldReading(band, chargePermille, spinningUp, coilClass, coils,
                     toName.isEmpty() ? Optional.empty() : Optional.of(PLACEHOLDER),
-                    toName.isEmpty() ? Optional.empty() : Optional.of(PLACEHOLDER), fromName, toName, etaTicks, kind);
+                    toName.isEmpty() ? Optional.empty() : Optional.of(PLACEHOLDER), fromName, toName, etaTicks, kind,
+                    setFactor, topFactor);
+        }
+
+        /** A row whose factors were not read. */
+        public Row(int handle, int bearingDegrees, int elevationDegrees, int rangeMetres, Optional<Warp.State> band,
+                int chargePermille, boolean spinningUp, Optional<ComponentGrade> coilClass, int coils, String fromName,
+                String toName, long etaTicks, Optional<Warp.Kind> kind) {
+            this(handle, bearingDegrees, elevationDegrees, rangeMetres, band, chargePermille, spinningUp, coilClass,
+                    coils, fromName, toName, etaTicks, kind, 0, 0);
         }
 
         /**
@@ -88,7 +100,8 @@ public record WarpScanProjection(Status status, Optional<ComponentGrade> grade, 
             Objects.requireNonNull(reading, "reading");
             return new Row(handle, bearingDegrees, elevationDegrees, rangeMetres, reading.band(),
                     reading.chargePermille(), reading.spinningUp(), reading.coilClass(), reading.coils(),
-                    reading.fromName(), reading.toName(), reading.etaTicks(), reading.kind());
+                    reading.fromName(), reading.toName(), reading.etaTicks(), reading.kind(), reading.setFactor(),
+                    reading.topFactor());
         }
     }
 

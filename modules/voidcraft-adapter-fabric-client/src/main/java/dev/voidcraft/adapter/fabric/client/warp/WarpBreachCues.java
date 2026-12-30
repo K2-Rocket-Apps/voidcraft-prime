@@ -63,6 +63,11 @@ public final class WarpBreachCues {
         /** For a chase she got away from: when that was told, and the q it stands at. */
         long awayAt;
         double awayQ;
+        /**
+         * Whether this crew was told she was CLOSING: the server tells that only to a crew whose own scanner reads
+         * her, so it is what lets the warning stand through the notice that follows it.
+         */
+        boolean warned;
 
         Held(Warp.Breach cue, long tearAt, long shakeFrom) {
             this.cue = cue;
@@ -81,6 +86,7 @@ public final class WarpBreachCues {
         Objects.requireNonNull(cue, "cue");
         List<Long> key = List.of(cue.host(), cue.guest());
         Held was = held.get(key);
+        boolean warned = cue.stage() == BreachStage.CLOSING || (was != null && was.warned);
         switch (cue.stage()) {
             // Told again when her tear moves: the same break-in, its clock set again.
             case CLOSING -> held.put(key, new Held(cue, nanos + cue.tearInTicks() * TICK_NANOS, nanos));
@@ -103,6 +109,46 @@ public final class WarpBreachCues {
             }
             case FAILED -> held.remove(key);
         }
+        Held now = held.get(key);
+        if (now != null) {
+            now.warned = warned;
+        }
+    }
+
+    /**
+     * The master plan's warnings for this crew's bridge, from what it holds: BREACHED while a chaser torn into her
+     * bubble is still held (the film's 5 s), else CLOSING while a ship this crew was warned of is still to come. A
+     * chaser's own crew get neither: her break-in is her film. Empty when there is nothing to say.
+     *
+     * @param nanos now
+     * @return the warning, the breach first
+     */
+    public Optional<WarpBreachAlert> alert(long nanos) {
+        int torn = 0;
+        int closing = 0;
+        long first = Long.MAX_VALUE;
+        for (Held h : held.values()) {
+            if (h.cue.role() == BreachRole.CHASER) {
+                continue;
+            }
+            BreachStage stage = h.cue.stage();
+            if ((stage == BreachStage.TEAR || stage == BreachStage.JOINED)
+                    && nanos - h.tearAt <= HOLD_TICKS * TICK_NANOS) {
+                torn++;
+            } else if ((stage == BreachStage.CLOSING || stage == BreachStage.BREAKING_IN) && h.warned
+                    && nanos <= h.tearAt) {
+                closing++;
+                first = Math.min(first, h.tearAt - nanos);
+            }
+        }
+        if (torn > 0) {
+            return Optional.of(new WarpBreachAlert(WarpBreachAlert.Kind.BREACHED, torn, 0, closing));
+        }
+        if (closing > 0) {
+            int ticks = (int) Math.min(Integer.MAX_VALUE, (first + TICK_NANOS - 1) / TICK_NANOS);
+            return Optional.of(new WarpBreachAlert(WarpBreachAlert.Kind.CLOSING, closing, ticks, 0));
+        }
+        return Optional.empty();
     }
 
     private static double qOf(Held h, long nanos) {

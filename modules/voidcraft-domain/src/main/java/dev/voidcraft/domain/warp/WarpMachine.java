@@ -740,6 +740,25 @@ public final class WarpMachine {
     }
 
     /**
+     * The master plan's section 9, step 5: a guest flying inside her host's bubble went past its edge, and drops out
+     * of it alone, where she is on the lane. She is nobody's guest from then on, so his ending is not hers. One drop,
+     * as every drop is.
+     *
+     * @param record the guest's drive
+     * @param tick the server tick
+     * @return the drop-out, or no change when she is not in transit
+     */
+    public Step leftBubble(WarpRecord record, long tick) {
+        if (record.state() != State.TRANSIT) {
+            return new Step(record, Refusal.NONE, List.of());
+        }
+        WarpRecord.Builder b = record.edit();
+        b.reached = reachedAt(record, tick);
+        b.bubble = Optional.empty();
+        return dropOut(b.build(), DropCause.LEFT_BUBBLE, tick);
+    }
+
+    /**
      * Turbulence (Issue #43, ADR-0171 D7): the field shakes and her coils take heat at once, up to the record's
      * ceiling. Past the coils' limit, her next tick drops her out as an overheat would.
      *
@@ -1392,6 +1411,7 @@ public final class WarpMachine {
             case DESTINATION_LOST -> "the destination could not take us";
             case DRIVE_CORE_LOST -> "the drive core was lost";
             case HOST_DROPPED -> "the bubble we rode collapsed";
+            case LEFT_BUBBLE -> "we flew out of the bubble we rode";
         };
     }
 }

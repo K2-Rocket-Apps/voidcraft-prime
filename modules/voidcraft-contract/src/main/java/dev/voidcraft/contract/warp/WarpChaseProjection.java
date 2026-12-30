@@ -46,6 +46,8 @@ public record WarpChaseProjection(List<Row> rows, int chased, Side side, Warp.Ch
      * @param label what the page calls her, in sentence case
      * @param kind her drive, when it was read
      * @param factor her warp factor, 0 when it was not read
+     * @param topFactor the highest her drive reaches, when her scanner read it (a field from a capital scanner up);
+     *     0 when not read
      * @param fromName the system she leaves, blank when her lane is not read
      * @param toName the system at her lane's end, blank when it is not read
      * @param progressPermille how far along her lane she is, 0 until she is in it
@@ -54,8 +56,8 @@ public record WarpChaseProjection(List<Row> rows, int chased, Side side, Warp.Ch
      * @param chance the server's reckoning of a chase, or empty when none can be made yet (she is still forming her
      *     field, or neither of you is in her lane)
      */
-    public record Row(int handle, String label, Optional<Warp.Kind> kind, int factor, String fromName, String toName,
-            int progressPermille, int etaTicks, int wakeAgeTicks, Optional<Catch> chance) {
+    public record Row(int handle, String label, Optional<Warp.Kind> kind, int factor, int topFactor, String fromName,
+            String toName, int progressPermille, int etaTicks, int wakeAgeTicks, Optional<Catch> chance) {
         public Row {
             Objects.requireNonNull(label, "label");
             Objects.requireNonNull(kind, "kind");
@@ -65,10 +67,17 @@ public record WarpChaseProjection(List<Row> rows, int chased, Side side, Warp.Ch
             if (handle < 1 || label.isEmpty() || label.length() > WarpFieldReading.NAME_LIMIT
                     || fromName.length() > WarpFieldReading.NAME_LIMIT
                     || toName.length() > WarpFieldReading.NAME_LIMIT || (factor != 0 && !factorOk(factor))
+                    || (topFactor != 0 && (!factorOk(topFactor) || factor > topFactor))
                     || progressPermille < 0 || progressPermille > 1000 || etaTicks < -1 || wakeAgeTicks < 0
                     || wakeAgeTicks > WarpScanProjection.MAX_WAKE_AGE_TICKS) {
                 throw new IllegalArgumentException("invalid warp chase row");
             }
+        }
+
+        /** A row whose top factor was not read. */
+        public Row(int handle, String label, Optional<Warp.Kind> kind, int factor, String fromName, String toName,
+                int progressPermille, int etaTicks, int wakeAgeTicks, Optional<Catch> chance) {
+            this(handle, label, kind, factor, 0, fromName, toName, progressPermille, etaTicks, wakeAgeTicks, chance);
         }
     }
 

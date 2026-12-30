@@ -249,6 +249,10 @@ final class SystemReadTools {
             row.band().ifPresent(band -> field.put("state", words(band)).put("chargePercent",
                     row.chargePermille() / 10));
             row.coilClass().ifPresent(grade -> field.put("coilClass", words(grade)).put("coils", row.coils()));
+            if (row.setFactor() != 0) {
+                // The master plan's section 7: how fast her warp can go, as the scanner screen shows it.
+                field.put("warpFactor", row.setFactor()).put("topWarpFactor", row.topFactor());
+            }
             if (!row.toName().isEmpty()) {
                 field.put("from", row.fromName()).put("to", row.toName());
             }
