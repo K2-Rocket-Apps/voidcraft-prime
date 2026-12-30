@@ -29,13 +29,6 @@ void main() {
     float facing = dot(N, v);
     vec3 base = material.rgb;
     float a = material.a;
-    if (Effects.w > .5) {
-        bool emitter = Effects.w > 1.5 && distance(base, vec3(69., 200., 255.) / 255.) < .01;
-        if (!emitter) {
-            base = Tint.rgb;
-            a = .80 * Tint.w;
-        }
-    }
     vec3 k;
     if (facing >= 0.) {
         float rim = pow(1. - abs(facing), 2.5) * (1. - .30 * Lens.w);

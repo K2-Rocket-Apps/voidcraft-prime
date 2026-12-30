@@ -453,6 +453,8 @@ final class BridgeTable {
         } else if (!still && f.nowMs - touched > 5000) {
             spin += .1 * dt;
         }
+        double strength = own ? shields ? .85 : .16 : aimed || screen.tab == 1 || screen.tab == 3 ? .1 : .30;
+        bubble += (strength - bubble) * (still || born == last ? 1 : 1 - Math.exp(-(own ? 6 : 5) * dt));
         double h = area.h() - (own ? 0 : g.u(8));
         double base = Math.min(area.w() * 1.68, h * 1.62);
         boolean slow = age < 2.1 && !aimed && !screen.dragging;
@@ -465,7 +467,7 @@ final class BridgeTable {
         yaw = HoloCam.turnToward(yaw, (own ? 2.35 + screen.defenseYaw - .8 : screen.targetYaw) + spin, k);
         pitch += ((own ? screen.defensePitch + .05 : screen.targetPitch) - pitch) * k;
         zoom += ((own ? screen.ownZoom : screen.targetZoom) - zoom) * s;
-        double seeThrough = own ? shields ? 0 : .72 : aimed || screen.tab == 1 ? 1 : 0;
+        double seeThrough = own ? shields ? 0 : .72 : aimed || screen.tab == 1 || screen.tab == 3 ? 1 : 0;
         glass += (seeThrough - glass) * (still ? 1 : 1 - Math.exp(-7 * dt));
         slice += ((own ? 1 : screen.cut) - slice) * (still ? 1 : 1 - Math.exp(-18 * dt));
         // Tall ships, unlike the flat blade escort, need headroom above the emitter.
@@ -480,7 +482,7 @@ final class BridgeTable {
         centreY = area.bottom() - h * .5 + (own ? 0 : screen.panY);
         double highlight = calm ? 1 : 1 + .8 * Math.exp(-age * 2);
         field(centreX, centreY + (own ? h * .18 : focal * .62 / 3.5 * .7),
-                shields ? 0x4fb8ff : CYAN, own ? 1.1 : highlight);
+                shields ? shieldTint() : CYAN, own ? 1.1 : highlight);
         emitter((-.62 - lift) / scale, 1 / scale, false);
         double high = slice >= .999 ? surface.mesh.highest() + .0001
                 : surface.mesh.lowest() + Math.max(surface.unit, surface.bound[1] * 2 * slice);
@@ -506,9 +508,12 @@ final class BridgeTable {
         double since = (f.nowMs - strikeAt) * .001;
         double wave = !calm && aimed && build >= 1 ? (f.nowMs - screen.focusAt) / 340.0 : -1;
         g.pass(BridgePrograms.HULL);
+        surface.illuminate(own, shields, screen.tab, TargetDesk.aim(f), (f.nowMs - screen.focusAt) * .001,
+                dt, still);
         boolean depth = surface.render(g, camera, build, high, glass, wave,
                 !calm && flashHull ? Math.exp(-since * 6) : 0,
-                yaw, pitch, centreX, centreY, own ? shields ? 0x4a90b8 : 0x4c84b0 : 0x3c8fb4, own, shields);
+                yaw, pitch, centreX, centreY, own ? shields ? blend(0x4a90b8, shieldTint(), .25)
+                        : 0x4c84b0 : 0x3c8fb4, own, shields);
         try {
             rise(build, (-.62 - lift) / scale, 1 / scale, depth);
             components.reset();
@@ -524,7 +529,7 @@ final class BridgeTable {
                     double r = surface.unit * (236. / 255.) * 1.13;
                     cube(mount.x(), mount.y(), mount.z(), r, BridgeIcon.tint(mount.family()), .94, 0);
                 }
-                components.draw(g, camera, yaw, pitch, centreX, centreY, surface.unit, .85);
+                components.draw(g, camera, yaw, pitch, centreX, centreY, surface.unit, .65);
             }
             if (!own && parts.isEmpty()) {
                 g.pass(BridgePrograms.SCAN);
@@ -737,12 +742,24 @@ final class BridgeTable {
         return charge[side] < 0 ? .65f : (float) charge[side];
     }
 
+    private double bubble;
+
+    private int shieldTint() {
+        return switch (g.f.readout.flatMap(r -> r.tactical().colour())
+                .orElse(dev.voidcraft.model.shield.ShieldColour.DEFAULT)) {
+            case BLUE -> 0x45a8ff;
+            case GREEN -> 0x3ff0c0;
+            case AMBER -> 0xffb347;
+            case VIOLET -> 0xc08cff;
+        };
+    }
+
     private void shell(double[] half, boolean strong, double grow, boolean dim, double since, boolean depth) {
         g.pass(BridgePrograms.SHIELD);
         var shader = BridgePrograms.SHIELD.shader();
         if (shader != null && shader.getUniform("Radii") != null) {
             boolean hit = struck != null && since < 2;
-            double intensity = (strong ? .85 : token == -2 ? .16 : dim ? .1 : .30) + (hit ? .25 : 0);
+            double intensity = bubble + (hit ? .25 : 0);
             intensity *= grow;
             if (!g.f.config.flashReduced()) {
                 intensity += .7 * Math.sin(grow * Math.PI);
@@ -767,13 +784,7 @@ final class BridgeTable {
             RenderSystem.depthMask(false);
             try {
                 // Draw the back and front separately. The hull masks only the hidden fragments.
-                int tint = token != -2 ? 0x4fb8ff : switch (g.f.readout.flatMap(r -> r.tactical().colour())
-                        .orElse(dev.voidcraft.model.shield.ShieldColour.DEFAULT)) {
-                    case BLUE -> 0x418cf9;
-                    case GREEN -> GREEN;
-                    case AMBER -> GOLD;
-                    case VIOLET -> VIOLET;
-                };
+                int tint = token != -2 ? 0x4fb8ff : shieldTint();
                 for (int side = 1; side >= -1; side -= 2) {
                     shader.safeGetUniform("Viewport").set((float) centreX, (float) centreY, (float) g.h, (float) side);
                     var buffer = HoloDraw.begin();

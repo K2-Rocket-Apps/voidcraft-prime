@@ -9,6 +9,8 @@ import dev.voidcraft.client.tactical.holo.HoloCam;
 import dev.voidcraft.contract.sensor.HullSilhouetteProjection;
 import java.util.Arrays;
 import java.util.List;
+import dev.voidcraft.model.targeting.AimSpec;
+import dev.voidcraft.model.targeting.TargetGroup;
 import net.minecraft.client.Minecraft;
 import org.lwjgl.opengl.GL11;
 
@@ -21,7 +23,60 @@ final class TacticalSurface {
     final double[] bound = new double[3];
     final double rows;
     private final double[] row, random, position;
+    // holo2.js uses a different, slightly cooler palette on the hull than on internal marks.
+    private static final int[] SLOT = {0xff4458, 0x40d0ff, 0xffd040, 0xff9a3c, 0xb080ff, 0xb6f06c, 0xff9fd0, 0x60e090};
+    private final double[] emission = new double[8];
     private final int[] material;
+    private final int[] packed = new int[9];
+    private double show = 1;
+    private boolean initial = true;
+
+    void illuminate(boolean own, boolean shields, int tab, AimSpec aim,
+            double age, double dt, boolean still) {
+        var salvo = aim instanceof AimSpec.Salvo s ? s : null;
+        boolean picking = !(aim instanceof AimSpec.Centre);
+        boolean sweep = !still && !own && picking && age >= 0 && age < .22;
+        double k = initial || still ? 1 : 1 - Math.exp(-dt * (own ? 7 : sweep ? 16 : 8));
+        for (var group : TargetGroup.values()) {
+            int i = group.ordinal();
+            double strength;
+            if (own) {
+                strength = shields && i == 1 ? 1 : 0;
+            } else if (tab == 1 || salvo != null && salvo.networkIndex() != 0) {
+                strength = 0;
+            } else if (salvo != null && !salvo.whole() && salvo.parts() == 0 && salvo.mapVersion() == 0) {
+                strength = salvo.includes(group) ? .85 : 0;
+            } else if (salvo != null && !salvo.whole()) {
+                strength = .30;
+            } else {
+                strength = salvo != null || !picking && tab != 3 ? .9 : .25;
+            }
+            emission[i] += ((sweep ? Math.min(.1, strength) : strength) - emission[i]) * k;
+        }
+        show += ((own ? shields ? .8 : .62 : 1) - show) * k;
+        initial = false;
+    }
+
+    private static int slot(int rgb) {
+        for (int i = 0; i < SYSTEM.length; i++) {
+            if (rgb == SYSTEM[i]) {
+                return i + 1;
+            }
+        }
+        return 0;
+    }
+
+    // Encode the six face normals and 42 opacity steps in one byte. Compute nine colours per
+    // frame, never one blend per vertex. A depth-only pass reuses this exact same palette.
+    private void palette(int tint, double glass, boolean own) {
+        double base = .8 * (own ? show : 1 - .26 * glass);
+        for (int i = 0; i < packed.length; i++) {
+            double e = i == 0 ? 0 : emission[i - 1];
+            int rgb = i == 0 ? tint : blend(tint, SLOT[i - 1], e);
+            int alpha = (int) Math.round(41 * (base + (.98 - base) * e));
+            packed[i] = (alpha * 6 << 24) | rgb;
+        }
+    }
     private final long[] sorted;
     private final double[][] vertex = new double[4][4];
 
@@ -57,7 +112,7 @@ final class TacticalSurface {
                     + (z + bound[2]) / unit * 37.72) * 43758.5;
             random[i] = hash - Math.floor(hash);
             if (own != null) {
-                material[i] = colour(own, x, y, z);
+                material[i] = slot(colour(own, x, y, z));
             }
             far = Math.max(far, square(x / radius[0]) + square(y / radius[1]) + square(z / radius[2]));
         }
@@ -107,7 +162,7 @@ final class TacticalSurface {
             for (int i = 0; i < material.length; i++) {
                 if (Math.abs(cell(i, 0) - p.x()) < unit * .51 && Math.abs(cell(i, 1) - p.y()) < unit * .51
                         && Math.abs(cell(i, 2) - p.z()) < unit * .51) {
-                    material[i] = part.hp() == 0 ? 0x4e3830 : part.colour();
+                    material[i] = part.hp() == 0 ? 0 : slot(part.colour());
                 }
             }
         }
@@ -128,13 +183,12 @@ final class TacticalSurface {
     }
 
     /** Local block coordinates stay intact until the fragment is shaded, even across a cut. */
-    private void emit(int tint) {
+    private void emit() {
         var buffer = HoloDraw.begin();
         for (int i = 0; i < mesh.faces(); i++) {
-            int rgb = material[i];
-            int packed = (mesh.normal(i) + (rgb == 0 ? 0 : 6)) << 24 | (rgb == 0 ? tint : rgb);
+            int vertexColour = packed[material[i]] + (mesh.normal(i) << 24);
             for (int j = 0; j < 4; j++) {
-                HoloDraw.vertex(buffer, mesh.at(i, j, 0), mesh.at(i, j, 1), mesh.at(i, j, 2), packed);
+                HoloDraw.vertex(buffer, mesh.at(i, j, 0), mesh.at(i, j, 1), mesh.at(i, j, 2), vertexColour);
             }
         }
         HoloDraw.end();
@@ -149,6 +203,7 @@ final class TacticalSurface {
     /** The table scissor limits both clears. Only the nearest surviving fragment supplies colour. */
     boolean render(BridgeGlass g, HoloCam eye, double build, double cut, double glass, double wave, double impact,
             double yaw, double pitch, double cx, double cy, int tint, boolean own, boolean shields) {
+        palette(tint, glass, own);
         var program = BridgePrograms.VOXELS.shader();
         if (program == null || program.getUniform("Pose") == null || program.getUniform("Style") == null) {
             draw(g, eye, build, cut, glass, wave, impact, yaw, pitch);
@@ -183,10 +238,10 @@ final class TacticalSurface {
             RenderSystem.enableDepthTest();
             RenderSystem.depthFunc(GL11.GL_LEQUAL);
             RenderSystem.colorMask(false, false, false, false);
-            emit(tint);
+            emit();
             RenderSystem.colorMask(true, true, true, true);
             RenderSystem.depthMask(false);
-            emit(tint);
+            emit();
             folds.draw(g, eye, yaw, pitch, cx, cy, unit, bound, plane, build, glass, tint);
             retained = true;
             return true;
@@ -251,11 +306,11 @@ final class TacticalSurface {
             if (random[i] > .74) {
                 heat += impact * .8;
             }
-            int base = material[i] == 0 ? 0x3c8fb4 : material[i];
+            int base = packed[material[i]] & 0xffffff;
             int rgb = channel((base >> 16 & 255) / 255.0, light, rim, glow, heat) << 16
                     | channel((base >> 8 & 255) / 255.0, light, rim, glow, heat * .62) << 8
                     | channel((base & 255) / 255.0, light, rim, glow, heat * .22);
-            double alpha = Math.min(1, Math.max(material[i] == 0 ? .80 * (1 - .26 * glass) : .98, glow * .9));
+            double alpha = Math.min(1, Math.max((packed[material[i]] >>> 24) / 246., glow * .9));
             g.p.quad(vertex[0][0], vertex[0][1], vertex[1][0], vertex[1][1], vertex[2][0], vertex[2][1],
                     vertex[3][0], vertex[3][1], rgb, alpha);
         }

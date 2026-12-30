@@ -25,5 +25,5 @@ void main() {
     int face = int(Color.a * 255. + .5);
     N = vec3(0.);
     N[(face % 6) / 2] = face % 2 == 0 ? 1. : -1.;
-    material = vec4(Color.rgb, face >= 6 ? .98 : .80 * (1. - .26 * Lens.w));
+    material = vec4(Color.rgb, float(face / 6) / 41.);
 }
