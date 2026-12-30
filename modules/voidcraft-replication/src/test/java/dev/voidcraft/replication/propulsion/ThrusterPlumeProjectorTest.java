@@ -144,6 +144,72 @@ class ThrusterPlumeProjectorTest {
     }
 
     @Test
+    @DisplayName("of a published set, an engine still firing burns on, as it burns now")
+    void stillBurningKeepsWhatFiresAsItFiresNow() {
+        List<ActuatorPlumeSample> published = projector.project(ThrusterPlumeFixtures.solution(
+                List.of(Actuator.engine(1L, 0.0, 1.0), Actuator.engine(2L, 2.0, 1.0))));
+
+        List<ActuatorPlumeSample> burning = projector.stillBurning(ThrusterPlumeFixtures.solution(
+                List.of(Actuator.engine(1L, 0.0, 1.0), Actuator.engine(2L, 2.0, 0.4))), published,
+                ModelPoint.ORIGIN);
+
+        assertEquals(projector.project(ThrusterPlumeFixtures.solution(
+                List.of(Actuator.engine(1L, 0.0, 1.0), Actuator.engine(2L, 2.0, 0.4)))), burning);
+    }
+
+    @Test
+    @DisplayName("an engine throttled below sight, starved, broken off or gone is not still burning")
+    void stillBurningDropsEveryWayAnEngineGoesOut() {
+        List<Actuator> lit = List.of(Actuator.engine(1L, 0.0, 1.0), Actuator.engine(2L, 2.0, 1.0),
+                Actuator.engine(3L, 4.0, 1.0), Actuator.engine(4L, 6.0, 1.0));
+        List<ActuatorPlumeSample> published = projector.project(ThrusterPlumeFixtures.solution(lit));
+        assertEquals(4, published.size());
+
+        PropulsionSolution after = ThrusterPlumeFixtures.solution(
+                List.of(Actuator.engine(1L, 0.0, 1.0), Actuator.engine(2L, 2.0, 0.001)),
+                Map.of(3L, ActuatorExclusionReason.POWER_STARVED));
+
+        assertEquals(List.of(published.get(0)), projector.stillBurning(after, published, ModelPoint.ORIGIN));
+        assertTrue(projector.stillBurning(ThrusterPlumeFixtures.solution(List.of()), published, ModelPoint.ORIGIN)
+                .isEmpty(), "a ship that solved nothing burns nothing");
+    }
+
+    @Test
+    @DisplayName("a published engine the cap now gives to a brighter one has not gone out")
+    void anEngineDisplacedByTheCapIsStillBurning() {
+        int cap = ThrusterPlumeStyle.MAX_PLUMES_PER_SHIP;
+        List<Actuator> actuators = new ArrayList<>();
+        for (int index = 0; index < cap * 2; index++) {
+            actuators.add(Actuator.engine(index + 1L, index, index < cap ? 0.3 : 0.05));
+        }
+        List<ActuatorPlumeSample> published = projector.project(ThrusterPlumeFixtures.solution(actuators));
+        List<Actuator> brighter = new ArrayList<>();
+        for (int index = 0; index < cap * 2; index++) {
+            brighter.add(Actuator.engine(index + 1L, index, index < cap ? 0.3 : 1.0));
+        }
+
+        List<ActuatorPlumeSample> burning = projector.stillBurning(
+                ThrusterPlumeFixtures.solution(brighter), published, ModelPoint.ORIGIN);
+
+        assertEquals(published, burning);
+        assertTrue(Collections.disjoint(published, projector.project(ThrusterPlumeFixtures.solution(brighter),
+                published)), "the fixture really does push every one out of the capped set");
+    }
+
+    @Test
+    @DisplayName("still burning is measured from the same anchor the set was published against")
+    void stillBurningUsesThePublicationAnchor() {
+        ModelPoint anchor = new ModelPoint(-28700000.25, 128.25, 12300000.25);
+        Actuator actuator = new Actuator(1, ActuatorClass.MAIN_ENGINE,
+                anchor.plus(new ModelVector(2.25, 1.25, -8.75)), new ModelVector(0, 0, 1), 1, 1, 1);
+        PropulsionSolution solution = ThrusterPlumeFixtures.solution(List.of(actuator));
+        List<ActuatorPlumeSample> published = projector.project(solution, List.of(), anchor);
+
+        assertEquals(published, projector.stillBurning(solution, published, anchor));
+        assertTrue(projector.stillBurning(solution, published, ModelPoint.ORIGIN).isEmpty());
+    }
+
+    @Test
     @DisplayName("a ship over the per-ship cap publishes its hardest-burning actuators")
     void overTheCapTheHardestBurningWin() {
         List<Actuator> actuators = new ArrayList<>();

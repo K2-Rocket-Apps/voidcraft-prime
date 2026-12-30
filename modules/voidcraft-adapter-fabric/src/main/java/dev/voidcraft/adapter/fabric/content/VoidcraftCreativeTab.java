@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.content;
 
+import dev.voidcraft.adapter.fabric.personal.PersonalCombatRegistrations;
 import dev.voidcraft.adapter.fabric.repair.RepairRegistrations;
 import java.util.Comparator;
 import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
@@ -9,7 +10,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 
-/** One discoverable tab for every registered Voidcraft block and item. */
+/** One discoverable tab for player-facing Voidcraft blocks and items. */
 public final class VoidcraftCreativeTab {
 
     private static final ResourceLocation ID = new ResourceLocation("voidcraft", "main");
@@ -26,6 +27,7 @@ public final class VoidcraftCreativeTab {
                         .displayItems((context, entries) -> BuiltInRegistries.ITEM.stream()
                                 .filter(item -> "voidcraft".equals(
                                         BuiltInRegistries.ITEM.getKey(item).getNamespace()))
+                                .filter(item -> item != PersonalCombatRegistrations.ANNIHILATOR)
                                 .sorted(Comparator.comparing(item ->
                                         BuiltInRegistries.ITEM.getKey(item).toString()))
                                 .forEach(entries::accept))

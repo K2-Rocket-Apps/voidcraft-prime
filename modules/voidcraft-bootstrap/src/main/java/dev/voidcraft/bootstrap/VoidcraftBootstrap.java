@@ -910,6 +910,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                 "Damage claims invalid; prior policy retained: " + invalid.getMessage());
                     }
                 }));
+        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
+                dev.voidcraft.adapter.fabric.personal.PersonalCombatRegistrations.registerCommands(dispatcher));
         // Issue #283: /helm goto and /helm autopilot, for a player seated at a Helm console holding its
         // lease. Not a developer command: the station pipeline gates it exactly as it gates a key.
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
@@ -5033,14 +5035,19 @@ public final class VoidcraftBootstrap implements ModInitializer {
         }
         dev.voidcraft.bootstrap.farhull.FarHullRuntime farHullRuntime = farHulls;
         if (farHullRuntime != null) {
+            timing.next(3, TickWork.FAR_HULLS);
             farHullRuntime.tick();
+            timing.unassigned();
         }
         var remoteTerrain = dev.voidcraft.adapter.fabric.terrain.RemoteTerrainService.running();
         if (remoteTerrain != null) {
+            timing.next(3, TickWork.REMOTE_TERRAIN);
             remoteTerrain.tick();
+            timing.unassigned();
         }
         dev.voidcraft.bootstrap.scenario.ShipSpawnService gallerySpawns = spawnService;
         if (gallerySpawns != null && farHullGallery.building()) {
+            timing.next(3, TickWork.FAR_HULL_GALLERY);
             farHullGallery.tick(new dev.voidcraft.bootstrap.farhull.FarHullGallery.Spawns() {
                 @Override
                 public int start(String kind, DimensionKey dimension, dev.voidcraft.model.space.WorldPoint origin,
@@ -5054,6 +5061,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                             new dev.voidcraft.bootstrap.farhull.FarHullGallery.Standing(each.stands(), each.why()));
                 }
             });
+            timing.unassigned();
         }
         dev.voidcraft.bootstrap.presentation.CollisionEventProjection collisionEventSender = collisionEvents;
         if (collisionEventSender != null) {

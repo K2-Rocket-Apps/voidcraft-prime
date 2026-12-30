@@ -105,7 +105,10 @@ public final class PersonalWeaponClient {
                 InputConstants.Type.KEYSYM, InputConstants.UNKNOWN.getValue(), CATEGORY));
         PhaserItem.installSettingsOpener(hand -> {
             var client = Minecraft.getInstance();
-            if (PersonalWeaponAnimation.axInHand()) {
+            if (client.player != null && client.player.getMainHandItem()
+                    .is(PersonalCombatRegistrations.ANNIHILATOR_PLAYER)) {
+                send(PersonalWeaponPackets.Kind.CYCLE_SETTING, 0, 1, client.player);
+            } else if (PersonalWeaponAnimation.axInHand()) {
                 if (client.player.hasPermissions(2)) {
                     client.setScreen(new AxSettingsScreen(client.player.getMainHandItem()));
                 }
@@ -276,7 +279,7 @@ public final class PersonalWeaponClient {
             }
         }
         while (swapCell.consumeClick()) {
-            if (!AnnihilatorRenderer.matches(held)) {
+            if (!held.is(PersonalCombatRegistrations.ANNIHILATOR)) {
                 send(PersonalWeaponPackets.Kind.SWAP_CELL, 0, 0, player);
             }
         }
@@ -287,7 +290,9 @@ public final class PersonalWeaponClient {
             send(PersonalWeaponPackets.Kind.CYCLE_SETTING, 0, -1, player);
         }
         while (openSettings.consumeClick()) {
-            if (AnnihilatorRenderer.matches(held)) {
+            if (held.is(PersonalCombatRegistrations.ANNIHILATOR_PLAYER)) {
+                send(PersonalWeaponPackets.Kind.CYCLE_SETTING, 0, 1, player);
+            } else if (held.is(PersonalCombatRegistrations.ANNIHILATOR)) {
                 if (player.hasPermissions(2)) {
                     client.setScreen(new AxSettingsScreen(held));
                 }
@@ -295,11 +300,11 @@ public final class PersonalWeaponClient {
                 client.setScreen(new PersonalWeaponScreen());
             }
         }
-        if (AnnihilatorRenderer.matches(held)) {
+        if (held.is(PersonalCombatRegistrations.ANNIHILATOR)) {
             lowWarned = false;
             return;
         }
-        PersonalWeaponTuning tuning = phaser.tuning();
+        PersonalWeaponTuning tuning = phaser.tuning(held);
         long now = client.level.getGameTime();
         PersonalWeaponState state = PersonalEnergyMath.advance(PersonalWeaponStacks.read(held, tuning, now), tuning,
                 now);

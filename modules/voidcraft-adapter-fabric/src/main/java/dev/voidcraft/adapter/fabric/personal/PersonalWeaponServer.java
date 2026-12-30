@@ -182,9 +182,14 @@ public final class PersonalWeaponServer {
         }
         long now = server.overworld().getGameTime();
         PersonalWeaponTuning tuning = phaser.tuning();
-        if (stack.is(PersonalCombatRegistrations.ANNIHILATOR)) {
+        if (PersonalCombatRegistrations.isAnnihilator(stack)) {
             stopCutting(player);
-            if (!player.hasPermissions(2)) {
+            boolean developer = stack.is(PersonalCombatRegistrations.ANNIHILATOR);
+            if (developer && !player.hasPermissions(2)) {
+                return;
+            }
+            if (!developer && action.kind() == PersonalWeaponPackets.Kind.SWAP_CELL) {
+                swapCell(player, stack, phaser, now);
                 return;
             }
             AxServer.handle(player, stack, action, now);
@@ -271,8 +276,9 @@ public final class PersonalWeaponServer {
         return viewer == player || seesShooter.test(viewer, player);
     }
 
-    static boolean canAct(ServerPlayer player) {
-        return player.isAlive() && !player.isSpectator() && !stunned.test(player) && player.hasPermissions(2);
+    static boolean canAct(ServerPlayer player, boolean developer) {
+        return player.isAlive() && !player.isSpectator() && !stunned.test(player)
+                && (!developer || player.hasPermissions(2));
     }
 
     private static void tickCutting(MinecraftServer server) {
@@ -290,7 +296,7 @@ public final class PersonalWeaponServer {
             ItemStack stack = player == null ? ItemStack.EMPTY : player.getMainHandItem();
             if (player == null || now - entry.getValue() > CUT_KEEPALIVE_TICKS
                     || !(stack.getItem() instanceof PhaserItem phaser) || stunned.test(player)
-                    || stack.is(PersonalCombatRegistrations.ANNIHILATOR)) {
+                    || PersonalCombatRegistrations.isAnnihilator(stack)) {
                 synchronized (cutting) {
                     cutting.remove(entry.getKey());
                 }
@@ -322,7 +328,7 @@ public final class PersonalWeaponServer {
     }
 
     private static void swapCell(ServerPlayer player, ItemStack weapon, PhaserItem phaser, long now) {
-        PersonalWeaponTuning tuning = phaser.tuning();
+        PersonalWeaponTuning tuning = phaser.tuning(weapon);
         PersonalWeaponState state = PersonalEnergyMath.advance(PersonalWeaponStacks.read(weapon, tuning, now), tuning,
                 now);
         Inventory inventory = player.getInventory();

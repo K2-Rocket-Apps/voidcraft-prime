@@ -64,12 +64,15 @@ final class AnnihilatorRenderer {
                 (resources, executor) -> CompletableFuture.supplyAsync(() -> load(resources), executor),
                 (loaded, plugin) -> rig = loaded.orElse(null));
         AxEffects.register();
-        BuiltinItemRendererRegistry.INSTANCE.register(PersonalCombatRegistrations.ANNIHILATOR,
-                (stack, mode, poses, buffers, light, overlay) -> {
-                    if (rig != null) {
-                        render(AxMode.of(stack), null, 0, poses, buffers, light, false);
-                    }
-                });
+        for (var item : java.util.List.of(PersonalCombatRegistrations.ANNIHILATOR,
+                PersonalCombatRegistrations.ANNIHILATOR_PLAYER)) {
+            BuiltinItemRendererRegistry.INSTANCE.register(item,
+                    (stack, mode, poses, buffers, light, overlay) -> {
+                        if (rig != null) {
+                            render(AxMode.of(stack), null, 0, poses, buffers, light, false);
+                        }
+                    });
+        }
     }
 
     private static Optional<AnnihilatorRig> load(ResourceManager resources) {
@@ -92,7 +95,7 @@ final class AnnihilatorRenderer {
     }
 
     static boolean matches(ItemStack stack) {
-        return stack.is(PersonalCombatRegistrations.ANNIHILATOR);
+        return PersonalCombatRegistrations.isAnnihilator(stack);
     }
 
     static PhaserHold.Vec tip(LivingEntity body, float partial) {

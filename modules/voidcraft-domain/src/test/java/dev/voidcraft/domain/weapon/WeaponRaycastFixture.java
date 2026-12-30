@@ -118,10 +118,13 @@ final class WeaponRaycastFixture implements ShipBlockPort {
     @Override
     public ShipResult<CommittedPlan> commitWithoutStructureNotification(BlockMutationPlan plan) {
         for (var mutation : plan.mutations()) {
-            if (!(mutation instanceof dev.voidcraft.model.block.BlockMutation.RemoveBlock)) {
-                throw new UnsupportedOperationException("only removal is modeled");
+            if (mutation instanceof dev.voidcraft.model.block.BlockMutation.RemoveBlock) {
+                solidCells.remove(mutation.cell());
+            } else if (mutation instanceof dev.voidcraft.model.block.BlockMutation.SetBlock set) {
+                solidCells.put(set.cell(), set.type());
+            } else {
+                throw new UnsupportedOperationException("unexpected mutation");
             }
-            solidCells.remove(mutation.cell());
         }
         return ShipResult.of(new CommittedPlan(plan.plan(), plan.ship(), new dev.voidcraft.model.time.TickStamp(1),
                 plan.mutations().size()));
