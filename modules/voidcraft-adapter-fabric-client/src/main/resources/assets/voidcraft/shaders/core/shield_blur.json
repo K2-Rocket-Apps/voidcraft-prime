@@ -1,0 +1,46 @@
+{
+  "blend": {
+    "func": "add",
+    "srcrgb": "1",
+    "dstrgb": "0"
+  },
+  "vertex": "voidcraft:shield_post",
+  "fragment": "voidcraft:shield_post",
+  "attributes": [
+    "Position"
+  ],
+  "samplers": [
+    {
+      "name": "Light"
+    },
+    {
+      "name": "Near"
+    },
+    {
+      "name": "Wide"
+    },
+    {
+      "name": "Scene"
+    }
+  ],
+  "uniforms": [
+    {
+      "name": "Step",
+      "type": "float",
+      "count": 2,
+      "values": [0.0, 0.0]
+    },
+    {
+      "name": "Mode",
+      "type": "float",
+      "count": 1,
+      "values": [0.0]
+    },
+    {
+      "name": "Day",
+      "type": "float",
+      "count": 1,
+      "values": [0.0]
+    }
+  ]
+}

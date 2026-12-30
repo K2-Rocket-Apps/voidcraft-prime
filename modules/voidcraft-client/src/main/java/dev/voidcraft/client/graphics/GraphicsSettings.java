@@ -124,7 +124,8 @@ public record GraphicsSettings(GraphicsPreset selected, GraphicsPreset lastNamed
             return new TerrainLodSettings(integer(lod, "chunks"), integer(lod, "gpuMiB"),
                     integer(lod, "uploadsPerFrame"), integer(lod, "pendingMeshes"), integer(lod, "drawsPerFrame"),
                     lod.has("samplingDutyPercent") ? integer(lod, "samplingDutyPercent")
-                            : TerrainLodSettings.DEFAULT_SAMPLING_DUTY);
+                            : TerrainLodSettings.DEFAULT_SAMPLING_DUTY,
+                    lod.has("targetFps") ? integer(lod, "targetFps") : 0);
         } catch (RuntimeException malformed) {
             return TerrainLodSettings.defaults();
         }
@@ -187,6 +188,7 @@ public record GraphicsSettings(GraphicsPreset selected, GraphicsPreset lastNamed
         terrain.addProperty("pendingMeshes", terrainLod.pendingMeshes());
         terrain.addProperty("drawsPerFrame", terrainLod.drawsPerFrame());
         terrain.addProperty("samplingDutyPercent", terrainLod.samplingDutyPercent());
+        terrain.addProperty("targetFps", terrainLod.targetFps());
         root.add("terrainLod", terrain);
         root.add("profile", GSON.toJsonTree(profile));
         Path absolute = path.toAbsolutePath();

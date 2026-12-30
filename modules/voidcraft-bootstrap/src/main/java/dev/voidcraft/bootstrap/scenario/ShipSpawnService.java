@@ -60,6 +60,12 @@ public final class ShipSpawnService implements DevShipSpawnControl {
      * ids are all {@link ScenarioBuild#PLAN_ID} less their run number.
      */
     static final int RUN_BASE = 500_000;
+
+    /**
+     * The scope a spawn's ships are named in: spawned ship {@code n}'s engine name is {@code voidcraft-spawn-n-...},
+     * which is how a scenario whose spawn is in the way can name the {@code ship despawn n} that clears it.
+     */
+    static final String SCOPE = "spawn-";
     /** The most spawned ships a server holds, built or building. */
     static final int MAX_SPAWNED = 6;
     /** How often a spawned ship is checked for having been lost. */
@@ -84,6 +90,11 @@ public final class ShipSpawnService implements DevShipSpawnControl {
         ENDEAVOUR_4("endeavour4", EndeavourFourHull.SHIP_NAME, new ArenaPlan(-16, 16, -24, 36, 24)),
         /** Endeavour 5: every graded system refitted STRATEGIC (ADR-0174). */
         ENDEAVOUR_5("endeavour5", EndeavourFiveHull.SHIP_NAME, new ArenaPlan(-16, 16, -24, 36, 24)),
+        RESOLUTION(ResolutionRefit.ONE),
+        RESOLUTION_2(ResolutionRefit.TWO),
+        RESOLUTION_3(ResolutionRefit.THREE),
+        RESOLUTION_4(ResolutionRefit.FOUR),
+        RESOLUTION_5(ResolutionRefit.FIVE),
         /** The sandbox's shielded target drone, with its one beam turret. */
         DRONE("drone", SandboxScenario.DRONE, new ArenaPlan(-10, 10, -8, 8, 16)),
         /** The USS Strake: ~10k-block STANDARD blade escort with phasers and a tractor. */
@@ -105,6 +116,10 @@ public final class ShipSpawnService implements DevShipSpawnControl {
         final String id;
         final String shipName;
         final ArenaPlan arena;
+
+        Kind(ResolutionRefit refit) {
+            this(refit.option.id(), refit.option.name(), ResolutionRefit.ARENA);
+        }
 
         Kind(String id, String shipName, ArenaPlan arena) {
             this.id = id;
@@ -206,7 +221,7 @@ public final class ShipSpawnService implements DevShipSpawnControl {
                 + "'; spawn one of " + String.join(", ", kinds())));
         requireRoom();
         int number = nextRun++;
-        ScenarioContext ctx = new ScenarioContext(RUN_BASE + number, "spawn-" + number, systems, stage,
+        ScenarioContext ctx = new ScenarioContext(RUN_BASE + number, SCOPE + number, systems, stage,
                 new ScenarioStartRequest(dimension, origin, yawDegrees, player, OptionalInt.empty()));
         ScenarioRun run = new ScenarioRun(new Work("spawn-" + kind.id, () -> kind.arena,
                 each -> steps(kind, number, each)), ctx, systems.now().tick());
@@ -256,7 +271,7 @@ public final class ShipSpawnService implements DevShipSpawnControl {
         // The asker is told how it goes but is not the survey's exception: a spawn lies 24 blocks or more from whoever
         // asked, and a copy lies beside the ship she copies, so the player may be standing where she would be built
         // and the survey must see them there like any other entity.
-        ScenarioContext ctx = new ScenarioContext(RUN_BASE + number, "spawn-" + number, systems, stage,
+        ScenarioContext ctx = new ScenarioContext(RUN_BASE + number, SCOPE + number, systems, stage,
                 new ScenarioStartRequest(site.dimension(), site.origin(), yawDegrees, Optional.empty(),
                         OptionalInt.empty()));
         ctx.audience(line -> stage.announce(player, line));
@@ -512,6 +527,17 @@ public final class ShipSpawnService implements DevShipSpawnControl {
                 steps.add(keeper.find(ship));
                 yield new Standing("Endeavour 5 is yours; /voidcraftdev ship despawn " + number + " takes her away",
                         " Her starboard airlock cycles as you walk up to it; every console is free.", "her");
+            }
+            case RESOLUTION, RESOLUTION_2, RESOLUTION_3, RESOLUTION_4, RESOLUTION_5 -> {
+                ResolutionRefit refit = ResolutionRefit.byId(kind.id).orElseThrow();
+                steps.add(ScenarioBuild.survey(RINGS));
+                CrewedShip ship = new CrewedShip(kind.shipName);
+                var keeper = refit.keeper();
+                run.monitor(keeper::observe);
+                steps.addAll(refit.build(ship, 0, 0, refit.blueprint(), refit.fitted(), true));
+                steps.add(keeper.find(ship));
+                yield new Standing(kind.shipName + " is yours; /voidcraftdev ship despawn " + number
+                        + " takes her away", " Enter through the lower deck airlock.", "her");
             }
             case STRAKE -> {
                 steps.add(ScenarioBuild.survey(RINGS));

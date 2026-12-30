@@ -32,7 +32,15 @@ public final class ShipCuePacket {
         /** A pressure or blast door closed. */
         DOOR_CLOSED,
         /** An airlock began equalising. */
-        AIRLOCK_EQUALISING
+        AIRLOCK_EQUALISING,
+        /** A breaker's committed position went from closed to open, by anyone or an overload trip. */
+        BREAKER_OPENED,
+        /** A breaker's committed position went from open to closed. */
+        BREAKER_CLOSED,
+        /** The ship's life support lock came on; sent at her Engineering consoles. */
+        LIFE_SUPPORT_LOCK_ON,
+        /** The ship's last locked network unlocked, or the off order landed; sent at her Engineering consoles. */
+        LIFE_SUPPORT_LOCK_OFF
     }
 
     /**

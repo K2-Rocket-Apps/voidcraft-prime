@@ -88,7 +88,11 @@ class CrewCodecTest {
             // sets it aside, as it would EMERGENCY (olderWarpOrdersReadTheSame, theWaysOfGoingRoundTrip).
             // V4 replaces the optional subsystem index with AimSpec. RecordCodec converts the v1–v3 shape.
             // SubsystemMarkPayload is additive. The frozen targeting fixture covers both old selection forms.
-            "6dc811f744652616e02fb968de1747f7f4f3cd9f3b1a68702e4125fb8fc1caf3";
+            // ADR-0185 adds the WarpFactorPayload variant (one int): written by its simple name, and no old file
+            // names it, so this is additive and only the pin moved (aWarpFactorOrderRoundTrips).
+            // ADR-0016 Amendment 1 adds the LifeSupportLockReleasePayload variant (no components), additive in the
+            // same way. The v4 pin covers the targeting, warp and life support variants together.
+            "4f28c1cc56cb705f9ee97046762461b44d002aafb8662cabd34641af87b93f81";
 
     /**
      * The shape of {@link CrewIdentities}: two longs. Kept on its own pin and {@link CrewCodec#IDENTITIES_VERSION}
@@ -268,6 +272,21 @@ class CrewCodecTest {
         for (String name : List.of("NORMAL", "TRANSWARP", "RIPTIDE")) {
             assertTrue(latin.contains(name), name + " is written by name, so no other intent's bytes move");
         }
+    }
+
+    @Test
+    @DisplayName("a warp factor order survives a crew snapshot round trip, written by its variant's name")
+    void aWarpFactorOrderRoundTrips() {
+        CrewTask task = CrewTask.posted(new CrewTaskId(1L), CrewSamples.SHIP, StationRoles.HELM,
+                new CrewWork.StationOrder(StationCommandKinds.WARP_HELM, CommandTarget.NONE,
+                        new CommandPayload.WarpFactorPayload(4)),
+                CrewPriority.of(500, 500), java.util.Optional.empty(), CrewReachability.REACHABLE,
+                "order:warp-factor", 1L, 10L);
+        CrewShipSnapshot sample = new CrewShipSnapshot(CrewSamples.SHIP, 1L, 10L, List.of(), List.of(task));
+        byte[] bytes = codec.encode(sample);
+
+        assertEquals(sample, codec.decode(bytes));
+        assertTrue(new String(bytes, StandardCharsets.ISO_8859_1).contains("WarpFactorPayload"));
     }
 
     private static CrewTask legacyTractorTask(

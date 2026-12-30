@@ -121,6 +121,11 @@ class ComponentClassAssetsTest {
         families.put(GravityGeneratorTypes.GENERATOR_BLOCK, GravityGeneratorTypes.GRADES);
         families.put(dev.voidcraft.domain.warp.WarpCoilTypes.COIL_BLOCK,
                 dev.voidcraft.domain.warp.WarpCoilTypes.GRADES);
+        // ADR-0185: the Transwarp and Riptide drive cores, in all five classes.
+        families.put(dev.voidcraft.domain.warp.WarpDriveCoreTypes.TRANSWARP_CORE_BLOCK,
+                dev.voidcraft.domain.warp.WarpDriveCoreTypes.GRADES);
+        families.put(dev.voidcraft.domain.warp.WarpDriveCoreTypes.RIPTIDE_CORE_BLOCK,
+                dev.voidcraft.domain.warp.WarpDriveCoreTypes.GRADES);
         families.put(TractorTypes.EMITTER_BLOCK, TractorTypes.GRADES);
         families.put(dev.voidcraft.domain.hullfield.HullFieldTypes.EMITTER_BLOCK,
                 dev.voidcraft.domain.hullfield.HullFieldTypes.GRADES);
@@ -165,10 +170,9 @@ class ComponentClassAssetsTest {
                 .filter(path -> !path.equals(HullIds.HULL_MARKING_LIGHT.getPath()))
                 .collect(Collectors.toCollection(TreeSet::new));
         assertEquals(expectedVariants, declaredVariants);
-        assertEquals(138, expectedVariants.size(), "thirty-one families in four classes (the warp coil, ADR-0171, "
-                + "and the seven new sensors among them); spinal mounts, gravity generators, pattern buffers and "
-                + "projector tables in three; "
-                + "the power trunk in two (ADR-0174)");
+        assertEquals(146, expectedVariants.size(), "thirty-three families in four classes (the warp coil, ADR-0171, "
+                + "the seven sensors and both new cores among them); spinal mounts, gravity generators, "
+                + "pattern buffers and projector tables in three; the power trunk in two (ADR-0174)");
     }
 
     @Test
@@ -187,6 +191,7 @@ class ComponentClassAssetsTest {
         PointDefenseDiscoveryRules.registerInto(discovery);
         GravityGeneratorDiscoveryRules.registerInto(discovery);
         dev.voidcraft.domain.warp.WarpCoilTypes.registerDiscoveryInto(discovery);
+        dev.voidcraft.domain.warp.WarpDriveCoreTypes.registerDiscoveryInto(discovery);
         TractorDiscoveryRules.registerInto(discovery);
         dev.voidcraft.domain.hullfield.HullFieldDiscoveryRules.registerInto(discovery);
         dev.voidcraft.domain.transporter.TransporterDiscoveryRules.registerInto(discovery);

@@ -17,8 +17,10 @@ import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.space.BlockCell;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -30,7 +32,9 @@ import java.util.Set;
  * core, tractor — is swapped from its light or standard block to its capital block, in the same cell
  * and facing. Her hull skin becomes {@code voidcraft:capital_hull_plate}. Blocks with no capital twin
  * (consoles, conduit, breaker, doors, airlock controller, windows, ribs, wall panels, lamps, cameras)
- * stay as they are. The Endeavour herself is not touched.
+ * stay as they are, but for her deck trunk: the conduit has no capital class, and her 16,384 W plant on plain conduit
+ * (rated 7,520 W) tripped her breaker the moment every gun burst while her coils charged (ADR-0185), so the run of
+ * the deck trunk every branch hangs off is the supercapital trunk (ADR-0174 D7). The Endeavour herself is not touched.
  */
 public final class EndeavourTwoHull {
 
@@ -40,6 +44,12 @@ public final class EndeavourTwoHull {
     /** The capital hull plate (docs/component-classes.md): a component-free capital skin block. */
     static final BlockTypeId CAPITAL_HULL_PLATE = new BlockTypeId("voidcraft", "capital_hull_plate");
 
+    /** The supercapital power trunk (ADR-0174 D7): 512 W a cell against a plain conduit's 32 W. */
+    static final BlockTypeId TRUNK = GradedBlocks.variant(PowerTypes.CONDUIT_BLOCK, ComponentGrade.SUPERCAPITAL);
+
+    /** Her deck trunk, stern to bow along the keel line, in the deck itself: the run every branch hangs off. */
+    static final List<BlockCell> DECK_TRUNK = deckTrunk();
+
     /** Every block id on a ship that has a capital twin, mapped to that twin. */
     static final Map<BlockTypeId, BlockTypeId> CAPITAL = capitalTable();
 
@@ -48,7 +58,20 @@ public final class EndeavourTwoHull {
 
     /** @return the Endeavour's blueprint with every block that has a capital twin made capital */
     public static Blueprint blueprint() {
-        return capitalRefit(EndeavourHull.blueprint());
+        Blueprint refit = capitalRefit(EndeavourHull.blueprint());
+        // Same cells: only the conduit's class changes, so no room, branch or fitting moves.
+        for (BlockCell cell : DECK_TRUNK) {
+            refit.set(cell, TRUNK);
+        }
+        return refit;
+    }
+
+    private static List<BlockCell> deckTrunk() {
+        List<BlockCell> trunk = new ArrayList<>();
+        for (int z = EndeavourHull.STERN; z <= EndeavourHull.FRONT; z++) {
+            trunk.add(new BlockCell(0, 1, z));
+        }
+        return List.copyOf(trunk);
     }
 
     /**
@@ -100,6 +123,10 @@ public final class EndeavourTwoHull {
         family(table, GravityGeneratorTypes.GENERATOR_BLOCK, GravityGeneratorTypes.GRADES);
         family(table, dev.voidcraft.domain.warp.WarpCoilTypes.COIL_BLOCK,
                 dev.voidcraft.domain.warp.WarpCoilTypes.GRADES);
+        family(table, dev.voidcraft.domain.warp.WarpDriveCoreTypes.TRANSWARP_CORE_BLOCK,
+                dev.voidcraft.domain.warp.WarpDriveCoreTypes.GRADES);
+        family(table, dev.voidcraft.domain.warp.WarpDriveCoreTypes.RIPTIDE_CORE_BLOCK,
+                dev.voidcraft.domain.warp.WarpDriveCoreTypes.GRADES);
         family(table, HullFieldTypes.EMITTER_BLOCK, HullFieldTypes.GRADES);
         family(table, CloakingDeviceTypes.DEVICE_BLOCK, CloakingDeviceTypes.GRADES);
         family(table, ComputerCoreTypes.CORE_BLOCK, ComputerCoreTypes.GRADES);

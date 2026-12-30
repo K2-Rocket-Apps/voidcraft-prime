@@ -46,7 +46,7 @@ if import_line not in text:
     text = text.replace(anchor, import_line + anchor, 1)
 call = "        SensorArrayAssetPreview.register();\n"
 if call not in text:
-    anchor = "        ThrusterLoopClient.registerAll();\n"
+    anchor = "        EngineSoundClient.registerAll();\n"
     if anchor not in text:
         raise SystemExit("bootstrap register anchor missing")
     text = text.replace(

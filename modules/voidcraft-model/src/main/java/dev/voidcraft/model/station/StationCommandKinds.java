@@ -31,6 +31,13 @@ public final class StationCommandKinds {
     public static final StationCommandKind POWER_REQUEST_BREAKER = new StationCommandKind(
             "voidcraft", "power.request_breaker", CommandDomain.POWER, CommandDisposition.ACTION);
 
+    /**
+     * An order to turn the life support lock off until power returns: batteries feed every load again. Engineering's,
+     * and the Captain's through their claim on Engineering (ADR-0132).
+     */
+    public static final StationCommandKind POWER_RELEASE_LIFE_SUPPORT_LOCK = new StationCommandKind(
+            "voidcraft", "power.release_life_support_lock", CommandDomain.POWER, CommandDisposition.ACTION);
+
     /** Engineering's optional automatic emergency restoration policy. */
     public static final StationCommandKind POWER_SET_EMERGENCY_MODE = new StationCommandKind(
             "voidcraft", "power.set_emergency_mode", CommandDomain.POWER, CommandDisposition.DESIRED_STATE);
@@ -737,6 +744,7 @@ public final class StationCommandKinds {
                 SENSOR_MARK_SUBSYSTEM,
                 SENSOR_SET_FIRE_CONTROL_MODE,
                 SENSOR_SCAN_TARGET,
-                SENSOR_SET_SCAN_FOCUS);
+                SENSOR_SET_SCAN_FOCUS,
+                POWER_RELEASE_LIFE_SUPPORT_LOCK);
     }
 }

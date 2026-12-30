@@ -166,8 +166,11 @@ public final class FlakTurretClient {
                         .plus(anchor.tangentU().scaled(flash.u()))
                         .plus(anchor.tangentV().scaled(flash.v())), flash.delay(), flash.size()));
             }
+            // The intensity is the face's absorbed share of the class's whole shell (FlakImpactPresentation), so the
+            // energy it absorbed is that share of the shell: what the pepper's bubbles say (ADR-0063, 2026-12-28).
+            double absorbed = impact.intensity() * dev.voidcraft.model.weapon.FlakTuning.of(grade).shellEnergy();
             ShieldImpactClientState.effects().acceptPepper(impact.shipId(), anchor, flashes, impact.intensity(),
-                    ShieldImpactAnchors.colour(impact.colour()), ShieldImpactClientState.tick(), config);
+                    absorbed, ShieldImpactAnchors.colour(impact.colour()), ShieldImpactClientState.tick(), config);
             toWorld.ifPresent(matrix -> {
                 double[] at = world(matrix, anchor.point().x(), anchor.point().y(), anchor.point().z());
                 CAMERA.burst(grade, distanceTo(client, at[0], at[1], at[2]), impact.intensity() * 0.6,

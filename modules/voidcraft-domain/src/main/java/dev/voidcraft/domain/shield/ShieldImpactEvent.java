@@ -1,6 +1,7 @@
 package dev.voidcraft.domain.shield;
 
 import dev.voidcraft.model.shield.ShieldColour;
+import dev.voidcraft.model.shield.ShieldHitSource;
 import dev.voidcraft.model.shield.ShieldImpactSeverity;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.shield.ShieldSurfaceAnchor;
@@ -38,6 +39,9 @@ import java.util.Objects;
  * @param colour the struck ship's bubble colour at commit
  * @param tick the committing tick
  * @param sequence per-ship impact sequence, positive
+ * @param source what struck: the weapon or munition the damage request named (ADR-0063's 2026-12-28
+ *     amendment), {@link ShieldHitSource#OTHER} when nothing named one. Presentation provenance only;
+ *     it rides to clients with the absorbed energy so the hit can look like what struck it
  */
 public record ShieldImpactEvent(
         ShipKey ship,
@@ -49,9 +53,27 @@ public record ShieldImpactEvent(
         boolean collapsed,
         ShieldColour colour,
         TickStamp tick,
-        long sequence) {
+        long sequence,
+        ShieldHitSource source) {
+
+    /** An impact nothing named a source for: {@link ShieldHitSource#OTHER}. */
+    public ShieldImpactEvent(
+            ShipKey ship,
+            ShieldRegion region,
+            ShieldSurfaceAnchor anchor,
+            int bypassPermille,
+            int absorbedEnergy,
+            ShieldImpactSeverity severity,
+            boolean collapsed,
+            ShieldColour colour,
+            TickStamp tick,
+            long sequence) {
+        this(ship, region, anchor, bypassPermille, absorbedEnergy, severity, collapsed, colour, tick, sequence,
+                ShieldHitSource.OTHER);
+    }
 
     public ShieldImpactEvent {
+        Objects.requireNonNull(source, "source");
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(region, "region");
         Objects.requireNonNull(anchor, "anchor");

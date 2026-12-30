@@ -7,18 +7,23 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import dev.voidcraft.adapter.fabric.client.render.LightLayer;
+import dev.voidcraft.adapter.vs.client.defense.VsShipHide;
 import dev.voidcraft.adapter.vs.client.shield.ShieldBubbleGeometry;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.shield.ShieldImpactEffects;
 import dev.voidcraft.model.shield.ShieldBubbleShape;
+import dev.voidcraft.model.shield.ShieldBubbleSpec;
 import dev.voidcraft.model.shield.ShieldFieldGeometry;
 import dev.voidcraft.model.space.BlockRegion;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.function.LongPredicate;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
-import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.core.BlockPos;
@@ -40,13 +45,16 @@ import org.joml.Vector3f;
  * itself ({@link ShieldBubbleGeometry}). With no live event on a ship there is nothing to draw, and
  * every event is one the server committed, so the bubble never has a life of its own.
  *
+ * <p><b>Plasma, or Legacy.</b> Plasma, the default, is drawn by {@link PlasmaShield} with its own shaders: this class
+ * only chooses the ships. What follows is Legacy, which is also what is drawn when a Plasma shader does not load.
+ *
  * <p><b>Two textures, vanilla's shader.</b> The bubble samples one periodic tile of glowing cloud and
  * veins ({@link #BUBBLE_TEXTURE_PATH}), tinted per vertex; the impact flash samples the soft disc of
  * {@link ShieldFieldAtlas}. No shader mod, no resource pack: both ship in the mod jar and the shader
  * is vanilla's own position-texture-colour program.
  *
- * <p><b>Bounded.</b> A plasma bubble is at most {@link ShieldBubbleGeometry#MAX_PLASMA_QUADS} quads
- * (Legacy at most {@link ShieldBubbleGeometry#MAX_QUADS}), for at most
+ * <p><b>Bounded.</b> A Plasma bubble is one fixed mesh and at most {@link PlasmaEvents#MOST} events; a Legacy one is at
+ * most {@link ShieldBubbleGeometry#MAX_QUADS} quads. Either is drawn for at most
  * {@link #MAX_BUBBLES_PER_FRAME} ships a frame, nearest first; a flare is
  * {@link ShieldBubbleGeometry#FLARE_QUADS} quads for each live hit, and {@link ShieldImpactEffects}
  * caps those at six a ship and twenty-four in total. Its shape is fitted to the client's own block
@@ -97,7 +105,26 @@ public final class ShieldFieldRenderer {
     /** Registers the world-render hook. Called once at client start. */
     public static void registerAll() {
         ShieldPlasmaShaders.register();
-        WorldRenderEvents.AFTER_TRANSLUCENT.register(ShieldFieldRenderer::render);
+        LightLayer.drawsLast(ShieldFieldRenderer::render);
+    }
+
+    /**
+     * Takes every ship kept out of this client's frame (ADR-0148) out of the ships to draw, Plasma and Legacy alike,
+     * and forgets her Plasma events: a hit still cooling would show where a cloaked ship is, and one held under the
+     * cloak would play on when she is seen again. What the store still holds of her when she shows is drawn as new.
+     *
+     * @param lit the ships to draw, by id; changed in place
+     * @param events the Plasma events
+     * @param hidden whether a ship is kept out of the frame
+     */
+    static void dropHidden(Map<Long, ?> lit, PlasmaEvents events, LongPredicate hidden) {
+        lit.keySet().removeIf(ship -> {
+            if (!hidden.test(ship)) {
+                return false;
+            }
+            events.forget(ship);
+            return true;
+        });
     }
 
     /** Limits decorative flare sources without removing any shield shell. */
@@ -109,9 +136,24 @@ public final class ShieldFieldRenderer {
         if (context.world() == null || context.matrixStack() == null || context.camera() == null) {
             return;
         }
-        List<ShieldImpactEffects.ShipRipples> byShip = ShieldImpactClientState.effects()
-                .ripples(ShieldImpactClientState.tick(), clampUnit(context.tickDelta()));
-        if (byShip.isEmpty()) {
+        Map<Long, List<ShieldBubbleSpec>> lit = new LinkedHashMap<>();
+        for (ShieldImpactEffects.ShipRipples ship : ShieldImpactClientState.effects()
+                .ripples(ShieldImpactClientState.tick(), clampUnit(context.tickDelta()))) {
+            if (!ship.bubbles().isEmpty()) {
+                lit.put(ship.shipId(), ship.bubbles());
+            }
+        }
+        var settings = dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.get();
+        boolean plasma = !settings.legacyShieldEffects() && ShieldPlasmaShaders.loaded();
+        PlasmaEvents events = ShieldImpactClientState.plasma();
+        double now = (ShieldImpactClientState.tick() + clampUnit(context.tickDelta())) / 20.0;
+        if (plasma) {
+            // A Plasma hit outlives the store's: it is still cooling when the store has let it go.
+            events.forgetUnseen(now);
+            events.ships().forEach(ship -> lit.putIfAbsent(ship, List.of()));
+        }
+        dropHidden(lit, events, VsShipHide::hides);
+        if (lit.isEmpty()) {
             return;
         }
 
@@ -124,13 +166,10 @@ public final class ShieldFieldRenderer {
         Vector3d right = new Vector3d(-left.x(), -left.y(), -left.z());
         Vector3d up = new Vector3d(upward.x(), upward.y(), upward.z());
         List<Bubble> bubbles = new ArrayList<>();
-        for (ShieldImpactEffects.ShipRipples ship : byShip) {
-            if (ship.bubbles().isEmpty()) {
-                continue;
-            }
+        for (Map.Entry<Long, List<ShieldBubbleSpec>> ship : lit.entrySet()) {
             Optional<Matrix4dc> shipToWorld = VsClientShipTransforms.renderShipToWorld(
-                    context.world(), ship.shipId());
-            Optional<BlockRegion> extent = VsClientShipTransforms.blockExtent(context.world(), ship.shipId());
+                    context.world(), ship.getKey());
+            Optional<BlockRegion> extent = VsClientShipTransforms.blockExtent(context.world(), ship.getKey());
             if (shipToWorld.isEmpty() || extent.isEmpty()) {
                 // Skipped for this frame only: a ship can be absent from the client for a frame —
                 // mid load, or the impact packet beat its spawn — and its events expire on their own.
@@ -140,21 +179,29 @@ public final class ShieldFieldRenderer {
                     ShieldFieldGeometry.fittedTo(extent.get(), ShieldFieldGeometry.standard()));
             Vector3d centre = shipToWorld.get().transformPosition(
                     new Vector3d(shape.centre().x(), shape.centre().y(), shape.centre().z()));
-            bubbles.add(new Bubble(ship, shipToWorld.get(), shape, centre.distanceSquared(viewpoint),
-                    groundUnder(context.world(), shipToWorld.get(), extent.get())));
+            if (plasma) {
+                events.observe(ship.getKey(), shape, ship.getValue(), now);
+            }
+            bubbles.add(new Bubble(ship.getKey(), ship.getValue(), shipToWorld.get(), shape,
+                    centre.distanceSquared(viewpoint), groundUnder(context.world(), shipToWorld.get(), extent.get())));
         }
         bubbles.sort(Comparator.comparingDouble(Bubble::distanceSquared));
+        List<Bubble> nearest = bubbles.subList(0, Math.min(MAX_BUBBLES_PER_FRAME, bubbles.size()));
+        if (nearest.isEmpty()) {
+            return;
+        }
+        int flareRemaining = settings.profile().targets().shieldEffects();
+        if (plasma && plasma(context, viewpoint, nearest, flareRemaining, now)) {
+            return;
+        }
         List<ShieldBubbleGeometry.Vertex> shells = new ArrayList<>();
         List<ShieldBubbleGeometry.Vertex> flares = new ArrayList<>();
-        var settings = dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.get();
-        boolean plasma = !settings.legacyShieldEffects() && ShieldPlasmaShaders.loaded();
-        int flareRemaining = settings.profile().targets().shieldEffects();
-        for (Bubble bubble : bubbles.subList(0, Math.min(MAX_BUBBLES_PER_FRAME, bubbles.size()))) {
+        for (Bubble bubble : nearest) {
             shells.addAll(ShieldBubbleGeometry.build(
-                    bubble.shipToWorld(), bubble.shape(), bubble.ship().bubbles(), viewpoint, bubble.ground(), plasma));
+                    bubble.shipToWorld(), bubble.shape(), bubble.specs(), viewpoint, bubble.ground()));
             if (flareRemaining > 0) {
                 var batch = ShieldBubbleGeometry.flares(bubble.shipToWorld(), bubble.shape(),
-                        bubble.ship().bubbles(), viewpoint, right, up, bubble.ground(), flareRemaining);
+                        bubble.specs(), viewpoint, right, up, bubble.ground(), flareRemaining);
                 flares.addAll(batch.vertices());
                 flareRemaining -= batch.sources();
             }
@@ -174,23 +221,12 @@ public final class ShieldFieldRenderer {
                     GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE);
             RenderSystem.disableCull();
             RenderSystem.depthMask(false);
-            if (plasma) {
-                boolean reduceMotion = dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder
-                        .get().motionReduced();
-                float seconds = reduceMotion ? 0.0f
-                        : (float) ((context.world().getGameTime() + clampUnit(context.tickDelta())) / 20.0);
-                if (!ShieldPlasmaShaders.use(seconds)) {
-                    RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
-                }
-            } else {
-                RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
-            }
+            RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
             // The shader multiplies by the colour modulator; an earlier hook in this same event
             // may have left a tint, and the vertex colour here is the whole colour decision.
             RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
             Matrix4f pose = poses.last().pose();
             draw(pose, BUBBLE_TEXTURE, shells, false);
-            RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
             draw(pose, TEXTURE, flares, true);
         } finally {
             // A throwing end() must not be able to leave the depth mask off, culling disabled, or
@@ -203,12 +239,41 @@ public final class ShieldFieldRenderer {
         }
     }
 
+    /** Draws the bubbles as Plasma; false when it cannot, and Legacy is to be drawn. */
+    private static boolean plasma(WorldRenderContext context, Vector3d viewpoint, List<Bubble> nearest, int flashes,
+            double now) {
+        var viewer = dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder.get();
+        boolean still = viewer.motionReduced();
+        // The clock wraps after 50 minutes, so that the noise keeps its precision in an old world.
+        float seconds = still ? 0.0f
+                : (float) ((context.world().getGameTime() % 60_000L + clampUnit(context.tickDelta())) / 20.0);
+        List<PlasmaShield.Bubble> lit = new ArrayList<>(nearest.size());
+        for (Bubble bubble : nearest) {
+            List<Matrix4f> hits = ShieldImpactClientState.plasma().live(bubble.ship(), now);
+            if (!hits.isEmpty()) {
+                lit.add(new PlasmaShield.Bubble(bubble.shipToWorld(), bubble.shape(), hits, bubble.ground()));
+            }
+        }
+        if (lit.isEmpty()) {
+            return true;
+        }
+        try {
+            return PlasmaShield.draw(context.matrixStack().last().pose(), viewpoint, lit,
+                    new PlasmaShield.Style(seconds, still, still || viewer.flashReduced(), flashes));
+        } finally {
+            RenderSystem.depthMask(true);
+            RenderSystem.enableCull();
+            RenderSystem.defaultBlendFunc();
+            RenderSystem.disableBlend();
+        }
+    }
+
     /**
      * One ship's bubble this frame, how far it is from the camera, for choosing the nearest, and the
      * ground under her, if she is resting on any.
      */
     private record Bubble(
-            ShieldImpactEffects.ShipRipples ship, Matrix4dc shipToWorld, ShieldBubbleShape shape,
+            long ship, List<ShieldBubbleSpec> specs, Matrix4dc shipToWorld, ShieldBubbleShape shape,
             double distanceSquared, double ground) {
     }
 

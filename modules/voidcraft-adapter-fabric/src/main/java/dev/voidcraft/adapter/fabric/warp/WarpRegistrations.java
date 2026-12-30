@@ -14,7 +14,10 @@ import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
 
-/** Registers the three warp coil blocks (Issue #43, ADR-0171 D2), their items and their creative-tab entries. */
+/**
+ * Registers the warp coil blocks (Issue #43, ADR-0171 D2) and the Transwarp and Riptide cores (ADR-0185), their items
+ * and their creative-tab entries.
+ */
 public final class WarpRegistrations {
 
     /** The light coil. */
@@ -33,22 +36,66 @@ public final class WarpRegistrations {
     public static final Block WARP_COIL_STRATEGIC_BLOCK = new WarpCoilBlock(properties(4.5f, 13.5f),
             ComponentClassStats.warpCoil(ComponentGrade.STRATEGIC));
 
+    /** The Transwarp cores (ADR-0185), light to strategic. */
+    public static final Block TRANSWARP_CORE_LIGHT_BLOCK = new WarpDriveCoreBlock(properties(2.5f, 7.5f),
+            ComponentClassStats.driveCore(ComponentGrade.LIGHT));
+    public static final Block TRANSWARP_CORE_BLOCK = new WarpDriveCoreBlock(properties(3.0f, 9.0f),
+            ComponentClassStats.driveCore(ComponentGrade.STANDARD));
+    public static final Block TRANSWARP_CORE_CAPITAL_BLOCK = new WarpDriveCoreBlock(properties(4.5f, 13.5f),
+            ComponentClassStats.driveCore(ComponentGrade.CAPITAL));
+    public static final Block TRANSWARP_CORE_SUPERCAPITAL_BLOCK = new WarpDriveCoreBlock(properties(4.5f, 13.5f),
+            ComponentClassStats.driveCore(ComponentGrade.SUPERCAPITAL));
+    public static final Block TRANSWARP_CORE_STRATEGIC_BLOCK = new WarpDriveCoreBlock(properties(4.5f, 13.5f),
+            ComponentClassStats.driveCore(ComponentGrade.STRATEGIC));
+
+    /** The Riptide cores (ADR-0185), light to strategic. */
+    public static final Block RIPTIDE_CORE_LIGHT_BLOCK = new WarpDriveCoreBlock(properties(2.5f, 7.5f),
+            ComponentClassStats.driveCore(ComponentGrade.LIGHT));
+    public static final Block RIPTIDE_CORE_BLOCK = new WarpDriveCoreBlock(properties(3.0f, 9.0f),
+            ComponentClassStats.driveCore(ComponentGrade.STANDARD));
+    public static final Block RIPTIDE_CORE_CAPITAL_BLOCK = new WarpDriveCoreBlock(properties(4.5f, 13.5f),
+            ComponentClassStats.driveCore(ComponentGrade.CAPITAL));
+    public static final Block RIPTIDE_CORE_SUPERCAPITAL_BLOCK = new WarpDriveCoreBlock(properties(4.5f, 13.5f),
+            ComponentClassStats.driveCore(ComponentGrade.SUPERCAPITAL));
+    public static final Block RIPTIDE_CORE_STRATEGIC_BLOCK = new WarpDriveCoreBlock(properties(4.5f, 13.5f),
+            ComponentClassStats.driveCore(ComponentGrade.STRATEGIC));
+
     private WarpRegistrations() {
     }
 
-    /** Registers every coil block, its item and its creative-tab entry, once. */
+    /** Registers every coil and core block, its item and its creative-tab entry, once. */
     public static void registerAll() {
         register(WarpIds.WARP_COIL_LIGHT, WARP_COIL_LIGHT_BLOCK);
         register(WarpIds.WARP_COIL, WARP_COIL_BLOCK);
         register(WarpIds.WARP_COIL_CAPITAL, WARP_COIL_CAPITAL_BLOCK);
         register(WarpIds.WARP_COIL_SUPERCAPITAL, WARP_COIL_SUPERCAPITAL_BLOCK);
         register(WarpIds.WARP_COIL_STRATEGIC, WARP_COIL_STRATEGIC_BLOCK);
+        register(WarpIds.TRANSWARP_CORE_LIGHT, TRANSWARP_CORE_LIGHT_BLOCK);
+        register(WarpIds.TRANSWARP_CORE, TRANSWARP_CORE_BLOCK);
+        register(WarpIds.TRANSWARP_CORE_CAPITAL, TRANSWARP_CORE_CAPITAL_BLOCK);
+        register(WarpIds.TRANSWARP_CORE_SUPERCAPITAL, TRANSWARP_CORE_SUPERCAPITAL_BLOCK);
+        register(WarpIds.TRANSWARP_CORE_STRATEGIC, TRANSWARP_CORE_STRATEGIC_BLOCK);
+        register(WarpIds.RIPTIDE_CORE_LIGHT, RIPTIDE_CORE_LIGHT_BLOCK);
+        register(WarpIds.RIPTIDE_CORE, RIPTIDE_CORE_BLOCK);
+        register(WarpIds.RIPTIDE_CORE_CAPITAL, RIPTIDE_CORE_CAPITAL_BLOCK);
+        register(WarpIds.RIPTIDE_CORE_SUPERCAPITAL, RIPTIDE_CORE_SUPERCAPITAL_BLOCK);
+        register(WarpIds.RIPTIDE_CORE_STRATEGIC, RIPTIDE_CORE_STRATEGIC_BLOCK);
         ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.FUNCTIONAL_BLOCKS).register(entries -> {
             entries.accept(WARP_COIL_LIGHT_BLOCK);
             entries.accept(WARP_COIL_BLOCK);
             entries.accept(WARP_COIL_CAPITAL_BLOCK);
             entries.accept(WARP_COIL_SUPERCAPITAL_BLOCK);
             entries.accept(WARP_COIL_STRATEGIC_BLOCK);
+            entries.accept(TRANSWARP_CORE_LIGHT_BLOCK);
+            entries.accept(TRANSWARP_CORE_BLOCK);
+            entries.accept(TRANSWARP_CORE_CAPITAL_BLOCK);
+            entries.accept(TRANSWARP_CORE_SUPERCAPITAL_BLOCK);
+            entries.accept(TRANSWARP_CORE_STRATEGIC_BLOCK);
+            entries.accept(RIPTIDE_CORE_LIGHT_BLOCK);
+            entries.accept(RIPTIDE_CORE_BLOCK);
+            entries.accept(RIPTIDE_CORE_CAPITAL_BLOCK);
+            entries.accept(RIPTIDE_CORE_SUPERCAPITAL_BLOCK);
+            entries.accept(RIPTIDE_CORE_STRATEGIC_BLOCK);
         });
     }
 

@@ -99,6 +99,7 @@ public final class WarpLight {
 
     /** The first thing a frame does: nothing is pulled, darkened or lit yet. */
     static void begin() {
+        WarpHullModel.begin();
         bend = null;
         corners = 0;
         glow = 0;
@@ -126,6 +127,20 @@ public final class WarpLight {
         if (SCREENS.size() > 2) {
             SCREENS.remove(2);
         }
+    }
+
+    /**
+     * How near the view begins. From the Warp camera nothing is close, and she may be a thousand metres off: begun a
+     * few metres out, the depth buffer tells her plates apart there, where from the eye it is a metre and more a step.
+     *
+     * @param own where the view would begin, metres
+     * @return where it begins
+     */
+    public static float near(float own) {
+        if (!WarpCamera.on() || RenderPass.secondary()) {
+            return own;
+        }
+        return WarpCamera.watched().map(hull -> (float) Math.max(own, Math.min(4, hull.length() * 0.008))).orElse(own);
     }
 
     /** Tells the room's light where the viewscreens are, in her own frame, as boxes a little thicker than they are. */
@@ -161,41 +176,44 @@ public final class WarpLight {
      * Lights a hull seen from outside.
      *
      * @param context the frame
+     * @param ship the ship, null when this client has no hull of hers
      * @param hull her hull at rest
      * @param centre her middle where she is drawn, camera-relative
      * @param stretch how long she is drawn
      * @param seconds the clock
      * @param light her light
      */
-    static void hull(WorldRenderContext context, WarpHull hull, double[] centre, double stretch, double seconds,
-            HullLight light) {
-        hull(context, hull, centre, stretch, seconds, light, Double.NaN);
+    static void hull(WorldRenderContext context, Long ship, WarpHull hull, double[] centre, double stretch,
+            double seconds, HullLight light) {
+        hull(context, ship, hull, centre, stretch, seconds, light, Double.NaN, 0);
     }
 
     /**
      * As above, and glowing where a hole's plane, {@code cut} metres ahead of her middle, cuts her; NaN when none does.
+     * {@code gone} is 1 when what is ahead of it has gone, -1 when what is behind it is still to come.
      */
-    static void hull(WorldRenderContext context, WarpHull hull, double[] centre, double stretch, double seconds,
-            HullLight light, double cut) {
+    static void hull(WorldRenderContext context, Long ship, WarpHull hull, double[] centre, double stretch,
+            double seconds, HullLight light, double cut, int gone) {
         if (light.amount() <= 0.004 || RenderPass.secondary() || !ready()) {
             return;
         }
         ShaderInstance shader = WarpShaders.hull;
         box(shader, context, hull, centre, stretch);
-        shader.safeGetUniform("Unit").set((float) (MOVIE_LENGTH / hull.length()));
-        shader.safeGetUniform("Time").set((float) (seconds % 1000));
+        light(shader, hull, seconds, light, cut);
         shader.safeGetUniform("Amount").set((float) Math.min(1, light.amount()));
-        colour(shader, "Key", light.key());
-        colour(shader, "Side", light.side());
-        colour(shader, "Rim", light.rim());
-        shader.safeGetUniform("ShockAt").set((float) light.shockAt()[0], (float) light.shockAt()[1],
-                (float) light.shockAt()[2]);
-        colour(shader, "Shock", light.shock());
         shader.safeGetUniform("Dark").set(unlit());
-        shader.safeGetUniform("Cut").set(Double.isNaN(cut) ? 0f : (float) cut, Double.isNaN(cut) ? 0f : 1f);
         shader.safeGetUniform("Room").set(0f);
         if (picture(shader, true)) {
             keep(new Lit(centre, hull, stretch, light.amount()));
+            // Her own faces over it, once they are ready: what a picture's depth cannot say of her from far off.
+            WarpHullModel.draw(context, ship, model -> {
+                colour(model, "Center", new float[] {(float) centre[0], (float) centre[1], (float) centre[2]});
+                axis(model, "AxisX", hull.right());
+                axis(model, "AxisY", hull.up());
+                axis(model, "AxisZ", hull.bow());
+                light(model, hull, seconds, light, cut);
+                model.safeGetUniform("Gone").set(Double.isNaN(cut) ? 0f : (float) gone);
+            }, light.amount());
         }
     }
 
@@ -228,6 +246,24 @@ public final class WarpLight {
         if (picture(shader, true)) {
             keep(new Lit(centre, hull, 1, amount));
         }
+    }
+
+    /** The warp's light, the same on the picture of her and on her own faces. */
+    private static void light(ShaderInstance shader, WarpHull hull, double seconds, HullLight light, double cut) {
+        shader.safeGetUniform("Unit").set((float) (MOVIE_LENGTH / hull.length()));
+        shader.safeGetUniform("Time").set((float) (seconds % 1000));
+        colour(shader, "Key", light.key());
+        colour(shader, "Side", light.side());
+        colour(shader, "Rim", light.rim());
+        shader.safeGetUniform("ShockAt").set((float) light.shockAt()[0], (float) light.shockAt()[1],
+                (float) light.shockAt()[2]);
+        colour(shader, "Shock", light.shock());
+        shader.safeGetUniform("Cut").set(Double.isNaN(cut) ? 0f : (float) cut, Double.isNaN(cut) ? 0f : 1f);
+    }
+
+    /** @return the depth of the picture as it was when it was last lit */
+    static int depthCopy() {
+        return copy.getDepthTextureId();
     }
 
     private static void keep(Lit one) {
@@ -380,6 +416,18 @@ public final class WarpLight {
 
     /** How far ahead of her crew's eyes the Movie's ripples spread from, her lengths. */
     static final double RIPPLE_AHEAD = 2.45;
+
+    /** Lights other ships than her own: the corners and the whole picture's glow stay as her own warp has them. */
+    static void apart(Runnable others) {
+        double dark = corners;
+        double bright = glow;
+        try {
+            others.run();
+        } finally {
+            corners = dark;
+            glow = bright;
+        }
+    }
 
     /** Darkens the picture's corners this frame. */
     static void corners(double amount) {

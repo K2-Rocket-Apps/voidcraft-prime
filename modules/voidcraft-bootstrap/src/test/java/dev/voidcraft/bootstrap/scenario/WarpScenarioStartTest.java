@@ -111,7 +111,13 @@ class WarpScenarioStartTest {
                 if (!ready(cores)) {
                     held.add(tick[0] + " " + cores);
                 }
-                return progress(Warp.State.IDLE, List.of(new Warp.Check(Warp.Refusal.CORE_OFFLINE, ready(cores))));
+                // ADR-0185: a shaped drive's core, read by the drive's own reading of her registry.
+                boolean core = WarpRuntime.driveCores(harness.systems.registry(), ship).available(way[0]);
+                if (!core) {
+                    held.add(tick[0] + " no " + way[0] + " core");
+                }
+                return progress(Warp.State.IDLE, List.of(new Warp.Check(Warp.Refusal.CORE_OFFLINE, ready(cores)),
+                        new Warp.Check(Warp.Refusal.NO_DRIVE_CORE, core)));
             }
 
             private Warp.Progress progress(Warp.State now, List<Warp.Check> checks) {

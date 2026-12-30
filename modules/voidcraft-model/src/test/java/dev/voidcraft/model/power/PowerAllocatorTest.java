@@ -25,6 +25,35 @@ class PowerAllocatorTest {
     private static final PowerNetworkId NET = new PowerNetworkId(1L);
 
     @Test
+    void aStandardBatteryDrawsAtMost102WattsFromSurplus() {
+        Fixture fixture = line(1_024, 102_400, 8);
+        var allocation = PowerAllocator.allocate(fixture.published, Map.of(), Map.of(), Map.of(), List.of());
+        assertEquals(102, allocation.flow(NET).orElseThrow().storageCharge());
+        assertEquals(102, allocation.stored(fixture.storage).orElseThrow());
+        assertTrue(allocation.conserves());
+    }
+
+    @Test
+    void aStandardBatteryDeliversAtMostItsReactorsOutput() {
+        Fixture fixture = line(0, 102_400, 2_000);
+        var allocation = PowerAllocator.allocate(fixture.published, Map.of(fixture.storage, 102_400),
+                Map.of(), Map.of(), List.of());
+        assertEquals(1_024, allocation.flow(NET).orElseThrow().storageDischarge());
+        assertEquals(101_376, allocation.stored(fixture.storage).orElseThrow());
+        assertTrue(allocation.conserves());
+    }
+
+    @Test
+    void aCriticalLoadCannotSpendTheLifeSupportReserve() {
+        Fixture fixture = line(0, 102_400, 32);
+        var allocation = PowerAllocator.allocate(fixture.published, Map.of(fixture.storage, 20_490),
+                Map.of(fixture.consumer, PowerPriority.CRITICAL), Map.of(), List.of());
+        assertEquals(10, allocation.consumers().get(fixture.consumer).served());
+        assertEquals(20_480, allocation.stored(fixture.storage).orElseThrow());
+        assertTrue(allocation.conserves());
+    }
+
+    @Test
     @DisplayName("surplus generation charges storage and unused is the remainder")
     void surplusChargesStorage() {
         Fixture fixture = line(64, 32, 8);

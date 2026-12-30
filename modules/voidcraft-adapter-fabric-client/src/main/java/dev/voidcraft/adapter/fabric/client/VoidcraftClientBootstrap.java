@@ -9,9 +9,9 @@ import dev.voidcraft.adapter.fabric.client.atmosphere.DecompressionHud;
 import dev.voidcraft.adapter.fabric.client.atmosphere.DecompressionVentingRenderer;
 import dev.voidcraft.adapter.fabric.client.bridge.BridgeReadoutClientNetworking;
 import dev.voidcraft.adapter.fabric.client.audio.CombatAudioClient;
+import dev.voidcraft.adapter.fabric.client.audio.EngineSoundClient;
 import dev.voidcraft.adapter.fabric.client.audio.ShipSoundscapeClient;
 import dev.voidcraft.adapter.fabric.client.audio.SoundSetHolder;
-import dev.voidcraft.adapter.fabric.client.audio.ThrusterLoopClient;
 import dev.voidcraft.adapter.fabric.client.audio.TractorLoopClient;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.bridge.BridgeClientRegistrations;
@@ -111,6 +111,7 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         dev.voidcraft.adapter.fabric.client.navigation.NavMapClient.registerAll();
         dev.voidcraft.adapter.fabric.client.defense.DefenseClient.registerAll();
         dev.voidcraft.adapter.fabric.client.drone.DroneConsoleClient.register();
+        dev.voidcraft.adapter.fabric.client.power.PowerPanelClient.register();
         dev.voidcraft.adapter.fabric.client.transporter.TransporterClient.registerAll();
         dev.voidcraft.adapter.fabric.client.transporter.TransportEffects.registerAll();
         dev.voidcraft.adapter.fabric.client.defense.HullFieldClient.registerAll();
@@ -133,6 +134,8 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         dev.voidcraft.adapter.fabric.client.space.SkyInspectionCommand.registerAll();
         // ADR-0126: black space, cube stars and planets, sunlight on hulls, and drifting dust.
         dev.voidcraft.adapter.fabric.client.space.SpaceDimensionEffects.registerAll();
+        // ADR-0176 D7: Luna and Mars without Earth's clouds and sunrise colours.
+        dev.voidcraft.adapter.fabric.client.space.PlanetSurfaceEffects.registerAll();
         dev.voidcraft.adapter.fabric.client.space.SpaceShaders.register();
         dev.voidcraft.adapter.fabric.client.space.SpaceSunlightPass.registerAll();
         dev.voidcraft.adapter.fabric.client.space.SpaceMotesRenderer.registerAll();
@@ -229,11 +232,11 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         dev.voidcraft.adapter.fabric.client.sensor.HudLayout.registerAll();
         // Task #34 (ADR-0099): the Helm's flight view and its keys, listed under Controls.
         dev.voidcraft.adapter.fabric.client.bridge.HelmFlightView.register();
-        // Issue #168's audio: the one-shot playback helper (rate limit and reset) and the engine
-        // loop, which reads the same plume store the exhaust renderer draws from.
+        // Issue #168's audio: the one-shot playback helper (rate limit and reset), and ADR-0189's
+        // engine sounds, which read the same plume store the exhaust renderer draws from.
         CombatAudioClient.registerAll();
         ShipSoundscapeClient.registerAll();
-        ThrusterLoopClient.registerAll();
+        EngineSoundClient.registerAll();
         TractorLoopClient.registerAll();
         // ADR-0152 Amendment 17: a transporter core's hum, scan and charge, and a part's failure spark.
         dev.voidcraft.adapter.fabric.client.audio.TransporterLoopClient.registerAll();
@@ -284,7 +287,7 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
                         ? Optional.empty()
                         : ShieldImpactClientState.aboard(client.player));
             }
-            ThrusterLoopClient.tick(client);
+            EngineSoundClient.tick(client);
             ShipSoundscapeClient.tick(client);
             TractorLoopClient.tick(client);
             // Issue #160's venting presentation: advances the particle budget's own tick clock and
