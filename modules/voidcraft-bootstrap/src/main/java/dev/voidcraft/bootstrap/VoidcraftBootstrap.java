@@ -3213,8 +3213,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         BridgeStationBridge.install(stationGateway, bridgeStatus);
         TacticalFleetChannel.install(new dev.voidcraft.bootstrap.bridge.TacticalFleetAccess(
                 knowledge, iff, matchSides, bridgeStatus, ships::tick, (ship, player) -> {
-                    var ownership = survivalOwnership;
-                    return ownership != null && ownership.book().ownerOf(ship).filter(player::equals).isPresent();
+                    var host = survivalOwnership;
+                    return host != null && host.book().ownerOf(ship).filter(player::equals).isPresent();
                 }));
         BridgeStationBridge.installClock(clock);
         // The orientation dialog measures reach to where a ship's block is now, through her live frame,
