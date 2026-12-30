@@ -209,6 +209,40 @@ public final class NavigationService {
     }
 
     /**
+     * What her instruments would read of the system at the end of her lane while she is in warp (master plan R10):
+     * nothing is raised. See {@link NavigationSurvey#planAhead}.
+     *
+     * @param ship the ship
+     * @param system the system she is bound for
+     * @param arrival where she will come out
+     * @param reach what her instruments read
+     * @return what they would raise, in order
+     */
+    public List<NavigationSurvey.Raise> planAhead(ShipKey ship, CelestialKey system,
+            dev.voidcraft.model.space.WorldPoint arrival, InstrumentReach reach) {
+        return new NavigationSurvey(catalog, knowledge, space).planAhead(ship, system, arrival, tick(), reach);
+    }
+
+    /**
+     * Raises what a survey ahead has read, and checks every confirmed route once if anything rose.
+     *
+     * @param ship the ship
+     * @param raises what was read
+     * @return those whose own level rose
+     */
+    public List<NavigationSurvey.Raise> learn(ShipKey ship, List<NavigationSurvey.Raise> raises) {
+        Objects.requireNonNull(raises, "raises");
+        if (raises.isEmpty()) {
+            return List.of();
+        }
+        List<NavigationSurvey.Raise> rose = new NavigationSurvey(catalog, knowledge, space).learn(ship, raises);
+        if (!rose.isEmpty()) {
+            plans.revalidate(catalog, knowledge);
+        }
+        return rose;
+    }
+
+    /**
      * Whether an order to confirm a route stands: what the handler checks at submission and again at drain.
      *
      * @param ship the ship
