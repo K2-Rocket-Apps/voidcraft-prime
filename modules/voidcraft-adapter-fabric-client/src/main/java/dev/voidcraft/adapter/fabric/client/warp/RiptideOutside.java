@@ -145,10 +145,12 @@ final class RiptideOutside implements WarpPainter {
     }
 
     @Override
-    public void underWayPicture(WorldRenderContext context, Vec3 camera, Long ship, WarpHull h, long now, double left,
-            boolean calm) {
+    public void underWayPicture(WorldRenderContext context, Vec3 camera, Long ship, WarpHull rest, long now,
+            double left, boolean calm) {
         RiptideMotion.Pose p = underWay(now, calm);
-        double[] o = drawn(h, p);
+        WarpMates.Placed placed = WarpMates.placed(rest, drawn(rest, p), now);
+        WarpHull h = placed.hull();
+        double[] o = placed.o();
         WarpLight.corners(1);
         WarpLight.hull(context, ship, TranswarpOutside.rolled(h, p.roll()), h.at(camera, o[0], o[1], o[2]), p.stretch(),
                 now / 1e9, WarpStorm.lit(new WarpLight.HullLight(p.visible() ? 1 : 0, WarpLight.KEY_WARP,
@@ -161,13 +163,15 @@ final class RiptideOutside implements WarpPainter {
     }
 
     @Override
-    public void underWayLights(Matrix4f pose, WarpGpu.Lights lights, Vec3 camera, Long ship, WarpHull h, long now,
+    public void underWayLights(Matrix4f pose, WarpGpu.Lights lights, Vec3 camera, Long ship, WarpHull rest, long now,
             boolean calm) {
         RiptideMotion.Pose p = underWay(now, calm);
         if (!p.visible()) {
             return;
         }
-        double[] o = drawn(h, p);
+        WarpMates.Placed placed = WarpMates.placed(rest, drawn(rest, p), now);
+        WarpHull h = placed.hull();
+        double[] o = placed.o();
         double la = h.length();
         double t = TranswarpSky.seconds(now, calm);
         RiptideMotion.Stream s = RiptideSky.stream(now);

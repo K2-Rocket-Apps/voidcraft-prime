@@ -399,18 +399,65 @@ final class WarpMates {
     /** Where a break-in has one of them drawn, for {@link #aside}; null when she is drawn where she is. */
     private static double[] beside(long id, WarpHull h, long now) {
         double[] by = WarpBreach.aside(id, now);
-        double roll = WarpBreach.roll(id, now);
+        double[] turn = WarpBreach.turn(id, now);
         if (by == null) {
-            return roll == 0 ? null : new double[] {0, 0, 0, roll};
+            return turn[0] == 0 && turn[1] == 0 && turn[2] == 0 ? null
+                    : new double[] {0, 0, 0, turn[0], turn[1], turn[2]};
         }
         double la = h.length();
-        return new double[] {by[0] / la, by[1] / la, by[2] / la, roll};
+        return new double[] {by[0] / la, by[1] / la, by[2] / la, turn[0], turn[1], turn[2]};
     }
 
-    /** {@link #aside} of the ship drawn now; her own ship is only ever rolled. */
+    /** {@link #aside} of the ship drawn now, and how she is turned; her own ship is only ever turned. */
     private static double[] aside(long now) {
-        return drawing == null ? new double[] {0, 0, 0, WarpBreach.ownRoll(now)}
-                : aside == null ? new double[4] : aside;
+        if (drawing != null) {
+            return aside == null ? new double[6] : aside;
+        }
+        double[] turn = WarpBreach.ownTurn(now);
+        return new double[] {0, 0, 0, turn[0], turn[1], turn[2]};
+    }
+
+    /**
+     * How the hull drawn now is moved, with how far a break-in has her bow swung.
+     *
+     * @param id the ship
+     * @param o {right, up, along, stretch, shown, roll}
+     * @return the same, or with {swung, raised} and her middle after them ({@code VsWarpRenderMotion.Motion})
+     */
+    static double[] turning(long id, double[] o, long now) {
+        double[] by = aside(now);
+        if (by[4] == 0 && by[5] == 0) {
+            return o;
+        }
+        return VsClientShipTransforms.blockExtent(Minecraft.getInstance().level, id)
+                .map(b -> new double[] {o[0], o[1], o[2], o[3], o[4], o[5], by[4], by[5],
+                    (b.min().x() + b.max().x() + 1) / 2.0, (b.min().y() + b.max().y() + 1) / 2.0,
+                    (b.min().z() + b.max().z() + 1) / 2.0}).orElse(o);
+    }
+
+    /** A hull where she is drawn, and what is left of her motion to do from there. */
+    record Placed(WarpHull hull, double[] o) {
+    }
+
+    /** @return her hull moved by {@code o} and with her bow swung as a break-in has it; as it was when none does */
+    static Placed placed(WarpHull h, double[] o, long now) {
+        double[] by = aside(now);
+        if (drawing == null && by[4] == 0 && by[5] == 0 || drawing != null && aside == null) {
+            return new Placed(h, o);
+        }
+        double[][] a = {h.right(), h.up(), h.bow()};
+        double[] f = {Math.sin(by[4]) * Math.cos(by[5]), Math.sin(by[5]), Math.cos(by[4]) * Math.cos(by[5])};
+        double[] r = {Math.cos(by[4]), 0, -Math.sin(by[4])};
+        double[] u = {f[1] * r[2] - f[2] * r[1], f[2] * r[0] - f[0] * r[2], f[0] * r[1] - f[1] * r[0]};
+        double[][] out = new double[3][3];
+        double[][] in = {r, u, f};
+        for (int i = 0; i < 3; i++) {
+            for (int k = 0; k < 3; k++) {
+                out[i][k] = a[0][k] * in[i][0] + a[1][k] * in[i][1] + a[2][k] * in[i][2];
+            }
+        }
+        return new Placed(new WarpHull(h.at(net.minecraft.world.phys.Vec3.ZERO, o[0], o[1], o[2]), out[0], out[1],
+                out[2], h.size()), new double[] {0, 0, 0, o[3], o[4], o[5]});
     }
 
     // ---------------------------------------------------------------------------------------------------------------
@@ -501,10 +548,10 @@ final class WarpMates {
             boolean calm = AccessibilityHolder.get().motionReduced();
             return WarpHull.of(Minecraft.getInstance().level, id, true).map(h -> as(mate, beside(id, h, nanos), () -> {
                 WarpPainter painter = WarpPainter.own(nanos);
-                return painter == null ? MovieOutside.drawn(h, pose(nanos), clock(nanos), 1, true, calm)
+                return turning(id, painter == null ? MovieOutside.drawn(h, pose(nanos), clock(nanos), 1, true, calm)
                         : WarpClient.visuals().way() == Warp.Kind.TRANSWARP
                                 ? TranswarpOutside.drawn(h, TranswarpOutside.underWay(nanos, calm))
-                                : RiptideOutside.drawn(h, RiptideOutside.underWay(nanos, calm));
+                                : RiptideOutside.drawn(h, RiptideOutside.underWay(nanos, calm)), nanos);
             })).orElse(null);
         }
 

@@ -45,6 +45,21 @@ public final class WarpBreachCues {
      * @param shake how hard the shake is now, 0 to 1; the film's curve is drawn under it
      */
     public record View(long host, long guest, BreachRole role, int side, BreachStage stage, double q, double shake) {
+        int berth() {
+            return dev.voidcraft.model.warp.ChaseBerths.of(side, 0);
+        }
+
+        int order() {
+            return 0;
+        }
+
+        int together() {
+            return 1;
+        }
+
+        double longest() {
+            return 0;
+        }
     }
 
     private static final class Held {

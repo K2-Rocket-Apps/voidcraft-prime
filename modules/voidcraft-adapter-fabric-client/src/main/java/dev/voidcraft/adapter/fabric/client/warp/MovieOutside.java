@@ -774,10 +774,12 @@ final class MovieOutside {
     // ---------------------------------------------------------------------------------------------------------------
     // Under way, from the Warp camera
 
-    private static void underWay(Matrix4f pose, WarpGpu.Lights lights, Vec3 camera, Long ship, WarpHull h, long now,
+    private static void underWay(Matrix4f pose, WarpGpu.Lights lights, Vec3 camera, Long ship, WarpHull rest, long now,
             double t, boolean calm) {
         WarpMotion.Pose p = WarpMates.pose(now);
-        double[] o = drawn(h, p, t, 1, true, calm);
+        WarpMates.Placed placed = WarpMates.placed(rest, drawn(rest, p, t, 1, true, calm), now);
+        WarpHull h = placed.hull();
+        double[] o = placed.o();
         double bad = WarpClient.visuals().shudder(now, calm);
         float[] colour = new float[3];
         for (int a = 0; a < 3; a++) {
@@ -794,10 +796,12 @@ final class MovieOutside {
         engines(lights, h, camera, o, p.engines(), 1);
     }
 
-    private static void underWayLight(WorldRenderContext context, Vec3 camera, Long ship, WarpHull h, long now,
+    private static void underWayLight(WorldRenderContext context, Vec3 camera, Long ship, WarpHull rest, long now,
             double t, boolean calm) {
         WarpMotion.Pose p = WarpMates.pose(now);
-        double[] o = drawn(h, p, t, 1, true, calm);
+        WarpMates.Placed placed = WarpMates.placed(rest, drawn(rest, p, t, 1, true, calm), now);
+        WarpHull h = placed.hull();
+        double[] o = placed.o();
         WarpLight.corners(1);
         WarpLight.hull(context, ship, h, h.at(camera, o[0], o[1], o[2]), p.stretch(), t,
                 WarpStorm.lit(new WarpLight.HullLight(1, WarpLight.KEY_WARP, WarpLight.SIDE_WARP, WarpLight.RIM,

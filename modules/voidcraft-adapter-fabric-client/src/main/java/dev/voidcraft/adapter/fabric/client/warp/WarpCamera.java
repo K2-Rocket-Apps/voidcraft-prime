@@ -205,10 +205,10 @@ public final class WarpCamera {
             }
             Optional<WarpHull> hull = WarpHull.of(Minecraft.getInstance().level, id, true);
             if (WarpPainter.own(nanos) != null) {
-                return hull.map(h -> drawn(h, nanos)).orElse(null);
+                return hull.map(h -> WarpMates.turning(id, drawn(h, nanos), nanos)).orElse(null);
             }
-            return hull.map(h -> MovieOutside.drawn(h, pose(nanos), nanos / 1e9, sway(nanos), transit(nanos),
-                    AccessibilityHolder.get().motionReduced())).orElse(null);
+            return hull.map(h -> WarpMates.turning(id, MovieOutside.drawn(h, pose(nanos), nanos / 1e9, sway(nanos),
+                    transit(nanos), AccessibilityHolder.get().motionReduced()), nanos)).orElse(null);
         }
 
         @Override
@@ -318,6 +318,11 @@ public final class WarpCamera {
         // view stays on her as she was: it never blinks to the player's own eyes.
         long id = KEEPER.ship();
         return KEEPER.frame(WarpHull.of(client.level, id, VsWarpRenderMotion.moving(id)));
+    }
+
+    /** @return the angle the viewer holds */
+    static WarpShots.Angle angle() {
+        return angle;
     }
 
     /** @return her own hull at rest while she is watched from outside */
