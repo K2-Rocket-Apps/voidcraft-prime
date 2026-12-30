@@ -283,9 +283,10 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     /**
      * How many purposes hold each ticketed chunk. Tickets are not counted by the chunk system, so a chunk two purposes
      * (or two ships) hold is ticketed once and given back only when the last of them lets it go; a queued release
-     * no longer takes away a ticket held again since (Issue #43 review).
+     * no longer takes away a ticket held again since (Issue #43 review). Put down {@link #PLACES_PER_TICK} and taken
+     * up {@link #RELEASES_PER_TICK} a tick.
      */
-    private final Map<ChunkPos, Integer> ticketCounts = new HashMap<>();
+    private final ChunkTicketMeter tickets = new ChunkTicketMeter();
     /** Ticks each pending move has waited for its journal entry to be acknowledged on disk. */
     private final Map<ShipKey, Integer> waitingForSave = new HashMap<>();
     /** Lane moves that could not be worked out yet (no published pose), tried again each tick. */
@@ -298,14 +299,24 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     private final WarpArrivals arrivalPlaces = new WarpArrivals();
     /** Ticks each pending move has waited for its destination's chunk. */
     private final Map<ShipKey, Integer> waitingForChunk = new HashMap<>();
-    /** The most a move waits for its destination chunk before it goes ahead and says so. */
+    /**
+     * How often a move still waiting for its destination's chunks says so. It never goes before they are built (the
+     * Cosco hang, 2026-12-29): she must not arrive where the world is not there.
+     */
     public static final int CHUNK_WAIT_TICKS = 200;
     /** Chunks of margin ticketed round a destination beyond the hull's own radius. */
     public static final int PREPARE_MARGIN_CHUNKS = 1;
     /** Seconds of a drop-out's coast whose chunks are built before she is placed. */
     public static final double TRACK_SECONDS = 4;
-    /** The most chunks one destination is ticketed for, square and track together. */
+    /** The most chunks a hull recovered after a restart is ticketed for. */
     public static final int PREPARE_MAX_CHUNKS = 256;
+    /**
+     * The most warp tickets put down a tick. The Cosco hang (2026-12-29): the chunk system schedules every chunk a
+     * ticket reaches in the tick the ticket is put down, and her residency's 1,600 at once made a 4.4 s tick. Her
+     * whole footprint ({@link WarpFootprint}) is put down a few a tick from ARM for her corridor place and from
+     * DEPART for her arrival, and her move waits for it.
+     */
+    public static final int PLACES_PER_TICK = 32;
     /**
      * The most warp tickets given back a tick. Seen live (2026-11-22): every ticketed chunk holds a halo of partly
      * built chunks about twelve chunks round it, and in {@code voidcraft:space} each is 64 sections tall; giving a few
@@ -313,8 +324,6 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      * the watchdog stopped it. Given back a few a tick, the unloads spread out.
      */
     public static final int RELEASES_PER_TICK = 16;
-    /** Tickets waiting to be given back, a few a tick. */
-    private final java.util.ArrayDeque<ChunkPos> releasing = new java.util.ArrayDeque<>();
     /** The most chunks of radius a destination is ticketed for, whatever the hull. */
     public static final int PREPARE_MAX_RADIUS_CHUNKS = 8;
     /** Ticks an arrival's chunks stay ticketed after she is placed. */
@@ -1252,7 +1261,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     /**
      * @param leaderMoving whether the leader's move into the corridor is asked for, waiting for her chunks or settling
      * @return how long one of her group waits for a leader who has not gone: while the leader's move is under way, as
-     *     long as it can take ({@link #CHUNK_WAIT_TICKS} for her chunks, then the move made anyway) and the usual wait
+     *     long as it can take ({@link #CHUNK_WAIT_TICKS} for her chunks, then as long as they take) and the usual wait
      *     beyond it, so nobody goes before her; otherwise the usual wait, so a held leader holds nobody for ever
      */
     static long groupWaitLimit(boolean leaderMoving) {
@@ -1680,24 +1689,16 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             release(ship, purpose);
         }
         Map<String, Held> held = prepared.computeIfAbsent(ship, ignored -> new HashMap<>());
-        int reach = prepareRadiusChunks(ships.directory().resolve(ship).value()
-                .flatMap(handle -> ships.blocks().extentOf(handle).value()).map(WarpRuntime::radiusOf).orElse(48f));
-        java.util.LinkedHashSet<ChunkPos> wanted = new java.util.LinkedHashSet<>();
-        for (ChunkPos step : trackChunks(at.x(), at.z(), velocityX, velocityZ)) {
-            for (int dx = -reach; dx <= reach && wanted.size() < PREPARE_MAX_CHUNKS; dx++) {
-                for (int dz = -reach; dz <= reach && wanted.size() < PREPARE_MAX_CHUNKS; dz++) {
-                    wanted.add(new ChunkPos(step.x + dx, step.z + dz));
-                }
-            }
-        }
-        List<ChunkPos> tickets = new ArrayList<>(wanted);
-        for (ChunkPos pos : tickets) {
-            if (ticketCounts.merge(pos, 1, Integer::sum) == 1) {
-                level.getChunkSource().addRegionTicket(TICKET, pos, 1, pos);
-            }
-        }
-        held.put(purpose, new Held(centre, tickets));
-        LOGGER.info("WARP-PREPARE ship={} {} {} chunks round {}", ship, purpose, tickets.size(), centre);
+        Optional<ShipHandle> handle = ships.directory().resolve(ship).value();
+        Optional<BlockRegion> extent = handle.flatMap(h -> ships.blocks().extentOf(h).value());
+        double reach = extent.map(e -> WarpFootprint.reach(e, handle.flatMap(h -> ships.state().frameOf(h).value())
+                .map(ShipFrame::modelAnchor).orElseGet(() -> middleOf(e)))).orElse(48.0);
+        List<ChunkPos> wanted = WarpFootprint.chunks(at.x(), at.z(), reach,
+                trackChunks(at.x(), at.z(), velocityX, velocityZ));
+        tickets.hold(wanted);
+        held.put(purpose, new Held(centre, wanted));
+        LOGGER.info("WARP-PREPARE ship={} {} {} chunks round {} reach={}m ({} waiting)", ship, purpose, wanted.size(),
+                centre, Math.round(reach), tickets.waiting());
     }
 
     /**
@@ -1723,6 +1724,11 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         return track;
     }
 
+    private static dev.voidcraft.model.space.ModelPoint middleOf(BlockRegion extent) {
+        return new dev.voidcraft.model.space.ModelPoint((extent.min().x() + extent.max().x() + 1) / 2.0,
+                (extent.min().y() + extent.max().y() + 1) / 2.0, (extent.min().z() + extent.max().z() + 1) / 2.0);
+    }
+
     /** @return the chunk radius ticketed round a destination for a hull of this bounding radius, in metres */
     static int prepareRadiusChunks(float radiusMetres) {
         int hull = (int) Math.ceil(Math.max(0f, radiusMetres) / 16.0);
@@ -1736,7 +1742,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     private boolean prepared(ShipKey ship, String purpose) {
         ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
         Held held = prepared.getOrDefault(ship, Map.of()).get(purpose);
-        if (level == null || held == null) {
+        if (level == null || held == null || !tickets.placed(held.tickets())) {
             return false;
         }
         for (ChunkPos pos : held.tickets()) {
@@ -2039,13 +2045,15 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                     move.corridor() ? 0 : move.target().linearVelocity().z());
             int waited = waitingForChunk.merge(move.ship(), 1, Integer::sum);
             boolean ready = prepared(move.ship(), purpose);
-            if (!ready && waited < CHUNK_WAIT_TICKS) {
+            if (!ready) {
+                // She waits before the snap, never after it, however long her chunks take (the Cosco hang).
+                if (waited % CHUNK_WAIT_TICKS == 0) {
+                    LOGGER.warn("WARP-MOVE ship={} {} chunks not built after {} ticks ({} tickets to put down); she"
+                            + " waits for them", move.ship(), purpose, waited, tickets.waiting());
+                }
                 continue;
             }
-            if (!ready) {
-                LOGGER.warn("WARP-MOVE ship={} {} chunks not built after {} ticks; moving anyway", move.ship(),
-                        purpose, CHUNK_WAIT_TICKS);
-            } else if (waited > 1) {
+            if (waited > 1) {
                 LOGGER.info("WARP-MOVE ship={} waited {} ticks for her {} chunks", move.ship(), waited, purpose);
             }
             waitingForChunk.remove(move.ship());
@@ -2965,16 +2973,13 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         WorldPoint at = hull.motion().frame().worldAnchor();
         wanted.add(new ChunkPos(net.minecraft.core.SectionPos.blockToSectionCoord(at.x()),
                 net.minecraft.core.SectionPos.blockToSectionCoord(at.z())));
-        List<ChunkPos> tickets = new ArrayList<>(wanted);
-        for (ChunkPos pos : tickets) {
-            if (ticketCounts.merge(pos, 1, Integer::sum) == 1) {
-                level.getChunkSource().addRegionTicket(TICKET, pos, 1, pos);
-            }
-        }
+        List<ChunkPos> wantedList = new ArrayList<>(wanted);
+        tickets.hold(wantedList);
         release(ship, "recover");
-        prepared.computeIfAbsent(ship, ignored -> new HashMap<>()).put("recover", new Held(tickets.get(0), tickets));
+        prepared.computeIfAbsent(ship, ignored -> new HashMap<>()).put("recover",
+                new Held(wantedList.get(0), wantedList));
         LOGGER.info("WARP-RECOVER ship={} not loaded; ticketed {} chunks for her hull saved at {}", ship,
-                tickets.size(), at);
+                wantedList.size(), at);
         return Optional.of(clock);
     }
 
@@ -3259,7 +3264,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         if (level != null) {
             LOGGER.info("WARP-CHUNKS +{}t loaded={} pending={} tickets={}", since,
                     level.getChunkSource().getLoadedChunksCount(), level.getChunkSource().getPendingTasksCount(),
-                    ticketCounts.size());
+                    tickets.held());
         }
     }
 
@@ -3990,33 +3995,33 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         if (level == null) {
             return;
         }
-        releasing.addAll(tickets);
+        this.tickets.release(tickets);
         if (!tickets.isEmpty()) {
-            LOGGER.info("WARP-RELEASE {} chunk tickets queued ({} waiting)", tickets.size(), releasing.size());
+            LOGGER.info("WARP-RELEASE {} chunk tickets queued ({} waiting)", tickets.size(), this.tickets.releasing());
         }
     }
 
-    /** Gives back at most {@link #RELEASES_PER_TICK} queued tickets. Called once a tick. */
+    /**
+     * Gives back at most {@link #RELEASES_PER_TICK} queued tickets and puts down at most {@link #PLACES_PER_TICK}.
+     * Called once a tick.
+     */
     private void releaseSome() {
         ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
         if (level == null) {
-            releasing.clear();
-            ticketCounts.clear();
+            tickets.clear();
             return;
         }
-        for (int i = 0; i < RELEASES_PER_TICK && !releasing.isEmpty(); i++) {
-            ChunkPos pos = releasing.poll();
-            Integer holders = ticketCounts.get(pos);
-            if (holders == null) {
-                continue;
+        tickets.pump(new ChunkTicketMeter.Tickets() {
+            @Override
+            public void add(ChunkPos pos) {
+                level.getChunkSource().addRegionTicket(TICKET, pos, 1, pos);
             }
-            if (holders > 1) {
-                ticketCounts.put(pos, holders - 1);
-            } else {
-                ticketCounts.remove(pos);
+
+            @Override
+            public void remove(ChunkPos pos) {
                 level.getChunkSource().removeRegionTicket(TICKET, pos, 1, pos);
             }
-        }
+        }, PLACES_PER_TICK, RELEASES_PER_TICK);
     }
 
     /** @return a one-line summary of every ship with a drive record, for the operator */
