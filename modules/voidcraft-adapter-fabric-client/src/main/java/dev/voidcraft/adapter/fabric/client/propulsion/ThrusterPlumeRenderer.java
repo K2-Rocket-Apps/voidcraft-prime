@@ -90,8 +90,7 @@ public final class ThrusterPlumeRenderer {
         }
         long tick = ThrusterPlumeClientState.tick();
         double partialTick = clampUnit(context.tickDelta());
-        // Only what the server says burns now. The store's own fade after a cut is the sound's, not the picture's.
-        List<ThrusterPlumeEffects.ShipExhaust> exhaust = ThrusterPlumeClientState.effects().freshExhaust(tick);
+        List<ThrusterPlumeEffects.ShipExhaust> exhaust = ThrusterPlumeClientState.drawn();
         Vec3 camera = context.camera().getPosition();
         Vector3d viewpoint = new Vector3d(camera.x, camera.y, camera.z);
         List<ThrusterPlumeGeometry.Quad> quads = new ArrayList<>();

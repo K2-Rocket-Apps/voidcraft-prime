@@ -46,6 +46,10 @@ on either permission wins. The scoped grant does not grant match control. The se
 every subscription and publication. Changing dimensions, disconnecting or stopping clears
 the subscription. The client renews at 4 s intervals. The server accepts up to 128 subscribers.
 
+Use matching client and server builds for detailed timing. Far hulls, remote terrain and the
+far-hull gallery append three system IDs. Existing IDs retain their meanings. An older client
+rejects a detail page containing one of the new IDs and may display a stale feed until updated.
+
 The versioned `voidcraft:tps_v1` channel takes an 11-byte request and sends one selected
 page at most once per second. Public data uses 114 bytes. A 12-row detail frame uses 464 bytes
 or less, excluding transport framing. No coordinates, player data, world identifiers or ship

@@ -27,6 +27,7 @@ class TickCoverageTest {
         for (int phase = 0; phase <= 10; phase++) {
             assertTrue(ticks.contains("timing.next(" + phase + ", "), "Missing phase " + phase);
         }
+        var unclassified = new java.util.ArrayList<String>();
         boolean timed = false;
         for (String line : ticks.lines().map(String::strip).toList()) {
             if (line.startsWith("timing.next(")) {
@@ -37,9 +38,12 @@ class TickCoverageTest {
                 timed = false;
             }
             if (line.startsWith("active.") || line.matches("[a-zA-Z]+[.]tick[(].*")) {
-                assertTrue(timed, line);
+                if (!timed) {
+                    unclassified.add(line);
+                }
             }
         }
+        assertTrue(unclassified.isEmpty(), unclassified::toString);
         assertTrue(missing.isEmpty(), missing::toString);
     }
 
