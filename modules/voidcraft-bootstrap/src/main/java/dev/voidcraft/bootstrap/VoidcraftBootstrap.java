@@ -5096,11 +5096,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.bootstrap.survey.SpaceSurveyRuntime surveyRuntime = survey;
         if (surveyRuntime != null && server.getTickCount() % dev.voidcraft.bootstrap.survey.SpaceSurveyRuntime
                 .PASS_TICKS == 0) {
+            timing.next(3, TickWork.SENSORS);
             java.util.List<ShipKey> surveyed = new java.util.ArrayList<>();
             for (var handle : active.ships().directory().activeShips()) {
                 surveyed.add(handle.ship());
             }
             surveyRuntime.tick(server.getTickCount(), surveyed);
+            timing.unassigned();
         }
         dev.voidcraft.bootstrap.presentation.DentProjection dentProjection = dents;
         if (dentProjection != null) {
@@ -5703,8 +5705,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // ceiling on its own, and Issue #162 measured that all three at their widest together do
         // not.
         timing.next(9, TickWork.SCIENCE_NETWORK);
-        Set<Long> sentScience = TacticalFleetChannel.publish(server,
-                active.scienceReplication().publish(active.ships().tick()));
+        Set<Long> reports = active.scienceReplication().publish(active.ships().tick());
+        timing.next(9, TickWork.TACTICAL_NETWORK);
+        Set<Long> sentScience = TacticalFleetChannel.publish(server, reports);
         timing.next(9, TickWork.BRIDGE_NETWORK);
         active.bridgeReadouts().publish(
                 active.ships().directory().activeShips(), active.ships().tick(), sentScience);
