@@ -254,6 +254,21 @@ The extras disappeared on POWER because the selectable list still ended at sixte
       integration with develop. Verify actual loss of a chosen component, the next
       lock and debris. A hit on an unrelated block is not a successful handoff.
 
+## Run 43 and formation checks
+
+- [x] After integrating develop, 598 focused tests passed with no formatting or
+      architecture findings. The 38.28 s capture showed 172 wire runs still present
+      after two hits. The optical inset still frames a smaller ship than the demo.
+- [x] The 4.4 s server stall exceeded the 40 tick limit. The POWER volley stopped
+      while LOCKED. The same full-health breaker returned on the next fresh report.
+      Retain the stale-report safety limit. Repeat on a server keeping pace.
+- [x] A second Tactical session could not see Endeavour without a search array.
+      With power and a dish it still could not see Strake through Capital. Moving
+      Escort clear let both crews resolve Strake through independent sensor plots.
+      The second seat rejected the first player's credentials.
+- [ ] Repeat the tour with the revised formation and test consenting crew orders
+      with two live players. Verify the inset during a sustained fight.
+
 ## Handover
 
 - [ ] No unexplained visual, audio or functional differences in the paired review.

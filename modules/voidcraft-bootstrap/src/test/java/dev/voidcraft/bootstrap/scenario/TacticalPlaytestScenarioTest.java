@@ -4,7 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fabric.bridge.TacticalBankButtons;
+import dev.voidcraft.adapter.fabric.bridge.TacticalFleetLinks.Seat;
 import dev.voidcraft.adapter.fake.FakeShipWorld;
+import dev.voidcraft.bootstrap.bridge.TacticalFleetAccess;
 import dev.voidcraft.bootstrap.devcommand.DevTargeting;
 import dev.voidcraft.domain.ewar.EwarTypes;
 import dev.voidcraft.domain.launcher.LauncherTypes;
@@ -57,6 +59,36 @@ class TacticalPlaytestScenarioTest {
         assertEquals(2, read.components(own.key(), WeaponTypes.PHASER_ARRAY).size());
         assertEquals(1, read.components(own.key(), SensorTypes.STRUCTURAL_SCANNER).size());
         assertTrue(!ctx.systems().sides().sameSide(own.key(), ctx.ship(SandboxScenario.STRAKE).key()));
+        var escort = ctx.ship("Escort");
+        var crew = UUID.fromString("00000000-0000-0000-0000-00000000f1ef");
+        harness.sides.assignCrew(ActorKeys.fromUuid(crew), escort.key());
+        var lead = board(harness, run, own, player, 9_072);
+        var wing = board(harness, run, escort, crew, 9_073);
+        var access = new TacticalFleetAccess(harness.knowledge, harness.iff, harness.sides, harness.bridgeStatus,
+                ctx::now, (ship, id) -> false, Object::toString);
+        var strake = ctx.ship(SandboxScenario.STRAKE).key();
+        harness.runUntil(manager, 120, () -> access.token(lead, wing.ship()) > 0
+                && access.token(wing, lead.ship()) > 0 && access.token(wing, strake) > 0
+                && access.token(lead, strake) > 0);
+        assertTrue(access.commands(lead, player) && access.commands(wing, crew));
+        assertTrue(!access.commands(wing, player));
+        assertTrue(access.friendly(lead, wing));
+        assertTrue(access.token(lead, wing.ship()) > 0, "flagship lost the escort");
+        assertTrue(access.token(wing, lead.ship()) > 0, "escort cannot see the flagship");
+        assertEquals(Optional.of(strake), access.hostile(lead, access.token(lead, strake)));
+        assertEquals(Optional.of(strake), access.hostile(wing, access.token(wing, strake)));
+    }
+
+    private static Seat board(ScenarioHarness harness, ScenarioRun run, ScenarioShip ship, UUID player, long id) {
+        var ctx = run.context();
+        var session = new SessionKey(id, 1);
+        var station = ctx.systems().stations().stationsOf(ship.key(), StationRoles.TACTICAL).get(0);
+        harness.stationGateway.openSession(session, ActorKeys.fromUuid(player),
+                ship.handle(ctx.systems().directory()).orElseThrow(), station.id(), StationAccessMode.SERVER,
+                ctx.now()).orElseThrow();
+        harness.stationGateway.acquire(session, ctx.now()).orElseThrow();
+        run.monitor(step -> harness.stationGateway.touch(session, step.context().now()));
+        return new Seat(ship.key(), session);
     }
 
     @Test

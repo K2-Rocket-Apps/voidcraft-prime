@@ -89,20 +89,30 @@ final class TacticalPlaytestScenario implements ScenarioDefinition {
         }
         extras.addAll(SandboxScenario.endeavour(capital, "capital", 82, 90, BlockFacing.SOUTH, pads, refit,
                 SandboxScenario.fitted()));
+        // Keep the capital ship clear of the escort's sight line to Strake.
+        int escortX = formation ? 36 : 111;
+        int escortZ = formation ? 72 : 45;
         if (pads) {
             extras.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, "escort-pad", r -> {
-                BlockCell at = r.context().requireSite().cell(111, 0, 45);
+                BlockCell at = r.context().requireSite().cell(escortX, 0, escortZ);
                 return BlockRegion.between(at.offset(-8, 0, -6), at.offset(8, 0, 6));
             }));
         }
         extras.addAll(ScenarioBuild.ship(ScenarioLifecycle.SETUP, ESCORT,
-                r -> r.context().requireSite().cell(111, 1, 45), (r, ship) -> ship.plateCentre(),
-                (r, ship) -> EndeavourHull.targetDrone(),
+                r -> r.context().requireSite().cell(escortX, 1, escortZ), (r, ship) -> ship.plateCentre(),
+                (r, ship) -> escort(),
                 ScenarioBuild.fitted(List.of(StationRoles.TACTICAL), PowerTypes.GENERATOR, 2,
                         ShieldEmitterTypes.EMITTER, 1)));
         return FleetScenario.script(run, ship -> flagship(ship, pads), extras, List.of(
                 ScenarioStep.act(ScenarioLifecycle.SETUP, "tactical-commission", "assign sides",
                         this::commission)), pads);
+    }
+
+    private static Blueprint escort() {
+        // The second Tactical crew needs its own plot of both the flagship and the forward firing lane.
+        Blueprint hull = EndeavourHull.targetDrone();
+        hull.set(new BlockCell(-3, 2, 4), SensorTypes.SEARCH_ARRAY_BLOCK, BlockFacing.WEST);
+        return hull;
     }
 
     private List<ScenarioStep> flagship(CrewedShip ship, boolean pads) {
