@@ -53,6 +53,8 @@ final class BridgeTactical {
     private List<Part> parts;
     private AimSpec.Salvo selection;
     private int face, overlay;
+    private final TacticalContactSheet sheet = new TacticalContactSheet();
+    private boolean sheetOpen;
     final BridgeGlass.KeyMotion motion = new BridgeGlass.KeyMotion();
     private boolean full, detail = true, info, follow = true;
     private long changed;
@@ -306,6 +308,11 @@ final class BridgeTactical {
     }
 
     boolean shortcut(int key) {
+        if (key == GLFW.GLFW_KEY_ESCAPE && sheetOpen) {
+            sheet.close();
+            sheetOpen = false;
+            return true;
+        }
         if (key == GLFW.GLFW_KEY_ESCAPE && (overlay != 0 || full)) {
             overlay = 0;
             full = false;
@@ -342,6 +349,7 @@ final class BridgeTactical {
         fleetSources.clear();
         fleetDestinations.clear();
         if (page != TacticalHoloScreen.page()) {
+            sheet.close();
             page = TacticalHoloScreen.page();
             scienceMap = false;
             compact = 0;
@@ -362,6 +370,8 @@ final class BridgeTactical {
         g.pass(BridgePrograms.GLASS);
         b = g.rail.inset(g.u(4));
         parts = tableParts(f);
+        sheetOpen = sheet.visible(f.seatDesignates() ? f.designated.token().value() : 0,
+                page == HoloPage.TARGET && overlay == 0 && !f.foreignTarget);
         selection = aim(f) instanceof AimSpec.Salvo s ? s : null;
         if (page != HoloPage.TARGET || screen.tab != 1 || overlay != 0 || !screen.bound() || client.isPaused()) {
             targetTable.trace.cancel();
@@ -432,7 +442,7 @@ final class BridgeTactical {
             }
             if (page == HoloPage.TARGET) {
                 targetCard(box);
-                if (!table.warming && inset > .02 && overlay == 0) {
+                if (!table.warming && !sheetOpen && inset > .02 && overlay == 0) {
                     firingView(client, box);
                 }
             } else if (page == HoloPage.WEAPONS || page == HoloPage.DEFENSE) {
@@ -1034,7 +1044,17 @@ final class BridgeTactical {
             px += g.u(width + 16);
             i++;
         }
+        if (sheetOpen) {
+            contactSheet(box);
+            return;
+        }
+        if (detail) {
+            contactKeys(box);
+        }
         drawAssessment(box);
+        if (!detail) {
+            contactKeys(box);
+        }
         if (table.assembled()) {
             slider();
         }
@@ -1111,7 +1131,8 @@ final class BridgeTactical {
     }
 
     private long assessed = -1, seen, previous;
-    private double cardHeight, cardHover, hullLevel, readHeight, readHover;
+    private final AssessmentMotion assessmentMotion = new AssessmentMotion();
+    private double cardHover, hullLevel, readHeight, readHover;
     private long readAt, readSeen;
     private final double[] levels = new double[6];
     private final long[] faceUntil = new long[6];
@@ -1171,8 +1192,134 @@ final class BridgeTactical {
         g.text(t("scanning_her"), header.x() + g.u(18), mid, header.w() * .68, DIM);
     }
 
+    String infoState() {
+        return (sheetOpen ? " info=open" : "") + (detail ? "" : " readout=folded")
+                + (sheetOpen && !sheetAvailable() ? " info=waiting" : "");
+    }
+
+    private boolean sheetAvailable() {
+        var report = contact(f);
+        return report != null && f.reportHeldTicks <= 40 && report.ageTicks() <= 40 - f.reportHeldTicks
+                && report.state() == dev.voidcraft.model.sensor.ContactState.TRACKED && !f.foreignTarget;
+    }
+
+    private void contactKeys(Box box) {
+        int y = box.bottom() - g.u(28);
+        long token = f.designated.token().value();
+        g.pictured(new Box(box.x() + g.u(4), y, g.u(29), g.u(25)), BridgeIcon.INFO, t("info"),
+                CYAN, false, f.seatDesignates() && !f.foreignTarget ? () -> sheet.open(token, f.nowMs) : null, true);
+        if (TacticalContactSheet.moved(screen.targetZoom, screen.cut, screen.targetPitch, screen.panX)) {
+            g.pictured(new Box(box.x() + g.u(68), y, g.u(29), g.u(25)), BridgeIcon.VIEW, t("reset_view"),
+                    CYAN, false, () -> {
+                        releasePreset();
+                        table.orient(f.nowMs, false);
+                        screen.targetYaw = 2.35;
+                        screen.targetPitch = .36;
+                        screen.targetZoom = screen.cut = 1;
+                        screen.panX = screen.panY = 0;
+                    }, true);
+        }
+    }
+
+    private String plants(TacticalContactSheet.Plants count) {
+        return count.known() ? Component.translatable("voidcraft.tactical.bridge.running_plants",
+                count.online(), count.total()).getString() : t("not_read");
+    }
+
+    private String rating() {
+        var value = TacticalContactSheet.exact(contact(f),
+                dev.voidcraft.model.sensor.KnowledgeField.REACTOR_OUTPUT_EXACT);
+        return value.isPresent() ? String.format(Locale.ROOT, "%,d W", value.getAsLong()) : t("not_read");
+    }
+
+    private String sizeBand() {
+        var target = f.designated;
+        String band = target != null && target.sized()
+                ? TacticalLens.sizeBand(target.sizeBucket(), target.sizeBucketCount()) : "";
+        return band.isEmpty() ? t("not_read") : band;
+    }
+
+    private void contactSheet(Box box) {
+        var report = contact(f);
+        double e = sheet.arrival(f.nowMs, f.config.motionReduced());
+        int x = box.x() + g.u(4), top = box.y() + g.u(27);
+        int w = Math.min(g.u(330), box.w() - g.u(8)), h = Math.min(g.u(236), box.bottom() - top - g.u(4));
+        int y = top + g.u((1 - e) * 18);
+        double opacity = g.p.alpha;
+        g.p.alpha *= e;
+        g.hit(new Box(box.x(), top, box.w(), box.bottom() - top), null, null);
+        g.fill(box.x(), top - g.k, w + g.u(8), h + g.u(6), 0x02060a, .88);
+        g.panel(new Box(x, y, w, h), CYAN);
+        g.print(t("all_about_her"), x + g.u(9), y + 13.25 * g.k, w - g.u(40), 1.5, CYAN, 0);
+        var close = new Box(x + w - g.u(26), y + g.u(4), g.u(22), g.u(19));
+        g.button(close, CYAN, false, true);
+        BridgeIcon.NO.draw(g, close.x() + close.w() * .5, close.y() + close.h() * .5, g.u(11), INK, 1);
+        g.hit(close, sheet::close, null);
+        var rows = new Box(x + g.u(9), y + g.u(28), w - g.u(18), h - g.u(28));
+        if (!sheetAvailable()) {
+            g.text(t("scanning_her"), rows.x(), rows.y() + g.u(5), rows.w(), DIM);
+            g.p.alpha = opacity;
+            return;
+        }
+        double step = Math.min(15, (h / g.k - 90) / 8);
+        boolean deep = report.tier() == dev.voidcraft.model.sensor.ScanTier.DEEP;
+        String unknown = t("not_read");
+        var code = TacticalContactSheet.exact(report, dev.voidcraft.model.sensor.KnowledgeField.SHIELD_FREQUENCY_EXACT);
+        String frequency = deep && code.isPresent()
+                ? Component.translatable("voidcraft.tactical.frequency_value", code.getAsLong() / 10.).getString()
+                : unknown;
+        int face = toward();
+        var count = TacticalContactSheet.Plants.read(parts);
+        String[] labels = {"size", "blocks", "crew", "shield_code", "shield_facing", "plant_count",
+                "rated_power", "parts_found"};
+        String[] values = {sizeBand(), unknown, deep ? crewReading() : unknown, frequency,
+                face < 0 ? unknown : faceValue(face, facePercent(face)), deep ? plants(count) : unknown,
+                deep ? rating() : unknown, deep && !parts.isEmpty() ? String.valueOf(parts.size()) : unknown};
+        for (int i = 0; i < labels.length; i++) {
+            int ink = values[i].equals(unknown) ? DIM : i == 5 && count.online() == 0 ? RED : WHITE;
+            metric(rows, rows.y() + g.u(i * step + 3.5), t(labels[i]), values[i], ink);
+        }
+        int heading = rows.y() + g.u(8 * step + 1);
+        g.text(t("last_looked"), rows.x(), heading + g.u(3.5), rows.w(), DIM);
+        var hull = dev.voidcraft.adapter.fabric.client.sensor.HullSilhouetteClientState
+                .shown(report.token(), f.science).map(s -> s.silhouette()).orElse(null);
+        int mask = deep ? TacticalContactSheet.regions(hull, parts) : 0;
+        int age = (report.ageTicks() + f.reportHeldTicks) / 20;
+        for (var area : HullArea.values()) {
+            boolean seen = (mask & 1 << area.ordinal()) != 0;
+            int colour = seen ? GREEN : 0x5a6e78;
+            int width = (rows.w() - g.u(6)) / 3;
+            int left = rows.x() + area.third() * (width + g.u(3));
+            int row = heading + g.u(area.upper() ? 11 : 26);
+            g.paint(left, row, width, g.u(13), 3, colour, blend(0x0a1a24, colour, .28), 0x060f16, 1, 1, .9);
+            var region = Component.translatable("voidcraft.tactical.aim.key.area." + lower(area));
+            String label = seen ? Component.translatable("voidcraft.tactical.bridge.area_age",
+                    region, age).getString() : t("not_seen");
+            g.print(label, left + width * .5, row + 6.5 * g.k, width - g.u(3), 1, seen ? WHITE : DIM, 1);
+        }
+        int bottom = heading + g.u(44);
+        if (bottom + g.u(20) < y + h) {
+            g.pictured(new Box(rows.x(), bottom, rows.w(), g.u(20)), BridgeIcon.SCAN, t("scan_again"),
+                    CYAN, false, send(TacticalFireControlButtons.SCAN_TARGET), false);
+        }
+        g.p.alpha = opacity;
+    }
+
     static int assessmentHeight(boolean deep, boolean expanded) {
         return !deep ? 53 : expanded ? 163 : 64;
+    }
+
+    /** Her.card keeps its layout height across contacts. Only its painted area starts closed. */
+    static final class AssessmentMotion {
+        double height, reveal;
+
+        double step(double age, int target, double dt, boolean still) {
+            reveal = still ? 1 : BridgeGlass.out((age - .15) / .35);
+            if (reveal > 0) {
+                height = meterStep(height, target, dt, 12, still);
+            }
+            return height * reveal;
+        }
     }
 
     static double meterStep(double last, double value, double dt, int rate, boolean still) {
@@ -1190,7 +1337,6 @@ final class BridgeTactical {
         if (assessed != f.designated.token().value()) {
             assessed = f.designated.token().value();
             seen = previous = f.nowMs - Math.max(0, Math.min(250, table.buildMillis(assessed)));
-            cardHeight = 0;
             cardHover = 0;
             hullLevel = -1;
             readSeen = 0;
@@ -1201,14 +1347,20 @@ final class BridgeTactical {
         double dt = Math.min(.25, (f.nowMs - previous) * .001);
         previous = f.nowMs;
         double age = (f.nowMs - seen) * .001;
-        double reveal = still ? 1 : 1 - Math.pow(1 - Math.max(0, Math.min(1, (age - .15) / .35)), 3);
         var report = contact(f);
         boolean deep = report != null && report.tier() == dev.voidcraft.model.sensor.ScanTier.DEEP;
-        cardHeight = meterStep(cardHeight, assessmentHeight(deep, info), dt, 12, still);
-        int h = Math.min(box.bottom() - y - g.u(22), g.u(cardHeight * reveal));
-        if (h < 4) {
-            return;
+        double visible = assessmentMotion.step(age, assessmentHeight(deep, info), dt, still);
+        int h = Math.min(box.bottom() - y - g.u(22), g.u(visible));
+        if (h >= g.u(4)) {
+            assessmentCard(box, new Box(x, y, w, h), age, dt, still, deep);
         }
+        // The readout slides in immediately, including the 150 ms before the card opens.
+        assessmentReadout(box, x, y + g.u(assessmentMotion.height + 7), w, dt, still);
+    }
+
+    private void assessmentCard(Box box, Box card, double age, double dt, boolean still, boolean deep) {
+        int x = card.x(), y = card.y(), w = card.w(), h = card.h();
+        double reveal = assessmentMotion.reveal;
         var relation = f.designated.relation().orElse(null);
         int colour = relation == null || f.config.colorSafePalette() ? f.relationRgb(relation) : switch (relation) {
             case HOSTILE -> RED;
@@ -1219,7 +1371,6 @@ final class BridgeTactical {
         g.p.additive();
         g.fill(x + .3 * g.k, box.y() + g.u(24), 1.2 * g.k, g.u(21), colour, .85 * reveal);
         g.p.normal();
-        Box card = new Box(x, y, w, h);
         g.hit(card, () -> info = !info, null);
         cardHover = meterStep(cardHover, f.over(card) ? 1 : 0, dt, 14, still);
         g.paint(x, y, w, h, 4, blend(0x2f7f9c, colour, .6), blend(0x123140, colour, .13 + .08 * cardHover),
@@ -1267,7 +1418,9 @@ final class BridgeTactical {
         }
         assessmentShields(l, r, y, bar, colour, dt, still, deep);
         g.p.unclip();
-        int top = y + g.u(cardHeight + 7);
+    }
+
+    private void assessmentReadout(Box box, int x, int top, int w, double dt, boolean still) {
         int space = box.bottom() - top - g.u(8);
         if (space >= g.u(44)) {
             if (readSeen == 0 || f.nowMs - readSeen > 300) {
@@ -1955,35 +2108,13 @@ final class BridgeTactical {
             y += g.u(14.5);
             metric(panel, y, t("hull2"), hull(), hullTint());
             y += g.u(12);
-            int plants = 0, online = 0;
-            boolean known = true;
-            for (var part : parts) {
-                if (part.type() == SubsystemClass.POWER_PLANT) {
-                    plants++;
-                    known &= part.hp() >= 0;
-                    if (part.hp() > 45) {
-                        online++;
-                    }
-                }
-            }
-            String power = known && plants > 0 ? Component.translatable("voidcraft.tactical.bridge.running_plants",
-                    online, plants).getString() : t("not_read");
+            var count = TacticalContactSheet.Plants.read(parts);
             if (y + g.u(7.5) <= panel.bottom()) {
-                metric(panel, y, t("plant_count"), power, known && plants > 0 && online == 0 ? RED : WHITE);
+                metric(panel, y, t("plant_count"), plants(count), count.known() && count.online() == 0 ? RED : WHITE);
                 y += g.u(12);
             }
             if (y + g.u(7.5) <= panel.bottom()) {
-                var reading = contact(f);
-                String powerRating = t("not_read");
-                if (reading != null) {
-                    var field = dev.voidcraft.model.sensor.KnowledgeField.REACTOR_OUTPUT_EXACT;
-                    for (var value : reading.entriesOf(field)) {
-                        if (value.value() instanceof dev.voidcraft.model.sensor.DisclosedValue.Exact watts) {
-                            powerRating = String.format(Locale.ROOT, "%,d W", watts.value());
-                            break;
-                        }
-                    }
-                }
+                String powerRating = rating();
                 metric(panel, y, t("rated_power"), powerRating, powerRating.equals(t("not_read")) ? DIM : WHITE);
                 y += g.u(12);
             }
@@ -1992,10 +2123,8 @@ final class BridgeTactical {
                 y += g.u(12);
             }
             if (y + g.u(7.5) <= panel.bottom()) {
-                var target = f.designated;
-                String band = target != null && target.sized()
-                        ? TacticalLens.sizeBand(target.sizeBucket(), target.sizeBucketCount()) : "";
-                metric(panel, y, t("size"), band.isEmpty() ? t("not_read") : band, band.isEmpty() ? DIM : WHITE);
+                String band = sizeBand();
+                metric(panel, y, t("size"), band, band.equals(t("not_read")) ? DIM : WHITE);
                 y += g.u(12);
             }
             if (y + g.u(7.5) <= panel.bottom()) {

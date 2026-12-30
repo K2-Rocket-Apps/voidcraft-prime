@@ -687,6 +687,37 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
 
 ## Current handover
 
+- [x] Run 143 opened INFO from the folded readout and closed it with
+      the corner key. VIEW restored the cut from 57% to 100%. TARGET
+      remained locked with no fire or engagement. Verified 517 tests
+      and clean formatting, source and bytecode checks. The four
+      matching demo clicks exposed unsupported arrows in the area
+      names, the missing VIEW glyph in the footer and a different
+      footer width and anchor. The demo's SIM editor is excluded
+      because its buttons would change the encounter directly.
+
+- [x] Run 141 held lock and stopped on Disable after 28 shots with 21
+      hits. All 1,647 submitted frames had increasing timestamps and
+      nonblank pixels. The lock, CAMERA and final FLEET stills matched
+      the sampled pixels of their recorded frames. MAP differed by
+      0.37 levels per channel on average. Reviewed the six pages and
+      checked playback of nine sections at normal and quarter speeds.
+      Verified 18 exported chapters, 14 viewer tabs, both audio tracks
+      and 515 tests. Format and both architecture checks were clean.
+- [ ] At 150 ms the new readout was visible in 141 and still hidden
+      in 139. The reference already showed it at 50 ms. The ship's
+      real designation arrived later in the game. Mean channel error
+      over the readout between 150 and 350 ms fell from 21.59 to 19.51.
+      Compare the first current report separately from the click.
+- [ ] With capture enabled the 141 draw rate was 39.1 fps in assembly,
+      15.9 during combat and 13.5 on CAMERA. The longest combat draw
+      interval fell from 511 to 133.3 ms but the median grew from 56.4
+      to 64 ms. Do not infer a frame rate improvement from this run.
+- [x] Run 142 caught a failed INFO click after folding the readout. Keep
+      the failed stills separate. Do not count a painted button as proof
+      that its hit area works. A separate format check flagged a 123
+      character line in the new power reading helper.
+
 - [x] Run 140 opened the interactive scenario on the primary display
       at (480, 246), focused at 1600 × 900. The test stopped on TARGET
       with five contacts, DEEP and LOCKED at quality 896 on contact 1.

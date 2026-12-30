@@ -41,6 +41,9 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4d;
 import org.joml.Vector3d;
 import org.lwjgl.glfw.GLFW;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL15;
+import org.lwjgl.opengl.GL21;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -53,7 +56,8 @@ public final class TacticalPlaytest implements ClientModInitializer {
     private enum Phase { TITLE, JOIN, BUILD, STAGE, START, BOARD, OPEN, PAIRED, CONTACTS, LOCK, PICK, POWER, FIRE, ANSWER,
         HOLD, TOUR, CUT, RESTORE, RESTORED, BLOCKS, PICKED, LIKE, GUN_CARD, GUN_REPLY, LENS, CLEAR, PRESET, NETWORK_TAB,
         NETWORK_ACK, NETWORK_CLEAR, ENGAGE, STOP, MAP_SWITCH, MAP_BACK, FLEET_DRAG, FLEET_REPLY, BLADE, RETURN,
-        NEXT_ECHO, REACQUIRE, REVEALING, DISABLED_MAP, OBSERVER, SURVEY_OUTER, WAVES, VERIFY, DONE }
+        NEXT_ECHO, REACQUIRE, REVEALING, DISABLED_MAP, OBSERVER, SURVEY_OUTER, WAVES,
+        INFO_KEYS, INFO_OPEN, INFO_CLOSED, INFO_RESET, VERIFY, DONE }
 
     private Phase phase = Phase.TITLE;
     private final Capture capture = new Capture();
@@ -108,6 +112,9 @@ public final class TacticalPlaytest implements ClientModInitializer {
         private java.nio.channels.FileChannel frames;
         private java.io.BufferedWriter timing;
         private java.nio.ByteBuffer pixels;
+        private static final int PACK = GL21.GL_PIXEL_PACK_BUFFER;
+        private final int[] transfers = new int[3];
+        private int written;
         private long origin, last;
         private int count;
         private boolean disabled;
@@ -130,7 +137,8 @@ public final class TacticalPlaytest implements ClientModInitializer {
                 return;
             }
             long now = System.nanoTime();
-            if (now - last < (ENDURANCE ? 30_000_000L : 22_000_000L) || count >= 3600) {
+            long period = phase == Phase.REVEALING ? 16_000_000L : ENDURANCE ? 30_000_000L : 22_000_000L;
+            if (now - last < period || count >= 3600) {
                 return;
             }
             var target = client.getMainRenderTarget();
@@ -148,30 +156,60 @@ public final class TacticalPlaytest implements ClientModInitializer {
                 throw new IOException("The recording window changed size");
             }
             last = now;
-            int previous = org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL11.GL_TEXTURE_BINDING_2D);
+            int previous = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+            int pack = GL11.glGetInteger(GL21.GL_PIXEL_PACK_BUFFER_BINDING);
+            Path sound = directory.resolve("tactical.wav");
+            long audioBytes = Files.exists(sound) ? Files.size(sound) : 0;
             target.bindRead();
             try {
-                pixels.clear();
-                org.lwjgl.opengl.GL11.glGetTexImage(org.lwjgl.opengl.GL11.GL_TEXTURE_2D, 0,
-                        org.lwjgl.opengl.GL11.GL_RGBA, org.lwjgl.opengl.GL11.GL_UNSIGNED_BYTE, pixels);
+                // Keep presentation time and audio at submission. Read back only the oldest
+                // image before reusing its buffer, so this draw need not wait for its own GPU work.
+                int slot = count % transfers.length;
+                if (transfers[slot] == 0) {
+                    transfers[slot] = GL15.glGenBuffers();
+                    GL15.glBindBuffer(PACK, transfers[slot]);
+                    GL15.glBufferData(PACK, pixels.capacity(), GL15.GL_STREAM_READ);
+                } else {
+                    writeOldest();
+                }
+                GL15.glBindBuffer(PACK, transfers[slot]);
+                GL11.glGetTexImage(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, 0L);
             } finally {
+                GL15.glBindBuffer(PACK, pack);
                 com.mojang.blaze3d.platform.GlStateManager._bindTexture(previous);
             }
+            timing.write(count++ + "\t" + (now - origin) * 1e-9 + "\t" + phase + "\t" + page
+                    + "\t" + width + "\t" + height + "\t" + audioBytes + "\n");
+        }
+
+        private void writeOldest() throws IOException {
+            GL15.glBindBuffer(PACK, transfers[written % transfers.length]);
+            pixels.clear();
+            GL15.glGetBufferSubData(PACK, 0L, pixels);
             while (pixels.hasRemaining()) {
                 frames.write(pixels);
             }
-            Path sound = directory.resolve("tactical.wav");
-            timing.write(count++ + "\t" + (now - origin) * 1e-9 + "\t" + phase + "\t" + page
-                    + "\t" + width + "\t" + height + "\t" + (Files.exists(sound) ? Files.size(sound) : 0) + "\n");
+            written++;
         }
 
         void finish() throws IOException {
             if (frames != null) {
-                timing.close();
-                frames.close();
-                frames = null;
-                pixels = null;
-                LOG.info("TACTICALTEST recorded {} frames", count);
+                int pack = GL11.glGetInteger(GL21.GL_PIXEL_PACK_BUFFER_BINDING);
+                try (var file = frames; var log = timing) {
+                    while (written < count) {
+                        writeOldest();
+                    }
+                } finally {
+                    GL15.glBindBuffer(PACK, pack);
+                    for (int id : transfers) {
+                        if (id != 0) {
+                            GL15.glDeleteBuffers(id);
+                        }
+                    }
+                    frames = null;
+                    pixels = null;
+                }
+                LOG.info("TACTICALTEST recorded {} frames", written);
             }
         }
     }
@@ -480,6 +518,11 @@ public final class TacticalPlaytest implements ClientModInitializer {
                     logShells("lock");
                 }
                 grab(client, "02-locked");
+                if (!SMOKE && RANGE && "1".equals(System.getenv("VOIDCRAFT_TACTICAL_INFO"))) {
+                    clickAt(client, 61. / 1600, 384. / 900);
+                    next(Phase.INFO_KEYS, 16);
+                    return;
+                }
                 if (SMOKE && !ENDURANCE && "1".equals(System.getenv("VOIDCRAFT_TACTICAL_EARLY_CUT"))) {
                     next(Phase.CUT, 2);
                     return;
@@ -507,6 +550,36 @@ public final class TacticalPlaytest implements ClientModInitializer {
                 } else {
                     next(Phase.VERIFY, 2);
                 }
+            }
+            case INFO_KEYS -> {
+                grab(client, "folded");
+                if (!((TacticalHoloScreen) client.screen).harnessState().contains("readout=folded")) {
+                    throw new IllegalStateException("Tactical readout did not fold");
+                }
+                clickAt(client, 49. / 1600, 740. / 900);
+                next(Phase.INFO_OPEN, 15);
+            }
+            case INFO_OPEN -> {
+                grab(client, "info");
+                if (!((TacticalHoloScreen) client.screen).harnessState().contains("info=open")) {
+                    throw new IllegalStateException("INFO did not open from the folded desk");
+                }
+                clickAt(client, 850. / 1600, 167. / 900);
+                next(Phase.INFO_CLOSED, 8);
+            }
+            case INFO_CLOSED -> {
+                if (((TacticalHoloScreen) client.screen).harnessState().contains("info=open")) {
+                    throw new IllegalStateException("The sheet close key was covered");
+                }
+                next(Phase.CUT, 2);
+            }
+            case INFO_RESET -> {
+                grab(client, "restored-view");
+                if (!((TacticalHoloScreen) client.screen).harnessState().contains("cut=100 ")) {
+                    throw new IllegalStateException("VIEW did not reset the cut");
+                }
+                clickAt(client, 61. / 1600, 384. / 900);
+                next(Phase.VERIFY, 18);
             }
             case OBSERVER -> {
                 grab(client, "observer");
@@ -615,6 +688,11 @@ public final class TacticalPlaytest implements ClientModInitializer {
             }
             case RESTORE -> {
                 grab(client, tourPage == 2 ? "early-cut" : "07-cut");
+                if (!SMOKE) {
+                    clickAt(client, 220. / 1600, 740. / 900);
+                    next(Phase.INFO_RESET, 16);
+                    return;
+                }
                 var glass = (TacticalHoloScreen) client.screen;
                 var window = client.getWindow();
                 double x = window.getGuiScaledWidth() * (954. / 1600);

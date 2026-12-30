@@ -5,9 +5,66 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.client.tactical.holo.HoloLayout.Box;
+import dev.voidcraft.contract.sensor.HullSilhouetteProjection;
+import dev.voidcraft.model.sensor.ContactToken;
+import dev.voidcraft.model.sensor.DisclosedValue;
+import dev.voidcraft.model.sensor.SubsystemClass;
 import org.junit.jupiter.api.Test;
 
 class TacticalSegmentTest {
+    @Test
+    void infoRegionsRequireAMatchingCellAndNeverRememberWithdrawnReports() {
+        var marker = new HullSilhouetteProjection.Marker(11, 20, 15, -.77f, .2f, .29f);
+        var hull = new HullSilhouetteProjection(new ContactToken(4), 16, 5, 8, new java.util.BitSet(),
+                java.util.List.of(marker));
+        var observed = new TargetDesk.Part(0, SubsystemClass.POWER_PLANT, 70,
+                new DisclosedValue.Vector(11, 20, 15, 1));
+        var another = new TargetDesk.Part(0, SubsystemClass.POWER_PLANT, -1,
+                new DisclosedValue.Vector(11, 20, 19, 1));
+        assertEquals(2, TacticalContactSheet.regions(hull, java.util.List.of(observed)));
+        assertEquals(0, TacticalContactSheet.regions(hull, java.util.List.of(another)));
+        assertEquals(0, TacticalContactSheet.regions(null, java.util.List.of(observed)));
+        assertEquals(0, TacticalContactSheet.regions(hull, java.util.List.of()));
+        assertFalse(TacticalContactSheet.Plants.read(java.util.List.of(observed, another)).known());
+    }
+
+    @Test
+    void infoSheetUsesOnlyTheCurrentContactsDisclosedMarkerAreas() {
+        var seen = new TacticalContactSheet();
+        seen.open(14, 1000);
+        assertTrue(seen.visible(14, true));
+        assertEquals(.875, seen.arrival(1120, false), 1e-9);
+        assertEquals(1, seen.arrival(1000, true));
+        assertFalse(seen.visible(15, true));
+        assertFalse(seen.visible(14, true));
+        seen.open(14, 1400);
+        assertFalse(seen.visible(14, false));
+        assertFalse(seen.visible(14, true));
+        assertEquals(0, TacticalContactSheet.area(-.7, -.2));
+        assertEquals(3, TacticalContactSheet.area(0, .1));
+        assertEquals(5, TacticalContactSheet.area(.95, .4));
+        assertFalse(TacticalContactSheet.moved(1, 1, .36, 0));
+        assertTrue(TacticalContactSheet.moved(1, .61, .36, 0));
+        assertTrue(TacticalContactSheet.moved(1.2, 1, .36, 0));
+    }
+
+    @Test
+    void readoutStartsBeforeTheContactCardAndKeepsItsOffsetOnHandoff() {
+        var motion = new BridgeTactical.AssessmentMotion();
+        assertEquals(0, motion.step(.10, 64, .02, false));
+        assertEquals(0, motion.height);
+        assertEquals(0, motion.step(.15, 64, .05, false));
+        double open = motion.step(.20, 64, .05, false);
+        assertEquals(64 * (1 - Math.exp(-.6)), motion.height, 1e-9);
+        assertEquals(motion.height * (1 - Math.pow(6. / 7, 3)), open, 1e-9);
+        motion.step(1, 64, 1, false);
+        double offset = motion.height;
+        assertEquals(0, motion.step(.09, 53, .09, false));
+        assertEquals(offset, motion.height);
+        assertEquals(53 + (offset - 53) * Math.exp(-1.2), motion.step(.5, 53, .1, false), 1e-9);
+        assertEquals(163, motion.step(0, 163, 0, true));
+    }
+
     @Test
     void assessmentOpensOnlyTheRowsTheScanCanShow() {
         assertEquals(53, BridgeTactical.assessmentHeight(false, false));

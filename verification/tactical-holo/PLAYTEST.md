@@ -44,6 +44,25 @@ Repeat the drag in the demo. Compare both views after about 1.5 seconds using
 `disabled-5.png`. The shot log includes the requested yaw and pitch in radians.
 The client still limits the optical viewpoint to its own ship's chase orbit.
 
+For the interactive INFO check use the default 1600 by 900 viewport with
+`VOIDCRAFT_TACTICAL_RANGE` and `VOIDCRAFT_TACTICAL_INFO` both set to `1`.
+Launch without `-Smoke`. Once the escort is locked the harness clicks the
+Tactical readout bar at (61, 384), then INFO at (49, 740), the close key
+at (850, 167) and the cut slider at (954, 432). After a five pixel drag
+downwards it clicks VIEW at (220, 740), verifies the restored cut and
+unfolds the readout. Compare `folded.png`, `info.png`, `early-cut.png`
+and `restored-view.png` with the same sequence in the bridge demo.
+Each area only lights up if the current report has a matching subsystem
+marker. Its clock is the age of the observation containing that position.
+The sensor channel does not include a separate timestamp for each area.
+
+The smoke recorder queues three pixel buffers. Each timing row belongs to
+the rendered frame submitted at that moment. The harness writes the oldest
+frame first, restores the previous pack binding and drains the remaining
+frames on completion. At 1600 by 900 check that the raw file has 5,760,000
+bytes for each data row of `frames.tsv`. Compare the last FLEET sample
+against the final page screenshot before removing the raw capture.
+
 Set `VOIDCRAFT_TACTICAL_CARD` to `1` during the Disable smoke test to expand
 and collapse the contact card. Click at (176, 202) in the 1600 by 900 demo
 around four seconds into the volley. Click again about two seconds later.
