@@ -29,6 +29,18 @@ import org.junit.jupiter.api.Test;
  * id, and each bank key's id is pinned to its meaning — a key's id is all the server reads.
  */
 class TacticalButtonIdTest {
+    @Test
+    void familyKeyCanOnlyNameOneOfTheFourBankFamilies() {
+        for (var family : BankFamily.values()) {
+            assertEquals(family, TacticalGunPacket.family(TacticalGunPacket.key(family)));
+        }
+        for (int key = 0; key <= 255; key++) {
+            if (key == 0 || key > 4) {
+                assertTrue(TacticalGunPacket.family(key) == null);
+            }
+        }
+    }
+
 
     private static final ShipKey SHIP = new ShipKey(42L);
 

@@ -260,6 +260,18 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         return screen instanceof TacticalHoloScreen && page == HoloPage.VIEW;
     }
 
+    void fireFamily(dev.voidcraft.model.firecontrol.BankFamily family) {
+        if (!bound() || frame == null || !frame.seatDesignates() || frame.foreignTarget) {
+            return;
+        }
+        var packet = net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create();
+        packet.writeInt(menu.containerId);
+        packet.writeLong(frame.designated.token().value());
+        packet.writeByte(dev.voidcraft.adapter.fabric.bridge.TacticalGunPacket.key(family));
+        net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(
+                dev.voidcraft.adapter.fabric.bridge.TacticalGunPacket.CHANNEL, packet);
+    }
+
     void submitSet(long token, int bits) {
         submitSet(token, bits, 0);
     }

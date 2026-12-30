@@ -215,6 +215,10 @@ final class BridgeTactical {
             logEvent(t(volley.stoppedBy()), GOLD);
         }
         Box box = tableBounds();
+        if (page != HoloPage.WEAPONS || overlay != 0 || !armed()) {
+            confirmUntil = 0;
+        }
+        table.gun = gun;
         table.selectedFace = face;
         if (page == HoloPage.TARGET) {
             for (int i = 0; i < 6; i++) {
@@ -1409,34 +1413,92 @@ final class BridgeTactical {
         enemy(b, y + g.u(62));
     }
 
+    private final double[] loaded = new double[WeaponFamily.values().length];
+    private long gunAt, confirmUntil, confirmToken;
+    private WeaponFamily gun;
+
+    private boolean armed() {
+        return confirmUntil > f.nowMs && f.seatDesignates() && confirmToken == f.designated.token().value();
+    }
+
+    private void gunPress(WeaponFamily family, boolean available) {
+        TacticalHoloScreen.family(family);
+        gun = family;
+        if (net.minecraft.client.gui.screens.Screen.hasShiftDown()) {
+            confirmUntil = 0;
+            overlay = 4;
+            return;
+        }
+        if (!available) {
+            confirmUntil = 0;
+            return;
+        }
+        boolean confirmed = armed();
+        confirmUntil = 0;
+        if (family == WeaponFamily.NULLSTAR) {
+            if (confirmed) {
+                screen.send(BUTTON_TACTICAL_NULLSTAR_LAUNCH);
+            } else {
+                confirmUntil = f.nowMs + 3000;
+                confirmToken = f.designated.token().value();
+            }
+        } else if (family == WeaponFamily.FLAK) {
+            screen.send(BUTTON_TACTICAL_FLAK_BARRAGE);
+        } else {
+            family.bank().ifPresent(screen::fireFamily);
+        }
+    }
+
     private void guns() {
         int y = heading(t("click_a_gun_to_shoot"), f.designated == null ? t("pick_a_ship")
                 : t("aimed_at") + " " + upper(f.designatedLabel()));
+        double dt = gunAt == 0 || f.config.motionReduced() ? 10 : (f.nowMs - gunAt) * .001;
+        gunAt = f.nowMs;
         int i = 0;
-        for (var weapon : List.of(WeaponFamily.BEAMS, WeaponFamily.PHASERS, WeaponFamily.TUBES,
-                WeaponFamily.NULLSTAR, WeaponFamily.FLAK, WeaponFamily.SPINAL, WeaponFamily.POINT_DEFENSE)) {
-            var card = f.board.card(weapon).orElse(null);
+        int count = f.board.cards().size() - (f.board.card(WeaponFamily.POINT_DEFENSE).isPresent() ? 1 : 0);
+        int columns = count == 4 ? 2 : Math.max(1, Math.min(3, count));
+        boolean target = f.seatDesignates() && !f.foreignTarget && screen.bound();
+        for (var family : List.of(WeaponFamily.BEAMS, WeaponFamily.PHASERS, WeaponFamily.SPINAL,
+                WeaponFamily.TUBES, WeaponFamily.NULLSTAR, WeaponFamily.FLAK)) {
+            var card = f.board.card(family).orElse(null);
             if (card == null) {
                 continue;
             }
-            var family = card.family();
-            Box at = cell(b, i++, 3, y, g.u(29));
-            boolean chosen = f.board.selected() == family;
-            g.button(at, BridgeIcon.tint(family), chosen, true);
+            Box at = cell(b, i++, columns, y, g.u(31));
+            boolean locking = family == WeaponFamily.TUBES && target
+                    && f.lock != dev.voidcraft.model.lock.LockState.LOCKED;
+            boolean bearing = family.bank().map(bank -> f.readiness.stream().flatMap(r -> r.banks().stream())
+                    .anyMatch(r -> r.bank().family() == bank && r.readyBearing() > 0)).orElse(true);
+            boolean available = target && card.ready() > 0 && bearing && !locking
+                    && (family != WeaponFamily.FLAK || f.banks.barrage().enabled());
+            int tint = BridgeIcon.tint(family);
+            g.button(at, tint, gun == family, target);
             BridgeIcon.weapon(family).draw(g, at.x() + g.u(9), at.y() + g.u(10), g.u(11),
-                    BridgeIcon.tint(family), 1);
-            g.print(upper(Component.translatable(family.nameKey())), at.x() + at.w() * .57,
-                    at.y() + g.u(8), at.w() - g.u(18), .98, INK, 1);
-            g.print(card.ready() + " " + t("of") + " " + card.total(), at.x() + at.w() * .5, at.y() + g.u(18),
-                    at.w() - 5, .91, card.ready() > 0 ? GREEN : DIM, 1);
-            g.fill(at.x() + 4, at.bottom() - 3, at.w() - 8, 1, BridgeIcon.tint(family), 1);
-            g.hit(at, () -> {
-                TacticalHoloScreen.family(family);
+                    card.ready() > 0 ? tint : DIM, 1);
+            String name = family == WeaponFamily.NULLSTAR && armed() ? t("tap_again")
+                    : family == WeaponFamily.TUBES ? t("torpedo") : upper(Component.translatable(family.nameKey()));
+            g.text(name, at.x() + g.u(17), at.y() + g.u(9), at.w() - g.u(18), WHITE);
+            String state = locking ? t("locking") : card.ready() == 0 ? t("loading")
+                    : target && !bearing ? t("cant_reach") : card.ready() + " " + t("of") + " " + card.total();
+            g.text(state, at.x() + g.u(17), at.y() + g.u(19), at.w() - g.u(18),
+                    !locking && card.ready() > 0 && (!target || bearing) ? GREEN : GOLD);
+            double value = (double) card.ready() / card.total();
+            int index = family.ordinal();
+            loaded[index] += (value - loaded[index]) * (1 - Math.exp(-8 * dt));
+            int bar = at.w() - g.u(10);
+            g.fill(at.x() + g.u(5), at.bottom() - g.u(5), bar, g.u(2), 0x02070b, .8);
+            g.fill(at.x() + g.u(5), at.bottom() - g.u(5), bar * loaded[index], g.u(2), tint, 1);
+            g.hit(at, () -> gunPress(family, available),
+                    Component.translatable("voidcraft.tactical.bridge.shift_mounts"));
+        }
+        y += Math.max(2, (i + columns - 1) / columns) * (g.u(31) + 3);
+        g.text(t("defense_guns"), b.x(), y + g.u(5), b.w(), DIM);
+        if (f.board.card(WeaponFamily.POINT_DEFENSE).isPresent()) {
+            g.hit(new Box(b.x(), y, b.w(), g.u(10)), () -> {
+                TacticalHoloScreen.family(WeaponFamily.POINT_DEFENSE);
                 overlay = 4;
             }, null);
         }
-        y += Math.max(2, (i + 2) / 3) * (g.u(29) + 3);
-        g.text(t("defense_guns"), b.x(), y + g.u(5), b.w(), DIM);
         y += g.u(11);
         int[] modes = {TacticalBankButtons.POINT_DEFENSE_OFF_ALL, TacticalBankButtons.POINT_DEFENSE_AUTO_ALL,
                 BUTTON_TACTICAL_POINT_DEFENSE_MANUAL};

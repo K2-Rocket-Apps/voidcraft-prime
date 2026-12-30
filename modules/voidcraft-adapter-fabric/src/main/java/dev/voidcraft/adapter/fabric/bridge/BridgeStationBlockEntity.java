@@ -2005,6 +2005,29 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                         order == null ? dev.voidcraft.model.targeting.AimSpec.centre() : order)), now);
     }
 
+    void fireFamily(ServerPlayer player, long token, dev.voidcraft.model.firecontrol.BankFamily family) {
+        if (!(level instanceof ServerLevel server) || !role.equals(StationRoles.TACTICAL)
+                || host.station().isEmpty() || attendedShip(player).isEmpty()) {
+            return;
+        }
+        StationGateway gateway = BridgeStationBridge.gateway().orElse(null);
+        var session = sessionOf(player);
+        if (gateway == null || session.isEmpty() || host.ship().isEmpty()) {
+            return;
+        }
+        var ship = host.ship().orElseThrow();
+        var current = BridgeStationBridge.statusSource().flatMap(source -> source.aimState(session.get(), ship, role));
+        var handle = host.shipHandle(gateway, dimensionOf(server), cellOf(worldPosition));
+        if (handle.isEmpty() || current.isEmpty() || current.get().token() != token) {
+            return;
+        }
+        var selector = new dev.voidcraft.model.firecontrol.BankSelector.Family(family);
+        var payload = new CommandPayload.BankFirePayload(selector, dev.voidcraft.model.firecontrol.AimMode.DESIGNATION);
+        gateway.submit(new CommandEnvelope(session.get(), NEXT_SEQUENCE.incrementAndGet(),
+                StationCommandKinds.WEAPON_REQUEST_BANK_FIRE, handle.get(), host.station().orElseThrow(),
+                new CommandTarget.OnShip(ship), payload), tick(server));
+    }
+
     private Optional<CommandAcknowledgement> handleTacticalButton(
             StationGateway gateway, SessionKey session, ShipHandle handle, int buttonId, TickStamp now,
             Player player, ServerLevel serverLevel) {

@@ -32,6 +32,7 @@ final class BridgeTable {
     private final TacticalEye eye = new TacticalEye();
     private final TacticalParts components = new TacticalParts();
     private boolean partDepth;
+    dev.voidcraft.client.tactical.holo.WeaponFamily gun;
     private final TacticalMarks marks = new TacticalMarks();
     private dev.voidcraft.model.firecontrol.FireResult lastResult;
     private long firedAt = -10000;
@@ -527,7 +528,16 @@ final class BridgeTable {
                 g.pass(BridgePrograms.GLASS);
                 for (var mount : f.own.orElseThrow().mounts()) {
                     double r = surface.unit * (236. / 255.) * 1.13;
-                    cube(mount.x(), mount.y(), mount.z(), r, BridgeIcon.tint(mount.family()), .94, 0);
+                    boolean defense = mount.family() == dev.voidcraft.client.tactical.holo.WeaponFamily.POINT_DEFENSE;
+                    boolean chosen = mount.family() == gun;
+                    var card = f.board.card(mount.family());
+                    boolean loading = card.isPresent() && card.get().ready() == 0;
+                    double alpha = defense ? gun == null ? 150. / 255 : 0
+                            : gun != null && !chosen ? .10 : loading ? .42 : 1;
+                    if (alpha > 0) {
+                        cube(mount.x(), mount.y(), mount.z(), r, BridgeIcon.tint(mount.family()),
+                                alpha, chosen ? 1 : 0);
+                    }
                 }
                 components.draw(g, camera, yaw, pitch, centreX, centreY, surface.unit, .65);
             }
