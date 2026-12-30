@@ -3178,7 +3178,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                 fireResultLedger, matchSides,
                                 // ADR-0187 D18: PURSUE and ENGAGE ALL follow a target through warp by her own
                                 // scanner and drive, under her crew's switches; nothing while no warp runtime runs.
-                                new dev.voidcraft.bootstrap.warp.WarpFollowPort(() -> warp, automationBook)), discoveredSubsystems, targetSolutions);
+                                new dev.voidcraft.bootstrap.warp.WarpFollowPort(() -> warp, automationBook)),
+                        discoveredSubsystems, targetSolutions);
         // ADR-0091: a course a pilot set keeps flying when they stand up; the keeper's seat yields it back
         // to the crew, and to ENGAGE ALL's own seat, with the course still flying.
         dev.voidcraft.application.automation.CourseKeeper courseKeeper =
@@ -5197,7 +5198,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             surveyRuntime.tick(server.getTickCount(), surveyed);
             timing.unassigned();
         }
-        // ADR-0193: right after it, every ship in warp surveys the end of her lane from the charts, and her crew are told.
+        // ADR-0193: right after it, every ship in warp surveys the end of her lane from the charts; her crew are told.
         dev.voidcraft.bootstrap.survey.WarpSurveyRuntime aheadRuntime = warpSurvey;
         if (aheadRuntime != null && surveyRuntime != null && navigationRuntime != null
                 && server.getTickCount() % dev.voidcraft.bootstrap.survey.WarpSurveyRuntime.PASS_TICKS == 0) {
@@ -6576,38 +6577,42 @@ public final class VoidcraftBootstrap implements ModInitializer {
         survey = runtime;
         // ADR-0193 (master plan R10): a ship in warp surveys the end of her lane from the charts. It reads the warp
         // through these two answers and never writes warp state.
-        warpSurvey = new dev.voidcraft.bootstrap.survey.WarpSurveyRuntime(new dev.voidcraft.domain.survey.WarpSurveyPass(
-                runtime.log(), new dev.voidcraft.domain.survey.WarpSurveyPass.Warps() {
-                    @Override
-                    public java.util.Collection<ShipKey> ships() {
-                        dev.voidcraft.bootstrap.warp.WarpRuntime running = warp;
-                        return running == null ? List.of() : running.ships();
-                    }
+        warpSurvey = new dev.voidcraft.bootstrap.survey.WarpSurveyRuntime(new dev.voidcraft.domain.survey
+                .WarpSurveyPass(runtime.log(), warpsForTheSurvey(), ship -> runtime.service()
+                        .map(service -> service.chartingGrades(ship)).orElse(java.util.Map.of())));
+    }
 
-                    @Override
-                    public Optional<dev.voidcraft.domain.survey.WarpSurveyPass.Underway> underway(ShipKey ship) {
-                        dev.voidcraft.bootstrap.warp.WarpRuntime running = warp;
-                        dev.voidcraft.bootstrap.navigation.NavigationRuntime charts = navigation;
-                        if (running == null || charts == null) {
-                            return Optional.empty();
-                        }
-                        dev.voidcraft.domain.warp.WarpRecord record = running.recordOf(ship);
-                        if (record.state() != dev.voidcraft.model.warp.Warp.State.TRANSIT || record.leg().isEmpty()) {
-                            return Optional.empty();
-                        }
-                        dev.voidcraft.domain.warp.WarpLeg leg = record.leg().get();
-                        Optional<dev.voidcraft.model.celestial.CelestialKey> toward =
-                                charts.service().catalog().systemOf(leg.to());
-                        Optional<dev.voidcraft.model.space.WorldPoint> arrival = running.arrivalOf(ship);
-                        if (toward.isEmpty() || arrival.isEmpty()) {
-                            return Optional.empty();
-                        }
-                        return Optional.of(new dev.voidcraft.domain.survey.WarpSurveyPass.Underway(leg.lane(),
-                                toward.get(), arrival.get(),
-                                dev.voidcraft.domain.warp.WarpMachine.reachedAt(record, running.clock())));
-                    }
-                }, ship -> runtime.service().map(service -> service.chartingGrades(ship))
-                        .orElse(java.util.Map.of())));
+    /** ADR-0193: what the warp holds, read only: the ships it holds and where one in transit with a leg is. */
+    private dev.voidcraft.domain.survey.WarpSurveyPass.Warps warpsForTheSurvey() {
+        return new dev.voidcraft.domain.survey.WarpSurveyPass.Warps() {
+            @Override
+            public java.util.Collection<ShipKey> ships() {
+                dev.voidcraft.bootstrap.warp.WarpRuntime running = warp;
+                return running == null ? List.of() : running.ships();
+            }
+
+            @Override
+            public Optional<dev.voidcraft.domain.survey.WarpSurveyPass.Underway> underway(ShipKey ship) {
+                dev.voidcraft.bootstrap.warp.WarpRuntime running = warp;
+                dev.voidcraft.bootstrap.navigation.NavigationRuntime charts = navigation;
+                if (running == null || charts == null) {
+                    return Optional.empty();
+                }
+                dev.voidcraft.domain.warp.WarpRecord record = running.recordOf(ship);
+                if (record.state() != dev.voidcraft.model.warp.Warp.State.TRANSIT || record.leg().isEmpty()) {
+                    return Optional.empty();
+                }
+                dev.voidcraft.domain.warp.WarpLeg leg = record.leg().get();
+                Optional<dev.voidcraft.model.celestial.CelestialKey> toward =
+                        charts.service().catalog().systemOf(leg.to());
+                Optional<dev.voidcraft.model.space.WorldPoint> arrival = running.arrivalOf(ship);
+                if (toward.isEmpty() || arrival.isEmpty()) {
+                    return Optional.empty();
+                }
+                return Optional.of(new dev.voidcraft.domain.survey.WarpSurveyPass.Underway(leg.lane(), toward.get(),
+                        arrival.get(), dev.voidcraft.domain.warp.WarpMachine.reachedAt(record, running.clock())));
+            }
+        };
     }
 
     /** Whether any player stands inside a space structure's bounds, with a deck's margin: its life signs. */

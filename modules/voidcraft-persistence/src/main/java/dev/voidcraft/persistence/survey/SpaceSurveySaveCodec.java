@@ -29,8 +29,9 @@ import java.util.Objects;
  * log, beside her charts.
  *
  * <p>A magic number, then the schema, then the rows; from schema 2 (master plan R10) her chart finds made ahead of
- * her in warp and her survey ahead follow, each counted. Schema 1 is still read, as no finds and no survey. Every enum is written by its constant's <em>name</em>, so a
- * constant added later never changes what a saved file means, and a name this build does not know refuses the file.
+ * her in warp and her survey ahead follow, each counted. Schema 1 is still read, as no finds and no survey. Every
+ * enum is written by its constant's <em>name</em>, so a constant added later never changes what a saved file means,
+ * and a name this build does not know refuses the file.
  * Every count and string is bounded before it is allocated.
  */
 public final class SpaceSurveySaveCodec {

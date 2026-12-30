@@ -84,8 +84,8 @@ public final class SpaceSurveyRuntime {
         FileSpaceSurveyStore.Load load = store.load();
         if (load.outcome() == FileSpaceSurveyStore.Outcome.LOADED) {
             log.restore(load.rows(), load.saved().finds(), load.saved().surveys());
-            LOGGER.info("Voidcraft survey restored {} rows for {} ships, {} chart finds and {} surveys ahead", log.size(),
-                    log.ships(), log.findCount(), log.surveySnapshot().size());
+            LOGGER.info("Voidcraft survey restored {} rows for {} ships, {} chart finds and {} surveys ahead",
+                    log.size(), log.ships(), log.findCount(), log.surveySnapshot().size());
         } else if (load.outcome() == FileSpaceSurveyStore.Outcome.ABSENT) {
             LOGGER.info("Voidcraft survey: {}", load.detail());
         } else {

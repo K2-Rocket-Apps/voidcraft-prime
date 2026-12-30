@@ -162,7 +162,8 @@ class WarpSurveyRuntimeTest {
         runtime.tick(navigation, 120, true, aboard(PILOT), this::send);
         WarpSurveyProjection held = told.get(PILOT).get(told.get(PILOT).size() - 1);
         assertFalse(held.survey().orElseThrow().underway());
-        assertTrue(held.survey().orElseThrow().instruments().stream().noneMatch(WarpSurveyProjection.Progress::reading));
+        assertTrue(held.survey().orElseThrow().instruments().stream()
+                .noneMatch(WarpSurveyProjection.Progress::reading));
         assertEquals(done.finds(), held.finds(), "kept");
     }
 

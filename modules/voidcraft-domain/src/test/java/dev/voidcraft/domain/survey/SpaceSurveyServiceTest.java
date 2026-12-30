@@ -203,7 +203,7 @@ class SpaceSurveyServiceTest {
     }
 
     @Test
-    @DisplayName("what surveys ahead in warp is the best working class of each charting kind; a space sensor is not one")
+    @DisplayName("what surveys ahead in warp is each charting kind's best working class; a space sensor is not one")
     void chartingGrades() {
         SpaceSurveyService service = service(8);
         assertEquals(Map.of(), service.chartingGrades(SHIP));
