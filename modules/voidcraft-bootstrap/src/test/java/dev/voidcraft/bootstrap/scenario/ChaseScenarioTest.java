@@ -234,10 +234,24 @@ class ChaseScenarioTest {
         return names;
     }
 
+    /** When the setup brought the player aboard, and what he was told then. */
+    private long boardedAt = -1;
+    private String aboard = "";
+    /** Whether, when he was brought aboard, every chaser waited READY, confirmed, only to be sent. */
+    private boolean allChargedAtBoarding;
+
+    /** Ticks the chase as the scenario does: the setup until he may be brought aboard, then aboard, then on. */
     private ChaseScenario.Hunt run(Chase chase, ChaseScenario.Hunt hunt, long ticks) {
+        boardedAt = -1;
         for (long now = 0; now < ticks && !hunt.over(); now++) {
             chase.tick(now);
             hunt.tick(new ShipKey(KESTREL), chase.chasers(), now, beats::add, notes::add);
+            if (boardedAt < 0 && hunt.readyToBoard(now)) {
+                boardedAt = now;
+                allChargedAtBoarding = chase.chasers().stream().allMatch(k -> chase.progress(k).state()
+                        == Warp.State.READY && chase.progress(k).confirmed());
+                aboard = hunt.boarded(now, notes::add);
+            }
         }
         return hunt;
     }
@@ -258,7 +272,7 @@ class ChaseScenarioTest {
                 "riptide-chase", "riptide-chase-quarry")) {
             ScenarioDefinition found = registry.find(name).orElseThrow(() -> new AssertionError(name));
             assertFalse(found.guardsArena(), name);
-            assertEquals(Optional.of(new ScenarioSize("chasers", 1, 5, 2)), found.size(), name);
+            assertEquals(Optional.of(new ScenarioSize("chasers", 1, 5, 1)), found.size(), name);
         }
         for (String name : List.of("chase-fly", "transwarp-chase-fly", "riptide-chase-fly")) {
             ScenarioDefinition found = registry.find(name).orElseThrow(() -> new AssertionError(name));
@@ -291,8 +305,10 @@ class ChaseScenarioTest {
         assertEquals(List.of("quarry", "chaser_1", "chaser_2", "chaser_3", "chaser_4", "chaser_5"),
                 roles.stream().map(ScenarioRole::id).toList());
         for (ScenarioRole role : roles) {
-            assertEquals("endeavour", role.options().get(0).id(), role.id());
+            assertEquals(role.id().equals("quarry") ? CastHull.RESOLUTION.option().id() : "endeavour",
+                    role.options().get(0).id(), role.id());
             assertTrue(role.options().size() > 1, role.id() + " offers more than one ship");
+            assertEquals(role.options().size(), new HashSet<>(role.options()).size(), "each ship offered once");
         }
         assertEquals(roles, chase(ChaseScenario.Mode.QUARRY, Warp.Kind.RIPTIDE).roles());
         assertEquals(List.of("quarry", "chaser"), chase(ChaseScenario.Mode.FLY, Warp.Kind.TRANSWARP).roles().stream()
@@ -394,8 +410,10 @@ class ChaseScenarioTest {
         long herTransit = chase.transitOn.get(KESTREL);
         assertTrue(engaged.iterator().next() >= herTransit + ChaseScenario.HEAD_START_TICKS,
                 () -> "she is in warp at " + herTransit + ", they go at " + engaged);
-        assertTrue(engaged.iterator().next() <= herTransit + ChaseScenario.HEAD_START_TICKS + 2,
-                () -> "and not long after: " + engaged);
+        long goAt = Math.max(herTransit + ChaseScenario.HEAD_START_TICKS,
+                boardedAt + ChaseStaging.GO_AFTER_BOARD_TICKS);
+        assertTrue(engaged.iterator().next() <= goAt + 2, () -> "and not long after: " + engaged + ", boarded at "
+                + boardedAt);
     }
 
     /** 45 s after the last is in she drops out, all come out beside her, and it is over: it does not start over. */
@@ -428,7 +446,14 @@ class ChaseScenarioTest {
     void theChaseIsToldInTheMoviesWords() {
         Chase chase = new Chase(3);
         run(chase, new ChaseScenario.Hunt(chase, Warp.Kind.NORMAL, false, names(3)), 30_000);
-        assertTrue(beats.contains("The Kestrel is in warp. You go after her in 8 s."), beats::toString);
+        assertEquals("You are on the Endeavour. The Kestrel is already in warp, ahead of you. You go after her in 5"
+                + " s. 2 more ships come with you: Endeavour B, Endeavour C. Press = to watch it like the Movie.",
+                aboard);
+        assertFalse(beats.stream().anyMatch(b -> b.startsWith("The Kestrel is in warp")),
+                () -> "he is told she is in warp as he comes aboard, not again: " + beats);
+        assertTrue(beats.contains("You slip inside."), beats::toString);
+        assertTrue(beats.contains("Endeavour B is in her bubble."), beats::toString);
+        assertTrue(beats.contains("Endeavour C is in her bubble."), beats::toString);
         assertTrue(beats.contains("All 3 of you go after her."), beats::toString);
         assertTrue(beats.contains("Their bubble is dead ahead. Every ship is in her own bubble."), beats::toString);
         assertTrue(beats.stream().anyMatch(b -> b.matches("You're faster, so it gets closer\\. Contact in \\d+ s\\.")),
@@ -439,6 +464,8 @@ class ChaseScenarioTest {
         beats.clear();
         Chase hers = new Chase(3);
         run(hers, new ChaseScenario.Hunt(hers, Warp.Kind.NORMAL, true, names(3)), 30_000);
+        assertEquals("You are on the Kestrel. She goes to warp in 5 s. 3 ships come after her. Press = to watch it"
+                + " like the Movie.", aboard);
         assertTrue(beats.contains("A quiet trip through warp, on the Kestrel."), beats::toString);
         assertTrue(beats.contains("3 ships are coming up behind."), beats::toString);
         assertTrue(beats.stream().anyMatch(b -> b.matches("3 VESSELS CLOSING IN\\. Contact in \\d+ s\\.")),
@@ -484,6 +511,127 @@ class ChaseScenarioTest {
         assertTrue(chase.slipstreams.isEmpty(), "her field never formed, so nobody read it");
     }
 
+    // ------------------------------------------------------------------------------------------ the staging
+
+    /**
+     * The owner, 2026-12-30: when he is brought aboard the Kestrel is already in warp and every chaser waits only to
+     * be sent, and he goes within about 5 s; her 8 s lead is kept, so CLOSING comes no sooner than before.
+     */
+    @ParameterizedTest
+    @EnumSource(Warp.Kind.class)
+    void heIsBroughtAboardWhenAllIsReadyAndGoesWithinSixSeconds(Warp.Kind kind) {
+        for (int count : List.of(1, 5)) {
+            beats.clear();
+            notes.clear();
+            Chase chase = new Chase(count);
+            ChaseScenario.Hunt hunt = run(chase, new ChaseScenario.Hunt(chase, kind, false, names(count)), 30_000);
+            assertTrue(hunt.over(), beats::toString);
+            long herTransit = chase.transitOn.get(KESTREL);
+            assertTrue(boardedAt >= herTransit, () -> "aboard at " + boardedAt + ", she went at " + herTransit);
+            assertTrue(allChargedAtBoarding, "every chaser charged, confirmed and turned when he comes aboard");
+            for (ShipKey chaser : chase.chasers()) {
+                long went = chase.engagedOn.get(chaser.value());
+                assertTrue(went - boardedAt <= 6 * 20, () -> "he waits " + (went - boardedAt) + " ticks aboard");
+                assertTrue(went - boardedAt >= ChaseStaging.GO_AFTER_BOARD_TICKS, "and is told it before");
+                assertTrue(went >= herTransit + ChaseScenario.HEAD_START_TICKS, "her lead is never cut");
+            }
+            assertTrue(notes.stream().anyMatch(n -> n.startsWith("CHASE-STAGE boarded tick=" + boardedAt)), "logged");
+            assertTrue(notes.stream().anyMatch(n -> n.startsWith("CHASE-STAGE go tick=")), notes::toString);
+            assertTrue(notes.stream().anyMatch(n -> n.startsWith("CHASE-STAGE closing tick=")), notes::toString);
+        }
+    }
+
+    /**
+     * On her bridge he is brought aboard while she waits, charged, and she goes 5 s later; they still follow 8 s on.
+     */
+    @Test
+    void onHerBridgeSheGoesFiveSecondsAfterHeIsAboard() {
+        Chase chase = new Chase(2);
+        ChaseScenario.Hunt hunt = run(chase, new ChaseScenario.Hunt(chase, Warp.Kind.NORMAL, true, names(2)), 30_000);
+        assertTrue(hunt.over(), beats::toString);
+        long herEngage = chase.engagedOn.get(KESTREL);
+        assertTrue(boardedAt < herEngage, "aboard before she goes");
+        assertTrue(herEngage - boardedAt >= ChaseStaging.GO_AFTER_BOARD_TICKS && herEngage - boardedAt <= 6 * 20,
+                () -> "she goes " + (herEngage - boardedAt) + " ticks after he is aboard");
+        assertTrue(allChargedAtBoarding, "the chasers too are charged when he comes aboard");
+        long herTransit = chase.transitOn.get(KESTREL);
+        for (ShipKey chaser : chase.chasers()) {
+            assertTrue(chase.engagedOn.get(chaser.value()) >= herTransit + ChaseScenario.HEAD_START_TICKS);
+        }
+        assertEquals(1, chase.kestrel().count("engage"), chase.kestrel().orders::toString);
+    }
+
+    /** One chaser unless more are asked for. */
+    @Test
+    void oneChaserByDefault() {
+        assertEquals(1, ChaseScenario.SIZE.defaultValue());
+        assertEquals(5, ChaseScenario.SIZE.max());
+    }
+
+    /**
+     * The Kestrel is a Resolution, another class from her Endeavour chasers, and with all five chasers the bubble's
+     * rules still hold: six ships, and their blocks within the shared bubble's limit, every hull under 4,096.
+     */
+    @Test
+    void theKestrelIsAnotherClassAndTheWholeCastFitsOneBubble() {
+        assertEquals(CastHull.RESOLUTION, ChaseScenario.QUARRY_HULL);
+        int hers = CastHull.RESOLUTION.blueprint().blocks().size();
+        int each = ChaseScenario.chaserBlueprint(CastHull.ENDEAVOUR, ComponentGrade.CAPITAL).blocks().size();
+        assertTrue(hers <= 4_096 && each <= 4_096, () -> hers + " and " + each);
+        assertTrue(1 + ChaseScenario.SIZE.max() <= 6, "six ships at most");
+        assertTrue(hers + ChaseScenario.SIZE.max() * each
+                <= dev.voidcraft.bootstrap.warp.WarpRuntime.CHASE_MAX_BLOCKS, () -> hers + " + 5 x " + each);
+    }
+
+    /** Each line he is told is a caption: its first sentence the title, the rest the second line. */
+    @Test
+    void everyLineIsACaptionTitledByItsFirstSentence() {
+        var aboard = ChaseStaging.caption(ChaseStaging.aboardChaser(Warp.Kind.NORMAL, "Endeavour", List.of(), 5),
+                ChaseStaging.ABOARD_HOLD_TICKS);
+        assertEquals("You are on the Endeavour", aboard.title());
+        assertEquals("The Kestrel is already in warp, ahead of you. You go after her in 5 s. Press = to watch it"
+                + " like the Movie.", aboard.line());
+        assertFalse(aboard.warning());
+        assertEquals(ChaseStaging.ABOARD_HOLD_TICKS, aboard.holdTicks());
+        var closing = ChaseStaging.caption(ChaseScenario.words(Warp.Kind.NORMAL, true, ChaseScenario.Beat.CLOSING, 2,
+                12), ChaseStaging.BEAT_HOLD_TICKS);
+        assertEquals("2 VESSELS CLOSING IN", closing.title());
+        assertEquals("Contact in 12 s.", closing.line());
+        assertTrue(closing.warning(), "a title in capitals is a warning, as the Movie draws it");
+        var setup = ChaseStaging.caption(ChaseStaging.building(ChaseScenario.Mode.CHASER, "Endeavour", 1),
+                ChaseStaging.SETUP_HOLD_TICKS);
+        assertEquals("Setting up: building the Kestrel and your Endeavour", setup.title());
+        assertEquals("You are brought aboard when it is ready.", setup.line());
+        var one = ChaseStaging.caption("You go after her.", 160);
+        assertEquals("You go after her", one.title());
+        assertEquals("", one.line());
+        String longLine = "x".repeat(300);
+        var cut = ChaseStaging.caption("Title. " + longLine, 99_999);
+        assertTrue(cut.line().length() <= dev.voidcraft.contract.scenario.ScenarioCaption.LINE_LIMIT);
+        assertEquals(dev.voidcraft.contract.scenario.ScenarioCaption.MAX_HOLD_TICKS, cut.holdTicks());
+    }
+
+    /** chase-fly brings him to the Helm a second after she is in warp. */
+    @Test
+    void heIsBroughtToTheHelmOnceSheIsInWarp() {
+        Chase chase = new Chase(1);
+        ChaseScenario.Fly fly = new ChaseScenario.Fly(chase, Warp.Kind.NORMAL, "Endeavour");
+        long boarded = -1;
+        for (long now = 0; now < 5_000 && boarded < 0; now++) {
+            chase.tick(now);
+            fly.tick(new ShipKey(KESTREL), HIS, now, beats::add, notes::add);
+            if (fly.readyToBoard(now)) {
+                boarded = now;
+                aboard = fly.boarded(now);
+            }
+        }
+        long herTransit = chase.transitOn.get(KESTREL);
+        assertEquals(herTransit + ChaseScenario.Fly.BOARD_AFTER_TRANSIT_TICKS, boarded);
+        assertTrue(aboard.startsWith("You are at the Endeavour's Helm. The Kestrel is already in warp, at factor 1."),
+                aboard);
+        assertTrue(beats.isEmpty(), () -> "nothing told before he is aboard but the setup: " + beats);
+    }
+
     // ---------------------------------------------------------------------------------------------- chase-fly
 
     private static final ShipKey HIS = new ShipKey(100L);
@@ -493,7 +641,7 @@ class ChaseScenarioTest {
         // His supercapital scanner reads her wake once she is in warp; nobody reads her forming field first.
         chase.readsWake = true;
         chase.readAfter = Integer.MAX_VALUE;
-        ChaseScenario.Fly fly = new ChaseScenario.Fly(chase, Warp.Kind.NORMAL);
+        ChaseScenario.Fly fly = new ChaseScenario.Fly(chase, Warp.Kind.NORMAL, "Endeavour");
         boolean set = false;
         boolean slipped = false;
         boolean engaged = false;
