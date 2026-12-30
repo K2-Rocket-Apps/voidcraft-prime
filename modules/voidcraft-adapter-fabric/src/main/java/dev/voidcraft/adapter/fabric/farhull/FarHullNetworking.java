@@ -35,6 +35,11 @@ public final class FarHullNetworking {
     public static final ResourceLocation BREACH = new ResourceLocation("voidcraft", "far_hull_breach");
     /** Client to server: shape levels wanted. */
     public static final ResourceLocation REQUEST = new ResourceLocation("voidcraft", "far_hull_request");
+    /**
+     * ADR-0182 Amendment 2: a break-in's hull's outside blocks ({@code FarHullBlocksWire}), to the crews the break-in
+     * shows her. A client without it is never sent one, and keeps the far hull.
+     */
+    public static final ResourceLocation BLOCKS = new ResourceLocation("voidcraft", "far_hull_blocks");
 
     /** What the server does with what clients send. */
     public interface Handler {
@@ -116,6 +121,15 @@ public final class FarHullNetworking {
     /** @return whether it was sent; false when the client does not listen */
     public static boolean sendShape(ServerPlayer player, byte[] bytes) {
         return send(player, SHAPE, bytes);
+    }
+
+    /**
+     * @param player who is sent it
+     * @param bytes one {@code FarHullBlocksWire} message
+     * @return false when their client does not listen on the channel, and nothing was sent
+     */
+    public static boolean sendBlocks(ServerPlayer player, byte[] bytes) {
+        return send(player, BLOCKS, bytes);
     }
 
     private static boolean send(ServerPlayer player, ResourceLocation channel, byte[] bytes) {

@@ -1,9 +1,11 @@
 package dev.voidcraft.bootstrap.farhull;
 
+import dev.voidcraft.contract.farhull.FarHullBlocksWire;
 import dev.voidcraft.contract.farhull.FarHullWire;
 import dev.voidcraft.domain.farhull.FarHullBreachStream;
 import dev.voidcraft.domain.farhull.FarHullShapes;
 import dev.voidcraft.domain.farhull.FarHullSight;
+import dev.voidcraft.domain.farhull.HullBlockShells;
 import dev.voidcraft.model.farhull.FarHullLevel;
 import dev.voidcraft.model.ship.ShipEpoch;
 import dev.voidcraft.model.ship.ShipKey;
@@ -14,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiFunction;
@@ -87,12 +90,17 @@ public final class FarHullBreaches {
         /** The tick of her tear, or {@link Long#MIN_VALUE} while it is not known. */
         long tearAt = Long.MIN_VALUE;
         boolean whole;
+        /** The levels queued so far: her blocks go only after every one of them (ADR-0182 Amendment 2). */
+        int queued;
 
         Sending(ShipKey key, int levels) {
             this.key = key;
             this.levels = levels;
         }
     }
+
+    /** One hull's blocks on their way to one player, for the log. */
+    private record BlockSend(ShipKey ship, int bytes, long since, long tearAt) { }
 
     /** One player's break-in lane. */
     static final class Lane extends FarHullLane {
@@ -102,13 +110,43 @@ public final class FarHullBreaches {
         final Map<String, Sending> sending = new HashMap<>();
         /** Whether the log was told that their client does not listen on the break-in channel. */
         boolean toldDeaf;
+        /** Each hull's blocks queued or sent to them, as {@code id/incarnation/b<revision>}: each is sent once. */
+        final Set<String> blocksQueued = new HashSet<>();
+        private final Map<String, BlockSend> blockSends = new HashMap<>();
 
         Lane(String name) {
             this.name = name;
         }
 
         @Override
+        void lost() {
+            blocksQueued.clear();
+            blockSends.clear();
+            sending.values().forEach(her -> her.queued = 0);
+        }
+
+        @Override
+        void deafToBlocks(long tick) {
+            if (!blocksDeaf) {
+                LOGGER.info("FAR-HULL-BLOCKS deaf player={}: their client does not listen on voidcraft:far_hull_blocks"
+                        + " (canSend false); they keep the far hull, tick={}", name, tick);
+            }
+            super.deafToBlocks(tick);
+            blocksQueued.clear();
+            blockSends.clear();
+        }
+
+        @Override
         void sent(FarHullLane.Outgoing done, long tick) {
+            if (done.blocks) {
+                BlockSend send = blockSends.remove(done.key);
+                if (send != null) {
+                    LOGGER.info("FAR-HULL-BLOCKS whole player={} ship={} id={} bytes={} sentIn={} tearIn={} tick={}",
+                            name, send.ship(), done.id, send.bytes(), tick - send.since(), tearIn(send.tearAt(), tick),
+                            tick);
+                }
+                return;
+            }
             Sending her = sending.get(done.key.substring(0, done.key.lastIndexOf('/')));
             if (her == null || her.whole) {
                 return;
@@ -126,6 +164,8 @@ public final class FarHullBreaches {
     private record Waiting(long since, boolean heldBefore) { }
 
     private final FarHullShapes shapes;
+    /** ADR-0182 Amendment 2: each shown hull's outside blocks, encoded; null where only far hulls are sent. */
+    private final HullBlockShells<List<byte[]>> blocks;
     private final BiPredicate<ShipKey, UUID> hidden;
     private final Map<UUID, Lane> lanes = new LinkedHashMap<>();
     private final Map<String, Waiting> waiting = new HashMap<>();
@@ -137,6 +177,19 @@ public final class FarHullBreaches {
      */
     public FarHullBreaches(FarHullShapes shapes, BiPredicate<ShipKey, UUID> hidden) {
         this.shapes = Objects.requireNonNull(shapes, "shapes");
+        this.blocks = null;
+        this.hidden = Objects.requireNonNull(hidden, "hidden");
+    }
+
+    /**
+     * @param shapes the shapes service
+     * @param blocks the outside blocks of the hulls shown, read on demand (ADR-0182 Amendment 2)
+     * @param hidden whether a ship's stealth hides her from a player (false when they are aboard)
+     */
+    public FarHullBreaches(FarHullShapes shapes, HullBlockShells<List<byte[]>> blocks,
+            BiPredicate<ShipKey, UUID> hidden) {
+        this.shapes = Objects.requireNonNull(shapes, "shapes");
+        this.blocks = Objects.requireNonNull(blocks, "blocks");
         this.hidden = Objects.requireNonNull(hidden, "hidden");
     }
 
@@ -193,6 +246,9 @@ public final class FarHullBreaches {
                         waiting.putIfAbsent(incarnation, new Waiting(tick, shapes.shape(hull.key()).isPresent()));
                     }
                     shapes.demand(hull.key(), hull.epoch(), hull.stealthed(), tick);
+                    if (blocks != null && !hull.stealthed()) {
+                        blocks.demand(hull.key(), hull.epoch(), tick);
+                    }
                 }
                 if (hull.shape() == null) {
                     continue;
@@ -219,6 +275,9 @@ public final class FarHullBreaches {
                 }
                 lane = new Lane(crew.name(id));
                 lanes.put(id, lane);
+            }
+            if (blocks != null) {
+                purgeBlocks(lane, shown);
             }
             FarHullBreachStream.Plan plan = lane.stream.plan(tick, shown);
             boolean listens = true;
@@ -264,6 +323,13 @@ public final class FarHullBreaches {
                                 FarHullWire.encodePieces(push.id(), push.incarnation(), push.revision(),
                                         level.level(), levelBytes.apply(key, level))));
                     }
+                    Sending her = lane.sending.get(push.id() + "/" + push.incarnation() + "/" + push.revision());
+                    if (her != null) {
+                        her.queued |= 1 << level.level();
+                    }
+                }
+                if (blocks != null) {
+                    queueBlocks(lane, shown, hulls, tick);
                 }
             }
             if (lane.stream.idle()) {
@@ -271,6 +337,54 @@ public final class FarHullBreaches {
             }
         }
         return bytesSent;
+    }
+
+    /**
+     * ADR-0182 Amendment 2: each hull shown whose far hull's levels are all queued, and whose shell is read, has her
+     * blocks queued behind them, once a revision: so the far hull is drawn first, and her blocks take its place
+     * when they are whole. Not for a ship in a stealth field, and not for a client that does not listen.
+     */
+    private void queueBlocks(Lane lane, List<FarHullBreachStream.Shown> shown, Map<Long, Hull> hulls, long tick) {
+        if (lane.blocksDeaf) {
+            return;
+        }
+        for (FarHullBreachStream.Shown each : shown) {
+            Hull hull = hulls.get(each.id());
+            Sending her = lane.sending.get(each.id() + "/" + each.incarnation() + "/" + each.revision());
+            if (hull == null || hull.stealthed() || her == null || (her.queued & her.levels) != her.levels) {
+                continue;
+            }
+            Optional<HullBlockShells.Ready<List<byte[]>>> ready = blocks.ready(hull.key(), hull.epoch());
+            if (ready.isEmpty()) {
+                continue;
+            }
+            HullBlockShells.Ready<List<byte[]>> shell = ready.get();
+            String key = each.id() + "/" + each.incarnation() + "/b" + shell.revision();
+            if (!lane.blocksQueued.add(key)) {
+                continue;
+            }
+            List<byte[]> pieces = FarHullBlocksWire.messages(each.id(), each.incarnation(), shell.revision(),
+                    shell.encoded());
+            int bytes = pieces.stream().mapToInt(piece -> piece.length).sum();
+            lane.queue.add(new FarHullLane.Outgoing(key, each.id(), -1, pieces, true));
+            lane.blockSends.put(key, new BlockSend(hull.key(), bytes, tick, her.tearAt));
+            LOGGER.info("FAR-HULL-BLOCKS sending player={} ship={} id={} incarnation={} revision={} blocks={}"
+                    + " sections={} bytes={} pieces={} readTicks={} tearIn={} tick={}", lane.name, hull.key(),
+                    each.id(), each.incarnation(), shell.revision(), shell.blocks(), shell.sections(), bytes,
+                    pieces.size(), shell.readTicks(), tearIn(her.tearAt, tick), tick);
+        }
+    }
+
+    /**
+     * What is queued or remembered of the blocks of a hull no longer shown to them (a cloak, the break-in over) is
+     * dropped: none of it goes, and if she is shown again she is sent again whole.
+     */
+    private static void purgeBlocks(Lane lane, List<FarHullBreachStream.Shown> shown) {
+        Set<Long> ids = new HashSet<>();
+        shown.forEach(each -> ids.add(each.id()));
+        lane.queue.removeIf(each -> each.blocks && !ids.contains(each.id));
+        lane.blocksQueued.removeIf(key -> !ids.contains(Long.parseLong(key.substring(0, key.indexOf('/')))));
+        lane.blockSends.keySet().removeIf(key -> !lane.blocksQueued.contains(key));
     }
 
     private static String tearIn(Map<Long, Long> ticksToTear, long id) {
@@ -327,8 +441,9 @@ public final class FarHullBreaches {
     Map<UUID, String> describe() {
         Map<UUID, String> lines = new LinkedHashMap<>();
         for (Map.Entry<UUID, Lane> lane : lanes.entrySet()) {
-            lines.put(lane.getKey(), lane.getValue().stream.describe() + " queuedLevels="
-                    + lane.getValue().queue.size());
+            lines.put(lane.getKey(), lane.getValue().stream.describe() + " queued="
+                    + lane.getValue().queue.size() + " blocks=" + lane.getValue().blocksQueued.size()
+                    + (lane.getValue().blocksDeaf ? " blocksDeaf" : ""));
         }
         return lines;
     }
