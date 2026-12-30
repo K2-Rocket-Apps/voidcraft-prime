@@ -254,6 +254,8 @@ public final class DisclosureMatrix {
         // Observer-relative. No rotation, model coordinates or continuous angles leave the server.
         put(rows, KnowledgeField.SHIELD_ASPECT, absent(), absent(), banded(), weapons(), 1,
                 0, 6, 0);
+        put(rows, KnowledgeField.HULL_POLARIZATION, absent(), absent(), banded(), weapons(), 1,
+                0, 2, 0);
         return new DisclosureMatrix(rows);
     }
 

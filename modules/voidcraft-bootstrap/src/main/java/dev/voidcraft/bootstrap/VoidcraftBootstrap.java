@@ -2468,7 +2468,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 new PhysicalTruthAssembler(java.util.List.of(
                         componentTruth, new ShieldTruthContributor(shieldSnapshots),
                         new CombatStatusTruthContributor(combatStatus::status), silhouetteTruth,
-                        new dev.voidcraft.domain.sensor.HullIntegrityTruthContributor(combatStatus::record),
+                        new dev.voidcraft.domain.sensor.HullIntegrityTruthContributor(
+                                combatStatus::record, hullFieldSystem::polarizationSetting),
                         // ADR-0152 Amendment 9: who is aboard, counted and placed by the server alone.
                         new dev.voidcraft.domain.sensor.CrewTruthContributor(ship -> crewAboard(server,
                                 transportPassengers, ships, ship), ship -> extentOf(ships, ship)))),

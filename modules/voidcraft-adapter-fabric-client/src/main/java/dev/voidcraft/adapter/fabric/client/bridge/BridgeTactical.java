@@ -1123,9 +1123,10 @@ final class BridgeTactical {
             g.fill(bar, y + g.u(19), span * hull.lit() / (double) hull.count(), g.u(4), hullTint(), 1);
         }
         g.right(hull(), r, y + g.u(21), g.u(28), WHITE);
-        // The observer has no polarity telemetry. Never infer OFF from missing data.
+        int polar = directBand(dev.voidcraft.model.sensor.KnowledgeField.HULL_POLARIZATION, 2);
         g.text(t("polar"), l, y + g.u(32), w * .38, DIM);
-        g.right(t("not_read"), r, y + g.u(32), w * .55, DIM);
+        g.right(t(polar < 0 ? "not_read" : polar == 0 ? "off" : "on"), r, y + g.u(32), w * .55,
+                polar < 0 ? DIM : polar == 0 ? INK : VIOLET);
         g.text(t("shield"), l, y + g.u(43), g.u(38), DIM);
         int[] order = {2, 0, 3, 1, 4, 5};
         int near = toward();
@@ -1648,6 +1649,11 @@ final class BridgeTactical {
     }
 
     private int toward() {
+        int side = directBand(dev.voidcraft.model.sensor.KnowledgeField.SHIELD_ASPECT, 6);
+        return side >= 0 && facePercent(side) >= 0 ? side : -1;
+    }
+
+    private int directBand(dev.voidcraft.model.sensor.KnowledgeField field, int scale) {
         var report = contact(f);
         if (report == null || report.tier() != dev.voidcraft.model.sensor.ScanTier.DEEP
                 || report.state() != dev.voidcraft.model.sensor.ContactState.TRACKED
@@ -1655,9 +1661,9 @@ final class BridgeTactical {
                 || f.reportHeldTicks > 40 || report.ageTicks() > 40 - f.reportHeldTicks) {
             return -1;
         }
-        var rows = report.entriesOf(dev.voidcraft.model.sensor.KnowledgeField.SHIELD_ASPECT);
+        var rows = report.entriesOf(field);
         return rows.size() == 1 && rows.get(0).value() instanceof dev.voidcraft.model.sensor.DisclosedValue.Bucket b
-                && b.bucketCount() == 6 && facePercent(b.index()) >= 0 ? b.index() : -1;
+                && b.bucketCount() == scale ? b.index() : -1;
     }
 
     private long facePercent(int side) {

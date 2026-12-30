@@ -134,5 +134,8 @@ public enum KnowledgeField {
     PERSONNEL_TRACKS,
 
     /** One of six shield sectors facing the observing Tactical ship on its own deep return. */
-    SHIELD_ASPECT
+    SHIELD_ASPECT,
+
+    /** Power setting on an observed hull field emitter bank, only on a deep Tactical return. */
+    HULL_POLARIZATION
 }

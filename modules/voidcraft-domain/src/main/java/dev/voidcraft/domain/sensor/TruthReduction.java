@@ -69,7 +69,8 @@ public final class TruthReduction {
             FieldDisclosure row = DisclosureMatrix.INSTANCE.row(field);
             // Only the Tactical scan adds the structural recount. A shared seat with the
             // full Science feed keeps its existing projection and payload budget.
-            if (field == KnowledgeField.HULL_INTEGRITY_BAND && !tactical) {
+            if ((field == KnowledgeField.HULL_INTEGRITY_BAND || field == KnowledgeField.HULL_POLARIZATION)
+                    && !tactical) {
                 continue;
             }
             if (field == KnowledgeField.SHIELD_ASPECT && (!tactical || geometry.aspect().isEmpty()

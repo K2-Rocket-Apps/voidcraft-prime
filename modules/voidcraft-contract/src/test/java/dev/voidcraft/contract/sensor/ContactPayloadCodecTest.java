@@ -25,6 +25,23 @@ class ContactPayloadCodecTest {
 
     private final ContactPayloadCodec codec = new ContactPayloadCodec();
 
+    @Test
+    void compactTacticalBandsFitWithoutReinterpretingAnyExistingRows() {
+        var rows = List.of(new DisclosedField(KnowledgeField.SHIELD_ASPECT, new DisclosedValue.Bucket(5, 6)),
+                new DisclosedField(KnowledgeField.HULL_POLARIZATION, new DisclosedValue.Bucket(1, 2)));
+        var gunner = Set.of(CommandDomain.WEAPONS);
+        var contact = new ContactProjection(new ContactToken(5), ContactState.TRACKED, ScanTier.DEEP,
+                new Confidence(900), 1, Provenance.OWN_SENSORS, gunner, rows);
+        var empty = new ContactProjection(contact.token(), contact.state(), contact.tier(), contact.confidence(),
+                1, contact.provenance(), gunner, List.of());
+        var report = new KnowledgeProjection(1, List.of(contact));
+        byte[] payload = codec.encode(report);
+        assertEquals(report, codec.decode(payload));
+        assertEquals(6, payload.length - codec.encode(new KnowledgeProjection(1, List.of(empty))).length);
+        payload[payload.length - 1] = 2;
+        assertThrows(MalformedContactPayloadException.class, () -> codec.decode(payload));
+    }
+
     private static ContactProjection deepContact(long token) {
         return new ContactProjection(
                 new ContactToken(token),
