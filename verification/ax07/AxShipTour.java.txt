@@ -36,6 +36,8 @@ import net.minecraft.world.level.levelgen.presets.WorldPresets;
 public final class AxShipTour implements ClientModInitializer {
     private int phase,wait,mode,age;
     private final String hull=System.getProperty("ax.ship");
+    private final boolean drone=hull.equals("drone");
+    private volatile long previousDrone, currentDrone;
     private final boolean cosco=hull.equals("cosco");
     private volatile boolean briefed;
     private volatile boolean noTarget;
@@ -97,7 +99,10 @@ public final class AxShipTour implements ClientModInitializer {
                         ShipBlockPort blocks=(ShipBlockPort)field(engine,"blocks");
                         if(buildSlab(blocks,handle))frame=(ShipFrame)field(entry.getValue(),"frame");
                         break;
-                    } else if(cosco ? id==1 : info.contains("ship#"+id+" ")) {
+                    } else if(cosco ? id==1 : drone
+                            ? id>previousDrone && info.contains("ship#"+id+"  built")
+                            : info.contains("ship#"+id+" ")) {
+                        if(drone)currentDrone=id;
                         frame=(ShipFrame)field(entry.getValue(),"frame");
                         break;
                     }
@@ -238,7 +243,7 @@ public final class AxShipTour implements ClientModInitializer {
             System.out.println("AXREADY "+hull+" "+frame);
             wait=95;phase++;
         } else if(phase==4){
-            if(mode==3 && hull.equals("drone") && !targetChecked) {
+            if(drone && !targetChecked) {
                 choose(false);wait=10;return;
             }
             var p=frame.worldAnchor();
@@ -273,11 +278,11 @@ public final class AxShipTour implements ClientModInitializer {
                 var start=frame.toWorld(new ModelPoint(base.x()+.5,base.y()+48,
                         base.z()+.5+(mode==0?-14:mode==1?-7:mode==2?0:8)));
                 cmd(String.format(Locale.ROOT,"tp @s %.3f %.3f %.3f -90 90",start.x(),start.y(),start.z()));
-            } else if(mode==3 && torpedoTarget!=null) {
-                cmd(String.format(Locale.ROOT,"tp @s %.3f %.3f %.3f 0 90",torpedoTarget.x(),p.y()+49,
+            } else if(drone && torpedoTarget!=null) {
+                cmd(String.format(Locale.ROOT,"tp @s %.3f %.3f %.3f 0 90",torpedoTarget.x(),p.y()+34,
                         torpedoTarget.z()));
             } else cmd(String.format(Locale.ROOT,"tp @s %.3f %.3f %.3f 0 90",p.x()+.2,p.y()+49,p.z()+.2
-                    + (mode==3?1:mode==1?-1:mode==2?.38:0)*(hull.equals("drone")?3:10)));
+                    + (mode==3?1:mode==1?-1:mode==2?.38:0)*10));
             cmd("item replace entity @s hotbar.0 with voidcraft:annihilator");
             wait=20;phase++;
         } else if(phase==5){
@@ -314,6 +319,15 @@ public final class AxShipTour implements ClientModInitializer {
                 phase++;polling=false;
                 if(cosco || slab || hull.equals("drone")) {mc.stop();return;}
                 choose(true);wait=15;
+            } else if(drone) {
+                // The previous hit can consume the entire drone. Spawn a distinct target per mode.
+                previousDrone=currentDrone;
+                targetChecked=false;
+                torpedoTarget=null;
+                frame=null;
+                age=0;
+                cmd("tp @s "+(mode*240)+" 112 40960 0 0");
+                phase=2;wait=40;
             } else {phase=4;wait=15;}
         } else if(phase==8 && deckChecked) {
             if(deck==null){mc.stop();return;}
