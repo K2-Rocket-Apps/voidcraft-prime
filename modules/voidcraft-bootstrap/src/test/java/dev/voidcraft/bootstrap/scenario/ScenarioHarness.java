@@ -728,6 +728,7 @@ final class ScenarioHarness {
         // ADR-0072, composed exactly as VoidcraftBootstrap composes it.
         tractors = new dev.voidcraft.domain.tractor.TractorSystem(
                 registry, dev.voidcraft.domain.tractor.TractorPowerPort.ofAllocation(allocation));
+        allocation.useTractorStandby(tractors::standsBy);
         tractors.useLineOfFire(new dev.voidcraft.domain.tractor.TractorLineOfFire(
                 world.blocks(), world.locator(), world.state(), shields.fieldLookup()));
         tractors.useProtection(

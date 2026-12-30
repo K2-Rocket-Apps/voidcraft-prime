@@ -2348,6 +2348,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // and the same shield fields; the protection question is the configured damage policy, with
         // non-damaging interactions allowed when that policy is unconfigured.
         TractorSystem tractors = new TractorSystem(registry, TractorPowerPort.ofAllocation(allocation));
+        // Tractor v2 seam: a cold emitter's 5% standby is the allocation's continuous load, gated by the tractor
+        // system (switched off, tripped, browned out).
+        allocation.useTractorStandby(tractors::standsBy);
         // Issue #670 (C3): a held ship's contacts belong to her tug.
         protection.useTugs(tractors::tugsOf);
         tractors.useLineOfFire(new TractorLineOfFire(ships.blocks(), ships.locator(), ships.state(),

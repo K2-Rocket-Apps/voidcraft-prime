@@ -72,6 +72,7 @@ class PowerAllocationSystemTest {
         ThrusterTypes.registerInto(catalog);
         LauncherTypes.registerInto(catalog);
         HullCameraTypes.registerInto(catalog);
+        dev.voidcraft.domain.tractor.TractorTypes.registerInto(catalog);
         registry = new ComponentRegistry(catalog);
         topology = new PowerNetworkSystem(
                 registry, new PowerTopologyScheduler(
@@ -439,6 +440,41 @@ class PowerAllocationSystemTest {
         assertTrue(view.attached().containsKey(launcher.key()),
                 "a launcher mount with non-zero transient demand this tick must appear as an "
                         + "attached load");
+    }
+
+    @Test
+    @DisplayName("tractor v2: a cold emitter with nothing to do stands by on 5% of its draw; a reservation replaces it")
+    void aColdTractorEmitterIsAStandingLoad() {
+        ShipKey ship = admit(18);
+        register(ship, PowerTypes.GENERATOR, cell(0), 64, 16);
+        ComponentRecord emitter = registry.register(
+                ship,
+                dev.voidcraft.domain.tractor.TractorTypes.EMITTER,
+                new ComponentPlacement(cell(1), UP),
+                new ComponentHealth(100, 100),
+                ComponentOperatingState.OPERATIONAL,
+                Optional.of(dev.voidcraft.model.tractor.TractorEmitterExtension.initial(
+                        dev.voidcraft.domain.tractor.TractorTypes.EMITTER)),
+                ComponentCause.FIXTURE,
+                stamp()).orElseThrow();
+        drain(ship);
+        int standby = dev.voidcraft.model.tractor.TractorTuning.STANDARD
+                .phaseDrawWatts(dev.voidcraft.model.tractor.TractorEmitterPhase.COLD);
+        assertEquals(12, standby, "5% of the standard emitter's 240 W");
+
+        PowerAllocationView idle = allocation.solve(handle(ship), stamp()).orElseThrow();
+        assertEquals(standby, idle.attached().get(emitter.key()).demand());
+
+        allocation.reserveTransient(handle(ship), emitter.key(), 120).orElseThrow();
+        PowerAllocationView booting = allocation.solve(handle(ship), stamp()).orElseThrow();
+        assertEquals(120, booting.attached().get(emitter.key()).demand(),
+                "a phase's own reservation already holds the standby share; it is not added twice");
+
+        registry.update(emitter.key(), ship, registry.get(emitter.key(), ship).orElseThrow().revision(),
+                new ComponentHealth(100, 100), ComponentOperatingState.INOPERATIVE, emitter.extension(),
+                ComponentCause.EXPLICIT_MUTATION, stamp()).orElseThrow();
+        PowerAllocationView off = allocation.solve(handle(ship), stamp()).orElseThrow();
+        assertFalse(off.attached().containsKey(emitter.key()), "an emitter switched off draws nothing");
     }
 
     @Test

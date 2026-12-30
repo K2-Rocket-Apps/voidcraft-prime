@@ -135,6 +135,24 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
     private final Map<ShipKey, PowerAllocationPersistState> pendingInstall = new LinkedHashMap<>();
     private Optional<GenerationGovernor> governor = Optional.empty();
     private PowerDistributionLookup distribution = PowerDistributionLookup.BALANCED;
+    private TractorStandby tractorStandby = TractorStandby.ALWAYS;
+
+    /**
+     * Tractor v2: whether a cold tractor emitter with nothing reserved stands by on its 5% (it does unless the crew
+     * switched it off, or it is tripped or browned out). Kept in the tractor system; read here as a port.
+     */
+    @FunctionalInterface
+    public interface TractorStandby {
+        /** Every emitter stands by: the default until the tractor system is wired. */
+        TractorStandby ALWAYS = (ship, emitter) -> true;
+
+        /**
+         * @param ship the ship
+         * @param emitter the emitter
+         * @return whether it draws its standby share
+         */
+        boolean standsBy(ShipKey ship, ComponentKey emitter);
+    }
 
     /**
      * @param components the registry actuators and consumers live in
@@ -167,6 +185,16 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
      */
     public void useDistribution(PowerDistributionLookup lookup) {
         this.distribution = Objects.requireNonNull(lookup, "lookup");
+    }
+
+    /**
+     * Tractor v2: which cold emitters stand by on their 5% (see {@link TractorStandby}). A composition-root activity,
+     * before the first tick.
+     *
+     * @param standby the tractor system's answer
+     */
+    public void useTractorStandby(TractorStandby standby) {
+        this.tractorStandby = Objects.requireNonNull(standby, "standby");
     }
 
     /**
@@ -796,17 +824,30 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                     demand,
                     ranks.getOrDefault(PowerNodeId.ofComponent(record.key()), PowerPriority.NORMAL)));
         }
-        // Tractor emitters draw only what ADR-0072 reserved this tick for an engaged or engaging beam,
-        // the same same-tick transient idiom weapon mounts use: an idle emitter is not a load and does
-        // not churn generation. NORMAL by default, with shields and sensors and below the guns and
-        // thrusters; Engineering can raise it with power.set_priority, since isLoad knows the type.
-        for (ComponentRecord record : reserving(ship, TractorTypes.TRACTOR_EMITTER, extra)) {
+        // Tractor emitters draw what ADR-0072 reserved this tick for a beam or (tractor v2) a phase of the cycle, the
+        // same-tick transient idiom weapon mounts use. Tractor v2: a cold emitter with nothing reserved stands by on
+        // 5% of its draw (TractorTuning.COLD_DRAW_PERMILLE), a continuous load like a sensor's, unless its crew
+        // switched it off or it is tripped or browned out (tractorStandby). A reservation already holds the standby
+        // share, so it replaces it. NORMAL by default, with shields and sensors and below the guns and thrusters;
+        // Engineering can raise it with power.set_priority, since isLoad knows the type.
+        for (ComponentRecord record : components.byCapability(ship, TractorTypes.TRACTOR_EMITTER)) {
             if (record.operatingState() == ComponentOperatingState.INOPERATIVE
                     || record.operatingState() == ComponentOperatingState.DESTROYED) {
                 continue;
             }
             PowerNodeId node = PowerNodeId.ofComponent(record.key());
             int demand = extra.getOrDefault(node, 0);
+            if (demand <= 0) {
+                int strength = record.extension()
+                        .filter(dev.voidcraft.model.tractor.TractorEmitterExtension.class::isInstance)
+                        .map(extension -> ((dev.voidcraft.model.tractor.TractorEmitterExtension) extension)
+                                .strengthPermille())
+                        .orElse(dev.voidcraft.model.tractor.TractorEmitterExtension.MAX_STRENGTH_PERMILLE);
+                demand = tractorStandby.standsBy(ship, record.key())
+                        ? TractorTypes.tuningOf(record).map(tuning -> tuning.phaseDrawWatts(
+                                dev.voidcraft.model.tractor.TractorEmitterPhase.COLD, strength)).orElse(0)
+                        : 0;
+            }
             if (demand == 0) {
                 continue;
             }

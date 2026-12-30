@@ -1143,6 +1143,29 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
         return autoLevels.getOrDefault(Objects.requireNonNull(ship, "ship"), TractorTuning.DEFAULT_AUTO_LEVEL);
     }
 
+    /**
+     * Tractor v2 (plan section 4): whether a cold emitter with nothing reserved stands by on 5% of its draw, as the
+     * power allocation's continuous load. It does unless its crew switched it off, or it is tripped or browned out.
+     *
+     * @param ship the ship
+     * @param emitter the emitter
+     * @return whether it draws its standby share
+     */
+    public boolean standsBy(ShipKey ship, ComponentKey emitter) {
+        EmitterId id = new EmitterId(Objects.requireNonNull(ship, "ship"), Objects.requireNonNull(emitter, "emitter"));
+        if (switchedOff(id)) {
+            return false;
+        }
+        EmitterState state = emitters.get(id);
+        if (state == null) {
+            return components.get(emitter, ship).value().filter(record -> TractorTypes.isEmitter(record.typeId()))
+                    .map(record -> !extensionOf(record).tripped()).orElse(false);
+        }
+        TractorEmitterPhase phase = state.machine == null ? TractorEmitterPhase.COLD : state.machine.phase();
+        return !state.tripped && phase != TractorEmitterPhase.TRIPPED && phase != TractorEmitterPhase.NO_POWER
+                && phase != TractorEmitterPhase.OFFLINE;
+    }
+
     /** The group for a hull a ship holds or reaches for, made with the lowest free id when it has none. */
     private Group groupOf(ShipKey source, ShipKey target) {
         GroupKey key = new GroupKey(source, target);
