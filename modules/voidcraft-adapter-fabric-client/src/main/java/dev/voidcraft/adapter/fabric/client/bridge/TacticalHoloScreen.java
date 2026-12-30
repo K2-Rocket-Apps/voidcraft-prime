@@ -851,8 +851,14 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
                     panX = Math.max(-100, Math.min(100, panX + dragX * scale / frame.layout.unit()));
                     panY = Math.max(-90, Math.min(90, panY + dragY * scale / frame.layout.unit()));
                 } else {
-                    targetYaw += dragX * scale * 0.004;
-                    targetPitch = Math.max(-1.45, Math.min(1.45, targetPitch + dragY * scale * 0.004));
+                    if (legacy) {
+                        targetYaw += dragX * scale * 0.004;
+                        targetPitch = Math.max(-1.45, Math.min(1.45, targetPitch + dragY * scale * 0.004));
+                    } else {
+                        double step = scale / (frame.layout.unit() * bridge.unit());
+                        targetYaw -= dragX * step * .0125;
+                        targetPitch = Math.max(-.6, Math.min(1.45, targetPitch + dragY * step * .010));
+                    }
                 }
             }
             case WEAPONS -> {
@@ -896,7 +902,8 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
             zoom(delta > 0.0 ? ViewZoom.in(zoom) : ViewZoom.out(zoom));
         } else if (page == HoloPage.TARGET) {
             goal = null;
-            targetZoom = Math.max(0.65, Math.min(4.2, targetZoom * Math.pow(1.14, delta)));
+            targetZoom = Math.max(legacy ? .65 : .6, Math.min(legacy ? 4.2 : 7,
+                    targetZoom * Math.pow(1.14, delta)));
         } else if (page == HoloPage.BATTLESPACE) {
             tank.tankZoomGoal = Math.max(0.6, Math.min(3.2, tank.tankZoomGoal * (delta > 0.0 ? 1.14 : 0.88)));
         } else if (page == HoloPage.WEAPONS) {

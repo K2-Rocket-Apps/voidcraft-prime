@@ -20,7 +20,8 @@ import java.util.zip.Inflater;
  *
  * <p>Layout: an int version; the contact token (long); the three sizes (unsigned bytes, 1 to 32); a format byte; then
  * the cells. A designated Tactical contact can instead use version 3 (ADR-0134 amendment),
- * a bounded 100-cell grid with a marker count and compressed body. Version 2 inserts a non-empty marker list before the cells: count (byte), then each
+ * a bounded 100-cell grid with a marker count and compressed body. Version 2 inserts a non-empty marker list before
+ * the cells. The count (byte) is followed by each
  * previously disclosed cell (three ints) with its normalised mesh point (three floats). Unmarked shells
  * retain the original version 1 encoding. Format {@link #RAW} is the grid's bits, eight to a byte in
  * grid order. Format {@link #RUNS} is the grid in

@@ -19,7 +19,11 @@ final class BridgeTable {
     private HoloCam camera;
     private Box area;
     private double build;
+    final double[] charge = new double[6];
+    int selectedFace;
+    private double centreX, centreY;
     private int wasWorking;
+    private final TacticalEye eye = new TacticalEye();
     private final TacticalMarks marks = new TacticalMarks();
     private long firedAt = -10000;
     private final long[] broken = new long[16];
@@ -210,6 +214,7 @@ final class BridgeTable {
         if (next != token) {
             token = next;
             born = last = touched = f.nowMs;
+            touched -= 3000;
             spin = glass = 0;
             slice = 1;
             wasWorking = 0;
@@ -240,11 +245,18 @@ final class BridgeTable {
         boolean aimed = !own && !(TargetDesk.aim(f) instanceof AimSpec.Centre);
         if (screen.dragging || aimed) {
             touched = f.nowMs;
-        } else if (!still && f.nowMs - touched > 5000) {
+        } else if (!still && !own && f.nowMs - touched > 5000) {
             spin += .1 * dt;
         }
-        double k = still || own && born == last ? 1 : 1 - Math.exp(-dt * (age < 2.1 ? 2.6 : 9));
-        double s = still || own ? 1 : 1 - Math.exp(-dt * (age < 2.1 ? 2.4 : 5.5));
+        double h = area.h() - (own ? 0 : g.u(8));
+        double base = Math.min(area.w() * 1.68, h * 1.62);
+        boolean slow = age < 2.1 && !aimed && !screen.dragging;
+        double k = still || own && born == last ? 1 : 1 - Math.exp(-dt * (slow ? 2.6 : 9));
+        double s = still || own ? 1 : 1 - Math.exp(-dt * (slow ? 2.4 : 5.5));
+        if (aimed) {
+            spin = 0;
+        }
+        eye.follow(screen, f, target == null ? null : target.silhouette(), parts, area.w(), base, g.k, s);
         yaw = HoloCam.turnToward(yaw, (own ? 2.35 + screen.defenseYaw - .8 : screen.targetYaw) + spin, k);
         pitch += ((own ? screen.defensePitch + .05 : screen.targetPitch) - pitch) * k;
         zoom += ((own ? 1 : screen.targetZoom) - zoom) * s;
@@ -254,13 +266,12 @@ final class BridgeTable {
         double scale = Math.min(own ? .95 : .975, .56 / Math.max(.1, surface.radius[1]));
         lift = Math.max(-.62 + surface.bound[1] * scale + (own ? .18 : .16), own ? -.04 : -.06)
                 + .012 * Math.sin(g.time * (own ? .7 : .8));
-        double h = area.h() - (own ? 0 : g.u(8));
-        double focal = Math.min(area.w() * 1.68, h * 1.62) * zoom;
-        double fit = Math.min(1, .94 / Math.max(1, surface.radius[0] * scale));
-        focal *= fit;
+        double focal = base * zoom;
         camera = HoloCam.orbit(area.x() + (own ? 0 : screen.panX),
                 area.bottom() - h + (own ? 0 : screen.panY), area.w(), h, yaw, pitch, 3.5 / scale,
-                0, -lift / scale, 0, 2 * Math.atan(h * .5 / focal));
+                eye.x, eye.y - lift / scale, eye.z, 2 * Math.atan(h * .5 / focal));
+        centreX = area.x() + area.w() * .5 + (own ? 0 : screen.panX);
+        centreY = area.bottom() - h * .5 + (own ? 0 : screen.panY);
         stage(build, (-.62 - lift) / scale, .975 / scale);
         double high = slice >= .999 ? surface.mesh.highest() + .0001
                 : surface.mesh.lowest() + Math.max(surface.unit, surface.bound[1] * 2 * slice);
@@ -324,7 +335,11 @@ final class BridgeTable {
                 g.p.line(d[0], d[1], a[0], a[1], edge, 1, 1.5);
             }
         }
-        boolean charged = own ? HoloDefensePage.charges(f) != null : f.target.readings().shield().drawsShell();
+        double[] bank = own ? HoloDefensePage.charges(f) : null;
+        if (bank != null) {
+            System.arraycopy(bank, 0, charge, 0, 6);
+        }
+        boolean charged = own ? bank != null : f.target.readings().shield().drawsShell();
         if (charged && age > 1.8 && slice >= .99) {
             shell(surface.radius, shields, Math.min(1, (age - 1.8) / .7), aimed, calm ? 10 : since);
         }
@@ -448,8 +463,35 @@ final class BridgeTable {
         marks.draw(screen, salvo, firing);
     }
 
+    // If a partial bank has no face identifiers, draw a neutral surface without assigning outages.
+    private float level(int side) {
+        return charge[side] < 0 ? .65f : (float) charge[side];
+    }
+
     private void shell(double[] half, boolean strong, double grow, boolean dim, double since) {
         g.pass(BridgePrograms.SHIELD);
+        var shader = BridgePrograms.SHIELD.shader();
+        if (shader != null && shader.getUniform("Radii") != null) {
+            boolean hit = struck != null && since < 2;
+            double intensity = (strong ? .85 : token == -2 ? .16 : dim ? .1 : .30) + (hit ? .25 : 0);
+            intensity *= grow;
+            if (!g.f.config.flashReduced()) {
+                intensity += .7 * Math.sin(grow * Math.PI);
+            }
+            shader.safeGetUniform("Eye").set((float) camera.eyeX(), (float) camera.eyeY(), (float) camera.eyeZ(),
+                    (float) camera.focal());
+            shader.safeGetUniform("Orbit").set((float) Math.cos(yaw), (float) Math.sin(yaw),
+                    (float) Math.cos(pitch), (float) Math.sin(pitch));
+            shader.safeGetUniform("Viewport").set((float) centreX, (float) centreY, (float) g.h, 0f);
+            shader.safeGetUniform("Radii").set((float) half[0], (float) half[1], (float) half[2], (float) intensity);
+            shader.safeGetUniform("Faces").set(level(0), level(1), level(2), level(3));
+            shader.safeGetUniform("Poles").set(level(4), level(5), strong ? (float) selectedFace : -1f, 0f);
+            shader.safeGetUniform("Impact").set(hit ? (float) struck.x() : 0f, hit ? (float) struck.y() : 0f,
+                    hit ? (float) struck.z() : 0f, hit ? (float) since : -1f);
+            g.fill(area.x(), area.y(), area.w(), area.h(), 0x4fb8ff, 1);
+            g.p.flush();
+            return;
+        }
         double rx = half[0], ry = half[1], rz = half[2];
         for (int j = 0; j < 22; j++) {
             double t = Math.PI * (j / 22.0 - .5), u = t + Math.PI / 22;

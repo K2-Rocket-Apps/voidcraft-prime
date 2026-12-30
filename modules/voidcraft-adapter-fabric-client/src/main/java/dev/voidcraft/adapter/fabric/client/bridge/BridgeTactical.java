@@ -44,6 +44,10 @@ final class BridgeTactical {
     private double magnification = 5;
     private double opticalX, opticalY;
 
+    double unit() {
+        return g == null ? 1 : g.k;
+    }
+
     Box tableBounds() {
         return full ? new Box(2, g.table.y(), g.w - 4, g.table.h()) : g.table;
     }
@@ -129,6 +133,12 @@ final class BridgeTactical {
         selection = aim(f) instanceof AimSpec.Salvo s ? s : null;
         cues.tick(f, selection, parts);
         Box box = tableBounds();
+        table.selectedFace = face;
+        if (page == HoloPage.TARGET) {
+            for (int i = 0; i < 6; i++) {
+                table.charge[i] = facePercent(i) * .01;
+            }
+        }
         if (!screen.bound()) {
             g.text(upper(Component.translatable("voidcraft.tactical.holo.unbound")), 12, g.h / 2, g.w - 24, GOLD);
         } else {
@@ -138,7 +148,16 @@ final class BridgeTactical {
                 table.begin(g, box);
                 switch (page) {
                     case TARGET -> {
-                        focus(screen, f, parts, aim(f));
+                        long token = f.seatDesignates() ? f.designated.token().value() : -1;
+                        var order = aim(f);
+                        if (screen.framedToken != token || !order.equals(screen.framedAim)) {
+                            if (screen.framedToken != token || order instanceof AimSpec.Centre) {
+                                screen.cut = 1;
+                            }
+                            screen.framedToken = token;
+                            screen.framedAim = order;
+                            screen.focusAt = f.nowMs;
+                        }
                         table.ship(screen, false, false, parts);
                     }
                     case BATTLESPACE, FLEET -> plot(box);

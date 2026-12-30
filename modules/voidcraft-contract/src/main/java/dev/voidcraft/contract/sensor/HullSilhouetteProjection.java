@@ -8,7 +8,7 @@ import java.util.Optional;
 
 /**
  * One contact's exterior shape, as one observer is told it (ADR-0134): an exterior-only voxel shell on a small grid
- * whose longest axis is the resolution the observer's scan earned, 16 at BETTER, 32 at DEEP or a bounded Tactical exterior.
+ * whose longest axis depends on the scan, 16 at BETTER, 32 at DEEP or a bounded Tactical exterior.
  *
  * <p>Named by the observer's own contact token, like every per-observer fact (ADR-0031 D9). It carries no scale, no
  * position and no orientation: how big the contact is stays its size band's to say, where it is its estimate's, and

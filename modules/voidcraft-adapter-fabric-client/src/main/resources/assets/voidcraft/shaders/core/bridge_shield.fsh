@@ -1,28 +1,79 @@
 #version 150
 uniform vec4 Desk;
 uniform vec4 Style;
+uniform vec4 Eye;
+uniform vec4 Orbit;
+uniform vec4 Viewport;
+uniform vec4 Radii;
+uniform vec4 Faces;
+uniform vec4 Poles;
+uniform vec4 Impact;
 in vec4 ink;
 out vec4 fragColor;
+
+vec4 hexCell(vec2 p) {
+    vec2 s = vec2(1., 1.7320508);
+    vec4 c = floor(vec4(p, p - vec2(.5, 1.)) / s.xyxy) + .5;
+    vec4 h = vec4(p - c.xy * s, p - (c.zw + .5) * s);
+    return dot(h.xy, h.xy) < dot(h.zw, h.zw) ? vec4(h.xy, c.xy) : vec4(h.zw, c.zw + .5);
+}
+
+vec3 surface(vec3 d) {
+    vec3 a = abs(d), q;
+    float charge, id;
+    if (a.z >= a.x && a.z >= a.y) {
+        charge = d.z >= 0. ? Faces.x : Faces.y;
+        id = d.z >= 0. ? 0. : 1.;
+        q = vec3(d.xy / a.z, 1.);
+    } else if (a.x >= a.y) {
+        charge = d.x >= 0. ? Faces.z : Faces.w;
+        id = d.x >= 0. ? 2. : 3.;
+        q = vec3(d.zy / a.x, 2.);
+    } else {
+        charge = d.y >= 0. ? Poles.x : Poles.y;
+        id = d.y >= 0. ? 4. : 5.;
+        q = vec3(d.xz / a.y, 3.);
+    }
+    vec4 h = hexCell(q.xy * 4.2 + 20.);
+    float e = .5 - max(abs(h.x), dot(abs(h.xy), vec2(.5, .8660254)));
+    float j = fract(sin(dot(vec3(h.zw, q.z), vec3(12.99, 78.23, 37.72))) * 43758.5);
+    float fw = (fwidth(q.x) + fwidth(q.y)) * 4.2;
+    float line = 1. - smoothstep(0., .035 + fw * .5, e);
+    float f = max(0., 1. - abs(dot(normalize(d / Radii.xyz), normalize(Eye.xyz - d * Radii.xyz))));
+    float edge = 1. - smoothstep(0., .05, 1. - max(abs(q.x), abs(q.y)));
+    float time = Desk.w * Style.y;
+    vec3 colour = mix(vec3(1., .22, .12), ink.rgb, smoothstep(.12, .55, charge));
+    float b = (.018 + .55 * pow(f, 2.6) + line * (.05 + .42 * pow(f, 1.4)) + edge * .10 * f)
+            * (.35 + .65 * min(charge, 1.3));
+    b *= .86 + .14 * sin(time * 1.3 + j * 6.28);
+    if (charge <= .001) {
+        b = j < .8 ? 0. : (.12 + line * .5) * f * step(.5, fract(j * 7. + time * .8));
+    }
+    if (Impact.w >= 0.) {
+        float r = acos(clamp(dot(d, Impact.xyz), -1., 1.)), w = Impact.w * 1.9;
+        b += (exp(-abs(r - w) * 13.) * .9 + exp(-r * r * 18. - Impact.w * 3.) * 1.3)
+                * exp(-Impact.w * 1.9) * (.35 + line * 1.5 + j * .35);
+        colour = mix(colour, vec3(1.), exp(-abs(r - w) * 9. - Impact.w * 2.) * .5);
+    }
+    if (Poles.z == id) {
+        b += (.10 + line * .35) * (.7 + .3 * sin(time * 6.));
+    }
+    return colour * b;
+}
+
 void main() {
-    vec2 p = gl_FragCoord.xy * Style.x;
-    vec2 q = (p - Desk.xy) / max(1.0, Desk.z);
-    float motion = Style.y;
-    float t = Desk.w * motion;
-    vec3 light = ink.rgb;
-    float alpha = ink.a;
-    float falloff = smoothstep(0.06, 0.5, length(q));
-    float pulse = sin(20.0 * length(q) - t * 3.14159);
-    light *= vec3(0.72, 1.07, 1.14);
-    alpha *= 0.72 + 0.24 * falloff + 0.04 * pulse * motion;
-    vec2 tile = p / 9.0;
-    vec2 period = vec2(1.73205, 1.0);
-    vec2 a = mod(tile, period) - period * 0.5;
-    vec2 b = mod(tile - period * 0.5, period) - period * 0.5;
-    vec2 cell = abs(dot(a,a) < dot(b,b) ? a : b);
-    float edge = max(cell.y, dot(cell, vec2(0.866025, 0.5)));
-    float wall = smoothstep(0.405, 0.51, edge);
-    light += vec3(0.20, 0.31, 0.40) * wall;
-    alpha *= 0.85 + wall * 0.72;
-    vec3 glow = vec3(1.0) - exp(-1.3 * light * Style.z);
-    fragColor = vec4(mix(light, glow, Style.w), clamp(alpha, 0.0, 1.0));
+    vec2 pixel = gl_FragCoord.xy * Style.x;
+    vec2 offset = (Viewport.xy - vec2(pixel.x, Viewport.z - pixel.y)) / Eye.w;
+    vec3 right = vec3(Orbit.x, 0., Orbit.y);
+    vec3 up = vec3(-Orbit.y * Orbit.w, Orbit.z, Orbit.x * Orbit.w);
+    vec3 front = vec3(-Orbit.y * Orbit.z, -Orbit.w, Orbit.x * Orbit.z);
+    vec3 ray = normalize((front + offset.x * right + offset.y * up) / Radii.xyz);
+    vec3 origin = Eye.xyz / Radii.xyz;
+    float b = dot(origin, ray);
+    float det = b * b - dot(origin, origin) + 1.;
+    if (det <= 0. || b >= 0.) discard;
+    vec3 centre = origin - b * ray;
+    vec3 span = sqrt(det) * ray;
+    vec3 glow = surface(centre - span) + surface(centre + span);
+    fragColor = vec4(sqrt(max(glow * Radii.w, vec3(0.))), ink.a);
 }

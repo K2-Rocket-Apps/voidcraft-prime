@@ -161,7 +161,7 @@ final class TacticalSurface {
             double facing = (dx * nx + dy * ny + dz * nz) / Math.sqrt(dx * dx + dy * dy + dz * dz);
             double rim = Math.pow(Math.max(0, 1 - facing), 2.5) * (1 - .30 * glass);
             double light = (.30 + .70 * Math.max(0, lx * nx + ly * ny + lz * nz)) * (.85 + random[i] * .3);
-            double band = (row[i] - (.5 + .48 * Math.sin(g.time * 1.1)) * rows) / Math.max(1.4, rows * .02);
+            double band = (row[i] - (-1 + (g.time * .2 % 1) * (rows + 2))) / Math.max(1.4, rows * .02);
             light += .25 * Math.exp(-band * band);
             double glow = build < 1 ? 1.5 * Math.exp(-(front(build, rows, random[i]) - row[i]) * 6 / (rows + 5)) : 0;
             if (wave >= 0 && wave < 1.5) {

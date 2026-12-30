@@ -30,6 +30,10 @@ enum BridgePrograms {
         });
     }
 
+    ShaderInstance shader() {
+        return shader;
+    }
+
     void bind(TacticalHoloFrame frame) {
         ShaderInstance program = shader;
         if (program == null || program.getUniform("Desk") == null || program.getUniform("Style") == null) {

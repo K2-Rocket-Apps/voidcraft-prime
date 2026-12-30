@@ -128,7 +128,8 @@ class HullSilhouettePipelineTest {
             var solution = picture.contacts().stream().filter(c -> designated).findFirst()
                     .map(c -> new dev.voidcraft.contract.sensor.TargetSolutionProjection(c.token(), c.tier(),
                             950, 0, java.util.OptionalInt.empty(), Optional.empty(), false));
-            return new ScienceProjection(picture, List.of(), solution, List.of(), InterferenceBand.NONE, Optional.empty());
+            return new ScienceProjection(picture, List.of(), solution, List.of(), InterferenceBand.NONE,
+                    Optional.empty());
         }
 
         /** Runs the tick loop as the publish hook does; every shell sent, in order. */

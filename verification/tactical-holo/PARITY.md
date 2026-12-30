@@ -30,9 +30,13 @@ selecting a network. These recordings establish those mismatches and cannot veri
 | Combat | Follow actual server results through the next part, disabled systems and ship damage. Check timing, shape and intensity together. |
 | Sound | Game-only and demo recordings with aligned events, quiet levels, silent navigation and no cue duplication |
 
-The existing target report gives the seat up to 32 cells on the longest axis and 16 exact part positions.
-The reference has more geometry. Resolving this discrepancy requires observer-authorized detail, never an
-enemy world lookup or client access to undisclosed parts. The existing scope excludes warp and other consoles.
+The second run kept the Strake designated for all six pages and selected Power in SYSTEM. The third
+run captured 1,668 frames. Strake changed from 990 to 8,290 mesh faces using the same observer,
+2 KiB packet cap and disclosed exterior. The game registered a hit. Single-shot fire, the fixed
+hex grid and incorrect pick framing were still visible. Chapter playback covered all eight segments
+at both speeds with under 10 ms of playhead drift. Matched image content remains under review.
+The selected target still has at most 16 exact component cells. The demo shows a much larger set.
+The observer must never receive undisclosed component locations.
 
 ## Handover
 
