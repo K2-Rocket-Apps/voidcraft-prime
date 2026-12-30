@@ -111,7 +111,7 @@ final class EmitterPainter {
      * @param right what is right on the screen, unit
      * @param up what is up on it, unit
      */
-    static void light(LightLayer layer, Matrix4f view, List<Drawn> emitters, float seconds, Vector3d right,
+    static void shine(LightLayer layer, Matrix4f view, List<Drawn> emitters, float seconds, Vector3d right,
             Vector3d up) throws IOException {
         Matrix4f projection = RenderSystem.getProjectionMatrix();
         RenderSystem.enableCull();

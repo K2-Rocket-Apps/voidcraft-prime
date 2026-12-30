@@ -140,7 +140,7 @@ final class BeamPainter {
                 motes().drawWithShader(view, projection, mote);
             }
             if (!emitters.isEmpty()) {
-                EmitterPainter.light(layer, view, emitters, seconds, new Vector3d(right), new Vector3d(up));
+                EmitterPainter.shine(layer, view, emitters, seconds, new Vector3d(right), new Vector3d(up));
             }
             EmitterPainter.sprites(layer, view, sprites, new Vector3d(right), new Vector3d(up));
         } catch (RuntimeException | LinkageError | IOException failure) {
