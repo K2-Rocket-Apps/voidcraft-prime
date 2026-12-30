@@ -467,6 +467,7 @@ final class BridgeTable {
             slice = 1;
             impacts.reset();
             firedAt = -10000;
+            targetWaves.clear();
             strikeAt = -10000;
             struck = null;
             flashHull = false;
@@ -555,6 +556,12 @@ final class BridgeTable {
                             flashHull = result.blocksDamaged() > 0 || result.blocksDestroyed() > 0;
                             struck = result.face().map(face -> face.outwardAxis()).orElse(null);
                             strikeAt = f.nowMs;
+                            if (struck != null && result.outcome() == dev.voidcraft.model.firecontrol.FireOutcome.HIT_SHIELD) {
+                                if (targetWaves.size() == IMPACTS.length) {
+                                    targetWaves.remove(0);
+                                }
+                                targetWaves.add(new HoloSolids.Ripple(struck.x(), struck.y(), struck.z(), strikeAt, 1));
+                            }
                         }
                         default -> { }
                     }
@@ -931,6 +938,8 @@ final class BridgeTable {
         return charge[side] < 0 ? .65f : (float) charge[side];
     }
 
+    private static final String[] IMPACTS = {"Impact", "Impact1", "Impact2", "Impact3", "Impact4", "Impact5"};
+    private final java.util.ArrayList<HoloSolids.Ripple> targetWaves = new java.util.ArrayList<>(IMPACTS.length);
     private double bubble;
 
     int shieldTint() {
@@ -951,7 +960,8 @@ final class BridgeTable {
         g.pass(BridgePrograms.SHIELD);
         var shader = BridgePrograms.SHIELD.shader();
         if (shader != null && shader.getUniform("Radii") != null) {
-            boolean hit = struck != null && since < 2;
+            var waves = token == -2 ? g.f.ownRipples : targetWaves;
+            boolean hit = since < 2 && !waves.isEmpty() && g.f.nowMs - waves.get(waves.size() - 1).atMs() < 2000;
             double intensity = bubble + (hit ? .25 : 0);
             intensity *= grow;
             if (!g.f.config.flashReduced()) {
@@ -965,8 +975,19 @@ final class BridgeTable {
             shader.safeGetUniform("Radii").set((float) half[0], (float) half[1], (float) half[2], (float) intensity);
             shader.safeGetUniform("Faces").set(level(0), level(1), level(2), level(3));
             shader.safeGetUniform("Poles").set(level(4), level(5), strong ? (float) selectedFace : -1f, 0f);
-            shader.safeGetUniform("Impact").set(hit ? (float) struck.x() : 0f, hit ? (float) struck.y() : 0f,
-                    hit ? (float) struck.z() : 0f, hit ? (float) since : -1f);
+            for (int i = 0; i < IMPACTS.length; i++) {
+                var uniform = shader.safeGetUniform(IMPACTS[i]);
+                int index = waves.size() - 1 - i;
+                if (!hit || index < 0 || g.f.nowMs - waves.get(index).atMs() >= 2000) {
+                    uniform.set(0f, 0f, 0f, -1f);
+                    continue;
+                }
+                var wave = waves.get(index);
+                double x = wave.dx() / half[0], y = wave.dy() / half[1], z = wave.dz() / half[2];
+                double norm = Math.max(1e-8, Math.sqrt(x * x + y * y + z * z));
+                uniform.set((float) (x / norm), (float) (y / norm), (float) (z / norm),
+                        (g.f.nowMs - wave.atMs()) * .001f);
+            }
             g.p.flushText();
             HoloDraw.normal();
             BridgePrograms.SHIELD.bind(g.f);

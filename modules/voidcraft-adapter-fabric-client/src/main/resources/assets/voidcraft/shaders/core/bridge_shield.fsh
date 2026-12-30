@@ -7,7 +7,7 @@ uniform vec4 Viewport;
 uniform vec4 Radii;
 uniform vec4 Faces;
 uniform vec4 Poles;
-uniform vec4 Impact;
+uniform vec4 Impact, Impact1, Impact2, Impact3, Impact4, Impact5;
 in vec4 ink;
 out vec4 fragColor;
 
@@ -47,13 +47,17 @@ vec3 surface(vec3 d) {
             * (.35 + .65 * min(charge, 1.3));
     b *= .86 + .14 * sin(time * 1.3 + j * 6.28);
     if (charge <= .001) {
-        b = j < .8 ? 0. : (.12 + line * .5) * f * step(.5, fract(j * 7. + time * .8));
+        if (j < .8) discard;
+        b = (.12 + line * .5) * f * step(.5, fract(j * 7. + time * .8));
     }
-    if (Impact.w >= 0.) {
-        float r = acos(clamp(dot(d, Impact.xyz), -1., 1.)), w = Impact.w * 1.9;
-        b += (exp(-abs(r - w) * 13.) * .9 + exp(-r * r * 18. - Impact.w * 3.) * 1.3)
-                * exp(-Impact.w * 1.9) * (.35 + line * 1.5 + j * .35);
-        colour = mix(colour, vec3(1.), exp(-abs(r - w) * 9. - Impact.w * 2.) * .5);
+    vec4 waves[6] = vec4[6](Impact, Impact1, Impact2, Impact3, Impact4, Impact5);
+    for (int i = 0; i < 6; i++) {
+        vec4 wave = waves[i];
+        if (wave.w < 0.) break;
+        float r = acos(clamp(dot(d, wave.xyz), -1., 1.)), w = wave.w * 1.9;
+        b += (exp(-abs(r - w) * 13.) * .9 + exp(-r * r * 18. - wave.w * 3.) * 1.3)
+                * exp(-wave.w * 1.9) * (.35 + line * 1.5 + j * .35);
+        colour = mix(colour, vec3(1.), exp(-abs(r - w) * 9. - wave.w * 2.) * .5);
     }
     if (Poles.z == id) {
         b += (.10 + line * .35) * (.7 + .3 * sin(time * 6.));
