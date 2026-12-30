@@ -46,8 +46,9 @@ public final class VsWarpRenderMotion {
         /**
          * @param nanos the frame's clock
          * @return {x, y, z, stretch, shown, roll}: metres along her own model axes ({@code z} her bow), her stretch
-         *     along her bow, 1 to draw her or 0 to hide her, and her roll about her bow in radians; or null when the
-         *     motion is over
+         *     along her bow, 1 to draw her or 0 to hide her, and her roll about her bow in radians; with two more, how
+         *     far her bow is swung toward her model {@code x} and up; with three more, her middle in her model, which
+         *     she is then turned about; or null when the motion is over
          */
         double[] at(long nanos);
 
@@ -267,7 +268,8 @@ public final class VsWarpRenderMotion {
         // The same pieces as the far hulls' matrix (WarpRenderMatrix.toWorld), so both draw a warping ship alike.
         Quaterniondc rotation = t.getShipToWorldRotation();
         Vector3dc scaling = t.getShipToWorldScaling();
-        Vector3d position = WarpRenderMatrix.position(t.getPositionInWorld(), rotation, scaling, o, new Vector3d());
+        Vector3d position = WarpRenderMatrix.position(t.getPositionInWorld(), t.getPositionInShip(), rotation, scaling,
+                o, new Vector3d());
         Vector3d scale = WarpRenderMatrix.scaling(scaling, o, new Vector3d());
         ShipTransform base = t.copy(position, t.getPositionInShip(), WarpRenderMatrix.rotation(rotation, o), scale);
         return WarpRenderMatrix.stretched(o)

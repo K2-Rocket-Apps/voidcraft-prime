@@ -73,6 +73,8 @@ class WarpRenderMatrixTest {
             {0.4, -0.2, 7, 2.5, 1, 0.3}, // stretched and rolled
             {0, 0, 900, 50, 0, 0},       // hidden
             {0, 0, 0, 0.01, 1, 0},       // squeezed below the floor of 0.05
+            {4, 2, -80, 1, 1, 0.4, 0.9, -0.3}, // her bow swung as she breaks in
+            {4, 2, -80, 1.2, 1, 0.4, 0.9, -0.3, 8_388_610.5, 71, 12_288_020}, // and turned about her middle
         };
         for (Vector3d scaling : new Vector3d[] {new Vector3d(1, 1, 1), new Vector3d(0.5, 0.5, 0.5)}) {
             ShipTransform at = transform(position, inShip, rotation, scaling);
@@ -82,6 +84,26 @@ class WarpRenderMatrixTest {
                 assertSame(near.getToWorld(), far, "scale " + scaling.x + ", frame " + java.util.Arrays.toString(o));
             }
         }
+    }
+
+    @Test
+    void herBowIsSwungToHerRightAndUpAboutHerMiddle() {
+        Vector3d inShip = new Vector3d(10, 0, 20);
+        Vector3d middle = new Vector3d(12, 3, 35);
+        double[] o = {0, 0, 0, 1, 1, 0, Math.PI / 2, 0, middle.x, middle.y, middle.z};
+        Matrix4d at = WarpRenderMatrix.toWorld(new Vector3d(100, 50, 100), inShip, new Quaterniond(),
+                new Vector3d(1, 1, 1), new double[] {0, 0, 0, 1, 1, 0}, new Matrix4d());
+        Vector3d stood = at.transformPosition(new Vector3d(middle));
+        Matrix4d m = WarpRenderMatrix.toWorld(new Vector3d(100, 50, 100), inShip, new Quaterniond(),
+                new Vector3d(1, 1, 1), o, new Matrix4d());
+        assertTrue(m.transformPosition(new Vector3d(middle)).distance(stood) < EPSILON, "her middle stays put");
+        Vector3d bow = m.transformDirection(new Vector3d(0, 0, 1));
+        assertTrue(bow.distance(1, 0, 0) < EPSILON, "a quarter turn to her model x: " + bow);
+        o[6] = 0;
+        o[7] = 0.5;
+        bow = WarpRenderMatrix.toWorld(new Vector3d(), inShip, new Quaterniond(), new Vector3d(1, 1, 1), o,
+                new Matrix4d()).transformDirection(new Vector3d(0, 0, 1));
+        assertTrue(bow.distance(0, Math.sin(0.5), Math.cos(0.5)) < EPSILON, "and up: " + bow);
     }
 
     @Test

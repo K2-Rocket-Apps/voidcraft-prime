@@ -7,7 +7,7 @@ import org.joml.Vector3d;
 import org.joml.Vector3dc;
 
 /**
- * The one transform a warp render motion gives a hull ({@link VsWarpRenderMotion.Motion#at}'s six numbers), in plain
+ * The one transform a warp render motion gives a hull ({@link VsWarpRenderMotion.Motion#at}'s numbers), in plain
  * JOML: shared by the engine's own ships ({@link VsWarpRenderMotion}, through Valkyrien Skies' transform) and by the
  * far hulls of Issue #999, so the two draw a warping ship the same way.
  *
@@ -53,8 +53,35 @@ public final class WarpRenderMatrix {
         return dest.set(position).add(offset);
     }
 
-    /** @return her rotation turned by her roll about her bow, or {@code rotation} itself with no roll */
+    /**
+     * As above, for one whose bow is swung about her middle: the engine turns her about her pivot, so she is moved by
+     * what that would carry her middle away.
+     *
+     * @param pivot her model point the transform turns about
+     * @param o the offsets; with eleven, her middle in her model is {@code o[8], o[9], o[10]}
+     * @param dest receives the position
+     * @return {@code dest}
+     */
+    public static Vector3d position(Vector3dc position, Vector3dc pivot, Quaterniondc rotation, Vector3dc scaling,
+            double[] o, Vector3d dest) {
+        position(position, rotation, scaling, o, dest);
+        if (o.length <= 10) {
+            return dest;
+        }
+        Vector3d arm = new Vector3d(o[8], o[9], o[10]).sub(pivot).mul(scaling);
+        return dest.add(rotation.transform(arm, new Vector3d())).sub(rotation(rotation, o).transform(arm,
+                new Vector3d()));
+    }
+
+    /**
+     * @return her rotation turned by her roll about her bow, or {@code rotation} itself with no roll; with eight
+     *     offsets her bow is first swung by {@code o[6]} toward her model {@code x} and then up by {@code o[7]},
+     *     radians
+     */
     public static Quaterniondc rotation(Quaterniondc rotation, double[] o) {
+        if (o.length > 7 && (o[6] != 0 || o[7] != 0)) {
+            return new Quaterniond(rotation).rotateY(o[6]).rotateX(-o[7]).rotateZ(o[5]);
+        }
         return o.length > 5 && o[5] != 0 ? new Quaterniond(rotation).rotateZ(o[5]) : rotation;
     }
 
@@ -94,7 +121,7 @@ public final class WarpRenderMatrix {
      */
     public static Matrix4d toWorld(Vector3dc position, Vector3dc pivot, Quaterniondc rotation, Vector3dc scaling,
             double[] o, Matrix4d dest) {
-        Vector3d at = position(position, rotation, scaling, o, new Vector3d());
+        Vector3d at = position(position, pivot, rotation, scaling, o, new Vector3d());
         Vector3d scale = scaling(scaling, o, new Vector3d());
         dest.translation(at).rotate(rotation(rotation, o)).scale(scale)
                 .translate(-pivot.x(), -pivot.y(), -pivot.z());

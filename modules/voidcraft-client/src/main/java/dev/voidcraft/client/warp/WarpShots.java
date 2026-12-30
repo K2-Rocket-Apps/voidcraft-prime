@@ -22,6 +22,11 @@ public final class WarpShots {
             this.from = from;
         }
 
+        /** @return which way from what is watched the camera is: across, up, along; null for the Movie's own */
+        double[] from() {
+            return from == null ? null : from.clone();
+        }
+
         /**
          * @param step 1 for the next, -1 for the one before
          * @return that angle, round and round

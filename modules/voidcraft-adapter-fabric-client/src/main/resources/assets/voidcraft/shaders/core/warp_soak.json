@@ -132,6 +132,40 @@
             ]
         },
         {
+            "name": "Joiner",
+            "type": "float",
+            "count": 1,
+            "values": [
+                1.0
+            ]
+        },
+        {
+            "name": "Taper",
+            "type": "float",
+            "count": 2,
+            "values": [
+                0.0,
+                1.0
+            ]
+        },
+        {
+            "name": "Sway",
+            "type": "float",
+            "count": 2,
+            "values": [
+                0.0,
+                0.0
+            ]
+        },
+        {
+            "name": "Ripple",
+            "type": "float",
+            "count": 1,
+            "values": [
+                0.035
+            ]
+        },
+        {
             "name": "Unit",
             "type": "float",
             "count": 1,

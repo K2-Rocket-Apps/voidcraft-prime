@@ -1,5 +1,8 @@
 package dev.voidcraft.client.warp;
 
+import dev.voidcraft.model.warp.ChaseBerths;
+import dev.voidcraft.model.warp.Warp;
+
 /**
  * A ship breaking into another's warp, as the Movie times it ({@code movie.js}, {@code worldInv} and
  * {@code worldJoin}): seconds {@code q} from the tear, so everything before it is negative. Pure numbers for what
@@ -11,13 +14,16 @@ package dev.voidcraft.client.warp;
 public final class BreachFilm {
 
     /** When she is first seen coming. */
-    public static final double FIRST = -5.0;
+    public static final double FIRST = -ChaseRoad.RIP;
     /** When what gave way has healed. */
     public static final double HEALED = 5.2;
-    /** When she has reached her own place and nothing of it is left to see. */
-    public static final double LAST = 9.5;
 
     private BreachFilm() {
+    }
+
+    /** @return when it is over: she is in her own place and nothing of it is left to see */
+    public static double last(Warp.Kind way) {
+        return ChaseRoad.END - ChaseRoad.tear(way);
     }
 
     /** @return how far the wall is dented in by her, 0 to 1 */
@@ -81,7 +87,7 @@ public final class BreachFilm {
         return motionReduced ? 0.0 : Math.min(1.0, 0.45 * strain * strain + flash(q));
     }
 
-    /** Boring through a transwarp tunnel's wall. */
+    /** Boring through a transwarp tunnel's wall: seconds from the first one's tear, for they all come by one hole. */
     public static final class Bore {
 
         private static final double SHUT = 3.1;
@@ -91,32 +97,36 @@ public final class BreachFilm {
 
         /** @return how hard she drives at the wall, 0 to 1 */
         public static double push(double q) {
-            return WarpMotion.bump(q, -3.0, -0.7, -0.1, 0.4);
+            return WarpMotion.bump(q, -4.0, -0.7, -0.1, 0.4);
+        }
+
+        /**
+         * @param together how many come through it
+         * @return when the gap begins to close behind the last of them, seconds from the first one's tear
+         */
+        public static double shut(int together) {
+            int last = Math.max(0, together - 1);
+            return SHUT + ChaseBerths.delay(Warp.Kind.TRANSWARP, last) + last * 0.12;
         }
 
         /** @return how lit the seams of the wall's blocks are, 0 to 1 */
-        public static double seams(double q) {
-            return WarpMotion.ease(-3.2, -0.6, q) * (1.0 - WarpMotion.ease(SHUT + 0.4, SHUT + 1.6, q));
+        public static double seams(double q, double shut) {
+            return WarpMotion.ease(-4.2, -1.6, q) * (1.0 - WarpMotion.ease(shut + 0.4, shut + 1.6, q));
         }
 
         /** @return how open the gap is, 0 to 1 */
-        public static double open(double q) {
-            return WarpMotion.ease(-0.12, 0.8, q) * (1.0 - WarpMotion.ease(SHUT, SHUT + 1.2, q));
+        public static double open(double q, double shut) {
+            return WarpMotion.ease(-0.12, 0.8, q) * (1.0 - WarpMotion.ease(shut, shut + 1.2, q));
         }
 
         /** @return how far the square of light has run as the last block falls back in, 0 while there is none */
-        public static double square(double q) {
-            return q > SHUT + 1.0 && q < LAST ? (q - SHUT - 1.0) * 2.6 : 0.0;
+        public static double square(double q, double shut) {
+            return q > shut + 1.0 && q < shut + 4.0 ? (q - shut - 1.0) * 3.2 : 0.0;
         }
 
         /** @return the light of the break */
         public static double flash(double q) {
             return q < 0.0 ? 0.0 : Math.exp(-3.0 * q);
-        }
-
-        /** @return how far she is still rolled as she comes through, radians */
-        public static double roll(double q, boolean calm) {
-            return calm || q < 0.35 ? 0.0 : 2.3 * Math.exp(-(q - 0.35) * 1.15) * (1.0 - WarpMotion.ease(4.0, 6.0, q));
         }
     }
 
@@ -141,24 +151,19 @@ public final class BreachFilm {
             return 0.95 * WarpMotion.ease(0.0, 0.5, melt(q));
         }
 
-        /** @return how much of her own bubble is there, 0 to 1 */
-        public static double ownLeft(double q) {
-            return WarpMotion.ease(FIRST, FIRST + 0.5, q) * (1.0 - WarpMotion.ease(0.25, 0.95, melt(q)));
+        /** @return how bright the light round her is: a comet's, dimmer once it has run into the stream */
+        public static double comet(double q) {
+            return 1.2 - 0.58 * melt(q) + 0.5 * reach(q);
         }
 
-        /** @return how far her own bubble is drawn out, 1 at rest */
-        public static double ownLength(double q) {
-            return 1.0 + 0.5 * WarpMotion.bump(melt(q), 0.1, 0.5, 0.6, 1.0);
+        /** @return how long her tail is, her lengths */
+        public static double tail(double q) {
+            return 1.6 + 1.1 * WarpMotion.bump(melt(q), 0.1, 0.5, 0.6, 1.0);
         }
 
         /** @return seconds since the water was thrown up where she went through; negative before */
         public static double wash(double q) {
             return q - 2.0;
-        }
-
-        /** @return how far she leans into it, radians */
-        public static double roll(double q, boolean calm) {
-            return calm ? 0.0 : -0.45 * WarpMotion.bump(q, 1.4, 2.6, 3.4, 5.4);
         }
     }
 }
