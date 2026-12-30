@@ -47,7 +47,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
     private static final String WORLD = System.getProperty("voidcraft.tactical.world", "");
     private static final boolean SMOKE = Boolean.getBoolean("voidcraft.tactical.smoke");
 
-    private enum Phase { TITLE, JOIN, BUILD, STAGE, START, BOARD, OPEN, CONTACTS, LOCK, PICK, POWER, FIRE, ANSWER, TOUR, CUT, RESTORE, RESTORED, BLADE, RETURN, REVEALING, VERIFY, DONE }
+    private enum Phase { TITLE, JOIN, BUILD, STAGE, START, BOARD, OPEN, CONTACTS, LOCK, PICK, POWER, FIRE, ANSWER, TOUR, CUT, RESTORE, RESTORED, BLOCKS, SECOND, PICKED, BLADE, RETURN, REVEALING, VERIFY, DONE }
 
     private Phase phase = Phase.TITLE;
     private final Capture capture = new Capture();
@@ -384,6 +384,33 @@ public final class TacticalPlaytest implements ClientModInitializer {
             }
             case RESTORED -> {
                 grab(client, "08-restored");
+                if ("1".equals(System.getenv("VOIDCRAFT_TACTICAL_MAP_PICK"))) {
+                    clickAt(client, .812, .195);
+                    next(Phase.BLOCKS, 12);
+                } else {
+                    next(Phase.VERIFY, 3);
+                }
+            }
+            case BLOCKS -> {
+                grab(client, "09-blocks");
+                clickAt(client, .767, .247);
+                next(Phase.SECOND, 14);
+            }
+            case SECOND -> {
+                grab(client, "10-second");
+                clickAt(client, .675, .283);
+                next(Phase.PICKED, 28);
+            }
+            case PICKED -> {
+                grab(client, "11-pick");
+                var solution = ScienceClientState.current().flatMap(report -> report.solution());
+                boolean ok = solution.isPresent() && solution.get().aim() instanceof AimSpec.Salvo order
+                        && order.mapPage() == 1 && order.mapMask() == 1
+                        && solution.get().subsystemIndex().orElse(-1) == 16;
+                LOG.info("TACTICALTEST pick17 confirmed={} aim={}", ok, solution.map(s -> s.aim()));
+                if (!ok) {
+                    throw new IllegalStateException("Pick 17 did not resolve to index 16");
+                }
                 next(Phase.VERIFY, 3);
             }
             case BLADE -> {
@@ -493,10 +520,14 @@ public final class TacticalPlaytest implements ClientModInitializer {
 
     // Select the power family in SYSTEM. POWER itself opens a separate network picker.
     private static void clickPower(Minecraft client) {
+        clickAt(client, .95, .275);
+    }
+
+    private static void clickAt(Minecraft client, double px, double py) {
         var screen = (TacticalHoloScreen) client.screen;
         var window = client.getWindow();
-        double x = window.getGuiScaledWidth() * .95;
-        double y = window.getGuiScaledHeight() * .275;
+        double x = window.getGuiScaledWidth() * px;
+        double y = window.getGuiScaledHeight() * py;
         screen.mouseClicked(x, y, 0);
         screen.mouseReleased(x, y, 0);
     }
