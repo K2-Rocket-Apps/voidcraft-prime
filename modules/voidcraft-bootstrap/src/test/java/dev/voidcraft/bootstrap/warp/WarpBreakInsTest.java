@@ -103,4 +103,29 @@ class WarpBreakInsTest {
         assertTrue(WarpRuntime.breachToldTo(Warp.BreachRole.HOST, false));
         assertTrue(WarpRuntime.breachToldTo(Warp.BreachRole.MATE, false));
     }
+
+    @Test
+    void whileSheClosesOnlyTheCrewsToldOfHerAreShownHerAndSheThem() {
+        UUID pilot = new UUID(0, 1);
+        UUID captain = new UUID(0, 2);
+        UUID wingman = new UUID(0, 3);
+        Map<Long, List<UUID>> crews = Map.of(20L, List.of(pilot), 10L, List.of(captain), 30L, List.of(wingman));
+        // The host's scanner reads and told him; his wingman's does not.
+        Map<UUID, Set<Long>> shown = WarpRuntime.breachShown(List.of(new FarHullSight.BreakIn(20, 10, Set.of(30L),
+                Warp.BreachStage.CLOSING, -1, true)), id -> crews.getOrDefault(id, List.of()),
+                (chaser, own) -> own == 10L, 100);
+        assertEquals(Map.of(pilot, Set.of(10L), captain, Set.of(20L)), shown,
+                "red if a crew never told saw her, or she them");
+    }
+
+    @Test
+    void sheWhoGotAwayIsKeptWhileHerGoingIsPictured() {
+        WarpBreakIns ins = new WarpBreakIns();
+        ins.told(CHASER, HOST, Warp.BreachStage.CLOSING, 100, 7, 5);
+        ins.told(CHASER, HOST, Warp.BreachStage.GOT_AWAY, 300, 7, 5);
+        assertEquals(Warp.BreachStage.GOT_AWAY, open(ins, 310).get(0).stage());
+        assertEquals(300, open(ins, 310).get(0).tornAt());
+        assertEquals(1, open(ins, 300 + FarHullSight.AWAY_TICKS).size());
+        assertTrue(open(ins, 301 + FarHullSight.AWAY_TICKS).isEmpty());
+    }
 }

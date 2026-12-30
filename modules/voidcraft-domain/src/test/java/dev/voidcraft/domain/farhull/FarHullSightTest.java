@@ -64,13 +64,23 @@ class FarHullSightTest {
         assertEquals(Set.of(), FarHullSight.shownInBreach(locked, 44, 100));
     }
 
+    /** The owner's order of 2026-12-29: the chase is pictured from CLOSING, 17 s out, so its hulls are shown then. */
     @Test
-    void whileSheClosesOnlyTheCrewToldItSeeHer() {
+    void fromClosingTheyAreShownToEachOtherAsOnceTheTearIsLocked() {
         FarHullSight.BreakIn closing = breakIn(Warp.BreachStage.CLOSING, -1, true);
+        assertEquals(Set.of(HOST, MATE), FarHullSight.shownInBreach(closing, CHASER, 100));
         assertEquals(Set.of(CHASER), FarHullSight.shownInBreach(closing, HOST, 100));
-        // Nothing is locked yet: her own crew are shown nothing of him, and his mates were told nothing.
-        assertEquals(Set.of(), FarHullSight.shownInBreach(closing, CHASER, 100));
-        assertEquals(Set.of(), FarHullSight.shownInBreach(closing, MATE, 100));
+        assertEquals(Set.of(CHASER), FarHullSight.shownInBreach(closing, MATE, 100));
+    }
+
+    /** She got away: her hull and theirs stay while the picture of it plays, 6 s from when it was told. */
+    @Test
+    void sheWhoGotAwayIsShownWhileHerGoingIsPictured() {
+        FarHullSight.BreakIn away = breakIn(Warp.BreachStage.GOT_AWAY, 1_000, true);
+        assertEquals(Set.of(HOST, MATE), FarHullSight.shownInBreach(away, CHASER, 1_000 + FarHullSight.AWAY_TICKS));
+        assertEquals(Set.of(CHASER), FarHullSight.shownInBreach(away, HOST, 1_000));
+        assertEquals(Set.of(), FarHullSight.shownInBreach(away, CHASER, 1_001 + FarHullSight.AWAY_TICKS));
+        assertEquals(120, FarHullSight.AWAY_TICKS);
     }
 
     @Test

@@ -356,19 +356,27 @@ final class WarpChaseRules {
     // --------------------------------------------------------------------------------------------------- the cues
 
     /**
-     * ADR-0187 D7: whose crews are told one stage of a break-in, by the role they are told as: the chaser's, the
-     * host's, and every other ship already in his bubble (formation mates and earlier guests), in place order.
+     * ADR-0187 D7 as the owner ordered it on 2026-12-29: whose crews are told one stage of one chaser's break-in, by
+     * the role they are told as: every chaser of her tear (hers first) as the CHASER, the host's, and every other
+     * ship already in his bubble (formation mates and earlier guests), in place order.
      *
-     * @param chaser the ship breaking in
+     * @param chasers the ships of her tear, she first
      * @param host the bubble's owner
      * @param members his group, in place order; empty when he flies alone
      * @return the ships whose crews are told, by role
      */
-    static Map<Warp.BreachRole, List<ShipKey>> breachCrews(ShipKey chaser, ShipKey host, List<ShipKey> members) {
+    static Map<Warp.BreachRole, List<ShipKey>> breachCrews(List<ShipKey> chasers, ShipKey host,
+            List<ShipKey> members) {
         Map<Warp.BreachRole, List<ShipKey>> crews = new EnumMap<>(Warp.BreachRole.class);
-        crews.put(Warp.BreachRole.CHASER, List.of(chaser));
+        crews.put(Warp.BreachRole.CHASER, List.copyOf(chasers));
         crews.put(Warp.BreachRole.HOST, List.of(host));
-        crews.put(Warp.BreachRole.MATE, WarpRuntime.breachMates(members, host, chaser));
+        List<ShipKey> mates = new java.util.ArrayList<>();
+        for (ShipKey member : members) {
+            if (!member.equals(host) && !chasers.contains(member)) {
+                mates.add(member);
+            }
+        }
+        crews.put(Warp.BreachRole.MATE, List.copyOf(mates));
         return crews;
     }
 
@@ -390,21 +398,27 @@ final class WarpChaseRules {
     }
 
     /**
-     * ADR-0187 D7: who is told a pursuit's ending, as {@link Warp.BreachStage#FAILED}. A warning called off goes to
-     * the chased crew alone, who were told it by their own scanner, as the host's; a break-in that failed goes to
-     * everyone it was told to.
+     * ADR-0187 D7: who is told a pursuit's ending ({@link Warp.BreachStage#FAILED}, or
+     * {@link Warp.BreachStage#GOT_AWAY}): everyone it was told to, and nobody else, each as they were told it: the
+     * crews of the chasers of her tear as the CHASER, the host's as the HOST, every other as a MATE.
      *
      * @param ended the ending
-     * @param host the bubble the chased ship flies in: her group's leader, or herself
-     * @param members that bubble's group, in place order
+     * @param host the bubble she was to break into
      * @return the ships whose crews are told, by role
      */
-    static Map<Warp.BreachRole, List<ShipKey>> endingCrews(WarpChases.Ended ended, ShipKey host,
-            List<ShipKey> members) {
-        return switch (ended.tell()) {
-            case CLOSING_CALLED_OFF -> Map.of(Warp.BreachRole.HOST, List.of(ended.pursuit().chased()));
-            case BREAK_IN_FAILED -> breachCrews(ended.pursuit().chaser(), host, members);
-        };
+    static Map<Warp.BreachRole, List<ShipKey>> endingCrews(WarpChases.Ended ended, ShipKey host) {
+        java.util.Set<ShipKey> chasers = new java.util.HashSet<>(ended.tear().map(WarpChases.Tear::chasers)
+                .orElse(List.of()));
+        chasers.add(ended.pursuit().chaser());
+        Map<Warp.BreachRole, List<ShipKey>> crews = new EnumMap<>(Warp.BreachRole.class);
+        for (ShipKey ship : ended.toldTo()) {
+            Warp.BreachRole role = chasers.contains(ship) ? Warp.BreachRole.CHASER
+                    : ship.equals(host) ? Warp.BreachRole.HOST : Warp.BreachRole.MATE;
+            crews.computeIfAbsent(role, ignored -> new java.util.ArrayList<>()).add(ship);
+        }
+        crews.replaceAll((role, ships) -> ships.stream().sorted(java.util.Comparator.comparingLong(ShipKey::value))
+                .toList());
+        return crews;
     }
 
     /**

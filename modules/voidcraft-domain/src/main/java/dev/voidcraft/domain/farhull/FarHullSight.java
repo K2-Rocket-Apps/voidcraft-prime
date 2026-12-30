@@ -48,6 +48,8 @@ public final class FarHullSight {
 
     /** How long after the tear the ships of a break-in are still shown, ticks: while their chunks come in. */
     public static final int AFTER_TEAR_TICKS = 200;
+    /** How long after she got away the ships are still shown, ticks: the 6 s the picture of her going plays. */
+    public static final int AWAY_TICKS = 120;
 
     /**
      * One break-in into a bubble (ADR-0187), by engine id.
@@ -56,7 +58,8 @@ public final class FarHullSight {
      * @param host the ship whose bubble she breaks into; while she closes, the ship she chases
      * @param mates every other ship already in his bubble
      * @param stage how far it has got
-     * @param tornAt the tick the wall ripped, or -1 while it has not
+     * @param tornAt the tick the wall ripped, or -1 while it has not; for {@link Warp.BreachStage#GOT_AWAY}, the tick
+     *     she got away
      * @param sameWarp whether both are still in the warps it began in
      */
     public record BreakIn(long chaser, long host, Set<Long> mates, Warp.BreachStage stage, long tornAt,
@@ -70,9 +73,12 @@ public final class FarHullSight {
      * @param breakIn the break-in
      * @param now this tick
      * @return whether its ships are still shown: it has not failed, both are in that warp, and it is not
-     *     {@value #AFTER_TEAR_TICKS} ticks past the tear
+     *     {@value #AFTER_TEAR_TICKS} ticks past the tear, or {@value #AWAY_TICKS} past her getting away
      */
     public static boolean open(BreakIn breakIn, long now) {
+        if (breakIn.stage() == Warp.BreachStage.GOT_AWAY) {
+            return breakIn.sameWarp() && now - breakIn.tornAt() <= AWAY_TICKS;
+        }
         return breakIn.sameWarp() && breakIn.stage() != Warp.BreachStage.FAILED
                 && (breakIn.tornAt() < 0 || now - breakIn.tornAt() <= AFTER_TEAR_TICKS);
     }
@@ -80,8 +86,8 @@ public final class FarHullSight {
     /**
      * The one exception to the corridor's blindness (ADR-0187): the ships of a break-in are shown to each other's
      * crews, so the picture of her leaning on the wall and coming through has them to draw, and nothing else of the
-     * corridor is. From the moment the tear is locked her crew are shown the host and his mates, and theirs her; while
-     * she only closes, the crew of the ship she chases, who were told so, are shown her.
+     * corridor is. From her CLOSING, the Movie's 17 s before the tear, her crew are shown the host and his mates (the
+     * other chasers of her tear among them), and theirs her; who of them was told is the runtime's to say.
      *
      * @param breakIn the break-in
      * @param own the ship the viewer is aboard
@@ -91,9 +97,6 @@ public final class FarHullSight {
     public static Set<Long> shownInBreach(BreakIn breakIn, long own, long now) {
         if (!open(breakIn, now)) {
             return Set.of();
-        }
-        if (breakIn.stage() == Warp.BreachStage.CLOSING) {
-            return own == breakIn.host() ? Set.of(breakIn.chaser()) : Set.of();
         }
         if (own == breakIn.chaser()) {
             Set<Long> shown = new HashSet<>(breakIn.mates());

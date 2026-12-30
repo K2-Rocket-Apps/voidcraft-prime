@@ -48,6 +48,7 @@ final class WarpBreakIns {
                 }
             }
             case BREAKING_IN -> entries.put(chaser, new Entry(host, stage, -1, chaserRequest, hostRequest));
+            case GOT_AWAY -> entries.put(chaser, new Entry(host, stage, now, chaserRequest, hostRequest));
             case TEAR, JOINED -> {
                 long torn = was != null && was.tornAt() >= 0 ? was.tornAt() : now;
                 entries.put(chaser, new Entry(host, stage, torn, chaserRequest, hostRequest));

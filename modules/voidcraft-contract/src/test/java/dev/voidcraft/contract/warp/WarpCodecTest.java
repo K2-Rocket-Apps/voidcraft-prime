@@ -281,6 +281,30 @@ class WarpCodecTest {
                 Warp.BreachRole.HOST, 1, 2, 0, 0, 500, Warp.Breach.MAX_SHAKE_TICKS + 1));
     }
 
+    /** Version 2: the staging after the shake, the same in every stage; GOT_AWAY is read; a version 1 cue is not. */
+    @Test
+    void aBreachCueCarriesItsStagingAndGotAwayAndVersionOneIsRefused() {
+        Warp.Breach cue = new Warp.Breach(Warp.BreachStage.CLOSING, Warp.BreachRole.MATE, 41, -9, 2, 340, 0, 0)
+                .staged(4, 3, 5, 0xFFFF);
+        byte[] told = codec.encode(cue);
+        assertEquals(2, WarpCodec.BREACH_VERSION);
+        assertEquals(1 + 1 + 1 + 8 + 8 + 1 + 2 + 2 + 2 + 1 + 1 + 1 + 2, WarpCodec.BREACH_BYTES);
+        assertEquals(WarpCodec.BREACH_BYTES, told.length);
+        assertEquals(cue, codec.decodeBreach(told));
+        assertEquals(4, told[26], "berth after the shake");
+        assertEquals(3, told[27], "her turn");
+        assertEquals(5, told[28], "how many");
+        Warp.Breach away = new Warp.Breach(Warp.BreachStage.GOT_AWAY, Warp.BreachRole.CHASER, 41, -9, 0, 0, 0, 0)
+                .staged(0, 0, 2, 120);
+        assertEquals(away, codec.decodeBreach(codec.encode(away)));
+        byte[] old = told.clone();
+        old[0] = 1;
+        assertThrows(IllegalArgumentException.class, () -> codec.decodeBreach(old));
+        byte[] order = told.clone();
+        order[27] = 5;
+        assertThrows(IllegalArgumentException.class, () -> codec.decodeBreach(order), "her turn is among them");
+    }
+
     @Test
     void anythingElseIsRefused() {
         byte[] state = codec.encode(fullest());

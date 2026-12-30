@@ -33,44 +33,36 @@ public final class WarpBreachCues {
      */
     public static final int LATE_TEAR_TICKS = 600;
 
+    /** How long a chase she got away from is still held from when that was told: the 6 s it is pictured. */
+    public static final int AWAY_TICKS = 120;
+
     /**
-     * One break-in, now.
+     * One break-in, now, from her CLOSING on: the Movie's chase from 17 s before her tear.
      *
      * @param host the bubble's ship, by her engine id
      * @param guest the chaser, likewise
-     * @param role whose crew this client is: the chaser's or the bubble's
+     * @param role whose crew this client is: a chaser's, the bubble's or a mate's
      * @param side the side she comes in on: 0 behind, 1 above, 2 below
      * @param stage how it last stood
-     * @param q seconds from the tear, negative before it: the film's own clock
+     * @param q seconds from her own tear, negative before it: the film's own clock; standing still once she got away
      * @param shake how hard the shake is now, 0 to 1; the film's curve is drawn under it
+     * @param berth the Movie's berth she comes in at, 0 to 4
+     * @param order her turn among those who tear in together, from 0
+     * @param together how many tear in together
+     * @param longest the longest of them, metres
+     * @param away whether the ship chased outran her: the last that is told of it ({@link BreachStage#GOT_AWAY})
      */
-    public record View(long host, long guest, BreachRole role, int side, BreachStage stage, double q, double shake) {
-        int berth() {
-            return dev.voidcraft.model.warp.ChaseBerths.of(side, 0);
-        }
-
-        int order() {
-            return 0;
-        }
-
-        int together() {
-            return 1;
-        }
-
-        double longest() {
-            return 0;
-        }
-
-        /** @return whether the chased ship outran her: the last that is told of it, its q standing still */
-        boolean away() {
-            return false;
-        }
+    public record View(long host, long guest, BreachRole role, int side, BreachStage stage, double q, double shake,
+            int berth, int order, int together, double longest, boolean away) {
     }
 
     private static final class Held {
         Warp.Breach cue;
         long tearAt;
         long shakeFrom;
+        /** For a chase she got away from: when that was told, and the q it stands at. */
+        long awayAt;
+        double awayQ;
 
         Held(Warp.Breach cue, long tearAt, long shakeFrom) {
             this.cue = cue;
@@ -80,8 +72,6 @@ public final class WarpBreachCues {
     }
 
     private final Map<List<Long>, Held> held = new LinkedHashMap<>();
-    private Warp.Breach closing;
-    private long closingUntil;
 
     /**
      * @param cue a cue the server sent this client
@@ -90,68 +80,71 @@ public final class WarpBreachCues {
     public void told(Warp.Breach cue, long nanos) {
         Objects.requireNonNull(cue, "cue");
         List<Long> key = List.of(cue.host(), cue.guest());
+        Held was = held.get(key);
         switch (cue.stage()) {
-            case CLOSING -> {
-                closing = cue;
-                closingUntil = nanos + cue.tearInTicks() * TICK_NANOS;
-            }
-            case BREAKING_IN -> {
-                held.put(key, new Held(cue, nanos + cue.tearInTicks() * TICK_NANOS, nanos));
-                if (closing != null && closing.guest() == cue.guest()) {
-                    closing = null;
-                }
-            }
+            // Told again when her tear moves: the same break-in, its clock set again.
+            case CLOSING -> held.put(key, new Held(cue, nanos + cue.tearInTicks() * TICK_NANOS, nanos));
+            case BREAKING_IN -> held.put(key, new Held(cue, nanos + cue.tearInTicks() * TICK_NANOS, nanos));
             case TEAR -> held.put(key, new Held(cue, nanos, nanos));
             case JOINED -> {
-                Held was = held.get(key);
                 if (was != null) {
                     // Her place in the bubble: the tear's clock and its knock go on as they were.
                     Warp.Breach knock = was.cue;
                     was.cue = new Warp.Breach(BreachStage.JOINED, cue.role(), cue.host(), cue.guest(), cue.side(), 0,
-                            knock.shakePermille(), knock.shakeTicks());
+                            knock.shakePermille(), knock.shakeTicks(), cue.berth(), cue.order(), cue.together(),
+                            cue.longest());
                 }
             }
-            case FAILED -> {
-                held.remove(key);
-                // Her chase came to nothing: the warning that she was closing ends with it.
-                if (closing != null && closing.guest() == cue.guest()) {
-                    closing = null;
-                }
+            case GOT_AWAY -> {
+                Held away = new Held(cue, was != null ? was.tearAt : nanos, nanos);
+                away.awayAt = nanos;
+                away.awayQ = was != null ? qOf(was, nanos) : 0;
+                held.put(key, away);
             }
+            case FAILED -> held.remove(key);
         }
+    }
+
+    private static double qOf(Held h, long nanos) {
+        return (nanos - h.tearAt) / (double) (20 * TICK_NANOS);
     }
 
     /**
      * @param nanos now
-     * @return every break-in in hand, in the order they were told
+     * @return every break-in in hand, closing ones too, in the order they were told
      */
     public List<View> views(long nanos) {
         List<View> out = new ArrayList<>();
-        held.values().removeIf(h -> nanos - h.tearAt > (h.cue.stage() == BreachStage.BREAKING_IN ? LATE_TEAR_TICKS
-                : HOLD_TICKS) * TICK_NANOS);
+        held.values().removeIf(h -> h.cue.stage() == BreachStage.GOT_AWAY ? nanos - h.awayAt > AWAY_TICKS * TICK_NANOS
+                : nanos - h.tearAt > (h.cue.stage() == BreachStage.BREAKING_IN
+                        || h.cue.stage() == BreachStage.CLOSING ? LATE_TEAR_TICKS : HOLD_TICKS) * TICK_NANOS);
         for (Held h : held.values()) {
-            double q = (nanos - h.tearAt) / (double) (20 * TICK_NANOS);
-            boolean shaking = nanos - h.shakeFrom <= h.cue.shakeTicks() * TICK_NANOS;
+            boolean away = h.cue.stage() == BreachStage.GOT_AWAY;
+            double q = away ? h.awayQ : qOf(h, nanos);
+            boolean shaking = !away && nanos - h.shakeFrom <= h.cue.shakeTicks() * TICK_NANOS;
             double shake = shaking ? h.cue.shakePermille() / 1000.0 : 0.0;
-            out.add(new View(h.cue.host(), h.cue.guest(), h.cue.role(), h.cue.side(), h.cue.stage(), q, shake));
+            out.add(new View(h.cue.host(), h.cue.guest(), h.cue.role(), h.cue.side(), h.cue.stage(), q, shake,
+                    h.cue.berth(), h.cue.order(), h.cue.together(), h.cue.longest(), away));
         }
         return out;
     }
 
     /**
      * @param nanos now
-     * @return the ship her scanner reads closing on this crew's, until she is due
+     * @return the latest ship told closing on this crew's, until she is due; one of {@link #views}
      */
     public Optional<Warp.Breach> closing(long nanos) {
-        if (closing != null && nanos > closingUntil) {
-            closing = null;
+        Warp.Breach latest = null;
+        for (Held h : held.values()) {
+            if (h.cue.stage() == BreachStage.CLOSING && nanos <= h.tearAt) {
+                latest = h.cue;
+            }
         }
-        return Optional.ofNullable(closing);
+        return Optional.ofNullable(latest);
     }
 
     /** Forgets everything: the connection closed. */
     public void clear() {
         held.clear();
-        closing = null;
     }
 }

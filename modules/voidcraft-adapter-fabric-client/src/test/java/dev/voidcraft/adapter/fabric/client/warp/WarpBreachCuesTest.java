@@ -90,7 +90,6 @@ class WarpBreachCuesTest {
         cues.told(closing, T0);
         assertEquals(Optional.of(closing), cues.closing(T0 + 29 * SECOND));
         assertTrue(cues.closing(T0 + 30 * SECOND + 1).isEmpty());
-        assertEquals(List.of(), cues.views(T0), "closing is no break-in yet");
     }
 
     @Test
@@ -127,5 +126,64 @@ class WarpBreachCuesTest {
         assertEquals(12, cues.closing(T0 + SECOND).orElseThrow().guest(), "another ship's warning is kept");
         cues.told(new Warp.Breach(BreachStage.FAILED, BreachRole.HOST, 41, 12, 0, 0, 0, 0), T0 + 2 * SECOND);
         assertTrue(cues.closing(T0 + 2 * SECOND).isEmpty(), "her chase came to nothing before she was due");
+    }
+
+    /** The owner's order of 2026-12-29: CLOSING is the film's first 17 s, one view a chaser, its q before her tear. */
+    @Test
+    void closingIsAViewOfEachChaserCountingToHerOwnTear() {
+        WarpBreachCues cues = new WarpBreachCues();
+        cues.told(new Warp.Breach(BreachStage.CLOSING, BreachRole.HOST, 41, 9, 0, 340, 0, 0).staged(0, 0, 2, 96), T0);
+        cues.told(new Warp.Breach(BreachStage.CLOSING, BreachRole.HOST, 41, 12, 1, 349, 0, 0).staged(1, 1, 2, 96),
+                T0);
+        List<WarpBreachCues.View> views = cues.views(T0);
+        assertEquals(2, views.size(), "both chasers, not only the last told");
+        assertEquals(BreachStage.CLOSING, views.get(0).stage());
+        assertEquals(-17.0, views.get(0).q(), 1e-9);
+        assertEquals(-17.45, views.get(1).q(), 1e-9);
+        assertEquals(1, views.get(1).berth());
+        assertEquals(1, views.get(1).order());
+        assertEquals(2, views.get(1).together());
+        assertEquals(96.0, views.get(1).longest(), 1e-9);
+        // Told again when her tear moved: the same view, its clock set again.
+        cues.told(new Warp.Breach(BreachStage.CLOSING, BreachRole.HOST, 41, 9, 0, 200, 0, 0).staged(0, 0, 2, 96),
+                T0 + SECOND);
+        assertEquals(-10.0, cues.views(T0 + SECOND).get(0).q(), 1e-9);
+        assertEquals(2, cues.views(T0 + SECOND).size());
+    }
+
+    @Test
+    void theStagingIsHandedOnFromEveryStage() {
+        WarpBreachCues cues = new WarpBreachCues();
+        cues.told(notice(9, 100).staged(3, 1, 4, 96), T0);
+        WarpBreachCues.View view = cues.views(T0).get(0);
+        assertEquals(3, view.berth());
+        assertEquals(1, view.order());
+        assertEquals(4, view.together());
+        assertEquals(96.0, view.longest(), 1e-9);
+        assertEquals(false, view.away());
+        cues.told(Warp.Breach.tear(BreachRole.CHASER, 41, 9, 0).staged(3, 1, 4, 96), T0 + 5 * SECOND);
+        assertEquals(3, cues.views(T0 + 5 * SECOND).get(0).berth());
+        cues.told(new Warp.Breach(BreachStage.JOINED, BreachRole.CHASER, 41, 9, 0, 0, 0, 0).staged(3, 1, 4, 96),
+                T0 + 6 * SECOND);
+        assertEquals(4, cues.views(T0 + 6 * SECOND).get(0).together());
+    }
+
+    /** The Movie's lost: she outran them; its q stands where it was told, and it is let go 6 s later. */
+    @Test
+    void sheGetsAwayIsHeldSixSecondsWithItsClockStoodStill() {
+        WarpBreachCues cues = new WarpBreachCues();
+        cues.told(new Warp.Breach(BreachStage.CLOSING, BreachRole.CHASER, 41, 9, 0, 340, 0, 0).staged(0, 0, 1, 96),
+                T0);
+        long told = T0 + 5 * SECOND;
+        cues.told(new Warp.Breach(BreachStage.GOT_AWAY, BreachRole.CHASER, 41, 9, 0, 0, 0, 0).staged(0, 0, 1, 96),
+                told);
+        WarpBreachCues.View away = cues.views(told + 3 * SECOND).get(0);
+        assertTrue(away.away());
+        assertEquals(BreachStage.GOT_AWAY, away.stage());
+        assertEquals(-12.0, away.q(), 1e-9, "where it stood when she got away");
+        assertEquals(96.0, away.longest(), 1e-9);
+        assertEquals(1, cues.views(told + 6 * SECOND).size());
+        assertEquals(List.of(), cues.views(told + 6 * SECOND + 1));
+        assertTrue(cues.closing(told).isEmpty(), "she is no longer closing");
     }
 }

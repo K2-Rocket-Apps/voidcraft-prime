@@ -359,9 +359,12 @@ public final class WarpCodec {
     }
 
     /** ADR-0187: the breach cue's wire version. */
-    public static final int BREACH_VERSION = 1;
-    /** A breach cue's exact size: version, stage, role, both engine ids, side, and three shorts. */
-    public static final int BREACH_BYTES = 1 + 1 + 1 + 8 + 8 + 1 + 2 + 2 + 2;
+    public static final int BREACH_VERSION = 2;
+    /**
+     * A breach cue's exact size: version, stage, role, both engine ids, side, three shorts, then (version 2) her berth,
+     * her turn and how many come as bytes and the longest of them as a short.
+     */
+    public static final int BREACH_BYTES = 1 + 1 + 1 + 8 + 8 + 1 + 2 + 2 + 2 + 1 + 1 + 1 + 2;
 
     /**
      * @param cue one cue of a break-in
@@ -380,6 +383,10 @@ public final class WarpCodec {
             out.writeShort(cue.tearInTicks());
             out.writeShort(cue.shakePermille());
             out.writeShort(cue.shakeTicks());
+            out.writeByte(cue.berth());
+            out.writeByte(cue.order());
+            out.writeByte(cue.together());
+            out.writeShort(cue.longest());
         } catch (IOException impossible) {
             throw new UncheckedIOException(impossible);
         }
@@ -407,6 +414,7 @@ public final class WarpCodec {
             long guest = in.readLong();
             int side = in.readUnsignedByte();
             return new Warp.Breach(stage, role, host, guest, side, in.readUnsignedShort(), in.readUnsignedShort(),
+                    in.readUnsignedShort(), in.readUnsignedByte(), in.readUnsignedByte(), in.readUnsignedByte(),
                     in.readUnsignedShort());
         } catch (IOException truncated) {
             throw new IllegalArgumentException("truncated warp breach cue", truncated);

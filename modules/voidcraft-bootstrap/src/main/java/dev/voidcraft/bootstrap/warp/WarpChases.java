@@ -3,40 +3,73 @@ package dev.voidcraft.bootstrap.warp;
 import dev.voidcraft.domain.warp.BubbleSlots;
 import dev.voidcraft.domain.warp.SlipstreamSolve;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.warp.ChaseBerths;
+import dev.voidcraft.model.warp.Warp;
 import dev.voidcraft.model.warp.Warp.ChaseJoin;
 import dev.voidcraft.model.warp.Warp.Refusal;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.function.Function;
-import java.util.function.UnaryOperator;
+import java.util.Set;
 
 /**
- * ADR-0187 C4: the slipstream chases in hand. Each chaser names the ship she pursues (the one her crew's warp scanner
- * named by its handle; never shown to them by key) and the side she breaks in on. The runtime solves each pursuit
- * every {@link SlipstreamSolve#RESOLVE_TICKS} from both ships' true runs on the lane ({@link #solved}); this book
- * decides when each group of chasers breaks in ({@link #plan}) and says when the tear is due ({@link #due}).
+ * ADR-0187 C4 as the owner ordered it on 2026-12-29, after the Movie ({@code movie.js}: {@code stageInv},
+ * {@code sKey}): the slipstream chases in hand. Each chaser names the ship she pursues (the one her crew's warp
+ * scanner named by its handle; never shown to them by key) and the side she breaks in on. The runtime solves each
+ * pursuit every {@link SlipstreamSolve#RESOLVE_TICKS} from both ships' true runs on the lane ({@link #solved}); this
+ * book decides who breaks in together, when, in which turn and at which berth ({@link #plan}).
  *
- * <p>Chasers of one host whose catch falls within {@link #WINDOW_TICKS} of the earliest break in together, on the
- * latest catch of them, as long as that is still {@link SlipstreamSolve#JOIN_MIN_TICKS} before the host arrives; one
- * that does not fit is left for the next break-in. A chaser who has caught up and is waiting for her group keeps the
- * catch she made, though she has drawn level and gone by. The tear is told {@link #NOTICE_TICKS} ahead, so every crew
- * sees the wall give from its first strain (the breach film runs from 4.3 s before the tear), and once told it is
- * locked: no later solve moves it. Chasers of a ship that flies in a group break into its leader's bubble.
+ * <p>A chase is <em>staged</em> as soon as its catch is solved in the lane: it is told from then (CLOSING), and its
+ * tear comes no sooner than {@link ChaseBerths#APPROACH_TICKS} later, the Movie's 17 s of coming up from far astern and
+ * leaning on the wall, whatever the reckoning says. Chasers of one host whose catch falls within
+ * {@link #WINDOW_TICKS} of the earliest come in that tear, at most {@link ChaseBerths#MOST}; one already under way and
+ * not yet solved is waited for, no longer than the window. Those staged stay the tear's, each with her berth
+ * ({@link ChaseBerths#of}), her turn, how many come and the longest of them, the same in every stage; one solved
+ * later waits for the next. Each tears in on her own tick, the first's plus the Movie's beat for her turn
+ * ({@link ChaseBerths#beat}), and the last of them still {@link SlipstreamSolve#JOIN_MIN_TICKS} before the host
+ * arrives. {@link #NOTICE_TICKS} before the first's tick the tear is locked and its joins journalled. A chase told and
+ * then outrun for {@link #AWAY_TICKS} on end while both are in warp is let go: she got away.
  *
  * <p>Pure; the server thread's; held in memory, so a restart ends every pursuit and the crews order it again.
  * Bounded by the ships in warp.
  */
 final class WarpChases {
 
-    /** How far ahead a tear is told: 5 s. */
+    /** How far ahead a tear is locked and its joins journalled: 5 s. */
     static final long NOTICE_TICKS = 100;
-    /** How far apart two catches may fall and still break in together: 10 s. */
+    /** How far apart two catches may fall and still come in one tear, and how long one under way is waited for. */
     static final long WINDOW_TICKS = 200;
+    /** How long a chase told may be outrun on end before she has got away: the Movie gives 4.5 s, then she goes. */
+    static final long AWAY_TICKS = 100;
+    /** How far her tear may move before her CLOSING is told again, ticks. */
+    static final long RETELL_TICKS = 2;
+
+    /** What the book asks of the lanes the chases fly. */
+    interface Lanes {
+        /** @return the bubble the chased ship flies in: her group's leader, or herself */
+        ShipKey hostOf(ShipKey chased);
+
+        /** @return the tick that host arrives, or null when it is not known: no tear is staged into her */
+        Long arrivalOf(ShipKey host);
+
+        /** @return whether a chaser's drive is under way (engaging or in transit), so her solve is coming */
+        boolean underWay(ShipKey chaser);
+
+        /** @return the way the host flies, whose bubble, tunnel or stream they break into */
+        Warp.Kind kindOf(ShipKey host);
+
+        /** @return how many guests are already in the host's bubble on that side */
+        int onSide(ShipKey host, BubbleSlots.Side side);
+
+        /** @return a ship's length as the Movie measures it ({@link ChaseBerths#length}), metres */
+        double lengthOf(ShipKey ship);
+    }
 
     /**
      * One chaser's pursuit.
@@ -68,23 +101,82 @@ final class WarpChases {
     }
 
     /**
-     * A break-in: the host whose wall gives, on which tick, and the chasers who come through it.
+     * One chaser's place in her tear: as told in every stage.
+     *
+     * @param berth the Movie's berth, 0 to 4
+     * @param order her turn, from 0
+     * @param together how many came in that tear when it was staged
+     * @param longest the longest of them, metres rounded up
+     */
+    record Seat(int berth, int order, int together, int longest) { }
+
+    /**
+     * A tear: the host whose wall gives, the first's tick, and the chasers who come through it in their turns.
      *
      * @param host the bubble's owner
-     * @param tick the tick of the tear
-     * @param chasers who break in, in the order they were ordered
+     * @param tick the tick of the first's tear
+     * @param kind the way the host flies, which sets the beat
+     * @param chasers who come in, in their turns
+     * @param seats each one's seat
      */
-    record Tear(ShipKey host, long tick, List<ShipKey> chasers) {
+    record Tear(ShipKey host, long tick, Warp.Kind kind, List<ShipKey> chasers, Map<ShipKey, Seat> seats) {
         Tear {
             Objects.requireNonNull(host, "host");
+            Objects.requireNonNull(kind, "kind");
             chasers = List.copyOf(chasers);
+            seats = Map.copyOf(seats);
+        }
+
+        /** @return her seat */
+        Seat seat(ShipKey chaser) {
+            return Objects.requireNonNull(seats.get(chaser), "not of this tear");
+        }
+
+        /** @return the tick she tears in on: the first's, and the Movie's beat for her turn */
+        long tickOf(ShipKey chaser) {
+            return tick + ChaseBerths.beat(kind, seat(chaser).order());
+        }
+
+        /** @return the last tick of it */
+        long last() {
+            return chasers.stream().mapToLong(this::tickOf).max().orElse(tick);
+        }
+
+        private Tear at(long first) {
+            return new Tear(host, first, kind, chasers, seats);
+        }
+
+        private Tear without(ShipKey chaser) {
+            List<ShipKey> rest = new ArrayList<>(chasers);
+            rest.remove(chaser);
+            return new Tear(host, tick, kind, rest, seats);
+        }
+    }
+
+    /**
+     * What one plan did.
+     *
+     * @param staged the tears staged on this tick: their CLOSING is told from now
+     * @param locked the tears locked on this tick: their joins are journalled now
+     */
+    record Planned(List<Tear> staged, List<Tear> locked) {
+        Planned {
+            staged = List.copyOf(staged);
+            locked = List.copyOf(locked);
         }
     }
 
     private final Map<ShipKey, Pursuit> pursuits = new LinkedHashMap<>();
+    private final Map<ShipKey, Tear> staged = new LinkedHashMap<>();
     private final Map<ShipKey, Tear> locked = new LinkedHashMap<>();
-    /** The chasers whose chased crew were told they come (C7's CLOSING), once a pursuit. */
-    private final java.util.Set<ShipKey> closingTold = new java.util.HashSet<>();
+    /** The tear each chaser was staged in, as it was staged: her seat and the crews told of it, till she ends. */
+    private final Map<ShipKey, Tear> seated = new HashMap<>();
+    /** When each chaser's catch was first solved in the lane: her approach begins. */
+    private final Map<ShipKey, Long> approach = new HashMap<>();
+    /** Since when a chase told has been outrun on end. */
+    private final Map<ShipKey, Long> outrun = new HashMap<>();
+    /** Each chaser's crews told of her chase, and the tear tick each was told. */
+    private final Map<ShipKey, Map<ShipKey, Long>> told = new HashMap<>();
     /** Pursuits that ended owing the crews they told something, oldest first, until {@link #ended} gives them. */
     private final List<Ended> ended = new ArrayList<>();
 
@@ -113,21 +205,33 @@ final class WarpChases {
      * @param chaser the chaser
      */
     void cancel(ShipKey chaser) {
+        end(chaser, null);
+    }
+
+    private void end(ShipKey chaser, Tell instead) {
         Pursuit was = pursuits.remove(chaser);
-        if (was != null && was.join() == ChaseJoin.BREAKING_IN) {
-            ended.add(new Ended(was, Tell.BREAK_IN_FAILED));
-        } else if (was != null && was.join() == ChaseJoin.PURSUING && closingTold.contains(chaser)) {
-            ended.add(new Ended(was, Tell.CLOSING_CALLED_OFF));
+        Set<ShipKey> crews = Set.copyOf(told.getOrDefault(chaser, Map.of()).keySet());
+        Optional<Tear> tear = Optional.ofNullable(seated.get(chaser));
+        if (was != null && instead != null && !crews.isEmpty()) {
+            ended.add(new Ended(was, instead, tear, crews));
+        } else if (was != null && was.join() == ChaseJoin.BREAKING_IN) {
+            ended.add(new Ended(was, Tell.BREAK_IN_FAILED, tear, crews));
+        } else if (was != null && was.join() == ChaseJoin.PURSUING && !crews.isEmpty()) {
+            ended.add(new Ended(was, Tell.CLOSING_CALLED_OFF, tear, crews));
         }
-        closingTold.remove(chaser);
-        for (Map.Entry<ShipKey, Tear> tear : List.copyOf(locked.entrySet())) {
-            if (tear.getValue().chasers().contains(chaser)) {
-                List<ShipKey> rest = new ArrayList<>(tear.getValue().chasers());
-                rest.remove(chaser);
-                if (rest.isEmpty()) {
-                    locked.remove(tear.getKey());
-                } else {
-                    locked.put(tear.getKey(), new Tear(tear.getKey(), tear.getValue().tick(), rest));
+        told.remove(chaser);
+        seated.remove(chaser);
+        approach.remove(chaser);
+        outrun.remove(chaser);
+        for (Map<ShipKey, Tear> tears : List.of(staged, locked)) {
+            for (Map.Entry<ShipKey, Tear> each : List.copyOf(tears.entrySet())) {
+                if (each.getValue().chasers().contains(chaser)) {
+                    Tear rest = each.getValue().without(chaser);
+                    if (rest.chasers().isEmpty()) {
+                        tears.remove(each.getKey());
+                    } else {
+                        tears.put(each.getKey(), rest);
+                    }
                 }
             }
         }
@@ -143,10 +247,10 @@ final class WarpChases {
 
     /**
      * @param chaser a ship
-     * @return whether the crew she chases were told she is closing, in this pursuit
+     * @return whether any crew was told of her chase, in this pursuit
      */
     boolean closingToldOf(ShipKey chaser) {
-        return closingTold.contains(chaser);
+        return !told.getOrDefault(chaser, Map.of()).isEmpty();
     }
 
     /** @return every pursuit, in the order they were ordered */
@@ -156,8 +260,9 @@ final class WarpChases {
 
     /**
      * Her pursuit's solve, every {@link SlipstreamSolve#RESOLVE_TICKS}. Kept for her Helm whatever it says; ignored
-     * once her tear is told or she is in, or it failed. One who has caught up keeps that catch while she waits
-     * alongside.
+     * once her tear is locked or she is in, or it failed. One who has caught up keeps that catch while she waits
+     * alongside. A chase told that is outrun ({@code NOT_FASTER}, {@code SHE_IS_FASTER} or {@code CATCH_TOO_LATE})
+     * on every solve for {@link #AWAY_TICKS} ends: she got away.
      *
      * @param chaser the chaser
      * @param solve the solve from both ships' true runs
@@ -174,6 +279,24 @@ final class WarpChases {
             return;
         }
         pursuits.put(chaser, pursuit.with(ChaseJoin.PURSUING, Optional.of(solve), 0, Refusal.NONE));
+        if (solve.catchable()) {
+            approach.putIfAbsent(chaser, now);
+            outrun.remove(chaser);
+        } else if (outrunBy(solve.why()) && closingToldOf(chaser)) {
+            long since = outrun.computeIfAbsent(chaser, ignored -> now);
+            if (now - since >= AWAY_TICKS) {
+                Pursuit lost = pursuits.get(chaser);
+                end(chaser, Tell.GOT_AWAY);
+                pursuits.put(chaser, lost.with(ChaseJoin.FAILED, lost.solved(), lost.tearTick(), solve.why()));
+            }
+        } else {
+            outrun.remove(chaser);
+        }
+    }
+
+    /** @return whether a refusal says the ship chased is getting away: too fast for her, or too far ahead */
+    static boolean outrunBy(Refusal why) {
+        return why == Refusal.NOT_FASTER || why == Refusal.SHE_IS_FASTER || why == Refusal.CATCH_TOO_LATE;
     }
 
     /**
@@ -203,106 +326,220 @@ final class WarpChases {
     }
 
     /**
-     * Plans each host's next break-in from the pursuits solved catchable, and tells it once it is
-     * {@link #NOTICE_TICKS} away: then it is locked and its chasers are {@link ChaseJoin#BREAKING_IN}.
+     * The earliest tick her tear can come, for her solve's CATCH_TOO_LATE: her own tick once she is staged, else the
+     * Movie's 17 s from her first catch, or from now when she has none.
      *
-     * @param hostOf the bubble each chased ship flies in: her group's leader, or herself
-     * @param arrivalOf the tick each host arrives, or null when it is not known (no break-in is planned into her)
+     * @param chaser the chaser
      * @param now the tick
-     * @return the break-ins told on this tick, to be announced
+     * @return that tick
      */
-    List<Tear> plan(UnaryOperator<ShipKey> hostOf, Function<ShipKey, Long> arrivalOf, long now) {
-        return plan(hostOf, arrivalOf, chaser -> false, now);
+    long notBefore(ShipKey chaser, long now) {
+        for (Map<ShipKey, Tear> tears : List.of(locked, staged)) {
+            for (Tear tear : tears.values()) {
+                if (tear.chasers().contains(chaser)) {
+                    return tear.tickOf(chaser);
+                }
+            }
+        }
+        return approach.getOrDefault(chaser, now) + ChaseBerths.APPROACH_TICKS;
     }
 
     /**
-     * As {@link #plan(UnaryOperator, Function, long)}, waiting for a chaser of the same host whose drive is already
-     * under way but who is not solved yet: she comes into the same tear, as long as it is no later than
-     * {@link #WINDOW_TICKS} after the earliest catch. Seen live (2026-12-29): two chasers went together, the second
-     * 8 ticks behind the first on her formation beat; the first caught the Kestrel at once, and her tear was locked
-     * before the second had left, who then broke in alone 101 ticks later.
+     * Stages each host's next tear from the pursuits solved catchable, moves a staged tear only later as its catches
+     * do, and locks it {@link #NOTICE_TICKS} before its first tick: then its chasers are
+     * {@link ChaseJoin#BREAKING_IN}, each on her own tick.
      *
-     * @param hostOf the bubble each chased ship flies in: her group's leader, or herself
-     * @param arrivalOf the tick each host arrives, or null when it is not known (no break-in is planned into her)
-     * @param underWay whether a chaser's drive is under way (engaging or in transit), so her solve is coming
+     * @param lanes the lanes
      * @param now the tick
-     * @return the break-ins told on this tick, to be announced
+     * @return the tears staged and locked on this tick
      */
-    List<Tear> plan(UnaryOperator<ShipKey> hostOf, Function<ShipKey, Long> arrivalOf,
-            java.util.function.Predicate<ShipKey> underWay, long now) {
-        Map<ShipKey, List<Pursuit>> byHost = new LinkedHashMap<>();
-        for (Pursuit p : pursuits.values()) {
-            if (p.join() == ChaseJoin.PURSUING && p.solved().filter(SlipstreamSolve.Catch::catchable).isPresent()) {
-                byHost.computeIfAbsent(hostOf.apply(p.chased()), host -> new ArrayList<>()).add(p);
+    Planned plan(Lanes lanes, long now) {
+        List<Tear> stagedNow = stage(lanes, now);
+        List<Tear> lockedNow = new ArrayList<>();
+        for (Tear tear : List.copyOf(staged.values())) {
+            Tear now1 = tear;
+            long first = tear.tick();
+            for (ShipKey chaser : tear.chasers()) {
+                Optional<SlipstreamSolve.Catch> solve = pursuits.get(chaser).solved()
+                        .filter(SlipstreamSolve.Catch::catchable);
+                if (solve.isEmpty()) {
+                    // Outrun for now, or ahead of her: she waits on, out of this tear, told what she was.
+                    now1 = now1.without(chaser);
+                } else {
+                    first = Math.max(first, solve.get().catchTick());
+                }
+            }
+            if (now1.chasers().isEmpty()) {
+                staged.remove(tear.host());
+                continue;
+            }
+            now1 = now1.at(first);
+            if (now >= now1.tick() - NOTICE_TICKS) {
+                staged.remove(tear.host());
+                locked.put(tear.host(), now1);
+                for (ShipKey chaser : now1.chasers()) {
+                    Pursuit p = pursuits.get(chaser);
+                    pursuits.put(chaser, p.with(ChaseJoin.BREAKING_IN, p.solved(), now1.tickOf(chaser), Refusal.NONE));
+                }
+                lockedNow.add(now1);
+            } else {
+                staged.put(tear.host(), now1);
             }
         }
-        List<Tear> told = new ArrayList<>();
+        return new Planned(stagedNow, lockedNow);
+    }
+
+    private boolean inATear(ShipKey chaser) {
+        return staged.values().stream().anyMatch(t -> t.chasers().contains(chaser))
+                || locked.values().stream().anyMatch(t -> t.chasers().contains(chaser));
+    }
+
+    private List<Tear> stage(Lanes lanes, long now) {
+        Map<ShipKey, List<Pursuit>> byHost = new LinkedHashMap<>();
+        for (Pursuit p : pursuits.values()) {
+            if (p.join() == ChaseJoin.PURSUING && p.solved().filter(SlipstreamSolve.Catch::catchable).isPresent()
+                    && !inATear(p.chaser())) {
+                byHost.computeIfAbsent(lanes.hostOf(p.chased()), host -> new ArrayList<>()).add(p);
+            }
+        }
+        List<Tear> made = new ArrayList<>();
         for (Map.Entry<ShipKey, List<Pursuit>> entry : byHost.entrySet()) {
             ShipKey host = entry.getKey();
-            Long arrival = arrivalOf.apply(host);
-            if (locked.containsKey(host) || arrival == null) {
+            Long arrival = lanes.arrivalOf(host);
+            if (staged.containsKey(host) || locked.containsKey(host) || arrival == null) {
                 continue;
             }
             List<Pursuit> waiting = new ArrayList<>(entry.getValue());
+            long earliestApproach = waiting.stream().mapToLong(p -> approach.getOrDefault(p.chaser(), now)).min()
+                    .orElse(now);
+            boolean awaited = pursuits.values().stream().anyMatch(p -> p.join() == ChaseJoin.PURSUING
+                    && p.solved().isEmpty() && lanes.underWay(p.chaser()) && !inATear(p.chaser())
+                    && lanes.hostOf(p.chased()).equals(host));
+            if (awaited && now < earliestApproach + WINDOW_TICKS) {
+                continue;
+            }
             waiting.sort(Comparator.comparingLong(p -> p.solved().orElseThrow().catchTick()));
             long earliest = waiting.get(0).solved().orElseThrow().catchTick();
-            long latest = arrival - SlipstreamSolve.JOIN_MIN_TICKS;
             List<Pursuit> group = new ArrayList<>();
             for (Pursuit p : waiting) {
-                long caught = p.solved().orElseThrow().catchTick();
-                if (caught <= earliest + WINDOW_TICKS && caught <= latest) {
+                if (p.solved().orElseThrow().catchTick() <= earliest + WINDOW_TICKS) {
                     group.add(p);
                 }
+            }
+            group.sort(Comparator.comparingLong(Pursuit::since));
+            while (group.size() > ChaseBerths.MOST) {
+                group.remove(group.size() - 1);
+            }
+            Warp.Kind kind = lanes.kindOf(host);
+            long latest = arrival - SlipstreamSolve.JOIN_MIN_TICKS;
+            long first = firstOf(group, now);
+            while (!group.isEmpty() && first + ChaseBerths.beat(kind, group.size() - 1) > latest) {
+                group.remove(group.size() - 1);
+                first = firstOf(group, now);
             }
             if (group.isEmpty()) {
                 continue;
             }
-            long tear = group.get(group.size() - 1).solved().orElseThrow().catchTick();
-            if (now < tear - NOTICE_TICKS) {
-                continue;
-            }
-            boolean awaited = pursuits.values().stream().anyMatch(p -> p.join() == ChaseJoin.PURSUING
-                    && p.solved().isEmpty() && underWay.test(p.chaser()) && hostOf.apply(p.chased()).equals(host));
-            if (awaited && now < Math.min(earliest + WINDOW_TICKS, latest) - NOTICE_TICKS) {
-                continue;
-            }
-            long tick = Math.max(tear, now + NOTICE_TICKS);
-            group.sort(Comparator.comparingLong(Pursuit::since));
-            List<ShipKey> chasers = group.stream().map(Pursuit::chaser).toList();
-            Tear made = new Tear(host, tick, chasers);
-            locked.put(host, made);
+            Map<BubbleSlots.Side, Integer> ranks = new HashMap<>();
+            double longest = 0;
             for (Pursuit p : group) {
-                pursuits.put(p.chaser(), p.with(ChaseJoin.BREAKING_IN, p.solved(), tick, Refusal.NONE));
+                longest = Math.max(longest, lanes.lengthOf(p.chaser()));
             }
-            told.add(made);
+            int metres = (int) Math.min(0xFFFF, Math.ceil(longest - 1e-9));
+            Map<ShipKey, Seat> seats = new HashMap<>();
+            List<ShipKey> chasers = new ArrayList<>();
+            for (Pursuit p : group) {
+                int rank = ranks.merge(p.side(), 1, Integer::sum) - 1 + lanes.onSide(host, p.side());
+                seats.put(p.chaser(), new Seat(ChaseBerths.of(p.side().ordinal(), rank), chasers.size(),
+                        group.size(), metres));
+                chasers.add(p.chaser());
+            }
+            Tear tear = new Tear(host, first, kind, chasers, seats);
+            staged.put(host, tear);
+            for (ShipKey chaser : chasers) {
+                seated.put(chaser, tear);
+            }
+            made.add(tear);
         }
-        return told;
+        return made;
+    }
+
+    /** @return the first's tick of a group: its latest catch, never sooner than 17 s after any was solved */
+    private long firstOf(List<Pursuit> group, long now) {
+        long first = now + NOTICE_TICKS;
+        for (Pursuit p : group) {
+            first = Math.max(first, p.solved().orElseThrow().catchTick());
+            first = Math.max(first, approach.getOrDefault(p.chaser(), now) + ChaseBerths.APPROACH_TICKS);
+        }
+        return first;
     }
 
     /**
-     * ADR-0187 C7: the pursuits whose catch is solved and whose chased crew have not yet been told she comes. Each is
-     * given again until {@link #toldClosing} says it was sent: a pass on which their scanner does not read tells them
-     * nothing, and they are told on the first that does.
-     *
-     * @return those pursuits
+     * @param host a bubble's owner
+     * @return the chasers staged or locked in a tear into it, or come in through one and still pursuing
      */
-    List<Pursuit> closing() {
-        List<Pursuit> out = new ArrayList<>();
-        for (Pursuit p : pursuits.values()) {
-            if (p.join() == ChaseJoin.PURSUING && p.solved().filter(SlipstreamSolve.Catch::catchable).isPresent()
-                    && !closingTold.contains(p.chaser())) {
-                out.add(p);
+    List<ShipKey> chasersInto(ShipKey host) {
+        List<ShipKey> out = new ArrayList<>();
+        for (Map.Entry<ShipKey, Tear> each : seated.entrySet()) {
+            if (each.getValue().host().equals(host) && pursuits.containsKey(each.getKey())) {
+                out.add(each.getKey());
             }
         }
         return out;
     }
 
+    /** @return the tears staged and not yet locked: their CLOSING is told, and told again when it moves */
+    List<Tear> staged() {
+        return List.copyOf(staged.values());
+    }
+
+    /**
+     * @param chaser a chaser
+     * @return the tear she was staged in, as it was staged, until her pursuit ends: her seat, and who came with her
+     */
+    Optional<Tear> tearOf(ShipKey chaser) {
+        return Optional.ofNullable(seated.get(chaser));
+    }
+
+    /**
+     * @param chaser a chaser
+     * @param crew a ship whose crew may be told of her chase
+     * @return the tear tick they were last told for her, or null when they were not told
+     */
+    Long toldAt(ShipKey chaser, ShipKey crew) {
+        return told.getOrDefault(chaser, Map.of()).get(crew);
+    }
+
+    /**
+     * That ship's crew were told of her chase, for this tear tick: they are told its ending too.
+     *
+     * @param chaser the chaser
+     * @param crew the ship whose crew were told
+     * @param tick the tear tick they were told
+     */
+    void toldTo(ShipKey chaser, ShipKey crew, long tick) {
+        if (pursuits.containsKey(chaser)) {
+            told.computeIfAbsent(chaser, ignored -> new LinkedHashMap<>()).put(crew, tick);
+        }
+    }
+
+    /**
+     * @param told the tear tick a crew was last told, or null
+     * @param tick her tear tick now
+     * @return whether they are told it (again): never told, or it moved by more than {@link #RETELL_TICKS}
+     */
+    static boolean tellAgain(Long told, long tick) {
+        return told == null || Math.abs(told - tick) > RETELL_TICKS;
+    }
+
     /** What a pursuit that ended still owes the crews it told something. */
     enum Tell {
-        /** Her chased crew were told CLOSING and she never broke in: they are told it came to nothing. */
+        /** Its crews were told she was closing and she never broke in: they are told it came to nothing. */
         CLOSING_CALLED_OFF,
-        /** Her break-in was told and she was never moved in: everyone it was told to is told it failed. */
-        BREAK_IN_FAILED
+        /** Her break-in was locked and she was never moved in: everyone it was told to is told it failed. */
+        BREAK_IN_FAILED,
+        /** She was outrun while both were in warp: everyone it was told to is told she got away. */
+        GOT_AWAY
     }
 
     /**
@@ -310,28 +547,21 @@ final class WarpChases {
      *
      * @param pursuit the pursuit as it was when it ended
      * @param tell what is owed
+     * @param tear the tear she was staged in, if any: her seat
+     * @param toldTo the ships whose crews were told of her chase
      */
-    record Ended(Pursuit pursuit, Tell tell) {
+    record Ended(Pursuit pursuit, Tell tell, Optional<Tear> tear, Set<ShipKey> toldTo) {
         Ended {
             Objects.requireNonNull(pursuit, "pursuit");
             Objects.requireNonNull(tell, "tell");
+            Objects.requireNonNull(tear, "tear");
+            toldTo = Set.copyOf(new LinkedHashSet<>(toldTo));
         }
     }
 
     /**
-     * Her chased crew have been sent CLOSING: it is not given again this pursuit.
-     *
-     * @param chaser the chaser
-     */
-    void toldClosing(ShipKey chaser) {
-        if (pursuits.containsKey(chaser)) {
-            closingTold.add(chaser);
-        }
-    }
-
-    /**
-     * Every way a pursuit ends (cancelled, failed, replaced by another order, or her warp over) goes through
-     * {@link #cancel}; one whose crews were told something and given nothing since is kept here until it is told.
+     * Every way a pursuit ends (cancelled, failed, replaced by another order, outrun, or her warp over) goes through
+     * here; one whose crews were told something and given nothing since is kept until it is told.
      *
      * @return the pursuits that ended owing their crews an ending, each given once, oldest first
      */
@@ -343,24 +573,16 @@ final class WarpChases {
 
     /**
      * @param now the tick
-     * @return the told break-ins whose tick has come, each given once
+     * @return the locked tears whose last chaser's tick has come, each given once
      */
     List<Tear> due(long now) {
         List<Tear> due = new ArrayList<>();
         for (Tear tear : List.copyOf(locked.values())) {
-            if (tear.tick() <= now) {
+            if (tear.last() <= now) {
                 locked.remove(tear.host());
                 due.add(tear);
             }
         }
         return due;
-    }
-
-    /**
-     * @param host a bubble's owner
-     * @return the break-in told into her and not yet made
-     */
-    Optional<Tear> told(ShipKey host) {
-        return Optional.ofNullable(locked.get(host));
     }
 }

@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
@@ -347,13 +348,13 @@ class WarpChaseRulesTest {
     // -------------------------------------------------------------------------------------------------- the cues
 
     @Test
-    void eachStageGoesToTheChaserTheHostAndEveryOtherShipAlreadyInHisBubble() {
-        Map<Warp.BreachRole, List<ShipKey>> crews = WarpChaseRules.breachCrews(HER, HOST,
+    void eachStageGoesToEveryChaserOfHerTearTheHostAndEveryOtherShipAlreadyInHisBubble() {
+        Map<Warp.BreachRole, List<ShipKey>> crews = WarpChaseRules.breachCrews(List.of(HER, FIRST), HOST,
                 List.of(HOST, MATE, HER, LEADER));
-        assertEquals(List.of(HER), crews.get(Warp.BreachRole.CHASER));
+        assertEquals(List.of(HER, FIRST), crews.get(Warp.BreachRole.CHASER), "she and the one beside her");
         assertEquals(List.of(HOST), crews.get(Warp.BreachRole.HOST));
-        assertEquals(List.of(MATE, LEADER), crews.get(Warp.BreachRole.MATE), "in place order, never her or him");
-        assertEquals(List.of(), WarpChaseRules.breachCrews(HER, HOST, List.of()).get(Warp.BreachRole.MATE),
+        assertEquals(List.of(MATE, LEADER), crews.get(Warp.BreachRole.MATE), "in place order, never a chaser or him");
+        assertEquals(List.of(), WarpChaseRules.breachCrews(List.of(HER), HOST, List.of()).get(Warp.BreachRole.MATE),
                 "he flies alone");
     }
 
@@ -370,17 +371,23 @@ class WarpChaseRulesTest {
     }
 
     @Test
-    void aWarningCalledOffGoesToTheChasedCrewAsTheHostsAndABreakInFailedToAllOfIt() {
+    void anEndingGoesToEveryoneItWasToldToEachAsTheyWereToldIt() {
         WarpChases.Pursuit pursuit = new WarpChases.Pursuit(HER, MATE, 3, BubbleSlots.Side.BELOW, 0,
                 Warp.ChaseJoin.PURSUING, Optional.empty(), 0, Refusal.NONE);
+        WarpChases.Tear tear = new WarpChases.Tear(HOST, 1_000, Warp.Kind.NORMAL, List.of(FIRST, HER),
+                Map.of(FIRST, new WarpChases.Seat(0, 0, 2, 96), HER, new WarpChases.Seat(2, 1, 2, 96)));
         assertEquals(Map.of(Warp.BreachRole.HOST, List.of(MATE)), WarpChaseRules.endingCrews(
-                new WarpChases.Ended(pursuit, WarpChases.Tell.CLOSING_CALLED_OFF), HOST, List.of(HOST, MATE)),
-                "she was told by her own scanner, though she flies in his bubble");
-        Map<Warp.BreachRole, List<ShipKey>> failed = WarpChaseRules.endingCrews(
-                new WarpChases.Ended(pursuit, WarpChases.Tell.BREAK_IN_FAILED), HOST, List.of(HOST, MATE));
-        assertEquals(List.of(HER), failed.get(Warp.BreachRole.CHASER));
-        assertEquals(List.of(HOST), failed.get(Warp.BreachRole.HOST));
-        assertEquals(List.of(MATE), failed.get(Warp.BreachRole.MATE));
+                new WarpChases.Ended(pursuit, WarpChases.Tell.CLOSING_CALLED_OFF, Optional.empty(), Set.of(MATE)),
+                MATE), "she was told by her own scanner, and nobody else was told");
+        Map<Warp.BreachRole, List<ShipKey>> away = WarpChaseRules.endingCrews(new WarpChases.Ended(pursuit,
+                WarpChases.Tell.GOT_AWAY, Optional.of(tear), Set.of(HER, FIRST, HOST, MATE)), HOST);
+        assertEquals(List.of(HER, FIRST).stream().sorted(java.util.Comparator.comparingLong(ShipKey::value))
+                .toList(), away.get(Warp.BreachRole.CHASER), "every chaser of her tear as the chaser");
+        assertEquals(List.of(HOST), away.get(Warp.BreachRole.HOST));
+        assertEquals(List.of(MATE), away.get(Warp.BreachRole.MATE));
+        assertFalse(WarpChaseRules.endingCrews(new WarpChases.Ended(pursuit, WarpChases.Tell.BREAK_IN_FAILED,
+                Optional.of(tear), Set.of(HER)), HOST).containsKey(Warp.BreachRole.HOST),
+                "red if a crew never told were told it failed");
     }
 
     @Test

@@ -192,4 +192,22 @@ class SlipstreamSolveTest {
             assertFalse(refusal.fix().isEmpty());
         }
     }
+
+    /**
+     * The owner's order of 2026-12-29: a tear comes no sooner than the Movie's 17 s after the catch is solved, so a
+     * catch made at once is too late when that tear would fall inside her last 10 s.
+     */
+    @Test
+    void tooLateReckonsWithTheTearsOwnEarliestTick() {
+        SlipstreamSolve.Run her = new SlipstreamSolve.Run(0, 0, 1.0);
+        SlipstreamSolve.Run yours = new SlipstreamSolve.Run(0, 0, 1.4);
+        long latest = her.arrivalTick() - SlipstreamSolve.JOIN_MIN_TICKS;
+        SlipstreamSolve.Catch fits = SlipstreamSolve.solve(her, 5, yours, 7, 0, latest);
+        assertTrue(fits.catchable(), fits.toString());
+        assertEquals(0, fits.catchTick(), "where she is level is where she is level");
+        SlipstreamSolve.Catch late = SlipstreamSolve.solve(her, 5, yours, 7, 0, latest + 1);
+        assertFalse(late.catchable());
+        assertEquals(Warp.Refusal.CATCH_TOO_LATE, late.why());
+        assertEquals(SlipstreamSolve.solve(her, 5, yours, 7, 0), SlipstreamSolve.solve(her, 5, yours, 7, 0, 0));
+    }
 }
