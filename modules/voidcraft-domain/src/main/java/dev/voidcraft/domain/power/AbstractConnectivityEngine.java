@@ -17,6 +17,12 @@ abstract class AbstractConnectivityEngine implements ConnectivityEngine {
     private final NetworkIndex index = new NetworkIndex();
     private PowerGraph graph;
     private BoundedComponentRebuild pending;
+    /**
+     * The graph version the index was whole for when ownership was last withdrawn, or -1. A lifecycle fence over a
+     * move that changed none of her blocks (a warp turn, jump or arrival) leaves her graph as it was, and an index
+     * whole for that version is carried over it rather than built again from nothing (the Cosco hang, 2026-12-29).
+     */
+    private long carried = -1L;
     private int visits;
 
     AbstractConnectivityEngine(String name) {
@@ -42,6 +48,7 @@ abstract class AbstractConnectivityEngine implements ConnectivityEngine {
         index.clear();
         index.restoreMint(1L);
         pending = null;
+        carried = -1L;
         LinkedHashSet<PowerNodeId> seeds = allConductingNodes();
         if (seeds.isEmpty()) {
             return;
@@ -60,6 +67,7 @@ abstract class AbstractConnectivityEngine implements ConnectivityEngine {
         if (mutations.isEmpty() && previewedNodes.isEmpty()) {
             return;
         }
+        carried = -1L;
         if (!tryFastPath(mutations)) {
             LinkedHashSet<PowerNodeId> seeds = seedsFor(mutations);
             seeds.addAll(previewedNodes);
@@ -123,13 +131,16 @@ abstract class AbstractConnectivityEngine implements ConnectivityEngine {
     @Override
     public final void markOwnershipInvalid() {
         index.setOwnershipValid(false);
+        carried = graph != null && pending == null ? graph.version() : -1L;
         pending = null;
     }
 
     @Override
     public final void markOwnershipValid() {
         index.setOwnershipValid(true);
-        if (graph != null) {
+        boolean whole = graph != null && carried == graph.version();
+        carried = -1L;
+        if (graph != null && !whole) {
             pending = BoundedComponentRebuild.start(graph, allConductingNodes(), index);
         }
     }

@@ -502,6 +502,35 @@ Opus 5.6 replayed the owner's playtest in a real client. Two faults remained.
 - `warp.dat` is schema 4 (a factor and the core at arm appended); the crew's warp state is `WarpCodec` version 5.
   Schema 3 files load as the top factor and no recorded core, so a warp in flight in an old save carries on.
 
+## Amendment 12 (2026-12-30): a move that changes no block keeps what was built from her blocks
+
+(Amendment 11 is the warp scanners' in another branch.) Seen in play (2026-12-29): the USS Cosco (1.18 million blocks,
+41,293 components) froze for seconds at ENGAGE, at the corridor jump and at the arrival. Each of a warp's three moves
+(the turn onto her lane at ENGAGE, the jump into the corridor, the drop-out) fences her through the transfer's
+fence (`LifecycleReason.DIMENSION_CHANGED`) and resumes her, and on each resume her power topology rebuilt every
+network from nothing (39% of the turn's tick in `PowerTopologyScheduler.pumpP4`; the new network ids then remade the
+emissive plan, 10% more) and her compartments queued every cell of her to be classified again.
+
+- **She is still a new incarnation.** The fence and its new epoch stay: a station command, a physics frame, a power or
+  compartment mutation or a damage plan stamped with the handle from before the move is still refused
+  (`EPOCH_MISMATCH`, stale structure events dropped), and nothing is solvable for her while she is fenced. Doing
+  without the new incarnation would let a frame computed for her old pose act on the new one, which is the hazard
+  ADR-0002 D4 and ADR-0003 fence against.
+- **What depends only on her blocks is carried across the fence when the fence changed none of them.** Her power
+  index is carried when it was whole for her graph's version as the fence fell and the graph is at that version when
+  she is resumed (`AbstractConnectivityEngine.markOwnershipValid`); her published power view is then hers again with
+  the same network ids (`PowerTopologyScheduler.markOwnershipValid`), so allocation, the emissive plan and every
+  consumer of the ids see what they saw before. A mutation during the fence, a rebuild the fence cut short or a
+  re-attach rebuilds as before. Her compartment mirror is carried when the fence was a transfer's and dropped no
+  queued work (`CompartmentTopologySystem`): a transfer moves her with every block where it was in her own frame. A
+  structure event or damage plan refused as stale during the fence, queued work the fence dropped, or any other
+  reconciliation still queues the whole ship.
+- **Sameness is tested, not assumed.** `PowerFenceCarryTest` compares the carried view with a fresh rebuild of the same
+  graph (networks, isolation, contributions and aggregates) in both engines, and shows the old handle refused;
+  `CompartmentFenceCarryTest` checks the carried mirror against the world and the flood oracle, and that dropped work,
+  a change during the fence and a change under the old handle are each classified.
+- Components were already carried: their discovery only marks ownership on the fence.
+
 ## Evidence
 
 - Unit: `WarpMachineTest`, `WarpDriveModelTest`, `WarpRecoveryTest`, `WarpCommandHandlerTest`, `WarpStoreTest`,
