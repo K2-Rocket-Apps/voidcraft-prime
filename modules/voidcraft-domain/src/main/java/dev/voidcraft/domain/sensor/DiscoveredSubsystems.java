@@ -170,6 +170,12 @@ public final class DiscoveredSubsystems {
         return held == null || !held.current().discoveredAt().equals(observed) ? SurveyDetail.EMPTY : held.detail();
     }
 
+    boolean observedAt(ObserverId observer, ShipKey target, TickStamp stamp) {
+        var entries = byObserver.get(observer);
+        var held = entries == null ? null : entries.get(target);
+        return held != null && held.current().discoveredAt().equals(stamp);
+    }
+
     SurveyDetail preview(ObserverId observer, ShipKey target, List<SubsystemIdentity> base, SurveyDetail sample,
             TickStamp now) {
         var entries = byObserver.get(observer);

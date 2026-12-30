@@ -19,11 +19,12 @@ import java.util.TreeMap;
  * published connectivity. Graph ids, unrelated loads, undiscovered nodes and topology counters stay private.
  */
 record PowerNetworkSurvey(int version, List<ComponentKey> slots, List<Integer> partition,
-        List<PowerNetworkReading> lastPublished, boolean current, Map<ComponentKey, Integer> additional) {
+        List<PowerNetworkReading> lastPublished, boolean current, Map<ComponentKey, Integer> additional,
+        long graph, Map<PowerNetworkId, Integer> routes) {
 
     private PowerNetworkSurvey(int version, List<ComponentKey> slots, List<Integer> partition,
             List<PowerNetworkReading> readings, boolean current) {
-        this(version, slots, partition, readings, current, Map.of());
+        this(version, slots, partition, readings, current, Map.of(), -1, Map.of());
     }
 
     // Extend only an existing label, from this seat's own fresh passes. Connectivity may change
@@ -56,6 +57,10 @@ record PowerNetworkSurvey(int version, List<ComponentKey> slots, List<Integer> p
             view.networkOf(node).map(visible::get).ifPresent(label -> extra.put(part.component(), label));
         }
         if (base == previous && previous.additional().equals(extra)) {
+            if (base.graph() != view.topologyVersion() || !visible.equals(base.routes())) {
+                return new PowerNetworkSurvey(base.version(), base.slots(), base.partition(), base.readings(),
+                        true, base.additional(), view.topologyVersion(), Map.copyOf(visible));
+            }
             return previous;
         }
         if (base == previous && base.version() == PowerNetworkReading.MAX_VERSION) {
@@ -64,7 +69,8 @@ record PowerNetworkSurvey(int version, List<ComponentKey> slots, List<Integer> p
         int revision = base.version() + (base == previous ? 1 : 0);
         var rows = base.readings().stream()
                 .map(r -> new PowerNetworkReading(r.index(), revision, r.members())).toList();
-        return new PowerNetworkSurvey(revision, base.slots(), base.partition(), rows, true, Map.copyOf(extra));
+        return new PowerNetworkSurvey(revision, base.slots(), base.partition(), rows, true, Map.copyOf(extra),
+                view.topologyVersion(), Map.copyOf(visible));
     }
 
     static final PowerNetworkSurvey NONE = new PowerNetworkSurvey(0, List.of(), List.of(), List.of(), false);

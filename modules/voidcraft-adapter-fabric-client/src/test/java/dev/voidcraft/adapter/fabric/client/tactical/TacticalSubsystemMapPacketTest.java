@@ -16,6 +16,26 @@ import org.junit.jupiter.api.Test;
 
 class TacticalSubsystemMapPacketTest {
     @Test
+    void cablePageStaysUnderTwoKiBAndRejectsAnExtraByte() {
+        var span = new dev.voidcraft.contract.sensor.TacticalWirePage.Run(8, (short) 0, (short) 1,
+                (short) 2, (short) 32767, (short) 1, (short) 2, 123, 150);
+        var frame = new dev.voidcraft.contract.sensor.TacticalWirePage(new ContactToken(1),
+                0xfffff, 255, 256, Collections.nCopies(112, span));
+        var buffer = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            dev.voidcraft.adapter.fabric.sensor.TacticalWirePacket.write(buffer, frame);
+            assertEquals(1918, buffer.readableBytes());
+            assertEquals(frame, dev.voidcraft.adapter.fabric.sensor.TacticalWirePacket.read(buffer));
+            dev.voidcraft.adapter.fabric.sensor.TacticalWirePacket.write(buffer, frame);
+            buffer.writeByte(0);
+            assertThrows(IllegalArgumentException.class,
+                    () -> dev.voidcraft.adapter.fabric.sensor.TacticalWirePacket.read(buffer));
+        } finally {
+            buffer.release();
+        }
+    }
+
+    @Test
     void extraPowerMembersStayVersionedInsideTheSameTwoKiBPacket() {
         var point = new HullSilhouetteProjection.Marker(2, 3, 4, 0, 0, 0);
         var member = new SubsystemMapProjection.Part(point, SubsystemClass.POWER_STORAGE, 100,

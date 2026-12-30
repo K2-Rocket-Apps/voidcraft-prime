@@ -249,6 +249,13 @@ public final class ScienceReplicationHook {
 
     private Optional<Silhouettes> silhouettes = Optional.empty();
     private dev.voidcraft.replication.sensor.SubsystemMapReplicator maps;
+    private dev.voidcraft.replication.sensor.TacticalWireReplicator wires;
+
+    public void useTacticalWiring(dev.voidcraft.domain.sensor.DiscoveredSubsystems scans,
+            dev.voidcraft.domain.power.PowerNetworkSystem power) {
+        wires = new dev.voidcraft.replication.sensor.TacticalWireReplicator(scans, power);
+    }
+
 
     public void useSubsystemMaps(dev.voidcraft.domain.sensor.DiscoveredSubsystems scans) {
         maps = new dev.voidcraft.replication.sensor.SubsystemMapReplicator(scans);
@@ -356,6 +363,9 @@ public final class ScienceReplicationHook {
         // nothing else this tick, because what it returns it records as sent.
         if (maps != null) {
             maps.retain(shellSeats);
+            if (wires != null) {
+                wires.retain(shellSeats);
+            }
         }
         if (silhouettes.isPresent()) {
             var geometry = silhouettes.orElseThrow();
@@ -375,6 +385,15 @@ public final class ScienceReplicationHook {
                                     sentTo.add(seat.actor());
                                 }
                             });
+                    if (wires != null && !sentTo.contains(seat.actor())) {
+                        wires.due(seat.knowledge(), seat.report(), geometry.service(),
+                                ship -> geometry.shapeOf().apply(observer, ship), now).ifPresent(page -> {
+                                    if (dev.voidcraft.adapter.fabric.sensor.TacticalWirePacket.send(
+                                            seat.player(), page)) {
+                                        sentTo.add(seat.actor());
+                                    }
+                                });
+                    }
                 }
             }
         }
