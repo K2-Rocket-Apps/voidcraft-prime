@@ -75,8 +75,10 @@ try {
     }
     Get-Content -LiteralPath $ready
     if ($Smoke -and $env:VOIDCRAFT_TACTICAL_PAIR -in @('host', 'wing')) {
-        if (-not (Test-Path -LiteralPath (Join-Path $game 'screenshots/fleet-confirmed.png'))) {
-            throw 'Fleet consent test did not finish'
+        foreach ($stage in 'confirmed', 'unlinked') {
+            if (-not (Test-Path -LiteralPath (Join-Path $game "screenshots/fleet-$stage.png"))) {
+                throw "Fleet test missed $stage"
+            }
         }
         return
     }

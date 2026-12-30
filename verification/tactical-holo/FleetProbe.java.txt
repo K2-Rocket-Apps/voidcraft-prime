@@ -19,6 +19,8 @@ public final class FleetProbe {
     private boolean boarded;
     private boolean ordered;
     private String berth;
+    private int confirmed = -1;
+    private boolean withdrew;
 
     public FleetProbe(boolean smoke) {
         role = smoke ? System.getenv("VOIDCRAFT_TACTICAL_PAIR") : null;
@@ -73,6 +75,25 @@ public final class FleetProbe {
         if (elapsed % 100 == 0) {
             LoggerFactory.getLogger("FleetProbe").info("FLEETTEST {} {} {} selected={}", role, elapsed, fleet, selected);
         }
+        if (confirmed >= 0) {
+            if (selected != expected) {
+                throw new IllegalStateException("A link change altered our own designation");
+            }
+            if (wing() && !withdrew && elapsed >= confirmed + 100) {
+                screen.fleetOrder(Action.LEAVE, 0, 0, 0);
+                withdrew = true;
+            }
+            if (elapsed > confirmed + 240) {
+                throw new IllegalStateException("Fleet membership survived withdrawal");
+            }
+            if (fleet.members().isEmpty() && fleet.pending() == Action.NONE && !fleet.leading()) {
+                if (wing() && !withdrew) {
+                    throw new IllegalStateException("Fleet split before withdrawal");
+                }
+                return "fleet-unlinked";
+            }
+            return null;
+        }
         if (host()) {
             var connection = client.player.connection;
             if (!boarded && connection.getPlayerInfo("FleetWing") != null) {
@@ -110,6 +131,7 @@ public final class FleetProbe {
             } else if (fleet.leading()) {
                 var escort = fleet.members().get(0);
                 if (escort.order() == Action.FOCUS && escort.target() == expected) {
+                    confirmed = elapsed;
                     return "fleet-confirmed";
                 }
                 screen.fleetOrder(Action.FOCUS, escort.contact(), expected, 0);
@@ -135,6 +157,7 @@ public final class FleetProbe {
         } else if (fleet.pending() == Action.NONE) {
             ready = 0;
             if (ordered && selected == expected && !fleet.members().isEmpty()) {
+                confirmed = elapsed;
                 return "fleet-confirmed";
             }
         }

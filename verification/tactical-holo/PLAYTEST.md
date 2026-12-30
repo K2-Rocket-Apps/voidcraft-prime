@@ -46,7 +46,8 @@ In a second shell repeat those commands with `"wing"` in place of `"host"`. Use 
 This test uses offline development accounts on a disposable integrated server bound to 127.0.0.1.
 Run it only on a trusted workstation. The first client commissions FleetWing on Escort by UUID.
 Both players must open real Tactical seats. Look for `fleet-invite.png` and `fleet-focus.png` in
-the second client's screenshots and `fleet-confirmed.png` in both. Both clients close automatically.
+the second client's screenshots and `fleet-confirmed.png` in both. The wing leaves the link after five
+seconds. Both desks must keep their own designation and capture `fleet-unlinked.png` before quitting.
 Use a new shell without those environment variables for a single-client test.
 
 ### Single-player live fire

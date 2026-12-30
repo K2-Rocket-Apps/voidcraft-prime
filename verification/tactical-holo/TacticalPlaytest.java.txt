@@ -340,7 +340,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
                 String snapshot = pair.step(client, glass, elapsed);
                 if (snapshot != null) {
                     grab(client, snapshot);
-                    if (snapshot.equals("fleet-confirmed")) {
+                    if (snapshot.equals("fleet-unlinked")) {
                         readout = snapshot;
                         next(Phase.VERIFY, pair.wing() ? 30 : 100);
                     }
