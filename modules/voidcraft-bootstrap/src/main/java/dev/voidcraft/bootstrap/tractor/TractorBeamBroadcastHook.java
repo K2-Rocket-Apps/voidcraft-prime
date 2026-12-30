@@ -2,6 +2,13 @@ package dev.voidcraft.bootstrap.tractor;
 
 import dev.voidcraft.adapter.fabric.tractor.TractorBeamBroadcast;
 import dev.voidcraft.adapter.fabric.tractor.TractorBeamPacket;
+import dev.voidcraft.adapter.fabric.tractor.TractorEmitterBroadcast;
+import dev.voidcraft.adapter.fabric.tractor.TractorEmitterStatePacket;
+import dev.voidcraft.domain.tractor.TractorGroupEvent;
+import dev.voidcraft.domain.tractor.TractorGroupHook;
+import dev.voidcraft.model.tractor.TractorEmitterSample;
+import dev.voidcraft.model.tractor.TractorGroupCue;
+import dev.voidcraft.replication.tractor.TractorEmitterPublisher;
 import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.domain.tractor.TractorLinkHook;
 import dev.voidcraft.domain.tractor.TractorSystem;
@@ -33,12 +40,14 @@ import net.minecraft.server.MinecraftServer;
  *
  * <p>One-way: there is no client ingress on this channel.
  */
-public final class TractorBeamBroadcastHook implements TractorLinkHook {
+public final class TractorBeamBroadcastHook implements TractorLinkHook, TractorGroupHook {
 
     private final MinecraftServer server;
     private final VsShipAdapter ships;
     private final TractorSystem tractors;
     private final TractorBeamCoordinator coordinator = new TractorBeamCoordinator();
+    private final TractorEmitterPublisher emitterPublisher = new TractorEmitterPublisher();
+    private final List<TractorGroupEvent> pendingCues = new ArrayList<>();
 
     /**
      * @param server the running server, used to find the players near a beam
@@ -56,6 +65,17 @@ public final class TractorBeamBroadcastHook implements TractorLinkHook {
         coordinator.onTractorEvent(event);
     }
 
+    /** Tractor v2: a committed group event goes out in this tick's P10, after the emitter states. */
+    @Override
+    public void onGroupEvent(TractorGroupEvent event) {
+        if (pendingCues.size() < MAX_CUES_PER_TICK) {
+            pendingCues.add(event);
+        }
+    }
+
+    /** The most group events sent in one tick; more in one tick than this is a fault, and the rest are dropped. */
+    static final int MAX_CUES_PER_TICK = 256;
+
     /**
      * Publishes one tick's beams, in P10.
      *
@@ -64,8 +84,75 @@ public final class TractorBeamBroadcastHook implements TractorLinkHook {
      */
     public int publish(TickStamp tick) {
         Objects.requireNonNull(tick, "tick");
-        return coordinator.publish(tractors.linkSources(), tick.tick(),
+        int beams = coordinator.publish(tractors.linkSources(), tick.tick(),
                 ship -> TractorBeamProjector.project(tractors.emittersOf(ship)), this::send);
+        emitterPublisher.publish(tractors.emitterShips(), tick.tick(),
+                ship -> tractors.emitterSamples(ship, tick), this::sendStates);
+        for (TractorGroupEvent event : pendingCues) {
+            sendCue(event);
+        }
+        pendingCues.clear();
+        return beams;
+    }
+
+    private boolean sendStates(ShipKey source, List<TractorEmitterSample> samples) {
+        Optional<Long> sourceId = ships.engineIdFor(source);
+        Optional<ShipFrame> frame = frameOf(source);
+        if (sourceId.isEmpty() || frame.isEmpty()) {
+            return false;
+        }
+        ShipFrame live = frame.get();
+        double[] xyz = new double[Math.max(1, samples.size()) * 3];
+        if (samples.isEmpty()) {
+            put(xyz, 0, live.worldAnchor());
+        }
+        for (int index = 0; index < samples.size(); index++) {
+            put(xyz, index, live.toWorld(samples.get(index).cell().centreInModel()));
+        }
+        TractorEmitterBroadcast.sendStates(server, live.dimension().namespace(), live.dimension().path(), xyz,
+                new TractorEmitterStatePacket.Payload(sourceId.get(), samples));
+        return true;
+    }
+
+    private void sendCue(TractorGroupEvent event) {
+        Optional<Long> sourceId = ships.engineIdFor(event.source());
+        Optional<ShipFrame> frame = frameOf(event.source());
+        if (sourceId.isEmpty() || frame.isEmpty()) {
+            return;
+        }
+        long targetId = event.target().flatMap(ships::engineIdFor).orElse(0L);
+        ShipFrame live = frame.get();
+        List<WorldPoint> points = new ArrayList<>();
+        points.add(live.worldAnchor());
+        event.lead().ifPresent(cell -> points.add(live.toWorld(cell.centreInModel())));
+        event.target().flatMap(this::frameOf).ifPresent(target -> points.add(target.worldAnchor()));
+        double[] xyz = new double[points.size() * 3];
+        for (int index = 0; index < points.size(); index++) {
+            put(xyz, index, points.get(index));
+        }
+        TractorEmitterBroadcast.sendCue(server, live.dimension().namespace(), live.dimension().path(), xyz,
+                new TractorGroupCue(event.kind(), sourceId.get(), targetId, event.groupId(), event.tick().tick(),
+                        event.lead(), cap(event.members()), cap(event.called()), event.mode(),
+                        event.strainTwentieths(), event.heat(), event.durationTicks(), event.reason()));
+    }
+
+    private Optional<ShipFrame> frameOf(ShipKey ship) {
+        ShipResult<ShipHandle> handle = ships.directory().resolve(ship);
+        if (!handle.isAvailable()) {
+            return Optional.empty();
+        }
+        ShipResult<ShipFrame> frame = ships.state().frameOf(handle.orElseThrow());
+        return frame.isAvailable() ? Optional.of(frame.orElseThrow()) : Optional.empty();
+    }
+
+    private static <T> List<T> cap(List<T> cells) {
+        return cells.size() > TractorGroupCue.MAX_CELLS ? cells.subList(0, TractorGroupCue.MAX_CELLS) : cells;
+    }
+
+    private static void put(double[] xyz, int index, WorldPoint point) {
+        xyz[index * 3] = point.x();
+        xyz[index * 3 + 1] = point.y();
+        xyz[index * 3 + 2] = point.z();
     }
 
     private boolean send(ShipKey source, List<TractorBeamVisual> beams) {

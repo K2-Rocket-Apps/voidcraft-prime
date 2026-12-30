@@ -45,12 +45,16 @@ import dev.voidcraft.model.tractor.TractorAim;
 import dev.voidcraft.model.tractor.TractorBehaviour;
 import dev.voidcraft.model.tractor.TractorDockMath;
 import dev.voidcraft.model.tractor.TractorEmitterExtension;
+import dev.voidcraft.model.tractor.TractorEmitterPhase;
+import dev.voidcraft.model.tractor.TractorEmitterSample;
 import dev.voidcraft.model.tractor.TractorFaultCode;
+import dev.voidcraft.model.tractor.TractorGroupEventKind;
 import dev.voidcraft.model.tractor.TractorMode;
 import dev.voidcraft.model.tractor.TractorPowerHeatMath;
 import dev.voidcraft.model.tractor.TractorSpringMath;
 import dev.voidcraft.model.tractor.TractorTetherMath;
 import dev.voidcraft.model.tractor.TractorTuning;
+import dev.voidcraft.model.tractor.TractorWire;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -114,6 +118,8 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
     private final Map<ShipKey, ShipKinematics> views = new LinkedHashMap<>();
     private final Map<ShipKey, Long> journalSequences = new LinkedHashMap<>();
     private final List<TractorLinkHook> hooks = new ArrayList<>();
+    private final List<TractorGroupHook> groupHooks = new ArrayList<>();
+    private final List<TractorGroupEvent> groupEvents = new ArrayList<>();
     private Optional<TractorLineOfFire> lineOfFire = Optional.empty();
     private TractorProtection protection = TractorProtection.DENY_ALL;
     /** The most emitters one {@link #requestModeAll} order considers. */
@@ -204,6 +210,15 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
      */
     public void addLinkHook(TractorLinkHook hook) {
         hooks.add(Objects.requireNonNull(hook, "hook"));
+    }
+
+    /**
+     * Subscribes to every committed group event (tractor v2). A composition-root activity, before the first tick.
+     *
+     * @param hook the subscriber
+     */
+    public void addGroupHook(TractorGroupHook hook) {
+        groupHooks.add(Objects.requireNonNull(hook, "hook"));
     }
 
     /** @return the ledger {@code PropulsionSystem} publishes from */
@@ -887,7 +902,12 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
         }
         double effectiveCap = Math.min(cap, TractorSpringMath.accelerationCap(
                 behaviour, source.mass().massKg(), target.mass().massKg()));
+        double strainBefore = link.strain;
         link.strain = TractorSpringMath.strainStep(link.strain, result.overload(effectiveCap), behaviour);
+        double warning = behaviour.strainLimit() * STRAIN_WARNING_FRACTION;
+        if (strainBefore < warning && link.strain >= warning && link.strain < behaviour.strainLimit()) {
+            groupEvents.add(groupEvent(TractorGroupEventKind.STRAIN_WARNING, link, Optional.empty(), tick));
+        }
         if (link.strain >= behaviour.strainLimit()) {
             stageBreak(link, TractorFaultCode.OVERSTRAINED);
             return;
@@ -1206,6 +1226,7 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
             links.put(link.id, link);
             state.linkId = link.id;
             events.add(event(TractorLinkHook.Kind.LATCHED, link, Optional.empty(), tick));
+            groupEvents.add(groupEvent(TractorGroupEventKind.LATCH, link, Optional.empty(), tick));
         }
         latching.clear();
         for (Link link : new ArrayList<>(links.values())) {
@@ -1224,6 +1245,19 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
             for (TractorLinkHook hook : hooks) {
                 try {
                     hook.onTractorEvent(event);
+                } catch (RuntimeException failed) {
+                    if (hookFailures < Long.MAX_VALUE) {
+                        hookFailures++;
+                    }
+                }
+            }
+        }
+        List<TractorGroupEvent> grouped = List.copyOf(groupEvents);
+        groupEvents.clear();
+        for (TractorGroupEvent event : grouped) {
+            for (TractorGroupHook hook : groupHooks) {
+                try {
+                    hook.onGroupEvent(event);
                 } catch (RuntimeException failed) {
                     if (hookFailures < Long.MAX_VALUE) {
                         hookFailures++;
@@ -1468,6 +1502,92 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
         return sources;
     }
 
+    /**
+     * Every ship with an emitter that has something to show (tractor v2's emitter-state publisher): a pending
+     * engage, a link, residual heat, a trip or a recent fault. Bounded by the tracked emitters.
+     *
+     * @return the ships, in first-tracked order
+     */
+    public Set<ShipKey> emitterShips() {
+        Set<ShipKey> ships = new LinkedHashSet<>();
+        for (EmitterId id : emitters.keySet()) {
+            ships.add(id.ship());
+        }
+        return ships;
+    }
+
+    /**
+     * Every emitter aboard a ship as a watcher may know it (tractor v2): phase, timing, mode, group, flags,
+     * strain and heat, in component-key order. Walks the ship's emitters through the capability index, bounded
+     * by the emitters it has and by {@code TractorWire.MAX_EMITTERS_PER_SHIP}.
+     *
+     * @param ship the ship
+     * @param tick now
+     * @return one sample per emitter
+     */
+    public List<TractorEmitterSample> emitterSamples(ShipKey ship, TickStamp tick) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(tick, "tick");
+        List<ComponentRecord> records = new ArrayList<>(components.byCapability(ship, TractorTypes.TRACTOR_EMITTER));
+        records.sort((a, b) -> Long.compare(a.key().value(), b.key().value()));
+        List<TractorEmitterSample> samples = new ArrayList<>(Math.min(records.size(), TractorWire.MAX_EMITTERS_PER_SHIP));
+        for (ComponentRecord record : records) {
+            if (samples.size() >= TractorWire.MAX_EMITTERS_PER_SHIP) {
+                break;
+            }
+            samples.add(sampleOf(record, emitters.get(new EmitterId(ship, record.key())), tick));
+        }
+        return samples;
+    }
+
+    private TractorEmitterSample sampleOf(ComponentRecord record, EmitterState state, TickStamp tick) {
+        BlockCell cell = record.placement().cell();
+        int grade = gradeIndex(record);
+        TractorBehaviour behaviour = tuningOf(record).behaviour();
+        if (!operational(record)) {
+            return new TractorEmitterSample(cell, grade, TractorEmitterPhase.OFFLINE, 0, 0, TractorMode.RELEASE, 0, 0,
+                    0, TractorEmitterSample.heatOf(state == null ? extensionOf(record).heat() : state.heat));
+        }
+        if (state == null) {
+            TractorEmitterExtension extension = extensionOf(record);
+            return new TractorEmitterSample(cell, grade,
+                    extension.tripped() ? TractorEmitterPhase.TRIPPED : TractorEmitterPhase.COLD, 0, 0,
+                    TractorMode.RELEASE, 0, 0, 0, TractorEmitterSample.heatOf(extension.heat()));
+        }
+        int heat = TractorEmitterSample.heatOf(state.heat);
+        Link link = state.linkId == null ? null : links.get(state.linkId);
+        if (link != null) {
+            int strain = TractorEmitterSample.strainTwentiethsOf(link.strain, behaviour.strainLimit());
+            int ramp = behaviour.latchRampTicks();
+            if (link.ticksSolved < ramp) {
+                return new TractorEmitterSample(cell, grade, TractorEmitterPhase.LATCHING, ramp,
+                        (int) Math.max(0, link.ticksSolved), link.mode, 1, TractorEmitterSample.LEAD, strain, heat);
+            }
+            return new TractorEmitterSample(cell, grade, TractorEmitterPhase.HOLDING, 0, 0, link.mode, 1,
+                    TractorEmitterSample.LEAD, strain, heat);
+        }
+        if (state.pending != null) {
+            return new TractorEmitterSample(cell, grade, TractorEmitterPhase.CHARGING, 1, 0, state.pending.mode, 0, 0,
+                    0, heat);
+        }
+        if (state.tripped) {
+            return new TractorEmitterSample(cell, grade, TractorEmitterPhase.TRIPPED, 0, 0, TractorMode.RELEASE, 0, 0,
+                    0, heat);
+        }
+        return new TractorEmitterSample(cell, grade, TractorEmitterPhase.COLD, 0, 0, TractorMode.RELEASE, 0, 0, 0,
+                heat);
+    }
+
+    private static int gradeIndex(ComponentRecord record) {
+        return switch (record.grade()) {
+            case LIGHT -> 0;
+            case STANDARD -> 1;
+            case CAPITAL -> 2;
+            case SUPERCAPITAL -> 3;
+            case STRATEGIC -> 4;
+        };
+    }
+
     /** @return how many links are held server-wide */
     public int linkCount() {
         return links.size();
@@ -1536,7 +1656,43 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
             state.lastFaultTick = tick.tick();
         }
         events.add(event(TractorLinkHook.Kind.ENDED, link, Optional.of(code), tick));
+        TractorGroupEventKind kind = switch (code) {
+            case OVERSTRAINED -> TractorGroupEventKind.SNAP;
+            case EMITTER_OVERHEATED -> TractorGroupEventKind.TRIP;
+            default -> TractorGroupEventKind.RELEASE;
+        };
+        groupEvents.add(groupEvent(kind, link, Optional.of(code), tick));
     }
+
+    /** The share of a link's strain limit at which help is called and the beam is shown straining. */
+    static final double STRAIN_WARNING_FRACTION = 0.5;
+
+    private TractorGroupEvent groupEvent(
+            TractorGroupEventKind kind, Link link, Optional<TractorFaultCode> reason, TickStamp tick) {
+        EmitterState state = emitters.get(link.emitterId);
+        List<BlockCell> members = new ArrayList<>();
+        for (Link other : links.values()) {
+            if (other.source.ship().equals(link.source.ship()) && other.target.ship().equals(link.target.ship())
+                    && other.breaking == null) {
+                members.add(cellOf(other));
+            }
+        }
+        members.sort(CELL_ORDER);
+        return new TractorGroupEvent(kind, link.source.ship(), Optional.of(link.target.ship()), 1, tick,
+                Optional.of(cellOf(link)), members.size() > dev.voidcraft.model.tractor.TractorGroupCue.MAX_CELLS
+                        ? members.subList(0, dev.voidcraft.model.tractor.TractorGroupCue.MAX_CELLS) : members,
+                List.of(), link.mode, TractorEmitterSample.strainTwentiethsOf(link.strain,
+                        behaviourOf(link).strainLimit()),
+                TractorEmitterSample.heatOf(state == null ? 0.0 : state.heat), 0, reason);
+    }
+
+    private static BlockCell cellOf(Link link) {
+        return new BlockCell((int) Math.floor(link.emitter.x()), (int) Math.floor(link.emitter.y()),
+                (int) Math.floor(link.emitter.z()));
+    }
+
+    private static final java.util.Comparator<BlockCell> CELL_ORDER = java.util.Comparator.comparingInt(BlockCell::x)
+            .thenComparingInt(BlockCell::y).thenComparingInt(BlockCell::z);
 
     private void refuse(EmitterState state, TractorFaultCode code, TickStamp tick) {
         Pending pending = state.pending;

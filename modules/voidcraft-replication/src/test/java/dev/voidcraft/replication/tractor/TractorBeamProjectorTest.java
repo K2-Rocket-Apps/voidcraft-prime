@@ -14,8 +14,8 @@ import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.WorldVector;
+import dev.voidcraft.model.tractor.TractorWire;
 import dev.voidcraft.model.tractor.TractorBeamPhase;
-import dev.voidcraft.model.tractor.TractorBeamStyle;
 import dev.voidcraft.model.tractor.TractorFaultCode;
 import dev.voidcraft.model.tractor.TractorMode;
 import java.util.ArrayList;
@@ -62,16 +62,16 @@ class TractorBeamProjectorTest {
     }
 
     @Test
-    @DisplayName("a ship's beams are capped at the packet's four")
+    @DisplayName("a ship's beams are capped at the packet's twelve (tractor v2)")
     void capsPerShip() {
         List<TractorViews.Emitter> emitters = new ArrayList<>();
-        for (int index = 0; index < 7; index++) {
+        for (int index = 0; index < TractorWire.MAX_BEAMS_PER_SHIP + 3; index++) {
             emitters.add(emitter(index + 1L, index, Optional.of(TractorMode.HOLD), 0.0));
         }
 
         List<TractorBeamVisual> beams = TractorBeamProjector.project(emitters);
 
-        assertEquals(TractorBeamStyle.MAX_BEAMS_PER_SHIP, beams.size());
+        assertEquals(TractorWire.MAX_BEAMS_PER_SHIP, beams.size());
         assertEquals(new ComponentKey(1L), beams.get(0).emitterKey(), "emitter order is kept");
     }
 

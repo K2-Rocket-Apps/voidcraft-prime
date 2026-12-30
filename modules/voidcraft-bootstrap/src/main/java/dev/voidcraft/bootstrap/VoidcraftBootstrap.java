@@ -3644,6 +3644,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // publishes in P10; what is shown is TractorBeamProjector's and when is TractorBeamCoordinator's.
         TractorBeamBroadcastHook tractorBeams = new TractorBeamBroadcastHook(server, ships, tractors);
         tractors.addLinkHook(tractorBeams);
+        tractors.addGroupHook(tractorBeams);
 
         // Issue #35's outstanding gap: ScienceProjector and ContactProjector were built and
         // unit-tested with no production caller. That caller is below; this lookup is hoisted here

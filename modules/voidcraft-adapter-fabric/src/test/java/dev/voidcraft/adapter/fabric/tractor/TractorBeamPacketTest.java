@@ -10,9 +10,9 @@ import dev.voidcraft.model.physics.Wrench;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.WorldVector;
+import dev.voidcraft.model.tractor.TractorWire;
 import dev.voidcraft.model.tractor.TractorBeamPhase;
 import dev.voidcraft.model.tractor.TractorBeamSample;
-import dev.voidcraft.model.tractor.TractorBeamStyle;
 import dev.voidcraft.model.tractor.TractorFaultCode;
 import dev.voidcraft.model.tractor.TractorMode;
 import io.netty.buffer.Unpooled;
@@ -43,21 +43,21 @@ class TractorBeamPacketTest {
 
     private static List<TractorBeamSample> full() {
         List<TractorBeamSample> beams = new ArrayList<>();
-        for (int index = 0; index < TractorBeamStyle.MAX_BEAMS_PER_SHIP; index++) {
+        for (int index = 0; index < TractorWire.MAX_BEAMS_PER_SHIP; index++) {
             beams.add(beam(index, TractorMode.PULL, index % 4, TractorBeamPhase.HELD));
         }
         return beams;
     }
 
     @Test
-    @DisplayName("a full packet is exactly 245 bytes: 9 of header and 59 a beam, as the issue pins")
+    @DisplayName("a full packet is exactly 717 bytes: 9 of header and 59 a beam for twelve beams (tractor v2)")
     void fullPacketIsTheIssuesBound() {
         FriendlyByteBuf buf = buffer();
         TractorBeamPacket.write(buf, new TractorBeamPacket.Payload(77L, full()));
 
-        assertEquals(245, TractorBeamPacket.MAX_ENCODED_BYTES);
+        assertEquals(717, TractorBeamPacket.MAX_ENCODED_BYTES);
         assertEquals(TractorBeamPacket.MAX_ENCODED_BYTES, buf.readableBytes());
-        assertEquals(TractorBeamPacket.encodedBytes(TractorBeamStyle.MAX_BEAMS_PER_SHIP), buf.readableBytes());
+        assertEquals(TractorBeamPacket.encodedBytes(TractorWire.MAX_BEAMS_PER_SHIP), buf.readableBytes());
         FriendlyByteBuf empty = buffer();
         TractorBeamPacket.write(empty, new TractorBeamPacket.Payload(77L, List.of()));
         assertEquals(TractorBeamPacket.HEADER_BYTES, empty.readableBytes());
@@ -123,11 +123,11 @@ class TractorBeamPacketTest {
         FriendlyByteBuf overCount = buffer();
         overCount.writeLong(7L);
         overCount.writeByte(200);
-        for (int index = 0; index < 6; index++) {
+        for (int index = 0; index < TractorWire.MAX_BEAMS_PER_SHIP + 2; index++) {
             writeRaw(overCount, index, 1, 1, TractorMode.HOLD.ordinal(), 0);
         }
         TractorBeamPacket.Payload capped = TractorBeamPacket.read(overCount);
-        assertEquals(TractorBeamStyle.MAX_BEAMS_PER_SHIP, capped.beams().size());
+        assertEquals(TractorWire.MAX_BEAMS_PER_SHIP, capped.beams().size());
         assertEquals(0, overCount.readableBytes(), "trailing bytes are drained");
     }
 
