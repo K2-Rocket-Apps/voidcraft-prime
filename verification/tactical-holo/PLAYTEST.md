@@ -40,6 +40,14 @@ the ship does not continue turning and YOU appears on the reported shield
 sector if it is horizontal and inside the table margins. Leave this option
 unset for the unrotated tour.
 
+For a comparison with an intact target, use
+`$env:VOIDCRAFT_TACTICAL_EARLY_CUT = "1"` instead of the orbit option.
+The POWER smoke run drags CUT down, restores it and then selects POWER.
+Check `early-cut.png` and `early-restored.png` before comparing the later
+`07-cut.png` and `08-restored.png` after the volley. The amber glow should
+follow exposed blocks. A disclosed raised shield should remain visible
+while the hull is open. A disabled target may already have lost its shield.
+
 For a short live-fire run that closes the game automatically, use the command below. Width and height also work
 in interactive mode.
 

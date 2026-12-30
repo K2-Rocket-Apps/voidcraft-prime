@@ -34,7 +34,7 @@ class TacticalHoloWordsTest {
     void bridgePassesAreCompleteAndUseTheBatchedVertexFormat() throws IOException {
         Path root = Path.of("modules/voidcraft-adapter-fabric-client/src/main/resources/assets/voidcraft/shaders/core");
         for (String pass : List.of("glass", "table", "voxels", "hull", "edges", "scan", "parts", "parts_back",
-                "lock", "shield", "polar", "signal", "projection")) {
+                "lock", "shield", "polar", "signal", "projection", "rise")) {
             String name = "bridge_" + pass;
             JsonObject program = JsonParser.parseString(Files.readString(root.resolve(name + ".json")))
                     .getAsJsonObject();
@@ -42,13 +42,18 @@ class TacticalHoloWordsTest {
             JsonObject blend = program.getAsJsonObject("blend");
             // Premultiplied light must not be attenuated a second time.
             String src = pass.equals("voxels") || pass.equals("shield") || pass.equals("edges")
-                    || pass.startsWith("parts")
+                    || pass.equals("rise") || pass.startsWith("parts")
                     ? "1" : "srcalpha";
             assertTrue(src.equals(blend.get("srcrgb").getAsString()), name);
             if (pass.equals("voxels") || pass.equals("parts")) {
                 assertTrue("1-srcalpha".equals(blend.get("dstrgb").getAsString()));
-            } else if (pass.equals("shield") || pass.equals("parts_back") || pass.equals("edges")) {
+            } else if (pass.equals("shield") || pass.equals("parts_back")) {
                 assertTrue("1-srccolor".equals(blend.get("dstrgb").getAsString()));
+            } else if (pass.equals("edges") || pass.equals("rise")) {
+                // The brightest fold wins at a corner. Projector rays and motes add their light.
+                String equation = pass.equals("edges") ? "max" : "add";
+                assertTrue(equation.equals(blend.get("func").getAsString()), name);
+                assertTrue("1".equals(blend.get("dstrgb").getAsString()), name);
             }
             if (pass.equals("parts_back")) {
                 name = "bridge_parts";

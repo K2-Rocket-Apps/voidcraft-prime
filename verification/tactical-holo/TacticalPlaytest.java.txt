@@ -372,6 +372,10 @@ public final class TacticalPlaytest implements ClientModInitializer {
                     return;
                 }
                 grab(client, "02-locked");
+                if (SMOKE && !ENDURANCE && "1".equals(System.getenv("VOIDCRAFT_TACTICAL_EARLY_CUT"))) {
+                    next(Phase.CUT, 2);
+                    return;
+                }
                 if (SMOKE && !ENDURANCE && "1".equals(System.getenv("VOIDCRAFT_TACTICAL_ORBIT"))) {
                     var window = client.getWindow();
                     var glass = (TacticalHoloScreen) client.screen;
@@ -481,21 +485,22 @@ public final class TacticalPlaytest implements ClientModInitializer {
             case CUT -> {
                 var glass = (TacticalHoloScreen) client.screen;
                 var window = client.getWindow();
-                double x = window.getGuiScaledWidth() * .600;
+                double x = window.getGuiScaledWidth() * (954. / 1600);
                 double y = window.getGuiScaledHeight() * .48;
+                double dy = window.getGuiScaledHeight() * (5. / 900);
                 glass.mouseClicked(x, y, 0);
-                glass.mouseDragged(x, y + 2, 0, 0, 2);
-                glass.mouseReleased(x, y + 2, 0);
+                glass.mouseDragged(x, y + dy, 0, 0, dy);
+                glass.mouseReleased(x, y + dy, 0);
                 if (glass.harnessState().contains("cut=100 ")) {
                     throw new IllegalStateException("Cut slider did not take a drag");
                 }
                 next(Phase.RESTORE, 24);
             }
             case RESTORE -> {
-                grab(client, "07-cut");
+                grab(client, tourPage == 2 ? "early-cut" : "07-cut");
                 var glass = (TacticalHoloScreen) client.screen;
                 var window = client.getWindow();
-                double x = window.getGuiScaledWidth() * .600;
+                double x = window.getGuiScaledWidth() * (954. / 1600);
                 double y = window.getGuiScaledHeight() * .48;
                 glass.mouseClicked(x, y, 0);
                 glass.mouseDragged(x, 1, 0, 0, 1 - y);
@@ -506,6 +511,12 @@ public final class TacticalPlaytest implements ClientModInitializer {
                 next(Phase.RESTORED, 24);
             }
             case RESTORED -> {
+                if (tourPage == 2) {
+                    grab(client, "early-restored");
+                    clickPower(client);
+                    next(Phase.POWER, 8);
+                    return;
+                }
                 grab(client, "08-restored");
                 if ("1".equals(System.getenv("VOIDCRAFT_TACTICAL_MAP_PICK"))) {
                     clickAt(client, .812, .195);

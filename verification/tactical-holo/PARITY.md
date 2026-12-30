@@ -632,8 +632,47 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
       This measures drift only. The idle orbit before the drag, vertical
       bob and observer azimuth still differ between the two recordings.
 
+## Table, hull and CUT comparison
+
+- [x] Run 89 restored the 26 lights in Tac.cone and the hull arc in
+      hTable. The lights share the depth of the blocks. The rim uses
+      the same disclosed bands as the card. No hidden integrity value
+      is inferred. The game fired 17 shots with 14 hits. The 415 tests
+      and both architecture checks passed.
+- [x] A separate demo capture lowered and restored CUT before POWER.
+      The fitted bubble remained visible. The old game overlay filled
+      the whole bounding rectangle and hid the shield. The game now
+      uses the amber falloff on exposed hull fragments and retains a
+      raised shield at full radius. See the early CUT option in PLAYTEST.md.
+- [x] The demo uses MAX blending on folds when supported. The previous
+      screen blend made overlapping hull lines too bright. Count pixels
+      above 185 on all three channels in the 500 by 310 crop at (412, 250)
+      of the 1600 by 900 locked view. The demo had 957, run 89 had 1,754
+      and run 90 had 957. This compares brightness only. The demo can
+      modulate tint by each material's albedo. A contact's exterior shell
+      and disclosed system markers do not include that palette.
+- [x] Run 90 captured 1,108 frames, both CUT cycles, the six pages, HOLD
+      and 14 hits from 17 shots. Compared 13 chapters at normal and
+      quarter speed. Maximum player clock difference was under 3 ms.
+      That measures playback sync, independent of the game events.
+      The 11.5-second FIRE interval measured −32.3 dBFS RMS in Minecraft
+      and −30.7 in the demo. Live alarms and shot timings vary.
+      Checked all 14 viewer entries and decoded the 2,987-frame two-track
+      export. The separate Disable and orbit recordings are runs 83 and 87.
+- [x] The first shader contract check on run 90 still required screen
+      blending for folds. It now checks MAX on folds, additive blending
+      on rays and motes, and the existing screen blend on shields and
+      rear parts. The corrected test passed in isolation.
+
 ## Current handover
 
+- [x] Run 91 replaced run 88 after its normal save. The new window
+      reached DONE at (480, 246), 1600 by 900 with primary focus. The
+      player has five contacts and a confirmed lock on contact 5 at
+      quality 896 with a DEEP scan. No volley or engagement was started.
+      Rerunning the targeted suite on the same sources passed all 416
+      tests with no skips, formatting findings or architecture violations.
+      Full visual identity and owner acceptance remain unverified.
 - [x] Run 88 reached DONE in the focused 1600 by 900 window on the
       primary monitor at (480, 246). Contact 5 had a DEEP return of
       quality 896 and a confirmed lock. Five contacts were present.
