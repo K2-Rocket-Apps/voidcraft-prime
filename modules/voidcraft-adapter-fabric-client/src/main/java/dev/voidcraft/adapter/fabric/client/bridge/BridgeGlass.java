@@ -239,7 +239,9 @@ final class BridgeGlass {
         }
 
         void charge(long percent) {
-            meter(rowX, y - k, width, 2.5 * k, percent * .01, percent == 0 ? RED : 0x45c8ff);
+            if (percent >= 0) {
+                meter(rowX, y - k, width, 2.5 * k, percent * .01, percent == 0 ? RED : 0x45c8ff);
+            }
             y += 5 * k;
         }
     }

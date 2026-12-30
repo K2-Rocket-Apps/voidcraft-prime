@@ -1111,7 +1111,7 @@ final class BridgeTactical {
     }
 
     private long assessed = -1, seen, previous;
-    private double cardHeight, readHeight, readHover;
+    private double cardHeight, cardHover, hullLevel, readHeight, readHover;
     private long readAt, readSeen;
     private final double[] levels = new double[6];
     private final long[] faceUntil = new long[6];
@@ -1171,6 +1171,18 @@ final class BridgeTactical {
         g.text(t("scanning_her"), header.x() + g.u(18), mid, header.w() * .68, DIM);
     }
 
+    static int assessmentHeight(boolean deep, boolean expanded) {
+        return !deep ? 53 : expanded ? 163 : 64;
+    }
+
+    static double meterStep(double last, double value, double dt, int rate, boolean still) {
+        return still || last < 0 || value < 0 ? value : last + (value - last) * (1 - Math.exp(-rate * dt));
+    }
+
+    static double polarLamp(int reading, double seconds, boolean still) {
+        return reading == 1 ? .75 + (still ? 0 : .25 * Math.sin(3 * seconds)) : 0;
+    }
+
     private void drawAssessment(Box box) {
         int x = box.x() + g.u(3), y = box.y() + g.u(43);
         int w = Math.min(g.u(140), (int) (box.w() * .6));
@@ -1179,8 +1191,10 @@ final class BridgeTactical {
             assessed = f.designated.token().value();
             seen = previous = f.nowMs - Math.max(0, Math.min(250, table.buildMillis(assessed)));
             cardHeight = 0;
+            cardHover = 0;
+            hullLevel = -1;
             readSeen = 0;
-            java.util.Arrays.fill(levels, 0);
+            java.util.Arrays.fill(levels, -1);
             java.util.Arrays.fill(previousCharge, -1);
             java.util.Arrays.fill(faceUntil, 0);
         }
@@ -1188,24 +1202,32 @@ final class BridgeTactical {
         previous = f.nowMs;
         double age = (f.nowMs - seen) * .001;
         double reveal = still ? 1 : 1 - Math.pow(1 - Math.max(0, Math.min(1, (age - .15) / .35)), 3);
-        cardHeight += ((info ? 121 : 64) - cardHeight) * (still ? 1 : 1 - Math.exp(-12 * dt));
+        var report = contact(f);
+        boolean deep = report != null && report.tier() == dev.voidcraft.model.sensor.ScanTier.DEEP;
+        cardHeight = meterStep(cardHeight, assessmentHeight(deep, info), dt, 12, still);
         int h = Math.min(box.bottom() - y - g.u(22), g.u(cardHeight * reveal));
         if (h < 4) {
             return;
         }
         int colour = f.relationRgb(f.designated.relation().orElse(null));
-        g.fill(x, box.y() + g.u(24), g.k, g.u(21), colour, .85 * reveal);
+        g.p.additive();
+        g.fill(x + .3 * g.k, box.y() + g.u(24), 1.2 * g.k, g.u(21), colour, .85 * reveal);
+        g.p.normal();
         Box card = new Box(x, y, w, h);
         g.hit(card, () -> info = !info, null);
-        g.paint(x, y, w, h, 4, blend(0x2f7f9c, colour, .6), blend(0x123140, colour, .13),
+        cardHover = meterStep(cardHover, f.over(card) ? 1 : 0, dt, 14, still);
+        g.paint(x, y, w, h, 4, blend(0x2f7f9c, colour, .6), blend(0x123140, colour, .13 + .08 * cardHover),
                 blend(0x081722, colour, .05), .95, .9, .9);
-        g.fill(x + g.u(4), y + .5, w - g.u(4), g.k, blend(colour, WHITE, .45), .9 * reveal);
+        g.fill(x + g.u(4), y + .6 * g.k, w - g.u(4), 1.2 * g.k, blend(colour, WHITE, .45), .9 * reveal);
         g.p.clip(x, y, w, h);
         if (!still && !f.config.flashReduced() && age < .9) {
             double q = age / .9;
+            g.p.additive();
             for (int j = 0; j < 24; j++) {
-                g.fill(x + w * q + (j - 24) * g.k, y + 1, g.k, h - 2, WHITE, .35 * (1 - q) * j / 24);
+                g.fill(x + w * q + (j - 24) * g.k, y + g.k, g.k, h - 2 * g.k,
+                        blend(colour, WHITE, j / 24.), .35 * (1 - q) * j / 24);
             }
+            g.p.normal();
         }
         int l = x + g.u(6), r = card.right() - g.u(6);
         boolean ready = f.lock == dev.voidcraft.model.lock.LockState.LOCKED;
@@ -1224,61 +1246,23 @@ final class BridgeTactical {
         var hull = f.target.readings().hull();
         int bar = l + g.u(40), span = Math.max(1, r - bar - g.u(29));
         g.text(t("hull"), l, y + g.u(21), g.u(32), DIM);
-        g.fill(bar, y + g.u(19), span, g.u(4), DIM, .23);
-        if (hull.index().isPresent()) {
-            g.fill(bar, y + g.u(19), span * hull.lit() / (double) hull.count(), g.u(4), hullTint(), 1);
+        double level = hull.index().isEmpty() ? -1 : hull.lit() / (double) hull.count();
+        hullLevel = meterStep(hullLevel, level, dt, 6, still);
+        if (hullLevel >= 0) {
+            g.meter(bar, y + g.u(19), span, g.u(4), hullLevel, level > .5 ? GREEN : level > .25 ? GOLD : RED);
+        } else {
+            g.fill(bar, y + g.u(19), span, g.u(4), DIM, .23);
         }
         g.right(hull(), r, y + g.u(21), g.u(28), WHITE);
         int polar = directBand(dev.voidcraft.model.sensor.KnowledgeField.HULL_POLARIZATION, 2);
         g.text(t("polar"), l, y + g.u(32), w * .38, DIM);
         g.right(t(polar < 0 ? "not_read" : polar == 0 ? "off" : "on"), r, y + g.u(32), w * .55,
                 polar < 0 ? DIM : polar == 0 ? INK : VIOLET);
-        g.text(t("shield"), l, y + g.u(43), g.u(38), DIM);
-        int[] order = {2, 0, 3, 1, 4, 5};
-        int near = toward();
-        double step = (r - bar + g.k) / 6.;
-        for (int i = 0; i < 6; i++) {
-            int side = order[i];
-            long pct = facePercent(side);
-            if (pct >= 0 && previousCharge[side] > pct) {
-                faceUntil[side] = f.nowMs + 350;
-            }
-            previousCharge[side] = pct;
-            levels[side] += (Math.max(0, pct) * .01 - levels[side]) * (still ? 1 : 1 - Math.exp(-8 * dt));
-            double left = bar + i * step;
-            g.fill(left, y + g.u(39), step - g.k, g.u(8), CYAN, .13);
-            if (pct >= 0) {
-                double n = g.u(8) * levels[side];
-                g.fill(left, y + g.u(47) - n, step - g.k, n, faceInk(side, pct), .85);
-                if (pct == 0) {
-                    g.p.line(left, y + g.u(39), left + step, y + g.u(47), RED, 1, g.k);
-                }
-            } else {
-                g.print("?", left + step / 2, y + g.u(43), step, .83, DIM, 1);
-            }
-            if (near == side) {
-                double a = left - .8 * g.k, edge = left + step - .2 * g.k;
-                double start = y + 38.2 * g.k, end = y + 47.8 * g.k;
-                g.p.outline(new double[] {a, start, edge, start, edge, end, a, end}, 4, WHITE, .95, g.k);
-            }
-            if (info) {
-                int v = y + g.u(65 + i * 9);
-                g.text(faceName(side), l, v, w * .40, near == side ? WHITE : INK);
-                if (near == side) {
-                    g.fill(bar - 3 * g.k, v - 3 * g.k, 1.5 * g.k, 6 * g.k, WHITE, .9);
-                }
-                g.fill(bar, v - g.u(2), span, g.u(4), DIM, .25);
-                if (pct >= 0) {
-                    g.fill(bar, v - g.u(2), span * levels[side], g.u(4), faceInk(side, pct), 1);
-                }
-                g.right(pct < 0 ? "?" : pct == 0 ? t("down") : Long.toString(pct), r, v, g.u(28),
-                        pct == 0 ? RED : near == side ? WHITE : INK);
-            }
+        if (polar == 1) {
+            g.fill(l + g.u(length(t("polar")) + 2), y + g.u(30), 3 * g.k, 3 * g.k,
+                    VIOLET, polarLamp(polar, g.time, still || f.config.flashReduced()));
         }
-        int side = near >= 0 ? near : currentImpact().flatMap(FireResult::face).map(Enum::ordinal).orElse(-1);
-        long pct = side < 0 ? -1 : facePercent(side);
-        g.text(t(near >= 0 || side < 0 ? "toward_you" : "last_hit"), l, y + g.u(54), w * .5, DIM);
-        g.right(faceValue(side, pct), r, y + g.u(54), w * .49, pct == 0 ? RED : WHITE);
+        assessmentShields(l, r, y, bar, colour, dt, still, deep);
         g.p.unclip();
         int top = y + g.u(cardHeight + 7);
         int space = box.bottom() - top - g.u(8);
@@ -1300,6 +1284,104 @@ final class BridgeTactical {
             assessmentDetails(new Box(x - g.u(24 * (1 - arrive)), top, width, extent), elapsed, dt);
             g.p.alpha = alpha;
         }
+    }
+
+    private void assessmentShields(int l, int r, int y, int bar, int colour, double dt, boolean still, boolean deep) {
+        int w = r - l;
+        if (!deep) {
+            java.util.Arrays.fill(levels, -1);
+            java.util.Arrays.fill(previousCharge, -1);
+            java.util.Arrays.fill(faceUntil, 0);
+            g.text(t("shield"), l, y + g.u(43), g.u(38), DIM);
+            g.print(t("scan_her_first"), r, y + g.u(43), r - bar, .9, GOLD, 2);
+            return;
+        }
+        if (info) {
+            g.fill(l, y + g.u(40), w, .6 * g.k, colour, .35);
+            g.text(t("her_shield"), l, y + 46.5 * g.k, w, DIM);
+        } else {
+            g.text(t("shield"), l, y + g.u(43), g.u(38), DIM);
+        }
+        int[] order = {2, 0, 3, 1, 4, 5};
+        int near = toward();
+        double step = (r - bar + g.k) / 6.;
+        for (int i = 0; i < 6; i++) {
+            int side = info ? i : order[i];
+            long pct = facePercent(side);
+            if (pct >= 0 && previousCharge[side] > pct) {
+                faceUntil[side] = f.nowMs + 350;
+            }
+            previousCharge[side] = pct;
+            levels[side] = meterStep(levels[side], pct < 0 ? -1 : pct * .01, dt, 8, still);
+            if (info) {
+                double v = y + (56.5 + i * 8.5) * g.k;
+                double start = l + 36 * g.k;
+                g.text(faceName(side), l, v, 35 * g.k, near == side ? WHITE : INK);
+                if (near == side) {
+                    g.fill(start - 3 * g.k, v - 2.5 * g.k, 1.5 * g.k, 6 * g.k, WHITE, .9);
+                }
+                if (pct >= 0) {
+                    g.meter(start, v - 1.5 * g.k, w - 62 * g.k, 4 * g.k, levels[side], faceInk(side, pct));
+                }
+                g.right(pct < 0 ? "?" : pct == 0 ? t("down") : Long.toString(pct), r, v, 26 * g.k,
+                        pct == 0 ? RED : near == side ? WHITE : INK);
+                continue;
+            }
+            double left = bar + i * step;
+            g.fill(left, y + g.u(39), step - g.k, g.u(8), 0x02070b, .8);
+            g.fill(left, y + g.u(39), step - g.k, g.u(8), pct == 0 ? RED : 0x45c8ff, .12);
+            if (pct >= 0) {
+                double n = g.u(8) * levels[side];
+                g.fill(left, y + g.u(47) - n, step - g.k, n, faceInk(side, pct), .85);
+                if (pct == 0) {
+                    g.p.line(left, y + g.u(39), left + step, y + g.u(47), RED, 1, g.k);
+                }
+            } else {
+                g.print("?", left + step / 2, y + g.u(43), step, .83, DIM, 1);
+            }
+            if (near == side) {
+                double a = left - .8 * g.k, edge = left + step - .2 * g.k;
+                double start = y + 38.2 * g.k, end = y + 47.8 * g.k;
+                g.p.outline(new double[] {a, start, edge, start, edge, end, a, end}, 4, WHITE, .95, g.k);
+            }
+        }
+        if (info) {
+            g.fill(l, y + g.u(106), w, .6 * g.k, colour, .35);
+            var charges = HoloDefensePage.charges(f);
+            boolean off = ShieldPowerControl.of(f.readout).offered().orElse(false);
+            String mine = charges == null ? t("not_read") : Math.round(java.util.Arrays.stream(charges).sum() * 100 / 6) + "%";
+            g.text(t("your_shield"), l, y + 112.5 * g.k, w * .57, DIM);
+            g.right(off ? t("off") : mine, r, y + 112.5 * g.k, w * .41, off ? GOLD : WHITE);
+            // Transport lock is distinct from the weapons solution and has no Tactical disclosure.
+            g.text(t("beam_lock"), l, y + 122.5 * g.k, w * .5, DIM);
+            g.right(t("not_read"), r, y + 122.5 * g.k, w * .49, DIM);
+            String crew = crewReading();
+            g.text(t("life_signs"), l, y + 132.5 * g.k, w * .5, DIM);
+            g.right(crew, r, y + 132.5 * g.k, w * .49, crew.equals(t("not_read")) ? DIM : 0xffc27a);
+            g.print(t("white_side"), l, y + 142 * g.k, w, .85, DIM, 0);
+            return;
+        }
+        int side = near >= 0 ? near : currentImpact().flatMap(FireResult::face).map(Enum::ordinal).orElse(-1);
+        long pct = side < 0 ? -1 : facePercent(side);
+        g.text(t(near >= 0 || side < 0 ? "toward_you" : "last_hit"), l, y + g.u(54), w * .5, DIM);
+        g.right(side < 0 ? t("not_read") : faceValue(side, pct), r, y + g.u(54), w * .49,
+                side < 0 ? DIM : pct == 0 ? RED : WHITE);
+    }
+
+    private String crewReading() {
+        var reading = contact(f);
+        String crew = t("not_read");
+        if (reading != null) {
+            var field = dev.voidcraft.model.sensor.KnowledgeField.CREW_COUNT;
+            for (var value : reading.entriesOf(field)) {
+                if (value.value() instanceof dev.voidcraft.model.sensor.DisclosedValue.Exact count) {
+                    // CrewTruthContributor saturates at 64.
+                    crew = count.value() >= 64 ? "64+" : Long.toString(count.value());
+                    break;
+                }
+            }
+        }
+        return crew;
     }
 
     private String working(SubsystemClass type) {
@@ -1370,10 +1452,9 @@ final class BridgeTactical {
         }
         int near = toward();
         long charge = near < 0 ? -1 : facePercent(near);
-        rows.value(t("toward_you"), faceValue(near, charge), charge == 0 ? GREEN : 0x45c8ff);
-        if (charge >= 0) {
-            rows.charge(charge);
-        }
+        rows.value(t("toward_you"), near < 0 ? t("not_read") : faceValue(near, charge),
+                near < 0 ? DIM : charge == 0 ? GREEN : 0x45c8ff);
+        rows.charge(charge);
         rows.value(t("weakest_side"), faceValue(side, min), min == 0 ? GREEN : GOLD);
         rows.value(t("sides_down"),
                 !complete ? "?" : down == 0 ? t("none") : down + " " + t("of") + " 6",
@@ -1913,18 +1994,7 @@ final class BridgeTactical {
                 y += g.u(12);
             }
             if (y + g.u(7.5) <= panel.bottom()) {
-                var reading = contact(f);
-                String crew = t("not_read");
-                if (reading != null) {
-                    var field = dev.voidcraft.model.sensor.KnowledgeField.CREW_COUNT;
-                    for (var value : reading.entriesOf(field)) {
-                        if (value.value() instanceof dev.voidcraft.model.sensor.DisclosedValue.Exact count) {
-                            // CrewTruthContributor saturates at 64.
-                            crew = count.value() >= 64 ? "64+" : Long.toString(count.value());
-                            break;
-                        }
-                    }
-                }
+                String crew = crewReading();
                 metric(panel, y, t("crew"), crew, crew.equals(t("not_read")) ? DIM : WHITE);
                 y += g.u(12);
             }

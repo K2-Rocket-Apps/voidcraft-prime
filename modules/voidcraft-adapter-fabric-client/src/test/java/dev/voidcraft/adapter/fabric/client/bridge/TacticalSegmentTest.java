@@ -9,6 +9,33 @@ import org.junit.jupiter.api.Test;
 
 class TacticalSegmentTest {
     @Test
+    void assessmentOpensOnlyTheRowsTheScanCanShow() {
+        assertEquals(53, BridgeTactical.assessmentHeight(false, false));
+        assertEquals(53, BridgeTactical.assessmentHeight(false, true));
+        assertEquals(64, BridgeTactical.assessmentHeight(true, false));
+        assertEquals(163, BridgeTactical.assessmentHeight(true, true));
+    }
+
+    @Test
+    void assessmentMetersStartAtTheReadingAndForgetWithdrawnValues() {
+        assertEquals(.8, BridgeTactical.meterStep(-1, .8, .02, 8, false));
+        assertEquals(.2 + .6 * Math.exp(-.16), BridgeTactical.meterStep(.8, .2, .02, 8, false), 1e-9);
+        assertEquals(.2 + .6 * Math.exp(-.12), BridgeTactical.meterStep(.8, .2, .02, 6, false), 1e-9);
+        assertEquals(-1, BridgeTactical.meterStep(.8, -1, .02, 8, false));
+        assertEquals(.2, BridgeTactical.meterStep(.8, .2, .02, 8, true));
+    }
+
+    @Test
+    void assessmentLampOnlyPulsesOnAConfirmedActiveEmitter() {
+        assertEquals(0, BridgeTactical.polarLamp(-1, 0, false));
+        assertEquals(0, BridgeTactical.polarLamp(0, 0, false));
+        assertEquals(.75, BridgeTactical.polarLamp(1, 0, false));
+        assertEquals(1, BridgeTactical.polarLamp(1, Math.PI / 6, false));
+        assertEquals(.5, BridgeTactical.polarLamp(1, Math.PI / 2, false));
+        assertEquals(.75, BridgeTactical.polarLamp(1, Math.PI / 2, true));
+    }
+
+    @Test
     void gunDeckLightsAllEightFamiliesWhenNoLayerOverridesThem() {
         var examples = java.util.List.of("phaser_array_light", "shield_emitter", "main_engine",
                 "reactor_core_capital", "hull_camera", "lift_engine", "decoy_launcher", "computer_core");

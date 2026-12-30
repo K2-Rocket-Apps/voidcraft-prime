@@ -9,6 +9,7 @@ import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.tactical.holo.HoloLayout;
 import dev.voidcraft.model.firecontrol.SalvoCount;
 import dev.voidcraft.model.lock.LockState;
+import dev.voidcraft.model.sensor.KnowledgeField;
 import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.targeting.AimSpec;
 import dev.voidcraft.model.targeting.TargetGroup;
@@ -59,6 +60,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
     private final FrameTimes meter = SMOKE && "1".equals(System.getenv("VOIDCRAFT_TACTICAL_TIMING"))
             ? new FrameTimes() : null;
     private String observedAim = "";
+    private String lastReading = "";
     private static final boolean RANGE = "1".equals(System.getenv("VOIDCRAFT_TACTICAL_RANGE"));
     private static final String SCENARIO = RANGE ? "tactical-range" : "tactical";
     private static final boolean ENDURANCE = SMOKE && "1".equals(System.getenv("VOIDCRAFT_TACTICAL_ENDURANCE"));
@@ -253,6 +255,9 @@ public final class TacticalPlaytest implements ClientModInitializer {
             if (++elapsed > (extended ? 12_000 : 2_400)) {
                 throw new IllegalStateException("Timed out waiting for " + phase);
             }
+            if (SMOKE && bladeToken > 0) {
+                traceReadings();
+            }
             if (SMOKE && phase == Phase.REVEALING && motionFrames < REVEAL.length
                     && client.screen instanceof TacticalHoloScreen holo) {
                 long at = holo.harnessBuildMillis(bladeToken);
@@ -290,6 +295,13 @@ public final class TacticalPlaytest implements ClientModInitializer {
                     wait = Math.min(wait, DISABLE ? 105 : 40);
                 } else if (elapsed % 120 == 0 && elapsed >= 240 && wait > 80) {
                     press(client, GLFW.GLFW_KEY_G);
+                }
+            }
+            if (DISABLE && phase == Phase.ANSWER && "1".equals(System.getenv("VOIDCRAFT_TACTICAL_CARD"))) {
+                if (elapsed == 82 || elapsed == 124) {
+                    clickAt(client, .11, .225);
+                } else if (elapsed == 112 || elapsed == 150) {
+                    grab(client, elapsed == 112 ? "assessment-open" : "assessment-closed");
                 }
             }
             if (CAMERA_DRAG && phase == Phase.DISABLED_MAP && tourPage == 5 && elapsed == 16) {
@@ -906,6 +918,28 @@ public final class TacticalPlaytest implements ClientModInitializer {
     private void advanceSurvey() {
         requested = false;
         next(++outer < 2 ? Phase.SURVEY_OUTER : Phase.CONTACTS, 3);
+    }
+
+    private void traceReadings() {
+        ScienceClientState.current().ifPresent(report -> {
+            for (var c : report.knowledge().contacts()) {
+                if (c.token().value() != bladeToken) {
+                    continue;
+                }
+                int held = ScienceClientState.ticksSinceReport();
+                boolean expired = held > 40 || c.ageTicks() > 40 - held;
+                String reading = c.tier() + " " + c.state() + " " + c.provenance() + " expired=" + expired
+                        + " aspect=" + c.entriesOf(KnowledgeField.SHIELD_ASPECT).size()
+                        + " polar=" + c.entriesOf(KnowledgeField.HULL_POLARIZATION).size()
+                        + " faces=" + c.entriesOf(KnowledgeField.SHIELD_REGION_CHARGE).size();
+                if (!reading.equals(lastReading)) {
+                    LOG.info("TACTICALTEST reading={} phase={} tick={} age={} held={} {}", bladeToken,
+                            phase, ScienceClientState.tick(), c.ageTicks(), held, reading);
+                    lastReading = reading;
+                }
+                break;
+            }
+        });
     }
 
     private static void logShells(String phase) {
