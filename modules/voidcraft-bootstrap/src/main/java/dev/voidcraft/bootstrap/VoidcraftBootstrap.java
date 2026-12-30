@@ -3137,7 +3137,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         new dev.voidcraft.application.automation.EngageAllAutomation.Ports(
                                 stationGateway, stations, ships.directory(), ships.state(), knowledge, lockRegistry,
                                 targetDesignations, navigableContacts, helm, weaponBanks, registry, engagementOrders,
-                                fireResultLedger, matchSides));
+                                fireResultLedger, matchSides,
+                                // ADR-0187 D18: PURSUE and ENGAGE ALL follow a target through warp by her own
+                                // scanner and drive, under her crew's switches; nothing while no warp runtime runs.
+                                new dev.voidcraft.bootstrap.warp.WarpFollowPort(() -> warp, automationBook)));
         // ADR-0091: a course a pilot set keeps flying when they stand up; the keeper's seat yields it back
         // to the crew, and to ENGAGE ALL's own seat, with the course still flying.
         dev.voidcraft.application.automation.CourseKeeper courseKeeper =

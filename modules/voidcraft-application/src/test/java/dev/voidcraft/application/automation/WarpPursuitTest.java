@@ -92,6 +92,21 @@ class WarpPursuitTest {
     }
 
     @Test
+    @DisplayName("her lane unread, she is not followed until her departed wake is: then SLIPSTREAM on the wake")
+    void anUnreadLaneWaitsForHerWake() {
+        WarpPursuit follow = new WarpPursuit();
+        Sight noLane = new Sight(Scanner.READING, Optional.of(new Field(HANDLE, false, 0, Optional.empty())),
+                Optional.empty(), idle(4, 4));
+        assertEquals(Optional.empty(), step(follow, noLane, true, 100));
+        assertEquals(WarpFollowWhy.LANE_NOT_READ, follow.why());
+        assertFalse(follow.over(), "her wake may yet be read");
+        Sight wake = new Sight(Scanner.READING, Optional.empty(), Optional.of(new Wake(12, 2, Warp.Kind.NORMAL)),
+                idle(4, 4));
+        assertEquals(Optional.of(new Press(Press.Kind.SLIPSTREAM, 12)), step(follow, wake, false, 200));
+        assertTrue(follow.holds(), follow.words());
+    }
+
+    @Test
     @DisplayName("ready and confirmed, she goes only once she has gone: her field gone and out of her sensors")
     void engagesOnlyOnceSheHasGone() {
         WarpPursuit follow = new WarpPursuit();

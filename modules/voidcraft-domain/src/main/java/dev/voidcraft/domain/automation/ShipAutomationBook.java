@@ -75,11 +75,12 @@ public final class ShipAutomationBook implements ShipLifecycleListener {
     /**
      * @param ship a ship
      * @param which a switch
-     * @return whether that switch is on for her; true for a ship nobody has touched
+     * @return whether that switch is on for her; its own default for a ship nobody has touched
      */
     public boolean on(ShipKey ship, AutomationSwitch which) {
+        Objects.requireNonNull(which, "which");
         AutomationRuleSet set = sets.get(Objects.requireNonNull(ship, "ship"));
-        return set == null || set.switches().on(which);
+        return set == null ? which.defaultOn() : set.switches().on(which);
     }
 
     /** @return every ship whose automation was ever set in this run, or read from a file */

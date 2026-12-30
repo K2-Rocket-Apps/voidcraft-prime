@@ -649,6 +649,22 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     }
 
     /**
+     * Tells her crew what a PURSUE or ENGAGE ALL follow through warp does or why it does not (ADR-0187 D18), and logs
+     * it as {@code WARP-FOLLOW}. The words name no ship, place or route; the caller says each once.
+     *
+     * @param ship the following ship
+     * @param words the follow's words
+     */
+    public void tellFollow(ShipKey ship, String words) {
+        LOGGER.info("WARP-FOLLOW ship={} {}", ship, words);
+        if (server == null) {
+            return;
+        }
+        crewOf(ship, server.getPlayerList().getPlayers()).forEach(player ->
+                dev.voidcraft.adapter.fabric.warp.WarpChat.tell(player, words));
+    }
+
+    /**
      * The keep-out's push on a flying guest, for the actuator frame (the master plan's section 9): taken once, on the
      * frame it is asked for, in her own axes. Stale pushes are dropped.
      *
