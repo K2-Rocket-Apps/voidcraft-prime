@@ -41,7 +41,10 @@ import dev.voidcraft.model.atmosphere.CompartmentAtmosphereStatus;
 import dev.voidcraft.model.atmosphere.CompartmentId;
 import dev.voidcraft.model.atmosphere.CompartmentPublishedView;
 import dev.voidcraft.model.atmosphere.DamageControlTask;
+import dev.voidcraft.model.block.BlockMutation;
+import dev.voidcraft.model.block.BlockMutationPlan;
 import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.block.PlanId;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentRecord;
@@ -84,6 +87,7 @@ import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.time.TickStamp;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -184,6 +188,10 @@ final class RepairIntegrationHarness {
     final CountingInventory inventory = new CountingInventory();
 
     private RepairIntegrationHarness() {
+        this(RepairShip.blocks());
+    }
+
+    private RepairIntegrationHarness(Map<BlockCell, BlockTypeId> blocks) {
         ship = world.addShip(
                 new ShipFrame(
                         FakeShipWorld.OVERWORLD,
@@ -192,7 +200,7 @@ final class RepairIntegrationHarness {
                         Rotation.IDENTITY,
                         1.0),
                 new MassProperties(20_000.0, new ModelPoint(4.5, 1.5, 2.5)),
-                RepairShip.blocks());
+                blocks);
 
         ComponentTypeCatalog types = new ComponentTypeCatalog();
         AtmosphereTypes.registerInto(types);
@@ -311,6 +319,41 @@ final class RepairIntegrationHarness {
         RepairIntegrationHarness harness = new RepairIntegrationHarness();
         harness.settle();
         return harness;
+    }
+
+    /**
+     * The same ship with a boom of plating {@code length} cells long run out from her starboard wall along {@code x},
+     * settled.
+     */
+    static RepairIntegrationHarness settledShipWithBoom(int length) {
+        Map<BlockCell, BlockTypeId> blocks = new LinkedHashMap<>(RepairShip.blocks());
+        for (int i = 1; i <= length; i++) {
+            blocks.put(boomCell(i), RepairShip.PLATING);
+        }
+        RepairIntegrationHarness harness = new RepairIntegrationHarness(blocks);
+        harness.settle();
+        return harness;
+    }
+
+    /** The boom's {@code i}th cell out from her wall, from 1. */
+    static BlockCell boomCell(int i) {
+        return new BlockCell(RepairShip.MAX_X + i, 1, 2);
+    }
+
+    /** Takes cells away as shots that mint no repair work would, and settles. */
+    void shootAway(List<BlockCell> cells) {
+        List<BlockMutation> removals = new ArrayList<>();
+        for (BlockCell cell : cells) {
+            removals.add(new BlockMutation.RemoveBlock(cell));
+        }
+        world.blocks().commit(new BlockMutationPlan(handle(), new PlanId(planIds.getAndIncrement()), removals))
+                .orElseThrow();
+        settle();
+    }
+
+    /** From here on cells further than {@code cells} beyond her blocks are not resident, as on a live server. */
+    void residentWithinHullPlus(int cells) {
+        world.residentWithinHullPlus(ship, cells);
     }
 
     /** The ship's current incarnation, which changes epoch across a lifecycle transition. */

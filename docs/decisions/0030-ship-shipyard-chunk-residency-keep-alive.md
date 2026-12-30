@@ -429,7 +429,9 @@ radius 25, so 75 x 75 = 5,625 chunks held (the rim included), 51 x 51 whole and 
    bound. The adapter tiles her bound and the held region together (`VsShipAdapter.heldBound`), so the hold costs
    chunks only while it is wanted. `VesselSpawner` holds its template's footprint while it builds
    (`VesselSpawnerTest.aLongKeelIsHeldResidentAndStands`, on `FakeShipWorld.residentWithinHullPlus(ship, 32)`, which
-   models this amendment's margin for reads and writes alike).
+   models this amendment's margin for reads and writes alike). `RepairSystem` holds the cells of a ship's open block
+   repairs the same way, every tick: once the rest of a shot-away boom is gone her bound shrinks, and its destroyed end
+   was refused as not resident (`RepairRestorationIntegrationTest.theEndOfAShotAwayBoomIsRepaired`).
 2. **A long hull is held by a row of squares** (`VsShipAdapter.chunkTicketTilesFor`), each as wide as her narrow side
    (one chunk wider when that is even), as few as cover her long side, the last pulled back to her end. Their union is
    her own chunks exactly, or one row more for an even narrow side. Each square is a region of `ShipBlockResidency`
