@@ -687,6 +687,44 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
 
 ## Current handover
 
+- [x] Run 157 reached the primary display at 1600 by 900 with contact
+      1 of five DEEP and LOCKED, quality 864, no order and no firing.
+      The viewer opened 18 tabs. All 528 selected tests passed. Format,
+      source and bytecode checks were clean.
+- [x] Tactical-marker-157.png shows the reference, run 155 and run 157.
+      The narrow dashes and hot centre now use the same falloff as
+      vg.js. The red light is higher and farther right because the
+      game provides a face. The bow mark separation was 2.41 px folded,
+      5.49 px at CUT and 2.62 px on reset with frame times within 7 ms.
+      The CUT discrepancy and exact direction remain open.
+- [x] Run 156 used the picked contact's current, entitled silhouette
+      for the rise ring and sparks while the seat confirmed the pick.
+      This gives no pick surface, weapon control or new sensor access.
+      Tactical-rings-156.mp4 shows the demo, run 154 and run 156 at
+      normal and quarter speed. The ring appears by 67 ms and is also
+      visible at 133 ms. The older game capture lacks both.
+- [x] Verified shader highlights in the fight. The approach indicator
+      became a green line on the collapsed face with its own moving
+      point. Tactical-list-156.mp4 shows the demo, run 150 and run 156.
+      The confirmed Disable came at 57.621 s with 23 shots and 17 hits.
+      A separate run 152 stopped on reply 40 with one phaser offline
+      and one cooling. Preserved the offline disarm rule.
+- [x] Checked 1,622 game frames and timestamps, the six page pairs and
+      all nine chapters at both speeds. The reveal measured −46.4 dBFS
+      RMS versus −46.7. FIRE measured −32.2 versus −26.6 with different
+      volley and impact timing. Both tracks are in Tactical-review-156.mp4.
+- [ ] Recheck frame pacing with only the capture client running. With
+      the interactive client also running, the reveal averaged 37.6 fps
+      with a 280 ms worst frame, and the engagement averaged 19.5 fps.
+      The largest gaps started 1,259 and 2,904 ms after the pick.
+      Check the change to the detailed shell against the frame stall.
+- [ ] Check the first turn with input timestamps from both clients.
+      The older 30 fps reference marks the pick after the click call.
+      Its draw trace contains a 44.9 ms gap near the pick. A separate
+      live demo trace measured yaw 0.765 at 66.3 ms, corresponding to
+      69.6 ms of the same exponential curve. Avoid a fixed lead based
+      on video alone.
+
 - [x] Build 155 reached TARGET on the primary display at 1600 by 900
       with five contacts, quality 864, DEEP, LOCKED and no engagement
       or fire order. All 527 selected tests passed. Format, source and
@@ -696,8 +734,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
 - [x] The blocked path now appears independently of YOU. The forward
       weapon glow was 0.81 px apart folded, 6.01 px during CUT and
       2.14 px after VIEW. Keep the residual during CUT under review.
-- [ ] Compare the approach marker falloff and dash thickness. The game
-      glow is softer. The centre of the sector puts it higher and to
+- [x] Compared marker falloff and dash thickness in 157. The old game
+      glow was softer. The centre of the sector puts it higher and to
       the right in the restored view. The SHIELD_ASPECT disclosure has
       six buckets. Do not infer an exact direction from the world.
 - [x] Run 152 kept the hull level throughout. The order ended with
@@ -722,8 +760,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
       change, CUT and optical camera angle open. The real CAMERA feed in
       swing154.png shows a level ship after Disable. The tilt belongs to
       the hologram and cannot be assumed to be a physics update.
-- [ ] Check the green moving light on a disclosed collapsed facing in a
-      new fight. The six-page recording 154 predates the shield approach
+- [x] Checked the green moving light on a disclosed collapsed facing in
+      run 156. The six-page recording 154 predates the shield approach
       indicator. The red point on the rim comes from Inside.path. The
       cyan YOU marker comes from Tac.over and has separate clip bounds.
       Only the centre of the disclosed sector is available in Minecraft.
