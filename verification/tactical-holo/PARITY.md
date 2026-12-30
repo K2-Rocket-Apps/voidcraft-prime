@@ -478,7 +478,7 @@ The extras disappeared on POWER because the selectable list still ended at sixte
       available. Deck assembly credits up to 250 ms of the round trip.
       No undisclosed ship, system or shield data is filled in during it.
 
-## Handover after run 74
+## First handover after run 74
 
 The normal and quarter-speed passes covered the reveal, POWER, FIRE,
 all six pages and cut/restore. The live FIRE interval averaged −32.5 dBFS
@@ -491,6 +491,40 @@ and version checks. The interactive launch confirmed DEEP, LOCKED, five
 contacts and a focused 1600 by 900 window at (480, 246) on the primary
 display. Automation ended without firing. This result does not establish
 pixel identity or identical battle timing.
+
+## Transition review and runs 75–77
+
+- [x] In run 73 the GUNS icons and charge bars arrived ahead of their
+      keys. The first 200 ms also lacked the horizontal page sweep and
+      FIGHT ALL was still fading in after 420 ms. Tests for the timing
+      and both accessibility switches failed before implementation.
+- [x] Follow the control groups in Tac, Plot, Guns and FleetTac. Each
+      group starts after 30 ms plus 45 ms per group, eases upward by
+      16 layout units over 300 ms and fades as a single layer. Headings,
+      persistent actions and readings stay out of the row animation.
+      The cyan band crosses only the projection over 380 ms.
+- [x] Run 75 completed all six pages with 17 shots and 14 hits. Compared
+      GUNS at 50, 120, 200, 290, 420 and 540 ms. The charge bars and
+      icons now stay inside the keys. FIGHT ALL is visible immediately.
+- [x] Run 76 repeated the tour with additive camera interference and
+      a fresh sweep on Tactical's sensor-map switch. Reviewed the first
+      400 ms, the settled pages, both map actions and the separate
+      boot capture. A live POWER order fired 19 shots with 16 hits.
+      Firing intervals measured −30.7 dBFS in the demo and −32.3 dBFS
+      in the game. The motion and sound checks ran at 1× and 0.25×.
+      All 405 targeted tests passed with zero format or architecture
+      findings. The test selection includes the four previous CI failures.
+- [x] The extra boot comparison starts at the first Tactical frame of
+      the original timestamped demo capture. The demo has a preselected
+      target. The game waits for an authorized contact. The next-part
+      comparison shows a breaker-to-reactor switch in the demo and two
+      successive reactor cells in run 69. It aligns events separately
+      from the full FIRE sequence.
+- [x] Run 77 stopped automation with the 1600 by 900 client focused
+      on the primary display at (480, 246), five contacts and DEEP lock
+      on contact 5. No fire order was issued during handover.
+
+## Current handover
 
 - [x] Review visual, audio and functional differences in the paired recordings.
 - [x] Publish local review links and bring the playable scenario to the primary display.
