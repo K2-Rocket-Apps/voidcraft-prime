@@ -26,8 +26,11 @@ in vec2 uv;
 out vec4 fragColor;
 
 bool room(vec2 at) {
+    if (Aboard < 0.5) {
+        return false;
+    }
     float depth = texture(Depth, at).r;
-    if (Aboard < 0.5 || depth >= 0.999999) {
+    if (depth >= 0.999999) {
         return false;
     }
     vec4 w = ToWorld * vec4(vec3(at, depth) * 2.0 - 1.0, 1.0);
@@ -59,7 +62,21 @@ void main() {
             c = g(uv + o / vec2(Aspect, 1.0) * 0.5, c);
         } else {
             vec2 o = v * Bend.z / vec2(Aspect, 1.0) * 0.5;
-            c = c * 0.34 + g(uv + o * 0.33, c) * 0.26 + g(uv + o * 0.66, c) * 0.22 + g(uv + o, c) * 0.18;
+            // The Movie takes four copies, which run together in its small picture; across a whole screen they stand
+            // apart as four ships. The same smear, its copies about seven pixels apart and each pixel's
+            // shifted by a part of a step, so that no edge shows.
+            vec2 size = vec2(textureSize(Picture, 0));
+            int copies = int(clamp(ceil(length(o * size) / 7.0), 4.0, 18.0));
+            float shift = chance(floor(gl_FragCoord.xy)) - 0.5;
+            vec3 sum = vec3(0.0);
+            float total = 0.0;
+            for (int i = 0; i < copies; i++) {
+                float along = clamp((float(i) + 0.5 + shift) / float(copies), 0.0, 1.0);
+                float weight = mix(0.34, 0.18, along);
+                sum += g(uv + o * along, c) * weight;
+                total += weight;
+            }
+            c = sum / total;
         }
     }
     vec2 e = (uv - 0.5) * vec2(1.5, 1.35);

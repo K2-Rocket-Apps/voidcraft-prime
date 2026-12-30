@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.client.warp;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonElement;
@@ -78,6 +79,14 @@ class WarpShaderResourceTest {
                         + attribute);
             }
         }
+    }
+
+    /** The pull is a smear at any size of the picture: four copies stood apart as four ships on a wide screen. */
+    @Test
+    void thePullTakesAsManyCopiesAsItIsLong() throws IOException {
+        String lens = read("warp_lens.fsh");
+        assertTrue(lens.contains("length(o * size)"), "its copies go by how many pixels it is long");
+        assertFalse(lens.contains("uv + o * 0.33"), "four copies at fixed places");
     }
 
     @Test
