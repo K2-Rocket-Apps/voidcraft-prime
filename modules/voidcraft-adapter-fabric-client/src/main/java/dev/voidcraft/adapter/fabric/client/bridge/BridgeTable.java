@@ -8,6 +8,7 @@ import dev.voidcraft.adapter.fabric.client.sensor.HullSilhouetteClientState;
 import dev.voidcraft.client.tactical.holo.BoxMesh;
 import dev.voidcraft.client.tactical.holo.HoloCam;
 import dev.voidcraft.client.tactical.holo.HoloLayout.Box;
+import dev.voidcraft.client.tactical.holo.WeaponFamily;
 import dev.voidcraft.contract.sensor.HullSilhouetteProjection;
 import dev.voidcraft.model.firecontrol.FireOutcome;
 import dev.voidcraft.model.targeting.AimSpec;
@@ -78,6 +79,7 @@ final class BridgeTable {
     }
 
     private final TacticalBarrels barrels = new TacticalBarrels();
+    private TacticalOwnBlocks ownBlocks;
     private final TacticalMarks marks = new TacticalMarks();
     private final long[] found = new long[144];
     private dev.voidcraft.model.firecontrol.FireResult lastResult;
@@ -486,10 +488,12 @@ final class BridgeTable {
         if (input != source) {
             source = input;
             surface = null;
+            ownBlocks = null;
             if (own && input != null) {
                 var voxels = f.ship.map(ShipHologram::of).map(ShipHologram::voxels).orElse(null);
                 var mesh = f.own.orElseThrow().mesh();
                 if (voxels != null) {
+                    ownBlocks = new TacticalOwnBlocks(voxels, f.own.orElseThrow());
                     mesh = BoxMesh.closeUp(voxels.sizeX(), voxels.sizeY(), voxels.sizeZ(), voxels::occupied);
                 }
                 surface = new TacticalSurface(mesh, voxels);
@@ -500,6 +504,9 @@ final class BridgeTable {
                         hull::occupied), null);
             }
             disclosed = null;
+        }
+        if (own && ownBlocks != null) {
+            ownBlocks.advance(net.minecraft.client.Minecraft.getInstance().level, surface, barrels);
         }
         if (target != null && (disclosed != input || !inventory.equals(parts))) {
             surface.disclose(target.silhouette(), parts);
@@ -698,14 +705,15 @@ final class BridgeTable {
                     if (project(mount.x(), mount.y(), mount.z(), a)) {
                         r = Math.max(r, min * g.k / a[3]);
                     }
-                    boolean defense = mount.family() == dev.voidcraft.client.tactical.holo.WeaponFamily.POINT_DEFENSE;
+                    boolean defense = mount.family() == WeaponFamily.POINT_DEFENSE
+                            || mount.family() == WeaponFamily.FLAK;
                     boolean chosen = mount.family() == gun;
                     var card = f.board.card(mount.family());
                     boolean loading = card.isPresent() && card.get().ready() == 0;
                     double alpha = defense ? gun == null ? 150. / 255 : 0
                             : gun != null && !chosen ? .10 : loading ? .42 : 1;
                     if (alpha > 0) {
-                        cube(mount.x(), mount.y(), mount.z(), r, BridgeIcon.tint(mount.family()),
+                        cube(mount.x(), mount.y(), mount.z(), r, defense ? SYSTEM[6] : BridgeIcon.tint(mount.family()),
                                 alpha, !calm && barrels.hot(mount, f.nowMs) ? 4 : chosen ? 1 : 0);
                     }
                 }

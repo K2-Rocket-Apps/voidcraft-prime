@@ -29,7 +29,7 @@ final class TacticalSurface {
     private final int[] material;
     private TacticalFaceIndex byBlock;
     private double powered = 1;
-    private final int[] packed = new int[9];
+    private final int[] packed;
     private double show = 1;
     private boolean initial = true;
 
@@ -68,13 +68,22 @@ final class TacticalSurface {
         return 0;
     }
 
-    // Encode the six face normals and 42 opacity steps in one byte. Compute nine colours per
-    // frame, never one blend per vertex. A depth-only pass reuses this exact same palette.
+    // Six normals and 42 opacity steps share one byte. A depth-only pass reuses the same palette.
     private void palette(int tint, double glass, boolean own) {
         double base = .8 * (own ? show : 1 - .26 * glass);
         for (int i = 0; i < packed.length; i++) {
-            double e = i == 0 ? 0 : emission[i - 1];
-            int rgb = i == 0 ? tint : blend(tint, SLOT[i - 1], e);
+            // Contacts have a single plating tone and the disclosed marks. Only our ship has
+            // per-block materials, with a second bank for the SHIELDS page's emitter glow.
+            boolean local = packed.length > 9;
+            int id = local ? (i & 1) * 2 : i;
+            double light = TacticalPigment.brightness(local ? i >> 1 : 0);
+            double e = id == 0 ? 0 : emission[id - 1];
+            int colour = id == 0 ? 0 : SLOT[id - 1];
+            int rgb = 0;
+            for (int shift = 0; shift < 24; shift += 8) {
+                double v = (tint >> shift & 255) * light * (1 - e) + (colour >> shift & 255) * e;
+                rgb |= Math.min(255, (int) Math.round(v)) << shift;
+            }
             int alpha = (int) Math.round(41 * (base + (.98 - base) * e));
             packed[i] = (alpha * 6 << 24) | rgb;
         }
@@ -84,6 +93,7 @@ final class TacticalSurface {
 
     TacticalSurface(BoxMesh mesh, HullVoxels own) {
         this.mesh = mesh;
+        packed = new int[own == null ? 9 : TacticalPigment.COUNT * 2];
         int count = mesh.faces();
         row = new double[count];
         position = new double[count];
@@ -113,9 +123,6 @@ final class TacticalSurface {
             double hash = Math.sin((x + bound[0]) / unit * 12.99 + row[i] * 78.23
                     + (z + bound[2]) / unit * 37.72) * 43758.5;
             random[i] = hash - Math.floor(hash);
-            if (own != null) {
-                material[i] = slot(colour(own, x, y, z));
-            }
             far = Math.max(far, square(x / radius[0]) + square(y / radius[1]) + square(z / radius[2]));
         }
         for (int axis = 0; axis < 3; axis++) {
@@ -131,26 +138,12 @@ final class TacticalSurface {
         return n * n;
     }
 
-    private static int colour(HullVoxels voxels, double x, double y, double z) {
-        double k = Math.max(voxels.sizeX(), Math.max(voxels.sizeY(), voxels.sizeZ())) * .5;
-        var family = voxels.familyAt((int) (x * k + voxels.sizeX() * .5), (int) (y * k + voxels.sizeY() * .5),
-                (int) (z * k + voxels.sizeZ() * .5));
-        if (family == null) {
-            return 0;
-        }
-        return switch (family) {
-            case POWER -> SYSTEM[3];
-            case SHIELDS -> SYSTEM[1];
-            case WEAPONS -> SYSTEM[0];
-            case PROPULSION -> SYSTEM[2];
-            case SENSORS -> SYSTEM[4];
-            case LIFE_SUPPORT -> SYSTEM[7];
-            case STATIONS -> 0xbad4e6;
-            default -> 0;
-        };
+    void paintOwn(double x, double y, double z, int pigment, boolean shield) {
+        indexFaces();
+        byBlock.paint(material, x, y, z, 2 * pigment + (shield ? 1 : 0));
     }
 
-    void disclose(HullSilhouetteProjection shell, List<TargetDesk.Part> parts) {
+    private void indexFaces() {
         if (byBlock == null) {
             byBlock = new TacticalFaceIndex(material.length, unit, bound);
             for (int i = 0; i < material.length; i++) {
@@ -158,6 +151,10 @@ final class TacticalSurface {
             }
             byBlock.finish();
         }
+    }
+
+    void disclose(HullSilhouetteProjection shell, List<TargetDesk.Part> parts) {
+        indexFaces();
         Arrays.fill(material, 0);
         int plants = 0, online = 0;
         for (var part : parts) {

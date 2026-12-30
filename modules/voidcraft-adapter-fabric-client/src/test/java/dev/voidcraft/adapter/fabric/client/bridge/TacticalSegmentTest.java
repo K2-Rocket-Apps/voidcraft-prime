@@ -9,6 +9,32 @@ import org.junit.jupiter.api.Test;
 
 class TacticalSegmentTest {
     @Test
+    void ownHullUsesTheBridgeMaterialPaletteAndWeightedLight() {
+        assertEquals(0x636a73, TacticalPigment.rgb("voidcraft", "hull_slope"));
+        assertEquals(0x1c2026, TacticalPigment.rgb("voidcraft", "hull_marking"));
+        assertEquals(0xfff1cf, TacticalPigment.rgb("voidcraft", "light_strip"));
+        assertEquals(0x080a0f, TacticalPigment.rgb("minecraft", "black_concrete"));
+        assertEquals(0x8a8a8a, TacticalPigment.rgb("other", "light_strip"));
+        assertEquals(.8, TacticalPigment.light(0), 1e-9);
+        assertEquals(1.2, TacticalPigment.light(0xffffff), 1e-9);
+        assertEquals(1.02, TacticalPigment.light(0x00ff00), 1e-9);
+    }
+
+    @Test
+    void passiveDefencesAndFlakBelongToThePinkLayerOnly() {
+        for (var path : java.util.List.of("decoy_launcher", "flak_cannon_light", "jammer_array",
+                "pointdefense_mount", "hull_field_emitter", "transporter_inhibitor_strategic")) {
+            assertTrue(TacticalOwnBlocks.defense("voidcraft", path));
+            assertFalse(TacticalOwnBlocks.shield("voidcraft", path));
+            assertFalse(TacticalOwnBlocks.defense("other", path));
+        }
+        assertTrue(TacticalOwnBlocks.shield("voidcraft", "shield_emitter_light"));
+        assertFalse(TacticalOwnBlocks.shield("other", "shield_emitter"));
+        assertFalse(TacticalOwnBlocks.shield("voidcraft", "cloaking_device"));
+        assertFalse(TacticalOwnBlocks.defense("voidcraft", "beam_mount"));
+    }
+
+    @Test
     void outlineStrengthFollowsGlassOnlyOnTargetsAndFadesWhenDisabled() {
         assertEquals(.7, TacticalFolds.opacity(true, .72, 0), 1e-9);
         assertEquals(.7, TacticalFolds.opacity(false, 0, 0), 1e-9);

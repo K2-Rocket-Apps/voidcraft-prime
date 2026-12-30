@@ -42,6 +42,10 @@ final class TacticalBarrels {
         }
     }
 
+    void defense(WeaponFamily family, double x, double y, double z) {
+        lights.add(new Lamp(family, x, y, z));
+    }
+
     List<Lamp> lamps() {
         return lights;
     }
