@@ -404,8 +404,10 @@ public final class TacticalPlaytest implements ClientModInitializer {
             case PICKED -> {
                 grab(client, "10-picked");
                 var solution = ScienceClientState.current().flatMap(report -> report.solution());
-                boolean ok = solution.isPresent() && solution.get().aim() instanceof AimSpec.Salvo order
-                        && order.selectedBits() == (1L << markerIndex)
+                var report = ScienceClientState.current().orElseThrow();
+                boolean ok = solution.isPresent() && dev.voidcraft.adapter.fabric.client.sensor.TacticalMapClient
+                        .expand(report, solution.get().aim()) instanceof AimSpec.Salvo order
+                        && order.selectedSet().cardinality() == 1 && order.selectedSet().get(markerIndex)
                         && solution.get().subsystemIndex().orElse(-1) == markerIndex;
                 LOG.info("TACTICALTEST marker={} confirmed={} aim={}", markerIndex, ok, solution.map(s -> s.aim()));
                 if (!ok) {

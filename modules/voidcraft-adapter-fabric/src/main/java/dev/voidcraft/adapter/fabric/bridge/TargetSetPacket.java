@@ -17,7 +17,7 @@ public final class TargetSetPacket {
 
     public static void register() {
         ServerPlayNetworking.registerGlobalReceiver(CHANNEL, (server, player, handler, buffer, sender) -> {
-            if (buffer.readableBytes() != 16 && buffer.readableBytes() != 24) {
+            if (buffer.readableBytes() != 16 && buffer.readableBytes() != 24 && buffer.readableBytes() != 34) {
                 return;
             }
             int menu = buffer.readInt();
@@ -26,8 +26,11 @@ public final class TargetSetPacket {
             AimSpec.Salvo order;
             try {
                 long picks = buffer.isReadable() ? buffer.readLong() : 0;
-                order = bits == 0 ? null : new AimSpec.Salvo(bits, picks);
-                if (order == null ? picks != 0 : order.mixed() != (picks != 0)) {
+                long upper = buffer.isReadable() ? buffer.readLong() : 0;
+                long tail = buffer.isReadable() ? buffer.readUnsignedShort() : 0;
+                boolean any = (picks | upper | tail) != 0;
+                order = bits == 0 ? null : new AimSpec.Salvo(bits, picks, upper, tail);
+                if (order == null ? any : order.mixed() != any) {
                     return;
                 }
             } catch (IllegalArgumentException invalid) {

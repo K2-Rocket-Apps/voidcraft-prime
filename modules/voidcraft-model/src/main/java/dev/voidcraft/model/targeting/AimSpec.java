@@ -146,7 +146,11 @@ public sealed interface AimSpec {
      * 16..23 select up to four live filters, 24..26 carry goal, distribution and whole-ship mode.
      * Every explicit entry must still be visible at execution. Group filters include later scans.
      */
-    record Salvo(int argument, long picks) implements AimSpec {
+    record Salvo(int argument, long picks, long upper, long tail) implements AimSpec {
+        public Salvo(int argument, long picks) {
+            this(argument, picks, 0, 0);
+        }
+
         public Salvo(int argument) {
             this(argument, 0);
         }
@@ -161,7 +165,8 @@ public sealed interface AimSpec {
         public Salvo {
             int members = argument & 0xffffff;
             boolean whole = (argument & SHIP) != 0;
-            if (picks != 0 && (!mixed(argument) || (argument & 65535) != tag(picks))) {
+            if (tail >>> 16 != 0 || (picks | upper | tail) != 0
+                    && (!mixed(argument) || (argument & 65535) != tag(picks, upper, tail))) {
                 throw new IllegalArgumentException("selection does not match survey tag");
             }
             if ((argument & MAP) != 0) {
@@ -237,17 +242,40 @@ public sealed interface AimSpec {
             return mixed(argument);
         }
 
-        private static int tag(long picks) {
+        private static int tag(long picks, long upper, long tail) {
             long folded = picks * 0x9e3779b97f4a7c15L;
+            folded ^= upper * 0xc2b2ae3d27d4eb4fL ^ tail * 0x165667b19e3779f9L;
             return 1 + (int) ((folded >>> 32) % 65535);
         }
 
         public static Salvo selection(int version, long picks, Salvo previous) {
-            if (version < 1 || version > 1023 || picks == 0) {
+            return selection(version, picks, 0, 0, previous);
+        }
+
+        public static Salvo selection(int version, java.util.BitSet selected, Salvo previous) {
+            if (selected.length() > 144) {
+                throw new IllegalArgumentException("selection exceeds survey");
+            }
+            long[] words = java.util.Arrays.copyOf(selected.toLongArray(), 3);
+            return selection(version, words[0], words[1], words[2], previous);
+        }
+
+        private static Salvo selection(int version, long picks, long upper, long tail, Salvo previous) {
+            if (version < 1 || version > 1023 || (picks | upper | tail) == 0) {
                 throw new IllegalArgumentException("invalid selection");
             }
             int policy = previous == null ? 0 : previous.argument & (DESTROY | SPREAD);
-            return new Salvo(MAP | (version & 255) << 16 | (version >>> 8) << 29 | tag(picks) | policy, picks);
+            return new Salvo(MAP | (version & 255) << 16 | (version >>> 8) << 29
+                    | tag(picks, upper, tail) | policy, picks, upper, tail);
+        }
+
+        public Salvo withPolicy(int flags) {
+            int mask = DESTROY | SPREAD;
+            return new Salvo((argument & ~mask) | (flags & mask), picks, upper, tail);
+        }
+
+        public java.util.BitSet selectedSet() {
+            return java.util.BitSet.valueOf(new long[] {selectedBits(), upper, tail});
         }
 
         public long selectedBits() {
@@ -292,7 +320,8 @@ public sealed interface AimSpec {
                 return shipPriority(type) < 5;
             }
             if (mixed()) {
-                return index >= 0 && index < 64 && (picks & (1L << index)) != 0;
+                long word = index < 64 ? picks : index < 128 ? upper : tail;
+                return index >= 0 && index < 144 && (word & (1L << (index & 63))) != 0;
             }
             if (mapPage() != 0) {
                 return index >= 16 && index / 16 == mapPage() && (mapMask() & (1 << (index % 16))) != 0;

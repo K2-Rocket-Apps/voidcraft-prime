@@ -78,7 +78,7 @@ final class TargetDesk {
         }
         var result = new ArrayList<>(base);
         for (var row : TacticalMapClient.parts(f.science.orElseThrow(), f.designated.token().value())) {
-            if (result.size() == 64) {
+            if (result.size() == 144) {
                 break;
             }
             var m = row.marker();
@@ -340,20 +340,22 @@ final class TargetDesk {
     }
 
     static void pick(TacticalHoloScreen screen, TacticalHoloFrame f, int index) {
-        long current = aim(f) instanceof AimSpec.Salvo order
-                && (order.mapVersion() == 0 || order.mapVersion() == version(f)) ? order.selectedBits() : 0;
+        var current = aim(f) instanceof AimSpec.Salvo order
+                && (order.mapVersion() == 0 || order.mapVersion() == version(f))
+                ? order.selectedSet() : new java.util.BitSet();
         screen.lastPick = index;
-        selectBits(screen, f, current ^ (1L << index));
+        current.flip(index);
+        selectBits(screen, f, current);
     }
 
-    static void selectBits(TacticalHoloScreen screen, TacticalHoloFrame f, long picks) {
-        int page = picks == 0 ? 0 : Long.numberOfTrailingZeros(picks) / 16;
-        if ((picks & ~(65535L << (page * 16))) == 0) {
-            select(screen, f, page, (int) (picks >>> (page * 16)));
+    static void selectBits(TacticalHoloScreen screen, TacticalHoloFrame f, java.util.BitSet picks) {
+        int page = picks.isEmpty() ? 0 : picks.nextSetBit(0) / 16;
+        if (page < 4 && picks.length() <= (page + 1) * 16) {
+            select(screen, f, page, picks.isEmpty() ? 0 : (int) (picks.toLongArray()[0] >>> (page * 16)));
         } else if (version(f) > 0) {
             var old = aim(f) instanceof AimSpec.Salvo order ? order : null;
             var mixed = AimSpec.Salvo.selection(version(f), picks, old);
-            screen.submitSet(f.designated.token().value(), mixed.argument(), picks);
+            screen.submitSet(f.designated.token().value(), mixed.argument(), mixed);
         }
     }
 

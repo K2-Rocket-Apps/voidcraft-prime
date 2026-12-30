@@ -16,6 +16,38 @@ import org.junit.jupiter.api.Test;
 
 class TacticalSubsystemMapPacketTest {
     @Test
+    void threePassFramePreservesExactCellsAndAllSelectionWordsWithinTwoKiB() {
+        var parts = new java.util.ArrayList<SubsystemMapProjection.Part>();
+        for (int i = 0; i < 128; i++) {
+            var m = new HullSilhouetteProjection.Marker(-28669950 + i, 130 - i, 12290063 + i, .12f, -.4f, 1);
+            parts.add(new SubsystemMapProjection.Part(m, SubsystemClass.SENSOR, 98));
+        }
+        var frame = new SubsystemMapProjection(new ContactToken(11), 1023, parts, 17, Long.MIN_VALUE, 32768);
+        var buf = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            SubsystemMapPacket.write(buf, frame);
+            assertEquals(1834, buf.readableBytes());
+            var page = SubsystemMapPacket.read(buf);
+            assertEquals(frame.picks(), page.picks());
+            assertEquals(frame.upper(), page.upper());
+            assertEquals(frame.tail(), page.tail());
+            for (int i = 0; i < 128; i++) {
+                var before = parts.get(i).marker();
+                var after = page.parts().get(i).marker();
+                assertEquals(before.cellX(), after.cellX());
+                assertEquals(before.cellY(), after.cellY());
+                assertEquals(before.cellZ(), after.cellZ());
+                assertEquals(before.x(), after.x(), .000016);
+                assertEquals(before.y(), after.y(), .000016);
+                assertEquals(before.z(), after.z(), .000016);
+            }
+            assertEquals(0, buf.readableBytes());
+        } finally {
+            buf.release();
+        }
+    }
+
+    @Test
     void largestPageFitsAndMalformedPagesAreRefused() {
         var marker = new HullSilhouetteProjection.Marker(19, -52, 7, .12f, -.4f, 0);
         var part = new SubsystemMapProjection.Part(marker, SubsystemClass.POWER, 55,

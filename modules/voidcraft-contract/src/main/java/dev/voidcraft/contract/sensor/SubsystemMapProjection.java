@@ -7,17 +7,23 @@ import java.util.List;
 import java.util.Objects;
 
 /** A page of the designated Tactical analysis. The version binds selections to the disclosed ordering. */
-public record SubsystemMapProjection(ContactToken token, int version, List<Part> parts, long picks) {
+public record SubsystemMapProjection(ContactToken token, int version, List<Part> parts, long picks,
+        long upper, long tail) {
+    public SubsystemMapProjection(ContactToken token, int version, List<Part> parts, long picks) {
+        this(token, version, parts, picks, 0, 0);
+    }
+
     public SubsystemMapProjection(ContactToken token, int version, List<Part> parts) {
         this(token, version, parts, 0);
     }
 
-    public static final int LIMIT = 64;
+    public static final int LIMIT = 128;
 
     public SubsystemMapProjection {
         Objects.requireNonNull(token, "token");
         parts = List.copyOf(parts);
-        if (picks != 0 && (parts.isEmpty() || parts.size() < 48 && picks >>> (16 + parts.size()) != 0)) {
+        int extent = java.util.BitSet.valueOf(new long[] {picks, upper, tail}).length();
+        if (extent > 0 && (parts.isEmpty() || extent > 16 + parts.size())) {
             throw new IllegalArgumentException("selection beyond survey");
         }
         if (version < 0 || version > 1023 || !parts.isEmpty() && version == 0 || parts.size() > LIMIT) {

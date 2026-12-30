@@ -37,8 +37,9 @@ public final class TacticalMapClient {
 
     public static AimSpec expand(ScienceProjection report, AimSpec aim) {
         if (aim instanceof AimSpec.Salvo order && order.mixed() && page != null && visible(report)
-                && order.mapVersion() == page.version() && page.picks() != 0) {
-            var expanded = AimSpec.Salvo.selection(page.version(), page.picks(), order);
+                && order.mapVersion() == page.version() && (page.picks() | page.upper() | page.tail()) != 0) {
+            var set = java.util.BitSet.valueOf(new long[] {page.picks(), page.upper(), page.tail()});
+            var expanded = AimSpec.Salvo.selection(page.version(), set, order);
             if (expanded.argument() == order.argument()) {
                 return expanded;
             }

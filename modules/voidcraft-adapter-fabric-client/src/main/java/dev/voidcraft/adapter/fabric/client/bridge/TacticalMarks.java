@@ -210,14 +210,14 @@ final class TacticalMarks {
     }
 
     private static final class Cluster {
-        long members;
+        final java.util.BitSet members = new java.util.BitSet();
         double x, y, u, v, w;
         Pin nearest;
         String name;
         int slot;
 
         Cluster(Pin pin) {
-            members = 1L << pin.part.index();
+            members.set(pin.part.index());
             x = pin.x;
             y = pin.y;
             nearest = pin;
@@ -232,17 +232,18 @@ final class TacticalMarks {
         }
 
         void include(Cluster other) {
-            double weight = Long.bitCount(other.members) / (double) Long.bitCount(members | other.members);
+            double weight = other.members.cardinality()
+                    / (double) (members.cardinality() + other.members.cardinality());
             x += (other.x - x) * weight;
             y += (other.y - y) * weight;
             u += (other.u - u) * weight;
             v += (other.v - v) * weight;
             w += (other.w - w) * weight;
-            members |= other.members;
+            members.or(other.members);
         }
 
         String caption() {
-            return Long.bitCount(members) == 1 ? name : name + " X" + Long.bitCount(members);
+            return members.cardinality() == 1 ? name : name + " X" + members.cardinality();
         }
     }
 
@@ -286,7 +287,7 @@ final class TacticalMarks {
                 for (int j = i + 1; j < groups.size(); j++) {
                     Cluster l = groups.get(i), r = groups.get(j);
                     double d = l.distance(r.u, r.v, r.w) + (l.name.equals(r.name) ? 0 : span * .35);
-                    d *= 1 + .02 * Long.bitCount(l.members | r.members) / pins.size();
+                    d *= 1 + .02 * (l.members.cardinality() + r.members.cardinality()) / pins.size();
                     if (d < best) {
                         a = i;
                         b = j;
@@ -305,7 +306,7 @@ final class TacticalMarks {
             cluster.slot = slot++;
             double best = Double.POSITIVE_INFINITY;
             for (Pin p : pins) {
-                if ((cluster.members & (1L << p.part.index())) != 0) {
+                if (cluster.members.get(p.part.index())) {
                     var cell = p.part.cell();
                     double d = cluster.distance(cell.x(), cell.y(), cell.z());
                     if (d < best) {

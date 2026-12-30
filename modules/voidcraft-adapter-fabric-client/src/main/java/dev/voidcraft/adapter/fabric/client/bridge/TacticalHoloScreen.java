@@ -313,10 +313,10 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
     }
 
     void submitSet(long token, int bits) {
-        submitSet(token, bits, 0);
+        submitSet(token, bits, null);
     }
 
-    void submitSet(long token, int bits, long picks) {
+    void submitSet(long token, int bits, dev.voidcraft.model.targeting.AimSpec.Salvo picks) {
         if (frame == null || !frame.seatDesignates() || frame.designated.token().value() != token) {
             return;
         }
@@ -328,8 +328,12 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         packet.writeInt(menu.containerId);
         packet.writeLong(token);
         packet.writeInt(bits);
-        if (picks != 0) {
-            packet.writeLong(picks);
+        if (picks != null) {
+            packet.writeLong(picks.picks());
+            if ((picks.upper() | picks.tail()) != 0) {
+                packet.writeLong(picks.upper());
+                packet.writeShort((int) picks.tail());
+            }
         }
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(
                 dev.voidcraft.adapter.fabric.bridge.TargetSetPacket.CHANNEL, packet);
@@ -1104,7 +1108,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         }
         double factor = f.layout.unit() / minecraft.getWindow().getGuiScale();
         var parts = TargetDesk.tableParts(f);
-        for (int i = 16; i < parts.size(); i++) {
+        for (int i = parts.size() - 1; i >= 16; i--) {
             var box = f.partBoxes[i];
             if (box == null || parts.get(i).hp() <= 0) {
                 continue;

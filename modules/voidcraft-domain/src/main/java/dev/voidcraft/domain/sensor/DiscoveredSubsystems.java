@@ -131,6 +131,9 @@ public final class DiscoveredSubsystems {
             }
             regions.put(area.get(), current);
         }
+        var prior = previous != null && sameOrder(previous.current().subsystems(), subsystems)
+                ? previous.detail() : SurveyDetail.EMPTY;
+        detail = detail.appendTo(prior, now.tick());
         if (!detail.cells().isEmpty()) {
             int version;
             if (previous != null && detail.sameMapping(previous.detail())
@@ -140,7 +143,7 @@ public final class DiscoveredSubsystems {
                 nextMapVersion = nextMapVersion % 1023 + 1;
                 version = nextMapVersion;
             }
-            detail = new SurveyDetail(detail.cells(), version);
+            detail = new SurveyDetail(detail.cells(), version, 0, detail.generation());
         }
         targets.put(target, new Analysis(current, Map.copyOf(regions), networks, detail));
     }

@@ -116,7 +116,10 @@ public final class ComponentTruthContributor implements ShipTruthContributor {
     }
 
     /** The same bounded read supplies both the reduced fields and the server's index into them. */
-    record Scan(List<ComponentRecord> records, Optional<SurveyRegion> region) {
+    record Scan(List<ComponentRecord> records, Optional<SurveyRegion> region, int offset, long generation) {
+        Scan(List<ComponentRecord> records, Optional<SurveyRegion> region) {
+            this(records, region, 0, 0);
+        }
     }
 
     Scan scan(ShipKey ship, Optional<SurveyRegion> region) {
@@ -124,20 +127,20 @@ public final class ComponentTruthContributor implements ShipTruthContributor {
     }
 
     Scan panelScan(ShipKey ship, Optional<SurveyRegion> region) {
-        return new Scan(index.window(ship, scanLimit, region, true), region);
+        return index.panel(ship, scanLimit, region);
     }
 
     SurveyDetail detail(Scan scan) {
         int reported = DisclosureMatrix.INSTANCE.row(KnowledgeField.SUBSYSTEM_INVENTORY).maximumEntries();
-        if (scan.records().size() <= reported) {
+        if (scan.records().size() <= reported && scan.offset() == 0) {
             return SurveyDetail.EMPTY;
         }
         var cells = new ArrayList<SurveyDetail.Cell>();
         for (int i = reported; i < scan.records().size(); i++) {
             var part = scan.records().get(i);
-            cells.add(SurveyDetail.Cell.of(i, part, catalog.classify(registry, part)));
+            cells.add(SurveyDetail.Cell.of(i + scan.offset(), part, catalog.classify(registry, part)));
         }
-        return new SurveyDetail(cells);
+        return new SurveyDetail(cells, 0, scan.offset(), scan.generation());
     }
 
     List<SubsystemIdentity> identities(Scan scan) {

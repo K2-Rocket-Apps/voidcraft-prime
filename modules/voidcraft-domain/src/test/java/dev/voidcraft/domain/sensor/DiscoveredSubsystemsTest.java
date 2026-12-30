@@ -19,6 +19,23 @@ import org.junit.jupiter.api.Test;
  * Issue #35: the server-side join between a disclosed subsystem index and the component it names.
  */
 class DiscoveredSubsystemsTest {
+    @Test
+    void successivePassesRequireAnUnbrokenFreshPrefixFromTheSameIndexGeneration() {
+        var a = new SurveyDetail.Cell(twoSubsystems().get(0), 100);
+        var b = new SurveyDetail.Cell(twoSubsystems().get(1), 85);
+        var first = new SurveyDetail(List.of(a), 0, 0, 5).appendTo(SurveyDetail.EMPTY, 5);
+        var second = new SurveyDetail(List.of(b), 0, 1, 5);
+        assertTrue(second.appendTo(SurveyDetail.EMPTY, 6).cells().isEmpty());
+        var both = second.appendTo(first, 10);
+        assertEquals(2, both.cells().size());
+        assertEquals(5, both.cells().get(0).observed());
+        assertEquals(10, both.cells().get(1).observed());
+        assertTrue(second.appendTo(both, 46).cells().isEmpty());
+        var reordered = new SurveyDetail(List.of(b), 0, 1, 6);
+        assertTrue(reordered.appendTo(both, 11).cells().isEmpty());
+        assertTrue(SurveyDetail.EMPTY.appendTo(both, 11).cells().isEmpty());
+    }
+
 
     private static final ObserverId ALICE = new ObserverId(1L);
     private static final ObserverId BOB = new ObserverId(2L);

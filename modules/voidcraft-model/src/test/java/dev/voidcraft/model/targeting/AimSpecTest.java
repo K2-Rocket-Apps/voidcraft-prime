@@ -14,6 +14,23 @@ import org.junit.jupiter.api.Test;
 
 /** Plan section 3.1: the aim a seat lays its guns on, chosen by the crew. */
 class AimSpecTest {
+    @Test
+    void selectionsAboveSixtyFourNeverAliasEarlierPartsAndSurvivePolicyChanges() {
+        var bits = new java.util.BitSet();
+        for (int index : new int[] {5, 63, 64, 81, 127, 130, 143}) {
+            bits.set(index);
+        }
+        var aim = AimSpec.Salvo.selection(901, bits, null);
+        var spread = aim.withPolicy(AimSpec.Salvo.DESTROY | AimSpec.Salvo.SPREAD);
+        assertEquals(bits, spread.selectedSet());
+        assertTrue(spread.destroy() && spread.spread());
+        for (int i = 0; i < 180; i++) {
+            assertEquals(bits.get(i), spread.matches(i, SubsystemClass.PROPULSION));
+        }
+        bits.set(144);
+        assertThrows(IllegalArgumentException.class, () -> AimSpec.Salvo.selection(901, bits, null));
+    }
+
 
     @Test
     void bridgeGroupsSeparateEnginesFromThrustAndBreakersFromWires() {

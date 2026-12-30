@@ -13,17 +13,51 @@ import java.util.List;
 import java.util.Set;
 
 /** The reduced part of the current survey beyond the sixteen entries on the contact report. */
-public record SurveyDetail(List<Cell> cells, int version) {
+public record SurveyDetail(List<Cell> cells, int version, int offset, long generation) {
+    public static final int MAX_EXTRA = 128;
+
+    public SurveyDetail(List<Cell> cells, int version) {
+        this(cells, version, 0, 0);
+    }
+
+    /** Only this observer's accepted passes, in contiguous index order. No shared ship truth cache. */
+    SurveyDetail appendTo(SurveyDetail previous, long now) {
+        if (generation == 0) {
+            return this;
+        }
+        var result = new java.util.ArrayList<Cell>();
+        if (previous.generation == generation) {
+            for (var old : previous.cells) {
+                if (now < old.observed || now - old.observed > 40) {
+                    break;
+                }
+                result.add(old);
+            }
+        }
+        if (offset <= result.size()) {
+            for (int i = 0; i < cells.size(); i++) {
+                Cell sample = cells.get(i);
+                Cell fresh = new Cell(sample.identity, sample.percent, sample.function, now);
+                if (offset + i == result.size()) {
+                    result.add(fresh);
+                } else {
+                    result.set(offset + i, fresh);
+                }
+            }
+        }
+        return result.isEmpty() ? EMPTY : new SurveyDetail(result, 0, 0, generation);
+    }
+
     public SurveyDetail(List<Cell> cells) {
         this(cells, 0);
     }
 
     /** Only a change to the mapping invalidates an aim. Taking damage does not reorder the map. */
     boolean sameMapping(SurveyDetail old) {
-        if (old.cells.size() != cells.size()) {
+        if (old.cells.size() > cells.size() || old.generation != generation) {
             return false;
         }
-        for (int i = 0; i < cells.size(); i++) {
+        for (int i = 0; i < old.cells.size(); i++) {
             var a = cells.get(i).identity();
             var b = old.cells.get(i).identity();
             if (!a.component().equals(b.component()) || !a.cell().equals(b.cell())
@@ -38,8 +72,8 @@ public record SurveyDetail(List<Cell> cells, int version) {
 
     public SurveyDetail {
         cells = List.copyOf(cells);
-        if (cells.size() > ComponentTruthContributor.DEFAULT_SCAN_LIMIT) {
-            throw new IllegalArgumentException("survey exceeds one sweep");
+        if (offset < 0 || offset > MAX_EXTRA || cells.size() > MAX_EXTRA - offset) {
+            throw new IllegalArgumentException("survey exceeds tactical map");
         }
     }
 
@@ -53,7 +87,11 @@ public record SurveyDetail(List<Cell> cells, int version) {
     }
 
     /** Percent of working health from the scan, never recomputed while sending. */
-    public record Cell(SubsystemIdentity identity, int percent, Function function) {
+    public record Cell(SubsystemIdentity identity, int percent, Function function, long observed) {
+        Cell(SubsystemIdentity identity, int percent, Function function) {
+            this(identity, percent, function, -1);
+        }
+
         Cell(SubsystemIdentity identity, int percent) {
             this(identity, percent, Function.STANDARD);
         }

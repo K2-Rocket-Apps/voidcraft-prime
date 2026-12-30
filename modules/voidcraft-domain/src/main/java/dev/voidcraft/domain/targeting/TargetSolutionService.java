@@ -201,10 +201,10 @@ public final class TargetSolutionService {
     private List<SubsystemAimPoint> entriesOf(
             ObserverContext context, ContactRecord record, AimSpec aim, TickStamp now) {
         AimSpec.Salvo order = aim instanceof AimSpec.Salvo salvo ? salvo : null;
-        if (order != null && order.mixed() && order.picks() == 0) {
+        if (order != null && order.mixed() && order.selectedSet().isEmpty()) {
             return List.of();
         }
-        long required = order == null ? 0 : order.selectedBits();
+        var required = order == null ? new java.util.BitSet() : order.selectedSet();
         Optional<DiscoveredSubsystems.Discovery> discovery = discovered.discoveryOf(context.id(), record.target());
         if (discovery.isEmpty()) {
             return List.of();
@@ -220,7 +220,7 @@ public final class TargetSolutionService {
                     : order.matches(identity.index(), identity.subsystemClass());
             if (selected && entitled(context, identity)) {
                 if (identity.index() < 16) {
-                    required &= ~(1L << identity.index());
+                    required.clear(identity.index());
                 }
                 if (order != null && !order.destroy() && offline(record, identity.index())) {
                     continue;
@@ -236,17 +236,20 @@ public final class TargetSolutionService {
             }
             for (var row : detail.cells()) {
                 var part = row.identity();
-                if (order.matches(part.index(), part.subsystemClass(), row.function()) && entitled(context, part)) {
-                    required &= ~(1L << part.index());
+                int held = row.observed() < 0 ? analysisAge
+                        : (int) Math.min(Integer.MAX_VALUE, Math.max(0L, now.tick() - row.observed()));
+                if (held <= tuning.analysisFreshTicks() && entitled(context, part)
+                        && order.matches(part.index(), part.subsystemClass(), row.function())) {
+                    required.clear(part.index());
                     if (order.destroy() || row.percent() > 0) {
-                        entries.add(aimPointOf(part, analysisAge));
+                        entries.add(aimPointOf(part, held));
                     }
                 }
             }
         } else if (order != null && order.mapVersion() != 0) {
             return List.of();
         }
-        if (required != 0) {
+        if (!required.isEmpty()) {
             return List.of();
         }
         if (order != null && order.whole()) {
@@ -281,7 +284,7 @@ public final class TargetSolutionService {
             if (type == SubsystemClass.POWER_PLANT || type == SubsystemClass.POWER_STORAGE
                     || (order.destroy() && type == SubsystemClass.POWER)) {
                 if (order.destroy() || !offline(record, part.index())) {
-                    entries.add(aimPointOf(part, analysisAge));
+                    entries.add(aimPointOf(part, held));
                 }
             }
         }

@@ -55,8 +55,11 @@ public final class SubsystemMapReplicator {
         var record = held.orElseThrow();
         var chosen = solution.orElseThrow().aim();
         long picks = chosen instanceof dev.voidcraft.model.targeting.AimSpec.Salvo order ? order.picks() : 0;
+        long upper = chosen instanceof dev.voidcraft.model.targeting.AimSpec.Salvo order ? order.upper() : 0;
+        long tail = chosen instanceof dev.voidcraft.model.targeting.AimSpec.Salvo order ? order.tail() : 0;
         if (now.tick() - last.getOrDefault(id, -20L) < 20 || previous != null
-                && previous.page().picks() == picks
+                && previous.page().picks() == picks && previous.page().upper() == upper
+                && previous.page().tail() == tail
                 && previous.page().token().equals(record.token())
                 && previous.observed().equals(record.lastObserved())) {
             return Optional.empty();
@@ -84,14 +87,23 @@ public final class SubsystemMapReplicator {
                     HullSilhouetteReplicator.axis(p.x(), min.x(), grid.sizeX(), step, grid.resolution()),
                     HullSilhouetteReplicator.axis(p.y(), min.y(), grid.sizeY(), step, grid.resolution()),
                     HullSilhouetteReplicator.axis(p.z(), min.z(), grid.sizeZ(), step, grid.resolution()));
+            if (!rows.isEmpty()) {
+                var origin = rows.get(0).marker();
+                if (Math.abs((long) point.cellX() - origin.cellX()) > Short.MAX_VALUE
+                        || Math.abs((long) point.cellY() - origin.cellY()) > Short.MAX_VALUE
+                        || Math.abs((long) point.cellZ() - origin.cellZ()) > Short.MAX_VALUE) {
+                    rows.clear();
+                    break;
+                }
+            }
             rows.add(new SubsystemMapProjection.Part(point, part.identity().subsystemClass(),
                     part.percent(), part.function()));
         }
         if (rows.isEmpty() || !(chosen instanceof dev.voidcraft.model.targeting.AimSpec.Salvo salvo)
                 || salvo.mapVersion() != detail.version()) {
-            picks = 0;
+            picks = upper = tail = 0;
         }
-        var page = new SubsystemMapProjection(record.token(), detail.version(), rows, picks);
+        var page = new SubsystemMapProjection(record.token(), detail.version(), rows, picks, upper, tail);
         if (previous != null && page.equals(previous.page())) {
             sent.put(id, new Sent(previous.tick(), page, record.lastObserved()));
             return Optional.empty();

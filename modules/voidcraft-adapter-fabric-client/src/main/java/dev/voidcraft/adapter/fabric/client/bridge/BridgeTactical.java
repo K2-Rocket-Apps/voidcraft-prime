@@ -650,16 +650,16 @@ final class BridgeTactical {
             return;
         }
         if (screen.boxMode) {
-            long picked = 0;
+            var picked = new java.util.BitSet();
             for (int i = 0; i < f.partBoxes.length; i++) {
                 Box part = f.partBoxes[i];
                 if (part != null && part.right() >= Math.min(x, screen.dragStartX)
                         && part.x() <= Math.max(x, screen.dragStartX) && part.bottom() >= Math.min(y, screen.dragStartY)
                         && part.y() <= Math.max(y, screen.dragStartY)) {
-                    picked |= 1L << i;
+                    picked.set(i);
                 }
             }
-            if (picked != 0) {
+            if (!picked.isEmpty()) {
                 TargetDesk.selectBits(screen, f, picked);
             }
             screen.boxMode = false;
@@ -1051,10 +1051,10 @@ final class BridgeTactical {
     }
 
     private void blocks(Box panel, int y) {
-        long bits = selection == null ? 0 : selection.selectedBits();
+        var bits = selection == null ? new java.util.BitSet() : selection.selectedSet();
         Part last = null;
         for (var p : parts) {
-            if ((bits & (1L << p.index())) != 0) {
+            if (bits.get(p.index())) {
                 last = p;
                 if (p.index() == screen.lastPick) {
                     break;
@@ -1070,10 +1070,10 @@ final class BridgeTactical {
         var chosen = last;
         g.key(new Box(right, y + g.u(28), width, g.u(25)), t("all_like"), CYAN, false,
                 chosen == null ? null : () -> {
-                    long more = bits;
+                    var more = (java.util.BitSet) bits.clone();
                     for (Part p : parts) {
                         if (p.type() == chosen.type() && p.function() == chosen.function()) {
-                            more |= 1L << p.index();
+                            more.set(p.index());
                         }
                     }
                     TargetDesk.selectBits(screen, f, more);
@@ -1099,7 +1099,7 @@ final class BridgeTactical {
         g.fill(left, y + g.u(28), span, g.u(4), 0x02070b, .8);
         g.fill(left, y + g.u(28), span * Math.max(0, chosen.hp()) / 100., g.u(4),
                 chosen.hp() <= 45 ? RED : GREEN, 1);
-        int n = Long.bitCount(bits);
+        int n = bits.cardinality();
         g.text(n + " " + t(n == 1 ? "block_picked" : "blocks_picked"), left, y + g.u(42), span - g.u(34), GOLD);
         g.right(t("clear"), card.right() - g.u(6), y + g.u(42), g.u(29), INK);
         g.hit(new Box(card.right() - g.u(34), y + g.u(36), g.u(32), g.u(16)),

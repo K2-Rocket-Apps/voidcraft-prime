@@ -57,7 +57,15 @@ final class SubsystemSurveyIndex implements ComponentLiveIndex {
     private static final Comparator<Entry> PANEL = Comparator.comparingInt(Entry::tactical).thenComparing(ORDER);
     private final Map<ShipKey, NavigableSet<Entry>> hardware = new HashMap<>();
     private final Map<ShipKey, Buckets> regions = new HashMap<>();
+    private final Map<ShipKey, Long> generation = new HashMap<>();
+    private final Map<ShipKey, Integer> cursor = new HashMap<>();
+    private long serial;
     private final ComponentRegistry registry;
+
+    private void invalidate(ShipKey ship) {
+        cursor.remove(ship);
+        generation.put(ship, ++serial);
+    }
     private final SubsystemCatalog catalog;
 
     SubsystemSurveyIndex(ComponentRegistry registry, SubsystemCatalog catalog) {
@@ -84,6 +92,7 @@ final class SubsystemSurveyIndex implements ComponentLiveIndex {
 
     @Override
     public void loaded(ComponentRecord record) {
+        invalidate(record.ship());
         Entry entry = entry(record);
         hardware.computeIfAbsent(record.ship(), ignored -> new TreeSet<>(PANEL)).add(entry);
         ships.computeIfAbsent(record.ship(), ignored -> new TreeSet<>(ORDER)).add(entry);
@@ -95,6 +104,7 @@ final class SubsystemSurveyIndex implements ComponentLiveIndex {
 
     private void remove(ComponentRecord record) {
         NavigableSet<Entry> entries = ships.get(record.ship());
+        invalidate(record.ship());
         Entry entry = entry(record);
         Buckets buckets = regions.get(record.ship());
         if (buckets != null) {
@@ -114,6 +124,8 @@ final class SubsystemSurveyIndex implements ComponentLiveIndex {
         ships.remove(ship);
         regions.remove(ship);
         hardware.remove(ship);
+        generation.remove(ship);
+        cursor.remove(ship);
     }
 
     @Override
@@ -121,6 +133,8 @@ final class SubsystemSurveyIndex implements ComponentLiveIndex {
         ships.clear();
         regions.clear();
         hardware.clear();
+        generation.clear();
+        cursor.clear();
     }
 
     List<ComponentRecord> window(ShipKey ship, int limit, Optional<SurveyRegion> region) {
@@ -128,6 +142,28 @@ final class SubsystemSurveyIndex implements ComponentLiveIndex {
     }
 
     List<ComponentRecord> window(ShipKey ship, int limit, Optional<SurveyRegion> region, boolean tactical) {
+        return window(ship, limit, region, tactical, 0);
+    }
+
+    // Every pass reads the same primary sixteen. Advance only through the indexed devices after them.
+    // Never fetch a component record merely to skip it, or retain a cursor across a structural edit.
+    ComponentTruthContributor.Scan panel(ShipKey ship, int limit, Optional<SurveyRegion> region) {
+        if (region.isPresent() || limit != ComponentTruthContributor.DEFAULT_SCAN_LIMIT) {
+            return new ComponentTruthContributor.Scan(window(ship, limit, region, true), region);
+        }
+        int offset = cursor.getOrDefault(ship, 0);
+        int size = Math.min(limit, 16 + SurveyDetail.MAX_EXTRA - offset);
+        var rows = window(ship, size, region, true, offset);
+        if (rows.size() == limit && offset + limit - 16 < SurveyDetail.MAX_EXTRA) {
+            cursor.put(ship, offset + limit - 16);
+        } else {
+            cursor.remove(ship);
+        }
+        return new ComponentTruthContributor.Scan(rows, region, offset, generation.getOrDefault(ship, 0L));
+    }
+
+    private List<ComponentRecord> window(ShipKey ship, int limit, Optional<SurveyRegion> region,
+            boolean tactical, int skip) {
         NavigableSet<Entry> entries = ships.get(ship);
         if (entries == null) {
             return List.of();
@@ -156,7 +192,11 @@ final class SubsystemSurveyIndex implements ComponentLiveIndex {
         }
         if (last != null) {
             for (var entry : hardware.get(ship)) {
-                if (ORDER.compare(entry, last) <= 0) {
+                // Wiring and unclassified fixtures are not independent combat systems.
+                if (entry.tactical() > 8) {
+                    break;
+                }
+                if (ORDER.compare(entry, last) <= 0 || skip-- > 0) {
                     continue;
                 }
                 result.add(registry.get(entry.key(), ship).orElseThrow());
