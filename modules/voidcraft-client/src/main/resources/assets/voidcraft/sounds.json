@@ -442,6 +442,87 @@
       }
     ]
   },
+  "combat.tractor_seek": {
+    "subtitle": "subtitles.voidcraft.combat.tractor_seek",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/tractor_seek",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.tractor_lock": {
+    "subtitle": "subtitles.voidcraft.combat.tractor_lock",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/tractor_lock",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.tractor_hot": {
+    "subtitle": "subtitles.voidcraft.combat.tractor_hot",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/tractor_hot",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.tractor_alarm": {
+    "subtitle": "subtitles.voidcraft.combat.tractor_alarm",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/tractor_alarm",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.tractor_cough": {
+    "subtitle": "subtitles.voidcraft.combat.tractor_cough",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/tractor_cough",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.tractor_surge": {
+    "subtitle": "subtitles.voidcraft.combat.tractor_surge",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/tractor_surge",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.tractor_lamps": {
+    "subtitle": "subtitles.voidcraft.combat.tractor_lamps",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/tractor_lamps",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.tractor_hum_second": {
+    "subtitle": "subtitles.voidcraft.combat.tractor_hum_second",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/tractor_hum_second",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.tractor_tow": {
+    "subtitle": "subtitles.voidcraft.combat.tractor_tow",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/tractor_tow",
+        "attenuation_distance": 48
+      }
+    ]
+  },
   "combat.phaser_pistol_discharge": {
     "subtitle": "subtitles.voidcraft.combat.phaser_pistol_discharge",
     "sounds": [

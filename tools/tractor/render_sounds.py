@@ -42,10 +42,22 @@ SOUNDS = {
     "tractor_push": (8, [[0, "push", {"until": 7.5}]], (BEAT * 3, BEAT * 4)),
     "tractor_reel": (9, [[0, "reel", {"until": 8.5}]], (2, 4)),
     "tractor_dock_clamp": (3, [[0, "clamp", {}]], None),
+    "tractor_seek": (1, [[0, "beep", {"n": 2}]], None),
+    "tractor_lock": (2, [[0, "lock", {}]], None),
+    "tractor_hot": (1.4, [[0, "warn", {"hot": 1}]], None),
+    "tractor_alarm": (2.4, [[0, "alarm", {"until": 1.68}]], None),
+    "tractor_cough": (1.8, [[0, "cough", {}]], None),
+    "tractor_surge": (6, [[0, "surge", {"until": 5.15}]], None),
+    "tractor_lamps": (1.2, [[0, "lamps", {}]], None),
+    "tractor_hum_second": (9, [[0, "hum", {"until": 8.5, "k": 2}]], (2, 5)),
+    "tractor_tow": (13, [[0, "tow", {"until": 100}]], (4, 6)),
 }
+# tb-film.js's own thrust(t) of the Strake's engine, from the moment its surge begins: it burns, sputters and dies.
+THRUST = """x=>{const t=x+30.95,z=(a,b,v)=>{const k=Math.max(0,Math.min(1,(v-a)/(b-a)));return k*k*(3-2*k)};
+return t>36.1?0:z(30.95,31.5,t)*(1-z(35,36,t))*(t>35?(Math.sin(t*29)>-.1?1:.15):1)*2.5}"""
 PAGE = """<!doctype html><meta charset=utf-8><script>%s</script><script>(async()=>{const out={};
 for(const[n,[len,cues]]of Object.entries(%s)){let s=11;Math.random=()=>{s=s*16807%%2147483647;return s/2147483647};
-const b=await TBS.render({END:len,cues:()=>cues,strainAt:()=>0,thrust:()=>0},%d),l=b.getChannelData(0),r=b.getChannelData(1),
+const b=await TBS.render({END:len,cues:()=>cues,strainAt:()=>0,thrust:%s},%d),l=b.getChannelData(0),r=b.getChannelData(1),
 f=new Float32Array(l.length);for(let i=0;i<l.length;i++)f[i]=(l[i]+r[i])/2;const u=new Uint8Array(f.buffer);let t='';
 for(let i=0;i<u.length;i+=32768)t+=String.fromCharCode(...u.subarray(i,i+32768));out[n]=btoa(t)}
 await fetch('/',{method:'POST',body:JSON.stringify(out)})})()</script>"""
@@ -101,7 +113,7 @@ def main(handoff, browser, ffmpeg, work):
     own = "const k=pk>0?.316/pk:1;"
     assert code.count(own) == 1, "the page's levelling is not where it was"
     code = code.replace(own, "const k=1;")
-    page = PAGE % (code, json.dumps({n: v[:2] for n, v in SOUNDS.items()}), RATE)
+    page = PAGE % (code, json.dumps({n: v[:2] for n, v in SOUNDS.items()}), THRUST, RATE)
     rendered = play(browser, work / "profile", page.encode())
     sounds = {}
     for name, data in json.loads(rendered).items():

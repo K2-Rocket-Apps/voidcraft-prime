@@ -37,7 +37,7 @@ sound system beside it.
 ### The tractor beam's cues
 
 Fifteen cues, rendered with the approved page's own sound code by `tools/tractor/render_sounds.py`, in place of the
-three of ADR-0072. All of them carry 48 blocks. The three that hold are loops cut so that they end where they begin.
+three of ADR-0072. All of them carry 48 blocks. The five that hold are loops cut so that they end where they begin.
 
 | Cue (`CombatCue`) | Played when |
 |---|---|
@@ -51,6 +51,12 @@ three of ADR-0072. All of them carry 48 blocks. The three that hold are loops cu
 | `TRACTOR_SNAP`, `TRACTOR_RELEASE` | a beam breaks, or its crew lets go (`CombatAudio.tractorEnd`) |
 | `TRACTOR_TRIP`, `TRACTOR_POWER_DOWN`, `TRACTOR_CLOSE` | an emitter overheats, loses its power, or folds shut |
 | `TRACTOR_DOCK_CLAMP` | dock clamps close on a hull |
+| `TRACTOR_SEEK`, `TRACTOR_LOCK` | a crew marks a hull for the beam, and it is locked on |
+| `TRACTOR_HOT` | an emitter is close to tripping |
+| `TRACTOR_ALARM` | after a snap |
+| `TRACTOR_COUGH`, `TRACTOR_SURGE` | a held ship's engine catches, and pulls against the beam |
+| `TRACTOR_LAMPS` | her lamps come back on |
+| `TRACTOR_HUM_SECOND`, `TRACTOR_TOW` (loops) | a second beam holds the same hull, or a ship tows |
 
 One limitation, recorded in ADR-0073 D3: a watcher who comes within range of a tow already in
 progress hears the latch once, when the keep-alive first reaches it, because to that client the beam

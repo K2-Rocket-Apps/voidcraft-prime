@@ -67,7 +67,8 @@ public record CombatCueProfile(
             case BEAM_DISCHARGE, BEAM_IMPACT, PHASER_FIRE -> 48;
             case TRACTOR_BOOT, TRACTOR_CHARGE, TRACTOR_CHARGE_QUICK, TRACTOR_FIRE, TRACTOR_LATCH, TRACTOR_HUM,
                     TRACTOR_STRAIN, TRACTOR_SNAP, TRACTOR_TRIP, TRACTOR_POWER_DOWN, TRACTOR_CLOSE, TRACTOR_RELEASE,
-                    TRACTOR_PUSH, TRACTOR_REEL, TRACTOR_DOCK_CLAMP -> 48;
+                    TRACTOR_PUSH, TRACTOR_REEL, TRACTOR_DOCK_CLAMP, TRACTOR_SEEK, TRACTOR_LOCK, TRACTOR_HOT,
+                    TRACTOR_ALARM, TRACTOR_COUGH, TRACTOR_SURGE, TRACTOR_LAMPS, TRACTOR_HUM_SECOND, TRACTOR_TOW -> 48;
             // ADR-0189: main and lift engines are heard to 96 m, maneuvering engines and thrusters to 48 m, and a
             // sort's ignite, surge and cut as far as its burn; a puff and a cough are a thruster's reach.
             case ENGINE_MAIN_LOOP, ENGINE_LIFT_LOOP, ENGINE_MAIN_IGNITE, ENGINE_LIFT_IGNITE, ENGINE_MAIN_SURGE,
@@ -229,6 +230,13 @@ public record CombatCueProfile(
             case TRACTOR_CLOSE -> new CombatCueProfile(0.7, 1.0, 41, 1, 2);
             case TRACTOR_RELEASE -> new CombatCueProfile(0.8, 1.0, 61, 1, 2);
             case TRACTOR_DOCK_CLAMP -> new CombatCueProfile(1.0, 1.0, 61, 1, 1);
+            case TRACTOR_SEEK -> new CombatCueProfile(0.8, 1.0, 21, 1, 1);
+            case TRACTOR_LOCK -> new CombatCueProfile(0.8, 1.0, 39, 1, 1);
+            case TRACTOR_HOT -> new CombatCueProfile(0.8, 1.0, 29, 1, 1);
+            case TRACTOR_ALARM -> new CombatCueProfile(0.8, 1.0, 49, 1, 1);
+            case TRACTOR_COUGH -> new CombatCueProfile(0.8, 1.0, 37, 1, 1);
+            case TRACTOR_SURGE -> new CombatCueProfile(0.8, 1.0, 121, 1, 1);
+            case TRACTOR_LAMPS -> new CombatCueProfile(0.8, 1.0, 15, 1, 1);
             // ADR-0149's handheld cues. Each duration is the file's length at its lowest pitch, rounded up.
             // Pistol discharge 0.35 s at pitch 0.8 -> 9 ticks; several crew may fire in one tick.
             case PHASER_PISTOL_DISCHARGE -> new CombatCueProfile(0.85, 0.8, 10, 4, 6);
@@ -330,7 +338,8 @@ public record CombatCueProfile(
                     new CombatCueProfile(0.5, 1.0, 8, 3, 6);
             // Cough 0.62 s -> 13 ticks; one going a ship.
             case ENGINE_COUGH_1, ENGINE_COUGH_2 -> new CombatCueProfile(0.8, 1.0, 14, 2, 4);
-            case TRACTOR_HUM, TRACTOR_PUSH, TRACTOR_REEL -> throw new IllegalArgumentException(
+            case TRACTOR_HUM, TRACTOR_PUSH, TRACTOR_REEL, TRACTOR_HUM_SECOND, TRACTOR_TOW ->
+                    throw new IllegalArgumentException(
                     "a tractor beam's hum is a loop budgeted per emitter by TractorLoopController, not a one-shot");
             // A transporter part failing: 0.60 s -> 13 ticks; a hit can damage several at once.
             case TRANSPORTER_EQUIPMENT_FAILURE -> new CombatCueProfile(0.8, 1.0, 13, 2, 4);

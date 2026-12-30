@@ -152,6 +152,33 @@ public enum CombatCue {
     /** Dock clamps closing on a hull. */
     TRACTOR_DOCK_CLAMP("combat.tractor_dock_clamp", false),
 
+    /** The crew marking a hull for the beam: two short beeps. */
+    TRACTOR_SEEK("combat.tractor_seek", false),
+
+    /** The marked hull locked on: a two-note chime. */
+    TRACTOR_LOCK("combat.tractor_lock", false),
+
+    /** An emitter close to tripping: three high beeps. */
+    TRACTOR_HOT("combat.tractor_hot", false),
+
+    /** The alarm after a beam snaps, until help is on the way. */
+    TRACTOR_ALARM("combat.tractor_alarm", false),
+
+    /** A held ship's engine catching: three low coughs. */
+    TRACTOR_COUGH("combat.tractor_cough", false),
+
+    /** A held ship's engine pulling against the beam. */
+    TRACTOR_SURGE("combat.tractor_surge", false),
+
+    /** A freed or towed ship's lamps coming back on, one after another. */
+    TRACTOR_LAMPS("combat.tractor_lamps", false),
+
+    /** The higher hum of a second beam on the same hull, over the first one's. */
+    TRACTOR_HUM_SECOND("combat.tractor_hum_second", true),
+
+    /** A ship towing another: a deep rumble for as long as she does. */
+    TRACTOR_TOW("combat.tractor_tow", true),
+
     /** A handheld phaser pistol's damage discharge (ADR-0149); its setting picks the pitch and weight. */
     PHASER_PISTOL_DISCHARGE("combat.phaser_pistol_discharge", false),
 

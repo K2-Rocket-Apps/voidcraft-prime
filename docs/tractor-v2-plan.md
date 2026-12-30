@@ -707,7 +707,7 @@ The page makes every sound from code. A script runs that same code once per cue 
 the page's own sounds. IDs: `tractor_boot`, `_charge`, `_charge_quick`, `_fire`, `_latch`, `_hum`, `_strain`,
 `_snap`, `_trip`, `_power_down`, `_close`, `_release`, `_push`, `_reel`, `_dock_clamp`. Each has a subtitle, is
 heard to 48 m, and is louder on the ship's own bridge. One hum per group, never one per beam, so ten emitters
-don't stack. The three old tractor sounds are replaced. The films' music plays only in the `=` movie.
+don't stack. The three old tractor sounds are replaced. No music, in the `=` movie either (the owner, 30 Dec): sound effects only.
 
 ### P4. The Tractor console
 
@@ -839,4 +839,4 @@ Steps 1 to 4 need only part one's state packet, so they can start beside the ser
    is flat and free, and shrinks to fit when it isn't. It still takes one block. Light 2, capital 5, supercapital 6,
    strategic 7.
 2. **Replace the three old tractor sounds with the page's?** Default: yes.
-3. **Film music in the `=` movie?** Default: yes, quiet, and only there.
+3. **Film music in the `=` movie?** Answered 30 Dec: no music, only the sound effects, all of them copied.
