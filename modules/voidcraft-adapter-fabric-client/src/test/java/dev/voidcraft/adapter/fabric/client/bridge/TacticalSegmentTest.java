@@ -212,6 +212,23 @@ class TacticalSegmentTest {
     }
 
     @Test
+    void buffersFollowTheExactDisclosedFaceColoursIncludingRemovedMarks() {
+        var snapshot = new TacticalSurface.Upload();
+        int[] material = {0, 1, 0};
+        int[] palette = {0x10001234, 0x48111222};
+        assertTrue(snapshot.changed(material, palette));
+        snapshot.remember(material, palette);
+        assertFalse(snapshot.changed(material, palette));
+        palette[1] += 1 << 24;
+        assertTrue(snapshot.changed(material, palette));
+        snapshot.remember(material, palette);
+        material[1] = 0;
+        assertTrue(snapshot.changed(material, palette));
+        snapshot.remember(material, palette);
+        assertFalse(snapshot.changed(material.clone(), palette.clone()));
+    }
+
+    @Test
     void bridgeFontCoalescesTheFullHeightOfStraightStemsWithoutFillingCounters() {
         assertEquals(0, BridgeGlass.strokes(' ').length);
         assertEquals(3, BridgeGlass.strokes('I').length);

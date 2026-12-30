@@ -236,6 +236,12 @@ final class BridgeTactical {
         screen = host;
     }
 
+    void releaseSurfaces() {
+        targetTable.releaseSurface();
+        ownTable.releaseSurface();
+        chart.releaseSurface();
+    }
+
     private static String t(String key) {
         return Component.translatable("voidcraft.tactical.bridge." + key).getString();
     }
@@ -692,7 +698,7 @@ final class BridgeTactical {
         int y = box.bottom() - g.u(22);
         int x = box.x() + (int) (box.w() * .42);
         Box buttons = new Box(x, y, box.right() - x - 5, g.u(18));
-        g.key(cell(buttons, 0, 2, y, buttons.h()), t("i_cam"), CYAN, page == HoloPage.VIEW,
+        g.key(cell(buttons, 0, 2, y, buttons.h()), t("i_cam"), CYAN, false,
                 () -> show(HoloPage.VIEW));
         g.key(cell(buttons, 1, 2, y, buttons.h()), t("y_hologram"), CYAN, false, () -> show(HoloPage.TARGET));
     }
@@ -1869,7 +1875,35 @@ final class BridgeTactical {
             }
             if (y + g.u(7) <= panel.bottom()) {
                 metric(panel, y, t("parts_found"), String.valueOf(parts.size()), WHITE);
-                y += g.u(15);
+                y += g.u(12);
+            }
+            if (y + g.u(7) <= panel.bottom()) {
+                var target = f.designated;
+                String band = target != null && target.sized()
+                        ? TacticalLens.sizeBand(target.sizeBucket(), target.sizeBucketCount()) : "";
+                metric(panel, y, t("size"), band.isEmpty() ? t("not_read") : band, band.isEmpty() ? DIM : WHITE);
+                y += g.u(12);
+            }
+            if (y + g.u(7) <= panel.bottom()) {
+                // A disclosed shell omits interior blocks and cannot give the total.
+                metric(panel, y, t("blocks"), t("not_read"), DIM);
+                y += g.u(12);
+            }
+            if (y + g.u(7) <= panel.bottom()) {
+                var reading = contact(f);
+                String crew = t("not_read");
+                if (reading != null) {
+                    var field = dev.voidcraft.model.sensor.KnowledgeField.CREW_COUNT;
+                    for (var value : reading.entriesOf(field)) {
+                        if (value.value() instanceof dev.voidcraft.model.sensor.DisclosedValue.Exact count) {
+                            // CrewTruthContributor saturates at 64.
+                            crew = count.value() >= 64 ? "64+" : Long.toString(count.value());
+                            break;
+                        }
+                    }
+                }
+                metric(panel, y, t("crew"), crew, crew.equals(t("not_read")) ? DIM : WHITE);
+                y += g.u(12);
             }
         }
         history(y);
@@ -3056,6 +3090,10 @@ final class BridgeTactical {
         }
     }
 
+    static boolean cameraFire(boolean holding, AimSpec.Salvo choice, boolean disabled) {
+        return holding || choice != null && !TacticalVolley.disableComplete(choice, disabled);
+    }
+
     private void optics() {
         boolean ok = f.designated != null && f.designated.positioned();
         String title = !ok ? "nothing_to_watch" : switch (lens) {
@@ -3105,7 +3143,7 @@ final class BridgeTactical {
             y += g.u(19);
             Box key = new Box(b.x(), y, b.w(), g.u(31));
             boolean stop = volley.active() || engaged();
-            if (stop || selection != null) {
+            if (cameraFire(stop, selection, outOfFight())) {
                 g.fire(key, t(stop ? "hold_fire" : "fire"), fire(), stop);
             } else {
                 g.pictured(key, BridgeIcon.TARGET, t("pick_what_to_hit"), RED, false,
@@ -3129,8 +3167,7 @@ final class BridgeTactical {
     private void cameraMeter(Box r, String caption, String text, int tint, double value) {
         g.text(caption, r.x(), r.y() + g.u(3.5), r.w() * .57, DIM);
         g.right(text, r.right(), r.y() + g.u(3.5), r.w() * .41, WHITE);
-        g.fill(r.x(), r.y() + g.u(10), r.w(), g.u(4), tint, .16);
-        g.fill(r.x(), r.y() + g.u(10), r.w() * value, g.u(4), tint, 1);
+        g.meter(r.x(), r.y() + 10 * g.k, r.w(), 4 * g.k, value, tint);
     }
 
     private void drawOrder(List<MapPin> pins, long from, long to) {

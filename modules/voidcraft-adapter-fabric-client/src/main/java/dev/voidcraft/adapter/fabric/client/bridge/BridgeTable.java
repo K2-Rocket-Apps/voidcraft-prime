@@ -92,13 +92,21 @@ final class BridgeTable {
         return surface != null && build >= 1;
     }
 
+    void releaseSurface() {
+        if (surface != null) {
+            surface.release();
+            surface = null;
+        }
+        source = disclosed = null;
+        ownBlocks = null;
+        inventory = List.of();
+    }
+
     void forgetUndisclosed(TacticalHoloFrame frame) {
         if (token > 0 && (!frame.seatDesignates() || frame.designated.token().value() != token
                 || HullSilhouetteClientState.shown(frame.designated.token(), frame.science).isEmpty())) {
             token = -1;
-            surface = null;
-            source = disclosed = null;
-            inventory = List.of();
+            releaseSurface();
             impacts.reset();
         }
     }
@@ -486,9 +494,8 @@ final class BridgeTable {
             List<TargetDesk.Part> parts) {
         Object input = own ? f.own.orElse(null) : target == null ? null : target.silhouette();
         if (input != source) {
+            releaseSurface();
             source = input;
-            surface = null;
-            ownBlocks = null;
             if (own && input != null) {
                 var voxels = f.ship.map(ShipHologram::of).map(ShipHologram::voxels).orElse(null);
                 var mesh = f.own.orElseThrow().mesh();

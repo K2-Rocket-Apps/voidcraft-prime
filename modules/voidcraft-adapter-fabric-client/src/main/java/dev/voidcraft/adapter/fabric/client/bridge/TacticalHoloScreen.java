@@ -136,6 +136,12 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         return screen instanceof TacticalHoloScreen tactical && !tactical.legacy;
     }
 
+    /** The same opaque fill used by render, never the optical feed or the previous console. */
+    public static boolean coversTerrain(net.minecraft.client.gui.screens.Screen screen,
+            boolean secondary, boolean overlay) {
+        return TacticalLens.coversTerrain(page, quietTable(screen), secondary, overlay);
+    }
+
     private boolean legacy;
 
     void openClassic() {
@@ -1093,6 +1099,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         // The zoom belongs to the View page: leaving the console gives the player their own eyes back.
         PlayerViewFov.zoom(ViewZoom.minimum());
         HoloExteriorView.leave();
+        bridge.releaseSurfaces();
         super.removed();
     }
 

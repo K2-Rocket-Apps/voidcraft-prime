@@ -239,19 +239,21 @@ final class BridgeGlass {
         }
 
         void charge(long percent) {
-            double x = rowX;
-            int tint = percent == 0 ? RED : 0x45c8ff;
-            double span = width * Math.min(1, percent * .01);
-            fill(x, y - k, width, 2.5 * k, 0x02070b, .75);
-            fill(x, y - k, width, 2.5 * k, tint, .14);
-            if (span > 0) {
-                fill(x, y - k, span, 2.5 * k, tint, .9);
-                p.shade(x, y - k, x + span, y + 1.5 * k, WHITE, .35, .35, 0, 0);
-                p.additive();
-                fill(x + span - k, y - 1.5 * k, 1.4 * k, 3.5 * k, blend(tint, WHITE, .6), .8);
-                p.normal();
-            }
+            meter(rowX, y - k, width, 2.5 * k, percent * .01, percent == 0 ? RED : 0x45c8ff);
             y += 5 * k;
+        }
+    }
+
+    void meter(double x, double y, double w, double h, double value, int tint) {
+        double span = w * Math.min(1, value);
+        fill(x, y, w, h, 0x02070b, .75);
+        fill(x, y, w, h, tint, .14);
+        if (span > .2 * k) {
+            fill(x, y, span, h, tint, .9);
+            p.shade(x, y, x + span, y + h, WHITE, .35, .35, 0, 0);
+            p.additive();
+            fill(x + span - k, y - .5 * k, 1.4 * k, h + k, blend(tint, WHITE, .6), .8);
+            p.normal();
         }
     }
 

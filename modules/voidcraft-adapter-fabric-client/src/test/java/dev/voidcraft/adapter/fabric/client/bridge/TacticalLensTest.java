@@ -3,10 +3,31 @@ package dev.voidcraft.adapter.fabric.client.bridge;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.client.tactical.holo.HoloPage;
 import org.joml.Vector3d;
 import org.junit.jupiter.api.Test;
 
 class TacticalLensTest {
+    @Test
+    void sizeUsesOnlyTheDisclosedBandAndLeavesTheTopBucketOpen() {
+        assertEquals("96-127 M", TacticalLens.sizeBand(3, 16));
+        assertEquals("0-127 M", TacticalLens.sizeBand(0, 4));
+        assertEquals("480+ M", TacticalLens.sizeBand(15, 16));
+        assertEquals("", TacticalLens.sizeBand(0, 0));
+        assertEquals("", TacticalLens.sizeBand(-1, 4));
+        assertEquals("", TacticalLens.sizeBand(4, 4));
+    }
+
+    @Test
+    void onlyTheOpaqueBridgePagesCoverThePlayersOwnTerrain() {
+        for (var page : HoloPage.values()) {
+            assertEquals(page != HoloPage.VIEW, TacticalLens.coversTerrain(page, true, false, false));
+            assertEquals(false, TacticalLens.coversTerrain(page, false, false, false));
+            assertEquals(false, TacticalLens.coversTerrain(page, true, true, false));
+            assertEquals(false, TacticalLens.coversTerrain(page, true, false, true));
+        }
+    }
+
     @Test
     void hullMeterReportsOnlyTheDisclosedRange() {
         assertEquals("0-6%", BridgeTactical.percentBand(0, 16));

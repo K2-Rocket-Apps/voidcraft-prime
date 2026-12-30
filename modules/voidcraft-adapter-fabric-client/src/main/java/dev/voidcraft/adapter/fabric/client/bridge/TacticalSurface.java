@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fabric.client.bridge;
 import static dev.voidcraft.adapter.fabric.client.bridge.BridgeGlass.*;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.VertexBuffer;
 import dev.voidcraft.client.schematic.hologram.HullVoxels;
 import dev.voidcraft.client.tactical.holo.BoxMesh;
 import dev.voidcraft.client.tactical.holo.HoloCam;
@@ -203,8 +204,45 @@ final class TacticalSurface {
         return (int) Math.min(255, 127.5 * (base * light + (.5 + .5 * base) * rim + (base + .35) * glow + fire));
     }
 
-    /** Local block coordinates stay intact until the fragment is shaded, even across a cut. */
-    private void emit() {
+    /** Each surface owns one immutable mesh. Only the face assignments and palette can change. */
+    static final class Upload {
+        private int[] faces, colours;
+
+        boolean changed(int[] material, int[] packed) {
+            return !Arrays.equals(colours, packed) || !Arrays.equals(faces, material);
+        }
+
+        void remember(int[] material, int[] packed) {
+            if (faces == null) {
+                faces = material.clone();
+                colours = packed.clone();
+            } else {
+                System.arraycopy(material, 0, faces, 0, material.length);
+                System.arraycopy(packed, 0, colours, 0, packed.length);
+            }
+        }
+    }
+
+    private final Upload uploaded = new Upload();
+    private VertexBuffer vertices;
+
+    void release() {
+        if (vertices != null) {
+            vertices.close();
+            vertices = null;
+        }
+    }
+
+    /** Coordinates are local. Cut, build, highlights, lighting and camera stay in the shader. */
+    private void bindMesh() {
+        boolean fresh = vertices == null;
+        if (fresh) {
+            vertices = new VertexBuffer(VertexBuffer.Usage.DYNAMIC);
+        }
+        vertices.bind();
+        if (!fresh && !uploaded.changed(material, packed)) {
+            return;
+        }
         var buffer = HoloDraw.begin();
         for (int i = 0; i < mesh.faces(); i++) {
             int vertexColour = packed[material[i]] + (mesh.normal(i) << 24);
@@ -212,7 +250,8 @@ final class TacticalSurface {
                 HoloDraw.vertex(buffer, mesh.at(i, j, 0), mesh.at(i, j, 1), mesh.at(i, j, 2), vertexColour);
             }
         }
-        HoloDraw.end();
+        vertices.upload(buffer.end());
+        uploaded.remember(material, packed);
     }
 
     static void clearDepth() {
@@ -258,11 +297,22 @@ final class TacticalSurface {
             clearDepth();
             RenderSystem.enableDepthTest();
             RenderSystem.depthFunc(GL11.GL_LEQUAL);
-            RenderSystem.colorMask(false, false, false, false);
-            emit();
-            RenderSystem.colorMask(true, true, true, true);
-            RenderSystem.depthMask(false);
-            emit();
+            if (mesh.faces() > 0) {
+                try {
+                    bindMesh();
+                    var model = RenderSystem.getModelViewMatrix();
+                    var projection = RenderSystem.getProjectionMatrix();
+                    RenderSystem.colorMask(false, false, false, false);
+                    vertices.drawWithShader(model, projection, program);
+                    RenderSystem.colorMask(true, true, true, true);
+                    RenderSystem.depthMask(false);
+                    vertices.drawWithShader(model, projection, program);
+                } finally {
+                    VertexBuffer.unbind();
+                }
+            } else {
+                RenderSystem.depthMask(false);
+            }
             folds.draw(g, eye, yaw, pitch, cx, cy, unit, bound, plane, build,
                     TacticalFolds.opacity(own, glass, dim), tint);
             retained = true;

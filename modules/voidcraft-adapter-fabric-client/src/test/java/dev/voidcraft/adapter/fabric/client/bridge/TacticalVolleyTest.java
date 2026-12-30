@@ -87,6 +87,18 @@ class TacticalVolleyTest {
     }
 
     @Test
+    void cameraOffersANewPickAfterDisableButAlwaysKeepsHoldAvailable() {
+        var disable = new AimSpec.Salvo(AimSpec.Salvo.SHIP);
+        var destroy = new AimSpec.Salvo(AimSpec.Salvo.SHIP | AimSpec.Salvo.DESTROY);
+        assertEquals(false, BridgeTactical.cameraFire(false, disable, true));
+        assertEquals(false, BridgeTactical.cameraFire(false, null, false));
+        assertEquals(true, BridgeTactical.cameraFire(false, disable, false));
+        assertEquals(true, BridgeTactical.cameraFire(false, destroy, true));
+        assertEquals(true, BridgeTactical.cameraFire(true, disable, true));
+        assertEquals(true, BridgeTactical.cameraFire(true, null, true));
+    }
+
+    @Test
     void hitCameraRequiresTheBeamToEndNearTheDisclosedContact() {
         var hit = new dev.voidcraft.model.space.WorldPoint(17, 12, -35);
         assertEquals(true, BridgeTactical.nearHull(hit, 10, 10, -30, 9));
