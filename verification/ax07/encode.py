@@ -46,9 +46,18 @@ for source in ['client','observer']:
     takes.extend((src,int(np.argmin(abs(ticks-(start+t/subframes))))) for t in range((stop-start+1)*subframes))
     offset = len(takes)
 fires = [t for t,cue in cues if cue.endswith('.fire')]
+w,h = 1280,720
+def fit(raw):
+    image=Image.fromarray(raw)
+    if image.size == (w,h):
+        return image
+    ratio = min(image.width/w,image.height/h)
+    cw,ch=round(w*ratio),round(h*ratio)
+    x,y=(image.width-cw)//2,(image.height-ch)//2
+    return image.resize((w,h),Image.Resampling.BILINEAR,box=(x,y,x+cw,y+ch))
 def frame(t):
     data,i = takes[t]
-    return Image.fromarray(data[i,::-1])
+    return fit(data[i,::-1])
 sheet = Image.new('RGB',(4*400,4*225))
 for i,t in enumerate(fires[:8]):
     for row,delta in enumerate(([-6,-4,-3,4][i%4],[2,2,8,12][i%4])):
@@ -81,10 +90,15 @@ with wave.open(str(run/'cues.wav'),'wb') as f:
     f.writeframes((np.tanh(audio*1.35)*30000).astype('<i2').tobytes())
 cmd = [ffmpeg,'-y','-loglevel','error','-f','rawvideo','-pix_fmt','rgb24','-s',f'{w}x{h}',
        '-framerate',str(fps),'-i','pipe:0','-i',str(run/'cues.wav'),'-vf','vflip',
-       '-c:v','libx264','-preset','veryfast','-crf','15','-pix_fmt','yuv420p','-c:a','aac','-b:a','160k',
+       '-c:v','libx264','-preset','veryfast','-threads','3','-crf','15','-pix_fmt','yuv420p','-c:a','aac','-b:a','160k',
        '-movflags','+faststart',str(dest/'AX-07-Minecraft.mp4')]
 with subprocess.Popen(cmd,stdin=subprocess.PIPE) as proc:
+    previous=None
     for data,i in takes:
-        proc.stdin.write(data[i].tobytes())
+        key=(id(data),i)
+        if key!=previous:
+            pixels = fit(data[i]).tobytes()
+            previous=key
+        proc.stdin.write(pixels)
     proc.stdin.close()
     assert proc.wait()==0

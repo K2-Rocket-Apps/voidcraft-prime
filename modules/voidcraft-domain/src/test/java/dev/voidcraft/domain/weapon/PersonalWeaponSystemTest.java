@@ -99,10 +99,65 @@ class PersonalWeaponSystemTest {
         ShipFrame frame = new ShipFrame(WeaponRaycastFixture.OVERWORLD, ModelPoint.ORIGIN, WorldPoint.ORIGIN,
                 Rotation.IDENTITY, 1.0);
         ports = new WeaponFireTestShipPorts(handle, frame);
-        damage = new DamageEngine(ports, ports, blocks, registry, shields, shieldPower, new MaterialCatalog(),
+        MaterialCatalog materials = new MaterialCatalog();
+        materials.register(WeaponRaycastFixture.STONE, new dev.voidcraft.model.damage.MaterialProfile(
+                new dev.voidcraft.model.damage.MaterialId("test", "armor"), 1024, 4096, 500, BlockTypeId.AIR));
+        damage = new DamageEngine(ports, ports, blocks, registry, shields, shieldPower, materials,
                 DamageConfig.defaults(DamageTier.S), ProtectionPolicy.ALLOW_ALL,
                 new DamageState(DamageRuntimeConfig.defaults()), new BoundedInvalidationQueue(64), Optional.empty());
         damage.addSubmitObserver((request, tick) -> submitted.add(request));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = {1, 5})
+    void aSingleTorpedoUsesFreeBudgetAndFinishesUnderPressure(int stride) {
+        blocks.placeSolid(new BlockCell(3, 0, 0));
+        var system = system();
+        system.observeAx(report -> { }, () -> stride);
+        var profile = dev.voidcraft.model.personal.AxProfile.developer(3);
+        system.submit(shot(PersonalWeaponFamily.RIFLE, PersonalFireSetting.MAXIMUM).stress(profile, false));
+        int limit = stride == 1 ? 135 : 590;
+        for (int tick = 1; tick <= limit; tick++) {
+            if (tick > 1) {
+                shields.bindActiveFrames(ports, ports, new TickStamp(tick));
+                damage.beginTick(new TickStamp(tick));
+            }
+            system.resolve();
+            damage.resolveQueued();
+            damage.commitResolved();
+        }
+        var unique = submitted.stream().map(h -> h.blastShell().orElseThrow()).distinct().toList();
+        assertEquals(submitted.size(), unique.size());
+        assertEquals(dev.voidcraft.model.damage.ExplosionVolume.ballCellCount(16),
+                unique.stream().mapToLong(dev.voidcraft.model.damage.ExplosionVolume::shellCellCount).sum());
+        assertEquals(profile.multiplier() * shot(PersonalWeaponFamily.RIFLE, PersonalFireSetting.MAXIMUM)
+                .shot().energyEu(), submitted.stream().mapToInt(h -> h.energy()).sum());
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = {0, 1, 2, 3})
+    void oneDeveloperContactOpensABreachInArmoredPlate(int mode) {
+        for (int y = -16; y <= 16; y++) {
+            for (int z = -16; z <= 16; z++) {
+                blocks.placeSolid(new BlockCell(3, y, z));
+            }
+        }
+        var system = system();
+        var profile = dev.voidcraft.model.personal.AxProfile.developer(mode);
+        int initial = blocks.solidCount();
+        system.submit(shot(PersonalWeaponFamily.RIFLE, PersonalFireSetting.MAXIMUM).stress(profile, false));
+        for (int tick = 1; tick <= 210; tick++) {
+            if (tick > 1) {
+                shields.bindActiveFrames(ports, ports, new TickStamp(tick));
+                damage.beginTick(new TickStamp(tick));
+            }
+            system.resolve();
+            damage.resolveQueued();
+            damage.commitResolved();
+        }
+        int removed = initial - blocks.solidCount();
+        assertTrue(removed >= new int[] {45, 45, 250, 750}[mode], "plate removals " + removed);
+        assertTrue(submitted.stream().allMatch(hit -> hit.provenance().equals(PERSON)));
     }
 
     @Test

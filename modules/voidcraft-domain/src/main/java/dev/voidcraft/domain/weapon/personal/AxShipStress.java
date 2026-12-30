@@ -32,7 +32,8 @@ import java.util.function.Consumer;
 final class AxShipStress implements DamageOutcomeObserver {
     private record Key(ShipHandle ship, long sequence) { }
     private record Job(PersonalShotRequest shot, ShipHandle ship, ModelPoint origin, ModelPoint contact,
-            ModelVector direction, int travel, List<BlastShell> bands, int index, int remaining, long expires) {
+            ModelVector direction, int travel, List<BlastShell> bands, int index, int step, int remaining,
+            long expires) {
         AxProfile profile() {
             return shot.ax().orElseThrow();
         }
@@ -77,7 +78,9 @@ final class AxShipStress implements DamageOutcomeObserver {
         resume.values().removeIf(until -> until <= clock);
         admitted = 0;
         pending.values().removeIf(p -> clock > p.job.expires);
-        if (waiting.isEmpty() || clock % stride.getAsInt() != 0) {
+        // Throttle probes more aggressively than already committed detonations. Even a single
+        // 176-band round would otherwise expire after 120 bands under sustained pressure.
+        if (waiting.isEmpty() || stride.getAsInt() > 1 && clock % 2 != 0) {
             return;
         }
         for (int n = waiting.size(); n > 0 && admitted < 4; n--) {
@@ -100,9 +103,7 @@ final class AxShipStress implements DamageOutcomeObserver {
         if (p.mode() == 3 && radius < 1) {
             return false;
         }
-        var bands = p.mode() == 3 ? shells.computeIfAbsent(radius, r -> ExplosionVolume.shells(r,
-                Math.min(engine.config().maxScanCellsPerHit(), engine.config().budget().maxSinglePlan())))
-                : List.<BlastShell>of();
+        var bands = p.mode() == 3 ? bands(radius) : List.<BlastShell>of();
         int paths = switch (p.mode()) {
             case 1 -> p.budget() < 5 ? 1 : 5;
             case 2 -> 3;
@@ -111,7 +112,7 @@ final class AxShipStress implements DamageOutcomeObserver {
         int reach = (int) Math.ceil(shot.shot().rangeMetres() * (1 - Math.max(0, entry)));
         int travel = Math.min(p.depth(), Math.max(1, Math.min(reach, p.cellsPerTick() / paths)));
         var job = new Job(shot, ship, f.toModel(shot.origin()), f.toModel(impact), f.toModel(shot.direction()),
-                travel, bands, 0, eu, clock + (bands.isEmpty() ? 40 : 600));
+                travel, bands, 0, 1, eu, clock + (bands.isEmpty() ? 40 : 600));
         if (offer(job)) {
             return true;
         }
@@ -120,6 +121,23 @@ final class AxShipStress implements DamageOutcomeObserver {
             return true;
         }
         return false;
+    }
+
+    // A pierced hull transfers the ray's unspent energy into a local breach.
+    // Only the initial contacts carry a breach. Subsequent sampling rays remain narrow.
+    private int radius(AxProfile profile) {
+        int max = engine.config().maxBlastRadiusCells();
+        return Math.min(max, switch (profile.mode()) {
+            case 0 -> 4;
+            case 1 -> 5;
+            case 2 -> Math.max(4, Math.min(12, profile.width() / 5));
+            default -> profile.radius();
+        });
+    }
+
+    private List<BlastShell> bands(int radius) {
+        return shells.computeIfAbsent(radius, r -> ExplosionVolume.shells(r,
+                Math.min(engine.config().maxScanCellsPerHit(), engine.config().budget().maxSinglePlan())));
     }
 
     private boolean offer(Job job) {
@@ -145,13 +163,16 @@ final class AxShipStress implements DamageOutcomeObserver {
         }
         ShipFrame f = frame.orElseThrow();
         var contact = f.toWorld(job.contact);
-        int energy = job.blast() ? Math.max(1, job.remaining / (job.bands.size() - job.index)) : job.remaining;
+        int bandsLeft = (job.bands.size() - job.index + job.step - 1) / job.step;
+        int energy = job.blast() ? Math.max(1, job.remaining / bandsLeft) : job.remaining;
         long seq = engine.mintRequestSequence(job.ship);
         var request = new DamageRequest(job.ship, version.orElseThrow(), contact, f.toWorld(job.origin),
                 Optional.of(f.toWorld(job.direction)), energy, PersonalWeaponSystem.PERSONAL_FREQUENCY_DECI_GHZ,
                 job.blast() ? DamageKind.BLAST : DamageKind.RAY, DamageIngress.PRIMARY,
-                job.blast() ? Math.min(p.radius(), engine.config().maxBlastRadiusCells()) : 0,
-                job.blast() ? 0 : job.travel, "ax07/" + p.mode() + "/" + job.shot.sequence(), seq,
+                job.blast() ? radius(p) : 0,
+                job.blast() ? 0 : job.travel,
+                (p.multiplier() == AxProfile.max(1) ? "ax07/max/" : "ax07/") + p.mode() + "/"
+                        + job.shot.sequence(), seq,
                 job.shot.provenance(), job.blast() ? Optional.of(contact) : Optional.empty(),
                 job.blast() ? Optional.of(job.bands.get(job.index)) : Optional.empty());
         if (!engine.submit(DamageOrigin.SERVER, request).isAvailable()) {
@@ -165,6 +186,11 @@ final class AxShipStress implements DamageOutcomeObserver {
         }
         pending.put(new Key(job.ship, seq), new Pending(job, energy));
         return true;
+    }
+
+    private void continueBlast(Job job, int index, int step, int energy) {
+        waiting.addLast(new Job(job.shot, job.ship, job.origin, job.contact, job.direction, 0,
+                job.bands, index, step, energy, job.expires));
     }
 
     @Override
@@ -198,9 +224,25 @@ final class AxShipStress implements DamageOutcomeObserver {
                 }
             }
             removed = (int) plan.mutations().stream().filter(BlockMutation.RemoveBlock.class::isInstance).count();
-            if (job.blast() && job.index + 1 < job.bands.size() && job.remaining > match.spend) {
-                waiting.addLast(new Job(job.shot, job.ship, job.origin, job.contact, job.direction, 0, job.bands,
-                        job.index + 1, job.remaining - match.spend, job.expires));
+            if (!job.blast() && !job.shot.probe() && job.profile().multiplier() == AxProfile.max(1)
+                    && removed > 0 && plan.energy().leftoverExit() > 0 && radius(job.profile()) > 0) {
+                // Use the first actual wound, not the shield's contact point or the shooter's later aim.
+                var entry = plan.integrityChanges().get(0).cell();
+                var center = new ModelPoint(entry.x() + .5, entry.y() + .5, entry.z() + .5);
+                waiting.addFirst(new Job(job.shot, job.ship, job.origin, center, job.direction, 0,
+                        bands(radius(job.profile())), 0, 1, plan.energy().leftoverExit(), clock + 600));
+            } else if (job.blast() && job.index + job.step < job.bands.size() && job.remaining > match.spend) {
+                int left = job.remaining - match.spend;
+                // After a confirmed core hit, interleave two disjoint sets of bands. They share
+                // the same shooter budget, ship admission, throttle and original energy packet.
+                if (job.index == 0 && job.bands.size() > 2 && job.profile().cellsPerTick() == 250
+                        && waiting.size() + pending.size() <= 62 && left > 1) {
+                    int firstShare = (int) ((long) left * (job.bands.size() / 2) / (job.bands.size() - 1));
+                    continueBlast(job, 1, 2, firstShare);
+                    continueBlast(job, 2, 2, left - firstShare);
+                } else {
+                    continueBlast(job, job.index + job.step, job.step, left);
+                }
             }
         }
         observer.accept(new AxReport(job.shot.shooter(), job.shot.dimension(), job.ship.ship().value(),
