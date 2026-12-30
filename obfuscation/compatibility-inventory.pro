@@ -8,7 +8,7 @@
 -keep class dev.voidcraft.bootstrap.VoidcraftBootstrap { *; }
 -keep class dev.voidcraft.bootstrap.planet.PlanetPreLaunch { *; }
 
-# 2. 11 mixin configs, 103 classes: Mixin loads each by name and Loom's refmap is keyed by it.
+# 2. 13 mixin configs, 107 classes: Mixin loads each by name and Loom's refmap is keyed by it.
 -keep class dev.voidcraft.adapter.fabric.appearance.mixin.LevelChunkAppearanceMixin { *; }  # voidcraft.appearance.mixins.json
 -keep class dev.voidcraft.adapter.fabric.appearance.mixin.ServerPlayerTrackChunkMixin { *; }  # voidcraft.appearance.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.AbstractContainerMenuBugRecorderAccessor { *; }  # voidcraft.client.mixins.json
@@ -82,6 +82,8 @@
 -keep class dev.voidcraft.adapter.fabric.match.mixin.RegionFileStorageAccessor { *; }  # voidcraft.match.mixins.json
 -keep class dev.voidcraft.adapter.fabric.match.mixin.SlotMayPlaceMixin { *; }  # voidcraft.match.mixins.json
 -keep class dev.voidcraft.adapter.fabric.planet.mixin.LevelStorageSourceMixin { *; }  # voidcraft.planet.mixins.json
+-keep class dev.voidcraft.adapter.fabric.profile.mixin.MinecraftServerSavePhasesMixin { *; }  # voidcraft.save-phases.mixins.json
+-keep class dev.voidcraft.adapter.fabric.profile.mixin.ServerLevelSavePhasesMixin { *; }  # voidcraft.save-phases.mixins.json
 -keep class dev.voidcraft.adapter.fabric.seat.mixin.SeatDismountMixin { *; }  # voidcraft.seat.mixins.json
 -keep class dev.voidcraft.adapter.fabric.space.mixin.LivingEntityAirSupplyMixin { *; }  # voidcraft.space.mixins.json
 -keep class dev.voidcraft.adapter.fabric.space.mixin.PlayerTravelWeightlessMixin { *; }  # voidcraft.space.mixins.json
@@ -420,6 +422,7 @@
 -keepnames class dev.voidcraft.adapter.fabric.client.navigation.HelmNavigationMapScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.orientation.OrientationScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.personal.ArmoryRackScreen
+-keepnames class dev.voidcraft.adapter.fabric.client.personal.AxSettingsScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.personal.PersonalWeaponScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.power.PowerPanelScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.profile.ProfileScreen

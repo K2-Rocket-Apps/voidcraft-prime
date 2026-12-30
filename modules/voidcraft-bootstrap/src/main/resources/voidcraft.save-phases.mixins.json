@@ -1,0 +1,12 @@
+{
+  "required": false,
+  "package": "dev.voidcraft.adapter.fabric.profile.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "mixins": [
+    "MinecraftServerSavePhasesMixin",
+    "ServerLevelSavePhasesMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

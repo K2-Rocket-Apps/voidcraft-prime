@@ -778,6 +778,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     level.dimension().location().toString()));
             ServerTickEvents.END_WORLD_TICK.register(level -> slowTicks.levelEnded(
                     level.dimension().location().toString()));
+            dev.voidcraft.adapter.fabric.profile.SavePhases.listen(slowTicks::reached);
         }
         ServerTickEvents.END_SERVER_TICK.register(server ->
                 dev.voidcraft.adapter.fabric.personal.PersonalWeaponServer.finishAxTick());

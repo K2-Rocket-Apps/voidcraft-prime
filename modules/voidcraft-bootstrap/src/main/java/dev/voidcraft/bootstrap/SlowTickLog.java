@@ -11,6 +11,8 @@ import java.util.function.LongSupplier;
  * One log line for every whole server tick longer than a limit, naming where its time went: Voidcraft's start-of-tick
  * work, the time before the first level, each level's own tick (vanilla's chunk, entity and block entity ticks, chunk
  * unloading and everything a mod does inside it), the time after the last level, and Voidcraft's end-of-tick work.
+ * An autosave in the tick is split into its parts ({@link #reached}): the players, then for each level its saved data
+ * (Valkyrien Skies' ship data among them), its chunks and its entities, then {@code level.dat}.
  * The phases add up to the tick. Off unless {@code -Dvoidcraft.slowTickLog=<ms>} is given; a measuring run matches its
  * lines to a flight recording by their time. Server thread only.
  */
@@ -28,6 +30,7 @@ final class SlowTickLog {
     private long tickStart;
     private long mark;
     private String level;
+    private boolean saved;
 
     /**
      * @param limitMillis a tick longer than this is logged
@@ -62,6 +65,7 @@ final class SlowTickLog {
         names.clear();
         spans.clear();
         started = true;
+        saved = false;
         tickStart = clock.getAsLong();
         mark = tickStart;
     }
@@ -89,8 +93,21 @@ final class SlowTickLog {
         }
     }
 
+    /**
+     * Ends a named part of the save inside the tick ({@code SavePhases}): the time since the last mark is that part's.
+     * Outside a tick (save-all, shutdown) it is ignored.
+     *
+     * @param name the part that has just ended
+     */
+    void reached(String name) {
+        if (started) {
+            phase(name);
+            saved = true;
+        }
+    }
+
     void voidcraftEndStarted() {
-        phase("after-levels");
+        phase(saved ? "after-save" : "after-levels");
     }
 
     /**
