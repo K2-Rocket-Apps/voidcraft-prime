@@ -207,30 +207,34 @@ public final class ChaseScenario implements ScenarioDefinition {
     public ScenarioStartRequest settle(ScenarioStartRequest request) {
         BlockCell centre = WarpScenario.CENTRE;
         return new ScenarioStartRequest(SpaceDimension.KEY, new WorldPoint(centre.x() + 0.5, centre.y(),
-                centre.z() + 0.5), 0, request.player(), request.size(), request.ship(), request.cast());
+                centre.z() + 0.5), 0, request.player(), mode == Mode.FLY ? request.size() : chasersOf(request),
+                request.ship(), request.cast());
     }
 
     private int count(ScenarioRun run) {
-        return mode == Mode.FLY ? 1 : chasersOf(run.context().size(), run.context().request());
+        return mode == Mode.FLY ? 1 : run.context().size();
     }
 
     /**
-     * How many chasers a start flies: the size asked for, or more when its cast names a later chaser (the owner's
-     * {@code cast chaser_1=endeavour chaser_2=resolution} from the console, which can name no size): a chaser named is
-     * a chaser flown.
+     * How many chasers a start flies, read from the start as it was typed, before its cast is filled in with every
+     * role's default: the size asked for, or, with none, the last chaser its cast names (the owner's {@code cast
+     * chaser_1=endeavour chaser_2=resolution} from the console, which can name no size): a chaser named is a chaser
+     * flown.
      *
-     * @param size the size the start resolved
-     * @param request the start
-     * @return the chasers, at most {@link #SIZE}'s most
+     * @param request the start as typed
+     * @return the size to resolve; empty for the default
      */
-    static int chasersOf(int size, ScenarioStartRequest request) {
+    static java.util.OptionalInt chasersOf(ScenarioStartRequest request) {
+        if (request.size().isPresent()) {
+            return request.size();
+        }
         int named = 0;
         for (int i = 1; i <= SIZE.max(); i++) {
             if (request.castIn(CHASER_ROLE + "_" + i).isPresent()) {
                 named = i;
             }
         }
-        return Math.min(SIZE.max(), Math.max(size, named));
+        return named == 0 ? java.util.OptionalInt.empty() : java.util.OptionalInt.of(named);
     }
 
     /**

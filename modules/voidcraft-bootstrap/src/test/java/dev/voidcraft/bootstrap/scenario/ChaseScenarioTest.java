@@ -668,18 +668,27 @@ class ChaseScenarioTest {
     /**
      * The owner's flight of 2026-12-30 was started from the console as {@code cast chaser_1=endeavour
      * chaser_2=resolution}, which names no size: a chaser named is a chaser flown, so that cast is two chasers though
-     * the default is one.
+     * the default is one. It is read from the start as typed: the scenario manager fills every role's default in
+     * afterwards, and a first try that read the filled cast flew five (flight of 2026-12-30 06:12).
      */
     @Test
     void aCastThatNamesTheSecondChaserFliesTwo() {
-        ScenarioStartRequest cast = new ScenarioStartRequest(new DimensionKey("voidcraft", "space"),
-                new WorldPoint(0, 64, 0), 0, Optional.empty(), java.util.OptionalInt.empty(), Optional.empty(),
-                Map.of("chaser_1", "endeavour", "chaser_2", "resolution"));
-        assertEquals(2, ChaseScenario.chasersOf(1, cast));
-        assertEquals(3, ChaseScenario.chasersOf(3, cast), "a larger size asked for stands");
-        assertEquals(1, ChaseScenario.chasersOf(1, new ScenarioStartRequest(new DimensionKey("voidcraft", "space"),
-                new WorldPoint(0, 64, 0), 0, Optional.empty(), java.util.OptionalInt.empty(), Optional.empty(),
-                Map.of("quarry", "endeavour"))));
+        ChaseScenario chase = chase(ChaseScenario.Mode.CHASER, Warp.Kind.NORMAL);
+        assertEquals(java.util.OptionalInt.of(2), chase.settle(start(java.util.OptionalInt.empty(),
+                Map.of("chaser_1", "endeavour", "chaser_2", "resolution"))).size());
+        assertEquals(java.util.OptionalInt.of(3), chase.settle(start(java.util.OptionalInt.of(3),
+                Map.of("chaser_2", "resolution"))).size(), "a size asked for stands");
+        assertEquals(java.util.OptionalInt.empty(), chase.settle(start(java.util.OptionalInt.empty(),
+                Map.of("quarry", "endeavour"))).size(), "no chaser named: the default, one");
+        assertEquals(java.util.OptionalInt.empty(), chase.settle(start(java.util.OptionalInt.empty(), Map.of()))
+                .size(), "a bare cast: the default, one");
+        assertEquals(java.util.OptionalInt.empty(), chase(ChaseScenario.Mode.FLY, Warp.Kind.NORMAL).settle(start(
+                java.util.OptionalInt.empty(), Map.of("chaser", "endeavour"))).size(), "chase-fly has no size");
+    }
+
+    private static ScenarioStartRequest start(java.util.OptionalInt size, Map<String, String> cast) {
+        return new ScenarioStartRequest(new DimensionKey("voidcraft", "space"), new WorldPoint(0, 64, 0), 0,
+                Optional.empty(), size, Optional.empty(), cast);
     }
 
     @Test

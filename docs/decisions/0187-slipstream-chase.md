@@ -228,6 +228,32 @@ happens before he is aboard, while he waits where he stood and is told it is bei
 - The run logs `CHASE-STAGE herTransit|boarded|go|closing tick=...` (run ticks) whether or not a player is aboard, so a
   windowless server shows the timing.
 
+#### D11, as amended again on 2026-12-30: a chase nobody breaks into fails, and says why
+
+The owner's flight of 2026-12-30 (01:59:21 to 02:00:09) never broke in. His run's `config/voidcraft-warp.properties`
+held `seconds_per_light_year=1.5`, written at 01:57:23 in `scripts/warp-poc.py`'s film format; the game's default is
+30. At 1.5 the Kestrel's warp to Alpha Centauri at factor 1 lasts 22 s (15 s by Transwarp), while a break-in needs about
+42 s of it: her 8 s lead, the chasers' spin-up, the 17 s of CLOSING counted from their first solve (D9) and the 10 s
+they must be inside before she is out (`JOIN_MIN_TICKS`). Every solve said `CATCH_TOO_LATE`; that does not end a
+pursuit, so the chasers flew on, overtook her and came out first, and the scenario said only that nobody came out
+beside her and COMPLETED. No charted lane is long enough at that pace (the longest, Alpha Centauri to Barnard's Star,
+gives Transwarp 25 s), and no start of the chasers can fit 27 s into 22, so the warp's rules being kept, the scenario
+cannot be flown there. Now:
+
+- The chase's first step (`pace`) reads the server's pace and the lane's length and, when her warp would be shorter than
+  the chase needs (`ChaseScenario.chaseTripTicks`), fails at once and says so with the numbers and the
+  `seconds_per_light_year` that would do: 2.9 for Warp and Riptide, 4.3 for Transwarp. The log has
+  `CHASE-STAGE pace secondsPerLightYear=... herTripTicks=... neededTicks=...`.
+- A pursuit whose last solve said she was outrun (`CATCH_TOO_LATE`, `SHE_IS_FASTER`, `NOT_FASTER`) is failed with that
+  reason when her own warp ends or the warp she chased does (`WarpChaseRules.outrunAtEnd`): her crew is told
+  "Slipstream chase ended: she arrives before you could break into her bubble." and the log has `WARP-CHASE ... failed:`.
+  Before, the ship that came out first was told nothing and the other that the field was no longer read.
+- A chase in which nobody breaks in tells each chaser not yet told why, the player's own ship first ("Endeavour's chase
+  came to nothing: ..."), then "Nobody broke into the Kestrel's bubble: ...", and the run ends FAILED with each reason,
+  not COMPLETED. One the player flies and loses (`chase-fly`) fails the same way.
+- A cast that names `chaser_2` (as the owner's `cast chaser_1=endeavour chaser_2=resolution` from the console did) flies
+  two chasers though one is the default: a chaser named is a chaser flown.
+
 ### D12. The ships of a break-in are shown from the corridor
 
 Until the tear the chaser and the host are in corridor slots 20 km apart, so neither client holds the other, and for
