@@ -16,8 +16,8 @@ uniform vec3 Mouth;
 uniform vec3 Along;
 // Nozzle radius, length now, how wide the box is, how far it runs. Metres.
 uniform vec4 Size;
-// Thrust now 0..1, seconds since it lit, seconds since it was cut (under 0 while it burns), heat of the nozzle 0..1.
-uniform vec4 Burn;
+// Thrust now 0..1, seconds since it lit, heat of the nozzle 0..1.
+uniform vec3 Burn;
 // Seconds since thrust last jumped, how much it jumped, how badly it runs 0..1, seed.
 uniform vec4 Kick;
 // What sort of engine: how straight, how many shock cells show, how torn, how fast the gas.
@@ -94,13 +94,9 @@ vec4 fire(vec3 p, vec3 side, vec3 up) {
     float start = smoothstep(-0.35 * R, 0.1 * R, z);
     float here = body * tip * start;
 
-    // Lit: a front that runs out of the nozzle. Cut: the root goes first and the rest flies off.
+    // Lit: a front that runs out of the nozzle.
     float front = Burn.y * 5.0 * L;
     here *= 1.0 - smoothstep(front * 0.8, front + 0.2 * R, z);
-    float gone = max(Burn.z, 0.0);
-    if (Burn.z >= 0.0) {
-        here *= smoothstep(0.0, 1.0, (z - gone * 3.2 * L) / (0.35 * L) + 0.6 + tear) * exp(-4.0 * gone);
-    }
 
     // The heart: a needle of white, and a bright diamond where each cell's shocks cross.
     float needle = exp(-sq(r / (0.30 * wide))) * exp(-n * 2.2) * (0.75 + 0.6 * fine);
@@ -122,9 +118,9 @@ vec4 fire(vec3 p, vec3 side, vec3 up) {
     light += tint * warm * 1.5;
     float stuff = here * (0.5 + big);
 
-    // The throat glows with its own heat, and longer than the jet.
+    // The throat glows with its own heat.
     float ring = exp(-sq((r - 0.62 * R) / (0.20 * R))) + 0.5 * exp(-sq(r / (0.5 * R)));
-    light += (vec3(1.0, 0.36, 0.10) * 0.8 + Core * 0.7 * thrust) * ring * exp(-sq(z / (0.16 * R))) * Burn.w * 2.2;
+    light += (vec3(1.0, 0.36, 0.10) * 0.8 + Core * 0.7 * thrust) * ring * exp(-sq(z / (0.16 * R))) * Burn.z * 2.2;
 
     if (room > 0.0 && high > -0.05) {
         vec3 flat1 = p - Along * Wall.w - Wall.xyz * high;
@@ -136,7 +132,7 @@ vec4 fire(vec3 p, vec3 side, vec3 up) {
         float lick2 = noise(vec3(flat1.xz + flat1.yy, high) / R * 1.4 - way * run * 0.6);
         float thick = R * (0.35 + 0.75 * m + 0.9 * m * m) * (0.6 + 0.9 * licks);
         float sheet = exp(-sq(high / thick)) * (1.0 - smoothstep(0.25, 0.95, m + (licks - 0.5) * 0.7 + (lick2 - 0.5) * 0.4));
-        sheet *= smoothstep(Wall.w, Wall.w + 0.15 * L, front) * (Burn.z >= 0.0 ? exp(-5.0 * gone) : 1.0);
+        sheet *= smoothstep(Wall.w, Wall.w + 0.15 * L, front);
         light += (mix(Body, Fringe, clamp(m * 1.3, 0.0, 1.0)) * (0.4 + 1.6 * licks * lick2 * 1.6)
                 + Core * 2.2 * exp(-sq(out1 / (1.3 * R)))) * sheet * 1.2;
         stuff += sheet;

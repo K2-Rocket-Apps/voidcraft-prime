@@ -25,8 +25,8 @@ import org.lwjgl.opengl.GL32;
 /**
  * Draws engines as fire that can be looked into: each jet is a box the shader walks the eye's way through, adding up
  * the light of the gas it meets. Jets light from the nozzle out, show the shock diamonds of a supersonic exhaust, surge
- * when thrust jumps, tear off and fly away when cut, leave the throat glowing, cough when damaged, waver what is behind
- * them, light the hull and the ground, and break on whatever they blow against.
+ * when thrust jumps, heat the throat, go dark at once when cut, cough when damaged, waver what is behind them, light
+ * the hull and the ground, and break on whatever they blow against.
  *
  * <p>In order: what is behind the hot gas; the light on the world; then wakes and fire into the {@link LightLayer},
  * which lays them over the world with the shield's. Nothing is copied or drawn on a frame with no engine alight. Render
@@ -65,11 +65,7 @@ final class EngineFireRenderer {
 
         /** How bright it is over all, for choosing which to draw and how much it lights. */
         double strength() {
-            if (!fire.flame()) {
-                return 0.05 * fire.heat();
-            }
-            return fire.thrust() * (fire.cut() < 0.0 ? Math.min(1.0, 0.25 + fire.age() * 6.0)
-                    : Math.exp(-5.0 * fire.cut()));
+            return fire.thrust() * Math.min(1.0, 0.25 + fire.age() * 6.0);
         }
 
         private double worth() {
@@ -112,7 +108,7 @@ final class EngineFireRenderer {
             LightLayer.blend(GlStateManager.DestFactor.ZERO);
             ShaderInstance heat = shader(Part.HEAT, layer, look, seconds, calm);
             for (Jet jet : drawn) {
-                if (jet.fire().flame() && jet.mouth().length() < 60.0) {
+                if (jet.mouth().length() < 60.0) {
                     fire(heat, jet, view, projection);
                 }
             }
@@ -173,18 +169,14 @@ final class EngineFireRenderer {
         float wide = radius * (1.6f + 2.2f * look.spread());
         float runs = length * 1.1f;
         boolean blocked = jet.clear() < length;
-        if (!fire.flame()) {
-            wide = radius * 1.4f;
-            runs = radius;
-        } else if (blocked) {
+        if (blocked) {
             runs = (float) jet.clear() + 0.1f;
             wide = Math.max(4.0f * radius, (length - (float) jet.clear()) * 1.1f + 2.0f * radius);
         }
         vector(shader, "Mouth", jet.mouth());
         vector(shader, "Along", jet.along());
         shader.safeGetUniform("Size").set(radius, length, wide, runs);
-        shader.safeGetUniform("Burn").set((float) fire.thrust(), (float) fire.age(), (float) fire.cut(),
-                (float) fire.heat());
+        shader.safeGetUniform("Burn").set((float) fire.thrust(), (float) fire.age(), (float) fire.heat());
         shader.safeGetUniform("Kick").set((float) fire.since(), (float) fire.jump(),
                 fire.sample().impaired() ? 1.0f : 0.0f, fire.seed());
         shader.safeGetUniform("Kind").set(look.spread(), look.cells(), look.torn(), look.speed());
@@ -204,8 +196,7 @@ final class EngineFireRenderer {
 
     /** The light of the strongest jets on whatever is near them. */
     private static void light(LightLayer layer, Matrix4f back, List<Jet> jets, float seconds, boolean calm) {
-        List<Jet> lamps = jets.stream().filter(jet -> jet.fire().flame() && jet.strength() > 0.03).limit(MOST_LAMPS)
-                .toList();
+        List<Jet> lamps = jets.stream().filter(jet -> jet.strength() > 0.03).limit(MOST_LAMPS).toList();
         if (lamps.isEmpty()) {
             return;
         }
