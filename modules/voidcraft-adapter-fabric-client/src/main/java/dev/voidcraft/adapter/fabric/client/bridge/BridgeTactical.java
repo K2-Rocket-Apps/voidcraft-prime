@@ -1223,7 +1223,8 @@ final class BridgeTactical {
             g.fill(x, y + g.u(94), inner.w() * charge / 100., g.u(2), 0x45c8ff, 1);
         }
         metric(inner, y + g.u(102), t("weakest_side"), faceValue(side, min), min == 0 ? GREEN : GOLD);
-        metric(inner, y + g.u(113), t("sides_down"), !complete ? "?" : down == 0 ? t("none") : down + " " + t("of") + " 6",
+        metric(inner, y + g.u(113), t("sides_down"),
+                !complete ? "?" : down == 0 ? t("none") : down + " " + t("of") + " 6",
                 down == 0 ? GOLD : GREEN);
         long emitters = parts.stream().filter(p -> p.type() == SubsystemClass.SHIELD_EMITTER).count();
         String operational = working(SubsystemClass.SHIELD_EMITTER);
@@ -1639,7 +1640,7 @@ final class BridgeTactical {
             return -1;
         }
         var rows = report.entriesOf(dev.voidcraft.model.sensor.KnowledgeField.SHIELD_ASPECT);
-        return rows.size() == 1 && rows.getFirst().value() instanceof dev.voidcraft.model.sensor.DisclosedValue.Bucket b
+        return rows.size() == 1 && rows.get(0).value() instanceof dev.voidcraft.model.sensor.DisclosedValue.Bucket b
                 && b.bucketCount() == 6 && facePercent(b.index()) >= 0 ? b.index() : -1;
     }
 

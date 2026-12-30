@@ -52,7 +52,8 @@ class TacticalAspectTest {
                 SensorFixtures.OWN_SHIP, StationRoles.TACTICAL, 500L,
                 dev.voidcraft.model.station.StationPermissions.standard(), SharePolicy.ALLIANCE));
         var crew = ledger.register(SensorFixtures.tactical(2L));
-        var ally = ledger.register(SensorFixtures.observer(3L, SensorFixtures.ALLIED_SHIP, StationRoles.TACTICAL, 500L));
+        var ally = ledger.register(SensorFixtures.observer(3L, SensorFixtures.ALLIED_SHIP,
+                StationRoles.TACTICAL, 500L));
         var now = new TickStamp(1);
         var key = SensorFixtures.TARGET;
         ledger.observe(source.id(), Observation.genuine(key, ScanTier.DEEP, Confidence.FULL,
