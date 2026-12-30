@@ -121,7 +121,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
     private String failed = "";
     private long ship;
     private String readout = "";
-    private int captured, extraShots;
+    private int captured, requestedShots;
     private int motionFrames;
     private static final int[] REVEAL = {160, 400, 680, 920, 1100, 1360, 1650, 1900, 2210, 2530};
     private int attempts;
@@ -411,13 +411,15 @@ public final class TacticalPlaytest implements ClientModInitializer {
             case REVEALING -> {
                 if (motionFrames == REVEAL.length && elapsed > 64) {
                     grab(client, "blade");
-                    extraShots++;
                     next(Phase.LOCK, 20);
                 }
             }
             case VERIFY -> {
                 capture.finish();
-                if (captured == (SMOKE ? 9 + motionFrames : 2) + extraShots
+                if (elapsed > 600) {
+                    throw new IllegalStateException("Screenshot callbacks: " + captured + " of " + requestedShots);
+                }
+                if (requestedShots > 0 && captured == requestedShots
                         && client.screen instanceof TacticalHoloScreen holo) {
                     String ready = WORLD + " ship=" + ship + " " + readout + " " + holo.harnessState();
                     Files.writeString(game.resolve("tactical-ready.txt"), ready, StandardOpenOption.CREATE_NEW);
@@ -504,6 +506,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
     private void grab(Minecraft client, String name) {
         var screen = (TacticalHoloScreen) client.screen;
         LOG.info("TACTICALTEST shot={} {}", name, screen.harnessState());
+        requestedShots++;
         Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message ->
                 client.execute(() -> {
                     if (client.gameDirectory.toPath().resolve("screenshots/" + name + ".png").toFile().length() > 0) {

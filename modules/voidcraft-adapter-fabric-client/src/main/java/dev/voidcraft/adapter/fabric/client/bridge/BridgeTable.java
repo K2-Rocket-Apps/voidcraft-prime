@@ -27,6 +27,8 @@ final class BridgeTable {
     private double centreX, centreY;
     private int wasWorking;
     private final TacticalEye eye = new TacticalEye();
+    private final TacticalParts components = new TacticalParts();
+    private boolean partDepth;
     private final TacticalMarks marks = new TacticalMarks();
     private dev.voidcraft.model.firecontrol.FireOutcome outcome;
     private long firedAt = -10000;
@@ -432,14 +434,17 @@ final class BridgeTable {
                 !calm && flashHull ? Math.exp(-since * 6) : 0,
                 yaw, pitch, centreX, centreY, own ? shields ? 0x4a90b8 : 0x4c84b0 : 0x3c8fb4, own, shields);
         try {
+            components.reset();
+            partDepth = depth && BridgePrograms.PARTS.shader() != null && BridgePrograms.PARTS_BACK.shader() != null;
             if (build >= 1 && target != null) {
                 markers(screen, target.silhouette(), parts, high);
             } else if (own && !shields) {
-                g.pass(BridgePrograms.PARTS);
+                g.pass(BridgePrograms.GLASS);
                 for (var mount : f.own.orElseThrow().mounts()) {
-                    double r = Math.min(.047, surface.unit * .65);
-                    cube(mount.x(), mount.y(), mount.z(), r, BridgeIcon.tint(mount.family()), .94);
+                    double r = surface.unit * (236. / 255.) * 1.13;
+                    cube(mount.x(), mount.y(), mount.z(), r, BridgeIcon.tint(mount.family()), .94, 0);
                 }
+                components.draw(g, camera, yaw, pitch, centreX, centreY, surface.unit, .85);
             }
             if (!own && parts.isEmpty()) {
                 g.pass(BridgePrograms.SCAN);
@@ -503,18 +508,14 @@ final class BridgeTable {
     }
 
     private void faceColour(int rgb, double alpha, int side) {
-        if (BridgePrograms.PARTS.shader() == null) {
-            quad(blend(rgb, DARK, side * .15), alpha);
-            return;
-        }
-        double saved = g.p.alpha;
-        g.p.alpha = 1;
-        double level = Math.round(63 * Math.min(1, alpha * saved));
-        quad(rgb, (64 * side + level) / 255.);
-        g.p.alpha = saved;
+        quad(blend(rgb, DARK, side * .15), alpha);
     }
 
-    private void cube(double x, double y, double z, double r, int rgb, double alpha) {
+    private void cube(double x, double y, double z, double r, int rgb, double alpha, int kind) {
+        if (partDepth) {
+            components.add(x, y, z, r, rgb, alpha, kind);
+            return;
+        }
         double sx = Math.copySign(r, camera.eyeX() - x);
         double sy = Math.copySign(r, camera.eyeY() - y);
         double sz = Math.copySign(r, camera.eyeZ() - z);
@@ -534,7 +535,7 @@ final class BridgeTable {
     private void markers(TacticalHoloScreen screen, HullSilhouetteProjection model, List<TargetDesk.Part> parts,
             double high) {
         TacticalHoloFrame f = g.f;
-        g.pass(BridgePrograms.PARTS);
+        g.pass(BridgePrograms.GLASS);
         AimSpec.Salvo salvo = TargetDesk.aim(f) instanceof AimSpec.Salvo selected ? selected : null;
         var networks = TargetDesk.networks(TargetDesk.contact(f));
         marks.begin(g, area, screen.focusAt);
@@ -591,7 +592,7 @@ final class BridgeTable {
                 case POWER_PLANT, PROPULSION -> true;
                 default -> false;
             };
-            double size = surface.unit * (large ? 150 : 118) / 255. * 1.13;
+            double size = surface.unit * (large ? 300 : 236) / 255. * 1.13;
             double elapsed = motion ? (f.nowMs - born) * .001 - 1.77 - .23 * (marker.y() + surface.bound[1]) : 1;
             double u = Math.min(1, Math.max(0, elapsed / .32)) - 1;
             double pop = Math.max(.05, 1 + u * u * (2.4 * u + 1.4));
@@ -619,7 +620,8 @@ final class BridgeTable {
             double pixels = a[3] * surface.unit;
             double min = g.k * (salvo == null && screen.tab == 0 ? .6 : 1.15) / a[3];
             if (elapsed >= 0 && alpha > 0) {
-                cube(marker.x(), marker.y(), marker.z(), Math.max(min, size * pop), rgb, alpha);
+                cube(marker.x(), marker.y(), marker.z(), Math.max(min, size * pop), rgb, alpha,
+                        dead ? 3 : picked ? 1 : 0);
             }
             if (bus != 0 && (labelled & (1 << bus)) == 0) {
                 g.pass(BridgePrograms.GLASS);
@@ -632,7 +634,7 @@ final class BridgeTable {
                     g.hit(badge, select, TargetDesk.tooltip(part));
                 }
                 g.print(TargetDesk.letter(bus), x, py, 13, 1, rgb, 1);
-                g.pass(BridgePrograms.PARTS);
+                g.pass(BridgePrograms.GLASS);
             }
             if (picked && !dead) {
                 marks.add(part, x, y, pixels, stern);
@@ -645,9 +647,11 @@ final class BridgeTable {
                     g.fill(x + Math.sin(j * 7.1) * age * 15, y - age * (8 + j) + age * age * 12,
                             1.4, 1.4, GOLD, 1 - age);
                 }
-                g.pass(BridgePrograms.PARTS);
+                g.pass(BridgePrograms.GLASS);
             }
         }
+        components.draw(g, camera, yaw, pitch, centreX, centreY, surface.unit,
+                salvo == null && screen.tab != 1 ? .34 : .85);
         g.pass(BridgePrograms.LOCK);
         boolean firing = this.firing || firedAt >= screen.focusAt && f.nowMs - firedAt < 1600;
         if (!firing && salvo != null && salvo.whole() && project(0, 0, 0, a)) {

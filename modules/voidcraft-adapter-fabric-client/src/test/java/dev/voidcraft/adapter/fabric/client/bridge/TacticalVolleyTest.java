@@ -13,6 +13,20 @@ import org.junit.jupiter.api.Test;
 
 class TacticalVolleyTest {
     @Test
+    void cyclingIsTemporaryButOtherRefusalsEndFire() {
+        var bank = new WeaponBank(BankFamily.PHASER, BankSector.BOW);
+        var cooling = SalvoResult.Bank.empty(bank).plus(SalvoCount.COOLING);
+        var broadside = SalvoResult.Bank.empty(new WeaponBank(BankFamily.PHASER, BankSector.PORT))
+                .plus(SalvoCount.NOT_BEARING);
+        var result = new SalvoResult(1, Optional.empty(), Optional.empty(), List.of(cooling, broadside));
+        org.junit.jupiter.api.Assertions.assertTrue(TacticalVolley.cycling(result));
+        for (var reason : List.of(SalvoCount.HELD, SalvoCount.OUT_OF_RANGE, SalvoCount.NO_POWER)) {
+            var refused = new SalvoResult(2, Optional.empty(), Optional.empty(), List.of(cooling.plus(reason)));
+            org.junit.jupiter.api.Assertions.assertFalse(TacticalVolley.cycling(refused));
+        }
+    }
+
+    @Test
     void outOfRangeCannotTriggerOrdersWhileTheOtherBankReloads() {
         var phaser = new WeaponBank(BankFamily.PHASER, BankSector.BOW);
         var launcher = new WeaponBank(BankFamily.LAUNCHER, BankSector.BOW);

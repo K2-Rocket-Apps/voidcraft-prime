@@ -60,6 +60,20 @@ final class TacticalVolley {
         return mask;
     }
 
+    // The readiness packet and the fire reply arrive independently. Two requests can
+    // straddle the same reload. Never treat a cycling bank as a rejected order.
+    static boolean cycling(SalvoResult result) {
+        if (result.refused().isPresent() || result.total(SalvoCount.COOLING) == 0) {
+            return false;
+        }
+        for (var count : SalvoCount.values()) {
+            if (count != SalvoCount.COOLING && count != SalvoCount.NOT_BEARING && result.total(count) > 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     boolean ready(TacticalHoloFrame f) {
         return f.seatDesignates() && !f.foreignTarget && f.lock == LockState.LOCKED && f.ship.isPresent()
                 && f.reportHeldTicks <= 20 && f.banks.fireAllBearing().enabled()
@@ -136,6 +150,11 @@ final class TacticalVolley {
             }
             waiting = false;
             var result = FireResultClientState.salvo(ship).orElse(null);
+            if (result != null && cycling(result)) {
+                readiness = f.readiness.orElse(null);
+                next = f.nowMs + 250;
+                return;
+            }
             if (result == null || result.refused().isPresent() || result.total(SalvoCount.FIRED) == 0) {
                 cease("bank_held");
                 return;
