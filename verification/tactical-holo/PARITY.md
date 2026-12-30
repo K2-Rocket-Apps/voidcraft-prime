@@ -687,6 +687,47 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
 
 ## Current handover
 
+- [x] Interactive run 147 reached TARGET on the focused primary display
+      at (480, 246), 1600 by 900. Contact 1 of five was DEEP and LOCKED at
+      quality 864 with no fire or engagement order. INFO paused spin at
+      0.2853 and VIEW restored yaw 2.35022. All 520 selected tests passed.
+      Format and both architecture checks reported zero issues.
+- [x] Paused the reference immediately after drawing the first frame at
+      or beyond each measured display time. Kept the normal 1600 by 900
+      browser viewport. The five stills were 0.6 to 6.8 ms beyond their
+      targets. The movies use the original continuous recordings. Checked
+      all 18 tabs in tactical-review147.html including the updated controls.
+- [ ] The earlier red centroid included a second illuminated block on
+      the game side. Reusing the 145 threshold and crop with eight-way
+      connected regions over 12 pixels, the leftmost mark was 1.13 px
+      apart folded, 5.54 px during CUT and 2.23 px after VIEW. Counting
+      both marks instead gave 7.04, 5.17 and 13.78 px. Check the second
+      mark against hull occlusion and disclosure before changing the pose.
+
+- [x] Run 146 used the desk clock for the projection, block reveal, discovery
+      highlights and orbit. Previously all shader phases depended on client
+      uptime. A stalled render could skip the ship build while particles only
+      advanced 100 ms. The regression starts at 874 seconds of uptime and
+      crosses the old shader wrap. Server observation and impact timestamps
+      still use elapsed game time.
+- [x] Recorded all six pages after the header and orbit fixes. Checked
+      1,204 increasing, nonblank frames at 1600 by 900, decoded the game
+      audio and video and verified the 18-chapter comparison. All nine
+      sections played through at 1× and ¼×. Sampled MAP, CAMERA and FLEET
+      pixels matched the recording. The closest locked frame differed by
+      0.23 intensity levels per channel. The capture averaged 38.0 fps in
+      assembly, 17.4 in combat and 14.1 on CAMERA.
+- [x] The server reported 11 shots and 8 hits. The focus read zero health
+      on reactor 21 at tick 100 and moved to reactor 20 at 104. Firing had
+      stopped by tick 280 with the lock intact. The comparison aligns FIRE
+      and DISABLE separately. The interval was 13.49 s here and 2.90 s in
+      the demo. Do not infer a fixed duration from one run.
+- [ ] CAMERA still differs in angle and lighting. A 96 px drag gave a
+      501 px span at 1.9 degrees in the game and 527 px at 4.1 degrees in
+      the reference. Check the firing ship's permitted orbit and the
+      target's actual attitude. The left readout still appears later on
+      the first live contact. A stale observation occurred during reveal.
+
 - [x] Run 145 measured the automatic spin in radians. It remained at
       0.2825 while INFO was open, resumed to 0.3267 at close and reached
       0.4665 during the cut. The slider had been starting a five-second
@@ -708,7 +749,6 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
 - [ ] Check the remaining offset on reset, grid orientation, scan pulse,
       self marker, header timing on the first live report and the
       difference between the exterior shell and the demo interior.
-      Obtain new six-page footage after the header and orbit fixes.
       Owner approval remains outstanding.
 
 - [x] Run 144 corrected the arrow glyphs, the contact strip and its
