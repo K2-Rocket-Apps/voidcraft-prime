@@ -34,12 +34,24 @@ class TacticalRevealTest {
         assertEquals(5, reveal.preview(2, 101));
         assertEquals(5, reveal.preview(-1, 222));
         assertEquals(0, reveal.preview(4, 240));
-        assertEquals(0, reveal.preview(2, 351));
+        assertEquals(0, reveal.preview(2, 1101));
         reveal.request(2, 0, 400);
         assertEquals(0, reveal.preview(2, 420));
         reveal.request(2, 5, 500);
         reveal.lead(5, 620, false);
         assertEquals(0, reveal.preview(-1, 625));
+    }
+
+    @Test
+    void lateMapPickCannotFlashThePreviousShipsOrdersWhenTheProjectorReachesItsLimit() {
+        var reveal = new TacticalReveal();
+        reveal.request(2, 1, 100);
+        assertEquals(250, reveal.warming(2, 351, false));
+        assertEquals(1, reveal.preview(2, 351));
+        assertEquals(250, reveal.warming(-1, 670, false));
+        assertEquals(-1, reveal.warming(1, 700, false));
+        assertEquals(250, reveal.lead(1, 700, false));
+        assertEquals(0, reveal.preview(2, 701));
     }
 
     @Test

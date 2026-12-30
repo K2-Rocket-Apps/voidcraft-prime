@@ -7,6 +7,8 @@ import java.util.List;
 
 /** Local timing only. A request cannot initiate a reveal or supply a silhouette. */
 final class TacticalReveal {
+    private static final long REQUEST_MS = 1000;
+    private static final long PROJECTOR_MS = 250;
     private long from;
     private long wanted;
     private long at = -1;
@@ -21,8 +23,11 @@ final class TacticalReveal {
     /** The empty projector can start moving while the seat still has the previous echo. */
     long warming(long disclosed, long now, boolean reduced) {
         long elapsed = now - at;
+        // An explicit selection can outlive the projector swing. Hold the last empty frame
+        // until the reply or request expiry, without exposing the previous contact's fire controls.
+        long window = wanted > 0 ? REQUEST_MS : PROJECTOR_MS;
         return !reduced && at >= 0 && from != wanted && (disclosed == from || disclosed <= 0)
-                && elapsed >= 0 && elapsed <= 250 ? elapsed : -1;
+                && elapsed >= 0 && elapsed <= window ? Math.min(elapsed, PROJECTOR_MS) : -1;
     }
 
     /** A map pick can identify an existing contact before it becomes a designation. NEXT cannot. */
@@ -47,6 +52,6 @@ final class TacticalReveal {
         }
         long elapsed = now - at;
         at = -1;
-        return reduced || elapsed > 1000 ? 0 : Math.max(0, Math.min(elapsed, 250));
+        return reduced || elapsed > REQUEST_MS ? 0 : Math.max(0, Math.min(elapsed, PROJECTOR_MS));
     }
 }
