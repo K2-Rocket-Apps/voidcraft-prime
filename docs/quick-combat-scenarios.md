@@ -125,7 +125,16 @@ every option ([ADR-0138](decisions/0138-scenario-casts.md)).
 
 ## Ambush
 
-`/voidcraftdev scenario ambush` — three ships.
+`/voidcraftdev scenario ambush` — three ships, fought in `voidcraft:space`.
+
+The ambush is fought in `voidcraft:space` wherever you ask for it, as the Fleet Battle is. Asked for
+in the overworld (or anywhere else a ship has weight), it is staged in space at the same x, y and z.
+Once the Warden stands, you are carried there, to where you stood, facing her, still a Creative
+observer; `/voidcraftdev scenario stop` puts you back where you were. Asked for in space, nobody is
+moved. The reason is the Warden's turn (below). None of her thrusters bears her weight, so on a pad
+under gravity the pad holds her: on 2026-12-29 her 1.93 MN m of yaw torque turned her 1,960 t not
+at all on her ice pad, and 3.2 degrees a second in space. Her pads are still laid; in space they
+carry no weight.
 
 The *Warden* (the same fitted hull) is on patrol. *Raider A* stands 190 m off her starboard beam with
 its spinal mount on her Deck 6; *Raider B* stands 190 m out, 28 degrees round toward her stern, where

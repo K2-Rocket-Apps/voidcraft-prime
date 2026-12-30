@@ -1,11 +1,18 @@
 package dev.voidcraft.bootstrap.scenario;
 
+import dev.voidcraft.application.scenario.ScenarioStage;
+import dev.voidcraft.application.scenario.ScenarioStageException;
 import dev.voidcraft.bootstrap.devcommand.DevCascadeHull;
+import dev.voidcraft.model.helm.DimensionGravity;
 import dev.voidcraft.model.repair.RepairKind;
 import dev.voidcraft.model.sensor.ScanTier;
+import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.WorldPoint;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 
 /**
  * {@code /voidcraftdev scenario ambush}: one patrol ship, two raiders, two bearings.
@@ -23,7 +30,8 @@ import java.util.List;
  * beam, which knocks the face down, then the torpedo, which goes through to the hull. Her mount faces her bow,
  * so before each salvo her pilot turns her onto B with the Helm's yaw keys on her own thrusters
  * ({@link CombatSteps#bearOn}); the raiders go on firing while she turns, and if she cannot come round the
- * scenario says why.
+ * scenario says why. None of her thrusters bears her weight, so it is fought in {@code voidcraft:space}
+ * ({@link #settle}), as the Fleet Battle is.
  *
  * <p>What this proves over the dogfight is the multi-contact path: two contacts in one seat's
  * knowledge, a designation cycled between them with Next Target, two attackers' hits committed
@@ -60,6 +68,56 @@ public final class AmbushScenario implements ScenarioDefinition {
         return "two raiders ambush the patrol ship Warden from two bearings; she changes target and disables one";
     }
 
+    /**
+     * Where the ambush is fought: in {@code voidcraft:space}, as the Fleet Battle is (ADR-0124), wherever it is
+     * asked for. Before each salvo at Raider B the Warden turns on her own thrusters, and none of them bears her
+     * weight, so on a pad under gravity the pad holds her: on 2026-12-29 her 1.93 MN m of yaw torque turned her
+     * 1,960 t not at all on her ice pad, and at 3.2 degrees a second in space. An ambush asked for where a ship has
+     * weight is staged in space at the same x, y and z, and the player who asked is carried there to watch
+     * ({@link #carryToTheFight}).
+     */
+    @Override
+    public ScenarioStartRequest settle(ScenarioStartRequest request) {
+        if (DimensionGravity.metresPerSecondSquared(request.dimension()) == 0.0) {
+            return request;
+        }
+        return new ScenarioStartRequest(DimensionGravity.SPACE, request.origin(), request.yawDegrees(),
+                request.player(), request.size(), request.ship(), request.cast());
+    }
+
+    /**
+     * Carries the player who asked from another dimension to the point they asked from, in the fight's, facing the
+     * Warden; they are already a Creative observer, so they float there. {@code scenario stop} puts them back where
+     * they stood. A player already there, the console and a player offline are left alone.
+     */
+    private static ScenarioStep carryToTheFight(CrewedShip warden) {
+        return ScenarioStep.act(ScenarioLifecycle.SETUP, "carry-to-the-fight", "carry the player to the fight", run -> {
+            ScenarioContext ctx = run.context();
+            Optional<UUID> asker = ctx.request().player();
+            DimensionKey fought = ctx.requireSite().dimension();
+            if (asker.isEmpty() || ctx.stage().observerPosition(asker.orElseThrow(), fought).isPresent()) {
+                return;
+            }
+            WorldPoint feet = ctx.request().origin();
+            WorldPoint toward = new ScenarioReadouts(ctx.systems()).frame(warden.ship(ctx))
+                    .map(frame -> frame.worldAnchor()).orElse(feet);
+            Optional<ScenarioStage.ObserverSnapshot> before =
+                    ctx.stage().boardPlayerAcross(asker.orElseThrow(), fought, feet, toward);
+            if (before.isEmpty()) {
+                return;
+            }
+            ctx.resources().hold("the player, carried to the fight in " + fought, () -> {
+                if (!ctx.stage().returnPlayerAcross(before.orElseThrow())) {
+                    throw new ScenarioStageException("the player is offline; they will be put back where they stood"
+                            + " when they rejoin");
+                }
+            });
+            run.beat("The ambush is fought in " + fought + ", as the Fleet Battle is: the Warden turns onto Raider B"
+                    + " on her own thrusters, and on a pad under gravity she cannot. You were carried there to watch,"
+                    + " where you stood; /voidcraftdev scenario stop puts you back.");
+        });
+    }
+
     @Override
     public ArenaPlan arena() {
         return new ArenaPlan(-216, 14, -120, 40, 48);
@@ -91,6 +149,7 @@ public final class AmbushScenario implements ScenarioDefinition {
         steps.add(ScenarioBuild.survey());
         steps.addAll(DogfightScenario.warship(ScenarioLifecycle.SETUP, WARDEN,
                 r -> r.context().requireSite().cell(0, 1, 0), 10));
+        steps.add(carryToTheFight(warden));
         steps.addAll(DogfightScenario.raider(ScenarioLifecycle.SETUP, RAIDER_A, WARDEN, 0.0));
         steps.addAll(DogfightScenario.raider(ScenarioLifecycle.SETUP, RAIDER_B, WARDEN, RAIDER_B_BEARING));
         steps.add(CombatSteps.board(ScenarioLifecycle.SETUP, "warden-board", warden,

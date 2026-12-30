@@ -198,8 +198,8 @@ class TimescaleScenarioIntegrationTest {
 
         private Fight(ScenarioDefinition definition) {
             if (definition instanceof AmbushScenario) {
-                // The Warden turns her spinal mount onto Raider B with her own thrusters.
-                harness.world.integrateRotation(true);
+                // It is fought in space, where her torque turns her and nothing brakes her drift.
+                AmbushScenarioIntegrationTest.Fight.space(harness);
             }
             manager = new ScenarioManager(new ScenarioRegistry().register(definition), harness.systems, stage);
             harness.step(null);

@@ -559,9 +559,53 @@ final class FakeScenarioStage implements ScenarioStage {
         standing.put(player, at);
     }
 
+    /**
+     * The dimension each player is in, as the game would know it: the overworld until {@link #boardPlayerAcross}
+     * carries them elsewhere, and back when {@link #returnPlayerAcross} returns them.
+     */
+    private final Map<UUID, DimensionKey> dimensions = new HashMap<>();
+
+    /**
+     * Puts a player in a dimension, as if they had gone there themselves before asking for a scenario.
+     *
+     * @param player the player
+     * @param dimension where they are
+     */
+    void enter(UUID player, DimensionKey dimension) {
+        dimensions.put(player, dimension);
+    }
+
+    /** @return the dimension a player is in now: the overworld unless a scenario carried them across */
+    DimensionKey dimensionOf(UUID player) {
+        return dimensions.getOrDefault(player, FakeShipWorld.OVERWORLD);
+    }
+
     @Override
     public Optional<WorldPoint> observerPosition(UUID player, DimensionKey dimension) {
-        return offline.contains(player) ? Optional.empty() : Optional.ofNullable(standing.get(player));
+        if (offline.contains(player) || !dimensionOf(player).equals(dimension)) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(standing.get(player));
+    }
+
+    @Override
+    public Optional<ObserverSnapshot> boardPlayerAcross(UUID player, DimensionKey dimension, WorldPoint feet,
+            WorldPoint lookAt) {
+        DimensionKey from = dimensionOf(player);
+        Optional<ObserverSnapshot> boardedFrom = boardPlayer(player, dimension, feet, lookAt);
+        boardedFrom.ifPresent(before -> dimensions.put(player, dimension));
+        // Where they stood before, in the dimension they stood in, as the game's crossing records it.
+        return boardedFrom.map(before -> new ObserverSnapshot(player, from, before.position(), before.yaw(),
+                before.pitch(), before.gameMode()));
+    }
+
+    @Override
+    public boolean returnPlayerAcross(ObserverSnapshot snapshot) {
+        if (!returnPlayer(snapshot)) {
+            return false;
+        }
+        dimensions.put(snapshot.player(), snapshot.dimension());
+        return true;
     }
 
     @Override

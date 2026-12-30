@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fake.FakeShipWorld;
+import dev.voidcraft.model.helm.DimensionGravity;
+import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.WorldPoint;
 import java.util.List;
 import java.util.Optional;
@@ -84,6 +86,38 @@ class AmbushScenarioIntegrationTest {
         fight.clear();
     }
 
+    /**
+     * The ambush is fought in {@code voidcraft:space} wherever it is asked for, as the Fleet Battle is (ADR-0124). The
+     * Warden turns onto Raider B on her own thrusters, and under the overworld's gravity her pad holds her: on
+     * 2026-12-29 her 1.93 MN m of yaw torque turned her 1,960 t not at all on her ice pad, and 3.2 degrees a second in
+     * space. The player is carried there, to the point they asked from, and put back where they stood when it stops.
+     */
+    @Test
+    void askedForInTheOverworldItIsFoughtInSpace() {
+        Fight fight = Fight.fought(Variation.AS_WRITTEN, FakeShipWorld.OVERWORLD);
+        assertEquals(DimensionGravity.SPACE, fight.run.context().requireSite().dimension(),
+                "where the arena was taken");
+        assertEquals(DimensionGravity.SPACE, fight.stage.dimensionOf(PLAYER), "the player was carried to the fight");
+        assertEquals(Optional.of(Variation.AS_WRITTEN.feet()), fight.stage.boardedAt(PLAYER),
+                "to the point they asked from");
+        DogfightScenarioIntegrationTest.assertBeats(fight.stage, "fought in voidcraft:space");
+        assertEquals(ScenarioLifecycle.COMPLETED, fight.run.lifecycle(), fight.run.failure());
+        fight.clear();
+        assertEquals(FakeShipWorld.OVERWORLD, fight.stage.dimensionOf(PLAYER), "and put back on stop");
+        assertEquals(Optional.of(Variation.AS_WRITTEN.feet()), fight.stage.returnedTo(PLAYER), "where they stood");
+    }
+
+    /** Asked for by a player already in space, it is fought where they asked, and nobody is moved. */
+    @Test
+    void askedForInSpaceNobodyIsMoved() {
+        Fight fight = Fight.fought(Variation.AS_WRITTEN, DimensionGravity.SPACE);
+        assertEquals(DimensionGravity.SPACE, fight.run.context().requireSite().dimension());
+        assertEquals(Optional.empty(), fight.stage.boardedAt(PLAYER), "nobody was moved");
+        assertEquals(ScenarioLifecycle.COMPLETED, fight.run.lifecycle(), fight.run.failure());
+        fight.clear();
+        assertEquals(DimensionGravity.SPACE, fight.stage.dimensionOf(PLAYER));
+    }
+
     /** What may differ between two runs of the ambush; yaw in Minecraft's convention, 0 facing south. */
     enum Variation {
         AS_WRITTEN(0.5, 0.5, 0f, 1, false),
@@ -107,6 +141,10 @@ class AmbushScenarioIntegrationTest {
             this.engineMasses = engineMasses;
         }
 
+        WorldPoint feet() {
+            return new WorldPoint(x, FakeScenarioStage.SURFACE_Y + 1, z);
+        }
+
         void apply(ScenarioHarness harness) {
             harness.physicsStepsPerTick = physicsSteps;
             if (engineMasses) {
@@ -117,7 +155,7 @@ class AmbushScenarioIntegrationTest {
     }
 
     /** One ambush, from one command to its end. */
-    private record Fight(ScenarioHarness harness, FakeScenarioStage stage, ScenarioManager manager, ScenarioRun run,
+    record Fight(ScenarioHarness harness, FakeScenarioStage stage, ScenarioManager manager, ScenarioRun run,
             String transcript) {
 
         static Fight fought() {
@@ -125,22 +163,42 @@ class AmbushScenarioIntegrationTest {
         }
 
         static Fight fought(Variation variation) {
+            return fought(variation, FakeShipWorld.OVERWORLD);
+        }
+
+        /** The ambush asked for by a player standing in a dimension. */
+        static Fight fought(Variation variation, DimensionKey askedIn) {
             ScenarioHarness harness = new ScenarioHarness();
             variation.apply(harness);
-            // The Warden turns her spinal mount onto Raider B with her own thrusters, so her torque turns her.
-            harness.world.integrateRotation(true);
+            space(harness);
             FakeScenarioStage stage = new FakeScenarioStage(harness.world);
+            stage.enter(PLAYER, askedIn);
+            stage.walk(PLAYER, variation.feet());
             ScenarioManager manager = new ScenarioManager(
                     new ScenarioRegistry().register(new AmbushScenario()), harness.systems, stage);
             harness.step(null);
-            manager.start("ambush", new ScenarioStartRequest(FakeShipWorld.OVERWORLD,
-                    new WorldPoint(variation.x, FakeScenarioStage.SURFACE_Y + 1, variation.z), variation.yaw,
+            manager.start("ambush", new ScenarioStartRequest(askedIn, variation.feet(), variation.yaw,
                     Optional.of(PLAYER)));
             ScenarioRun run = manager.active().orElseThrow();
             harness.runUntil(manager, 12_000, () -> run.lifecycle().ended());
             String transcript = String.join("\n", stage.announcements());
             System.out.println("== " + variation + "\n" + transcript);
             return new Fight(harness, stage, manager, run, transcript);
+        }
+
+        /**
+         * The fake world as the ambush's own dimension is. It is fought in {@code voidcraft:space}
+         * (AmbushScenario.settle), where Valkyrien Skies applies no gravity: her pad bears no weight, so nothing
+         * holds her heading and nothing brakes her drift. So her torque turns her ({@code integrateRotation}), she
+         * rests on no ground ({@code restOnGround} is left off), and the harness's viscous stand-in for a pad's
+         * friction is taken off. On a pad under gravity she does not turn at all (2026-12-29: 1.93 MN m against
+         * her 1,960 t on ice), which is why the ambush is not fought there.
+         *
+         * @param harness the harness
+         */
+        static void space(ScenarioHarness harness) {
+            harness.world.integrateRotation(true);
+            harness.world.linearDamping(0.0);
         }
 
         /** Stops the run, and checks it left nothing behind. */
