@@ -19,11 +19,14 @@ final class TacticalCues {
     private long ship = -1, volley = -1, nextLaunch, nextHit;
     private dev.voidcraft.model.firecontrol.FireResult lastResult;
     private boolean soundingVolley;
-    private long nextEffect, nextCut;
+    private long nextEffect, nextCut, nextTorpedo;
+    private final TacticalMix mix = new TacticalMix();
+    private long now;
 
     void slice(double before, double after, long now) {
         if (Math.abs(after - before) > .05 && now >= nextCut) {
-            play("cut", .04f);
+            this.now = now;
+            play("cut", .04f, 1.5f);
             nextCut = now + 350;
         }
     }
@@ -34,14 +37,16 @@ final class TacticalCues {
 
     void tick(TacticalHoloFrame frame, AimSpec.Salvo selection, List<TargetDesk.Part> parts,
             boolean armed) {
+        now = frame.nowMs;
         long seat = frame.ship.orElse(-1L);
         if (ship != seat) {
+            mix.reset();
             initialised = false;
             ship = seat;
             volley = -1;
             lastResult = null;
             soundingVolley = false;
-            nextLock = nextEffect = nextLaunch = nextHit = 0;
+            nextLock = nextEffect = nextLaunch = nextHit = nextCut = nextTorpedo = 0;
         }
         var contact = TargetDesk.contact(frame);
         long target = contact == null ? -1 : contact.token().value();
@@ -96,16 +101,16 @@ final class TacticalCues {
                     soundingVolley = true;
                     play("fire", .125f);
                 }
-                boolean launch = result.banks().stream().anyMatch(bank -> bank.count(SalvoCount.FIRED) > 0
-                        && bank.bank().family() == BankFamily.LAUNCHER);
-                discharge(frame.nowMs, launch);
+                result.banks().stream().filter(bank -> bank.count(SalvoCount.FIRED) > 0)
+                        .map(bank -> bank.bank().family()).distinct().forEach(this::discharge);
             }
             volley = result.sequence();
         });
         frame.latest.ifPresent(result -> {
             if (initialised && !result.equals(lastResult)) {
                 switch (result.outcome()) {
-                    case LAUNCHED, FIRED -> discharge(frame.nowMs, result.outcome() == FireOutcome.LAUNCHED);
+                    case LAUNCHED -> discharge(BankFamily.LAUNCHER);
+                    case FIRED -> discharge(null);
                     case HIT_SHIELD, HIT_HULL -> {
                         if (result.faceCollapsed() || frame.nowMs >= nextHit) {
                             if (result.faceCollapsed()) {
@@ -134,15 +139,26 @@ final class TacticalCues {
         aim = current;
     }
 
-    private void discharge(long now, boolean launch) {
-        if (now >= nextLaunch) {
-            play(launch ? "torp" : "beam", launch ? .19f : .16f);
+    private void discharge(BankFamily family) {
+        if (family == BankFamily.LAUNCHER) {
+            if (now >= nextTorpedo) {
+                play("torp", .19f);
+                nextTorpedo = now + 300;
+            }
+        } else if (now >= nextLaunch) {
+            play("beam", family == BankFamily.SPINAL ? .176f : .136f, TacticalMix.pitch(family));
             nextLaunch = now + 300;
         }
     }
 
-    private static void play(String name, float level) {
+    private void play(String name, float level) {
+        play(name, level, 1);
+    }
+
+    private void play(String name, float level, float pitch) {
+        var random = java.util.concurrent.ThreadLocalRandom.current();
+        var voice = mix.voice(name, now, level, pitch, random.nextDouble(), random.nextDouble());
         SoundEvent cue = SoundEvent.createVariableRangeEvent(new ResourceLocation("voidcraft", "tactical." + name));
-        Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(cue, 1f, level));
+        Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(cue, voice.pitch(), voice.gain()));
     }
 }

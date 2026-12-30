@@ -209,6 +209,30 @@ The extras disappeared on POWER because the selectable list still ended at sixte
       only changes the extended membership revoked the old aim while retaining all
       primary slots. The other seat received no extra label.
 
+## Runs 36 through 39
+
+- [x] Run 36 fired 12 shots and hit 12 times. Network A includes ten parts when
+      the extended scan arrives. Six generate power, three store it and one is
+      the breaker. The demo counts that breaker as a seventh reactor. The game
+      reports the actual six and distinguishes rated power from live output.
+- [x] Run 37 recorded 80.77 seconds including eight shots and seven hits. Both
+      power tab images show the actual 172 cable runs, 127 extended parts and
+      correct battery labels. Replayed the six pages and CUT at 1x and 0.25x.
+      POWER measured -45.4 dBFS against the demo's -45.2. The fight measured
+      -35.0 against -30.7. Check the timing and level again with the capital gun.
+- [x] At 49714f3cc, 447 focused tests passed. The biggest wiring packet is
+      1,850 bytes. The seat spends one map slot a second across both transfers.
+- [x] Run 38 reached DEEP at 1280 by 720 and failed on an incorrectly scaled
+      harness click. Run 39 used the deck's native coordinates. It completed
+      all six pages, nine shots, eight hits, POWER, HOLD, block, bank and fleet
+      checks under reduced motion, shake and flash settings.
+- [ ] Compare the alternate five-contact formation with the Strake broadside at
+      360 m. Verify map fit, contact visibility, real weapon reach, HER framing,
+      own shield average, collapsed faces and lock changes. The near scenario
+      still tests extra contacts and decoys.
+- [ ] Record the extended engagement with VOIDCRAFT_TACTICAL_ENDURANCE=1.
+      Check the result of each actual impact, cinders, handoffs and the stop state.
+
 ## Handover
 
 - [ ] No unexplained visual, audio or functional differences in the paired review.
