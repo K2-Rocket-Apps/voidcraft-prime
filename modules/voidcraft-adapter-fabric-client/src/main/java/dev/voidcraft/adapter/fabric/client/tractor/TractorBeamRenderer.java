@@ -9,6 +9,7 @@ import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.render.LightLayer;
+import dev.voidcraft.adapter.fabric.client.tractor.look.TractorLive;
 import dev.voidcraft.adapter.fabric.client.tractor.look.TractorLook;
 import dev.voidcraft.adapter.fabric.client.tractor.look.TractorShaders;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
@@ -50,6 +51,7 @@ public final class TractorBeamRenderer {
     /** Registers the world-render hook. Called once at client start. */
     public static void registerAll() {
         TractorShaders.register();
+        TractorLive.registerAll();
         WorldRenderEvents.START.register(context -> TractorLook.begin(
                 TractorBeamClientState.seconds(clampUnit(context.tickDelta()))));
         // The first thing after the pass over block entities, whatever the player looks at.

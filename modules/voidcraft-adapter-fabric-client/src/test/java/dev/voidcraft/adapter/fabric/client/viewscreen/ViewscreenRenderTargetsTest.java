@@ -191,4 +191,19 @@ class ViewscreenRenderTargetsTest {
         targets.clearVisual();
         targets.finishFrame(0);
     }
+
+    @Test
+    void theSeatViewHasTheLensItAsksForAndTheHullCamerasOtherwise() {
+        ViewscreenRenderTargets targets = new ViewscreenRenderTargets();
+        targets.passesEnabled(false);
+        targets.beginFrame();
+        targets.submitVisual(POSE, 0.0);
+        assertEquals(ViewscreenPose.VERTICAL_FOV_DEGREES, targets.visualFov(), "a hull camera's own");
+        targets.submitVisual(POSE, 0.0, 34.0);
+        assertEquals(34.0, targets.visualFov(), "a film's shot");
+        targets.beginFrame();
+        targets.submitVisual(POSE, 0.0);
+        assertEquals(ViewscreenPose.VERTICAL_FOV_DEGREES, targets.visualFov(), "and it does not stay behind");
+        targets.clearVisual();
+    }
 }
