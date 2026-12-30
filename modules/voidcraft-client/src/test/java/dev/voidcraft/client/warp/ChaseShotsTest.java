@@ -58,6 +58,59 @@ class ChaseShotsTest {
     }
 
     @Test
+    void whileTheSecondTunnelComesBothAreSeen() {
+        for (int cast = 0; cast < MovieChase.casts(); cast++) {
+            MovieChase.Chase chase = MovieChase.chase(Warp.Kind.TRANSWARP, cast);
+            for (double t = 4.7; t < 11.3; t += 0.2) {
+                assertTrue(ChaseShots.outside(WarpShots.Angle.MOVIE, Warp.Kind.TRANSWARP, false, t), "outside at " + t);
+                WarpShots.Shot s = ChaseShots.shot(WarpShots.Angle.MOVIE, chase.scene(t), false, t);
+                double[] hole = chase.roads().get(0).hole();
+                double[] away = chase.roads().get(0).away();
+                double head = ChaseRoad.head(t) * chase.stage().length();
+                double[] front = {hole[0] + away[0] * head, hole[1] + away[1] * head, hole[2] + away[2] * head};
+                // The picture is about 74 degrees wide.
+                assertTrue(off(s, hole) < 37, "cast " + cast + " at " + t + ": where it will come in, " + off(s, hole));
+                assertTrue(off(s, front) < 37, "cast " + cast + " at " + t + ": its head, " + off(s, front));
+            }
+        }
+    }
+
+    @Test
+    void theCameraThatShowsBothDoesNotJerk() {
+        for (int cast = 0; cast < MovieChase.casts(); cast++) {
+            MovieChase.Chase chase = MovieChase.chase(Warp.Kind.TRANSWARP, cast);
+            // One shot; it cuts at 10.2.
+            for (double t = 4.7; t < 10.05; t += 0.05) {
+                double[] a = eye(chase, t - 0.05);
+                double[] b = eye(chase, t);
+                double[] c = eye(chase, t + 0.05);
+                double turn = Math.hypot(Math.hypot(a[0] - 2 * b[0] + c[0], a[1] - 2 * b[1] + c[1]),
+                        a[2] - 2 * b[2] + c[2]);
+                assertTrue(turn < chase.stage().longest() * 0.05, "cast " + cast + " at " + t + ": " + turn);
+            }
+        }
+    }
+
+    private static double[] eye(MovieChase.Chase chase, double t) {
+        return ChaseShots.shot(WarpShots.Angle.MOVIE, chase.scene(t), false, t).eye();
+    }
+
+    /** How far from the middle of the picture a place is, degrees. */
+    private static double off(WarpShots.Shot s, double[] at) {
+        double dot = 0;
+        double a = 0;
+        double b = 0;
+        for (int i = 0; i < 3; i++) {
+            double x = s.at()[i] - s.eye()[i];
+            double y = at[i] - s.eye()[i];
+            dot += x * y;
+            a += x * x;
+            b += y * y;
+        }
+        return Math.toDegrees(Math.acos(Math.min(1, dot / Math.sqrt(a * b))));
+    }
+
+    @Test
     void itIsOverWhenTheFilmIs() {
         MovieChase.Chase chase = MovieChase.chase(Warp.Kind.NORMAL, 0);
         assertNotNull(ChaseShots.shot(WarpShots.Angle.MOVIE, chase.scene(10), false, 10));

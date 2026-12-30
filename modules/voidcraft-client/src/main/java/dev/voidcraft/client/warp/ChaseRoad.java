@@ -209,7 +209,11 @@ public final class ChaseRoad {
 
     /** @return by Transwarp, the way from the hole back along the tunnel she comes by, unit */
     public double[] away() {
-        double a = ChaseBerths.round(Warp.Kind.TRANSWARP, 0);
+        return awayFrom(Warp.Kind.TRANSWARP);
+    }
+
+    static double[] awayFrom(Warp.Kind way) {
+        double a = ChaseBerths.round(way, 0);
         return unit(new double[] {Math.cos(a) * 0.52, Math.sin(a) * 0.52, -0.85});
     }
 

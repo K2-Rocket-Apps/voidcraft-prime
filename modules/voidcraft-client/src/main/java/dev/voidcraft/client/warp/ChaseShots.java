@@ -27,6 +27,10 @@ public final class ChaseShots {
 
     /** Until when a tunnel is watched from outside it, on the Movie's clock. */
     public static final double INSIDE = 15.3;
+    /** When the wall between the two tunnels begins to give. */
+    private static final double CRACKING = 11.4;
+    /** How far from the middle a place may be and still be well in the picture, which is 74 degrees wide. */
+    private static final double FRAMED = Math.toRadians(33);
 
     /** Whose eyes it is watched through. */
     public enum From { OUTSIDE, CHASER, CHASED }
@@ -103,6 +107,10 @@ public final class ChaseShots {
 
     private static From eyes(Angle angle, Warp.Kind way, boolean chaser, double t) {
         From from = angle == Angle.MOVIE ? from(way, t) : From.OUTSIDE;
+        if (from == From.CHASED && way == Warp.Kind.TRANSWARP && t < CRACKING) {
+            // Her own tunnel's wall is still whole: from her there is nothing of them to be seen.
+            return From.OUTSIDE;
+        }
         // Only her own crew are in the tunnel she comes by.
         return from == From.CHASER && way == Warp.Kind.TRANSWARP && !chaser && t < RIP + 0.6 ? From.OUTSIDE : from;
     }
@@ -127,7 +135,7 @@ public final class ChaseShots {
         Shot shot = switch (from) {
             case CHASER -> chaser(s, t);
             case CHASED -> chased(s, t);
-            default -> movie(angle, s, t);
+            default -> outside(angle, way, chaser, t) ? both(s, movie(angle, s, t), t) : movie(angle, s, t);
         };
         double[] eye = shot.eye();
         for (int i = 0; i < 4; i++) {
@@ -147,6 +155,46 @@ public final class ChaseShots {
             }
         }
         return new Shot(eye, shot.at(), shot.roll());
+    }
+
+    /**
+     * The Movie looks at where the second tunnel will come in, and shows the tunnel itself only as it gets there; for
+     * most of that time it is inside it, with her crew. Those who are not see both: from as much farther off as the
+     * second one still has to come, and between the two.
+     */
+    private static Shot both(Scene s, Shot shot, double t) {
+        double l = s.stage().length();
+        double much = t < 4.6 ? 0 : ez(0, 2.4, ChaseRoad.head(t));
+        double[] front = plus(s.hole(), ChaseRoad.awayFrom(s.stage().way()), ChaseRoad.head(t) * l);
+        double[] c = mix(s.hole(), front, 0.5);
+        double[] at = mix(shot.at(), c, much);
+        double[] back = less(shot.eye(), c);
+        // However big the ships are, both ends of what is going on stay in the picture: this is the least that does it.
+        double least = 0.5;
+        double most = 5.5;
+        for (int i = 0; i < 40; i++) {
+            double half = (least + most) / 2;
+            if (framed(plus(c, back, half), at, s.hole(), front)) {
+                most = half;
+            } else {
+                least = half;
+            }
+        }
+        // The greater of the two, going over from one to the other without a jerk.
+        double wish = 1 + 0.45 * much;
+        double far = (wish + most + Math.sqrt((wish - most) * (wish - most) + 0.02 * much)) / 2;
+        return new Shot(plus(c, back, far), at, shot.roll());
+    }
+
+    private static boolean framed(double[] eye, double[] at, double[] one, double[] other) {
+        return off(eye, at, one) <= FRAMED && off(eye, at, other) <= FRAMED;
+    }
+
+    /** How far from the middle of the picture a place is, radians. */
+    private static double off(double[] eye, double[] at, double[] place) {
+        double[] a = unit(less(at, eye));
+        double[] b = unit(less(place, eye));
+        return Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])));
     }
 
     /** The Movie's camera from outside. */

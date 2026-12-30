@@ -291,11 +291,12 @@ final class WarpBreachLook {
         double wide = BreachFilm.ownSize(q) / BreachFilm.ownSqueeze(q);
         double along = BreachFilm.ownSize(q) * BreachFilm.ownSqueeze(q);
         WarpHull own = WarpBreach.own();
-        boolean here = aboard && f.chaser();
         double[] at = eye(f.guestAt(), camera);
-        WarpGpu.wall(nearer(pose, at, r[2]), at, new double[][] {scaled(own.right(), r[0] * wide),
-            scaled(own.up(), r[1] * wide), scaled(own.bow(), r[2] * along)}, t, left * (here ? 0.45 : 0.85),
-                here ? 0.35 * left : 0, 1, AMBER);
+        double[][] axes = {scaled(own.right(), r[0] * wide), scaled(own.up(), r[1] * wide),
+            scaled(own.bow(), r[2] * along)};
+        // From inside it, aboard her or with the camera close over her, it is thin.
+        double in = aboard && f.chaser() ? 1 : within(at, axes);
+        WarpGpu.wall(nearer(pose, at, r[2]), at, axes, t, left * (0.85 - 0.45 * in), 0.35 * left * in, 1, AMBER);
     }
 
     /** The light of the tear, and the sparks of the wall. */
