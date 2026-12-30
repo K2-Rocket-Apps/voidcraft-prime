@@ -2396,13 +2396,18 @@ final class BridgeTactical {
         int[] modes = {TacticalBankButtons.POINT_DEFENSE_OFF_ALL, TacticalBankButtons.POINT_DEFENSE_AUTO_ALL,
                 BUTTON_TACTICAL_POINT_DEFENSE_MANUAL};
         String[] names = {t("off"), t("auto"), t("by_hand")};
+        int selectedMode = -1;
+        Runnable[] commands = new Runnable[modes.length];
         for (int j = 0; j < 3; j++) {
             int mode = j;
             boolean selected = f.readiness.filter(r -> !r.pointDefense().isEmpty() && r.omittedPointDefense() == 0
                     && r.pointDefense().stream().allMatch(pd -> pd.mode().ordinal() == mode)).isPresent();
-            g.key(cell(b, j, 3, y, g.u(20)), names[j], GOLD, selected,
-                    f.banks.pointDefense().enabled() ? send(modes[j]) : null);
+            if (selected) {
+                selectedMode = j;
+            }
+            commands[j] = f.banks.pointDefense().enabled() ? send(modes[j]) : null;
         }
+        g.selector(new Box(b.x(), y, b.w(), g.u(20)), names, selectedMode, GOLD, false, commands);
         y += g.u(23);
         g.row(2);
         boolean hasNullstar = f.board.card(WeaponFamily.NULLSTAR).isPresent();
@@ -2521,11 +2526,13 @@ final class BridgeTactical {
             int width = g.u(length(caption) + 8);
             int x = Math.max(box.x() + width / 2 + 2, Math.min(box.right() - width / 2 - 2, (int) point[0]));
             int y = Math.max(box.y() + g.u(34), Math.min(box.bottom() - g.u(10), (int) point[1]));
-            int tint = face == i ? WHITE : charges[i] <= 0 ? RED : 0x459eff;
+            int tint = charges[i] <= 0 ? RED : face == i ? WHITE : table.shieldTint();
             Box label = new Box(x - width / 2, y - g.u(7), width, g.u(14));
-            g.surface(label, tint, 0x08161f, 0x040a10, .88, face == i ? 1 : .75, false);
-            g.print(caption, x, y, width - 4, 1, tint, 1);
-            g.hit(label, () -> face = index, null);
+            double alpha = face == i ? 1 : .9;
+            g.paint(label.x(), label.y(), width, label.h(), 3, tint, 0x08161f, 0x040a10,
+                    .88 * alpha, alpha, face == i ? 1.2 : .7);
+            g.print(caption, x + .5 * g.k, y, width - 4, 1, tint, 1);
+            g.hit(new Box(label.x() - g.u(2), y - g.u(9), width + g.u(4), g.u(18)), () -> face = index, null);
         }
     }
 
@@ -2558,9 +2565,9 @@ final class BridgeTactical {
             g.key(cell(b, 0, 2, y, g.u(20)), t("approve"), GREEN, false, send(BUTTON_TACTICAL_WINDOW_APPROVE));
             g.key(cell(b, 1, 2, y, g.u(20)), t("deny"), RED, false, send(BUTTON_TACTICAL_WINDOW_DENY));
         } else {
-            g.key(cell(b, 0, 2, y, g.u(20)), t("open_by_itself"), GOLD, auto,
-                    !auto && status.isPresent() ? send(BUTTON_TACTICAL_WINDOW_AUTO) : null);
-            g.key(cell(b, 1, 2, y, g.u(20)), t("ask_me"), GOLD, status.isPresent() && !auto,
+            g.selector(new Box(b.x(), y, b.w(), g.u(20)), new String[] {t("open_by_itself"), t("ask_me")},
+                    status.isEmpty() ? -1 : auto ? 0 : 1, GOLD, false,
+                    !auto && status.isPresent() ? send(BUTTON_TACTICAL_WINDOW_AUTO) : null,
                     auto ? send(BUTTON_TACTICAL_WINDOW_AUTO) : null);
         }
         y += g.u(24);
@@ -2572,7 +2579,7 @@ final class BridgeTactical {
             int tint = BridgeTable.shieldTint(colour);
             g.button(at, tint, chosen, true);
             Box gem = new Box(at.x() + g.u(4), at.y() + g.u(6), g.u(9), g.u(10));
-            g.surface(gem, tint, tint, blend(tint, 0, .35), 1, .7, false);
+            g.paint(gem.x(), gem.y(), gem.w(), gem.h(), 2, tint, tint, blend(tint, 0, .35), 1, 0, .8);
             g.hit(at, send(BUTTON_TACTICAL_SHIELD_COLOUR_BASE + colour.wireId()), null);
         }
         g.pictured(new Box(b.x() + g.u(82), y, b.w() - g.u(82), g.u(22)), BridgeIcon.SHIELDS,

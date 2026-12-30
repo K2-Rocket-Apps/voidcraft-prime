@@ -44,8 +44,15 @@ final class BridgeGlass {
 
         // Deck.spring uses two half steps for each rendered frame.
         double slide(Box pair, boolean second, boolean reduced) {
+            return slide(pair, second ? 1 : 0, reduced);
+        }
+
+        double slide(Box pair, int destination, boolean reduced) {
+            if (destination < 0) {
+                states.remove(pair);
+                return -1;
+            }
             var state = states.computeIfAbsent(pair, unused -> new State());
-            double destination = second ? 1 : 0;
             if (state.seen == 0 || reduced) {
                 state.on = destination;
                 state.velocity = 0;
@@ -325,22 +332,33 @@ final class BridgeGlass {
     }
 
     void segment(Box pair, String first, String second, boolean right, int tint, Runnable a, Runnable b) {
-        int split = pair.w() / 2;
-        if (a != null && b != null) {
-            hit(new Box(pair.x(), pair.y(), split, pair.h()), a, null);
-            hit(new Box(pair.x() + split, pair.y(), pair.w() - split, pair.h()), b, null);
+        boolean live = a != null && b != null;
+        selector(pair, new String[] {first, second}, right ? 1 : 0, tint, true, live ? a : null, live ? b : null);
+    }
+
+    // Guns.three uses the same spring as the targeting switches, without the lower glow.
+    void selector(Box box, String[] names, int selected, int tint, boolean glow, Runnable... actions) {
+        double x = box.x(), y = box.y(), w = box.w() / (double) names.length, h = box.h();
+        double offset = keys.slide(box, selected, f.config.motionReduced());
+        paint(x, y, box.w(), h, 4, 0x2f7f9c, 0x0b1b26, 0x050e15, .96, .7, .8);
+        if (selected >= 0) {
+            double start = x + offset * w + k;
+            paint(start, y + k, w - 2 * k, h - 2 * k, 3, tint, blend(0x123140, tint, .62),
+                    blend(0x081722, tint, .34), 1, 1, .9);
+            if (glow) {
+                p.additive();
+                p.shade(start, y + h - 4 * k, start + w - 2 * k, y + h, tint, 0, 0, .4, .4);
+                p.normal();
+            }
         }
-        double x = pair.x(), y = pair.y(), half = pair.w() * .5, h = pair.h();
-        double start = x + keys.slide(pair, right, f.config.motionReduced()) * half + k;
-        paint(x, y, pair.w(), h, 4, 0x2f7f9c, 0x0b1b26, 0x050e15, .96, .7, .8);
-        paint(start, y + k, half - 2 * k, h - 2 * k, 3, tint, blend(0x123140, tint, .62),
-                blend(0x081722, tint, .34), 1, 1, .9);
-        p.additive();
-        p.shade(start, y + h - 4 * k, start + half - 2 * k, y + h, tint, 0, 0, .4, .4);
-        p.normal();
-        double mid = pair.y() + h * .5;
-        print(first, x + half * .5 + .5 * k, mid, half - 3 * k, 1, right ? DIM : WHITE, 1);
-        print(second, x + half * 1.5 + .5 * k, mid, half - 3 * k, 1, right ? WHITE : DIM, 1);
+        for (int i = 0; i < names.length; i++) {
+            int left = box.w() * i / names.length;
+            int right = box.w() * (i + 1) / names.length;
+            if (actions[i] != null) {
+                hit(new Box(box.x() + left, box.y(), right - left, box.h()), actions[i], null);
+            }
+            print(names[i], x + (i + .5) * w + .5 * k, y + h * .5, w - 3 * k, 1, i == selected ? WHITE : DIM, 1);
+        }
     }
 
     void shieldCell(double x, double y, double width, String text, long percent, int tint, boolean facing) {

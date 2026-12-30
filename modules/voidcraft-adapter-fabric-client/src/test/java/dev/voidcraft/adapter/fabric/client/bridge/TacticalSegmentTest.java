@@ -212,6 +212,22 @@ class TacticalSegmentTest {
     }
 
     @Test
+    void gunSelectorTravelsTheFullDistanceAndResetsWhenModesAreMixed() {
+        var keys = new BridgeGlass.KeyMotion();
+        var guns = new Box(0, 0, 240, 20);
+        keys.begin(100);
+        assertEquals(0, keys.slide(guns, 0, false));
+        keys.begin(120);
+        assertEquals(.1626, keys.slide(guns, 2, false), 1e-9);
+        keys.begin(140);
+        assertEquals(-1, keys.slide(guns, -1, false));
+        keys.begin(160);
+        assertEquals(1, keys.slide(guns, 1, false));
+        keys.begin(180);
+        assertEquals(2, keys.slide(guns, 2, true));
+    }
+
+    @Test
     void segmentsKeepIndependentSpringStateAndSnapUnderReducedMotion() {
         var keys = new BridgeGlass.KeyMotion();
         var policy = new Box(0, 0, 120, 21);
