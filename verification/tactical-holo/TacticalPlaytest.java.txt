@@ -419,7 +419,11 @@ public final class TacticalPlaytest implements ClientModInitializer {
             case LIKE -> {
                 grab(client, "11-like");
                 var solution = ScienceClientState.current().flatMap(report -> report.solution());
-                LOG.info("TACTICALTEST like aim={}", solution.map(s -> s.aim()));
+                boolean matches = ((TacticalHoloScreen) client.screen).harnessMatchesLike(markerIndex);
+                LOG.info("TACTICALTEST like matches={} aim={}", matches, solution.map(s -> s.aim()));
+                if (!matches) {
+                    throw new IllegalStateException("ALL LIKE did not resolve exactly the same type and function");
+                }
                 press(client, GLFW.GLFW_KEY_3);
                 next(Phase.GUN_CARD, 32);
             }

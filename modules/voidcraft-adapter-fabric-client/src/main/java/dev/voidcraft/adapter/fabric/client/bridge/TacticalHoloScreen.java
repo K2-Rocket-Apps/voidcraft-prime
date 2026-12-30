@@ -1129,6 +1129,25 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         return -1;
     }
 
+    /** Whether the returned order contains exactly the currently disclosed matching parts. */
+    public boolean harnessMatchesLike(int selected) {
+        if (frame == null || !frame.seatDesignates() || frame.science.isEmpty()) {
+            return false;
+        }
+        var parts = TargetDesk.tableParts(frame);
+        if (selected < 0 || selected >= parts.size() || !(TargetDesk.aim(frame) instanceof AimSpec.Salvo aim)) {
+            return false;
+        }
+        var first = parts.get(selected);
+        var expected = new java.util.BitSet();
+        for (var part : parts) {
+            if (part.type() == first.type() && part.function() == first.function()) {
+                expected.set(part.index());
+            }
+        }
+        return aim.selectedSet().equals(expected);
+    }
+
     /** @return time in the current target reveal, or a negative value until the mesh arrives */
     public long harnessBuildMillis() {
         return bridge.buildMillis();
