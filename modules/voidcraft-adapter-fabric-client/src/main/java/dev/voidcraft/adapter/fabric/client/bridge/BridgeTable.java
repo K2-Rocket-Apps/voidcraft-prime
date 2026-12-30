@@ -398,7 +398,7 @@ final class BridgeTable {
         double wave = !calm && aimed && build >= 1 ? (f.nowMs - screen.focusAt) / 340.0 : -1;
         g.pass(BridgePrograms.HULL);
         surface.render(g, camera, build, high, glass, wave, !calm && flashHull ? Math.exp(-since * 6) : 0,
-                yaw, pitch, centreX, centreY, own ? shields ? 0x4a90b8 : 0x4c84b0 : 0x3c8fb4);
+                yaw, pitch, centreX, centreY, own ? shields ? 0x4a90b8 : 0x4c84b0 : 0x3c8fb4, own, shields);
         if (build >= 1 && target != null) {
             markers(screen, target.silhouette(), parts, high);
         } else if (own && !shields) {

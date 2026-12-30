@@ -16,6 +16,7 @@ import dev.voidcraft.client.tactical.holo.HoloLayout.Box;
 import dev.voidcraft.client.tactical.holo.HoloPage;
 import dev.voidcraft.client.tactical.holo.WeaponFamily;
 import dev.voidcraft.model.sensor.SensorMode;
+import dev.voidcraft.model.sensor.SubsystemClass;
 import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.targeting.AimSpec;
 import dev.voidcraft.model.targeting.HullArea;
@@ -36,7 +37,7 @@ final class BridgeTactical {
     private List<Part> parts;
     private AimSpec.Salvo selection;
     private int face, overlay;
-    private boolean full, detail = true, info = true, follow = true;
+    private boolean full, detail = true, info, follow = true;
     private long changed;
     private HoloPage page;
     private int compact;
@@ -477,52 +478,7 @@ final class BridgeTactical {
             g.text(names[i], px + g.u(10), y, g.u(37), known ? INK : DIM);
             i++;
         }
-        y += g.u(10);
-        int width = Math.min((int) (box.w() * .41), g.u(162));
-        Box card = new Box(x, y, width - 9, info ? g.u(66) : g.u(15));
-        g.panel(card, RED);
-        g.text(upper(f.lockWord()), x + 5, y + g.u(8), width - 36,
-                f.lock == dev.voidcraft.model.lock.LockState.LOCKED ? GREEN : f.lockRgb());
-        g.right(info ? "-" : "+", card.right() - 6, y + g.u(8), 10, RED);
-        g.hit(card, () -> info = !info, null);
-        if (info) {
-            Box inner = card.inset(6);
-            metric(inner, y + g.u(22), t("hull"), hull(), GREEN);
-            metric(inner, y + g.u(37), t("shield"), shield(), CYAN);
-            g.fill(inner.x(), y + g.u(43), inner.w(), g.u(2), DIM, .28);
-            g.fill(inner.x(), y + g.u(43), inner.w() * Math.min(1, f.lockProgress), g.u(2), CYAN, .96);
-            metric(inner, y + g.u(52), t("scan_age"),
-                    contact(f) == null ? "?" : contact(f).ageTicks() / 20 + " S", INK);
-        }
-        y = card.bottom() + g.u(6);
-        Box facts = new Box(x, y, width, detail ? Math.min(g.u(138), box.bottom() - y - 4) : g.u(18));
-        g.panel(facts, CYAN);
-        g.text(t("tactical"), x + 5, y + g.u(9), width * .42, WHITE);
-        g.right(contact(f) == null ? "?" : upper(word("depth." + lower(contact(f).tier()))),
-                facts.right() - 15, y + g.u(9), width * .53, GREEN);
-        g.right(detail ? "-" : "+", facts.right() - 4, y + g.u(9), 9, CYAN);
-        g.hit(facts, () -> detail = !detail, null);
-        if (detail) {
-            int line = y + g.u(24);
-            Box inner = facts.inset(6);
-            g.text(t("her_weapons"), x + 6, line, width - 12, CYAN);
-            for (TargetGroup group : List.of(TargetGroup.WEAPONS, TargetGroup.DEFENSE, TargetGroup.SHIELDS,
-                    TargetGroup.POWER, TargetGroup.PROPULSION)) {
-                line += g.u(13);
-                if (line > facts.bottom() - 8) {
-                    break;
-                }
-                metric(inner, line, upper(word("group." + lower(group))), count(group, false) == 0
-                        ? t("unknown") : count(group, true) + " " + t("working"), SYSTEM[group.ordinal()]);
-            }
-            if (line + g.u(27) < facts.bottom()) {
-                g.text(t("weak_spots"), x + 6, line + g.u(14), width - 12, CYAN);
-                var weak = parts.stream().filter(part -> part.hp() >= 0)
-                        .min(java.util.Comparator.comparingLong(Part::hp));
-                g.text(weak.map(part -> upper(tooltip(part))).orElse(t("scan_her_first")),
-                        x + 6, line + g.u(26), width - 12, GOLD);
-            }
-        }
+        drawAssessment(box);
         int cutX = r - g.u(10);
         g.text(t("cut"), cutX - 9, box.y() + 39, 20, WHITE);
         double top = box.y() + 52, bottom = box.bottom() - 52;
@@ -530,8 +486,157 @@ final class BridgeTactical {
         double cutY = bottom - screen.cut * (bottom - top);
         g.plate(new Box(cutX - 7, (int) cutY - 4, 14, 8), CYAN, .35, true);
         g.fill(cutX - 4, cutY, 8, 1.4, WHITE, 1);
-        g.key(new Box(r - g.u(65), box.bottom() - g.u(44), g.u(50), g.u(16)), t("box"), CYAN, screen.boxMode,
-                () -> screen.boxMode = !screen.boxMode);
+        if (screen.tab == 2) {
+            g.key(new Box(r - g.u(65), box.bottom() - g.u(44), g.u(50), g.u(16)), t("box"), CYAN, screen.boxMode,
+                    () -> screen.boxMode = !screen.boxMode);
+        }
+    }
+
+    private long assessed = -1, seen, previous;
+    private double cardHeight;
+    private final double[] levels = new double[6];
+
+    private void drawAssessment(Box box) {
+        int x = box.x() + g.u(3), y = box.y() + g.u(43);
+        int w = Math.min(g.u(140), (int) (box.w() * .6));
+        boolean still = f.config.motionReduced();
+        if (assessed != f.designated.token().value()) {
+            assessed = f.designated.token().value();
+            seen = previous = f.nowMs;
+            cardHeight = 0;
+            java.util.Arrays.fill(levels, 0);
+        }
+        double dt = Math.min(.25, (f.nowMs - previous) * .001);
+        previous = f.nowMs;
+        double age = (f.nowMs - seen) * .001;
+        double reveal = still ? 1 : 1 - Math.pow(1 - Math.max(0, Math.min(1, (age - .15) / .35)), 3);
+        cardHeight += ((info ? 121 : 66) - cardHeight) * (still ? 1 : 1 - Math.exp(-12 * dt));
+        int h = Math.min(box.bottom() - y - g.u(22), g.u(cardHeight * reveal));
+        if (h < 4) {
+            return;
+        }
+        int colour = f.relationRgb(f.designated.relation().orElse(null));
+        g.fill(x, box.y() + g.u(24), g.k, g.u(21), colour, .85 * reveal);
+        Box card = new Box(x, y, w, h);
+        g.hit(card, () -> info = !info, null);
+        g.surface(card, blend(0x2f7f9c, colour, .6), blend(0x123140, colour, .13),
+                blend(0x081722, colour, .05), .95, .9, true);
+        g.fill(x + g.u(4), y + .5, w - g.u(4), g.k, blend(colour, WHITE, .45), .9 * reveal);
+        g.p.clip(x, y, w, h);
+        if (!still && !f.config.flashReduced() && age < .9) {
+            double q = age / .9;
+            for (int j = 0; j < 24; j++) {
+                g.fill(x + w * q + (j - 24) * g.k, y + 1, g.k, h - 2, WHITE, .35 * (1 - q) * j / 24);
+            }
+        }
+        int l = x + g.u(6), r = card.right() - g.u(6);
+        boolean ready = f.lock == dev.voidcraft.model.lock.LockState.LOCKED;
+        String state = ready && count(TargetGroup.WEAPONS, true) > 0 ? t("guns_online") : upper(f.lockWord());
+        int sc = ready ? GREEN : f.lockRgb();
+        int badge = Math.min(w - g.u(25), g.u(BridgeGlass.length(state) + 8));
+        g.plate(new Box(l - g.u(2), y + g.u(2), badge, g.u(11)), sc, .26, true);
+        g.text(state, l + g.u(2), y + g.u(8), badge - g.u(5), blend(sc, WHITE, .35));
+        g.right(info ? "-" : "+", r, y + g.u(8), g.u(10), blend(colour, WHITE, .3));
+        var hull = f.target.readings().hull();
+        int bar = l + g.u(40), span = Math.max(1, r - bar - g.u(29));
+        g.text(t("hull"), l, y + g.u(21), g.u(32), DIM);
+        g.fill(bar, y + g.u(19), span, g.u(4), DIM, .23);
+        if (hull.index().isPresent()) {
+            g.fill(bar, y + g.u(19), span * hull.lit() / (double) hull.count(), g.u(4), GREEN, 1);
+        }
+        g.right(hull(), r, y + g.u(21), g.u(28), WHITE);
+        g.text(t("lock_state"), l, y + g.u(32), w * .38, DIM);
+        g.right(upper(f.lockWord()), r, y + g.u(32), w * .55, ready ? INK : sc);
+        g.text(t("shield"), l, y + g.u(43), g.u(38), DIM);
+        int[] order = {2, 0, 3, 1, 4, 5};
+        double step = (r - bar + g.k) / 6.;
+        for (int i = 0; i < 6; i++) {
+            int side = order[i];
+            long pct = facePercent(side);
+            levels[side] += (Math.max(0, pct) * .01 - levels[side]) * (still ? 1 : 1 - Math.exp(-8 * dt));
+            double left = bar + i * step;
+            g.fill(left, y + g.u(39), step - g.k, g.u(8), CYAN, .13);
+            if (pct >= 0) {
+                double n = g.u(8) * levels[side];
+                g.fill(left, y + g.u(47) - n, step - g.k, n, 0x45c8ff, .85);
+                if (pct == 0) {
+                    g.p.line(left, y + g.u(39), left + step, y + g.u(47), RED, 1, g.k);
+                }
+            } else {
+                g.print("?", left + step / 2, y + g.u(43), step, .83, DIM, 1);
+            }
+            if (info) {
+                int v = y + g.u(65 + i * 9);
+                g.text(faceName(side), l, v, w * .40, DIM);
+                g.fill(bar, v - g.u(2), span, g.u(4), DIM, .25);
+                if (pct >= 0) {
+                    g.fill(bar, v - g.u(2), span * levels[side], g.u(4), 0x45c8ff, 1);
+                }
+                g.right(pct < 0 ? "?" : pct + "%", r, v, g.u(28), WHITE);
+            }
+        }
+        g.text(t("scan_age"), l, y + g.u(54), w * .52, DIM);
+        g.right(contact(f) == null ? "?" : contact(f).ageTicks() / 20 + " S", r, y + g.u(54), w * .42, WHITE);
+        g.p.unclip();
+        int top = card.bottom() + g.u(6);
+        int space = box.bottom() - top - g.u(4);
+        if (space >= g.u(16)) {
+            assessmentDetails(new Box(x, top, Math.min(g.u(150), w + g.u(10)),
+                    Math.min(space, g.u(detail ? 158 : 16))));
+        }
+    }
+
+    private String working(SubsystemClass type) {
+        int known = 0, live = 0;
+        for (Part part : parts) {
+            if (part.type() == type && part.hp() >= 0) {
+                known++;
+                live += part.hp() > 0 ? 1 : 0;
+            }
+        }
+        return known == 0 ? "?" : live + " " + t("working");
+    }
+
+    private void assessmentDetails(Box facts) {
+        g.panel(facts, CYAN);
+        int x = facts.x() + g.u(6), y = facts.y(), r = facts.right() - g.u(6);
+        g.text(t("tactical"), x, y + g.u(9), facts.w() * .39, WHITE);
+        g.right(contact(f) == null ? "?" : upper(word("depth." + lower(contact(f).tier()))),
+                r - g.u(11), y + g.u(9), facts.w() * .47, GREEN);
+        g.right(detail ? "-" : "+", r, y + g.u(9), g.u(9), CYAN);
+        g.hit(facts, () -> detail = !detail, null);
+        if (!detail) {
+            return;
+        }
+        g.p.clip(facts.x(), y, facts.w(), facts.h());
+        g.text(t("her_weapons"), x, y + g.u(24), r - x, CYAN);
+        String[] names = {t("gun_mounts"), t("launchers"), t("defense_guns"), t("sensors")};
+        SubsystemClass[] groups = {SubsystemClass.WEAPON, SubsystemClass.LAUNCHER,
+                SubsystemClass.POINT_DEFENSE, SubsystemClass.SENSOR};
+        for (int i = 0; i < groups.length; i++) {
+            int line = y + g.u(35 + 10 * i);
+            g.text(names[i], x, line, (r - x) * .48, DIM);
+            String number = working(groups[i]);
+            g.right(number, r, line, (r - x) * .5, number.equals("?") ? DIM : RED);
+        }
+        g.text(t("her_shield"), x, y + g.u(78), r - x, CYAN);
+        Box inner = facts.inset(g.u(6));
+        metric(inner, y + g.u(89), t("strength"), shield(), CYAN);
+        long min = 101;
+        int side = -1;
+        for (int i = 0; i < 6; i++) {
+            long pct = facePercent(i);
+            if (pct >= 0 && pct < min) {
+                min = pct;
+                side = i;
+            }
+        }
+        metric(inner, y + g.u(102), t("weakest_side"), side < 0 ? "?" : faceName(side) + " " + min + "%", GOLD);
+        metric(inner, y + g.u(115), t("emitters"), working(SubsystemClass.SHIELD_EMITTER), WHITE);
+        g.text(t("weak_spots"), x, y + g.u(130), r - x, CYAN);
+        var weak = parts.stream().filter(part -> part.hp() >= 0).min(java.util.Comparator.comparingLong(Part::hp));
+        g.text(weak.map(part -> upper(tooltip(part))).orElse(t("scan_her_first")), x, y + g.u(142), r - x, GOLD);
+        g.p.unclip();
     }
 
     private void target() {
@@ -563,6 +668,9 @@ final class BridgeTactical {
             int index = i;
             g.key(cell(b, i, 5, y, g.u(21)), upper(word(TABS[i])), CYAN, screen.tab == i, () -> {
                 screen.tab = index;
+                if (index != 2) {
+                    screen.boxMode = false;
+                }
                 screen.confirmUntil = 0;
                 if (live && index == 4) {
                     screen.send(TacticalAimButtons.WHOLE);
@@ -790,7 +898,7 @@ final class BridgeTactical {
             double k = first ? 1 : 1 - Math.exp(-3 * dt);
             view.x += ((x0 + x1) * .5 - view.x) * k;
             view.z += ((z0 + z1) * .5 - view.z) * k;
-            double fit = Math.max(350, Math.max(x1 - x0, z1 - z0) * .58);
+            double fit = Math.max(145, Math.max(x1 - x0, z1 - z0) * .58);
             view.range += (fit - view.range) * (first ? 1 : 1 - Math.exp(-2.5 * dt));
         } else if (!first && f.nowMs - view.touched > 5000) {
             view.spin += dt * .10;
@@ -913,7 +1021,12 @@ final class BridgeTactical {
         int y = heading(t("click_a_gun_to_shoot"), f.designated == null ? t("pick_a_ship")
                 : t("aimed_at") + " " + upper(f.designatedLabel()));
         int i = 0;
-        for (var card : f.board.cards()) {
+        for (var weapon : List.of(WeaponFamily.BEAMS, WeaponFamily.PHASERS, WeaponFamily.TUBES,
+                WeaponFamily.NULLSTAR, WeaponFamily.FLAK, WeaponFamily.SPINAL, WeaponFamily.POINT_DEFENSE)) {
+            var card = f.board.card(weapon).orElse(null);
+            if (card == null) {
+                continue;
+            }
             var family = card.family();
             Box at = cell(b, i++, 3, y, g.u(29));
             boolean chosen = f.board.selected() == family;
@@ -922,7 +1035,7 @@ final class BridgeTactical {
                     BridgeIcon.tint(family), 1);
             g.print(upper(Component.translatable(family.nameKey())), at.x() + at.w() * .57,
                     at.y() + g.u(8), at.w() - g.u(18), .98, INK, 1);
-            g.print(card.ready() + " / " + card.total(), at.x() + at.w() * .5, at.y() + g.u(18),
+            g.print(card.ready() + " " + t("of") + " " + card.total(), at.x() + at.w() * .5, at.y() + g.u(18),
                     at.w() - 5, .91, card.ready() > 0 ? GREEN : DIM, 1);
             g.fill(at.x() + 4, at.bottom() - 3, at.w() - 8, 1, BridgeIcon.tint(family), 1);
             g.hit(at, () -> {
@@ -937,7 +1050,10 @@ final class BridgeTactical {
                 BUTTON_TACTICAL_POINT_DEFENSE_MANUAL};
         String[] names = {t("off"), t("auto"), t("by_hand")};
         for (int j = 0; j < 3; j++) {
-            g.key(cell(b, j, 3, y, g.u(16)), names[j], GOLD, false,
+            int mode = j;
+            boolean selected = f.readiness.filter(r -> !r.pointDefense().isEmpty() && r.omittedPointDefense() == 0
+                    && r.pointDefense().stream().allMatch(pd -> pd.mode().ordinal() == mode)).isPresent();
+            g.key(cell(b, j, 3, y, g.u(16)), names[j], GOLD, selected,
                     f.banks.pointDefense().enabled() ? send(modes[j]) : null);
         }
         y += g.u(20);

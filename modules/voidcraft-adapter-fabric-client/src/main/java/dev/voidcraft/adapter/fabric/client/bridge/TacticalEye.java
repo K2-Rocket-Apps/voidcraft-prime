@@ -17,10 +17,16 @@ final class TacticalEye {
 
     void follow(TacticalHoloScreen screen, TacticalHoloFrame f, HullSilhouetteProjection hull,
             List<TargetDesk.Part> parts, double width, double focal, double unit, double gain) {
-        if (at != screen.focusAt || source == null && hull != null) {
+        if (hull == null) {
+            // The own-ship pages must never inherit the enemy subsystem's look-at point.
+            x = y = z = tx = ty = tz = 0;
+            source = null;
+            return;
+        }
+        if (at != screen.focusAt || source == null || !hull.contact().equals(source.contact())) {
             at = screen.focusAt;
             tx = ty = tz = 0;
-            if (hull != null && TargetDesk.aim(f) instanceof AimSpec.Salvo order && !order.whole()
+            if (TargetDesk.aim(f) instanceof AimSpec.Salvo order && !order.whole()
                     && !f.config.motionReduced()) {
                 choose(screen, f, order, hull, parts, width, focal, unit);
             } else {
@@ -28,7 +34,7 @@ final class TacticalEye {
                 screen.panX = screen.panY = 0;
             }
         }
-        if (hull == null || source == null || !hull.contact().equals(source.contact())) {
+        if (source == null || !hull.contact().equals(source.contact())) {
             gain = 1;
         }
         source = hull;

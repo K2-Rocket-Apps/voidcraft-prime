@@ -8,11 +8,11 @@ Owner approval is pending. An item is checked only after its result has been obs
 - [x] Stage an Endeavour and the actual powered USS Strake, select her by reported position and wait for DEEP.
 - [x] Compare ten elapsed times in the Strake reveal, plus stills of all six pages.
 - [x] Record the full game framebuffer with presentation timestamps and a game-only audio track.
-- [ ] Record the demo with the same console viewport and action sequence. Check playback at 1× and 0.25×.
+- [ ] Record the demo with the same console viewport and action sequence. Check playback at 1Ã— and 0.25Ã—.
 - [ ] Compare equal poses, crop, scale and scan state. Keep telemetry differences visible and explained.
 - [ ] Repeat on the smaller layout, check reduced motion and flash, and validate observer isolation and bandwidth.
 
-The first 1600 � 900 run captured 1,770 frames over 38.59 seconds with stereo OpenAL audio.
+The first 1600 × 900 run captured 1,770 frames over 38.59 seconds with stereo OpenAL audio.
 Both shots hit. The test changed ships before firing and the demo opened the network tab without
 selecting a network. These recordings establish those mismatches and cannot verify combat parity.
 
@@ -37,6 +37,19 @@ hex grid and incorrect pick framing were still visible. Chapter playback covered
 at both speeds with under 10 ms of playhead drift. Matched image content remains under review.
 The selected target still has at most 16 exact component cells. The demo shows a much larger set.
 The observer must never receive undisclosed component locations.
+
+Run 8 confirmed three bank discharges with three hit acknowledgements, followed by HOLD.
+The scene still showed the overworld. Run 9 exposed stellar heat interfering with staging.
+Run 10 moved the isolated encounter farther from the star, filmed 1,779 frames in space and
+confirmed two hits. The Power cue measured -43.9 dB RMS against -45.1 in the demo. The firing
+inset leaked over the table and the subject filled too much of CAMERA. Recheck both after
+clipping and reframing. The bank report confirms a hit but omits the struck face and contact.
+Never use its count as proof that the selected subsystem was damaged.
+
+The new voxel pass uses the table scissor, a depth prepass and the demo's cell reveal.
+Check the brightness at grazing angles, the cut interior, and front and rear component contrast
+in the real client. Verify a launch cue once per confirmed bank result and the later impact
+for single rounds whose outcome changed on the same sequence.
 
 ## Handover
 

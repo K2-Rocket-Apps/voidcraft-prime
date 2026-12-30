@@ -141,7 +141,7 @@ final class BridgeGlass {
     }
 
     // The demo cuts the upper left and lower right. A single slope crosses the entire plate.
-    private void surface(Box b, int edge, int top, int bottom, double opacity, double strength, boolean panel) {
+    void surface(Box b, int edge, int top, int bottom, double opacity, double strength, boolean panel) {
         double fade = panel ? 1 : entrance(b.x(), b.y());
         double dy = panel ? 0 : 16 * k * (1 - fade);
         double x = b.x(), y = b.y() + dy, w = b.w(), h = b.h(), r = x + w, v = y + h;
