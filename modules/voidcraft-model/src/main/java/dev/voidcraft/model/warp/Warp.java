@@ -274,7 +274,9 @@ public final class Warp {
         /** ADR-0185: the Transwarp or Riptide core carrying her was destroyed or damaged. Appended. */
         DRIVE_CORE_LOST,
         /** ADR-0187: she rode another ship's bubble as his guest, and it is gone. Appended. */
-        HOST_DROPPED
+        HOST_DROPPED,
+        /** The master plan's section 9: she flew past the edge of the bubble she rode, and came out alone. Appended. */
+        LEFT_BUBBLE
     }
 
     /** One line of the guards checklist the crew sees: a check and whether it passes. */

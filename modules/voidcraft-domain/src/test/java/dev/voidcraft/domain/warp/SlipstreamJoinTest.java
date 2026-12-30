@@ -205,4 +205,42 @@ class SlipstreamJoinTest {
         assertEquals(Optional.empty(), SlipstreamJoin.ending(MACHINE, leaving,
                 Optional.of(host(State.DROPPING_OUT, 7, 470)), 501), "dropped once only");
     }
+
+    // ------------------------------------------------------------------- the master plan's section 9, step 5
+
+    /** Past the bubble's edge she drops out alone, where she is on the lane, and is nobody's guest from then on. */
+    @Test
+    void aGuestWhoFliesPastTheEdgeDropsOutAloneWhereSheIs() {
+        int here = WarpMachine.reachedAt(guest(), 500);
+        WarpMachine.Step step = MACHINE.leftBubble(guest(), 500);
+        assertEquals(State.DROPPING_OUT, step.record().state());
+        assertEquals(DropCause.LEFT_BUBBLE, step.record().dropCause());
+        assertEquals(here, step.record().reachedPermille(), "at her own point of the lane");
+        assertEquals(Optional.empty(), step.record().bubble(), "she left it");
+        assertTrue(step.effects().contains(new WarpEffect.MoveToLanePoint(4, here, false, DropCause.LEFT_BUBBLE)),
+                step.effects().toString());
+        assertEquals(Optional.empty(), SlipstreamJoin.ending(MACHINE, step.record(),
+                Optional.of(host(State.DROPPING_OUT, 7, 470)), 501), "his ending is not hers any more");
+        assertEquals(step.record(), MACHINE.leftBubble(step.record(), 501).record(), "dropped once only");
+    }
+
+    /**
+     * The guard that checks ships are where the corridor thinks they are: a joined guest is seen in her slot anywhere
+     * out to the bubble's edge, 1,500 m from his middle, on any side of her berth, and a real loss is still caught.
+     */
+    @Test
+    void aFlyingGuestIsSeenInHerSlotOutToTheEdgeAndLostBeyondIt() {
+        WarpJournal joined = SlipstreamJoin.joined(SlipstreamJoin.intent(inHerOwnSlot(), BUBBLE, PLACE), 1);
+        WorldPoint his = SLOTS.apply(1);
+        // 1,500 m from his middle, straight away from her berth: 1,955 m from it.
+        WorldPoint far = new WorldPoint(his.x(), his.y(), his.z() + 1_500);
+        assertEquals(Seen.IN_SLOT, WarpRecovery.seen(joined, far, SLOTS, 2_000));
+        WorldPoint side = new WorldPoint(his.x() + 1_060, his.y() + 1_060, his.z());
+        assertEquals(Seen.IN_SLOT, WarpRecovery.seen(joined, side, SLOTS, 2_000));
+        WorldPoint lost = new WorldPoint(his.x(), his.y(), his.z() + 2_100);
+        assertEquals(Seen.ELSEWHERE, WarpRecovery.seen(joined, lost, SLOTS, 2_000),
+                "2,100 m from his slot and 2,555 m from her berth: not where the corridor thinks she is");
+        assertEquals(Seen.ELSEWHERE, WarpRecovery.seen(joined, SLOTS.apply(3), SLOTS, 2_000),
+                "back in her own old slot is a real loss too");
+    }
 }

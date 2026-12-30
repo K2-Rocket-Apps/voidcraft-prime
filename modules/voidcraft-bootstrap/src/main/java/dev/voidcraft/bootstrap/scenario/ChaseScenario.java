@@ -753,6 +753,9 @@ public final class ChaseScenario implements ScenarioDefinition {
         static final String OPENING = "You have the Endeavour's Helm. The " + QUARRY + " goes to warp first, at factor "
                 + QUARRY_FACTOR + ". Your warp scanner reads her wake: on the Helm's chase page set your factor,"
                 + " order SLIPSTREAM on her and pick your side. The chase is yours.";
+        /** What he is told once he is in her bubble: the Helm stays his (the master plan's section 9, step 5). */
+        static final String INSIDE = "The Helm is yours in her bubble once you are through: fly and fight beside"
+                + " her, but keep within 1,500 m of her or you drop out of warp alone.";
         /** How far he is from her, of how far he was when he went, when she speeds up. */
         static final double HALF_WAY = 0.45;
         /** How often his crew signs his drive off again while it waits, ticks. */
@@ -815,6 +818,12 @@ public final class ChaseScenario implements ScenarioDefinition {
                 return;
             }
             Warp.Progress mine = orders.progress(his);
+            if (mine.dropCause() == Warp.DropCause.LEFT_BUBBLE) {
+                over = true;
+                beat.accept("You flew out of her bubble and dropped out of warp alone.");
+                beat.accept(OVER);
+                return;
+            }
             readiness(his, mine, now, note);
             if (herTransitAt < 0 && hers.state() == Warp.State.TRANSIT) {
                 herTransitAt = now;
@@ -834,6 +843,7 @@ public final class ChaseScenario implements ScenarioDefinition {
                         inAt = now;
                         caughtPermille = hers.progressPermille();
                         beat.accept("You're in her bubble. The " + QUARRY + " is right there.");
+                        beat.accept(INSIDE);
                     }
                     case FAILED -> {
                         Warp.Refusal why = orders.chaseWhy(his);

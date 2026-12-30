@@ -17,6 +17,12 @@ public final class ChaseBerths {
     public static final int APPROACH_TICKS = 340;
     /** The least room between two hulls' boxes in one bubble, metres. */
     public static final double ROOM = 8;
+    /**
+     * How long the break-in film leads a guest after her own tear, ticks: its drift ends about 7.3 s after it (the
+     * client's {@code ChaseRoad}: IN, then 2 s and her beat). From then she flies inside the bubble herself (the
+     * master plan's section 9, step 5).
+     */
+    public static final long LED_TICKS = 160;
 
     private static final double[] BEATS = {0, 0.45, 0.8, 1.2, 1.55};
     private static final double[][] WALL = {{0.62, 0.30, -0.72}, {0.05, 0.85, -0.50}, {0.30, -0.75, -0.60},

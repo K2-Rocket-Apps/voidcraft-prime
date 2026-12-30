@@ -547,4 +547,55 @@ class ChaseScenarioTest {
         assertTrue(beats.get(beats.size() - 1).startsWith("She got away"), beats::toString);
         assertEquals(0, chase.kestrel().count("abort"), "she flies on");
     }
+
+    /** chase-fly, the master plan's section 9 step 5: in her bubble he keeps the Helm, and is told so. */
+    @Test
+    void inHerBubbleHeKeepsTheHelmAndIsToldHowFarHeMayGo() {
+        Chase chase = new Chase(1);
+        fly(chase, 3, 30_000);
+        int in = beats.indexOf("You're in her bubble. The Kestrel is right there.");
+        assertTrue(in >= 0, beats::toString);
+        assertTrue(beats.get(in + 1).startsWith("The Helm is yours in her bubble"), beats::toString);
+        assertTrue(beats.get(in + 1).contains("1,500 m"), beats.get(in + 1));
+    }
+
+    /** He flies out past her bubble's edge: he drops out alone, and the scenario says so and is over. */
+    @Test
+    void flyingOutOfHerBubbleHeDropsOutAloneAndItIsOver() {
+        Chase chase = new Chase(1);
+        chase.readsWake = true;
+        chase.readAfter = Integer.MAX_VALUE;
+        ChaseScenario.Fly fly = new ChaseScenario.Fly(chase, Warp.Kind.NORMAL);
+        boolean set = false;
+        boolean slipped = false;
+        boolean engaged = false;
+        boolean left = false;
+        for (long now = 0; now < 30_000 && !fly.over(); now++) {
+            chase.tick(now);
+            fly.tick(new ShipKey(KESTREL), HIS, now, beats::add, notes::add);
+            Warp.Progress his = chase.progress(HIS);
+            if (!set) {
+                chase.drive(HIS.value() + " factor 3");
+                set = true;
+            } else if (!slipped && chase.scanHandle(HIS, new ShipKey(KESTREL)).isPresent()) {
+                chase.drive(HIS.value() + " slipstream 40 behind");
+                slipped = true;
+            } else if (slipped && !engaged && his.state() == Warp.State.READY && his.confirmed()) {
+                chase.drive(HIS.value() + " engage");
+                engaged = true;
+            } else if (!left && chase.chase(HIS) == Warp.ChaseJoin.IN_BUBBLE
+                    && now - chase.inOn.get(HIS.value()) == 200) {
+                // He flies 1,500 m from her: the production drive drops him out alone.
+                left = true;
+                chase.drives.get(HIS.value()).dropCause = Warp.DropCause.LEFT_BUBBLE;
+                chase.drives.get(HIS.value()).dropOut();
+                chase.inOn.remove(HIS.value());
+                chase.slipstreams.remove(HIS.value());
+            }
+        }
+        assertTrue(left, beats::toString);
+        assertTrue(fly.over(), beats::toString);
+        assertTrue(beats.contains("You flew out of her bubble and dropped out of warp alone."), beats::toString);
+        assertEquals(0, chase.kestrel().count("abort"), "she flies on without him");
+    }
 }
