@@ -84,8 +84,9 @@ sweep, so its contacts are disclosed exactly as any array's are.
 
 - **R9 across systems:** the long-range array hears within the space dimension's own reach; counting ships one or two
   lanes away (plan question 15) is not built.
-- **R10 in warp:** surveying the destination during a transit (plan question 13) is not built; a ship in the corridor
-  is blind (D7) and has no route origin.
+- **R10 in warp:** surveying the destination during a transit (plan question 13) is not built here; a ship in the
+  corridor is blind (D7) and has no route origin. Built since, from the charts only, by
+  [ADR-0193](0193-surveying-the-destination-during-warp.md).
 - **A Science console page** for the survey log and the flare forecast, and a Lumen read of the forecast alone beyond
   `survey_log`'s horizon line.
 - `sensors.cross_system` is read and reported but nothing consults it until R9's cross-system count is built.

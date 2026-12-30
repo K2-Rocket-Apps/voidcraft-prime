@@ -512,7 +512,9 @@ strength and edge. Vessels are never in it (they are ships; the ship sweep reads
 The pass runs every 20 ticks over at most 64 ships and 64 nearest objects a ship. The log is capped at 512 rows a ship
 and 131,072 in all (a row past a cap is refused and counted, never evicting), and saved in
 `<world>/voidcraft/navigation/space-survey.dat`: a newer schema is kept byte for byte with saves refused that run, a
-corrupt file is set aside as `.unreadable`. No sensor reads into or out of the warp corridor. `/voidcraftdev inspect
+corrupt file is set aside as `.unreadable`. No sensor reads into or out of the warp corridor; a ship in warp only
+surveys the end of her lane from the charts, and the file (schema 2) keeps those finds and that survey too
+([ADR-0193](decisions/0193-surveying-the-destination-during-warp.md)). `/voidcraftdev inspect
 survey <ship>` prints the log (see [`dev-commands.md`](dev-commands.md)); Lumen reads it with `survey_log`.
 
 `config/voidcraft-sensors.properties` holds the operator's switches: `sensors.anomaly_detection`,

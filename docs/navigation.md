@@ -64,8 +64,10 @@ part over every instrument she has working):
 
 A **resolved** destination (`ChartLevel.RESOLVED`, after `surveyed`) names a feature whose concealment is `partial` as
 a survey names an open one; `hidden` stays hidden. Lanes are followed only where the ship's own charts hold them.
-`sensors.survey_from_afar=false` in `config/voidcraft-sensors.properties` turns all of this off. Not built: surveying
-the destination during a warp transit (plan question 13); the corridor is blind to every sensor.
+`sensors.survey_from_afar=false` in `config/voidcraft-sensors.properties` turns all of this off. In warp the same
+instruments survey the end of her lane from the charts, from where she will come out, in a share of the trip set by
+their class ([ADR-0193](decisions/0193-surveying-the-destination-during-warp.md); [`warp.md`](warp.md), "Surveying the
+destination in warp"); the corridor stays blind to every other reading.
 
 ## The shipped charts
 

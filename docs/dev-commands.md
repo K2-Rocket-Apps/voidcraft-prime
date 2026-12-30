@@ -789,6 +789,11 @@ deepest reading, its distance and world bearing from her (0 north, 90 east), its
 built and shows life signs, and an anomaly's strength. It prints no coordinate. A ship outside `voidcraft:space` has no
 distance or bearing. At most 24 rows; the summary says how many were left out.
 
+Last comes what her instruments read ahead of her in warp (ADR-0193): `survey ahead in warp: none`, or `survey ahead in
+warp: toward <system> by <lane>` with each charting instrument's class and how far it has got (`done`, or a percentage),
+then `found ahead, newest first:`, one line a find (`<key> <LEVEL> by the <instrument> (<CLASS>) at tick <n>`), and how
+many older finds were left out. A ship with no charting instrument working while in transit has none.
+
 Typical faults: an instrument that adds nothing is unpowered, below its minimum health or switched off by the operator
 (`sensors.survey_from_afar=false`); an empty log with a space sensor fitted means nothing is in its range, or scanning in
 space is off (the first line says so).

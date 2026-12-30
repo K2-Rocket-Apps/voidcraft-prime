@@ -1176,6 +1176,10 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `survey_log` reads the same `SurveyReport`. Switches in `config/voidcraft-sensors.properties`,
   `-Dvoidcraft.sensors.space=off`. `python3 scripts/render-sensor-blocks.py` (`checkSensorBlocks`) draws the blocks.
   See [`docs/space-content.md`](docs/space-content.md) and [`docs/navigation.md`](docs/navigation.md).
+  In warp the charting scanners survey the end of her lane from the charts only ([ADR-0193](docs/decisions/0193-surveying-the-destination-during-warp.md):
+  `WarpDestinationSurvey`, `WarpSurveyPass`, `WarpSurveyRuntime`; finds and the survey saved in the same file, schema 2;
+  log `WARP-SURVEY found`; `inspect survey`'s "survey ahead in warp" lines; client `WarpSurveyView` on
+  `voidcraft:warp_survey`).
 - `scripts/halcyon-fighter-flight-smoke.sh` drives the Halcyon's fighter profile with XTest on a dedicated
   server and two real clients, retaining physical-motion, input, camera, lease and exit evidence. Reserve the
   Gradle build directory for the run; see [`docs/halcyon-flight-verification.md`](docs/halcyon-flight-verification.md).
