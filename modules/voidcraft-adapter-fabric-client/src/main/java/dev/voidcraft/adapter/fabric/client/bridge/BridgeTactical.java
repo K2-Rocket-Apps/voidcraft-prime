@@ -714,12 +714,10 @@ final class BridgeTactical {
     }
 
     private void foot(Box box) {
-        int y = box.bottom() - g.u(22);
-        int x = box.x() + (int) (box.w() * .42);
-        Box buttons = new Box(x, y, box.right() - x - 5, g.u(18));
-        g.key(cell(buttons, 0, 2, y, buttons.h()), t("i_cam"), CYAN, false,
-                () -> show(HoloPage.VIEW));
-        g.key(cell(buttons, 1, 2, y, buttons.h()), t("y_hologram"), CYAN, false, () -> show(HoloPage.TARGET));
+        int y = box.bottom() - g.u(24), h = g.u(18);
+        g.key(new Box(box.right() - g.u(212), y, g.u(86), h), t("i_cam"), CYAN, false, () -> show(HoloPage.VIEW));
+        g.pictured(new Box(box.right() - g.u(122), y, g.u(118), h), BridgeIcon.VIEW,
+                t("y_hologram"), CYAN, false, () -> show(HoloPage.TARGET), false);
     }
 
     private void popup() {
@@ -961,18 +959,28 @@ final class BridgeTactical {
                 ? upper(f.words(reading)) : t("unknown");
     }
 
-    private void diamond(int x, int y, int rgb) {
-        int r = g.u(4);
-        g.p.outline(new double[] {x - r, y, x, y - r, x + r, y, x, y + r}, 4, rgb, 1, 1.45);
+    private void contactArrow(Box key, BridgeIcon icon, Runnable action) {
+        g.button(key, CYAN, false, true);
+        icon.draw(g, key.x() + key.w() * .5, key.y() + key.h() * .5, g.u(11), INK, 1);
+        g.hit(key, action, null);
+    }
+
+    static String contactTitle(String name, long millis, boolean still) {
+        if (still || millis < 0) {
+            return name;
+        }
+        return name.substring(0, (int) Math.min(name.length(), millis / 30));
     }
 
     private final double[] lostAbility = new double[4];
     private long abilityAt, abilityToken;
 
     private void targetCard(Box box) {
-        int x = box.x() + 3, y = box.y() + 2, h = g.u(21);
-        int r = box.right() - 3;
-        g.key(new Box(x, y, h, h), "<", CYAN, false, () -> {
+        int x = box.x() + g.u(3), y = box.y() + g.u(3), h = g.u(21);
+        int r = box.right() - g.u(3), edge = box.y() + g.u(32);
+        g.p.shade(box.x(), box.y(), box.right(), edge, 0x02070c, .94, .94, .72, .72);
+        g.p.shade(box.x(), edge, box.right(), edge + g.u(10), 0x02070c, .72, .72, 0, 0);
+        contactArrow(new Box(x, y, h, h), BridgeIcon.LEFT, () -> {
             var ships = f.contacts.contacts();
             for (int i = 0; i < ships.size(); i++) {
                 if (ships.get(i).selected()) {
@@ -982,23 +990,25 @@ final class BridgeTactical {
             }
             screen.send(BUTTON_TACTICAL_DESIGNATE_NEXT);
         });
-        g.key(new Box(r - h, y, h, h), ">", CYAN, false, send(BUTTON_TACTICAL_DESIGNATE_NEXT));
-        Box name = new Box(x + h + 4, y, r - x - 2 * h - 8, h);
-        g.plate(name, 0x859bb5, .16, false);
+        contactArrow(new Box(r - h, y, h, h), BridgeIcon.RIGHT, send(BUTTON_TACTICAL_DESIGNATE_NEXT));
+        Box name = new Box(x + g.u(24), y, r - x - g.u(48), h);
+        int relation = f.designated == null || table.warming
+                ? CYAN : f.relationRgb(f.designated.relation().orElse(null));
+        g.button(name, relation, false, true);
         g.hit(name, () -> show(HoloPage.BATTLESPACE), null);
         if (table.warming) {
             incoming(name);
             return;
         }
-        if (f.designated != null) {
-            diamond(name.x() + g.u(9), y + h / 2, f.relationRgb(f.designated.relation().orElse(null)));
-        }
-        g.text(f.designated == null ? t("pick_a_ship") : upper(f.designatedLabel()),
-                name.x() + g.u(18), y + h * .5, name.w() * .68, WHITE);
-        g.right(range(), name.right() - 5, y + h * .5, name.w() * .3, DIM);
         if (f.designated == null) {
+            g.print(t("pick_a_ship"), name.x() + name.w() * .5, y + h * .5, name.w(), 1, WHITE, 1);
             return;
         }
+        BridgeIcon.CONTACT.draw(g, name.x() + 10.5 * g.k, y + h * .5, g.u(11), relation, 1);
+        String label = contactTitle(upper(f.designatedLabel()), table.buildMillis(f.designated.token().value()),
+                f.config.motionReduced());
+        g.text(label, name.x() + g.u(20), y + h * .5, name.w() * .68, WHITE);
+        g.right(range(), name.right() - g.u(6), y + h * .5, name.w() * .3, DIM);
         y += h + g.u(10);
         double px = box.x() + g.u(5);
         String caption = t("she_can");
@@ -1179,8 +1189,11 @@ final class BridgeTactical {
                         || ship.ageTicks() > 40 - f.reportHeldTicks) {
                     continue;
                 }
-                diamond(header.x() + g.u(9), mid, f.relationRgb(ship.relation().orElse(null)));
-                g.text(name(ship), header.x() + g.u(18), mid, header.w() * .68, WHITE);
+                BridgeIcon.CONTACT.draw(g, header.x() + 10.5 * g.k, mid, g.u(11),
+                        f.relationRgb(ship.relation().orElse(null)), 1);
+                long lead = table.reveal.warming(current, f.nowMs, f.config.motionReduced());
+                g.text(contactTitle(name(ship), lead, f.config.motionReduced()),
+                        header.x() + g.u(20), mid, header.w() * .68, WHITE);
                 if (ship.positioned()) {
                     double d = Math.hypot(Math.hypot(ship.positionX() - f.ownX, ship.positionZ() - f.ownZ),
                             ship.positionY() - f.ownY);
@@ -1273,7 +1286,9 @@ final class BridgeTactical {
         String[] labels = {"size", "blocks", "crew", "shield_code", "shield_facing", "plant_count",
                 "rated_power", "parts_found"};
         String[] values = {sizeBand(), unknown, deep ? crewReading() : unknown, frequency,
-                face < 0 ? unknown : faceValue(face, facePercent(face)), deep ? plants(count) : unknown,
+                face < 0 ? unknown : Component.translatable("voidcraft.tactical.bridge.facing_charge",
+                        facePercent(face), faceName(face).toLowerCase(Locale.ROOT)).getString(),
+                deep ? plants(count) : unknown,
                 deep ? rating() : unknown, deep && !parts.isEmpty() ? String.valueOf(parts.size()) : unknown};
         for (int i = 0; i < labels.length; i++) {
             int ink = values[i].equals(unknown) ? DIM : i == 5 && count.online() == 0 ? RED : WHITE;
@@ -1292,7 +1307,11 @@ final class BridgeTactical {
             int left = rows.x() + area.third() * (width + g.u(3));
             int row = heading + g.u(area.upper() ? 11 : 26);
             g.paint(left, row, width, g.u(13), 3, colour, blend(0x0a1a24, colour, .28), 0x060f16, 1, 1, .9);
-            var region = Component.translatable("voidcraft.tactical.aim.key.area." + lower(area));
+            String region = t(switch (area.third()) {
+                case 0 -> "front";
+                case 1 -> "middle";
+                default -> "back";
+            });
             String label = seen ? Component.translatable("voidcraft.tactical.bridge.area_age",
                     region, age).getString() : t("not_seen");
             g.print(label, left + width * .5, row + 6.5 * g.k, width - g.u(3), 1, seen ? WHITE : DIM, 1);

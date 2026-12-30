@@ -13,6 +13,17 @@ import org.junit.jupiter.api.Test;
 
 class TacticalSegmentTest {
     @Test
+    void contactHeaderTypesAtThirtyMillisecondsPerCharacterUnlessMotionIsReduced() {
+        String name = "#1 HOSTILE";
+        assertEquals("", BridgeTactical.contactTitle(name, 29, false));
+        assertEquals("#", BridgeTactical.contactTitle(name, 30, false));
+        assertEquals("#1", BridgeTactical.contactTitle(name, 60, false));
+        assertEquals(name, BridgeTactical.contactTitle(name, 600, false));
+        assertEquals(name, BridgeTactical.contactTitle(name, 0, true));
+        assertEquals(name, BridgeTactical.contactTitle(name, -1, false));
+    }
+
+    @Test
     void infoRegionsRequireAMatchingCellAndNeverRememberWithdrawnReports() {
         var marker = new HullSilhouetteProjection.Marker(11, 20, 15, -.77f, .2f, .29f);
         var hull = new HullSilhouetteProjection(new ContactToken(4), 16, 5, 8, new java.util.BitSet(),

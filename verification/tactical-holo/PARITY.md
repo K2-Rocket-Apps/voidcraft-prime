@@ -687,6 +687,22 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
 
 ## Current handover
 
+- [x] Run 144 corrected the arrow glyphs, the contact strip and its
+      30 ms name reveal, and the CAM and HOLOGRAM keys. INFO now uses
+      FRONT, MIDDLE and BACK. The five-pixel drag cut to 57% and VIEW
+      returned it to 100% with lock held. The interactive client reached
+      DONE on the primary display with quality 840, five contacts,
+      DEEP, LOCKED and no fire or engagement order. Verified 518 tests,
+      clean format and both architecture checks. All 18 viewer tabs
+      loaded. The four controls use 144. The six-page film uses 141.
+      Against the demo the mean channel error on the left arrow fell
+      from 22.66 to 7.03 and the footer from 28.24 to 18.35. The six
+      region readings still differ because their source data differ.
+- [ ] Recheck the cut pose while the INFO sheet is open. Tac.stage
+      suspends automatic spin for the sheet, independently of the last
+      manual drag. Timings between separately taken stills may also
+      differ. Compare elapsed time in the moving camera.
+
 - [x] Run 143 opened INFO from the folded readout and closed it with
       the corner key. VIEW restored the cut from 57% to 100%. TARGET
       remained locked with no fire or engagement. Verified 517 tests
