@@ -262,6 +262,7 @@
 -keep class dev.voidcraft.model.station.CommandPayload$TractorLengthPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$TractorModePayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$TractorStrengthPayload { *; }
+-keep class dev.voidcraft.model.station.CommandPayload$TractorSwitchPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$TransportWindowAnswerPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$TransportWindowPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$TransportWindowPolicyPayload { *; }
@@ -292,6 +293,7 @@
 -keep class dev.voidcraft.model.station.StationCommandKind { *; }
 -keep class dev.voidcraft.model.station.StationRole { *; }
 -keep class dev.voidcraft.model.tractor.TractorAim { *; }
+-keep class dev.voidcraft.model.tractor.TractorEmitterSwitch { *; }
 -keep class dev.voidcraft.model.tractor.TractorMode { *; }
 -keep class dev.voidcraft.model.transporter.InhibitorMode { *; }
 -keep class dev.voidcraft.model.viewscreen.ViewerRequest { *; }
