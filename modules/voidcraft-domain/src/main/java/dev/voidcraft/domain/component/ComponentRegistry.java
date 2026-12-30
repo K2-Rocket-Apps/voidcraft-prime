@@ -25,6 +25,8 @@ import dev.voidcraft.model.thread.ThreadRole;
 import dev.voidcraft.model.thread.TickPhase;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -70,6 +72,12 @@ public final class ComponentRegistry {
     private final Map<ShipKey, ComponentSpatialIndex> physicalSpatialByShip = new LinkedHashMap<>();
     private final Map<ShipKey, Map<CapabilityId, LinkedHashSet<ComponentKey>>> capabilityByShip =
             new LinkedHashMap<>();
+    /**
+     * Each ship's live components that are impaired: not {@link ComponentOperatingState#OPERATIONAL}, or below full
+     * health. Kept by {@link #putLive} and {@link #removeLive}, the only writers of {@link #byId}, so it always names
+     * exactly the impaired records {@link #byId} holds and {@link #countImpairedByCapability} need not read the rest.
+     */
+    private final Map<ShipKey, Set<ComponentKey>> impairedByShip = new HashMap<>();
     private final Set<ShipKey> dirtyShips = new LinkedHashSet<>();
     private final Set<ShipKey> retiredShips = new LinkedHashSet<>();
     private final Map<ShipKey, Long> dirtyGeneration = new LinkedHashMap<>();
@@ -398,12 +406,12 @@ public final class ComponentRegistry {
                 tick,
                 cause,
                 before.grade());
-        byId.put(after.key(), after);
+        putLive(after);
         ComponentEvent event = new ComponentEvent.Updated(before, after, tick, cause);
         try {
             publish(event);
         } catch (RuntimeException thrown) {
-            byId.put(before.key(), before);
+            putLive(before);
             throw thrown;
         }
         markDirty(ship);
@@ -440,14 +448,14 @@ public final class ComponentRegistry {
             events.add(new ComponentEvent.Updated(before, after, tick, ComponentCause.DAMAGE));
         }
         List<ComponentEvent.Updated> batch = List.copyOf(events);
-        batch.forEach(event -> byId.put(event.after().key(), event.after()));
+        batch.forEach(event -> putLive(event.after()));
         return Optional.of(batch);
     }
 
     /** Restores a batch that has never been published. */
     @CalledIn(TickPhase.P8_COMMIT)
     public void rollbackDamageBatch(List<ComponentEvent.Updated> events) {
-        events.forEach(event -> byId.put(event.before().key(), event.before()));
+        events.forEach(event -> putLive(event.before()));
     }
 
     /** The transaction is durable in memory. Listener failures are feedback degradation only. */
@@ -510,7 +518,7 @@ public final class ComponentRegistry {
                 tick,
                 cause,
                 before.grade());
-        byId.put(after.key(), after);
+        putLive(after);
         spatialOf(ship).put(after.key(), placement.cell());
         if (after.origin() == ComponentOrigin.PHYSICAL) {
             physicalSpatialOf(ship).put(after.key(), placement.cell());
@@ -519,7 +527,7 @@ public final class ComponentRegistry {
         try {
             publish(event);
         } catch (RuntimeException thrown) {
-            byId.put(before.key(), before);
+            putLive(before);
             spatialOf(ship).put(before.key(), before.placement().cell());
             if (before.origin() == ComponentOrigin.PHYSICAL) {
                 physicalSpatialOf(ship).put(before.key(), before.placement().cell());
@@ -764,6 +772,33 @@ public final class ComponentRegistry {
         for (ComponentKey key : keys) {
             ComponentRecord record = byId.get(key);
             if (record != null && test.test(record)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /**
+     * How many of {@link #byCapability} are impaired: not {@link ComponentOperatingState#OPERATIONAL}, or below full
+     * health. It is {@link #countByCapability} with that test, but reads only the ship's impaired components, which on
+     * an undamaged hull are none: a Helm console asks for her degraded engines every tick.
+     *
+     * @param ship the ship
+     * @param capability the capability
+     * @return the count
+     */
+    public int countImpairedByCapability(ShipKey ship, CapabilityId capability) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(capability, "capability");
+        Set<ComponentKey> impaired = impairedByShip.get(ship);
+        Map<CapabilityId, LinkedHashSet<ComponentKey>> byCapability = capabilityByShip.get(ship);
+        LinkedHashSet<ComponentKey> keys = byCapability == null ? null : byCapability.get(capability);
+        if (impaired == null || keys == null) {
+            return 0;
+        }
+        int count = 0;
+        for (ComponentKey key : impaired) {
+            if (keys.contains(key)) {
                 count++;
             }
         }
@@ -1247,6 +1282,7 @@ public final class ComponentRegistry {
             throw new IllegalArgumentException("next key value must be positive, got " + resumeAt);
         }
         byId.clear();
+        impairedByShip.clear();
         byShip.clear();
         orderedByShip.clear();
         physicalOrderedByShip.clear();
@@ -1348,7 +1384,7 @@ public final class ComponentRegistry {
     }
 
     private void index(ComponentRecord record) {
-        byId.put(record.key(), record);
+        putLive(record);
         byShip.computeIfAbsent(record.ship(), ignored -> new LinkedHashSet<>()).add(record.key());
         orderedByShip
                 .computeIfAbsent(record.ship(), ignored -> new TreeSet<>(
@@ -1375,7 +1411,7 @@ public final class ComponentRegistry {
     }
 
     private void unindex(ComponentRecord record) {
-        byId.remove(record.key());
+        removeLive(record.key());
         LinkedHashSet<ComponentKey> shipKeys = byShip.get(record.ship());
         if (shipKeys != null) {
             shipKeys.remove(record.key());
@@ -1427,6 +1463,36 @@ public final class ComponentRegistry {
                 capabilityByShip.remove(record.ship());
             }
         }
+    }
+
+    /** The one way a record becomes live, or replaces the live record of its key. */
+    private void putLive(ComponentRecord record) {
+        ComponentRecord previous = byId.put(record.key(), record);
+        if (previous != null) {
+            forgetImpaired(previous);
+        }
+        if (impaired(record)) {
+            impairedByShip.computeIfAbsent(record.ship(), ignored -> new HashSet<>()).add(record.key());
+        }
+    }
+
+    /** The one way a key stops being live. */
+    private void removeLive(ComponentKey key) {
+        ComponentRecord previous = byId.remove(key);
+        if (previous != null) {
+            forgetImpaired(previous);
+        }
+    }
+
+    private void forgetImpaired(ComponentRecord record) {
+        Set<ComponentKey> keys = impairedByShip.get(record.ship());
+        if (keys != null && keys.remove(record.key()) && keys.isEmpty()) {
+            impairedByShip.remove(record.ship());
+        }
+    }
+
+    private static boolean impaired(ComponentRecord record) {
+        return record.operatingState() != ComponentOperatingState.OPERATIONAL || !record.health().isIntact();
     }
 
     private ComponentSpatialIndex spatialOf(ShipKey ship) {

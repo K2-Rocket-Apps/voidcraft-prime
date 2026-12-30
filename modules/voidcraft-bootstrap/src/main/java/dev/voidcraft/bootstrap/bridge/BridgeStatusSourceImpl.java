@@ -770,9 +770,7 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
     }
 
     private int degradedActuatorCount(ShipKey ship) {
-        return components.countByCapability(ship, ThrusterTypes.PROPULSION_ACTUATOR,
-                record -> record.operatingState() != ComponentOperatingState.OPERATIONAL
-                        || !record.health().isIntact());
+        return components.countImpairedByCapability(ship, ThrusterTypes.PROPULSION_ACTUATOR);
     }
 
     @Override
