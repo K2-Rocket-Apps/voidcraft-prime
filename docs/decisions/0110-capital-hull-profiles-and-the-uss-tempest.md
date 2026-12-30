@@ -231,6 +231,20 @@ Without one, she keeps the hold her build gave her until `scenario stop`. A hull
 as her build left her: the clamp holds whatever pose her assembly produced, and says so in a beat if that is over the
 tolerance.
 
+### D9, amended again (2026-12-30): no pylons where she has no weight
+
+In `voidcraft:space` a hull weighs nothing (`DimensionGravity.SPACE` is 0), so a pylon there carries nothing, and the
+warp drive turns a ship in place onto her lane as she charges (ADR-0171 Amendment 7). The Cosco's two saucer pylons stand
+108 blocks tall up to her plating (clearance 0, she is not clamped), inside the circle her 523 m hull sweeps. On the
+first headless warp run of 2026-12-30 her flight trace showed her, with no force on her, going from 1.3 to 15.7 m/s
+under steady small contact residuals, one of 23.17 m/s, to a top speed of 18.0 m/s, ending pitched 14 to 16 degrees and
+rolled 20: she was swung through her own pylons. `CoscoSandbox.raisesPylons` now raises none in a dimension with no
+gravity, and the run's notes say so ("no drydock pylons raised: she has no weight here ..."). On a world with weight
+nothing changes: there the pylons carry her and the drive does not swing her (it swings only in space).
+`DrydockClampTest.aHullWithNoWeightIsRaisedNoPylonsToBeTurnedThrough` is the test (red as a compile error before the
+method existed). The second headless run raised none and logged the note; the knock that remained came from the
+corvettes, which ADR-0171 Amendment 15 deals with.
+
 ## Consequences
 
 - The Tempest costs less to run than the Cosco, by how much depending on what is measured: on a dedicated server

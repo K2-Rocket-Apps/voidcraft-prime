@@ -600,6 +600,42 @@ gap over 1.3 s after boot.
   tests. Whether the 8 s is gone needs a play run of an emergency Cosco warp with the `=` camera, judged by the
   server's tick log and `PLACE-SETTLE` lines.
 
+## Amendment 15 (2026-12-30): she is not swung through the ships around her
+
+The live run of 2026-12-30 (02:08) refused the Cosco's ENGAGE as `TOO_FAST` while she was READY and nobody flew her.
+Amendment 7 swings a ship in place onto her lane while she charges, and Amendment 14 turns her in place as she engages.
+The circle a 523 m by 266 m hull sweeps about her centre is 293 m across the half-diagonal; the fleet scenario lays its
+corvettes 58 to 150 m from her. On the headless fleet warp her swing began at 09:25:56 (`WARP-TURN turn=-135
+ticks=260`); the flight trace has corvette 5 (58 m off her beam) taking a 58.4 m/s residual at 09:26:10 and the Cosco
+one of 45.07 m/s at 09:26:14, and her pose went to 40.6 m/s and then coasted at 13.5 m/s (a capital hull has no drag).
+Over 40 m/s is a `TOO_FAST` refusal; under it, the engage is taken with her still drifting. With one busy process per
+core the same swing put 24.8 m/s into corvette 5 and threw it off at 52 m/s.
+
+- Before she is swung, and again before either hard turn or turn in place at engage, `WarpRuntime.crowding` asks the
+  ship locator which hulls stand in that circle (`WarpTurnRoom`: a level disc of her horizontal half-diagonal with
+  margin, at the heights she spans; a hull counts when its box's nearest point is inside it). A ship there leaves her
+  unturned: the swing is marked as one the field does not turn, so no torque is published and she is held still at
+  engage, and `WARP-TURN ... not swung: N other ship(s) in her turning circle` or `WARP-ALIGN ... not turned in place`
+  is logged. The crew are told when the lane is more than the align tolerance off. The corridor move already carries
+  the lane's heading and places her riders turned with her, so she still comes out bow first.
+- What it does not do: a ship that comes into the circle after the swing has begun is not seen until engage; world
+  blocks (an asteroid, a station) in the circle are not looked for; and she leaves the place she charged in on her old
+  heading rather than turned, which only a player watching her go can see.
+- The circle's box is asked for in tiles (`WarpTurnRoom.queries`) no larger than the locator answers for, and a tile it
+  does not answer counts as crowded. The first run with the check in asked for the Cosco's 594 m box whole; the Valkyrien
+  Skies locator refuses any edge over 256 m (`REQUEST_TOO_LARGE`), the refusal was read as nobody there, and she was
+  swung again (`WARP-TURN turn=-135 ticks=260`, then `WARP-ALIGN turn=-55`). `clearArrival` reads the same refusal the
+  same way for a hull that large, so a capital ship's arrival is never stepped clear of another; that is older than
+  this amendment and is not changed here.
+- `WarpTurnRoomTest` (nine cases: her circle, the corvette off her beam, a ship far off, in the corner of the box but
+  outside the circle, above and below, another dimension, the query box, her tiles, a tall hull's tiles) was red as a
+  compile error before each method existed.
+- After, on the same headless fleet warp: `WARP-TURN ship=ship#1 request=1 turn=-135 not swung: 2 other ship(s) in her
+  turning circle` at ARM, `WARP-ALIGN ... not turned in place` at engage, every flight-trace summary of the Cosco and
+  the five corvettes `max_speed=0.000 max_residual=0.0000` from ARM to the corridor, ENGAGE taken at READY, both moves
+  with `riders=1`, and her arrival on her lane at heading -135.0 and at rest. No chunk of hers was forgotten by the
+  participant; from ARM to the end no tick reached 1 s (worst 888 ms, the autosave) at 20.0 ticks a second.
+
 ## Evidence
 
 - Unit: `WarpMachineTest`, `WarpDriveModelTest`, `WarpRecoveryTest`, `WarpCommandHandlerTest`, `WarpStoreTest`,

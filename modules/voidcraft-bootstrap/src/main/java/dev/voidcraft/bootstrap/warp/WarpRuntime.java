@@ -933,9 +933,23 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                     config.turnBankDegrees()).levelling(lies), yaw);
             swings.put(key, swing);
             sources.helm().holdHeadingForWarp(key, true);
-            LOGGER.info("WARP-TURN ship={} request={} turn={} ticks={}", key, record.request(), Math.round(off),
-                    swing.turn.ticks());
-            if (Math.abs(off) > dev.voidcraft.model.warp.WarpHeading.ALIGN_TOLERANCE_DEGREES) {
+            int crowd = crowding(ship);
+            if (crowd > 0) {
+                // The 2026-12-30 Cosco: swung in place, her 523 m hull ran through the corvette 58 m off her beam
+                // and was knocked to 40 m/s, so her engage was refused TOO_FAST with nobody at her Helm. Crowded, she
+                // is not turned here at all: the corridor move carries her onto her lane's heading.
+                swing.stuck = true;
+                LOGGER.warn("WARP-TURN ship={} request={} turn={} not swung: {} other ship(s) in her turning circle;"
+                        + " the corridor move turns her", key, record.request(), Math.round(off), crowd);
+                if (Math.abs(off) > dev.voidcraft.model.warp.WarpHeading.ALIGN_TOLERANCE_DEGREES) {
+                    sources.crewMessage().accept(key, "Too close to other ships to come about: we go on this heading"
+                            + " and come onto our lane in the corridor.");
+                }
+            } else {
+                LOGGER.info("WARP-TURN ship={} request={} turn={} ticks={}", key, record.request(), Math.round(off),
+                        swing.turn.ticks());
+            }
+            if (crowd == 0 && Math.abs(off) > dev.voidcraft.model.warp.WarpHeading.ALIGN_TOLERANCE_DEGREES) {
                 sources.crewMessage().accept(key, "The warp field has the helm: coming about onto our lane.");
             }
         } else {
@@ -1798,7 +1812,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         Optional<ShipKinematics> motion = ships.state().kinematicsOf(ship).value();
         Optional<WarpLeg> leg = record.leg();
         if (swing != null && !swing.stuck && motion.isPresent() && leg.isPresent()
-                && !linedUp(key, leg.get(), motion.get())) {
+                && !linedUp(key, leg.get(), motion.get()) && crowding(ship) == 0) {
             direction(key, leg.get()).ifPresent(d -> {
                 double lane = dev.voidcraft.model.warp.WarpHeading.yawDegrees(
                         dev.voidcraft.model.warp.WarpHeading.alongLane(d.x(), d.z()));
@@ -1812,6 +1826,55 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         }
         ships.holdStill(key, true);
         alignForEngage(ship, record);
+    }
+
+    /**
+     * How many other ships stand in the circle her hull sweeps turning in place about her centre
+     * ({@link dev.voidcraft.model.warp.WarpTurnRoom}); 0 when her own pose or box is not known.
+     */
+    private int crowding(ShipHandle ship) {
+        Optional<ShipFrame> frame = ships.state().frameOf(ship).value();
+        Optional<BlockRegion> extent = ships.blocks().extentOf(ship).value();
+        if (frame.isEmpty() || extent.isEmpty()) {
+            return 0;
+        }
+        AABB box = worldBox(frame.get(), extent.get());
+        double dx = extent.get().max().x() - extent.get().min().x() + 1 + 2 * BUBBLE_MARGIN;
+        double dz = extent.get().max().z() - extent.get().min().z() + 1 + 2 * BUBBLE_MARGIN;
+        dev.voidcraft.model.warp.WarpTurnRoom room = new dev.voidcraft.model.warp.WarpTurnRoom(
+                frame.get().dimension(), new WorldPoint((box.minX + box.maxX) / 2, 0, (box.minZ + box.maxZ) / 2),
+                0.5 * Math.hypot(dx, dz), box.minY, box.maxY);
+        // Asked tile by tile: the locator refuses a box larger than it answers for, and a refusal read as "nobody"
+        // swung the Cosco on the first run with this check in. A tile it does not answer counts as crowded.
+        Map<ShipKey, ShipHandle> near = new LinkedHashMap<>();
+        int crowd = 0;
+        for (WorldAabb tile : room.queries(ships.locator().maxIntersectionEdgeMetres())) {
+            Optional<List<ShipHandle>> found = ships.locator().shipsIntersecting(tile).value();
+            if (found.isEmpty()) {
+                LOGGER.warn("WARP-TURN ship={} the ship locator did not answer for part of her turning circle ({});"
+                        + " counted as crowded", ship.ship(), tile);
+                return 1;
+            }
+            found.get().forEach(other -> near.putIfAbsent(other.ship(), other));
+        }
+        for (ShipHandle other : near.values()) {
+            if (other.ship().equals(ship.ship())) {
+                continue;
+            }
+            Optional<ShipFrame> at = ships.state().frameOf(other).value();
+            Optional<BlockRegion> hull = ships.blocks().extentOf(other).value();
+            // A ship the locator places there whose box cannot be read is counted: better left unturned than run into.
+            if (at.isEmpty() || hull.isEmpty() || room.crowdedBy(aabbOf(at.get().dimension(),
+                    worldBox(at.get(), hull.get())))) {
+                crowd++;
+            }
+        }
+        return crowd;
+    }
+
+    private static WorldAabb aabbOf(dev.voidcraft.model.space.DimensionKey dimension, AABB box) {
+        return new WorldAabb(dimension, new WorldPoint(box.minX, box.minY, box.minZ),
+                new WorldPoint(box.maxX, box.maxY, box.maxZ));
     }
 
     /** A turn in place onto her lane, being carried out by the engine. */
@@ -1835,6 +1898,13 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         Rotation to = dev.voidcraft.model.warp.WarpHeading.alongLane(lane.get().x(), lane.get().z());
         float turn = (float) dev.voidcraft.model.warp.WarpHeading.turnDegrees(yawOf(frame.get()),
                 dev.voidcraft.model.warp.WarpHeading.yawDegrees(to));
+        int crowd = crowding(ship);
+        if (crowd > 0) {
+            // Turned in place, her hull would be put through theirs. The corridor move carries the lane's heading.
+            LOGGER.warn("WARP-ALIGN ship={} request={} turn={} not turned in place: {} other ship(s) in her turning"
+                    + " circle; the corridor move turns her", ship.ship(), record.request(), Math.round(turn), crowd);
+            return;
+        }
         Motion target = new Motion(new ShipFrame(frame.get().dimension(), frame.get().modelAnchor(),
                 frame.get().worldAnchor(), to, frame.get().scale()), WorldVector.ZERO, WorldVector.ZERO);
         for (Rider rider : rosters.getOrDefault(ship.ship(), List.of())) {
