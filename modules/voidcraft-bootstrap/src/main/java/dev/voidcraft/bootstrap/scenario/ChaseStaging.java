@@ -81,8 +81,9 @@ final class ChaseStaging {
      * @return the line
      */
     static String aboardChaser(Warp.Kind kind, String ship, List<String> others, int goSeconds) {
+        // "more come", not "more ships come": with four more by Riptide the line was one letter too long, and cut.
         String with = others.isEmpty() ? "" : " " + others.size() + (others.size() == 1 ? " more ship comes"
-                : " more ships come") + " with you: " + String.join(", ", others) + ".";
+                : " more come") + " with you: " + String.join(", ", others) + ".";
         return "You are on the " + ship + ". The " + ChaseScenario.QUARRY + " is already in " + way(kind)
                 + ", ahead of you. You go after her in " + goSeconds + " s." + with + " Press " + MOVIE_KEY
                 + " to watch it like the Movie.";
@@ -111,9 +112,8 @@ final class ChaseStaging {
      */
     static String aboardHelm(String ship, int factor) {
         return "You are at the " + ship + "'s Helm. The " + ChaseScenario.QUARRY + " is already in warp, at factor "
-                + factor + ". Your warp scanner reads her wake: on the Helm's chase page set your factor, order"
-                + " SLIPSTREAM on her and pick your side. The chase is yours. Press " + MOVIE_KEY
-                + " to watch it like the Movie.";
+                + factor + ". Your scanner reads her wake: on the Helm's chase page set your factor, order"
+                + " SLIPSTREAM on her and pick a side. Press " + MOVIE_KEY + " to watch it like the Movie.";
     }
 
     /** @return the drive's way, as he is told it */
@@ -127,7 +127,10 @@ final class ChaseStaging {
 
     /**
      * The caption a line is shown as: its first sentence the title, the rest its second line; a title in capitals is
-     * a warning. Cut to the caption's limits.
+     * a warning. Nothing is cut with dots (the owner's live test of 30 Dec): a first sentence too long for a title is
+     * broken at its last comma, colon or word that fits, and the rest of it begins the second line. The lines a chase
+     * tells all fit so ({@code ChaseScenarioTest}); a second line too long for its limit would lose its last words at
+     * a sentence or a word, still without dots.
      *
      * @param line what he is told
      * @param holdTicks how long it is shown
@@ -140,6 +143,13 @@ final class ChaseStaging {
         String rest = end < 0 ? "" : text.substring(end + 1).strip();
         boolean warning = title.chars().anyMatch(Character::isLetter)
                 && title.equals(title.toUpperCase(Locale.ROOT));
+        if (title.length() - (title.endsWith(".") ? 1 : 0) > ScenarioCaption.TITLE_LIMIT) {
+            int at = breakAt(title, ScenarioCaption.TITLE_LIMIT);
+            String more = title.substring(at + 1).strip();
+            title = title.substring(0, at).strip();
+            more = more.isEmpty() ? more : Character.toUpperCase(more.charAt(0)) + more.substring(1);
+            rest = rest.isEmpty() ? more : more + " " + rest;
+        }
         // The Movie shows its words without a full stop; a question or a cry keeps its mark.
         if (title.endsWith(".")) {
             title = title.substring(0, title.length() - 1);
@@ -147,7 +157,7 @@ final class ChaseStaging {
         if (title.isEmpty()) {
             title = "...";
         }
-        return new ScenarioCaption(cut(title, ScenarioCaption.TITLE_LIMIT), cut(rest, ScenarioCaption.LINE_LIMIT),
+        return new ScenarioCaption(title, fit(rest, ScenarioCaption.LINE_LIMIT),
                 warning, Math.max(1, Math.min(ScenarioCaption.MAX_HOLD_TICKS, holdTicks)));
     }
 
@@ -162,7 +172,30 @@ final class ChaseStaging {
         return -1;
     }
 
-    private static String cut(String text, int limit) {
-        return text.length() <= limit ? text : text.substring(0, limit - 3).stripTrailing() + "...";
+    /** Where a title breaks: its last comma, colon or semicolon within the limit, else its last space. */
+    private static int breakAt(String text, int limit) {
+        for (int i = Math.min(limit, text.length() - 1); i > 0; i--) {
+            char c = text.charAt(i);
+            if ((c == ',' || c == ':' || c == ';') && i + 1 < text.length() && text.charAt(i + 1) == ' ') {
+                return i;
+            }
+        }
+        int space = text.lastIndexOf(' ', limit);
+        return space > 0 ? space : limit;
+    }
+
+    /** A second line within its limit: whole sentences while they fit, else whole words; never dots. */
+    private static String fit(String text, int limit) {
+        if (text.length() <= limit) {
+            return text;
+        }
+        for (int i = limit - 1; i > 0; i--) {
+            char c = text.charAt(i);
+            if ((c == '.' || c == '!' || c == '?') && text.charAt(i + 1) == ' ') {
+                return text.substring(0, i + 1);
+            }
+        }
+        int space = text.lastIndexOf(' ', limit);
+        return space > 0 ? text.substring(0, space) : text.substring(0, limit);
     }
 }

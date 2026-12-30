@@ -5,6 +5,7 @@ import dev.voidcraft.adapter.fabric.farhull.FarHullNetworking;
 import dev.voidcraft.adapter.vs.VsDormantHull;
 import dev.voidcraft.adapter.vs.VsServerSettings;
 import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.contract.farhull.FarHullBlocksWire;
 import dev.voidcraft.contract.farhull.FarHullWire;
 import dev.voidcraft.contract.farhull.HelloGate;
 import dev.voidcraft.domain.farhull.FarHullBreachStream;
@@ -14,6 +15,7 @@ import dev.voidcraft.domain.farhull.FarHullPalette;
 import dev.voidcraft.domain.farhull.FarHullShapes;
 import dev.voidcraft.domain.farhull.FarHullSight;
 import dev.voidcraft.domain.farhull.FarHullStream;
+import dev.voidcraft.domain.farhull.HullBlockShells;
 import dev.voidcraft.model.farhull.FarHullEntry;
 import dev.voidcraft.model.farhull.FarHullLevel;
 import dev.voidcraft.model.ship.LifecycleReason;
@@ -103,6 +105,8 @@ public final class FarHullRuntime implements FarHullNetworking.Handler {
     private final FarHullConfig config;
     private final FarHullInterest.Config interest;
     private final FarHullShapes shapes;
+    /** ADR-0182 Amendment 2: the outside blocks of a break-in's hulls, read as they are demanded. */
+    private final HullBlockShells<List<byte[]>> blockShells;
     private final FarHullFileStore store;
     private final ThreadPoolExecutor mesher = worker("voidcraft-far-hull-mesh", 4);
     private final ThreadPoolExecutor io = worker("voidcraft-far-hull-io", 32);
@@ -126,6 +130,7 @@ public final class FarHullRuntime implements FarHullNetworking.Handler {
     private long dormantAt = Long.MIN_VALUE / 2;
     private long motionBytes;
     private long shapeBytes;
+    private long blockBytes;
     private long refused;
     private long peakTickBytes;
     private int rotation;
@@ -179,10 +184,15 @@ public final class FarHullRuntime implements FarHullNetworking.Handler {
         this.interest = config.interest(load);
         FarHullPalette tints = type -> FabricFarHullTints.tint(type.namespace(), type.path());
         this.shapes = new FarHullShapes(ships.directory(), ships.blocks(), tints, mesher);
-        this.breachLanes = new FarHullBreaches(shapes, hidden);
+        this.blockShells = new HullBlockShells<>(ships.directory(), ships.blocks(),
+                type -> FabricFarHullTints.seeThrough(type.namespace(), type.path()), mesher,
+                FarHullBlocksWire::bodies);
+        this.breachLanes = new FarHullBreaches(shapes, blockShells, hidden);
         this.store = new FarHullFileStore(server.getWorldPath(LevelResource.ROOT).resolve("voidcraft")
                 .resolve("far-hulls"));
         ships.blocks().addStructureListener(shapes);
+        ships.blocks().addStructureListener(blockShells);
+        blockShells.onOutcome(FarHullRuntime::told);
         shapes.onFinished(this::save);
         ships.lifecycle().addLifecycleListener(transition -> {
             if (transition.to() == ShipLifecycleState.RETIRED) {
@@ -193,6 +203,7 @@ public final class FarHullRuntime implements FarHullNetworking.Handler {
                 if (!deleted) {
                     return; // she is still dormant in the engine: keep her shape, in memory and on disk
                 }
+                blockShells.forget(key);
                 ships.engineIdFor(key).ifPresent(id -> {
                     dormantShapes.remove(id);
                     retired.put(id, server.getTickCount() + 0L);
@@ -300,6 +311,7 @@ public final class FarHullRuntime implements FarHullNetworking.Handler {
             }
         }
         shapes.tick(tick);
+        blockShells.tick(tick);
         retired.values().removeIf(at -> tick - at > RETIRED_TICKS);
         if (tick % STEALTH_TICKS == 0) {
             keepStealth();
@@ -662,29 +674,34 @@ public final class FarHullRuntime implements FarHullNetworking.Handler {
     /** @return the bytes sent from one queue, or -1 when the client stopped listening and the queue was emptied */
     private int drain(ServerPlayer player, FarHullLane lane, FarHullLane credit, int spentBefore, int total,
             long tick) {
-        int spent = 0;
-        while (!lane.queue.isEmpty()) {
-            FarHullLane.Outgoing next = lane.queue.peek();
-            byte[] piece = next.pieces.get(next.next);
-            // The first piece of a tick always fits the total, however low the operator set it.
-            int all = spentBefore + spent;
-            if (piece.length > credit.credit || (all > 0 && all + piece.length > total)) {
-                break;
+        return FarHullLane.drain(lane, credit, spentBefore, total, tick, (piece, bytes) -> {
+            if (piece.blocks) {
+                if (!FarHullNetworking.sendBlocks(player, bytes)) {
+                    return false;
+                }
+                blockBytes += bytes.length;
+                return true;
             }
-            if (!FarHullNetworking.sendShape(player, piece)) {
-                lane.queue.clear();
-                lane.levels.clear();
-                return -1;
+            if (!FarHullNetworking.sendShape(player, bytes)) {
+                return false;
             }
-            credit.credit -= piece.length;
-            spent += piece.length;
-            shapeBytes += piece.length;
-            if (++next.next == next.pieces.size()) {
-                lane.levels.remove(lane.queue.poll().key);
-                lane.sent(next, tick);
-            }
+            shapeBytes += bytes.length;
+            return true;
+        });
+    }
+
+    /** What a read of a hull's blocks came to, in the log: built, or too large and why (ADR-0182 Amendment 2). */
+    private static void told(HullBlockShells.Outcome<List<byte[]>> outcome) {
+        if (outcome.ready() != null) {
+            HullBlockShells.Ready<List<byte[]>> ready = outcome.ready();
+            LOGGER.info("FAR-HULL-BLOCKS built ship={} incarnation={} revision={} blocks={} sections={} bytes={}"
+                    + " readTicks={}", ready.ship(), ready.epoch().value(), ready.revision(), ready.blocks(),
+                    ready.sections(), ready.encoded().stream().mapToInt(body -> body.length).sum(),
+                    ready.readTicks());
+        } else {
+            LOGGER.info("FAR-HULL-BLOCKS too large ship={} incarnation={}: {}; she is drawn as her far hull",
+                    outcome.ship(), outcome.epoch().value(), outcome.tooLarge());
         }
-        return spent;
     }
 
     private void save(FarHullShapes.Shape shape) {
@@ -718,6 +735,7 @@ public final class FarHullRuntime implements FarHullNetworking.Handler {
                 (long) interest.innerRadius(), viewers.size(), motionBytes, shapeBytes, peakTickBytes, refused,
                 dormant.size(), breachLanes.size()));
         lines.add("  shapes: " + shapes.describe());
+        lines.add("  blocks (ADR-0182 Amendment 2): " + blockShells.describe() + " blockBytes=" + blockBytes);
         for (Viewer viewer : viewers.values()) {
             ServerPlayer player = server.getPlayerList().getPlayer(viewer.player);
             lines.add("  viewer " + (player == null ? viewer.player : player.getGameProfile().getName()) + " range="

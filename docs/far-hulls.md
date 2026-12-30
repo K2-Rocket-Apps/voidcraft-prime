@@ -81,6 +81,14 @@ from the corridor's demand), `sending` (a player is sent a ship's incarnation an
 have gone to that player) and `deaf` (the player's client does not listen on `far_hull_breach`; everything goes again
 once it does).
 
+A break-in's ships are also sent as their real outside blocks (ADR-0182 Amendment 2), to the same crews, on
+`voidcraft:far_hull_blocks`, after all their levels and inside the same budgets: her outside shell and one block more
+behind glass, as block states by section, never her inside, a block entity or a name. Read from resident sections only
+(16 a tick, on the worker thread), and only for a hull of at most 65,536 shell blocks and 4,194,304 cells in her box
+(the Tempest fits, the Cosco does not). The client holds them by id and incarnation (`FarHullClient.breachBlocks`) and
+draws her far hull until they are complete. The server logs `FAR-HULL-BLOCKS built` (or `too large`, with why),
+`sending`, `whole` and `deaf`, with the ticks before the tear.
+
 A ship that warps while this client holds only her far hull is not left standing until the stream drops her
 (`FarHullWarp`, `FarHullWarps`). The warp's outside picture finds her far hull where the event says she is, by place:
 the hull whose extent holds the point, which is her anchor. A point no far hull's extent holds is a ship this client

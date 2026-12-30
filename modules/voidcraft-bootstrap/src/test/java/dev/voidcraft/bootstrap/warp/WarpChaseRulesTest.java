@@ -358,14 +358,15 @@ class WarpChaseRulesTest {
     }
 
     @Test
-    void onlyTheBreakInRaisesRedAlertAndAHiddenChaserRaisesNoneAboardHim() {
-        assertEquals(List.of(HER, HOST),
-                WarpChaseRules.alarmed(Warp.BreachStage.BREAKING_IN, HER, HOST, false));
-        assertEquals(List.of(HER), WarpChaseRules.alarmed(Warp.BreachStage.BREAKING_IN, HER, HOST, true),
+    void onlyTheTearRaisesRedAlertAndOnlyAboardTheShipWhoseBubbleItIs() {
+        assertEquals(List.of(HOST), WarpChaseRules.alarmed(Warp.BreachStage.TEAR, HER, HOST, false),
+                "her own crew know she is breaking in: the alarm is for those she breaks in on");
+        assertEquals(List.of(), WarpChaseRules.alarmed(Warp.BreachStage.TEAR, HER, HOST, true),
                 "the alarm would give her away");
-        for (Warp.BreachStage stage : List.of(Warp.BreachStage.CLOSING, Warp.BreachStage.TEAR,
+        for (Warp.BreachStage stage : List.of(Warp.BreachStage.CLOSING, Warp.BreachStage.BREAKING_IN,
                 Warp.BreachStage.JOINED, Warp.BreachStage.FAILED)) {
-            assertEquals(List.of(), WarpChaseRules.alarmed(stage, HER, HOST, false), stage.name());
+            assertEquals(List.of(), WarpChaseRules.alarmed(stage, HER, HOST, false),
+                    stage.name() + ": the wall is not breached yet, or was long ago");
         }
     }
 

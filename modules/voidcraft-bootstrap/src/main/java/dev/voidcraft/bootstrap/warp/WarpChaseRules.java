@@ -453,8 +453,10 @@ final class WarpChaseRules {
     }
 
     /**
-     * ADR-0187 D7 and D13: the ships raised to red alert by a stage: both at the break-in, and the host only when
-     * the chaser is not hidden from all his crew.
+     * ADR-0187 D7 and D13: the ships raised to red alert by a stage: only the host, the ship whose bubble it is, and
+     * only at the {@link Warp.BreachStage#TEAR}, when the wall is really breached (the owner's live test of 30 Dec:
+     * raised at the notice, it said so five seconds early, and aboard the chaser it warned her crew of themselves).
+     * None when her stealth hides her from all his crew: the alarm would give her away.
      *
      * @param stage the stage
      * @param chaser the ship breaking in
@@ -463,10 +465,11 @@ final class WarpChaseRules {
      * @return those ships
      */
     static List<ShipKey> alarmed(Warp.BreachStage stage, ShipKey chaser, ShipKey host, boolean hiddenFromAllOfHis) {
-        if (stage != Warp.BreachStage.BREAKING_IN) {
+        Objects.requireNonNull(chaser, "chaser");
+        if (stage != Warp.BreachStage.TEAR || hiddenFromAllOfHis) {
             return List.of();
         }
-        return hiddenFromAllOfHis ? List.of(chaser) : List.of(chaser, host);
+        return List.of(host);
     }
 
     /**
