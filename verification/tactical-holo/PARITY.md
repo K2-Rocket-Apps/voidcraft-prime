@@ -687,6 +687,46 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
 
 ## Current handover
 
+- [x] Run 129 opened revision 5fdff710c in a new interactive range.
+      Run 126 saved all dimensions. At DONE the new window was focused
+      on the primary display at (480, 246), 1600 by 900. Contact 1 was
+      DEEP and LOCKED at quality 984. The other four shapes were present
+      at resolution 16. There was no fire or engagement order. The local
+      review links use 127 for the six still pairs and Disable chapters,
+      124 for POWER and HOLD and 87 for the separate TARGET orbit.
+      The viewer identifies the older footage. Approval remains open.
+
+- [x] Rejected a centered test placement in isolated run 128. Both
+      scans and all five returns were present at lock. At the first
+      volley the phaser bank reported one OWN_HULL and one OFFLINE.
+      Torpedoes hit but the first reactor was still healthy when signal
+      quality fell to 177 then zero. The server broke lock and the order
+      stopped with lock_changed before a confirmed Disable. The harness
+      failed the run as intended. Restored the 33-block offset and
+      compared the scenario and two probe files against the main tree.
+      The 1,922-frame diagnostic capture is separate from the page pairs.
+
+- [x] Run 127 corrected the firing inset's direction of travel. The
+      inset uses the tangent of its elevation (0.34) while the main
+      camera uses 0.30 radians. The requested elevation stays relative
+      to the deck for contacts above and below. The eye remains on the
+      permitted chase orbit with the same clearance and loaded-world
+      checks. The previous 126 playtest remained open during recording.
+- [x] The new reference capture and 127 both drag right by 96 pixels
+      on CAMERA. The game requested yaw −0.36 and pitch 0.30. Before
+      the drag the automatic sweep ran on different phases of the
+      simulation clocks. The visible hull angles were +7.2° in the demo
+      and −5.4° in the game. After the drag the lit hull spanned 527
+      and 522 pixels and rose by 4.1° and 1.9° respectively. These
+      angles measure the slope of the lit silhouette in the image.
+      They do not measure the camera's pitch.
+- [x] Recorded 1,619 game frames, played nine paired sections at normal
+      and quarter speed and verified 14 review tabs. Whole-ship Disable
+      fired 24 shots with 18 hits. The stop took 34.67 s from FIRE.
+      The new demo recording shows the stop card after 2.90 s. The
+      507 selected tests including seven lens tests passed with no
+      skips and clean format, source and bytecode checks.
+
 - [x] Run 126 opened the same badge revision as 125 on the primary
       display at (480, 246), 1600 by 900, focused. The previous world
       saved all dimensions. Automation reached DONE with contact 1 at
