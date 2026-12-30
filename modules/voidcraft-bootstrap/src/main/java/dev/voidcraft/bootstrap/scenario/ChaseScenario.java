@@ -13,6 +13,8 @@ import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockFacing;
 import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.warp.ChaseBerths;
@@ -280,6 +282,23 @@ public final class ChaseScenario implements ScenarioDefinition {
         return hull == CastHull.ENDEAVOUR ? EndeavourHull.BRIDGE_STANDING : ResolutionHull.BRIDGE_STANDING;
     }
 
+    /**
+     * Where the player is put aboard and what they face, in her blueprint's cells: in {@code chase-fly}, which tells
+     * them they are at her Helm, before the Helm and looking at it, one press of use from opening it; in the chases
+     * they watch, on the bridge's centreline facing the bow.
+     *
+     * @param hull the ship they are put aboard
+     * @param mode the chase they are in
+     * @return their standing
+     */
+    static Standing standFor(CastHull hull, Mode mode) {
+        BlockCell bridge = bridgeOf(hull);
+        if (mode == Mode.FLY) {
+            return Standing.atHelm(hull.blueprint(), bridge);
+        }
+        return new Standing(bridge, bridge.offset(0, 1, 60));
+    }
+
     private static CastHull hullOf(ScenarioRun run, String role) {
         CastHull hull = CastHull.cast(run, role, QUARRY_ROLE.equals(role) ? QUARRY_HULL : CastHull.ENDEAVOUR);
         if (!HULLS.contains(hull)) {
@@ -330,7 +349,7 @@ public final class ChaseScenario implements ScenarioDefinition {
             names.add(ships.get(i).name());
         }
         CrewedShip player = ships.get(aboard);
-        BlockCell bridge = bridgeOf(hulls.get(aboard));
+        Standing bridge = standFor(hulls.get(aboard), mode);
         if (mode == Mode.FLY) {
             Fly fly = new Fly(orders, kind, ships.get(0).name());
             java.util.function.Predicate<ScenarioRun> tick = r -> {
@@ -400,7 +419,7 @@ public final class ChaseScenario implements ScenarioDefinition {
     }
 
     /** Brings him aboard with the words for it, unless the chase was over before he could be. */
-    private static void board(ScenarioRun run, CrewedShip aboard, BlockCell bridge, boolean over, String line) {
+    private static void board(ScenarioRun run, CrewedShip aboard, Standing bridge, boolean over, String line) {
         if (over) {
             return;
         }
@@ -523,7 +542,7 @@ public final class ChaseScenario implements ScenarioDefinition {
     }
 
     /** Puts the player on the bridge of the ship they ride, facing her bow, and tells them what comes. */
-    private static void bring(ScenarioRun run, CrewedShip aboard, BlockCell bridge, String line) {
+    private static void bring(ScenarioRun run, CrewedShip aboard, Standing bridge, String line) {
         ScenarioContext ctx = run.context();
         if (ctx.request().player().isEmpty()) {
             run.note("no player to bring aboard: the chase runs by itself");
@@ -532,12 +551,13 @@ public final class ChaseScenario implements ScenarioDefinition {
         UUID player = ctx.request().player().orElseThrow();
         ScenarioShip ship = aboard.ship(ctx);
         ScenarioReadouts readouts = new ScenarioReadouts(ctx.systems());
-        WorldPoint stand = readouts.world(ship, ship.local(bridge)).orElseThrow(
+        ShipFrame frame = readouts.frame(ship).orElseThrow(
                 () -> new ScenarioException(ship.name() + " has no readable frame"));
-        WorldPoint bow = readouts.world(ship, ship.local(bridge.offset(0, 1, 60))).orElseThrow(
-                () -> new ScenarioException(ship.name() + " has no readable frame"));
-        WorldPoint feet = new WorldPoint(stand.x(), stand.y() - 0.5, stand.z());
-        ScenarioStage.ObserverSnapshot before = ctx.stage().boardPlayerAcross(player, SpaceDimension.KEY, feet, bow)
+        BlockCell at = ship.local(bridge.feet());
+        WorldPoint feet = frame.toWorld(new ModelPoint(at.x() + 0.5, at.y() + Standing.FEET_LIFT, at.z() + 0.5));
+        WorldPoint toward = frame.toWorld(ship.local(bridge.look()).centreInModel());
+        ScenarioStage.ObserverSnapshot before = ctx.stage().boardPlayerAcross(player, SpaceDimension.KEY, feet,
+                toward)
                 .orElseThrow(() -> new ScenarioException("the player has left"));
         ctx.resources().hold("the player, brought aboard", () -> {
             if (!ctx.stage().returnPlayerAcross(before)) {
