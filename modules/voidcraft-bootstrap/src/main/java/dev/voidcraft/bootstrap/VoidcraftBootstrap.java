@@ -471,6 +471,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private RuntimeState runtime;
     /** Keeps a store's I/O failure in P10 out of the server tick (the 2026-12-12 Windows crash). */
     private final PersistenceGuard persistenceGuard = new PersistenceGuard(LOGGER);
+    /** chasestage: the stores written on threads of their own, flushed at each world save and closed at stop. */
+    private final WriteBehindStores writeBehind = new WriteBehindStores(LOGGER);
     private volatile DevCommandContext devContext;
     private dev.voidcraft.bootstrap.collision.CollisionRange collisionRange;
     /** Issue #745: {@code /voidcraftdev ship space}; composed only with the developer commands. */
@@ -764,6 +766,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ServerLifecycleEvents.SERVER_STOPPING.register(this::stopRuntime);
         ServerTickEvents.START_SERVER_TICK.register(this::startTick);
         ServerTickEvents.END_SERVER_TICK.register(this::endTick);
+        if (slowTicks != null) {
+            ServerTickEvents.START_WORLD_TICK.register(level -> slowTicks.levelStarted(
+                    level.dimension().location().toString()));
+            ServerTickEvents.END_WORLD_TICK.register(level -> slowTicks.levelEnded(
+                    level.dimension().location().toString()));
+        }
         net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
             if (entity instanceof net.minecraft.server.level.ServerPlayer player) {
                 dev.voidcraft.bootstrap.match.MatchRuntime match = matchRuntime;
@@ -3812,8 +3820,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
         Path shieldDirectory = server.getWorldPath(LevelResource.ROOT)
                 .resolve("voidcraft")
                 .resolve("shields");
-        ShieldPersister shieldPersister = new ShieldPersister(
-                new FileShieldStore(shieldDirectory, new ShieldCodec()));
+        // chasestage: written on a thread of their own; the playtest's server thread waited 854 ms in one force.
+        dev.voidcraft.persistence.shield.WriteBehindShieldStore shieldFiles =
+                new dev.voidcraft.persistence.shield.WriteBehindShieldStore(
+                        new FileShieldStore(shieldDirectory, new ShieldCodec()), LOGGER::error);
+        writeBehind.add(shieldFiles);
+        ShieldPersister shieldPersister = new ShieldPersister(shieldFiles);
         try {
             shieldPersister.loadAll(shields);
         } catch (RuntimeException corruptOrUnsupported) {
@@ -3853,8 +3865,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
         Path allocationDirectory = server.getWorldPath(LevelResource.ROOT)
                 .resolve("voidcraft")
                 .resolve("power-alloc");
-        PowerAllocationPersister allocationPersister = new PowerAllocationPersister(
-                new FilePowerAllocationStore(allocationDirectory, new PowerAllocationFrameCodec()));
+        dev.voidcraft.persistence.power.WriteBehindPowerAllocationStore allocationFiles =
+                new dev.voidcraft.persistence.power.WriteBehindPowerAllocationStore(
+                        new FilePowerAllocationStore(allocationDirectory, new PowerAllocationFrameCodec()),
+                        LOGGER::error);
+        writeBehind.add(allocationFiles);
+        PowerAllocationPersister allocationPersister = new PowerAllocationPersister(allocationFiles);
         try {
             allocationPersister.loadAll(allocation);
         } catch (RuntimeException corruptOrUnsupported) {
@@ -3866,8 +3882,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         Path reactorDirectory = server.getWorldPath(LevelResource.ROOT)
                 .resolve("voidcraft")
                 .resolve("reactor");
-        ReactorPersister reactorPersister = new ReactorPersister(
-                new FileReactorStore(reactorDirectory, new ReactorFrameCodec()));
+        dev.voidcraft.persistence.power.WriteBehindReactorStore reactorFiles =
+                new dev.voidcraft.persistence.power.WriteBehindReactorStore(
+                        new FileReactorStore(reactorDirectory, new ReactorFrameCodec()), LOGGER::error);
+        writeBehind.add(reactorFiles);
+        ReactorPersister reactorPersister = new ReactorPersister(reactorFiles);
         try {
             reactorPersister.loadAll(reactors);
         } catch (RuntimeException corruptOrUnsupported) {
@@ -4561,7 +4580,24 @@ public final class VoidcraftBootstrap implements ModInitializer {
     /** What each whole tick costs, for {@code space stats} and the match's tick lines; the server thread's alone. */
     private final ServerTickMeter tickMeter = new ServerTickMeter();
 
+    /** A line for each tick over {@code -Dvoidcraft.slowTickLog} ms, by phase; {@code null} unless asked for. */
+    private final SlowTickLog slowTicks =
+            SlowTickLog.fromProperty(LoggerFactory.getLogger("voidcraft/slow-tick")::info);
+
     private void startTick(MinecraftServer server) {
+        if (slowTicks == null) {
+            startTickWork(server);
+            return;
+        }
+        slowTicks.serverTickStarted();
+        try {
+            startTickWork(server);
+        } finally {
+            slowTicks.voidcraftStartDone();
+        }
+    }
+
+    private void startTickWork(MinecraftServer server) {
         tickMeter.start();
         collisionWorkNanos = 0;
         var match = matchRuntime;
@@ -4847,6 +4883,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
      * times before this event, so only this measure includes what Voidcraft does here (ADR-0109 D12).
      */
     private void endTick(MinecraftServer server) {
+        if (slowTicks != null) {
+            slowTicks.voidcraftEndStarted();
+        }
         try {
             runEndTick(server);
             if (collisionRange != null) { collisionRange.tick(); }
@@ -4874,6 +4913,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.bootstrap.bugreport.BugRecorderService recorder = bugRecorder;
             if (recorder != null) {
                 recorder.endTick();
+            }
+            if (slowTicks != null) {
+                slowTicks.serverTickEnded(server.getTickCount(),
+                        tickCost.map(dev.voidcraft.bootstrap.match.ServerTickCost::gcMillis).orElse(0L),
+                        tickCost.map(dev.voidcraft.bootstrap.match.ServerTickCost::cpuNanos).orElse(-1L));
             }
         }
     }
@@ -5728,6 +5772,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             } catch (RuntimeException failure) {
                 LOGGER.error("Voidcraft drone fleet persistence did not flush during shutdown", failure);
             }
+            // chasestage: after every flush above has handed its last states over, the threads write them and stop.
+            writeBehind.closeAll();
             try {
                 dev.voidcraft.application.crew.CrewTickDriver crew = crews;
                 dev.voidcraft.persistence.crew.CrewPersister crewSaves = crewPersister;

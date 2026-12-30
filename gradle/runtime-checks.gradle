@@ -135,6 +135,18 @@ tasks.matching { it.name == "runServer" || it.name == "runClient" }.configureEac
         String runJfr = System.getProperty("voidcraft.runJfr")
         if (runJfr != null && runJfr.matches("[A-Za-z0-9_./-]{1,200}\\.jfr")) {
             it.jvmArgs("-XX:StartFlightRecording=filename=" + runJfr + ",settings=profile,dumponexit=true")
+            // Without it a sample inside an inlined method is put on the nearest safepoint, often another method.
+            it.jvmArgs("-XX:+UnlockDiagnosticVMOptions", "-XX:+DebugNonSafepoints")
+        }
+        // A line in the server log for every whole tick longer than so many ms, by phase (SlowTickLog).
+        String slowTickLog = System.getProperty("voidcraft.slowTickLog")
+        if (slowTickLog != null && slowTickLog.matches("[0-9]{1,5}")) {
+            it.jvmArgs("-Dvoidcraft.slowTickLog=" + slowTickLog)
+        }
+        // ADR-0030: the world half of a ship's physics residency, off for a before-and-after run only.
+        String worldResidency = System.getProperty("voidcraft.vs.worldResidency")
+        if (worldResidency != null && worldResidency.matches("true|false")) {
+            it.jvmArgs("-Dvoidcraft.vs.worldResidency=" + worldResidency)
         }
         // A G1 log of the game JVM, written where asked, so a tick over a second can be matched to a collection
         // (plan Phase 11a, scripts/solo-skirmish-measure.sh); the R710 harness passes the same flag remotely.

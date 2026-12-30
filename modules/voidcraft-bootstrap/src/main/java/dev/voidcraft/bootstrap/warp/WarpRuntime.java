@@ -1322,8 +1322,10 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     private final WarpGroups groups = new WarpGroups();
     /** What each grouped ship's crew were last told of her group, so leaving it is told once. */
     private final Map<ShipKey, Warp.Group> groupTold = new HashMap<>();
-    /** How often a group is told to its crews, ticks. */
+    /** How often a group is looked at for a change to tell its crews, ticks. */
     private static final int GROUP_TELL_TICKS = 10;
+    /** How often a group that has not changed is told again, for a crew member who came aboard since, ticks. */
+    static final int GROUP_REFRESH_TICKS = 40;
     /** How long a ship of a group waits past her own spin-up for her leader to snap before she goes alone, ticks. */
     private static final int GROUP_WAIT_TICKS = 100;
 
@@ -1614,8 +1616,10 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             }
             grouped.add(ship);
             Warp.Group told = new Warp.Group(engineId.get(), mates);
-            groupTold.put(ship, told);
-            crewOf(ship, players).forEach(player -> WarpPackets.send(player, told));
+            Warp.Group was = groupTold.put(ship, told);
+            if (retellGroup(was, told, clock)) {
+                crewOf(ship, players).forEach(player -> WarpPackets.send(player, told));
+            }
         }
         for (java.util.Iterator<Map.Entry<ShipKey, Warp.Group>> it = groupTold.entrySet().iterator(); it.hasNext();) {
             Map.Entry<ShipKey, Warp.Group> was = it.next();
@@ -1625,6 +1629,20 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 it.remove();
             }
         }
+    }
+
+    /**
+     * Whether a grouped ship's crews are sent her group now: when it changed, and otherwise every
+     * {@value #GROUP_REFRESH_TICKS} ticks for whoever came aboard since. Re-sending it unchanged every 10 ticks was
+     * a client log line twice a second for each crew member (the 2026-12-29 chase).
+     *
+     * @param was what her crews were last told, or null
+     * @param now her group now
+     * @param clock the warp clock, ticks
+     * @return whether it is sent
+     */
+    static boolean retellGroup(Warp.Group was, Warp.Group now, long clock) {
+        return was == null || !was.equals(now) || clock % GROUP_REFRESH_TICKS == 0;
     }
 
     // ------------------------------------------------------------------------------------------- ADR-0187 chase

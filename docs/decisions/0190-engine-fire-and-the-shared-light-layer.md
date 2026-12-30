@@ -23,8 +23,10 @@ wide, a main engine throws a long lance with shock diamonds, a lift engine a hea
 block decides which, and its class how big.
 
 D3. **A fire has a life** (`EngineFires`). It lights from the nozzle out, eases to its thrust, surges when that jumps,
-tears off and flies away when cut, and leaves a hot throat. It coughs when the engine is damaged. A fire begins only for
-an engine the server says is burning.
+and heats its throat. It coughs when the engine is damaged. A fire begins only for an engine the server says is burning,
+and ends with it: the frame after an engine is cut there is no flame, no hot throat, no light on the hull and no wake of
+it. Until 2026-12-29 the flame tore off for 1.1 s and the throat cooled for some four seconds more; the owner saw light on
+engines that were off, and asked for none.
 
 D4. **It touches the world.** The view behind the gas wavers, the hull and ground are lit from the picture's own depth by
 the 16 strongest jets, and a jet breaks on the world block it blows against. At most 128 jets are drawn in a view.

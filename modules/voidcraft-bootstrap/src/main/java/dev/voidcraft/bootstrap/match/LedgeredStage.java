@@ -252,6 +252,11 @@ final class LedgeredStage implements ScenarioStage {
     }
 
     @Override
+    public void caption(Optional<UUID> player, dev.voidcraft.contract.scenario.ScenarioCaption caption) {
+        stage.caption(player, caption);
+    }
+
+    @Override
     public OptionalLong lastServerTickNanos() {
         return stage.lastServerTickNanos();
     }

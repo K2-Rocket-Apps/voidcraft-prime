@@ -150,6 +150,16 @@ public final class ScenarioRun {
     }
 
     /**
+     * Puts words on the player's picture beside the chat (chasestage, 2026-12-30), for a view where chat cannot be
+     * read.
+     *
+     * @param caption the words
+     */
+    public void caption(dev.voidcraft.contract.scenario.ScenarioCaption caption) {
+        context.caption(caption);
+    }
+
+    /**
      * Records a beat in the run's own record and the server log, but not in the player's chat: for
      * news that comes and goes by the second, such as an alert raised and cleared, which the HUD's
      * alert panel already shows and which buried the view in chat (ADR-0094). {@code scenario status}

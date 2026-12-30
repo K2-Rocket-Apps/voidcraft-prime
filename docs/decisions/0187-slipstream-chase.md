@@ -199,6 +199,34 @@ Each is told in the Movie's words (`wordsInv`), short, and its title says CHASE;
 unchanged and says GROUP WARP. All are in the cast picker (ADR-0138) by the roles `quarry` and `chaser_1` to
 `chaser_5` (`chaser` for `chase-fly`), each an Endeavour or one of the Resolution's five versions.
 
+#### D11, as amended on 2026-12-30: set up before he is aboard
+
+The owner played `chase` and said: "2 ships launch, I'm in, then 2 behind me. It needs to make sense to me, and like in
+the movie." He was brought aboard first and then watched the setup happen round him. Now everything that takes time
+happens before he is aboard, while he waits where he stood and is told it is being set up (`ChaseStaging`):
+
+- A step `stage` after the builds ticks the same chase until, in `chase`, the Kestrel has been in warp at least 3 s and
+  every chaser still in it waits only to be sent (READY, confirmed, settled: charged, signed off and turned), or the
+  first has waited half a minute for the rest. Then he is brought aboard, and his ship goes 5 s later
+  (`GO_AFTER_BOARD_TICKS`): the chasers go at the later of her transit + 8 s and boarding + 5 s, so her lead, and with it
+  the CLOSING beat 17 s before the tear, is never earlier than before. After two minutes he is brought aboard as it
+  stands.
+- In `chase-quarry` the Kestrel waits charged for him; he is brought aboard when she and the chasers wait only to be
+  sent, and she goes 5 s later. In `chase-fly` he is brought to the Helm 1 s after she is in warp; he still arms his
+  own ship (SLIPSTREAM is his order), so his first 5 s are his.
+- He is told, in order: "Setting up: building ...", "Setting up: the drives are charging ...", "Setting up: the Kestrel
+  is in warp. Taking you aboard.", then aboard who he is, whom he chases and what comes ("You are on the Endeavour. The
+  Kestrel is already in warp, ahead of you. You go after her in 5 s. Press = to watch it like the Movie."), then the
+  Movie's words at its beats. With `chase 2` to `chase 5` the others are named aboard and as each is in.
+- One chaser by default (it was two). The Kestrel is a Resolution unless another is cast: another class from her
+  Endeavour chasers, the Endeavour's two-deck sister with a warp drive, a bridge, air and gravity, and under 4,096 blocks,
+  so the Kestrel and five chasers still keep the six-ship and 6 x 4,096-block bubble rules
+  (`theKestrelIsAnotherClassAndTheWholeCastFitsOneBubble`).
+- Every line he is told also goes to his client on `voidcraft:scenario_caption` (`ScenarioCaption`: title, second line,
+  warning, ticks shown), replaced by the next and gone after its time, for the picture to draw.
+- The run logs `CHASE-STAGE herTransit|boarded|go|closing tick=...` (run ticks) whether or not a player is aboard, so a
+  windowless server shows the timing.
+
 ### D12. The ships of a break-in are shown from the corridor
 
 Until the tear the chaser and the host are in corridor slots 20 km apart, so neither client holds the other, and for

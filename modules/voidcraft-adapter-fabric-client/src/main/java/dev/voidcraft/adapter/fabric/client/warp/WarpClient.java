@@ -58,6 +58,8 @@ public final class WarpClient {
     private static final int RED = 0xFF5A5A;
 
     private static long lastSecondarySkyLog;
+    /** The last warp group logged, so an unchanged re-send is not logged again. Client thread. */
+    private static Warp.Group lastGroup;
 
     private WarpClient() {
     }
@@ -95,7 +97,11 @@ public final class WarpClient {
                 if (client.getConnection() != handler) {
                     return;
                 }
-                LOGGER.info("WARP-CLIENT group ship={} mates={}", group.ship(), group.mates());
+                if (!group.equals(lastGroup)) {
+                    // Logged when it changed; the server re-sends an unchanged group now and then for late boarders.
+                    LOGGER.info("WARP-CLIENT group ship={} mates={}", group.ship(), group.mates());
+                    lastGroup = group;
+                }
                 VISUALS.grouped(group);
             });
         });
