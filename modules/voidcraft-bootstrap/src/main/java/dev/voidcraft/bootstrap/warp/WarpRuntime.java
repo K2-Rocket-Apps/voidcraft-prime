@@ -2129,8 +2129,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             }
         }
         breakIns.told(chaser, host, stage, clock, recordOf(chaser).request(), recordOf(host).request());
-        // Red through each ship's own alert book, as every alert is raised; it lapses by itself after the film. Not
-        // for a host whose crew her stealth hides her from, all of them: the alarm would give her away.
+        // Red through the host's own alert book, as every alert is raised, at the tear and not before; it lapses by
+        // itself after the film. Never aboard her, and not for a host whose crew her stealth hides her from, all of
+        // them: the alarm would give her away.
         for (ShipKey ship : WarpChaseRules.alarmed(stage, chaser, host, hiddenFrom.test(chaser, NOBODY_ABOARD))) {
             sources.alarm().accept(ship, dev.voidcraft.model.alert.ShipAlertKind.SLIPSTREAM_BREACH);
         }

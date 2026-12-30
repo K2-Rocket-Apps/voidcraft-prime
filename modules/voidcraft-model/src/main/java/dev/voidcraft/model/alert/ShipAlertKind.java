@@ -283,10 +283,11 @@ public enum ShipAlertKind {
             CommandDomain.POWER, CommandDomain.COMMAND, CommandDomain.DAMAGE_CONTROL),
 
     /**
-     * ADR-0187 C7: a ship is breaking into this ship's warp bubble, or this ship into another's. Raised once at the
-     * break-in's notice, through the same book as every alert: red from 100 ticks before the tear to the end of the
-     * film 4.4 s after it, then it lapses and her level is what her own alerts make it. Announced: the wall straining
-     * and the tear are felt by everyone aboard. Appended, so every kind before it keeps its number on the wire.
+     * ADR-0187 C7: another ship has torn into this ship's warp bubble. Raised once at the tear, aboard the ship whose
+     * bubble it is and never aboard the one breaking in (her crew know; the owner's live test of 30 Dec), through the
+     * same book as every alert: red from the tear for 10 s, past the film's fight, then it lapses and her level is what
+     * her own alerts make it. Not raised when the chaser's stealth hides her from all the host's crew. Announced: the
+     * tear is felt by everyone aboard. Appended, so every kind before it keeps its number on the wire.
      */
     SLIPSTREAM_BREACH(AlertLevel.CRITICAL, AlertLevel.CRITICAL, SubjectType.NONE, 200, Visibility.ANNOUNCED,
             CommandDomain.NAVIGATION, CommandDomain.COMMAND);
