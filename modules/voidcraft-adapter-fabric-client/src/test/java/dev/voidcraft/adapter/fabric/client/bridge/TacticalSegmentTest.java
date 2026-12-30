@@ -9,6 +9,27 @@ import org.junit.jupiter.api.Test;
 
 class TacticalSegmentTest {
     @Test
+    void observerMarkUsesTheDisclosedHorizontalFaceInTheShipCamera() {
+        var cam = dev.voidcraft.client.tactical.holo.HoloCam.orbit(0, 0, 400, 300, 0, .35, 4, 0, 0, 0, 1.3);
+        var box = new Box(0, 0, 400, 300);
+        double[] point = new double[4];
+        double[] expected = new double[4];
+        for (var side : dev.voidcraft.model.shield.ShieldRegion.values()) {
+            boolean shown = BridgeTable.observerSpot(cam, box, side.ordinal(), .8, -.06, 1, point);
+            var normal = side.outwardAxis();
+            assertEquals(normal.y() == 0, shown);
+            if (shown) {
+                assertTrue(cam.project(1.55 * normal.x(), -.70, 1.55 * normal.z(), expected));
+                assertEquals(expected[0], point[0], 1e-6);
+                assertEquals(expected[1], point[1], 1e-6);
+            }
+        }
+        assertFalse(BridgeTable.observerSpot(cam, box, -1, 1, 0, 1, point));
+        assertFalse(BridgeTable.observerSpot(cam, box, 6, 1, 0, 1, point));
+        assertFalse(BridgeTable.observerSpot(cam, new Box(0, 0, 100, 100), 1, 1, 0, 1, point));
+    }
+
+    @Test
     void onlyCompletedOrdersHoldTheShotInsetOpenForFourSeconds() {
         assertEquals(Math.exp(-.9), BridgeTactical.insetStep(1, .1, false, false, -1), 1e-9);
         assertEquals(0, BridgeTactical.insetStep(1, .1, true, false, -1));

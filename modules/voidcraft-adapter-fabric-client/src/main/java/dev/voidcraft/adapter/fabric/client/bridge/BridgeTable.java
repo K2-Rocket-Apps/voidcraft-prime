@@ -474,7 +474,8 @@ final class BridgeTable {
         pitch = oldPitch;
     }
 
-    void ship(TacticalHoloScreen screen, boolean own, boolean shields, List<TargetDesk.Part> parts) {
+    void ship(TacticalHoloScreen screen, boolean own, boolean shields, List<TargetDesk.Part> parts,
+            int observerFace) {
         TacticalHoloFrame f = g.f;
         HullSilhouetteClientState.Shell target = !own && !f.foreignTarget && f.designated != null
                 ? HullSilhouetteClientState.shown(f.designated.token(), f.science).orElse(null) : null;
@@ -690,12 +691,35 @@ final class BridgeTable {
             }
             if (own) {
                 ownSignals(f, shields, calm, lift, scale);
+            } else if (target != null && observerSpot(camera, area, observerFace, scale, lift, g.k, a)) {
+                g.pass(BridgePrograms.GLASS);
+                g.p.ring(a[0], a[1], g.k, CYAN, .6, 2 * g.k);
+                double alpha = g.p.alpha;
+                g.p.alpha *= .9;
+                String label = net.minecraft.network.chat.Component.translatable("voidcraft.tactical.bridge.you")
+                        .getString();
+                g.print(label, a[0] + .5 * g.k, a[1] + 7.5 * g.k, g.u(28), 1, CYAN, 1);
+                g.p.alpha = alpha;
             }
         } finally {
             if (depth) {
                 TacticalSurface.clearDepth();
             }
         }
+    }
+
+    // Use the centre of the disclosed sector. A vertical sector gives us no direction
+    // on the horizontal rim of the light table.
+    static boolean observerSpot(HoloCam camera, Box area, int face, double scale, double lift,
+            double unit, double[] point) {
+        if (face < 0 || face >= 4) {
+            return false;
+        }
+        var normal = dev.voidcraft.model.shield.ShieldRegion.values()[face].outwardAxis();
+        return camera.project(normal.x() * 1.24 / scale, (-.62 - lift) / scale,
+                normal.z() * 1.24 / scale, point)
+                && point[0] > area.x() + 14 * unit && point[0] < area.right() - 34 * unit
+                && point[1] > area.y() + 44 * unit && point[1] < area.bottom() - 32 * unit;
     }
 
     private void ownSignals(TacticalHoloFrame f, boolean shields, boolean calm, double lift, double scale) {

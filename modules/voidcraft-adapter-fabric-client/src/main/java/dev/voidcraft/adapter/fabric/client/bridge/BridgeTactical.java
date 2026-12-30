@@ -412,10 +412,10 @@ final class BridgeTactical {
                             screen.focusAt = f.nowMs;
                         }
                         table.outOfFight = outOfFight();
-                        table.ship(screen, false, false, parts);
+                        table.ship(screen, false, false, parts, toward());
                     }
                     case BATTLESPACE, FLEET -> plot(box);
-                    case WEAPONS, DEFENSE -> table.ship(screen, true, page == HoloPage.DEFENSE, parts);
+                    case WEAPONS, DEFENSE -> table.ship(screen, true, page == HoloPage.DEFENSE, parts, -1);
                     default -> { }
                 }
                 table.end();
