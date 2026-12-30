@@ -8,7 +8,7 @@ Owner approval is pending. An item is checked only after its result has been obs
 - [x] Stage an Endeavour and the actual powered USS Strake, select her by reported position and wait for DEEP.
 - [x] Compare ten elapsed times in the Strake reveal, plus stills of all six pages.
 - [x] Record the full game framebuffer with presentation timestamps and a game-only audio track.
-- [ ] Record the demo with the same console viewport and action sequence. Check playback at 1× and 0.25×.
+- [x] Record the demo with the same console viewport and action sequence. Check playback at 1× and 0.25×.
 - [ ] Compare equal poses, crop, scale and scan state. Keep telemetry differences visible and explained.
 - [ ] Repeat on the smaller layout, check reduced motion and flash, and validate observer isolation and bandwidth.
 
@@ -35,7 +35,7 @@ run captured 1,668 frames. Strake changed from 990 to 8,290 mesh faces using the
 2 KiB packet cap and disclosed exterior. The game registered a hit. Single-shot fire, the fixed
 hex grid and incorrect pick framing were still visible. Chapter playback covered all eight segments
 at both speeds with under 10 ms of playhead drift. Matched image content remains under review.
-The selected target still has at most 16 exact component cells. The demo shows a much larger set.
+That recording showed at most 16 exact component cells. The demo shows a much larger set.
 The observer must never receive undisclosed component locations.
 
 Run 8 confirmed three bank discharges with three hit acknowledgements, followed by HOLD.
@@ -85,6 +85,24 @@ continued to say it was breaking the shield after hull damage. The partial bank 
 all six face tags. Check the new sparse charge readings, collapse banner, shortened
 history and firing title on another real combat pass. Recheck cue priority, level and
 3D motion of debris on actual observed health transitions.
+
+Run 19 paired the 1600 x 900 Strake DEEP sequence with the fourth browser capture. Playback
+covered the six pages, Power, Fire, cut and restore at normal and quarter speed. The largest
+measured difference between the video clocks was 7.2 ms. This measures playback, not animation
+agreement. The server reported nine shots and eight hits. The collapse cue fired. One face
+collapsed and five other face readings stayed visible. The target held 8,290 faces and 48 extra surveyed cells.
+The extras disappeared on POWER because the selectable list still ended at sixteen.
+
+- [ ] Recheck the rising rim and sparks against the original additive line shader at 0.55,
+      0.90 and 1.20 seconds. Compare the glass material and lit parts at 1.99 and 4.20 seconds.
+- [ ] Recheck POWER selection, labels and the optical inset with the expanded map. Exercise
+      page picks and mixed selections, including reordering and observer loss.
+- [ ] The first reveal, Power and fire intervals measured -58.5, -44.4 and -35.1 dBFS RMS
+      against -46.8, -45.2 and -30.7 in the demo. Compare actual cue onsets, since the game
+      earned lock and deep analysis before the return from GUNS. Do not amplify navigation.
+- [ ] Match the own ship angles and shield brightness. The optical view has a darker background
+      and reversed heading. MAP and FLEET have overlapping badges on the live eleven-contact plot.
+      The battle still differs in range, enemy count, armour and observed damage.
 
 ## Handover
 

@@ -1165,6 +1165,7 @@ final class BridgeTactical {
             g.print(t("you"), location[0], location[1] + g.u(12), g.u(40), 1, GREEN, 1);
         }
         List<Box> placed = new java.util.ArrayList<>();
+        placed.add(new Box((int) location[0] - g.u(21), (int) location[1] - g.u(9), g.u(42), g.u(28)));
         List<MapPin> pins = new java.util.ArrayList<>();
         for (var contact : f.contacts.contacts()) {
             if (!contact.positioned()) {
@@ -1184,7 +1185,7 @@ final class BridgeTactical {
             var shell = dev.voidcraft.adapter.fabric.client.sensor.HullSilhouetteClientState
                     .shown(contact.token(), f.science);
             double heading = contact.velocityKnown() ? Math.atan2(contact.velocityX(), contact.velocityZ()) : 0;
-            if (!table.miniature(shell.map(s -> ContactMeshes.of(s, false)).orElse(null), px, py, pz, heading,
+            if (!table.miniature(shell.map(s -> ContactMeshes.of(s, true)).orElse(null), px, py, pz, heading,
                     fleet ? Math.min(.30, size) : size, colour, location)) {
                 continue;
             }
@@ -1196,6 +1197,7 @@ final class BridgeTactical {
         if (!fleet) {
             plotEffects.draw(table, g, e);
         }
+        table.finishPlot();
         Box legend = new Box(box.right() - g.u(94), box.y() + g.u(25), g.u(86), g.u(60));
         if (fleet) {
             placed.add(legend);
@@ -1258,7 +1260,8 @@ final class BridgeTactical {
             if (label == null) {
                 continue;
             }
-            placed.add(label);
+            int pad = g.u(2);
+            placed.add(new Box(label.x() - pad, label.y() - pad, w + 2 * pad, h + 2 * pad));
             if (fleet || Math.abs(label.x() - baseX) > 2 || Math.abs(label.y() - baseY) > g.u(20)) {
                 g.p.line(label.x() + w * .5, label.y() + h * .5, x, y, colour, .57, .68 * g.k);
             }

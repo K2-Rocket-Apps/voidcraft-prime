@@ -10,7 +10,9 @@ import dev.voidcraft.client.tactical.holo.HoloCam;
 import dev.voidcraft.client.tactical.holo.HoloLayout.Box;
 import dev.voidcraft.contract.sensor.HullSilhouetteProjection;
 import dev.voidcraft.model.targeting.AimSpec;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import org.lwjgl.opengl.GL11;
 
 /** Block faces and the light table use the same camera as picks. No world lookups for a contact. */
@@ -170,6 +172,13 @@ final class BridgeTable {
     }
 
     private final double[][] corners = new double[4][4];
+    private final Map<BoxMesh, TacticalSurface> miniatures = new IdentityHashMap<>();
+    private final Map<BoxMesh, Boolean> visible = new IdentityHashMap<>();
+
+    void finishPlot() {
+        miniatures.keySet().retainAll(visible.keySet());
+        visible.clear();
+    }
 
     void plot(double angle, double elevation, double power, boolean fleet) {
         yaw = angle;
@@ -225,9 +234,23 @@ final class BridgeTable {
             g.p.ring(point[0], point[1], 4 * g.k, tint, .93, 1.15 * g.k);
             return true;
         }
-        g.pass(BridgePrograms.HULL);
         double co = Math.cos(heading), si = Math.sin(heading);
         double scale = length / 2;
+        if (mesh.faces() != 0 && BridgePrograms.VOXELS.shader() != null) {
+            // Bring the plot camera into this ship's local coordinates so the voxel shader
+            // can use the exact same face normals, folds and depth as on the target table.
+            visible.put(mesh, true);
+            var ship = miniatures.computeIfAbsent(mesh, m -> new TacticalSurface(m, null));
+            var local = HoloCam.orbit(area.x(), centreY - area.h() * .5, area.w(), area.h(),
+                    yaw + heading, pitch, 3.5 / scale, (z * si - x * co) / scale, -y / scale,
+                    -(x * si + z * co) / scale, 2 * Math.atan(area.h() * .5 / camera.focal()));
+            if (ship.render(g, local, 1, mesh.highest() + .001, 0, -1, 0,
+                    yaw + heading, pitch, centreX, centreY, tint, false, false)) {
+                TacticalSurface.clearDepth();
+            }
+            return true;
+        }
+        g.pass(BridgePrograms.HULL);
         for (int i = 0; i < mesh.faces(); i++) {
             int normal = mesh.normal(i);
             double nx = BoxMesh.normalComponent(normal, 0), ny = BoxMesh.normalComponent(normal, 1);
