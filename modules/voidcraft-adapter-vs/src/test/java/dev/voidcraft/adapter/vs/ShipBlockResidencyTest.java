@@ -20,9 +20,9 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Issue #473: the regions of deleted ships were lost in one tick, and stalled the server for more than a second. This
- * holds {@link ShipBlockResidency} to steps small enough that it cannot, and to never letting go of what a ship needs on
- * the way. Since ADR-0030's fifth amendment a ship's region is her own chunks and two more, held whole on the tick she
- * is seen: there is no wider margin left to take on in steps.
+ * holds {@link ShipBlockResidency} to steps small enough that it cannot, and to never letting go of what a ship needs
+ * on the way. Since ADR-0030's fifth amendment a ship's region is her own chunks and two more, held whole on the tick
+ * she is seen: there is no wider margin left to take on in steps.
  *
  * <p>{@link Engine} stands in for the game's chunk tickets: every ticket holds a square of chunks, the held chunks are
  * the union of the squares, and a ticket nobody renews lapses.
@@ -63,7 +63,8 @@ class ShipBlockResidencyTest {
     private final ShipBlockResidency<String> residency = new ShipBlockResidency<>(engine);
 
     @Test
-    @DisplayName("a new ship's whole region is held on the tick she is seen: 1,089 chunks for an Endeavour, and no more")
+    @DisplayName("a new ship's whole region is held on the tick she is seen: 1,089 chunks for an Endeavour,"
+            + " and no more")
     void aNewShipsWholeRegionIsHeldAtOnce() {
         Ship ship = new Ship(1, ENDEAVOUR);
 
