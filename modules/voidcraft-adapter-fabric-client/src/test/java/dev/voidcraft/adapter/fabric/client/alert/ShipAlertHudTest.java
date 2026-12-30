@@ -21,10 +21,24 @@ class ShipAlertHudTest {
     }
 
     @Test
-    void itStaysClearOfTheWarpStripAndOnTheScreen() {
-        int width = ShipAlertHud.width(900, 854);
-        assertTrue(854 - 6 - width >= 854 / 2 + 125, "" + width);
-        assertEquals(ShipAlertHud.WIDTH, ShipAlertHud.width(900, 640), "no narrower than it always was");
-        assertEquals(188, ShipAlertHud.width(900, 200));
+    void besideTheWarpStripItIsClearOfItAndElseUnderIt() {
+        for (int screen = 640; screen <= 1280; screen++) {
+            for (int widest = 0; widest <= 400; widest += 5) {
+                int left = screen - 6 - ShipAlertHud.width(widest, screen);
+                boolean wide = ShipAlertHud.width(widest, screen) > ShipAlertHud.WIDTH;
+                if (wide && ShipAlertHud.top(widest, screen) < ShipAlertHud.STRIP_BOTTOM) {
+                    assertTrue(left >= screen / 2 + 130, widest + " on " + screen);
+                }
+            }
+        }
+    }
+
+    @Test
+    void theBreachAlertIsWholeInASixteenHundredWindow() {
+        // 30 Dec, live: 800 GUI pixels wide, the alert needs about 315 and was cut at 269.
+        assertEquals(315, ShipAlertHud.width(315, 800));
+        assertEquals(ShipAlertHud.STRIP_BOTTOM, ShipAlertHud.top(315, 800));
+        assertEquals(6, ShipAlertHud.top(150, 800), "a short one stays in the corner");
+        assertEquals(188, ShipAlertHud.width(900, 200), "never off the screen");
     }
 }
