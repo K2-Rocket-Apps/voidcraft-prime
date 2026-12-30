@@ -2,6 +2,7 @@ package dev.voidcraft.application.automation;
 
 import dev.voidcraft.domain.warp.SlipstreamSolve;
 import dev.voidcraft.model.automation.WarpFollowMode;
+import dev.voidcraft.model.automation.WarpFollowReport;
 import dev.voidcraft.model.automation.WarpFollowStage;
 import dev.voidcraft.model.automation.WarpFollowWhy;
 import dev.voidcraft.model.thread.CalledOn;
@@ -179,6 +180,12 @@ public final class WarpPursuit {
         }
         switch (stage) {
             case ENDED:
+                if (waitsForHerWake() && sight.wake().isPresent()) {
+                    // Her field's lane was not read; her departed wake is, and is followed.
+                    stage = WarpFollowStage.NONE;
+                    why = WarpFollowWhy.NONE;
+                    return start(sight, switchedOn, fleetBattle, now);
+                }
                 return Optional.empty();
             case NONE:
                 return found ? Optional.empty() : start(sight, switchedOn, fleetBattle, now);
@@ -408,7 +415,12 @@ public final class WarpPursuit {
 
     /** @return whether it is over: refused or ended, or done with her held again; a new warp of hers is a new follow */
     public boolean over() {
-        return stage == WarpFollowStage.ENDED || (stage == WarpFollowStage.NONE && found);
+        return (stage == WarpFollowStage.ENDED && !waitsForHerWake()) || (stage == WarpFollowStage.NONE && found);
+    }
+
+    /** A follow refused only because her field's lane was not read, and never ordered: her wake may yet be read. */
+    private boolean waitsForHerWake() {
+        return stage == WarpFollowStage.ENDED && why == WarpFollowWhy.LANE_NOT_READ && mode == WarpFollowMode.NONE;
     }
 
     /** @return whether it ever ordered her drive */
@@ -416,32 +428,16 @@ public final class WarpPursuit {
         return mode != WarpFollowMode.NONE;
     }
 
+    /** @return what it is doing or why it does not, as the server says it and a Tactical console shows it */
+    public WarpFollowReport report() {
+        int flags = (engineering ? WarpFollowReport.ENGINEERING : 0) | (byWake ? WarpFollowReport.BY_WAKE : 0)
+                | (found ? WarpFollowReport.FOUND : 0);
+        return new WarpFollowReport(stage, mode, why, refusal, flags);
+    }
+
     /** @return what it is doing, or why it does not, in the console's words; empty before anything */
     public String words() {
-        String lane = "the end of her lane";
-        return switch (stage) {
-            case NONE -> found ? "WARP FOLLOW over: her sensors hold her again at the end of her lane" : "";
-            case ORDERED -> mode == WarpFollowMode.INTERCEPT
-                    ? "WARP FOLLOW: she is going to warp and " + WarpFollowWhy.NOT_FASTER.text()
-                            + ": INTERCEPT ordered, charging for " + lane
-                    : byWake && why == WarpFollowWhy.NOT_FASTER
-                            ? "WARP FOLLOW: her wake is read and " + WarpFollowWhy.NOT_FASTER.text()
-                                    + ": following her wake to " + lane
-                            : "WARP FOLLOW: she is going to warp: SLIPSTREAM ordered, charging to follow her";
-            case CONFIRMING -> engineering ? "WARP FOLLOW: drive ready: waiting for Engineering to confirm"
-                    : "WARP FOLLOW: drive ready: confirming";
-            case READY -> "WARP FOLLOW: drive ready and confirmed: going when she goes";
-            case IN_WARP -> why == WarpFollowWhy.CHASE_FAILED
-                    ? "WARP FOLLOW: in warp to " + lane + ": " + WarpFollowWhy.CHASE_FAILED.text() + ": "
-                            + refusal.text()
-                    : mode == WarpFollowMode.SLIPSTREAM && why != WarpFollowWhy.NOT_FASTER
-                            ? "WARP FOLLOW: in warp after her: SLIPSTREAM, closing on her bubble"
-                            : "WARP FOLLOW: in warp to " + lane;
-            case IN_HER_BUBBLE -> "WARP FOLLOW: in her bubble: the fight goes on";
-            case ARRIVED -> "WARP FOLLOW: out of warp at " + lane + ": looking for her";
-            case ENDED -> "NOT FOLLOWING her through warp: " + why.text()
-                    + (refusal == Warp.Refusal.NONE ? "" : ": " + refusal.text());
-        };
+        return report().words();
     }
 
     /** @return its words when they changed since last asked, for the crew to be told once */

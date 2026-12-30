@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.bridge;
 
+import dev.voidcraft.model.automation.WarpFollowReport;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelVector;
@@ -371,6 +372,17 @@ public interface BridgeStatusSource {
      */
     default EngageAllWords.Status engageStatus(ShipKey ship) {
         return EngageAllWords.Status.NEVER;
+    }
+
+    /**
+     * What one ship's PURSUE or ENGAGE ALL follow through warp does or why it does not, as her Tactical consoles show
+     * it (ADR-0187 D18).
+     *
+     * @param ship the ship
+     * @return the report, {@link WarpFollowReport#NONE} with nothing to say
+     */
+    default WarpFollowReport warpFollow(ShipKey ship) {
+        return WarpFollowReport.NONE;
     }
 
     /**

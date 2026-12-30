@@ -1737,6 +1737,9 @@ class EngageAllIntegrationTest {
                 inspect(harness, hunter));
         assertTrue(inspect(harness, hunter).contains(dev.voidcraft.model.automation.WarpFollowWhy.NO_SCANNER.text()),
                 inspect(harness, hunter));
+        assertEquals(dev.voidcraft.model.automation.WarpFollowReport.notFollowed(
+                dev.voidcraft.model.automation.WarpFollowWhy.NO_SCANNER), harness.engageAll.followReport(hunter),
+                "her Tactical consoles keep why after she stood down");
         assertTrue(drive.orders.isEmpty(), drive.toString());
     }
 
@@ -1754,6 +1757,8 @@ class EngageAllIntegrationTest {
         run(harness, List.of(quarry), 40, () -> false);
         assertTrue(inspect(harness, hunter).contains(dev.voidcraft.model.automation.WarpFollowWhy.FLEET_BATTLE
                 .text()), inspect(harness, hunter));
+        assertEquals(dev.voidcraft.model.automation.WarpFollowWhy.FLEET_BATTLE,
+                harness.engageAll.followReport(hunter).why(), "and her Tactical consoles say so");
         assertTrue(drive.orders.isEmpty(), drive.toString());
     }
 

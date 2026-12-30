@@ -2,6 +2,7 @@
 
 - Status: Proposed (the owner's 2026-12-28 warp request, PR C of the chase logic plan). Amended 2026-12-30: flying
   and fighting inside the bubble (D6, D14 to D16) and the chased crew's warning (D17), the master plan's section 9.
+  Amended 2026-12-30 again: PURSUE and ENGAGE ALL follow their target through warp (D18), master plan B10, Phase 7c.
 - Date: 2026-12-29.
 - Amends [ADR-0171](0171-warp-drive-state-machine-transit-and-hazards.md). Builds on
   [ADR-0185](0185-warp-drives-factors-and-cores.md)'s drives and factors and
@@ -191,6 +192,52 @@ seconds to contact; "N VESSELS" when more than one), from `WarpBreachCues.alert`
 alert is `WARP BUBBLE BREACHED - VESSEL IN SLIPSTREAM` (`voidcraft.ship_alert.slipstream_breach`). The words are lang
 keys (`voidcraft.warp.alert.closing`, `closing_many`, `breached`, `breached_many`); the look draws them.
 
+### D18. PURSUE and ENGAGE ALL follow their target through warp
+
+The owner's word: "PURSUE and ENGAGE ALL can follow through warp with the same keys from the Helm server seat." A ship
+under PURSUE or ENGAGE ALL (ADR-0087, ADR-0106) whose target goes to warp follows her with no new key: ENGAGE ALL's
+own Helm seat presses the keys a crew's Helm has (factor, SLIPSTREAM, INTERCEPT, CONFIRM, ENGAGE, cancel), as station
+commands through `StationGateway`, so every lease, consent and refusal of ADR-0171, ADR-0186 and D2 still decides.
+
+- **What it follows by.** Her own warp scanner's latest picture only (`WarpScanService.seenOf`): the target's forming
+  field by the handle her crew were shown, or her departed wake. No route, destination or order of the target's is
+  read, and nothing said names a ship, place or number (`WarpFollowReport.words()`). A ship whose scanner reads
+  nothing is told why (no scanner, destroyed, damaged, unpowered, drowned by her own hot coils) and loses her target
+  as before.
+- **The order.** SLIPSTREAM when her chase factor, her own factor raised to her top first, beats the target's
+  (`SlipstreamSolve.chaseFactor`); else INTERCEPT to the end of the field's lane. A field is followed only by a
+  scanner class that reads its lane; a lesser one says "lane not read" and waits for her departed wake. A wake is
+  followed by SLIPSTREAM, which arms her for the end of the wake's lane.
+  ENGAGE is pressed only once the target has gone. Out of warp, or once broken into her bubble, the target is held
+  while her sensors look for her, and the pursuit is taken up again (`WarpPursuit`, pure, application layer).
+- **Engineering still confirms.** CONFIRM is pressed from the Helm seat, which the drive allows only with nobody at
+  Engineering or in the Captain's chair; otherwise the follow waits for their sign-off, as a crew's Helm does
+  ("waiting for Engineering to confirm"). No consent is bypassed.
+- **ENGAGE ALL follows only the target it was engaging.** A target that cannot be followed is let go and the next
+  hostile is taken, as one her sensors lost.
+- **Words.** Every step and every refusal is said once in the console's words: chat to her crew, a `WARP-FOLLOW` log
+  line, `inspect combat`'s `warp follow:` line, the Tactical console's five status words (`WarpFollowWords` at
+  `TAC_IDX_WARP_FOLLOW`) and the Automation Console's two cards. A refusal names the reason (switched off, Fleet
+  Battle, no scanner, lane not read, no charge, not faster, the drive's own refusal) and stays shown after the
+  engagement stands down, until the next order.
+- **Switches, and why the defaults differ.** Two Automation Console switches (ADR-0147): `WARP_FOLLOW_PURSUIT`, on by
+  default, and `WARP_FOLLOW_ENGAGE`, off by default. A pursuit is the crew's own order to chase one named ship until
+  she is destroyed; following her into warp is what that order means, so it is on. ENGAGE ALL is an order to fight
+  what is here; warping after one of several would take the ship from the rest of the fight, from her station and
+  from what her crew planned, so it is off until her crew switch it on. A ship whose crew switched following off is
+  never warped by it. The book reads each switch's own default for a ship nobody has touched, and the saved file
+  records only switches changed from their defaults (`ShipAutomationSwitches.changed`), so every older file reads as
+  before. Lumen reaches both switches through `automation_switch` and needs no new tool: the follow adds no key.
+- **Fleet Battle.** A match ship never goes to warp by it ("a Fleet Battle holds her").
+- **Who decides.** Whoever holds the Helm's lease. The seats are ENGAGE ALL's own server seats, so a crew member who
+  takes the Helm, or any other control, stands the automation down, as before (ADR-0096, ADR-0100); a follow then
+  ends and no warp order follows.
+- **Across the warp's moves.** The fence of each fenced move releases the seats' leases and suspends their sessions
+  (ADR-0171). While a follow holds her, ENGAGE ALL waits for the ship to be active again (up to 600 ticks), adopts her
+  new handle and opens the same seats again (a new incarnation of the same sessions); if a crew member took the Helm
+  or Tactical in between, it stands down with `STATION_CREWED`. The autopilot letting go for warp (`WARP`) does not
+  end it. Warp recovery is untouched: nothing here moves, saves or restores a ship.
+
 ### D7. Cues: CLOSING, BREAKING_IN, TEAR, JOINED, FAILED, GOT_AWAY
 
 `voidcraft:warp_breach` (`Warp.Breach`, `WarpCodec` breach version 2) carries a stage, a role, both ships' engine ids,
@@ -316,7 +363,9 @@ Camouflage may be up, and it hides a ship from everyone not aboard her (ADR-0148
 - The client's warp camera (`WarpInputGate`) still takes the keys while the warp view is open: to fly inside, the
   pilot closes it. That is the look's file.
 - Sensors between bubble mates are proven by the hold's rule (SENSORS is never held), not by a picture test.
-- PURSUE and ENGAGE ALL through warp, and surveying the destination during warp, are not built (the plan's "not now").
+- Surveying the destination during warp is not built (the plan's "not now").
+- A follow through warp (D18) is not saved: a restart mid-follow ends ENGAGE ALL as any restart does, and the ship's
+  own warp is recovered as every warp is. No bridge console draws its words yet; that is the look's part.
 - Knowing that a ship was lost while her crew were away is memory only. After a restart the sector rule still brings
   them out of a slot no ship holds, but not out of a host's bubble that still flies.
 - No bridge console draws the chase page yet. That is the look's part, in another checkout.
@@ -336,5 +385,8 @@ Camouflage may be up, and it hides a ship from everyone not aboard her (ADR-0148
   client does not listen and is sent nothing on it.
 - Save schema 5 (`WarpSaveCodec`): `record.bubble` and the journal's `joining`. Schemas 1 to 4 read as no bubble. A
   newer file is refused and kept byte for byte, as before. No new file or directory.
+- D18 adds two `AutomationSwitch` constants, by name in the automation file; `TACTICAL_STATUS_SIZE` grows by five
+  words (`WarpFollowWords`), after the automatic Nullstar word, still inside the Helm's share. `WarpFollowStage`,
+  `WarpFollowMode` and `WarpFollowWhy` ride those words by ordinal: new values go last.
 - Crew codec pin `dbaebb77...` (the slipstream payloads); `obfuscation/compatibility-inventory.pro` keeps both
   payload records.

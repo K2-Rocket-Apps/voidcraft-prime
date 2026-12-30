@@ -283,6 +283,30 @@ ship being chased, and `chase-fly` (`transwarp-chase-fly`, `riptide-chase-fly`) 
 catch, or lose, a Kestrel already in warp, who goes one factor faster once he is half way. Each is in the cast picker.
 `scenario warp [1-7]` is the group warp, and says so (see [`dev-commands.md`](dev-commands.md), "Warp").
 
+## PURSUE and ENGAGE ALL through warp
+
+A ship under PURSUE or ENGAGE ALL whose target goes to warp follows her with no new key
+([ADR-0187 D18](decisions/0187-slipstream-chase.md)). The automation's own Helm seat presses the keys a crew's Helm
+has, so every lease, consent and refusal above still decides:
+
+- It follows by her own warp scanner only: the target's forming field by its handle, or her departed wake. It knows
+  nothing of where the target is going and says nothing of it.
+- SLIPSTREAM when she can be caught (her chase factor, her own factor raised to her top first, beats the target's);
+  else INTERCEPT to the end of the target's lane. A scanner that reads the field but not its lane waits for the wake.
+  It engages only once the target has gone. Out of warp, or once in the target's bubble, the pursuit goes on.
+- CONFIRM is pressed from the Helm, which the drive takes only with nobody at Engineering or in the Captain's chair;
+  otherwise it waits for their sign-off.
+- ENGAGE ALL follows only the target it was fighting; when she cannot be followed it takes the next.
+- Every step and every reason it does not follow (switched off, Fleet Battle, no scanner or a scanner that reads
+  nothing, lane not read, no charge, not faster, the drive's own refusal) is told to her crew once, logged as
+  `WARP-FOLLOW ship=...`, shown on `inspect combat`'s `warp follow:` line, on her Tactical consoles' status words
+  (`WarpFollowWords`) and on the Automation Console.
+- Two Automation Console switches decide it: following a pursuit is on by default, following ENGAGE ALL off
+  ([`automation-console.md`](automation-console.md)). A ship of a Fleet Battle never follows.
+- Whoever holds the Helm's lease decides: a crew member taking the Helm stands the automation down and the follow
+  with it. Across the warp's fenced moves the automation sits down again at the same consoles, or stands down if a
+  crew member took one meanwhile.
+
 ## Operators
 
 `config/voidcraft-warp.properties`:

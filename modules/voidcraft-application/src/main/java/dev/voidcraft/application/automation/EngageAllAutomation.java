@@ -28,7 +28,9 @@ import dev.voidcraft.model.automation.EngagementEnd;
 import dev.voidcraft.model.automation.EngagementPhase;
 import dev.voidcraft.model.automation.EngagementRules;
 import dev.voidcraft.model.automation.TargetScore;
+import dev.voidcraft.model.automation.WarpFollowReport;
 import dev.voidcraft.model.automation.WarpFollowStage;
+import dev.voidcraft.model.automation.WarpFollowWhy;
 import dev.voidcraft.model.combat.ShipCombatStatus;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentRecord;
@@ -477,6 +479,23 @@ public final class EngageAllAutomation implements LeaseYield {
     }
 
     /**
+     * What one ship's follow through warp last did or why it did not (ADR-0187 D18), for her Tactical consoles: kept
+     * after the engagement stands down, until she is ordered again.
+     *
+     * @param ship the ship
+     * @return the report, {@link WarpFollowReport#NONE} with nothing to say
+     */
+    public WarpFollowReport followReport(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        Engagement running = engagements.get(ship);
+        if (running != null) {
+            return running.report;
+        }
+        Ended last = ended.get(ship);
+        return last == null ? WarpFollowReport.NONE : last.follow;
+    }
+
+    /**
      * Whether a session is one of the automation's own seats.
      *
      * @param session the session
@@ -743,7 +762,8 @@ public final class EngageAllAutomation implements LeaseYield {
     private void refuse(ShipKey ship, EngagementOrders.EngagementOrder order, EngagementEnd end, TickStamp now,
             String reason) {
         Ended refused = new Ended(order.rules(), end, now.tick(), 0,
-                new ArrayDeque<>(List.of("tick " + now.tick() + ": ENGAGE ALL refused, " + end + ": " + reason)));
+                new ArrayDeque<>(List.of("tick " + now.tick() + ": ENGAGE ALL refused, " + end + ": " + reason)),
+                WarpFollowReport.NONE);
         remember(ship, refused);
     }
 
@@ -758,7 +778,7 @@ public final class EngageAllAutomation implements LeaseYield {
         ports.gateway().release(engagement.helm, now);
         closeSeats(engagement, now);
         remember(engagement.ship.ship(), new Ended(engagement.rules, end, now.tick(), engagement.targetsEngaged,
-                engagement.decisions));
+                engagement.decisions, engagement.report));
     }
 
     private void closeSeats(Engagement engagement, TickStamp now) {
@@ -908,6 +928,10 @@ public final class EngageAllAutomation implements LeaseYield {
                 engagement.pursued != null), ports.sides().sideOf(ship).isPresent(), seen, now.tick());
         press.ifPresent(key -> pressWarp(engagement, key, now));
         follow.news().ifPresent(words -> tell(engagement, words, now));
+        WarpFollowReport report = follow.report();
+        if (report.said()) {
+            engagement.report = report;
+        }
         if (!follow.holds()) {
             return false;
         }
@@ -985,10 +1009,14 @@ public final class EngageAllAutomation implements LeaseYield {
         String note = "";
         if (engagement.follow != null && target.equals(engagement.followed)
                 && engagement.follow.stage() == WarpFollowStage.ENDED) {
-            note = engagement.follow.words();
+            engagement.report = engagement.follow.report();
+            note = engagement.report.words();
         } else if (engagement.scanner != null) {
-            note = WarpPursuit.unseen(engagement.scanner).map(why -> "NOT FOLLOWING her through warp: " + why.text())
-                    .orElse("");
+            Optional<WarpFollowWhy> why = WarpPursuit.unseen(engagement.scanner);
+            if (why.isPresent()) {
+                engagement.report = WarpFollowReport.notFollowed(why.get());
+                note = engagement.report.words();
+            }
         }
         if (note.isEmpty()) {
             return "";
@@ -1641,7 +1669,7 @@ public final class EngageAllAutomation implements LeaseYield {
     }
 
     private record Ended(EngagementRules rules, EngagementEnd end, long tick, int targetsEngaged,
-            ArrayDeque<String> decisions) {
+            ArrayDeque<String> decisions, WarpFollowReport follow) {
     }
 
     /** One ship's running engagement. */
@@ -1704,6 +1732,8 @@ public final class EngageAllAutomation implements LeaseYield {
         WarpPursuit.Scanner scanner;
         /** The follow's words last told her crew, kept after it is over. */
         String followWords = "";
+        /** The follow's last report worth showing, for her Tactical consoles. */
+        WarpFollowReport report = WarpFollowReport.NONE;
         /** When the warp's move fenced her, -1 while she is not fenced. */
         long fencedSince = -1;
 

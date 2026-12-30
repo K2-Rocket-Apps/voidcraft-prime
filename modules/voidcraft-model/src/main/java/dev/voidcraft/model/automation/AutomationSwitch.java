@@ -13,8 +13,8 @@ public enum AutomationSwitch {
     /** The ship's own crew-made rules. */
     CUSTOM_RULES("Custom rules"),
     /**
-     * PURSUE &amp; DESTROY follows its one ship through warp (ADR-0187 D18): on unless her crew switch it off, because a
-     * pursuit is the crew's own order to chase one named ship, and a ship that warps away is still that ship.
+     * PURSUE &amp; DESTROY follows its one ship through warp (ADR-0187 D18): on unless her crew switch it off, because
+     * a pursuit is the crew's own order to chase one named ship, and a ship that warps away is still that ship.
      */
     WARP_FOLLOW_PURSUIT("Follow a pursuit through warp", true),
     /**
