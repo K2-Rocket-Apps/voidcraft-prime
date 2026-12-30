@@ -70,8 +70,8 @@ public abstract class CameraGravityMixin {
         if ((Object) this != Minecraft.getInstance().gameRenderer.getMainCamera()) {
             return;
         }
-        // The Warp camera, watching her go from outside; the tractor movie; the Helm's flight view, or a seated pilot's chase view
-        // (ADR-0129 Amendment 2): the same camera behind her.
+        // The Warp camera, watching her go from outside; the tractor movie; the Helm's flight view, or a seated
+        // pilot's chase view (ADR-0129 Amendment 2): the same camera behind her.
         Optional<ChaseCamera.Pose> chase = WarpCamera.camera().or(TractorCamera::camera)
                 .or(HelmFlightView::camera).or(SeatChaseView::camera);
         HelmFlightView.resolvedCamera(chase);
