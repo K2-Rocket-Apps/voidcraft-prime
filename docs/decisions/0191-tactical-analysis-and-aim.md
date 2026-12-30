@@ -85,3 +85,15 @@ The client requires a matching token, version, index and class before pointing
 at a row. It follows the disclosed cell across renumbering. A missing or
 stale row has no focus mark. Older clients that only support v4 cannot decode
 a v5 Tactical report. Update server and client together.
+
+## Polarization in Tactical
+
+A direct DEEP Tactical scan of a visible emitter bank can read whether
+polarization is switched on. This says nothing about charge, individual
+emitters or whether a given shot will be absorbed. No bank, a hidden ship,
+a spoof or an expired reading gives no switch state. The ledger strips it
+on sharing. Only SHIELD_ASPECT and HULL_POLARIZATION use contact value
+tag 4. Each has a fixed scale in the disclosure matrix, so an unsigned
+byte carries its index. Existing fields keep their encoding. Each new row
+uses three bytes including its field and tag. A saturated patrol report
+uses 10,255 B/s at rest, or 12,255 B/s with the map and reserve.

@@ -373,6 +373,25 @@ The extras disappeared on POWER because the selectable list still ended at sixte
       Verify the versioned solution on the moving ship. All 887 automated
       checks passed with the versioned report and cell-based mark.
 
+## Runs 60–61
+
+- [x] Run 60 traced real damage in a local diagnostic build. Hull
+      polarization could absorb all 500 energy after a shield fell.
+      The single array eventually achieved Disable after 288 shots and
+      247 hits. The trace was removed from the diagnostic worktree.
+- [x] Run 61 used two powered forward arrays on the Tactical range ship
+      only. The old mount failed the reach regression. Both new mounts
+      fired on the first press. The real desk followed three reactor
+      cells and stopped on the confirmed loss of combat capability at
+      58 s, with lock held, 79 shots and 70 hits. Survey changes no
+      longer flashed unrelated part labels.
+- [x] The direct polarization setting and compact sensor readings passed
+      898 tests and the static gates. The patrol report with the map and
+      reserve measures 12,255 B/s. Its budget is 12,288 B/s.
+- [ ] Verify the end card after the hardware labels change. Compare
+      the whole-ship order separately from POWER. Check live sound and
+      the earlier handoff, then recheck the smaller layout.
+
 ## Handover
 
 - [ ] No unexplained visual, audio or functional differences in the paired review.
