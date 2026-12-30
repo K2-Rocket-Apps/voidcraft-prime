@@ -57,6 +57,7 @@ final class BridgeTactical {
     private int compact;
     private double magnification = 1.46;
     private boolean hitView;
+    private final int[] eyes = new int[HoloPage.values().length];
     private double yaw, pitch;
     private long cutAt, focusUntil, focusShip = -1, pendingUntil, beamTick = -1;
     private int lens = -1;
@@ -172,6 +173,7 @@ final class BridgeTactical {
     }
 
     boolean dragCamera(double x, double y) {
+        hand();
         if (page == HoloPage.BATTLESPACE || page == HoloPage.FLEET) {
             var view = page == HoloPage.FLEET ? fleetView : mapView;
             double step = net.minecraft.client.Minecraft.getInstance().getWindow().getGuiScale()
@@ -191,6 +193,7 @@ final class BridgeTactical {
     }
 
     boolean zoomCamera(double delta) {
+        hand();
         if (page == HoloPage.BATTLESPACE || page == HoloPage.FLEET) {
             var view = page == HoloPage.FLEET ? fleetView : mapView;
             view.zoom = Math.max(.6, Math.min(7, view.zoom * Math.pow(1.14, delta)));
@@ -223,11 +226,41 @@ final class BridgeTactical {
         return () -> screen.send(id);
     }
 
+    private boolean engaged() {
+        return screen.engage().phase() != dev.voidcraft.model.automation.EngagementPhase.OFF;
+    }
+
+    private void toggleAll() {
+        volley.hold();
+        screen.send(BUTTON_TACTICAL_ENGAGE_ALL);
+    }
+
+    private void letGo() {
+        volley.hold();
+        if (f.seatDesignates() && !(aim(f) instanceof AimSpec.Centre)) {
+            screen.send(TacticalAimButtons.CENTRE);
+        }
+    }
+
     private Runnable fire() {
-        if ((page == HoloPage.TARGET || page == HoloPage.VIEW) && (selection != null || volley.active())) {
-            return volley.active() || volley.ready(f) ? () -> volley.toggle(screen, f, parts) : null;
+        if (volley.active()) {
+            return volley::hold;
+        }
+        if (engaged()) {
+            return this::toggleAll;
+        }
+        if (!f.seatDesignates() || aim(f) instanceof AimSpec.Centre) {
+            return null;
+        }
+        if (selection != null) {
+            return volley.ready(f) ? () -> volley.toggle(screen, f, parts) : null;
         }
         return f.banks.fireAllBearing().enabled() ? send(TacticalBankButtons.FIRE_ALL_BEARING) : null;
+    }
+
+    private void engageKey(Box box) {
+        boolean stop = volley.active() || engaged();
+        g.fire(box, t(stop ? "hold_fire" : "fight_all"), stop ? fire() : this::toggleAll, stop);
     }
 
     private void show(HoloPage next) {
@@ -241,14 +274,20 @@ final class BridgeTactical {
             full = false;
             return true;
         }
-        if (key == GLFW.GLFW_KEY_SPACE && page == HoloPage.TARGET && f != null) {
+        if (f == null || page == null) {
+            return false;
+        }
+        if (key == GLFW.GLFW_KEY_SPACE) {
             var action = fire();
-            if (action != null && overlay == 0 && !(aim(f) instanceof AimSpec.Centre)) {
+            if (action != null && overlay == 0) {
                 action.run();
             }
             return true;
         }
         switch (key) {
+            case GLFW.GLFW_KEY_C -> cycleCamera();
+            case GLFW.GLFW_KEY_R -> letGo();
+            case GLFW.GLFW_KEY_E -> toggleAll();
             case GLFW.GLFW_KEY_H -> overlay = overlay == 1 ? 0 : 1;
             case GLFW.GLFW_KEY_J -> overlay = overlay == 2 ? 0 : 2;
             case GLFW.GLFW_KEY_O -> overlay = overlay == 3 ? 0 : 3;
@@ -283,12 +322,13 @@ final class BridgeTactical {
         parts = tableParts(f);
         selection = aim(f) instanceof AimSpec.Salvo s ? s : null;
         boolean wasFiring = volley.active();
-        if ((page != HoloPage.TARGET && page != HoloPage.VIEW) || overlay != 0 || client.isPaused()) {
+        if (overlay != 0 || client.isPaused() || engaged()) {
             volley.hold();
         } else {
             volley.update(screen, f, parts);
         }
         table.firing = volley.active();
+        table.fixed = eyes[page.ordinal()] != 0;
         updateInset();
         cues.tick(f, selection, parts, volley.active());
         recordEvents();
@@ -321,6 +361,7 @@ final class BridgeTactical {
                             if (screen.framedToken != token || order instanceof AimSpec.Centre) {
                                 screen.cut = 1;
                             }
+                            hand();
                             screen.framedToken = token;
                             screen.framedAim = order;
                             screen.focusAt = f.nowMs;
@@ -445,18 +486,29 @@ final class BridgeTactical {
         }
         g.panel(commands, CYAN);
         Box row = commands.inset(4);
-        String[] labels = {t("t_next_ship"), t("r_let_go"), volley.active() ? t("spc_hold") : t("spc_fire"),
+        boolean holding = volley.active() || engaged();
+        boolean picked = !(aim(f) instanceof AimSpec.Centre);
+        String[] labels = {t("t_next_ship"), t("r_let_go"), holding ? t("spc_hold") : t("spc_fire"),
                 t("g_torpedo"),
-                t("e_fight_all"), t("c_cam"), t("h_help"), full ? t("f_back") : t("f_full_view")};
+                t(engaged() ? "e_stop_all" : "e_fight_all"), cameraKey(), t("h_help"),
+                full ? t("f_smaller") : t("f_full_view")};
         Runnable[] actions = {send(BUTTON_TACTICAL_DESIGNATE_NEXT),
-                f.seatDesignates() ? send(BUTTON_TACTICAL_RELEASE_TARGET) : null, fire(),
+                picked || volley.active() ? this::letGo : null, fire(),
                 f.banks.torpedoSalvo().enabled() ? send(TacticalBankButtons.TORPEDO_SALVO) : null,
-                send(BUTTON_TACTICAL_ENGAGE_ALL), () -> cycleCamera(), () -> shortcut(GLFW.GLFW_KEY_H),
+                this::toggleAll, this::cycleCamera, () -> shortcut(GLFW.GLFW_KEY_H),
                 () -> shortcut(GLFW.GLFW_KEY_F)};
-        int[] colour = {VIOLET, CYAN, RED, GOLD, RED, CYAN, VIOLET, CYAN};
+        int[] colour = {VIOLET, CYAN, holding ? GOLD : RED, GOLD, RED, CYAN, VIOLET, CYAN};
         for (int i = 0; i < labels.length; i++) {
             Box key = cell(row, i, 8, row.y(), row.h());
-            g.button(key, colour[i], false, actions[i] != null);
+            boolean selected = switch (i) {
+                case 2 -> holding;
+                case 4 -> engaged();
+                case 5 -> page != HoloPage.VIEW && eyes[page.ordinal()] != 0;
+                case 6 -> overlay == 1;
+                case 7 -> full;
+                default -> false;
+            };
+            g.button(key, colour[i], selected, actions[i] != null);
             int split = labels[i].indexOf(' ');
             int keyWidth = g.u(i == 2 ? 20 : 11);
             if (split > 0) {
@@ -516,8 +568,8 @@ final class BridgeTactical {
         } else {
             row(r, 0, t("scan_target"), TacticalFireControlButtons.SCAN_TARGET);
             row(r, 1, t("pursue"), BUTTON_TACTICAL_PURSUE);
-            row(r, 2, t("fight_all"), BUTTON_TACTICAL_ENGAGE_ALL);
-            row(r, 3, t("aim_at_centre"), TacticalAimButtons.CENTRE);
+            row(r, 2, t(engaged() ? "hold_fire" : "fight_all"), BUTTON_TACTICAL_ENGAGE_ALL);
+            row(r, 3, t("release_target"), BUTTON_TACTICAL_RELEASE_TARGET);
             row(r, 4, t("science_mark"), TacticalAimButtons.MARK);
             int slot = 0;
             for (SensorMode mode : List.of(SensorMode.PASSIVE, SensorMode.ACTIVE, SensorMode.FOCUSED)) {
@@ -1111,8 +1163,7 @@ final class BridgeTactical {
             }
         }
         y += g.u(24);
-        g.fire(new Box(b.x(), y, b.w(), g.u(31)), t("fire"),
-                selection == null && aim(f) instanceof AimSpec.Centre ? null : fire());
+        g.fire(new Box(b.x(), y, b.w(), g.u(31)), t(engaged() ? "hold_fire" : "fire"), fire(), engaged());
         y += g.u(39);
         enemy(b, y);
     }
@@ -1351,7 +1402,7 @@ final class BridgeTactical {
             view.z += ((z0 + z1) * .5 - view.z) * k;
             double fit = Math.max(145, Math.max(x1 - x0, z1 - z0) * .58);
             view.range += (fit - view.range) * (first ? 1 : 1 - Math.exp(-2.5 * dt));
-        } else if (!first && f.nowMs - view.touched > 5000) {
+        } else if (!first && eyes[page.ordinal()] == 0 && f.nowMs - view.touched > 5000) {
             view.spin += dt * .10;
         }
         table.plot(view.angle + view.spin, view.pitch, view.zoom, fleet);
@@ -1572,7 +1623,7 @@ final class BridgeTactical {
         g.key(cell(b, 0, 2, y, g.u(20)), t("aim_at_her"), CYAN, false, () -> show(HoloPage.TARGET));
         g.key(cell(b, 1, 2, y, g.u(20)), t("more_ships"), VIOLET, false,
                 roster.size() > size ? () -> compact = (compact + size) % roster.size() : null);
-        g.fire(new Box(b.x(), y + g.u(24), b.w(), g.u(30)), t("fight_all"), send(BUTTON_TACTICAL_ENGAGE_ALL));
+        engageKey(new Box(b.x(), y + g.u(24), b.w(), g.u(30)));
         enemy(b, y + g.u(62));
     }
 
@@ -1683,7 +1734,7 @@ final class BridgeTactical {
                     send(BUTTON_TACTICAL_NULLSTAR_AUTO), false);
         }
         y += g.u(24);
-        g.fire(new Box(b.x(), y, b.w(), g.u(31)), t("fight_all"), send(BUTTON_TACTICAL_ENGAGE_ALL));
+        engageKey(new Box(b.x(), y, b.w(), g.u(31)));
         y += g.u(41);
         rule(t("your_shield"), y);
         faces(y + g.u(7), g.u(13), false);
@@ -1994,12 +2045,74 @@ final class BridgeTactical {
         }
     }
 
+    private String cameraKey() {
+        String direction;
+        if (page == HoloPage.VIEW) {
+            direction = switch (lens) {
+                case 1 -> "hit";
+                case 2 -> "back";
+                case 3 -> "eyes";
+                default -> "her";
+            };
+        } else {
+            direction = switch (eyes[page.ordinal()]) {
+                case 1 -> "top";
+                case 2 -> "side";
+                case 3 -> "back";
+                default -> "free";
+            };
+        }
+        return t("c_cam_" + direction);
+    }
+
+    private void selectLens(int index) {
+        follow = index < 2;
+        hitView = index == 1;
+        magnification = hitView ? 7 : 1.46;
+        yaw = pitch = 0;
+        if (index == 2) {
+            HoloExteriorView.reset();
+        } else if (index == 3) {
+            HoloExteriorView.requestEyes(screen.getMenu()::status);
+        }
+    }
+
+    void hand() {
+        eyes[page.ordinal()] = 0;
+        table.fixed = false;
+    }
+
     void cycleCamera() {
         if (page == HoloPage.VIEW) {
-            follow = false;
-            HoloExteriorView.next(screen.getMenu()::status);
+            int next = (lens + 1) % 4;
+            selectLens(next < 2 && (f.designated == null || !f.designated.positioned()) ? 2 : next);
+            return;
+        }
+        int preset = (eyes[page.ordinal()] + 1) % 4;
+        eyes[page.ordinal()] = preset;
+        double a = preset == 2 ? Math.PI / 2 : 0;
+        double p = preset == 1 ? 1.45 : preset == 2 ? .12 : .34;
+        boolean free = preset == 0;
+        if (page == HoloPage.BATTLESPACE || page == HoloPage.FLEET) {
+            boolean fleet = page == HoloPage.FLEET;
+            MapView view = fleet ? fleetView : mapView;
+            view.angle = free ? fleet ? .6 : .38 : a;
+            view.pitch = free ? fleet ? .78 : .62 : p;
+            view.spin = 0;
+            view.zoom = 1;
+            view.touched = f.nowMs - 3000;
         } else {
-            show(HoloPage.VIEW);
+            table.orient(f.nowMs, !free);
+            if (page == HoloPage.TARGET) {
+                screen.targetYaw = free ? 2.35 : a;
+                screen.targetPitch = free ? .36 : p;
+                screen.targetZoom = 1;
+                screen.panX = screen.panY = 0;
+            } else {
+                screen.defenseYaw = free ? .8 : a - 1.55;
+                screen.defensePitch = free ? .35 : p - .05;
+                screen.ownZoom = 1;
+            }
         }
     }
 
@@ -2035,11 +2148,8 @@ final class BridgeTactical {
         g.p.unclip();
         if (inset > .95) {
             g.hit(viewport, () -> {
-                follow = true;
-                hitView = true;
-                magnification = 7;
-                yaw = pitch = 0;
                 show(HoloPage.VIEW);
+                selectLens(2);
             }, null);
         }
     }
@@ -2133,27 +2243,11 @@ final class BridgeTactical {
         };
         int y = heading(t(title), t("drag_to_look_around_scroll_to_zoom"));
         String[] labels = {t("her"), t("the_hit"), t("behind_you"), t("your_bridge")};
-        Runnable[] ops = {() -> {
-            follow = true;
-            hitView = false;
-            magnification = 1.46;
-            yaw = pitch = 0;
-        }, () -> {
-            follow = true;
-            hitView = true;
-            magnification = 7;
-            yaw = pitch = 0;
-        }, () -> {
-            follow = false;
-            HoloExteriorView.reset();
-        }, () -> {
-            follow = false;
-            HoloExteriorView.requestEyes(screen.getMenu()::status);
-        }};
         for (int i = 0; i < 4; i++) {
             Box key = cell(b, i, 4, y, g.u(31));
             boolean selected = i == lens;
-            Runnable press = !ok && i < 2 ? null : ops[i];
+            int index = i;
+            Runnable press = !ok && i < 2 ? null : () -> selectLens(index);
             g.button(key, CYAN, selected, press != null);
             int centre = key.x() + key.w() / 2;
             BridgeIcon.LENS[i].draw(g, centre, y + g.u(8.5), g.u(11), selected ? WHITE : CYAN, press == null ? .4 : 1);
@@ -2177,8 +2271,9 @@ final class BridgeTactical {
                     hull.index().isEmpty() ? 0 : (double) hull.lit() / hull.count());
             y += g.u(19);
             Box key = new Box(b.x(), y, b.w(), g.u(31));
-            if (volley.active() || selection != null) {
-                g.fire(key, t(volley.active() ? "hold_fire" : "fire"), fire(), volley.active());
+            boolean stop = volley.active() || engaged();
+            if (stop || selection != null) {
+                g.fire(key, t(stop ? "hold_fire" : "fire"), fire(), stop);
             } else {
                 g.pictured(key, BridgeIcon.TARGET, t("pick_what_to_hit"), RED, false,
                         () -> show(HoloPage.TARGET), false);

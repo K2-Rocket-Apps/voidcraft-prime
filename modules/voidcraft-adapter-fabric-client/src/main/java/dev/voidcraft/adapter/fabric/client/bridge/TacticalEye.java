@@ -15,6 +15,10 @@ final class TacticalEye {
     private long at = -1;
     private HullSilhouetteProjection source;
 
+    void centre() {
+        tx = ty = tz = 0;
+    }
+
     void follow(TacticalHoloScreen screen, TacticalHoloFrame f, HullSilhouetteProjection hull,
             List<TargetDesk.Part> parts, double width, double focal, double unit, double gain) {
         if (hull == null) {

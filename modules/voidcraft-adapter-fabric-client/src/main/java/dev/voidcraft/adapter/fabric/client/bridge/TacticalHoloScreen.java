@@ -911,6 +911,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         }
         double scale = minecraft.getWindow().getGuiScale();
         if (!legacy && (page == HoloPage.WEAPONS || page == HoloPage.DEFENSE)) {
+            bridge.hand();
             double step = scale / (frame.layout.unit() * bridge.unit());
             defenseYaw -= dragX * step * .0125;
             defensePitch = Math.max(-.65, Math.min(1.4, defensePitch + dragY * step * .010));
@@ -1168,6 +1169,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
                                 report, f.designated.token().value()).size()).orElse(0))
                 + " cut=" + Math.round(cut * 100) + " firing=" + bridge.firing() + " stopped=" + bridge.fireStop()
                 + " own=" + f.own.isPresent() + " camera=" + HoloExteriorView.showing()
-                + " cameras=" + f.own.map(own -> own.cameras().size()).orElse(0);
+                + " cameras=" + f.own.map(own -> own.cameras().size()).orElse(0)
+                + " engaged=" + (engage().phase() != EngagementPhase.OFF);
     }
 }

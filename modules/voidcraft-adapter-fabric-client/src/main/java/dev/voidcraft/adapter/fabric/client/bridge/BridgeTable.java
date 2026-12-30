@@ -33,6 +33,15 @@ final class BridgeTable {
     private final TacticalParts components = new TacticalParts();
     private boolean partDepth;
     dev.voidcraft.client.tactical.holo.WeaponFamily gun;
+    boolean fixed;
+
+    void orient(long now, boolean locked) {
+        fixed = locked;
+        spin = 0;
+        touched = now - 3000;
+        eye.centre();
+    }
+
     private final TacticalBarrels barrels = new TacticalBarrels();
     private final TacticalMarks marks = new TacticalMarks();
     private final long[] found = new long[144];
@@ -479,7 +488,7 @@ final class BridgeTable {
         last = f.nowMs;
         build = TacticalSurface.build(age);
         boolean aimed = !own && !(TargetDesk.aim(f) instanceof AimSpec.Centre);
-        if (screen.dragging || aimed) {
+        if (screen.dragging || aimed || fixed) {
             touched = f.nowMs;
         } else if (!still && f.nowMs - touched > 5000) {
             spin += .1 * dt;
