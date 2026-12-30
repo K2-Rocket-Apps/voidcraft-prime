@@ -17,6 +17,15 @@ gunship. The handover requires a server-reported DEEP solution and matching LOCK
 The fleet remains staged so you can look around. Screenshots come from Minecraft.
 If setup fails, look for `TACTICALTEST FAILED` and the preceding phase in the client log.
 
+To exercise whole-ship Disable, set `VOIDCRAFT_TACTICAL_RANGE`,
+`VOIDCRAFT_TACTICAL_ENDURANCE` and `VOIDCRAFT_TACTICAL_DISABLE` to `1` for a
+`-Smoke` launch. The test clicks SHIP, waits for a confirmed non-destructive
+whole-ship solution, then fires for up to 9,600 ticks. During sustained fire it
+also requests torpedoes through G. It fails if the desk does not cease on a
+confirmed loss of combat capability. Check the focus and sustain lines in the
+log for the selected cell, actual hits and stop reason. Leave framebuffer capture
+off for this long test unless you intend to record only the first 3,600 frames.
+
 For a short live-fire run that closes the game automatically, use the command below. Width and height also work
 in interactive mode.
 

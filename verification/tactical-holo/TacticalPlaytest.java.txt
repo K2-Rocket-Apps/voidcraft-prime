@@ -59,6 +59,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
     private static final boolean RANGE = "1".equals(System.getenv("VOIDCRAFT_TACTICAL_RANGE"));
     private static final String SCENARIO = RANGE ? "tactical-range" : "tactical";
     private static final boolean ENDURANCE = SMOKE && "1".equals(System.getenv("VOIDCRAFT_TACTICAL_ENDURANCE"));
+    private static final boolean DISABLE = ENDURANCE && "1".equals(System.getenv("VOIDCRAFT_TACTICAL_DISABLE"));
 
     /** The test client reads only its own render target. Each sample keeps its real presentation time. */
     private static final class Capture {
@@ -189,7 +190,9 @@ public final class TacticalPlaytest implements ClientModInitializer {
             if (!failed.isEmpty()) {
                 throw new IllegalStateException(failed);
             }
-            if (++elapsed > (pair.active() || phase == Phase.STAGE || phase == Phase.JOIN ? 12_000 : 2_400)) {
+            boolean extended = pair.active() || phase == Phase.STAGE || phase == Phase.JOIN
+                    || DISABLE && phase == Phase.ANSWER;
+            if (++elapsed > (extended ? 12_000 : 2_400)) {
                 throw new IllegalStateException("Timed out waiting for " + phase);
             }
             if (SMOKE && phase == Phase.REVEALING && motionFrames < REVEAL.length
@@ -364,7 +367,11 @@ public final class TacticalPlaytest implements ClientModInitializer {
             case PICK -> {
                 grab(client, "02-locked");
                 if (SMOKE) {
-                    clickPower(client);
+                    if (DISABLE) {
+                        clickAt(client, .956, .194);
+                    } else {
+                        clickPower(client);
+                    }
                     next(Phase.POWER, 8);
                 } else {
                     next(Phase.VERIFY, 2);
@@ -373,18 +380,19 @@ public final class TacticalPlaytest implements ClientModInitializer {
             case POWER -> {
                 var solution = ScienceClientState.current().flatMap(report -> report.solution());
                 if (solution.isPresent() && solution.get().aim() instanceof AimSpec.Salvo order
-                        && order.includes(TargetGroup.POWER)) {
-                    readout += " aim=POWER";
-                    LOG.info("TACTICALTEST server acknowledged POWER");
+                        && (DISABLE ? order.whole() && !order.destroy() : order.includes(TargetGroup.POWER))) {
+                    String goal = DISABLE ? "DISABLE" : "POWER";
+                    readout += " aim=" + goal;
+                    LOG.info("TACTICALTEST server acknowledged {}", goal);
                     next(Phase.FIRE, Capture.ON ? 32 : 4);
                 }
             }
             case FIRE -> {
-                grab(client, "03-power");
+                grab(client, DISABLE ? "03-disable" : "03-power");
                 previousSalvo = FireResultClientState.salvo(ship).map(s -> s.sequence()).orElse(-1L);
                 press(client, GLFW.GLFW_KEY_SPACE);
                 LOG.info("TACTICALTEST fire {}", ((TacticalHoloScreen) client.screen).harnessState());
-                next(Phase.ANSWER, ENDURANCE ? 1600 : Capture.ON ? 235 : 8);
+                next(Phase.ANSWER, DISABLE ? 9600 : ENDURANCE ? 1600 : Capture.ON ? 235 : 8);
             }
             case ANSWER -> {
                 var result = FireResultClientState.salvo(ship);
@@ -398,6 +406,9 @@ public final class TacticalPlaytest implements ClientModInitializer {
                     }
                     readout += " fired=" + fired + " hit=" + hit;
                     var glass = (TacticalHoloScreen) client.screen;
+                    if (DISABLE && !glass.harnessState().contains("firing=false stopped=cant_fight_now")) {
+                        throw new IllegalStateException("No confirmed disable. " + glass.harnessState());
+                    }
                     if (glass.harnessState().contains("firing=true")) {
                         press(client, GLFW.GLFW_KEY_SPACE);
                         if (glass.harnessState().contains("firing=true")) {

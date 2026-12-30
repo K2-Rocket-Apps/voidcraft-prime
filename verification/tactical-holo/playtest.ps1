@@ -88,7 +88,12 @@ try {
         if ($reveals.Count -ne 10 -or ($reveals | Where-Object { $_.Length -eq 0 })) {
             throw 'Expected ten nonempty frames of the detailed Tactical reveal.'
         }
-        $expected += @('blade', '03-power', '04-salvo')
+        $pick = if ($env:VOIDCRAFT_TACTICAL_ENDURANCE -eq '1' -and $env:VOIDCRAFT_TACTICAL_DISABLE -eq '1') {
+            '03-disable'
+        } else {
+            '03-power'
+        }
+        $expected += @('blade', $pick, '04-salvo')
         if ($env:VOIDCRAFT_TACTICAL_ENDURANCE -ne '1') {
             $expected += @('page-2', 'page-3', 'page-4', 'page-5', 'page-6')
         }
