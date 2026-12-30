@@ -118,7 +118,7 @@ final class WarpFilm {
     /**
      * Filming only: {@code warp-screen.txt} opens a screen for a picture of it. {@code use} presses the use key at what
      * is looked at, as a player opens the Helm; {@code map}, {@code scan} and {@code chase} open that screen over the
-     * one that is open; {@code look N} tips the eyes N degrees further down, {@code what} only says what is open, and
+     * one that is open; {@code look R D} turns the eyes R degrees right and D down, {@code what} only says what is open, and
      * {@code close} closes them all.
      */
     private static void open(Minecraft client) {
@@ -132,7 +132,8 @@ final class WarpFilm {
             net.minecraft.client.gui.screens.Screen over = client.screen;
             if (wanted.startsWith("look ") && client.player != null) {
                 // Turned as the mouse turns him: aboard a ship the gravity hold keeps his view and undoes setXRot.
-                client.player.turn(0.0, Float.parseFloat(wanted.substring(5)) / 0.15);
+                String[] by = wanted.substring(5).split(" ");
+                client.player.turn(Float.parseFloat(by[0]) / 0.15, Float.parseFloat(by[1]) / 0.15);
                 LOGGER.info("WARP-FILM screen {}: done", wanted);
                 return;
             }
