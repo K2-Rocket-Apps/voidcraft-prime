@@ -10,7 +10,8 @@ import java.util.Optional;
 import java.util.function.Consumer;
 
 /**
- * Each ship's shield bank file, written on a thread of its own ({@link WriteBehind}, chasestage 2026-12-30): the server thread waited 854 ms in one of its forces in the owner's playtest. A save or delete
+ * Each ship's shield bank file, written on a thread of its own ({@link WriteBehind}, chasestage 2026-12-30): the
+ * server thread waited 854 ms in one of its forces in the owner's playtest. A save or delete
  * returns at once and is written soon after, the last of a ship winning; reads see it at once. {@link #flush} at
  * every world save, {@link #close} when the server stops.
  */

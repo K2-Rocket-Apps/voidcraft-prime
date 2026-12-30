@@ -3,7 +3,8 @@ package dev.voidcraft.contract.scenario;
 import java.util.Objects;
 
 /**
- * A scenario's words on the picture (chasestage, 2026-12-30): what the chase tells its player in chat, also sent as data,
+ * A scenario's words on the picture (chasestage, 2026-12-30): what the chase tells its player in chat, also sent as
+ * data,
  * so that a view where chat cannot be read (the Warp camera) can show it. The Movie's captions are two lines: a title
  * and a second line, the title in capitals and red when it is a warning. Each caption takes the place of the one before
  * and is gone after its time.

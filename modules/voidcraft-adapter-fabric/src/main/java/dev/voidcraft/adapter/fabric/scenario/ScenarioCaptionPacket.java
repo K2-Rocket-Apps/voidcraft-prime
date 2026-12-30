@@ -10,7 +10,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 
 /**
- * {@code voidcraft:scenario_caption} (chasestage, 2026-12-30): a scenario's words, as data, to the one player it is told
+ * {@code voidcraft:scenario_caption} (chasestage, 2026-12-30): a scenario's words, as data, to the one player it is
+ * told
  * to, beside the same words in chat. Server to client only; {@link ScenarioCaptionCodec} is the payload.
  */
 public final class ScenarioCaptionPacket {

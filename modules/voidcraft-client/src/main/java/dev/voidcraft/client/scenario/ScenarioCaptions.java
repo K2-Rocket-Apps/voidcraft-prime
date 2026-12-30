@@ -5,7 +5,8 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * The client's one scenario caption (chasestage, 2026-12-30): the latest the server sent, until its time is up, the next
+ * The client's one scenario caption (chasestage, 2026-12-30): the latest the server sent, until its time is up, the
+ * next
  * takes its place or {@link ScenarioCaption#CLEAR} takes it away. What a screen draws it from; it is not drawn here.
  * Times are the client's own {@code System.nanoTime()}.
  */

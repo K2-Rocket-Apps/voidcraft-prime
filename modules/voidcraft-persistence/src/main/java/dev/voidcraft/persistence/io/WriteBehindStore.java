@@ -1,6 +1,8 @@
 package dev.voidcraft.persistence.io;
 
-/** A store whose writes are made on a thread of its own ({@link WriteBehind}): flushed at world saves, closed at stop. */
+/**
+ * A store whose writes are made on a thread of its own ({@link WriteBehind}): flushed at world saves, closed at stop.
+ */
 public interface WriteBehindStore extends AutoCloseable {
 
     /**

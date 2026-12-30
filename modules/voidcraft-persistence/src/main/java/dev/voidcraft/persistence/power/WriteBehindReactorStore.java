@@ -10,7 +10,8 @@ import java.util.Optional;
 import java.util.function.Consumer;
 
 /**
- * Each ship's reactor file, written on a thread of its own ({@link WriteBehind}, chasestage 2026-12-30): the server thread waited 65 to 98 ms in its forces three times while the owner's chase built its ships. A save or delete
+ * Each ship's reactor file, written on a thread of its own ({@link WriteBehind}, chasestage 2026-12-30): the server
+ * thread waited 65 to 98 ms in its forces three times while the owner's chase built its ships. A save or delete
  * returns at once and is written soon after, the last of a ship winning; reads see it at once. {@link #flush} at
  * every world save, {@link #close} when the server stops.
  */

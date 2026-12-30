@@ -150,7 +150,8 @@ public final class ScenarioRun {
     }
 
     /**
-     * Puts words on the player's picture beside the chat (chasestage, 2026-12-30), for a view where chat cannot be read.
+     * Puts words on the player's picture beside the chat (chasestage, 2026-12-30), for a view where chat cannot be
+     * read.
      *
      * @param caption the words
      */

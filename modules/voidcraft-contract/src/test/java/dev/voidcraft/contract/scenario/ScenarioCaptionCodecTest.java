@@ -8,7 +8,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Arrays;
 import org.junit.jupiter.api.Test;
 
-/** The chase's words on the picture (chasestage, 2026-12-30): one caption, replaced by the next, gone after its time. */
+/**
+ * The chase's words on the picture (chasestage, 2026-12-30): one caption, replaced by the next, gone after its time.
+ */
 class ScenarioCaptionCodecTest {
 
     private final ScenarioCaptionCodec codec = new ScenarioCaptionCodec();

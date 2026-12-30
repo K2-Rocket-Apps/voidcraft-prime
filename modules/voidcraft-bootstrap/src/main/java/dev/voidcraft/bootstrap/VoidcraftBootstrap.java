@@ -3867,7 +3867,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 .resolve("power-alloc");
         dev.voidcraft.persistence.power.WriteBehindPowerAllocationStore allocationFiles =
                 new dev.voidcraft.persistence.power.WriteBehindPowerAllocationStore(
-                        new FilePowerAllocationStore(allocationDirectory, new PowerAllocationFrameCodec()), LOGGER::error);
+                        new FilePowerAllocationStore(allocationDirectory, new PowerAllocationFrameCodec()),
+                        LOGGER::error);
         writeBehind.add(allocationFiles);
         PowerAllocationPersister allocationPersister = new PowerAllocationPersister(allocationFiles);
         try {
