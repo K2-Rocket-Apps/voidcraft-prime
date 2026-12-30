@@ -1,5 +1,7 @@
 package dev.voidcraft.adapter.fabric.navigation;
 
+import dev.voidcraft.adapter.fabric.profile.ProfileCallbacks;
+import dev.voidcraft.model.profile.TickWork;
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBridge;
 import dev.voidcraft.adapter.fabric.bridge.HelmConsoleMenu;
@@ -17,7 +19,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -109,7 +110,7 @@ public final class NavMapNetworking {
                 }
             });
         });
-        ServerTickEvents.END_SERVER_TICK.register(NavMapNetworking::publish);
+        ProfileCallbacks.end(TickWork.NAVIGATION, NavMapNetworking::publish);
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
             WINDOWS.remove(handler.getPlayer().getUUID());
             OPEN.remove(handler.getPlayer().getUUID());

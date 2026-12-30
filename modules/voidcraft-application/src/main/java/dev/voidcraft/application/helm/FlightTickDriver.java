@@ -1,5 +1,7 @@
 package dev.voidcraft.application.helm;
 
+import dev.voidcraft.model.profile.ShipProbe;
+import dev.voidcraft.model.profile.TickWork;
 import dev.voidcraft.domain.helm.HelmSystem;
 import dev.voidcraft.domain.helm.PhysicsResultIngestor;
 import dev.voidcraft.domain.propulsion.PropulsionSystem;
@@ -35,6 +37,13 @@ import java.util.Optional;
  */
 @CalledOn(ThreadRole.GAME)
 public final class FlightTickDriver implements ShipLifecycleListener {
+    private ShipProbe probe = ShipProbe.OFF;
+
+    /** Install an optional server-thread observer for existing per-vessel batches. */
+    public void profile(ShipProbe probe) {
+        this.probe = java.util.Objects.requireNonNull(probe);
+    }
+
 
     private final HelmSystem helm;
     private final PropulsionSystem propulsion;
@@ -65,15 +74,20 @@ public final class FlightTickDriver implements ShipLifecycleListener {
         Objects.requireNonNull(physics, "physics");
         PhysicsIngestSummary total = PhysicsIngestSummary.EMPTY;
         for (ShipHandle ship : activeInKeyOrder(directory)) {
-            Optional<ShipKinematics> before = ingest.lastObserved(ship.ship());
-            PhysicsIngestSummary summary = ingest.ingest(ship, directory, physics);
-            // Issue #599 (ADR-0167 D5): what the body did, including in a result R6 set aside because her actuator set
-            // changed after P6; otherwise a set that changes every tick blinds the Helm.
-            Optional<ShipKinematics> after = ingest.lastObserved(ship.ship());
-            if (after.isPresent() && (before.isEmpty() || before.get() != after.get())) {
-                helm.recordKinematics(after.get());
+            probe.enter(ship, TickWork.PHYSICS_INGEST);
+            try {
+                Optional<ShipKinematics> before = ingest.lastObserved(ship.ship());
+                PhysicsIngestSummary summary = ingest.ingest(ship, directory, physics);
+                // Issue #599 (ADR-0167 D5): what the body did, including results R6 set aside because her actuator set
+                // changed after P6; otherwise a set that changes every tick blinds the Helm.
+                Optional<ShipKinematics> after = ingest.lastObserved(ship.ship());
+                if (after.isPresent() && (before.isEmpty() || before.get() != after.get())) {
+                    helm.recordKinematics(after.get());
+                }
+                total = total.plus(summary);
+            } finally {
+                probe.leave();
             }
-            total = total.plus(summary);
         }
         return total;
     }
