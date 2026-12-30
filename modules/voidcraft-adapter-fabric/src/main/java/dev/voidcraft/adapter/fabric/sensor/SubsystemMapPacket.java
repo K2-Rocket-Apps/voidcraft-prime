@@ -30,12 +30,16 @@ public final class SubsystemMapPacket {
     }
 
     public static void write(FriendlyByteBuf out, SubsystemMapProjection frame) {
-        boolean extended = frame.parts().size() > 64 || (frame.upper() | frame.tail()) != 0;
-        out.writeByte(extended ? 5 : VERSION);
+        int networkVersion = frame.networkVersion();
+        boolean extended = networkVersion != 0 || frame.parts().size() > 64 || (frame.upper() | frame.tail()) != 0;
+        out.writeByte(networkVersion != 0 ? 6 : extended ? 5 : VERSION);
         out.writeLong(frame.token().value());
         out.writeByte(frame.parts().size());
         out.writeShort(frame.version());
         out.writeLong(frame.picks());
+        if (networkVersion != 0) {
+            out.writeMedium(networkVersion);
+        }
         int x = 0, y = 0, z = 0;
         if (extended) {
             out.writeLong(frame.upper());
@@ -62,8 +66,14 @@ public final class SubsystemMapPacket {
                 out.writeFloat(m.y());
                 out.writeFloat(m.z());
             }
-            out.writeByte(row.type().ordinal() | row.function().ordinal() << 6);
-            out.writeByte(row.health());
+            if (networkVersion != 0) {
+                // 16 classes, three functions, 101 health steps and nine labels fit one unsigned short.
+                int packed = row.network() * 3 + row.function().ordinal();
+                out.writeShort((packed * 16 + row.type().ordinal()) * 101 + row.health());
+            } else {
+                out.writeByte(row.type().ordinal() | row.function().ordinal() << 6);
+                out.writeByte(row.health());
+            }
         }
     }
 
@@ -77,7 +87,7 @@ public final class SubsystemMapPacket {
 
     public static SubsystemMapProjection read(FriendlyByteBuf in) {
         int format = in.readUnsignedByte();
-        boolean extended = format == 5;
+        boolean extended = format == 5 || format == 6;
         if (!extended && format != VERSION) {
             throw new IllegalArgumentException("unknown map version");
         }
@@ -85,7 +95,9 @@ public final class SubsystemMapPacket {
         int count = in.readUnsignedByte();
         int version = in.readUnsignedShort();
         long picks = in.readLong();
-        if (count > (extended ? SubsystemMapProjection.LIMIT : 64)
+        int revision = format == 6 ? in.readUnsignedMedium() : 0;
+        if (format == 6 && (revision == 0 || revision > 0xfffff || count == 0)
+                || count > (extended ? SubsystemMapProjection.LIMIT : 64)
                 || in.readableBytes() != (extended ? 22 + count * 14 : count * 26)) {
             throw new IllegalArgumentException("invalid map length");
         }
@@ -102,11 +114,16 @@ public final class SubsystemMapPacket {
                     in.readShort() / 32767f, in.readShort() / 32767f, in.readShort() / 32767f)
                     : new HullSilhouetteProjection.Marker(in.readInt(), in.readInt(), in.readInt(),
                             in.readFloat(), in.readFloat(), in.readFloat());
-            int packed = in.readUnsignedByte(), type = packed & 63, function = packed >>> 6;
+            int packed = format == 6 ? in.readUnsignedShort() : in.readUnsignedByte();
+            int type = format == 6 ? packed / 101 % 16 : packed & 63;
+            int function = format == 6 ? packed / (101 * 16) % 3 : packed >>> 6;
+            int label = format == 6 ? packed / (101 * 16 * 3) : 0;
+            int hp = format == 6 ? packed % 101 : in.readUnsignedByte();
             if (type >= types.length || function >= functions.length) {
                 throw new IllegalArgumentException("invalid map system");
             }
-            parts.add(new SubsystemMapProjection.Part(point, types[type], in.readUnsignedByte(), functions[function]));
+            parts.add(new SubsystemMapProjection.Part(point, types[type], hp, functions[function],
+                    label, label == 0 ? 0 : revision));
         }
         return new SubsystemMapProjection(token, version, parts, picks, upper, tail);
     }

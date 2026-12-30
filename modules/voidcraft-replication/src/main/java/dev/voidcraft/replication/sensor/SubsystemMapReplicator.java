@@ -77,6 +77,10 @@ public final class SubsystemMapReplicator {
         var min = snapshot.extent().min();
         double step = snapshot.cellSize(grid.resolution());
         var rows = new ArrayList<SubsystemMapProjection.Part>();
+        var permitted = contact.orElseThrow().fields().stream()
+                .filter(field -> field.field() == KnowledgeField.POWER_TOPOLOGY)
+                .flatMap(field -> dev.voidcraft.model.sensor.PowerNetworkReading.decode(field.value()).stream())
+                .filter(scans.networkReadings(id, ship)::contains).toList();
         for (var part : detail.cells()) {
             var p = part.identity().cell();
             if (!snapshot.extent().contains(p)) {
@@ -96,8 +100,16 @@ public final class SubsystemMapReplicator {
                     break;
                 }
             }
+            int label = scans.networkOf(id, ship, record.lastObserved(), part);
+            int revision = 0;
+            for (var bus : permitted) {
+                if (bus.index() == label) {
+                    revision = bus.version();
+                    break;
+                }
+            }
             rows.add(new SubsystemMapProjection.Part(point, part.identity().subsystemClass(),
-                    part.percent(), part.function()));
+                    part.percent(), part.function(), revision == 0 ? 0 : label, revision));
         }
         if (rows.isEmpty() || !(chosen instanceof dev.voidcraft.model.targeting.AimSpec.Salvo salvo)
                 || salvo.mapVersion() != detail.version()) {

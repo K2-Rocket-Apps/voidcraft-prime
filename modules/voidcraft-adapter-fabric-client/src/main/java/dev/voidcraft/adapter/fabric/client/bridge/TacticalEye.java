@@ -50,17 +50,17 @@ final class TacticalEye {
     private void choose(TacticalHoloScreen screen, TacticalHoloFrame f, AimSpec.Salvo order,
             HullSilhouetteProjection hull, List<TargetDesk.Part> parts, double width, double focal, double unit) {
         List<Marker> picks = new ArrayList<>();
-        int mask = 0;
+        dev.voidcraft.model.sensor.PowerNetworkReading selectedNetwork = null;
         for (var net : TargetDesk.networks(TargetDesk.contact(f))) {
             if (net.index() == order.networkIndex() && net.version() == order.networkVersion()) {
-                mask = net.members();
+                selectedNetwork = net;
             }
         }
         double pitch = .5;
         for (var part : parts) {
             var cell = part.cell();
             if (cell == null || part.hp() == 0 || (!part.picked(order)
-                    && (part.index() >= 16 || (mask & 1 << part.index()) == 0))) {
+                    && (selectedNetwork == null || !part.on(selectedNetwork)))) {
                 continue;
             }
             if (picks.isEmpty()) {

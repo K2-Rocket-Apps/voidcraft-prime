@@ -211,7 +211,7 @@ public final class TargetSolutionService {
         }
         int analysisAge = ageOf(discovery.get(), now);
         if (order != null && order.networkIndex() != 0) {
-            return networkEntries(context, record, order, discovery.get(), analysisAge);
+            return networkEntries(context, record, order, discovery.get(), analysisAge, now);
         }
         List<SubsystemAimPoint> entries = new ArrayList<>();
         for (SubsystemIdentity identity : discovery.get().subsystems()) {
@@ -259,7 +259,7 @@ public final class TargetSolutionService {
     }
 
     private List<SubsystemAimPoint> networkEntries(ObserverContext context, ContactRecord record, AimSpec.Salvo order,
-            DiscoveredSubsystems.Discovery discovery, int analysisAge) {
+            DiscoveredSubsystems.Discovery discovery, int analysisAge, TickStamp now) {
         if (record.tier() != ScanTier.DEEP || record.spoofed() || analysisAge > tuning.analysisFreshTicks()
                 || !record.lastObserved().equals(discovery.discoveredAt())
                 || !DisclosureMatrix.INSTANCE.row(KnowledgeField.POWER_TOPOLOGY).admits(context.grants())) {
@@ -285,6 +285,24 @@ public final class TargetSolutionService {
                     || (order.destroy() && type == SubsystemClass.POWER)) {
                 if (order.destroy() || !offline(record, part.index())) {
                     entries.add(aimPointOf(part, analysisAge));
+                }
+            }
+        }
+        if (SurveyDetail.admits(record.tier(), context.grants())) {
+            var detail = discovered.detailOf(context.id(), record.target(), record.lastObserved());
+            for (var cell : detail.cells()) {
+                var part = cell.identity();
+                long age = cell.observed() < 0 ? analysisAge : now.tick() - cell.observed();
+                if (age < 0 || age > tuning.analysisFreshTicks() || !entitled(context, part)
+                        || discovered.networkOf(context.id(), record.target(), record.lastObserved(), cell)
+                        != order.networkIndex()) {
+                    continue;
+                }
+                var type = part.subsystemClass();
+                if ((type == SubsystemClass.POWER_PLANT || type == SubsystemClass.POWER_STORAGE
+                        || order.destroy() && type == SubsystemClass.POWER)
+                        && (order.destroy() || cell.percent() > 0)) {
+                    entries.add(aimPointOf(part, (int) age));
                 }
             }
         }

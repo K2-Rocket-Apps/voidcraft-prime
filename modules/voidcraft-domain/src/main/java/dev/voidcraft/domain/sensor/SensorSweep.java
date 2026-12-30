@@ -505,8 +505,11 @@ public final class SensorSweep {
         PowerNetworkSurvey networks = PowerNetworkSurvey.NONE;
         if (returned.tier() == ScanTier.DEEP && DisclosureMatrix.INSTANCE.row(KnowledgeField.POWER_TOPOLOGY)
                 .admits(knowledge.context().grants())) {
+            var observer = knowledge.context().id();
+            var extra = SurveyDetail.admits(returned.tier(), knowledge.context().grants())
+                    ? discovered.preview(observer, candidate.ship(), subsystems, detail, now) : SurveyDetail.EMPTY;
             networks = PowerNetworkSurvey.analyse(subsystems, components.publishedPower(candidate.ship()),
-                    discovered.networksOf(knowledge.context().id(), candidate.ship()));
+                    discovered.networksOf(observer, candidate.ship()), extra);
             if (!networks.readings().isEmpty()) {
                 believed = new ArrayList<>(believed);
                 for (var reading : networks.readings()) {

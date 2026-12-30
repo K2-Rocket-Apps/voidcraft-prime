@@ -16,6 +16,25 @@ import org.junit.jupiter.api.Test;
 
 class TacticalSubsystemMapPacketTest {
     @Test
+    void extraPowerMembersStayVersionedInsideTheSameTwoKiBPacket() {
+        var point = new HullSilhouetteProjection.Marker(2, 3, 4, 0, 0, 0);
+        var member = new SubsystemMapProjection.Part(point, SubsystemClass.POWER_STORAGE, 100,
+                dev.voidcraft.model.targeting.TargetGroup.Function.STANDARD, 8, 0xfffff);
+        var frame = new SubsystemMapProjection(new ContactToken(2), 13, Collections.nCopies(128, member));
+        var buffer = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            SubsystemMapPacket.write(buffer, frame);
+            assertEquals(1837, buffer.readableBytes());
+            assertEquals(frame, SubsystemMapPacket.read(buffer));
+            SubsystemMapPacket.write(buffer, frame);
+            buffer.setShort(buffer.writerIndex() - 2, 0xffff);
+            assertThrows(IllegalArgumentException.class, () -> SubsystemMapPacket.read(buffer));
+        } finally {
+            buffer.release();
+        }
+    }
+
+    @Test
     void threePassFramePreservesExactCellsAndAllSelectionWordsWithinTwoKiB() {
         var parts = new java.util.ArrayList<SubsystemMapProjection.Part>();
         for (int i = 0; i < 128; i++) {

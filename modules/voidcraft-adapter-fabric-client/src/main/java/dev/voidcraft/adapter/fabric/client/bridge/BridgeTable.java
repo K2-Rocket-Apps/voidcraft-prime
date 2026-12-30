@@ -769,7 +769,7 @@ final class BridgeTable {
         double x = 0, y = 0, z = 0;
         int count = 0;
         for (var part : parts) {
-            if (part.index() >= 16 || (network.members() & 1 << part.index()) == 0
+            if (!part.on(network)
                     || !TargetGroup.POWER.onPanel(part.type(), part.function()) || part.cell() == null) {
                 continue;
             }
@@ -836,12 +836,11 @@ final class BridgeTable {
                 continue;
             }
             double x = a[0], y = a[1];
-            int bit = part.index() < 16 ? 1 << part.index() : 0;
             int rgb = part.colour();
             int bus = 0;
             boolean picked = part.picked(salvo);
             for (var network : networks) {
-                if ((network.members() & bit) != 0 && screen.tab == 1) {
+                if (part.on(network) && screen.tab == 1) {
                     bus = network.index();
                     rgb = BUS[bus - 1];
                     picked |= salvo != null && salvo.networkIndex() == network.index()

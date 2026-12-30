@@ -170,6 +170,28 @@ public final class DiscoveredSubsystems {
         return held == null || !held.current().discoveredAt().equals(observed) ? SurveyDetail.EMPTY : held.detail();
     }
 
+    SurveyDetail preview(ObserverId observer, ShipKey target, List<SubsystemIdentity> base, SurveyDetail sample,
+            TickStamp now) {
+        var entries = byObserver.get(observer);
+        var prior = entries == null ? null : entries.get(target);
+        return sample.appendTo(prior != null && sameOrder(prior.current().subsystems(), base)
+                ? prior.detail() : SurveyDetail.EMPTY, now.tick());
+    }
+
+    /** The label is meaningless outside the matching observer, observation and topology revision. */
+    public int networkOf(ObserverId observer, ShipKey target, TickStamp observed, SurveyDetail.Cell cell) {
+        var entries = byObserver.get(observer);
+        var held = entries == null ? null : entries.get(target);
+        if (held == null || !held.current().discoveredAt().equals(observed) || !held.networks().current()) {
+            return 0;
+        }
+        int slot = cell.identity().index() - 16;
+        if (slot < 0 || slot >= held.detail().cells().size() || !held.detail().cells().get(slot).equals(cell)) {
+            return 0;
+        }
+        return held.networks().additional().getOrDefault(cell.identity().component(), 0);
+    }
+
     PowerNetworkSurvey networksOf(ObserverId observer, ShipKey target) {
         Map<ShipKey, Analysis> targets = byObserver.get(observer);
         Analysis held = targets == null ? null : targets.get(target);

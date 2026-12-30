@@ -83,13 +83,24 @@ final class TargetDesk {
             }
             var m = row.marker();
             result.add(new Part(result.size(), row.type(), row.health(),
-                    new DisclosedValue.Vector(m.cellX(), m.cellY(), m.cellZ(), 1), m, row.function()));
+                    new DisclosedValue.Vector(m.cellX(), m.cellY(), m.cellZ(), 1), m, row.function(),
+                    row.network(), row.networkVersion()));
         }
         return List.copyOf(result);
     }
 
     record Part(int index, SubsystemClass type, long hp, DisclosedValue.Vector cell,
-            HullSilhouetteProjection.Marker detail, TargetGroup.Function function) {
+            HullSilhouetteProjection.Marker detail, TargetGroup.Function function, int network, int revision) {
+        Part(int index, SubsystemClass type, long hp, DisclosedValue.Vector cell,
+                HullSilhouetteProjection.Marker detail, TargetGroup.Function function) {
+            this(index, type, hp, cell, detail, function, 0, 0);
+        }
+
+        boolean on(PowerNetworkReading bus) {
+            return index < 16 ? (bus.members() & 1 << index) != 0
+                    : network == bus.index() && revision == bus.version();
+        }
+
         Part(int index, SubsystemClass type, long hp, DisclosedValue.Vector cell) {
             this(index, type, hp, cell, null, TargetGroup.Function.STANDARD);
         }

@@ -22,6 +22,15 @@ public record SubsystemMapProjection(ContactToken token, int version, List<Part>
     public SubsystemMapProjection {
         Objects.requireNonNull(token, "token");
         parts = List.copyOf(parts);
+        int networkVersion = 0;
+        for (var part : parts) {
+            if (part.network() != 0) {
+                if (networkVersion != 0 && networkVersion != part.networkVersion()) {
+                    throw new IllegalArgumentException("mixed survey revisions");
+                }
+                networkVersion = part.networkVersion();
+            }
+        }
         int extent = java.util.BitSet.valueOf(new long[] {picks, upper, tail}).length();
         if (extent > 0 && (parts.isEmpty() || extent > 16 + parts.size())) {
             throw new IllegalArgumentException("selection beyond survey");
@@ -31,12 +40,30 @@ public record SubsystemMapProjection(ContactToken token, int version, List<Part>
         }
     }
 
-    public record Part(HullSilhouetteProjection.Marker marker, SubsystemClass type, int health, Function function) {
+    public int networkVersion() {
+        for (var part : parts) {
+            if (part.network() != 0) {
+                return part.networkVersion();
+            }
+        }
+        return 0;
+    }
+
+    public record Part(HullSilhouetteProjection.Marker marker, SubsystemClass type, int health, Function function,
+            int network, int networkVersion) {
+        public Part(HullSilhouetteProjection.Marker marker, SubsystemClass type, int health, Function function) {
+            this(marker, type, health, function, 0, 0);
+        }
+
         public Part(HullSilhouetteProjection.Marker marker, SubsystemClass type, int health) {
             this(marker, type, health, Function.STANDARD);
         }
 
         public Part {
+            if (network < 0 || network > 8 || networkVersion < 0 || networkVersion > 0xfffff
+                    || (network == 0) != (networkVersion == 0)) {
+                throw new IllegalArgumentException("invalid survey network");
+            }
             Objects.requireNonNull(function, "function");
             if (function == Function.BREAKER && type != SubsystemClass.POWER
                     || function == Function.THRUST && type != SubsystemClass.PROPULSION) {

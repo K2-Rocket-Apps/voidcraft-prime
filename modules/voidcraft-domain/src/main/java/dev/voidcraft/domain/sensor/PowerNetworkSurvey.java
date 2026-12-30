@@ -19,7 +19,54 @@ import java.util.TreeMap;
  * published connectivity. Graph ids, unrelated loads, undiscovered nodes and topology counters stay private.
  */
 record PowerNetworkSurvey(int version, List<ComponentKey> slots, List<Integer> partition,
-        List<PowerNetworkReading> lastPublished, boolean current) {
+        List<PowerNetworkReading> lastPublished, boolean current, Map<ComponentKey, Integer> additional) {
+
+    private PowerNetworkSurvey(int version, List<ComponentKey> slots, List<Integer> partition,
+            List<PowerNetworkReading> readings, boolean current) {
+        this(version, slots, partition, readings, current, Map.of());
+    }
+
+    // Extend only an existing label, from this seat's own fresh passes. Connectivity may change
+    // without changing the first sixteen entries, so a change here also invalidates the old aim.
+    static PowerNetworkSurvey analyse(List<SubsystemIdentity> inventory, Optional<PowerPublishedView> published,
+            PowerNetworkSurvey previous, SurveyDetail detail) {
+        var base = analyse(inventory, published, previous);
+        if (base.readings().isEmpty()) {
+            return base;
+        }
+        var view = published.orElseThrow();
+        Map<PowerNetworkId, Integer> visible = new HashMap<>();
+        for (var reading : base.readings()) {
+            for (var part : inventory) {
+                if (part.index() < 16 && (reading.members() & 1 << part.index()) != 0) {
+                    view.networkOf(PowerNodeId.ofComponent(part.component()))
+                            .ifPresent(net -> visible.put(net, reading.index()));
+                    break;
+                }
+            }
+        }
+        Map<ComponentKey, Integer> extra = new HashMap<>();
+        for (var cell : detail.cells()) {
+            var part = cell.identity();
+            PowerNodeId node = PowerNodeId.ofComponent(part.component());
+            var contribution = view.contributions().get(node);
+            if (part.index() < 16 || contribution == null || contribution.role() == PowerNodeRole.CONSUMER
+                    || !contribution.cell().equals(part.cell())) {
+                continue;
+            }
+            view.networkOf(node).map(visible::get).ifPresent(label -> extra.put(part.component(), label));
+        }
+        if (base == previous && previous.additional().equals(extra)) {
+            return previous;
+        }
+        if (base == previous && base.version() == PowerNetworkReading.MAX_VERSION) {
+            return new PowerNetworkSurvey(base.version(), base.slots(), base.partition(), List.of(), true);
+        }
+        int revision = base.version() + (base == previous ? 1 : 0);
+        var rows = base.readings().stream()
+                .map(r -> new PowerNetworkReading(r.index(), revision, r.members())).toList();
+        return new PowerNetworkSurvey(revision, base.slots(), base.partition(), rows, true, Map.copyOf(extra));
+    }
 
     static final PowerNetworkSurvey NONE = new PowerNetworkSurvey(0, List.of(), List.of(), List.of(), false);
 

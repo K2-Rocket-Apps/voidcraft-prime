@@ -1165,7 +1165,7 @@ final class BridgeTactical {
                 } else if (selection != null && selection.networkIndex() == bus.index()
                         && selection.networkVersion() == bus.version()) {
                     sub = Component.translatable("voidcraft.tactical.bridge.network_count",
-                            letter(bus.index()), Integer.bitCount(bus.members())).getString();
+                            letter(bus.index()), parts.stream().filter(p -> p.on(bus)).count()).getString();
                 }
             }
         }
@@ -1311,12 +1311,13 @@ final class BridgeTactical {
         boolean on = found ? selection != null && selection.networkIndex() == net.index()
                 && selection.networkVersion() == net.version() : trace.waiting(net);
         int colour = BUS[net.index() - 1];
-        int total = 0, working = 0, batteries = 0;
+        int total = 0, working = 0, batteries = 0, members = 0;
         boolean unknown = false;
         for (var part : parts) {
-            if (part.index() >= 16 || (net.members() & 1 << part.index()) == 0) {
+            if (!part.on(net)) {
                 continue;
             }
+            members++;
             if (part.type() == SubsystemClass.POWER_PLANT) {
                 total++;
                 unknown |= part.hp() < 0;
@@ -1337,7 +1338,7 @@ final class BridgeTactical {
         g.print(letter(net.index()), key.x() + g.u(11), key.y() + g.u(10.5), g.u(11), 1, WHITE, 1);
         int x = key.x() + g.u(21), w = key.w() - g.u(24), y = key.y();
         if (found) {
-            String status = dark ? t("dark") : total == 0 ? Integer.bitCount(net.members()) + " " + t("parts")
+            String status = dark ? t("dark") : total == 0 ? members + " " + t("parts")
                     : (unknown ? "?" : working) + " " + t("of") + " " + total;
             g.text(status, x, y + g.u(7.5), w, dark ? 0xff6a70 : WHITE);
             g.text(t(total == 0 ? "power" : total == 1 ? "reactor" : "reactors"),
