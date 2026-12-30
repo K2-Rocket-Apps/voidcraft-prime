@@ -202,17 +202,42 @@ final class BridgeGlass {
     }
 
     void fire(Box b, String name, Runnable action) {
-        plate(b, RED, action == null ? .12 : .56, action != null);
-        p.clip(b.x(), b.y(), b.w(), b.h());
-        double mid = b.y() + b.h() * .5;
-        for (double x = b.x() - 16 + (time * 24 % 17); x < b.right(); x += 17) {
-            p.line(x, b.y() + 2, x + 8, mid, 0xffacb3, action == null ? .06 : .28, 5);
-            p.line(x + 8, mid, x, b.bottom() - 2, 0xffacb3, action == null ? .06 : .28, 5);
+        fire(b, name, action, false);
+    }
+
+    void fire(Box b, String name, Runnable action, boolean hold) {
+        int tint = hold ? GOLD : 0xff3b48;
+        double beat = .5 + .5 * Math.sin(time * (hold ? 9 : 3.2));
+        double dy = lift(b.x(), b.y());
+        double x = b.x(), y = b.y() + dy, w = b.w(), h = b.h(), mid = y + h * .5;
+        double fade = entrance(b.x(), b.y());
+        if (action != null) {
+            for (int i = 0; i < 7; i++) {
+                double a = (.16 + .16 * beat) * (1 - i / 7.0) * fade;
+                fill(x - 6 * k, y - i * k, w + 12 * k, k, tint, a);
+                fill(x - 6 * k, y + h + i * k, w + 12 * k, k, tint, a);
+            }
         }
-        p.unclip();
-        p.normal();
-        print(name, b.x() + b.w() / 2.0, mid + 1, b.w() - 8, 1.8, 0x22090d, 1);
-        print(name, b.x() + b.w() / 2.0, mid, b.w() - 8, 1.8, action == null ? 0x70545c : WHITE, 1);
+        surface(b, blend(tint, WHITE, .55), blend(tint, WHITE, hold ? .02 : .12),
+                blend(tint, 0x1a0206, .62), 1, 1, false);
+        for (int i = 0; i < 10; i++) {
+            fill(x + 7 * k, y + k + h * .042 * i, w - 8 * k, h * .042, WHITE, (.2 - .017 * i) * fade);
+        }
+        double span = 15 * k;
+        double offset = (time * (hold ? -34 : 20) % 15 + 15) % 15 * k;
+        for (double left = x + offset; left + 13 * k <= x + w - 4 * k; left += span) {
+            if (left < x + 4 * k) {
+                continue;
+            }
+            double tip = left + h * .22, right = left + 5 * k, top = y + 3 * k, bot = y + h - 3 * k;
+            double al = .16 * (hold ? 1.3 : 1) * fade;
+            p.quad(left, top, right, top, tip + 5 * k, mid, tip, mid, WHITE, al);
+            p.quad(tip, mid, tip + 5 * k, mid, right, bot, left, bot, WHITE, al);
+        }
+        print(name, x + w * .5 + k, b.y() + h * .5, w - 8 * k, 2, WHITE, 1);
+        if (action == null) {
+            surface(b, 0x0a1218, 0x0a1218, 0x0a1218, .78, .78, false);
+        }
         hit(b, action, null);
     }
 

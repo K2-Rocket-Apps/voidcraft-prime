@@ -21,6 +21,7 @@ final class BridgeTable {
     private double build;
     final double[] charge = new double[6];
     int selectedFace;
+    boolean firing;
     private double centreX, centreY;
     private int wasWorking;
     private final TacticalEye eye = new TacticalEye();
@@ -456,7 +457,7 @@ final class BridgeTable {
             }
         }
         g.pass(BridgePrograms.LOCK);
-        boolean firing = firedAt >= screen.focusAt && f.nowMs - firedAt < 1600;
+        boolean firing = this.firing || firedAt >= screen.focusAt && f.nowMs - firedAt < 1600;
         if (!firing && salvo != null && salvo.whole() && project(0, 0, 0, a)) {
             marks.whole(a[0], a[1], a[3]);
         }

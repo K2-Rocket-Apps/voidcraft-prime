@@ -86,6 +86,11 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
     /** How long the console takes to boot, milliseconds. */
     static final long BOOT_MS = 2_300;
     private final BridgeTactical bridge = new BridgeTactical(this);
+    /** Only the current Tactical station has its own quiet mix. */
+    public static boolean quietTable(net.minecraft.client.gui.screens.Screen screen) {
+        return screen instanceof TacticalHoloScreen tactical && !tactical.legacy;
+    }
+
     private boolean legacy;
 
     void openClassic() {
@@ -1024,6 +1029,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         return page.name() + " designated=" + (f.designated == null ? "none" : f.designated.token().value())
                 + " lock=" + f.lock + " contacts=" + f.contacts.contacts().size() + " keys=" + f.keys.size()
                 + " faces=" + (f.tableMesh == null ? 0 : f.tableMesh.faces())
+                + " firing=" + bridge.firing()
                 + " own=" + f.own.isPresent() + " camera=" + HoloExteriorView.showing()
                 + " cameras=" + f.own.map(own -> own.cameras().size()).orElse(0);
     }

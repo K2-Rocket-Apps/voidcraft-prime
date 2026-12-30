@@ -289,6 +289,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
             case FIRE -> {
                 grab(client, "03-power");
                 press(client, GLFW.GLFW_KEY_SPACE);
+                LOG.info("TACTICALTEST fire {}", ((TacticalHoloScreen) client.screen).harnessState());
                 next(Phase.ANSWER, Capture.ON ? 96 : 8);
             }
             case ANSWER -> {
@@ -301,6 +302,14 @@ public final class TacticalPlaytest implements ClientModInitializer {
                         throw new IllegalStateException("No bank fired");
                     }
                     readout += " fired=" + fired + " hit=" + result.get().total(SalvoCount.HIT);
+                    var glass = (TacticalHoloScreen) client.screen;
+                    if (glass.harnessState().contains("firing=true")) {
+                        press(client, GLFW.GLFW_KEY_SPACE);
+                        if (glass.harnessState().contains("firing=true")) {
+                            throw new IllegalStateException("HOLD failed to cancel the volley");
+                        }
+                        LOG.info("TACTICALTEST hold {}", glass.harnessState());
+                    }
                     press(client, GLFW.GLFW_KEY_2);
                     next(Phase.TOUR, Capture.ON ? 46 : 18);
                 }
