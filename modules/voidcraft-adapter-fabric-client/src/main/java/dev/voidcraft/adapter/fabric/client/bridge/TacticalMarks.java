@@ -438,6 +438,19 @@ final class TacticalMarks {
                 && y + 16 * unit > area.y() + 26 * unit) {
             x = Math.max(edge, area.right() - 166 * unit - w);
         }
+        // The assessment card and shot inset sit above the glass. Keep the lock
+        // badge in the free strip between them even as the spring crosses a card.
+        if (firing) {
+            double clear = area.x() + Math.min(156 * unit, area.w() * .6 + 16 * unit);
+            if (x < clear && clear + w < area.right() - 20 * unit) {
+                x = clear;
+                left = false;
+                above = false;
+                if (y < area.y() + 108 * unit && x + w > area.right() - 166 * unit) {
+                    y = area.y() + 108 * unit;
+                }
+            }
+        }
         if (!above) {
             glass.p.line(cx + (left ? -hw : hw), cy - hh, left ? x + w : x, y + 7 * unit, tint, fade, .8 * unit);
         }

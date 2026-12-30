@@ -1194,9 +1194,12 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         return bridge.mapSwitch(!fromScience) != null;
     }
 
-    /** @return time in the current target reveal, or a negative value until the mesh arrives */
-    public long harnessBuildMillis() {
-        return bridge.buildMillis();
+    /**
+     * @param expected the contact whose assembly the harness is recording
+     * @return time in the requested reveal, or a negative value until its mesh arrives
+     */
+    public long harnessBuildMillis(long expected) {
+        return bridge.buildMillis(expected);
     }
 
     /** @return the seat's observed aim and health for the live fight log */

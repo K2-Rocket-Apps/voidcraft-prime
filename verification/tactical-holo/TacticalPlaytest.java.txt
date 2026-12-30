@@ -187,7 +187,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
             }
             if (SMOKE && phase == Phase.REVEALING && motionFrames < REVEAL.length
                     && client.screen instanceof TacticalHoloScreen holo) {
-                long at = holo.harnessBuildMillis();
+                long at = holo.harnessBuildMillis(bladeToken);
                 if (at >= REVEAL[motionFrames] && ScienceClientState.current().flatMap(r -> r.solution())
                         .filter(v -> v.contact().value() == bladeToken).isPresent()) {
                     grab(client, "build-" + motionFrames++ + "-" + at);

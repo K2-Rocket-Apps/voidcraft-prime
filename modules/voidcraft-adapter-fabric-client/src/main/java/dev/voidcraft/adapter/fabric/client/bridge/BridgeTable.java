@@ -69,8 +69,8 @@ final class BridgeTable {
         }
     }
 
-    long buildMillis() {
-        return surface == null || token < 0 ? -1 : last - born;
+    long buildMillis(long expected) {
+        return surface == null || token <= 0 || token != expected ? -1 : last - born;
     }
 
     void begin(BridgeGlass glass, Box box) {

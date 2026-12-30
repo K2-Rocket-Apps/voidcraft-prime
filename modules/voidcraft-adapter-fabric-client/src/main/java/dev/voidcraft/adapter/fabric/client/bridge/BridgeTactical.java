@@ -173,8 +173,8 @@ final class BridgeTactical {
         return full ? new Box(2, g.table.y(), g.w - 4, g.table.h()) : g.table;
     }
 
-    long buildMillis() {
-        return targetTable.buildMillis();
+    long buildMillis(long expected) {
+        return targetTable.buildMillis(expected);
     }
 
     void selecting(long expected, long now) {
@@ -2591,7 +2591,11 @@ final class BridgeTactical {
         double depth = (target.positionX() - view.eyeX()) * view.forwardX()
                 + (target.positionY() - view.eyeY()) * view.forwardY()
                 + (target.positionZ() - view.eyeZ()) * view.forwardZ();
-        double size = 2 * target.hullRadiusMetres();
+        // Use the near end of the disclosed size band for a close-up. The midpoint
+        // frames empty space around ships near the boundary. Limit the crop on
+        // the smallest contacts, whose band can run all the way down to zero.
+        double span = dev.voidcraft.model.sensor.DisclosureMatrix.SIZE_SCALE_METRES / target.sizeBucketCount();
+        double size = Math.max(1.6 * target.hullRadiusMetres(), span * target.sizeBucket());
         double distance = small ? Math.max(26, size * (hit ? .72 : 1.15)) * Math.hypot(1, .34)
                 : (hit ? Math.max(22, size * .55) : size * .98 + 22)
                         * Math.max(1.12, .85 * viewport.h() / viewport.w() + .40);
