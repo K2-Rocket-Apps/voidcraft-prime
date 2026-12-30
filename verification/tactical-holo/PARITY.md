@@ -78,6 +78,14 @@ inset still needs a matching aspect and crop. The power and shot audio segments 
 about 1 and 1.4 dB louder than the reference. Missing impact cues trace to the bank totals.
 Verify the optional named strike, flash, face response, collapse cue and damage chips.
 
+Run 18 completed with 1,736 frames and 12 shots. Shield and hull cues appeared against
+real bank shots. A collapse in the same volley as a hit lost its sound to the ordinary
+impact cooldown. World explosions and collapses were still at full gain. The table
+continued to say it was breaking the shield after hull damage. The partial bank lost
+all six face tags. Check the new sparse charge readings, collapse banner, shortened
+history and firing title on another real combat pass. Recheck cue priority, level and
+3D motion of debris on actual observed health transitions.
+
 ## Handover
 
 - [ ] No unexplained visual, audio or functional differences in the paired review.

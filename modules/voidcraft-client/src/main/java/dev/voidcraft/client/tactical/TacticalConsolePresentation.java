@@ -408,7 +408,8 @@ public final class TacticalConsolePresentation {
         long weakest = Long.MAX_VALUE;
         for (DisclosedField entry : entries) {
             if (entry.value() instanceof DisclosedValue.Exact exact) {
-                weakest = Math.min(weakest, exact.value());
+                long charge = dev.voidcraft.model.sensor.ShieldFaceReading.charge(exact.value());
+                weakest = Math.min(weakest, charge);
             }
         }
         if (weakest == Long.MAX_VALUE) {

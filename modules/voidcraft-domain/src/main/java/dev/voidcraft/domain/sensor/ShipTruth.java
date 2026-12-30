@@ -1,6 +1,7 @@
 package dev.voidcraft.domain.sensor;
 
 import dev.voidcraft.model.sensor.KnowledgeField;
+import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
@@ -47,10 +48,18 @@ public record ShipTruth(
      *
      * @param value the exact value, non-negative
      * @param scaleMaximum the top of the scale it is bucketed against, positive
+     * @param face the face of a physical region charge, absent for ordinary scalars
      */
-    public record TruthScalar(long value, long scaleMaximum) {
+    public record TruthScalar(long value, long scaleMaximum, java.util.Optional<ShieldRegion> face) {
+        public TruthScalar(long value, long scaleMaximum) {
+            this(value, scaleMaximum, java.util.Optional.empty());
+        }
 
         public TruthScalar {
+            Objects.requireNonNull(face, "face");
+            if (face.isPresent() && (scaleMaximum != 1000 || value > 1000)) {
+                throw new IllegalArgumentException("invalid shield charge");
+            }
             if (value < 0L) {
                 throw new IllegalArgumentException("truth scalar must not be negative, got " + value);
             }
@@ -143,6 +152,12 @@ public record ShipTruth(
         public Builder scalar(KnowledgeField field, long value, long scaleMaximum) {
             scalars.computeIfAbsent(field, key -> new ArrayList<>())
                     .add(new TruthScalar(value, scaleMaximum));
+            return this;
+        }
+
+        Builder raisedFace(ShieldRegion region, long permille) {
+            scalars.computeIfAbsent(KnowledgeField.SHIELD_REGION_CHARGE, key -> new ArrayList<>())
+                    .add(new TruthScalar(permille, 1000, java.util.Optional.of(region)));
             return this;
         }
 

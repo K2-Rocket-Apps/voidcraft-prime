@@ -804,8 +804,18 @@ final class BridgeTactical {
             sub = chosen + " " + t("parts") + t("or_click_name");
         }
         if (volley.active()) {
-            title = f.target.readings().shield().drawsShell() ? t("breaking_her_shield") : t("firing");
-            sub = f.feedback == null ? upper(f.lockWord()) : upper(f.lockWord()) + "   " + range();
+            int index = f.science.flatMap(report -> report.solution()).filter(s -> !s.staleSubsystem()
+                    && s.contact().equals(f.designated.token())).map(s -> s.subsystemIndex().orElse(-1)).orElse(-1);
+            boolean blocked = strikingShield();
+            title = blocked ? t("breaking_shield") : index >= 0 && index < parts.size()
+                    ? t("hitting") + " " + upper(shortName(parts.get(index).type())) : t("firing");
+            var side = currentImpact().flatMap(FireResult::face);
+            if (blocked && side.isPresent() && facePercent(side.get().ordinal()) >= 0) {
+                int code = side.get().ordinal();
+                sub = faceName(code) + " " + facePercent(code) + "% " + t("left_count");
+            } else {
+                sub = blocked ? upper(f.lockWord()) + "   " + range() : partProgress();
+            }
         }
         int y = heading(title, sub) - g.u(2);
         if (live && parts.isEmpty()) {
@@ -915,13 +925,37 @@ final class BridgeTactical {
         enemy(b, y);
     }
 
+    private java.util.Optional<FireResult> currentImpact() {
+        return f.latest.filter(result -> result.contact().filter(f.designated.token()::equals).isPresent());
+    }
+
+    private boolean strikingShield() {
+        if (!f.target.readings().shield().drawsShell()) {
+            return false;
+        }
+        return currentImpact().filter(hit -> hit.faceCollapsed()
+                || hit.outcome() == dev.voidcraft.model.firecontrol.FireOutcome.HIT_HULL).isEmpty();
+    }
+
+    private String partProgress() {
+        int total = 0, down = 0;
+        for (var part : parts) {
+            if (selection != null && selection.matches(part.index(), part.type())) {
+                total++;
+                if (part.hp() == 0) {
+                    down++;
+                }
+            }
+        }
+        return total == 0 ? upper(f.lockWord()) : word("out_count", down, total).getString();
+    }
+
     private void progress(int y) {
-        boolean shielded = f.target.readings().shield().drawsShell();
+        boolean shielded = strikingShield();
         double value;
         String shown;
         if (shielded) {
-            var face = f.latest.filter(result -> result.contact().filter(f.designated.token()::equals).isPresent())
-                    .flatMap(result -> result.face());
+            var face = currentImpact().flatMap(FireResult::face);
             long percent = face.map(side -> facePercent(side.ordinal())).orElse(-1L);
             shown = percent < 0 ? shield() : percent + "%";
             var band = f.target.readings().shield();
@@ -962,14 +996,29 @@ final class BridgeTactical {
         if (held == null) {
             return -1;
         }
-        // ShieldTruthContributor emits only raised faces, sorted by region. A partial list carries
-        // no face IDs, so only a complete bank can be labelled without guessing which side fell.
+        // Only a complete sorted bank or a consistent sparse report can be mapped to faces.
         var states = held.entriesOf(dev.voidcraft.model.sensor.KnowledgeField.SHIELD_REGION_CHARGE);
         if (states.size() == 6
                 && states.get(side).value() instanceof dev.voidcraft.model.sensor.DisclosedValue.Exact q) {
             return Math.round(q.value() / 10.0);
         }
-        return -1;
+        int seen = 0, mask = 0;
+        long value = 0;
+        for (var state : states) {
+            if (!(state.value() instanceof dev.voidcraft.model.sensor.DisclosedValue.Exact q)) {
+                return -1;
+            }
+            var named = dev.voidcraft.model.sensor.ShieldFaceReading.decode(q.value()).orElse(null);
+            if (named == null || mask != 0 && mask != named.mask() || (seen & 1 << named.face()) != 0) {
+                return -1;
+            }
+            mask = named.mask();
+            seen |= 1 << named.face();
+            if (side == named.face()) {
+                value = Math.round(named.permille() / 10.);
+            }
+        }
+        return seen != 0 && mask == seen ? value : -1;
     }
 
     private void enemy(Box panel, int y) {

@@ -7,6 +7,7 @@ import dev.voidcraft.model.sensor.DisclosurePrecision;
 import dev.voidcraft.model.sensor.FieldDisclosure;
 import dev.voidcraft.model.sensor.KnowledgeField;
 import dev.voidcraft.model.sensor.ScanTier;
+import dev.voidcraft.model.sensor.ShieldFaceReading;
 import dev.voidcraft.model.station.CommandDomain;
 import java.util.ArrayList;
 import java.util.List;
@@ -69,7 +70,13 @@ public final class TruthReduction {
                 continue;
             }
             DisclosurePrecision precision = row.precisionAt(tier);
-            for (DisclosedValue value : valuesFor(field, precision, truth, estimate, geometry)) {
+            var values = valuesFor(field, precision, truth, estimate, geometry);
+            if (field == KnowledgeField.SHIELD_REGION_CHARGE && precision == DisclosurePrecision.EXACT
+                    && grants.contains(CommandDomain.WEAPONS) && !grants.contains(CommandDomain.SENSORS)
+                    && !values.isEmpty() && values.size() < 6) {
+                values = sparseFaces(truth, values);
+            }
+            for (DisclosedValue value : values) {
                 if (countOf(believed, field) >= row.maximumEntries()) {
                     break;
                 }
@@ -77,6 +84,30 @@ public final class TruthReduction {
             }
         }
         return List.copyOf(believed);
+    }
+
+    private static List<DisclosedValue> sparseFaces(ShipTruth truth, List<DisclosedValue> original) {
+        var charges = truth.scalars().get(KnowledgeField.SHIELD_REGION_CHARGE);
+        if (charges == null || charges.size() != original.size()) {
+            return original;
+        }
+        int mask = 0;
+        for (var charge : charges) {
+            if (charge.face().isEmpty()) {
+                return original;
+            }
+            mask |= 1 << charge.face().orElseThrow().ordinal();
+        }
+        if (Integer.bitCount(mask) != charges.size()) {
+            return original;
+        }
+        List<DisclosedValue> named = new ArrayList<>(charges.size());
+        for (var charge : charges) {
+            int face = charge.face().orElseThrow().ordinal();
+            var reading = new ShieldFaceReading(face, mask, (int) charge.value());
+            named.add(new DisclosedValue.Exact(reading.encode()));
+        }
+        return named;
     }
 
     private static List<DisclosedValue> valuesFor(

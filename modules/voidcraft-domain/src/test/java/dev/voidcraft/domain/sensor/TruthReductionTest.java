@@ -29,6 +29,33 @@ class TruthReductionTest {
                 SensorFixtures.geometry(), tier, grants);
     }
 
+    @Test
+    void onlyADeepTacticalReadingNamesASparseBankWithoutAddingRows() {
+        var hull = SensorFixtures.truth();
+        var bank = ShipTruth.of(hull.ship(), hull.position(), hull.velocity(), hull.sizeMetres())
+                .raisedFace(dev.voidcraft.model.shield.ShieldRegion.PORT, 612)
+                .raisedFace(dev.voidcraft.model.shield.ShieldRegion.DORSAL, 943).build();
+        var fields = TruthReduction.reduce(bank, SensorFixtures.estimate(), SensorFixtures.geometry(),
+                ScanTier.DEEP, TACTICAL).stream().filter(b -> b.field() == KnowledgeField.SHIELD_REGION_CHARGE)
+                .map(b -> ((DisclosedValue.Exact) b.value()).value()).toList();
+        assertEquals(2, fields.size());
+        var reading = dev.voidcraft.model.sensor.ShieldFaceReading.decode(fields.get(0)).orElseThrow();
+        assertEquals(2, reading.face());
+        assertEquals(20, reading.mask());
+        assertEquals(612, reading.permille());
+        assertEquals(943, dev.voidcraft.model.sensor.ShieldFaceReading.charge(fields.get(1)));
+        assertTrue(dev.voidcraft.model.sensor.ShieldFaceReading.decode(612).isEmpty());
+        var science = TruthReduction.reduce(bank, SensorFixtures.estimate(), SensorFixtures.geometry(),
+                ScanTier.DEEP, SCIENCE);
+        assertTrue(carriesExact(science, 612));
+        assertTrue(carriesExact(science, 943));
+        assertFalse(carriesExact(science, fields.get(0)));
+        assertTrue(TruthReduction.reduce(bank, SensorFixtures.estimate(), SensorFixtures.geometry(),
+                ScanTier.BETTER, TACTICAL).stream().noneMatch(b -> b.field() == KnowledgeField.SHIELD_REGION_CHARGE));
+        assertTrue(TruthReduction.reduce(bank, SensorFixtures.estimate(), SensorFixtures.geometry(),
+                ScanTier.DEEP, NONE).stream().noneMatch(b -> b.field() == KnowledgeField.SHIELD_REGION_CHARGE));
+    }
+
     private static boolean carriesExact(List<BelievedField> believed, long value) {
         return believed.stream().anyMatch(field ->
                 field.value() instanceof DisclosedValue.Exact exact && exact.value() == value);

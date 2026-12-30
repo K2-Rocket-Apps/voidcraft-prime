@@ -49,3 +49,12 @@ The normal fire-result frame stays at v2. An optional v3 frame carries one addit
 40-byte result after the single-shot rows, before the salvo flag. Its sequence belongs
 to the firing command and may differ from the latest bank order. Omit it if there is no
 salvo or the unused rows cannot accommodate it within the existing packet limit.
+
+## Partial DEEP shield readings
+
+An exact Tactical analysis of a bank with one to five raised regions retains each
+reported region ordinal and the mask of those raised regions in the existing exact
+scalar. The charge is still in permille. No extra rows are sent. A full bank stays in
+ordinal order and a legacy partial reading cannot be assigned to a face. No contact
+with zero radiating faces gains a charge or frequency. Science keeps its existing
+numbers. A recipient must check the whole mask before treating an absent face as down.
