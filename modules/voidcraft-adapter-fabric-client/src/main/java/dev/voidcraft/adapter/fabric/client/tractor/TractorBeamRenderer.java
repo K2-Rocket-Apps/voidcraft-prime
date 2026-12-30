@@ -11,6 +11,7 @@ import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.render.LightLayer;
 import dev.voidcraft.adapter.fabric.tractor.TractorRegistrations;
 import dev.voidcraft.adapter.fabric.client.tractor.look.EmitterTold;
+import dev.voidcraft.adapter.fabric.client.tractor.look.TractorBeats;
 import dev.voidcraft.adapter.fabric.client.tractor.look.TractorLive;
 import dev.voidcraft.adapter.fabric.client.tractor.look.TractorLook;
 import dev.voidcraft.adapter.fabric.client.tractor.look.TractorShaders;
@@ -58,6 +59,8 @@ public final class TractorBeamRenderer {
         // The Graviton model of every emitter, moved by what the server says of it (cold when it said nothing).
         BlockEntityRendererRegistry.register(TractorRegistrations.EMITTER_BLOCK_ENTITY,
                 context -> TractorLook.renderer(EmitterTold.watch()));
+        // The movie and the console's live picture cut on what the server says has happened.
+        TractorBeats.registerAll();
         WorldRenderEvents.START.register(context -> TractorLook.begin(context.world(),
                 TractorBeamClientState.seconds(clampUnit(context.tickDelta())), beams(context)));
         // The first thing after the pass over block entities, whatever the player looks at.
