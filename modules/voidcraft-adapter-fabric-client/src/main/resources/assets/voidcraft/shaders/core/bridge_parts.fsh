@@ -6,7 +6,8 @@ out vec4 fragColor;
 
 void main() {
     vec3 q = abs(surface);
-    vec2 uv = q.x >= 1. ? surface.yz : q.y >= 1. ? surface.zx : surface.xy;
+    float largest = max(q.x, max(q.y, q.z));
+    vec2 uv = q.x == largest ? surface.yz : q.y == largest ? surface.zx : surface.xy;
     float fw = max(fwidth(uv.x), fwidth(uv.y));
     float edge = 1. - max(abs(uv.x), abs(uv.y));
     float line = (1. - smoothstep(fw * .4, fw * 1.5 + .07, edge))

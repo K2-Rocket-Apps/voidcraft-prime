@@ -63,13 +63,15 @@ final class TacticalParts {
             double dx = eye.eyeX() - b.x, dy = eye.eyeY() - b.y, dz = eye.eyeZ() - b.z;
             double bias = .6 * unit / Math.max(.001, Math.sqrt(dx * dx + dy * dy + dz * dz));
             double x = b.x + bias * dx, y = b.y + bias * dy, z = b.z + bias * dz;
-            double sx = Math.copySign(b.radius, dx), sy = Math.copySign(b.radius, dy);
-            double sz = Math.copySign(b.radius, dz);
-            for (int side = 0; side < 3; side++) {
+            // The hidden pass accumulates both walls through the hull. Keep all six faces
+            // for that pass and the near-depth test of the front pass, including at the cut.
+            for (int face = 0; face < 6; face++) {
+                int side = face % 3, sign = face < 3 ? 1 : -1;
                 for (int j = 0; j < 4; j++) {
                     int u = j == 1 || j == 2 ? 1 : -1, v = j >= 2 ? 1 : -1;
-                    HoloDraw.vertex(buffer, x + sx * (side == 1 ? 1 : u), y + sy * (side == 0 ? 1 : v),
-                            z + sz * (side == 2 ? 1 : side == 1 ? u : v), b.colour);
+                    HoloDraw.vertex(buffer, x + b.radius * (side == 1 ? sign : u),
+                            y + b.radius * (side == 0 ? sign : v),
+                            z + b.radius * (side == 2 ? sign : side == 1 ? u : v), b.colour);
                 }
             }
         }

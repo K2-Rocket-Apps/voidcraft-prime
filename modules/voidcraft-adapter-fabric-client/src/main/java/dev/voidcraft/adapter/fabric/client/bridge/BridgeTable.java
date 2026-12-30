@@ -10,6 +10,7 @@ import dev.voidcraft.client.tactical.holo.HoloCam;
 import dev.voidcraft.client.tactical.holo.HoloLayout.Box;
 import dev.voidcraft.contract.sensor.HullSilhouetteProjection;
 import dev.voidcraft.model.targeting.AimSpec;
+import dev.voidcraft.model.targeting.TargetGroup;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -656,7 +657,7 @@ final class BridgeTable {
                 case POWER_PLANT, PROPULSION -> true;
                 default -> false;
             };
-            double size = surface.unit * (large ? 300 : 236) / 255. * 1.13;
+            int size = large && part.function() != TargetGroup.Function.THRUST ? 150 : 118;
             double elapsed = motion ? (f.nowMs - born) * .001 - 1.77 - .23 * (marker.y() + surface.bound[1]) : 1;
             double u = Math.min(1, Math.max(0, elapsed / .32)) - 1;
             double pop = Math.max(.05, 1 + u * u * (2.4 * u + 1.4));
@@ -685,8 +686,13 @@ final class BridgeTable {
             double min = g.k * (salvo == null && screen.tab == 0 ? .6 : 1.15) / a[3];
             if (elapsed >= 0 && alpha > 0) {
                 boolean hitNow = !dead && motion && !f.config.flashReduced() && impacts.hot(part.index(), f.nowMs);
-                double radius = Math.max(min, size * pop) * (hitNow ? 1.2 + .15 * Math.sin(g.time * 26) : 1);
-                cube(marker.x(), marker.y(), marker.z(), radius, rgb, alpha, dead ? 3 : hitNow ? 4 : picked ? 1 : 0);
+                int packed = Math.max(1, Math.min(255, (int) (size * pop)));
+                double half = surface.unit * packed * 2.26 / 255.;
+                double radius = Math.max(min, half) * (hitNow ? 1.2 + .15 * Math.sin(g.time * 26) : 1);
+                boolean damaged = part.hp() >= 0 && part.hp() <= 45;
+                boolean recent = damaged && impacts.recent(part.index(), f.nowMs, 1400);
+                int kind = dead ? 3 : hitNow ? 4 : recent ? 2 : damaged ? 3 : picked ? 1 : 0;
+                cube(marker.x(), marker.y(), marker.z(), radius, rgb, alpha, kind);
             }
             if (bus != 0 && (labelled & (1 << bus)) == 0) {
                 g.pass(BridgePrograms.GLASS);

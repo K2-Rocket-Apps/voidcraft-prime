@@ -27,10 +27,11 @@ void main() {
     int side = (gl_VertexID / 4) % 3;
     float a = corner == 1 || corner == 2 ? 1. : -1.;
     float b = corner >= 2 ? 1. : -1.;
-    surface = side == 0 ? vec3(a, 1., b) : side == 1 ? vec3(1., b, a) : vec3(a, b, 1.);
+    float wall = gl_VertexID % 24 < 12 ? 1. : -1.;
+    surface = side == 0 ? vec3(a, wall, b) : side == 1 ? vec3(wall, b, a) : vec3(a, b, wall);
     int flags = int(Color.a * 255. + .5);
     int kind = flags / 32;
-    float phase = float(((gl_VertexID / 12) * 37) & 255) * (6.2832 / 255.);
+    float phase = float(((gl_VertexID / 24) * 37) & 255) * (6.2832 / 255.);
     float light = 1.;
     if (kind == 1) light = 1.05 + .22 * sin(Desk.w * 4. + phase * .2);
     if (kind == 2) light = .30 + .55 * step(.62, fract(sin(floor(Desk.w * 13.) + phase * 9.) * 437.5));

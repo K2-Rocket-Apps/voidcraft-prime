@@ -37,7 +37,11 @@ final class TacticalImpacts {
     }
 
     boolean hot(int index, long now) {
-        return changed[index] > 0 && now - changed[index] < 300;
+        return recent(index, now, 140);
+    }
+
+    boolean recent(int index, long now, long duration) {
+        return changed[index] > 0 && now - changed[index] < duration;
     }
 
     void draw(BridgeGlass g, HoloCam eye, HullSilhouetteProjection shell, double high, double[] radii,
