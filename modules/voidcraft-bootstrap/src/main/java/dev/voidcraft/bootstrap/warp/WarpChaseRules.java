@@ -527,4 +527,21 @@ final class WarpChaseRules {
     static boolean warpOver(Optional<State> before, State now) {
         return before.filter(State::busy).isPresent() && !now.busy();
     }
+
+    /**
+     * ADR-0187: why a pursuit came to nothing when her warp, or the warp she chased, ended before she broke in: her
+     * last solve's reason when it said she was outrun (she arrives too soon, or is as fast). Told to her crew then, so
+     * that a chase never ends untold (the owner's flight of 2026-12-30: the Endeavour overtook the Kestrel on
+     * CATCH_TOO_LATE, came out first, and her crew heard nothing).
+     *
+     * @param pursuit a pursuit
+     * @return that reason; empty when it is not pursuing, was never solved, or could catch her
+     */
+    static Optional<Refusal> outrunAtEnd(WarpChases.Pursuit pursuit) {
+        if (pursuit.join() != Warp.ChaseJoin.PURSUING) {
+            return Optional.empty();
+        }
+        return pursuit.solved().filter(solve -> !solve.catchable()).map(solve -> solve.why())
+                .filter(WarpChases::outrunBy);
+    }
 }

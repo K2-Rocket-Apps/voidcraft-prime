@@ -432,4 +432,33 @@ class WarpChaseRulesTest {
         assertFalse(WarpChaseRules.warpOver(Optional.of(State.COOLDOWN), State.IDLE), "she was at rest already");
         assertFalse(WarpChaseRules.warpOver(Optional.empty(), State.IDLE));
     }
+
+    /**
+     * The owner's flight of 2026-12-30: the Endeavour's every solve said CATCH_TOO_LATE, she overtook the Kestrel and
+     * came out of warp first, and her pursuit went with her warp untold. A pursuit outrun when her warp (or the
+     * Kestrel's) ends is told so, by its last solve's reason; one never solved, or solved catchable, or not outrun, is
+     * not.
+     */
+    @Test
+    void aPursuitOutrunWhenItsWarpEndsIsToldByItsLastSolve() {
+        for (Refusal why : List.of(Refusal.CATCH_TOO_LATE, Refusal.SHE_IS_FASTER, Refusal.NOT_FASTER)) {
+            assertEquals(Optional.of(why), WarpChaseRules.outrunAtEnd(pursuit(Warp.ChaseJoin.PURSUING,
+                    Optional.of(new dev.voidcraft.domain.warp.SlipstreamSolve.Catch(false, 0, 0, why)))));
+        }
+        assertEquals(Optional.empty(), WarpChaseRules.outrunAtEnd(pursuit(Warp.ChaseJoin.PURSUING,
+                Optional.empty())), "never solved");
+        assertEquals(Optional.empty(), WarpChaseRules.outrunAtEnd(pursuit(Warp.ChaseJoin.PURSUING, Optional.of(
+                new dev.voidcraft.domain.warp.SlipstreamSolve.Catch(true, 40, 300, Refusal.NONE)))), "catchable");
+        assertEquals(Optional.empty(), WarpChaseRules.outrunAtEnd(pursuit(Warp.ChaseJoin.PURSUING, Optional.of(
+                new dev.voidcraft.domain.warp.SlipstreamSolve.Catch(false, 0, 0, Refusal.AHEAD_OF_HER)))),
+                "ahead of her is caught, not outrun");
+        assertEquals(Optional.empty(), WarpChaseRules.outrunAtEnd(pursuit(Warp.ChaseJoin.IN_BUBBLE, Optional.of(
+                new dev.voidcraft.domain.warp.SlipstreamSolve.Catch(false, 0, 0, Refusal.CATCH_TOO_LATE)))),
+                "in her bubble");
+    }
+
+    private static WarpChases.Pursuit pursuit(Warp.ChaseJoin join,
+            Optional<dev.voidcraft.domain.warp.SlipstreamSolve.Catch> solved) {
+        return new WarpChases.Pursuit(HER, HOST, 3, BubbleSlots.Side.BEHIND, 0, join, solved, 0, Refusal.NONE);
+    }
 }

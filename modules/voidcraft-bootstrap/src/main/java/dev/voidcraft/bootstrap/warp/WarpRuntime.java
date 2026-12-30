@@ -657,6 +657,41 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
 
     /**
      * @param chaser a ship
+     * @return what her pursuit's latest solve says while she pursues and cannot catch her
+     *     ({@link WarpChaseRules#outrunAtEnd}); {@link Refusal#NONE} otherwise
+     */
+    public Refusal chaseOutrun(ShipKey chaser) {
+        return chases.of(chaser).flatMap(WarpChaseRules::outrunAtEnd).orElse(Refusal.NONE);
+    }
+
+    /**
+     * @param from a system
+     * @param to another
+     * @return the celestial metres between their origins, as a lane between them is flown; empty when either is not
+     *     known
+     */
+    public java.util.OptionalDouble laneMetres(CelestialKey from, CelestialKey to) {
+        Optional<NavigationService> nav = sources.navigation().get();
+        Optional<dev.voidcraft.model.celestial.CelestialPoint> a = nav.flatMap(n -> n.space().system(from))
+                .map(d -> d.origin());
+        Optional<dev.voidcraft.model.celestial.CelestialPoint> b = nav.flatMap(n -> n.space().system(to))
+                .map(d -> d.origin());
+        if (a.isEmpty() || b.isEmpty()) {
+            return java.util.OptionalDouble.empty();
+        }
+        double dx = (double) a.get().x() - (double) b.get().x();
+        double dy = (double) a.get().y() - (double) b.get().y();
+        double dz = (double) a.get().z() - (double) b.get().z();
+        return java.util.OptionalDouble.of(Math.sqrt(dx * dx + dy * dy + dz * dz));
+    }
+
+    /** @return this server's {@code seconds_per_light_year} */
+    public double secondsPerLightYear() {
+        return config.secondsPerLightYear();
+    }
+
+    /**
+     * @param chaser a ship
      * @return ticks to her own tear while it is staged and her pursuit stands, as CLOSING tells her crew; empty
      *     otherwise
      */
@@ -2235,7 +2270,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             return;
         }
         if (!hers.state().busy() || hers.state() == State.DROPPING_OUT || hers.state() == State.ARRIVING) {
-            failChase(chaser, Refusal.NO_WARP_READING);
+            // She is out: one her solves said could not catch her is told so, not that the field is gone.
+            failChase(chaser, WarpChaseRules.outrunAtEnd(pursuit).orElse(Refusal.NO_WARP_READING));
             return;
         }
         Optional<dev.voidcraft.domain.warp.SlipstreamSolve.Run> yours = runOf(mine);
@@ -2280,6 +2316,11 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     static String words(Refusal refusal) {
         return refusal == Refusal.NONE ? "" : " (" + refusal.text() + (refusal.fix().isEmpty() ? ""
                 : "; " + refusal.fix()) + ")";
+    }
+
+    /** Her warp ends while her pursuit was outrun: she and her crew are told why, as a failed chase is. */
+    private void tellOutrun(ShipKey chaser) {
+        chases.of(chaser).flatMap(WarpChaseRules::outrunAtEnd).ifPresent(why -> failChase(chaser, why));
     }
 
     private void failChase(ShipKey chaser, Refusal why) {
@@ -2924,6 +2965,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         }
         if (WarpChaseRules.warpOver(Optional.ofNullable(before).map(WarpRecord::state), now)) {
             // ADR-0187: her pursuit was this warp's; whatever it still owes the crews it told is told now.
+            tellOutrun(key);
             chases.cancel(key);
             restoredMidWarp.remove(key);
             tellChaseEndings();
@@ -4286,6 +4328,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      */
     private void cleanUp(ShipKey ship) {
         leaveGroup(ship);
+        tellOutrun(ship);
         chases.cancel(ship);
         restoredMidWarp.remove(ship);
         // A break-in of hers told and never made, or a warning she was closing, is told it came to nothing.
