@@ -51,7 +51,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
     private enum Phase { TITLE, JOIN, BUILD, STAGE, START, BOARD, OPEN, PAIRED, CONTACTS, LOCK, PICK, POWER, FIRE, ANSWER,
         HOLD, TOUR, CUT, RESTORE, RESTORED, BLOCKS, PICKED, LIKE, GUN_CARD, GUN_REPLY, LENS, CLEAR, PRESET, NETWORK_TAB,
         NETWORK_ACK, NETWORK_CLEAR, ENGAGE, STOP, MAP_SWITCH, MAP_BACK, FLEET_DRAG, FLEET_REPLY, BLADE, RETURN,
-        NEXT_ECHO, REACQUIRE, REVEALING, DISABLED_MAP, VERIFY, DONE }
+        NEXT_ECHO, REACQUIRE, REVEALING, DISABLED_MAP, OBSERVER, VERIFY, DONE }
 
     private Phase phase = Phase.TITLE;
     private final Capture capture = new Capture();
@@ -372,6 +372,19 @@ public final class TacticalPlaytest implements ClientModInitializer {
                     return;
                 }
                 grab(client, "02-locked");
+                if (SMOKE && !ENDURANCE && "1".equals(System.getenv("VOIDCRAFT_TACTICAL_ORBIT"))) {
+                    var window = client.getWindow();
+                    var glass = (TacticalHoloScreen) client.screen;
+                    double x = window.getGuiScaledWidth() * .55;
+                    double y = window.getGuiScaledHeight() * (210. / 900);
+                    double dx = window.getGuiScaledWidth() * -.175;
+                    double dy = window.getGuiScaledHeight() * (48. / 900);
+                    glass.mouseClicked(x, y, 0);
+                    glass.mouseDragged(x + dx, y + dy, 0, dx, dy);
+                    glass.mouseReleased(x + dx, y + dy, 0);
+                    next(Phase.OBSERVER, 27);
+                    return;
+                }
                 if (SMOKE) {
                     if (DISABLE) {
                         clickAt(client, .956, .194);
@@ -382,6 +395,11 @@ public final class TacticalPlaytest implements ClientModInitializer {
                 } else {
                     next(Phase.VERIFY, 2);
                 }
+            }
+            case OBSERVER -> {
+                grab(client, "observer");
+                clickPower(client);
+                next(Phase.POWER, 8);
             }
             case POWER -> {
                 var solution = ScienceClientState.current().flatMap(report -> report.solution());

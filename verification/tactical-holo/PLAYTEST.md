@@ -31,6 +31,15 @@ off for this long test unless you intend to record only the first 3,600 frames.
 The POWER tour checks that fire continues up to HOLD or stops because no live
 parts remain. An expired scan now fails the tour even after confirmed hits.
 
+To compare the same camera turn as the demo, set
+`$env:VOIDCRAFT_TACTICAL_ORBIT = "1"` for a POWER `-Smoke` run. Immediately
+after the locked screenshot the launcher drags from (880, 210) to (600, 258)
+at 1600 by 900, releases in the same tick and captures `observer.png` after
+27 ticks. Coordinates scale with the viewport. Check that the table settles,
+the ship does not continue turning and YOU appears on the reported shield
+sector if it is horizontal and inside the table margins. Leave this option
+unset for the unrotated tour.
+
 For a short live-fire run that closes the game automatically, use the command below. Width and height also work
 in interactive mode.
 

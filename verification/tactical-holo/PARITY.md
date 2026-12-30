@@ -596,8 +596,48 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
       camera, contact names, system readings, reloads and number of hits
       reflect the live simulation. Exact identity is unproven.
 
+## Observer mark and orbit
+
+- [x] Tac places YOU at radius 1.24 on the table. The seat receives
+      a shield aspect, without the exact local azimuth used by the demo.
+      Use the middle of a disclosed horizontal face. Hide the mark at
+      the top, bottom, outside the table margins or without a reading.
+      Tested all six faces and a missing return. No extra network fields.
+- [x] Run 84 passed the POWER tour, 17 shots and 14 hits through HOLD,
+      the page switches, cut and restore. Reviewed the first three seconds
+      of assembly at 1× and ¼× and exported the six pairs at 1600 by 900
+      per side. The first visible blocks can trail the demo while the
+      client waits for the shell. The 11.5-second FIRE window measured
+      −32.5 dBFS RMS in the game and −30.7 in the demo. Each track has its
+      own impact and reload sequence. The separate Disable clip is run 83.
+- [x] Run 85 exposed a drift. Releasing a drag between render frames
+      let the automatic orbit keep running. The camera now records manual
+      input on the event itself. Drag and zoom cancel the slow entrance.
+      Pan follows the same exponential step as rotation, including a
+      reduced-motion snap. Reset clears the offset for a different ship.
+      The quick Orbit test uses the same drag in both recordings. See
+      PLAYTEST.md for reproduction.
+- [x] Run 87 recorded 1,886 frames. The POWER tour fired 17 shots with
+      14 hits. The server confirmed marker 142 after the orbit, the fleet
+      drag selected contact 1, and repeated HOLD stayed off. Rechecked
+      all 13 viewer entries and played Orbit at normal and quarter speed.
+      The 413 selected tests passed without skips. Formatting and both
+      architecture checks passed.
+- [x] To check for continued rotation, sample the red nose blocks at
+      20 Hz from 0.60 to 1.35 seconds after the drag. In the 300 by 252
+      crop starting at (580, 400), take the median coordinates where
+      red exceeds 130, green by 46 and blue by 38. Compare medians of
+      the first and last three samples. At 1600 by 900 the demo moved
+      (+1, −1) pixels, run 85 (+10, −10) and run 87 (0, +1).
+      This measures drift only. The idle orbit before the drag, vertical
+      bob and observer azimuth still differ between the two recordings.
+
 ## Current handover
 
+- [x] Run 88 reached DONE in the focused 1600 by 900 window on the
+      primary monitor at (480, 246). Contact 5 had a DEEP return of
+      quality 896 and a confirmed lock. Five contacts were present.
+      Automation stopped with no firing or engagement order.
 - [x] Review visual, audio and functional differences in the paired recordings.
 - [x] Publish local review links and bring the playable scenario to the primary display.
 - [ ] Obtain the owner's acceptance.
