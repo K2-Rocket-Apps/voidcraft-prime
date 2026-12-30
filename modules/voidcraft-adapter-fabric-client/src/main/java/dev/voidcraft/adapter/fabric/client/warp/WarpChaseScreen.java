@@ -316,6 +316,7 @@ public final class WarpChaseScreen extends Screen {
                 : Component.translatable("voidcraft.warp.chase.factor.you", row.chance().yours());
         int factor = row.chance().hers() == 0 ? row.factor() : row.chance().hers();
         Component them = factor == 0 ? Component.translatable("voidcraft.warp.chase.factor.unknown")
+                : row.top() > 0 ? Component.translatable("voidcraft.warp.chase.factor.her.top", factor, row.top())
                 : Component.translatable("voidcraft.warp.chase.factor.her", factor);
         small(graphics, you, x + 8, y + LANE_HIGH - 13, wide / 2, HoloChrome.argb(0xFF, YOU));
         small(graphics, them, x + wide - 8 - font.width(them) * 4 / 5, y + LANE_HIGH - 13, wide / 2,

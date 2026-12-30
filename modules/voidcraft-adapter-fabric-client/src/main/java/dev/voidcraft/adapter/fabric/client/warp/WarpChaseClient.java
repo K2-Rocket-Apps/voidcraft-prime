@@ -52,7 +52,8 @@ public final class WarpChaseClient {
             String lane = row.fromName().isEmpty() || row.toName().isEmpty() ? ""
                     : row.fromName() + " to " + row.toName();
             rows.add(new WarpChaseView.Row(row.handle(), row.label(), row.kind().map(Enum::ordinal).orElse(-1),
-                    row.factor(), lane, row.toName(), row.progressPermille(), row.etaTicks(), row.wakeAgeTicks(),
+                    row.factor(), row.topFactor(), lane, row.toName(),
+                    row.progressPermille(), row.etaTicks(), row.wakeAgeTicks(),
                     chance));
         }
         return new WarpChaseView(rows, page.chased(), WarpChaseView.Side.values()[page.side().ordinal()],

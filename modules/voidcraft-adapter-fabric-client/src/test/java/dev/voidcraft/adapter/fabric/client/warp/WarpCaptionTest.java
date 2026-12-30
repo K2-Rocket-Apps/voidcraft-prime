@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fabric.client.warp;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 /** The words over the picture: when they show, how they count, and that they fit. */
@@ -23,6 +24,17 @@ class WarpCaptionTest {
         assertEquals("Hold on. Contact in 1 s.", WarpCaption.counted("Hold on. Contact in 3 s.", 60));
         assertEquals("You go after her in 5 s.", WarpCaption.counted("You go after her in 5 s.", 3));
         assertEquals("", WarpCaption.counted("", 3));
+    }
+
+    /** A scenario's words say it already, and a breach has the ship's own alert: nothing is said twice. */
+    @Test
+    void theClosingWarningStandsOnlyWhereNothingElseSaysIt() {
+        var closing = Optional.of(new WarpBreachAlert(WarpBreachAlert.Kind.CLOSING, 2, 280, 0));
+        assertEquals(closing, WarpCaption.closing(closing, false));
+        assertEquals(Optional.empty(), WarpCaption.closing(closing, true));
+        assertEquals(Optional.empty(), WarpCaption.closing(Optional.of(new WarpBreachAlert(
+                WarpBreachAlert.Kind.BREACHED, 1, 0, 0)), false));
+        assertEquals(Optional.empty(), WarpCaption.closing(Optional.empty(), false));
     }
 
     @Test

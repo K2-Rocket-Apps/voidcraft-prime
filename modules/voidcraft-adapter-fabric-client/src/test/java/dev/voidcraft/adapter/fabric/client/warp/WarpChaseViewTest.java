@@ -65,6 +65,15 @@ class WarpChaseViewTest {
     }
 
     @Test
+    void howFastSheCanGoIsKeptWhenHerScannerReadsIt() {
+        WarpChaseView view = WarpChaseClient.viewOf(new WarpChaseProjection(List.of(new WarpChaseProjection.Row(1,
+                "Warp field", Optional.of(Warp.Kind.NORMAL), 3, 5, "Sol", "Sirius", 0, -1, 0, Optional.empty())), -1,
+                WarpChaseProjection.Side.BEHIND, Warp.ChaseJoin.NONE, 0, 6));
+        assertEquals(3, view.rows().get(0).factor());
+        assertEquals(5, view.rows().get(0).top());
+    }
+
+    @Test
     void theOrderMayBeGivenForOneNothingIsReckonedForYet() {
         // The server reckons only for the ship being chased, so until then every row comes without a catch.
         WarpChaseView view = WarpChaseClient.viewOf(new WarpChaseProjection(List.of(

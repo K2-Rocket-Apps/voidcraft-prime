@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.client.warp;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import java.util.List;
+import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.minecraft.client.gui.Font;
@@ -78,6 +79,17 @@ public final class WarpCaption {
         }
         long left = Math.max(1, Long.parseLong(m.group(2)) - (long) Math.max(0, age));
         return line.substring(0, m.start()) + m.group(1) + left + m.group(3) + line.substring(m.end());
+    }
+
+    /**
+     * The warning that stands while a ship closes on her, with nothing else saying it.
+     *
+     * @param alert what the crew are warned of, if anything
+     * @param told whether a scenario's own words are up, which say the same
+     * @return the one to draw; a breach has the ship's own alert
+     */
+    static Optional<WarpBreachAlert> closing(Optional<WarpBreachAlert> alert, boolean told) {
+        return told ? Optional.empty() : alert.filter(a -> a.kind() == WarpBreachAlert.Kind.CLOSING);
     }
 
     /**

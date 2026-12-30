@@ -26,6 +26,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.client.GraphicsStatus;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
 import org.joml.Matrix4f;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -687,9 +688,14 @@ public final class WarpClient {
                     now / 1e9, fancy, access.motionReduced(), access.flashReduced(),
                     WarpPalette.of(VISUALS.emergency(), access.colorSafePalette(), shudder), MOVIE));
         }
-        ScenarioCaptionClient.captions().current(System.nanoTime()).ifPresent(words -> WarpCaption.draw(graphics,
-                minecraft.font, words.caption().title(), words.caption().line(), words.caption().warning(),
-                words.ageSeconds(), words.leftSeconds(), !WarpCamera.on(), access.motionReduced()));
+        long told = System.nanoTime();
+        var words = ScenarioCaptionClient.captions().current(told);
+        words.ifPresent(w -> WarpCaption.draw(graphics, minecraft.font, w.caption().title(), w.caption().line(),
+                w.caption().warning(), w.ageSeconds(), w.leftSeconds(), !WarpCamera.on(), access.motionReduced()));
+        WarpCaption.closing(WarpChaseClient.cues().alert(told), words.isPresent()).ifPresent(alert -> WarpCaption.draw(
+                graphics, minecraft.font, Component.translatable(alert.translationKey(), alert.args()).getString(), "",
+                true, Math.max(0, 17 - alert.contactTicks() / 20.0), alert.contactTicks() / 20.0, !WarpCamera.on(),
+                access.motionReduced()));
         if (!VISUALS.strip(now)) {
             return;
         }

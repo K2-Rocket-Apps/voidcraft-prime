@@ -34,6 +34,9 @@ final class SystemScene {
     }
 
     private final List<Drawn> drawn = new ArrayList<>();
+    /** How far along a trace's way it is looked at, for the way it lies on the screen; the system is one across. */
+    private static final double NEAR = 1e-3;
+    private int trace = -1;
 
     // The camera: where it looks, how far back, its turn and tilt; and the glide it is on.
     private double targetX;
@@ -293,6 +296,39 @@ final class SystemScene {
                 StarMapGfx.triangle(graphics, p[0], p[1] + 3, p[0] - 3, p[1], p[0] + 3, p[1], 0xFF000000 | rgb);
             });
         }
+        warp(graphics, view, camera, scale, mouseX, mouseY, t);
+    }
+
+    /** The warp layer, each trace the way it lies from her as the camera stands now. */
+    private void warp(GuiGraphics graphics, NavMapView view, Camera camera, double scale, double mouseX,
+            double mouseY, double t) {
+        trace = -1;
+        if (view.warp().isEmpty()) {
+            return;
+        }
+        double[] ship = view.shipAt().flatMap(at -> camera.project(at.x() * scale, 0, at.z() * scale)).orElse(null);
+        List<NavWarpMarks.Spot> spots = new ArrayList<>();
+        for (NavMapView.MapWarpTrace each : view.warp()) {
+            Optional<double[]> at = camera.project(each.at().x() * scale, 0, each.at().z() * scale);
+            if (at.isEmpty()) {
+                // Behind the camera: kept in the list, so that each keeps its place in it, and off the screen.
+                spots.add(new NavWarpMarks.Spot(-10_000, -10_000 - 40 * spots.size(), 0, -1, false));
+                continue;
+            }
+            NavWarpMarks.Spot flat = NavWarpMarks.fromHer(0, 0, each.at(), view.shipAt());
+            double[] from = at.get();
+            double[] on = camera.project(each.at().x() * scale + flat.wayX() * NEAR, 0,
+                    each.at().z() * scale + flat.wayY() * NEAR).orElse(from);
+            double run = Math.max(1e-9, Math.hypot(on[0] - from[0], on[1] - from[1]));
+            spots.add(new NavWarpMarks.Spot(from[0], from[1], (on[0] - from[0]) / run, (on[1] - from[1]) / run,
+                    false));
+        }
+        trace = NavWarpMarks.drawAll(graphics, view, spots, ship, mouseX, mouseY, t);
+    }
+
+    /** @return the warp trace pointed at when it was last drawn, or -1 */
+    int trace() {
+        return trace;
     }
 
     private static void corners(GuiGraphics graphics, double x, double y, double r, int argb) {
