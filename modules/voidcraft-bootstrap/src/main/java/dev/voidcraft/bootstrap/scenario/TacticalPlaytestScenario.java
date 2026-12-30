@@ -71,7 +71,7 @@ final class TacticalPlaytestScenario implements ScenarioDefinition {
     @Override
     public ArenaPlan arena() {
         // Reserve the full 109-block Strake pad beyond the flagship's bow.
-        return new ArenaPlan(formation ? -152 : -136, 136, -136, formation ? 414 : 166, 28);
+        return new ArenaPlan(formation ? -152 : -136, formation ? 364 : 136, -136, formation ? 414 : 166, 28);
     }
 
     @Override
@@ -88,11 +88,12 @@ final class TacticalPlaytestScenario implements ScenarioDefinition {
         if (!formation) {
             refit.set(new BlockCell(0, 5, 22), EwarTypes.DECOY_LAUNCHER_BLOCK, BlockFacing.SOUTH);
         }
-        extras.addAll(SandboxScenario.endeavour(capital, "capital", 82, 90, BlockFacing.SOUTH, pads, refit,
-                SandboxScenario.fitted()));
-        // Keep the capital ship clear of the escort's sight line to Strake.
-        int escortX = formation ? 36 : 111;
-        int escortZ = formation ? 72 : 45;
+        // Spread the actual formation around the ship. MAP and FLEET project the sensor positions.
+        extras.addAll(SandboxScenario.endeavour(capital, "capital", formation ? 308 : 82, formation ? -32 : 90,
+                BlockFacing.SOUTH, pads, refit, SandboxScenario.fitted()));
+        // The escort has to see both the flagship and Strake with her port array.
+        int escortX = formation ? 154 : 111;
+        int escortZ = formation ? 115 : 45;
         if (pads) {
             extras.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, "escort-pad", r -> {
                 BlockCell at = r.context().requireSite().cell(escortX, 0, escortZ);

@@ -142,6 +142,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
         LOG.info("TACTICALTEST installed world={} smoke={}", WORLD, SMOKE);
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
             String text = message.getString();
+            pair.arena(text);
             if (text.contains("STAGED. Nothing fires") || text.contains("STAGED:")) {
                 staged = true;
             }

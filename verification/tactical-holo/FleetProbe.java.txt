@@ -18,6 +18,7 @@ public final class FleetProbe {
     private long before;
     private boolean boarded;
     private boolean ordered;
+    private String berth;
 
     public FleetProbe(boolean smoke) {
         role = smoke ? System.getenv("VOIDCRAFT_TACTICAL_PAIR") : null;
@@ -33,6 +34,18 @@ public final class FleetProbe {
 
     public boolean active() {
         return host() || wing();
+    }
+
+    public void arena(String text) {
+        if (!host() || berth != null) {
+            return;
+        }
+        var origin = java.util.regex.Pattern.compile("Arena: x=(-?\\d+) y=(-?\\d+) z=(-?\\d+)").matcher(text);
+        if (origin.find()) {
+            // The survey can move the entire arena. Stand two metres behind Escort's outward console.
+            berth = (Integer.parseInt(origin.group(1)) + 154.5) + " "
+                    + (Integer.parseInt(origin.group(2)) + 3) + " " + (Integer.parseInt(origin.group(3)) + 121.5);
+        }
     }
 
     public void listen(Minecraft client, Consumer<String> failure) {
@@ -63,8 +76,10 @@ public final class FleetProbe {
         if (host()) {
             var connection = client.player.connection;
             if (!boarded && connection.getPlayerInfo("FleetWing") != null) {
-                // The fixed space playtest arena, two metres behind the console on Escort's aft deck.
-                connection.sendCommand("execute in voidcraft:space run tp FleetWing 385044.5 184 335238.5 180 0");
+                if (berth == null) {
+                    throw new IllegalStateException("Missing Tactical range survey");
+                }
+                connection.sendCommand("execute in voidcraft:space run tp FleetWing " + berth + " 180 0");
                 boarded = true;
             }
             if (report.isEmpty() || elapsed < next) {
