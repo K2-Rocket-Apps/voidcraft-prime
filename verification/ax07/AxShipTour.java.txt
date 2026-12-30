@@ -29,6 +29,10 @@ public final class AxShipTour implements ClientModInitializer {
     private int phase,wait,mode,age;
     private final String hull=System.getProperty("ax.ship");
     private volatile ShipFrame frame;
+    private volatile dev.voidcraft.model.space.WorldPoint torpedoTarget;
+    private volatile dev.voidcraft.model.space.WorldPoint deck;
+    private volatile boolean targetChecked;
+    private volatile boolean deckChecked;
     private volatile boolean polling;
     private Object bootstrap;
     private long t0;
@@ -76,6 +80,44 @@ public final class AxShipTour implements ClientModInitializer {
         f.setAccessible(true);
         return f.get(o);
     }
+    // Read only a small box of already loaded shipyard blocks once, outside the measured firing windows.
+    private void choose(boolean interior) {
+        var server=mc.getSingleplayerServer();
+        var id=mc.player.getUUID();
+        server.execute(() -> {
+            var level=server.getPlayerList().getPlayer(id).serverLevel();
+            var anchor=frame.modelAnchor();
+            var center=net.minecraft.core.BlockPos.containing(anchor.x(),anchor.y(),anchor.z());
+            int best=0;
+            for(int x=-6;x<=6;x++) for(int z=-12;z<=12;z++) {
+                int count=0;
+                for(int y=15;y>=-15;y--) {
+                    var p=center.offset(x,y,z);
+                    if(!level.hasChunkAt(p) || level.getBlockState(p).isAir())continue;
+                    count++;
+                    if(!interior || !level.getBlockState(p).isCollisionShapeFullBlock(level,p)) continue;
+                    int run=0;
+                    while(run<12 && level.getBlockState(p.above().south(run)).isAir()
+                            && level.getBlockState(p.above(2).south(run)).isAir()) run++;
+                    if(run<4 || run<=best)continue;
+                    boolean roof=false;
+                    for(int dy=3;dy<=6;dy++) if(!level.getBlockState(p.above(dy)).isAir())roof=true;
+                    if(roof) {
+                        best=run;
+                        deck=frame.toWorld(new dev.voidcraft.model.space.ModelPoint(
+                                p.getX()+.5,p.getY()+1.03,p.getZ()+.5));
+                    }
+                }
+                if(!interior && count>best) {
+                    best=count;
+                    torpedoTarget=frame.toWorld(new dev.voidcraft.model.space.ModelPoint(
+                            center.getX()+x+.5,anchor.y(),center.getZ()+z+.5));
+                }
+            }
+            if(interior)deckChecked=true;else targetChecked=true;
+            System.out.println("AX SELECT "+(interior?"deck ":"column ")+best);
+        });
+    }
     private void cmd(String line) {
         mc.player.connection.sendCommand(line);
     }
@@ -116,8 +158,14 @@ public final class AxShipTour implements ClientModInitializer {
             System.out.println("AXREADY "+hull+" "+frame);
             wait=55;phase++;
         } else if(phase==4){
+            if(mode==3 && hull.equals("drone") && !targetChecked) {
+                choose(false);wait=10;return;
+            }
             var p=frame.worldAnchor();
-            cmd(String.format(Locale.ROOT,"tp @s %.3f %.3f %.3f 0 90",p.x()+.2,p.y()+49,p.z()+.2
+            if(mode==3 && torpedoTarget!=null) {
+                cmd(String.format(Locale.ROOT,"tp @s %.3f %.3f %.3f 0 90",torpedoTarget.x(),p.y()+49,
+                        torpedoTarget.z()));
+            } else cmd(String.format(Locale.ROOT,"tp @s %.3f %.3f %.3f 0 90",p.x()+.2,p.y()+49,p.z()+.2
                     + (mode==3?1:mode==1?-1:mode==2?.38:0)*(hull.equals("drone")?3:10)));
             cmd("item replace entity @s hotbar.0 with voidcraft:annihilator");
             wait=20;phase++;
@@ -139,8 +187,26 @@ public final class AxShipTour implements ClientModInitializer {
         } else if(phase==7){
             System.out.println("AXBENCH END "+hull+" "+mode+" ticks="+n+" ms="+sum/n+" peak="+peak+
                     " slow="+slow+" fps="+mc.getFps());
-            if(++mode==4) {phase++; polling=false;mc.stop();}
-            else {phase=4;wait=15;}
+            if(++mode==4) {
+                phase++;polling=false;
+                if(hull.equals("drone")) {mc.stop();return;}
+                choose(true);wait=15;
+            } else {phase=4;wait=15;}
+        } else if(phase==8 && deckChecked) {
+            if(deck==null){mc.stop();return;}
+            cmd(String.format(Locale.ROOT,"tp @s %.3f %.3f %.3f 0 0",deck.x(),deck.y(),deck.z()));
+            cmd("item replace entity @s hotbar.0 with voidcraft:annihilator{ax07_mode:2}");
+            wait=25;phase++;
+        } else if(phase==9) {
+            mc.gui.getChat().clearMessages(false);
+            System.out.println("AX ABOARD "+deck+" actual "+mc.player.position());
+            PersonalWeaponClient.onAttackPressed(mc);
+            wait=19;phase++;
+        } else if(phase==10) {
+            net.minecraft.client.Screenshot.grab(mc.gameDirectory, "aboard.png",mc.getMainRenderTarget(),c->{});
+            wait=38;phase++;
+        } else if(phase==11) {
+            mc.stop();phase++;
         }
     }
 }

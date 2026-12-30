@@ -15,10 +15,12 @@ dest.mkdir(exist_ok=True, parents=True)
 takes = []
 cues = []
 offset = 0
+fps = 60
+subframes = fps // 20
 for source in ['client','observer']:
     log = (run/(source+'.log')).read_text(errors='replace')
     w, h = map(int, re.search(r'FILM SIZE (\d+) (\d+)',log).groups())
-    ticks = np.array([int(t) for t in re.findall(r'FILM FRAME \d+ (\d+)',log)])
+    ticks = np.array([float(t) for t in re.findall(r'FILM FRAME \d+ ([\d.]+)',log)])
     assert len(ticks)>0 and (np.diff(ticks)>0).all()
     src = np.memmap(run/source/'capture.rgb',mode='r',dtype='u1',shape=(len(ticks),h,w,3))
     if source == 'client' and (w,h)==(1280,720):
@@ -31,9 +33,14 @@ for source in ['client','observer']:
     fires = [t for t,cue in events if cue.endswith('.fire')]
     assert len(fires)==4 and 'AX LIVE DONE' in log,(source,fires)
     print(source,len(ticks),'frames',w,h,'ticks',ticks[0],ticks[-1],'shots',fires)
-    stop = min(ticks[-1],fires[-1]+43)
-    cues.extend((t-ticks[0]+offset,cue) for t,cue in events if t<=stop)
-    takes.extend((src,int(np.argmin(abs(ticks-t)))) for t in range(ticks[0],stop+1))
+    # Retain the final first-person movement pass. The other two are repeated frame-rate tests.
+    start = int(ticks[0])
+    trials = re.findall(r'AXWALK 120 \d+ fps (\d+)',log)
+    if source == 'client' and trials:
+        start = max(start,int(ticks[int(trials[0])-1])-33)
+    stop = min(int(ticks[-1]),fires[-1]+(43 if source=='client' else 76))
+    cues.extend(((t-start)*subframes+offset,cue) for t,cue in events if start<=t<=stop)
+    takes.extend((src,int(np.argmin(abs(ticks-(start+t/subframes))))) for t in range((stop-start+1)*subframes))
     offset = len(takes)
 fires = [t for t,cue in cues if cue.endswith('.fire')]
 def frame(t):
@@ -42,7 +49,11 @@ def frame(t):
 sheet = Image.new('RGB',(4*400,4*225))
 for i,t in enumerate(fires[:8]):
     for row,delta in enumerate(([-6,-4,-3,4][i%4],[2,2,8,12][i%4])):
-        sheet.paste(frame(t+delta).resize((400,225)),((i%4)*400,(i//4*2+row)*225))
+        still = frame(t+delta*subframes)
+        if row==1:
+            view = 'first' if i<4 else 'side'
+            still.save(dest / f"{view}-{i%4+1}.png")
+        sheet.paste(still.resize((400,225)),((i%4)*400,(i//4*2+row)*225))
 sheet.save(dest/'AX-07-frames.jpg',quality=95)
 if '--sheet' in sys.argv:
     sys.exit()
@@ -51,9 +62,9 @@ ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
 bank = Path(__file__).resolve().parents[2]/'modules/voidcraft-client/src/main/resources/assets/voidcraft/sounds/ax07'
 rate = 48000
 timeline = range(len(takes))
-audio = np.zeros(len(timeline)*(rate//20),dtype=np.float32)
+audio = np.zeros(len(timeline)*(rate//fps),dtype=np.float32)
 for t,cue in cues:
-    at = t*(rate//20)
+    at = t*(rate//fps)
     if at<0 or at>=len(audio):
         continue
     path = bank/(cue.replace('.','_')+'.ogg')
@@ -66,8 +77,8 @@ with wave.open(str(run/'cues.wav'),'wb') as f:
     f.setparams((1,2,rate,0,'NONE','uncompressed'))
     f.writeframes((np.tanh(audio*1.35)*30000).astype('<i2').tobytes())
 cmd = [ffmpeg,'-y','-loglevel','error','-f','rawvideo','-pix_fmt','rgb24','-s',f'{w}x{h}',
-       '-framerate','20','-i','pipe:0','-i',str(run/'cues.wav'),'-vf','vflip',
-       '-c:v','libx264','-crf','15','-pix_fmt','yuv420p','-c:a','aac','-b:a','160k',
+       '-framerate',str(fps),'-i','pipe:0','-i',str(run/'cues.wav'),'-vf','vflip',
+       '-c:v','libx264','-preset','veryfast','-crf','15','-pix_fmt','yuv420p','-c:a','aac','-b:a','160k',
        '-movflags','+faststart',str(dest/'AX-07-Minecraft.mp4')]
 with subprocess.Popen(cmd,stdin=subprocess.PIPE) as proc:
     for data,i in takes:

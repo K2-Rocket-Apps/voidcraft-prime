@@ -48,7 +48,7 @@ with (run/'client.log').open('w') as stream, (run/'observer.log').open('w') as s
                               stdout=second,stderr=subprocess.STDOUT)
     try:
         result = subprocess.run(['java',args('client.args',opts)],cwd=game,stdout=stream,
-                                stderr=subprocess.STDOUT,timeout=340)
+                                stderr=subprocess.STDOUT,timeout=420)
         camera.wait(timeout=35)
     finally:
         if camera.poll() is None:
@@ -58,7 +58,8 @@ print(log[-850:])
 assert result.returncode == 0 and 'AX LIVE DONE' in log,run
 assert 'AX RECOVERED' in log and 'AX TRIP' in log
 log, stress = log.split("AX STRESS BEGIN")
-assert stress.count('AX07 HEAVY_BEAM FIRE')==2
+assert 'AX DENIED' in stress and stress.count('AX07 HEAVY_BEAM FIRE')==2
+assert 'AX07 SUPER_TORPEDO IMPACT' in stress
 assert stress.count('AX07 HEAVY_BEAM SWITCH')+stress.count('AX07 SCATTER SWITCH')>=2
 assert 'AX07 SUPER_TORPEDO RELOAD' in log
 assert log.count('FILM FIRE ')==8

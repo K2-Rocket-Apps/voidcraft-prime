@@ -10,6 +10,7 @@ out.writerow('ship mode outcomes damaged removed shield field armor components d
 modes = ['Penetrator', 'Scatter', 'HeavyBeam', 'SuperTorpedo']
 for folder in sys.argv[1:]:
     log = (Path(folder)/'client.log').read_text(errors='replace')
+    log = log.split('AX ABOARD')[0]
     spans = re.findall(r'AXBENCH END (\w+) (\d) ticks=(\d+) ms=([\d.]+) peak=([\d.]+) slow=(\d+) fps=(\d+)', log)
     assert len(spans) == 4, folder
     for ship, mode, n, mean, peak, slow, fps in spans:

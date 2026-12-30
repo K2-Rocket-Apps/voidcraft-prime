@@ -33,7 +33,8 @@ import org.lwjgl.system.MemoryUtil;
 public final class AxLiveTour implements ClientModInitializer {
     private Minecraft mc;
     private final Queue<Runnable> steps = new ArrayDeque<>();
-    private int phase, wait, frames, last = -1;
+    private int phase, wait, frames;
+    private double last = -1;
     private ByteBuffer pixels;
     private FileChannel stream;
     private boolean recording;
@@ -87,6 +88,17 @@ public final class AxLiveTour implements ClientModInitializer {
                 throw new AssertionError("observer not facing lane");
             recording = true;
             phase = 3;
+        } else if (phase == 3 && has("unauthorized") && !has("denied-test")) {
+            recording = false;
+            check(2);
+            if (mc.player.hasPermissions(2)) throw new AssertionError("peer already privileged");
+            if (!PersonalWeaponClient.onAttackPressed(mc)) throw new AssertionError("no unauthorized trigger");
+            var buf = net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create();
+            dev.voidcraft.adapter.fabric.personal.AxSettings.write(buf,
+                    dev.voidcraft.model.personal.AxProfile.preset(3, 3));
+            net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(
+                    dev.voidcraft.adapter.fabric.personal.AxSettings.CHANNEL, buf);
+            signal("denied-test");
         } else if (phase == 3 && has("paired") && !has("peer-fired")) {
             recording = false;
             check(2);
@@ -110,9 +122,11 @@ public final class AxLiveTour implements ClientModInitializer {
     }
 
     private void grab() {
-        if (!recording || mc.player.tickCount == last) return;
+        if (!recording) return;
+        double stamp = mc.player.tickCount + (double) mc.getFrameTime();
+        if (stamp <= last) return;
         try {
-            last = mc.player.tickCount;
+            last = stamp;
             var target = mc.getMainRenderTarget();
             if (stream == null) {
                 stream = FileChannel.open(Path.of("capture.rgb"), StandardOpenOption.CREATE_NEW,
@@ -124,7 +138,7 @@ public final class AxLiveTour implements ClientModInitializer {
             GL11.glReadPixels(0, 0, target.width, target.height, GL11.GL_RGB, GL11.GL_UNSIGNED_BYTE, pixels);
             while (pixels.hasRemaining()) stream.write(pixels);
             frames++;
-            System.out.println("FILM FRAME " + frames + " " + mc.player.tickCount);
+            System.out.println("FILM FRAME " + frames + " " + stamp);
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }
@@ -241,14 +255,13 @@ public final class AxLiveTour implements ClientModInitializer {
                 command("time set noon", 1);
                 command("fill -10 104 -6 10 104 15 air replace black_concrete", 8);
                 command("setblock 9 97 7 glass", 1);
-                command("tp AXCamera 9.5 98 7.6 90 13", 3);
+                command("tp AXCamera 5.25 96 1.5 90 6", 3);
                 command("function voidcraft:ax07_targets", 2);
                 command("item replace entity @s hotbar.0 with voidcraft:annihilator", 16);
                 step(18, () -> {
                     recording = false;
                     signal("side");
                 });
-                command("tp AXCamera 5.25 96 1.5 90 6", 4);
                 runLane(60);
                 command("tp AXCamera 9.5 98 7.6 90 13", 6);
             }
@@ -270,6 +283,18 @@ public final class AxLiveTour implements ClientModInitializer {
         step(25, () -> KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_GRAVE_ACCENT)));
         step(8, () -> System.out.println("AX STRESS BEGIN"));
         command("tp AXCamera 2.5 96 0.5 0 0", 2);
+        command("item replace entity AXCamera hotbar.0 with voidcraft:annihilator{ax07_mode:2}", 15);
+        step(30, () -> signal("unauthorized"));
+        step(3, () -> {
+            if (!has("denied-test")) throw new AssertionError("no access test");
+            var server = mc.getSingleplayerServer();
+            server.execute(() -> {
+                var stack = server.getPlayerList().getPlayerByName("AXCamera").getMainHandItem();
+                if (stack.getTagElement("voidcraft_phaser") != null || stack.getTag().contains("ax07_profile"))
+                    throw new AssertionError("unauthorized weapon mutation");
+                System.out.println("AX DENIED");
+            });
+        });
         step(5, () -> {
             var server = mc.getSingleplayerServer();
             server.execute(() -> server.getPlayerList().op(server.getPlayerList().getPlayerByName("AXCamera")
@@ -323,7 +348,16 @@ public final class AxLiveTour implements ClientModInitializer {
             if (!(mc.screen instanceof AxSettingsScreen)) throw new AssertionError("operator panel not opened");
             net.minecraft.client.Screenshot.grab(mc.gameDirectory, "setup.png", mc.getMainRenderTarget(), c -> {});
         });
-        step(2, () -> mc.setScreen(null));
+        step(6, () -> mc.setScreen(null));
+        command("fill -3 95 18 3 95 87 gray_concrete keep", 3);
+        command("fill -3 96 65 3 103 65 deepslate_tiles", 4);
+        command("tp @s 0.5 96 22.5 0 0", 5);
+        command("item replace entity @s hotbar.0 with voidcraft:annihilator{ax07_mode:3}", 18);
+        step(31, () -> PersonalWeaponClient.onAttackPressed(mc));
+        step(12, () -> net.minecraft.client.Screenshot.grab(mc.gameDirectory, "distance.png",
+                mc.getMainRenderTarget(), c -> {}));
+        step(25, () -> net.minecraft.client.Screenshot.grab(mc.gameDirectory, "blast.png",
+                mc.getMainRenderTarget(), c -> {}));
     }
 
     private void check(int expected) {

@@ -33,8 +33,9 @@ public class MotionCheck {
             boolean air=tick>=40 && tick<54;
             motion.step(moving?(sprint?.29:.215):0, air?(47-tick)*.06:0,
                     !air,sprint,tick>=88 && tick<120,false,tick==12?358:0,0);
-            for(int i=0;i<=rate/20;i++) {
-                var pose=motion.pose((double)i/(rate/20),tick,0,0,0);
+            int start = (tick * rate + 19) / 20;
+            for(int i=start;i*20<(tick+1)*rate;i++) {
+                var pose=motion.pose((double)(i*20-tick*rate)/rate,tick,0,0,0);
                 var hold=PhaserHold.axFirst(pose,false);
                 if(!Double.isFinite(hold.muzzle().y()) || hold.muzzle().y()>-.04)
                     throw new AssertionError("muzzle crosses eye "+tick);
