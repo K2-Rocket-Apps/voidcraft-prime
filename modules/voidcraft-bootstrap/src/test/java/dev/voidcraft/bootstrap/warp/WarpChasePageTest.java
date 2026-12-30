@@ -34,6 +34,27 @@ class WarpChasePageTest {
     }
 
     @Test
+    void theYoungestWakesAreListedFirstSoAFreshOneIsNeverCutOffThePage() {
+        // The live run of chase-fly (2026-12-29): fifteen old wakes from the chases before lay nearer than the
+        // Kestrel's, which was tenth of sixteen and so not on a page of eight rows. A young wake is one he can catch.
+        List<WarpScanProjection.WakeRow> wakes = new ArrayList<>();
+        for (int i = 1; i <= 15; i++) {
+            wakes.add(new WarpScanProjection.WakeRow(i, 0, 0, i < 10 ? 100 : 200, WarpScanProjection.WakeEnd.DEPARTED,
+                    "Alpha Centauri", 2_000 + 600 * i, Warp.Kind.NORMAL));
+        }
+        wakes.add(9, new WarpScanProjection.WakeRow(17, 45, 0, 100, WarpScanProjection.WakeEnd.DEPARTED,
+                "Alpha Centauri", 156, Warp.Kind.NORMAL));
+        WarpScanProjection picture = new WarpScanProjection(WarpScanProjection.Status.READING,
+                Optional.of(ComponentGrade.SUPERCAPITAL), List.of(), wakes, Optional.empty());
+        WarpChaseProjection page = WarpChasePage.build(Optional.of(picture), Optional.empty(), h -> 0, YOURS, 0, 6);
+        assertEquals(WarpChaseProjection.MAX_ROWS, page.rows().size());
+        assertEquals(17, page.rows().get(0).handle());
+        for (int i = 1; i < page.rows().size(); i++) {
+            assertTrue(page.rows().get(i - 1).wakeAgeTicks() <= page.rows().get(i).wakeAgeTicks());
+        }
+    }
+
+    @Test
     void nothingReadAndNoChaseIsTheEmptyPage() {
         assertEquals(WarpChaseProjection.NONE, WarpChasePage.build(Optional.empty(), Optional.empty(), h -> 0,
                 YOURS, 0, 6));

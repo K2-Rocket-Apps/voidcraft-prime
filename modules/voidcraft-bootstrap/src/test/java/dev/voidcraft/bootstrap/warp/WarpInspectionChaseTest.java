@@ -41,7 +41,8 @@ class WarpInspectionChaseTest {
         var pursuit = new WarpChases.Pursuit(HER, HIM, 1, BubbleSlots.Side.BEHIND, 40, Warp.ChaseJoin.FAILED,
                 Optional.empty(), 0, Refusal.NOT_FASTER);
         assertEquals("chase: FAILED on " + HIM + " (handle 1, behind), closing not told, tear at 0, why NOT_FASTER"
-                        + " (her warp is as high as yours); break-in none kept; bubble none; join move none; chased by nobody",
+                        + " (her warp is as high as yours); break-in none kept; bubble none; join move none;"
+                        + " chased by nobody",
                 WarpInspection.chaseLine(Optional.of(pursuit), false, Optional.empty(), Optional.empty(), false,
                         List.of()));
     }

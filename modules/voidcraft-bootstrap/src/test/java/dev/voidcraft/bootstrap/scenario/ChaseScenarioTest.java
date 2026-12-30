@@ -55,6 +55,8 @@ class ChaseScenarioTest {
         final Map<Long, Long> inOn = new HashMap<>();
         /** The chasers whose scanner never reads her. */
         final Set<Long> blind = new HashSet<>();
+        /** The chasers whose every solve says she arrives too soon to be broken into: they never break in. */
+        final Set<Long> outran = new HashSet<>();
         /** How long a chaser's scanner takes to read her field once it forms, ticks. */
         int readAfter = 20;
         /** Whether her field is read while she is in warp (her wake), as a supercapital scanner reads it. */
@@ -167,6 +169,11 @@ class ChaseScenarioTest {
             if (slowSince.containsKey(ship) && now - slowSince.get(ship) >= 100) {
                 return Warp.ChaseJoin.FAILED;
             }
+            if (outran.contains(ship)) {
+                // Pursuing until her own warp ends, as the server's pursuit is: then it is gone.
+                return transitOn.containsKey(ship) && !drives.get(ship).state.inWarp() ? Warp.ChaseJoin.NONE
+                        : Warp.ChaseJoin.PURSUING;
+            }
             int transit = transitFor.getOrDefault(ship, 0);
             return transit >= 400 ? Warp.ChaseJoin.BREAKING_IN : Warp.ChaseJoin.PURSUING;
         }
@@ -177,7 +184,16 @@ class ChaseScenarioTest {
         }
 
         @Override
+        public Warp.Refusal chaseOutrun(ShipKey chaser) {
+            return outran.contains(chaser.value()) && chase(chaser) == Warp.ChaseJoin.PURSUING
+                    && transitOn.containsKey(chaser.value()) ? Warp.Refusal.CATCH_TOO_LATE : Warp.Refusal.NONE;
+        }
+
+        @Override
         public OptionalInt tearIn(ShipKey chaser) {
+            if (outran.contains(chaser.value())) {
+                return OptionalInt.empty();
+            }
             Warp.ChaseJoin join = chase(chaser);
             int transit = transitFor.getOrDefault(chaser.value(), 0);
             return (join == Warp.ChaseJoin.PURSUING || join == Warp.ChaseJoin.BREAKING_IN) && transit >= 40
@@ -209,7 +225,8 @@ class ChaseScenarioTest {
                     } else {
                         slowSince.remove(ship);
                     }
-                    if (transitFor.get(ship) >= 500 && chase(chaser) == Warp.ChaseJoin.BREAKING_IN) {
+                    if (transitFor.get(ship) >= 500 && !outran.contains(ship)
+                            && chase(chaser) == Warp.ChaseJoin.BREAKING_IN) {
                         inOn.put(ship, tick);
                     }
                 }
@@ -511,6 +528,92 @@ class ChaseScenarioTest {
         assertTrue(chase.slipstreams.isEmpty(), "her field never formed, so nobody read it");
     }
 
+    // ------------------------------------------------------------------------------- nobody breaks in
+
+    /**
+     * The owner's flight of 2026-12-30 (01:59:21 to 02:00:09): the Kestrel and two chasers, the Endeavour and
+     * Endeavour B, at the 1.5 s a light-year his run's config held. Her trip to Alpha Centauri at factor 1 was 22 s;
+     * the chasers went 8 s after she was in warp, every solve said she arrived before they could break in, they
+     * overtook her and arrived first, and the scenario said only that nobody came out beside her and COMPLETED. It
+     * must fail, and say why for every chaser, the player's own first.
+     */
+    @Test
+    void whenNobodyBreaksInItFailsAndEveryChaserIsToldWhy() {
+        Chase chase = new Chase(2);
+        // 4.37 ly at 1.5 s a light-year and factor 1 (0.3c): 437 ticks; they, faster, overtake her and are out first.
+        chase.kestrel().transitFor = 437;
+        for (ShipKey chaser : chase.chasers()) {
+            chase.outran.add(chaser.value());
+            chase.drives.get(chaser.value()).transitFor = 150;
+        }
+        ChaseScenario.Hunt hunt = run(chase, new ChaseScenario.Hunt(chase, Warp.Kind.NORMAL, false, names(2)),
+                30_000);
+        assertTrue(hunt.over(), beats::toString);
+        String why = Warp.Refusal.CATCH_TOO_LATE.text();
+        assertTrue(beats.contains("Endeavour's chase came to nothing: " + why + "."), beats::toString);
+        assertTrue(beats.contains("Endeavour B's chase came to nothing: " + why + "."), beats::toString);
+        assertTrue(hunt.failure().isPresent(), () -> "nobody broke in, so it failed: " + beats);
+        assertEquals("nobody broke into the Kestrel's bubble (Endeavour: " + why + "; Endeavour B: " + why + ")",
+                hunt.failure().orElseThrow());
+        assertTrue(beats.get(beats.size() - 1).startsWith("Nobody broke into the Kestrel's bubble"),
+                beats::toString);
+        assertTrue(beats.get(beats.size() - 1).endsWith(ChaseScenario.OVER), beats::toString);
+    }
+
+    /** A chase in which they all break in is no failure. */
+    @Test
+    void whenTheyBreakInItIsNoFailure() {
+        Chase chase = new Chase(2);
+        ChaseScenario.Hunt hunt = run(chase, new ChaseScenario.Hunt(chase, Warp.Kind.NORMAL, false, names(2)),
+                30_000);
+        assertTrue(hunt.over(), beats::toString);
+        assertEquals(Optional.empty(), hunt.failure(), beats::toString);
+        assertEquals(StepOutcome.DONE, ChaseScenario.ended(hunt.failure()));
+        assertEquals(new StepOutcome.Fail("no"), ChaseScenario.ended(Optional.of("no")));
+    }
+
+    /** One the player flies who loses her has failed too, and says why. */
+    @Test
+    void heWhoLosesHerHasFailed() {
+        Chase chase = new Chase(1);
+        ChaseScenario.Fly fly = fly(chase, 2, 30_000);
+        assertTrue(fly.over(), beats::toString);
+        assertTrue(fly.failure().isPresent(), beats::toString);
+        assertTrue(fly.failure().orElseThrow().startsWith("she got away"), fly.failure()::orElseThrow);
+    }
+
+    /**
+     * Why: a break-in waits the Movie's 17 s of CLOSING from the chaser's first solve, and must come 10 s before she
+     * is out. With her 8 s lead and the chasers' 3 s spin-up, her trip must last some 40 s of warp. At 1.5 s a
+     * light-year the Kestrel's is 22 s to Alpha Centauri (15 s by Transwarp): too short, whatever the chasers do.
+     * The real solve with the flight's numbers says so, and at the default 30 s it catches her.
+     */
+    @ParameterizedTest
+    @EnumSource(Warp.Kind.class)
+    void atOnePointFiveSecondsALightYearNobodyCanBreakIn(Warp.Kind kind) {
+        double lane = 4.37 * dev.voidcraft.domain.navigation.NavigationChartsParser.METRES_PER_LIGHT_YEAR;
+        for (double seconds : List.of(1.5, 30.0)) {
+            double hers = dev.voidcraft.domain.warp.SlipstreamSolve.permillePerTick(lane, 1, kind, seconds);
+            double yours = dev.voidcraft.domain.warp.SlipstreamSolve.permillePerTick(lane, 3, kind, seconds);
+            dev.voidcraft.domain.warp.SlipstreamSolve.Run her = new dev.voidcraft.domain.warp.SlipstreamSolve.Run(
+                    0, 0, hers);
+            long go = ChaseScenario.HEAD_START_TICKS + 68;
+            dev.voidcraft.domain.warp.SlipstreamSolve.Run his = new dev.voidcraft.domain.warp.SlipstreamSolve.Run(
+                    go, 0, yours);
+            int herFactor = dev.voidcraft.domain.warp.SlipstreamSolve.chaseFactor(1, kind);
+            int hisFactor = dev.voidcraft.domain.warp.SlipstreamSolve.chaseFactor(3, kind);
+            dev.voidcraft.domain.warp.SlipstreamSolve.Catch solved = dev.voidcraft.domain.warp.SlipstreamSolve.solve(
+                    her, herFactor, his, hisFactor, go, go + ChaseBerths.APPROACH_TICKS);
+            assertEquals(seconds == 30.0, solved.catchable(), () -> seconds + " s a light-year: " + solved);
+            Optional<String> refused = ChaseScenario.tooFast(kind, lane, seconds);
+            assertEquals(seconds == 1.5, refused.isPresent(), () -> seconds + ": " + refused);
+        }
+        String words = ChaseScenario.tooFast(Warp.Kind.NORMAL, lane, 1.5).orElseThrow();
+        assertTrue(words.startsWith("This server's warp is too fast for a chase: the Kestrel would be at Alpha"
+                + " Centauri 22 s after she goes to warp"), words);
+        assertTrue(words.contains("seconds_per_light_year is 1.5; set it to at least 2.9"), words);
+    }
+
     // ------------------------------------------------------------------------------------------ the staging
 
     /**
@@ -562,6 +665,32 @@ class ChaseScenarioTest {
     }
 
     /** One chaser unless more are asked for. */
+    /**
+     * The owner's flight of 2026-12-30 was started from the console as {@code cast chaser_1=endeavour
+     * chaser_2=resolution}, which names no size: a chaser named is a chaser flown, so that cast is two chasers though
+     * the default is one. It is read from the start as typed: the scenario manager fills every role's default in
+     * afterwards, and a first try that read the filled cast flew five (flight of 2026-12-30 06:12).
+     */
+    @Test
+    void aCastThatNamesTheSecondChaserFliesTwo() {
+        ChaseScenario chase = chase(ChaseScenario.Mode.CHASER, Warp.Kind.NORMAL);
+        assertEquals(java.util.OptionalInt.of(2), chase.settle(start(java.util.OptionalInt.empty(),
+                Map.of("chaser_1", "endeavour", "chaser_2", "resolution"))).size());
+        assertEquals(java.util.OptionalInt.of(3), chase.settle(start(java.util.OptionalInt.of(3),
+                Map.of("chaser_2", "resolution"))).size(), "a size asked for stands");
+        assertEquals(java.util.OptionalInt.empty(), chase.settle(start(java.util.OptionalInt.empty(),
+                Map.of("quarry", "endeavour"))).size(), "no chaser named: the default, one");
+        assertEquals(java.util.OptionalInt.empty(), chase.settle(start(java.util.OptionalInt.empty(), Map.of()))
+                .size(), "a bare cast: the default, one");
+        assertEquals(java.util.OptionalInt.empty(), chase(ChaseScenario.Mode.FLY, Warp.Kind.NORMAL).settle(start(
+                java.util.OptionalInt.empty(), Map.of("chaser", "endeavour"))).size(), "chase-fly has no size");
+    }
+
+    private static ScenarioStartRequest start(java.util.OptionalInt size, Map<String, String> cast) {
+        return new ScenarioStartRequest(new DimensionKey("voidcraft", "space"), new WorldPoint(0, 64, 0), 0,
+                Optional.empty(), size, Optional.empty(), cast);
+    }
+
     @Test
     void oneChaserByDefault() {
         assertEquals(1, ChaseScenario.SIZE.defaultValue());
