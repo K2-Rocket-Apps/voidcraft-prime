@@ -9,6 +9,22 @@ import org.junit.jupiter.api.Test;
 
 class TacticalSegmentTest {
     @Test
+    void gunDeckLightsAllEightFamiliesWhenNoLayerOverridesThem() {
+        var examples = java.util.List.of("phaser_array_light", "shield_emitter", "main_engine",
+                "reactor_core_capital", "hull_camera", "lift_engine", "decoy_launcher", "computer_core");
+        for (int i = 0; i < examples.size(); i++) {
+            assertEquals(i + 1, TacticalOwnBlocks.slot("voidcraft", examples.get(i)));
+            assertEquals(0, TacticalOwnBlocks.slot("other", examples.get(i)));
+            assertEquals(.9, TacticalSurface.ownEmission(i, 0), 1e-9);
+            assertEquals(i == 1 ? 1 : 0, TacticalSurface.ownEmission(i, 1), 1e-9);
+            assertEquals(i == 1 ? .36 : 0, TacticalSurface.ownEmission(i, .36), 1e-9);
+        }
+        assertEquals(0, TacticalOwnBlocks.slot("voidcraft", "hull_slope"));
+        assertEquals(0, TacticalOwnBlocks.slot("voidcraft", "power_conduit"));
+        assertEquals(0, TacticalOwnBlocks.slot("voidcraft", "launcher_magazine"));
+    }
+
+    @Test
     void ownHullUsesTheBridgeMaterialPaletteAndWeightedLight() {
         assertEquals(0x636a73, TacticalPigment.rgb("voidcraft", "hull_slope"));
         assertEquals(0x1c2026, TacticalPigment.rgb("voidcraft", "hull_marking"));

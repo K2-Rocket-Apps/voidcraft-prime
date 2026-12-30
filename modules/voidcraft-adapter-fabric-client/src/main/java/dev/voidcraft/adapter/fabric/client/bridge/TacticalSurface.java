@@ -30,8 +30,15 @@ final class TacticalSurface {
     private TacticalFaceIndex byBlock;
     private double powered = 1;
     private final int[] packed;
+    private final java.util.BitSet used = new java.util.BitSet();
+    private double shieldLayer;
     private double show = 1;
     private boolean initial = true;
+
+    static double ownEmission(int group, double shield) {
+        // Holo.base lights the hull only when Guns.own has no active shield layer.
+        return shield == 0 ? .9 : group == 1 ? shield : 0;
+    }
 
     void illuminate(boolean own, boolean shields, int tab, AimSpec aim,
             double age, double dt, boolean still) {
@@ -39,11 +46,18 @@ final class TacticalSurface {
         boolean picking = !(aim instanceof AimSpec.Centre);
         boolean sweep = !still && !own && picking && age >= 0 && age < .22;
         double k = initial || still ? 1 : 1 - Math.exp(-dt * (own ? 7 : sweep ? 16 : 8));
+        if (own) {
+            shieldLayer += ((shields ? 1 : 0) - shieldLayer) * k;
+            if (!shields && shieldLayer < .001) {
+                shieldLayer = 0;
+            }
+        }
         for (var group : TargetGroup.values()) {
             int i = group.ordinal();
             double strength;
             if (own) {
-                strength = shields && i == 1 ? 1 : 0;
+                emission[i] = ownEmission(i, shieldLayer);
+                continue;
             } else if (tab == 1 || salvo != null && salvo.networkIndex() != 0) {
                 strength = 0;
             } else if (salvo != null && !salvo.whole() && salvo.parts() == 0 && salvo.mapVersion() == 0) {
@@ -71,12 +85,10 @@ final class TacticalSurface {
     // Six normals and 42 opacity steps share one byte. A depth-only pass reuses the same palette.
     private void palette(int tint, double glass, boolean own) {
         double base = .8 * (own ? show : 1 - .26 * glass);
-        for (int i = 0; i < packed.length; i++) {
-            // Contacts have a single plating tone and the disclosed marks. Only our ship has
-            // per-block materials, with a second bank for the SHIELDS page's emitter glow.
-            boolean local = packed.length > 9;
-            int id = local ? (i & 1) * 2 : i;
-            double light = TacticalPigment.brightness(local ? i >> 1 : 0);
+        for (int i = used.nextSetBit(0); i >= 0; i = used.nextSetBit(i + 1)) {
+            // Contacts use only the plating tone and disclosed marks in the first nine slots.
+            int id = i % 9;
+            double light = TacticalPigment.brightness(i / 9);
             double e = id == 0 ? 0 : emission[id - 1];
             int colour = id == 0 ? 0 : SLOT[id - 1];
             int rgb = 0;
@@ -93,7 +105,8 @@ final class TacticalSurface {
 
     TacticalSurface(BoxMesh mesh, HullVoxels own) {
         this.mesh = mesh;
-        packed = new int[own == null ? 9 : TacticalPigment.COUNT * 2];
+        packed = new int[own == null ? 9 : TacticalPigment.COUNT * 9];
+        used.set(0, own == null ? 9 : 1);
         int count = mesh.faces();
         row = new double[count];
         position = new double[count];
@@ -138,9 +151,11 @@ final class TacticalSurface {
         return n * n;
     }
 
-    void paintOwn(double x, double y, double z, int pigment, boolean shield) {
+    void paintOwn(double x, double y, double z, int pigment, int system) {
         indexFaces();
-        byBlock.paint(material, x, y, z, 2 * pigment + (shield ? 1 : 0));
+        int index = 9 * pigment + system;
+        used.set(index);
+        byBlock.paint(material, x, y, z, index);
     }
 
     private void indexFaces() {

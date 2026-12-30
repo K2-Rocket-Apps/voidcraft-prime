@@ -664,6 +664,27 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
       on rays and motes, and the existing screen blend on shields and
       rear parts. The corrected test passed in isolation.
 
+## Seated ship material and lighting comparison
+
+- [x] Compared all 890 entries from the supplied ship palettes, covering
+      238 block IDs and 134 distinct colours. The cockpit reads only
+      occupied blocks in the seated ship's completed scan. Contacts retain
+      a single plating tone plus the marks the server has disclosed.
+      There is no change to the sensor payload or the other stations.
+- [x] Run 92 recorded 1,185 frames at 1600 by 900. POWER registered
+      19 shots and 16 hits before HOLD. The GUNS close-up showed four
+      pink defence markers in the same positions as the reference.
+      Run 90 showed only one. The range's two forward arrays still
+      differ from the mounts on the demo ship.
+- [x] Checked SHIELDS in a 420 by 220 crop at (250, 500), every 100 ms.
+      The reference between 1.2 and 1.6 seconds averaged 145–150 on a
+      0–255 scale. Run 92 averaged 146–151 there. Its peaks of 175 and
+      182 came with incoming hits. The bright ring travels and fades.
+- [x] Run 92 still lacked the purple sensors and green thrusters on
+      GUNS. Traced this to the base glow in Holo.base, applied when
+      Guns.own has no active emitter layer. Added a regression for all
+      eight system families and the transition to emitter-only lighting.
+
 ## Current handover
 
 - [x] Run 91 replaced run 88 after its normal save. The new window
