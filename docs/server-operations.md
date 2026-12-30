@@ -68,6 +68,15 @@ keys are omitted.
 | `scenario.buildMutationsPerTick`, `scenario.keepWholeArena` | `voidcraft.scenario.buildMutationsPerTick`, `voidcraft.scenario.keepWholeArena` |
 | `scenario.buildMillisPerTick` | `voidcraft.scenario.buildMillisPerTick` |
 
+## Performance HUD
+
+Use `/vctps on`, `/vctps graph`, `/vctps edit` or `/vctps off` on the client. No extra mod is
+required. Aggregate server TPS and MSPT are public by default. To restrict the feed, start
+with `-Dvoidcraft.tps.public=false`. Use `/vcadmin tps status` from the server console.
+Operators and testers granted `voidcraft.debug.tps` can inspect per-system and per-ship timing
+in `/vctps details`. An explicit denial overrides an inherited grant. See the
+[profiler reference](tps-profiler.md) for policy, usage and interpretation.
+
 ## Boot checks
 
 Read the `Voidcraft server config`, `Voidcraft build identity`, and

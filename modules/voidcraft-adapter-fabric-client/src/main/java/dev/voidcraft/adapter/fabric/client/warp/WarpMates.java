@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.client.warp;
 
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
+import dev.voidcraft.adapter.vs.client.defense.VsShipHide;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.adapter.vs.client.warp.VsWarpRenderMotion;
 import dev.voidcraft.client.warp.RiptideMotion;
@@ -243,7 +244,7 @@ final class WarpMates {
             Beside b = e.getValue();
             WarpPainter painter = WarpPainter.own(now);
             double clock = k + herBeat - b.beat();
-            if (clock > leaves()) {
+            if (clock > leaves() || VsShipHide.hides(e.getKey())) {
                 continue;
             }
             WarpHull h = carry(b.hull());
@@ -349,7 +350,8 @@ final class WarpMates {
         }
         Level level = Minecraft.getInstance().level;
         for (Map.Entry<Long, Mate> e : IN_LANE.entrySet()) {
-            if (as(e.getValue(), () -> out(now))[2] < 0.5) {
+            // One who has cloaked keeps her place and her clocks, and is only not drawn (ADR-0148).
+            if (VsShipHide.hides(e.getKey()) || as(e.getValue(), () -> out(now))[2] < 0.5) {
                 continue;
             }
             WarpHull.of(level, e.getKey(), true).ifPresent(h -> as(e.getValue(), () -> {

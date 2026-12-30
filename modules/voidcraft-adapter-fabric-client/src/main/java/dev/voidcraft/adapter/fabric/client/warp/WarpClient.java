@@ -153,6 +153,7 @@ public final class WarpClient {
             }
         });
         WorldRenderEvents.AFTER_TRANSLUCENT.register(WarpEventEffects::render);
+        dev.voidcraft.adapter.fabric.client.farhull.FarHullPass.look(MovieOutside.BEYOND);
         // Her hull is made ready while she charges, so that it is there from the Warp camera's first look at her.
         WorldRenderEvents.AFTER_TRANSLUCENT.register(context -> {
             Minecraft client = Minecraft.getInstance();
@@ -173,6 +174,7 @@ public final class WarpClient {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             leftBehind(client);
             MovieOutside.tick(client.level);
+            MovieWarpAudio.silenceHidden(client.level);
         });
     }
 

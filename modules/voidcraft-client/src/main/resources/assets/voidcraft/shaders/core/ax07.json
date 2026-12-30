@@ -1,0 +1,16 @@
+{
+  "vertex": "voidcraft:ax07",
+  "fragment": "voidcraft:ax07",
+  "attributes": [
+    "Position"
+  ],
+  "samplers": [
+    {
+      "name": "Depth"
+    },
+    {
+      "name": "Scene"
+    }
+  ],
+  "uniforms": []
+}

@@ -1,11 +1,12 @@
 package dev.voidcraft.adapter.fabric.match;
 
+import dev.voidcraft.adapter.fabric.profile.ProfileCallbacks;
+import dev.voidcraft.model.profile.TickWork;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Supplier;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
@@ -59,7 +60,7 @@ public final class MatchEntityGuard {
         }
         registered = true;
         ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> judge(entity));
-        ServerTickEvents.END_SERVER_TICK.register(server -> discardQueued());
+        ProfileCallbacks.end(TickWork.MATCH, server -> discardQueued());
     }
 
     /**

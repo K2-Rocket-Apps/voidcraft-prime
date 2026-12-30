@@ -1417,6 +1417,25 @@ The in-process proof is `ShipSpawnServiceTest`. It spawns an Endeavour while `sc
 runs and shows the sandbox's run and ships untouched. It then despawns her and shows her ship, pad and
 chunks given back, a lost drone cleaned up, and a failed survey leaving nothing behind.
 
+## Far hulls and distant ground (`farhull`, `terrain`)
+
+Issues #999 and #1002, [ADR-0182](decisions/0182-far-hulls-and-served-distant-ground.md),
+[`far-hulls.md`](far-hulls.md).
+
+- `/voidcraftdev farhull` prints the server's far-hull service: on or off, the range rule, every viewer with the
+  hulls they are sent, bytes sent and refused, and one line a ship (active or dormant, revision, quads and bytes per
+  level, how many players are sent her, whether she is stealthed).
+- `/voidcraftdev farhull gallery` spawns, in front of you in this dimension, an Endeavour at 1 km, a Tempest at 3 km,
+  an Endeavour at 4 km, the Cosco at 8 km and a Tempest at 10 km, each by `ship spawn`. `farhull gallery space` does
+  so only in `voidcraft:space`. A spawn whose ground is not ready is retried every second for ten minutes. Despawn them
+  with `ship despawn all`. The Cosco and the Tempests are held on their drydock clamps until the first thrust is
+  published for them ([`far-hulls.md`](far-hulls.md), "Limits"). When every ship has stood or failed the server log
+  says `far-ship gallery: done, 5 of 5 stand`, naming any that failed.
+- `/voidcraftdev terrain` prints the distant-ground server: viewers, their dimension and radius, pages built, sent,
+  cached and refused, chunk reads and unknown columns.
+- Client side, no permission: `/voidcraftfar` (one line a hull: owner, level, levels held, bytes, age),
+  `/voidcraftfar terrain` and `/voidcraftfar distance <km>`.
+
 ## Copying a ship (`ship select`, `ship copy`)
 
 ```

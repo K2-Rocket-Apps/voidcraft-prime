@@ -82,6 +82,11 @@ record WarpHull(double[] centre, double[] right, double[] up, double[] bow, doub
                 new double[] {r * 0.5, r * 0.35, r * 1.4});
     }
 
+    /** A far hull's, which is all this client has of a ship kilometres off. */
+    static WarpHull of(dev.voidcraft.adapter.fabric.client.farhull.FarHullWarp.Hull h) {
+        return new WarpHull(h.centre(), h.right(), h.up(), h.bow(), h.size());
+    }
+
     /** @return whether an event happened where she is: two hulls cannot share a place */
     boolean near(dev.voidcraft.model.warp.Warp.Event e) {
         double r = Math.max(8, e.radius() * 0.5);

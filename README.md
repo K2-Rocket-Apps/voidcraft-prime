@@ -36,15 +36,16 @@ Local artificial-gravity rear/front F5 cameras and the local avatar now share th
 collision-shortened camera booms and gravity loss/reactivation. Remote avatars retain their existing orientation.
 [Client captures, tests and qualification limits](verification/gravity-f5/README.md) record the evidence.
 
-File counts are from this branch's tree with the warp drive cores (ADR-0185) and the battery, breaker and USS
-Resolution work merged in, counted from tree paths. The commit count names the `develop` base it was last taken at.
-Annotation-based test-class and payload-channel counts are omitted rather than repeating unverified older numbers.
+File counts are from this branch's tree with the warp drive cores (ADR-0185), the battery, breaker and USS
+Resolution work, and the far hulls and served distant ground (ADR-0182) merged in, counted from tree paths. The
+commit count names the `develop` base it was last taken at.
+Annotation-based test-class counts are omitted rather than repeating unverified older numbers.
 
 | Measure | Count |
 |---|---|
 | Commits on the `develop` base | **1,954** through `b675377b6` |
-| ADR Markdown files in `docs/decisions/` | **190** |
-| Java files under `modules/` | **3,698 production** (`src/main`) and **1,855 test-source** (`src/test`) |
+| ADR Markdown files in `docs/decisions/` | **191** |
+| Java files under `modules/` | **3,759 production** (`src/main`) and **1,921 test-source** (`src/test`) |
 | Blockstate JSON definitions | **218**; `ClientAssetCompletenessTest` checks registered assets |
 | Top-level directories under `verification/` | **180**, including collision and assembly-core verification |
 | Tracked files under `scripts/` | **213**, including nested files |
@@ -55,6 +56,7 @@ Annotation-based test-class and payload-channel counts are omitted rather than r
 | Hull surface index for contact sampling | Implemented on demanded hulls, including Cosco: per-section occupied/exterior cells, explicit `UNKNOWN`/`STALE` results, and incremental invalidation on changes/damage. The merged #645 collision witness discovery now consumes this surface data; downstream crash-damage planning is not built | ADR-0164, #661 (PR #721), #645 (PR #730); `HullSurfaceIndexCapitalTest` (`capitalScenarioTest`) |
 | Bug Recorder: recording, reproduction steps, bug-report ZIP, replay | Implemented (phases 1 to 3): console presses, block use, payloads and allowlisted commands recorded on the client; the server trace (submits, drains, presses, fire results) for the integrated owner or a level-4 operator, joined by action id; steps, a versioned replay file and a ZIP; a replay runner that compares outcome chains and never claims determinism. Ship-state restoration, world snapshots and multiplayer reproduction are not built | ADR-0159; `scripts/bug-recorder-smoke.sh` (26/26 on 2026-11-07) |
 | Ship identity, Ship API, VS adapter, block placement | Implemented and composed. A respawned player keeps one Valkyrien Skies identity, so their client's ships stay in step with the server, and every player tracking a ship is sent the same ship-data changes, so a newly built hull is drawn whole for every player. A thrust command the game thread stops replacing (a stalled server) switches to weight support and bounded spin braking after 15 physics steps, and the Helm flies on the body's latest pose and velocity even while her actuator set changes every tick (#599) | ADR-0006/0007/0008, ADR-0145, ADR-0146, ADR-0167; `scripts/dev-ship-spawn-smoke.sh`, `scripts/ship-launch-repro.sh`, `scripts/multiplayer-ship-sync-smoke.sh`, `scripts/multiplayer-ship-columns-smoke.sh` |
+| Far hulls and served distant ground | Written, not yet compiled, run or measured: ships in plain sight beyond Valkyrien Skies' load distance drawn from a coarse outside shape and a streamed pose, in space and on surfaces (never a cloaked hull, no chunk ticket); distant-ground pages served by the server for dedicated servers, other dimensions and flat worlds | ADR-0182, #999, #1002; [`docs/far-hulls.md`](docs/far-hulls.md); `/voidcraftdev farhull gallery` |
 | Component registry, incremental discovery, spatial index | Implemented and composed | ADR-0009/0010; 25,000-placement convergence fixture |
 | Thrusters, main engines, force/torque, control allocation | Implemented, block-placed and fixture-authored. The three Endeavours climb and sink on their full lift while holding themselves level, braking with gravity and their dorsal mains; every Helm has FINE HOVER, the steady 10 m/s hover every other hull keeps by default. Crew walk, sit, place blocks and work every console at 110 m/s vertical | ADR-0011/0014/0046, ADR-0064 Amendment 1; `scripts/block-built-flight-smoke.sh`, `scripts/moving-endeavour-smoke.py --vertical` |
 | Power conduits, generation, storage, allocation, breakers | Implemented, block-placed | ADR-0012/0016/0047; `scripts/power-block-flight-smoke.sh` |
@@ -403,7 +405,8 @@ entitlement source ([`docs/NETWORKING_PLAN.md`](docs/NETWORKING_PLAN.md)):
 A lifecycle snapshot or causal event that cannot be delivered flags the observer for resync rather than
 leaving it believing nothing happened. Serialisation consumes a per-observer projection, and the wire codec
 lives in `voidcraft-contract`, which can only see `voidcraft-model` — so a codec physically cannot name a
-domain truth type. 54 named `voidcraft:` payload channels are registered today, among them: `ship_alerts`,
+domain truth type. 87 named `voidcraft:` payload channels are registered today (counted from the channel ids the
+mod's play-networking calls name), among them: `ship_alerts`,
 `shield_impact`,
 `fire_result`, `tactical_readiness`, `tactical_picture`, `science_report`, `bridge_readout`, `ship_systems`,
 `weapon_fire`, `hull_impact`, `projectile_snapshot`, `projectile_event`, `thruster_v2`, `point_defense_fire`,
@@ -413,8 +416,11 @@ domain truth type. 54 named `voidcraft:` payload channels are registered today, 
 Console's pair `automation_edit` and `automation_view`, and hull defense's five: `hull_field_state`, `hull_field_event`,
 `stealth_list`, `ship_occupancy` and `defense_view`, and the transporter's nine: `transporter_view`,
 `transporter_cycle`, `transporter_camera`, `transporter_projection`, `transporter_warning`, `communicator_status`,
-`transporter_status`, `inhibitor_field` and `hull_appearance`, and crew's four: `crew_notice`, `crew_query`,
-`crew_action` and `crew_snapshot`.
+`transporter_status`, `inhibitor_field` and `hull_appearance`, crew's four: `crew_notice`, `crew_query`,
+`crew_action` and `crew_snapshot`, the Engineering power panel's pair `power_panel_view` and `power_panel_order`, the
+warp drive's three: `warp_state`, `warp_event` and `warp_group`, the far hulls' four: `far_hull_hello`,
+`far_hull_motion`, `far_hull_shape` and `far_hull_request`, and served distant ground's five: `terrain_hello`,
+`terrain_info`, `terrain_request`, `terrain_page` and `terrain_invalidate`.
 
 Persistence is versioned, checksum-verified, and refuses a future schema by name. Ship identity survives restart
 (ADR-0008); components, power, atmosphere, damage, hazards, shields, sensors, and repair state each have their
