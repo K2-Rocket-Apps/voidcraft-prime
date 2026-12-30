@@ -169,7 +169,7 @@ final class TacticalSurface {
         }
     }
 
-    void disclose(HullSilhouetteProjection shell, List<TargetDesk.Part> parts) {
+    void disclose(HullSilhouetteProjection shell, List<TargetDesk.Part> parts, TacticalArmament mounts) {
         indexFaces();
         Arrays.fill(material, 0);
         int plants = 0, online = 0;
@@ -180,7 +180,7 @@ final class TacticalSurface {
                     online++;
                 }
             }
-            if (part.cell() != null) {
+            if (part.cell() != null && mounts.illuminated(part)) {
                 var p = part.marker(shell).orElse(null);
                 if (p != null) {
                     byBlock.paint(material, p.x(), p.y(), p.z(), part.hp() == 0 ? 0 : slot(part.colour()));

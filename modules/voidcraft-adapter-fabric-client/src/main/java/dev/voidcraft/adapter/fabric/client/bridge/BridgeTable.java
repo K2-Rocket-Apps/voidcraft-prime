@@ -9,6 +9,7 @@ import dev.voidcraft.client.tactical.holo.BoxMesh;
 import dev.voidcraft.client.tactical.holo.HoloCam;
 import dev.voidcraft.client.tactical.holo.HoloLayout.Box;
 import dev.voidcraft.client.tactical.holo.WeaponFamily;
+import dev.voidcraft.contract.sensor.ContactProjection;
 import dev.voidcraft.contract.sensor.HullSilhouetteProjection;
 import dev.voidcraft.model.firecontrol.FireOutcome;
 import dev.voidcraft.model.targeting.AimSpec;
@@ -106,6 +107,8 @@ final class BridgeTable {
             surface = null;
         }
         source = disclosed = null;
+        lightingReport = null;
+        mounts = TacticalArmament.EMPTY;
         ownBlocks = null;
         inventory = List.of();
     }
@@ -196,6 +199,8 @@ final class BridgeTable {
 
     private TacticalSurface surface;
     private Object source, disclosed;
+    private ContactProjection lightingReport;
+    private TacticalArmament mounts = TacticalArmament.EMPTY;
     private List<TargetDesk.Part> inventory = List.of();
     private long last, strikeAt;
     private final SurveyPulse surveyPulse = new SurveyPulse();
@@ -585,8 +590,15 @@ final class BridgeTable {
         if (own && ownBlocks != null) {
             ownBlocks.advance(net.minecraft.client.Minecraft.getInstance().level, surface, barrels);
         }
-        if (target != null && (disclosed != input || !inventory.equals(parts))) {
-            surface.disclose(target.silhouette(), parts);
+        if (target == null) {
+            return;
+        }
+        var report = TargetDesk.contact(f);
+        var current = report == lightingReport ? mounts : TacticalArmament.from(report);
+        lightingReport = report;
+        if (disclosed != input || !inventory.equals(parts) || !mounts.equals(current)) {
+            mounts = current;
+            surface.disclose(target.silhouette(), parts, mounts);
             disclosed = input;
             inventory = List.copyOf(parts);
         }
@@ -1072,11 +1084,12 @@ final class BridgeTable {
                     g.hit(hit, select, TargetDesk.tooltip(part));
                 }
             }
-            boolean large = switch (part.type()) {
-                case POWER_PLANT, PROPULSION -> true;
-                default -> false;
-            };
-            int size = large && part.function() != TargetGroup.Function.THRUST ? 150 : 118;
+            // Keep the cell selectable and preserve real damage and active picks on unconfirmed hardware.
+            if (!picked && screen.tab != 2 && part.hp() > 45 && !mounts.illuminated(part)
+                    && !impacts.hot(part.index(), f.nowMs)) {
+                continue;
+            }
+            int size = mounts.size(part);
             double stern = .5 - marker.z() / (2 * surface.bound[2]);
             double delay = TargetGroup.POWER.onPanel(part.type(), part.function()) ? .12 * stern : 0;
             double elapsed = motion ? (f.displayMs - found[part.index()]) * .001 - delay : 1;
