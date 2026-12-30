@@ -72,6 +72,15 @@ whatever the player's distance setting, at no place, each level pushed coarsest 
 and stealth withholds them as it withholds every far hull. The client keeps them apart (`FarHullClient.breachStore`),
 so the far pass never draws them; the break-in's picture draws them where it puts them, with `BreachHulls`.
 
+A warp's move gives each ship a new incarnation, and a shape made of the old one says nothing of her now: a ship
+demanded with another incarnation than her shape's is scanned again at once (`FarHullShapes.demand` with her epoch),
+in the corridor, whether or not anybody saw her in ordinary sight. Before this (the 30 Dec 2026 live test) a ship
+scanned in ordinary sight before her warp was never scanned again, and nothing of a break-in was sent. The server
+logs each step once, at `INFO`, with the ticks before the tear: `FAR-HULL-BREACH shape` (how many ticks her shape took
+from the corridor's demand), `sending` (a player is sent a ship's incarnation and revision), `whole` (all her levels
+have gone to that player) and `deaf` (the player's client does not listen on `far_hull_breach`; everything goes again
+once it does).
+
 A ship that warps while this client holds only her far hull is not left standing until the stream drops her
 (`FarHullWarp`, `FarHullWarps`). The warp's outside picture finds her far hull where the event says she is, by place:
 the hull whose extent holds the point, which is her anchor. A point no far hull's extent holds is a ship this client

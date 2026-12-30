@@ -129,6 +129,34 @@ class FarHullShapesTest {
     }
 
     @Test
+    @DisplayName("demanded as a new incarnation, a hull scanned before is scanned again at once")
+    void aNewIncarnationIsScannedAgainAtOnce() {
+        // The 30 Dec 2026 live test: both ships of a break-in were scanned in ordinary sight, the warp's move gave
+        // each a new incarnation, and a shape of the old one was held, not stale, so she was never scanned again.
+        FakeShipWorld world = new FakeShipWorld();
+        world.sectionReads(true);
+        ShipKey ship = ship(world);
+        FarHullShapes shapes = new FarHullShapes(world.directory(), world.blocks(), TINTS, Runnable::run);
+        long tick = 1;
+        for (int i = 0; i < 40 && shapes.shape(ship).isEmpty(); i++) {
+            shapes.demand(ship, world.handleOf(ship).epoch(), false, tick);
+            shapes.tick(tick++);
+        }
+        int first = shapes.shape(ship).orElseThrow().revision();
+        world.moveToDimension(ship, FakeShipWorld.DEEP_SPACE, new WorldPoint(5_600_000, 128, 5_600_000));
+        long moved = tick;
+        while (tick < moved + 10
+                && shapes.shape(ship).filter(s -> s.epoch().equals(world.handleOf(ship).epoch())).isEmpty()) {
+            shapes.demand(ship, world.handleOf(ship).epoch(), false, tick);
+            shapes.tick(tick++);
+        }
+        FarHullShapes.Shape now = shapes.shape(ship).orElseThrow();
+        assertEquals(world.handleOf(ship).epoch(), now.epoch(), "red if her old incarnation's shape were kept");
+        assertTrue(now.revision() > first, "a new revision: a client holding the old one takes it");
+        assertTrue(tick - moved <= 4, "at once, not after the refresh: " + (tick - moved) + " ticks");
+    }
+
+    @Test
     @DisplayName("an incarnation's saved shape is not taken for another incarnation")
     void anotherIncarnationIsFenced() {
         FakeShipWorld world = new FakeShipWorld();

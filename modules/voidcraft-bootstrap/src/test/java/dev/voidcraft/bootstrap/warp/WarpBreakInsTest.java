@@ -70,6 +70,27 @@ class WarpBreakInsTest {
     }
 
     @Test
+    void aLookThatCannotNameOneOfItsShipsShowsNothingAndKeepsIt() {
+        // CLOSING is told once. Let go on one look where the engine did not know a ship (while she is moved), it was
+        // not told again before BREAKING_IN, and the corridor stayed empty for that whole time.
+        WarpBreakIns ins = new WarpBreakIns();
+        ins.told(CHASER, HOST, Warp.BreachStage.CLOSING, 50, 7, 5);
+        Function<ShipKey, OptionalLong> transit = ship -> requests.getOrDefault(ship, OptionalLong.empty());
+        assertTrue(ins.open(60, transit, ship -> ship.equals(HOST) ? OptionalLong.empty() : OptionalLong.of(IDS.get(
+                ship)), host -> List.of(WING)).isEmpty(), "nothing shown of it while he cannot be named");
+        assertEquals(1, open(ins, 62).size(), "red if that one look had let it go");
+    }
+
+    @Test
+    void aChaserStillSpinningUpForThatWarpIsInIt() {
+        assertEquals(OptionalLong.of(7), WarpRuntime.inWarpOf(Warp.State.ENGAGING, 7),
+                "red if a chaser told CLOSING while her drive spins up were taken for one who left");
+        assertEquals(OptionalLong.of(7), WarpRuntime.inWarpOf(Warp.State.TRANSIT, 7));
+        assertTrue(WarpRuntime.inWarpOf(Warp.State.DROPPING_OUT, 7).isEmpty());
+        assertTrue(WarpRuntime.inWarpOf(Warp.State.READY, 7).isEmpty());
+    }
+
+    @Test
     void closingIsKeptOnlyUntilTheTearIsLockedAndNeverOverALaterStage() {
         WarpBreakIns ins = new WarpBreakIns();
         ins.told(CHASER, HOST, Warp.BreachStage.CLOSING, 50, 7, 5);

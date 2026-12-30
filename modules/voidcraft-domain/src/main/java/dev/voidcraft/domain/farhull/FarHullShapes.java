@@ -195,17 +195,43 @@ public final class FarHullShapes implements ShipStructureListener {
      * @param tick this tick
      */
     public void demand(ShipKey ship, boolean stealthed, long tick) {
+        hullFor(ship, stealthed, tick);
+    }
+
+    /**
+     * Somebody can see this hull as she is now: as {@link #demand(ShipKey, boolean, long)}, and when what is held was
+     * made of another incarnation, she is scanned again at once. A ship moved by her warp comes back as a new
+     * incarnation (ADR-0002); a shape made of the old one says nothing of her now, and without this a hull scanned in
+     * ordinary sight before her warp was never scanned again (the 30 Dec 2026 live test: nothing of a break-in sent).
+     *
+     * @param ship the hull
+     * @param epoch her incarnation now
+     * @param stealthed whether her stealth field hides her from those not aboard, recorded with the next shape
+     * @param tick this tick
+     */
+    public void demand(ShipKey ship, ShipEpoch epoch, boolean stealthed, long tick) {
+        Objects.requireNonNull(epoch, "epoch");
+        Hull hull = hullFor(ship, stealthed, tick);
+        if (hull != null && hull.epoch != null && !hull.epoch.equals(epoch)) {
+            hull.scan = null; // a scan of the old incarnation reads nothing of her now
+            hull.stale = true;
+            hull.lastScanned = Long.MIN_VALUE / 2; // a new incarnation waits for no refresh
+        }
+    }
+
+    private Hull hullFor(ShipKey ship, boolean stealthed, long tick) {
         Objects.requireNonNull(ship, "ship");
         Hull hull = hulls.get(ship);
         if (hull == null) {
             if (hulls.size() >= MAX_SHIPS && !evictOne(tick)) {
-                return;
+                return null;
             }
             hull = new Hull();
             hulls.put(ship, hull);
         }
         hull.lastDemand = tick;
         hull.stealthed = stealthed;
+        return hull;
     }
 
     /**
