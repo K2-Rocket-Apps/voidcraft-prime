@@ -11,21 +11,46 @@ import java.util.List;
 import java.util.Locale;
 import net.minecraft.world.item.ItemStack;
 
-/** AX-07 selects existing personnel profiles. No independent damage, range or energy table. */
+/** Developer and player versions share colors. The field model pays for every ray in its burst. */
 public enum AxMode {
-    PENETRATOR(PersonalFireSetting.MAXIMUM, 0x248eff),
-    SCATTER(PersonalFireSetting.STANDARD, 0xff690d),
-    HEAVY_BEAM(PersonalFireSetting.LOW, 0xb04aff),
-    SUPER_TORPEDO(PersonalFireSetting.MAXIMUM, 0x23ff74);
+    // Setting, color, rays per pulse, pulses, EU per ray, cycle ticks, heat per burst.
+    PENETRATOR(PersonalFireSetting.MAXIMUM, 0x248eff, 1, 1, 30, 24, 36),
+    SCATTER(PersonalFireSetting.STANDARD, 0xff690d, 5, 1, 6, 18, 30),
+    HEAVY_BEAM(PersonalFireSetting.LOW, 0xb04aff, 1, 3, 8, 14, 26),
+    SUPER_TORPEDO(PersonalFireSetting.MAXIMUM, 0x23ff74, 1, 1, 44, 40, 60);
 
     private static final AxMode[] ORDER = values();
     static final String TAG = "ax07_mode";
     private final PersonalFireSetting setting;
     private final int color;
+    private final List<PersonalShotProfile> fieldRays;
+    private final PersonalWeaponTuning fieldPower;
+    private final int pulses;
 
-    AxMode(PersonalFireSetting setting, int color) {
+    AxMode(PersonalFireSetting setting, int color, int rays, int pulses, int energy, int cycle, int heat) {
         this.setting = setting;
         this.color = color;
+        this.pulses = pulses;
+        var rifle = PersonalWeaponTuning.rifle();
+        var family = rays == 1 ? rifle : PersonalWeaponTuning.pistol();
+        double range = family.shot(setting).orElseThrow().rangeMetres();
+        fieldRays = Collections.nCopies(rays, new PersonalShotProfile(energy, cycle, heat, range));
+        var cost = new PersonalShotProfile(energy * rays * pulses, cycle, heat, range);
+        fieldPower = new PersonalWeaponTuning(rifle.family(), rifle.cellCapacityEu(), rifle.capacitorCapacityEu(),
+                1000, rifle.coolingPerTick(), rifle.warningHeat(), rifle.tripHeat(), rifle.recoverHeat(),
+                java.util.Map.of(setting, cost));
+    }
+
+    public PersonalWeaponTuning playerTuning() {
+        return fieldPower;
+    }
+
+    List<PersonalShotProfile> playerRays() {
+        return fieldRays;
+    }
+
+    boolean playerPulse(int tick) {
+        return tick >= 0 && tick % 4 == 0 && tick / 4 < pulses;
     }
 
     public String key() {
@@ -38,12 +63,13 @@ public enum AxMode {
 
     /** The field weapon never reads the operator profile or schedules free damage sweeps. */
     public AxProfile playerProfile() {
-        int duration = this == HEAVY_BEAM ? 12 : 1;
-        return new AxProfile(ordinal(), 1, 10, 96, 11, 2, 0, duration, 100, 48, 96, 30);
+        int duration = pulses > 1 ? pulses * 4 : 1;
+        return new AxProfile(ordinal(), 1, 10, 96, 11, this == SUPER_TORPEDO ? 3 : 2,
+                0, duration, 100, 48, 96, 30);
     }
 
     PersonalEnergyMath.Fire firePlayer(PersonalWeaponState state, long now) {
-        return PersonalEnergyMath.fire(state.withSetting(setting), PersonalWeaponTuning.rifle(), now);
+        return PersonalEnergyMath.fire(state.withSetting(setting), fieldPower, now);
     }
 
     /** Only heat is integrated. No capacitor, pack, trip lockout, or cycle time, even on legacy stacks. */

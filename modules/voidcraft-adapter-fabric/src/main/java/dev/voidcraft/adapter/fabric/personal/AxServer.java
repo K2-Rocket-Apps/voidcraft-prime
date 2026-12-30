@@ -144,8 +144,10 @@ final class AxServer {
                 it.remove();
                 continue;
             }
-            // Player triggers already paid and fired in handle. Only their visual recovery is pending.
-            if (developer && shot.pulse % AxMetrics.stride() == 0) {
+            // The player beam paid for three pulses up front. Never run a developer sweep on a field item.
+            if (!developer && shot.mode.playerPulse(shot.pulse)) {
+                fire(player, shot);
+            } else if (developer && shot.pulse % AxMetrics.stride() == 0) {
                 if (shot.pulse == 0) {
                     var state = PersonalWeaponStacks.read(shot.stack, RIFLE, now);
                     PersonalWeaponStacks.write(shot.stack, shot.mode.discharge(state, now));
@@ -171,8 +173,8 @@ final class AxServer {
         if (shot.pulse == 0) {
             send(player, shot.mode, AxEvent.Kind.FIRE, eye, eye.add(look), serial, false);
         }
-        var rays = shot.mode.rays();
         boolean developer = shot.stack.is(PersonalCombatRegistrations.ANNIHILATOR);
+        var rays = developer ? shot.mode.rays() : shot.mode.playerRays();
         int count = developer && shot.mode == AxMode.HEAVY_BEAM && AxMetrics.stride() == 1 ? 3 : rays.size();
         for (int i = 0; i < count; i++) {
             Vec3 direction = look;
@@ -190,7 +192,7 @@ final class AxServer {
             }
             var ray = rays.get(i % rays.size());
             // Extra hull samples never multiply personal or ordinary terrain hits.
-            boolean probe = shot.pulse > 0 || i >= rays.size();
+            boolean probe = developer && (shot.pulse > 0 || i >= rays.size());
             submit(player, new Sweep(player.getUUID(), shot.dimension, shot.mode, origin, direction,
                     ray, ray.rangeMetres(), serial, shot.settings, probe, developer));
         }

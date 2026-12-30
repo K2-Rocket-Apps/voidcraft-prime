@@ -304,7 +304,7 @@ public final class PersonalWeaponClient {
             lowWarned = false;
             return;
         }
-        PersonalWeaponTuning tuning = phaser.tuning();
+        PersonalWeaponTuning tuning = phaser.tuning(held);
         long now = client.level.getGameTime();
         PersonalWeaponState state = PersonalEnergyMath.advance(PersonalWeaponStacks.read(held, tuning, now), tuning,
                 now);
