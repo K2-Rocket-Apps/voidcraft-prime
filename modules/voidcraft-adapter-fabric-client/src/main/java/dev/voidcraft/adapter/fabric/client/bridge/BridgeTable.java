@@ -52,15 +52,19 @@ final class BridgeTable {
         g = glass;
         area = box;
         g.p.clip(box.x(), box.y(), box.w(), box.h());
-        g.pass(BridgePrograms.SIGNAL);
-        g.fill(box.x(), box.y(), box.w(), box.h(), 0x030a10, 1);
-        g.p.additive();
-        g.p.bloom(box.x() + box.w() * .5, box.y() + box.h() * .52, box.w() * .6, 0x7398a3, .36);
-        for (int i = 0; i < 162; i++) {
-            double x = box.x() + box.w() * ((i * 157.71) % 199) / 199;
-            double y = box.y() + box.h() * ((i * i * 13.17) % 181) / 181;
-            g.fill(x, y, .85, .85, INK, .18 + .12 * Math.sin(i + g.time));
+    }
+
+    private void field(double x, double y, int tint, double strength) {
+        var shader = BridgePrograms.FIELD.shader();
+        if (shader == null || shader.getUniform("Field") == null) {
+            g.pass(BridgePrograms.GLASS);
+            g.fill(area.x(), area.y(), area.w(), area.h(), 0x0c1b24, 1);
+            return;
         }
+        g.pass(BridgePrograms.FIELD);
+        shader.safeGetUniform("Field").set((float) x, (float) (g.h - y), (float) area.h(), (float) strength);
+        g.fill(area.x(), area.y(), area.w(), area.h(), tint, 1);
+        g.p.flush();
     }
 
     void end() {
@@ -189,6 +193,7 @@ final class BridgeTable {
         double focal = Math.min(area.w() * 1.68, area.h() * 1.62) * power;
         camera = HoloCam.orbit(area.x(), centreY - area.h() * .5, area.w(), area.h(), angle, elevation,
                 3.5, 0, 0, 0, 2 * Math.atan(area.h() * .5 / focal));
+        field(centreX, centreY + area.h() * .12, CYAN, 1);
         emitter(-.62, 1, true);
         if (!fleet) {
             for (double metres : new double[] {150, 400, 900}) {
@@ -293,7 +298,9 @@ final class BridgeTable {
             shader.safeGetUniform("Viewport").set((float) centreX, (float) centreY, (float) g.h, 0f);
             double wave = map || g.f.config.motionReduced() || g.f.config.flashReduced()
                     ? -1 : (last - strikeAt) / 1100.;
-            shader.safeGetUniform("Table").set((float) floor, (float) radius, token == -2 ? .4f : 1f,
+            float busy = map ? 1f : token == -2 ? .4f : g.f.science.flatMap(s -> s.solution())
+                    .filter(s -> s.tier() == dev.voidcraft.model.sensor.ScanTier.DEEP).isPresent() ? .35f : 1f;
+            shader.safeGetUniform("Table").set((float) floor, (float) radius, busy,
                     wave > 0 && wave < 1 ? (float) wave : -1f);
             double strength = map || token == -2 ? 1 : .85 - .43 * glass;
             int tint = (int) (79 * strength) << 16 | (int) (227 * strength) << 8 | (int) (255 * strength);
@@ -430,6 +437,7 @@ final class BridgeTable {
             }
         }
         if (surface == null) {
+            field(area.x() + area.w() * .5, area.y() + area.h() * .70, CYAN, 1);
             deck(area.w() * .50, area.y() + area.h() * .74, area.w() * .33, .48);
             return;
         }
@@ -470,6 +478,9 @@ final class BridgeTable {
                 eye.x, eye.y - lift / scale, eye.z, 2 * Math.atan(h * .5 / focal));
         centreX = area.x() + area.w() * .5 + (own ? 0 : screen.panX);
         centreY = area.bottom() - h * .5 + (own ? 0 : screen.panY);
+        double highlight = calm ? 1 : 1 + .8 * Math.exp(-age * 2);
+        field(centreX, centreY + (own ? h * .18 : focal * .62 / 3.5 * .7),
+                shields ? 0x4fb8ff : CYAN, own ? 1.1 : highlight);
         emitter((-.62 - lift) / scale, 1 / scale, false);
         double high = slice >= .999 ? surface.mesh.highest() + .0001
                 : surface.mesh.lowest() + Math.max(surface.unit, surface.bound[1] * 2 * slice);

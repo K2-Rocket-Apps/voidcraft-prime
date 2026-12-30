@@ -36,7 +36,7 @@ final class TacticalMarks {
 
     private final Spring sx = new Spring(), sy = new Spring(), sw = new Spring(), sh = new Spring();
     private final List<Pin> pins = new ArrayList<>();
-    private final double[] tagYs = new double[6];
+    private final double[] tagYs = new double[6], tagXs = new double[6];
     private BridgeGlass glass;
     private Box area;
     private double unit, age, dt, previousX, previousY, war;
@@ -56,6 +56,7 @@ final class TacticalMarks {
             jumped = -10000;
             lead = -1;
             java.util.Arrays.fill(tagYs, Double.NaN);
+            java.util.Arrays.fill(tagXs, Double.NaN);
         }
         age = reduced ? 10 : (g.f.nowMs - set) * .001;
         dt = Math.min(.05, Math.max(0, (g.f.nowMs - last) * .001));
@@ -148,7 +149,7 @@ final class TacticalMarks {
             combat(current);
         } else {
             lead = -1;
-            if (!order.whole() && !screen.boxMode) {
+            if (!order.whole() && !screen.boxMode && screen.tab < 2) {
                 labels(screen, order);
             }
         }
@@ -210,9 +211,10 @@ final class TacticalMarks {
 
     private static final class Cluster {
         long members;
-        double x, y;
+        double x, y, u, v, w;
         Pin nearest;
         String name;
+        int slot;
 
         Cluster(Pin pin) {
             members = 1L << pin.part.index();
@@ -220,6 +222,23 @@ final class TacticalMarks {
             y = pin.y;
             nearest = pin;
             name = pin.name();
+            u = pin.part.cell().x();
+            v = pin.part.cell().y();
+            w = pin.part.cell().z();
+        }
+
+        double distance(double px, double py, double pz) {
+            return Math.sqrt((u - px) * (u - px) + (v - py) * (v - py) + (w - pz) * (w - pz));
+        }
+
+        void include(Cluster other) {
+            double weight = Long.bitCount(other.members) / (double) Long.bitCount(members | other.members);
+            x += (other.x - x) * weight;
+            y += (other.y - y) * weight;
+            u += (other.u - u) * weight;
+            v += (other.v - v) * weight;
+            w += (other.w - w) * weight;
+            members |= other.members;
         }
 
         String caption() {
@@ -227,21 +246,47 @@ final class TacticalMarks {
         }
     }
 
-    private void labels(TacticalHoloScreen screen, AimSpec.Salvo order) {
-        if (age < .22) {
-            return;
+    private record Bin(String name, int x, int y, int z) {
+    }
+
+    /** Group in disclosed ship space so that turning the eye cannot move a part into a different tag. */
+    private List<Cluster> groups(int limit) {
+        double x = Double.POSITIVE_INFINITY, y = x, z = x, u = -x, v = -x, w = -x;
+        for (var pin : pins) {
+            var c = pin.part.cell();
+            x = Math.min(x, c.x());
+            y = Math.min(y, c.y());
+            z = Math.min(z, c.z());
+            u = Math.max(u, c.x());
+            v = Math.max(v, c.y());
+            w = Math.max(w, c.z());
         }
-        List<Cluster> groups = new ArrayList<>();
-        for (Pin pin : pins) {
-            groups.add(new Cluster(pin));
+        double span = Math.max(2, Math.max(u - x, Math.max(v - y, w - z)));
+        var bins = new java.util.LinkedHashMap<Bin, Cluster>();
+        for (double step = pins.size() <= limit ? .5 : Math.max(1.5, span * .08); ; step *= 1.4) {
+            bins.clear();
+            for (Pin pin : pins) {
+                var p = pin.part.cell();
+                var bin = new Bin(pin.name(), (int) ((p.x() - x) / step), (int) ((p.y() - y) / step),
+                        (int) ((p.z() - z) / step));
+                bins.merge(bin, new Cluster(pin), (left, right) -> {
+                    left.include(right);
+                    return left;
+                });
+            }
+            if (bins.size() <= 48 || step > span * 2) {
+                break;
+            }
         }
-        while (groups.size() > 6) {
+        List<Cluster> groups = new ArrayList<>(bins.values());
+        while (groups.size() > limit) {
             double best = Double.MAX_VALUE;
             int a = 0, b = 1;
             for (int i = 0; i < groups.size(); i++) {
                 for (int j = i + 1; j < groups.size(); j++) {
                     Cluster l = groups.get(i), r = groups.get(j);
-                    double d = Math.hypot(l.x - r.x, l.y - r.y) + (l.name.equals(r.name) ? 0 : area.w() * .35);
+                    double d = l.distance(r.u, r.v, r.w) + (l.name.equals(r.name) ? 0 : span * .35);
+                    d *= 1 + .02 * Long.bitCount(l.members | r.members) / pins.size();
                     if (d < best) {
                         a = i;
                         b = j;
@@ -250,49 +295,94 @@ final class TacticalMarks {
                 }
             }
             Cluster l = groups.get(a), r = groups.remove(b);
-            double weight = Long.bitCount(r.members) / (double) Long.bitCount(l.members | r.members);
-            l.x += (r.x - l.x) * weight;
-            l.y += (r.y - l.y) * weight;
-            l.members |= r.members;
-            l.nearest = pins.stream().filter(p -> (l.members & 1L << p.part.index()) != 0)
-                    .min(Comparator.comparingDouble(p -> Math.hypot(p.x - l.x, p.y - l.y))).orElseThrow();
-            l.name = l.nearest.name();
+            if (!l.name.equals(r.name)) {
+                l.name = TargetDesk.shortName(l.nearest.part.type()).getString().toUpperCase(Locale.ROOT);
+            }
+            l.include(r);
+        }
+        int slot = 0;
+        for (var cluster : groups) {
+            cluster.slot = slot++;
+            double best = Double.POSITIVE_INFINITY;
+            for (Pin p : pins) {
+                if ((cluster.members & (1L << p.part.index())) != 0) {
+                    var cell = p.part.cell();
+                    double d = cluster.distance(cell.x(), cell.y(), cell.z());
+                    if (d < best) {
+                        best = d;
+                        cluster.nearest = p;
+                    }
+                }
+            }
+        }
+        return groups;
+    }
+
+    private double width(Cluster group) {
+        return Math.max(30, Math.min(93, length(group.caption()) + 9)) * unit;
+    }
+
+    private void labels(TacticalHoloScreen screen, AimSpec.Salvo order) {
+        if (age < .22) {
+            return;
+        }
+        List<Cluster> groups = groups(6);
+        boolean rows = area.w() < 330 * unit;
+        if (rows) {
+            for (int limit = 5; groups.size() > 2 && limit >= 2; limit--) {
+                double[] widths = groups.stream().mapToDouble(c -> width(c) + 3 * unit).sorted().toArray();
+                if (java.util.Arrays.stream(widths, widths.length / 2, widths.length).sum() <= area.w() - 24 * unit) {
+                    break;
+                }
+                groups = groups(limit);
+            }
         }
         if (groups.size() == 1) {
             single(groups.get(0).nearest);
             return;
         }
-        groups.sort(Comparator.comparingDouble(group -> group.x));
-        int half = groups.size() / 2;
+        groups.sort(Comparator.comparingDouble(group -> rows ? group.y : group.x));
+        int half = (groups.size() + (rows ? 1 : 0)) / 2;
         for (int side = 0; side < 2; side++) {
             List<Cluster> column = groups.subList(side == 0 ? 0 : half, side == 0 ? half : groups.size());
-            column.sort(Comparator.comparingDouble(group -> group.y));
+            column.sort(Comparator.comparingDouble(group -> rows ? group.x : group.y));
             double top = area.y() + 45 * unit, bottom = area.bottom() - 33 * unit;
-            double[] y = new double[column.size()];
-            for (int i = 0; i < y.length; i++) {
-                y[i] = Math.max(i == 0 ? top : y[i - 1] + 19 * unit, column.get(i).y - 8 * unit);
+            double lo = rows ? area.x() + 3 * unit : top;
+            double hi = rows ? area.right() - 21 * unit : bottom;
+            double[] pos = new double[column.size()];
+            for (int i = 0; i < pos.length; i++) {
+                Cluster c = column.get(i);
+                double span = rows ? width(c) : 16 * unit;
+                pos[i] = Math.max(lo, (rows ? c.x : c.y) - span * .5);
+                lo = pos[i] + span + 3 * unit;
             }
-            for (int i = y.length - 1; i >= 0; i--) {
-                y[i] = Math.max(top, Math.min(y[i], bottom - 16 * unit));
-                bottom = y[i] - 3 * unit;
+            for (int i = pos.length - 1; i >= 0; i--) {
+                pos[i] = Math.min(pos[i], hi - (rows ? width(column.get(i)) : 16 * unit));
+                hi = pos[i] - 3 * unit;
             }
-            for (int i = 0; i < y.length; i++) {
-                int slot = (side == 0 ? 0 : half) + i;
+            for (int i = 0; i < pos.length; i++) {
                 Cluster group = column.get(i);
+                int slot = group.slot;
                 double a = clamp((age - .46 - slot * .045) / .16);
                 if (a <= 0) {
                     continue;
                 }
                 double q = 1 - Math.pow(1 - a, 3);
-                if (Double.isNaN(tagYs[slot]) || reduced) {
-                    tagYs[slot] = y[i];
-                }
-                tagYs[slot] += (y[i] - tagYs[slot]) * (1 - Math.exp(-11 * dt));
+                double slide = (side == 0 ? -1 : 1) * (1 - q) * 24 * unit;
                 String name = group.caption();
-                double width = Math.max(30, Math.min(93, length(name) + 9)) * unit;
-                double x = (side == 0 ? area.x() + 3 * unit : area.right() - 21 * unit - width)
-                        + (side == 0 ? -1 : 1) * (1 - q) * 24 * unit;
-                double ex = side == 0 ? x + width : x, ey = tagYs[slot] + 8 * unit;
+                double width = width(group);
+                double px = rows ? Math.max(area.x() + 3 * unit, pos[i])
+                        : side == 0 ? area.x() + 3 * unit : area.right() - 21 * unit - width;
+                double py = rows ? side == 0 ? top - 2 * unit : bottom - 16 * unit : Math.max(top, pos[i]);
+                double gain = 1 - Math.exp(-11 * dt);
+                tagXs[slot] = Double.isNaN(tagXs[slot]) || reduced || !rows ? px
+                        : tagXs[slot] + (px - tagXs[slot]) * gain;
+                tagYs[slot] = Double.isNaN(tagYs[slot]) || reduced ? py : tagYs[slot] + (py - tagYs[slot]) * gain;
+                double x = tagXs[slot] + (rows ? 0 : slide);
+                double y = tagYs[slot] + (rows ? slide * .5 : 0);
+                double ex = rows ? Math.max(x + 6 * unit, Math.min(x + width - 6 * unit, group.nearest.x))
+                        : side == 0 ? x + width : x;
+                double ey = y + (rows ? side == 0 ? 16 : 0 : 8) * unit;
                 Pin pin = group.nearest;
                 int rgb = order.networkIndex() > 0 ? BUS[order.networkIndex() - 1] : pin.part.colour();
                 double dx = pin.x - ex, dy = pin.y - ey;
@@ -300,7 +390,7 @@ final class TacticalMarks {
                 double f = Math.max(0, 1 - r / (Math.hypot(dx, dy) + .000001)) * q;
                 glass.pass(BridgePrograms.LOCK);
                 glass.p.line(ex, ey, ex + dx * f, ey + dy * f, rgb, .95 * a, .8 * unit);
-                Box box = badge(x, tagYs[slot], width, name, rgb, a);
+                Box box = badge(x, y, width, name, rgb, a);
                 glass.hit(box, () -> TargetDesk.selectBits(screen, glass.f, group.members),
                         TargetDesk.tooltip(pin.part));
             }

@@ -113,7 +113,7 @@ final class BridgeGlass {
 
     void pass(BridgePrograms which) {
         p.program(f, which);
-        if (which == BridgePrograms.GLASS || which == BridgePrograms.SIGNAL
+        if (which == BridgePrograms.GLASS || which == BridgePrograms.FIELD || which == BridgePrograms.SIGNAL
                 || which == BridgePrograms.HULL || which == BridgePrograms.PARTS) {
             p.normal();
         } else {

@@ -47,7 +47,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
     private static final String WORLD = System.getProperty("voidcraft.tactical.world", "");
     private static final boolean SMOKE = Boolean.getBoolean("voidcraft.tactical.smoke");
 
-    private enum Phase { TITLE, JOIN, BUILD, STAGE, START, BOARD, OPEN, CONTACTS, LOCK, PICK, POWER, FIRE, ANSWER, TOUR, CUT, RESTORE, RESTORED, BLOCKS, SECOND, PICKED, BLADE, RETURN, REVEALING, VERIFY, DONE }
+    private enum Phase { TITLE, JOIN, BUILD, STAGE, START, BOARD, OPEN, CONTACTS, LOCK, PICK, POWER, FIRE, ANSWER, TOUR, CUT, RESTORE, RESTORED, BLOCKS, PICKED, LIKE, BLADE, RETURN, REVEALING, VERIFY, DONE }
 
     private Phase phase = Phase.TITLE;
     private final Capture capture = new Capture();
@@ -120,6 +120,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
     private boolean firing;
     private String failed = "";
     private long ship;
+    private int markerIndex;
     private String readout = "";
     private int captured, requestedShots;
     private int motionFrames;
@@ -393,24 +394,29 @@ public final class TacticalPlaytest implements ClientModInitializer {
             }
             case BLOCKS -> {
                 grab(client, "09-blocks");
-                clickAt(client, .767, .247);
-                next(Phase.SECOND, 14);
-            }
-            case SECOND -> {
-                grab(client, "10-second");
-                clickAt(client, .675, .283);
+                markerIndex = ((TacticalHoloScreen) client.screen).harnessPickMarker();
+                if (markerIndex < 16) {
+                    throw new IllegalStateException("No exposed survey marker to select");
+                }
                 next(Phase.PICKED, 28);
             }
             case PICKED -> {
-                grab(client, "11-pick");
+                grab(client, "10-picked");
                 var solution = ScienceClientState.current().flatMap(report -> report.solution());
                 boolean ok = solution.isPresent() && solution.get().aim() instanceof AimSpec.Salvo order
-                        && order.mapPage() == 1 && order.mapMask() == 1
-                        && solution.get().subsystemIndex().orElse(-1) == 16;
-                LOG.info("TACTICALTEST pick17 confirmed={} aim={}", ok, solution.map(s -> s.aim()));
+                        && order.selectedBits() == (1L << markerIndex)
+                        && solution.get().subsystemIndex().orElse(-1) == markerIndex;
+                LOG.info("TACTICALTEST marker={} confirmed={} aim={}", markerIndex, ok, solution.map(s -> s.aim()));
                 if (!ok) {
-                    throw new IllegalStateException("Pick 17 did not resolve to index 16");
+                    throw new IllegalStateException("Hologram marker did not resolve to the selected component");
                 }
+                clickAt(client, .950, .340);
+                next(Phase.LIKE, 48);
+            }
+            case LIKE -> {
+                grab(client, "11-like");
+                var solution = ScienceClientState.current().flatMap(report -> report.solution());
+                LOG.info("TACTICALTEST like aim={}", solution.map(s -> s.aim()));
                 next(Phase.VERIFY, 3);
             }
             case BLADE -> {

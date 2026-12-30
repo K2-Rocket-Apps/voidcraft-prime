@@ -1044,6 +1044,35 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         return chosen > 0;
     }
 
+    /** Exercise a visible DEEP marker with a real mouse press, skipping markers covered by other controls. */
+    public int harnessPickMarker() {
+        var f = frame;
+        if (f == null || minecraft == null || legacy || page != HoloPage.TARGET || tab != 2) {
+            return -1;
+        }
+        double factor = f.layout.unit() / minecraft.getWindow().getGuiScale();
+        var parts = TargetDesk.tableParts(f);
+        for (int i = 16; i < parts.size(); i++) {
+            var box = f.partBoxes[i];
+            if (box == null || parts.get(i).hp() <= 0) {
+                continue;
+            }
+            double x = box.x() + box.w() * .5, y = box.y() + box.h() * .5;
+            for (int k = f.keys.size() - 1; k >= 0; k--) {
+                var key = f.keys.get(k);
+                if (key.box().holds(x, y)) {
+                    if (key.box() == box && key.press() != null) {
+                        mouseClicked(x * factor, y * factor, 0);
+                        mouseReleased(x * factor, y * factor, 0);
+                        return i;
+                    }
+                    break;
+                }
+            }
+        }
+        return -1;
+    }
+
     /** @return time in the current target reveal, or a negative value until the mesh arrives */
     public long harnessBuildMillis() {
         return bridge.buildMillis();
