@@ -62,6 +62,7 @@ public final class WarpPanelScreen extends Screen {
     private int top;
     private ConsoleButton scanner;
     private ConsoleButton chase;
+    private ConsoleButton survey;
     private long holdStart = -1;
     private long sentAt = Long.MIN_VALUE;
 
@@ -123,6 +124,14 @@ public final class WarpPanelScreen extends Screen {
             }
         }).bounds(left + hunt.x(), top + hunt.y(), hunt.width(), hunt.height()).accent(CYAN)
                 .tooltip(Tooltip.create(Component.translatable("voidcraft.warp.panel.chase.tooltip"))).build());
+        // ADR-0193: what her instruments read at the end of the lane while she is in warp.
+        Rect ahead = layout.survey();
+        survey = addRenderableWidget(ConsoleButton.command(WarpSurveyScreen.keyName(), b -> {
+            if (minecraft != null) {
+                minecraft.setScreen(new WarpSurveyScreen(this));
+            }
+        }).bounds(left + ahead.x(), top + ahead.y(), ahead.width(), ahead.height()).accent(CYAN)
+                .tooltip(Tooltip.create(Component.translatable("voidcraft.warp.panel.survey.tooltip"))).build());
     }
 
     /** The chase's key says how it stands while there is one. */
@@ -231,6 +240,7 @@ public final class WarpPanelScreen extends Screen {
         renderBackground(graphics);
         scanner.setMessage(scannerName());
         chase.setMessage(chaseName());
+        survey.setMessage(WarpSurveyScreen.keyName());
         WarpVisuals visuals = WarpClient.visuals();
         Warp.Progress p = visuals.current();
         int hue = p.state() == Warp.State.DROPPING_OUT || p.refusal() != Warp.Refusal.NONE ? RED

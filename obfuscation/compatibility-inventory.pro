@@ -451,6 +451,7 @@
 -keepnames class dev.voidcraft.adapter.fabric.client.warp.WarpChaseScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.warp.WarpPanelScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.warp.WarpScannerScreen
+-keepnames class dev.voidcraft.adapter.fabric.client.warp.WarpSurveyScreen
 -keepnames class dev.voidcraft.adapter.fabric.devcommand.DevSettingsMenu
 -keepnames class dev.voidcraft.adapter.fabric.devcommand.ScenarioCastMenu
 -keepnames class dev.voidcraft.adapter.fabric.devcommand.ScenarioPickerMenu
