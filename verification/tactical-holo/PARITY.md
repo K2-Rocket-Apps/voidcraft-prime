@@ -687,6 +687,23 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
 
 ## Current handover
 
+- [x] Measured draws with framebuffer capture off, another interactive
+      world open and JFR on the smoke client. Run 109 showed 29.9 fps
+      during assembly and 18.4 while firing. Reusing the surface buffers
+      in 110 gave 36.6 and 17.6. Run 111 also omitted hidden terrain
+      layers under the opaque bridge pages and reached 64.3 and 28.8.
+      This is one workstation's client performance, independent of server
+      tick rate. CAMERA, CLASSIC, overlays, secondary views, Sodium and
+      Iris still draw terrain. Run 111 stopped after 28 shots and 21 hits
+      with confirmed loss of combat capability. Checked all six pages.
+- [x] Run 112 recorded 1,422 frames of POWER and HOLD. The battery was
+      unresolved at tick 104 and the next reactor appeared at tick 108.
+      The seat reported 12 shots and 9 hits. Decoded 2,987 video frames
+      with both soundtracks. FIRE averaged −35.7 dBFS against −30.7 in
+      the demo. The readout error was 14.3 / 16.4 early and settled.
+      The main tour captures a different stopping point from whole-ship
+      Disable. The video keeps the earlier Disable and orbit chapters.
+
 - [x] Run 108 opened build 31478ff66 in a new playable range. The
       focused 1600 × 900 window reported (480, 246) on the primary
       monitor. At DONE the seat held contact 1 at quality 896, DEEP
@@ -711,7 +728,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
       Mean absolute channel error on a 0–255 scale for the first 0.5 s
       and final 1.5 s was 24.3 / 36.6 in run 100, 27.3 / 16.7 in run 102,
       and 14.0 / 16.5 in run 107. This includes changing game data.
-- [ ] Check real presentation speed independently of the recorder.
+- [x] Check real presentation speed independently of the recorder.
       Run 107 stored 1,067 samples, averaging 19.2 per second during
       the reveal and 12.9 during firing. The test skips intervals under
       22 ms and copies a full image synchronously. A 60 fps export
@@ -791,7 +808,7 @@ propulsion selectors below. Run separately from the interactive client.
     --tests "*TacticalSegmentTest" --tests "*Tactical*Test" --tests "*Holo*Test" `
     --tests "*ConsoleStatusWidthTest" --tests "*ConsoleScreenLiteralsTest" `
     --tests "*TargetAimStripTest" --tests "*ContactPlotPanelTest" `
-    --tests "*Fleet*Test" --tests "*ScenarioFrameworkTest" `
+    --tests "*Fleet*Test" --tests "*ScenarioFrameworkTest" --tests "*ObfuscationInventoryTest" `
     checkFormat checkArchitectureSources checkArchitectureBytecode
 # Additional merged-tree filters
 # --tests "*AxEventTest" --tests "*PersonalWeaponSystemTest" --tests "*ThrusterPlume*Test"

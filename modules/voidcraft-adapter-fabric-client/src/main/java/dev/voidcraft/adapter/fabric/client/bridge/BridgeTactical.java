@@ -781,7 +781,7 @@ final class BridgeTactical {
     private void metric(Box r, int y, String name, String value, int rgb) {
         g.text(name, r.x(), y, r.w() * .48, DIM);
         g.right(value, r.right(), y, r.w() * .5, rgb);
-        g.fill(r.x(), y + g.u(6), r.w(), .5, DIM, .3);
+        g.fill(r.x(), y + 6.5 * g.k, r.w(), .5 * g.k, CYAN, .16);
     }
 
     private static String panelName(TargetGroup group) {
@@ -1818,12 +1818,16 @@ final class BridgeTactical {
     }
 
     private void enemy(Box panel, int y) {
-        if (y + g.u(44) > panel.bottom()) {
+        panel = panel.inset(g.u(5) - g.u(4));
+        if (y + g.u(42) > panel.bottom()) {
             return;
         }
-        g.text(t("her_shield"), panel.x(), y + 4, panel.w() * .55, DIM);
+        int heading = y + g.u(3.5);
         if (facePercent(0) < 0) {
-            g.right(shield(), panel.right(), y + 4, panel.w() * .44, CYAN);
+            g.text(t("her_shield"), panel.x(), heading, panel.w() * .55, DIM);
+            g.right(shield(), panel.right(), heading, panel.w() * .44, CYAN);
+        } else {
+            rule(panel, t("her_shield"), heading);
         }
         int[] order = {0, 4, 2, 1, 5, 3};
         int near = toward();
@@ -1832,13 +1836,13 @@ final class BridgeTactical {
             int n = order[i];
             long percent = facePercent(n);
             String face = percent < 0 ? "?" : Long.toString(percent);
-            g.shieldCell(panel.x() + i % 3 * (width + 3 * g.k), y + (12 + i / 3 * 15) * g.k,
+            g.shieldCell(panel.x() + i % 3 * (width + 3 * g.k), y + (11 + i / 3 * 15) * g.k,
                     width, faceName(n) + " " + face, percent, faceInk(n, percent), near == n);
         }
-        y += g.u(48);
+        y += g.u(45);
         if (y + g.u(44) <= panel.bottom()) {
-            g.text(t("about_her"), panel.x(), y, panel.w(), DIM);
-            y += g.u(13);
+            rule(panel, t("about_her"), y + g.u(3.5));
+            y += g.u(14.5);
             metric(panel, y, t("hull2"), hull(), hullTint());
             y += g.u(12);
             int plants = 0, online = 0;
@@ -1854,11 +1858,11 @@ final class BridgeTactical {
             }
             String power = known && plants > 0 ? Component.translatable("voidcraft.tactical.bridge.running_plants",
                     online, plants).getString() : t("not_read");
-            if (y + g.u(7) <= panel.bottom()) {
+            if (y + g.u(7.5) <= panel.bottom()) {
                 metric(panel, y, t("plant_count"), power, known && plants > 0 && online == 0 ? RED : WHITE);
                 y += g.u(12);
             }
-            if (y + g.u(7) <= panel.bottom()) {
+            if (y + g.u(7.5) <= panel.bottom()) {
                 var reading = contact(f);
                 String powerRating = t("not_read");
                 if (reading != null) {
@@ -1873,23 +1877,23 @@ final class BridgeTactical {
                 metric(panel, y, t("rated_power"), powerRating, powerRating.equals(t("not_read")) ? DIM : WHITE);
                 y += g.u(12);
             }
-            if (y + g.u(7) <= panel.bottom()) {
+            if (y + g.u(7.5) <= panel.bottom()) {
                 metric(panel, y, t("parts_found"), String.valueOf(parts.size()), WHITE);
                 y += g.u(12);
             }
-            if (y + g.u(7) <= panel.bottom()) {
+            if (y + g.u(7.5) <= panel.bottom()) {
                 var target = f.designated;
                 String band = target != null && target.sized()
                         ? TacticalLens.sizeBand(target.sizeBucket(), target.sizeBucketCount()) : "";
                 metric(panel, y, t("size"), band.isEmpty() ? t("not_read") : band, band.isEmpty() ? DIM : WHITE);
                 y += g.u(12);
             }
-            if (y + g.u(7) <= panel.bottom()) {
+            if (y + g.u(7.5) <= panel.bottom()) {
                 // A disclosed shell omits interior blocks and cannot give the total.
                 metric(panel, y, t("blocks"), t("not_read"), DIM);
                 y += g.u(12);
             }
-            if (y + g.u(7) <= panel.bottom()) {
+            if (y + g.u(7.5) <= panel.bottom()) {
                 var reading = contact(f);
                 String crew = t("not_read");
                 if (reading != null) {
@@ -2485,10 +2489,14 @@ final class BridgeTactical {
     }
 
     private void rule(String label, int y) {
-        g.text(label, b.x(), y, b.w(), DIM);
-        double start = b.x() + g.u(length(label) + 4);
-        if (start < b.right()) {
-            g.fill(start, y, b.right() - start, .6 * g.k, CYAN, .25);
+        rule(b, label, y);
+    }
+
+    private void rule(Box panel, String label, int y) {
+        g.text(label, panel.x(), y, panel.w(), DIM);
+        double start = panel.x() + (length(label) + 4) * g.k;
+        if (start < panel.right()) {
+            g.fill(start, y - .5 * g.k, panel.right() - start, .6 * g.k, CYAN, .25);
         }
     }
 
@@ -2785,7 +2793,7 @@ final class BridgeTactical {
         if (y + g.u(18) > b.bottom()) {
             return;
         }
-        g.text(t("what_happened"), b.x(), y, b.w(), DIM);
+        rule(t("what_happened"), y);
         if (events.isEmpty()) {
             g.text(t("no_events"), b.x(), y + g.u(12), b.w(), DIM);
         }
