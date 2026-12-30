@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.client.bridge;
 
 import static dev.voidcraft.adapter.fabric.client.bridge.BridgeGlass.*;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import dev.voidcraft.adapter.fabric.client.sensor.HullSilhouetteClientState;
 import dev.voidcraft.client.tactical.holo.BoxMesh;
 import dev.voidcraft.client.tactical.holo.HoloCam;
@@ -10,6 +11,7 @@ import dev.voidcraft.contract.sensor.HullSilhouetteProjection;
 import dev.voidcraft.model.targeting.AimSpec;
 import java.util.Arrays;
 import java.util.List;
+import org.lwjgl.opengl.GL11;
 
 /** Block faces and the light table use the same camera as picks. No world lookups for a contact. */
 final class BridgeTable {
@@ -172,9 +174,30 @@ final class BridgeTable {
         if (!fleet) {
             for (double metres : new double[] {150, 400, 900}) {
                 double r = rangeRadius(metres);
-                loop(r, -.616, r, 96, CYAN, .24, .65 * g.k);
+                loop(r, -.616, r, 96, CYAN, .35, .65 * g.k);
+                if (metres >= 400 && project(-r * .707, -.62, -r * .707, a)) {
+                    g.pass(BridgePrograms.GLASS);
+                    g.print((int) metres + " M", a[0], a[1], 45 * g.k, .8, DIM, 1);
+                    g.pass(BridgePrograms.PROJECTION);
+                }
             }
         }
+    }
+
+    void bearing(double x, double z, int colour) {
+        g.pass(BridgePrograms.PROJECTION);
+        double phase = g.f.config.motionReduced() ? 0 : g.time;
+        double wave = phase * .9 % 1;
+        loopAt(x, z, .055 + wave * .12, colour, 1 - wave);
+        for (int i = 0; i < 16; i++) {
+            double p = i / 16., q = (i + .5) / 16.;
+            line(x * p, -.61, z * p, x * q, -.61, z * q, colour, .35 + .65 * ((phase * 1.4 - p + 1) % 1),
+                    .83 * g.k);
+        }
+    }
+
+    boolean spot(double x, double y, double z, double[] out) {
+        return project(x, y, z, out) && area.holds(out[0], out[1]);
     }
 
     static double rangeRadius(double metres) {
@@ -188,7 +211,7 @@ final class BridgeTable {
         }
         g.pass(BridgePrograms.PROJECTION);
         g.p.line(a[0], a[1], point[0], point[1], tint, .65, .7 * g.k);
-        loopAt(x, z, .023, tint);
+        loopAt(x, z, .055, tint, .9);
         if (mesh == null) {
             g.p.ring(point[0], point[1], 4 * g.k, tint, .93, 1.15 * g.k);
             return true;
@@ -218,11 +241,11 @@ final class BridgeTable {
         return true;
     }
 
-    private void loopAt(double x, double z, double radius, int colour) {
+    private void loopAt(double x, double z, double radius, int colour, double opacity) {
         for (int i = 0; i < 24; i++) {
             double t = i * Math.PI / 12, u = t + Math.PI / 12;
             line(x + radius * Math.cos(t), -.615, z + radius * Math.sin(t),
-                    x + radius * Math.cos(u), -.615, z + radius * Math.sin(u), colour, .76, .65 * g.k);
+                    x + radius * Math.cos(u), -.615, z + radius * Math.sin(u), colour, opacity, .65 * g.k);
         }
     }
 
@@ -397,52 +420,58 @@ final class BridgeTable {
         double since = (f.nowMs - strikeAt) * .001;
         double wave = !calm && aimed && build >= 1 ? (f.nowMs - screen.focusAt) / 340.0 : -1;
         g.pass(BridgePrograms.HULL);
-        surface.render(g, camera, build, high, glass, wave, !calm && flashHull ? Math.exp(-since * 6) : 0,
+        boolean depth = surface.render(g, camera, build, high, glass, wave, !calm && flashHull ? Math.exp(-since * 6) : 0,
                 yaw, pitch, centreX, centreY, own ? shields ? 0x4a90b8 : 0x4c84b0 : 0x3c8fb4, own, shields);
-        if (build >= 1 && target != null) {
-            markers(screen, target.silhouette(), parts, high);
-        } else if (own && !shields) {
-            g.pass(BridgePrograms.PARTS);
-            for (var mount : f.own.orElseThrow().mounts()) {
-                double r = Math.min(.047, surface.unit * .65);
-                cube(mount.x(), mount.y(), mount.z(), r, BridgeIcon.tint(mount.family()), .94);
+        try {
+            if (build >= 1 && target != null) {
+                markers(screen, target.silhouette(), parts, high);
+            } else if (own && !shields) {
+                g.pass(BridgePrograms.PARTS);
+                for (var mount : f.own.orElseThrow().mounts()) {
+                    double r = Math.min(.047, surface.unit * .65);
+                    cube(mount.x(), mount.y(), mount.z(), r, BridgeIcon.tint(mount.family()), .94);
+                }
             }
-        }
-        if (!own && parts.isEmpty()) {
-            g.pass(BridgePrograms.SCAN);
-            double x = surface.bound[0] + .06, y = surface.bound[1] + .06;
-            double sweep = still ? .5 : age * .55 % 1;
-            double z = surface.bound[2] * (1 - 2 * sweep);
-            line(-x, -y, z, x, -y, z, CYAN, .9, 1.35);
-            line(x, -y, z, x, y, z, CYAN, .9, 1.35);
-            line(x, y, z, -x, y, z, CYAN, .9, 1.35);
-            line(-x, y, z, -x, -y, z, CYAN, .9, 1.35);
-            for (int j = 1; j < 5; j++) {
-                double at = y * (j * .4 - 1);
-                line(-x, at, z, x, at, z, CYAN, .36, .52);
+            if (!own && parts.isEmpty()) {
+                g.pass(BridgePrograms.SCAN);
+                double x = surface.bound[0] + .06, y = surface.bound[1] + .06;
+                double sweep = still ? .5 : age * .55 % 1;
+                double z = surface.bound[2] * (1 - 2 * sweep);
+                line(-x, -y, z, x, -y, z, CYAN, .9, 1.35);
+                line(x, -y, z, x, y, z, CYAN, .9, 1.35);
+                line(x, y, z, -x, y, z, CYAN, .9, 1.35);
+                line(-x, y, z, -x, -y, z, CYAN, .9, 1.35);
+                for (int j = 1; j < 5; j++) {
+                    double at = y * (j * .4 - 1);
+                    line(-x, at, z, x, at, z, CYAN, .36, .52);
+                }
             }
-        }
-        if (!own && build >= 1 && slice < .999) {
-            g.pass(BridgePrograms.SCAN);
-            double plane = high;
-            double x = surface.bound[0], z = surface.bound[2];
-            if (project(-x, plane, -z, a) && project(x, plane, -z, b)
-                    && project(x, plane, z, c) && project(-x, plane, z, d)) {
-                quad(CYAN, .16);
-                int edge = GOLD;
-                g.p.line(a[0], a[1], b[0], b[1], edge, 1, 1.5);
-                g.p.line(b[0], b[1], c[0], c[1], edge, 1, 1.5);
-                g.p.line(c[0], c[1], d[0], d[1], edge, 1, 1.5);
-                g.p.line(d[0], d[1], a[0], a[1], edge, 1, 1.5);
+            if (!own && build >= 1 && slice < .999) {
+                g.pass(BridgePrograms.SCAN);
+                double plane = high;
+                double x = surface.bound[0], z = surface.bound[2];
+                if (project(-x, plane, -z, a) && project(x, plane, -z, b)
+                        && project(x, plane, z, c) && project(-x, plane, z, d)) {
+                    quad(CYAN, .16);
+                    int edge = GOLD;
+                    g.p.line(a[0], a[1], b[0], b[1], edge, 1, 1.5);
+                    g.p.line(b[0], b[1], c[0], c[1], edge, 1, 1.5);
+                    g.p.line(c[0], c[1], d[0], d[1], edge, 1, 1.5);
+                    g.p.line(d[0], d[1], a[0], a[1], edge, 1, 1.5);
+                }
             }
-        }
-        double[] bank = own ? HoloDefensePage.charges(f) : null;
-        if (bank != null) {
-            System.arraycopy(bank, 0, charge, 0, 6);
-        }
-        boolean charged = own ? bank != null : f.target.readings().shield().drawsShell();
-        if (charged && age > 1.8 && slice >= .99) {
-            shell(surface.radius, shields, Math.min(1, (age - 1.8) / .7), aimed, calm ? 10 : since);
+            double[] bank = own ? HoloDefensePage.charges(f) : null;
+            if (bank != null) {
+                System.arraycopy(bank, 0, charge, 0, 6);
+            }
+            boolean charged = own ? bank != null : f.target.readings().shield().drawsShell();
+            if (charged && age > 1.8 && slice >= .99) {
+                shell(surface.radius, shields, Math.min(1, (age - 1.8) / .7), aimed, calm ? 10 : since, depth);
+            }
+        } finally {
+            if (depth) {
+                TacticalSurface.clearDepth();
+            }
         }
     }
 
@@ -451,8 +480,9 @@ final class BridgeTable {
             return false;
         }
         var normal = dev.voidcraft.model.shield.ShieldRegion.values()[side].outwardAxis();
-        return project(normal.x() * surface.radius[0], normal.y() * surface.radius[1],
-                normal.z() * surface.radius[2], out);
+        return project(normal.x() * surface.radius[0] * 1.04, normal.y() * surface.radius[1] * 1.04,
+                normal.z() * surface.radius[2] * 1.04, out)
+                && (side == selectedFace || project(0, 0, 0, a) && out[2] <= a[2] + .05);
     }
 
     private boolean project(double x, double y, double z, double[] point) {
@@ -622,7 +652,7 @@ final class BridgeTable {
         return charge[side] < 0 ? .65f : (float) charge[side];
     }
 
-    private void shell(double[] half, boolean strong, double grow, boolean dim, double since) {
+    private void shell(double[] half, boolean strong, double grow, boolean dim, double since, boolean depth) {
         g.pass(BridgePrograms.SHIELD);
         var shader = BridgePrograms.SHIELD.shader();
         if (shader != null && shader.getUniform("Radii") != null) {
@@ -642,8 +672,35 @@ final class BridgeTable {
             shader.safeGetUniform("Poles").set(level(4), level(5), strong ? (float) selectedFace : -1f, 0f);
             shader.safeGetUniform("Impact").set(hit ? (float) struck.x() : 0f, hit ? (float) struck.y() : 0f,
                     hit ? (float) struck.z() : 0f, hit ? (float) since : -1f);
-            g.fill(area.x(), area.y(), area.w(), area.h(), 0x4fb8ff, 1);
-            g.p.flush();
+            g.p.flushText();
+            HoloDraw.normal();
+            BridgePrograms.SHIELD.bind(g.f);
+            if (depth) {
+                RenderSystem.enableDepthTest();
+                RenderSystem.depthFunc(GL11.GL_LEQUAL);
+            }
+            RenderSystem.depthMask(false);
+            try {
+                // Draw the back and front separately. The hull masks only the hidden fragments.
+                int tint = token != -2 ? 0x4fb8ff : switch (g.f.readout.flatMap(r -> r.tactical().colour())
+                        .orElse(dev.voidcraft.model.shield.ShieldColour.DEFAULT)) {
+                    case BLUE -> 0x418cf9;
+                    case GREEN -> GREEN;
+                    case AMBER -> GOLD;
+                    case VIOLET -> VIOLET;
+                };
+                for (int side = 1; side >= -1; side -= 2) {
+                    shader.safeGetUniform("Viewport").set((float) centreX, (float) centreY, (float) g.h, (float) side);
+                    var buffer = HoloDraw.begin();
+                    HoloDraw.quad(buffer, g.p.graphics.pose().last().pose(), area.x(), area.y(),
+                            area.right(), area.bottom(), HoloDraw.argb(g.p.alpha, tint));
+                    HoloDraw.end();
+                }
+            } finally {
+                RenderSystem.depthMask(true);
+                HoloDraw.normal();
+                HoloDraw.restore();
+            }
             return;
         }
         double rx = half[0], ry = half[1], rz = half[2];

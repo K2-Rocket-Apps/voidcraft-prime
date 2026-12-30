@@ -74,6 +74,9 @@ void main() {
     if (det <= 0. || b >= 0.) discard;
     vec3 centre = origin - b * ray;
     vec3 span = sqrt(det) * ray;
-    vec3 glow = surface(centre - span) + surface(centre + span);
-    fragColor = vec4(sqrt(max(glow * Radii.w, vec3(0.))), ink.a);
+    vec3 point = centre + span * Viewport.w;
+    float depth = dot(point * Radii.xyz - Eye.xyz, front);
+    if (depth < .25) discard;
+    gl_FragDepth = 1. - .25 / depth;
+    fragColor = vec4(ink.a * sqrt(max(surface(point) * Radii.w, vec3(0.))), ink.a);
 }

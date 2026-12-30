@@ -51,6 +51,15 @@ Check the brightness at grazing angles, the cut interior, and front and rear com
 in the real client. Verify a launch cue once per confirmed bank result and the later impact
 for single rounds whose outcome changed on the same sequence.
 
+Run 11 verified the two-pass hull reveal. Timed comparisons still show a difference in the
+contrast of the rising ring and the illuminated blocks. Run 12 verified the own-ship table
+reset, animated card and two torpedo launch cues for two confirmed bank fires. The broad
+hull on the camera page was the player's own bow and the blue rectangles were setup pads.
+Run 13 verified the front and back shield passes, selected face tags, and the two separate
+hit entries. The fire report marked both phasers and both beams outside their arcs.
+Recheck a mixed volley after relocating one existing light array on the Tactical test refit.
+Check the orbital setup without ground pads, optics and map effects from published tracks.
+
 ## Handover
 
 - [ ] No unexplained visual, audio or functional differences in the paired review.

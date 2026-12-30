@@ -229,6 +229,8 @@ class TacticalHoloWordsTest {
                 assertTrue(!source.contains(legacy), type + " references " + legacy);
             }
         }
+        String surface = Files.readString(root().resolve(BRIDGE + "TacticalSurface.java"));
+        assertTrue(surface.contains("BridgePrograms.VOXELS"));
         String table = Files.readString(root().resolve(BRIDGE + "BridgeTable.java"));
         for (String pass : List.of("TABLE", "HULL", "SHIELD", "SCAN", "LOCK", "PARTS")) {
             assertTrue(table.contains("BridgePrograms." + pass), pass);

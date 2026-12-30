@@ -138,19 +138,19 @@ final class TacticalSurface {
         HoloDraw.end();
     }
 
-    private static void clearDepth() {
+    static void clearDepth() {
         RenderSystem.depthMask(true);
         RenderSystem.clearDepth(1);
         RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
     }
 
     /** The table scissor limits both clears. Only the nearest surviving fragment supplies colour. */
-    void render(BridgeGlass g, HoloCam eye, double build, double cut, double glass, double wave, double impact,
+    boolean render(BridgeGlass g, HoloCam eye, double build, double cut, double glass, double wave, double impact,
             double yaw, double pitch, double cx, double cy, int tint, boolean own, boolean shields) {
         var program = BridgePrograms.VOXELS.shader();
         if (program == null || program.getUniform("Pose") == null || program.getUniform("Style") == null) {
             draw(g, eye, build, cut, glass, wave, impact, yaw, pitch);
-            return;
+            return false;
         }
         g.p.flushText();
         double scale = g.k / g.p.px;
@@ -175,6 +175,7 @@ final class TacticalSurface {
         program.safeGetUniform("Reveal").set((float) build, (float) plane, (float) impact, (float) g.p.alpha);
         program.safeGetUniform("Effects").set((float) ((1.06 - 1.12 * Math.min(1.2, wave)) * 2 * bound[2] / unit),
                 (float) intensity, (float) Math.max(2, scale), own ? shields ? 2f : 1f : 0f);
+        boolean retained = false;
         try {
             clearDepth();
             RenderSystem.enableDepthTest();
@@ -184,9 +185,14 @@ final class TacticalSurface {
             RenderSystem.colorMask(true, true, true, true);
             RenderSystem.depthMask(false);
             emit(tint);
+            retained = true;
+            return true;
         } finally {
             RenderSystem.colorMask(true, true, true, true);
-            clearDepth();
+            RenderSystem.depthMask(true);
+            if (!retained) {
+                clearDepth();
+            }
             HoloDraw.normal();
             HoloDraw.restore();
         }
