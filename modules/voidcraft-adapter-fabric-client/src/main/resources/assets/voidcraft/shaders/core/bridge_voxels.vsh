@@ -5,7 +5,8 @@ uniform mat4 Pose;
 uniform mat4 ModelViewMat;
 uniform mat4 ProjMat;
 uniform vec4 Eye;
-uniform vec4 Turn;
+uniform vec3 ViewLeft;
+uniform vec3 ViewUp;
 uniform vec4 Lens;
 uniform vec4 Size;
 out vec3 P;
@@ -14,10 +15,9 @@ flat out vec4 material;
 
 void main() {
     vec3 v = Position - Eye.xyz;
-    float left = dot(v.xz, Turn.xy);
-    float fwd = dot(v.xz, vec2(-Turn.y, Turn.x));
-    float up = v.y * Turn.z + fwd * Turn.w;
-    float depth = fwd * Turn.z - v.y * Turn.w;
+    float left = dot(v, ViewLeft);
+    float up = dot(v, ViewUp);
+    float depth = dot(v, cross(ViewLeft, ViewUp));
     vec2 xy = Lens.xy * depth - Lens.z * vec2(left, up);
     gl_Position = ProjMat * ModelViewMat * Pose * vec4(xy, 0., depth);
     gl_Position.z = depth - .5;

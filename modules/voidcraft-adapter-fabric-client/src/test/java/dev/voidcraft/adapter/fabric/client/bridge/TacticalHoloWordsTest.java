@@ -65,6 +65,18 @@ class TacticalHoloWordsTest {
             assertTrue(vertex.contains("in vec3 Position") && vertex.contains("in vec4 Color"));
             String fragment = Files.readString(root.resolve(name + ".fsh"));
             assertTrue(fragment.contains("void main()") && fragment.contains("fragColor"));
+            if (List.of("voxels", "edges", "parts", "parts_back", "shield").contains(pass)) {
+                for (String axis : List.of("ViewLeft", "ViewUp")) {
+                    boolean bound = false;
+                    for (var item : program.getAsJsonArray("uniforms")) {
+                        var field = item.getAsJsonObject();
+                        if (field.get("name").getAsString().equals(axis)) {
+                            bound = field.get("count").getAsInt() == 3;
+                        }
+                    }
+                    assertTrue(bound && (vertex + fragment).contains("uniform vec3 " + axis + ";"), pass);
+                }
+            }
         }
     }
 

@@ -103,14 +103,23 @@
       ]
     },
     {
-      "name": "Turn",
+      "name": "ViewLeft",
       "type": "float",
-      "count": 4,
+      "count": 3,
       "values": [
         1.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "ViewUp",
+      "type": "float",
+      "count": 3,
+      "values": [
+        0.0,
         1.0,
-        1.0,
-        1.0
+        0.0
       ]
     },
     {

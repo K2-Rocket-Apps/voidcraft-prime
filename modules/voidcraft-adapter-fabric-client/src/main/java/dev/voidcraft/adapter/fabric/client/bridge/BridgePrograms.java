@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.client.bridge;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import dev.voidcraft.client.tactical.holo.HoloCam;
 import java.util.Locale;
 import net.fabricmc.fabric.api.client.rendering.v1.CoreShaderRegistrationCallback;
 import net.minecraft.client.renderer.GameRenderer;
@@ -33,6 +34,13 @@ enum BridgePrograms {
 
     ShaderInstance shader() {
         return shader;
+    }
+
+    static void axes(ShaderInstance program, HoloCam eye) {
+        var left = eye.left();
+        var up = eye.up();
+        program.safeGetUniform("ViewLeft").set((float) left.x(), (float) left.y(), (float) left.z());
+        program.safeGetUniform("ViewUp").set((float) up.x(), (float) up.y(), (float) up.z());
     }
 
     void bind(TacticalHoloFrame frame) {

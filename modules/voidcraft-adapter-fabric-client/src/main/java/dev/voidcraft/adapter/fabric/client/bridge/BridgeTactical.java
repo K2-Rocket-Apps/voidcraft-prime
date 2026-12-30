@@ -1236,6 +1236,7 @@ final class BridgeTactical {
 
     String infoState() {
         return (sheetOpen ? " info=open" : "") + (detail ? "" : " readout=folded" + table.orbitState())
+                + (page == HoloPage.TARGET ? targetTable.listState() : "")
                 + (sheetOpen && !sheetAvailable() ? " info=waiting" : "");
     }
 

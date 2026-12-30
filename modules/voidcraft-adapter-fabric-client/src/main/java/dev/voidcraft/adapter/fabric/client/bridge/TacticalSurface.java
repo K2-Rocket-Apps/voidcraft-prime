@@ -262,11 +262,11 @@ final class TacticalSurface {
 
     /** The table scissor limits both clears. Only the nearest surviving fragment supplies colour. */
     boolean render(BridgeGlass g, HoloCam eye, double build, double cut, double glass, double wave, double impact,
-            double yaw, double pitch, double cx, double cy, int tint, boolean own, double dim, double light) {
+            double cx, double cy, int tint, boolean own, double dim, double light) {
         palette(tint, glass, own);
         var program = BridgePrograms.VOXELS.shader();
         if (program == null || program.getUniform("Pose") == null || program.getUniform("Style") == null) {
-            draw(g, eye, build, cut, glass, wave, impact, yaw, pitch);
+            draw(g, eye, build, cut, glass, wave, impact);
             return false;
         }
         g.p.flushText();
@@ -281,8 +281,7 @@ final class TacticalSurface {
         HoloDraw.normal();
         BridgePrograms.VOXELS.bind(g.f);
         program.safeGetUniform("Eye").set((float) eye.eyeX(), (float) eye.eyeY(), (float) eye.eyeZ(), (float) unit);
-        program.safeGetUniform("Turn").set((float) Math.cos(yaw), (float) Math.sin(yaw),
-                (float) Math.cos(pitch), (float) Math.sin(pitch));
+        BridgePrograms.axes(program, eye);
         program.safeGetUniform("Lens").set((float) cx, (float) cy, (float) eye.focal(), (float) glass);
         program.safeGetUniform("Pose").set(g.p.graphics.pose().last().pose());
         program.safeGetUniform("Size").set((float) (2 * bound[0] / unit), (float) rows,
@@ -313,7 +312,7 @@ final class TacticalSurface {
             } else {
                 RenderSystem.depthMask(false);
             }
-            folds.draw(g, eye, yaw, pitch, cx, cy, unit, bound, plane, build,
+            folds.draw(g, eye, cx, cy, unit, bound, plane, build,
                     TacticalFolds.opacity(own, glass, dim), tint);
             retained = true;
             return true;
@@ -328,8 +327,7 @@ final class TacticalSurface {
         }
     }
 
-    private void draw(BridgeGlass g, HoloCam eye, double build, double cut, double glass, double wave, double impact,
-            double yaw, double pitch) {
+    private void draw(BridgeGlass g, HoloCam eye, double build, double cut, double glass, double wave, double impact) {
         int faces = 0;
         for (int i = 0; i < mesh.faces(); i++) {
             if (row[i] - .5 > (cut + bound[1]) / unit || build < 1 && row[i] > front(build, rows, random[i])) {
@@ -346,10 +344,9 @@ final class TacticalSurface {
             sorted[faces++] = ((long) (-vertex[0][2] * 100000) << 32) | i;
         }
         Arrays.sort(sorted, 0, faces);
-        double co = Math.cos(yaw), si = Math.sin(yaw);
-        double zLight = -.46 * Math.cos(pitch) + .78 * Math.sin(pitch);
-        double lx = -.42 * co - zLight * si, ly = .46 * Math.sin(pitch) + .78 * Math.cos(pitch);
-        double lz = -.42 * si + zLight * co;
+        double lx = -.42 * eye.left().x() + .78 * eye.up().x() - .46 * eye.forward().x();
+        double ly = -.42 * eye.left().y() + .78 * eye.up().y() - .46 * eye.forward().y();
+        double lz = -.42 * eye.left().z() + .78 * eye.up().z() - .46 * eye.forward().z();
         for (int k = 0; k < faces; k++) {
             int i = (int) sorted[k];
             boolean valid = true;

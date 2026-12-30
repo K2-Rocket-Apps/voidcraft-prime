@@ -69,7 +69,7 @@ final class TacticalFolds {
         return .7 * (own ? 1 : 1 - .30 * glass) * (1 - .7 * dim);
     }
 
-    void draw(BridgeGlass g, HoloCam eye, double yaw, double pitch, double cx, double cy, double unit,
+    void draw(BridgeGlass g, HoloCam eye, double cx, double cy, double unit,
             double[] bound, double plane, double build, double opacity, int tint) {
         var program = BridgePrograms.EDGES.shader();
         if (program == null || program.getUniform("Pose") == null || folds.length == 0) {
@@ -77,8 +77,7 @@ final class TacticalFolds {
         }
         BridgePrograms.EDGES.bind(g.f);
         program.safeGetUniform("Eye").set((float) eye.eyeX(), (float) eye.eyeY(), (float) eye.eyeZ(), (float) unit);
-        program.safeGetUniform("Turn").set((float) Math.cos(yaw), (float) Math.sin(yaw),
-                (float) Math.cos(pitch), (float) Math.sin(pitch));
+        BridgePrograms.axes(program, eye);
         program.safeGetUniform("Lens").set((float) cx, (float) cy, (float) eye.focal(), (float) g.p.px);
         program.safeGetUniform("Pose").set(g.p.graphics.pose().last().pose());
         double high = build >= 1 ? plane : Math.min(plane, build * 1.7 * (2 * bound[1] / unit + 4) - 3.5);

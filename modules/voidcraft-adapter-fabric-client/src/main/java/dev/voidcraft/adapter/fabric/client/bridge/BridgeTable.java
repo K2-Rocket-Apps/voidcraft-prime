@@ -35,6 +35,12 @@ final class BridgeTable {
     boolean outOfFight;
     long completedAt = -1;
     private double dim;
+    private double roll;
+
+    // Sim.step lists the projected ship only after confirmed combat loss. A repair rights it.
+    static double listStep(double angle, double dt, boolean disabled, boolean still) {
+        return disabled && !still ? angle + (.34 - angle) * Math.min(.1, Math.max(0, dt)) * .35 : 0;
+    }
     private double centreX, centreY;
     private final TacticalImpacts impacts = new TacticalImpacts();
     private final TacticalEye eye = new TacticalEye();
@@ -124,6 +130,10 @@ final class BridgeTable {
 
     String orbitState() {
         return " spin=" + spin + " yaw=" + yaw + " buildMs=" + (last - born);
+    }
+
+    String listState() {
+        return roll > 0 && token > 0 && !warming ? " listRad=" + roll : "";
     }
 
     long buildMillis(long expected) {
@@ -404,7 +414,7 @@ final class BridgeTable {
                     yaw + heading, pitch, 3.5 / scale, (z * si - x * co) / scale, -y / scale,
                     -(x * si + z * co) / scale, 2 * Math.atan(area.h() * .5 / camera.focal()));
             if (ship.render(g, local, 1, mesh.highest() + .001, 0, -1, 0,
-                    yaw + heading, pitch, centreX, centreY, tint, false, 0, 1)) {
+                    centreX, centreY, tint, false, 0, 1)) {
                 TacticalSurface.clearDepth();
             }
             return true;
@@ -687,7 +697,9 @@ final class BridgeTable {
         last = f.displayMs;
         if (changed) {
             dim = 0;
+            roll = 0;
         }
+        roll = listStep(roll, dt, !own && outOfFight, still);
         dim += ((outOfFight ? .45 : 0) - dim) * (still ? 1 : 1 - Math.exp(-2 * dt));
         build = TacticalSurface.build(age);
         boolean aimed = !own && !(TargetDesk.aim(f) instanceof AimSpec.Centre);
@@ -730,6 +742,8 @@ final class BridgeTable {
         tableLight += (brightness - tableLight) * (still || changed ? 1 : 1 - Math.exp(-6 * dt));
         int tableTint = own ? shields ? shieldTint() : CYAN : blend(0, outOfFight ? GOLD : CYAN, tableLight);
         emitter((-.62 - lift) / scale, 1 / scale, false, tableTint);
+        HoloCam desk = camera;
+        camera = desk.inHull(roll * .35, roll);
         double high = slice >= .999 ? surface.mesh.highest() + .0001
                 : surface.mesh.lowest() + Math.max(surface.unit, surface.bound[1] * 2 * slice);
         f.tableCamera = camera;
@@ -768,11 +782,13 @@ final class BridgeTable {
                 dt, still);
         boolean depth = surface.render(g, camera, build, high, glass, wave,
                 calm ? 0 : own ? Math.max(0, 1 - since * 3) * .6 : flashHull ? Math.exp(-since * 6) : 0,
-                yaw, pitch, centreX, centreY, own ? shields ? blend(0x4a90b8, shieldTint(), .25)
+                centreX, centreY, own ? shields ? blend(0x4a90b8, shieldTint(), .25)
                         : 0x4c84b0 : 0x3c8fb4, own, dim, outOfFight ? .25
                                 * (calm || Math.sin(g.time * 17) > .2 ? 1 : .3) : 1);
         try {
+            camera = desk;
             rise(build, (-.62 - lift) / scale, 1 / scale, depth);
+            camera = f.tableCamera;
             if (depth && !own && build >= 1) {
                 wires.draw(g, camera, screen, trace, area, high);
             }
@@ -805,7 +821,7 @@ final class BridgeTable {
                                 alpha, !calm && barrels.hot(mount, f.nowMs) ? 4 : chosen ? 1 : 0);
                     }
                 }
-                components.draw(g, camera, yaw, pitch, centreX, centreY, surface.unit, .65);
+                components.draw(g, camera, centreX, centreY, surface.unit, .65);
             }
             if (!own && parts.isEmpty()) {
                 g.pass(BridgePrograms.SCAN);
@@ -832,7 +848,7 @@ final class BridgeTable {
             }
             if (own) {
                 ownSignals(f, shields, calm, lift, scale);
-            } else if (target != null && observerSpot(camera, area, observerFace, scale, lift, g.k, a)) {
+            } else if (target != null && observerSpot(desk, area, observerFace, scale, lift, g.k, a)) {
                 g.pass(BridgePrograms.GLASS);
                 g.p.ring(a[0], a[1], g.k, CYAN, .6, 2 * g.k);
                 double alpha = g.p.alpha;
@@ -1142,7 +1158,7 @@ final class BridgeTable {
                 marks.add(part, x, y, pixels, stern);
             }
         }
-        components.draw(g, camera, yaw, pitch, centreX, centreY, surface.unit,
+        components.draw(g, camera, centreX, centreY, surface.unit,
                 salvo == null && screen.tab != 1 ? .34 : .85);
         g.pass(BridgePrograms.LOCK);
         boolean finished = outOfFight && salvo != null && salvo.whole() && !salvo.destroy() && !firing;
@@ -1201,8 +1217,7 @@ final class BridgeTable {
             }
             shader.safeGetUniform("Eye").set((float) camera.eyeX(), (float) camera.eyeY(), (float) camera.eyeZ(),
                     (float) camera.focal());
-            shader.safeGetUniform("Orbit").set((float) Math.cos(yaw), (float) Math.sin(yaw),
-                    (float) Math.cos(pitch), (float) Math.sin(pitch));
+            BridgePrograms.axes(shader, camera);
             shader.safeGetUniform("Viewport").set((float) centreX, (float) centreY, (float) g.h, 0f);
             shader.safeGetUniform("Radii").set((float) half[0], (float) half[1], (float) half[2], (float) intensity);
             shader.safeGetUniform("Faces").set(level(0), level(1), level(2), level(3));

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.client.tactical.holo.HoloLayout.Box;
+import dev.voidcraft.client.tactical.holo.HoloCam;
 import dev.voidcraft.contract.sensor.HullSilhouetteProjection;
 import dev.voidcraft.model.sensor.ContactToken;
 import dev.voidcraft.model.sensor.DisclosedValue;
@@ -12,6 +13,39 @@ import dev.voidcraft.model.sensor.SubsystemClass;
 import org.junit.jupiter.api.Test;
 
 class TacticalSegmentTest {
+    @Test
+    void disabledHullPitchesAndRollsAroundItsOwnCentreWhileTheDeskRemainsLevel() {
+        var desk = HoloCam.orbit(3, 4, 800, 410, 2.35, .36, 3.7, .08, -.14, .04, 1.2);
+        double roll = .34, pitch = roll * .35;
+        var tilted = desk.inHull(pitch, roll);
+        double[] expected = new double[4], actual = new double[4];
+        for (double x : new double[] {-.52, 0, .48}) {
+            double y = .12, z = -.78;
+            double tx = x * Math.cos(roll) - y * Math.sin(roll);
+            double level = x * Math.sin(roll) + y * Math.cos(roll);
+            double ty = level * Math.cos(pitch) + z * Math.sin(pitch);
+            double tz = z * Math.cos(pitch) - level * Math.sin(pitch);
+            assertTrue(desk.project(tx, ty, tz, expected));
+            assertTrue(tilted.project(x, y, z, actual));
+            for (int i = 0; i < 4; i++) {
+                assertEquals(expected[i], actual[i], 1e-9);
+            }
+        }
+        tilted.toCamera(tilted.eyeX(), tilted.eyeY(), tilted.eyeZ(), actual);
+        for (int i = 0; i < 3; i++) {
+            assertEquals(0, actual[i], 1e-9);
+        }
+    }
+
+    @Test
+    void onlyAConfirmedDisableCanStartTheListAndRepairOrReducedMotionClearsIt() {
+        assertEquals(.0119, BridgeTable.listStep(0, .1, true, false), 1e-9);
+        assertEquals(.0119, BridgeTable.listStep(0, 2, true, false), 1e-9);
+        assertEquals(.34, BridgeTable.listStep(.34, .03, true, false), 1e-9);
+        assertEquals(0, BridgeTable.listStep(.24, .1, false, false));
+        assertEquals(0, BridgeTable.listStep(.24, .1, true, true));
+    }
+
     @Test
     void shaderAndDeskShareTheFirstFrameAndCappedStepsAcrossLongPauses() {
         var clock = new BridgeGlass.KeyMotion();

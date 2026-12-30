@@ -1,5 +1,7 @@
 package dev.voidcraft.client.tactical.holo;
 
+import dev.voidcraft.model.space.ModelVector;
+
 /**
  * The camera the Tactical holo console's 3D scenes are projected with (ADR-0135 Amendment 3): an orbit about a
  * point, or an eye looking out, onto a rectangle of GUI pixels.
@@ -10,10 +12,9 @@ package dev.voidcraft.client.tactical.holo;
  */
 public final class HoloCam {
 
-    private final double cosYaw;
-    private final double sinYaw;
-    private final double cosPitch;
-    private final double sinPitch;
+    private final ModelVector left;
+    private final ModelVector up;
+    private final ModelVector forward;
     private final double distance;
     private final double focal;
     private final double centreX;
@@ -33,10 +34,10 @@ public final class HoloCam {
         if (!(distance >= 0.0)) {
             throw new IllegalArgumentException("an orbit distance is not negative, got " + distance);
         }
-        this.cosYaw = Math.cos(yaw);
-        this.sinYaw = Math.sin(yaw);
-        this.cosPitch = Math.cos(pitch);
-        this.sinPitch = Math.sin(pitch);
+        double cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+        left = new ModelVector(cy, 0, sy);
+        up = new ModelVector(-sy * sp, cp, cy * sp);
+        forward = new ModelVector(-sy * cp, -sp, cy * cp);
         this.distance = distance;
         this.focal = height * 0.5 / Math.tan(fov / 2.0);
         this.centreX = x + width / 2.0;
@@ -44,6 +45,50 @@ public final class HoloCam {
         this.targetX = targetX;
         this.targetY = targetY;
         this.targetZ = targetZ;
+    }
+
+    /** Express the same eye and view axes in a hull rolled and pitched about its centre. */
+    public HoloCam inHull(double pitch, double roll) {
+        return pitch == 0 && roll == 0 ? this : new HoloCam(this, pitch, roll);
+    }
+
+    private HoloCam(HoloCam desk, double pitch, double roll) {
+        double cp = Math.cos(pitch), sp = Math.sin(pitch), cr = Math.cos(roll), sr = Math.sin(roll);
+        left = local(desk.left, cp, sp, cr, sr);
+        up = local(desk.up, cp, sp, cr, sr);
+        forward = local(desk.forward, cp, sp, cr, sr);
+        double vertical = desk.targetY * cp - desk.targetZ * sp;
+        targetX = desk.targetX * cr + vertical * sr;
+        targetY = vertical * cr - desk.targetX * sr;
+        targetZ = desk.targetY * sp + desk.targetZ * cp;
+        distance = desk.distance;
+        focal = desk.focal;
+        centreX = desk.centreX;
+        centreY = desk.centreY;
+    }
+
+    private static ModelVector local(ModelVector v, double cp, double sp, double cr, double sr) {
+        double vertical = v.y() * cp - v.z() * sp;
+        return new ModelVector(v.x() * cr + vertical * sr, vertical * cr - v.x() * sr, v.y() * sp + v.z() * cp);
+    }
+
+    /** @return the unit vector toward the left edge of the image */
+    public ModelVector left() {
+        return left;
+    }
+
+    /** @return the unit vector toward the top edge of the image */
+    public ModelVector up() {
+        return up;
+    }
+
+    /** @return the unit vector from the eye through the centre of the image */
+    public ModelVector forward() {
+        return forward;
+    }
+
+    private static double dot(ModelVector axis, double x, double y, double z) {
+        return x * axis.x() + y * axis.y() + z * axis.z();
     }
 
     /**
@@ -99,11 +144,9 @@ public final class HoloCam {
         double x = px - targetX;
         double y = py - targetY;
         double z = pz - targetZ;
-        double x1 = x * cosYaw + z * sinYaw;
-        double z1 = -x * sinYaw + z * cosYaw;
-        out[0] = x1;
-        out[1] = y * cosPitch + z1 * sinPitch;
-        out[2] = -y * sinPitch + z1 * cosPitch + distance;
+        out[0] = dot(left, x, y, z);
+        out[1] = dot(up, x, y, z);
+        out[2] = dot(forward, x, y, z) + distance;
     }
 
     /**
@@ -119,15 +162,13 @@ public final class HoloCam {
         double x = px - targetX;
         double y = py - targetY;
         double z = pz - targetZ;
-        double x1 = x * cosYaw + z * sinYaw;
-        double z1 = -x * sinYaw + z * cosYaw;
-        double depth = -y * sinPitch + z1 * cosPitch + distance;
+        double depth = dot(forward, x, y, z) + distance;
         if (depth < Math.max(1.0e-3, distance * 0.03)) {
             return false;
         }
         double scale = focal / depth;
-        out[0] = centreX - x1 * scale;
-        out[1] = centreY - (y * cosPitch + z1 * sinPitch) * scale;
+        out[0] = centreX - dot(left, x, y, z) * scale;
+        out[1] = centreY - dot(up, x, y, z) * scale;
         out[2] = depth;
         out[3] = scale;
         return true;
@@ -135,17 +176,17 @@ public final class HoloCam {
 
     /** @return where the camera is */
     public double eyeX() {
-        return targetX + distance * cosPitch * sinYaw;
+        return targetX - distance * forward.x();
     }
 
     /** @return where the camera is */
     public double eyeY() {
-        return targetY + distance * sinPitch;
+        return targetY - distance * forward.y();
     }
 
     /** @return where the camera is */
     public double eyeZ() {
-        return targetZ - distance * cosPitch * cosYaw;
+        return targetZ - distance * forward.z();
     }
 
     /** @return pixels per radian at the viewport's centre: the focal length */

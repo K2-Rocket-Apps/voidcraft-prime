@@ -2,7 +2,8 @@
 uniform vec4 Desk;
 uniform vec4 Style;
 uniform vec4 Eye;
-uniform vec4 Orbit;
+uniform vec3 ViewLeft;
+uniform vec3 ViewUp;
 uniform vec4 Viewport;
 uniform vec4 Radii;
 uniform vec4 Faces;
@@ -68,10 +69,8 @@ vec3 surface(vec3 d) {
 void main() {
     vec2 pixel = gl_FragCoord.xy * Style.x;
     vec2 offset = (Viewport.xy - vec2(pixel.x, Viewport.z - pixel.y)) / Eye.w;
-    vec3 right = vec3(Orbit.x, 0., Orbit.y);
-    vec3 up = vec3(-Orbit.y * Orbit.w, Orbit.z, Orbit.x * Orbit.w);
-    vec3 front = vec3(-Orbit.y * Orbit.z, -Orbit.w, Orbit.x * Orbit.z);
-    vec3 ray = normalize((front + offset.x * right + offset.y * up) / Radii.xyz);
+    vec3 front = cross(ViewLeft, ViewUp);
+    vec3 ray = normalize((front + offset.x * ViewLeft + offset.y * ViewUp) / Radii.xyz);
     vec3 origin = Eye.xyz / Radii.xyz;
     float b = dot(origin, ray);
     float det = b * b - dot(origin, origin) + 1.;

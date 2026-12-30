@@ -24,7 +24,7 @@ final class TacticalParts {
         }
     }
 
-    void draw(BridgeGlass g, HoloCam eye, double yaw, double pitch, double cx, double cy, double unit, double back) {
+    void draw(BridgeGlass g, HoloCam eye, double cx, double cy, double unit, double back) {
         if (boxes.isEmpty()) {
             return;
         }
@@ -32,8 +32,8 @@ final class TacticalParts {
         HoloDraw.normal();
         RenderSystem.enableDepthTest();
         try {
-            pass(g, eye, yaw, pitch, cx, cy, unit, back, true);
-            pass(g, eye, yaw, pitch, cx, cy, unit, 1, false);
+            pass(g, eye, cx, cy, unit, back, true);
+            pass(g, eye, cx, cy, unit, 1, false);
         } finally {
             RenderSystem.depthMask(true);
             RenderSystem.depthFunc(GL11.GL_LEQUAL);
@@ -42,7 +42,7 @@ final class TacticalParts {
         }
     }
 
-    private void pass(BridgeGlass g, HoloCam eye, double yaw, double pitch, double cx, double cy, double unit,
+    private void pass(BridgeGlass g, HoloCam eye, double cx, double cy, double unit,
             double strength, boolean hidden) {
         var pass = hidden ? BridgePrograms.PARTS_BACK : BridgePrograms.PARTS;
         var program = pass.shader();
@@ -51,8 +51,7 @@ final class TacticalParts {
         }
         pass.bind(g.f);
         program.safeGetUniform("Eye").set((float) eye.eyeX(), (float) eye.eyeY(), (float) eye.eyeZ(), (float) unit);
-        program.safeGetUniform("Turn").set((float) Math.cos(yaw), (float) Math.sin(yaw),
-                (float) Math.cos(pitch), (float) Math.sin(pitch));
+        BridgePrograms.axes(program, eye);
         program.safeGetUniform("Lens").set((float) cx, (float) cy, (float) eye.focal(), (float) g.p.alpha);
         program.safeGetUniform("Pose").set(g.p.graphics.pose().last().pose());
         program.safeGetUniform("Pass").set((float) strength, hidden ? 1f : 0f);
