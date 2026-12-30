@@ -191,10 +191,33 @@ seconds to contact; "N VESSELS" when more than one), from `WarpBreachCues.alert`
 alert is `WARP BUBBLE BREACHED - VESSEL IN SLIPSTREAM` (`voidcraft.ship_alert.slipstream_breach`). The words are lang
 keys (`voidcraft.warp.alert.closing`, `closing_many`, `breached`, `breached_many`); the look draws them.
 
+### D18. A held tear, a guest let go, and a move that waits for its ground
+
+These follow up the exacthull review (2026-12-30), findings 3 and 4, as the owner decided them.
+
+- The tick a guest's lead ends and she is let go (`WarpRuntime.fly`), her own crew alone are told `FREE`
+  (`WarpChaseRules.freedCrews`). The client keeps that moment in `WarpHelmFree` (`WarpChaseClient.helmFree()`), and
+  the prompt reads it instead of counting the lead on its own clock.
+- A pending move counts only the ticks its gate is `CHUNKS` (`MoveWaits`). The ticks a join is held for its tear's
+  own tick are not a wait for ground.
+- A join that passes its tear's tick still waiting for ground tells the tear's crews `HELD` once, so the film neither
+  rips the wall early nor gives her up as late. Her real tear is told as `TEAR` when she is moved.
+- Past 100 ticks of waiting, the crew record says why (`Warp.Waiting.DESTINATION_LOADING`, crew record version 6).
+- A join called off at its tear names the host's real state: `HOST_LEFT_WARP`, `HOST_RECOVERING` or `OWN_WARP_ENDED`.
+- A ship still where she stood (journal `CORRIDOR_INTENT`, record `ENGAGING`) stands down after 3,600 ticks with no
+  ground. She is let go, her tickets are released, her journal goes back to no move and gives up its slot, and her
+  crew are told why.
+- A ship already in the corridor waits on, however long it takes.
+- She never moves without ground.
+
+`HELD` and `FREE` are appended to `BreachStage` and written as breach version 3. Every older stage is still written
+as version 2, and a version 2 cue naming either is refused. `HelmStandingTest` puts `chase-fly`'s player in front of
+the Helm on every hull it casts (`Standing.atHelm`).
+
 ### D7. Cues: CLOSING, BREAKING_IN, TEAR, JOINED, FAILED, GOT_AWAY
 
-`voidcraft:warp_breach` (`Warp.Breach`, `WarpCodec` breach version 2) carries a stage, a role, both ships' engine ids,
-the side, the ticks to the tear, a shake (a strength and a length only) and the staging: her berth, her order in the
+`voidcraft:warp_breach` (`Warp.Breach`, `WarpCodec` breach version 2, and 3 for D18's `HELD` and `FREE`) carries a
+stage, a role, both ships' engine ids, the side, the ticks to the tear, a shake (a strength and a length only) and the staging: her berth, her order in the
 tear, how many go together and the longest beat, so the client stages the Movie's shots from the cue alone
 (`WarpBreachCues.View`). `CLOSING` is told per chaser from the moment the tear is staged, at least 340 ticks before it,
 with the ticks to that ship's own tear, and told again whenever that changes by more than 2 ticks
