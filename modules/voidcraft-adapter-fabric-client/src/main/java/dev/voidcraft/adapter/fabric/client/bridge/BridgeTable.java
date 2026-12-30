@@ -664,7 +664,7 @@ final class BridgeTable {
         pitch += ((own ? screen.defensePitch + .05 : screen.targetPitch) - pitch) * k;
         zoom += ((own ? screen.ownZoom : screen.targetZoom) - zoom) * s;
         double seeThrough = own ? shields ? 0 : .72 : aimed || screen.tab == 1 || screen.tab == 3 ? 1 : 0;
-        glass += (seeThrough - glass) * (still ? 1 : 1 - Math.exp(-7 * dt));
+        glass += (seeThrough - glass) * (still || changed && own ? 1 : 1 - Math.exp(-7 * dt));
         slice += ((own ? 1 : screen.cut) - slice) * (still ? 1 : 1 - Math.exp(-18 * dt));
         // Tall ships, unlike the flat blade escort, need headroom above the emitter.
         double scale = Math.min(own ? .95 : .975, .56 / Math.max(.1, surface.radius[1]));
@@ -702,7 +702,7 @@ final class BridgeTable {
                                 if (targetWaves.size() == IMPACTS.length) {
                                     targetWaves.remove(0);
                                 }
-                                targetWaves.add(new HoloSolids.Ripple(struck.x(), struck.y(), struck.z(), strikeAt, 1));
+                                targetWaves.add(new TacticalWaves.Hit(struck.x(), struck.y(), struck.z(), strikeAt));
                             }
                         }
                         default -> { }
@@ -710,8 +710,8 @@ final class BridgeTable {
                 }
             }
         });
-        if (own && !f.ownRipples.isEmpty()) {
-            var ripple = f.ownRipples.get(f.ownRipples.size() - 1);
+        if (own && !f.shieldHits.isEmpty()) {
+            var ripple = f.shieldHits.get(f.shieldHits.size() - 1);
             strikeAt = ripple.atMs();
             struck = new dev.voidcraft.model.space.ModelVector(ripple.dx(), ripple.dy(), ripple.dz());
         }
@@ -834,7 +834,7 @@ final class BridgeTable {
             }
         }
         if (!calm) {
-            for (var hit : f.ownRipples) {
+            for (var hit : f.shieldHits) {
                 double hot = 1 - (f.nowMs - hit.atMs()) / 250.;
                 if (hot > 0) {
                     double contact = TacticalWaves.distance(hit.dx(), hit.dy(), hit.dz(), surface.radius);
@@ -1122,7 +1122,7 @@ final class BridgeTable {
     }
 
     private static final String[] IMPACTS = {"Impact", "Impact1", "Impact2", "Impact3", "Impact4", "Impact5"};
-    private final List<HoloSolids.Ripple> targetWaves = new java.util.ArrayList<>(IMPACTS.length);
+    private final List<TacticalWaves.Hit> targetWaves = new java.util.ArrayList<>(IMPACTS.length);
     private double bubble;
 
     int shieldTint() {
@@ -1143,7 +1143,7 @@ final class BridgeTable {
         g.pass(BridgePrograms.SHIELD);
         var shader = BridgePrograms.SHIELD.shader();
         if (shader != null && shader.getUniform("Radii") != null) {
-            var waves = token == -2 ? g.f.ownRipples : targetWaves;
+            var waves = token == -2 ? g.f.shieldHits : targetWaves;
             long lifetime = token == -2 ? TacticalWaves.LIFETIME_MS + 1 : 2000;
             boolean hit = since * 1000 < lifetime && !waves.isEmpty()
                     && g.f.nowMs - waves.get(waves.size() - 1).atMs() < lifetime;

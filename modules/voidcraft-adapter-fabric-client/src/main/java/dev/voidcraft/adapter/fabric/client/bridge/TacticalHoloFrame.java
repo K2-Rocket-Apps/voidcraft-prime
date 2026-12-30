@@ -104,6 +104,7 @@ final class TacticalHoloFrame {
     final List<Key> keys = new ArrayList<>();
     /** The waves crossing the seat's own shield shell. */
     List<HoloSolids.Ripple> ownRipples = List.of();
+    List<TacticalWaves.Hit> shieldHits = List.of();
     Consumer<Integer> send;
 
     /** @return whether the pointer is over a box */

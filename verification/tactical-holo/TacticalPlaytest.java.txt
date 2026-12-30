@@ -259,13 +259,14 @@ public final class TacticalPlaytest implements ClientModInitializer {
             if (SMOKE && bladeToken > 0) {
                 traceReadings();
             }
-            if (phase == Phase.WAVES && client.screen instanceof TacticalHoloScreen desk) {
+            if ((phase == Phase.WAVES || phase == Phase.DISABLED_MAP && (tourPage == 3 || tourPage == 4))
+                    && client.screen instanceof TacticalHoloScreen desk) {
                 String bearing = desk.harnessWave();
                 if (!bearing.equals(lastWave)) {
                     lastWave = bearing;
                     LOG.info("TACTICALTEST wave={} elapsed={}", bearing, elapsed);
                 }
-                if (elapsed == 70) {
+                if (phase == Phase.WAVES && elapsed == 70) {
                     grab(client, "incoming-guns");
                     press(client, GLFW.GLFW_KEY_4);
                 }

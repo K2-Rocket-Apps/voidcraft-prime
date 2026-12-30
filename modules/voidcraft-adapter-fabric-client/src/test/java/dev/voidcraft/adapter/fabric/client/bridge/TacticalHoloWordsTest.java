@@ -256,7 +256,8 @@ class TacticalHoloWordsTest {
 
     @Test
     void bridgeUsesItsOwnRenderingPath() throws IOException {
-        for (String type : List.of("BridgeTactical", "BridgeGlass", "BridgeTable", "TacticalSurface")) {
+        for (String type : List.of(
+                "BridgeTactical", "BridgeGlass", "BridgeTable", "TacticalSurface", "TacticalWaves")) {
             String source = Files.readString(root().resolve(BRIDGE + type + ".java"));
             for (String legacy : List.of("HoloChrome.", "HologramShaders.", "HoloSolids.", "hologram_hull")) {
                 assertTrue(!source.contains(legacy), type + " references " + legacy);

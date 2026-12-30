@@ -8,7 +8,9 @@ import java.util.List;
 /** Only the seated ship's committed shield strikes. Six slots match the bridge shader. */
 final class TacticalWaves {
     static final long LIFETIME_MS = 2200;
-    private final List<HoloSolids.Ripple> hits = new ArrayList<>(6);
+    record Hit(double dx, double dy, double dz, long atMs) { }
+
+    private final List<Hit> hits = new ArrayList<>(6);
     private long owner = -1;
 
     void impact(long ship, BlockRegion hull, ModelPoint point, long now) {
@@ -25,10 +27,10 @@ final class TacticalWaves {
         if (hits.size() == 6) {
             hits.remove(0);
         }
-        hits.add(new HoloSolids.Ripple(dx / length, dy / length, dz / length, now, 1));
+        hits.add(new Hit(dx / length, dy / length, dz / length, now));
     }
 
-    List<HoloSolids.Ripple> visible(long ship, long now) {
+    List<Hit> visible(long ship, long now) {
         if (ship != owner) {
             owner = ship;
             hits.clear();

@@ -551,7 +551,8 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
     }
 
     private void effects(TacticalHoloFrame f) {
-        f.ownRipples = legacy ? ownRipples : waves.visible(bound() ? f.ship.orElse(-1L) : -1L, f.nowMs);
+        f.ownRipples = ownRipples;
+        f.shieldHits = waves.visible(legacy || !bound() ? -1L : f.ship.orElse(-1L), f.nowMs);
         ownRipples.removeIf(ripple -> f.nowMs - ripple.atMs() > HoloSolids.Ripple.LIFE_MS);
         f.readout.ifPresent(readout -> {
             for (var row : readout.tactical().regions()) {
@@ -1235,10 +1236,10 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
 
     /** Latest own-ship strike for the isolated range capture. */
     public String harnessWave() {
-        if (frame == null || frame.ownRipples.isEmpty()) {
+        if (frame == null || frame.shieldHits.isEmpty()) {
             return "quiet";
         }
-        var all = frame.ownRipples;
+        var all = frame.shieldHits;
         var hit = all.get(all.size() - 1);
         return page.name() + " count=" + all.size() + " at=" + hit.atMs()
                 + " direction=" + hit.dx() + "," + hit.dy() + "," + hit.dz();
@@ -1261,7 +1262,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
                                 report, f.designated.token().value()).size()).orElse(0))
                 + " cut=" + Math.round(cut * 100) + " firing=" + bridge.firing() + " stopped=" + bridge.fireStop()
                 + " own=" + f.own.isPresent() + " camera=" + HoloExteriorView.showing()
-                + " waves=" + f.ownRipples.size()
+                + " waves=" + f.shieldHits.size()
                 + (page == HoloPage.VIEW ? " lensYaw=" + f.lensYaw + " lensPitch=" + f.lensPitch : "")
                 + " cameras=" + f.own.map(own -> own.cameras().size()).orElse(0)
                 + " engaged=" + (engage().phase() != EngagementPhase.OFF);
