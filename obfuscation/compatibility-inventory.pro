@@ -8,7 +8,7 @@
 -keep class dev.voidcraft.bootstrap.VoidcraftBootstrap { *; }
 -keep class dev.voidcraft.bootstrap.planet.PlanetPreLaunch { *; }
 
-# 2. 11 mixin configs, 105 classes: Mixin loads each by name and Loom's refmap is keyed by it.
+# 2. 11 mixin configs, 106 classes: Mixin loads each by name and Loom's refmap is keyed by it.
 -keep class dev.voidcraft.adapter.fabric.appearance.mixin.LevelChunkAppearanceMixin { *; }  # voidcraft.appearance.mixins.json
 -keep class dev.voidcraft.adapter.fabric.appearance.mixin.ServerPlayerTrackChunkMixin { *; }  # voidcraft.appearance.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.AbstractContainerMenuBugRecorderAccessor { *; }  # voidcraft.client.mixins.json
@@ -102,6 +102,7 @@
 -keep class dev.voidcraft.adapter.vs.mixin.ChunkMapUnloadPaceMixin { *; }  # voidcraft.unload-pace.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.LevelBlockChangeMixin { *; }  # voidcraft.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.LevelRainHeightMixin { *; }  # voidcraft.mixins.json
+-keep class dev.voidcraft.adapter.vs.mixin.LevelWeatherColumnMixin { *; }  # voidcraft.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.MinecraftPlayerIdentityMixin { *; }  # voidcraft.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.ServerLevelEntityGetterAccessor { *; }  # voidcraft.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.ServerLevelWeatherHeightMixin { *; }  # voidcraft.mixins.json
@@ -420,6 +421,7 @@
 -keepnames class dev.voidcraft.adapter.fabric.client.navigation.HelmNavigationMapScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.orientation.OrientationScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.personal.ArmoryRackScreen
+-keepnames class dev.voidcraft.adapter.fabric.client.personal.AxSettingsScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.personal.PersonalWeaponScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.power.PowerPanelScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.profile.ProfileScreen
