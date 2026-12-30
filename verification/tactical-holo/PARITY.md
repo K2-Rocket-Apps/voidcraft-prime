@@ -704,6 +704,10 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
 - [x] Integrated develop through #1077 after launch. Checked the 4,437
       English strings for duplicates and compared them with the union
       of the Tactical strings and the five upstream AX-07 updates.
+- [x] The merged tree passed all 528 selected tests with no skips.
+      A 121-character comment in EngineFires from develop failed format.
+      Shortened only that comment and reran the three static checks below.
+      All three passed with zero findings or violations.
 - [ ] Verify the live appearance with the owner. The enemy shell has no
       material IDs. Its marks use disclosed functions. Direction uses a
       reported shield sector. The range's phaser positions, formation,
@@ -733,6 +737,7 @@ pre-merge command. Run it separately from the interactive client.
     --tests "*AxEventTest" --tests "*PersonalWeaponSystemTest" --tests "*ThrusterPlume*Test" `
     --tests "*EngineFiresTest" --tests "*ThrusterTrailHistoryTest" `
     checkFormat checkArchitectureSources checkArchitectureBytecode
+.\gradlew.bat --daemon --console=plain --max-workers=3 checkFormat checkArchitectureSources checkArchitectureBytecode
 ```
 
 ## Earlier playable builds
