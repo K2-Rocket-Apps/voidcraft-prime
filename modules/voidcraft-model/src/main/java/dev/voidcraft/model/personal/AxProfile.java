@@ -32,10 +32,17 @@ public record AxProfile(int mode, int multiplier, int width, int depth, int spre
         return switch (preset) {
             case 0 -> new AxProfile(mode, 4, 50, 12, 11, 3, 0, 25, 75, 24, 12, 30);
             case 1 -> new AxProfile(mode, 64, 50, 36, 11, 6, 0, 25, 100, 48, 48, 45);
-            case 2 -> new AxProfile(mode, 4096, 50, 72, 16, 12, 12, 48, 110, 96, 120, 65);
-            case 3 -> new AxProfile(mode, 65536, 50, 96, 20, 16, 5, 80, 115, 144, 250, 80);
+            case 2 -> new AxProfile(mode, 4096, 50, 72, 16, 12, 0, 48, 110, 96, 120, 65);
+            case 3 -> new AxProfile(mode, 65536, 50, 96, 20, 16, 0, 80, 115, 144, 250, 80);
             default -> throw new IllegalArgumentException("AX-07 preset");
         };
+    }
+
+    /** Ready to fire at maximum ship strength. The operator may select a longer scripted sweep. */
+    public static AxProfile developer(int mode) {
+        AxProfile max = preset(3, mode);
+        return new AxProfile(mode, max.multiplier, max.width, max.depth, 11, max.radius, 0,
+                mode == 3 ? 1 : mode == 2 ? 25 : 20, max.intensity, max.particles, max.budget, 45);
     }
 
     public int[] encode() {

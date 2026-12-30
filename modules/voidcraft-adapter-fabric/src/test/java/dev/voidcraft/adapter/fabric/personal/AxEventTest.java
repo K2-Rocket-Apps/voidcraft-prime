@@ -30,14 +30,27 @@ class AxEventTest {
     }
 
     @Test
-    void noFreePelletsOrSettingSwapCooldownBypass() {
+    void developerFireIgnoresEmptyCellsTripAndCooldownAndDefaultsToInstantMaximum() {
         var rifle = PersonalWeaponTuning.rifle();
-        var state = PersonalWeaponState.factoryFresh(rifle, 0);
         for (var mode : AxMode.values()) {
-            var fire = PersonalEnergyMath.fire(state.withSetting(mode.setting()), rifle, 1);
-            int paid = mode.rays().stream().mapToInt(s -> s.energyEu()).sum();
-            assertEquals(state.capacitorMilli() - 1000L * paid, fire.next().capacitorMilli());
-            assertFalse(PersonalEnergyMath.fire(fire.next().withSetting(mode.step(1).setting()), rifle, 1).fired());
+            var p = dev.voidcraft.model.personal.AxProfile.developer(mode.ordinal());
+            assertEquals(0, p.charge());
+            assertEquals(65536, p.multiplier());
+            assertEquals(16, p.radius());
+            assertEquals(50, p.width());
+            for (int preset = 0; preset < 4; preset++) {
+                assertEquals(0, dev.voidcraft.model.personal.AxProfile.preset(preset, mode.ordinal()).charge());
+            }
+            var state = new PersonalWeaponState(false, 0, 0, rifle.tripHeat(), true, 500, 1, mode.setting());
+            assertFalse(PersonalEnergyMath.fire(state, rifle, 2).fired());
+            for (int tick = 2; tick <= 80; tick++) {
+                state = mode.discharge(state, tick);
+                assertFalse(state.cellInstalled());
+                assertEquals(0, state.cellMilli() + state.capacitorMilli());
+                assertEquals(0, state.cooldownUntilTick());
+                assertFalse(state.tripped());
+                assertEquals(rifle.tripHeat(), state.heat());
+            }
         }
     }
 }

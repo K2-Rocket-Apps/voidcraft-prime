@@ -27,7 +27,7 @@ import net.minecraft.world.phys.Vec3;
 public final class AxEffects {
     record Motion(AxMode mode, AxMode previous, AxEvent.Kind kind, long start, AxProfile profile) {
         int charge() {
-            return profile.charge() == 0 ? mode.chargeTicks() : profile.charge();
+            return Math.max(1, profile.charge());
         }
 
         int duration() {
@@ -60,7 +60,7 @@ public final class AxEffects {
         long now = entity.level().getGameTime();
         var state = PersonalEnergyMath.advance(PersonalWeaponStacks.read(entity.getMainHandItem(), RIFLE, now),
                 RIFLE, now);
-        return state.tripped() ? 1 : Math.min(.99f, state.heat() / (float) RIFLE.tripHeat());
+        return Math.min(1f, state.heat() / (float) RIFLE.tripHeat());
     }
 
     static void heatSpill(net.minecraft.world.entity.LivingEntity entity) {

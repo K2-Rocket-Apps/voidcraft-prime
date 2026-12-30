@@ -1,6 +1,8 @@
 package dev.voidcraft.adapter.fabric.personal;
 
+import dev.voidcraft.model.personal.PersonalEnergyMath;
 import dev.voidcraft.model.personal.PersonalFireSetting;
+import dev.voidcraft.model.personal.PersonalWeaponState;
 import dev.voidcraft.model.personal.PersonalShotProfile;
 import dev.voidcraft.model.personal.PersonalWeaponTuning;
 import java.util.Collections;
@@ -33,13 +35,12 @@ public enum AxMode {
         return ORDER[Math.floorMod(ordinal() + step, ORDER.length)];
     }
 
-    public int chargeTicks() {
-        return switch (this) {
-            case PENETRATOR -> 3;
-            case SCATTER -> 5;
-            case HEAVY_BEAM -> 16;
-            case SUPER_TORPEDO -> 9;
-        };
+    /** Only heat is integrated. No capacitor, pack, trip lockout, or cycle time, even on legacy stacks. */
+    public PersonalWeaponState discharge(PersonalWeaponState previous, long now) {
+        var rifle = PersonalWeaponTuning.rifle();
+        var cooled = PersonalEnergyMath.advance(previous, rifle, now);
+        int heat = Math.min(rifle.tripHeat(), cooled.heat()) + rifle.shot(setting).orElseThrow().heatPerShot();
+        return new PersonalWeaponState(false, 0, 0, Math.min(heat, rifle.tripHeat()), false, 0, now, setting);
     }
 
     public int rgb() {
@@ -55,11 +56,11 @@ public enum AxMode {
     }
 
     public List<PersonalShotProfile> rays() {
-        var paid = PersonalWeaponTuning.rifle().shot(setting).orElseThrow();
+        var profile = PersonalWeaponTuning.rifle().shot(setting).orElseThrow();
         if (this != SCATTER) {
-            return List.of(paid);
+            return List.of(profile);
         }
         var pellet = PersonalWeaponTuning.pistol().shot(PersonalFireSetting.LOW).orElseThrow();
-        return Collections.nCopies(paid.energyEu() / pellet.energyEu(), pellet);
+        return Collections.nCopies(profile.energyEu() / pellet.energyEu(), pellet);
     }
 }

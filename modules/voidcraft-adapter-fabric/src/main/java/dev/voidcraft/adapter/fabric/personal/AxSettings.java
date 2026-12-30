@@ -20,16 +20,10 @@ public final class AxSettings {
             try {
                 return AxProfile.decode(stack.getTag().getIntArray(KEY)).withMode(mode);
             } catch (IllegalArgumentException badTag) {
-                // Invalid operator-supplied NBT gets the conservative preset.
+                return AxProfile.preset(0, mode);
             }
         }
-        AxProfile light = AxProfile.preset(0, mode);
-        if (mode == 2) {
-            return light;
-        }
-        int[] values = light.encode();
-        values[7] = 1;
-        return AxProfile.decode(values);
+        return AxProfile.developer(mode);
     }
 
     static void save(ItemStack stack, AxProfile profile) {

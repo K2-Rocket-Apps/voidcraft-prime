@@ -34,11 +34,17 @@ opts = ['-Xmx9G','-Dax.ship='+sys.argv[1],'-Dax.preset='+sys.argv[2],'-Dvoidcraf
         '-Dfabric.dli.main=net.fabricmc.loader.impl.launch.knot.KnotClient','-cp',cp,
         'net.fabricmc.devlaunchinjector.Main','--gameDir',game,'--username','AXObserver',
         '--width','1280','--height','720']
+if '--profile' in sys.argv:
+    opts.insert(1,'-XX:StartFlightRecording=filename=ship.jfr,settings=profile,dumponexit=true,maxsize=160m')
 with (run/'client.log').open('w') as stream:
     result = subprocess.run(['java',args('client.args',opts)],cwd=game,stdout=stream,
                             stderr=subprocess.STDOUT,timeout=900)
 log=(run/'client.log').read_text(errors='replace')
 print(log[-460:])
 assert result.returncode==0 and log.count("AXBENCH END")==4,run
-assert 'AXSHIP target=' in log, 'no real ship contacts'
+import re
+timed=log.split('AX ABOARD')[0]
+for mode in range(4):
+    assert re.search(r'AXSHIP target=\d+ mode='+str(mode)+' ',timed),('no ship outcome',mode)
+assert min(int(n) for n in re.findall(r'AXBENCH END .*?ticks=(\d+)',timed))>=70
 print('PASS',sys.argv[1],run)

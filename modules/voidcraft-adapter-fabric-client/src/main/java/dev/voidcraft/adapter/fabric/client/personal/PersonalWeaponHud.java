@@ -84,6 +84,16 @@ public final class PersonalWeaponHud {
                     x + 6, y + 11, HoloChrome.argb(0xFF, accent), false);
         }
         int barWidth = WIDTH - 40;
+        if (mode != null) {
+            var profile = dev.voidcraft.adapter.fabric.personal.AxSettings.of(stack);
+            label(graphics, font, "DEV   /   UNLIMITED", x + 6, y + 27);
+            label(graphics, font, "HULL   x" + profile.multiplier(), x + 6, y + 36);
+            label(graphics, font, "HEAT", x + 6, y + 46);
+            double thermal = Math.min(1, state.heat() / (double) tuning.tripHeat());
+            HoloChrome.bar(graphics, x + 32, y + 47, barWidth, 4, (int) Math.round(barWidth * thermal),
+                    HoloChrome.argb(0xFF, thermal > .85 ? 0xff642d : accent));
+            return;
+        }
         int capFill = (int) Math.round(barWidth * (double) state.capacitorMilli() / tuning.capacitorCapacityMilli());
         int cellFill = state.cellInstalled()
                 ? (int) Math.round(barWidth * (double) state.cellMilli() / tuning.cellCapacityMilli()) : 0;

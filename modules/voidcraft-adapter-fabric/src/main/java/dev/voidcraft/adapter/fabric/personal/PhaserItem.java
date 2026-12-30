@@ -104,7 +104,7 @@ public final class PhaserItem extends Item implements FabricItem {
 
     @Override
     public boolean isBarVisible(ItemStack stack) {
-        return true;
+        return !stack.is(PersonalCombatRegistrations.ANNIHILATOR);
     }
 
     @Override
@@ -132,12 +132,16 @@ public final class PhaserItem extends Item implements FabricItem {
                 .withStyle(style -> style.withColor(AxMode.of(stack).rgb()))
                 : Component.translatable("voidcraft.phaser.setting." + state.setting().key())
                         .withStyle(ChatFormatting.GOLD));
+        if (ax) {
+            lines.add(Component.translatable("voidcraft.ax07.controls").withStyle(ChatFormatting.GRAY));
+            return;
+        }
         lines.add(Component.translatable(state.cellInstalled() ? "voidcraft.phaser.tooltip.cell"
                 : "voidcraft.phaser.tooltip.no_cell", state.cellEu(), tuning.cellCapacityEu())
                 .withStyle(ChatFormatting.GRAY));
         lines.add(Component.translatable("voidcraft.phaser.tooltip.capacitor", state.capacitorEu(),
                 tuning.capacitorCapacityEu()).withStyle(ChatFormatting.GRAY));
-        lines.add(Component.translatable(ax ? "voidcraft.ax07.controls" : "voidcraft.phaser.tooltip.controls")
+        lines.add(Component.translatable("voidcraft.phaser.tooltip.controls")
                 .withStyle(ChatFormatting.DARK_GRAY));
     }
 }

@@ -1,6 +1,6 @@
 {
   "item.voidcraft.annihilator": "Annihilator",
-  "voidcraft.ax07.controls": "Operator only · Attack to fire · Next Phaser Setting to cycle",
+  "voidcraft.ax07.controls": "Developer only · Unlimited · Sneak + Use for setup",
   "voidcraft.ax07.mode.penetrator": "01 Penetrator",
   "voidcraft.ax07.mode.scatter": "02 Scatter",
   "voidcraft.ax07.mode.heavy_beam": "03 Heavy Beam",

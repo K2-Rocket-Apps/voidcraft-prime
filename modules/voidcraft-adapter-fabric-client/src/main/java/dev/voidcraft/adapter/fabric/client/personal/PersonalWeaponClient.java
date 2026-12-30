@@ -159,7 +159,7 @@ public final class PersonalWeaponClient {
         ItemStack stack = player.getMainHandItem();
         PhaserItem phaser = (PhaserItem) stack.getItem();
         PersonalWeaponState state = PersonalWeaponStacks.read(stack, phaser.tuning(), 0L);
-        if (state.setting().sustained()) {
+        if (!AnnihilatorRenderer.matches(stack) && state.setting().sustained()) {
             cutting = true;
             sinceKeepAlive = 0;
             send(PersonalWeaponPackets.Kind.CUT_HOLD, 0, 0, player);
@@ -276,7 +276,9 @@ public final class PersonalWeaponClient {
             }
         }
         while (swapCell.consumeClick()) {
-            send(PersonalWeaponPackets.Kind.SWAP_CELL, 0, 0, player);
+            if (!AnnihilatorRenderer.matches(held)) {
+                send(PersonalWeaponPackets.Kind.SWAP_CELL, 0, 0, player);
+            }
         }
         while (nextSetting.consumeClick()) {
             send(PersonalWeaponPackets.Kind.CYCLE_SETTING, 0, 1, player);
@@ -292,6 +294,10 @@ public final class PersonalWeaponClient {
             } else {
                 client.setScreen(new PersonalWeaponScreen());
             }
+        }
+        if (AnnihilatorRenderer.matches(held)) {
+            lowWarned = false;
+            return;
         }
         PersonalWeaponTuning tuning = phaser.tuning();
         long now = client.level.getGameTime();

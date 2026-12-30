@@ -187,11 +187,7 @@ public final class PersonalWeaponServer {
             if (!player.hasPermissions(2)) {
                 return;
             }
-            if (action.kind() == PersonalWeaponPackets.Kind.SWAP_CELL) {
-                swapCell(player, stack, phaser, now);
-            } else {
-                AxServer.handle(player, stack, action, now);
-            }
+            AxServer.handle(player, stack, action, now);
             return;
         }
         switch (action.kind()) {
@@ -361,7 +357,6 @@ public final class PersonalWeaponServer {
         PersonalWeaponStacks.write(weapon, next);
         stopCutting(player);
         status(player, PersonalWeaponPackets.StatusKind.CELL_SWAPPED, 0);
-        AxServer.reload(player);
     }
 
     private static Vec3 aimOf(ServerPlayer player, PersonalWeaponPackets.Action action) {

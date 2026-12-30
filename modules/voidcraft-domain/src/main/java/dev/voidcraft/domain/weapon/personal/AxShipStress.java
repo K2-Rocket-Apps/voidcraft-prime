@@ -50,6 +50,10 @@ final class AxShipStress implements DamageOutcomeObserver {
     private final Map<Integer, List<BlastShell>> shells = new HashMap<>();
     // Large indivisible squared-distance bands borrow future ticks from the same operator.
     private final Map<UUID, Long> resume = new HashMap<>();
+    // The first impact on a cold ship can initialize substantial simulation state.
+    // Stage its fan until the first committed result, then ramp to the ordinary engine limits.
+    private final Map<ShipHandle, Long> warm = new HashMap<>();
+    private final Map<ShipHandle, Integer> offered = new HashMap<>();
     private long clock;
     private int admitted;
     private java.util.function.IntSupplier stride = () -> 1;
@@ -68,6 +72,8 @@ final class AxShipStress implements DamageOutcomeObserver {
     void tick() {
         clock++;
         used.clear();
+        offered.clear();
+        warm.values().removeIf(start -> clock - start > 400);
         resume.values().removeIf(until -> until <= clock);
         admitted = 0;
         pending.values().removeIf(p -> clock > p.job.expires);
@@ -109,7 +115,7 @@ final class AxShipStress implements DamageOutcomeObserver {
         if (offer(job)) {
             return true;
         }
-        if (job.blast()) {
+        if (job.blast() || !shot.probe() && waiting.size() < 16) {
             waiting.addLast(job);
             return true;
         }
@@ -121,6 +127,12 @@ final class AxShipStress implements DamageOutcomeObserver {
         var id = job.shot.shooter();
         int reserved = used.getOrDefault(id, 0);
         int work = job.blast() ? (int) ExplosionVolume.shellCellCount(job.bands.get(job.index)) : job.travel;
+        Long ready = warm.get(job.ship);
+        int stepLimit = ready == null || stride.getAsInt() > 1 ? 1 : (int) Math.min(8, clock - ready + 1);
+        if (offered.getOrDefault(job.ship, 0) >= stepLimit || ready == null
+                && pending.keySet().stream().anyMatch(k -> k.ship.equals(job.ship))) {
+            return false;
+        }
         if (resume.containsKey(id) || admitted >= 8 || engine.state().queuedTotal() >= 32
                 || engine.state().queuedCount(job.ship.ship()) >= 8
                 || reserved + work > p.cellsPerTick() && (reserved > 0 || !job.blast())) {
@@ -145,6 +157,7 @@ final class AxShipStress implements DamageOutcomeObserver {
         if (!engine.submit(DamageOrigin.SERVER, request).isAvailable()) {
             return false;
         }
+        offered.merge(job.ship, 1, Integer::sum);
         admitted++;
         used.put(id, reserved + work);
         if (work > p.cellsPerTick()) {
@@ -173,6 +186,7 @@ final class AxShipStress implements DamageOutcomeObserver {
         int removed = 0;
         int depth = 0;
         if (plan != null) {
+            warm.putIfAbsent(job.ship, clock);
             for (var change : plan.integrityChanges()) {
                 BlockCell cell = change.cell();
                 var point = new ModelPoint(cell.x() + .5, cell.y() + .5, cell.z() + .5);

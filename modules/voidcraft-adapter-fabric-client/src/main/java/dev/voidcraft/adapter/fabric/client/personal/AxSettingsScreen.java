@@ -88,7 +88,7 @@ final class AxSettingsScreen extends Screen {
     }
 
     private Component label(int i) {
-        String value = i == 2 ? (values[i] / 10.0) + " m" : i == 6 && values[i] == 0 ? "Auto"
+        String value = i == 2 ? (values[i] / 10.0) + " m" : i == 6 && values[i] == 0 ? "Instant"
                 : String.valueOf(values[i]);
         return Component.literal(NAMES[i] + "  " + value);
     }

@@ -129,6 +129,19 @@ class PersonalWeaponSystemTest {
     }
 
     @Test
+    void aColdScatterFanWaitsForTheFirstSimulationOutcome() {
+        blocks.placeSolid(new BlockCell(3, 0, 0));
+        var system = system();
+        var profile = dev.voidcraft.model.personal.AxProfile.developer(1);
+        for (int i = 0; i < 5; i++) {
+            system.submit(shot(PersonalWeaponFamily.RIFLE, PersonalFireSetting.STANDARD).stress(profile, false));
+        }
+        assertEquals(5, system.resolve().stream().filter(outcome -> outcome.submitted()).count());
+        system.resolve();
+        assertEquals(1, submitted.size());
+    }
+
+    @Test
     void torpedoUsesPrimaryBandedBlastAndWaitsForRealOutcomes() {
         blocks.placeSolid(new BlockCell(3, 0, 0));
         var system = system();

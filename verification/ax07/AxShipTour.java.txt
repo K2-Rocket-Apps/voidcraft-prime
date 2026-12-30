@@ -37,7 +37,11 @@ public final class AxShipTour implements ClientModInitializer {
     private Object bootstrap;
     private long t0;
     private double sum,peak;
-    private int n,slow;
+    private int slow;
+    private volatile int n;
+    private volatile int completed;
+    private int readyBy;
+    private final Object meter=new Object();
     private String state="";
     private Minecraft mc;
 
@@ -46,12 +50,13 @@ public final class AxShipTour implements ClientModInitializer {
         ServerTickEvents.START_SERVER_TICK.register(server -> t0=System.nanoTime());
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             if (!polling) return;
-            if (frame!=null) {
+            completed++;
+            if (frame!=null) synchronized(meter) {
                 double time=(System.nanoTime()-t0)*1e-6;
                 peak=Math.max(peak,time);
                 sum+=time;
-                n++;
                 if(time>50) slow++;
+                n++;
             }
             if (server.getTickCount()%10!=0) return;
             try {
@@ -156,7 +161,7 @@ public final class AxShipTour implements ClientModInitializer {
                 return;
             }
             System.out.println("AXREADY "+hull+" "+frame);
-            wait=55;phase++;
+            wait=95;phase++;
         } else if(phase==4){
             if(mode==3 && hull.equals("drone") && !targetChecked) {
                 choose(false);wait=10;return;
@@ -175,18 +180,25 @@ public final class AxShipTour implements ClientModInitializer {
             values[7]=30;
             AxSettings.write(buf,AxProfile.decode(values));
             ClientPlayNetworking.send(AxSettings.CHANNEL,buf);
-            phase++;wait=18;
+            readyBy=completed+18;phase++;wait=18;
         } else if(phase==6){
-            if(AxSettings.of(mc.player.getMainHandItem()).mode()!=mode)throw new AssertionError("profile rejected");
+            var current=AxSettings.of(mc.player.getMainHandItem());
+            if(completed<readyBy || current.mode()!=mode || current.duration()!=30) {
+                if(completed>readyBy+120) throw new AssertionError("profile rejected "+current);
+                return;
+            }
             mc.gui.getChat().clearMessages(false);
             System.out.println("AXBENCH START "+hull+" "+mode+" "+mc.player.position()+" "+
                     mc.player.getLookAngle()+" "+frame.worldAnchor());
-            n=slow=0; peak=sum=0;
+            synchronized(meter){n=slow=0; peak=sum=0;}
             if(!PersonalWeaponClient.onAttackPressed(mc))throw new AssertionError("trigger rejected");
             phase++;wait=mode==3?300:70;
         } else if(phase==7){
+            if(n<(mode==3?460:70))return;
+            synchronized(meter) {
             System.out.println("AXBENCH END "+hull+" "+mode+" ticks="+n+" ms="+sum/n+" peak="+peak+
                     " slow="+slow+" fps="+mc.getFps());
+            }
             if(++mode==4) {
                 phase++;polling=false;
                 if(hull.equals("drone")) {mc.stop();return;}

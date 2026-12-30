@@ -4,7 +4,6 @@ import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.damage.DamageProvenance;
 import dev.voidcraft.model.personal.AxProfile;
 import dev.voidcraft.model.personal.AxReport;
-import dev.voidcraft.model.personal.PersonalEnergyMath;
 import dev.voidcraft.model.personal.PersonalShotOutcome;
 import dev.voidcraft.model.personal.PersonalShotProfile;
 import dev.voidcraft.model.personal.PersonalShotRequest;
@@ -26,15 +25,15 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import org.slf4j.LoggerFactory;
 
-/** Runs on the server tick. Each paid ray, including a moving round's next sweep, enters the personal pipeline. */
+/** Runs on the server tick. Each ray, including a moving round's next sweep, enters the personal pipeline. */
 final class AxServer {
     private record Pending(ItemStack stack, DimensionKey dimension, AxMode mode, long due, int pulse,
-            long paidUntil, AxProfile settings) { }
+            AxProfile settings) { }
     private record Sweep(UUID owner, DimensionKey dimension, AxMode mode, Vec3 origin, Vec3 aim,
             PersonalShotProfile profile, double remaining, long id, AxProfile settings, boolean probe) { }
 
-    private static final Map<UUID, Pending> CHARGES = new HashMap<>();
-    private static final Map<UUID, Long> SWITCHES = new HashMap<>();
+    private static final Map<UUID, Pending> ACTIVE = new HashMap<>();
+    private static final Map<UUID, Long> INPUTS = new HashMap<>();
     private static final Map<Long, Sweep> IN_FLIGHT = new HashMap<>();
     private static final ArrayDeque<Sweep> NEXT = new ArrayDeque<>();
     private static final PersonalWeaponTuning RIFLE = PersonalWeaponTuning.rifle();
@@ -45,29 +44,24 @@ final class AxServer {
     }
 
     static void clear() {
-        CHARGES.clear();
-        SWITCHES.clear();
+        ACTIVE.clear();
+        INPUTS.clear();
         IN_FLIGHT.clear();
         NEXT.clear();
         AxMetrics.clear();
     }
 
-    static void reload(ServerPlayer player) {
-        if (player.getMainHandItem().is(PersonalCombatRegistrations.ANNIHILATOR)) {
-            send(player, AxMode.of(player.getMainHandItem()), AxEvent.Kind.RELOAD, player.getEyePosition(),
-                    player.getEyePosition(), PersonalWeaponServer.nextSequence(), false);
-        }
-    }
-
     static void configure(ServerPlayer player, AxProfile settings) {
         var stack = player.getMainHandItem();
+        long now = player.serverLevel().getGameTime();
         if (!PersonalWeaponServer.canAct(player) || !stack.is(PersonalCombatRegistrations.ANNIHILATOR)
-                || CHARGES.containsKey(player.getUUID()) || SWITCHES.containsKey(player.getUUID())) {
+                || INPUTS.getOrDefault(player.getUUID(), -1L) == now) {
             return;
         }
+        ACTIVE.remove(player.getUUID());
         AxMode old = AxMode.of(stack);
         AxSettings.save(stack, settings);
-        SWITCHES.put(player.getUUID(), player.serverLevel().getGameTime() + 8);
+        INPUTS.put(player.getUUID(), now);
         if (old != AxMode.of(stack)) {
             send(player, AxMode.of(stack), AxEvent.Kind.SWITCH, player.getEyePosition(), player.getEyePosition(),
                     PersonalWeaponServer.nextSequence(), false);
@@ -76,7 +70,7 @@ final class AxServer {
 
     static void handle(ServerPlayer player, ItemStack stack, PersonalWeaponPackets.Action action, long now) {
         UUID owner = player.getUUID();
-        if (CHARGES.containsKey(owner) || SWITCHES.getOrDefault(owner, 0L) > now) {
+        if (INPUTS.getOrDefault(owner, -1L) == now) {
             return;
         }
         Vec3 eye = player.getEyePosition();
@@ -84,27 +78,24 @@ final class AxServer {
         if (action.kind() == PersonalWeaponPackets.Kind.CYCLE_SETTING) {
             AxMode next = mode.step(action.step() < 0 ? -1 : 1);
             stack.getOrCreateTag().putInt(AxMode.TAG, next.ordinal());
-            SWITCHES.put(owner, now + 8);
+            ACTIVE.remove(owner);
+            INPUTS.put(owner, now);
             send(player, next, AxEvent.Kind.SWITCH, eye, eye, PersonalWeaponServer.nextSequence(), false);
         } else if (action.kind() == PersonalWeaponPackets.Kind.FIRE) {
-            var state = PersonalWeaponStacks.read(stack, RIFLE, now).withSetting(mode.setting());
-            var check = PersonalEnergyMath.fire(state, RIFLE, now);
-            if (!check.fired()) {
-                PersonalWeaponServer.status(player, PersonalWeaponPackets.StatusKind.REFUSED,
-                        check.refusal().orElseThrow().ordinal());
-                return;
-            }
+            // Coalesce a packet burst within one simulation step. A new press can interrupt a sweep.
+            INPUTS.put(owner, now);
             var settings = AxSettings.of(stack);
-            int ticks = settings.charge() > 0 ? settings.charge() : mode.chargeTicks();
-            CHARGES.put(owner, new Pending(stack, PersonalWeaponServer.dimensionOf(player), mode, now + ticks,
-                    0, 0, settings));
-            send(player, mode, AxEvent.Kind.CHARGE, eye, eye, PersonalWeaponServer.nextSequence(), false);
+            ACTIVE.put(owner, new Pending(stack, PersonalWeaponServer.dimensionOf(player), mode,
+                    now + settings.charge(), 0, settings));
+            if (settings.charge() > 0) {
+                send(player, mode, AxEvent.Kind.CHARGE, eye, eye, PersonalWeaponServer.nextSequence(), false);
+            }
         }
     }
 
     static void tick(MinecraftServer server) {
         long now = server.overworld().getGameTime();
-        SWITCHES.values().removeIf(until -> now >= until);
+        INPUTS.values().removeIf(tick -> now > tick);
         for (int n = NEXT.size(); n > 0; n--) {
             Sweep ray = NEXT.removeFirst();
             ServerPlayer p = server.getPlayerList().getPlayer(ray.owner);
@@ -113,7 +104,7 @@ final class AxServer {
                 submit(p, ray);
             }
         }
-        var it = CHARGES.entrySet().iterator();
+        var it = ACTIVE.entrySet().iterator();
         while (it.hasNext()) {
             var entry = it.next();
             Pending shot = entry.getValue();
@@ -127,37 +118,30 @@ final class AxServer {
                 continue;
             }
             int duration = shot.mode == AxMode.SUPER_TORPEDO ? 1 : shot.settings.duration();
-            long paidUntil = shot.paidUntil;
-            boolean paid = now >= paidUntil;
-            if (paid && shot.pulse < duration) {
-                var state = PersonalWeaponStacks.read(shot.stack, RIFLE, now).withSetting(shot.mode.setting());
-                var fire = PersonalEnergyMath.fire(state, RIFLE, now);
-                if (fire.fired()) {
-                    PersonalWeaponStacks.write(shot.stack, fire.next());
-                    paidUntil = fire.next().cooldownUntilTick();
-                    if (TRACE) {
-                        LoggerFactory.getLogger("voidcraft/ax07").info("AX07 paid {} EU {} pulse {}",
-                                fire.shot().orElseThrow().energyEu(), shot.mode, shot.pulse);
-                    }
-                } else {
-                    duration = shot.pulse;
-                }
-            }
             if (shot.pulse >= duration) {
                 send(player, shot.mode, AxEvent.Kind.COOL, player.getEyePosition(), player.getEyePosition(),
                         PersonalWeaponServer.nextSequence(), false);
                 it.remove();
                 continue;
             }
-            if (paid || shot.pulse % AxMetrics.stride() == 0) {
-                fire(player, shot, paid);
+            if (shot.pulse % AxMetrics.stride() == 0) {
+                if (shot.pulse == 0) {
+                    var state = PersonalWeaponStacks.read(shot.stack, RIFLE, now);
+                    PersonalWeaponStacks.write(shot.stack, shot.mode.discharge(state, now));
+                    if (TRACE) {
+                        LoggerFactory.getLogger("voidcraft/ax07").info("AX07 discharge {} tick={} delay={} heat={}",
+                                shot.mode, now, now - shot.due + shot.settings.charge(),
+                                PersonalWeaponStacks.read(shot.stack, RIFLE, now).heat());
+                    }
+                }
+                fire(player, shot);
             }
             entry.setValue(new Pending(shot.stack, shot.dimension, shot.mode, now + 1, shot.pulse + 1,
-                    paidUntil, shot.settings));
+                    shot.settings));
         }
     }
 
-    private static void fire(ServerPlayer player, Pending shot, boolean paid) {
+    private static void fire(ServerPlayer player, Pending shot) {
         Vec3 eye = player.getEyePosition();
         Vec3 look = player.getLookAngle().normalize();
         Vec3 side = Vec3.directionFromRotation(0, player.getYRot() + 90);
@@ -183,7 +167,8 @@ final class AxServer {
                         .add(up.scale(spread * .65 * Math.sin(angle))).normalize();
             }
             var ray = rays.get(i % rays.size());
-            boolean probe = !paid || i >= rays.size();
+            // Extra hull samples never multiply personal or ordinary terrain hits.
+            boolean probe = shot.pulse > 0 || i >= rays.size();
             submit(player, new Sweep(player.getUUID(), shot.dimension, shot.mode, origin, direction,
                     ray, ray.rangeMetres(), serial, shot.settings, probe));
         }
@@ -220,8 +205,8 @@ final class AxServer {
             return true;
         }
         Vec3 end = point(outcome.endpoint());
-        if (ray.probe && (outcome.shipEngineId().isEmpty() || ray.mode == AxMode.HEAVY_BEAM
-                && !ray.origin.equals(p.getEyePosition()))) {
+        if (ray.probe && (ray.mode == AxMode.HEAVY_BEAM
+                ? !ray.origin.equals(p.getEyePosition()) : outcome.shipEngineId().isEmpty())) {
             return true;
         }
         if (ray.mode == AxMode.SUPER_TORPEDO) {
@@ -236,10 +221,16 @@ final class AxServer {
                 send(p, ray.mode, AxEvent.Kind.IMPACT, ray.origin, end, ray.id, hit, ray.settings);
             }
         } else {
-            if (ray.probe && server.getTickCount() % 3 != 0) {
+            if (ray.probe && server.getTickCount() % 3 != 0 && ray.mode != AxMode.HEAVY_BEAM) {
+                return true;
+            }
+            if (ray.probe && ray.mode == AxMode.HEAVY_BEAM && server.getTickCount() % 4 != 0) {
                 return true;
             }
             send(p, ray.mode, AxEvent.Kind.RAY, ray.origin, end, ray.id, outcome.hit());
+            if (ray.probe) {
+                return true;
+            }
             if (outcome.firstBody().isPresent()) {
                 Vec3 contact = point(outcome.firstBody().orElseThrow());
                 if (contact.distanceToSqr(end) > 0.001) {

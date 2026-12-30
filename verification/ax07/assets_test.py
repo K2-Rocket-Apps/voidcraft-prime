@@ -13,6 +13,7 @@ class Assets(unittest.TestCase):
         obj = json.loads(recipe.read_text())
         self.assertEqual(obj['result']['item'], 'voidcraft:annihilator')
         self.assertIn('minecraft:command_block', str(obj['key']))
+        self.assertNotIn('voidcraft:phaser_power_pack', str(obj['key']))
         self.assertEqual(json.loads((RES/'models/item/annihilator.json').read_text())['parent'],'builtin/entity')
         lang=json.loads((RES/'lang/en_us.json').read_text(encoding='utf8'))
         self.assertIn('item.voidcraft.annihilator',lang)
