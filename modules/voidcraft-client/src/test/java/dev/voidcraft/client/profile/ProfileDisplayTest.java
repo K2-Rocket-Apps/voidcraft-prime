@@ -28,4 +28,11 @@ class ProfileDisplayTest {
         assertEquals(1, origin.x());
         assertEquals(1, origin.y());
     }
+
+    @Test
+    void everyValidImportedValueCanCycleWithoutLeavingTheValidRange() {
+        var config = ProfileDisplay.parse("v1,0,0,1.9,41,12,10,1");
+        assertEquals(.5, config.nextScale().scale());
+        assertEquals(100, config.nextAlpha().alpha());
+    }
 }

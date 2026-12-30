@@ -72,6 +72,14 @@ public record ProfileDisplay(double x, double y, double scale, int alpha, int ro
         return new ProfileDisplay(index % 2, index / 2, scale, alpha, rows, span, compact);
     }
 
+    public ProfileDisplay nextScale() {
+        return scale(scale > 1.75 ? .5 : scale + .25);
+    }
+
+    public ProfileDisplay nextAlpha() {
+        return alpha(alpha < 45 ? 100 : alpha - 15);
+    }
+
     public ProfileDisplay scale(double zoom) {
         return new ProfileDisplay(x, y, zoom, alpha, rows, span, compact);
     }

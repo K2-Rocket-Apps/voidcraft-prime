@@ -1,11 +1,12 @@
 package dev.voidcraft.adapter.fabric.appearance;
 
+import dev.voidcraft.adapter.fabric.profile.ProfileCallbacks;
+import dev.voidcraft.model.profile.TickWork;
 import dev.voidcraft.contract.appearance.AppearanceRequest;
 import dev.voidcraft.contract.appearance.AppearanceRequestCodec;
 import java.util.Objects;
 import java.util.Optional;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
@@ -93,7 +94,7 @@ public final class AppearanceRegistrations {
         AttackBlockCallback.EVENT.register((player, level, hand, pos, direction) -> attack(player, level, pos));
         PlayerBlockBreakEvents.AFTER.register((level, player, pos, state, blockEntity) ->
                 AppearanceService.onPlayerBroke(level, pos));
-        ServerTickEvents.END_SERVER_TICK.register(AppearanceService::tick);
+        ProfileCallbacks.end(TickWork.SILHOUETTES, AppearanceService::tick);
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
                 AppearanceService.cancel(handler.getPlayer().getUUID()));
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> AppearanceService.reset());

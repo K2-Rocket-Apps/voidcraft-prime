@@ -79,6 +79,7 @@ class ProfileAttributionTest {
                 rig.propulsion.profile(probe);
                 rig.damage.profile(probe);
                 rig.flight.profile(probe);
+                t.advance();
                 long cpu = bean.getCurrentThreadCpuTime();
                 long alloc = allocated(bean, thread);
                 long start = System.nanoTime();
@@ -90,11 +91,17 @@ class ProfileAttributionTest {
                 if (session != null) {
                     session.work().unassigned();
                     session.end(System.nanoTime() - start, -1, 0, id -> true, true, (id, frame) -> {
+                        assertEquals(false, frame.denied());
+                        if (t.ask.detailed()) {
+                            t.accounted += frame.detail().orElseThrow().ticks();
+                        } else {
+                            assertEquals(true, frame.detail().isEmpty());
+                        }
                         t.bytes += ProfileWire.encode(frame).length;
                         t.sent++;
                     });
-                    if (i % 20 == 0 && t.ask != null) {
-                        session.watch(PLAYER, t.ask, true, true);
+                    if ((i + 61) % 20 == 0 && t.ask != null) {
+                        assertEquals(true, session.watch(PLAYER, t.ask, true, true));
                     }
                 }
                 if (i >= 0) {
@@ -119,27 +126,43 @@ class ProfileAttributionTest {
     }
 
     private static final class Trial {
-        private static final int N = 240;
+        private static final int N = 500;
         private final String name;
         private final ProfileSession session;
         private final ProfileRequest ask;
         private final long[] wall = new long[N], cpu = new long[N];
-        private long alloc, bytes, sent;
+        private long alloc, bytes, sent, logical, base = System.nanoTime();
+        private int accounted;
+
+        private long now() {
+            return logical + System.nanoTime() - base;
+        }
+
+        private void advance() {
+            logical = Math.max(logical + 50_000_000L, now());
+            base = System.nanoTime();
+        }
 
         Trial(String name) {
             this.name = name;
-            session = name.equals("baseline") ? null : new ProfileSession(System::nanoTime);
+            session = name.equals("baseline") ? null : new ProfileSession(this::now);
             ask = switch (name) {
                 case "summary" -> ProfileRequest.of(ProfilePage.SUMMARY);
                 case "detail" -> ProfileRequest.of(ProfilePage.SHIPS);
                 default -> null;
             };
             if (ask != null) {
-                session.watch(PLAYER, ask, true, true);
+                assertEquals(true, session.watch(PLAYER, ask, true, true));
             }
         }
 
         void print() {
+            if (ask != null) {
+                assertEquals(true, sent >= 25);
+                if (ask.detailed()) {
+                    assertEquals(60 + N, accounted + session.work().ticks());
+                }
+            }
             Arrays.sort(wall);
             Arrays.sort(cpu);
             System.out.printf(Locale.ROOT, "TPS_PERF %s N=%d wall(us)=%s cpu(us)=%s bytes/tick=%d wire=%d/%d%n",

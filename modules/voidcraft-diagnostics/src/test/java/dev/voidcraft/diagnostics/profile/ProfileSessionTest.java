@@ -98,4 +98,18 @@ class ProfileSessionTest {
         assertSame(frames.get(0).detail().orElseThrow(), frames.get(1).detail().orElseThrow());
         assertEquals(0, service.work().ticks());
     }
+
+    @Test
+    void sleepingIntegratedServerLetsAUserRenewWithoutAFalseDenial() {
+        var ask = ProfileRequest.of(ProfilePage.SUMMARY);
+        assertTrue(service.watch(op, ask, true, true));
+        run(21);
+        time.addAndGet(19_000_000_000L);
+        run(1);
+        assertEquals(1, frames.size());
+        assertTrue(service.watch(op, ask, true, true));
+        run(21);
+        assertEquals(2, frames.size());
+        assertFalse(frames.get(1).denied());
+    }
 }

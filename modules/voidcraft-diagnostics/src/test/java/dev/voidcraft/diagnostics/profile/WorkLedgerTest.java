@@ -125,4 +125,15 @@ class WorkLedgerTest {
         assertEquals(10, page.otherUs());
         assertEquals(3, page.sharedUs());
     }
+
+    @Test
+    void priorSlackCannotCoverOverbillingAnotherTick() {
+        ledger.begin(true);
+        ledger.finish(10_000, 0, 0);
+        ledger.begin(true);
+        ledger.next(7, TickWork.SENSORS);
+        time.addAndGet(10_000);
+        ledger.finish(6_000, 0, 0);
+        assertEquals(0, ledger.ticks());
+    }
 }

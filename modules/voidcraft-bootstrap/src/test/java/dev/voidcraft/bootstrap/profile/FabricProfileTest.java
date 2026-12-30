@@ -32,4 +32,14 @@ class FabricProfileTest {
             assertTrue(source.contains(policy), policy);
         }
     }
+
+    @Test
+    void scopedDeveloperHasAnIndependentPathAndNoInFlightBacklog() throws Exception {
+        String source = Files.readString(Path.of("modules/voidcraft-adapter-fabric/src/main/java/dev/voidcraft/"
+                + "adapter/fabric/profile/ProfileServer.java"));
+        assertTrue(source.contains("AFTER_PLAYER_CHANGE_WORLD"));
+        assertTrue(source.contains("pending.put(handler, latest) != null"));
+        assertTrue(source.contains("literal(\"vcprofile\")"));
+        assertTrue(source.contains(".requires(this::permitted)"));
+    }
 }

@@ -142,7 +142,7 @@ public final class ProfileHud {
     }
 
     private void send() {
-        if (ClientPlayNetworking.canSend(DATA)) {
+        if (Minecraft.getInstance().getConnection() != null && ClientPlayNetworking.canSend(DATA)) {
             var packet = PacketByteBufs.create();
             packet.writeBytes(ProfileWire.encode(request));
             ClientPlayNetworking.send(DATA, packet);
@@ -177,7 +177,7 @@ public final class ProfileHud {
                 select(ProfileRequest.of(ProfilePage.OFF));
                 return;
             }
-            if (action.equals("on") || request.view() == ProfilePage.OFF) {
+            if (action.equals("on") || request.view() == ProfilePage.OFF && !action.equals("edit")) {
                 select(ProfileRequest.of(ProfilePage.SUMMARY));
             }
             if (action.equals("edit") || action.equals("details")) {

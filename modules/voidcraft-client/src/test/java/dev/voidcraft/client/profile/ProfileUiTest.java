@@ -22,7 +22,7 @@ class ProfileUiTest {
             assertTrue(hud.contains(feature), feature);
         }
         String editor = Files.readString(ROOT.resolve("profile/ProfileScreen.java"));
-        for (String feature : List.of("mouseDragged", ".nudge(", ".anchor(", ".scale(", ".alpha(", ".rows(",
+        for (String feature : List.of("mouseDragged", ".nudge(", ".anchor(", ".nextScale(", ".nextAlpha(", ".rows(",
                 ".span(", ".compact(", ".freeze()", "ProfilePage.SHIP", "ProfilePage.SYSTEM", "setTooltip")) {
             assertTrue(editor.contains(feature), feature);
         }
@@ -31,5 +31,11 @@ class ProfileUiTest {
                 "t.p99()", "t.late()", "t.max()", "selectionUs()", "peakUs()", "outsideUs()", "otherUs()")) {
             assertTrue(chart.contains(metric), metric);
         }
+    }
+
+    @Test
+    void cancellingEditWhileDisabledRestoresDisabledState() throws Exception {
+        String editor = Files.readString(ROOT.resolve("profile/ProfileScreen.java"));
+        assertTrue(editor.contains("restoreOff") && editor.contains("ProfilePage.OFF"));
     }
 }

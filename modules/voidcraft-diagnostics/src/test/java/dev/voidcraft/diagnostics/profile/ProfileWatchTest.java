@@ -47,4 +47,11 @@ class ProfileWatchTest {
         assertFalse(watchers.request(id, detail, false, true, 1_000_000_000L));
         assertFalse(watchers.request(id, detail, true, true, 1_000_000_001L));
     }
+
+    @Test
+    void rejectedDuplicateRenewalDoesNotStopAValidLease() {
+        assertTrue(watchers.request(id, detail, true, true, 0));
+        assertFalse(watchers.request(id, detail, true, true, 1));
+        assertTrue(watchers.detailed());
+    }
 }

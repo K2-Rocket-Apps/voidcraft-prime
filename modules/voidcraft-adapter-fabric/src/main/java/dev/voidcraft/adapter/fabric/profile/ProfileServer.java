@@ -28,6 +28,7 @@ public final class ProfileServer {
     private static final ResourceLocation OPEN = new ResourceLocation("voidcraft", "tps_open_v1");
     private final boolean aggregate = Boolean.parseBoolean(System.getProperty("voidcraft.tps.public", "true"));
     private final int level;
+    private final java.util.Map<Object, ProfileRequest> pending = new java.util.concurrent.ConcurrentHashMap<>();
 
     public ProfileServer(int level) {
         this.level = level;
@@ -53,10 +54,7 @@ public final class ProfileServer {
         if (player == null) {
             return false;
         }
-        var source = player.createCommandSourceStack();
-        var policy = ServerAdminCommands.PERMISSION_CHECK.invoker();
-        return authorized(policy.check(source, ServerAdminCommands.PERMISSION_NODE),
-                policy.check(source, "voidcraft.debug.tps"), source.hasPermission(level));
+        return permitted(player.createCommandSourceStack());
     }
 
     public void register(ProfileQuery query, Subscribe subscribe, Consumer<UUID> remove) {
@@ -66,32 +64,61 @@ public final class ProfileServer {
             }
             byte[] data = new byte[11];
             buf.readBytes(data);
-            ProfileWire.request(data).ifPresent(request -> server.execute(() -> {
-                UUID id = player.getUUID();
-                if (server.getPlayerList().getPlayer(id) == player && ServerPlayNetworking.canSend(player, DATA)
-                        && subscribe.denied(id, request, allowed(server, id), aggregate)) {
-                    send(server, id, ProfileFrame.DENIED.forRequest(request.requestId()));
+            ProfileWire.request(data).ifPresent(latest -> {
+                // At most one queued task per connection. A later OFF also supersedes an in-flight request.
+                if (pending.put(handler, latest) != null) {
+                    return;
                 }
-            }));
+                server.execute(() -> {
+                    ProfileRequest request = pending.remove(handler);
+                    if (request != null) {
+                        UUID id = player.getUUID();
+                        if (server.getPlayerList().getPlayer(id) != player) {
+                            return;
+                        }
+                        if (request.view() == ProfilePage.OFF) {
+                            subscribe.denied(id, request, false, false);
+                        } else if (ServerPlayNetworking.canSend(player, DATA)
+                                && subscribe.denied(id, request, allowed(server, id), aggregate)) {
+                            send(server, id, ProfileFrame.DENIED.forRequest(request.requestId()));
+                        }
+                    }
+                });
+            });
         });
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> remove.accept(handler.player.getUUID()));
-        CommandRegistrationCallback.EVENT.register((dispatcher, registry, environment) ->
-                dispatcher.register(Commands.literal("vcadmin")
-                        .requires(source -> ServerAdminCommands.PERMISSION_CHECK.invoker()
-                                .check(source, ServerAdminCommands.PERMISSION_NODE)
-                                .orElseGet(() -> source.hasPermission(level)))
-                        .then(Commands.literal("tps")
-                                .executes(c -> status(c.getSource(), query))
-                                .then(Commands.literal("status").executes(c -> status(c.getSource(), query)))
-                                .then(Commands.literal("systems").executes(c ->
-                                        open(c.getSource(), ProfilePage.SYSTEMS, 0)))
-                                .then(Commands.literal("phases").executes(c ->
-                                        open(c.getSource(), ProfilePage.PHASES, 0)))
-                                .then(Commands.literal("ships").executes(c ->
-                                        open(c.getSource(), ProfilePage.SHIPS, 0)))
-                                .then(Commands.literal("ship").then(Commands.argument("id",
-                                        IntegerArgumentType.integer(1)).executes(c -> open(c.getSource(),
-                                                ProfilePage.SHIP, IntegerArgumentType.getInteger(c, "id"))))))));
+        net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD
+                .register((player, from, to) -> remove.accept(player.getUUID()));
+        CommandRegistrationCallback.EVENT.register((dispatcher, registry, environment) -> {
+            dispatcher.register(Commands.literal("vcadmin")
+                    .requires(source -> ServerAdminCommands.PERMISSION_CHECK.invoker()
+                            .check(source, ServerAdminCommands.PERMISSION_NODE)
+                            .orElseGet(() -> source.hasPermission(level)))
+                    .then(commands(Commands.literal("tps"), query)));
+            dispatcher.register(commands(Commands.literal("vcprofile"), query));
+        });
+    }
+
+    private boolean permitted(CommandSourceStack source) {
+        var policy = ServerAdminCommands.PERMISSION_CHECK.invoker();
+        return authorized(policy.check(source, ServerAdminCommands.PERMISSION_NODE),
+                policy.check(source, "voidcraft.debug.tps"), source.hasPermission(level));
+    }
+
+    private com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> commands(
+            com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> root, ProfileQuery query) {
+        return root.requires(this::permitted)
+                .executes(c -> status(c.getSource(), query))
+                .then(Commands.literal("status").executes(c -> status(c.getSource(), query)))
+                .then(Commands.literal("systems").executes(c ->
+                        open(c.getSource(), ProfilePage.SYSTEMS, 0)))
+                .then(Commands.literal("phases").executes(c ->
+                        open(c.getSource(), ProfilePage.PHASES, 0)))
+                .then(Commands.literal("ships").executes(c ->
+                        open(c.getSource(), ProfilePage.SHIPS, 0)))
+                .then(Commands.literal("ship").then(Commands.argument("id",
+                        IntegerArgumentType.integer(1)).executes(c -> open(c.getSource(),
+                                ProfilePage.SHIP, IntegerArgumentType.getInteger(c, "id")))));
     }
 
     private int status(CommandSourceStack source, ProfileQuery query) {

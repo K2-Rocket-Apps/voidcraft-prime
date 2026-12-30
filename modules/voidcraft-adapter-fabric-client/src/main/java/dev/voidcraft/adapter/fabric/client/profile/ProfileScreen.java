@@ -17,7 +17,7 @@ final class ProfileScreen extends Screen {
     private final boolean edit;
     private ProfileDisplay preview;
     private WorkDetail displayed;
-    private boolean dragging, failed;
+    private boolean dragging, failed, restoreOff;
     private int dx, dy, start;
 
     ProfileScreen(ProfileHud owner, boolean edit) {
@@ -25,6 +25,17 @@ final class ProfileScreen extends Screen {
         this.owner = owner;
         this.edit = edit;
         preview = owner.settings;
+        restoreOff = edit && owner.request.view() == ProfilePage.OFF;
+        if (restoreOff) {
+            owner.select(ProfileRequest.of(ProfilePage.SUMMARY));
+        }
+    }
+
+    @Override
+    public void removed() {
+        if (restoreOff) {
+            owner.select(ProfileRequest.of(ProfilePage.OFF));
+        }
     }
 
     private static Component tr(String key) {
@@ -70,9 +81,9 @@ final class ProfileScreen extends Screen {
         int y = box.y() + box.height() / 2 < height / 2 ? height - 38 : 2;
         int anchor = (preview.x() > .5 ? 1 : 0) + (preview.y() > .5 ? 2 : 0);
         action(0, 4, y, "scale", " " + Math.round(100 * preview.scale()) + "%",
-                () -> update(preview.scale(preview.scale() >= 2 ? .5 : preview.scale() + .25)));
+                () -> update(preview.nextScale()));
         action(1, 4, y, "alpha", " " + preview.alpha(),
-                () -> update(preview.alpha(preview.alpha() <= 40 ? 100 : preview.alpha() - 15)));
+                () -> update(preview.nextAlpha()));
         action(2, 4, y, "rows", " " + preview.rows(),
                 () -> update(preview.rows(preview.rows() % 12 + 1)));
         action(3, 4, y, "span", " " + preview.span() + "s",
@@ -84,6 +95,7 @@ final class ProfileScreen extends Screen {
         action(3, 5, y + 18, "cancel", "", this::onClose);
         action(4, 5, y + 18, "apply", "", () -> {
             if (owner.save(preview)) {
+                restoreOff = false;
                 onClose();
             } else {
                 failed = true;

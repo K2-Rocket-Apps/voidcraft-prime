@@ -26,6 +26,7 @@ class ProfileHistoryTest {
         history.accept(frame(322), 322000);
         history.accept(frame(321), 323000);
         assertEquals(320, history.latest().sequence());
+        assertEquals(3000, history.age(323000));
         assertEquals(ProfileHistory.State.FROZEN, history.state(323000));
         history.freeze();
         assertEquals(322, history.latest().sequence());

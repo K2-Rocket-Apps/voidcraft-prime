@@ -23,14 +23,19 @@ public final class ProfileWatch {
     }
 
     public Decision decide(UUID id, ProfileRequest ask, boolean operator, boolean aggregate, long now) {
-        cancel(id);
         if (ask.view() == ProfilePage.OFF) {
+            cancel(id);
             return Decision.ACCEPT;
         }
         Long last = attempts.get(id);
         if (last != null && now - last < 100_000_000L) {
+            var current = leases.get(id);
+            if (current != null && (!current.ask.equals(ask) || !operator && (!aggregate || ask.detailed()))) {
+                cancel(id);
+            }
             return Decision.THROTTLE;
         }
+        cancel(id);
         attempts.remove(id);
         if (attempts.size() >= 256) {
             attempts.remove(attempts.keySet().iterator().next());
@@ -48,12 +53,17 @@ public final class ProfileWatch {
 
     public Optional<ProfileRequest> allowed(UUID id, boolean operator, boolean aggregate, long now) {
         var lease = leases.get(id);
-        if (lease == null || now - lease.since >= 12_000_000_000L
+        if (expired(id, now)
                 || !operator && (!aggregate || lease.ask.detailed())) {
             cancel(id);
             return Optional.empty();
         }
         return Optional.of(lease.ask);
+    }
+
+    public boolean expired(UUID id, long now) {
+        var lease = leases.get(id);
+        return lease == null || now - lease.since >= 12_000_000_000L;
     }
 
     public int requestId(UUID id) {

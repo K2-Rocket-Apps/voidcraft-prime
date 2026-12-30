@@ -150,6 +150,10 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
 
 ## Developer tooling
 
+- **Server tick profiler**. See [in-game controls, timing boundaries and access](docs/tps-profiler.md)
+  and [the fleet benchmark and client smoke](verification/tps-profiler/README.md). Extend the
+  existing P0-P10 work markers when adding a new tick subsystem.
+
 - **Repair drone navigation** (#803): [the runtime contract and live matrix](docs/drone-navigation.md) describes
   bounded planning, shape/world collision, retained jobs, traffic and console diagnostics. Use
   [`verification/repair-drone-live/bastion/README.md`](verification/repair-drone-live/bastion/README.md) for the

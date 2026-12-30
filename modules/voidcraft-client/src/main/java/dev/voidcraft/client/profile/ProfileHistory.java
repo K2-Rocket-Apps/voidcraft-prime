@@ -11,7 +11,7 @@ public final class ProfileHistory {
 
     private final ArrayDeque<ProfileFrame> live = new ArrayDeque<>(300);
     private List<ProfileFrame> frozen;
-    private long last;
+    private long last, freezeTime;
     private int request;
 
     public void expect(int requestId) {
@@ -48,6 +48,7 @@ public final class ProfileHistory {
     }
 
     public void freeze() {
+        freezeTime = last;
         frozen = frozen == null && !live.isEmpty() ? List.copyOf(live) : null;
     }
 
@@ -66,14 +67,14 @@ public final class ProfileHistory {
     }
 
     public long age(long now) {
-        return Math.max(0, now - last);
+        return Math.max(0, now - (frozen == null ? last : freezeTime));
     }
 
     public State state(long now) {
         if (denied) {
             return State.DENIED;
         }
-        if (expired || !live.isEmpty() && age(now) >= 12_000) {
+        if (expired || !live.isEmpty() && now - last >= 12_000) {
             clear();
             expired = true;
             return State.STALE;
@@ -81,7 +82,7 @@ public final class ProfileHistory {
         if (live.isEmpty() || latest().summary().one() == 0) {
             return State.WARMING;
         }
-        if (age(now) > 3_000) {
+        if (now - last > 3_000) {
             return State.STALE;
         }
         return frozen != null ? State.FROZEN : State.LIVE;

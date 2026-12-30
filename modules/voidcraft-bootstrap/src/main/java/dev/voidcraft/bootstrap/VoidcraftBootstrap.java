@@ -681,6 +681,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         collisionConfig = new dev.voidcraft.bootstrap.collision.CollisionConfigHolder(configDirectory,
                 () -> System.getProperty(dev.voidcraft.model.collision.CollisionConfigFiles.PROPERTY));
         collisionConfig.logBootLine();
+        dev.voidcraft.adapter.fabric.profile.ProfileCallbacks.observe(timing);
         profileServer = new dev.voidcraft.adapter.fabric.profile.ProfileServer(serverConfig.adminLevel());
         profileServer.register(profiles::summary, (id, request, detail, aggregate) ->
                 profiles.subscribe(id, request, detail, aggregate)
@@ -1239,6 +1240,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // how ShieldSystem itself learns one appeared or vanished, so it can derive the region
         // that ship-local position implies rather than leaving placement unreachable, exactly as
         // PropulsionSystem already listens for placed actuators.
+        shields.profile(timing);
         registry.addListener(shields);
         ships.lifecycle().addLifecycleListener(shields);
         // Issue #109: a bank fits its field box to the hull it is created for, and a later
@@ -2482,6 +2484,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 ScanThresholds.DEFAULT,
                 EmissionTuning.DEFAULT,
                 iff);
+        sensorSweep.profile(timing, key -> ships.directory().resolve(key).value().orElse(null));
         Function<ShipKey, Optional<SensorCapability>> sensorEnvelopeOf = ship -> SensorSuiteMath
                 .assess(sensorSuites.contributionsOf(ship, sensorSweep.runtime()))
                 .map(SuiteAssessment::capability);

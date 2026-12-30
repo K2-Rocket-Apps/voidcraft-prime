@@ -29,6 +29,7 @@ public final class WorkLedger implements ShipProbe {
     private final Counter[] parents = new Counter[8];
     private final int[] works = new int[8];
     private int depth, ticks, alias, skipped;
+    private long accountedAtStart;
     private long wall, cpu, gc, shared, outside, last, measured;
     private Counter owner;
     private int phase, work;
@@ -41,6 +42,7 @@ public final class WorkLedger implements ShipProbe {
     public void begin(boolean detailed) {
         enabled = detailed;
         if (enabled) {
+            accountedAtStart = measured + outside;
             last = clock.getAsLong();
             depth = phase = 0;
             work = UNKNOWN;
@@ -65,6 +67,7 @@ public final class WorkLedger implements ShipProbe {
     public void outside() {
         if (enabled) {
             settle();
+            phase = 9;
             work = OUTSIDE;
             owner = null;
         }
@@ -171,7 +174,7 @@ public final class WorkLedger implements ShipProbe {
         }
         settle();
         enabled = false;
-        if (wall + wallNanos < measured + outside || depth != 0) {
+        if (wallNanos < measured + outside - accountedAtStart || depth != 0) {
             // Drop the inconsistent interval. The client ages its previous detail sample.
             reset();
             return;

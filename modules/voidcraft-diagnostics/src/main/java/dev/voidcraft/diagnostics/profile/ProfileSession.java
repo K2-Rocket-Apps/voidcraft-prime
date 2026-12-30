@@ -104,6 +104,10 @@ public final class ProfileSession {
         var pages = new java.util.HashMap<ProfileRequest, ProfileFrame>();
         for (var id : receivers) {
             try {
+                if (watch.expired(id, now)) {
+                    watch.remove(id);
+                    continue;
+                }
                 int requestId = watch.requestId(id);
                 var ask = watch.allowed(id, operator.test(id), aggregate, now);
                 ProfileFrame frame = ask.map(r -> r.forRequest(0)).map(request ->

@@ -42,4 +42,24 @@ class TickCoverageTest {
         }
         assertTrue(missing.isEmpty(), missing::toString);
     }
+
+    @Test
+    void registeredPublishersAndNestedSweepsAreCovered() throws IOException {
+        Path modules = Path.of("modules");
+        try (var files = Files.walk(modules.resolve("voidcraft-adapter-fabric/src/main/java"))) {
+            for (Path file : files.filter(p -> p.toString().endsWith(".java")).toList()) {
+                String name = file.getFileName().toString();
+                if (name.equals("IntegratedTerrainSnapshot.java") || name.equals("ProfileCallbacks.java")) {
+                    continue;
+                }
+                String source = Files.readString(file);
+                assertFalse(source.contains("ServerTickEvents.END_SERVER_TICK.register("), name);
+            }
+        }
+        for (String unit : java.util.List.of("sensor/SensorSweep", "shield/ShieldSystem")) {
+            String body = Files.readString(modules.resolve("voidcraft-domain/src/main/java/dev/voidcraft/domain/"
+                    + unit + ".java"));
+            assertTrue(body.contains("probe.enter(") && body.contains("probe.leave()"), unit);
+        }
+    }
 }
