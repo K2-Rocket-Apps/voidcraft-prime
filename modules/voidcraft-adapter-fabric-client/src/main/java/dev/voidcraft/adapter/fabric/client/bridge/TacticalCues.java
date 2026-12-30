@@ -67,7 +67,7 @@ final class TacticalCues {
                         play("pickship", .11f);
                     } else if (selection.networkIndex() != 0) {
                         play("picknet", .12f);
-                    } else if (selection.parts() != 0 || selection.mapPage() != 0) {
+                    } else if (selection.parts() != 0 || selection.mapVersion() != 0) {
                         play("pickblock", .09f);
                     } else {
                         play("picksys", .089f);

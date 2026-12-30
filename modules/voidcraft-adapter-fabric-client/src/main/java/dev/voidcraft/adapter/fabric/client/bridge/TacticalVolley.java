@@ -119,7 +119,7 @@ final class TacticalVolley {
             cease("lock_changed");
             return;
         }
-        if (salvo.mapPage() != 0 && salvo.mapVersion() != TargetDesk.version(f)
+        if (salvo.mapVersion() != 0 && salvo.mapVersion() != TargetDesk.version(f)
                 || f.reportHeldTicks > 20 || f.science.flatMap(r -> r.solution())
                 .filter(s -> s.contact().equals(f.designated.token()) && !s.staleSubsystem()
                         && s.tier() == ScanTier.DEEP).isEmpty()) {

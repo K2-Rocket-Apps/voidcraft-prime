@@ -146,7 +146,11 @@ public sealed interface AimSpec {
      * 16..23 select up to four live filters, 24..26 carry goal, distribution and whole-ship mode.
      * Every explicit entry must still be visible at execution. Group filters include later scans.
      */
-    record Salvo(int argument) implements AimSpec {
+    record Salvo(int argument, long picks) implements AimSpec {
+        public Salvo(int argument) {
+            this(argument, 0);
+        }
+
         public static final int DESTROY = 1 << 24;
         public static final int SPREAD = 1 << 25;
         public static final int SHIP = 1 << 26;
@@ -157,9 +161,11 @@ public sealed interface AimSpec {
         public Salvo {
             int members = argument & 0xffffff;
             boolean whole = (argument & SHIP) != 0;
+            if (picks != 0 && (!mixed(argument) || (argument & 65535) != tag(picks))) {
+                throw new IllegalArgumentException("selection does not match survey tag");
+            }
             if ((argument & MAP) != 0) {
-                if (argument < 0 || (argument & 0xffff) == 0 || (argument >>> 26 & 3) == 0
-                        || (argument >>> 16 & 255) == 0 && argument >>> 29 == 0) {
+                if (argument < 0 || (argument & 0xffff) == 0 || (argument >>> 16 & 255) == 0 && argument >>> 29 == 0) {
                     throw new IllegalArgumentException("invalid survey page");
                 }
             } else if ((argument & PANEL) != 0) {
@@ -221,12 +227,42 @@ public sealed interface AimSpec {
                     | (destroy ? DESTROY : 0) | (spread ? SPREAD : 0));
         }
 
+        // Only the compact tag is echoed on the ordinary report. The full mask travels
+        // on the separately paced Tactical map. A tag alone can never resolve a shot.
+        private static boolean mixed(int bits) {
+            return (bits & MAP) != 0 && (bits >>> 26 & 3) == 0;
+        }
+
+        public boolean mixed() {
+            return mixed(argument);
+        }
+
+        private static int tag(long picks) {
+            long folded = picks * 0x9e3779b97f4a7c15L;
+            return 1 + (int) ((folded >>> 32) % 65535);
+        }
+
+        public static Salvo selection(int version, long picks, Salvo previous) {
+            if (version < 1 || version > 1023 || picks == 0) {
+                throw new IllegalArgumentException("invalid selection");
+            }
+            int policy = previous == null ? 0 : previous.argument & (DESTROY | SPREAD);
+            return new Salvo(MAP | (version & 255) << 16 | (version >>> 8) << 29 | tag(picks) | policy, picks);
+        }
+
+        public long selectedBits() {
+            if (mixed()) {
+                return picks;
+            }
+            return mapPage() == 0 ? parts() : (long) mapMask() << (16 * mapPage());
+        }
+
         public int mapPage() {
             return (argument & MAP) == 0 ? 0 : argument >>> 26 & 3;
         }
 
         public int mapVersion() {
-            return mapPage() == 0 ? 0 : (argument >>> 16 & 255) | (argument >>> 29) << 8;
+            return (argument & MAP) == 0 ? 0 : (argument >>> 16 & 255) | (argument >>> 29) << 8;
         }
 
         public int mapMask() {
@@ -234,11 +270,11 @@ public sealed interface AimSpec {
         }
 
         public int parts() {
-            return networkIndex() == 0 && mapPage() == 0 ? argument & 0xffff : 0;
+            return networkIndex() == 0 && mapVersion() == 0 ? argument & 0xffff : 0;
         }
 
         public boolean includes(TargetGroup group) {
-            return networkIndex() == 0 && mapPage() == 0 && (argument & group.bit()) != 0;
+            return networkIndex() == 0 && mapVersion() == 0 && (argument & group.bit()) != 0;
         }
 
         public static Salvo panel(TargetGroup group, Salvo previous) {
@@ -254,6 +290,9 @@ public sealed interface AimSpec {
                 TargetGroup.Function function) {
             if (whole()) {
                 return shipPriority(type) < 5;
+            }
+            if (mixed()) {
+                return index >= 0 && index < 64 && (picks & (1L << index)) != 0;
             }
             if (mapPage() != 0) {
                 return index >= 16 && index / 16 == mapPage() && (mapMask() & (1 << (index % 16))) != 0;

@@ -201,7 +201,10 @@ public final class TargetSolutionService {
     private List<SubsystemAimPoint> entriesOf(
             ObserverContext context, ContactRecord record, AimSpec aim, TickStamp now) {
         AimSpec.Salvo order = aim instanceof AimSpec.Salvo salvo ? salvo : null;
-        int required = order == null ? 0 : order.parts();
+        if (order != null && order.mixed() && order.picks() == 0) {
+            return List.of();
+        }
+        long required = order == null ? 0 : order.selectedBits();
         Optional<DiscoveredSubsystems.Discovery> discovery = discovered.discoveryOf(context.id(), record.target());
         if (discovery.isEmpty()) {
             return List.of();
@@ -217,7 +220,7 @@ public final class TargetSolutionService {
                     : order.matches(identity.index(), identity.subsystemClass());
             if (selected && entitled(context, identity)) {
                 if (identity.index() < 16) {
-                    required &= ~(1 << identity.index());
+                    required &= ~(1L << identity.index());
                 }
                 if (order != null && !order.destroy() && offline(record, identity.index())) {
                     continue;
@@ -228,23 +231,19 @@ public final class TargetSolutionService {
         if (order != null && !record.spoofed() && analysisAge <= tuning.analysisFreshTicks()
                 && SurveyDetail.admits(record.tier(), context.grants())) {
             var detail = discovered.detailOf(context.id(), record.target(), record.lastObserved());
-            if (order.mapPage() != 0 && order.mapVersion() != detail.version()) {
+            if (order.mapVersion() != 0 && order.mapVersion() != detail.version()) {
                 return List.of();
             }
-            int missing = order.mapMask();
             for (var row : detail.cells()) {
                 var part = row.identity();
                 if (order.matches(part.index(), part.subsystemClass(), row.function()) && entitled(context, part)) {
-                    missing &= ~(1 << (part.index() % 16));
+                    required &= ~(1L << part.index());
                     if (order.destroy() || row.percent() > 0) {
                         entries.add(aimPointOf(part, analysisAge));
                     }
                 }
             }
-            if (missing != 0) {
-                return List.of();
-            }
-        } else if (order != null && order.mapPage() != 0) {
+        } else if (order != null && order.mapVersion() != 0) {
             return List.of();
         }
         if (required != 0) {

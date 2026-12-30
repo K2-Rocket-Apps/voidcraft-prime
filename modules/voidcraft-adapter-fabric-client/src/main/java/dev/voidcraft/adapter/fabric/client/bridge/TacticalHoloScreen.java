@@ -136,6 +136,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
     double dragStartX;
     double dragStartY;
     long dragToken;
+    int lastPick = -1;
     long pickAt;
     long framedToken = -1;
     dev.voidcraft.model.targeting.AimSpec framedAim;
@@ -260,6 +261,10 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
     }
 
     void submitSet(long token, int bits) {
+        submitSet(token, bits, 0);
+    }
+
+    void submitSet(long token, int bits, long picks) {
         if (frame == null || !frame.seatDesignates() || frame.designated.token().value() != token) {
             return;
         }
@@ -271,6 +276,9 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         packet.writeInt(menu.containerId);
         packet.writeLong(token);
         packet.writeInt(bits);
+        if (picks != 0) {
+            packet.writeLong(picks);
+        }
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(
                 dev.voidcraft.adapter.fabric.bridge.TargetSetPacket.CHANNEL, packet);
     }

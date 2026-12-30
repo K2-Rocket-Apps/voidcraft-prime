@@ -62,7 +62,8 @@ final class TargetDesk {
     }
 
     static AimSpec aim(TacticalHoloFrame f) {
-        return f.science.flatMap(report -> report.solution()).map(solution -> solution.aim()).orElse(AimSpec.centre());
+        return f.science.flatMap(report -> report.solution()
+                .map(solution -> TacticalMapClient.expand(report, solution.aim()))).orElse(AimSpec.centre());
     }
 
     static int version(TacticalHoloFrame f) {
@@ -339,16 +340,21 @@ final class TargetDesk {
     }
 
     static void pick(TacticalHoloScreen screen, TacticalHoloFrame f, int index) {
-        int page = index / 16;
-        int current = 0;
-        if (aim(f) instanceof AimSpec.Salvo order && order.mapPage() == page) {
-            if (page == 0) {
-                current = order.parts();
-            } else if (order.mapVersion() == version(f)) {
-                current = order.mapMask();
-            }
+        long current = aim(f) instanceof AimSpec.Salvo order
+                && (order.mapVersion() == 0 || order.mapVersion() == version(f)) ? order.selectedBits() : 0;
+        screen.lastPick = index;
+        selectBits(screen, f, current ^ (1L << index));
+    }
+
+    static void selectBits(TacticalHoloScreen screen, TacticalHoloFrame f, long picks) {
+        int page = picks == 0 ? 0 : Long.numberOfTrailingZeros(picks) / 16;
+        if ((picks & ~(65535L << (page * 16))) == 0) {
+            select(screen, f, page, (int) (picks >>> (page * 16)));
+        } else if (version(f) > 0) {
+            var old = aim(f) instanceof AimSpec.Salvo order ? order : null;
+            var mixed = AimSpec.Salvo.selection(version(f), picks, old);
+            screen.submitSet(f.designated.token().value(), mixed.argument(), picks);
         }
-        select(screen, f, page, current ^ (1 << (index % 16)));
     }
 
     static void select(TacticalHoloScreen screen, TacticalHoloFrame f, int page, int mask) {

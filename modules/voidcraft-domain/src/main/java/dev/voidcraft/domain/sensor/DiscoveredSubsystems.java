@@ -59,6 +59,18 @@ public final class DiscoveredSubsystems {
         }
     }
 
+    private static boolean sameOrder(List<SubsystemIdentity> a, List<SubsystemIdentity> b) {
+        if (a.size() != b.size()) {
+            return false;
+        }
+        for (int i = 0; i < a.size(); i++) {
+            if (!a.get(i).component().equals(b.get(i).component()) || !a.get(i).cell().equals(b.get(i).cell())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private int nextMapVersion;
 
     private record Analysis(Discovery current, Map<HullArea, Discovery> regions, PowerNetworkSurvey networks,
@@ -121,7 +133,8 @@ public final class DiscoveredSubsystems {
         }
         if (!detail.cells().isEmpty()) {
             int version;
-            if (previous != null && detail.sameMapping(previous.detail())) {
+            if (previous != null && detail.sameMapping(previous.detail())
+                    && sameOrder(previous.current().subsystems(), subsystems)) {
                 version = previous.detail().version();
             } else {
                 nextMapVersion = nextMapVersion % 1023 + 1;

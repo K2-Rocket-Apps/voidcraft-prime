@@ -31,6 +31,22 @@ class AimSpecTest {
     }
 
     @Test
+    void fullSelectionCannotBeReconstructedFromTheCompactEchoAlone() {
+        long picks = Long.MIN_VALUE | 1L << 42 | 1L << 16 | 1;
+        var order = AimSpec.Salvo.selection(1023, picks, null);
+        assertEquals(picks, order.selectedBits());
+        assertEquals(1023, order.mapVersion());
+        assertEquals(0, order.parts());
+        assertTrue(order.mixed());
+        assertFalse(order.whole());
+        assertTrue(order.matches(63, SubsystemClass.WEAPON));
+        assertFalse(order.matches(31, SubsystemClass.WEAPON));
+        assertFalse(new AimSpec.Salvo(order.argument()).matches(0, SubsystemClass.WEAPON));
+        assertThrows(IllegalArgumentException.class, () -> new AimSpec.Salvo(order.argument(), picks ^ 1));
+        assertThrows(IllegalArgumentException.class, () -> new AimSpec.Salvo(1, picks));
+    }
+
+    @Test
     void mappedPicksKeepAllPolicyBitsAndNeverWrapOntoABusOrPrimaryPart() {
         for (int page = 1; page <= 3; page++) {
             for (int version : new int[] {1, 255, 256, 1023}) {

@@ -664,7 +664,7 @@ final class BridgeTable {
             double stern = .5 - marker.z() / (2 * surface.bound[2]);
             double landed = motion ? (f.nowMs - screen.focusAt) * .001 - .32 * stern : 1;
             double alpha = picked ? 1 : salvo == null ? screen.tab == 2 ? 1 : .70 : salvo.whole() ? .16
-                    : salvo.parts() != 0 || salvo.mapPage() != 0 ? .45 : 0;
+                    : salvo.parts() != 0 || salvo.mapVersion() != 0 ? .45 : 0;
             if (screen.tab == 1 && bus == 0 && !picked) {
                 alpha = 0;
             }

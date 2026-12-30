@@ -20,7 +20,8 @@ class TacticalSubsystemMapPacketTest {
         var marker = new HullSilhouetteProjection.Marker(19, -52, 7, .12f, -.4f, 0);
         var part = new SubsystemMapProjection.Part(marker, SubsystemClass.POWER, 55,
                 dev.voidcraft.model.targeting.TargetGroup.Function.BREAKER);
-        var page = new SubsystemMapProjection(new ContactToken(11), 1023, Collections.nCopies(64, part));
+        var page = new SubsystemMapProjection(new ContactToken(11), 1023, Collections.nCopies(64, part),
+                Long.MIN_VALUE | 1);
         var buf = new FriendlyByteBuf(Unpooled.buffer());
         try {
             SubsystemMapPacket.write(buf, page);
@@ -32,7 +33,7 @@ class TacticalSubsystemMapPacketTest {
             assertThrows(IllegalArgumentException.class, () -> SubsystemMapPacket.read(buf));
             buf.readerIndex(0);
             buf.writerIndex(buf.writerIndex() - 1);
-            buf.setByte(37, 127);
+            buf.setByte(45, 127);
             assertThrows(IllegalArgumentException.class, () -> SubsystemMapPacket.read(buf));
             buf.readerIndex(0);
             buf.setByte(9, 65);

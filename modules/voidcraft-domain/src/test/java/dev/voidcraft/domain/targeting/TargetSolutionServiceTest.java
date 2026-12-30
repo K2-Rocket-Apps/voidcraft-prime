@@ -111,6 +111,17 @@ class TargetSolutionServiceTest {
                     SCAN_END).resolved());
         }
         assertFalse(scene.subsystem(32).resolved());
+        long picks = 1L | 1L << 16 | 1L << 32;
+        var set = AimSpec.Salvo.selection(page.version(), picks, null);
+        assertTrue(scene.service.solve(scene.observer, TargetDesignation.of(token, set, SCAN_END),
+                SCAN_END).resolved());
+        var absentSet = AimSpec.Salvo.selection(page.version(), picks | Long.MIN_VALUE, null);
+        var oldSet = AimSpec.Salvo.selection(page.version() % 1023 + 1, picks, null);
+        var tag = AimSpec.decode(5, set.argument());
+        for (var invalid : java.util.List.of(tag, absentSet, oldSet)) {
+            assertFalse(scene.service.solve(scene.observer, TargetDesignation.of(token, invalid, SCAN_END),
+                    SCAN_END).resolved());
+        }
     }
 
     @Nested

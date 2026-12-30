@@ -46,7 +46,6 @@ final class BridgeTactical {
     private long changed;
     private HoloPage page;
     private int compact;
-    private int blockPage;
     private double magnification = 1.30;
     private boolean hitView;
     private double opticalX, opticalY;
@@ -609,9 +608,13 @@ final class BridgeTactical {
         if (table.assembled()) {
             slider();
         }
-        if (screen.tab == 2) {
-            g.key(new Box(r - g.u(65), box.bottom() - g.u(44), g.u(50), g.u(16)), t("box"), CYAN, screen.boxMode,
-                    () -> screen.boxMode = !screen.boxMode);
+        if (screen.boxMode && screen.dragging && !screen.slicing) {
+            double mx = Math.max(box.x(), Math.min(box.right(), f.mouseX));
+            double my = Math.max(box.y(), Math.min(box.bottom(), f.mouseY));
+            double x0 = Math.min(mx, screen.dragStartX), y0 = Math.min(my, screen.dragStartY);
+            double x1 = Math.max(mx, screen.dragStartX), y1 = Math.max(my, screen.dragStartY);
+            g.fill(x0, y0, x1 - x0, y1 - y0, GOLD, .14);
+            g.p.outline(new double[] {x0, y0, x1, y0, x1, y1, x0, y1}, 4, GOLD, 1, g.k);
         }
     }
 
@@ -620,24 +623,17 @@ final class BridgeTactical {
             return;
         }
         if (screen.boxMode) {
-            int mask = 0;
-            int page = -1;
+            long picked = 0;
             for (int i = 0; i < f.partBoxes.length; i++) {
                 Box part = f.partBoxes[i];
                 if (part != null && part.right() >= Math.min(x, screen.dragStartX)
                         && part.x() <= Math.max(x, screen.dragStartX) && part.bottom() >= Math.min(y, screen.dragStartY)
                         && part.y() <= Math.max(y, screen.dragStartY)) {
-                    if (page >= 0 && i / 16 != page) {
-                        screen.tab = 2;
-                        blockPage = page;
-                        return;
-                    }
-                    page = i / 16;
-                    mask |= 1 << (i % 16);
+                    picked |= 1L << i;
                 }
             }
-            if (mask != 0) {
-                TargetDesk.select(screen, f, page, mask);
+            if (picked != 0) {
+                TargetDesk.selectBits(screen, f, picked);
             }
             screen.boxMode = false;
         } else if (screen.tab == 3 && Math.hypot(x - screen.dragStartX, y - screen.dragStartY) < g.u(4)) {
@@ -841,7 +837,7 @@ final class BridgeTactical {
                 : confirm ? t("this_wipes_out_the_whole_ship")
                 : selection == null ? t("click_a_key_or_click_her") : upper(f.lockWord());
         if (selection != null && !confirm && !volley.active() && !selection.whole()
-                && selection.networkIndex() == 0 && selection.parts() == 0 && selection.mapPage() == 0) {
+                && selection.networkIndex() == 0 && selection.parts() == 0 && selection.mapVersion() == 0) {
             int chosen = 0;
             for (var part : parts) {
                 if (part.picked(selection)) {
@@ -911,25 +907,8 @@ final class BridgeTactical {
             }
             y += g.u(buses.size() > 4 || buses.size() == 2 ? 51 : 29);
         } else if (screen.tab == 2) {
-            int pages = Math.max(1, (parts.size() + 15) / 16);
-            blockPage = Math.min(blockPage, pages - 1);
-            if (pages > 1) {
-                for (int i = 0; i < pages; i++) {
-                    int page = i;
-                    String range = (i * 16 + 1) + "-" + Math.min(parts.size(), (i + 1) * 16);
-                    g.key(cell(b, i, pages, y, g.u(11)), range, CYAN, blockPage == i, () -> blockPage = page);
-                }
-            }
-            for (var part : parts) {
-                if (part.index() / 16 != blockPage) {
-                    continue;
-                }
-                Box pick = cell(b, part.index() % 16, 4, y + g.u(pages > 1 ? 13 : 0), g.u(pages > 1 ? 9 : 12));
-                g.key(pick, upper(part.name()) + " " + (part.index() + 1), part.colour(),
-                        part.picked(selection),
-                        () -> TargetDesk.pick(screen, f, part.index()));
-            }
-            y += g.u(62);
+            blocks(b, y);
+            y += g.u(57);
         } else if (screen.tab == 3) {
             for (var area : HullArea.values()) {
                 int slot = area.ordinal() / 2 + (1 - area.ordinal() % 2) * 3;
@@ -988,6 +967,62 @@ final class BridgeTactical {
                 selection == null && aim(f) instanceof AimSpec.Centre ? null : fire());
         y += g.u(39);
         enemy(b, y);
+    }
+
+    private void blocks(Box panel, int y) {
+        long bits = selection == null ? 0 : selection.selectedBits();
+        Part last = null;
+        for (var p : parts) {
+            if ((bits & (1L << p.index())) != 0) {
+                last = p;
+                if (p.index() == screen.lastPick) {
+                    break;
+                }
+            }
+        }
+        int width = g.u(50), x = panel.x(), right = panel.right() - width;
+        Box box = new Box(right, y, width, g.u(25));
+        g.button(box, GOLD, screen.boxMode, true);
+        BridgeIcon.SCAN.draw(g, right + g.u(12), y + g.u(12), g.u(11), screen.boxMode ? WHITE : GOLD, 1);
+        g.print(t("box"), right + g.u(31), y + g.u(12), g.u(28), 1, screen.boxMode ? WHITE : GOLD, 1);
+        g.hit(box, () -> screen.boxMode = !screen.boxMode, null);
+        var chosen = last;
+        g.key(new Box(right, y + g.u(28), width, g.u(25)), t("all_like"), CYAN, false,
+                chosen == null ? null : () -> {
+                    long more = bits;
+                    for (Part p : parts) {
+                        if (p.type() == chosen.type() && p.function() == chosen.function()) {
+                            more |= 1L << p.index();
+                        }
+                    }
+                    TargetDesk.selectBits(screen, f, more);
+                });
+        Box card = new Box(x, y, panel.w() - width - g.u(3), g.u(53));
+        int tint = chosen == null ? 0x2f7f9c : chosen.colour();
+        g.surface(card, tint, 0x0a1c28, 0x050d14, .9, .8, false);
+        int left = x + g.u(6), span = card.w() - g.u(12);
+        if (chosen == null) {
+            g.text(t(screen.boxMode ? "drag_over" : "tap_block"), left, y + g.u(11), span, WHITE);
+            g.text(t(screen.boxMode ? "pick_all" : "on_holo"), left, y + g.u(23), span, INK);
+            return;
+        }
+        for (TargetGroup group : TargetGroup.values()) {
+            if (group.onPanel(chosen.type(), chosen.function())) {
+                BridgeIcon.GROUP[group.ordinal()].draw(g, x + g.u(13), y + g.u(13), g.u(14), tint, 1);
+                break;
+            }
+        }
+        g.text(chosen.name().getString(), x + g.u(25), y + g.u(9), card.w() - g.u(29), WHITE);
+        String hp = chosen.hp() < 0 ? "?" : chosen.hp() == 0 ? t("gone") : chosen.hp() + "%";
+        g.text(hp, x + g.u(25), y + g.u(19), card.w() - g.u(29), INK);
+        g.fill(left, y + g.u(28), span, g.u(4), 0x02070b, .8);
+        g.fill(left, y + g.u(28), span * Math.max(0, chosen.hp()) / 100., g.u(4),
+                chosen.hp() <= 45 ? RED : GREEN, 1);
+        int n = Long.bitCount(bits);
+        g.text(n + " " + t(n == 1 ? "block_picked" : "blocks_picked"), left, y + g.u(42), span - g.u(34), GOLD);
+        g.right(t("clear"), card.right() - g.u(6), y + g.u(42), g.u(29), INK);
+        g.hit(new Box(card.right() - g.u(34), y + g.u(36), g.u(32), g.u(16)),
+                send(TacticalAimButtons.CENTRE), null);
     }
 
     private java.util.Optional<FireResult> currentImpact() {

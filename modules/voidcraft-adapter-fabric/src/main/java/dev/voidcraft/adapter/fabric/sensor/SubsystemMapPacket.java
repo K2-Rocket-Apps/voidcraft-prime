@@ -14,7 +14,7 @@ import net.minecraft.server.level.ServerPlayer;
 /** One byte version, eight byte token, one byte count and up to 64 rows of 26 bytes. */
 public final class SubsystemMapPacket {
     public static final ResourceLocation CHANNEL = new ResourceLocation("voidcraft", "subsystem_map");
-    private static final int VERSION = 3;
+    private static final int VERSION = 4;
 
     private SubsystemMapPacket() {
     }
@@ -34,6 +34,7 @@ public final class SubsystemMapPacket {
         out.writeLong(frame.token().value());
         out.writeByte(frame.parts().size());
         out.writeShort(frame.version());
+        out.writeLong(frame.picks());
         for (var row : frame.parts()) {
             var m = row.marker();
             out.writeInt(m.cellX());
@@ -54,6 +55,7 @@ public final class SubsystemMapPacket {
         var token = new ContactToken(in.readLong());
         int count = in.readUnsignedByte();
         int version = in.readUnsignedShort();
+        long picks = in.readLong();
         if (count > SubsystemMapProjection.LIMIT || in.readableBytes() != count * 26) {
             throw new IllegalArgumentException("invalid map length");
         }
@@ -69,6 +71,6 @@ public final class SubsystemMapPacket {
             }
             parts.add(new SubsystemMapProjection.Part(point, types[type], in.readUnsignedByte(), functions[function]));
         }
-        return new SubsystemMapProjection(token, version, parts);
+        return new SubsystemMapProjection(token, version, parts, picks);
     }
 }

@@ -83,13 +83,14 @@ public final class TacticalAimButtons {
             return Optional.empty();
         }
         return switch (id) {
-            case DISABLE -> Optional.of(new AimSpec.Salvo(flags & ~AimSpec.Salvo.DESTROY));
+            case DISABLE -> Optional.of(new AimSpec.Salvo(flags & ~AimSpec.Salvo.DESTROY, current.picks()));
             case DESTROY -> current.whole() ? Optional.empty()
-                    : Optional.of(new AimSpec.Salvo(flags | AimSpec.Salvo.DESTROY));
-            case CONFIRM_DESTROY -> current.whole() ? Optional.of(new AimSpec.Salvo(flags | AimSpec.Salvo.DESTROY))
+                    : Optional.of(new AimSpec.Salvo(flags | AimSpec.Salvo.DESTROY, current.picks()));
+            case CONFIRM_DESTROY -> current.whole()
+                    ? Optional.of(new AimSpec.Salvo(flags | AimSpec.Salvo.DESTROY, current.picks()))
                     : Optional.empty();
-            case FOCUS -> Optional.of(new AimSpec.Salvo(flags & ~AimSpec.Salvo.SPREAD));
-            case SPREAD -> Optional.of(new AimSpec.Salvo(flags | AimSpec.Salvo.SPREAD));
+            case FOCUS -> Optional.of(new AimSpec.Salvo(flags & ~AimSpec.Salvo.SPREAD, current.picks()));
+            case SPREAD -> Optional.of(new AimSpec.Salvo(flags | AimSpec.Salvo.SPREAD, current.picks()));
             default -> Optional.empty();
         };
     }

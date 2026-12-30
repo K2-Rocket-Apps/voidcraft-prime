@@ -53,7 +53,10 @@ public final class SubsystemMapReplicator {
             return Optional.empty();
         }
         var record = held.orElseThrow();
+        var chosen = solution.orElseThrow().aim();
+        long picks = chosen instanceof dev.voidcraft.model.targeting.AimSpec.Salvo order ? order.picks() : 0;
         if (now.tick() - last.getOrDefault(id, -20L) < 20 || previous != null
+                && previous.page().picks() == picks
                 && previous.page().token().equals(record.token())
                 && previous.observed().equals(record.lastObserved())) {
             return Optional.empty();
@@ -84,7 +87,11 @@ public final class SubsystemMapReplicator {
             rows.add(new SubsystemMapProjection.Part(point, part.identity().subsystemClass(),
                     part.percent(), part.function()));
         }
-        var page = new SubsystemMapProjection(record.token(), detail.version(), rows);
+        if (rows.isEmpty() || !(chosen instanceof dev.voidcraft.model.targeting.AimSpec.Salvo salvo)
+                || salvo.mapVersion() != detail.version()) {
+            picks = 0;
+        }
+        var page = new SubsystemMapProjection(record.token(), detail.version(), rows, picks);
         if (previous != null && page.equals(previous.page())) {
             sent.put(id, new Sent(previous.tick(), page, record.lastObserved()));
             return Optional.empty();

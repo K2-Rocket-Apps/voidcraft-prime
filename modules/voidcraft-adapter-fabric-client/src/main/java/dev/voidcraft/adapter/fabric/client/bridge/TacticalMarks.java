@@ -241,9 +241,6 @@ final class TacticalMarks {
             for (int i = 0; i < groups.size(); i++) {
                 for (int j = i + 1; j < groups.size(); j++) {
                     Cluster l = groups.get(i), r = groups.get(j);
-                    if (l.nearest.part.index() / 16 != r.nearest.part.index() / 16) {
-                        continue;
-                    }
                     double d = Math.hypot(l.x - r.x, l.y - r.y) + (l.name.equals(r.name) ? 0 : area.w() * .35);
                     if (d < best) {
                         a = i;
@@ -304,9 +301,7 @@ final class TacticalMarks {
                 glass.pass(BridgePrograms.LOCK);
                 glass.p.line(ex, ey, ex + dx * f, ey + dy * f, rgb, .95 * a, .8 * unit);
                 Box box = badge(x, tagYs[slot], width, name, rgb, a);
-                int page = pin.part.index() / 16;
-                glass.hit(box, () -> TargetDesk.select(screen, glass.f, page,
-                        (int) (group.members >>> (page * 16)) & 65535),
+                glass.hit(box, () -> TargetDesk.selectBits(screen, glass.f, group.members),
                         TargetDesk.tooltip(pin.part));
             }
         }
