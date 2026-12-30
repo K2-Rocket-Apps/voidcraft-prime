@@ -288,6 +288,39 @@ final class BridgeGlass {
         f.keys.add(new TacticalHoloFrame.Key(b, action, hint));
     }
 
+    /** Desk.capped keeps the shortcut and its label together, dropping the icon first. */
+    void capped(Box box, String key, String name, BridgeIcon icon, int tint, boolean selected, Runnable action) {
+        button(box, tint, selected, action != null);
+        double cap = length(key) + 3, width = box.w() / k;
+        double image = icon != null && length(name) - 1 + cap + 16 < width - 5 ? 13 : 0;
+        double room = width - cap - image - 8;
+        if (length(name) - 1 > room) {
+            while (name.length() > 1 && length(name + ".") - 1 > room) {
+                name = name.substring(0, name.length() - 1).trim();
+            }
+            name += ".";
+        }
+        double total = length(name) - 1 + cap + 3 + image;
+        double x = box.x() + (box.w() - total * k) * .5;
+        double y = box.y() + box.h() * .5;
+        double active = action == null ? .45 : 1;
+        double a = .9 * active * entrance(box.x(), box.y());
+        double top = y + lift(box.x(), box.y()) - 5 * k, bottom = top + 10 * k, right = x + cap * k;
+        fill(x, top, cap * k, 10 * k, 0x02070b, .75 * a);
+        p.outline(new double[] {x, top, right, top, right, bottom, x, bottom}, 4, tint, .6 * a, .7 * k);
+        double before = p.alpha;
+        p.alpha *= active * .9;
+        print(key, x + 2.5 * k, y, cap * k, 1, blend(tint, WHITE, .35), 0);
+        p.alpha = before;
+        x = right + 3 * k;
+        if (image > 0) {
+            icon.draw(this, x + 5.5 * k, y, u(11), selected ? WHITE : tint, active);
+        }
+        print(name, x + image * k, y, Math.max(2, (room + 1) * k), 1,
+                action == null ? DIM : selected ? WHITE : blend(INK, tint, .12), 0);
+        hit(box, action, null);
+    }
+
     void pictured(Box at, BridgeIcon icon, String name, int tint, boolean selected, Runnable action,
             boolean stacked) {
         button(at, tint, selected, action != null);

@@ -200,10 +200,10 @@ final class BridgeTactical {
             view.touched = f.nowMs;
             return true;
         }
-        if (page != HoloPage.VIEW || !follow) {
+        if (page != HoloPage.VIEW || !follow && HoloExteriorView.showing() != HoloExteriorView.Source.FWD) {
             return false;
         }
-        double base = hitView ? 7 : 1.46;
+        double base = !follow ? 1 : hitView ? 7 : 1.46;
         magnification = Math.max(Math.max(1, .4 * base), Math.min(4 * base, magnification * Math.pow(1.15, delta)));
         return true;
     }
@@ -428,39 +428,48 @@ final class BridgeTactical {
         g.p.program(f, null);
     }
 
+    private double tabPosition, tabVelocity;
+    private long tabTime;
+
     private void bars() {
-        int h = g.table.y() - 2;
-        int x = (int) (g.w * .434);
-        g.fill(0, 0, g.w, h + 3, DARK, 1);
-        g.fill(0, h + 1, g.w, .75, CYAN, .66);
-        g.print(t("tactical"), 9, h * .55, g.w * .135, 1.47, INK, 0);
-        int l = (int) (g.w * .154);
-        Box extras = new Box(l, 3, x - l - 6, h - 4);
-        g.key(cell(extras, 0, 2, 3, h - 4), t("j_tablet"), CYAN, overlay == 2, () -> shortcut(GLFW.GLFW_KEY_J));
+        int h = g.table.y();
+        int keyY = g.u(3), keyH = g.u(16);
+        g.fill(0, 0, g.w, h, 0x030a12, 1);
+        g.fill(0, h - .4 * g.k, g.w, .9 * g.k, CYAN, .5);
+        g.p.shade(0, h, g.w, h + g.u(4), CYAN, .14, .14, 0, 0);
+        String title = t("tactical");
+        int reveal = (int) Math.round(title.length() * Math.max(0, Math.min(1, (f.boot - .15) / .4)));
+        g.print(title.substring(0, reveal), g.u(8), 11.25 * g.k, g.w * .135, 1.5, blend(CYAN, WHITE, .55), 0);
+        double tw = Math.max(54, Math.min(88, (g.w / g.k - 420) / 6));
+        double x = g.w - g.k * (2 + 6 * (tw + 2));
         boolean waiting = screen.fleet().pending() != Action.NONE;
-        g.key(cell(extras, 1, 2, 3, h - 4), t("o_orders") + (waiting ? " !" : ""), waiting ? GOLD : CYAN,
+        g.capped(new Box((int) Math.round(x - 170 * g.k), keyY, g.u(80), keyH), "J", t("tablet"), null,
+                0x65b4ee, overlay == 2, () -> shortcut(GLFW.GLFW_KEY_J));
+        Box orders = new Box((int) Math.round(x - 86 * g.k), keyY, g.u(80), keyH);
+        g.capped(orders, "O", t("orders") + (waiting ? " !" : ""), null, waiting ? GOLD : CYAN,
                 overlay == 3 || waiting, () -> shortcut(GLFW.GLFW_KEY_O));
-        Box tabs = new Box(x, 3, g.w - x - 5, h - 4);
+        double ox = orders.right() - g.u(6), oy = orders.y() + g.u(8);
+        g.p.line(ox - 3 * g.k, oy - g.k, ox, oy + 2 * g.k, CYAN, 1, g.k);
+        g.p.line(ox, oy + 2 * g.k, ox + 3 * g.k, oy - g.k, CYAN, 1, g.k);
         for (HoloPage tab : HoloPage.values()) {
-            Box at = cell(tabs, tab.ordinal(), 6, 3, h - 4);
-            boolean selected = page == tab;
-            g.button(at, CYAN, selected, true);
-            int size = g.u(10);
-            int x0 = at.x() + 3, y0 = at.y() + (at.h() - size) / 2;
-            g.p.outline(new double[] {x0, y0, x0 + size, y0, x0 + size, y0 + size, x0, y0 + size},
-                    4, CYAN, .78, 1);
-            g.print(Integer.toString(tab.ordinal() + 1), x0 + size * .5, y0 + size * .5, size - 2, .89, INK, 1);
-            int icon = g.u(10);
-            BridgeIcon.PAGE[tab.ordinal()].draw(g, x0 + size + icon * .67, at.y() + at.h() * .5, icon,
-                    selected ? WHITE : CYAN, selected ? 1 : .85);
-            int start = x0 + size + icon + 4;
-            g.print(upper(Component.translatable(tab.nameKey())), start + (at.right() - start) * .5,
-                    at.y() + at.h() * .5, at.right() - start - 4, 1, selected ? WHITE : INK, 1);
-            g.hit(at, () -> show(tab), null);
-            if (tab == page) {
-                g.fill(at.x() + 6, at.bottom() + 1, at.w() - 12, 1.6, CYAN, 1);
-            }
+            int i = tab.ordinal();
+            Box at = new Box((int) Math.round(x + i * (tw + 2) * g.k), keyY, g.u(tw), keyH);
+            g.capped(at, Integer.toString(i + 1), upper(Component.translatable(tab.nameKey())), BridgeIcon.PAGE[i],
+                    CYAN, page == tab, () -> show(tab));
         }
+        double dt = Math.max(0, Math.min(.05, (f.nowMs - tabTime) * .001));
+        if (tabTime == 0 || f.config.motionReduced()) {
+            tabPosition = page.ordinal();
+            tabVelocity = 0;
+        }
+        tabTime = f.nowMs;
+        for (int i = 0; i < 2; i++) {
+            tabVelocity += ((page.ordinal() - tabPosition) * 220 - tabVelocity * 24) * dt * .5;
+            tabPosition += tabVelocity * dt * .5;
+        }
+        g.p.additive();
+        g.fill(x + g.k * (tabPosition * (tw + 2) + 6), h - 1.2 * g.k, (tw - 12) * g.k, 1.8 * g.k, CYAN, 1);
+        g.p.normal();
         int y = g.table.bottom() + 3;
         g.fill(0, y - 3, g.w, g.h - y + 3, DARK, 1);
         Box commands = new Box(5, y, g.w - 10, Math.min(g.u(24), g.h - y - 4));
@@ -508,18 +517,13 @@ final class BridgeTactical {
                 case 7 -> full;
                 default -> false;
             };
-            g.button(key, colour[i], selected, actions[i] != null);
             int split = labels[i].indexOf(' ');
-            int keyWidth = g.u(i == 2 ? 20 : 11);
             if (split > 0) {
-                int x0 = key.x() + 4, y0 = key.y() + key.h() / 2;
-                g.p.outline(new double[] {x0, y0 - 6, x0 + keyWidth, y0 - 6, x0 + keyWidth, y0 + 6, x0, y0 + 6},
-                        4, colour[i], .75, .8);
-                g.print(labels[i].substring(0, split), x0 + keyWidth * .5, y0, keyWidth - 2, .93, colour[i], 1);
-                g.print(labels[i].substring(split + 1), x0 + keyWidth + 3, y0,
-                        key.w() - keyWidth - 10, 1, actions[i] == null ? DIM : INK, 0);
+                g.capped(key, labels[i].substring(0, split), labels[i].substring(split + 1), null,
+                        colour[i], selected, actions[i]);
+            } else {
+                g.key(key, labels[i], colour[i], selected, actions[i]);
             }
-            g.hit(key, actions[i], null);
         }
     }
 
@@ -2105,12 +2109,12 @@ final class BridgeTactical {
     private void selectLens(int index) {
         follow = index < 2;
         hitView = index == 1;
-        magnification = hitView ? 7 : 1.46;
+        magnification = index == 3 ? 1 : hitView ? 7 : 1.46;
         yaw = pitch = 0;
         if (index == 2) {
             HoloExteriorView.reset();
         } else if (index == 3) {
-            HoloExteriorView.requestEyes(screen.getMenu()::status);
+            HoloExteriorView.requestBridge(screen.getMenu()::status);
         }
     }
 
@@ -2197,7 +2201,7 @@ final class BridgeTactical {
         double[] target = new double[2];
         double x = .5, y = .5;
         double share = atHit ? page == HoloPage.VIEW ? 1 : .55 : 0;
-        if (power > 1 && f.designated != null && shown.pose().isPresent()) {
+        if (power > 1 && (follow || page == HoloPage.TARGET) && f.designated != null && shown.pose().isPresent()) {
             var view = shown.pose().orElseThrow();
             if (HoloExteriorView.project(view, f.designated.positionX() + offsetX * share,
                     f.designated.positionY() + offsetY * share,
@@ -2274,7 +2278,8 @@ final class BridgeTactical {
         } else if (shown.picture().isPresent()) {
             // Magnify the approved optical feed in place. No camera can move to the enemy ship.
             g.p.clip(box.x(), box.y(), box.w(), box.h());
-            trackedPicture(shown, box, tracking ? magnification : 1, tracking && hitView);
+            boolean forward = shown.source() == HoloExteriorView.Source.FWD;
+            trackedPicture(shown, box, tracking || forward ? magnification : 1, tracking && hitView);
             g.p.unclip();
         } else {
             g.pass(BridgePrograms.GLASS);
@@ -2282,7 +2287,7 @@ final class BridgeTactical {
             g.text(t("acquiring"), box.x() + 10, box.y() + 25, box.w() - 20, DIM);
         }
         g.pass(BridgePrograms.GLASS);
-        int next = tracking ? hitView ? 1 : 0 : shown.source() == HoloExteriorView.Source.EYES ? 3 : 2;
+        int next = tracking ? hitView ? 1 : 0 : HoloExteriorView.wanted() == HoloExteriorView.Source.CHASE ? 2 : 3;
         if (lens != next) {
             cutAt = f.nowMs;
             lens = next;

@@ -145,14 +145,15 @@ final class HoloExteriorView {
                 source.sector);
     }
 
-    /** Steps to the next source the viewer's rules allow, ending on the operator's own eyes and round again. */
-    static void requestEyes(IntUnaryOperator words) {
-        if (allowed(ViewerControlPanel.statusOf(words), Source.EYES)) {
-            wanted = Source.EYES;
-            stopFollow();
-        }
+    /** The forward hull camera carries a clean picture. Off a viewer the operator still has their eyes. */
+    static void requestBridge(IntUnaryOperator words) {
+        leave();
+        gimbalYaw = gimbalPitch = pendingShare = 0;
+        wanted = allowed(ViewerControlPanel.statusOf(words), Source.FWD) ? Source.FWD : Source.EYES;
+        startFollow();
     }
 
+    /** Steps to the next source the viewer's rules allow, ending on the operator's own eyes and round again. */
     static void next(IntUnaryOperator words) {
         Optional<ViewerStatus> status = ViewerControlPanel.statusOf(words);
         Source[] all = Source.values();
