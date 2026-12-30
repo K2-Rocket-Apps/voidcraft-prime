@@ -3,19 +3,25 @@ package dev.voidcraft.adapter.fabric.client.farhull;
 import dev.voidcraft.adapter.fabric.farhull.FarHullNetworking;
 import dev.voidcraft.adapter.vs.client.defense.VsShipHide;
 import dev.voidcraft.adapter.vs.client.farhull.VsClientNearHulls;
+import dev.voidcraft.client.farhull.FarHullBlockStore;
 import dev.voidcraft.client.farhull.FarHullLevels;
 import dev.voidcraft.client.farhull.FarHullOwnership;
 import dev.voidcraft.client.farhull.FarHullOwnership.Owner;
 import dev.voidcraft.client.farhull.FarHullPose;
 import dev.voidcraft.client.farhull.FarHullStore;
 import dev.voidcraft.client.farhull.ShipLodSettings;
+import dev.voidcraft.contract.farhull.FarHullBlocksWire;
 import dev.voidcraft.contract.farhull.FarHullWire;
 import io.netty.buffer.Unpooled;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.LongPredicate;
 import java.util.function.LongToDoubleFunction;
@@ -43,6 +49,13 @@ public final class FarHullClient {
     private static final FarHullStore STORE = new FarHullStore();
     /** ADR-0187: the ships a break-in shows from the corridor, apart from {@link #STORE}, which the far pass draws. */
     private static final FarHullStore BREACH = new FarHullStore();
+    /**
+     * ADR-0182 Amendment 2: the outside blocks of the ships in {@link #BREACH}, by the same id and incarnation, and
+     * dropped with them.
+     */
+    private static final FarHullBlockStore BLOCKS = new FarHullBlockStore();
+    /** {@link #BLOCKS} as block states, made again only when a hull's version moves. */
+    private static final Map<Long, BreachHullBlocks> RESOLVED = new HashMap<>();
     private static final FarHullOwnership OWNERS = new FarHullOwnership();
     private static final Set<Long> DRAWN_FAR = new HashSet<>();
     private static volatile Set<Long> drawnFarView = Set.of();
@@ -84,6 +97,44 @@ public final class FarHullClient {
         } else {
             STORE.accept(piece);
         }
+    }
+
+    /**
+     * Takes a piece of a break-in hull's blocks, only while the break-in store holds her at the same incarnation:
+     * anything else is of a ship this client is not shown, or of one of her that is gone.
+     */
+    static void takeBlocks(FarHullBlocksWire.Piece piece) {
+        if (BREACH.hull(piece.id()).filter(h -> h.incarnation() == piece.incarnation()).isPresent()) {
+            BLOCKS.accept(piece);
+        }
+    }
+
+    /** Lets go of every hull's blocks the break-in store no longer holds at their incarnation. */
+    static void retainBlocks() {
+        BLOCKS.retain(id -> BREACH.hull(id).map(h -> OptionalInt.of(h.incarnation())).orElse(OptionalInt.empty()));
+        RESOLVED.keySet().retainAll(BLOCKS.ids());
+    }
+
+    /**
+     * ADR-0182 Amendment 2, for the picture: one ship a break-in shows this client, as the game's own block states,
+     * keyed by engine id as {@link BreachHulls} is. Draw her far hull until {@link BreachHullBlocks#complete()}.
+     *
+     * @param id her engine id
+     * @return her blocks as far as they have come, or empty when none have (an older server, a ship over the caps,
+     *     a ship in a stealth field, or not yet)
+     */
+    public static Optional<BreachHullBlocks> breachBlocks(long id) {
+        Optional<FarHullBlockStore.Shown> shown = BLOCKS.shown(id);
+        if (shown.isEmpty()) {
+            RESOLVED.remove(id);
+            return Optional.empty();
+        }
+        BreachHullBlocks held = RESOLVED.get(id);
+        if (held == null || held.version() != shown.get().version()) {
+            held = BreachHullBlocks.of(shown.get());
+            RESOLVED.put(id, held);
+        }
+        return Optional.of(held);
     }
 
     /** @return who draws a hull, as decided this tick */
@@ -137,6 +188,20 @@ public final class FarHullClient {
             }
             client.execute(() -> takeBreach(motion, now()));
         });
+        ClientPlayNetworking.registerGlobalReceiver(FarHullNetworking.BLOCKS, (client, handler, buf, sender) -> {
+            FarHullBlocksWire.Piece piece;
+            try {
+                piece = FarHullBlocksWire.decodePiece(buf.readByteArray(FarHullBlocksWire.MESSAGE_BYTES));
+                if (buf.isReadable()) {
+                    throw new IllegalArgumentException("trailing bytes");
+                }
+            } catch (RuntimeException bad) {
+                malformed++;
+                LOG.debug("dropped a malformed break-in hull's blocks piece: {}", bad.getMessage());
+                return;
+            }
+            client.execute(() -> takeBlocks(piece));
+        });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(FarHullClient::reset));
         ClientTickEvents.END_CLIENT_TICK.register(FarHullClient::tick);
         FarHullPass.register();
@@ -146,6 +211,8 @@ public final class FarHullClient {
     static void reset() {
         STORE.clear();
         BREACH.clear();
+        BLOCKS.clear();
+        RESOLVED.clear();
         OWNERS.clear();
         DRAWN_FAR.clear();
         drawnFarView = Set.of();
@@ -164,6 +231,7 @@ public final class FarHullClient {
         }
         // A break-in's hulls go whatever the setting, and are let go when the server stops telling them.
         BREACH.expire(now());
+        retainBlocks();
         ShipLodSettings settings = ShipLodSettingsStore.get();
         int range = settings.metres();
         if (range != helloRange && ClientPlayNetworking.canSend(FarHullNetworking.HELLO)) {
@@ -306,7 +374,8 @@ public final class FarHullClient {
         double now = now();
         lines.add("far hulls #999: setting=" + ShipLodSettingsStore.get().label() + " told=" + (helloRange < 0
                 ? "not yet" : helloRange + "m") + " " + STORE.describe() + " requests=" + requestsSent + " malformed="
-                + malformed + " drawnFar=" + DRAWN_FAR.size() + " breach=" + BREACH.hulls().size() + " "
+                + malformed + " drawnFar=" + DRAWN_FAR.size() + " breach=" + BREACH.hulls().size() + " blocks: "
+                + BLOCKS.describe() + " "
                 + FarHullPass.describe());
         for (FarHullStore.Hull hull : STORE.hulls()) {
             StringBuilder held = new StringBuilder();
