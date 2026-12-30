@@ -1151,15 +1151,22 @@ final class BridgeTactical {
         }
         g.p.clip(facts.x(), y, facts.w(), facts.h());
         g.text(t("her_weapons"), x, y + g.u(24), r - x, CYAN);
-        String[] names = {t("gun_mounts"), t("launchers"), t("defense_guns"), t("sensors")};
-        SubsystemClass[] groups = {SubsystemClass.WEAPON, SubsystemClass.LAUNCHER,
-                SubsystemClass.POINT_DEFENSE, SubsystemClass.SENSOR};
-        for (int i = 0; i < groups.length; i++) {
-            int line = y + g.u(35 + 10 * i);
-            g.text(names[i], x, line, (r - x) * .48, DIM);
-            String number = working(groups[i]);
-            g.right(number, r, line, (r - x) * .5, number.equals("?") ? DIM : RED);
+        var mounts = TacticalArmament.count(current, parts);
+        int row = 0;
+        for (var entry : mounts.entrySet()) {
+            var count = entry.getValue();
+            int line = y + g.u(35 + 10 * row++);
+            g.text(t(lower(entry.getKey())), x, line, (r - x) * .48, DIM);
+            boolean intact = count.live() == count.known();
+            String value = count.live() + (intact ? "" : " " + t("of") + " " + count.known()) + " " + t("working");
+            g.right(value, r, line, (r - x) * .5, count.live() == 0 ? GREEN : intact ? RED : GOLD);
         }
+        if (row == 0) {
+            g.text(t("gun_mounts"), x, y + g.u(35), (r - x) * .48, DIM);
+            g.right("?", r, y + g.u(35), (r - x) * .5, DIM);
+            row++;
+        }
+        y += g.u(10 * (row - 4));
         g.text(t("her_shield"), x, y + g.u(78), r - x, CYAN);
         Box inner = facts.inset(g.u(6));
         int down = 0;

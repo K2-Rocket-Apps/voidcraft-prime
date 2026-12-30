@@ -64,12 +64,12 @@ public final class TruthReduction {
         Objects.requireNonNull(tier, "tier");
         Objects.requireNonNull(grants, "grants");
         List<BelievedField> believed = new ArrayList<>();
+        boolean tactical = grants.contains(CommandDomain.WEAPONS) && !grants.contains(CommandDomain.SENSORS);
         for (KnowledgeField field : KnowledgeField.values()) {
             FieldDisclosure row = DisclosureMatrix.INSTANCE.row(field);
             // Only the Tactical scan adds the structural recount. A shared seat with the
             // full Science feed keeps its existing projection and payload budget.
-            if (field == KnowledgeField.HULL_INTEGRITY_BAND
-                    && (!grants.contains(CommandDomain.WEAPONS) || grants.contains(CommandDomain.SENSORS))) {
+            if (field == KnowledgeField.HULL_INTEGRITY_BAND && !tactical) {
                 continue;
             }
             if (!row.disclosedTo(tier, grants)) {
@@ -77,8 +77,20 @@ public final class TruthReduction {
             }
             DisclosurePrecision precision = row.precisionAt(tier);
             var values = valuesFor(field, precision, truth, estimate, geometry);
+            if (field == KnowledgeField.WEAPON_CLASS && tactical && tier == ScanTier.DEEP
+                    && precision == DisclosurePrecision.BANDED
+                    && DisclosureMatrix.INSTANCE.row(KnowledgeField.WEAPON_MOUNT_CELLS).disclosedTo(tier, grants)) {
+                var mounts = truth.scalars().getOrDefault(field, List.of());
+                var cells = truth.vectors().getOrDefault(KnowledgeField.WEAPON_MOUNT_CELLS, List.of());
+                for (int i = 0; i < Math.min(mounts.size(), cells.size()); i++) {
+                    var kind = mounts.get(i).mount();
+                    if (kind.isPresent()) {
+                        values.set(i, dev.voidcraft.model.sensor.TacticalWeaponClass.band(kind.orElseThrow()));
+                    }
+                }
+            }
             if (field == KnowledgeField.SHIELD_REGION_CHARGE && precision == DisclosurePrecision.EXACT
-                    && grants.contains(CommandDomain.WEAPONS) && !grants.contains(CommandDomain.SENSORS)
+                    && tactical
                     && !values.isEmpty() && values.size() < 6) {
                 values = sparseFaces(truth, values);
             }

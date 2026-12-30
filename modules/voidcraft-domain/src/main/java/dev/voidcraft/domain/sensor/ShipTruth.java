@@ -49,13 +49,19 @@ public record ShipTruth(
      * @param value the exact value, non-negative
      * @param scaleMaximum the top of the scale it is bucketed against, positive
      * @param face the face of a physical region charge, absent for ordinary scalars
+     * @param mount the firing family for a physical mount, absent for a generic class
      */
-    public record TruthScalar(long value, long scaleMaximum, java.util.Optional<ShieldRegion> face) {
+    public record TruthScalar(long value, long scaleMaximum, java.util.Optional<ShieldRegion> face,
+            java.util.Optional<dev.voidcraft.model.weapon.WeaponKind> mount) {
+        public TruthScalar(long value, long scaleMaximum, java.util.Optional<ShieldRegion> face) {
+            this(value, scaleMaximum, face, java.util.Optional.empty());
+        }
         public TruthScalar(long value, long scaleMaximum) {
             this(value, scaleMaximum, java.util.Optional.empty());
         }
 
         public TruthScalar {
+            Objects.requireNonNull(mount, "mount");
             Objects.requireNonNull(face, "face");
             if (face.isPresent() && (scaleMaximum != 1000 || value > 1000)) {
                 throw new IllegalArgumentException("invalid shield charge");
@@ -152,6 +158,12 @@ public record ShipTruth(
         public Builder scalar(KnowledgeField field, long value, long scaleMaximum) {
             scalars.computeIfAbsent(field, key -> new ArrayList<>())
                     .add(new TruthScalar(value, scaleMaximum));
+            return this;
+        }
+
+        Builder mountClass(long value, long scale, java.util.Optional<dev.voidcraft.model.weapon.WeaponKind> family) {
+            scalars.computeIfAbsent(KnowledgeField.WEAPON_CLASS, key -> new ArrayList<>())
+                    .add(new TruthScalar(value, scale, java.util.Optional.empty(), family));
             return this;
         }
 

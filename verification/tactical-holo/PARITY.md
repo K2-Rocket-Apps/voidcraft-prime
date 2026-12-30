@@ -300,6 +300,26 @@ The extras disappeared on POWER because the selectable list still ended at sixte
 - [ ] Check sustained fire for a confirmed handoff. Test Fleet consent in two
       game clients in addition to the scenario regression.
 
+## Runs 48–51
+
+- [x] Run 48 sustained POWER for 80 seconds, 60 shots and 49 hits. The server
+      changed the seat's solution from breaker 22 to reactor 14 at tick 1522.
+      The recording shows the moving sight and new label at 99 seconds. The
+      first label partly overlapped the assessment card.
+- [x] Compare the assembly from the time of the pick at 1× and 0.25×. Credit
+      a short round trip only on an actual new disclosure. Run 49 converged
+      by the block fill. The old contact can remain until the first reply.
+      Run 50's stills now wait for the right mesh as well as the solution.
+- [x] Run 50 confirmed the full breaker label and closer optical framing. The
+      bright ring in GUNS appears on impact and fades as the wave travels.
+- [x] Run 51 confirmed the combat recount reached the hull meters on TARGET
+      and MAP. Tactical saw the top of sixteen bands. Other seats retain the
+      previous scan. The expanded build passed 683 tests and the static gates.
+- [ ] Recheck the weapon families and breakdown of working vs lost mounts.
+      Keep generic launch systems distinct from confirmed torpedo tubes.
+- [ ] Compare the entire handoff against the faster reference. Real shots
+      spend time piercing the hull. No component can be marked lost on a timer.
+
 ## Handover
 
 - [ ] No unexplained visual, audio or functional differences in the paired review.

@@ -301,8 +301,8 @@ public final class ComponentTruthContributor implements ShipTruthContributor {
         for (int index = 0; index < ordered.size(); index++) {
             ComponentRecord mount = ordered.get(index);
             if (index < classCap) {
-                builder.scalar(KnowledgeField.WEAPON_CLASS,
-                        catalog.classify(registry, mount).ordinal(), classScale);
+                builder.mountClass(catalog.classify(registry, mount).ordinal(), classScale,
+                        WeaponTypes.kindOf(mount.typeId()));
             }
             if (index < cellCap) {
                 builder.vector(KnowledgeField.WEAPON_MOUNT_CELLS,
