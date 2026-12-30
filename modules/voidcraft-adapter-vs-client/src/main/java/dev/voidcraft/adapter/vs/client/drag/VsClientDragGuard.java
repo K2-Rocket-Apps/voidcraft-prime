@@ -62,7 +62,11 @@ public final class VsClientDragGuard {
         }
         Vector3dc now = ship.getTransform().getPositionInWorld();
         Vector3dc before = ship.getPrevTickTransform().getPositionInWorld();
-        boolean jumped = now.distance(before) > TELEPORT_METRES;
+        boolean jumped = now.distance(before) > TELEPORT_METRES
+                || dev.voidcraft.adapter.vs.VsEntityDragging.turnDegrees(
+                        ship.getTransform().getShipToWorldRotation(),
+                        ship.getPrevTickTransform().getShipToWorldRotation())
+                        > dev.voidcraft.adapter.vs.VsEntityDragging.TELEPORT_DEGREES;
         boolean away = now.distance(entity.getX(), entity.getY(), entity.getZ()) > TELEPORT_METRES;
         if (!jumped && !away) {
             return OptionalLong.empty();

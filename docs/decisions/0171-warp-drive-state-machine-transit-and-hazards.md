@@ -531,6 +531,75 @@ emissive plan, 10% more) and her compartments queued every cell of her to be cla
   a change during the fence and a change under the old handle are each classified.
 - Components were already carried: their discovery only marks ownership on the fence.
 
+## Amendment 13 (2026-12-30): her chunks are asked for over ticks, and she waits for them before the snap
+
+Seen in the windowless Cosco run (`snapshots/evidence/cosco-warp2`): the corridor jump took a 4.4 s tick and the
+arrival 2.6 s, about two thirds of each in the chunk system (`ChunkHolder.updateFutures`, `ChunkMap.schedule`). The
+warp had ticketed at most 256 chunks round each place (a radius capped at 8 chunks; the Cosco reaches about 21), so
+her physics residency (`VsShipAdapter.keepPhysicsResident`, her whole footprint at once) asked for the other 1,600 or
+so in the tick she was put there.
+
+- **Her whole footprint is prepared.** `WarpFootprint` gives every chunk her hull can stand in at a place, whatever
+  her heading: her furthest corner from her anchor plus the bubble's margin, ring by ring from the middle, along a
+  drop-out's coast, capped at 4,096 (the residency's own cap). `WarpFootprintTest` checks that what her residency asks
+  for at every heading is among them.
+- **Asked for over ticks, early.** `ChunkTicketMeter` puts at most `PLACES_PER_TICK` (32) warp tickets down a tick and
+  gives back `RELEASES_PER_TICK` (16), counting holders so a shared chunk is ticketed once. The corridor place is held
+  from ARM, the arrival from DEPART; the Cosco's 1,849 take 58 ticks.
+- **What waits, waits before the snap.** A move whose chunks are not all ticketed and built is not made, however long
+  that takes (it says so every `CHUNK_WAIT_TICKS`); before, it went ahead after 200 ticks. She never arrives on ground
+  that is not there.
+
+## Amendment 14 (2026-12-30): a turn in place is a teleport, and a placed player is not swept through her hull
+
+Seen in play (2026-12-29, `snapshots/evidence/cosco-play15`): right after ENGAGE the server thread was not heard from
+for about 8 s (20:16:12 to 20:16:20). His game was singleplayer and its render thread drew on at 25 to 30 ms a frame,
+and the Issue #599 frame versions either side are consecutive (v23755, v23756), so the server thread itself stalled;
+there was no pause. ENGAGE's turn onto her lane (`alignForEngage`, 88 degrees) is a warp move that changes only her
+rotation, and the server put her pilot back on her turned deck, 239.6 m from where he had stood, in the ENGAGE tick.
+His client heard of the placement before her turned transform: Valkyrien Skies sends that at the tick's end. The last
+lines the server thread logged before it went silent were Valkyrien Skies packets from him, and it logged his feet
+239.5 m from where it held them (`DISAGREES`).
+
+Two paths make that doubled position, and nothing on either counted a turn as a teleport:
+
+- **Valkyrien Skies' report in her frame.** While a client counts its player as on a ship it sends
+  `PacketPlayerShipMotion`, its position in her frame, worked out with the transform it holds. The server puts the
+  player at that point through its own (`VSGamePackets`: `setPos(ship.shipToWorld(relative))`, at once or at the tail
+  of the next `handleMovePlayer`, with no sweep). With the placement received and her old transform still held, that
+  is the placement carried round her by the turn a second time.
+- **The client's dragger.** Every client guard (`VsEntityDragging`, `VsClientDragGuard`,
+  `ShipTeleportInterpolationMixin`) looked only at her position, so when her turned transform came the dragger carried
+  him round by the turn too.
+
+Either way the next vanilla movement packet moves the player between the placement and the doubled spot.
+Valkyrien Skies 2.4.11 switches vanilla's movement checks off (`enableMovementChecks=false` skips "moved too quickly"
+and "moved wrongly" in `handleMovePlayer`), so that 240 m is moved by `Entity.move`, and its ship collision
+(`EntityShipCollisionUtils.adjustEntityMovementForShipCollisions`) sweeps the player's body through the Cosco's blocks.
+That sweep is the likeliest cause of the 8 s. **It is not reproduced and its cost is not measured.** Headless runs of
+`snapshots/cosco-hang.sh` (a protocol participant aboard, the 70 to 90 degree turn, reports of 127.2 m and 148.0 m sent
+with the guard off) never reach it: the participant sends no `PacketChangeKnownShips`, so Valkyrien Skies counts it
+colliding with a ship it does not know (`isCollidingWithUnloadedShips`), logs "moved while colliding with unloaded
+ships!" and sends it back before any sweep. Those runs' JFR show no sample in `handleMovePlayer` and no server-thread
+gap over 1.3 s after boot.
+
+- **The client counts a turn too.** A change of more than `VsEntityDragging.TELEPORT_DEGREES` (30) in one tick is a
+  teleport: no ship turns faster than the Halcyon's 4.5 degrees a tick, and a client five ticks behind sees 22.5 at
+  once. The network interpolation snaps such a turn, so the dragger sees it whole in one tick and forgets the drag, as
+  it already did for a jump. A turn onto her lane of under 30 degrees is still eased and can still carry a player
+  partly round; the server guard below is what bounds that.
+- **The server does not sweep a settling player far.** For `PlacementSettle.SETTLE_NANOS` (3 s) from the end of the
+  tick that placed a player (`ShipCrewCarrier.place`, which records where), a report more than `MAX_METRES` (8) from
+  where the server holds them is answered as vanilla answers a move too quick, by a teleport and no move
+  (`ServerGamePacketListenerPlacementMixin`). The teleport goes to whichever end is nearer the placement: the server's
+  place when the client was carried round, the report when Valkyrien Skies' report in her frame moved the server's
+  player first. Cancelling the packet also skips Valkyrien Skies' tail application of a queued report for it.
+  `-Dvoidcraft.placementSettle=off` leaves it to Valkyrien Skies, for the before half of a measured run.
+- Neither half has been run in a game window: the owner was playing, and a headless participant cannot reach the
+  sweep. `PlacementSettleTest` (both ends, the window, the 8 m bound) and `VsEntityDraggingTest` (the turn) are their
+  tests. Whether the 8 s is gone needs a play run of an emergency Cosco warp with the `=` camera, judged by the
+  server's tick log and `PLACE-SETTLE` lines.
+
 ## Evidence
 
 - Unit: `WarpMachineTest`, `WarpDriveModelTest`, `WarpRecoveryTest`, `WarpCommandHandlerTest`, `WarpStoreTest`,
