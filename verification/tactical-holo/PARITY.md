@@ -687,6 +687,25 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
 
 ## Current handover
 
+- [x] Run 96 exposed the forward corvette masking the Strake. In the
+      dedicated range, move that ship to the port beam and keep the
+      original Endeavour phaser stations at (±8, 4, 2). Ordinary Fleet
+      and Tactical scenarios keep their stations. Run 97 confirmed both
+      beams hit, then stopped at the reactor because only one gun could
+      clear the hull. Count those obstructions when waiting for cooling.
+- [x] Run 98 stopped on an expired scan during heavy stalls. The log
+      included a warning of 903 ticks behind. Keep the fail-closed rule.
+      The 448-test run including Fleet and ScenarioFramework passed with
+      no skips, format findings or source or bytecode violations.
+- [x] Run 100 filmed 1,187 frames with a DEEP lock on contact 1. At
+      tick 124 the battery was unresolved. At 128 the reactor appeared.
+      A clear array continued firing while its sibling was obstructed.
+      The HOLD sample reported 11 shots and 9 hits. The phaser centroids
+      in the 1600 × 900 GUNS comparison were (397, 421) and (598, 445)
+      versus (396, 418) and (598, 442) in the demo. The old bow cluster
+      was at (377, 537). Reviewed 13 chapters at 1× and 0.25×. The FIRE
+      window measured −35.3 dBFS RMS versus −30.7 in the demo.
+
 - [x] Run 94 confirmed the side sensor blocks, thrusters, engines and
       four pink defence marks on GUNS. On SHIELDS the general glow
       cleared and the hit ring travelled across the active sector.
@@ -710,7 +729,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
       All three passed with zero findings or violations.
 - [ ] Verify the live appearance with the owner. The enemy shell has no
       material IDs. Its marks use disclosed functions. Direction uses a
-      reported shield sector. The range's phaser positions, formation,
+      reported shield sector. The range's formation, camera angle,
       contact identities, reactions and time to disable differ from the
       demo. The viewer includes the separate Disable and orbit runs.
 
