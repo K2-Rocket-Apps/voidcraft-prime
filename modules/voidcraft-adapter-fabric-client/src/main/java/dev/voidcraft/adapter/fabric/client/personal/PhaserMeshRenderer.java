@@ -152,6 +152,12 @@ public final class PhaserMeshRenderer implements BuiltinItemRendererRegistry.Dyn
     /** Each triangle as a quad whose last vertex repeats its third, since entity buffers are drawn as quads. */
     private static void emit(VertexConsumer buffer, Matrix4f pose, Matrix3f normal, PhaserMesh.Level level,
             int fromTriangle, int toTriangle, int light, int overlay) {
+        emit(buffer, pose, normal, level, fromTriangle, toTriangle, light, overlay, 0xffffff, -1, -1);
+    }
+
+    /** An emissive range may sample a solid atlas swatch. Negative coordinates retain its authored UVs. */
+    static void emit(VertexConsumer buffer, Matrix4f pose, Matrix3f normal, PhaserMesh.Level level,
+            int fromTriangle, int toTriangle, int light, int overlay, int rgb, float u, float vCoord) {
         float[] p = level.positions();
         float[] n = level.normals();
         float[] uv = level.uvs();
@@ -160,8 +166,8 @@ public final class PhaserMeshRenderer implements BuiltinItemRendererRegistry.Dyn
             for (int corner = 0; corner < 4; corner++) {
                 int v = indices[t * 3 + Math.min(corner, 2)];
                 buffer.vertex(pose, p[v * 3], p[v * 3 + 1], p[v * 3 + 2])
-                        .color(255, 255, 255, 255)
-                        .uv(uv[v * 2], uv[v * 2 + 1])
+                        .color(rgb >> 16 & 255, rgb >> 8 & 255, rgb & 255, 255)
+                        .uv(u < 0 ? uv[v * 2] : u, vCoord < 0 ? uv[v * 2 + 1] : vCoord)
                         .overlayCoords(overlay)
                         .uv2(light)
                         .normal(normal, n[v * 3], n[v * 3 + 1], n[v * 3 + 2])
@@ -171,7 +177,7 @@ public final class PhaserMeshRenderer implements BuiltinItemRendererRegistry.Dyn
     }
 
     /** The phaser mesh's render type: the entity cutout shader with its texture filtered linearly. */
-    private abstract static class PhaserRenderTypes extends RenderType {
+    abstract static class PhaserRenderTypes extends RenderType {
 
         private PhaserRenderTypes(String name, VertexFormat format, VertexFormat.Mode mode, int bufferSize,
                 boolean affectsCrumbling, boolean sortOnUpload, Runnable setup, Runnable clear) {

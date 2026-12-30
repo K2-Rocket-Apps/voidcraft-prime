@@ -764,6 +764,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ServerLifecycleEvents.SERVER_STOPPING.register(this::stopRuntime);
         ServerTickEvents.START_SERVER_TICK.register(this::startTick);
         ServerTickEvents.END_SERVER_TICK.register(this::endTick);
+        ServerTickEvents.END_SERVER_TICK.register(server ->
+                dev.voidcraft.adapter.fabric.personal.PersonalWeaponServer.finishAxTick());
         net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
             if (entity instanceof net.minecraft.server.level.ServerPlayer player) {
                 dev.voidcraft.bootstrap.match.MatchRuntime match = matchRuntime;
@@ -2007,6 +2009,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.domain.weapon.personal.PersonalWeaponSystem personal =
                 new dev.voidcraft.domain.weapon.personal.PersonalWeaponSystem(damage, ships.state(), ships.blocks(),
                         ships.locator(), shields.fieldLookup());
+        personal.observeAx(report ->
+                dev.voidcraft.adapter.fabric.personal.PersonalWeaponServer.reportAx(server, report),
+                dev.voidcraft.adapter.fabric.personal.PersonalWeaponServer::axStride);
         personal.useWorldBlocks(worldBlockImpact);
         personal.useEntities(entityImpact);
         personal.addObserver(outcome ->
