@@ -414,6 +414,13 @@ final class ScenarioHarness {
     final dev.voidcraft.domain.automation.EngagementOrders engagementOrders =
             new dev.voidcraft.domain.automation.EngagementOrders();
     final dev.voidcraft.application.automation.EngageAllAutomation engageAll;
+    /**
+     * ADR-0187 D18: the warp runtime the Helm's warp, SLIPSTREAM and INTERCEPT handlers order, and what ENGAGE ALL's
+     * follow through warp reads; none (as before) until a test sets them.
+     */
+    dev.voidcraft.domain.warp.WarpCommands warpCommands;
+    dev.voidcraft.application.automation.WarpFollowing warpFollowing =
+            dev.voidcraft.application.automation.WarpFollowing.NONE;
     final dev.voidcraft.application.automation.CourseKeeper courseKeeper;
     final dev.voidcraft.application.automation.ReturnFireAutomation returnFire;
     /** ADR-0147, composed as VoidcraftBootstrap composes it. */
@@ -815,9 +822,11 @@ final class ScenarioHarness {
         ReactorCommands reactorCommands = new ReactorCommands(reactors, new StationSwitchAuthority(stationProtocol));
         stationBus = new StationCommandBus(stationProtocol, StationCommandKinds.registered());
         stationBus.register(new dev.voidcraft.domain.station.PlanetTransitionHandler(java.util.Optional::empty));
-        dev.voidcraft.domain.station.WarpCommandHandler.all(java.util.Optional::empty).forEach(stationBus::register);
-        stationBus.register(new dev.voidcraft.domain.station.InterceptCommandHandler(java.util.Optional::empty));
-        stationBus.register(new dev.voidcraft.domain.station.SlipstreamCommandHandler(java.util.Optional::empty));
+        java.util.function.Supplier<java.util.Optional<dev.voidcraft.domain.warp.WarpCommands>> warp =
+                () -> java.util.Optional.ofNullable(warpCommands);
+        dev.voidcraft.domain.station.WarpCommandHandler.all(warp).forEach(stationBus::register);
+        stationBus.register(new dev.voidcraft.domain.station.InterceptCommandHandler(warp));
+        stationBus.register(new dev.voidcraft.domain.station.SlipstreamCommandHandler(warp));
         dev.voidcraft.domain.station.DroneCommandHandler.all(drones).forEach(stationBus::register);
         stationBus.register(new HelmIntentHandler(helmCommands));
         stationBus.register(new PowerPriorityHandler(registry, allocationCommands));
@@ -947,7 +956,29 @@ final class ScenarioHarness {
         engageAll = new dev.voidcraft.application.automation.EngageAllAutomation(
                 new dev.voidcraft.application.automation.EngageAllAutomation.Ports(stationGateway, stations,
                         world.directory(), world.state(), knowledge, lockRegistry, targetDesignations,
-                        navigableContacts, helm, weaponBanks, registry, engagementOrders, fireResults, sides));
+                        navigableContacts, helm, weaponBanks, registry, engagementOrders, fireResults, sides,
+                        new dev.voidcraft.application.automation.WarpFollowing() {
+                            @Override
+                            public boolean available() {
+                                return warpFollowing.available();
+                            }
+
+                            @Override
+                            public dev.voidcraft.application.automation.WarpPursuit.Sight sight(ShipKey ship,
+                                    ShipKey target, long answeredSince) {
+                                return warpFollowing.sight(ship, target, answeredSince);
+                            }
+
+                            @Override
+                            public boolean switchedOn(ShipKey ship, boolean pursuit) {
+                                return warpFollowing.switchedOn(ship, pursuit);
+                            }
+
+                            @Override
+                            public void told(ShipKey ship, String words) {
+                                warpFollowing.told(ship, words);
+                            }
+                        }));
         courseKeeper = new dev.voidcraft.application.automation.CourseKeeper(
                 new dev.voidcraft.application.automation.CourseKeeper.Ports(
                         stationGateway, world.directory(), knowledge, navigableContacts, helm,

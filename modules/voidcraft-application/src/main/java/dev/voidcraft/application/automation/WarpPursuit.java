@@ -25,10 +25,10 @@ import java.util.Optional;
  *
  * <p><b>The order.</b> SLIPSTREAM when her chase factor beats the target's (her own factor first raised to her top),
  * else INTERCEPT to the end of the field's lane. A wake alone is followed by SLIPSTREAM, which arms her for the end of
- * the wake's lane: a target that cannot be caught is then met there as INTERCEPT would. CONFIRM is pressed from the Helm,
- * which the drive allows only with nobody at Engineering or in the Captain's chair; otherwise it waits for their
- * sign-off, as a crew's Helm does. ENGAGE is pressed only once she has gone: her field no longer forms and her sensors no
- * longer hold her, or her departed wake is read. A field that collapses while her sensors still hold her
+ * the wake's lane: a target that cannot be caught is then met there as INTERCEPT would. CONFIRM is pressed from the
+ * Helm, which the drive allows only with nobody at Engineering or in the Captain's chair; otherwise it waits for their
+ * sign-off, as a crew's Helm does. ENGAGE is pressed only once she has gone: her field no longer forms and her sensors
+ * no longer hold her, or her departed wake is read. A field that collapses while her sensors still hold her
  * {@value #STAYED_TICKS} ticks is a warp she did not make: the chase is called off and the drive stood down.
  *
  * <p><b>After.</b> Out of warp the target is held {@value #ARRIVAL_WAIT_TICKS} ticks while her sensors look for her at
@@ -404,6 +404,11 @@ public final class WarpPursuit {
     /** @return whether the target is held for it: not dropped, not counted lost, not fired at while unseen */
     public boolean holds() {
         return stage.holds();
+    }
+
+    /** @return whether it is over: refused or ended, or done with her held again; a new warp of hers is a new follow */
+    public boolean over() {
+        return stage == WarpFollowStage.ENDED || (stage == WarpFollowStage.NONE && found);
     }
 
     /** @return whether it ever ordered her drive */
