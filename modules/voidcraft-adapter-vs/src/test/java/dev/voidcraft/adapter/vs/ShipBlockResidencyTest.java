@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.vs;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.PrintStream;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -13,6 +14,7 @@ import net.minecraft.server.Bootstrap;
 import net.minecraft.server.level.ChunkLevel;
 import net.minecraft.server.level.FullChunkStatus;
 import net.minecraft.world.level.ChunkPos;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -26,6 +28,19 @@ import org.junit.jupiter.api.Test;
  * the union of the squares, and a ticket nobody renews lapses.
  */
 class ShipBlockResidencyTest {
+
+    @BeforeAll
+    static void bootstrapVanilla() {
+        PrintStream out = System.out;
+        PrintStream err = System.err;
+        try {
+            SharedConstants.tryDetectVersion();
+            Bootstrap.bootStrap();
+        } finally {
+            System.setOut(out);
+            System.setErr(err);
+        }
+    }
 
     /** The engine drops this many chunks a tick however late it is running, so a tick that loses fewer owes nothing. */
     private static final int ENGINE_DROPS_A_TICK = 200;
@@ -67,9 +82,25 @@ class ShipBlockResidencyTest {
     }
 
     @Test
-    @DisplayName("the margin is the two chunks a read beside the hull and her crew's seats need")
-    void theMarginIsTwoChunks() {
-        assertEquals(2, ShipBlockResidency.MARGIN_CHUNKS);
+    @DisplayName("by the engine's own ticket levels every chunk of hers ticks entities, and the margin is whole")
+    void herChunksTickEntitiesByTheEnginesOwnRule() {
+        // A crew seat is an entity in the shipyard: at her outermost chunk it must tick. A margin of one leaves that
+        // chunk block-ticking only (level 32), a margin of none leaves it merely whole.
+        Ship ship = new Ship(1, ENDEAVOUR);
+        tick(ship);
+        int reach = ENDEAVOUR + ShipBlockResidency.MARGIN_CHUNKS;
+        for (int x = -reach; x <= reach; x++) {
+            for (int z = -reach; z <= reach; z++) {
+                FullChunkStatus status = engine.statusAt(ship.level(), ship.x() + x, ship.z() + z);
+                if (Math.max(Math.abs(x), Math.abs(z)) <= ENDEAVOUR) {
+                    assertEquals(FullChunkStatus.ENTITY_TICKING, status, "her chunk " + x + ", " + z);
+                } else {
+                    assertTrue(status.isOrAfter(FullChunkStatus.FULL), "margin chunk " + x + ", " + z);
+                }
+            }
+        }
+        assertEquals(FullChunkStatus.INACCESSIBLE, engine.statusAt(ship.level(), ship.x() + reach + 1, ship.z()),
+                "beyond the margin a chunk is only part made");
     }
 
     @Test
@@ -415,6 +446,20 @@ class ShipBlockResidencyTest {
         private boolean wholeAt(String level, int x, int z) {
             return created.keySet().stream().anyMatch(ticket -> ticket.level().equals(level)
                     && Math.max(Math.abs(ticket.centre().x - x), Math.abs(ticket.centre().z - z)) <= ticket.radius());
+        }
+
+        /**
+         * What the engine makes of a chunk from the region tickets held: a ticket of radius {@code r} has level
+         * {@code ChunkLevel.byStatus(FULL) - r} ({@code DistanceManager.addRegionTicket}), one more a chunk away, and
+         * the lowest level wins.
+         */
+        FullChunkStatus statusAt(String level, int x, int z) {
+            int full = ChunkLevel.byStatus(FullChunkStatus.FULL);
+            int lowest = created.keySet().stream().filter(ticket -> ticket.level().equals(level))
+                    .mapToInt(ticket -> full - ticket.radius()
+                            + Math.max(Math.abs(ticket.centre().x - x), Math.abs(ticket.centre().z - z)))
+                    .min().orElse(ChunkLevel.MAX_LEVEL + 1);
+            return ChunkLevel.fullStatus(lowest);
         }
 
         /** Whether one ticket makes every chunk within a radius of a ship's centre whole. */

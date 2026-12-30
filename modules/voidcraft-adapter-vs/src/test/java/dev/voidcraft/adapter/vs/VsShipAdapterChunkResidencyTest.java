@@ -10,9 +10,11 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
 import java.util.Set;
+import net.minecraft.server.level.FullChunkStatus;
 import net.minecraft.world.level.ChunkPos;
 import org.joml.primitives.AABBi;
 import org.joml.primitives.AABBic;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -32,6 +34,11 @@ import org.junit.jupiter.api.Test;
  * chunks: what the engine holds for her is counted exactly here.
  */
 class VsShipAdapterChunkResidencyTest {
+
+    @BeforeAll
+    static void bootstrapVanilla() {
+        ShipBlockResidencyTest.bootstrapVanilla();
+    }
 
     @Test
     @DisplayName("a ship that fits in one chunk gets a footprint of exactly the radius margin")
@@ -95,13 +102,50 @@ class VsShipAdapterChunkResidencyTest {
     }
 
     @Test
-    @DisplayName("the margin is two chunks: a walk that leaves the hull takes an unread cell beyond her as open space")
-    void theProductionMarginIsTwoChunks() {
-        // D2's nine chunks were sized for a beam's walk past the hull. Since ADR-0057 D4 every walk that leaves the hull
-        // (LiveDamageHull, WeaponRaycast) takes a cell beyond the ship's own extent as empty when its chunk is not
-        // resident, which it is: nothing but her own blocks is ever in her shipyard. The live-measured cell of Issue
-        // #95, chunk (-1791868, 768127), is now beyond the margin and is read as the open space it is.
-        assertEquals(2, VsShipAdapter.BLOCK_RESIDENCY_TICKET_RADIUS_MARGIN);
+    @DisplayName("the cell Issue #95 measured live is beyond the two-chunk margin, so it is read as open space")
+    void theIssue95CellIsBeyondTheMargin() {
+        // A live run logged DamageEngine resolving REGION_NOT_RESIDENT at chunk (-1791868, 768127), a beam's walk past a
+        // 7x7x1 plate. The nine-chunk margin was sized to hold it; since ADR-0057 D4 every walk that leaves the hull
+        // takes such a cell as the open space it is, and CrossHullBeamIntegrationTest fires through it on a fake world
+        // that keeps nothing beyond her extent resident. Here: it is not resident, and her own chunk ticks entities.
+        AABBic voxels = new AABBi(-28669955, 128, 12290044, -28669948, 129, 12290051);
+        List<VsShipAdapter.ChunkTicketFootprint> tiles = VsShipAdapter.chunkTicketTilesFor(voxels);
+        ShipBlockResidencyTest.Engine engine = new ShipBlockResidencyTest.Engine();
+        ShipBlockResidency<String> residency = new ShipBlockResidency<>(engine);
+        tiles.forEach(tile -> residency.keep("space", tile.centre(), tile.radius()));
+        residency.settle(true);
+        engine.endTick(true);
+
+        assertFalse(engine.statusAt("space", -1791868, 768127).isOrAfter(FullChunkStatus.FULL));
+        assertEquals(FullChunkStatus.ENTITY_TICKING, engine.statusAt("space", -28669955 >> 4, 12290044 >> 4));
+    }
+
+    @Test
+    @DisplayName("a long hull growing chunk by chunk, her narrow side too, has every chunk of hers ticking every tick")
+    void aGrowingLongHullIsTickingEveryTick() {
+        // Streamed as a capital hull is: a chunk longer every other tick and a chunk wider every eighth, so her tiles'
+        // width, number and centres all change while she grows, and an even narrow side gives tiles a row more.
+        ShipBlockResidencyTest.Engine engine = new ShipBlockResidencyTest.Engine();
+        ShipBlockResidency<String> residency = new ShipBlockResidency<>(engine);
+        int x0 = 4_000;
+        int z0 = -3_000;
+        for (int step = 0; step < 64; step++) {
+            int length = 1 + step / 2;
+            int width = 1 + step / 8;
+            AABBic voxels = new AABBi(x0 * 16 + 3, 0, z0 * 16 + 5, (x0 + length) * 16 - 2, 40, (z0 + width) * 16 - 7);
+            VsShipAdapter.chunkTicketTilesFor(voxels).forEach(tile -> residency.keep("space", tile.centre(),
+                    tile.radius()));
+            residency.settle(true);
+            engine.endTick(true);
+            for (int x = x0 - 2; x < x0 + length + 2; x++) {
+                for (int z = z0 - 2; z < z0 + width + 2; z++) {
+                    FullChunkStatus status = engine.statusAt("space", x, z);
+                    boolean hers = x >= x0 && x < x0 + length && z >= z0 && z < z0 + width;
+                    assertTrue(hers ? status == FullChunkStatus.ENTITY_TICKING : status.isOrAfter(FullChunkStatus.FULL),
+                            "step " + step + ", chunk " + x + ", " + z + " is " + status);
+                }
+            }
+        }
     }
 
     @Test
@@ -124,13 +168,19 @@ class VsShipAdapterChunkResidencyTest {
         assertEquals(61 * 45, engine.held().size(), "every chunk the engine holds, the rim included");
         int margin = ShipBlockResidency.MARGIN_CHUNKS;
         assertEquals(37 * 21, within(tiles, margin).size(), "whole chunks: her own and two round them");
-        Set<Long> ticking = within(tiles, 0);
-        assertEquals(33 * 17, ticking.size(), "chunks whose entities tick: exactly her own");
-        for (int x = x0; x < x0 + 33; x++) {
-            for (int z = z0; z < z0 + 17; z++) {
-                assertTrue(ticking.contains(ChunkPos.asLong(x, z)), "her chunk " + x + ", " + z);
+        int ticking = 0;
+        for (int x = x0 - margin; x < x0 + 33 + margin; x++) {
+            for (int z = z0 - margin; z < z0 + 17 + margin; z++) {
+                boolean hers = x >= x0 && x < x0 + 33 && z >= z0 && z < z0 + 17;
+                FullChunkStatus status = engine.statusAt("space", x, z);
+                if (status == FullChunkStatus.ENTITY_TICKING) {
+                    ticking++;
+                }
+                assertTrue(hers ? status == FullChunkStatus.ENTITY_TICKING : status.isOrAfter(FullChunkStatus.FULL),
+                        "chunk " + x + ", " + z + " is " + status);
             }
         }
+        assertEquals(33 * 17, ticking, "chunks whose entities tick, by the engine's own levels: exactly her own");
     }
 
     @Test
