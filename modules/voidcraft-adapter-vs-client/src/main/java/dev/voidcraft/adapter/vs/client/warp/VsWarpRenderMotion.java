@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.vs.client.warp;
 
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -7,8 +8,10 @@ import java.lang.reflect.Proxy;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.LongSupplier;
 import net.minecraft.world.level.Level;
+import org.joml.Matrix4dc;
 import org.joml.Quaterniondc;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
@@ -140,6 +143,25 @@ public final class VsWarpRenderMotion {
     }
 
     /**
+     * Where a ship is this frame before anything her motion does to her: what Valkyrien Skies would have drawn her
+     * with. Her tick transform steps twenty times a second; a camera, a light or a tunnel that followed that while her
+     * hull is drawn between the ticks would shake against her.
+     *
+     * @param level the client level
+     * @param shipId the ship
+     * @return her model-to-world matrix, empty when she is not loaded
+     */
+    public static Optional<Matrix4dc> restShipToWorld(Level level, long shipId) {
+        Provider p = PROVIDERS.get(shipId);
+        Matrix4dc rest = p == null ? null : p.rest();
+        if (rest == null) {
+            return VsClientShipTransforms.renderShipToWorld(level, shipId);
+        }
+        Ship ship = level == null ? null : ValkyrienSkies.getShipById(level, shipId);
+        return ship instanceof ClientShip ? Optional.of(rest) : Optional.empty();
+    }
+
+    /**
      * Puts back the providers of ships whose motion has ended. Called once a client tick.
      *
      * @param level the client level
@@ -193,17 +215,28 @@ public final class VsWarpRenderMotion {
     }
 
     /** The wrapping provider: Valkyrien Skies' own interpolation (or the wrapped one's), then the motion on top. */
-    private static final class Provider implements InvocationHandler {
+    static final class Provider implements InvocationHandler {
         /** What Valkyrien Skies is given, which answers through this. */
         private final ClientShipTransformProvider given = answering(ClientShipTransformProvider.class, this);
         private final ClientShipTransformProvider before;
         private volatile Motion motion;
         private ShipTransform held;
+        /** Where she was this frame before her motion, null while she has none. */
+        private volatile Matrix4dc rest;
         /** Client ticks since she was last seen with this provider. */
         private int gone;
 
         Provider(ClientShipTransformProvider before) {
             this.before = before;
+        }
+
+        /** @return where she is before her motion, null when she has none running */
+        Matrix4dc rest() {
+            return motion == null ? null : rest;
+        }
+
+        void move(Motion by) {
+            motion = by;
         }
 
         @Override
@@ -221,14 +254,17 @@ public final class VsWarpRenderMotion {
             return before == null ? null : call(before, method, args);
         }
 
-        private BodyTransform render(ShipTransform previous, ShipTransform current, double partialTick) {
+        BodyTransform render(ShipTransform previous, ShipTransform current, double partialTick) {
             Motion m = motion;
             BodyTransform base = (before != null ? before : DEFAULT)
                     .provideNextRenderTransform(previous, current, partialTick);
             if (m == null || !(base instanceof ShipTransform drawn)) {
                 held = null;
+                rest = null;
                 return base;
             }
+            // Before the motion is asked: it is worked out round where she is in this frame.
+            rest = drawn.getShipToWorld();
             double[] o;
             try {
                 o = m.at(clock.getAsLong());

@@ -207,7 +207,7 @@ final class WarpMates {
      */
     private static void going(Level level, List<Warp.Mate> group, long mine, long now) {
         double k = WarpCamera.on() ? WarpCamera.going(now) : Double.NaN;
-        Optional<Matrix4d> here = VsClientShipTransforms.tickShipToWorld(level, mine).map(Matrix4d::new);
+        Optional<Matrix4d> here = VsWarpRenderMotion.restShipToWorld(level, mine).map(Matrix4d::new);
         if (Double.isNaN(k) || here.isEmpty()) {
             BESIDE.clear();
             herPlace = null;
@@ -232,7 +232,7 @@ final class WarpMates {
             for (Warp.Mate mate : group) {
                 Optional<WarpHull> hull = mate.ship() == mine ? Optional.empty()
                         : WarpHull.of(level, mate.ship(), true).filter(h -> near(h, her));
-                hull.ifPresent(h -> VsClientShipTransforms.tickShipToWorld(level, mate.ship()).ifPresent(m ->
+                hull.ifPresent(h -> VsWarpRenderMotion.restShipToWorld(level, mate.ship()).ifPresent(m ->
                         BESIDE.put(mate.ship(), new Beside(new Matrix4d(m), h, mate.beatSeconds()))));
             }
             return;

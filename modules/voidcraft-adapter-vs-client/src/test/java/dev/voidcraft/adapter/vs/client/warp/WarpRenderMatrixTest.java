@@ -28,7 +28,7 @@ class WarpRenderMatrixTest {
     private static final double EPSILON = 1e-9;
 
     /** A ship transform of these parts, whose {@code copy} makes another. */
-    private static ShipTransform transform(Vector3dc position, Vector3dc inShip, Quaterniondc rotation,
+    static ShipTransform transform(Vector3dc position, Vector3dc inShip, Quaterniondc rotation,
             Vector3dc scaling) {
         Matrix4d toWorld = new Matrix4d().translation(position).rotate(rotation).scale(scaling)
                 .translate(-inShip.x(), -inShip.y(), -inShip.z());

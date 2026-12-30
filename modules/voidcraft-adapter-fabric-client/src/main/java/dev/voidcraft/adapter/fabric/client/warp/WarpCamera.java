@@ -100,7 +100,7 @@ public final class WarpCamera {
             return;
         }
         Optional<Long> aboard = WarpHold.aboard(client.player);
-        Optional<WarpHull> hull = aboard.flatMap(id -> WarpHull.of(client.level, id, VsWarpRenderMotion.moving(id)));
+        Optional<WarpHull> hull = aboard.flatMap(id -> WarpHull.of(client.level, id, true));
         LOGGER.info("WARP-CAMERA asked for: state={} hull={}", WarpClient.visuals().current().state(),
                 hull.isPresent());
         if (hull.isEmpty() || !WarpCameraKeeper.watchable(WarpClient.visuals().current().state())) {
@@ -313,11 +313,11 @@ public final class WarpCamera {
         if (!on || client.player == null || client.level == null) {
             return Optional.empty();
         }
-        // The ship it opened on, whatever carries the player. Where she really is while she is drawn moved; as she is
-        // drawn otherwise, so that she turns smoothly. For the frames her jump leaves this client with her nowhere the
-        // view stays on her as she was: it never blinks to the player's own eyes.
+        // The ship it opened on, whatever carries the player: where she is in this very frame, without what her motion
+        // does to her. For the frames her jump leaves this client with her nowhere the view stays on her as she was:
+        // it never blinks to the player's own eyes.
         long id = KEEPER.ship();
-        return KEEPER.frame(WarpHull.of(client.level, id, VsWarpRenderMotion.moving(id)));
+        return KEEPER.frame(WarpHull.of(client.level, id, true));
     }
 
     /** @return the angle the viewer holds */
