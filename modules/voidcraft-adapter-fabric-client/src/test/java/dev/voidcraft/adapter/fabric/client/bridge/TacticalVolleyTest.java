@@ -13,6 +13,14 @@ import org.junit.jupiter.api.Test;
 
 class TacticalVolleyTest {
     @Test
+    void oneLateRefreshHoldsFireAndTwoMissedReportsDisarm() {
+        assertEquals(TacticalVolley.Report.CURRENT, TacticalVolley.freshness(20));
+        assertEquals(TacticalVolley.Report.WAIT, TacticalVolley.freshness(21));
+        assertEquals(TacticalVolley.Report.WAIT, TacticalVolley.freshness(40));
+        assertEquals(TacticalVolley.Report.EXPIRED, TacticalVolley.freshness(41));
+    }
+
+    @Test
     void cyclingIsTemporaryButOtherRefusalsEndFire() {
         var bank = new WeaponBank(BankFamily.PHASER, BankSector.BOW);
         var cooling = SalvoResult.Bank.empty(bank).plus(SalvoCount.COOLING);

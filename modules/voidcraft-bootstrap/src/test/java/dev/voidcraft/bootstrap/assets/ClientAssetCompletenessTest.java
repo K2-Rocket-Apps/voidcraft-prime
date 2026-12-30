@@ -273,7 +273,7 @@ final class ClientAssetCompletenessTest {
             long seatBytes = 0;
             for (String key : List.of("pickblock", "picksys", "pickzone", "picknet", "pickship", "scanned",
                     "lock", "fire", "hold", "beam", "torp", "partdead", "partoff", "shieldhit", "shielddown",
-                    "hullhit")) {
+                    "hullhit", "cut")) {
                 String event = "tactical." + key;
                 eventPaths.add(event);
                 String resource = "sounds/tactical/" + key + ".ogg";

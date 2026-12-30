@@ -11,7 +11,8 @@ import org.slf4j.LoggerFactory;
 
 /** Optional screen-space passes. CPU vertices already encode visibility, cuts, light and damage. */
 enum BridgePrograms {
-    GLASS, FIELD, OPTICS, TABLE, VOXELS, HULL, EDGES, RISE, SCAN, PARTS_BACK, PARTS, LOCK, SHIELD, POLAR, SIGNAL, PROJECTION;
+    GLASS, FIELD, OPTICS, TABLE, VOXELS, HULL, EDGES, RISE, SCAN, PARTS_BACK, PARTS, LOCK, SHIELD,
+    POLAR, SIGNAL, PROJECTION;
 
     private ShaderInstance shader;
 

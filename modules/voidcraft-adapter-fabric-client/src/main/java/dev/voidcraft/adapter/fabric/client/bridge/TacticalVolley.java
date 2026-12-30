@@ -74,9 +74,19 @@ final class TacticalVolley {
         return true;
     }
 
+    enum Report {
+        CURRENT, WAIT, EXPIRED
+    }
+
+    // A drift-only report is published every 20 server ticks. Never fire during a gap.
+    // Allow a late packet to arrive, but disarm completely after a second missed period.
+    static Report freshness(int ticks) {
+        return ticks <= 20 ? Report.CURRENT : ticks <= 40 ? Report.WAIT : Report.EXPIRED;
+    }
+
     boolean ready(TacticalHoloFrame f) {
         return f.seatDesignates() && !f.foreignTarget && f.lock == LockState.LOCKED && f.ship.isPresent()
-                && f.reportHeldTicks <= 20 && f.banks.fireAllBearing().enabled()
+                && freshness(f.reportHeldTicks) == Report.CURRENT && f.banks.fireAllBearing().enabled()
                 && f.readiness.filter(r -> r.targetKnown() && r.banks().stream().anyMatch(b ->
                         b.readyBearing() > 0 && (refusedBanks & 1 << b.bank().index()) == 0))
                         .isPresent();
@@ -119,11 +129,15 @@ final class TacticalVolley {
             cease("lock_changed");
             return;
         }
+        Report report = freshness(f.reportHeldTicks);
         if (salvo.mapVersion() != 0 && salvo.mapVersion() != TargetDesk.version(f)
-                || f.reportHeldTicks > 20 || f.science.flatMap(r -> r.solution())
+                || report == Report.EXPIRED || f.science.flatMap(r -> r.solution())
                 .filter(s -> s.contact().equals(f.designated.token()) && !s.staleSubsystem()
                         && s.tier() == ScanTier.DEEP).isEmpty()) {
             cease("scan_expired");
+            return;
+        }
+        if (report == Report.WAIT) {
             return;
         }
         int network = 0;
