@@ -1671,16 +1671,8 @@ final class BridgeTactical {
     }
 
     private String partProgress() {
-        int total = 0, down = 0;
-        for (var part : parts) {
-            if (part.picked(selection)) {
-                total++;
-                if (part.hp() == 0) {
-                    down++;
-                }
-            }
-        }
-        return total == 0 ? upper(f.lockWord()) : word("out_count", down, total).getString();
+        var count = TacticalVolley.progress(selection, parts, networks(contact(f)));
+        return count.total() == 0 ? upper(f.lockWord()) : word("out_count", count.down(), count.total()).getString();
     }
 
     private void progress(int y) {
@@ -1695,17 +1687,9 @@ final class BridgeTactical {
             value = percent >= 0 ? percent / 100.0 : band.bandCount() == 0 ? 0
                     : (double) band.litSegments() / band.bandCount();
         } else {
-            int total = 0, down = 0;
-            for (var part : parts) {
-                if (part.picked(selection)) {
-                    total++;
-                    if (part.hp() == 0) {
-                        down++;
-                    }
-                }
-            }
-            shown = total == 0 ? "?" : down + " / " + total;
-            value = total == 0 ? 0 : down / (double) total;
+            var count = TacticalVolley.progress(selection, parts, networks(contact(f)));
+            shown = count.total() == 0 ? "?" : count.down() + " / " + count.total();
+            value = count.total() == 0 ? 0 : count.down() / (double) count.total();
         }
         g.text(shielded ? t("her_shield") : t("knocked_out"), b.x(), y + g.u(5), b.w() * .55, INK);
         g.right(shown, b.right(), y + g.u(5), b.w() * .45, WHITE);

@@ -5,7 +5,9 @@ import dev.voidcraft.adapter.fabric.client.tactical.FireResultClientState;
 import dev.voidcraft.model.firecontrol.SalvoCount;
 import dev.voidcraft.model.firecontrol.SalvoResult;
 import dev.voidcraft.model.lock.LockState;
+import dev.voidcraft.model.sensor.PowerNetworkReading;
 import dev.voidcraft.model.sensor.ScanTier;
+import dev.voidcraft.model.sensor.SubsystemClass;
 import dev.voidcraft.model.targeting.AimSpec;
 import java.util.List;
 
@@ -29,6 +31,37 @@ final class TacticalVolley {
 
     boolean active() {
         return order != null;
+    }
+
+    record Progress(int total, int down, int left) {
+    }
+
+    // Match TargetSolutionService.networkEntries on both the primary mask and the detailed survey.
+    static Progress progress(AimSpec.Salvo salvo, List<TargetDesk.Part> parts, List<PowerNetworkReading> networks) {
+        PowerNetworkReading network = null;
+        if (salvo != null && salvo.networkIndex() != 0) {
+            for (var bus : networks) {
+                if (bus.index() == salvo.networkIndex() && bus.version() == salvo.networkVersion()) {
+                    network = bus;
+                    break;
+                }
+            }
+            if (network == null) {
+                return new Progress(0, 0, 0);
+            }
+        }
+        int total = 0, down = 0, left = 0;
+        for (var part : parts) {
+            boolean selected = network == null ? part.picked(salvo) : part.on(network)
+                    && (part.type() == SubsystemClass.POWER_PLANT || part.type() == SubsystemClass.POWER_STORAGE
+                    || salvo.destroy() && part.type() == SubsystemClass.POWER);
+            if (selected) {
+                total++;
+                down += part.hp() == 0 ? 1 : 0;
+                left += part.hp() > 0 ? 1 : 0;
+            }
+        }
+        return new Progress(total, down, left);
     }
 
     static boolean disableComplete(AimSpec.Salvo salvo, boolean outOfFight) {
@@ -154,19 +187,7 @@ final class TacticalVolley {
         if (report == Report.WAIT) {
             return;
         }
-        int network = 0;
-        for (var bus : TargetDesk.networks(TargetDesk.contact(f))) {
-            if (bus.index() == salvo.networkIndex() && bus.version() == salvo.networkVersion()) {
-                network = bus.members();
-            }
-        }
-        int left = 0;
-        for (var part : parts) {
-            if (part.hp() > 0 && (part.picked(salvo)
-                    || part.index() < 16 && (network & 1 << part.index()) != 0)) {
-                left++;
-            }
-        }
+        int left = progress(salvo, parts, TargetDesk.networks(TargetDesk.contact(f))).left();
         if (left == 0) {
             cease("no_live_parts");
             return;
