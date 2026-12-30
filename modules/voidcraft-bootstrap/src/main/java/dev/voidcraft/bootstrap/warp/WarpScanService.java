@@ -273,6 +273,72 @@ final class WarpScanService {
     }
 
     /**
+     * ADR-0187 D18: one of her departed wakes, under the handle her crew were shown it.
+     *
+     * @param handle the wake's handle in her latest picture
+     * @param wake the wake
+     */
+    record SeenWake(int handle, WarpWakes.Wake wake) {
+        SeenWake {
+            Objects.requireNonNull(wake, "wake");
+        }
+    }
+
+    /**
+     * ADR-0187 D18: what one reading ship's latest picture shows of one other ship, for a follow through warp.
+     *
+     * @param status her scanner as the pass found it
+     * @param field the row of the other ship's forming field, by the handle it was shown under
+     * @param wake the other ship's youngest departed wake that the picture shows
+     */
+    record Seen(WarpScanProjection.Status status, Optional<Read> field, Optional<SeenWake> wake) {
+        Seen {
+            Objects.requireNonNull(status, "status");
+            Objects.requireNonNull(field, "field");
+            Objects.requireNonNull(wake, "wake");
+        }
+    }
+
+    /**
+     * ADR-0187 D18: what a reading ship's own scanner showed of one other ship in its latest pass, for PURSUE's and
+     * ENGAGE ALL's follow through warp: only rows her crew were shown, nothing of her route. A departed wake whose
+     * handle a field's row also shows is left out, because SLIPSTREAM resolves a field's handle first and the press
+     * would chase that field's ship instead.
+     *
+     * @param observer a reading ship
+     * @param target the ship followed
+     * @return what her picture shows of her; empty when she has made no pass (a ship with no scanner and no crew)
+     */
+    Optional<Seen> seenOf(ShipKey observer, ShipKey target) {
+        Objects.requireNonNull(target, "target");
+        Book book = books.get(Objects.requireNonNull(observer, "observer"));
+        if (book == null || book.latest == null) {
+            return Optional.empty();
+        }
+        java.util.Set<Integer> rows = new java.util.HashSet<>();
+        book.latest.rows().forEach(row -> rows.add(row.handle()));
+        java.util.Set<Integer> wakeRows = new java.util.HashSet<>();
+        book.latest.wakes().forEach(row -> wakeRows.add(row.handle()));
+        Optional<Read> field = Optional.empty();
+        Integer handle = book.handles.get(target);
+        if (handle != null && rows.contains(handle)) {
+            field = Optional.ofNullable(book.now.get(handle));
+        }
+        Optional<SeenWake> wake = Optional.empty();
+        for (Map.Entry<Integer, WarpWakes.Wake> entry : book.wakesNow.entrySet()) {
+            WarpWakes.Wake each = entry.getValue();
+            if (!each.ship().equals(target) || each.end() != WarpWakes.End.DEPARTED
+                    || !wakeRows.contains(entry.getKey()) || rows.contains(entry.getKey())) {
+                continue;
+            }
+            if (wake.isEmpty() || each.tick() > wake.get().wake().tick()) {
+                wake = Optional.of(new SeenWake(entry.getKey(), each));
+            }
+        }
+        return Optional.of(new Seen(book.latest.status(), field, wake));
+    }
+
+    /**
      * @param observer a reading ship
      * @return her latest picture as nobody aboard would be shown it, for inspection
      */

@@ -378,4 +378,60 @@ class WarpScanServiceTest {
         assertEquals(-2_000, wake.at().z(), 1e-6, "due north, 2 km");
         assertEquals(ComponentGrade.SUPERCAPITAL, wake.sensor());
     }
+    /**
+     * ADR-0187 D18: a follow through warp sees of one ship only what her own scanner's latest picture showed her crew:
+     * the row of her forming field and the row of her departed wake, under the handles they were shown.
+     */
+    @Test
+    void aFollowSeesOnlyTheRowsHerPictureShowsOfOneShip() {
+        WarpScanService service = new WarpScanService();
+        assertEquals(Optional.empty(), service.seenOf(OURS, HERS), "a ship that never read has no picture");
+        service.pictures(List.of(observer(ComponentGrade.CAPITAL)), List.of(charging(HERS, 3_000, Warp.Kind.NORMAL)),
+                (s, p) -> false, 20);
+        WarpScanService.Seen seen = service.seenOf(OURS, HERS).orElseThrow();
+        assertEquals(WarpScanProjection.Status.READING, seen.status());
+        assertEquals(service.readNow(OURS, HERS).getAsInt(), seen.field().orElseThrow().handle());
+        assertEquals(Optional.empty(), seen.wake());
+        assertEquals(Optional.empty(), service.seenOf(OURS, THIRD).orElseThrow().field(), "another ship is not her");
+        service.pictures(List.of(observer(ComponentGrade.CAPITAL)), List.of(charging(HERS, 3_000, Warp.Kind.NORMAL)),
+                (ship, player) -> ship.equals(HERS), 40);
+        assertEquals(Optional.empty(), service.seenOf(OURS, HERS).orElseThrow().field(), "hidden, she is not seen");
+        WarpScanService blind = new WarpScanService();
+        blind.pictures(List.of(new WarpScanService.Observer(OURS, new WorldPoint(0, 100, 0),
+                WarpScanProjection.Status.UNPOWERED, Optional.of(ComponentGrade.CAPITAL), List.of())),
+                List.of(charging(HERS, 3_000, Warp.Kind.NORMAL)), (s, p) -> false, 20);
+        assertEquals(WarpScanProjection.Status.UNPOWERED, blind.seenOf(OURS, HERS).orElseThrow().status());
+        assertEquals(Optional.empty(), blind.seenOf(OURS, HERS).orElseThrow().field());
+    }
+
+    /** Her departed wake, the youngest; never an arrival, and never one whose handle a field's row also shows. */
+    @Test
+    void aFollowSeesHerDepartedWake() {
+        WarpWakes wakes = new WarpWakes();
+        wakes.left(new WarpWakes.Wake(HERS, WarpWakes.End.ARRIVED, new WorldPoint(1_000, 100, 0), LEG, 0,
+                Warp.Kind.NORMAL, 3));
+        wakes.left(new WarpWakes.Wake(HERS, WarpWakes.End.DEPARTED, new WorldPoint(2_000, 100, 0), LEG, 10,
+                Warp.Kind.TRANSWARP, 6));
+        WarpScanService service = new WarpScanService();
+        service.pictures(List.of(observer(ComponentGrade.SUPERCAPITAL)), List.of(), wakes, (s, p) -> false, 100);
+        WarpScanService.SeenWake wake = service.seenOf(OURS, HERS).orElseThrow().wake().orElseThrow();
+        assertEquals(WarpWakes.End.DEPARTED, wake.wake().end());
+        assertEquals(6, wake.wake().factor());
+        assertTrue(service.resolveWake(OURS, wake.handle()).isPresent());
+        WarpScanService capital = new WarpScanService();
+        capital.pictures(List.of(observer(ComponentGrade.CAPITAL)), List.of(), wakes, (s, p) -> false, 100);
+        assertEquals(Optional.empty(), capital.seenOf(OURS, HERS).orElseThrow().wake(), "a capital reads no wake");
+        // Field and wake handles are counted apart, and SLIPSTREAM resolves a field first: a wake under a number a
+        // field's row also shows would chase that field's ship, so it is not followed by.
+        WarpWakes departed = new WarpWakes();
+        departed.left(new WarpWakes.Wake(HERS, WarpWakes.End.DEPARTED, new WorldPoint(2_000, 100, 0), LEG, 10,
+                Warp.Kind.TRANSWARP, 6));
+        WarpScanService clash = new WarpScanService();
+        clash.pictures(List.of(observer(ComponentGrade.SUPERCAPITAL)),
+                List.of(charging(THIRD, 3_000, Warp.Kind.NORMAL)), departed, (s, p) -> false, 100);
+        int field = clash.readNow(OURS, THIRD).getAsInt();
+        assertEquals(1, field);
+        assertTrue(clash.resolveWake(OURS, 1).isPresent(), "her wake is wake 1, as THIRD's field is field 1");
+        assertEquals(Optional.empty(), clash.seenOf(OURS, HERS).orElseThrow().wake());
+    }
 }
