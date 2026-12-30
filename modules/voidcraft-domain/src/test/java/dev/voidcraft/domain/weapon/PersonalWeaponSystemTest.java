@@ -101,7 +101,8 @@ class PersonalWeaponSystemTest {
         ports = new WeaponFireTestShipPorts(handle, frame);
         MaterialCatalog materials = new MaterialCatalog();
         materials.register(WeaponRaycastFixture.STONE, new dev.voidcraft.model.damage.MaterialProfile(
-                new dev.voidcraft.model.damage.MaterialId("test", "armor"), 1024, 4096, 500, BlockTypeId.AIR));
+                new dev.voidcraft.model.damage.MaterialId("test", "armor"), 1024, 4096, 500,
+                new BlockTypeId("voidcraft", "slag")));
         damage = new DamageEngine(ports, ports, blocks, registry, shields, shieldPower, materials,
                 DamageConfig.defaults(DamageTier.S), ProtectionPolicy.ALLOW_ALL,
                 new DamageState(DamageRuntimeConfig.defaults()), new BoundedInvalidationQueue(64), Optional.empty());

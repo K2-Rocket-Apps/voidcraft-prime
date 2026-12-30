@@ -22,7 +22,7 @@ Attack fires immediately. Each new press restarts a sweep or launches another ro
 
 ## Max-power breaches
 
-The default and the Max stress preset use 65,536× ship energy. At that multiplier only, the AX-07 uses the catalog's cobblestone response for solid ship cells. Actual material identity, stored health scale, component locations, secondary proposals, protection, shields and hull fields stay intact. Select a lower multiplier to test the real armor values. The server applies this rule to AX-07 primary hits, leaving other weapons and secondary explosions on their usual rules.
+The default and the Max stress preset use 65,536× ship energy. At that multiplier only, the AX-07 uses the catalog's cobblestone strike cost and air remnant for solid ship cells. Actual material identity, stored health scale, component locations, secondary proposals, protection, shields and hull fields stay intact. Select a lower multiplier to test the real armor values. The server applies this rule to AX-07 primary hits, leaving other weapons and secondary explosions on their usual rules.
 
 Once an initial beam has removed hull material, its unspent exit energy opens a breach centered on the first damaged cell. Penetrator uses radius 4. Scatter uses radius 5 per successful initial ray. Heavy Beam uses radius 10 at its default diameter, scaling with the width control. Additional sweep probes stay narrow. A torpedo uses the selected blast radius up to 16. These are distances in blocks, not guaranteed removals. All volumes use the native damage engine. A single click schedules the whole event, so give it time to finish before evaluating the hole.
 
