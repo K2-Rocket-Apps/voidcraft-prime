@@ -25,6 +25,7 @@ import dev.voidcraft.model.firecontrol.FireResult;
 import dev.voidcraft.model.firecontrol.SalvoCount;
 import dev.voidcraft.model.sensor.IffRelation;
 import dev.voidcraft.model.sensor.PowerNetworkReading;
+import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.sensor.SensorMode;
 import dev.voidcraft.adapter.fabric.bridge.TacticalFleetLinks.Action;
 import dev.voidcraft.model.sensor.SubsystemClass;
@@ -1001,7 +1002,7 @@ final class BridgeTactical {
         g.button(name, relation, false, true);
         g.hit(name, () -> show(HoloPage.BATTLESPACE), null);
         if (table.warming) {
-            incoming(name);
+            incoming(name, box);
             return;
         }
         if (f.designated == null) {
@@ -1183,7 +1184,7 @@ final class BridgeTactical {
                 ? WHITE : charge == 0 ? RED : 0x45c8ff;
     }
 
-    private void incoming(Box header) {
+    private void incoming(Box header, Box box) {
         long current = f.seatDesignates() ? f.designated.token().value() : -1;
         long expected = table.reveal.preview(current, f.nowMs);
         int mid = header.y() + header.h() / 2;
@@ -1203,10 +1204,34 @@ final class BridgeTactical {
                             ship.positionY() - f.ownY);
                     g.right(upper(TacticalHoloFrame.range(d)), header.right() - 5, mid, header.w() * .3, DIM);
                 }
+                if (!sheetOpen && lead > 0) {
+                    var tier = f.science.isEmpty() ? null
+                            : TacticalReveal.previewTier(expected, f.science.get().knowledge().contacts(),
+                                    f.reportHeldTicks);
+                    incomingReadout(box, lead * .001, tier);
+                }
                 return;
             }
         }
         g.text(t("scanning_her"), header.x() + g.u(18), mid, header.w() * .68, DIM);
+    }
+
+    // Start the frame with the contact bar. No controls, ability checks or rows from the old designation.
+    private void incomingReadout(Box box, double age, ScanTier tier) {
+        int top = box.y() + g.u(43) + g.u(assessmentMotion.height + 7);
+        int space = box.bottom() - top - g.u(8);
+        if (space < g.u(44)) {
+            return;
+        }
+        int w = Math.min(g.u(140), (int) (box.w() * .6));
+        double arrive = BridgeGlass.out(age / .42);
+        Box facts = readoutBox(box.x() + g.u(3), top, w, space, detail ? space / g.k : 17,
+                arrive, BridgeGlass.out((age - .08) / .45));
+        double alpha = g.p.alpha;
+        g.p.alpha *= arrive;
+        g.readoutFrame(facts, 0, detail);
+        readoutBadge(facts, tier);
+        g.p.alpha = alpha;
     }
 
     String infoState() {
@@ -1456,13 +1481,17 @@ final class BridgeTactical {
             double arrive = still ? 1 : BridgeGlass.out(elapsed / .42);
             double unfold = still ? 1 : BridgeGlass.out((elapsed - .08) / .45);
             readHeight += ((detail ? space / g.k : 17) - readHeight) * (still ? 1 : 1 - Math.exp(-12 * dt));
-            int extent = Math.min(space, g.u(17 + (readHeight - 17) * unfold));
-            int width = Math.min(g.u(150), w + g.u(10));
             double alpha = g.p.alpha;
             g.p.alpha *= arrive;
-            assessmentDetails(new Box(x - g.u(24 * (1 - arrive)), top, width, extent), elapsed, dt);
+            assessmentDetails(readoutBox(x, top, w, space, readHeight, arrive, unfold), elapsed, dt);
             g.p.alpha = alpha;
         }
+    }
+
+    private Box readoutBox(int x, int top, int w, int space, double height, double arrive, double unfold) {
+        int extent = Math.min(space, g.u(17 + (height - 17) * unfold));
+        int width = Math.min(g.u(150), w + g.u(10));
+        return new Box(x - g.u(24 * (1 - arrive)), top, width, extent);
     }
 
     private void assessmentShields(int l, int r, int y, int bar, int colour, double dt, boolean still, boolean deep) {
@@ -1585,17 +1614,11 @@ final class BridgeTactical {
         return t(outOfFight() ? "intact" : "working");
     }
 
-    private void assessmentDetails(Box facts, double age, double dt) {
+    private void readoutBadge(Box facts, ScanTier tier) {
         int x = facts.x(), y = facts.y(), r = facts.right();
-        Box fold = new Box(x, y, facts.w(), g.u(16));
-        readHover += ((f.over(fold) ? 1 : 0) - readHover) * (1 - Math.exp(-14 * dt));
-        g.readoutFrame(facts, readHover, detail);
-        g.hit(facts, null, null);
-        g.hit(fold, () -> detail = !detail, null);
-        var current = contact(f);
-        String depth = current == null ? "?" : current.tier() == dev.voidcraft.model.sensor.ScanTier.DEEP
-                ? t("deep_scanned") : upper(word("depth." + lower(current.tier())));
-        int colour = current == null ? DIM : switch (current.tier()) {
+        String depth = tier == null ? "?" : tier == ScanTier.DEEP
+                ? t("deep_scanned") : upper(word("depth." + lower(tier)));
+        int colour = tier == null ? DIM : switch (tier) {
             case DEEP -> GREEN;
             case BETTER -> CYAN;
             default -> GOLD;
@@ -1606,6 +1629,17 @@ final class BridgeTactical {
         g.paint(badge, y + g.u(3), width, g.u(11), 2, colour, blend(0x061019, colour, .25),
                 blend(0x061019, colour, .12), .95, .9, .7);
         g.print(depth, badge + width * .5 + .5 * g.k, y + 8.5 * g.k, width - g.u(5), 1, colour, 1);
+    }
+
+    private void assessmentDetails(Box facts, double age, double dt) {
+        int x = facts.x(), y = facts.y();
+        Box fold = new Box(x, y, facts.w(), g.u(16));
+        readHover += ((f.over(fold) ? 1 : 0) - readHover) * (1 - Math.exp(-14 * dt));
+        g.readoutFrame(facts, readHover, detail);
+        g.hit(facts, null, null);
+        g.hit(fold, () -> detail = !detail, null);
+        var current = contact(f);
+        readoutBadge(facts, current == null ? null : current.tier());
         if (facts.h() <= g.u(17)) {
             return;
         }

@@ -1,10 +1,32 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
+import dev.voidcraft.contract.sensor.ContactProjection;
+import dev.voidcraft.model.sensor.Confidence;
+import dev.voidcraft.model.sensor.ContactState;
+import dev.voidcraft.model.sensor.ContactToken;
+import dev.voidcraft.model.sensor.Provenance;
+import dev.voidcraft.model.sensor.ScanTier;
+import dev.voidcraft.model.station.CommandDomain;
+import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class TacticalRevealTest {
+    @Test
+    void incomingBadgeCanOnlyUseThePickedContactsCurrentTier() {
+        var old = new ContactProjection(new ContactToken(2), ContactState.TRACKED, ScanTier.DEEP, Confidence.FULL,
+                1, Provenance.OWN_SENSORS, Set.of(CommandDomain.WEAPONS), List.of());
+        var next = new ContactProjection(new ContactToken(5), ContactState.TRACKED, ScanTier.BETTER, Confidence.FULL,
+                35, Provenance.OWN_SENSORS, Set.of(CommandDomain.WEAPONS), List.of());
+        assertEquals(ScanTier.BETTER, TacticalReveal.previewTier(5, List.of(old, next), 5));
+        assertNull(TacticalReveal.previewTier(5, List.of(old), 0));
+        assertNull(TacticalReveal.previewTier(5, List.of(old, next), 6));
+        assertNull(TacticalReveal.previewTier(0, List.of(old, next), 0));
+    }
+
     @Test
     void previewOnlyTheExplicitPickWhileWaitingForTheServer() {
         var reveal = new TacticalReveal();
