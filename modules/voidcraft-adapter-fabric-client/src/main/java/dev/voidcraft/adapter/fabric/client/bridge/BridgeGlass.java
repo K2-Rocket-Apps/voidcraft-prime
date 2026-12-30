@@ -29,8 +29,52 @@ final class BridgeGlass {
     final double k;
     final double time;
     double entering;
+    private final KeyMotion keys;
 
-    private double entrance(double x, double y) {
+    /** Retain only keys drawn last frame. Contact labels can move to a new box on every frame. */
+    static final class KeyMotion {
+        private final java.util.Map<Box, State> states = new java.util.HashMap<>();
+        private long frame, now;
+        private Box held;
+
+        private static final class State {
+            long seen, at, clicked = Long.MIN_VALUE / 2;
+            double on, hover, press;
+        }
+
+        void begin(long millis) {
+            states.values().removeIf(state -> state.seen != frame);
+            frame++;
+            now = millis;
+        }
+
+        void press(Box box, long when) {
+            held = box;
+            State state = states.get(box);
+            if (state != null) {
+                state.clicked = when;
+                state.press = Math.max(.55, state.press);
+            }
+        }
+
+        void release() {
+            held = null;
+        }
+
+        private State step(Box b, boolean on, boolean hot, boolean still) {
+            var state = states.computeIfAbsent(b, unused -> new State());
+            double dt = state.seen == 0 || still ? 10 : Math.max(0, (now - state.at) * .001);
+            boolean down = b.equals(held);
+            state.on += ((on ? 1 : 0) - state.on) * (1 - Math.exp(-16 * dt));
+            state.hover += ((hot ? 1 : 0) - state.hover) * (1 - Math.exp(-14 * dt));
+            state.press += ((down ? 1 : 0) - state.press) * (1 - Math.exp(-(down ? 60 : 12) * dt));
+            state.at = now;
+            state.seen = frame;
+            return state;
+        }
+    }
+
+    double entrance(double x, double y) {
         if (entering >= 1 || x < rail.x() || y < rail.y() || y >= rail.bottom()) {
             return 1;
         }
@@ -43,7 +87,9 @@ final class BridgeGlass {
         return 16 * k * (1 - entrance(x, y));
     }
 
-    BridgeGlass(TacticalHoloFrame frame) {
+    BridgeGlass(TacticalHoloFrame frame, KeyMotion motion) {
+        keys = motion;
+        keys.begin(frame.nowMs);
         f = frame;
         p = f.pen;
         w = f.layout.width();
@@ -145,17 +191,66 @@ final class BridgeGlass {
         double fade = panel ? 1 : entrance(b.x(), b.y());
         double dy = panel ? 0 : 16 * k * (1 - fade);
         double x = b.x(), y = b.y() + dy, w = b.w(), h = b.h(), r = x + w, v = y + h;
-        double c = Math.min(u(panel ? 5 : 4), Math.min(w, h) / 2);
+        paint(x, y, w, h, panel ? 5 : 4, edge, top, bottom, opacity * fade, strength * fade, panel ? .7 : .85);
+    }
+
+    private void paint(double x, double y, double w, double h, double corner, int edge, int top, int bottom,
+            double opacity, double strength, double width) {
+        double r = x + w, v = y + h;
+        double c = Math.min(k * corner, Math.min(w, h) / 2);
         double[] path = {x + c, y, r, y, r, v - c, r - c, v, x, v, x, y + c};
         p.normal();
-        int steps = panel ? 24 : 9;
+        int steps = Math.max(9, Math.min(40, (int) h));
         for (int i = 0; i < steps; i++) {
             double ay = i * h / steps, by = (i + 1) * h / steps;
             p.quad(x + Math.max(0, c - ay), y + ay, r - Math.max(0, ay + c - h), y + ay,
                     r - Math.max(0, by + c - h), y + by, x + Math.max(0, c - by), y + by,
-                    blend(top, bottom, (i + .5) / steps), opacity * fade);
+                    blend(top, bottom, (i + .5) / steps), opacity);
         }
-        p.outline(path, 6, edge, strength * fade, k * (panel ? .7 : .85));
+        p.outline(path, 6, edge, strength, k * width);
+    }
+
+    private void glow(double x, double y, double w, double h, double size, int tint, double alpha) {
+        p.additive();
+        double d = size * k;
+        for (int i = 0; i < 8; i++) {
+            double a = alpha * (1 - (i + .5) / 8.);
+            fill(x - d, y - (i + 1) * d / 8, w + 2 * d, d / 8, tint, a);
+            fill(x - d, y + h + i * d / 8, w + 2 * d, d / 8, tint, a);
+        }
+        p.normal();
+    }
+
+    void button(Box b, int tint, boolean selected, boolean live) {
+        var s = keys.step(b, selected, f.over(b) && live, f.config.motionReduced());
+        double pad = s.press * 1.1 * k, fade = entrance(b.x(), b.y());
+        double x = b.x() + pad, y = b.y() + lift(b.x(), b.y()) + pad;
+        double w = b.w() - 2 * pad, h = b.h() - 2 * pad;
+        int top = blend(0x123140, tint, .10 + .42 * s.on + .10 * s.hover);
+        int bottom = blend(0x081722, tint, .03 + .26 * s.on + .06 * s.hover);
+        if (s.on > .02) {
+            glow(x, y, w, h, 3.5, tint, .20 * s.on * fade);
+        }
+        double lit = Math.max(s.on, s.press);
+        int edge = blend(live ? 0x2f7f9c : 0x24424f, tint, .25 + .75 * Math.max(lit, s.hover * .6));
+        paint(x, y, w, h, 4, edge, top, bottom, (live ? .96 : .5) * fade, (live ? .55 + .45 * lit : .5) * fade, .8);
+        if (s.on > .02) {
+            p.line(x + 4 * k, y + .6 * k, x + w, y + .6 * k, blend(tint, WHITE, .45), .9 * s.on * fade, 1.2 * k);
+        }
+        double q = Math.max(0, (f.nowMs - s.clicked) / 420.);
+        if (q < 1 && !f.config.motionReduced() && !f.config.flashReduced()) {
+            p.additive();
+            double right = x + w * (1 - Math.pow(1 - q, 3)), left = Math.max(x, right - w * .45);
+            double step = (right - left) / 16;
+            for (int i = 0; i < 16; i++) {
+                double u = (i + .5) / 16;
+                fill(left + step * i, y + k, step, h - 2 * k, blend(tint, WHITE, u), .42 * u * (1 - q));
+            }
+            double a = x - 3 * k * q, l = y - 3 * k * q, r = x + w + 3 * k * q, d = y + h + 3 * k * q;
+            double c = 4 * k;
+            p.outline(new double[] {a + c, l, r, l, r, d - c, r - c, d, a, d, a, l + c}, 6, tint, .7 * (1 - q), k);
+            p.normal();
+        }
     }
 
     void plate(Box b, int edge, double light, boolean lit) {
@@ -194,10 +289,9 @@ final class BridgeGlass {
     }
 
     void key(Box b, String name, int rgb, boolean selected, Runnable action) {
-        boolean hot = f.over(b) && action != null;
-        plate(b, action == null ? DIM : rgb, selected ? .36 : hot ? .24 : .095, selected || hot);
+        button(b, rgb, selected, action != null);
         print(name, b.x() + b.w() / 2.0, b.y() + b.h() / 2.0, b.w() - 5, 1,
-                action == null ? DIM : selected || hot ? WHITE : INK, 1);
+                action == null ? DIM : selected ? WHITE : blend(INK, rgb, .12), 1);
         hit(b, action, null);
     }
 
@@ -208,21 +302,20 @@ final class BridgeGlass {
     void fire(Box b, String name, Runnable action, boolean hold) {
         int tint = hold ? GOLD : 0xff3b48;
         double beat = .5 + .5 * Math.sin(time * (hold ? 9 : 3.2));
-        double dy = lift(b.x(), b.y());
-        double x = b.x(), y = b.y() + dy, w = b.w(), h = b.h(), mid = y + h * .5;
+        var state = keys.step(b, hold, f.over(b), f.config.motionReduced());
+        double d = state.press * k;
+        double x = b.x() + d * 1.5, y = b.y() + lift(b.x(), b.y()) + d * 1.2;
+        double w = b.w() - d * 3, h = b.h() - d * 2.4, mid = y + h * .5;
         double fade = entrance(b.x(), b.y());
         if (action != null) {
-            for (int i = 0; i < 7; i++) {
-                double a = (.16 + .16 * beat) * (1 - i / 7.0) * fade;
-                fill(x - 6 * k, y - i * k, w + 12 * k, k, tint, a);
-                fill(x - 6 * k, y + h + i * k, w + 12 * k, k, tint, a);
-            }
+            glow(x, y, w, h, 6, tint, (.16 + .16 * beat) * fade);
         }
-        surface(b, blend(tint, WHITE, .55), blend(tint, WHITE, hold ? .02 : .12),
-                blend(tint, 0x1a0206, .62), 1, 1, false);
+        paint(x, y, w, h, 7, blend(tint, WHITE, .55), blend(tint, WHITE, hold ? .02 : .12),
+                blend(tint, 0x1a0206, .62), fade, fade, 1.2);
         for (int i = 0; i < 10; i++) {
             fill(x + 7 * k, y + k + h * .042 * i, w - 8 * k, h * .042, WHITE, (.2 - .017 * i) * fade);
         }
+        p.additive();
         double span = 15 * k;
         double offset = (time * (hold ? -34 : 20) % 15 + 15) % 15 * k;
         for (double left = x + offset; left + 13 * k <= x + w - 4 * k; left += span) {
@@ -234,7 +327,12 @@ final class BridgeGlass {
             p.quad(left, top, right, top, tip + 5 * k, mid, tip, mid, WHITE, al);
             p.quad(tip, mid, tip + 5 * k, mid, right, bot, left, bot, WHITE, al);
         }
-        print(name, x + w * .5 + k, b.y() + h * .5, w - 8 * k, 2, WHITE, 1);
+        double elapsed = (f.nowMs - state.clicked) / 450.;
+        if (elapsed >= 0 && elapsed < 1 && !f.config.flashReduced() && !f.config.motionReduced()) {
+            fill(x, y, w, h, WHITE, .5 * (1 - elapsed));
+        }
+        p.normal();
+        print(name, x + w * .5 + k, b.y() + b.h() * .5, w - 8 * k, 2, WHITE, 1);
         if (action == null) {
             surface(b, 0x0a1218, 0x0a1218, 0x0a1218, .78, .78, false);
         }

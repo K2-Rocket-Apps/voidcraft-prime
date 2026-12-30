@@ -190,6 +190,8 @@ public final class CombatAudioClient {
         // Keep the station cues distinct from the spatial sounds, and preserve critical alarms.
         return play.volume() * switch (play.cue()) {
             case BEAM_IMPACT, PROJECTILE_IMPACT, TURRET_LOCK -> .055f;
+            case EXPLOSION, SHIELD_COLLAPSE -> .10f;
+            case PHASER_FIRE, PHASER_FIRE_LIGHT, PHASER_FIRE_CAPITAL, TORPEDO_LAUNCH -> .14f;
             case SHIELD_IMPACT, HULL_IMPACT_LIGHT, HULL_IMPACT_HEAVY -> .13f;
             case ALERT_CAUTION -> .09f;
             case ALERT_WARNING -> .35f;

@@ -16,7 +16,7 @@ import dev.voidcraft.client.tactical.ShieldPowerControl;
 import dev.voidcraft.client.tactical.holo.HoloLayout.Box;
 import dev.voidcraft.client.tactical.holo.HoloPage;
 import dev.voidcraft.client.tactical.holo.WeaponFamily;
-import dev.voidcraft.model.firecontrol.FireOutcome;
+import dev.voidcraft.model.firecontrol.FireResult;
 import dev.voidcraft.model.firecontrol.SalvoCount;
 import dev.voidcraft.model.sensor.SensorMode;
 import dev.voidcraft.model.sensor.SubsystemClass;
@@ -41,6 +41,7 @@ final class BridgeTactical {
     private List<Part> parts;
     private AimSpec.Salvo selection;
     private int face, overlay;
+    final BridgeGlass.KeyMotion motion = new BridgeGlass.KeyMotion();
     private boolean full, detail = true, info, follow = true;
     private long changed;
     private HoloPage page;
@@ -158,7 +159,7 @@ final class BridgeTactical {
 
     void render(TacticalHoloFrame frame, Minecraft client) {
         f = frame;
-        g = new BridgeGlass(f);
+        g = new BridgeGlass(f, motion);
         if (page != TacticalHoloScreen.page()) {
             page = TacticalHoloScreen.page();
             changed = f.nowMs;
@@ -229,6 +230,9 @@ final class BridgeTactical {
                     faceLabels(box);
                 }
             }
+            if (page == HoloPage.TARGET || page == HoloPage.BATTLESPACE) {
+                drawBanners(box);
+            }
             foot(box);
             if (!full) {
                 g.fill(box.right(), 0, g.w - box.right(), g.h, 0x030a11, 1);
@@ -281,7 +285,7 @@ final class BridgeTactical {
         for (HoloPage tab : HoloPage.values()) {
             Box at = cell(tabs, tab.ordinal(), 6, 3, h - 4);
             boolean selected = page == tab;
-            g.plate(at, CYAN, selected ? .37 : f.over(at) ? .25 : .105, selected);
+            g.button(at, CYAN, selected, true);
             int size = g.u(10);
             int x0 = at.x() + 3, y0 = at.y() + (at.h() - size) / 2;
             g.p.outline(new double[] {x0, y0, x0 + size, y0, x0 + size, y0 + size, x0, y0 + size},
@@ -334,7 +338,7 @@ final class BridgeTactical {
         int[] colour = {VIOLET, CYAN, RED, GOLD, RED, CYAN, VIOLET, CYAN};
         for (int i = 0; i < labels.length; i++) {
             Box key = cell(row, i, 8, row.y(), row.h());
-            g.plate(key, colour[i], g.f.over(key) ? .23 : .09, false);
+            g.button(key, colour[i], false, actions[i] != null);
             int split = labels[i].indexOf(' ');
             int keyWidth = g.u(i == 2 ? 20 : 11);
             if (split > 0) {
@@ -428,6 +432,73 @@ final class BridgeTactical {
             }
         }
         return count;
+    }
+
+    private final double[] systemLevels = new double[TargetGroup.values().length];
+    private final long[] systemUpdated = new long[systemLevels.length], systemLost = new long[systemLevels.length];
+    private final boolean[] systemDown = new boolean[systemLevels.length];
+    private long gaugeToken = -1;
+
+    private void systemTile(TargetGroup group, Box tile, int n, boolean selected) {
+        long token = f.designated == null ? -1 : f.designated.token().value();
+        if (token != gaugeToken) {
+            java.util.Arrays.fill(systemUpdated, 0);
+            java.util.Arrays.fill(systemLost, 0);
+            gaugeToken = token;
+        }
+        int i = group.ordinal(), tint = SYSTEM[i];
+        double health = 0;
+        boolean known = n > 0;
+        for (var part : parts) {
+            if (group.covers(part.type())) {
+                known &= part.hp() >= 0;
+                health += part.hp() > 0 ? Math.max(.2, Math.min(1, part.hp() / 100.)) : 0;
+            }
+        }
+        boolean out = known && health == 0;
+        if (out && !systemDown[i] && systemUpdated[i] > 0) {
+            systemLost[i] = f.nowMs;
+            String name = group == TargetGroup.PROPULSION ? t("engines") : upper(word("group." + lower(group)));
+            announce(name + " " + t("offline"), tint, true);
+        }
+        systemDown[i] = out;
+        double dt = systemUpdated[i] == 0 || f.config.motionReduced() ? 10 : (f.nowMs - systemUpdated[i]) * .001;
+        systemUpdated[i] = known ? f.nowMs : 0;
+        systemLevels[i] += (health / Math.max(1, n) - systemLevels[i]) * (1 - Math.exp(-7 * dt));
+        g.button(tile, out && !selected ? 0x5a2a2e : tint, selected, n > 0);
+        double k = g.k, x = tile.x(), y = tile.y() + g.lift(tile.x(), tile.y()), w = tile.w(), h = tile.h();
+        double fade = g.entrance(x, tile.y());
+        BridgeIcon.GROUP[i].draw(g, x + k * 10.5, y + k * 9, k * 11, out ? 0x7a4a4c : selected ? WHITE : tint,
+                fade * (n > 0 ? 1 : .4));
+        if (out || !known) {
+            g.right(out ? t("out") : "?", tile.right() - 4 * k, tile.y() + k * 9, w - 20 * k, out ? 0xff6a70 : DIM);
+        } else {
+            double full = w - 24 * k, value = systemLevels[i];
+            int colour = value > .6 ? GREEN : value > .3 ? GOLD : RED;
+            g.fill(x + 19 * k, y + 7 * k, full, 4 * k, 0x02070b, .8 * fade);
+            g.fill(x + 19 * k, y + 7 * k, full * value, 4 * k, colour, fade);
+            g.fill(x + 19 * k, y + 7 * k, full * value, 1.3 * k, WHITE, .35 * fade);
+        }
+        String label = group == TargetGroup.PROPULSION ? t("engines") : upper(word("group." + lower(group)));
+        int text = n == 0 ? DIM : selected ? WHITE : out ? 0x9a6a6c : blend(INK, tint, .12);
+        g.print(label, x + w * .5 + .5 * k, tile.bottom() - 6 * k, w - 3 * k, 1, text, 1);
+        if (out) {
+            g.p.line(x + 3 * k, y + h - 3 * k, x + w * .35, y + h * .55, 0xff6a70, .6 * fade, .8 * k);
+            g.p.line(x + w * .35, y + h * .55, x + w * .5, y + h * .62, 0xff6a70, .6 * fade, .8 * k);
+            g.p.line(x + w * .5, y + h * .62, x + w - 3 * k, y + 3 * k, 0xff6a70, .6 * fade, .8 * k);
+            g.p.line(x + w * .35, y + h * .55, x + w * .3, y + 2 * k, 0xff6a70, .45 * fade, .7 * k);
+        }
+        double q = (f.nowMs - systemLost[i]) / 1200.;
+        if (systemLost[i] > 0 && q < 1 && !f.config.flashReduced() && !f.config.motionReduced()) {
+            g.p.additive();
+            double pad = q * 5 * k;
+            double l = x - pad, r = x + w + pad, a = y - pad, d = y + h + pad, c = k * 4;
+            g.p.outline(new double[] {l + c, a, r, a, r, d - c, r - c, d, l, d, l, a + c}, 6, tint, 1 - q, 1.6 * k);
+            if (Math.sin(g.time * 40) > 0) {
+                g.fill(x, y, w, h, WHITE, .35 * (1 - q));
+            }
+            g.p.normal();
+        }
     }
 
     private String range() {
@@ -800,18 +871,7 @@ final class BridgeTactical {
                 Box tile = cell(b, index, 4, y, g.u(25));
                 boolean lit = selection != null && (selection.includes(group) || selection.whole()
                         && (index == 0 || index == 2 || index == 3));
-                int colour = SYSTEM[index];
-                g.plate(tile, colour, lit ? .35 : f.over(tile) ? .24 : .105, lit);
-                int cx = tile.x() + g.u(9), cy = tile.y() + g.u(8);
-                BridgeIcon.GROUP[index].draw(g, cx, cy, g.u(11), colour, n > 0 ? 1 : .4);
-                if (n > 0) {
-                    g.fill(cx + 8, cy - 2, tile.right() - cx - 13, 4, RED, .38);
-                    g.fill(cx + 8, cy - 2, (tile.right() - cx - 13) * count(group, true) / (double) n,
-                            4, GREEN, 1);
-                }
-                String label = group == TargetGroup.PROPULSION ? t("engines") : upper(word("group." + lower(group)));
-                g.print(label, tile.x() + tile.w() * .5, tile.y() + tile.h() * .76,
-                        tile.w() - 4, .96, n > 0 ? INK : DIM, 1);
+                systemTile(group, tile, n, lit);
                 g.hit(tile, n > 0 ? send(TacticalAimButtons.GROUP + index) : null,
                         n == 0 ? word("unknown") : word("known", count(group, true), n));
             }
@@ -1207,7 +1267,7 @@ final class BridgeTactical {
             var family = card.family();
             Box at = cell(b, i++, 3, y, g.u(29));
             boolean chosen = f.board.selected() == family;
-            g.plate(at, BridgeIcon.tint(family), chosen ? .29 : .13, chosen);
+            g.button(at, BridgeIcon.tint(family), chosen, true);
             BridgeIcon.weapon(family).draw(g, at.x() + g.u(9), at.y() + g.u(10), g.u(11),
                     BridgeIcon.tint(family), 1);
             g.print(upper(Component.translatable(family.nameKey())), at.x() + at.w() * .57,
@@ -1380,10 +1440,66 @@ final class BridgeTactical {
     }
 
     private final java.util.ArrayDeque<Entry> events = new java.util.ArrayDeque<>();
-    private long loggedSeat = -1, loggedBank = -1, loggedShot = -1, loggedContact = -1;
-    private FireOutcome loggedOutcome;
+    private long loggedSeat = -1, loggedBank = -1, loggedContact = -1;
+    private FireResult loggedShot;
     private int loggedHits, loggedBuses;
     private boolean loggedLock;
+
+    private record Banner(String text, int colour, boolean large, long at) {
+    }
+
+    private final java.util.Deque<Banner> banners = new java.util.ArrayDeque<>(2);
+
+    private void announce(String text, int colour, boolean large) {
+        if (banners.size() == 2) {
+            banners.removeLast();
+        }
+        banners.addFirst(new Banner(text, colour, large, f.nowMs));
+        logEvent(text, colour);
+    }
+
+    private void drawBanners(Box box) {
+        banners.removeIf(item -> f.nowMs - item.at > (item.large ? 2600 : 1700));
+        Banner first = banners.peekFirst();
+        for (var item : banners) {
+            double age = (f.nowMs - item.at) * .001, life = item.large ? 2.6 : 1.7;
+            double in = f.config.motionReduced() ? 1 : 1 - Math.pow(1 - Math.min(1, age / .22), 3);
+            double fade = Math.min(1, (life - age) / .35);
+            int size = item.large && length(item.text) * 2 * g.k < box.w() - 16 * g.k ? 2 : 1;
+            double h = (size == 2 ? 25 : 14) * g.k, y = box.y() + box.h() * (item.large ? .4 : .66) - h * .5;
+            if (item != first && item.large == first.large) {
+                y -= h + 3 * g.k;
+            }
+            double mid = box.x() + box.w() * .5, w = box.w() * in;
+            g.pass(BridgePrograms.GLASS);
+            for (int j = 0; j < 64; j++) {
+                double a = (1 - Math.abs((j + .5) / 32 - 1)) * fade;
+                double left = mid + (j - 32) * w / 64;
+                g.fill(left, y, w / 64, h, 0x03080c, .86 * a);
+                g.fill(left, y, w / 64, g.k, item.colour, a);
+                g.fill(left, y + h - g.k, w / 64, g.k, item.colour, a);
+            }
+            double wobble = 0;
+            if (!f.config.motionReduced() && !f.config.flashReduced()) {
+                if (age < .35) {
+                    g.p.additive();
+                    for (int j = 0; j < 30; j++) {
+                        double q = age / .35, x = box.x() + box.w() * q - (30 - j) * g.k;
+                        if (x >= box.x()) {
+                            g.fill(x, y, g.k, h, blend(item.colour, WHITE, j / 30.), .7 * (1 - q) * j / 30);
+                        }
+                    }
+                    g.p.normal();
+                }
+                wobble = item.large && age < .5 && Math.sin(age * 70) > .3 ? 1.2 * g.k : 0;
+            }
+            double alpha = g.p.alpha;
+            g.p.alpha *= in * fade;
+            g.print(item.text, mid + wobble, y + h * .5, box.w() - 16 * g.k, size,
+                    item.large ? blend(item.colour, WHITE, .55) : WHITE, 1);
+            g.p.alpha = alpha;
+        }
+    }
 
     private void logEvent(String message, int tint) {
         events.addFirst(new Entry(f.nowMs, message, tint));
@@ -1397,11 +1513,12 @@ final class BridgeTactical {
         boolean fresh = loggedSeat != seat;
         if (fresh || !screen.bound()) {
             events.clear();
+            banners.clear();
             loggedSeat = seat;
-            loggedContact = loggedBank = loggedShot = -1;
+            loggedContact = loggedBank = -1;
             loggedLock = false;
             loggedBuses = loggedHits = 0;
-            loggedOutcome = null;
+            loggedShot = null;
         }
         if (!screen.bound() || seat < 0) {
             return;
@@ -1409,6 +1526,7 @@ final class BridgeTactical {
         long token = f.seatDesignates() ? f.designated.token().value() : -1;
         if (token != loggedContact) {
             events.clear();
+            banners.clear();
             loggedContact = token;
             loggedBuses = 0;
             loggedLock = false;
@@ -1424,13 +1542,15 @@ final class BridgeTactical {
         }
         loggedBuses = buses;
         f.latest.ifPresent(result -> {
-            if (!fresh && (loggedShot != result.sequence() || loggedOutcome != result.outcome())
+            if (!fresh && !result.equals(loggedShot)
                     && result.contact().filter(c -> c.value() == token).isPresent()) {
-                logEvent(word("damage", result.absorbed(), result.componentsHit(), result.blocksDestroyed())
-                        .getString(), result.blocksDestroyed() > 0 ? GOLD : INK);
+                if (result.faceCollapsed() && result.face().isPresent()) {
+                    announce(faceName(result.face().get().ordinal()) + " " + t("shield_down"), 0x45c8ff, false);
+                } else if (result.blocksDestroyed() > 0 || result.componentsHit() > 0) {
+                    logEvent(word("hit_summary", result.componentsHit(), result.blocksDestroyed()).getString(), GOLD);
+                }
             }
-            loggedShot = result.sequence();
-            loggedOutcome = result.outcome();
+            loggedShot = result;
         });
         FireResultClientState.salvo(seat).ifPresent(result -> {
             int fired = result.total(SalvoCount.FIRED), hits = result.total(SalvoCount.HIT);

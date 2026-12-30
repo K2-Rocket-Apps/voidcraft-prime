@@ -798,6 +798,9 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
             TacticalHoloFrame.Key key = f.keys.get(index);
             if (key.box().holds(x, y)) {
                 if (key.press() != null) {
+                    if (!legacy) {
+                        bridge.motion.press(key.box(), Util.getMillis());
+                    }
                     key.press().run();
                 }
                 return true;
@@ -820,6 +823,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        bridge.motion.release();
         if (dragging && button == 0 && !slicing && page == HoloPage.TARGET && frame != null
                 && minecraft != null && frame.seatDesignates() && dragToken == frame.designated.token().value()
                 && (legacy ? frame.layout.hero() : bridge.tableBounds()).holds(dragStartX, dragStartY)) {

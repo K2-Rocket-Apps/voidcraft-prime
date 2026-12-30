@@ -16,12 +16,12 @@ import net.minecraft.sounds.SoundEvent;
 /** Sonify changes in the seat's report. Clicking a control never plays a sound. */
 final class TacticalCues {
     private long token = -1;
-    private long fire = -1, ship = -1, volley = -1, nextLaunch, nextHit;
-    private FireOutcome outcome;
+    private long ship = -1, volley = -1, nextLaunch, nextHit;
+    private dev.voidcraft.model.firecontrol.FireResult lastResult;
     private boolean soundingVolley;
     private long nextEffect;
     private long nextLock;
-    private int working;
+    private List<TargetDesk.Part> prior = List.of();
     private boolean locked, scanned, initialised;
     private AimSpec aim = AimSpec.centre();
 
@@ -31,8 +31,8 @@ final class TacticalCues {
         if (ship != seat) {
             initialised = false;
             ship = seat;
-            volley = fire = -1;
-            outcome = null;
+            volley = -1;
+            lastResult = null;
             soundingVolley = false;
             nextLock = nextEffect = nextLaunch = nextHit = 0;
         }
@@ -48,13 +48,11 @@ final class TacticalCues {
             }
             soundingVolley = false;
         }
-        int alive = 0;
-        int offline = 0;
+        boolean disabled = false;
         for (var part : parts) {
-            if (part.hp() > 0) {
-                alive |= 1 << part.index();
-            } else if (part.hp() == 0) {
-                offline |= 1 << part.index();
+            if (!changed && part.cell() != null && part.hp() == 0 && part.index() < prior.size()) {
+                var previous = prior.get(part.index());
+                disabled |= part.cell().equals(previous.cell()) && part.type() == previous.type() && previous.hp() > 0;
             }
         }
         if (initialised && target > 0) {
@@ -72,13 +70,13 @@ final class TacticalCues {
                     } else if (selection.parts() != 0) {
                         play("pickblock", .09f);
                     } else {
-                        play("picksys", .10f);
+                        play("picksys", .089f);
                     }
                 } else if (current instanceof AimSpec.Area) {
                     play("pickzone", .095f);
                 }
                 nextEffect = frame.nowMs + 75;
-            } else if (!changed && (offline & working) != 0 && frame.nowMs >= nextEffect) {
+            } else if (disabled && frame.nowMs >= nextEffect) {
                 play("partoff", .094f);
                 nextEffect = frame.nowMs + 500;
             }
@@ -89,7 +87,7 @@ final class TacticalCues {
             if (initialised && volley != result.sequence() && result.total(SalvoCount.FIRED) > 0) {
                 if (armed && !soundingVolley) {
                     soundingVolley = true;
-                    play("fire", .094f);
+                    play("fire", .084f);
                 }
                 boolean launch = result.banks().stream().anyMatch(bank -> bank.count(SalvoCount.FIRED) > 0
                         && bank.bank().family() == BankFamily.LAUNCHER);
@@ -98,15 +96,15 @@ final class TacticalCues {
             volley = result.sequence();
         });
         frame.latest.ifPresent(result -> {
-            if (initialised && (fire != result.sequence() || outcome != result.outcome())) {
+            if (initialised && !result.equals(lastResult)) {
                 switch (result.outcome()) {
                     case LAUNCHED, FIRED -> discharge(frame.nowMs, result.outcome() == FireOutcome.LAUNCHED);
                     case HIT_SHIELD, HIT_HULL -> {
-                        if (frame.nowMs >= nextHit) {
+                        if (result.faceCollapsed() || frame.nowMs >= nextHit) {
                             if (result.faceCollapsed()) {
                                 play("shielddown", .12f);
                                 nextHit = frame.nowMs + 500;
-                            } else if (result.blocksDestroyed() > 0) {
+                            } else if (result.blocksDestroyed() > 0 && result.componentsHit() > 0) {
                                 play("partdead", .24f);
                                 nextHit = frame.nowMs + 350;
                             } else {
@@ -119,11 +117,10 @@ final class TacticalCues {
                     default -> { }
                 }
             }
-            fire = result.sequence();
-            outcome = result.outcome();
+            lastResult = result;
         });
         initialised = true;
-        working = alive;
+        prior = List.copyOf(parts);
         scanned = deep;
         locked = lock;
         token = target;
