@@ -4,6 +4,7 @@ import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.farhull.BreachHulls;
 import dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClient;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
+import dev.voidcraft.adapter.fabric.client.scenario.ScenarioCaptionClient;
 import dev.voidcraft.adapter.fabric.warp.WarpPackets;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.warp.WarpMotion;
@@ -681,6 +682,9 @@ public final class WarpClient {
                     now / 1e9, fancy, access.motionReduced(), access.flashReduced(),
                     WarpPalette.of(VISUALS.emergency(), access.colorSafePalette(), shudder), MOVIE));
         }
+        ScenarioCaptionClient.captions().current(System.nanoTime()).ifPresent(words -> WarpCaption.draw(graphics,
+                minecraft.font, words.caption().title(), words.caption().line(), words.caption().warning(),
+                words.ageSeconds(), words.leftSeconds(), !WarpCamera.on(), access.motionReduced()));
         if (!VISUALS.strip(now)) {
             return;
         }

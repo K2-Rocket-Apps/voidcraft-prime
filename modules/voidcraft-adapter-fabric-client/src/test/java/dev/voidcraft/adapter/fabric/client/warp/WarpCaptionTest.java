@@ -29,13 +29,25 @@ class WarpCaptionTest {
     void theyStandOverTheHotbarAndFitTheScreen() {
         for (int[] screen : new int[][] {{320, 240}, {427, 240}, {640, 360}, {960, 540}}) {
             for (int lines = 0; lines <= 5; lines++) {
-                WarpCaption.Layout at = WarpCaption.Layout.of(screen[0], screen[1], 420, lines);
+                WarpCaption.Layout at = WarpCaption.Layout.of(screen[0], screen[1], 420, lines, false);
                 assertTrue(at.titleTop() >= 48, "clear of the warp strip at the top: " + at);
                 assertTrue(at.titleTop() + 9 * at.scale() <= at.lineTop(), "the title is over its line");
                 assertTrue(at.lineTop() + lines * 11 <= screen[1] - 68, "over the action bar");
                 assertTrue(420 * at.scale() <= screen[0], "no wider than the screen");
             }
         }
-        assertEquals(2f, WarpCaption.Layout.of(640, 360, 120, 1).scale());
+        assertEquals(2f, WarpCaption.Layout.of(640, 360, 120, 1, false).scale());
+    }
+
+    @Test
+    void throughOnesOwnEyesTheyLeaveTheChatAndTheCrosshairFree() {
+        for (int[] screen : new int[][] {{427, 240}, {640, 360}, {960, 540}}) {
+            for (int lines = 0; lines <= 2; lines++) {
+                WarpCaption.Layout at = WarpCaption.Layout.of(screen[0], screen[1], 200, lines, true);
+                assertTrue(at.titleTop() >= 48, "clear of the warp strip at the top: " + at);
+                assertTrue(at.titleTop() + 9 * at.scale() <= at.lineTop(), "the title is over its line");
+                assertTrue(at.lineTop() + lines * 11 <= screen[1] / 2 - 8, "over the crosshair: " + at);
+            }
+        }
     }
 }

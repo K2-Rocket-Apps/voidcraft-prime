@@ -21,6 +21,8 @@ public final class WarpCaption {
     private static final double OUT = 0.6;
     /** The last text line ends this far above the bottom: over the hotbar, the bars and the action bar. */
     private static final int FOOT = 74;
+    /** Through one's own eyes the title is this far from the top: under the warp strip, away from chat and crosshair. */
+    private static final int HEAD = 50;
     private static final int LEADING = 11;
     private static final int WHITE = 0xF4F8FF;
     private static final int SOFT = 0xC4D2E6;
@@ -38,8 +40,12 @@ public final class WarpCaption {
      */
     record Layout(float scale, int titleTop, int lineTop) {
 
-        static Layout of(int width, int height, int titleWidth, int lines) {
+        /** @param high near the top of the screen, and not at its foot */
+        static Layout of(int width, int height, int titleWidth, int lines, boolean high) {
             float scale = Math.min(2f, 0.9f * width / Math.max(1, titleWidth));
+            if (high) {
+                return new Layout(scale, HEAD, HEAD + 5 + Math.round(9 * scale));
+            }
             int lineTop = height - FOOT - lines * LEADING;
             return new Layout(scale, lineTop - 5 - Math.round(9 * scale), lineTop);
         }
@@ -84,10 +90,11 @@ public final class WarpCaption {
      * @param warning whether it is a warning
      * @param age seconds since they came
      * @param left seconds until they go
+     * @param high near the top of the screen, for one's own eyes, and not at the foot of the Movie's picture
      * @param still whether motion is reduced
      */
-    public static void draw(GuiGraphics graphics, Font font, String title, String line, boolean warning, double age,
-            double left, boolean still) {
+    static void draw(GuiGraphics graphics, Font font, String title, String line, boolean warning, double age,
+            double left, boolean high, boolean still) {
         double shown = shown(age, left);
         int alpha = (int) Math.round(255 * shown);
         // The font draws anything under 4 as opaque.
@@ -98,7 +105,7 @@ public final class WarpCaption {
         int height = graphics.guiHeight();
         List<FormattedCharSequence> small = line.isEmpty() ? List.of()
                 : font.split(Component.literal(counted(line, age)), Math.min(360, width * 7 / 10));
-        Layout at = Layout.of(width, height, font.width(title), small.size());
+        Layout at = Layout.of(width, height, font.width(title), small.size(), high);
         RenderSystem.enableBlend();
         int shade = (int) Math.round(120 * shown) << 24;
         int bottom = at.lineTop() + small.size() * LEADING;
