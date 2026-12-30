@@ -46,6 +46,7 @@ final class BridgeTactical {
     private long changed;
     private HoloPage page;
     private int compact;
+    private int blockPage;
     private double magnification = 1.30;
     private boolean hitView;
     private double opticalX, opticalY;
@@ -199,7 +200,7 @@ final class BridgeTactical {
         g.p.alpha = Math.min(1, f.boot * 3.2);
         g.pass(BridgePrograms.GLASS);
         b = g.rail.inset(g.u(4));
-        parts = parts(contact(f));
+        parts = tableParts(f);
         selection = aim(f) instanceof AimSpec.Salvo s ? s : null;
         boolean wasFiring = volley.active();
         if (page != HoloPage.TARGET || overlay != 0 || client.isPaused()) {
@@ -612,16 +613,23 @@ final class BridgeTactical {
         }
         if (screen.boxMode) {
             int mask = 0;
+            int page = -1;
             for (int i = 0; i < f.partBoxes.length; i++) {
                 Box part = f.partBoxes[i];
                 if (part != null && part.right() >= Math.min(x, screen.dragStartX)
                         && part.x() <= Math.max(x, screen.dragStartX) && part.bottom() >= Math.min(y, screen.dragStartY)
                         && part.y() <= Math.max(y, screen.dragStartY)) {
-                    mask |= 1 << i;
+                    if (page >= 0 && i / 16 != page) {
+                        screen.tab = 2;
+                        blockPage = page;
+                        return;
+                    }
+                    page = i / 16;
+                    mask |= 1 << (i % 16);
                 }
             }
             if (mask != 0) {
-                screen.submitSet(screen.dragToken, mask);
+                TargetDesk.select(screen, f, page, mask);
             }
             screen.boxMode = false;
         } else if (screen.tab == 3 && Math.hypot(x - screen.dragStartX, y - screen.dragStartY) < g.u(4)) {
@@ -825,7 +833,7 @@ final class BridgeTactical {
                 : confirm ? t("this_wipes_out_the_whole_ship")
                 : selection == null ? t("click_a_key_or_click_her") : upper(f.lockWord());
         if (selection != null && !confirm && !volley.active() && !selection.whole()
-                && selection.networkIndex() == 0 && selection.parts() == 0) {
+                && selection.networkIndex() == 0 && selection.parts() == 0 && selection.mapPage() == 0) {
             int chosen = 0;
             for (var part : parts) {
                 if (selection.matches(part.index(), part.type())) {
@@ -889,8 +897,20 @@ final class BridgeTactical {
             }
             y += g.u(buses.size() > 4 || buses.size() == 2 ? 51 : 29);
         } else if (screen.tab == 2) {
+            int pages = Math.max(1, (parts.size() + 15) / 16);
+            blockPage = Math.min(blockPage, pages - 1);
+            if (pages > 1) {
+                for (int i = 0; i < pages; i++) {
+                    int page = i;
+                    String range = (i * 16 + 1) + "-" + Math.min(parts.size(), (i + 1) * 16);
+                    g.key(cell(b, i, pages, y, g.u(11)), range, CYAN, blockPage == i, () -> blockPage = page);
+                }
+            }
             for (var part : parts) {
-                Box pick = cell(b, part.index(), 4, y, g.u(12));
+                if (part.index() / 16 != blockPage) {
+                    continue;
+                }
+                Box pick = cell(b, part.index() % 16, 4, y + g.u(pages > 1 ? 13 : 0), g.u(pages > 1 ? 9 : 12));
                 g.key(pick, upper(displayName(part.type())) + " " + (part.index() + 1), part.colour(),
                         selection != null && selection.matches(part.index(), part.type()),
                         () -> TargetDesk.pick(screen, f, part.index()));

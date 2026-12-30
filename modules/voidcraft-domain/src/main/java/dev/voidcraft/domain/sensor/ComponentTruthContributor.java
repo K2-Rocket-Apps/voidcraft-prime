@@ -128,8 +128,12 @@ public final class ComponentTruthContributor implements ShipTruthContributor {
         if (scan.records().size() <= reported) {
             return SurveyDetail.EMPTY;
         }
-        return new SurveyDetail(scan.records().stream().skip(reported)
-                .map(part -> SurveyDetail.Cell.of(part, catalog.classify(registry, part))).toList());
+        var cells = new ArrayList<SurveyDetail.Cell>();
+        for (int i = reported; i < scan.records().size(); i++) {
+            var part = scan.records().get(i);
+            cells.add(SurveyDetail.Cell.of(i, part, catalog.classify(registry, part)));
+        }
+        return new SurveyDetail(cells);
     }
 
     List<SubsystemIdentity> identities(Scan scan) {

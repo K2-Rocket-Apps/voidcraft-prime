@@ -6,6 +6,7 @@ import dev.voidcraft.domain.sensor.DiscoveredSubsystems;
 import dev.voidcraft.domain.sensor.KnowledgeLedger;
 import dev.voidcraft.domain.sensor.ObserverContext;
 import dev.voidcraft.domain.sensor.SubsystemIdentity;
+import dev.voidcraft.domain.sensor.SurveyDetail;
 import dev.voidcraft.model.lock.LockQuality;
 import dev.voidcraft.model.sensor.ContactToken;
 import dev.voidcraft.model.sensor.DisclosedValue;
@@ -223,6 +224,28 @@ public final class TargetSolutionService {
                 }
                 entries.add(aimPointOf(identity, analysisAge));
             }
+        }
+        if (order != null && !record.spoofed() && analysisAge <= tuning.analysisFreshTicks()
+                && SurveyDetail.admits(record.tier(), context.grants())) {
+            var detail = discovered.detailOf(context.id(), record.target(), record.lastObserved());
+            if (order.mapPage() != 0 && order.mapVersion() != detail.version()) {
+                return List.of();
+            }
+            int missing = order.mapMask();
+            for (var row : detail.cells()) {
+                var part = row.identity();
+                if (order.matches(part.index(), part.subsystemClass()) && entitled(context, part)) {
+                    missing &= ~(1 << (part.index() % 16));
+                    if (order.destroy() || row.percent() > 0) {
+                        entries.add(aimPointOf(part, analysisAge));
+                    }
+                }
+            }
+            if (missing != 0) {
+                return List.of();
+            }
+        } else if (order != null && order.mapPage() != 0) {
+            return List.of();
         }
         if (required != 0) {
             return List.of();

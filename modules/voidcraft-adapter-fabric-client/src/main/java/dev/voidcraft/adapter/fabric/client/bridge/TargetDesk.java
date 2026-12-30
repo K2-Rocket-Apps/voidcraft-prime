@@ -8,7 +8,9 @@ import dev.voidcraft.adapter.fabric.client.tactical.FireResultClientState;
 import dev.voidcraft.client.tactical.holo.HoloCam;
 import dev.voidcraft.client.tactical.holo.HoloLayout.Box;
 import dev.voidcraft.client.tactical.holo.TargetFrame;
+import dev.voidcraft.adapter.fabric.client.sensor.TacticalMapClient;
 import dev.voidcraft.contract.sensor.ContactProjection;
+import dev.voidcraft.contract.sensor.HullSilhouetteProjection;
 import dev.voidcraft.model.firecontrol.SalvoCount;
 import dev.voidcraft.model.sensor.DisclosedValue;
 import dev.voidcraft.model.sensor.KnowledgeField;
@@ -63,7 +65,38 @@ final class TargetDesk {
         return f.science.flatMap(report -> report.solution()).map(solution -> solution.aim()).orElse(AimSpec.centre());
     }
 
-    record Part(int index, SubsystemClass type, long hp, DisclosedValue.Vector cell) {
+    static int version(TacticalHoloFrame f) {
+        return !f.seatDesignates() || f.reportHeldTicks > 40 ? 0
+                : f.science.map(s -> TacticalMapClient.version(s, f.designated.token().value())).orElse(0);
+    }
+
+    static List<Part> tableParts(TacticalHoloFrame f) {
+        var base = parts(contact(f));
+        if (base.size() != 16 || version(f) == 0) {
+            return base;
+        }
+        var result = new ArrayList<>(base);
+        for (var row : TacticalMapClient.parts(f.science.orElseThrow(), f.designated.token().value())) {
+            if (result.size() == 64) {
+                break;
+            }
+            var m = row.marker();
+            result.add(new Part(result.size(), row.type(), row.health(),
+                    new DisclosedValue.Vector(m.cellX(), m.cellY(), m.cellZ(), 1), m));
+        }
+        return List.copyOf(result);
+    }
+
+    record Part(int index, SubsystemClass type, long hp, DisclosedValue.Vector cell,
+            HullSilhouetteProjection.Marker detail) {
+        Part(int index, SubsystemClass type, long hp, DisclosedValue.Vector cell) {
+            this(index, type, hp, cell, null);
+        }
+
+        java.util.Optional<HullSilhouetteProjection.Marker> marker(HullSilhouetteProjection model) {
+            return detail != null ? java.util.Optional.of(detail) : model.marker(cell.x(), cell.y(), cell.z());
+        }
+
         int colour() {
             for (TargetGroup group : TargetGroup.values()) {
                 if (group.covers(type)) {
@@ -294,11 +327,28 @@ final class TargetDesk {
     }
 
     static void pick(TacticalHoloScreen screen, TacticalHoloFrame f, int index) {
-        int current = aim(f) instanceof AimSpec.Salvo order ? order.parts() : 0;
-        int parts = current ^ (1 << index);
-        int policy = aim(f) instanceof AimSpec.Salvo order
-                ? order.argument() & (AimSpec.Salvo.DESTROY | AimSpec.Salvo.SPREAD) : 0;
-        screen.submitSet(f.designated.token().value(), parts == 0 ? 0 : parts | policy);
+        int page = index / 16;
+        int current = 0;
+        if (aim(f) instanceof AimSpec.Salvo order && order.mapPage() == page) {
+            if (page == 0) {
+                current = order.parts();
+            } else if (order.mapVersion() == version(f)) {
+                current = order.mapMask();
+            }
+        }
+        select(screen, f, page, current ^ (1 << (index % 16)));
+    }
+
+    static void select(TacticalHoloScreen screen, TacticalHoloFrame f, int page, int mask) {
+        var old = aim(f) instanceof AimSpec.Salvo order ? order : null;
+        int policy = old == null ? 0 : old.argument() & (AimSpec.Salvo.DESTROY | AimSpec.Salvo.SPREAD);
+        if (mask == 0 || page == 0) {
+            screen.submitSet(f.designated.token().value(), mask == 0 ? 0 : mask | policy);
+        } else if (version(f) != 0) {
+            var mapped = AimSpec.Salvo.mapped(page, version(f), mask,
+                    old != null && old.destroy(), old != null && old.spread());
+            screen.submitSet(f.designated.token().value(), mapped.argument());
+        }
     }
 
     static Component displayName(SubsystemClass type) {

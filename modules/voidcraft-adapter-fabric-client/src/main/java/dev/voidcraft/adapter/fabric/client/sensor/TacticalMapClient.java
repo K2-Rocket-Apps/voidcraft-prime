@@ -34,6 +34,10 @@ public final class TacticalMapClient {
                         && c.carries(KnowledgeField.SUBSYSTEM_CELLS) && c.carries(KnowledgeField.SUBSYSTEM_HEALTH));
     }
 
+    public static int version(ScienceProjection report, long token) {
+        return parts(report, token).isEmpty() ? 0 : page.version();
+    }
+
     public static List<SubsystemMapProjection.Part> parts(ScienceProjection report, long token) {
         return page == null || page.token().value() != token || !visible(report) ? List.of() : page.parts();
     }

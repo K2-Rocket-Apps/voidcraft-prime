@@ -209,13 +209,13 @@ final class TacticalMarks {
     }
 
     private static final class Cluster {
-        int members;
+        long members;
         double x, y;
         Pin nearest;
         String name;
 
         Cluster(Pin pin) {
-            members = 1 << pin.part.index();
+            members = 1L << pin.part.index();
             x = pin.x;
             y = pin.y;
             nearest = pin;
@@ -223,7 +223,7 @@ final class TacticalMarks {
         }
 
         String caption() {
-            return Integer.bitCount(members) == 1 ? name : name + " X" + Integer.bitCount(members);
+            return Long.bitCount(members) == 1 ? name : name + " X" + Long.bitCount(members);
         }
     }
 
@@ -241,6 +241,9 @@ final class TacticalMarks {
             for (int i = 0; i < groups.size(); i++) {
                 for (int j = i + 1; j < groups.size(); j++) {
                     Cluster l = groups.get(i), r = groups.get(j);
+                    if (l.nearest.part.index() / 16 != r.nearest.part.index() / 16) {
+                        continue;
+                    }
                     double d = Math.hypot(l.x - r.x, l.y - r.y) + (l.name.equals(r.name) ? 0 : area.w() * .35);
                     if (d < best) {
                         a = i;
@@ -250,11 +253,11 @@ final class TacticalMarks {
                 }
             }
             Cluster l = groups.get(a), r = groups.remove(b);
-            double weight = Integer.bitCount(r.members) / (double) Integer.bitCount(l.members | r.members);
+            double weight = Long.bitCount(r.members) / (double) Long.bitCount(l.members | r.members);
             l.x += (r.x - l.x) * weight;
             l.y += (r.y - l.y) * weight;
             l.members |= r.members;
-            l.nearest = pins.stream().filter(p -> (l.members & 1 << p.part.index()) != 0)
+            l.nearest = pins.stream().filter(p -> (l.members & 1L << p.part.index()) != 0)
                     .min(Comparator.comparingDouble(p -> Math.hypot(p.x - l.x, p.y - l.y))).orElseThrow();
             l.name = l.nearest.name();
         }
@@ -301,8 +304,9 @@ final class TacticalMarks {
                 glass.pass(BridgePrograms.LOCK);
                 glass.p.line(ex, ey, ex + dx * f, ey + dy * f, rgb, .95 * a, .8 * unit);
                 Box box = badge(x, tagYs[slot], width, name, rgb, a);
-                int policy = order.argument() & (AimSpec.Salvo.DESTROY | AimSpec.Salvo.SPREAD);
-                glass.hit(box, () -> screen.submitSet(glass.f.designated.token().value(), group.members | policy),
+                int page = pin.part.index() / 16;
+                glass.hit(box, () -> TargetDesk.select(screen, glass.f, page,
+                        (int) (group.members >>> (page * 16)) & 65535),
                         TargetDesk.tooltip(pin.part));
             }
         }

@@ -29,9 +29,17 @@ class DiscoveredSubsystemsTest {
     void detailBelongsToOneObserverOneReturnAndDoesNotGrantNewAimIndices() {
         var ledger = new DiscoveredSubsystems(2);
         var detail = new SurveyDetail(List.of(
-                new SurveyDetail.Cell(new BlockCell(3, 5, 7), SubsystemClass.POWER_STORAGE, 42)));
+                new SurveyDetail.Cell(twoSubsystems().get(1), 42)));
         ledger.record(ALICE, TARGET, twoSubsystems(), NOW, java.util.Optional.empty(), PowerNetworkSurvey.NONE, detail);
-        assertEquals(detail, ledger.detailOf(ALICE, TARGET, NOW));
+        var first = ledger.detailOf(ALICE, TARGET, NOW);
+        assertEquals(detail.cells(), first.cells());
+        assertTrue(first.version() > 0);
+        var damaged = new SurveyDetail(List.of(new SurveyDetail.Cell(twoSubsystems().get(1), 20)));
+        ledger.record(ALICE, TARGET, twoSubsystems(), NOW, java.util.Optional.empty(), PowerNetworkSurvey.NONE, damaged);
+        assertEquals(first.version(), ledger.detailOf(ALICE, TARGET, NOW).version());
+        var changed = new SurveyDetail(List.of(new SurveyDetail.Cell(twoSubsystems().get(0), 20)));
+        ledger.record(ALICE, TARGET, twoSubsystems(), NOW, java.util.Optional.empty(), PowerNetworkSurvey.NONE, changed);
+        assertTrue(first.version() != ledger.detailOf(ALICE, TARGET, NOW).version());
         assertEquals(SurveyDetail.EMPTY, ledger.detailOf(BOB, TARGET, NOW));
         assertEquals(SurveyDetail.EMPTY, ledger.detailOf(ALICE, TARGET, new TickStamp(200)));
         assertTrue(ledger.resolve(ALICE, TARGET, 2).isEmpty());

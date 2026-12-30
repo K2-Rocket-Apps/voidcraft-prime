@@ -16,6 +16,27 @@ import org.junit.jupiter.api.Test;
 class AimSpecTest {
 
     @Test
+    void mappedPicksKeepAllPolicyBitsAndNeverWrapOntoABusOrPrimaryPart() {
+        for (int page = 1; page <= 3; page++) {
+            for (int version : new int[] {1, 255, 256, 1023}) {
+                var order = AimSpec.Salvo.mapped(page, version, 0x8001, true, true);
+                assertEquals(order, AimSpec.decode(5, order.argument()));
+                assertEquals(page, order.mapPage());
+                assertEquals(version, order.mapVersion());
+                assertTrue(order.destroy() && order.spread());
+                assertFalse(order.whole());
+                assertEquals(0, order.parts());
+                assertEquals(0, order.networkIndex());
+                for (int i = 0; i < 64; i++) {
+                    assertEquals(i == page * 16 || i == page * 16 + 15, order.matches(i, SubsystemClass.WEAPON));
+                }
+            }
+        }
+        assertThrows(IllegalArgumentException.class, () -> AimSpec.Salvo.mapped(4, 1, 1, false, false));
+        assertThrows(IllegalArgumentException.class, () -> AimSpec.decode(5, 0x14000001));
+    }
+
+    @Test
     void salvoKeepsTheWholeSetAndRejectsEmptyOrOversizedOrders() {
         AimSpec order = AimSpec.decode(5, 0x03058001);
         assertEquals(0x03058001, order.argument());

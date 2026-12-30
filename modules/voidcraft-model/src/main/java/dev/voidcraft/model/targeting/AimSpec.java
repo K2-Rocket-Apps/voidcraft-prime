@@ -151,11 +151,17 @@ public sealed interface AimSpec {
         public static final int SPREAD = 1 << 25;
         public static final int SHIP = 1 << 26;
         private static final int NETWORK = 1 << 27;
+        private static final int MAP = 1 << 28;
 
         public Salvo {
             int members = argument & 0xffffff;
             boolean whole = (argument & SHIP) != 0;
-            if ((argument & NETWORK) != 0) {
+            if ((argument & MAP) != 0) {
+                if (argument < 0 || (argument & 0xffff) == 0 || (argument >>> 26 & 3) == 0
+                        || (argument >>> 16 & 255) == 0 && argument >>> 29 == 0) {
+                    throw new IllegalArgumentException("invalid survey page");
+                }
+            } else if ((argument & NETWORK) != 0) {
                 if ((argument >>> 28) != 0 || whole || (members & 15) < 1
                         || (members & 15) > PowerNetworkReading.MAX_INDEX || (members >>> 4) == 0) {
                     throw new IllegalArgumentException("invalid network selection");
@@ -172,7 +178,7 @@ public sealed interface AimSpec {
         }
 
         public boolean whole() {
-            return (argument & SHIP) != 0;
+            return (argument & MAP) == 0 && (argument & SHIP) != 0;
         }
 
         public boolean spread() {
@@ -193,24 +199,48 @@ public sealed interface AimSpec {
         }
 
         public int networkIndex() {
-            return (argument & NETWORK) == 0 ? 0 : argument & 15;
+            return (argument & MAP) != 0 || (argument & NETWORK) == 0 ? 0 : argument & 15;
         }
 
         public int networkVersion() {
             return networkIndex() == 0 ? 0 : (argument >>> 4) & PowerNetworkReading.MAX_VERSION;
         }
 
+        /** An observed page is independent of the contact's primary mask and of any power bus. */
+        public static Salvo mapped(int page, int version, int mask, boolean destroy, boolean spread) {
+            if (page < 1 || page > 3 || version < 1 || version > 1023 || mask < 1 || mask > 65535) {
+                throw new IllegalArgumentException("invalid map selection");
+            }
+            return new Salvo(MAP | page << 26 | (version & 255) << 16 | (version >>> 8) << 29 | mask
+                    | (destroy ? DESTROY : 0) | (spread ? SPREAD : 0));
+        }
+
+        public int mapPage() {
+            return (argument & MAP) == 0 ? 0 : argument >>> 26 & 3;
+        }
+
+        public int mapVersion() {
+            return mapPage() == 0 ? 0 : (argument >>> 16 & 255) | (argument >>> 29) << 8;
+        }
+
+        public int mapMask() {
+            return mapPage() == 0 ? 0 : argument & 65535;
+        }
+
         public int parts() {
-            return networkIndex() == 0 ? argument & 0xffff : 0;
+            return networkIndex() == 0 && mapPage() == 0 ? argument & 0xffff : 0;
         }
 
         public boolean includes(TargetGroup group) {
-            return networkIndex() == 0 && (argument & group.bit()) != 0;
+            return networkIndex() == 0 && mapPage() == 0 && (argument & group.bit()) != 0;
         }
 
         public boolean matches(int index, dev.voidcraft.model.sensor.SubsystemClass type) {
             if (whole()) {
                 return shipPriority(type) < 5;
+            }
+            if (mapPage() != 0) {
+                return index >= 16 && index / 16 == mapPage() && (mapMask() & (1 << (index % 16))) != 0;
             }
             if (index >= 0 && index < 16 && (parts() & (1 << index)) != 0) {
                 return true;

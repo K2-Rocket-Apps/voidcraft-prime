@@ -119,7 +119,8 @@ final class TacticalVolley {
             cease("lock_changed");
             return;
         }
-        if (f.reportHeldTicks > 20 || f.science.flatMap(r -> r.solution())
+        if (salvo.mapPage() != 0 && salvo.mapVersion() != TargetDesk.version(f)
+                || f.reportHeldTicks > 20 || f.science.flatMap(r -> r.solution())
                 .filter(s -> s.contact().equals(f.designated.token()) && !s.staleSubsystem()
                         && s.tier() == ScanTier.DEEP).isEmpty()) {
             cease("scan_expired");
@@ -133,7 +134,8 @@ final class TacticalVolley {
         }
         int left = 0;
         for (var part : parts) {
-            if (part.hp() > 0 && (salvo.matches(part.index(), part.type()) || (network & 1 << part.index()) != 0)) {
+            if (part.hp() > 0 && (salvo.matches(part.index(), part.type())
+                    || part.index() < 16 && (network & 1 << part.index()) != 0)) {
                 left++;
             }
         }

@@ -56,7 +56,7 @@ final class TacticalEye {
         for (var part : parts) {
             var cell = part.cell();
             if (cell == null || part.hp() == 0 || (!order.matches(part.index(), part.type())
-                    && (mask & 1 << part.index()) == 0)) {
+                    && (part.index() >= 16 || (mask & 1 << part.index()) == 0))) {
                 continue;
             }
             if (picks.isEmpty()) {
@@ -67,7 +67,7 @@ final class TacticalEye {
                     }
                 }
             }
-            hull.marker(cell.x(), cell.y(), cell.z()).ifPresent(picks::add);
+            part.marker(hull).ifPresent(picks::add);
         }
         if (picks.isEmpty()) {
             return;

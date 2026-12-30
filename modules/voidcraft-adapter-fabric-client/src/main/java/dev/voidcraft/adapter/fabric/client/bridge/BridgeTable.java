@@ -544,12 +544,12 @@ final class BridgeTable {
             if (v == null) {
                 continue;
             }
-            var marker = model.marker(v.x(), v.y(), v.z()).orElse(null);
+            var marker = part.marker(model).orElse(null);
             if (marker == null || marker.y() > high || !project(marker.x(), marker.y(), marker.z(), a)) {
                 continue;
             }
             double x = a[0], y = a[1];
-            int bit = 1 << part.index();
+            int bit = part.index() < 16 ? 1 << part.index() : 0;
             int rgb = part.colour();
             int bus = 0;
             boolean picked = salvo != null && salvo.matches(part.index(), part.type());
@@ -593,7 +593,7 @@ final class BridgeTable {
             double stern = .5 - marker.z() / (2 * surface.bound[2]);
             double landed = motion ? (f.nowMs - screen.focusAt) * .001 - .32 * stern : 1;
             double alpha = picked ? 1 : salvo == null ? screen.tab == 2 ? 1 : .70 : salvo.whole() ? .16
-                    : salvo.parts() != 0 ? .45 : 0;
+                    : salvo.parts() != 0 || salvo.mapPage() != 0 ? .45 : 0;
             if (screen.tab == 1 && bus == 0 && !picked) {
                 alpha = 0;
             }
@@ -635,7 +635,6 @@ final class BridgeTable {
                 marks.add(part, x, y, pixels, stern);
             }
         }
-        surveyMarks(screen, model, salvo, high);
         components.draw(g, camera, yaw, pitch, centreX, centreY, surface.unit,
                 salvo == null && screen.tab != 1 ? .34 : .85);
         g.pass(BridgePrograms.LOCK);
@@ -644,49 +643,6 @@ final class BridgeTable {
             marks.whole(a[0], a[1], a[3]);
         }
         marks.draw(screen, salvo, firing);
-    }
-
-    // Detail rows have no command index. Only the ordinary contact entries get a hit box.
-    private void surveyMarks(TacticalHoloScreen screen, HullSilhouetteProjection model, AimSpec.Salvo salvo,
-            double high) {
-        if (screen.tab == 1 || g.f.science.isEmpty() || g.f.reportHeldTicks > 40) {
-            return;
-        }
-        var extra = dev.voidcraft.adapter.fabric.client.sensor.TacticalMapClient.parts(g.f.science.get(), token);
-        for (var part : extra) {
-            var m = part.marker();
-            if (m.y() > high || model.marker(m.cellX(), m.cellY(), m.cellZ()).isPresent()
-                    || !project(m.x(), m.y(), m.z(), a)) {
-                continue;
-            }
-            int tint = 0;
-            for (var group : dev.voidcraft.model.targeting.TargetGroup.values()) {
-                if (group.covers(part.type())) {
-                    tint = SYSTEM[group.ordinal()];
-                    break;
-                }
-            }
-            if (tint == 0 || salvo != null && !salvo.whole() && salvo.parts() == 0) {
-                continue;
-            }
-            double elapsed = g.f.config.motionReduced() ? 1 : (g.f.nowMs - born) * .001 - 1.77
-                    - .23 * (m.y() + surface.bound[1]);
-            if (elapsed < 0) {
-                continue;
-            }
-            double u = Math.min(1, elapsed / .32) - 1;
-            double grow = Math.max(.05, 1 + u * u * (2.4 * u + 1.4));
-            double size = switch (part.type()) {
-                case POWER_PLANT, PROPULSION -> 300;
-                default -> 236;
-            };
-            double radius = surface.unit * size / 255. * 1.13 * grow;
-            if (!g.f.config.flashReduced() && elapsed < .5) {
-                tint = blend(tint, WHITE, 1 - elapsed / .5);
-            }
-            double alpha = salvo == null ? screen.tab == 2 ? 1 : .70 : salvo.whole() ? .16 : .45;
-            cube(m.x(), m.y(), m.z(), Math.max(g.k * .6 / a[3], radius), tint, alpha, part.health() == 0 ? 3 : 0);
-        }
     }
 
     // If a partial bank has no face identifiers, draw a neutral surface without assigning outages.

@@ -10,7 +10,7 @@ import java.util.Objects;
 
 /** Part sparks follow the last observation of the same cell. An inventory reorder is never a hit. */
 final class TacticalImpacts {
-    private final long[] changed = new long[16];
+    private final long[] changed = new long[64];
     private List<TargetDesk.Part> previous = List.of();
     private final double[] a = new double[4], b = new double[4];
 
@@ -66,7 +66,7 @@ final class TacticalImpacts {
             if (cell == null || at == 0 || age > 2.2 || age < 0) {
                 continue;
             }
-            var p = shell.marker(cell.x(), cell.y(), cell.z()).orElse(null);
+            var p = part.marker(shell).orElse(null);
             if (p == null || p.y() > high || !eye.project(p.x(), p.y(), p.z(), a)) {
                 continue;
             }

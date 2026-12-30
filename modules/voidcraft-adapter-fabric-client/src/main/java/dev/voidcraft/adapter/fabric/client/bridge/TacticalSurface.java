@@ -100,7 +100,7 @@ final class TacticalSurface {
             if (v == null) {
                 continue;
             }
-            var p = shell.marker(v.x(), v.y(), v.z()).orElse(null);
+            var p = part.marker(shell).orElse(null);
             if (p == null) {
                 continue;
             }

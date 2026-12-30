@@ -19,6 +19,7 @@ import dev.voidcraft.model.sensor.SensorMode;
 import dev.voidcraft.model.sensor.SubsystemClass;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.targeting.AimSpec;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -66,9 +67,18 @@ class TargetSolutionServiceTest {
     }
 
     private static Scene analysedBy(long id, dev.voidcraft.model.station.StationRole role) {
+        return analysedBy(id, role, 0);
+    }
+
+    private static Scene analysedBy(long id, dev.voidcraft.model.station.StationRole role, int extra) {
         SweepFixtures.World fixture = new SweepFixtures.World();
         SweepFixtures.surveyArray(fixture.registry, SweepFixtures.OBSERVER_SHIP, SensorMode.ACTIVE);
-        SweepFixtures.equipTarget(fixture.registry, SweepFixtures.TARGET_SHIP);
+        var parts = SweepFixtures.equipTarget(fixture.registry, SweepFixtures.TARGET_SHIP);
+        var unit = parts.get(2);
+        for (int i = 0; i < extra; i++) {
+            SweepFixtures.install(fixture.registry, SweepFixtures.TARGET_SHIP, unit.typeId(),
+                    new BlockCell(0, 1, i + 10), unit.placement().forward(), unit.health(), unit.extension());
+        }
         fixture.shields.put(
                 SweepFixtures.TARGET_SHIP, SweepFixtures.shields(SweepFixtures.TARGET_SHIP));
         fixture.world.at(SweepFixtures.OBSERVER_SHIP, ORIGIN);
@@ -80,6 +90,27 @@ class TargetSolutionServiceTest {
         fixture.run(10L, 400);
         return new Scene(fixture, observer, new TargetSolutionService(
                 fixture.ledger, fixture.discovered, TargetSolutionTuning.DEFAULT));
+    }
+
+    @Test
+    void aPagePickResolvesOnlyItsSurveyedComponentAndRejectsMissingOrStaleMembers() {
+        var scene = analysedBy(1, SweepFixtures.tactical(), 34);
+        var token = scene.contact().token();
+        var page = scene.fixture.discovered.detailOf(scene.observer.id(), SweepFixtures.TARGET_SHIP,
+                scene.contact().lastObserved());
+        assertTrue(page.cells().size() >= 17);
+        var aim = AimSpec.Salvo.mapped(2, page.version(), 1, false, false);
+        var hit = scene.service.solve(scene.observer, TargetDesignation.of(token, aim, SCAN_END), SCAN_END)
+                .solution().orElseThrow().subsystem().orElseThrow();
+        assertEquals(32, hit.index());
+        assertEquals(page.cells().get(16).identity().component(), hit.component());
+        var stale = AimSpec.Salvo.mapped(2, page.version() % 1023 + 1, 1, false, false);
+        var absent = AimSpec.Salvo.mapped(2, page.version(), 0x8001, false, false);
+        for (var bad : java.util.List.of(stale, absent)) {
+            assertFalse(scene.service.solve(scene.observer, TargetDesignation.of(token, bad, SCAN_END),
+                    SCAN_END).resolved());
+        }
+        assertFalse(scene.subsystem(32).resolved());
     }
 
     @Nested

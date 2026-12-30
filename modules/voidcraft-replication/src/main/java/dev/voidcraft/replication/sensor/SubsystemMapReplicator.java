@@ -72,17 +72,18 @@ public final class SubsystemMapReplicator {
         double step = snapshot.cellSize(grid.resolution());
         var rows = new ArrayList<SubsystemMapProjection.Part>();
         for (var part : detail.cells()) {
-            var p = part.cell();
+            var p = part.identity().cell();
             if (!snapshot.extent().contains(p)) {
-                continue;
+                rows.clear();
+                break;
             }
             var point = new HullSilhouetteProjection.Marker(p.x(), p.y(), p.z(),
                     HullSilhouetteReplicator.axis(p.x(), min.x(), grid.sizeX(), step, grid.resolution()),
                     HullSilhouetteReplicator.axis(p.y(), min.y(), grid.sizeY(), step, grid.resolution()),
                     HullSilhouetteReplicator.axis(p.z(), min.z(), grid.sizeZ(), step, grid.resolution()));
-            rows.add(new SubsystemMapProjection.Part(point, part.type(), part.percent()));
+            rows.add(new SubsystemMapProjection.Part(point, part.identity().subsystemClass(), part.percent()));
         }
-        var page = new SubsystemMapProjection(record.token(), rows);
+        var page = new SubsystemMapProjection(record.token(), detail.version(), rows);
         if (previous != null && page.equals(previous.page())) {
             sent.put(id, new Sent(previous.tick(), page, record.lastObserved()));
             return Optional.empty();
