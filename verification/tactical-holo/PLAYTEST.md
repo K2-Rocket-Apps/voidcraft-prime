@@ -52,6 +52,16 @@ at (850, 167) and the cut slider at (954, 432). After a five pixel drag
 downwards it clicks VIEW at (220, 740), verifies the restored cut and
 unfolds the readout. Compare `folded.png`, `info.png`, `early-cut.png`
 and `restored-view.png` with the same sequence in the bridge demo.
+
+Use both clocks in the folded readout log when comparing the hologram.
+`buildMs` times the turn from the pick. `tableMs` times the ship's
+vertical motion from the first Tactical draw. Wait to click the demo
+contact until its simulation time matches `(tableMs - buildMs) / 1000`
+modulo the hover period of `2 * pi / 0.8` seconds. Then take each demo
+frame at the corresponding `buildMs` after the click. Compare yaw,
+pitch and lift before assessing the cut. Use `info-closed.png` as the
+last uncut control. `slice` reports the eased fraction at draw time.
+
 Each area only lights up if the current report has a matching subsystem
 marker. Its clock is the age of the observation containing that position.
 The sensor channel does not include a separate timestamp for each area.

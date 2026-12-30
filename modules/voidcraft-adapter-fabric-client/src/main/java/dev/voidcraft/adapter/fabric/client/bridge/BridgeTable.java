@@ -129,7 +129,8 @@ final class BridgeTable {
     }
 
     String orbitState() {
-        return " spin=" + spin + " yaw=" + yaw + " buildMs=" + (last - born);
+        return " spin=" + spin + " yaw=" + yaw + " buildMs=" + (last - born)
+                + " tableMs=" + last + " pitch=" + pitch + " lift=" + lift + " slice=" + slice;
     }
 
     // Sample the camera actually used for the last draw, including the opening swing

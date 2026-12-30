@@ -687,6 +687,20 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
 
 ## Current handover
 
+- [x] Run 163 reached TARGET at 1600 by 900 on the primary display.
+      Five contacts, DEEP quality 864, LOCKED on 1 and weapons idle.
+      All 625 tests in the selected suite passed with no skips. Format
+      and both architecture checks passed. Verified 18 review tabs.
+- [x] Isolated the larger CUT displacement in 161. Repeating the demo
+      in 162 put the bow 4.75 px low even before touching CUT. Matching
+      the running table clock as well as assembly age in 163 reduced
+      the separation to 1.23 px folded, 0.97 px before the cut, 1.17 px
+      at CUT and 0.81 px on reset. Phase errors were at most 5.4 ms.
+      Both pitches were 0.36 rad at CUT. The slider geometry is unchanged.
+      See Tactical-controls-163.png and table-alignment163.json.
+- [ ] Compare the exposed hull shading at the matched cut, especially
+      the dark gaps near the bow and the lighter strip on the far side.
+
 - [x] Run 161 reached the primary display at 1600 by 900 with five
       contacts, DEEP quality 864, LOCKED on 1, no engagement or firing.
       All 625 selected tests passed with no skips. Format, source and
@@ -708,8 +722,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
       Tactical-list-160.mp4 compare demo, 158 and 160 at 1x and 1/4x.
       Run 160 confirmed Disable at 56.032 s with 25 shots and 19 hits.
 - [ ] Run 161 bow marks were 1.22 px apart folded, 5.18 px at CUT and
-      1.73 px after reset. Check pitch and projected corners before
-      changing the cut plane. The face-only approach indication, optical
+      1.73 px after reset. See the phase check above. The face-only
+      approach indication, optical
       angle, initial reveal, firing times and sound mix still differ.
 
 - [x] Run 157 reached the primary display at 1600 by 900 with contact
