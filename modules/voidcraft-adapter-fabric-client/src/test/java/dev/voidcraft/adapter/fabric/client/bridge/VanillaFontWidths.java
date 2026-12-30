@@ -25,7 +25,7 @@ import javax.imageio.ImageIO;
  * {@link #BUTTON_INSET} is the two pixels a vanilla button keeps clear on each side of its label: a label
  * wider than its button's width minus twice that scrolls inside the button, cut at both ends.
  */
-final class VanillaFontWidths {
+public final class VanillaFontWidths {
 
     /** A vanilla button's label inset on each side ({@code AbstractButton.renderString}). */
     static final int BUTTON_INSET = 2;
@@ -43,7 +43,7 @@ final class VanillaFontWidths {
     }
 
     /** @return the widths of the default font as the client jar on the classpath ships it */
-    static VanillaFontWidths load() {
+    public static VanillaFontWidths load() {
         VanillaFontWidths widths = new VanillaFontWidths();
         try {
             BufferedImage sheet;
@@ -88,7 +88,7 @@ final class VanillaFontWidths {
      * @param text a label
      * @return its width in GUI pixels
      */
-    int width(String text) {
+    public int width(String text) {
         return text.codePoints().map(point -> advances.getOrDefault(point, NON_ASCII_ADVANCE)).sum();
     }
 

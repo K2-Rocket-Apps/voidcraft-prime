@@ -13,14 +13,14 @@ import net.minecraft.network.chat.contents.LiteralContents;
 import net.minecraft.network.chat.contents.TranslatableContents;
 
 /** What a component reads as in the English the mod ships, without a client. */
-final class EnglishWords {
+public final class EnglishWords {
 
     private static final JsonObject LANG = lang();
 
     private EnglishWords() {
     }
 
-    static String of(Component component) {
+    public static String of(Component component) {
         StringBuilder out = new StringBuilder();
         if (component.getContents() instanceof TranslatableContents translatable) {
             if (!LANG.has(translatable.getKey())) {

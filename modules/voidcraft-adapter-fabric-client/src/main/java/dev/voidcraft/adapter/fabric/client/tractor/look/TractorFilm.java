@@ -32,6 +32,9 @@ final class TractorFilm {
     private Shot shot;
     private Side side = Side.FILM;
     private TractorShots.View last;
+    private TractorReel.Now cut;
+    private TractorReel.Told holds = new TractorReel.Told(null, 0, 0.0);
+    private double metres;
 
     /** Where a shot is taken from: the films' side, the other one, or higher up when a hull is in both ways. */
     enum Side {
@@ -71,6 +74,21 @@ final class TractorFilm {
         return last;
     }
 
+    /** @return the shot the film is at, whatever the view, and how long it has run */
+    @Nullable TractorReel.Now cut() {
+        return cut;
+    }
+
+    /** @return what the beams do */
+    TractorReel.Told holds() {
+        return holds;
+    }
+
+    /** @return how long the first beam is */
+    double metres() {
+        return metres;
+    }
+
     /** Starts over, with nothing seen yet. */
     void restart() {
         reel = new TractorReel(true);
@@ -84,6 +102,7 @@ final class TractorFilm {
     /** Forgets where the camera was. */
     void rewind() {
         shot = null;
+        cut = null;
         last = null;
     }
 
@@ -121,11 +140,13 @@ final class TractorFilm {
         if (pair != null) {
             follow(pair);
         }
-        TractorReel.Now cut = reel.at(now, pair == null ? new TractorReel.Told(null, 0, 0.0) : new TractorReel.Told(
-                pair.lead().sample().mode(), pair.beams(), pair.lead().strain()));
+        holds = pair == null ? new TractorReel.Told(null, 0, 0.0)
+                : new TractorReel.Told(pair.lead().sample().mode(), pair.beams(), pair.lead().strain());
+        cut = reel.at(now, holds);
         Optional<TractorShots.Scene> ships = scene(level, track);
         if (ships.isPresent()) {
             TractorShots.Scene scene = ships.get();
+            metres = scene.lead().distance(scene.grip());
             if (angle != Angle.FILM) {
                 last = TractorShots.view(angle, scene);
             } else {

@@ -1,14 +1,19 @@
 package dev.voidcraft.adapter.fabric.client.tractor.look;
 
+import com.mojang.blaze3d.platform.Window;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.tractor.look.BeamLives.Life;
 import dev.voidcraft.adapter.fabric.client.tractor.look.TractorCameraKeeper.Pair;
 import dev.voidcraft.adapter.fabric.client.tractor.look.TractorShots.Angle;
+import dev.voidcraft.adapter.fabric.client.tractor.look.TractorShots.Shot;
 import dev.voidcraft.adapter.fabric.client.warp.WarpInputGate;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.helm.ChaseCamera;
 import dev.voidcraft.model.space.ModelPoint;
+import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.OptionalInt;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -29,10 +34,18 @@ public final class TractorCamera {
     private static final double HINTS = 8.0;
     /** How long what a server said is still worth opening the movie for, seconds. */
     private static final double FRESH = 10.0;
+    /** How long a view's name shows after it was picked, seconds. */
+    private static final double ANGLE = 1.8;
+    /** How long after the movie was left it has its title again, seconds. */
+    private static final double AGAIN = 30.0;
 
     private static final TractorFilm FILM = new TractorFilm();
     private static Angle angle = Angle.FILM;
     private static double opened;
+    private static double turned = Double.NEGATIVE_INFINITY;
+    private static double closed = Double.NEGATIVE_INFINITY;
+    private static boolean titled;
+    private static Component title = Component.empty();
     private static int health;
 
     private TractorCamera() {
@@ -107,6 +120,8 @@ public final class TractorCamera {
             return false;
         }
         KEEPER.open(now);
+        titled = now - closed > AGAIN;
+        title = TractorCaptions.title(pair.map(seen -> seen.lead().sample().mode()).orElse(null));
         WarpInputGate.viewChanged(true);
         opened = now;
         health = (int) Math.ceil(player.getHealth());
@@ -118,6 +133,7 @@ public final class TractorCamera {
     public static void close() {
         if (KEEPER.isOpen()) {
             KEEPER.close();
+            closed = seconds();
             WarpInputGate.viewChanged(false);
         }
     }
@@ -125,6 +141,7 @@ public final class TractorCamera {
     /** @param step 1 for the next view, -1 for the one before */
     public static void turn(int step) {
         angle = angle.next(step);
+        turned = seconds();
         FILM.recut();
     }
 
@@ -150,6 +167,7 @@ public final class TractorCamera {
                 pair != null || now - FILM.told() < 1.0, FILM.there(client.level));
         health = hearts;
         if (why.isPresent()) {
+            closed = now;
             WarpInputGate.viewChanged(false);
             if (why.get() == TractorCameraKeeper.Close.WARP) {
                 client.player.displayClientMessage(Component.translatable("voidcraft.tractor_movie.warp")
@@ -181,14 +199,32 @@ public final class TractorCamera {
         return KEEPER.isOpen() && FILM.last() != null ? FILM.last().fov() : own;
     }
 
-    /** The keys, small at the foot of the picture, for as long as it takes to read them. */
-    public static void hint(GuiGraphics graphics, int width, int height, KeyMapping previous, KeyMapping next,
-            KeyMapping toggle) {
-        if (!KEEPER.isOpen() || seconds() - opened > HINTS) {
+    /** The films' words over the picture. */
+    public static void overlay(GuiGraphics graphics, KeyMapping previous, KeyMapping next, KeyMapping toggle) {
+        TractorReel.Now cut = FILM.cut();
+        if (!KEEPER.isOpen() || cut == null) {
             return;
         }
-        graphics.drawCenteredString(Minecraft.getInstance().font, Component.translatable("voidcraft.tractor_movie.hint",
-                previous.getTranslatedKeyMessage(), next.getTranslatedKeyMessage(), toggle.getTranslatedKeyMessage()),
-                width / 2, height - 24, 0xFFD8E8F0);
+        double now = seconds();
+        boolean calm = AccessibilityHolder.get().motionReduced();
+        TractorReel.Told holds = FILM.holds();
+        boolean lost = cut.shot() == Shot.SNAP || cut.shot() == Shot.ALARM;
+        TractorMovieCard.Read read = holds.mode() == null ? null
+                : new TractorMovieCard.Read(TractorCaptions.mode(holds.mode()), FILM.metres(), List.of(),
+                        holds.strain(), OptionalInt.empty(), lost);
+        TractorMovieCard.View view = new TractorMovieCard.View(title, titled ? TractorCaptions.titleShows(now - opened)
+                : 0.0, TractorCaptions.of(cut.shot(), holds.beams(), FILM.metres()),
+                TractorCaptions.shows(cut.shot(), cut.age()), read, null, cut.shot() == Shot.ALARM,
+                TractorCaptions.say("view." + angle.name().toLowerCase(Locale.ROOT)), fades(now - turned, ANGLE),
+                Component.translatable("voidcraft.tractor_movie.hint", previous.getTranslatedKeyMessage(),
+                        next.getTranslatedKeyMessage(), toggle.getTranslatedKeyMessage()), fades(now - opened, HINTS));
+        Window window = Minecraft.getInstance().getWindow();
+        TractorMovieCard.draw(TractorMovieCard.slate(graphics, Minecraft.getInstance().font, window.getGuiScale()),
+                window.getWidth(), window.getHeight(), view, now % 3600.0, calm);
+    }
+
+    /** @return 1 until shortly before that long, then less, then 0 */
+    private static double fades(double age, double lasts) {
+        return Math.max(0.0, Math.min(1.0, (lasts - age) / 0.6));
     }
 }

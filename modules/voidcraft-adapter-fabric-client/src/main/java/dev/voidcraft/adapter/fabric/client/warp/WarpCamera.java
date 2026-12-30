@@ -481,7 +481,7 @@ public final class WarpCamera {
 
     /** The keys, small at the foot of the picture, for as long as it takes to read them. */
     static void hint(GuiGraphics graphics, Minecraft client, int width, int height) {
-        TractorCamera.hint(graphics, width, height, previous, next, toggle);
+        TractorCamera.overlay(graphics, previous, next, toggle);
         if (!on || System.nanoTime() - since > 8_000_000_000L) {
             return;
         }
