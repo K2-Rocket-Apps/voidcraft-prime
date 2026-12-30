@@ -1,10 +1,14 @@
 package dev.voidcraft.adapter.fabric.client.tractor.look;
 
+import dev.voidcraft.adapter.fabric.client.space.SkyProjectionClientState;
+import dev.voidcraft.adapter.fabric.space.SpaceDimension;
 import dev.voidcraft.adapter.vs.client.defense.VsShipHide;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.adapter.vs.client.tractor.TractorBeamGeometry;
+import dev.voidcraft.client.space.SunVisibility;
 import dev.voidcraft.client.tractor.TractorBeamEffects;
 import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.tractor.TractorBeamStyle;
 import java.util.ArrayList;
 import java.util.List;
@@ -12,9 +16,13 @@ import java.util.Optional;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4dc;
 import org.joml.Vector3d;
+import org.joml.Vector3f;
 
 /**
  * The tractor beams of one view as the approved film draws them. It decides nothing about a beam: which there are is
@@ -25,6 +33,9 @@ public final class TractorLook {
     private static final BeamLives LIVES = new BeamLives();
     /** The clock wraps, so that the flow keeps its precision in a game that has run for days. */
     private static final double CLOCK = 3000.0;
+
+    /** How wide the page's beam leaves an emitter that is one wide. */
+    private static final double PER_EMITTER = 0.35;
 
     private TractorLook() {
     }
@@ -64,16 +75,25 @@ public final class TractorLook {
             }
             // Both ends are the middles of solid blocks.
             out.mul(TractorBeamStyle.SURFACE_OFFSET_METRES / length);
-            from.add(out);
             to.sub(out);
-            BeamFilm.Width width = BeamFilm.Width.of(1.0, length, wide(level, target));
+            Optional<EmitterViews.Root> root = EmitterViews.root(block(life.sample().emitter()));
+            BeamFilm.Width width = BeamFilm.Width.of(root.map(EmitterViews.Root::width).orElse(4.0) / 4.0, length,
+                    wide(level, target));
+            if (root.isPresent() && root.get().radius() < length * 0.5) {
+                // It leaves the field round the emitter's core, as wide as the page has it there.
+                Vector3d core = root.get().core();
+                from = new Vector3d(to).sub(core).normalize().mul(root.get().radius()).add(core);
+                width = new BeamFilm.Width(Math.min(width.emitter(), PER_EMITTER * root.get().width()), width.grip());
+            } else {
+                from.add(out);
+            }
             int seed = Math.floorMod(life.sample().emitter().hashCode() * 31 + Long.hashCode(life.source()), 16);
             for (BeamFilm.Piece piece : BeamFilm.pieces(life.sample().mode(), life.age(), life.ended(),
                     life.snapped(), life.strain())) {
                 drawn.add(new BeamPainter.Drawn(from, to, width, piece, seed));
             }
         }
-        if (drawn.isEmpty()) {
+        if (drawn.isEmpty() && EmitterViews.drawn().isEmpty()) {
             return;
         }
         float dust = switch (Minecraft.getInstance().options.particles().get()) {
@@ -82,7 +102,40 @@ public final class TractorLook {
             case MINIMAL -> 0.15f;
         };
         BeamPainter.draw(context.matrixStack().last().pose(), context.camera().getLookVector(),
-                context.camera().getUpVector(), drawn, still ? 0.0f : (float) (seconds % CLOCK), still || calm, dust);
+                context.camera().getUpVector(), drawn, still ? 0.0f : (float) (seconds % CLOCK), still || calm, dust,
+                EmitterViews.drawn());
+    }
+
+    /** A view begins: the emitters of the last one are forgotten. */
+    public static void begin(double seconds) {
+        EmitterViews.begin(seconds);
+    }
+
+    /** Draws the metal of the emitters the game's pass over block entities came by. */
+    public static void emitters(WorldRenderContext context, double seconds, boolean calm) {
+        ClientLevel level = context.world();
+        Vector3f sun;
+        float day;
+        if (level.dimension().equals(SpaceDimension.LEVEL)) {
+            Optional<SunVisibility.Sunlight> star = SunVisibility.of(SkyProjectionClientState.current(), false);
+            sun = star.map(light -> new Vector3f((float) light.direction().x(), (float) light.direction().y(),
+                    (float) light.direction().z())).orElse(new Vector3f(0.0f, 1.0f, 0.0f));
+            day = star.map(light -> (float) light.visible()).orElse(0.0f);
+        } else {
+            float angle = level.getSunAngle(context.tickDelta());
+            sun = new Vector3f((float) -Math.sin(angle), (float) Math.cos(angle), 0.0f);
+            day = Math.max(0.0f, Math.min(1.0f, sun.y * 3.0f)) * (1.0f - level.getRainLevel(context.tickDelta()));
+        }
+        EmitterViews.metal(context.matrixStack().last().pose(), seconds, calm, sun, day);
+    }
+
+    /** What draws an emitter's block entity, told of it by {@code watch}. */
+    public static <T extends BlockEntity> BlockEntityRenderer<T> renderer(EmitterRenderer.Watch watch) {
+        return new EmitterRenderer<>(watch);
+    }
+
+    private static BlockPos block(ModelPoint at) {
+        return BlockPos.containing(at.x(), at.y(), at.z());
     }
 
     /** How wide a ship is: the middle of her three measures, so neither her mast nor her length counts. */

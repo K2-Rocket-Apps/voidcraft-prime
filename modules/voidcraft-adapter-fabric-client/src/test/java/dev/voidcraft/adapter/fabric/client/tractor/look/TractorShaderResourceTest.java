@@ -22,7 +22,7 @@ class TractorShaderResourceTest {
 
     private static final String ROOT = "/assets/voidcraft/shaders/core/";
     private static final List<String> SHADERS = List.of("tractor_beam", "tractor_mote", "tractor_metal", "tractor_lamp",
-            "tractor_field");
+            "tractor_field", "tractor_glow");
     private static final Pattern UNIFORM = Pattern.compile("(?m)^uniform (\\w+) (\\w+);");
     private static final Map<String, Integer> COUNT = Map.of("float", 1, "vec2", 2, "vec3", 3, "vec4", 4, "mat4", 16);
 

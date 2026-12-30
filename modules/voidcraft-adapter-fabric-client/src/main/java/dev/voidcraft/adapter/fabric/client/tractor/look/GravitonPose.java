@@ -20,9 +20,10 @@ import org.joml.Vector3d;
  * @param radius how far from it the beam begins
  * @param colour the light of the moment
  * @param lens how brightly its lamps burn
+ * @param tips where lightning leaves its four arms
  */
 record GravitonPose(List<Part> parts, @Nullable Field field, Vector3d core, double radius, Vector3d colour,
-        double lens) {
+        double lens, List<Vector3d> tips) {
 
     private static final Vector3d BLUE = new Vector3d(0.42, 0.72, 1.0);
     private static final Vector3d AMBER = new Vector3d(1.0, 0.55, 0.2);
@@ -110,6 +111,7 @@ record GravitonPose(List<Part> parts, @Nullable Field field, Vector3d core, doub
         parts.add(new Part("E_body", new Matrix4f(), (0.25 + 0.6 * lamps) * flicker, true));
         double thrown = 0.4 + (state.tripped() ? 0.1 * Math.exp(-state.sinceTripped() * 2.0) : 0.0);
         double sag = state.noPower() ? 0.12 * (1.0 - open) : 0.0;
+        List<Vector3d> tips = new ArrayList<>();
         for (int i = 0; i < 4; i++) {
             double x = i < 2 ? 1.0 : -1.0;
             double z = i % 2 == 0 ? 1.0 : -1.0;
@@ -122,6 +124,7 @@ record GravitonPose(List<Part> parts, @Nullable Field field, Vector3d core, doub
             Vector3d end = new Vector3d(core).sub(tip).normalize().mul(0.07).add(tip);
             parts.add(new Part("E_upper", between(hinge, elbow, 0.21), 0.5, true));
             parts.add(new Part("E_fore", between(elbow, tip, 0.2), (0.3 + lens * 0.7) * flicker * lamps, true));
+            tips.add(new Vector3d(tip).lerp(end, 0.04 / 0.07));
             parts.add(new Part("E_tip", between(tip, end, 0.07), (0.4 + lens * 1.4) * flicker * arms, true));
         }
         Quaterniond rolling = new Quaterniond().rotateY(t * 0.6).rotateAxis(0.955, new Vector3d(1, 0, 1).normalize());
@@ -137,7 +140,7 @@ record GravitonPose(List<Part> parts, @Nullable Field field, Vector3d core, doub
         double beat = state.charging() ? 0.04 * Math.sin(t * (8.0 + state.charge() * 20.0)) * state.charge() : 0.0;
         double radius = (0.1 + 0.2 * bubble) * (1.0 + beat);
         return new GravitonPose(List.copyOf(parts), field(state, t, out, bubble, lens, core, radius, colour), core,
-                radius, colour, lens);
+                radius, colour, lens, List.copyOf(tips));
     }
 
     private static @Nullable Field field(State state, double t, double out, double bubble, double lens, Vector3d core,

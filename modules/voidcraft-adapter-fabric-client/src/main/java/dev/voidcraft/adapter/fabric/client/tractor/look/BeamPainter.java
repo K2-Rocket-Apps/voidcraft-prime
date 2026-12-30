@@ -6,6 +6,7 @@ import com.mojang.blaze3d.vertex.VertexBuffer;
 import dev.voidcraft.adapter.fabric.client.render.EvenNoise;
 import dev.voidcraft.adapter.fabric.client.render.LightLayer;
 import dev.voidcraft.adapter.fabric.client.tractor.look.TractorShaders.Part;
+import java.io.IOException;
 import java.util.List;
 import net.minecraft.client.renderer.ShaderInstance;
 import org.joml.Matrix4f;
@@ -56,9 +57,10 @@ final class BeamPainter {
      * @param seconds the clock of the flow, standing for a viewer who wants less motion
      * @param calm no shaking and no flicker
      * @param dust how many of the motes to draw, 0 to 1
+     * @param emitters the emitters in view
      */
     static void draw(Matrix4f pose, Vector3f look, Vector3f up, List<Drawn> beams, float seconds, boolean calm,
-            float dust) {
+            float dust, List<EmitterPainter.Drawn> emitters) {
         LightLayer layer = LightLayer.now();
         boolean taken = false;
         boolean lighting = false;
@@ -104,7 +106,10 @@ final class BeamPainter {
                 motes().bind();
                 motes().drawWithShader(view, projection, mote);
             }
-        } catch (RuntimeException | LinkageError failure) {
+            if (!emitters.isEmpty()) {
+                EmitterPainter.light(layer, view, emitters, seconds, new Vector3d(right), new Vector3d(up));
+            }
+        } catch (RuntimeException | LinkageError | IOException failure) {
             if (lighting) {
                 layer.drop();
             }

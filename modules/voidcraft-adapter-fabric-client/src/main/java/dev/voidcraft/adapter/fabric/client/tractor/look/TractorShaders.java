@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.tractor.look;
 
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import java.util.EnumMap;
 import java.util.Map;
 import net.fabricmc.fabric.api.client.rendering.v1.CoreShaderRegistrationCallback;
@@ -16,13 +17,23 @@ public final class TractorShaders {
     enum Part {
         BEAM("tractor_beam"),
         MOTE("tractor_mote"),
+        METAL("tractor_metal", DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL),
+        LAMP("tractor_lamp", DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL),
+        FIELD("tractor_field"),
+        SPARK("tractor_glow", DefaultVertexFormat.POSITION_TEX_COLOR),
         BLUR("shield_blur"),
         GLOW("shield_glow");
 
         final String file;
+        final VertexFormat corners;
 
         Part(String file) {
+            this(file, DefaultVertexFormat.POSITION);
+        }
+
+        Part(String file, VertexFormat corners) {
             this.file = file;
+            this.corners = corners;
         }
     }
 
@@ -37,7 +48,7 @@ public final class TractorShaders {
             LOADED.clear();
             for (Part part : Part.values()) {
                 try {
-                    context.register(new ResourceLocation("voidcraft", part.file), DefaultVertexFormat.POSITION,
+                    context.register(new ResourceLocation("voidcraft", part.file), part.corners,
                             shader -> LOADED.put(part, shader));
                 } catch (Exception | LinkageError failure) {
                     LOGGER.error("Tractor shader {} unavailable; drawing plain beams", part.file, failure);

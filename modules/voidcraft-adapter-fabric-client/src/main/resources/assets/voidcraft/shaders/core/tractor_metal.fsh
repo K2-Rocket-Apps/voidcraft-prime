@@ -3,8 +3,9 @@
 // Painted steel, bare metal, black mirror and lamps: the approved page's metal (tractor handoff, tb-gl.js P.mesh), lit by
 // the world it stands in and by its own field.
 uniform sampler2D Noise;
-// The light the world throws on it, as the game shows it.
-uniform vec3 Lit;
+// How the world stood before the light: only the lamps' light is held against it.
+uniform sampler2D Depth;
+uniform vec2 Screen;
 // Where the sun is, unit, and how strong.
 uniform vec4 Sun;
 // The light of the moment, and how much of its lamps' light this part gives.
@@ -21,6 +22,8 @@ in vec3 facing;
 in vec3 rest;
 in vec4 stuff;
 in vec2 finish;
+// The light the world throws on it, as the game shows it.
+in vec3 world;
 
 out vec4 fragColor;
 
@@ -49,7 +52,7 @@ void main() {
     bool lamp = finish.y > 0.0;
     vec3 shine = lamp ? mix(stuff.rgb, Lamp.rgb, stuff.a) * finish.y * Lamp.a * 0.3 : vec3(0.0);
     if (Only > 0.5) {
-        if (!lamp) {
+        if (!lamp || texture(Depth, gl_FragCoord.xy / Screen).r < gl_FragCoord.z - 0.000002) {
             discard;
         }
         vec3 bright = min(seen(shine), vec3(0.985));
@@ -63,14 +66,14 @@ void main() {
     float gloss = 1.0 - finish.x;
     vec3 own = lamp ? vec3(0.03) : stuff.rgb * stuff.rgb;
     vec3 colour = own * (0.88 + 0.24 * (noise(rest * 90.0) * 0.5 + noise(rest * 22.0) * 0.5));
-    vec3 world = Lit * Lit;
+    vec3 around_ = world * world;
     vec3 flat_ = colour * (1.0 - metal * 0.85);
 
     float day = max(dot(n, Sun.xyz), 0.0);
     float spark = pow(max(dot(n, normalize(Sun.xyz + v)), 0.0), 56.0) * gloss * (1.0 + metal * 2.0);
     vec3 light = (flat_ * vec3(1.0, 0.93, 0.84) * day + vec3(1.0, 0.95, 0.88) * spark * day * 0.4) * Sun.w;
     light += flat_ * (mix(vec3(0.018, 0.026, 0.055), vec3(0.05, 0.06, 0.09), n.y * 0.5 + 0.5)
-            + world * (0.62 + 0.38 * n.y));
+            + around_ * (0.62 + 0.38 * n.y));
     light += vec3(0.25, 0.4, 0.75) * pow(1.0 - max(dot(n, v), 0.0), 5.0) * 0.07;
     vec3 to = Core.xyz - at;
     float far = max(length(to), Core.w * 0.05);
@@ -80,6 +83,6 @@ void main() {
 
     float graze = pow(1.0 - max(dot(n, v), 0.0), 5.0);
     vec3 mirror = mix(vec3(0.04), colour, metal);
-    light += around(reflect(-v, n), world) * (mirror + (1.0 - mirror) * graze) * (0.25 + 0.75 * gloss * gloss);
+    light += around(reflect(-v, n), around_) * (mirror + (1.0 - mirror) * graze) * (0.25 + 0.75 * gloss * gloss);
     fragColor = vec4(seen(light + shine), 1.0);
 }

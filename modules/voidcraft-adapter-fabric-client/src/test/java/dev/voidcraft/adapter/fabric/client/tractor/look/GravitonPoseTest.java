@@ -60,6 +60,15 @@ class GravitonPoseTest {
                 }
                 checked++;
             }
+            JsonArray tips = moment.getAsJsonArray("tips");
+            for (int i = 0; i < tips.size(); i++) {
+                org.joml.Vector3d tip = pose.tips().get(i);
+                double[] ours = {tip.x, tip.y, tip.z};
+                for (int k = 0; k < 3; k++) {
+                    assertEquals(tips.get(i).getAsJsonArray().get(k).getAsDouble(), ours[k], 2e-4,
+                            "tip " + i + " at " + t);
+                }
+            }
         }
         assertTrue(checked > 500, checked + " parts");
     }

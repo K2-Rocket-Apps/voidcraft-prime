@@ -38,4 +38,23 @@ final class BeamMeshes {
         }
         return all;
     }
+
+    /** A ball of radius 1, three numbers a corner, three corners a triangle. */
+    static float[] ball(int around, int down) {
+        float[] corners = new float[around * down * 18];
+        int n = 0;
+        int[][] square = {{0, 0}, {1, 0}, {1, 1}, {0, 0}, {1, 1}, {0, 1}};
+        for (int j = 0; j < down; j++) {
+            for (int i = 0; i < around; i++) {
+                for (int[] corner : square) {
+                    double theta = Math.PI * (j + corner[1]) / down;
+                    double phi = 2.0 * Math.PI * (i + corner[0]) / around;
+                    corners[n++] = (float) (Math.sin(theta) * Math.cos(phi));
+                    corners[n++] = (float) Math.cos(theta);
+                    corners[n++] = (float) (Math.sin(theta) * Math.sin(phi));
+                }
+            }
+        }
+        return corners;
+    }
 }

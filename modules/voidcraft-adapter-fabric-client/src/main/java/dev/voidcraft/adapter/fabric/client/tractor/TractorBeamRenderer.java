@@ -50,6 +50,16 @@ public final class TractorBeamRenderer {
     /** Registers the world-render hook. Called once at client start. */
     public static void registerAll() {
         TractorShaders.register();
+        WorldRenderEvents.START.register(context -> TractorLook.begin(
+                TractorBeamClientState.seconds(clampUnit(context.tickDelta()))));
+        // The first thing after the pass over block entities, whatever the player looks at.
+        WorldRenderEvents.BEFORE_BLOCK_OUTLINE.register((context, looked) -> {
+            if (TractorShaders.loaded() && context.world() != null && context.matrixStack() != null) {
+                TractorLook.emitters(context, TractorBeamClientState.seconds(clampUnit(context.tickDelta())),
+                        AccessibilityHolder.get().flashReduced());
+            }
+            return true;
+        });
         LightLayer.drawsLast(TractorBeamRenderer::film);
         WorldRenderEvents.AFTER_TRANSLUCENT.register(TractorBeamRenderer::render);
     }
