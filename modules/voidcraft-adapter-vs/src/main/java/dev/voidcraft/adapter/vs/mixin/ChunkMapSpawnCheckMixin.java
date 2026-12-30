@@ -32,7 +32,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  *
  * <p>{@code -Dvoidcraft.spawnCheck=verify} answers every chunk both ways, keeps the method's own answer and logs any
  * difference; {@code -Dvoidcraft.spawnCheck=off} leaves the method alone. Its config is not required: if Mixin cannot
- * apply it, the game runs as before.
+ * apply it, the game runs as before. Nor does it answer when any other mod's mixin acts on either check: answering
+ * here would skip that handler ({@link SpawnCheckShortcut#othersStayOut}).
  */
 @Mixin(value = ChunkMap.class, priority = 1200)
 abstract class ChunkMapSpawnCheckMixin {
@@ -44,7 +45,8 @@ abstract class ChunkMapSpawnCheckMixin {
 
     @Inject(method = "anyPlayerCloseEnoughForSpawning", at = @At("HEAD"), cancellable = true)
     private void voidcraft$answerWithoutTheConversion(ChunkPos pos, CallbackInfoReturnable<Boolean> answer) {
-        if (voidcraft$asking || SpawnCheckShortcut.MODE == SpawnCheckShortcut.Mode.OFF) {
+        if (voidcraft$asking || SpawnCheckShortcut.MODE == SpawnCheckShortcut.Mode.OFF
+                || !SpawnCheckShortcut.othersStayOut()) {
             return;
         }
         ChunkMap self = (ChunkMap) (Object) this;
