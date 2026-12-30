@@ -68,8 +68,15 @@ The scenario is `tactical-range`. The flagship has a forward-facing supercapital
 side mount. Strake crosses their firing lanes about 350 m ahead.
 The gunship sits off the port beam to keep the firing lane and the scan clear.
 Strake's pilot orders lateral thrust on first impact and brakes after the crossing. Escort has a
-working search array and an outside Tactical console. The capital refit has no decoy launcher in this
-formation. Use `/voidcraftdev scenario tactical-range start` to start the staged battle manually.
+working search array and an outside Tactical console. The outer cruiser uses Horizon's four-deck
+hull about 718 m to starboard. The second corvette sits off the starboard quarter, inside the
+forward search cone. Use `/voidcraftdev scenario tactical-range start` to start the staged battle manually.
+
+The single-seat range launcher selects the two distant returns before Strake. It waits for the
+current observer's permitted hull on each return, then moves on even if no shape was disclosed.
+Check the `TACTICALTEST chart=` lines at lock and on FLEET. A resolution of zero means the client
+could not show a shell. No designations are made on behalf of a second crew member.
+Recordings log focus changes and confirmed combat loss in seconds from their first frame.
 
 ### Two-player FLEET check
 

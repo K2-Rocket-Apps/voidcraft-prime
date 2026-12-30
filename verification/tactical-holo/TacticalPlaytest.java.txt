@@ -2,6 +2,7 @@ package dev.voidcraft.playtest;
 
 import dev.voidcraft.adapter.fabric.client.bridge.FleetProbe;
 import dev.voidcraft.adapter.fabric.client.bridge.TacticalHoloScreen;
+import dev.voidcraft.adapter.fabric.client.sensor.HullSilhouetteClientState;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
 import dev.voidcraft.adapter.fabric.client.tactical.FireResultClientState;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
@@ -51,7 +52,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
     private enum Phase { TITLE, JOIN, BUILD, STAGE, START, BOARD, OPEN, PAIRED, CONTACTS, LOCK, PICK, POWER, FIRE, ANSWER,
         HOLD, TOUR, CUT, RESTORE, RESTORED, BLOCKS, PICKED, LIKE, GUN_CARD, GUN_REPLY, LENS, CLEAR, PRESET, NETWORK_TAB,
         NETWORK_ACK, NETWORK_CLEAR, ENGAGE, STOP, MAP_SWITCH, MAP_BACK, FLEET_DRAG, FLEET_REPLY, BLADE, RETURN,
-        NEXT_ECHO, REACQUIRE, REVEALING, DISABLED_MAP, OBSERVER, VERIFY, DONE }
+        NEXT_ECHO, REACQUIRE, REVEALING, DISABLED_MAP, OBSERVER, SURVEY_OUTER, VERIFY, DONE }
 
     private Phase phase = Phase.TITLE;
     private final Capture capture = new Capture();
@@ -105,6 +106,20 @@ public final class TacticalPlaytest implements ClientModInitializer {
         private java.nio.ByteBuffer pixels;
         private long origin, last;
         private int count;
+        private boolean disabled;
+
+        void observe(TacticalHoloScreen screen, boolean changed, String aim) {
+            if (!ON || frames == null || disabled) {
+                return;
+            }
+            if (changed) {
+                LOG.info("TACTICALTEST film focus={} seconds={}", aim, (System.nanoTime() - origin) * 1e-9);
+            }
+            if (DISABLE && screen.harnessState().contains("firing=false stopped=cant_fight_now")) {
+                disabled = true;
+                LOG.info("TACTICALTEST film disabled seconds={}", (System.nanoTime() - origin) * 1e-9);
+            }
+        }
 
         void sample(Minecraft client, Phase phase, int page) throws IOException {
             if (!ON || phase == Phase.DONE || phase == Phase.VERIFY) {
@@ -248,6 +263,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
             if (phase == Phase.ANSWER) {
                 if (client.screen instanceof TacticalHoloScreen holo && elapsed % 2 == 0) {
                     String aim = holo.harnessAim();
+                    capture.observe(holo, !observedAim.equals(aim), aim);
                     if (!observedAim.equals(aim)) {
                         LOG.info("TACTICALTEST focus={} {}", elapsed, aim);
                         observedAim = aim;
@@ -376,7 +392,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
                         press(client, GLFW.GLFW_KEY_6);
                         next(Phase.PAIRED, 60);
                     } else {
-                        next(Phase.CONTACTS, 65);
+                        next(RANGE ? Phase.SURVEY_OUTER : Phase.CONTACTS, 65);
                     }
                 } else if (elapsed > 100) {
                     next(Phase.BOARD, 15);
@@ -395,6 +411,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
                     }
                 }
             }
+            case SURVEY_OUTER -> surveyOuter((TacticalHoloScreen) client.screen);
             case CONTACTS -> {
                 var report = ScienceClientState.current();
                 if (report.isPresent() && !report.get().knowledge().contacts().isEmpty()) {
@@ -415,6 +432,9 @@ public final class TacticalPlaytest implements ClientModInitializer {
                 if (ScienceClientState.ticksSinceReport() > 20 || solution.isEmpty()
                         || solution.get().tier() != ScanTier.DEEP) {
                     return;
+                }
+                if (RANGE) {
+                    logShells("lock");
                 }
                 grab(client, "02-locked");
                 if (SMOKE && !ENDURANCE && "1".equals(System.getenv("VOIDCRAFT_TACTICAL_EARLY_CUT"))) {
@@ -513,6 +533,9 @@ public final class TacticalPlaytest implements ClientModInitializer {
                 next(Phase.TOUR, Capture.ON ? 46 : 18);
             }
             case DISABLED_MAP -> {
+                if (tourPage == 6) {
+                    logShells("fleet");
+                }
                 grab(client, tourPage == 2 ? "disabled-map" : "disabled-" + tourPage);
                 if (tourPage < 6) {
                     tourPage++;
@@ -845,6 +868,46 @@ public final class TacticalPlaytest implements ClientModInitializer {
     }
 
     // The staging gate boards the player on the bridge. Search only within reach in her current frame.
+    private int outer;
+    private boolean requested;
+
+    private void surveyOuter(TacticalHoloScreen screen) {
+        // Like a player cycling the contacts, wait for the seat's own report on each distant return.
+        // No direct requests for hulls, no use of a ship id and no change to the three-subject limit.
+        if (!requested) {
+            requested = outer == 0 ? screen.harnessPickNear(-680, 230) : screen.harnessPickNear(-316, -103);
+            if (requested) {
+                wait = 65;
+            }
+        } else {
+            var solution = ScienceClientState.current().flatMap(report -> report.solution());
+            if (solution.isPresent() && HullSilhouetteClientState.shown(solution.get().contact()).isPresent()) {
+                logShells("outer-" + outer);
+                advanceSurvey();
+                return;
+            }
+        }
+        if (elapsed > 180) {
+            logShells("unavailable-" + outer);
+            advanceSurvey();
+        }
+    }
+
+    private void advanceSurvey() {
+        requested = false;
+        next(++outer < 2 ? Phase.SURVEY_OUTER : Phase.CONTACTS, 3);
+    }
+
+    private static void logShells(String phase) {
+        ScienceClientState.current().ifPresent(report -> {
+            for (var contact : report.knowledge().contacts()) {
+                var shell = HullSilhouetteClientState.shown(contact.token());
+                LOG.info("TACTICALTEST chart={} token={} scan={} resolution={}", phase, contact.token().value(),
+                        contact.tier(), shell.map(s -> s.silhouette().resolution()).orElse(0));
+            }
+        });
+    }
+
     private void board(Minecraft client) {
         wait = 10;
         if (++attempts > 180) {
