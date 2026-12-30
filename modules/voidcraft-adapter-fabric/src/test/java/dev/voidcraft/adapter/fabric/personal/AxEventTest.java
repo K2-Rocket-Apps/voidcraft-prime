@@ -30,6 +30,31 @@ class AxEventTest {
     }
 
     @Test
+    void playerModesPayOneRifleShotAndCannotInheritDeveloperPower() {
+        var rifle = PersonalWeaponTuning.rifle();
+        for (var mode : AxMode.values()) {
+            var profile = mode.playerProfile();
+            assertEquals(1, profile.multiplier());
+            assertEquals(mode.ordinal(), profile.mode());
+            assertTrue(profile.radius() <= 2);
+            var state = PersonalWeaponState.factoryFresh(rifle, 5);
+            var result = mode.firePlayer(state, 5);
+            assertTrue(result.fired());
+            var shot = rifle.shot(mode.setting()).orElseThrow();
+            assertEquals(shot.energyEu(), mode.rays().stream().mapToInt(ray -> ray.energyEu()).sum());
+            assertEquals(state.capacitorMilli() - shot.energyEu() * 1000L, result.next().capacitorMilli());
+            assertEquals(shot.heatPerShot(), result.next().heat());
+            assertEquals(5 + shot.cycleTicks(), result.next().cooldownUntilTick());
+            assertFalse(mode.step(1).firePlayer(result.next(), 6).fired());
+            var dry = new PersonalWeaponState(false, 0, 0, 0, false, 0, 5, mode.setting());
+            assertFalse(mode.firePlayer(dry, 5).fired());
+            var hot = new PersonalWeaponState(true, state.cellMilli(), state.capacitorMilli(),
+                    rifle.tripHeat(), true, 0, 5, mode.setting());
+            assertFalse(mode.firePlayer(hot, 5).fired());
+        }
+    }
+
+    @Test
     void developerFireIgnoresEmptyCellsTripAndCooldownAndDefaultsToInstantMaximum() {
         var rifle = PersonalWeaponTuning.rifle();
         for (var mode : AxMode.values()) {
