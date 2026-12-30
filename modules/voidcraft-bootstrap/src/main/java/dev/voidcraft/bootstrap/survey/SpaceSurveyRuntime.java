@@ -83,8 +83,9 @@ public final class SpaceSurveyRuntime {
     public FileSpaceSurveyStore.Outcome start() {
         FileSpaceSurveyStore.Load load = store.load();
         if (load.outcome() == FileSpaceSurveyStore.Outcome.LOADED) {
-            log.restore(load.rows());
-            LOGGER.info("Voidcraft survey restored {} rows for {} ships", log.size(), log.ships());
+            log.restore(load.rows(), load.saved().finds(), load.saved().surveys());
+            LOGGER.info("Voidcraft survey restored {} rows for {} ships, {} chart finds and {} surveys ahead", log.size(),
+                    log.ships(), log.findCount(), log.surveySnapshot().size());
         } else if (load.outcome() == FileSpaceSurveyStore.Outcome.ABSENT) {
             LOGGER.info("Voidcraft survey: {}", load.detail());
         } else {
@@ -137,7 +138,7 @@ public final class SpaceSurveyRuntime {
         if (!started || log.version() == savedVersion) {
             return;
         }
-        byte[] bytes = SpaceSurveySaveCodec.encode(log.snapshot());
+        byte[] bytes = SpaceSurveySaveCodec.encode(SpaceSurveySaveCodec.Saved.of(log));
         if (now) {
             store.saveNow(bytes);
         } else {

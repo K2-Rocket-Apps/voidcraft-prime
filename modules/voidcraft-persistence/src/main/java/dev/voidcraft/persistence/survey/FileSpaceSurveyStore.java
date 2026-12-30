@@ -52,14 +52,23 @@ public final class FileSpaceSurveyStore implements AutoCloseable {
 
     /**
      * @param outcome what was found
-     * @param rows what was read; empty unless {@link Outcome#LOADED}
+     * @param saved what was read, the rows with her chart finds and surveys ahead; empty unless {@link Outcome#LOADED}
      * @param detail why, for the log
      */
-    public record Load(Outcome outcome, List<SpaceSurveyLog.Row> rows, String detail) {
+    public record Load(Outcome outcome, SpaceSurveySaveCodec.Saved saved, String detail) {
         public Load {
             Objects.requireNonNull(outcome, "outcome");
-            rows = List.copyOf(rows);
+            Objects.requireNonNull(saved, "saved");
             Objects.requireNonNull(detail, "detail");
+        }
+
+        Load(Outcome outcome, List<SpaceSurveyLog.Row> rows, String detail) {
+            this(outcome, new SpaceSurveySaveCodec.Saved(rows, List.of(), List.of()), detail);
+        }
+
+        /** @return the survey log's rows that were read */
+        public List<SpaceSurveyLog.Row> rows() {
+            return saved.rows();
         }
     }
 
@@ -119,7 +128,7 @@ public final class FileSpaceSurveyStore implements AutoCloseable {
                     + unreadable.getMessage() + "); it is left as it is and nothing is saved this run");
         }
         try {
-            return new Load(Outcome.LOADED, SpaceSurveySaveCodec.decode(bytes), "read");
+            return new Load(Outcome.LOADED, SpaceSurveySaveCodec.decodeSaved(bytes), "read");
         } catch (SpaceSurveySaveCodec.NewerSchemaException newer) {
             savesRefused = true;
             return new Load(Outcome.NEWER_SCHEMA_KEPT, List.of(), newer.getMessage()
