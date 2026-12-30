@@ -30,7 +30,9 @@ public abstract class GameRendererFovMixin {
         }
         double decided = answer.getReturnValueD();
         double rendered = PlayerViewFov.apply(
-                dev.voidcraft.adapter.fabric.client.warp.WarpCamera.fov(PersonalOptics.applyFov(decided, partialTick)));
+                dev.voidcraft.adapter.fabric.client.tractor.look.TractorCamera.fov(
+                        dev.voidcraft.adapter.fabric.client.warp.WarpCamera.fov(
+                                PersonalOptics.applyFov(decided, partialTick))));
         if (rendered != decided) {
             answer.setReturnValue(rendered);
         }

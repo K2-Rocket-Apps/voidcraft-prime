@@ -33,6 +33,7 @@ import org.joml.Vector3f;
 public final class TractorLook {
 
     private static final BeamLives LIVES = new BeamLives();
+    private static List<BeamLives.Life> shown = List.of();
     /** The clock wraps, so that the flow keeps its precision in a game that has run for days. */
     private static final double CLOCK = 3000.0;
 
@@ -57,7 +58,8 @@ public final class TractorLook {
         List<BeamPainter.Drawn> drawn = new ArrayList<>();
         List<BeamPainter.Lit> lights = new ArrayList<>();
         List<EmitterSparks.Sprite> sprites = new ArrayList<>();
-        for (BeamLives.Life life : LIVES.now(seconds, beams)) {
+        shown = LIVES.now(seconds, beams);
+        for (BeamLives.Life life : shown) {
             long target = life.sample().targetId();
             if (VsShipHide.hides(life.source()) || VsShipHide.hides(target)) {
                 // ADR-0148: nothing is drawn from or to a ship hidden from this player.
@@ -133,6 +135,11 @@ public final class TractorLook {
                 (float) (extent.min().y() - y), (float) (extent.min().z() - z)),
                 new Vector3f((float) (extent.max().x() + 1.0 - x), (float) (extent.max().y() + 1.0 - y),
                         (float) (extent.max().z() + 1.0 - z)));
+    }
+
+    /** @return every beam as the last frame had it */
+    static List<BeamLives.Life> lives() {
+        return shown;
     }
 
     /** A view begins: the emitters of the last one are forgotten. */

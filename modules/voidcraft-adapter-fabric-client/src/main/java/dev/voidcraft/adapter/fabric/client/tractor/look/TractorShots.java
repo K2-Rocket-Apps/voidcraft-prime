@@ -15,6 +15,8 @@ final class TractorShots {
     private static final double HELD = 100.0;
     private static final double BEAM = 52.0;
     private static final double HOLDER = 523.0;
+    /** How much of both ships the films' wide shots have in them, metres. */
+    private static final double WIDE = 300.0;
     /** The ship that is brought in, in the third film. */
     private static final double BROUGHT = 23.0;
 
@@ -129,7 +131,9 @@ final class TractorShots {
         double e = Math.max(0.5, s.width() / 4.0);
         double h = Math.max(0.2, s.heldLength() / HELD);
         double p = Math.max(0.2, (s.lead().distance(s.grip()) + s.heldLength()) / (BEAM + HELD));
-        double b = Math.sqrt(h * Math.max(0.1, s.holderLength() / HOLDER));
+        // Of a holder as large as the films' only the bow is seen; a smaller one is all in the picture.
+        double all = s.heldLength() + s.holderLength() + s.lead().distance(s.grip());
+        double b = Math.max(Math.max(h, s.holderLength() / HOLDER), Math.min(all, WIDE) / WIDE);
         Vector3d middle = s.middle();
         Vector3d dock = s.dock() == null ? s.lead() : s.dock();
         double hand = s.hand();

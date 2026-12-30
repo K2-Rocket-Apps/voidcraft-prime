@@ -118,4 +118,21 @@ class TractorShotsTest {
         assertEquals(0.0, calm.roll());
         assertEquals(TractorShots.view(TractorShots.Shot.CHARGE, film(), 1.0).at(), calm.at());
     }
+
+    /** Two ships of a size are not the films' two: the last shot still has all of both, whoever is the larger. */
+    @Test
+    void theLastShotHasBothShipsInIt() {
+        for (double[] size : new double[][] {{80.0, 80.0}, {30.0, 150.0}, {150.0, 30.0}}) {
+            double off = 40.0;
+            Vector3d held = new Vector3d(0.0, 0.0, off + size[0] / 2.0);
+            TractorShots.Scene scene = TractorShots.Scene.of(new Vector3d(), null, new Vector3d(0.0, 0.0, off), held,
+                    size[0], Z, new Vector3d(0.0, 0.0, -size[1] / 2.0), size[1], Y, Z, 4.0);
+            TractorShots.View end = TractorShots.view(TractorShots.Shot.END, scene, 60.0);
+            for (double z : new double[] {-size[1], off + size[0]}) {
+                Vector3d way = new Vector3d(0.0, 0.0, z).sub(end.eye()).normalize();
+                double aside = Math.toDegrees(way.angle(new Vector3d(end.at()).sub(end.eye()).normalize()));
+                assertTrue(aside < 32.0, size[0] + " and " + size[1] + ": " + z + " is " + aside + " degrees off");
+            }
+        }
+    }
 }

@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.client.warp;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.fabric.client.tractor.look.TractorCamera;
 import dev.voidcraft.adapter.vs.client.warp.VsWarpRenderMotion;
 import dev.voidcraft.client.helm.ChaseCamera;
 import dev.voidcraft.client.warp.TranswarpMotion;
@@ -99,11 +100,18 @@ public final class WarpCamera {
             off();
             return;
         }
+        if (TractorCamera.on()) {
+            TractorCamera.close();
+            return;
+        }
         Optional<Long> aboard = WarpHold.aboard(client.player);
         Optional<WarpHull> hull = aboard.flatMap(id -> WarpHull.of(client.level, id, VsWarpRenderMotion.moving(id)));
         LOGGER.info("WARP-CAMERA asked for: state={} hull={}", WarpClient.visuals().current().state(),
                 hull.isPresent());
         if (hull.isEmpty() || !WarpCameraKeeper.watchable(WarpClient.visuals().current().state())) {
+            if (TractorCamera.openIfWatchable()) {
+                return;
+            }
             client.player.displayClientMessage(Component.translatable("voidcraft.warp_camera.nothing")
                     .withStyle(ChatFormatting.GRAY), true);
             return;
@@ -158,6 +166,11 @@ public final class WarpCamera {
             turn--;
         }
         if (!on) {
+            if (turn != 0 && TractorCamera.on()) {
+                TractorCamera.turn(turn);
+            }
+            TractorCamera.tick(TractorCamera.on() && WarpCameraKeeper.watchable(WarpClient.visuals().current().state())
+                    && client.player != null && WarpHold.aboard(client.player).isPresent());
             return;
         }
         if (client.player == null || client.level == null) {
@@ -468,6 +481,7 @@ public final class WarpCamera {
 
     /** The keys, small at the foot of the picture, for as long as it takes to read them. */
     static void hint(GuiGraphics graphics, Minecraft client, int width, int height) {
+        TractorCamera.hint(graphics, width, height, previous, next, toggle);
         if (!on || System.nanoTime() - since > 8_000_000_000L) {
             return;
         }
