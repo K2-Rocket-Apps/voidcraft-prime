@@ -6,6 +6,22 @@ import org.junit.jupiter.api.Test;
 
 class TacticalRevealTest {
     @Test
+    void lightTheProjectorWhileWaitingButNeverStartTheHullWithoutItsReply() {
+        var reveal = new TacticalReveal();
+        reveal.request(2, 5, 100);
+        assertEquals(80, reveal.warming(2, 180, false));
+        assertEquals(95, reveal.warming(-1, 195, false));
+        assertEquals(-1, reveal.warming(2, 200, true));
+        assertEquals(-1, reveal.warming(5, 210, false));
+        assertEquals(110, reveal.lead(5, 210, false));
+        assertEquals(-1, reveal.warming(-1, 225, false));
+        reveal.request(5, 0, 300);
+        assertEquals(-1, reveal.warming(5, 551, false));
+        reveal.request(5, 5, 600);
+        assertEquals(-1, reveal.warming(5, 650, false));
+    }
+
+    @Test
     void exactPickSurvivesAnEmptyFrameButDoesNotReplay() {
         var reveal = new TacticalReveal();
         reveal.request(1, 5, 100);

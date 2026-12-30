@@ -22,6 +22,7 @@ final class BridgeTable {
     private final double[] a = new double[4], b = new double[4], c = new double[4], d = new double[4];
     private long token = -1, born;
     final TacticalReveal reveal = new TacticalReveal();
+    boolean warming;
     private BridgeGlass g;
     private HoloCam camera;
     private Box area;
@@ -397,7 +398,7 @@ final class BridgeTable {
                         Math.cos(q) * .72 * radius, floor + (.34 + .25 * (1 - progress)) * radius,
                         Math.sin(q) * .72 * radius, .012 * radius, CYAN, .05 + .4 * (1 - progress));
             }
-            if (progress < 1) {
+            if (progress < 1 && !warming) {
                 sparks(buffer, progress, floor, radius);
             }
             HoloDraw.end();
@@ -454,6 +455,25 @@ final class BridgeTable {
         }
     }
 
+    /** Run just the projector's opening swing. There is no target, pick surface or inferred shape here. */
+    private void lightProjector(double age) {
+        double oldYaw = yaw, oldPitch = pitch;
+        yaw = 2.35 - 1.9 * Math.exp(-2.6 * age);
+        pitch = .36 + .59 * Math.exp(-2.6 * age);
+        double height = area.h() - g.u(8);
+        double focal = Math.min(area.w() * 1.68, height * 1.62) * (1 - .58 * Math.exp(-2.4 * age));
+        centreX = area.x() + area.w() * .5;
+        centreY = area.bottom() - height * .5;
+        camera = HoloCam.orbit(area.x(), area.bottom() - height, area.w(), height, yaw, pitch,
+                3.5, 0, .06, 0, 2 * Math.atan(height * .5 / focal));
+        field(centreX, centreY + focal * .62 / 3.5 * .7, CYAN,
+                g.f.config.flashReduced() ? 1 : 1 + .8 * Math.exp(-age * 2));
+        emitter(-.56, 1, true);
+        rise(0, -.56, 1, false);
+        yaw = oldYaw;
+        pitch = oldPitch;
+    }
+
     void ship(TacticalHoloScreen screen, boolean own, boolean shields, List<TargetDesk.Part> parts) {
         TacticalHoloFrame f = g.f;
         HullSilhouetteClientState.Shell target = !own && !f.foreignTarget && f.designated != null
@@ -461,6 +481,12 @@ final class BridgeTable {
         var previous = inventory;
         updateSurface(f, own, target, parts);
         long next = surface == null ? -1 : own ? -2 : f.designated.token().value();
+        long pending = own ? -1 : reveal.warming(next, f.nowMs, f.config.motionReduced());
+        warming = pending >= 0;
+        if (warming) {
+            lightProjector(pending * .001);
+            return;
+        }
         boolean changed = next != token;
         if (changed) {
             token = next;

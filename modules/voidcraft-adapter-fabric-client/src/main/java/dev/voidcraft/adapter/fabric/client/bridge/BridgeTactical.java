@@ -179,6 +179,11 @@ final class BridgeTactical {
 
     void selecting(long expected, long now) {
         long current = f != null && f.seatDesignates() ? f.designated.token().value() : -1;
+        if (expected != current) {
+            volley.hold();
+            targetTable.trace.cancel();
+            screen.confirmUntil = 0;
+        }
         targetTable.reveal.request(current, expected, now);
     }
 
@@ -259,7 +264,8 @@ final class BridgeTactical {
         if (engaged()) {
             return send(TacticalFireControlButtons.HOLD_FIRE);
         }
-        if (!f.seatDesignates() || aim(f) instanceof AimSpec.Centre) {
+        if (!f.seatDesignates() || aim(f) instanceof AimSpec.Centre
+                || targetTable.reveal.warming(f.designated.token().value(), f.nowMs, false) >= 0) {
             return null;
         }
         if (selection != null) {
@@ -403,8 +409,10 @@ final class BridgeTactical {
                 table.end();
             }
             if (page == HoloPage.TARGET) {
-                targetCard(box);
-                if (inset > .02 && overlay == 0) {
+                if (!table.warming) {
+                    targetCard(box);
+                }
+                if (!table.warming && inset > .02 && overlay == 0) {
                     firingView(client, box);
                 }
             } else if (page == HoloPage.WEAPONS || page == HoloPage.DEFENSE) {

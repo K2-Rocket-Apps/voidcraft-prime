@@ -13,6 +13,13 @@ final class TacticalReveal {
         at = now;
     }
 
+    /** The empty projector can start moving while the seat still has the previous echo. */
+    long warming(long disclosed, long now, boolean reduced) {
+        long elapsed = now - at;
+        return !reduced && at >= 0 && from != wanted && (disclosed == from || disclosed <= 0)
+                && elapsed >= 0 && elapsed <= 250 ? elapsed : -1;
+    }
+
     /** Credit a short round trip once, leaving the assembly visible even after a stall. */
     long lead(long disclosed, long now, boolean reduced) {
         if (at < 0 || disclosed <= 0 || disclosed == from || wanted != 0 && wanted != disclosed) {
