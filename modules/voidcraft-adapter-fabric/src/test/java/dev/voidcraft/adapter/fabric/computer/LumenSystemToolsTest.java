@@ -125,6 +125,14 @@ class LumenSystemToolsTest {
                 AutomationSwitch.RETURN_FIRE, false)), submitted("automation_switch", JsonValue.object()
                         .put("automation", "return_fire").put("on", false).build(),
                         StationCommandKinds.AUTOMATION_REQUEST_EDIT).payload());
+        assertEquals(new CommandPayload.AutomationEditPayload(new AutomationEdit.SetSwitch(
+                AutomationSwitch.WARP_FOLLOW_ENGAGE, true)), submitted("automation_switch", JsonValue.object()
+                        .put("automation", "warp_follow_engage").put("on", true).build(),
+                        StationCommandKinds.AUTOMATION_REQUEST_EDIT).payload());
+        assertEquals(new CommandPayload.AutomationEditPayload(new AutomationEdit.SetSwitch(
+                AutomationSwitch.WARP_FOLLOW_PURSUIT, false)), submitted("automation_switch", JsonValue.object()
+                        .put("automation", "warp_follow_pursuit").put("on", false).build(),
+                        StationCommandKinds.AUTOMATION_REQUEST_EDIT).payload());
         assertEquals(new CommandPayload.TransportersEnabledPayload(false), submitted("transporters_power",
                 JsonValue.object().put("on", false).build(), StationCommandKinds.TRANSPORTER_SET_ENABLED).payload());
         TransporterConsoles.install(new LumenTransporterToolsTestSource(5));

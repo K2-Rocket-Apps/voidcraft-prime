@@ -294,6 +294,15 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     private final Map<UUID, ShipKey> placeOnJoin = new LinkedHashMap<>();
     private final List<Overboard> overboard = new ArrayList<>();
     private final Map<ShipKey, WarpFacts> lastFacts = new HashMap<>();
+    /**
+     * ADR-0187 D18: each ship's drive's answer to the last order given her (command, factor, INTERCEPT, SLIPSTREAM)
+     * and its tick, so a follow through warp whose press the station pipeline folded to a coarser fault reads the
+     * drive's own reason. In memory only, bounded by the ships ordered.
+     */
+    private final Map<ShipKey, Answer> lastAnswers = new HashMap<>();
+
+    private record Answer(Refusal refusal, long tick) {
+    }
     /** The warp clock each ship's last move settled at: her riders are not judged until the frames catch up. */
     private final Map<ShipKey, Long> settledAt = new HashMap<>();
     /** Destination preparation (ADR-0171 D2): chunk tickets held for a ship's corridor slot and her arrival. */
@@ -709,6 +718,29 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     }
 
     /**
+     * ADR-0187 D18: what PURSUE's or ENGAGE ALL's follow through warp sees of the ship it follows, from her own
+     * scanner's latest picture only, and her own drive. Her drive is judged from facts gathered now while it is at rest
+     * and the picture shows the other ship going (so her top factor is known before she is armed), else as her crew
+     * are told it.
+     *
+     * @param ship the following ship
+     * @param target the ship followed
+     * @param answeredSince the tick of the follow's last press: an answer older than it is not that press's
+     * @return the sight
+     */
+    public dev.voidcraft.application.automation.WarpPursuit.Sight followSight(ShipKey ship, ShipKey target,
+            long answeredSince) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(target, "target");
+        Optional<WarpScanService.Seen> seen = scans.seenOf(ship, target);
+        boolean going = seen.map(s -> s.field().isPresent() || s.wake().isPresent()).orElse(false);
+        Warp.Progress progress = going && recordOf(ship).state() == State.IDLE ? assess(ship) : progressOf(ship);
+        Answer answer = lastAnswers.get(ship);
+        Refusal last = answer != null && answer.tick() >= answeredSince ? answer.refusal() : Refusal.NONE;
+        return WarpFollowSights.of(seen, progress, chaseOf(ship), chaseWhy(ship), last);
+    }
+
+    /**
      * @param chaser a ship
      * @return where her pursuit stands, {@link Warp.ChaseJoin#NONE} without one
      */
@@ -885,6 +917,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 new WarpMachine.Authority(helmConfirms, helmCommands || helmConfirms), facts, clock);
         LOGGER.info("WARP-COMMAND ship={} intent={} actor={} state={} answer={}", ship.ship(), intent, actor,
                 record.state(), step.refusal());
+        lastAnswers.put(ship.ship(), new Answer(step.refusal(), tick.tick()));
         if (step.accepted()) {
             apply(ship, step, tick, false);
         }
@@ -910,6 +943,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         WarpMachine.Step step = machine.factor(record, factor, actor, gather(ship, record), clock);
         LOGGER.info("WARP-FACTOR ship={} factor={} actor={} state={} answer={}", ship.ship(), factor, actor,
                 record.state(), step.refusal());
+        lastAnswers.put(ship.ship(), new Answer(step.refusal(), tick.tick()));
         if (step.accepted()) {
             apply(ship, step, tick, false);
         }
@@ -934,6 +968,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         Objects.requireNonNull(ship, "ship");
         Refusal refusal = planIntercept(ship, handle, actor, tick);
         LOGGER.info("WARP-INTERCEPT ship={} handle={} actor={} answer={}", ship.ship(), handle, actor, refusal);
+        lastAnswers.put(ship.ship(), new Answer(refusal, tick.tick()));
         return refusal;
     }
 
@@ -1820,6 +1855,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         Refusal refusal = orderChase(ship, handle, side, actor, tick);
         LOGGER.info("WARP-SLIPSTREAM ship={} handle={} side={} actor={} answer={}{}", ship.ship(), handle, side, actor,
                 refusal, words(refusal));
+        lastAnswers.put(ship.ship(), new Answer(refusal, tick.tick()));
         return refusal;
     }
 
@@ -1847,6 +1883,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         }
         LOGGER.info("WARP-SLIPSTREAM ship={} cancel actor={} answer={}{}", ship.ship(), actor, refusal,
                 words(refusal));
+        lastAnswers.put(ship.ship(), new Answer(refusal, tick.tick()));
         return refusal;
     }
 
