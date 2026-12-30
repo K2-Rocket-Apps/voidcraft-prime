@@ -230,7 +230,7 @@ happens before he is aboard, while he waits where he stood and is told it is bei
 
 #### D11, as amended again on 2026-12-30: a chase nobody breaks into fails, and says why
 
-The owner's flight of 2026-12-30 (01:59:21 to 02:00:09) never broke in. His run's `config/voidcraft-warp.properties`
+A live test of 2026-12-30 (01:59:21 to 02:00:09) never broke in. That run's `config/voidcraft-warp.properties`
 held `seconds_per_light_year=1.5`, written at 01:57:23 in `scripts/warp-poc.py`'s film format; the game's default is
 30. At 1.5 the Kestrel's warp to Alpha Centauri at factor 1 lasts 22 s (15 s by Transwarp), while a break-in needs about
 42 s of it: her 8 s lead, the chasers' spin-up, the 17 s of CLOSING counted from their first solve (D9) and the 10 s
@@ -251,7 +251,7 @@ cannot be flown there. Now:
 - A chase in which nobody breaks in tells each chaser not yet told why, the player's own ship first ("Endeavour's chase
   came to nothing: ..."), then "Nobody broke into the Kestrel's bubble: ...", and the run ends FAILED with each reason,
   not COMPLETED. One the player flies and loses (`chase-fly`) fails the same way.
-- A cast that names `chaser_2` (as the owner's `cast chaser_1=endeavour chaser_2=resolution` from the console did) flies
+- A cast that names `chaser_2` (as a live test's `cast chaser_1=endeavour chaser_2=resolution` from the console did) flies
   two chasers though one is the default: a chaser named is a chaser flown.
 
 ### D12. The ships of a break-in are shown from the corridor

@@ -217,7 +217,7 @@ public final class ChaseScenario implements ScenarioDefinition {
 
     /**
      * How many chasers a start flies, read from the start as it was typed, before its cast is filled in with every
-     * role's default: the size asked for, or, with none, the last chaser its cast names (the owner's {@code cast
+     * role's default: the size asked for, or, with none, the last chaser its cast names (a live test's {@code cast
      * chaser_1=endeavour chaser_2=resolution} from the console, which can name no size): a chaser named is a chaser
      * flown.
      *
@@ -441,7 +441,7 @@ public final class ChaseScenario implements ScenarioDefinition {
     }
 
     /**
-     * The owner's flight of 2026-12-30: at 1.5 s a light-year the Kestrel was at Alpha Centauri 22 s after she went,
+     * A live test of 2026-12-30: at 1.5 s a light-year the Kestrel was at Alpha Centauri 22 s after she went,
      * too soon for anyone to break in, and the chasers flew past her for nothing. When this server's pace leaves her
      * too short a warp, the chase is not started, and says so with the setting that would make room.
      *

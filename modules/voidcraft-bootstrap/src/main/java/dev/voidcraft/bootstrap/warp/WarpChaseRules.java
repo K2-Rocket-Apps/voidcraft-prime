@@ -531,7 +531,7 @@ final class WarpChaseRules {
     /**
      * ADR-0187: why a pursuit came to nothing when her warp, or the warp she chased, ended before she broke in: her
      * last solve's reason when it said she was outrun (she arrives too soon, or is as fast). Told to her crew then, so
-     * that a chase never ends untold (the owner's flight of 2026-12-30: the Endeavour overtook the Kestrel on
+     * that a chase never ends untold (a live test of 2026-12-30: the Endeavour overtook the Kestrel on
      * CATCH_TOO_LATE, came out first, and her crew heard nothing).
      *
      * @param pursuit a pursuit

@@ -531,8 +531,8 @@ class ChaseScenarioTest {
     // ------------------------------------------------------------------------------- nobody breaks in
 
     /**
-     * The owner's flight of 2026-12-30 (01:59:21 to 02:00:09): the Kestrel and two chasers, the Endeavour and
-     * Endeavour B, at the 1.5 s a light-year his run's config held. Her trip to Alpha Centauri at factor 1 was 22 s;
+     * A live test of 2026-12-30 (01:59:21 to 02:00:09): the Kestrel and two chasers, the Endeavour and
+     * Endeavour B, at the 1.5 s a light-year that run's config held. Her trip to Alpha Centauri at factor 1 was 22 s;
      * the chasers went 8 s after she was in warp, every solve said she arrived before they could break in, they
      * overtook her and arrived first, and the scenario said only that nobody came out beside her and COMPLETED. It
      * must fail, and say why for every chaser, the player's own first.
@@ -666,7 +666,7 @@ class ChaseScenarioTest {
 
     /** One chaser unless more are asked for. */
     /**
-     * The owner's flight of 2026-12-30 was started from the console as {@code cast chaser_1=endeavour
+     * A live test of 2026-12-30 was started from the console as {@code cast chaser_1=endeavour
      * chaser_2=resolution}, which names no size: a chaser named is a chaser flown, so that cast is two chasers though
      * the default is one. It is read from the start as typed: the scenario manager fills every role's default in
      * afterwards, and a first try that read the filled cast flew five (flight of 2026-12-30 06:12).

@@ -434,7 +434,7 @@ class WarpChaseRulesTest {
     }
 
     /**
-     * The owner's flight of 2026-12-30: the Endeavour's every solve said CATCH_TOO_LATE, she overtook the Kestrel and
+     * A live test of 2026-12-30: the Endeavour's every solve said CATCH_TOO_LATE, she overtook the Kestrel and
      * came out of warp first, and her pursuit went with her warp untold. A pursuit outrun when her warp (or the
      * Kestrel's) ends is told so, by its last solve's reason; one never solved, or solved catchable, or not outrun, is
      * not.
