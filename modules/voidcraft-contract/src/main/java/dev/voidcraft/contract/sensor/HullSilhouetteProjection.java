@@ -8,7 +8,7 @@ import java.util.Optional;
 
 /**
  * One contact's exterior shape, as one observer is told it (ADR-0134): an exterior-only voxel shell on a small grid
- * whose longest axis is the resolution the observer's scan earned, 16 cells at {@code BETTER} and 32 at {@code DEEP}.
+ * whose longest axis is the resolution the observer's scan earned, 16 at BETTER, 32 at DEEP or a bounded Tactical exterior.
  *
  * <p>Named by the observer's own contact token, like every per-observer fact (ADR-0031 D9). It carries no scale, no
  * position and no orientation: how big the contact is stays its size band's to say, where it is its estimate's, and
@@ -51,13 +51,22 @@ public record HullSilhouetteProjection(ContactToken contact, int sizeX, int size
     }
 
     /** The finest grid any observer is sent. */
-    public static final int MAX_RESOLUTION = 32;
+    public static final int MAX_RESOLUTION = 100;
+    public static final int MAX_DETAIL_CELLS = 160_000;
+
+    static void requireGrid(int x, int y, int z) {
+        requireSize(x, "sizeX");
+        requireSize(y, "sizeY");
+        requireSize(z, "sizeZ");
+        int longest = Math.max(x, Math.max(y, z));
+        if (longest > 32 && (longest != MAX_RESOLUTION || x * y * z > MAX_DETAIL_CELLS)) {
+            throw new IllegalArgumentException("invalid tactical exterior grid");
+        }
+    }
 
     public HullSilhouetteProjection {
         Objects.requireNonNull(contact, "contact");
-        requireSize(sizeX, "sizeX");
-        requireSize(sizeY, "sizeY");
-        requireSize(sizeZ, "sizeZ");
+        requireGrid(sizeX, sizeY, sizeZ);
         Objects.requireNonNull(shell, "shell");
         if (shell.length() > sizeX * sizeY * sizeZ) {
             throw new IllegalArgumentException("shell bit " + (shell.length() - 1) + " is outside the grid");

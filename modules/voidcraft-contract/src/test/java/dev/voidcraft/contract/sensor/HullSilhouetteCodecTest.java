@@ -33,6 +33,26 @@ class HullSilhouetteCodecTest {
     }
 
     @Test
+    void designatedExteriorIsStillOneBoundedPacket() {
+        var strake = box(41, 15, 100);
+        assertTrue(codec.fits(strake));
+        byte[] good = codec.encode(strake);
+        assertTrue(good.length <= 2048);
+        assertEquals(strake, codec.decode(good));
+        assertThrows(MalformedContactPayloadException.class, () -> codec.decode(Arrays.copyOf(good, good.length - 1)));
+        assertThrows(MalformedContactPayloadException.class, () -> codec.decode(Arrays.copyOf(good, good.length + 1)));
+        byte[] altered = good.clone();
+        altered[12] = 1;
+        assertThrows(MalformedContactPayloadException.class, () -> codec.decode(altered));
+        assertThrows(IllegalArgumentException.class, () -> box(100, 100, 100));
+        byte[] noise = new byte[10000];
+        new Random(12).nextBytes(noise);
+        var dense = new HullSilhouetteProjection(new ContactToken(8), 40, 20, 100, BitSet.valueOf(noise));
+        assertFalse(codec.fits(dense));
+        assertThrows(IllegalArgumentException.class, () -> codec.encode(dense));
+    }
+
+    @Test
     void aShellRoundTrips() {
         for (int[] size : new int[][] {{1, 1, 1}, {16, 4, 6}, {12, 9, 32}, {32, 8, 32}}) {
             HullSilhouetteProjection shell = box(size[0], size[1], size[2]);

@@ -17,6 +17,7 @@ import dev.voidcraft.model.sensor.ObserverId;
 import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.station.CommandDomain;
 import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
 import dev.voidcraft.model.time.TickStamp;
@@ -141,7 +142,11 @@ public final class HullSilhouetteReplicator {
                 seat.shapes.put(contact.token(), shape);
             }
             long since = seat.subjectSince.get(contact.token());
-            shells.demand(shape, since, now);
+            boolean detail = contact.tier() == ScanTier.DEEP
+                    && knowledge.context().grants().contains(CommandDomain.WEAPONS)
+                    && report.solution().filter(s -> s.contact().equals(contact.token())
+                            && s.tier() == ScanTier.DEEP).isPresent();
+            shells.demand(shape, since, now, detail);
             if (!out.isEmpty() || sentThisTick >= MAX_SENDS_PER_TICK
                     || now.tick() - seat.lastSend < MIN_INTERVAL_TICKS
                     || now.tick() - since < SETTLE_TICKS) {
@@ -152,16 +157,21 @@ public final class HullSilhouetteReplicator {
             if (built.isEmpty()) {
                 continue;
             }
-            int resolution = contact.tier() == ScanTier.DEEP
-                    ? HullSilhouetteService.FINE_RESOLUTION : HullSilhouetteService.COARSE_RESOLUTION;
-            HullSilhouetteProjection projection = projectionOf(contact, built.orElseThrow(), resolution);
-            if (!codec.fits(projection)) {
-                resolution = HullSilhouetteService.COARSE_RESOLUTION;
-                projection = projectionOf(contact, built.orElseThrow(), resolution);
-            }
-            Sent next = new Sent(resolution, shape, built.orElseThrow().generation(), projection.markers());
+            var snapshot = built.orElseThrow();
+            int resolution = detail && snapshot.detail().isPresent() ? HullSilhouetteService.TACTICAL_RESOLUTION
+                    : contact.tier() == ScanTier.DEEP ? HullSilhouetteService.FINE_RESOLUTION
+                    : HullSilhouetteService.COARSE_RESOLUTION;
+            HullSilhouetteProjection projection = projectionOf(contact, snapshot, resolution);
+            // Cache the requested quality even when its body needs fallback. Do not recompress on idle ticks.
+            Sent next = new Sent(resolution, shape, snapshot.generation(), projection.markers());
             if (next.equals(seat.sent.get(contact.token()))) {
                 continue;
+            }
+            if (resolution == HullSilhouetteService.TACTICAL_RESOLUTION && !codec.fits(projection)) {
+                projection = projectionOf(contact, snapshot, HullSilhouetteService.FINE_RESOLUTION);
+            }
+            if (projection.resolution() == HullSilhouetteService.FINE_RESOLUTION && !codec.fits(projection)) {
+                projection = projectionOf(contact, snapshot, HullSilhouetteService.COARSE_RESOLUTION);
             }
             seat.sent.put(contact.token(), next);
             seat.lastSend = now.tick();
