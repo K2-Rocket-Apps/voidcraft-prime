@@ -4,6 +4,7 @@ import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
 import dev.voidcraft.adapter.vs.client.defense.VsShipHide;
 import dev.voidcraft.client.warp.BreachFilm;
+import dev.voidcraft.client.warp.ChaseAway;
 import dev.voidcraft.client.warp.ChaseRoad;
 import dev.voidcraft.client.warp.ChaseShots;
 import dev.voidcraft.client.warp.ChaseWall;
@@ -80,6 +81,9 @@ final class WarpBreach {
         private long toldAt;
         private double felt;
         private long lostAt;
+        /** Whether she got away, rather than that it came to nothing some other way, and where its clock stood then. */
+        private boolean away;
+        private double held;
         private double[] hostSize = UNKNOWN;
         private double[] guestSize = UNKNOWN;
         private double[] rest;
@@ -88,7 +92,8 @@ final class WarpBreach {
         private ChaseRoad.Ship ship;
         private ChaseRoad road;
         private ChaseRoad.Pose pose;
-        /** Where each is drawn, and where she comes through, world. */
+        /** Where the chased ship is, or was before she got away; where each is drawn; where she comes in; world. */
+        private double[] base;
         private double[] hostAt;
         private double[] guestAt;
         private double[] holeAt;
@@ -120,7 +125,32 @@ final class WarpBreach {
 
         /** @return how much of it is there: 1, falling to nothing when it came to nothing */
         double much(long now) {
-            return lostAt == 0 ? 1 : Math.max(0, 1 - (now - lostAt) / 1e9 / FADE);
+            return lostAt == 0 ? 1 : away ? ChaseAway.left(fled(now)) : Math.max(0, 1 - (now - lostAt) / 1e9 / FADE);
+        }
+
+        /** @return how much of what they do to each other is there: her lean on the wall, the pull of the stream */
+        double grip(long now) {
+            return away ? ChaseAway.hold(fled(now)) : much(now);
+        }
+
+        /** @return whether the chased ship is getting away */
+        boolean away() {
+            return away;
+        }
+
+        /** @return seconds since she began to, 0 when she does not */
+        double fled(long now) {
+            return away ? (now - lostAt) / 1e9 : 0;
+        }
+
+        /** @return whether she is out of sight of those she got away from */
+        boolean gone(long now) {
+            return away && chaser() && ChaseAway.gone(fled(now));
+        }
+
+        /** @return where she was when she began to get away, and where she is while she does not, world */
+        double[] base() {
+            return base;
         }
 
         Warp.Kind way() {
@@ -242,7 +272,10 @@ final class WarpBreach {
         for (Iterator<Film> it = FILMS.values().iterator(); it.hasNext(); ) {
             Film f = it.next();
             boolean told = views.stream().anyMatch(v -> v.guest() == f.guest && v.host() == f.host);
-            if (!told && !f.torn()) {
+            if (f.away) {
+                // She draws off from where all of it stood; the Movie's clock hardly runs meanwhile.
+                f.tearAt = now - (long) (Math.min(f.held + 0.1 * f.fled(now), HOLD) * 1e9);
+            } else if (!told && !f.torn()) {
                 // It came to nothing: what is seen of it stands still and fades.
                 f.lostAt = f.lostAt == 0 ? now : f.lostAt;
                 f.tearAt = now - (long) (Math.min(f.q(now), HOLD) * 1e9);
@@ -279,6 +312,17 @@ final class WarpBreach {
         }
         Film f = FILMS.get(v.guest());
         boolean fresh = f == null || f.host != v.host();
+        if (v.away()) {
+            // With reduced motion it only fades, as it does when it comes to nothing any other way.
+            if (!fresh && !f.away && !f.torn() && !AccessibilityHolder.get().motionReduced()) {
+                f.held = f.q(now);
+                f.away = true;
+                f.lostAt = now;
+            } else if (!fresh && !f.away && f.lostAt == 0) {
+                f.lostAt = now;
+            }
+            return;
+        }
         if (fresh) {
             f = new Film(v);
             FILMS.put(v.guest(), f);
@@ -289,6 +333,7 @@ final class WarpBreach {
         f.together = v.together();
         f.longest = v.longest();
         f.lostAt = 0;
+        f.away = false;
         f.felt = v.shake();
         double q = f.torn() ? v.q() : Math.min(v.q(), HOLD);
         long at = now - (long) (q * 1e9);
@@ -334,10 +379,14 @@ final class WarpBreach {
             f.road = new ChaseRoad(stage, f.ship);
         }
         f.pose = f.road.pose(f.clock(now), AccessibilityHolder.get().motionReduced());
-        double[] at = off(f.pose.at());
-        f.hostAt = f.chaser() ? less(own.centre(), at) : from != null ? from : host.get().centre();
-        f.guestAt = f.chaser() ? own.centre() : plus(f.hostAt, at);
-        f.holeAt = plus(f.hostAt, off(f.road.hole()));
+        // Getting away, she draws ahead of where all of it stood, and whoever was after her falls back a little.
+        double l = stage.length();
+        double[] ahead = off(new double[] {0, 0, ChaseAway.ahead(f.fled(now)) * l});
+        double[] at = plus(off(f.pose.at()), off(new double[] {0, 0, -ChaseAway.back(f.fled(now)) * l}));
+        f.base = f.chaser() ? less(own.centre(), at) : less(from != null ? from : host.get().centre(), ahead);
+        f.hostAt = plus(f.base, ahead);
+        f.guestAt = f.chaser() ? own.centre() : plus(f.base, at);
+        f.holeAt = plus(f.base, off(f.road.hole()));
         return true;
     }
 
@@ -567,7 +616,7 @@ final class WarpBreach {
 
     /** @return how hard it shakes, 0 to 1, as the server told it and the film shapes it */
     private static double shake(Film f, long now) {
-        return BreachFilm.shake(f.q(now), AccessibilityHolder.get().motionReduced()) * f.much(now)
+        return BreachFilm.shake(f.q(now), AccessibilityHolder.get().motionReduced()) * f.grip(now)
                 * (f.felt > 0 ? Math.max(f.felt, 0.6) : 0);
     }
 
@@ -583,7 +632,7 @@ final class WarpBreach {
     static double flash(long now, boolean dim) {
         double most = 0;
         for (Film f : films(now)) {
-            most = Math.max(most, f.way() == Warp.Kind.RIPTIDE ? 0 : light(f, now) * f.much(now));
+            most = Math.max(most, f.way() == Warp.Kind.RIPTIDE ? 0 : light(f, now) * f.grip(now));
         }
         return dim ? 0 : most * 0.55;
     }
@@ -627,6 +676,12 @@ final class WarpBreach {
     /** @return the shot the chase is watched by, or null when the camera does as it does in any warp */
     static WarpShots.Shot shot(WarpShots.Angle angle, long now) {
         Film lead = lead(now);
+        if (lead != null && lead.away && lead.chaser() && lead.much(now) > 0) {
+            WarpShots.Shot after = ChaseAway.shot(angle, on(less(lead.guestAt, lead.base)), on(less(lead.hostAt,
+                    lead.base)), lead.stageOf.length(), lead.la(), lead.fled(now));
+            double[] from = on(less(lead.base, own.centre()));
+            return new WarpShots.Shot(plus(after.eye(), from), plus(after.at(), from), after.roll());
+        }
         if (lead == null || lead.lostAt != 0) {
             return null;
         }
@@ -656,6 +711,9 @@ final class WarpBreach {
             return false;
         }
         Film lead = lead(now);
+        if (lead != null && lead.away && lead.chaser()) {
+            return lead.way() == Warp.Kind.TRANSWARP;
+        }
         return lead != null && lead.lostAt == 0 && ChaseShots.outside(WarpCamera.angle(), lead.way(), lead.chaser(),
                 lead.clock(now));
     }
@@ -718,15 +776,15 @@ final class WarpBreach {
         double q = f.q(now);
         double q1 = f.first(now);
         double shut = BreachFilm.Bore.shut(f.stageOf.together());
-        double dim = (AccessibilityHolder.get().flashReduced() ? 0.3 : 1) * f.much(now);
-        return switch (f.way()) {
+        double dim = AccessibilityHolder.get().flashReduced() ? 0.3 : 1;
+        return scaled(switch (f.way()) {
             case NORMAL -> scaled(new float[] {1f, 0.62f, 0.3f}, BreachFilm.flash(q) * 4 * dim
                     + BreachFilm.open(q) * 1.1 + BreachFilm.strain(q) * 0.4);
             case TRANSWARP -> scaled(new float[] {1f, 0.5f, 0.92f}, BreachFilm.Bore.flash(q1) * 4 * dim
                     + BreachFilm.Bore.open(q1, shut) * 0.9
                     + (f.chaser() && q < 0 ? 0 : BreachFilm.Bore.seams(q1, shut) * 0.5));
             case RIPTIDE -> scaled(new float[] {1f, 0.7f, 0.42f}, BreachFilm.Soak.reach(q) * 1.1);
-        };
+        }, f.grip(now));
     }
 
     private static float[] scaled(float[] c, double k) {

@@ -60,6 +60,11 @@ public final class WarpBreachCues {
         double longest() {
             return 0;
         }
+
+        /** @return whether the chased ship outran her: the last that is told of it, its q standing still */
+        boolean away() {
+            return false;
+        }
     }
 
     private static final class Held {
