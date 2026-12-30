@@ -9,6 +9,25 @@ import dev.voidcraft.model.space.ModelPoint;
 import org.junit.jupiter.api.Test;
 
 class TacticalWavesTest {
+    @Test
+    void theTableOnlyPulsesForNewSurveyCoverageOnTheSameTarget() {
+        var scan = new BridgeTable.SurveyPulse();
+        scan.observe(1, 12, 500);
+        assertEquals(-1, scan.phase(500));
+        scan.observe(1, 18, 800);
+        assertEquals(0, scan.phase(800));
+        scan.observe(1, 17, 950);
+        scan.observe(1, 18, 1200);
+        assertEquals(.5, scan.phase(1350), 1e-8);
+        assertEquals(-1, scan.phase(1900));
+        scan.observe(1, 24, 1901);
+        scan.observe(2, 30, 1950);
+        assertEquals(-1, scan.phase(1960));
+        scan.observe(-2, 50, 2100);
+        scan.observe(-2, 55, 2200);
+        assertEquals(-1, scan.phase(2210));
+    }
+
     private static final BlockRegion HULL = BlockRegion.between(
             new BlockCell(-28000000, 120, 14000000), new BlockCell(-27999981, 129, 14000039));
     private static final ModelPoint HIT = new ModelPoint(-27999987, 125, 14000024);

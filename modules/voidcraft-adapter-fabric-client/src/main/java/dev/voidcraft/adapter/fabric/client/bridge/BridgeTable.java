@@ -186,6 +186,29 @@ final class BridgeTable {
     private Object source, disclosed;
     private List<TargetDesk.Part> inventory = List.of();
     private long last, strikeAt;
+    private final SurveyPulse surveyPulse = new SurveyPulse();
+
+    /** A newly disclosed batch lights the table. Hits and slot renumbering leave it alone. */
+    static final class SurveyPulse {
+        private long contact, discovered = -1;
+        private int known;
+
+        void observe(long token, int parts, long now) {
+            if (token != contact || token <= 0) {
+                contact = token;
+                known = parts;
+                discovered = -1;
+            } else if (parts > known) {
+                known = parts;
+                discovered = now;
+            }
+        }
+
+        double phase(long now) {
+            long elapsed = now - discovered;
+            return discovered >= 0 && elapsed >= 0 && elapsed < 1100 ? elapsed / 1100. : -1;
+        }
+    }
     private double spin, yaw, pitch, zoom, lift, slice = 1, glass;
     private double tableLight = .85;
     private boolean flashHull;
@@ -424,12 +447,12 @@ final class BridgeTable {
                 arc = integrity(g.f.designated.token().value() == token, hull.lit(), hull.count());
             }
             shader.safeGetUniform("Viewport").set((float) centreX, (float) centreY, (float) g.h, arc);
-            double wave = map || g.f.config.motionReduced() || g.f.config.flashReduced()
-                    ? -1 : (last - strikeAt) / 1100.;
+            double wave = map || token <= 0 || g.f.config.motionReduced() || g.f.config.flashReduced()
+                    ? -1 : surveyPulse.phase(last);
             float busy = map ? 1f : token == -2 ? .4f : g.f.science.flatMap(s -> s.solution())
                     .filter(s -> s.tier() == dev.voidcraft.model.sensor.ScanTier.DEEP).isPresent() ? .35f : 1f;
             shader.safeGetUniform("Table").set((float) floor, (float) radius, busy,
-                    wave > 0 && wave < 1 ? (float) wave : -1f);
+                    (float) wave);
             g.fill(area.x(), area.y(), area.w(), area.h(), tint, 1);
             g.p.flush();
         } else {
@@ -592,6 +615,7 @@ final class BridgeTable {
         }
         boolean changed = next != token;
         if (changed) {
+            surveyPulse.observe(-1, 0, f.nowMs);
             token = next;
             born = last = f.nowMs - reveal.lead(next, f.nowMs, f.config.motionReduced());
             java.util.Arrays.fill(found, -1);
@@ -614,6 +638,7 @@ final class BridgeTable {
             }
         }
         if (target != null && (inventory != previous || changed)) {
+            surveyPulse.observe(token, inventory.size(), f.nowMs);
             // Sense starts the clock at discovery, even while the hull is still assembling.
             // Later health updates keep that clock. Losing disclosure forgets the part.
             for (int i = 0; i < inventory.size(); i++) {

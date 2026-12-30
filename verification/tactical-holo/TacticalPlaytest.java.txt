@@ -950,6 +950,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
                 int held = ScienceClientState.ticksSinceReport();
                 boolean expired = held > 40 || c.ageTicks() > 40 - held;
                 String reading = c.tier() + " " + c.state() + " " + c.provenance() + " expired=" + expired
+                        + " report=" + (held > 40 ? "expired" : held > 20 ? "waiting" : "current")
                         + " aspect=" + c.entriesOf(KnowledgeField.SHIELD_ASPECT).size()
                         + " polar=" + c.entriesOf(KnowledgeField.HULL_POLARIZATION).size()
                         + " faces=" + c.entriesOf(KnowledgeField.SHIELD_REGION_CHARGE).size();

@@ -687,6 +687,64 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
 
 ## Current handover
 
+- [x] Run 140 opened the interactive scenario on the primary display
+      at (480, 246), focused at 1600 × 900. The test stopped on TARGET
+      with five contacts, DEEP and LOCKED at quality 896 on contact 1.
+      No fire or engagement order was active. The 514 selected tests
+      passed with no skips. Formatting, source and bytecode checks
+      were clean. Owner approval remains outstanding.
+- [x] Run 139 used one game client. The 1,642-frame recording held DEEP
+      and LOCKED at the end. Firing stopped at cant_fight_now after 23
+      shots and 17 hits. From FIRE the game took 35.77 s to Disable.
+      Reviewed nine paired sections at both speeds, the 18-chapter
+      export with both soundtracks, six page pairs and 14 viewer tabs.
+      The recorder captured 44.7 fps during the reveal, 18.5 fps with
+      a 511 ms gap during combat, and 13.2 fps on CAMERA. Its frame
+      copies add work to the render thread. The reveal audio measured
+      −46.8 dB RMS against −46.7 in the reference. Combat was quieter
+      at −32.8 against −26.6. The tracks include different real hits.
+- [x] In 139 a strike at 132449 ms continued from GUNS to SHIELDS.
+      It faded at tick 12 of SHIELDS. A new strike at 135756 ms lit
+      the bubble at tick 33. Checked 20 frames at quarter-second
+      intervals. Neither restarted the blue wave on the table.
+- [ ] The first reference survey ring appears near 2.5 s. The game
+      already knew 127 parts about 196 ms into the reveal. Check
+      partial reports separately. Do not invent completed zones.
+- [ ] Match the phase of the automatic orbit for comparison. Before
+      dragging the main continuous lit spans were 492 px in the demo
+      and 487 px in the game. The slopes were +7.2° and −4.0°. After
+      a 96 px drag they were 527 and 514 px at +4.1° and +2.6°.
+      Count columns with more than six pixels above mean RGB 96.
+      Keep the longest run, splitting where columns differ by more
+      than six. Counting isolated stars gave an incorrect 677 px.
+      Keep the real camera on its permitted chase orbit.
+
+- [x] Run 135 captured GUNS and SHIELDS under incoming fire. The first
+      strike had a ship-local unit bearing of (0.953, −0.095, 0.286).
+      It retained its timestamp from tick 39 through the page change
+      at tick 71 and was gone by tick 83. Three later impacts overlapped,
+      including a strike from (−0.896, −0.156, −0.416). The red streak
+      meets the fitted bubble along the same ray used for the pulse.
+      A charge decrease alone no longer starts a wave. No wire changes.
+      The 1,709-frame run held lock and stopped on Disable after 24 shots
+      and 18 hits. These extra seven seconds of automatic rotation change
+      the later camera angles. Keep this as a separate impact study.
+- [x] The rendering isolation check failed on the original hit record.
+      Moved the new desk to TacticalWaves.Hit, extended the check and
+      kept the old renderer's input separate. The GUNS glass now starts
+      at the requested transparency when first shown.
+- [x] Retain the failure from 137. Contact 1 stayed TRACKED and DEEP.
+      At client tick 1282 the report had been held for 28 ticks. The
+      next recorded refresh was at tick 1299. Firing ceased with
+      scan_expired between the 40 and 80 tick samples. The server
+      logged a 7,263 ms overrun. Do not count this as a Disable. Added
+      a separate report clock trace for current, waiting and expired.
+- [ ] Compare the table scan wave at the first newly disclosed batch.
+      The previous run incorrectly put a second blue ring at the centre
+      of the table on incoming hits. The demo triggers that ring when
+      a survey zone is first completed. The game discloses batches of
+      subsystems, without the demo's zone completion events.
+
 - [x] Interactive run 134 uses 9d8cf3714. The previous world saved
       all dimensions. At DONE the focused 1600 by 900 client was on
       the primary display at (480, 246) with five contacts, DEEP on

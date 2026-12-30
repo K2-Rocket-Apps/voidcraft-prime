@@ -29,6 +29,14 @@ log for the selected cell, actual hits and stop reason. Leave framebuffer captur
 off for this long test unless you intend to record only the first 3,600 frames.
 After the stop the tour captures MAP, GUNS, SHIELDS, CAMERA and FLEET before returning to TARGET.
 
+Set `VOIDCRAFT_TACTICAL_WAVES` to `1` in a separate smoke launch to spend
+70 client ticks each on GUNS and SHIELDS before surveying Strake. Read
+`TACTICALTEST wave=` for the newest ship-local bearing, timestamp and count.
+Compare `incoming-guns.png` and `incoming-shields.png`. A hit that spans both
+pages must keep the same timestamp. The ship keeps turning during these
+extra seven seconds, so exclude this option from the usual six-page tour.
+The post-Disable tour logs impact bearings on both pages as well.
+
 For a repeatable CAMERA comparison, also set `VOIDCRAFT_TACTICAL_CAMERA_DRAG` to
 `1` for the Disable run. The harness captures `camera-auto.png` after 16 ticks
 on CAMERA and drags from (410, 414) to (506, 414) in a 1600 by 900 viewport.
