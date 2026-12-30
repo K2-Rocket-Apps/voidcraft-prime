@@ -39,7 +39,26 @@ final class BridgeGlass {
 
         private static final class State {
             long seen, at, clicked = Long.MIN_VALUE / 2;
-            double on, hover, press;
+            double on, hover, press, velocity;
+        }
+
+        // Deck.spring uses two half steps for each rendered frame.
+        double slide(Box pair, boolean second, boolean reduced) {
+            var state = states.computeIfAbsent(pair, unused -> new State());
+            double destination = second ? 1 : 0;
+            if (state.seen == 0 || reduced) {
+                state.on = destination;
+                state.velocity = 0;
+            } else {
+                double h = Math.min(100, Math.max(0, now - state.at)) * .0005;
+                for (int i = 0; i < 2; i++) {
+                    state.velocity += ((destination - state.on) * 300 - state.velocity * 26) * h;
+                    state.on += state.velocity * h;
+                }
+            }
+            state.seen = frame;
+            state.at = now;
+            return state.on;
         }
 
         void begin(long millis) {
@@ -280,6 +299,35 @@ final class BridgeGlass {
             p.line(b.x() + u(4), b.y() + dy + .6, b.right(), b.y() + dy + .6,
                     blend(edge, WHITE, .45), .9, 1.2);
         }
+    }
+
+    void segment(Box pair, String first, String second, boolean right, int tint, Runnable a, Runnable b) {
+        int split = pair.w() / 2;
+        if (a != null && b != null) {
+            hit(new Box(pair.x(), pair.y(), split, pair.h()), a, null);
+            hit(new Box(pair.x() + split, pair.y(), pair.w() - split, pair.h()), b, null);
+        }
+        double x = pair.x(), y = pair.y() + lift(x, pair.y()), half = pair.w() * .5, h = pair.h();
+        double fade = entrance(x, pair.y());
+        double start = x + keys.slide(pair, right, f.config.motionReduced()) * half + k;
+        paint(x, y, pair.w(), h, 4, 0x2f7f9c, 0x0b1b26, 0x050e15, .96 * fade, .7 * fade, .8);
+        paint(start, y + k, half - 2 * k, h - 2 * k, 3, tint, blend(0x123140, tint, .62),
+                blend(0x081722, tint, .34), fade, fade, .9);
+        p.additive();
+        p.shade(start, y + h - 4 * k, start + half - 2 * k, y + h, tint, 0, 0, .4 * fade, .4 * fade);
+        p.normal();
+        double mid = pair.y() + h * .5;
+        print(first, x + half * .5 + .5 * k, mid, half - 3 * k, 1, right ? DIM : WHITE, 1);
+        print(second, x + half * 1.5 + .5 * k, mid, half - 3 * k, 1, right ? WHITE : DIM, 1);
+    }
+
+    void shieldCell(double x, double y, double width, String text, long percent, int tint, boolean facing) {
+        double top = y + lift(x, y), fade = entrance(x, y);
+        paint(x, top, width, 13 * k, 3, facing ? WHITE : tint, blend(0x0a1a24, tint, .12), 0x060f16,
+                fade, .9 * fade, facing ? 1.4 : .7);
+        double fill = Math.max(0, Math.min(1, percent * .01));
+        fill(x + k, top + k, (width - 2 * k) * fill, 11 * k, tint, .30 * fade);
+        print(text, x + width * .5 + .5 * k, y + 6.5 * k, width - 3 * k, 1, WHITE, 1);
     }
 
     void panel(Box b, int edge) {

@@ -1402,29 +1402,21 @@ final class BridgeTactical {
             return;
         }
         boolean order = live && selection != null;
-        String[] caption = {t("disable"), t("destroy"), t("focus"), t("spread")};
-        int[] actions = {TacticalAimButtons.DISABLE, TacticalAimButtons.DESTROY,
-                TacticalAimButtons.FOCUS, TacticalAimButtons.SPREAD};
-        for (int i = 0; i < 4; i++) {
-            boolean lit = (i < 2 ? order && selection.destroy() : order && selection.spread()) == (i % 2 == 1);
-            Runnable change = i == 1 ? () -> {
-                if (selection.whole() && !confirm) {
-                    screen.confirmToken = f.designated.token().value();
-                    screen.confirmUntil = f.nowMs + 3000;
-                } else {
-                    screen.send(confirm ? TacticalAimButtons.CONFIRM_DESTROY : TacticalAimButtons.DESTROY);
-                    screen.confirmUntil = 0;
-                }
-            } : send(actions[i]);
-            Box policy = cell(b, i, 4, y, g.u(20));
-            if (order) {
-                g.key(policy, caption[i], lit ? GOLD : CYAN, lit, change);
+        int half = (b.w() - g.u(6)) / 2;
+        Runnable destroy = () -> {
+            if (selection.whole() && !confirm) {
+                screen.confirmToken = f.designated.token().value();
+                screen.confirmUntil = f.nowMs + 3000;
             } else {
-                g.plate(policy, lit ? GOLD : CYAN, lit ? .38 : .06, lit);
-                g.print(caption[i], policy.x() + policy.w() * .5, policy.y() + policy.h() * .5,
-                        policy.w() - 4, .92, lit ? WHITE : DIM, 1);
+                screen.send(confirm ? TacticalAimButtons.CONFIRM_DESTROY : TacticalAimButtons.DESTROY);
+                screen.confirmUntil = 0;
             }
-        }
+        };
+        boolean destructive = order && selection.destroy();
+        g.segment(new Box(b.x(), y, half, g.u(21)), t("disable"), t("destroy"), destructive,
+                destructive ? RED : GOLD, order ? send(TacticalAimButtons.DISABLE) : null, order ? destroy : null);
+        g.segment(new Box(b.right() - half, y, half, g.u(21)), t("focus"), t("spread"), order && selection.spread(),
+                GOLD, order ? send(TacticalAimButtons.FOCUS) : null, order ? send(TacticalAimButtons.SPREAD) : null);
         y += g.u(24);
         g.fire(new Box(b.x(), y, b.w(), g.u(31)), t(engaged() ? "hold_fire" : "fire"), fire(), engaged());
         y += g.u(39);
@@ -1708,17 +1700,14 @@ final class BridgeTactical {
             g.right(shield(), panel.right(), y + 4, panel.w() * .44, CYAN);
         }
         int[] order = {0, 4, 2, 1, 5, 3};
+        int near = toward();
+        double width = (panel.w() - 6 * g.k) / 3;
         for (int i = 0; i < 6; i++) {
             int n = order[i];
-            Box place = cell(panel, i, 3, y + g.u(12), g.u(13));
             long percent = facePercent(n);
             String face = percent < 0 ? "?" : Long.toString(percent);
-            double fill = Math.max(0, percent / 100.0);
-            int tint = faceInk(n, percent);
-            g.plate(place, tint, .12, false);
-            g.fill(place.x() + 2, place.y() + 1, Math.min(1, fill) * (place.w() - 4), place.h() - 2, tint, .30);
-            g.print(faceName(n) + " " + face, place.x() + place.w() / 2.0, place.y() + place.h() / 2.0,
-                    place.w() - 4, .93, INK, 1);
+            g.shieldCell(panel.x() + i % 3 * (width + 3 * g.k), y + (12 + i / 3 * 15) * g.k,
+                    width, faceName(n) + " " + face, percent, faceInk(n, percent), near == n);
         }
         y += g.u(48);
         if (y + g.u(44) <= panel.bottom()) {
