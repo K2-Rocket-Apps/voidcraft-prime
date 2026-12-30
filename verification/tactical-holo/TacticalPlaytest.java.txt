@@ -47,7 +47,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
     private static final String WORLD = System.getProperty("voidcraft.tactical.world", "");
     private static final boolean SMOKE = Boolean.getBoolean("voidcraft.tactical.smoke");
 
-    private enum Phase { TITLE, JOIN, BUILD, STAGE, START, BOARD, OPEN, CONTACTS, LOCK, PICK, POWER, FIRE, ANSWER, TOUR, BLADE, RETURN, REVEALING, VERIFY, DONE }
+    private enum Phase { TITLE, JOIN, BUILD, STAGE, START, BOARD, OPEN, CONTACTS, LOCK, PICK, POWER, FIRE, ANSWER, TOUR, CUT, RESTORE, BLADE, RETURN, REVEALING, VERIFY, DONE }
 
     private Phase phase = Phase.TITLE;
     private final Capture capture = new Capture();
@@ -352,8 +352,35 @@ public final class TacticalPlaytest implements ClientModInitializer {
                     next(Phase.TOUR, Capture.ON ? 46 : 34);
                 } else {
                     press(client, GLFW.GLFW_KEY_1);
-                    next(Phase.VERIFY, 10);
+                    next(Phase.CUT, 52);
                 }
+            }
+            case CUT -> {
+                var glass = (TacticalHoloScreen) client.screen;
+                var window = client.getWindow();
+                double x = window.getGuiScaledWidth() * .600;
+                double y = window.getGuiScaledHeight() * .48;
+                glass.mouseClicked(x, y, 0);
+                glass.mouseDragged(x, y + 2, 0, 0, 2);
+                glass.mouseReleased(x, y + 2, 0);
+                if (glass.harnessState().contains("cut=100 ")) {
+                    throw new IllegalStateException("Cut slider did not take a drag");
+                }
+                next(Phase.RESTORE, 24);
+            }
+            case RESTORE -> {
+                grab(client, "07-cut");
+                var glass = (TacticalHoloScreen) client.screen;
+                var window = client.getWindow();
+                double x = window.getGuiScaledWidth() * .600;
+                double y = window.getGuiScaledHeight() * .48;
+                glass.mouseClicked(x, y, 0);
+                glass.mouseDragged(x, 1, 0, 0, 1 - y);
+                glass.mouseReleased(x, 1, 0);
+                if (!glass.harnessState().contains("cut=100 ")) {
+                    throw new IllegalStateException("Cut slider did not restore");
+                }
+                next(Phase.VERIFY, 16);
             }
             case BLADE -> {
                 var report = ScienceClientState.current().orElseThrow();

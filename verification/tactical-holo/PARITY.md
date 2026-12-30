@@ -8,7 +8,7 @@ Owner approval is pending. An item is checked only after its result has been obs
 - [x] Stage an Endeavour and the actual powered USS Strake, select her by reported position and wait for DEEP.
 - [x] Compare ten elapsed times in the Strake reveal, plus stills of all six pages.
 - [x] Record the full game framebuffer with presentation timestamps and a game-only audio track.
-- [ ] Record the demo with the same console viewport and action sequence. Check playback at 1Ã— and 0.25Ã—.
+- [ ] Record the demo with the same console viewport and action sequence. Check playback at 1× and 0.25×.
 - [ ] Compare equal poses, crop, scale and scan state. Keep telemetry differences visible and explained.
 - [ ] Repeat on the smaller layout, check reduced motion and flash, and validate observer isolation and bandwidth.
 
@@ -59,6 +59,14 @@ Run 13 verified the front and back shield passes, selected face tags, and the tw
 hit entries. The fire report marked both phasers and both beams outside their arcs.
 Recheck a mixed volley after relocating one existing light array on the Tactical test refit.
 Check the orbital setup without ground pads, optics and map effects from published tracks.
+
+Run 15 showed both a confirmed phaser and a torpedo strike and verified the elevated
+sightline in space. The first volley then stopped. Log the actual stop condition in run 16.
+Check area selection, cut and restore in the new viewport. Verify that the fleet and map
+labels avoid one another when viewing the larger formation. The packed radius of component
+cubes is still half the demo value and their depth lighting needs separate passes.
+The demo shield collapse tail exceeds the seat's 1.2 s limit. Check its fade in the new
+16 kHz mono bank (81,708 bytes) against the original audio.
 
 ## Handover
 

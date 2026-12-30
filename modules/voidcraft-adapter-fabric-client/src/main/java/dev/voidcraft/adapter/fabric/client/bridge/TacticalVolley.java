@@ -16,6 +16,16 @@ final class TacticalVolley {
     private Object readiness;
     private boolean waiting;
     private int refusedBanks;
+    private String stop;
+
+    String stoppedBy() {
+        return stop;
+    }
+
+    private void cease(String reason) {
+        hold();
+        stop = reason;
+    }
 
     boolean active() {
         return order != null;
@@ -66,6 +76,7 @@ final class TacticalVolley {
         if (!ready(f)) {
             return;
         }
+        stop = null;
         order = TargetDesk.aim(f);
         if (!(order instanceof AimSpec.Salvo)) {
             hold();
@@ -86,11 +97,18 @@ final class TacticalVolley {
             return;
         }
         if (!screen.bound() || !f.seatDesignates() || f.foreignTarget || f.designated.token().value() != token
-                || f.ship.orElse(-1L) != ship || f.lock != LockState.LOCKED || f.reportHeldTicks > 20
-                || !order.equals(TargetDesk.aim(f)) || f.science.flatMap(r -> r.solution())
-                        .filter(s -> s.contact().equals(f.designated.token()) && !s.staleSubsystem()
-                                && s.tier() == ScanTier.DEEP).isEmpty()) {
-            hold();
+                || f.ship.orElse(-1L) != ship || !order.equals(TargetDesk.aim(f))) {
+            cease("order_changed");
+            return;
+        }
+        if (f.lock != LockState.LOCKED) {
+            cease("lock_changed");
+            return;
+        }
+        if (f.reportHeldTicks > 20 || f.science.flatMap(r -> r.solution())
+                .filter(s -> s.contact().equals(f.designated.token()) && !s.staleSubsystem()
+                        && s.tier() == ScanTier.DEEP).isEmpty()) {
+            cease("scan_expired");
             return;
         }
         int network = 0;
@@ -106,20 +124,20 @@ final class TacticalVolley {
             }
         }
         if (left == 0) {
-            hold();
+            cease("no_live_parts");
             return;
         }
         if (waiting) {
             if (latest(f) == sequence) {
                 if (f.nowMs - requested > 2000) {
-                    hold();
+                    cease("no_answer");
                 }
                 return;
             }
             waiting = false;
             var result = FireResultClientState.salvo(ship).orElse(null);
             if (result == null || result.refused().isPresent() || result.total(SalvoCount.FIRED) == 0) {
-                hold();
+                cease("bank_held");
                 return;
             }
             refusedBanks = refusedBanks(result);

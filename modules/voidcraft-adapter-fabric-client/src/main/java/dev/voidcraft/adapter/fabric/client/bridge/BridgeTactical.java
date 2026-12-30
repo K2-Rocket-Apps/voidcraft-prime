@@ -49,6 +49,10 @@ final class BridgeTactical {
     private boolean hitView;
     private double opticalX, opticalY;
 
+    String fireStop() {
+        return volley.stoppedBy();
+    }
+
     boolean firing() {
         return volley.active();
     }
@@ -166,6 +170,7 @@ final class BridgeTactical {
         b = g.rail.inset(g.u(4));
         parts = parts(contact(f));
         selection = aim(f) instanceof AimSpec.Salvo s ? s : null;
+        boolean wasFiring = volley.active();
         if (page != HoloPage.TARGET || overlay != 0 || client.isPaused()) {
             volley.hold();
         } else {
@@ -174,6 +179,9 @@ final class BridgeTactical {
         table.firing = volley.active();
         cues.tick(f, selection, parts, volley.active());
         recordEvents();
+        if (wasFiring && !volley.active() && volley.stoppedBy() != null && screen.bound() && f.seatDesignates()) {
+            logEvent(t(volley.stoppedBy()), GOLD);
+        }
         Box box = tableBounds();
         table.selectedFace = face;
         if (page == HoloPage.TARGET) {
@@ -487,17 +495,73 @@ final class BridgeTactical {
             i++;
         }
         drawAssessment(box);
-        int cutX = r - g.u(10);
-        g.text(t("cut"), cutX - 9, box.y() + 39, 20, WHITE);
-        double top = box.y() + 52, bottom = box.bottom() - 52;
-        g.fill(cutX - 1, top, 2, bottom - top, CYAN, .9);
-        double cutY = bottom - screen.cut * (bottom - top);
-        g.plate(new Box(cutX - 7, (int) cutY - 4, 14, 8), CYAN, .35, true);
-        g.fill(cutX - 4, cutY, 8, 1.4, WHITE, 1);
+        if (table.assembled()) {
+            slider();
+        }
         if (screen.tab == 2) {
             g.key(new Box(r - g.u(65), box.bottom() - g.u(44), g.u(50), g.u(16)), t("box"), CYAN, screen.boxMode,
                     () -> screen.boxMode = !screen.boxMode);
         }
+    }
+
+    void release(double x, double y) {
+        if (f.tableMesh == null || !tableBounds().holds(x, y)) {
+            return;
+        }
+        if (screen.boxMode) {
+            int mask = 0;
+            for (int i = 0; i < f.partBoxes.length; i++) {
+                Box part = f.partBoxes[i];
+                if (part != null && part.right() >= Math.min(x, screen.dragStartX)
+                        && part.x() <= Math.max(x, screen.dragStartX) && part.bottom() >= Math.min(y, screen.dragStartY)
+                        && part.y() <= Math.max(y, screen.dragStartY)) {
+                    mask |= 1 << i;
+                }
+            }
+            if (mask != 0) {
+                screen.submitSet(screen.dragToken, mask);
+            }
+            screen.boxMode = false;
+        } else if (screen.tab == 3 && Math.hypot(x - screen.dragStartX, y - screen.dragStartY) < g.u(4)) {
+            dev.voidcraft.client.tactical.holo.HullPick.area(f.tableMesh, f.tableCamera, x, y, f.cutHeight)
+                    .ifPresent(area -> screen.send(TacticalAimButtons.area(area)));
+        }
+    }
+
+    private Box cutTrack() {
+        Box bounds = tableBounds();
+        return new Box(bounds.right() - g.u(19), bounds.y() + g.u(56), g.u(11),
+                Math.max(1, bounds.h() - g.u(70)));
+    }
+
+    boolean overCut(double x, double y) {
+        Box bar = cutTrack();
+        return table.assembled() && x >= bar.x() - g.u(5) && x < bar.x() + g.u(15)
+                && y >= bar.y() - g.u(12) && y < bar.bottom() + g.u(6);
+    }
+
+    double cutAt(double y) {
+        Box bar = cutTrack();
+        double q = (bar.bottom() - y) / bar.h();
+        return q > .96 ? 1 : Math.max(.08, q);
+    }
+
+    private void slider() {
+        Box bar = cutTrack();
+        double x = bar.x(), dx = g.k;
+        int colour = screen.cut < 1 ? GOLD : CYAN;
+        g.print(t("cut"), x + 5.5 * dx, bar.y() - g.u(7), g.u(20), 1, screen.cut < 1 ? GOLD : INK, 1);
+        g.fill(x + 4 * dx, bar.y(), 2.4 * dx, bar.h(), colour, .25);
+        for (int i = 0; i <= 8; i++) {
+            boolean wide = i % 4 == 0;
+            g.fill(x + (wide ? 1.5 : 3) * dx, bar.y() + bar.h() * i / 8. - .4 * dx,
+                    (wide ? 7.4 : 4.4) * dx, .8 * dx, colour, .4);
+        }
+        double y = bar.y() + bar.h() * (1 - table.slice());
+        g.fill(x + 4 * dx, y, 2.4 * dx, bar.bottom() - y, colour, .9);
+        g.plate(new Box((int) (x - .5 * dx), (int) (y - 4.5 * dx), g.u(11.4), g.u(9)), colour, .5, true);
+        g.fill(x + 2.5 * dx, y - 1.2 * dx, 5.4 * dx, .8 * dx, WHITE, .9);
+        g.fill(x + 2.5 * dx, y + .6 * dx, 5.4 * dx, .8 * dx, WHITE, .9);
     }
 
     private long assessed = -1, seen, previous;
@@ -972,6 +1036,14 @@ final class BridgeTactical {
         if (!fleet) {
             plotEffects.draw(table, g, e);
         }
+        Box legend = new Box(box.right() - g.u(94), box.y() + g.u(25), g.u(86), g.u(60));
+        if (fleet) {
+            placed.add(legend);
+        }
+        int margin = g.u(7);
+        for (var pin : pins) {
+            placed.add(new Box((int) pin.x() - margin, (int) pin.y() - margin, 2 * margin, 2 * margin));
+        }
         pins.sort(java.util.Comparator.comparing(pin -> !pin.contact().selected()));
         g.pass(BridgePrograms.GLASS);
         for (var pin : pins) {
@@ -989,26 +1061,38 @@ final class BridgeTactical {
             }
             int extent = g.u(13);
             g.hit(new Box((int) x - extent, (int) y - extent, 2 * extent, 2 * extent), () -> choose(contact), null);
-            String caption = fleet ? name(contact) : TacticalHoloFrame.tokenLabel(contact).getString();
-            int w = g.u(Math.max(32, length(caption) + 10)), h = g.u(13);
+            int side = contact.relation().map(relation -> switch (relation) {
+                case FRIENDLY -> 2;
+                case NEUTRAL -> 3;
+                case HOSTILE -> 4;
+                case SUSPECT -> 5;
+            }).orElse(-1);
+            String caption = TacticalHoloFrame.tokenLabel(contact).getString();
+            if (fleet && side >= 0) {
+                caption = sideName(side) + " " + caption;
+            }
+            int w = g.u(Math.max(24, length(caption) + (fleet ? 19 : 8))), h = g.u(13);
             int baseX = Math.max(box.x() + 3, Math.min(box.right() - w - 3, (int) x - w / 2));
             int baseY = (int) (y - Math.min(g.u(26), pin.radius() * .55) - g.u(16));
             Box label = null;
-            for (int attempt = 0; attempt <= 32; attempt++) {
-                int delta = ((attempt + 1) / 2) * (attempt % 2 == 0 ? -1 : 1);
-                int left = baseX, top = baseY + delta * (h + g.u(2));
-                if (attempt > 8) {
-                    left += (attempt % 2 == 0 ? -1 : 1) * (w + g.u(4));
-                    top = baseY + ((attempt - 9) / 2 - 4) * (h + g.u(2));
-                }
-                if (left < 0 || left + w > box.right() || top < box.y() + g.u(23)
-                        || top + h > box.bottom() - g.u(26)) {
-                    continue;
-                }
-                Box candidate = new Box(left, top, w, h);
-                if (placed.stream().noneMatch(candidate::overlaps)) {
-                    label = candidate;
-                    break;
+            double cost = Double.MAX_VALUE;
+            for (int row = -5; row <= 6; row++) {
+                for (int col = -3; col <= 3; col++) {
+                    int left = baseX + col * (w + g.u(3));
+                    int top = baseY + row * (h + g.u(2));
+                    if (left < box.x() + 2 || left + w > box.right() - 2 || top < box.y() + g.u(23)
+                            || top + h > box.bottom() - g.u(26)) {
+                        continue;
+                    }
+                    double score = Math.hypot(left - baseX, top - baseY) + (row > 0 ? g.u(7) : 0);
+                    if (score >= cost) {
+                        continue;
+                    }
+                    Box candidate = new Box(left, top, w, h);
+                    if (placed.stream().noneMatch(candidate::overlaps)) {
+                        label = candidate;
+                        cost = score;
+                    }
                 }
             }
             if (label == null) {
@@ -1020,7 +1104,12 @@ final class BridgeTactical {
             }
             g.surface(label, colour, blend(0x08161f, colour, contact.selected() ? .45 : .12),
                     0x040a10, .92, contact.selected() ? 1 : .75, false);
-            g.print(caption, label.x() + w * .5, label.y() + h * .5, w - 4, 1, contact.selected() ? WHITE : colour, 1);
+            if (fleet) {
+                sideIcon(side, label.x() + g.u(7), label.y() + h * .5, colour);
+            }
+            int padding = fleet ? g.u(10) : 0;
+            g.print(caption, label.x() + (w + padding) * .5, label.y() + h * .5, w - 4 - padding,
+                    1, contact.selected() ? WHITE : colour, 1);
             g.hit(label, () -> choose(contact), null);
         }
         String count = f.contacts.contacts().size() + " " + t("ships_on_sensors");
@@ -1028,6 +1117,13 @@ final class BridgeTactical {
                 g.u(5), box.y() + g.u(8), box.w() * .72, CYAN);
         if (fleet) {
             g.right(f.contacts.contacts().size() + " " + t("ships"), box.right() - 10, box.y() + 12, 100, INK);
+            g.surface(legend, DARK, 0x04101a, 0x02060a, .75, .2, false);
+            int[] tints = {GREEN, 0x42efc0, 0xa9caff, 0xe6dbb9, RED};
+            for (int i = 0; i < tints.length; i++) {
+                int at = legend.y() + g.u(7 + i * 11);
+                sideIcon(i, legend.x() + g.u(8), at, tints[i]);
+                g.text(sideName(i), legend.x() + g.u(16), at, legend.w() - g.u(19), tints[i]);
+            }
             double width = 500 * .92 / view.range * Math.min(box.w() * 1.68, box.h() * 1.62) * view.zoom / 3.5;
             if (width < box.w() * .72) {
                 g.p.line(10, box.bottom() - 10, 10 + width, box.bottom() - 10, CYAN, .95, 1);
@@ -1035,6 +1131,33 @@ final class BridgeTactical {
             }
         } else {
             shipsKey(box);
+        }
+    }
+
+    private static String sideName(int side) {
+        return switch (side) {
+            case 0 -> t("you");
+            case 1 -> t("fleet");
+            case 2 -> t("friend");
+            case 3 -> t("neutral");
+            case 4 -> t("enemy");
+            default -> t("suspect");
+        };
+    }
+
+    private void sideIcon(int side, double x, double y, int colour) {
+        double r = g.k * 3.4;
+        switch (side) {
+            case 0 -> g.p.ring(x, y, r * .5, colour, 1, r);
+            case 1 -> {
+                g.p.ring(x, y, r, colour, 1, g.k);
+                g.fill(x - g.k, y - g.k, 2 * g.k, 2 * g.k, colour, 1);
+            }
+            case 2 -> g.p.outline(new double[] {x - r, y - r, x + r, y - r, x + r, y + r, x - r, y + r},
+                    4, colour, 1, g.k);
+            case 3 -> diamond((int) x, (int) y, colour);
+            case 4 -> g.p.outline(new double[] {x - r, y - r, x + r, y - r, x, y + r}, 3, colour, 1, g.k);
+            default -> g.print("?", x, y, 2 * r, 1, colour, 1);
         }
     }
 

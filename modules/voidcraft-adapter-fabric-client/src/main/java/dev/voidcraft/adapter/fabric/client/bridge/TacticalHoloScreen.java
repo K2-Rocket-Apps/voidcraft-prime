@@ -806,9 +806,10 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         dragStartY = y;
         dragToken = f.seatDesignates() ? f.designated.token().value() : -1;
         HoloLayout.Box table = legacy ? f.layout.hero() : bridge.tableBounds();
-        if (page == HoloPage.TARGET && table.holds(x, y) && x >= table.right() - 18) {
+        if (page == HoloPage.TARGET && table.holds(x, y)
+                && (legacy ? x >= table.right() - 18 : bridge.overCut(x, y))) {
             slicing = true;
-            cut = TargetDesk.cut(table, y);
+            cut = legacy ? TargetDesk.cut(table, y) : bridge.cutAt(y);
         }
         // A press on no key belongs to the page: it orbits a hologram or looks around. It is consumed here, so the
         // container screen never reads it as a click outside its panel.
@@ -820,9 +821,13 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         if (dragging && button == 0 && !slicing && page == HoloPage.TARGET && frame != null
                 && minecraft != null && frame.seatDesignates() && dragToken == frame.designated.token().value()
-                && frame.layout.hero().holds(dragStartX, dragStartY)) {
+                && (legacy ? frame.layout.hero() : bridge.tableBounds()).holds(dragStartX, dragStartY)) {
             double unit = minecraft.getWindow().getGuiScale() / frame.layout.unit();
-            TargetDesk.release(this, frame, mouseX * unit, mouseY * unit);
+            if (legacy) {
+                TargetDesk.release(this, frame, mouseX * unit, mouseY * unit);
+            } else {
+                bridge.release(mouseX * unit, mouseY * unit);
+            }
         }
         dragging = false;
         slicing = false;
@@ -855,8 +860,8 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
             case TARGET -> {
                 goal = null;
                 if (slicing && frame != null) {
-                    cut = TargetDesk.cut(legacy ? frame.layout.hero() : bridge.tableBounds(),
-                            mouseY * scale / frame.layout.unit());
+                    double y = mouseY * scale / frame.layout.unit();
+                    cut = legacy ? TargetDesk.cut(frame.layout.hero(), y) : bridge.cutAt(y);
                 } else if (boxMode && button == 0) {
                     return true;
                 } else if (button == 1) {
@@ -1040,7 +1045,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         return page.name() + " designated=" + (f.designated == null ? "none" : f.designated.token().value())
                 + " lock=" + f.lock + " contacts=" + f.contacts.contacts().size() + " keys=" + f.keys.size()
                 + " faces=" + (f.tableMesh == null ? 0 : f.tableMesh.faces())
-                + " firing=" + bridge.firing()
+                + " cut=" + Math.round(cut * 100) + " firing=" + bridge.firing() + " stopped=" + bridge.fireStop()
                 + " own=" + f.own.isPresent() + " camera=" + HoloExteriorView.showing()
                 + " cameras=" + f.own.map(own -> own.cameras().size()).orElse(0);
     }

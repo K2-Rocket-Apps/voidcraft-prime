@@ -32,6 +32,14 @@ final class BridgeTable {
     private long firedAt = -10000;
     private final long[] broken = new long[16];
 
+    double slice() {
+        return slice;
+    }
+
+    boolean assembled() {
+        return surface != null && build >= 1;
+    }
+
     long buildMillis() {
         return surface == null || token < 0 ? -1 : last - born;
     }
