@@ -203,6 +203,22 @@ final class BridgeTable {
     private final Map<BoxMesh, TacticalSurface> miniatures = new IdentityHashMap<>();
     private final Map<BoxMesh, Boolean> visible = new IdentityHashMap<>();
 
+    private OwnShipHull.Model chartShip;
+    private BoxMesh chartMesh;
+
+    BoxMesh ownMiniature(TacticalHoloFrame f) {
+        var ship = f.own.orElse(null);
+        if (chartShip != ship) {
+            chartShip = ship;
+            chartMesh = ship == null ? null : ship.mesh();
+            var hull = f.ship.map(ShipHologram::of).map(ShipHologram::voxels).orElse(null);
+            if (ship != null && hull != null) {
+                chartMesh = BoxMesh.closeUp(hull.sizeX(), hull.sizeY(), hull.sizeZ(), hull::occupied);
+            }
+        }
+        return chartMesh;
+    }
+
     void finishPlot() {
         miniatures.keySet().retainAll(visible.keySet());
         visible.clear();

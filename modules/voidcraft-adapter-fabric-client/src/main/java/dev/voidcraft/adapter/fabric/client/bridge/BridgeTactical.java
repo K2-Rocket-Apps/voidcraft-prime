@@ -1367,8 +1367,12 @@ final class BridgeTactical {
     private record MapPin(OverlayContact contact, double x, double y, double radius, int colour) {
     }
 
+    private record MapLabel(MapPin pin, Box bounds, String text, int side) {
+    }
+
     private static final class MapView {
         double angle, pitch, zoom = 1, spin;
+        double shownAngle, shownPitch, shownZoom = 1;
         double x, z, range = 1200;
         long last, touched;
         MapView(double angle, double pitch) {
@@ -1405,18 +1409,28 @@ final class BridgeTactical {
         } else if (!first && eyes[page.ordinal()] == 0 && f.nowMs - view.touched > 5000) {
             view.spin += dt * .10;
         }
-        table.plot(view.angle + view.spin, view.pitch, view.zoom, fleet);
+        double turn = first ? 1 : 1 - Math.exp(-9 * dt);
+        view.shownAngle = dev.voidcraft.client.tactical.holo.HoloCam.turnToward(
+                view.shownAngle, view.angle + view.spin, turn);
+        view.shownPitch += (view.pitch - view.shownPitch) * turn;
+        view.shownZoom += (view.zoom - view.shownZoom) * (first ? 1 : 1 - Math.exp(-5.5 * dt));
+        table.plot(view.shownAngle, view.shownPitch, view.shownZoom, fleet);
         double t = f.config.motionReduced() ? 0 : Math.min(1, (f.nowMs - changed) / 500.0) - 1;
         double e = 1 + t * t * (2.4 * t + 1.4);
         double ox = fleet ? (f.ownX - view.x) * .92 / view.range : 0;
         double oz = fleet ? (f.ownZ - view.z) * .92 / view.range : 0;
-        if (table.miniature(f.own.map(OwnShipHull.Model::mesh).orElse(null), ox, fleet ? -.48 : -.32, oz,
-                Math.atan2(f.ownRotation[2], f.ownRotation[8]), fleet ? .24 : .34, GREEN, location)) {
-            g.pass(BridgePrograms.GLASS);
-            g.print(t("you"), location[0], location[1] + g.u(12), g.u(40), 1, GREEN, 1);
-        }
         List<Box> placed = new java.util.ArrayList<>();
-        placed.add(new Box((int) location[0] - g.u(21), (int) location[1] - g.u(9), g.u(42), g.u(28)));
+        double ownX = Double.NaN, ownY = Double.NaN;
+        if (table.miniature(table.ownMiniature(f), ox, fleet ? -.48 : -.32, oz,
+                Math.atan2(f.ownRotation[2], f.ownRotation[8]), fleet ? .24 : .34, GREEN, location)) {
+            ownX = location[0];
+            ownY = location[1];
+            if (table.spot(ox, -.62, oz, location)) {
+                ownX = location[0];
+                ownY = location[1] + g.u(8.5);
+            }
+            placed.add(new Box((int) ownX - g.u(14), (int) ownY - g.u(7), g.u(28), g.u(14)));
+        }
         List<MapPin> pins = new java.util.ArrayList<>();
         for (var contact : f.contacts.contacts()) {
             if (!contact.positioned()) {
@@ -1432,13 +1446,16 @@ final class BridgeTactical {
                     : -.28 + height / Math.max(150, d) * r * .75;
             int colour = fleet && member(contact.token().value()) ? 0x42efc0
                     : f.relationRgb(contact.relation().orElse(null));
-            double size = contact.sizeBucketCount() < 2 ? .19
-                    : .17 + .25 * contact.sizeBucket() / (contact.sizeBucketCount() - 1.0);
+            double size = contact.sized() ? Math.max(.17, Math.min(.44,
+                    .13 + .078 * Math.log(Math.max(.01, contact.hullRadiusMetres()) / 10))) : .19;
+            if (fleet) {
+                size = Math.min(.30, size);
+            }
             var shell = dev.voidcraft.adapter.fabric.client.sensor.HullSilhouetteClientState
                     .shown(contact.token(), f.science);
             double heading = contact.velocityKnown() ? Math.atan2(contact.velocityX(), contact.velocityZ()) : 0;
             if (!table.miniature(shell.map(s -> ContactMeshes.of(s, true)).orElse(null), px, py, pz, heading,
-                    fleet ? Math.min(.30, size) : size, colour, location)) {
+                    size, colour, location)) {
                 continue;
             }
             if (contact.selected() && !fleet) {
@@ -1452,6 +1469,13 @@ final class BridgeTactical {
         table.finishPlot();
         if (fleet) {
             g.pass(BridgePrograms.GLASS);
+            if (Double.isFinite(ownX) && f.seatDesignates()) {
+                for (var pin : pins) {
+                    if (pin.contact().token().equals(f.designated.token())) {
+                        orderLine(ownX, ownY - g.u(9), pin.x(), pin.y(), GREEN);
+                    }
+                }
+            }
             for (var member : screen.fleet().members()) {
                 drawOrder(pins, member.contact(), member.target());
             }
@@ -1460,8 +1484,9 @@ final class BridgeTactical {
         if (fleet) {
             placed.add(legend);
         }
-        int margin = g.u(7);
+        List<MapLabel> labels = new java.util.ArrayList<>();
         for (var pin : pins) {
+            int margin = Math.max(g.u(7), Math.min(g.u(18), (int) (pin.radius() * .7)));
             placed.add(new Box((int) pin.x() - margin, (int) pin.y() - margin, 2 * margin, 2 * margin));
         }
         pins.sort(java.util.Comparator.comparing(pin -> !pin.contact().selected()));
@@ -1524,6 +1549,18 @@ final class BridgeTactical {
             if (fleet || Math.abs(label.x() - baseX) > 2 || Math.abs(label.y() - baseY) > g.u(20)) {
                 g.p.line(label.x() + w * .5, label.y() + h * .5, x, y, colour, .57, .68 * g.k);
             }
+            labels.add(new MapLabel(pin, label, caption, side));
+        }
+        // Paint the entire leader layer before any lettering. A later ship's line can cross
+        // another leader in a close formation but must never be drawn through its name.
+        if (Double.isFinite(ownX)) {
+            g.print(t("you"), ownX, ownY, g.u(40), 1, GREEN, 1);
+        }
+        for (var entry : labels) {
+            var contact = entry.pin().contact();
+            Box label = entry.bounds();
+            int colour = entry.pin().colour(), w = label.w(), h = label.h(), side = entry.side();
+            String caption = entry.text();
             g.surface(label, colour, blend(0x08161f, colour, contact.selected() ? .45 : .12),
                     0x040a10, .92, contact.selected() ? 1 : .75, false);
             if (fleet) {
@@ -1546,7 +1583,7 @@ final class BridgeTactical {
                 sideIcon(i, legend.x() + g.u(8), at, tints[i]);
                 g.text(sideName(i), legend.x() + g.u(16), at, legend.w() - g.u(19), tints[i]);
             }
-            double width = 500 * .92 / view.range * Math.min(box.w() * 1.68, box.h() * 1.62) * view.zoom / 3.5;
+            double width = 500 * .92 / view.range * Math.min(box.w() * 1.68, box.h() * 1.62) * view.shownZoom / 3.5;
             if (width < box.w() * .72) {
                 g.p.line(10, box.bottom() - 10, 10 + width, box.bottom() - 10, CYAN, .95, 1);
                 g.text("500 M", 14 + width, box.bottom() - 10, 70, INK);
@@ -2125,6 +2162,7 @@ final class BridgeTactical {
         int x = box.right() - g.u(25) - w + (int) Math.round(slide * (w + g.u(30)));
         int y = box.y() + g.u(26);
         Box viewport = new Box(x, y, w, h);
+        f.lensYaw = f.config.motionReduced() ? 0 : Math.sin(g.time * .25) * .35;
         var view = HoloExteriorView.prepareTrack(client, f, screen.getMenu()::status, viewport);
         if (view.picture().isEmpty()) {
             return;
@@ -2133,7 +2171,7 @@ final class BridgeTactical {
         g.p.clip(box.x(), box.y(), box.w(), box.h());
         g.p.clip(x, y, w, h);
         boolean aiming = aimedPart >= 0 && aimedPart < parts.size();
-        trackedPicture(view, viewport, aiming ? 3.55 : 1.46, aiming);
+        trackedPicture(view, viewport, aiming ? 2.34 : 1.46, aiming);
         g.p.unclip();
         g.pass(BridgePrograms.GLASS);
         int tint = volley.active() ? RED : CYAN;
@@ -2141,7 +2179,7 @@ final class BridgeTactical {
         g.p.outline(new double[] {l, top, r, top, r, bottom, l, bottom}, 4, tint, .9 * inset, .9 * g.k);
         g.fill(x, y + h - g.u(10), w, g.u(10), 0x02070b, .65 * inset);
         if (f.config.flashReduced() || !volley.active() || Math.sin(g.time * 7) > 0) {
-            g.fill(x + g.u(4), y + h - g.u(7), g.u(4), g.u(4), tint, inset);
+            g.p.ring(x + g.u(6), y + h - g.u(5), .9 * g.k, tint, inset, 1.8 * g.k);
         }
         String label = aiming ? upper(parts.get(aimedPart).name()) : t("camera");
         g.text(label, x + g.u(11), y + h - g.u(5), w - g.u(14), WHITE);
@@ -2158,13 +2196,19 @@ final class BridgeTactical {
             boolean atHit) {
         double[] target = new double[2];
         double x = .5, y = .5;
+        double share = atHit ? page == HoloPage.VIEW ? 1 : .55 : 0;
         if (power > 1 && f.designated != null && shown.pose().isPresent()) {
             var view = shown.pose().orElseThrow();
-            if (HoloExteriorView.project(view, f.designated.positionX() + (atHit ? offsetX : 0),
-                    f.designated.positionY() + (atHit ? offsetY : 0),
-                    f.designated.positionZ() + (atHit ? offsetZ : 0), target)) {
-                x = target[0] / Math.max(1, view.width());
+            if (HoloExteriorView.project(view, f.designated.positionX() + offsetX * share,
+                    f.designated.positionY() + offsetY * share,
+                    f.designated.positionZ() + offsetZ * share, target)) {
+                // Projection is in the pane's pixels. The camera texture is always 16:9.
+                x = .5 + (target[0] - .5 * view.width()) / (view.height() * 16. / 9);
                 y = target[1] / Math.max(1, view.height());
+                if (atHit && focus != null && !f.config.motionReduced() && !f.config.flashReduced()
+                        && focusUntil - f.nowMs > 730) {
+                    y += (BridgeTable.rnd((int) (g.time * 60)) - .5) * .012 / power;
+                }
             }
         }
         int w = (int) Math.ceil(Math.max(viewport.w(), viewport.h() * 16.0 / 9) * power);
@@ -2174,6 +2218,47 @@ final class BridgeTactical {
         if (!TacticalOptics.draw(g, shown, viewport.x() + left, viewport.y() + top, w, h)) {
             ViewscreenRenderer.drawPicture(g.p.graphics, viewport.x() + left, viewport.y() + top, w, h,
                     shown.picture().orElseThrow());
+        }
+        if (page == HoloPage.VIEW && shown.pose().isPresent() && f.designated != null
+                && f.designated.positioned()) {
+            var view = shown.pose().orElseThrow();
+            boolean hit = follow && focus != null && aimedPart >= 0 && aimedPart < parts.size();
+            if (!follow || hit) {
+                double wx = hit ? focus.x() : f.designated.positionX();
+                double wy = hit ? focus.y() : f.designated.positionY();
+                double wz = hit ? focus.z() : f.designated.positionZ();
+                if (HoloExteriorView.project(view, wx, wy, wz, target)) {
+                    double px = viewport.x() + left + w * .5 + h * (target[0] - view.width() * .5) / view.height();
+                    double py = viewport.y() + top + h * target[1] / view.height();
+                    if (viewport.holds(px, py)) {
+                        double ahead = (wx - view.eyeX()) * view.forwardX() + (wy - view.eyeY()) * view.forwardY()
+                                + (wz - view.eyeZ()) * view.forwardZ();
+                        double size = !hit && f.designated.sized()
+                                ? f.designated.hullRadiusMetres() * view.focalPixels() * h / view.height() / ahead : 0;
+                        lensMark(viewport, px, py, Math.min(viewport.w() * .4, Math.max(g.u(9), size * 1.1)), hit);
+                    }
+                }
+            }
+        }
+    }
+
+    private void lensMark(Box box, double x, double y, double w, boolean hit) {
+        double h = hit ? w : w * .6;
+        double length = Math.min(g.u(10), h * .7);
+        int tint = hit ? GOLD : f.relationRgb(f.designated.relation().orElse(null));
+        g.pass(BridgePrograms.PROJECTION);
+        for (int i = 0; i < 4; i++) {
+            int p = (i & 1) == 0 ? -1 : 1, q = i < 2 ? -1 : 1;
+            g.p.line(x + w * p, y + h * q, x + (w - length) * p, y + h * q, tint, 1, 1.2 * g.k);
+            g.p.line(x + w * p, y + h * q, x + w * p, y + (h - length) * q, tint, 1, 1.2 * g.k);
+        }
+        g.pass(BridgePrograms.GLASS);
+        if (hit) {
+            String name = upper(parts.get(aimedPart).name());
+            int width = g.u(BridgeGlass.length(name) + 8);
+            double label = x + g.u(13) + width > box.right() ? x - g.u(13) - width : x + g.u(13);
+            g.plate(new Box((int) label, (int) y - g.u(7), width, g.u(14)), GOLD, .12, true);
+            g.text(name, label + g.u(4), y, width - g.u(8), WHITE);
         }
     }
 
@@ -2301,10 +2386,14 @@ final class BridgeTactical {
             }
         }
         if (a != null && b != null && to > 0) {
-            g.p.line(a.x(), a.y(), b.x(), b.y(), 0x42efc0, .8, g.k);
-            double u = f.config.motionReduced() ? .5 : g.time % 1;
-            g.p.ring(a.x() + u * (b.x() - a.x()), a.y() + u * (b.y() - a.y()), g.k * 2, WHITE, .9, g.k);
+            orderLine(a.x(), a.y(), b.x(), b.y(), 0x42efc0);
         }
+    }
+
+    private void orderLine(double ax, double ay, double bx, double by, int tint) {
+        g.p.line(ax, ay, bx, by, tint, .8, g.k);
+        double u = f.config.motionReduced() ? .5 : g.time % 1;
+        g.p.ring(ax + u * (bx - ax), ay + u * (by - ay), g.k * 2, WHITE, .9, g.k);
     }
 
     private boolean linking;

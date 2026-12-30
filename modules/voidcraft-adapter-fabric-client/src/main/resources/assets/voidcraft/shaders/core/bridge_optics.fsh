@@ -29,7 +29,7 @@ void main() {
     sky += vec3(.035, .016, .05) * smoothstep(.55, .95, noise3(d * 1.7 + 4.));
     vec3 source = texture(Sampler0, uv).rgb;
     float value = max(source.r, max(source.g, source.b));
-    vec3 exposed = 1. - pow(max(1. - source, vec3(0.)), vec3(1.9 + .4 * Style.y));
+    vec3 exposed = 1. - pow(max(1. - source, vec3(0.)), vec3(2.55 + .55 * Style.y));
     float background = 1. - smoothstep(.01, .13, value);
     vec3 lit = exposed + background * sqrt(sky) * (1. - exposed);
     fragColor = vec4(lit, Desk.z > 0. ? opacity : 0.);

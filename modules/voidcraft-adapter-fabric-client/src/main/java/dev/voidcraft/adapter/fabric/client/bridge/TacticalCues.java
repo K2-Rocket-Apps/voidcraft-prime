@@ -94,7 +94,7 @@ final class TacticalCues {
             if (initialised && volley != result.sequence() && result.total(SalvoCount.FIRED) > 0) {
                 if (armed && !soundingVolley) {
                     soundingVolley = true;
-                    play("fire", .084f);
+                    play("fire", .125f);
                 }
                 boolean launch = result.banks().stream().anyMatch(bank -> bank.count(SalvoCount.FIRED) > 0
                         && bank.bank().family() == BankFamily.LAUNCHER);
@@ -116,7 +116,7 @@ final class TacticalCues {
                                 nextHit = frame.nowMs + 350;
                             } else {
                                 boolean shield = result.outcome() == FireOutcome.HIT_SHIELD;
-                                play(shield ? "shieldhit" : "hullhit", shield ? .071f : .15f);
+                                play(shield ? "shieldhit" : "hullhit", shield ? .098f : .19f);
                                 nextHit = frame.nowMs + (shield ? 280 : 260);
                             }
                         }
@@ -136,7 +136,7 @@ final class TacticalCues {
 
     private void discharge(long now, boolean launch) {
         if (now >= nextLaunch) {
-            play(launch ? "torp" : "beam", launch ? .14f : .11f);
+            play(launch ? "torp" : "beam", launch ? .19f : .16f);
             nextLaunch = now + 300;
         }
     }
