@@ -234,7 +234,7 @@ public final class TargetSolutionService {
             int missing = order.mapMask();
             for (var row : detail.cells()) {
                 var part = row.identity();
-                if (order.matches(part.index(), part.subsystemClass()) && entitled(context, part)) {
+                if (order.matches(part.index(), part.subsystemClass(), row.function()) && entitled(context, part)) {
                     missing &= ~(1 << (part.index() % 16));
                     if (order.destroy() || row.percent() > 0) {
                         entries.add(aimPointOf(part, analysisAge));

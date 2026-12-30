@@ -1,11 +1,14 @@
 package dev.voidcraft.domain.sensor;
 
+import dev.voidcraft.domain.power.PowerTypes;
+import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.sensor.DisclosureMatrix;
 import dev.voidcraft.model.sensor.KnowledgeField;
 import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.sensor.SubsystemClass;
 import dev.voidcraft.model.station.CommandDomain;
+import dev.voidcraft.model.targeting.TargetGroup.Function;
 import java.util.List;
 import java.util.Set;
 
@@ -50,12 +53,20 @@ public record SurveyDetail(List<Cell> cells, int version) {
     }
 
     /** Percent of working health from the scan, never recomputed while sending. */
-    public record Cell(SubsystemIdentity identity, int percent) {
+    public record Cell(SubsystemIdentity identity, int percent, Function function) {
+        Cell(SubsystemIdentity identity, int percent) {
+            this(identity, percent, Function.STANDARD);
+        }
+
         static Cell of(int index, ComponentRecord record, SubsystemClass type) {
             var hp = record.health();
             int percent = (int) Math.round(100. * hp.current() / Math.max(1, hp.maximum()));
+            var typeId = record.typeId();
+            var function = typeId.equals(PowerTypes.BREAKER) ? Function.BREAKER
+                    : typeId.equals(ThrusterTypes.MANEUVERING_THRUSTER) || typeId.equals(ThrusterTypes.LIFT_ENGINE)
+                    ? Function.THRUST : Function.STANDARD;
             return new Cell(new SubsystemIdentity(index, record.key(), record.revision(), type,
-                    record.placement().cell(), false, false), Math.min(100, Math.max(0, percent)));
+                    record.placement().cell(), false, false), Math.min(100, Math.max(0, percent)), function);
         }
     }
 }

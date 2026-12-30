@@ -622,7 +622,7 @@ final class BridgeTable {
             int bit = part.index() < 16 ? 1 << part.index() : 0;
             int rgb = part.colour();
             int bus = 0;
-            boolean picked = salvo != null && salvo.matches(part.index(), part.type());
+            boolean picked = part.picked(salvo);
             for (var network : networks) {
                 if ((network.members() & bit) != 0 && screen.tab == 1) {
                     bus = network.index();

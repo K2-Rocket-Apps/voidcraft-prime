@@ -18,7 +18,8 @@ class TacticalSubsystemMapPacketTest {
     @Test
     void largestPageFitsAndMalformedPagesAreRefused() {
         var marker = new HullSilhouetteProjection.Marker(19, -52, 7, .12f, -.4f, 0);
-        var part = new SubsystemMapProjection.Part(marker, SubsystemClass.POWER_STORAGE, 55);
+        var part = new SubsystemMapProjection.Part(marker, SubsystemClass.POWER, 55,
+                dev.voidcraft.model.targeting.TargetGroup.Function.BREAKER);
         var page = new SubsystemMapProjection(new ContactToken(11), 1023, Collections.nCopies(64, part));
         var buf = new FriendlyByteBuf(Unpooled.buffer());
         try {

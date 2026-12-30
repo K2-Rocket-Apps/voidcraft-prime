@@ -55,13 +55,13 @@ final class TacticalEye {
         double pitch = .5;
         for (var part : parts) {
             var cell = part.cell();
-            if (cell == null || part.hp() == 0 || (!order.matches(part.index(), part.type())
+            if (cell == null || part.hp() == 0 || (!part.picked(order)
                     && (part.index() >= 16 || (mask & 1 << part.index()) == 0))) {
                 continue;
             }
             if (picks.isEmpty()) {
                 for (var group : TargetGroup.values()) {
-                    if (group.covers(part.type())) {
+                    if (group.onPanel(part.type(), part.function())) {
                         pitch = ELEVATION[group.ordinal()];
                         break;
                     }

@@ -134,7 +134,7 @@ final class TacticalVolley {
         }
         int left = 0;
         for (var part : parts) {
-            if (part.hp() > 0 && (salvo.matches(part.index(), part.type())
+            if (part.hp() > 0 && (part.picked(salvo)
                     || part.index() < 16 && (network & 1 << part.index()) != 0)) {
                 left++;
             }

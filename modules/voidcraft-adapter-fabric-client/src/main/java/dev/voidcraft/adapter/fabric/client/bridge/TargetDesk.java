@@ -82,24 +82,36 @@ final class TargetDesk {
             }
             var m = row.marker();
             result.add(new Part(result.size(), row.type(), row.health(),
-                    new DisclosedValue.Vector(m.cellX(), m.cellY(), m.cellZ(), 1), m));
+                    new DisclosedValue.Vector(m.cellX(), m.cellY(), m.cellZ(), 1), m, row.function()));
         }
         return List.copyOf(result);
     }
 
     record Part(int index, SubsystemClass type, long hp, DisclosedValue.Vector cell,
-            HullSilhouetteProjection.Marker detail) {
+            HullSilhouetteProjection.Marker detail, TargetGroup.Function function) {
         Part(int index, SubsystemClass type, long hp, DisclosedValue.Vector cell) {
-            this(index, type, hp, cell, null);
+            this(index, type, hp, cell, null, TargetGroup.Function.STANDARD);
         }
 
         java.util.Optional<HullSilhouetteProjection.Marker> marker(HullSilhouetteProjection model) {
             return detail != null ? java.util.Optional.of(detail) : model.marker(cell.x(), cell.y(), cell.z());
         }
 
+        boolean picked(AimSpec.Salvo selection) {
+            return selection != null && selection.matches(index, type, function);
+        }
+
+        Component name() {
+            return switch (function) {
+                case BREAKER -> word("breaker");
+                case THRUST -> word("thruster");
+                default -> displayName(type);
+            };
+        }
+
         int colour() {
             for (TargetGroup group : TargetGroup.values()) {
-                if (group.covers(type)) {
+                if (group.onPanel(type, function)) {
                     return BridgeGlass.SYSTEM[group.ordinal()];
                 }
             }

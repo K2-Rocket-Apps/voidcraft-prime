@@ -152,6 +152,7 @@ public sealed interface AimSpec {
         public static final int SHIP = 1 << 26;
         private static final int NETWORK = 1 << 27;
         private static final int MAP = 1 << 28;
+        private static final int PANEL = 1 << 29;
 
         public Salvo {
             int members = argument & 0xffffff;
@@ -160,6 +161,11 @@ public sealed interface AimSpec {
                 if (argument < 0 || (argument & 0xffff) == 0 || (argument >>> 26 & 3) == 0
                         || (argument >>> 16 & 255) == 0 && argument >>> 29 == 0) {
                     throw new IllegalArgumentException("invalid survey page");
+                }
+            } else if ((argument & PANEL) != 0) {
+                if ((argument & ~(PANEL | DESTROY | SPREAD | 0xff0000)) != 0
+                        || Integer.bitCount(members) != 1) {
+                    throw new IllegalArgumentException("invalid bridge group");
                 }
             } else if ((argument & NETWORK) != 0) {
                 if ((argument >>> 28) != 0 || whole || (members & 15) < 1
@@ -235,7 +241,17 @@ public sealed interface AimSpec {
             return networkIndex() == 0 && mapPage() == 0 && (argument & group.bit()) != 0;
         }
 
+        public static Salvo panel(TargetGroup group, Salvo previous) {
+            int policy = previous == null ? 0 : previous.argument & (DESTROY | SPREAD);
+            return new Salvo(PANEL | group.bit() | policy);
+        }
+
         public boolean matches(int index, dev.voidcraft.model.sensor.SubsystemClass type) {
+            return matches(index, type, TargetGroup.Function.STANDARD);
+        }
+
+        public boolean matches(int index, dev.voidcraft.model.sensor.SubsystemClass type,
+                TargetGroup.Function function) {
             if (whole()) {
                 return shipPriority(type) < 5;
             }
@@ -246,7 +262,8 @@ public sealed interface AimSpec {
                 return true;
             }
             for (TargetGroup group : TargetGroup.values()) {
-                if (includes(group) && group.covers(type)) {
+                if (includes(group) && ((argument & PANEL) == 0 ? group.covers(type)
+                        : group.onPanel(type, function))) {
                     return true;
                 }
             }

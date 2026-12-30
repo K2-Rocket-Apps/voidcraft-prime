@@ -2,6 +2,8 @@ package dev.voidcraft.domain.sensor;
 
 import dev.voidcraft.domain.component.ComponentLiveIndex;
 import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.power.PowerTypes;
+import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.model.component.ComponentEvent;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentRecord;
@@ -26,7 +28,7 @@ import java.util.TreeSet;
  */
 final class SubsystemSurveyIndex implements ComponentLiveIndex {
 
-    private record Entry(int priority, ComponentKey key, BlockCell cell) {
+    private record Entry(int priority, int tactical, ComponentKey key, BlockCell cell) {
     }
 
     private static final Comparator<Entry> ORDER = Comparator.comparingInt(Entry::priority)
@@ -50,6 +52,10 @@ final class SubsystemSurveyIndex implements ComponentLiveIndex {
     }
 
     private final Map<ShipKey, NavigableSet<Entry>> ships = new HashMap<>();
+    // Only the suffix after the sixteen-entry report changes. A long row of thrusters
+    // must not displace the last breaker, defence mount and sensor head on Tactical.
+    private static final Comparator<Entry> PANEL = Comparator.comparingInt(Entry::tactical).thenComparing(ORDER);
+    private final Map<ShipKey, NavigableSet<Entry>> hardware = new HashMap<>();
     private final Map<ShipKey, Buckets> regions = new HashMap<>();
     private final ComponentRegistry registry;
     private final SubsystemCatalog catalog;
@@ -79,6 +85,7 @@ final class SubsystemSurveyIndex implements ComponentLiveIndex {
     @Override
     public void loaded(ComponentRecord record) {
         Entry entry = entry(record);
+        hardware.computeIfAbsent(record.ship(), ignored -> new TreeSet<>(PANEL)).add(entry);
         ships.computeIfAbsent(record.ship(), ignored -> new TreeSet<>(ORDER)).add(entry);
         Buckets buckets = regions.get(record.ship());
         if (buckets != null) {
@@ -93,6 +100,10 @@ final class SubsystemSurveyIndex implements ComponentLiveIndex {
         if (buckets != null) {
             buckets.group(entry).remove(entry);
         }
+        var panel = hardware.get(record.ship());
+        if (panel != null) {
+            panel.remove(entry);
+        }
         if (entries != null && entries.remove(entry) && entries.isEmpty()) {
             unloaded(record.ship());
         }
@@ -102,15 +113,21 @@ final class SubsystemSurveyIndex implements ComponentLiveIndex {
     public void unloaded(ShipKey ship) {
         ships.remove(ship);
         regions.remove(ship);
+        hardware.remove(ship);
     }
 
     @Override
     public void abandoned() {
         ships.clear();
         regions.clear();
+        hardware.clear();
     }
 
     List<ComponentRecord> window(ShipKey ship, int limit, Optional<SurveyRegion> region) {
+        return window(ship, limit, region, false);
+    }
+
+    List<ComponentRecord> window(ShipKey ship, int limit, Optional<SurveyRegion> region, boolean tactical) {
         NavigableSet<Entry> entries = ships.get(ship);
         if (entries == null) {
             return List.of();
@@ -126,17 +143,37 @@ final class SubsystemSurveyIndex implements ComponentLiveIndex {
             entries = buckets.groups.get(selected.area());
         }
         List<ComponentRecord> result = new ArrayList<>(Math.min(entries.size(), limit));
+        Entry last = null;
         for (Entry entry : entries) {
             result.add(registry.get(entry.key(), ship).orElseThrow());
             if (result.size() == limit) {
+                return List.copyOf(result);
+            }
+            if (tactical && region.isEmpty() && result.size() == 16) {
+                last = entry;
                 break;
+            }
+        }
+        if (last != null) {
+            for (var entry : hardware.get(ship)) {
+                if (ORDER.compare(entry, last) <= 0) {
+                    continue;
+                }
+                result.add(registry.get(entry.key(), ship).orElseThrow());
+                if (result.size() == limit) {
+                    break;
+                }
             }
         }
         return List.copyOf(result);
     }
 
     private Entry entry(ComponentRecord record) {
-        return new Entry(priority(catalog.classify(registry, record)), record.key(), record.placement().cell());
+        int rank = priority(catalog.classify(registry, record));
+        int panel = record.typeId().equals(PowerTypes.BREAKER) ? 2
+                : record.typeId().equals(ThrusterTypes.MAIN_ENGINE) ? 3
+                : rank == 3 ? 8 : rank;
+        return new Entry(rank, panel, record.key(), record.placement().cell());
     }
 
     private static int priority(SubsystemClass type) {

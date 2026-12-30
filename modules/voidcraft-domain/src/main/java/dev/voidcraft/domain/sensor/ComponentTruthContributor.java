@@ -123,6 +123,10 @@ public final class ComponentTruthContributor implements ShipTruthContributor {
         return new Scan(index.window(ship, scanLimit, region), region);
     }
 
+    Scan panelScan(ShipKey ship, Optional<SurveyRegion> region) {
+        return new Scan(index.window(ship, scanLimit, region, true), region);
+    }
+
     SurveyDetail detail(Scan scan) {
         int reported = DisclosureMatrix.INSTANCE.row(KnowledgeField.SUBSYSTEM_INVENTORY).maximumEntries();
         if (scan.records().size() <= reported) {

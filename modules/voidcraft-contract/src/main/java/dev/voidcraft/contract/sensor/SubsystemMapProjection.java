@@ -2,6 +2,7 @@ package dev.voidcraft.contract.sensor;
 
 import dev.voidcraft.model.sensor.ContactToken;
 import dev.voidcraft.model.sensor.SubsystemClass;
+import dev.voidcraft.model.targeting.TargetGroup.Function;
 import java.util.List;
 import java.util.Objects;
 
@@ -17,8 +18,17 @@ public record SubsystemMapProjection(ContactToken token, int version, List<Part>
         }
     }
 
-    public record Part(HullSilhouetteProjection.Marker marker, SubsystemClass type, int health) {
+    public record Part(HullSilhouetteProjection.Marker marker, SubsystemClass type, int health, Function function) {
+        public Part(HullSilhouetteProjection.Marker marker, SubsystemClass type, int health) {
+            this(marker, type, health, Function.STANDARD);
+        }
+
         public Part {
+            Objects.requireNonNull(function, "function");
+            if (function == Function.BREAKER && type != SubsystemClass.POWER
+                    || function == Function.THRUST && type != SubsystemClass.PROPULSION) {
+                throw new IllegalArgumentException("invalid survey function");
+            }
             Objects.requireNonNull(marker, "marker");
             Objects.requireNonNull(type, "type");
             if (health < 0 || health > 100) {

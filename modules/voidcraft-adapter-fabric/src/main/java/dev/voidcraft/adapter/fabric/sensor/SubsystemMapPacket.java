@@ -14,7 +14,7 @@ import net.minecraft.server.level.ServerPlayer;
 /** One byte version, eight byte token, one byte count and up to 64 rows of 26 bytes. */
 public final class SubsystemMapPacket {
     public static final ResourceLocation CHANNEL = new ResourceLocation("voidcraft", "subsystem_map");
-    private static final int VERSION = 2;
+    private static final int VERSION = 3;
 
     private SubsystemMapPacket() {
     }
@@ -42,7 +42,7 @@ public final class SubsystemMapPacket {
             out.writeFloat(m.x());
             out.writeFloat(m.y());
             out.writeFloat(m.z());
-            out.writeByte(row.type().ordinal());
+            out.writeByte(row.type().ordinal() | row.function().ordinal() << 6);
             out.writeByte(row.health());
         }
     }
@@ -59,14 +59,15 @@ public final class SubsystemMapPacket {
         }
         var parts = new ArrayList<SubsystemMapProjection.Part>(count);
         var types = SubsystemClass.values();
+        var functions = dev.voidcraft.model.targeting.TargetGroup.Function.values();
         for (int i = 0; i < count; i++) {
             var point = new HullSilhouetteProjection.Marker(in.readInt(), in.readInt(), in.readInt(),
                     in.readFloat(), in.readFloat(), in.readFloat());
-            int type = in.readUnsignedByte();
-            if (type >= types.length) {
+            int packed = in.readUnsignedByte(), type = packed & 63, function = packed >>> 6;
+            if (type >= types.length || function >= functions.length) {
                 throw new IllegalArgumentException("invalid map system");
             }
-            parts.add(new SubsystemMapProjection.Part(point, types[type], in.readUnsignedByte()));
+            parts.add(new SubsystemMapProjection.Part(point, types[type], in.readUnsignedByte(), functions[function]));
         }
         return new SubsystemMapProjection(token, version, parts);
     }

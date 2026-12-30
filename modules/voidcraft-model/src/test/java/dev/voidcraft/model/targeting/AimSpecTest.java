@@ -16,6 +16,21 @@ import org.junit.jupiter.api.Test;
 class AimSpecTest {
 
     @Test
+    void bridgeGroupsSeparateEnginesFromThrustAndBreakersFromWires() {
+        var power = AimSpec.Salvo.panel(TargetGroup.POWER, null);
+        var thrust = AimSpec.Salvo.panel(TargetGroup.EWAR, power);
+        var engines = AimSpec.Salvo.panel(TargetGroup.PROPULSION, null);
+        assertEquals(power, AimSpec.decode(5, power.argument()));
+        assertTrue(power.matches(17, SubsystemClass.POWER, TargetGroup.Function.BREAKER));
+        assertFalse(power.matches(18, SubsystemClass.POWER));
+        assertTrue(thrust.matches(29, SubsystemClass.PROPULSION, TargetGroup.Function.THRUST));
+        assertFalse(thrust.matches(30, SubsystemClass.PROPULSION));
+        assertFalse(engines.matches(29, SubsystemClass.PROPULSION, TargetGroup.Function.THRUST));
+        assertTrue(engines.matches(30, SubsystemClass.PROPULSION));
+        assertThrows(IllegalArgumentException.class, () -> AimSpec.decode(5, 0x20030000));
+    }
+
+    @Test
     void mappedPicksKeepAllPolicyBitsAndNeverWrapOntoABusOrPrimaryPart() {
         for (int page = 1; page <= 3; page++) {
             for (int version : new int[] {1, 255, 256, 1023}) {

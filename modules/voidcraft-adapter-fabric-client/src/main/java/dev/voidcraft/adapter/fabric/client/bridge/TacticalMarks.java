@@ -15,7 +15,7 @@ final class TacticalMarks {
     private static final int PICK = 0xa878ff;
     private record Pin(TargetDesk.Part part, double x, double y, double pixels, double stern) {
         String name() {
-            return TargetDesk.displayName(part.type()).getString().toUpperCase(Locale.ROOT);
+            return part.name().getString().toUpperCase(Locale.ROOT);
         }
     }
 

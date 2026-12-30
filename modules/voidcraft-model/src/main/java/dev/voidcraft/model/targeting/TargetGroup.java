@@ -6,6 +6,22 @@ import dev.voidcraft.model.sensor.SubsystemClass;
 public enum TargetGroup {
     WEAPONS, SHIELDS, PROPULSION, POWER, SENSORS, EWAR, DEFENSE, SUPPORT;
 
+    /** DEEP map refinements. Neither a component type id nor an equipment key is disclosed. */
+    public enum Function {
+        STANDARD, BREAKER, THRUST
+    }
+
+    /** The bridge uses the sixth position for manoeuvring and folds countermeasures into defence. */
+    public boolean onPanel(SubsystemClass type, Function function) {
+        return switch (this) {
+            case EWAR -> function == Function.THRUST;
+            case DEFENSE -> covers(type) || type == SubsystemClass.EWAR;
+            case PROPULSION -> covers(type) && function != Function.THRUST;
+            case POWER -> covers(type) || function == Function.BREAKER;
+            default -> covers(type);
+        };
+    }
+
     public int bit() {
         return 1 << (16 + ordinal());
     }

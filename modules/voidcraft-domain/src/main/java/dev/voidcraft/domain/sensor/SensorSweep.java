@@ -360,8 +360,12 @@ public final class SensorSweep {
             return;
         }
         Optional<SurveyRegion> region = deepest == ScanTier.DEEP ? look.region() : Optional.empty();
+        boolean panel = deepest == ScanTier.DEEP && earned.entrySet().stream().allMatch(e ->
+                SurveyDetail.admits(e.getValue().returned().tier(), e.getKey().context().grants())
+                        && !e.getKey().context().grants().contains(CommandDomain.SENSORS));
         Optional<ComponentTruthContributor.Scan> scan = deepest.atLeast(ScanTier.BETTER)
-                ? Optional.of(components.scan(candidate.ship(), region)) : Optional.empty();
+                ? Optional.of(panel ? components.panelScan(candidate.ship(), region)
+                        : components.scan(candidate.ship(), region)) : Optional.empty();
         ShipTruth assembled = truth.assemble(candidate, deepest, scan);
         List<SubsystemIdentity> subsystems = deepest.atLeast(ScanTier.DEEP)
                 ? components.identities(scan.orElseThrow()) : List.of();

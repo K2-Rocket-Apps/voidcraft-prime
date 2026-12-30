@@ -456,10 +456,18 @@ final class BridgeTactical {
         g.fill(r.x(), y + g.u(6), r.w(), .5, DIM, .3);
     }
 
+    private static String panelName(TargetGroup group) {
+        return switch (group) {
+            case PROPULSION -> t("engines");
+            case EWAR -> t("thrust");
+            default -> upper(word("group." + lower(group)));
+        };
+    }
+
     private int count(TargetGroup group, boolean active) {
         int count = 0;
         for (Part part : parts) {
-            if (group.covers(part.type()) && (!active || part.hp() > 0)) {
+            if (group.onPanel(part.type(), part.function()) && (!active || part.hp() > 0)) {
                 count++;
             }
         }
@@ -482,7 +490,7 @@ final class BridgeTactical {
         double health = 0;
         boolean known = n > 0;
         for (var part : parts) {
-            if (group.covers(part.type())) {
+            if (group.onPanel(part.type(), part.function())) {
                 known &= part.hp() >= 0;
                 health += part.hp() > 0 ? Math.max(.2, Math.min(1, part.hp() / 100.)) : 0;
             }
@@ -490,7 +498,7 @@ final class BridgeTactical {
         boolean out = known && health == 0;
         if (out && !systemDown[i] && systemUpdated[i] > 0) {
             systemLost[i] = f.nowMs;
-            String name = group == TargetGroup.PROPULSION ? t("engines") : upper(word("group." + lower(group)));
+            String name = panelName(group);
             announce(name + " " + t("offline"), tint, true);
         }
         systemDown[i] = out;
@@ -511,7 +519,7 @@ final class BridgeTactical {
             g.fill(x + 19 * k, y + 7 * k, full * value, 4 * k, colour, fade);
             g.fill(x + 19 * k, y + 7 * k, full * value, 1.3 * k, WHITE, .35 * fade);
         }
-        String label = group == TargetGroup.PROPULSION ? t("engines") : upper(word("group." + lower(group)));
+        String label = panelName(group);
         int text = n == 0 ? DIM : selected ? WHITE : out ? 0x9a6a6c : blend(INK, tint, .12);
         g.print(label, x + w * .5 + .5 * k, tile.bottom() - 6 * k, w - 3 * k, 1, text, 1);
         if (out) {
@@ -836,17 +844,23 @@ final class BridgeTactical {
                 && selection.networkIndex() == 0 && selection.parts() == 0 && selection.mapPage() == 0) {
             int chosen = 0;
             for (var part : parts) {
-                if (selection.matches(part.index(), part.type())) {
+                if (part.picked(selection)) {
                     chosen++;
                 }
             }
             sub = chosen + " " + t("parts") + t("or_click_name");
+            for (TargetGroup group : TargetGroup.values()) {
+                if (selection.includes(group)) {
+                    sub = panelName(group) + ": " + sub;
+                    break;
+                }
+            }
         }
         if (volley.active()) {
             int index = aimedPart;
             boolean blocked = strikingShield();
             title = blocked ? t("breaking_shield") : index >= 0 && index < parts.size()
-                    ? t("hitting") + " " + upper(displayName(parts.get(index).type())) : t("firing");
+                    ? t("hitting") + " " + upper(parts.get(index).name()) : t("firing");
             var side = currentImpact().flatMap(FireResult::face);
             if (blocked && side.isPresent() && facePercent(side.get().ordinal()) >= 0) {
                 int code = side.get().ordinal();
@@ -911,8 +925,8 @@ final class BridgeTactical {
                     continue;
                 }
                 Box pick = cell(b, part.index() % 16, 4, y + g.u(pages > 1 ? 13 : 0), g.u(pages > 1 ? 9 : 12));
-                g.key(pick, upper(displayName(part.type())) + " " + (part.index() + 1), part.colour(),
-                        selection != null && selection.matches(part.index(), part.type()),
+                g.key(pick, upper(part.name()) + " " + (part.index() + 1), part.colour(),
+                        part.picked(selection),
                         () -> TargetDesk.pick(screen, f, part.index()));
             }
             y += g.u(62);
@@ -932,7 +946,8 @@ final class BridgeTactical {
                 boolean lit = selection != null && (selection.includes(group) || selection.whole()
                         && (index == 0 || index == 2 || index == 3));
                 systemTile(group, tile, n, lit);
-                g.hit(tile, n > 0 ? send(TacticalAimButtons.GROUP + index) : null,
+                var filter = AimSpec.Salvo.panel(group, selection);
+                g.hit(tile, n > 0 ? () -> screen.submitSet(f.designated.token().value(), filter.argument()) : null,
                         n == 0 ? word("unknown") : word("known", count(group, true), n));
             }
             y += g.u(57);
@@ -991,7 +1006,7 @@ final class BridgeTactical {
     private String partProgress() {
         int total = 0, down = 0;
         for (var part : parts) {
-            if (selection != null && selection.matches(part.index(), part.type())) {
+            if (part.picked(selection)) {
                 total++;
                 if (part.hp() == 0) {
                     down++;
@@ -1015,7 +1030,7 @@ final class BridgeTactical {
         } else {
             int total = 0, down = 0;
             for (var part : parts) {
-                if (selection != null && selection.matches(part.index(), part.type())) {
+                if (part.picked(selection)) {
                     total++;
                     if (part.hp() == 0) {
                         down++;
@@ -1726,7 +1741,7 @@ final class BridgeTactical {
         if (f.config.flashReduced() || !volley.active() || Math.sin(g.time * 7) > 0) {
             g.fill(x + g.u(4), y + h - g.u(7), g.u(4), g.u(4), tint, inset);
         }
-        String label = aiming ? upper(displayName(parts.get(aimedPart).type())) : t("camera");
+        String label = aiming ? upper(parts.get(aimedPart).name()) : t("camera");
         g.text(label, x + g.u(11), y + h - g.u(5), w - g.u(14), WHITE);
         g.p.unclip();
         if (inset > .95) {

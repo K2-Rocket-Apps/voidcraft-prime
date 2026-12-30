@@ -81,7 +81,8 @@ public final class SubsystemMapReplicator {
                     HullSilhouetteReplicator.axis(p.x(), min.x(), grid.sizeX(), step, grid.resolution()),
                     HullSilhouetteReplicator.axis(p.y(), min.y(), grid.sizeY(), step, grid.resolution()),
                     HullSilhouetteReplicator.axis(p.z(), min.z(), grid.sizeZ(), step, grid.resolution()));
-            rows.add(new SubsystemMapProjection.Part(point, part.identity().subsystemClass(), part.percent()));
+            rows.add(new SubsystemMapProjection.Part(point, part.identity().subsystemClass(),
+                    part.percent(), part.function()));
         }
         var page = new SubsystemMapProjection(record.token(), detail.version(), rows);
         if (previous != null && page.equals(previous.page())) {
