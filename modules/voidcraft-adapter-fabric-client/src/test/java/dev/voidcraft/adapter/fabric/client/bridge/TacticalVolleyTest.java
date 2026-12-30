@@ -7,11 +7,25 @@ import dev.voidcraft.model.firecontrol.BankSector;
 import dev.voidcraft.model.firecontrol.SalvoCount;
 import dev.voidcraft.model.firecontrol.SalvoResult;
 import dev.voidcraft.model.firecontrol.WeaponBank;
+import dev.voidcraft.model.targeting.AimSpec;
+import dev.voidcraft.model.targeting.TargetGroup;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class TacticalVolleyTest {
+    @Test
+    void aConfirmedMissionKillCompletesOnlyTheWholeShipDisableOrder() {
+        var disable = new AimSpec.Salvo(AimSpec.Salvo.SHIP);
+        var destroy = new AimSpec.Salvo(AimSpec.Salvo.SHIP | AimSpec.Salvo.DESTROY);
+        var weapons = AimSpec.Salvo.panel(TargetGroup.WEAPONS, null);
+        assertEquals(true, TacticalVolley.disableComplete(disable, true));
+        assertEquals(false, TacticalVolley.disableComplete(disable, false));
+        assertEquals(false, TacticalVolley.disableComplete(destroy, true));
+        assertEquals(false, TacticalVolley.disableComplete(weapons, true));
+        assertEquals(false, TacticalVolley.disableComplete(null, true));
+    }
+
     @Test
     void hitCameraRequiresTheBeamToEndNearTheDisclosedContact() {
         var hit = new dev.voidcraft.model.space.WorldPoint(17, 12, -35);

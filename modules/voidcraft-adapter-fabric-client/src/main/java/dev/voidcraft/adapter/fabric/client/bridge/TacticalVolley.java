@@ -31,6 +31,16 @@ final class TacticalVolley {
         return order != null;
     }
 
+    static boolean disableComplete(AimSpec.Salvo salvo, boolean outOfFight) {
+        return outOfFight && salvo != null && salvo.whole() && !salvo.destroy();
+    }
+
+    static boolean outOfFight(TacticalHoloFrame frame) {
+        var reading = TargetDesk.contact(frame);
+        return reading != null && reading.entriesOf(dev.voidcraft.model.sensor.KnowledgeField.COMBAT_STATUS)
+                .stream().anyMatch(field -> dev.voidcraft.model.combat.ShipCombatStatus.disclosesOut(field.value()));
+    }
+
     long started() {
         return started;
     }
@@ -123,6 +133,10 @@ final class TacticalVolley {
         if (!screen.bound() || !f.seatDesignates() || f.foreignTarget || f.designated.token().value() != token
                 || f.ship.orElse(-1L) != ship || !order.equals(TargetDesk.aim(f))) {
             cease("order_changed");
+            return;
+        }
+        if (disableComplete(salvo, outOfFight(f))) {
+            cease("cant_fight_now");
             return;
         }
         if (f.lock != LockState.LOCKED) {

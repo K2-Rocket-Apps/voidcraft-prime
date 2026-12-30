@@ -263,6 +263,9 @@ final class BridgeTactical {
             return null;
         }
         if (selection != null) {
+            if (TacticalVolley.disableComplete(selection, outOfFight())) {
+                return null;
+            }
             return volley.ready(f) ? () -> volley.toggle(screen, f, parts) : null;
         }
         return f.banks.fireAllBearing().enabled() ? send(TacticalBankButtons.FIRE_ALL_BEARING) : null;
@@ -1000,9 +1003,7 @@ final class BridgeTactical {
     private final long[] previousCharge = new long[6];
 
     private boolean outOfFight() {
-        var reading = contact(f);
-        return reading != null && reading.entriesOf(dev.voidcraft.model.sensor.KnowledgeField.COMBAT_STATUS)
-                .stream().anyMatch(field -> dev.voidcraft.model.combat.ShipCombatStatus.disclosesOut(field.value()));
+        return TacticalVolley.outOfFight(f);
     }
 
     private String fightStatus(boolean ready) {
@@ -1204,7 +1205,7 @@ final class BridgeTactical {
         if (!live || f.designated.token().value() != screen.confirmToken) {
             screen.confirmUntil = 0;
         }
-        boolean confirm = screen.confirmUntil > f.nowMs;
+        boolean confirm = screen.confirmUntil > f.nowMs && selection != null && selection.whole();
         String title = !live ? t("pick_a_ship") : parts.isEmpty() ? t("scanning_her")
                 : confirm ? t("sure_tap_again") : selection == null ? t("pick_what_to_hit") : t("click_fire");
         String sub = !live ? t("t_next_ship") : parts.isEmpty() ? t("looking_inside_her_hull")
@@ -1262,8 +1263,10 @@ final class BridgeTactical {
                 sub = blocked ? upper(f.lockWord()) + "   " + range() : partProgress();
             }
         }
-        boolean disabled = live && outOfFight() && !volley.active() && !confirm && selection == null;
-        int y = (disabled ? heading(t("cant_fight_now"), sub, GREEN) : heading(title, sub)) - g.u(2);
+        boolean out = live && outOfFight();
+        boolean disabled = !volley.active() && !engaged() && !confirm
+                && (selection == null ? out : TacticalVolley.disableComplete(selection, out));
+        int y = (disabled ? heading(t("cant_fight_now"), t("out_of_fight"), GREEN) : heading(title, sub)) - g.u(2);
         if (live && parts.isEmpty()) {
             int start = b.right() - g.u(50);
             g.fill(start, b.y() + g.u(5), g.u(50), g.u(4), CYAN, .17);
@@ -1330,6 +1333,11 @@ final class BridgeTactical {
             enemy(b, y + g.u(39));
             return;
         }
+        if (disabled) {
+            afterDisable(y);
+            enemy(b, y + g.u(63));
+            return;
+        }
         boolean order = live && selection != null;
         String[] caption = {t("disable"), t("destroy"), t("focus"), t("spread")};
         int[] actions = {TacticalAimButtons.DISABLE, TacticalAimButtons.DESTROY,
@@ -1358,6 +1366,25 @@ final class BridgeTactical {
         g.fire(new Box(b.x(), y, b.w(), g.u(31)), t(engaged() ? "hold_fire" : "fire"), fire(), engaged());
         y += g.u(39);
         enemy(b, y);
+    }
+
+    private void afterDisable(int y) {
+        // The combat band combines mission kills and terminal damage. It grants no repair authority.
+        var next = f.contacts.contacts().stream().filter(c -> !c.token().equals(f.designated.token())
+                && c.relation().orElse(null) == IffRelation.HOSTILE).findFirst();
+        g.pictured(cell(b, 0, 2, y, g.u(34)), BridgeIcon.VIEW, t("view_her"), GREEN, true, () -> {
+            selectLens(0);
+            show(HoloPage.VIEW);
+        }, true);
+        g.pictured(cell(b, 1, 2, y, g.u(34)), BridgeIcon.TARGET, t("next_enemy"), RED, true,
+                next.isEmpty() ? null : () -> choose(next.orElseThrow()), true);
+        g.pictured(new Box(b.x(), y + g.u(37), b.w(), g.u(17)), BridgeIcon.FIRE, t("blow_her_up"),
+                RED, false, () -> {
+                    screen.tab = 4;
+                    screen.confirmToken = f.designated.token().value();
+                    screen.confirmUntil = f.nowMs + 3000;
+                    screen.send(TacticalAimButtons.WHOLE);
+                }, false);
     }
 
     private void pickNetwork(PowerNetworkReading net) {
