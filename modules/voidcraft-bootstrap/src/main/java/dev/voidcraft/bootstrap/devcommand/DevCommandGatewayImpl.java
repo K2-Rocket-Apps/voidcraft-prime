@@ -307,7 +307,9 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
                 + " (" + config.origin() + ")");
         runtime.service().ifPresentOrElse(service -> lines.addAll(service.report(ship, 24).lines()),
                 () -> lines.addAll(dev.voidcraft.domain.survey.SurveyReport.of(runtime.log().entries(ship),
-                        Optional.empty(), dev.voidcraft.domain.navigation.InstrumentReach.NONE, 0, 24).lines()));
+                        Optional.empty(), dev.voidcraft.domain.navigation.InstrumentReach.NONE, 0, 24,
+                        dev.voidcraft.domain.survey.SurveyReport.Ahead.of(runtime.log().warpSurvey(ship),
+                                runtime.log().finds(ship), 24)).lines()));
         return lines;
     }
 

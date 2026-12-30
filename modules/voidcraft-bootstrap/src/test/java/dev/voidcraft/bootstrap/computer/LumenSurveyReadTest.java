@@ -80,4 +80,24 @@ class LumenSurveyReadTest {
     void off() {
         assertTrue(read(tool(), SHIP).contains("Scanning in space is off"));
     }
+
+    @Test
+    @DisplayName("her survey ahead in warp is shown by the same tool, with the sensor that found each chart")
+    void showsTheSurveyAheadByItself() {
+        CelestialKey lane = new CelestialKey("voidcraft", "lane/sol-centauri");
+        CelestialKey sol = new CelestialKey("voidcraft", "sol");
+        dev.voidcraft.model.survey.WarpSurvey survey = new dev.voidcraft.model.survey.WarpSurvey(lane, sol, 100, 300,
+                List.of(new dev.voidcraft.model.survey.WarpSurvey.Track(SurveyInstrument.DEEP_PLANET_SCANNER,
+                        ComponentGrade.CAPITAL, 300)));
+        dev.voidcraft.model.survey.ChartFind mars = new dev.voidcraft.model.survey.ChartFind(
+                new CelestialKey("voidcraft", "sol/mars"), dev.voidcraft.model.navigation.ChartLevel.SURVEYED,
+                SurveyInstrument.DEEP_PLANET_SCANNER, ComponentGrade.CAPITAL, 140, lane, sol);
+        SurveyLumenRead.install((ship, limit) -> Optional.of(SurveyReport.of(List.of(), Optional.empty(),
+                InstrumentReach.NONE, 0, limit, SurveyReport.Ahead.of(Optional.of(survey), List.of(mars), limit))));
+        String body = read(tool(), SHIP);
+        assertTrue(body.contains("ahead"), body);
+        assertTrue(body.contains("sol/mars") && body.contains("DEEP_PLANET_SCANNER") && body.contains("CAPITAL")
+                && body.contains("140"), "the chart, the sensor, its class and when: " + body);
+        assertTrue(body.contains("500"), "how far the far planet scanner has got: " + body);
+    }
 }

@@ -202,6 +202,29 @@ class SpaceSurveyServiceTest {
         assertEquals(0, service.flareHorizonTicks(SHIP));
     }
 
+    @Test
+    @DisplayName("her report carries her survey ahead in warp and her chart finds from her log, newest first")
+    void reportCarriesWhatSheReadAhead() {
+        SpaceSurveyService service = service(8);
+        assertEquals(SurveyReport.Ahead.NONE, service.report(SHIP, 8).ahead());
+        CelestialKey lane = new CelestialKey("voidcraft", "lane/sol-centauri");
+        CelestialKey sol = new CelestialKey("voidcraft", "sol");
+        log.putWarpSurvey(SHIP, new dev.voidcraft.model.survey.WarpSurvey(lane, sol, 10, 200, List.of(
+                new dev.voidcraft.model.survey.WarpSurvey.Track(SurveyInstrument.STELLAR_SCANNER,
+                        ComponentGrade.LIGHT, 450))));
+        for (String body : List.of("sol/earth", "sol/mars")) {
+            log.recordFind(SHIP, new dev.voidcraft.model.survey.ChartFind(new CelestialKey("voidcraft", body),
+                    dev.voidcraft.model.navigation.ChartLevel.SURVEYED, SurveyInstrument.STELLAR_SCANNER,
+                    ComponentGrade.LIGHT, body.length(), lane, sol));
+        }
+        SurveyReport.Ahead ahead = service.report(SHIP, 8).ahead();
+        assertEquals(List.of(new SurveyReport.Progress(SurveyInstrument.STELLAR_SCANNER, ComponentGrade.LIGHT, 500)),
+                ahead.survey().orElseThrow().instruments());
+        assertEquals("sol/mars", ahead.finds().get(0).destination().path());
+        assertEquals(1, service.report(SHIP, 1).ahead().omittedFinds());
+        assertEquals(SurveyReport.Ahead.NONE, service.report(OTHER, 8).ahead(), "another ship read nothing ahead");
+    }
+
     private ComponentKey instrument(dev.voidcraft.model.component.ComponentTypeId type, ComponentGrade grade) {
         return registry.registerGraded(SHIP, type, grade,
                 new ComponentPlacement(new BlockCell(0, 0, 0), new ModelVector(0, 0, -1)), grade.freshHealth(),

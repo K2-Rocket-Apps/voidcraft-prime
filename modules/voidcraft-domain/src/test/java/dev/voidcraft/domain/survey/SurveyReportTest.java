@@ -8,12 +8,15 @@ import dev.voidcraft.domain.navigation.InstrumentReach;
 import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.content.ContentClass;
+import dev.voidcraft.model.navigation.ChartLevel;
 import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.survey.ChartFind;
 import dev.voidcraft.model.survey.SurveyEntry;
 import dev.voidcraft.model.survey.SurveyFact;
 import dev.voidcraft.model.survey.SurveyInstrument;
 import dev.voidcraft.model.survey.SurveyReading;
 import dev.voidcraft.model.survey.SurveyState;
+import dev.voidcraft.model.survey.WarpSurvey;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
@@ -81,5 +84,43 @@ class SurveyReportTest {
         assertTrue(lines.stream().anyMatch(line -> line.contains("cradle/station") && line.contains("SURVEYED")
                 && line.contains("3.0 km") && line.contains("built")), String.join("\n", lines));
         assertFalse(String.join("\n", lines).contains("1000"), "no coordinate is printed");
+    }
+
+    private static final CelestialKey LANE = new CelestialKey("voidcraft", "lane/sol-centauri");
+    private static final CelestialKey SOL = new CelestialKey("voidcraft", "sol");
+
+    @Test
+    @DisplayName("her survey ahead in warp is in the report: each instrument's progress, and her finds newest first")
+    void ahead() {
+        WarpSurvey survey = new WarpSurvey(LANE, SOL, 100, 300, List.of(
+                new WarpSurvey.Track(SurveyInstrument.PLANET_SCANNER, ComponentGrade.STRATEGIC, 300),
+                new WarpSurvey.Track(SurveyInstrument.DEEP_PLANET_SCANNER, ComponentGrade.CAPITAL, 300)));
+        List<ChartFind> finds = List.of(
+                new ChartFind(new CelestialKey("voidcraft", "sol/earth"), ChartLevel.SURVEYED,
+                        SurveyInstrument.PLANET_SCANNER, ComponentGrade.STRATEGIC, 120, LANE, SOL),
+                new ChartFind(new CelestialKey("voidcraft", "sol/mars"), ChartLevel.RESOLVED,
+                        SurveyInstrument.PLANET_SCANNER, ComponentGrade.STRATEGIC, 140, LANE, SOL));
+        SurveyReport.Ahead ahead = SurveyReport.Ahead.of(Optional.of(survey), finds, 1);
+        assertEquals(1, ahead.finds().size());
+        assertEquals(1, ahead.omittedFinds());
+        assertEquals("sol/mars", ahead.finds().get(0).destination().path(), "newest first");
+        SurveyReport.Toward toward = ahead.survey().orElseThrow();
+        assertEquals(SOL, toward.toward());
+        assertEquals(List.of(new SurveyReport.Progress(SurveyInstrument.PLANET_SCANNER, ComponentGrade.STRATEGIC, 1000),
+                new SurveyReport.Progress(SurveyInstrument.DEEP_PLANET_SCANNER, ComponentGrade.CAPITAL, 500)),
+                toward.instruments());
+
+        SurveyReport report = SurveyReport.of(List.of(), Optional.of(HERE), InstrumentReach.NONE, 0, 5, ahead);
+        assertEquals(ahead, report.ahead());
+        String text = String.join("\n", report.lines());
+        assertTrue(text.contains("survey ahead in warp: toward voidcraft:sol by voidcraft:lane/sol-centauri"), text);
+        assertTrue(text.contains("planet scanner STRATEGIC done") && text.contains("far planet scanner CAPITAL 50%"),
+                text);
+        assertTrue(text.contains("voidcraft:sol/mars RESOLVED by the planet scanner (STRATEGIC) at tick 140"), text);
+        assertTrue(text.contains("1 older left out"), text);
+        assertEquals(SurveyReport.Ahead.NONE, SurveyReport.of(List.of(), Optional.empty(), InstrumentReach.NONE, 0, 5)
+                .ahead(), "a report without one has none");
+        assertTrue(String.join("\n", SurveyReport.of(List.of(), Optional.empty(), InstrumentReach.NONE, 0, 5)
+                .lines()).contains("survey ahead in warp: none"));
     }
 }

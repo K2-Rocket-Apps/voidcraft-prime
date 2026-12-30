@@ -295,7 +295,8 @@ public final class SpaceSurveyService {
     }
 
     /**
-     * Her survey log as her crew read it (ADR-0184 D6), measured from where the server holds her.
+     * Her survey log as her crew read it (ADR-0184 D6), measured from where the server holds her, with what her
+     * instruments have read ahead of her in warp from the charts (master plan R10).
      *
      * @param ship the ship
      * @param limit the most rows
@@ -303,7 +304,8 @@ public final class SpaceSurveyService {
      */
     public SurveyReport report(ShipKey ship, int limit) {
         return SurveyReport.of(log.entries(ship), frames.frameOf(ship).map(ShipFrame::worldAnchor), reachOf(ship),
-                flareHorizonTicks(ship), limit);
+                flareHorizonTicks(ship), limit,
+                SurveyReport.Ahead.of(log.warpSurvey(ship), log.finds(ship), limit));
     }
 
     /**
