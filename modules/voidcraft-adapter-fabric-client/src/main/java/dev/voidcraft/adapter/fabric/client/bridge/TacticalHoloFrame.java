@@ -53,6 +53,8 @@ final class TacticalHoloFrame {
     final HoloLayout.Box[] partBoxes = new HoloLayout.Box[144];
     HoloLayout layout;
     long nowMs;
+    /** Capped display time for desk animation. Never use it to age a server reading. */
+    long displayMs;
     AccessibilityConfig config;
     double mouseX;
     double mouseY;

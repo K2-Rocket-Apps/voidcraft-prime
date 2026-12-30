@@ -68,7 +68,7 @@ final class BridgeGlass {
             return state.on;
         }
 
-        void begin(long millis) {
+        long begin(long millis) {
             states.values().removeIf(state -> state.seen != frame);
             // Limit one display step to the demo's 100 ms, even when compiling the first frame.
             if (frame != 0) {
@@ -76,6 +76,7 @@ final class BridgeGlass {
             }
             frame++;
             now = millis;
+            return animationMs;
         }
 
         void press(Box box, long when) {
@@ -147,7 +148,7 @@ final class BridgeGlass {
 
     BridgeGlass(TacticalHoloFrame frame, KeyMotion motion) {
         keys = motion;
-        keys.begin(frame.nowMs);
+        frame.displayMs = keys.begin(frame.nowMs);
         f = frame;
         p = f.pen;
         w = f.layout.width();
@@ -161,7 +162,7 @@ final class BridgeGlass {
         int panel = Math.max(u(224), Math.min(u(290), (int) (w * .365)));
         int split = w - panel - gap;
         table = new Box(0, top, split - gap, h - top - u(h >= u(330) ? 44 : 30));
-        time = f.config.motionReduced() ? 0 : keys.animationMs * .001;
+        time = f.config.motionReduced() ? 0 : f.displayMs * .001;
         f.boot = f.config.motionReduced() ? 1 : Math.min(1, time / 1.15);
         int slide = u(44 * (1 - out((f.boot - .35) / .55)));
         rail = new Box(split + slide, top + gap, panel, table.h() - 2 * gap);

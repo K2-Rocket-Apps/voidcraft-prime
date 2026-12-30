@@ -13,6 +13,16 @@ import org.junit.jupiter.api.Test;
 
 class TacticalSegmentTest {
     @Test
+    void shaderAndDeskShareTheFirstFrameAndCappedStepsAcrossLongPauses() {
+        var clock = new BridgeGlass.KeyMotion();
+        assertEquals(0, clock.begin(874_000));
+        assertEquals(16, clock.begin(874_016));
+        assertEquals(116, clock.begin(1_001_000));
+        assertEquals(116, clock.begin(1_001_000));
+        assertEquals(0, new BridgeGlass.KeyMotion().begin(1_001_000));
+    }
+
+    @Test
     void contactHeaderTypesAtThirtyMillisecondsPerCharacterUnlessMotionIsReduced() {
         String name = "#1 HOSTILE";
         assertEquals("", BridgeTactical.contactTitle(name, 29, false));

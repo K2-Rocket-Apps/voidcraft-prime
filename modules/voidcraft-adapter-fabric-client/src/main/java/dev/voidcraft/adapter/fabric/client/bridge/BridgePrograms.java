@@ -42,7 +42,7 @@ enum BridgePrograms {
             return;
         }
         var box = frame.layout.hero();
-        float seconds = (frame.nowMs % 1000000L) / 1000f;
+        float seconds = frame.config.motionReduced() ? 0 : (frame.displayMs % 1000000L) / 1000f;
         program.safeGetUniform("Desk").set(box.x() + box.w() / 2f,
                 frame.layout.height() - box.y() - box.h() / 2f, (float) box.h(), seconds);
         float motion = frame.config.motionReduced() || frame.config.flashReduced() ? 0f : 1f;

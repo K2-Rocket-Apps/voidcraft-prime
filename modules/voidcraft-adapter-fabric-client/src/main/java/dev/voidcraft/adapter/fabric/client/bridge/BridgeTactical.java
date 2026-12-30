@@ -1229,7 +1229,7 @@ final class BridgeTactical {
             g.pictured(new Box(box.x() + g.u(68), y, g.u(29), g.u(25)), BridgeIcon.VIEW, t("reset_view"),
                     CYAN, false, () -> {
                         releasePreset();
-                        table.orient(f.nowMs, false);
+                        table.orient(f.displayMs, false);
                         screen.targetYaw = 2.35;
                         screen.targetPitch = .36;
                         screen.targetZoom = screen.cut = 1;
@@ -3144,7 +3144,7 @@ final class BridgeTactical {
         releasePreset();
         // A drag and its release can both arrive between two rendered frames.
         if (f != null && (table == targetTable || table == ownTable)) {
-            table.orbit.touch(net.minecraft.Util.getMillis());
+            table.orbit.touch(f.displayMs);
         }
     }
 
@@ -3173,7 +3173,7 @@ final class BridgeTactical {
             view.zoom = 1;
             view.touched = f.nowMs - 3000;
         } else {
-            table.orient(f.nowMs, !free);
+            table.orient(f.displayMs, !free);
             if (page == HoloPage.TARGET) {
                 screen.targetYaw = free ? 2.35 : a;
                 screen.targetPitch = free ? .36 : p;

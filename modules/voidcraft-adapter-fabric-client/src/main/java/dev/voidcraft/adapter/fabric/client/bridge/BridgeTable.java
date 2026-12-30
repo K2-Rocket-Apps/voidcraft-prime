@@ -627,9 +627,9 @@ final class BridgeTable {
         }
         boolean changed = next != token;
         if (changed) {
-            surveyPulse.observe(-1, 0, f.nowMs);
+            surveyPulse.observe(-1, 0, f.displayMs);
             token = next;
-            born = last = f.nowMs - reveal.lead(next, f.nowMs, f.config.motionReduced());
+            born = last = f.displayMs - reveal.lead(next, f.nowMs, f.config.motionReduced());
             java.util.Arrays.fill(found, -1);
             orbit.reset(born, own);
             spin = glass = 0;
@@ -650,14 +650,14 @@ final class BridgeTable {
             }
         }
         if (target != null && (inventory != previous || changed)) {
-            surveyPulse.observe(token, inventory.size(), f.nowMs);
+            surveyPulse.observe(token, inventory.size(), f.displayMs);
             // Sense starts the clock at discovery, even while the hull is still assembling.
             // Later health updates keep that clock. Losing disclosure forgets the part.
             for (int i = 0; i < inventory.size(); i++) {
                 var part = inventory.get(i);
                 if (found[i] < 0 || i >= previous.size() || previous.get(i).type() != part.type()
                         || !java.util.Objects.equals(previous.get(i).cell(), part.cell())) {
-                    found[i] = f.nowMs;
+                    found[i] = f.displayMs;
                 }
             }
             java.util.Arrays.fill(found, inventory.size(), found.length, -1);
@@ -669,10 +669,10 @@ final class BridgeTable {
         }
         boolean still = f.config.motionReduced();
         boolean calm = still || f.config.flashReduced();
-        double age = still || own ? 10 : (f.nowMs - born) * .001;
+        double age = still || own ? 10 : (f.displayMs - born) * .001;
         // Only integrate visible frames. Returning from a different page must not jump the orbit.
-        double dt = f.nowMs - last > 250 ? 0 : Math.max(0, (f.nowMs - last) * .001);
-        last = f.nowMs;
+        double dt = f.displayMs - last > 250 ? 0 : Math.max(0, (f.displayMs - last) * .001);
+        last = f.displayMs;
         if (changed) {
             dim = 0;
         }
@@ -680,12 +680,12 @@ final class BridgeTable {
         build = TacticalSurface.build(age);
         boolean aimed = !own && !(TargetDesk.aim(f) instanceof AimSpec.Centre);
         boolean paused = still || fixed || !own && (aimed || firing || sheetOpen || screen.boxMode);
-        spin += orbit.advance(f.nowMs, dt, screen.dragging, !own && screen.slicing, paused);
+        spin += orbit.advance(f.displayMs, dt, screen.dragging, !own && screen.slicing, paused);
         double strength = own ? shields ? .85 : .16 : aimed || screen.tab == 1 || screen.tab == 3 ? .1 : .30;
         bubble += (strength - bubble) * (still || changed ? 1 : 1 - Math.exp(-(own ? 6 : 5) * dt));
         double h = area.h() - (own ? 0 : g.u(8));
         double base = Math.min(area.w() * 1.68, h * 1.62);
-        boolean slow = orbit.entering(f.nowMs);
+        boolean slow = orbit.entering(f.displayMs);
         double k = still || own && changed ? 1 : 1 - Math.exp(-dt * (slow ? 2.6 : 9));
         double s = still || own ? 1 : 1 - Math.exp(-dt * (slow ? 2.4 : 5.5));
         if (aimed) {
@@ -1079,7 +1079,7 @@ final class BridgeTable {
             int size = large && part.function() != TargetGroup.Function.THRUST ? 150 : 118;
             double stern = .5 - marker.z() / (2 * surface.bound[2]);
             double delay = TargetGroup.POWER.onPanel(part.type(), part.function()) ? .12 * stern : 0;
-            double elapsed = motion ? (f.nowMs - found[part.index()]) * .001 - delay : 1;
+            double elapsed = motion ? (f.displayMs - found[part.index()]) * .001 - delay : 1;
             double u = Math.min(1, Math.max(0, elapsed / .32)) - 1;
             double pop = Math.max(.05, 1 + u * u * (2.4 * u + 1.4));
             double landed = motion ? (f.nowMs - screen.focusAt) * .001 - .32 * stern : 1;
