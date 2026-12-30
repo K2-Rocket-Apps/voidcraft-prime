@@ -1995,7 +1995,7 @@ final class BridgeTactical {
             int w = g.u(Math.max(disabled ? length(t("disabled")) + 6 : 24, length(caption) + (fleet ? 19 : 8)));
             int h = g.u(disabled ? 24 : 13);
             int baseX = Math.max(box.x() + 3, Math.min(box.right() - w - 3, (int) x - w / 2));
-            int baseY = (int) (y - Math.min(g.u(26), pin.radius() * .55) - g.u(16));
+            int baseY = (int) (y - Math.min(g.u(26), pin.radius() * .55) - g.u(disabled ? 27 : 16));
             Box label = null;
             double cost = Double.MAX_VALUE;
             for (int row = -5; row <= 6; row++) {
@@ -2042,13 +2042,18 @@ final class BridgeTactical {
             Box label = entry.bounds();
             int colour = entry.pin().colour(), w = label.w(), h = label.h(), side = entry.side();
             String caption = entry.text();
-            g.surface(label, colour, blend(0x08161f, colour, contact.selected() ? .45 : .12),
+            Box plate = label;
+            if (entry.disabled()) {
+                int width = g.u(Math.max(24, length(caption) + 8));
+                plate = new Box(label.x() + (w - width) / 2, label.y(), width, g.u(13));
+            }
+            g.surface(plate, colour, blend(0x08161f, colour, contact.selected() ? .45 : .12),
                     0x040a10, .92, contact.selected() ? 1 : .75, false);
             if (fleet) {
                 sideIcon(side, label.x() + g.u(7), label.y() + h * .5, colour);
             }
             int padding = fleet ? g.u(10) : 0;
-            double mid = label.y() + (entry.disabled() ? 6.5 * g.k : h * .5);
+            double mid = label.y() + plate.h() * .5;
             g.print(caption, label.x() + (w + padding) * .5, mid, w - 4 - padding,
                     1, contact.selected() ? WHITE : colour, 1);
             if (entry.disabled()) {
