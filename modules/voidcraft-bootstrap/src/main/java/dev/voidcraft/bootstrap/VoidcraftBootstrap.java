@@ -4,6 +4,7 @@ import dev.voidcraft.adapter.fabric.audio.CombatSounds;
 import dev.voidcraft.adapter.fabric.atmosphere.AtmosphereRegistrations;
 import dev.voidcraft.adapter.fabric.bridge.BridgeRegistrations;
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBridge;
+import dev.voidcraft.adapter.fabric.bridge.TacticalFleetChannel;
 import dev.voidcraft.adapter.fabric.damage.VanillaExplosionIngressBridge;
 import dev.voidcraft.adapter.fabric.repair.FabricRepairAccess;
 import dev.voidcraft.adapter.fabric.repair.FabricRepairGateway;
@@ -3210,6 +3211,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         automationBooks = automationBook;
         automationEngines = automationRules;
         BridgeStationBridge.install(stationGateway, bridgeStatus);
+        TacticalFleetChannel.install(new dev.voidcraft.bootstrap.bridge.TacticalFleetAccess(
+                knowledge, iff, matchSides, bridgeStatus, ships::tick, (ship, player) -> {
+                    var ownership = survivalOwnership;
+                    return ownership != null && ownership.book().ownerOf(ship).filter(player::equals).isPresent();
+                }));
         BridgeStationBridge.installClock(clock);
         // The orientation dialog measures reach to where a ship's block is now, through her live frame,
         // not to where the player stood when it opened: she may have flown a kilometre since.
@@ -5266,7 +5272,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // for one tick any seat it just sent a report to: each channel fits ADR-0003's per-tick
         // ceiling on its own, and Issue #162 measured that all three at their widest together do
         // not.
-        Set<Long> sentScience = active.scienceReplication().publish(active.ships().tick());
+        Set<Long> sentScience = TacticalFleetChannel.publish(server,
+                active.scienceReplication().publish(active.ships().tick()));
         active.bridgeReadouts().publish(
                 active.ships().directory().activeShips(), active.ships().tick(), sentScience);
         // Issue #161's alerts, after the commit and beside the readouts they complement.
