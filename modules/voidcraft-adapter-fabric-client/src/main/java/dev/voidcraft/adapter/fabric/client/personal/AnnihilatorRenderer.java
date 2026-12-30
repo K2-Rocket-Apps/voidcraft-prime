@@ -146,15 +146,20 @@ final class AnnihilatorRenderer {
                 boolean reverse = selected.step(1) == motion.previous();
                 String clip = reverse ? MODES[motion.previous().ordinal()].change : mode.change;
                 float t = Math.min(1, age / 8);
-                sample = new Frame(clip, rig.duration(clip) * (reverse ? 1 - t : t), 225);
+                t = t * t * (3 - 2 * t);
+                if (motion.previous().step(2) == selected && t < .5f) {
+                    clip = MODES[motion.previous().step(1).ordinal()].change;
+                }
+                float transition = motion.previous().step(2) == selected ? (t < .5f ? 2 * t : 2 * t - 1) : t;
+                sample = new Frame(clip, rig.duration(clip) * (reverse ? 1 - transition : transition), 225);
                 color = mix(motion.previous().rgb(), color, t);
                 wave = t * 5 - 1;
-            } else if (motion.kind() == AxEvent.Kind.CHARGE && age < selected.chargeTicks() + 4) {
-                float t = Math.min(1, age / selected.chargeTicks());
+            } else if (motion.kind() == AxEvent.Kind.CHARGE && age < motion.charge() + 4) {
+                float t = Math.min(1, age / motion.charge());
                 sample = new Frame(mode.charge, rig.duration(mode.charge) * t, 185 + Math.round(70 * t));
                 flare = t * t * .24f;
             } else if (motion.kind() == AxEvent.Kind.FIRE) {
-                float length = selected == AxMode.HEAVY_BEAM ? 35 : 10;
+                float length = Math.max(10, motion.duration());
                 float seconds = age < length ? age / length * rig.duration(mode.discharge)
                         : rig.duration(mode.discharge) + (age - length) / 15;
                 sample = preview(rig, mode, rig.duration(mode.charge) + seconds);
@@ -169,9 +174,13 @@ final class AnnihilatorRenderer {
         float sweep = wave;
         float flash = flare;
         boolean launched = sample.clip.equals("AN_Launch");
+        float heat = AxEffects.heat(entity);
+        float heating = Math.max(0, (heat - .34f) / .66f);
+        float glowLevel = Math.max(flash, heating);
+        int reflected = Math.max(light & 255, (int) (92 + 148 * glowLevel)) | light & 0xffff0000;
         rig.sample(poses, sample.clip, sample.seconds, (name, mesh) -> {
             if (!launched || !name.equals("Super_Torpedo")) {
-                lit(buffer, poses.last(), full ? mesh.full() : mesh.reduced(), light);
+                lit(buffer, poses.last(), full ? mesh.full() : mesh.reduced(), reflected);
             }
         });
         VertexConsumer glow = buffers.getBuffer(emission);
@@ -181,8 +190,16 @@ final class AnnihilatorRenderer {
             }
             float pulse = name.startsWith("Rotor_")
                     ? Math.max(0, 1 - Math.abs(sweep - (name.charAt(6) - '0'))) : 0;
-            luminous(glow, poses.last(), full ? mesh.full() : mesh.reduced(),
-                    mix(rgb, 0xffffff, Math.max(flash, pulse * .85f)));
+            var level = full ? mesh.full() : mesh.reduced();
+            int tint = mix(rgb, 0xffffff, Math.max(flash, pulse * .85f));
+            if (name.startsWith("Vent_") && heating > 0) {
+                int hot = mix(0x200803, heat == 1 ? 0xff4721 : 0xff9136, heating);
+                PhaserMeshRenderer.emit(glow, poses.last().pose(), poses.last().normal(), level,
+                        0, level.litTriangles(), LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY,
+                        hot, .3125f, .75f);
+            }
+            luminous(glow, poses.last(), level, name.startsWith("Rotor_")
+                    ? mix(tint, 0xff8964, heating * .45f) : tint);
         });
     }
 

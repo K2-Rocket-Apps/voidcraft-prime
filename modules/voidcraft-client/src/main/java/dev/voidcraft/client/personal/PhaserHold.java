@@ -483,6 +483,40 @@ public final class PhaserHold {
      * A small rotation scaled toward none: fine for the few degrees a hip hold turns, where the axis-angle
      * interpolation of a general rotation is not needed.
      */
+    /** A weight-bearing AX-07 hold. Both arms and emitter use the same rigid transform. */
+    public static FirstPerson axFirst(AxMotion.Pose motion, boolean slim) {
+        double aim = motion.aim();
+        Vec grip = Vec.lerp(new Vec(.28, -.37, -.60), new Vec(.016, -.353, -.50), aim)
+                .plus(new Vec(motion.x(), motion.y(), motion.z()));
+        Rot turn = Rot.aboutY(Math.toRadians(4 * (1 - aim) + motion.yaw()))
+                .times(Rot.aboutX(Math.toRadians(1.5 * (1 - aim) + motion.pitch())))
+                .times(Rot.aboutZ(Math.toRadians(motion.roll())));
+        double centre = slim ? .5 : 1;
+        FirstPerson weapon = new FirstPerson(grip, turn, RIFLE_SCALE_1P, RIFLE, null, null, 0);
+        ViewArm right = viewArm(grip, new Vec(.62, -1.15, .1), -centre);
+        ViewArm left = viewArm(weapon.view(RIFLE.support()), new Vec(-.30, -1.05, -.25), centre);
+        return new FirstPerson(grip, turn, RIFLE_SCALE_1P, RIFLE, right, left, 0);
+    }
+
+    /** Keep the support hand registered while the muzzle swings and the shoulder absorbs recoil. */
+    public static ThirdPerson axThird(AxMotion.Pose p, double yaw, double look, double y, boolean slim) {
+        double twist = clamp(.48 + .78 * yaw - .18 * p.sprint(), -.42, 1.35);
+        double pitch = clamp(look, -1.36, 1.36) + .17 * (1 - p.aim()) - Math.toRadians(p.pitch());
+        Vec shoulders = new Vec(0, y, 0);
+        Rot alignment = Rot.aboutY(yaw).times(Rot.aboutX(pitch));
+        Rot rotation = alignment.times(Rot.aboutY(-Math.toRadians(p.yaw())))
+                .times(Rot.aboutZ(-Math.toRadians(p.roll()))).times(Rot.MESH_TO_MODEL);
+        Vec grip = shoulders.plus(alignment.apply(new Vec(-.55 - p.x() * 9, -1.65 - p.y() * 11,
+                -3.4 + 10 * p.z())));
+        Rot torso = Rot.aboutY(twist);
+        double centre = slim ? .5 : 1;
+        double scale = .585;
+        ThirdPerson partial = new ThirdPerson(twist, grip, rotation, scale, RIFLE, null, null, 0);
+        Arm right = solveArm(shoulders.plus(torso.apply(new Vec(-5, 0, 0))), grip, -centre);
+        Arm left = solveArm(shoulders.plus(torso.apply(new Vec(5, 0, 0))), partial.model(RIFLE.support()), centre);
+        return new ThirdPerson(twist, grip, rotation, scale, RIFLE, right, left, 1);
+    }
+
     private static Rot slerpSmall(Rot rotation, double aim) {
         double yaw = Math.atan2(rotation.xz(), rotation.zz());
         double pitch = Math.asin(clamp(-rotation.yz(), -1.0, 1.0));

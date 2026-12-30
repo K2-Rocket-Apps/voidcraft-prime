@@ -31,6 +31,15 @@ class Assets(unittest.TestCase):
                 self.assertEqual(data[data.index(b'\x01vorbis')+11],1)
                 sounds.add(data)
         self.assertEqual(len(sounds),16)
+    def test_stress_effects(self):
+        table=json.loads((RES/'sounds.json').read_text())
+        for mode in ['penetrator','scatter','heavy_beam','super_torpedo']:
+            cue='ax07.'+mode+'.cool'
+            self.assertTrue(cue in table,cue)
+            self.assertTrue((RES/('sounds/'+table[cue]['sounds'][0].split(':')[1]+'.ogg')).is_file())
+        shader=(RES/'shaders/core/ax07.fsh').read_text()
+        for uniform in ['Width','Intensity']:
+            self.assertIn(uniform,shader)
     def test_shader(self):
         base=RES/'shaders/core'
         self.assertTrue((base/'ax07.json').is_file(),'missing AX07 world lighting shader')

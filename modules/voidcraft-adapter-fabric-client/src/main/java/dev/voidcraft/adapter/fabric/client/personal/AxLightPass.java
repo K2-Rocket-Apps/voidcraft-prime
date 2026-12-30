@@ -24,6 +24,9 @@ final class AxLightPass {
     private static final float[] START = new float[LIMIT * 4];
     private static final float[] END = new float[LIMIT * 4];
     private static final float[] TINT = new float[LIMIT * 4];
+    private static final float[] WIDTH = new float[LIMIT];
+    private static final float[] INTENSITY = new float[LIMIT];
+    private static final java.util.Map<Integer, Vec3> SOCKETS = new java.util.HashMap<>();
     private static TextureTarget scene;
     private static ShaderInstance shader;
 
@@ -55,6 +58,7 @@ final class AxLightPass {
         }
         Vec3 eye = ctx.camera().getPosition();
         float tick = ctx.tickDelta();
+        SOCKETS.clear();
         int count = 0;
         for (int i = effects.size() - 1; i >= 0 && count < LIMIT; --i) {
             var fx = effects.get(i);
@@ -65,15 +69,22 @@ final class AxLightPass {
             AxEvent e = fx.event();
             Vec3 end = e.to();
             Vec3 start = switch (fx.type()) {
-                case 6, 7 -> end;
+                case 6, 7, 9, 10 -> end;
                 case 4 -> e.from();
-                default -> AxEffects.muzzle(e, tick);
+                default -> SOCKETS.computeIfAbsent(e.shooter(), ignored -> AxEffects.muzzle(e, tick));
             };
+            if (fx.type() == 8 || fx.type() == 5 || fx.type() >= 11) {
+                end = start;
+            }
+            if (ctx.frustum() != null && !ctx.frustum().isVisible(
+                    new net.minecraft.world.phys.AABB(start, end).inflate(fx.type() == 7 ? 24 : 9))) {
+                continue;
+            }
             if (fx.type() == 4) {
                 Vec3 forward = end.subtract(start).normalize();
                 end = start.lerp(end, Math.min(1, age));
-                start = end.subtract(forward.scale(2.1));
-                if (!e.hit() && age < 1.6 && forward.lengthSqr() > .99) {
+                start = end.subtract(forward.scale(Math.min(5, end.distanceTo(eye) * .76)));
+                if (!e.hit() && age < 2.5 && eye.distanceToSqr(end) < 16384 && forward.lengthSqr() > .99) {
                     rocket(ctx, end.subtract(eye), forward);
                 }
             } else if (fx.type() <= 2) {
@@ -85,6 +96,15 @@ final class AxLightPass {
                 end = tip;
             } else if (fx.type() == 8 && e.kind() == AxEvent.Kind.CHARGE) {
                 age = fx.life() - age;
+            }
+            WIDTH[count] = fx.type() == 7 ? e.profile().radius() : e.profile().width() * .1f;
+            INTENSITY[count] = e.profile().intensity() * .01f;
+            if (fx.type() == 12) {
+                var entity = Minecraft.getInstance().level.getEntity(e.shooter());
+                if (entity instanceof net.minecraft.world.entity.LivingEntity body) {
+                    INTENSITY[count] *= AxEffects.heat(body);
+                    age = (body.tickCount % 360) + tick;
+                }
             }
             int j = count++ * 4;
             vector(START, j, start.subtract(eye), age);
@@ -107,6 +127,8 @@ final class AxLightPass {
         poses.pushPose();
         poses.translate(at.x, at.y, at.z);
         poses.mulPose(new Quaternionf().rotationTo(0, 0, -1, (float) dir.x, (float) dir.y, (float) dir.z));
+        poses.mulPose(com.mojang.math.Axis.ZP.rotation((Minecraft.getInstance().level.getGameTime() % 360
+                + ctx.tickDelta()) * (float) (Math.PI / 6)));
         poses.scale(1.6f, 1.6f, 1.6f);
         AnnihilatorRenderer.rocket(poses, buffers, 0x00d000d0);
         poses.popPose();
@@ -142,6 +164,8 @@ final class AxLightPass {
             GL20.glUniform4fv(GL20.glGetUniformLocation(program, "Start[0]"), START);
             GL20.glUniform4fv(GL20.glGetUniformLocation(program, "End[0]"), END);
             GL20.glUniform4fv(GL20.glGetUniformLocation(program, "Tint[0]"), TINT);
+            GL20.glUniform1fv(GL20.glGetUniformLocation(program, "Width[0]"), WIDTH);
+            GL20.glUniform1fv(GL20.glGetUniformLocation(program, "Intensity[0]"), INTENSITY);
             var tess = Tesselator.getInstance();
             var out = tess.getBuilder();
             out.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION);

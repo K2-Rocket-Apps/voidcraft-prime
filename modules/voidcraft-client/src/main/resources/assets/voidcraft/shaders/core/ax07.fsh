@@ -8,6 +8,8 @@ uniform int AxCount;
 uniform vec4 Start[16];
 uniform vec4 End[16];
 uniform vec4 Tint[16];
+uniform float Width[16];
+uniform float Intensity[16];
 in vec2 uv;
 out vec4 fragColor;
 
@@ -31,7 +33,8 @@ void main() {
         vec3 a=Start[i].xyz, b=End[i].xyz, c=Tint[i].rgb;
         float age=Start[i].w, k=End[i].w;
         float u=clamp(age/Tint[i].w,0.,1.);
-        float fade=1.-smoothstep(.46,1.,u);
+        float gain=Intensity[i];
+        float fade=gain*(1.-smoothstep(.46,1.,u));
         vec3 span=b-a;
         float len=max(length(span),.001);
         vec3 axis=span/len;
@@ -46,19 +49,35 @@ void main() {
             float d=length(world-(a+x*axis));
             bool beam=k>2.5 && k<3.5;
             bool exhaust=k>3.5;
-            float radius=beam?.138:exhaust?.097:k<1.5?.032:.048;
+            float envelope=beam ? mix(.095,Width[i]*.5,smoothstep(1.,14.,h)) : .32;
+            float radius=beam?min(.32,.055+.14*envelope):exhaust?.045+.11*h/len:k<1.5?.032:.048;
             radius=max(radius, .00094*z);
             float flicker=.94+.06*sin(21.*h-8.*age);
             float hot=beam?1.65:exhaust?1.73:.77;
-            light+=c*fog(d,beam?3.8:exhaust?4.25:2.45)*fade*hot;
-            if (z>.025 && z<wall+.055) {
+            light+=c*fog(d,beam?3.8+Width[i]*.55:exhaust?6.25:2.45)*fade*hot;
+            if (z>.025 && z<wall+.055 && r<max(14.*radius,1.4*envelope)) {
                 float l=r/radius;
                 float corona=gaussian(l*.31);
                 float pulse=exhaust ? (.05+.95*h/len) : 1.;
                 plasma+=fade*flicker*pulse*((.92+c*.72)*gaussian(l*1.6)
                     +c*(.64*gaussian(l*.67)+.28*corona+.07*gaussian(l*.103)));
-                if (beam) {
-                    distortion+=.0035*corona*fade*vec2(sin(uv.y*280.+age*2.),cos(uv.x*188.-age*2.5));
+                if (beam || exhaust) {
+                    vec3 radial=(foot-ray*z)/max(.001,r);
+                    float strand=dot(radial,vec3(sin(h*2.-age),cos(h*2.-age),sin(h*3.+age)));
+                    float ridges=sin(h*5.3-age*2.+strand)*sin(12.*h+age+strand*2.);
+                    float shell=r/envelope;
+                    if (beam) {
+                        float arc=gaussian(32.*(shell-.54-.18*strand-.061*ridges));
+                        float veil=gaussian(5.*(shell-.76+.09*ridges));
+                        float roll=.76+.24*sin(2.5*h-age*2.+strand);
+                        plasma+=fade*roll*smoothstep(.65,4.,h)*(c*(.16*veil+.22*gaussian(shell*1.8))
+                               +(.42*c+.085)*arc);
+                        distortion+=.0024*gaussian(shell)*fade*vec2(sin(uv.y*280.+age*2.),ridges);
+                    } else {
+                        float bell=.24+.76*(1.-h/len);
+                        float vortex=gaussian(6.*(shell-bell+.09*ridges+.13*strand));
+                        plasma+=fade*c*(.32*vortex+.24*gaussian(shell))*(.4+.6*pulse);
+                    }
                 }
             }
         } else {
@@ -66,12 +85,23 @@ void main() {
             float z=dot(a,ray);
             float r=length(a-ray*z);
             float d=length(a-world);
+            if (k>11.5) {
+                if (z>.02 && z<wall+.1) {
+                    float plume=gaussian(r*3.5);
+                    distortion+=gain*.0023*plume*vec2(sin(210.*uv.y+age*1.1),cos(166.*uv.x-age*.7));
+                    light+=vec3(1.,.2,.04)*gain*.34*fog(d,1.5);
+                }
+                continue;
+            }
             bool blast=k>6.5 && k<7.5;
             bool mark=k>5.5 && k<6.5;
-            bool vent=k>7.5;
+            bool vent=k>7.5 && k<8.5;
+            bool shield=k>8.5 && k<10.5;
+            bool launch=k>10.5;
+            float reach=blast ? max(5.,Width[i]) : shield ? 3.7 : 1.25;
             float power=blast?3.3:mark?.9:vent?.45:1.8;
-            float flash=exp(-u*(blast?5.:mark?9.:3.));
-            light+=c*power*fog(d,blast?8.:mark?2.5:3.6)*flash;
+            float flash=gain*exp(-u*(blast?5.:mark?9.:vent?2.:3.));
+            light+=c*power*fog(d,blast?reach*1.8:mark?2.5:shield?6.:3.6)*flash;
             if (mark && device<1.) {
                 // The mark follows the actual surface depth, including grazing views.
                 float s=d/.153;
@@ -79,16 +109,28 @@ void main() {
                 plasma+=c*(gaussian((s-.84)*6.)+.2*gaussian(s*.7))*fade;
             }
             if (z>.015 && z<wall+.16) {
-                float size=blast?(.85+u*2.65):mark?.17:vent?.16:.35;
+                if (vent) {
+                    distortion+=.0018*flash*gaussian(r*2.5)*vec2(sin(uv.y*250.+age),cos(uv.x*217.-age));
+                }
+                if (launch || shield) {
+                    float ripple=r/max(.02,reach*sqrt(u));
+                    float edge=gaussian((ripple-1.)*27.);
+                    vec3 shellColor=shield && k<9.5 ? mix(c,vec3(.18,.64,1.),.6) : c;
+                    float wave=sin(r*13.-age*2.);
+                    plasma+=fade*shellColor*(edge*.7+gaussian(ripple*1.4)*(.22+.15*wave));
+                    distortion+=fade*.004*edge*(ray*z-a).xy;
+                }
+                float size=blast?(.85+u*reach*.68):mark?.17:vent?.16:.35;
                 float v=r/size;
                 plasma+=flash*((c+.88)*gaussian(v*2.2)+c*(.53*gaussian(v)+.22*gaussian(v*.27)));
                 if (blast) {
-                    float front=gaussian((r-4.8*sqrt(u))*9.);
+                    float front=gaussian((r-reach*sqrt(u))*9.);
                     float cloud=sin(dot(ray,vec3(51.,67.,90.))+age*.43)
                             *sin(dot(ray,vec3(83.,-61.,111.))-age*.51);
                     float shell=gaussian((v-.85+.18*cloud)*3.5);
-                    plasma+=c*(front*fade+shell*.75*exp(-u*2.5));
-                    distortion+=.009*front*(uv-.5);
+                    plasma+=c*(front*fade+shell*gain*.85*exp(-u*2.5));
+                    plasma+=fade*c*.35*gaussian((r-.66*reach*sqrt(u))*6.);
+                    distortion+=.013*front*fade*(ray*z-a).xy/max(.1,r);
                 }
             }
         }
@@ -96,5 +138,5 @@ void main() {
     vec3 scene=texture(Scene,clamp(uv+distortion,vec2(.001),vec2(.999))).rgb;
     // Re-light visible surfaces. Modulate their albedo so block and player texture stays readable.
     vec3 surface=scene+light*(.14+.9*scene)*(device<1.?1.:0.);
-    fragColor=vec4(surface*(1.-soot)+plasma,1.);
+    fragColor=vec4(surface*(1.-soot)+plasma/(1.+.24*plasma),1.);
 }

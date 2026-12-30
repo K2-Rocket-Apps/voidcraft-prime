@@ -73,7 +73,7 @@ public final class AxLiveTour implements ClientModInitializer {
             phase = 1;
             String address = "127.0.0.1:" + port;
             mc.options.fov().set(63);
-            mc.options.bobView().set(false);
+            mc.options.bobView().set(true);
             mc.options.gamma().set(.78);
             ConnectScreen.startConnecting(mc.screen, mc, ServerAddress.parseString(address),
                     new ServerData("AX range", address, false), false);
@@ -87,6 +87,11 @@ public final class AxLiveTour implements ClientModInitializer {
                 throw new AssertionError("observer not facing lane");
             recording = true;
             phase = 3;
+        } else if (phase == 3 && has("paired") && !has("peer-fired")) {
+            recording = false;
+            check(2);
+            if (!PersonalWeaponClient.onAttackPressed(mc)) throw new AssertionError("peer refused");
+            signal("peer-fired");
         } else if (phase == 3 && has("done")) {
             phase = 4;
             signal("ack");
@@ -135,7 +140,7 @@ public final class AxLiveTour implements ClientModInitializer {
         if (phase == 0 && mc.screen instanceof TitleScreen) {
             phase = 1;
             mc.options.pauseOnLostFocus = false;
-            mc.options.bobView().set(false);
+            mc.options.bobView().set(true);
             mc.options.gamma().set(.78);
             var settings = new LevelSettings("AX07", GameType.CREATIVE, false, Difficulty.PEACEFUL,
                     true, new GameRules(), WorldDataConfiguration.DEFAULT);
@@ -175,6 +180,37 @@ public final class AxLiveTour implements ClientModInitializer {
         step(25, () -> KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_APOSTROPHE)));
     }
 
+    private void runLane(int cap) {
+        step(12, () -> mc.options.framerateLimit().set(cap));
+        step(14, () -> mc.options.keyUp.setDown(true));
+        step(9, () -> {
+            System.out.println("AXWALK " + cap + " " + mc.getFps() + " fps " + frames + " " + mc.player.position());
+            mc.options.keySprint.setDown(true);
+        });
+        step(2, () -> {
+            System.out.println("AXRUN " + mc.player.isSprinting() + " " + frames);
+            mc.options.keyJump.setDown(true);
+        });
+        step(4, () -> {
+            if (mc.player.onGround()) throw new AssertionError("no jump");
+            mc.options.keyJump.setDown(false);
+            mc.options.keyUp.setDown(false);
+            mc.options.keySprint.setDown(false);
+            mc.player.setYRot(36);
+        });
+        step(11, () -> mc.player.setYRot(-24));
+        step(12, () -> {
+            if (!mc.player.onGround()) throw new AssertionError("no landing");
+            mc.player.setYRot(0);
+            mc.options.keyUse.setDown(true);
+        });
+        step(9, () -> {
+            System.out.println("AXAIM " + mc.player.isUsingItem() + " " + frames + " " + mc.getFps());
+            mc.options.keyUse.setDown(false);
+        });
+        command("tp @s 0.5 96 0.5 0 0", 6);
+    }
+
     private void script() {
         command("gamerule sendCommandFeedback false", 1);
         command("gamerule doDaylightCycle false", 1);
@@ -191,9 +227,16 @@ public final class AxLiveTour implements ClientModInitializer {
             mc.options.hideGui = false;
             recording = true;
         });
+        runLane(30);
+        runLane(60);
+        runLane(120);
+        step(3, () -> mc.options.framerateLimit().set(60));
         for (int i = 0; i < 4; i++) next();
         for (int take = 0; take < 2; take++) {
             if (take == 1) {
+                step(1, () -> recording = false);
+                command("time set noon", 1);
+                command("fill -10 104 -6 10 104 15 air replace black_concrete", 8);
                 command("setblock 9 97 7 glass", 1);
                 command("tp AXCamera 9.5 98 7.6 90 13", 3);
                 command("function voidcraft:ax07_targets", 2);
@@ -202,6 +245,7 @@ public final class AxLiveTour implements ClientModInitializer {
                     recording = false;
                     signal("side");
                 });
+                runLane(60);
             }
             for (int i = 0; i < 4; i++) {
                 if (i != 0) next();
@@ -217,7 +261,51 @@ public final class AxLiveTour implements ClientModInitializer {
                 });
             }
         }
-        step(8, () -> { });
+        step(8, () -> System.out.println("AX STRESS BEGIN"));
+        command("tp AXCamera 2.5 96 0.5 0 0", 2);
+        step(5, () -> {
+            var server = mc.getSingleplayerServer();
+            server.execute(() -> server.getPlayerList().op(server.getPlayerList().getPlayerByName("AXCamera")
+                    .getGameProfile()));
+        });
+        command("item replace entity @a hotbar.0 with voidcraft:annihilator{ax07_mode:2}", 20);
+        step(48, () -> {
+            signal("paired");
+            if (!PersonalWeaponClient.onAttackPressed(mc)) throw new AssertionError("paired trigger refused");
+        });
+        step(2, () -> {
+            if (!has("peer-fired")) throw new AssertionError("no paired shot");
+            System.out.println("AXPAIR " + mc.getFps());
+        });
+        command("item replace entity @s hotbar.0 with voidcraft:annihilator", 10);
+        for (int i=0; i<8; i++) {
+            step(1, () -> KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_APOSTROPHE)));
+        }
+        step(12, () -> {});
+        step(9, () -> {
+            var server = mc.getSingleplayerServer();
+            var id = mc.player.getUUID();
+            server.execute(() -> {
+                var holder = server.getPlayerList().getPlayer(id);
+                var tag = holder.getMainHandItem().getOrCreateTagElement("voidcraft_phaser");
+                tag.putBoolean("cell", true);
+                tag.putLong("cellMilli", 300000L);
+                tag.putLong("cap", 60000L);
+                tag.putInt("heat", 99);
+                tag.putLong("last", holder.level().getGameTime());
+                holder.getMainHandItem().getOrCreateTag().putInt("ax07_mode", 0);
+            });
+        });
+        step(10, () -> PersonalWeaponClient.onAttackPressed(mc));
+        step(86, () -> {
+            if (AxEffects.heat(mc.player) != 1) throw new AssertionError("overheat did not trip");
+            net.minecraft.client.Screenshot.grab(mc.gameDirectory, "hot.png", mc.getMainRenderTarget(), c -> {});
+            System.out.println("AX TRIP");
+        });
+        step(4, () -> {
+            if (AxEffects.heat(mc.player) >= .41f) throw new AssertionError("still hot");
+            System.out.println("AX RECOVERED");
+        });
     }
 
     private void check(int expected) {

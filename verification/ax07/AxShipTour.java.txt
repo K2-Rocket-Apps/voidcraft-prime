@@ -1,0 +1,144 @@
+package dev.voidcraft.adapter.fabric.client.personal;
+
+import dev.voidcraft.adapter.fabric.personal.AxSettings;
+import dev.voidcraft.model.personal.AxProfile;
+import dev.voidcraft.model.space.ShipFrame;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+
+/** Isolated integrated-server benchmark. Read-only frame inspection only in the test classpath. */
+public final class AxShipTour implements ClientModInitializer {
+    private int phase,wait,mode,age;
+    private final String hull=System.getProperty("ax.ship");
+    private volatile ShipFrame frame;
+    private volatile boolean polling;
+    private Object bootstrap;
+    private long t0;
+    private double sum,peak;
+    private int n,slow;
+    private String state="";
+    private Minecraft mc;
+
+    @Override public void onInitializeClient() {
+        ClientTickEvents.END_CLIENT_TICK.register(this::tick);
+        ServerTickEvents.START_SERVER_TICK.register(server -> t0=System.nanoTime());
+        ServerTickEvents.END_SERVER_TICK.register(server -> {
+            if (!polling) return;
+            if (frame!=null) {
+                double time=(System.nanoTime()-t0)*1e-6;
+                peak=Math.max(peak,time);
+                sum+=time;
+                n++;
+                if(time>50) slow++;
+            }
+            if (server.getTickCount()%10!=0) return;
+            try {
+                if(bootstrap==null) bootstrap=FabricLoader.getInstance().getEntrypoints("main",ModInitializer.class)
+                        .stream().filter(o->o.getClass().getSimpleName().equals("VoidcraftBootstrap"))
+                        .findFirst().orElseThrow();
+                Object service=field(bootstrap,"spawnService");
+                if(service==null) throw new AssertionError("ship spawn service disabled");
+                String info=service.getClass().getMethod("spawned").invoke(service).toString();
+                if(!info.equals(state)) System.out.println("AXSTAGE "+(state=info));
+                if(!info.contains("  built"))return;
+                Object engine=field(field(bootstrap,"personalWeapons"),"damage");
+                Map<?,?> frames=(Map<?,?>)field(engine,"frames");
+                for(var entry:frames.entrySet()) {
+                    long id=((dev.voidcraft.model.ship.ShipKey)entry.getKey()).value();
+                    if(info.contains("ship#"+id+" ")) {
+                        frame=(ShipFrame)field(entry.getValue(),"frame");
+                        break;
+                    }
+                }
+            } catch(Exception ex) { throw new AssertionError(ex); }
+        });
+    }
+    private static Object field(Object o,String name) throws Exception {
+        var f=o.getClass().getDeclaredField(name);
+        f.setAccessible(true);
+        return f.get(o);
+    }
+    private void cmd(String line) {
+        mc.player.connection.sendCommand(line);
+    }
+    private void tick(Minecraft client) {
+        mc=client;
+        if(phase==7 && (wait==57 || wait==249 || wait==265 || wait==237 || wait==46)) {
+            net.minecraft.client.Screenshot.grab(mc.gameDirectory, "mode-"+mode+"-"+wait+".png",
+                    mc.getMainRenderTarget(), c -> {});
+        }
+        if(wait-->0 || mc.getOverlay()!=null)return;
+        if(phase==0 && mc.screen instanceof TitleScreen) {
+            phase=1;
+            mc.options.pauseOnLostFocus=false;
+            mc.options.gamma().set(.8);
+            var settings=new LevelSettings("Stress", GameType.CREATIVE,false,Difficulty.PEACEFUL,true,
+                    new GameRules(),WorldDataConfiguration.DEFAULT);
+            mc.createWorldOpenFlows().createFreshLevel("Stress",settings,new WorldOptions(149L,false,false),
+                    r->r.registryOrThrow(Registries.WORLD_PRESET).getOrThrow(WorldPresets.FLAT)
+                            .createWorldDimensions());
+            wait=60;
+        } else if(phase==1 && mc.player!=null && mc.level!=null && mc.screen==null){
+            cmd("gamerule doMobSpawning false");
+            cmd("execute in voidcraft:space run tp @s 0 112 40960 0 0");
+            wait=45;phase++;
+        } else if(phase==2 && mc.screen==null){
+            mc.player.getAbilities().flying=true;
+            mc.player.onUpdateAbilities();
+            cmd("voidcraftdev ship spawn "+hull);
+            polling=true;
+            wait=60;phase++;
+        } else if(phase==3){
+            if(frame==null) {
+                if(++age>9000 || age>100 && state.contains("no spawned ships"))
+                    throw new AssertionError("Fixture failed "+state);
+                return;
+            }
+            System.out.println("AXREADY "+hull+" "+frame);
+            wait=55;phase++;
+        } else if(phase==4){
+            var p=frame.worldAnchor();
+            cmd(String.format(Locale.ROOT,"tp @s %.3f %.3f %.3f 0 90",p.x()+.2,p.y()+49,p.z()+.2
+                    + (mode==3?1:mode==1?-1:mode==2?.38:0)*(hull.equals("drone")?3:10)));
+            cmd("item replace entity @s hotbar.0 with voidcraft:annihilator");
+            wait=20;phase++;
+        } else if(phase==5){
+            var buf=PacketByteBufs.create();
+            int[] values=AxProfile.preset(Integer.getInteger("ax.preset",3),mode).encode();
+            values[7]=30;
+            AxSettings.write(buf,AxProfile.decode(values));
+            ClientPlayNetworking.send(AxSettings.CHANNEL,buf);
+            phase++;wait=18;
+        } else if(phase==6){
+            if(AxSettings.of(mc.player.getMainHandItem()).mode()!=mode)throw new AssertionError("profile rejected");
+            System.out.println("AXBENCH START "+hull+" "+mode+" "+mc.player.position()+" "+
+                    mc.player.getLookAngle()+" "+frame.worldAnchor());
+            n=slow=0; peak=sum=0;
+            if(!PersonalWeaponClient.onAttackPressed(mc))throw new AssertionError("trigger rejected");
+            phase++;wait=mode==3?300:70;
+        } else if(phase==7){
+            System.out.println("AXBENCH END "+hull+" "+mode+" ticks="+n+" ms="+sum/n+" peak="+peak+
+                    " slow="+slow+" fps="+mc.getFps());
+            if(++mode==4) {phase++; polling=false;mc.stop();}
+            else {phase=4;wait=15;}
+        }
+    }
+}

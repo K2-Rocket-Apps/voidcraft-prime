@@ -89,8 +89,10 @@ public final class PersonalWeaponAnimation {
                 partial);
         boolean right = entity.getMainArm() == HumanoidArm.RIGHT;
         double headYaw = right ? model.head.yRot : -model.head.yRot;
-        PhaserHold.ThirdPerson hold = PhaserHold.thirdPerson(inputs, headYaw, model.head.xRot, model.rightArm.y,
-                slim(entity));
+        PhaserHold.ThirdPerson hold = AnnihilatorRenderer.matches(stack)
+                ? PhaserHold.axThird(AxPoses.sample(entity, partial, false), headYaw, model.head.xRot,
+                        model.rightArm.y, slim(entity))
+                : PhaserHold.thirdPerson(inputs, headYaw, model.head.xRot, model.rightArm.y, slim(entity));
         lastPosedEntity = entity.getId();
         lastPosedHold = hold;
         double mirror = right ? 1.0 : -1.0;
@@ -202,6 +204,10 @@ public final class PersonalWeaponAnimation {
         float walk = riding ? 0.0f : Math.min(1.0f, entity.walkAnimation.speed(partialTick));
         PersonalWeaponPose.Inputs inputs = inputs(entity, stack, walkPhase, walk, age, partialTick);
         double shoulderY = entity.isCrouching() ? 5.2 : 2.0;
+        if (AnnihilatorRenderer.matches(stack)) {
+            return PhaserHold.axThird(AxPoses.sample(entity, partialTick, false), right ? netHeadYaw : -netHeadYaw,
+                    headPitch, shoulderY, slim(entity));
+        }
         return PhaserHold.thirdPerson(inputs, right ? netHeadYaw : -netHeadYaw, headPitch, shoulderY, slim(entity));
     }
 
@@ -254,6 +260,9 @@ public final class PersonalWeaponAnimation {
         ItemStack stack = player.getMainHandItem();
         if (!(stack.getItem() instanceof PhaserItem) && !AnnihilatorRenderer.matches(stack)) {
             return null;
+        }
+        if (AnnihilatorRenderer.matches(stack)) {
+            return PhaserHold.axFirst(AxPoses.sample(player, partialTick, true), slim(player));
         }
         PersonalWeaponPose.Inputs inputs = inputs(player, stack, player.walkDist * 0.6f, Math.min(1.0f,
                 (float) player.getDeltaMovement().horizontalDistance() * 6.0f), player.tickCount + partialTick,
@@ -377,16 +386,15 @@ public final class PersonalWeaponAnimation {
         return entity instanceof AbstractClientPlayer player && "slim".equals(player.getModelName());
     }
 
+    public static boolean axInHand() {
+        var mc = Minecraft.getInstance();
+        return mc.player != null && mc.getCameraEntity() == mc.player
+                && AnnihilatorRenderer.matches(mc.player.getMainHandItem());
+    }
+
     private static PersonalWeaponPose.Inputs inputs(LivingEntity entity, ItemStack stack,
             float walkPhase, float walk, float time, float partialTick) {
         PhaserItem phaser = (PhaserItem) stack.getItem();
-        if (AnnihilatorRenderer.matches(stack)) {
-            Minecraft mc = Minecraft.getInstance();
-            boolean first = entity == mc.getCameraEntity() && mc.options.getCameraType().isFirstPerson();
-            return new PersonalWeaponPose.Inputs(PersonalWeaponFamily.RIFLE, 1000, first ? 0 : 1, 1000, 0, walkPhase,
-                    Math.min(1, walk), entity.isSprinting() ? 1 : 0, entity.isCrouching() ? 1 : 0,
-                    0, 0, 1000, 1000, time);
-        }
         Minecraft client = Minecraft.getInstance();
         double[] blends = PersonalWeaponClient.blends(entity.getId(), partialTick);
         PersonalWeaponClientState.ShotMemo shot = PersonalWeaponClientState.lastShot(entity.getId());

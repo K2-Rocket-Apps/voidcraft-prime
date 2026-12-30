@@ -90,7 +90,7 @@ public final class PersonalCombatRegistrations {
         Registry.register(BuiltInRegistries.ITEM, PersonalCombatIds.PHASER_RIFLE, PHASER_RIFLE);
         Registry.register(BuiltInRegistries.ITEM, PersonalCombatIds.ANNIHILATOR, ANNIHILATOR);
         for (AxMode mode : AxMode.values()) {
-            for (String cue : java.util.List.of("charge", "fire", "impact", "switch")) {
+            for (String cue : java.util.List.of("charge", "fire", "impact", "switch", "cool")) {
                 var id = PersonalCombatIds.id("ax07." + mode.key() + "." + cue);
                 Registry.register(BuiltInRegistries.SOUND_EVENT, id,
                         net.minecraft.sounds.SoundEvent.createVariableRangeEvent(id));

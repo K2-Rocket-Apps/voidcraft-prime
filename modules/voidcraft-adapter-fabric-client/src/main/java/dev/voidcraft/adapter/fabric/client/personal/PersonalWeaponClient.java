@@ -103,7 +103,16 @@ public final class PersonalWeaponClient {
         // Unbound by default: sneak and use opens the same screen.
         openSettings = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.voidcraft.phaser.settings",
                 InputConstants.Type.KEYSYM, InputConstants.UNKNOWN.getValue(), CATEGORY));
-        PhaserItem.installSettingsOpener(hand -> Minecraft.getInstance().setScreen(new PersonalWeaponScreen()));
+        PhaserItem.installSettingsOpener(hand -> {
+            var client = Minecraft.getInstance();
+            if (PersonalWeaponAnimation.axInHand()) {
+                if (client.player.hasPermissions(2)) {
+                    client.setScreen(new AxSettingsScreen(client.player.getMainHandItem()));
+                }
+            } else {
+                client.setScreen(new PersonalWeaponScreen());
+            }
+        });
         ClientPlayNetworking.registerGlobalReceiver(PersonalWeaponPackets.SHOT_CHANNEL,
                 (client, handler, buf, sender) -> PersonalWeaponPackets.readShot(buf)
                         .ifPresent(shot -> client.execute(() -> onShot(client, shot))));
@@ -277,7 +286,9 @@ public final class PersonalWeaponClient {
         }
         while (openSettings.consumeClick()) {
             if (AnnihilatorRenderer.matches(held)) {
-                send(PersonalWeaponPackets.Kind.CYCLE_SETTING, 0, 1, player);
+                if (player.hasPermissions(2)) {
+                    client.setScreen(new AxSettingsScreen(held));
+                }
             } else {
                 client.setScreen(new PersonalWeaponScreen());
             }
@@ -317,6 +328,7 @@ public final class PersonalWeaponClient {
             if (player.distanceToSqr(self) > 96 * 96) {
                 continue;
             }
+            AxPoses.tick(player);
             double[] blend = BLENDS.computeIfAbsent(player.getId(), ignored -> new double[6]);
             System.arraycopy(blend, 0, blend, 3, 3);
             boolean aiming = player.isUsingItem() && player.getUseItem().getItem() instanceof PhaserItem;
@@ -500,8 +512,10 @@ public final class PersonalWeaponClient {
             // The hand pass turns the hands by a tenth of how far the view has swung ahead of them.
             double swayPitch = (self.getViewXRot(partialTick) - Mth.lerp(partialTick, self.xBobO, self.xBob)) * 0.1;
             double swayYaw = (self.getViewYRot(partialTick) - Mth.lerp(partialTick, self.yBobO, self.yBob)) * 0.1;
-            muzzle = PhaserHold.Rot.aboutX(Math.toRadians(swayPitch))
-                    .times(PhaserHold.Rot.aboutY(Math.toRadians(swayYaw))).apply(muzzle);
+            if (!AnnihilatorRenderer.matches(body.getMainHandItem())) {
+                muzzle = PhaserHold.Rot.aboutX(Math.toRadians(swayPitch))
+                        .times(PhaserHold.Rot.aboutY(Math.toRadians(swayYaw))).apply(muzzle);
+            }
             double worldFov = PlayerViewFov.lastWorldFovDegrees();
             if (!(worldFov > 0.0 && worldFov < 180.0)) {
                 worldFov = client.options.fov().get();

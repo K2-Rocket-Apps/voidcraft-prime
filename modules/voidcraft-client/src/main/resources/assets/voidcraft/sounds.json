@@ -1,4 +1,8 @@
 {
+  "ax07.penetrator.cool": {"sounds": ["voidcraft:ax07/penetrator_cool"]},
+  "ax07.scatter.cool": {"sounds": ["voidcraft:ax07/scatter_cool"]},
+  "ax07.heavy_beam.cool": {"sounds": ["voidcraft:ax07/heavy_beam_cool"]},
+  "ax07.super_torpedo.cool": {"sounds": ["voidcraft:ax07/super_torpedo_cool"]},
   "ax07.penetrator.fire": {
     "sounds": [
       "voidcraft:ax07/penetrator_fire"

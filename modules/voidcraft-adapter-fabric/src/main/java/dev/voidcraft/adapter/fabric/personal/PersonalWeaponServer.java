@@ -91,6 +91,10 @@ public final class PersonalWeaponServer {
                     Optional<PersonalWeaponPackets.Action> action = PersonalWeaponPackets.readAction(buf);
                     action.ifPresent(value -> server.execute(() -> handle(server, player, value)));
                 });
+        ServerPlayNetworking.registerGlobalReceiver(AxSettings.CHANNEL, (server, player, handler, buf, responder) ->
+                AxSettings.read(buf).ifPresent(profile -> server.execute(() -> AxServer.configure(player, profile))));
+        ServerTickEvents.START_SERVER_TICK.register(server -> AxMetrics.start());
+        ServerTickEvents.END_SERVER_TICK.register(server -> AxMetrics.end());
         ServerTickEvents.START_SERVER_TICK.register(PersonalWeaponServer::tickCutting);
     }
 
@@ -247,6 +251,10 @@ public final class PersonalWeaponServer {
         target.submit(request);
     }
 
+    public static void reportAx(MinecraftServer server, dev.voidcraft.model.personal.AxReport report) {
+        AxServer.report(server, report);
+    }
+
     static boolean submitAx(PersonalShotRequest request) {
         return sink != null && sink.submit(request);
     }
@@ -345,6 +353,7 @@ public final class PersonalWeaponServer {
         PersonalWeaponStacks.write(weapon, next);
         stopCutting(player);
         status(player, PersonalWeaponPackets.StatusKind.CELL_SWAPPED, 0);
+        AxServer.reload(player);
     }
 
     private static Vec3 aimOf(ServerPlayer player, PersonalWeaponPackets.Action action) {

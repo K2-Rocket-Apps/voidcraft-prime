@@ -6,6 +6,10 @@ import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.personal.AxEvent;
 import dev.voidcraft.adapter.fabric.personal.AxMode;
 import dev.voidcraft.adapter.fabric.personal.PersonalCombatIds;
+import dev.voidcraft.model.personal.AxProfile;
+import dev.voidcraft.model.personal.PersonalEnergyMath;
+import dev.voidcraft.model.personal.PersonalWeaponTuning;
+import dev.voidcraft.adapter.fabric.personal.PersonalWeaponStacks;
 import dev.voidcraft.model.personal.PersonalWeaponFamily;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -21,7 +25,15 @@ import net.minecraft.world.phys.Vec3;
 
 /** Player motion and short-lived presentation state, populated only by server events. */
 public final class AxEffects {
-    record Motion(AxMode mode, AxMode previous, AxEvent.Kind kind, long start) {
+    record Motion(AxMode mode, AxMode previous, AxEvent.Kind kind, long start, AxProfile profile) {
+        int charge() {
+            return profile.charge() == 0 ? mode.chargeTicks() : profile.charge();
+        }
+
+        int duration() {
+            return mode == AxMode.SUPER_TORPEDO ? 1 : profile.duration();
+        }
+
         float age(float delta) {
             return PersonalWeaponClientState.now() - start + delta;
         }
@@ -36,6 +48,30 @@ public final class AxEffects {
     private static final Map<Integer, Motion> MOTION = new HashMap<>();
     private static final Map<String, Long> SOUNDS = new HashMap<>();
     private static final ArrayList<Effect> LIVE = new ArrayList<>();
+
+    private static final PersonalWeaponTuning RIFLE = PersonalWeaponTuning.rifle();
+    private static double impulse;
+    private static long detonation = -100;
+
+    static float heat(net.minecraft.world.entity.LivingEntity entity) {
+        if (entity == null || !AnnihilatorRenderer.matches(entity.getMainHandItem())) {
+            return 0;
+        }
+        long now = entity.level().getGameTime();
+        var state = PersonalEnergyMath.advance(PersonalWeaponStacks.read(entity.getMainHandItem(), RIFLE, now),
+                RIFLE, now);
+        return state.tripped() ? 1 : Math.min(.99f, state.heat() / (float) RIFLE.tripHeat());
+    }
+
+    static void heatSpill(net.minecraft.world.entity.LivingEntity entity) {
+        if (heat(entity) < .7f) {
+            return;
+        }
+        var held = entity.getMainHandItem();
+        Vec3 eye = entity.getEyePosition();
+        add(new AxEvent(entity.getId(), AxMode.of(held), AxEvent.Kind.COOL, eye, eye, 0, false,
+                dev.voidcraft.adapter.fabric.personal.AxSettings.of(held)), 12, 1, 0);
+    }
 
     private AxEffects() {
     }
@@ -53,13 +89,14 @@ public final class AxEffects {
                 })));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             LIVE.clear();
+            detonation = -100;
             SOUNDS.clear();
             MOTION.clear();
             AxLightPass.release();
         });
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             LIVE.removeIf(e -> e.age(0) >= e.life);
-            MOTION.values().removeIf(m -> m.age(0) > 100);
+            MOTION.values().removeIf(m -> m.age(0) > (m.kind == AxEvent.Kind.CHARGE ? m.charge() + 5 : 180));
         });
         AxLightPass.register();
         WorldRenderEvents.AFTER_TRANSLUCENT.register(ctx -> {
@@ -86,7 +123,8 @@ public final class AxEffects {
         boolean heavy = e.mode() == AxMode.HEAVY_BEAM;
         boolean torpedo = e.mode() == AxMode.SUPER_TORPEDO;
         switch (e.kind()) {
-            case SWITCH, CHARGE, FIRE -> {
+            case SWITCH, CHARGE, FIRE, RELOAD -> {
+                LIVE.removeIf(x -> x.event.shooter() == e.shooter() && x.type == 8);
                 var old = MOTION.get(e.shooter());
                 AxMode previous = old == null ? e.mode().step(-1) : old.mode;
                 if (e.kind() == AxEvent.Kind.SWITCH && client.level.getEntity(e.shooter())
@@ -96,15 +134,36 @@ public final class AxEffects {
                         previous = held;
                     }
                 }
-                MOTION.put(e.shooter(), new Motion(e.mode(), previous, e.kind(), tick));
+                var motion = new Motion(e.mode(), previous, e.kind(), tick, e.profile());
+                MOTION.put(e.shooter(), motion);
+                if (e.kind() == AxEvent.Kind.RELOAD) {
+                    return;
+                }
                 if (e.kind() == AxEvent.Kind.FIRE) {
                     add(e, 5, e.mode() == AxMode.SCATTER ? 7 : 5, 0);
-                    if (heavy) {
-                        add(e, 8, 12, 35);
+                    if (torpedo) {
+                        add(e, 11, 7, 0);
                     }
                 } else if (e.kind() == AxEvent.Kind.CHARGE) {
-                    add(e, 8, e.mode().chargeTicks(), 0);
+                    add(e, 8, motion.charge(), 0);
                 }
+            }
+            case COOL -> {
+                var m = MOTION.get(e.shooter());
+                if (m != null && m.kind() == AxEvent.Kind.FIRE && m.age(0) < m.duration()) {
+                    int[] values = m.profile.encode();
+                    values[7] = Math.max(1, (int) m.age(0));
+                    MOTION.put(e.shooter(), new Motion(m.mode, m.previous, m.kind, m.start, AxProfile.decode(values)));
+                }
+                add(e, 8, 14, 0);
+            }
+            case SHIELD, OVERLOAD -> {
+                add(e, e.kind() == AxEvent.Kind.OVERLOAD ? 10 : 9, 13, 0);
+                return;
+            }
+            case SCAR, EXIT -> {
+                add(e, 6, 39, 0);
+                return;
             }
             case RAY -> {
                 if (heavy) {
@@ -117,7 +176,10 @@ public final class AxEffects {
                     add(e, 6, 44, 0);
                 }
                 if (torpedo) {
-                    add(e, 7, 18, 0);
+                    add(e, 7, 24, 0);
+                    detonation = tick;
+                    impulse = Math.max(0, 1 - client.player.distanceToSqr(e.to()) / 1600)
+                            * e.profile().shake() / 100;
                 }
             }
             case FLIGHT -> {
@@ -154,11 +216,18 @@ public final class AxEffects {
             return;
         }
         Motion m = motion(mc.player.getId());
+        double wave = PersonalWeaponClientState.now() + delta - detonation;
+        if (wave >= 0 && wave < 12) {
+            double strength = impulse * mc.options.damageTiltStrength().get()
+                    * (AccessibilityHolder.get().shakeReduced() ? .25 : 1);
+            poses.mulPose(Axis.XP.rotationDegrees((float) (strength * Math.sin(2 * wave) * Math.exp(-.32 * wave))));
+        }
         if (m == null || m.kind != AxEvent.Kind.FIRE || m.age(delta) > 9) {
             return;
         }
         float t = m.age(delta);
         float k = (float) (Math.exp(-.43 * t) * mc.options.damageTiltStrength().get());
+        k *= m.profile.shake() / 100f;
         if (AccessibilityHolder.get().shakeReduced()) {
             k *= .25f;
         }

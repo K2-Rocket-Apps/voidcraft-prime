@@ -56,6 +56,10 @@ with (run/'client.log').open('w') as stream, (run/'observer.log').open('w') as s
 log = (run/'client.log').read_text(errors='replace')
 print(log[-850:])
 assert result.returncode == 0 and 'AX LIVE DONE' in log,run
+assert 'AX RECOVERED' in log and 'AX TRIP' in log
+log, stress = log.split("AX STRESS BEGIN")
+assert stress.count('AX07 HEAVY_BEAM FIRE')==2
+assert stress.count('AX07 HEAVY_BEAM SWITCH')+stress.count('AX07 SCATTER SWITCH')>=2
 assert log.count('FILM FIRE ')==8
 for mode in ['PENETRATOR','SCATTER','HEAVY_BEAM','SUPER_TORPEDO']:
     for stage in ['CHARGE','FIRE','IMPACT']:
@@ -70,7 +74,7 @@ assert 'GL ERROR' not in log
 peer_log = (run/'observer.log').read_text(errors='replace')
 assert camera.returncode==0 and 'AX LIVE DONE' in peer_log
 for mode in ['penetrator','scatter','heavy_beam','super_torpedo']:
-    for cue in ['charge','fire','switch','impact']:
+    for cue in ['charge','fire','switch','impact','cool']:
         expected = 1 if (mode,cue)==('penetrator','switch') else 2
         assert peer_log.count(f'{mode}.{cue}')>=expected,(mode,cue)
 print('Verified server events, first-person and remote observer',run)

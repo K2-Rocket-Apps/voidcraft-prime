@@ -29,23 +29,37 @@ final class AxParticles {
         RenderSystem.setShader(GameRenderer::getPositionColorShader);
         try {
             out.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
-            for (var fx : effects) {
+            int remaining = 420;
+            for (int index = effects.size() - 1; index >= 0 && remaining > 0; index--) {
+                var fx = effects.get(index);
                 float age = fx.age(ctx.tickDelta());
                 boolean blast = fx.type() == 7;
                 boolean vent = fx.type() == 8 && fx.event().kind()
-                        == dev.voidcraft.adapter.fabric.personal.AxEvent.Kind.FIRE;
+                        == dev.voidcraft.adapter.fabric.personal.AxEvent.Kind.COOL;
                 if (age < 0 || age > 18 || !blast && !vent && fx.type() != 6) {
                     continue;
                 }
                 var e = fx.event();
                 Vec3 origin = (vent ? AxEffects.muzzle(e, ctx.tickDelta()) : e.to()).subtract(eye);
+                int limit = e.profile().particles();
+                if (limit == 0 || origin.lengthSqr() > 256 * 256 || ctx.frustum() != null
+                        && !ctx.frustum().isVisible(new net.minecraft.world.phys.AABB(
+                                origin.add(eye), origin.add(eye)).inflate(blast ? 20 : 6))) {
+                    continue;
+                }
                 Random seed = new Random(e.serial() ^ Double.doubleToLongBits(e.to().x));
-                int n = blast ? 118 : vent ? 14 : 24;
+                int n = Math.min(remaining, Math.min(limit, blast ? 160 : vent ? 14 : 24));
+                n = Math.max(1, (int) (n * Math.min(1, 40 / Math.max(1, origin.length()))));
+                remaining -= n;
+                Vec3 direction = e.to().subtract(e.from()).normalize();
                 for (int i = 0; i < n; i++) {
                     boolean chip = blast && i % 4 == 0;
                     double speed = blast ? .42 : vent ? .038 : .18;
                     Vec3 v = new Vec3(seed.nextGaussian(), seed.nextDouble() * 2 - .55,
                             seed.nextGaussian()).scale(speed);
+                    if (!vent && !blast) {
+                        v = v.add(direction.scale(e.kind().name().equals("EXIT") ? .24 : -.12));
+                    }
                     double life = (blast ? 18 : 11) * (.46 + .54 * seed.nextDouble());
                     if (age >= life) {
                         continue;

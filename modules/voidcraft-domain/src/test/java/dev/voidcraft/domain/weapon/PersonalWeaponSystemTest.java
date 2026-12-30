@@ -3,6 +3,7 @@ package dev.voidcraft.domain.weapon;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
@@ -102,6 +103,44 @@ class PersonalWeaponSystemTest {
                 DamageConfig.defaults(DamageTier.S), ProtectionPolicy.ALLOW_ALL,
                 new DamageState(DamageRuntimeConfig.defaults()), new BoundedInvalidationQueue(64), Optional.empty());
         damage.addSubmitObserver((request, tick) -> submitted.add(request));
+    }
+
+    @Test
+    void stressIsBoundedAndOnlyChangesShipContact() {
+        var maximum = dev.voidcraft.model.personal.AxProfile.preset(3, 0);
+        assertEquals(25, maximum.cellsPerTick());
+        assertEquals(100, maximum.withMode(1).cellsPerTick());
+        assertEquals(250, maximum.withMode(2).cellsPerTick());
+        assertEquals(20000, maximum.withMode(3).totalLimit());
+        assertThrows(IllegalArgumentException.class, () -> maximum.withMode(4));
+        assertThrows(IllegalArgumentException.class,
+                () -> dev.voidcraft.model.personal.AxProfile.decode(new int[11]));
+        assertEquals(maximum, dev.voidcraft.model.personal.AxProfile.decode(maximum.encode()));
+        blocks.placeSolid(new BlockCell(3, 0, 0));
+        var system = system();
+        var rifle = shot(PersonalWeaponFamily.RIFLE, PersonalFireSetting.MAXIMUM);
+        system.submit(rifle.stress(maximum, false));
+        assertTrue(system.resolve().get(0).submitted());
+        var hit = submitted.get(0);
+        assertEquals(maximum.multiplier() * rifle.shot().energyEu(), hit.energy());
+        assertEquals(dev.voidcraft.model.damage.DamageIngress.PRIMARY, hit.ingress());
+        assertTrue(hit.maxTravelCells() <= maximum.cellsPerTick());
+        assertEquals(rifle.provenance(), hit.provenance());
+    }
+
+    @Test
+    void torpedoUsesPrimaryBandedBlastAndWaitsForRealOutcomes() {
+        blocks.placeSolid(new BlockCell(3, 0, 0));
+        var system = system();
+        var rifle = shot(PersonalWeaponFamily.RIFLE, PersonalFireSetting.MAXIMUM);
+        system.submit(rifle.stress(dev.voidcraft.model.personal.AxProfile.preset(3, 3), false));
+        assertTrue(system.resolve().get(0).submitted());
+        system.resolve();
+        assertEquals(1, submitted.size());
+        assertEquals(dev.voidcraft.model.damage.DamageKind.BLAST, submitted.get(0).kind());
+        assertTrue(submitted.get(0).blastShell().isPresent());
+        assertEquals(16, submitted.get(0).blastRadiusCells());
+        assertEquals(dev.voidcraft.model.damage.DamageIngress.PRIMARY, submitted.get(0).ingress());
     }
 
     private PersonalWeaponSystem system() {

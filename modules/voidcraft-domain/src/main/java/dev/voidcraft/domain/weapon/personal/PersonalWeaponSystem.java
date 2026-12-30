@@ -69,6 +69,7 @@ public final class PersonalWeaponSystem {
     public static final int MAX_QUEUED = 1024;
 
     private final DamageEngine damage;
+    private final AxShipStress stress;
     private final ShipStatePort shipState;
     private final ShipBlockPort blocks;
     private final ShipLocatorPort locator;
@@ -93,10 +94,15 @@ public final class PersonalWeaponSystem {
     public PersonalWeaponSystem(DamageEngine damage, ShipStatePort shipState, ShipBlockPort blocks,
             ShipLocatorPort locator, ShieldFieldLookup fields) {
         this.damage = Objects.requireNonNull(damage, "damage");
+        stress = new AxShipStress(damage);
         this.shipState = Objects.requireNonNull(shipState, "shipState");
         this.blocks = Objects.requireNonNull(blocks, "blocks");
         this.locator = Objects.requireNonNull(locator, "locator");
         this.fields = Objects.requireNonNull(fields, "fields");
+    }
+
+    public void observeAx(java.util.function.Consumer<dev.voidcraft.model.personal.AxReport> sink) {
+        stress.observe(sink);
     }
 
     /** @param port the ordinary-world adapter, installed before the first tick */
@@ -137,6 +143,7 @@ public final class PersonalWeaponSystem {
      */
     @CalledIn(TickPhase.P7_RESOLVE_INTERACTIONS)
     public List<PersonalShotOutcome> resolve() {
+        stress.tick();
         List<PersonalShotOutcome> outcomes = new ArrayList<>();
         for (int count = 0; count < MAX_SHOTS_PER_TICK && !queue.isEmpty(); count++) {
             PersonalShotRequest shot = queue.pollFirst();
@@ -211,6 +218,9 @@ public final class PersonalWeaponSystem {
         BodyInterception.Result shared = BodyInterception.distribute(
                 energy, bodies.stream().map(EntityImpactPort.BodyHit::body).toList(), stopEntry);
         for (BodyInterception.Share share : shared.shares()) {
+            if (shot.probe()) {
+                continue;
+            }
             entities.strike(dimension, share.body().id(), share.absorbed(), shot.setting().effect(), from,
                     shot.provenance(), false);
         }
@@ -227,7 +237,7 @@ public final class PersonalWeaponSystem {
             WorldBlockImpactPort.Hit hit = world.orElseThrow();
             // Terrain has no persistent integrity: one shot either defeats a fresh block of its material or stops,
             // exactly as a ship beam's does; the adapter rechecks breakability and every protection.
-            if (hit.breakable() && hit.blockType().isPresent() && PenetrationMath.strike(
+            if (!shot.probe() && hit.breakable() && hit.blockType().isPresent() && PenetrationMath.strike(
                     energy, worldMaterials.profileOf(hit.blockType().orElseThrow())).destroyed()) {
                 worldBlocks.breakBlock(dimension, hit, shot.provenance());
             }
@@ -251,6 +261,9 @@ public final class PersonalWeaponSystem {
     }
 
     private boolean submit(PersonalShotRequest shot, ShipHandle ship, WorldPoint impact, int energy, double entry) {
+        if (shot.ax().isPresent()) {
+            return stress.contact(shot, ship, impact, energy, entry);
+        }
         Optional<Long> frameVersion = damage.boundFrameVersion(ship);
         if (frameVersion.isEmpty() || energy <= 0) {
             // A ship with no frame this tick still stopped the beam: it is physically there.

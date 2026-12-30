@@ -1970,6 +1970,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.domain.weapon.personal.PersonalWeaponSystem personal =
                 new dev.voidcraft.domain.weapon.personal.PersonalWeaponSystem(damage, ships.state(), ships.blocks(),
                         ships.locator(), shields.fieldLookup());
+        personal.observeAx(report ->
+                dev.voidcraft.adapter.fabric.personal.PersonalWeaponServer.reportAx(server, report));
         personal.useWorldBlocks(worldBlockImpact);
         personal.useEntities(entityImpact);
         personal.addObserver(outcome ->

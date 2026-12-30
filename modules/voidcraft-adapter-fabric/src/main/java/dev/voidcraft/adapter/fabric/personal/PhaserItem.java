@@ -65,9 +65,6 @@ public final class PhaserItem extends Item implements FabricItem {
     @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
-        if (this == PersonalCombatRegistrations.ANNIHILATOR) {
-            return InteractionResultHolder.pass(stack);
-        }
         if (player.isShiftKeyDown()) {
             if (level.isClientSide) {
                 settingsOpener.accept(hand);
