@@ -2,8 +2,7 @@
 uniform vec4 Desk;
 uniform vec4 Style;
 uniform vec4 Eye;
-uniform vec3 ViewLeft;
-uniform vec3 ViewUp;
+uniform vec3 Sun;
 uniform vec4 Lens;
 uniform vec4 Size;
 uniform vec4 Reveal;
@@ -33,8 +32,7 @@ void main() {
     vec3 k;
     if (facing >= 0.) {
         float rim = pow(1. - abs(facing), 2.5) * (1. - .30 * Lens.w);
-        vec3 sun = -.42 * ViewLeft + .78 * ViewUp - .46 * cross(ViewLeft, ViewUp);
-        float lit = .3 + .7 * max(dot(N, sun), 0.);
+        float lit = .3 + .7 * max(dot(N, Sun), 0.);
         vec3 gap = abs(fract(cell - .5) - .5) / max(fw, vec3(.0001)) + abs(N) * 1e6;
         float line = 1. - clamp(min(gap.x, min(gap.y, gap.z)), 0., 1.);
         line *= .45 * (1. - smoothstep(.12, .30, max(fw.x, max(fw.y, fw.z))));

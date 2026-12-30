@@ -123,6 +123,16 @@
       ]
     },
     {
+      "name": "Sun",
+      "type": "float",
+      "count": 3,
+      "values": [
+        0.42,
+        0.78,
+        -0.46
+      ]
+    },
+    {
       "name": "Size",
       "type": "float",
       "count": 4,

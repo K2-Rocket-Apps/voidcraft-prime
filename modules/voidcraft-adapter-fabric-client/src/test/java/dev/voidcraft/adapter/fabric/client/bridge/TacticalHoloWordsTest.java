@@ -1,9 +1,11 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.voidcraft.client.tactical.holo.HoloCam;
 import dev.voidcraft.client.tactical.holo.HoloPage;
 import dev.voidcraft.client.tactical.holo.WeaponFamily;
 import dev.voidcraft.model.ewar.InterferenceBand;
@@ -29,6 +31,17 @@ import org.junit.jupiter.api.Test;
  * from an enum must be there for each of its constants.
  */
 class TacticalHoloWordsTest {
+
+    @Test
+    void hullLightComesFromTheUpperLeftEvenAsTheDisabledShipRolls() {
+        var view = HoloCam.orbit(0, 0, 980, 728, 2.81, .36, 3.5, 0, 0, 0, 1);
+        for (var eye : List.of(view, view.inHull(.09, .26))) {
+            var light = TacticalSurface.sun(eye);
+            assertEquals(.42, light.dot(eye.left()), 1e-8);
+            assertEquals(.78, light.dot(eye.up()), 1e-8);
+            assertEquals(-.46, light.dot(eye.forward()), 1e-8);
+        }
+    }
 
     @Test
     void bridgePassesAreCompleteAndUseTheBatchedVertexFormat() throws IOException {
@@ -65,6 +78,11 @@ class TacticalHoloWordsTest {
             assertTrue(vertex.contains("in vec3 Position") && vertex.contains("in vec4 Color"));
             String fragment = Files.readString(root.resolve(name + ".fsh"));
             assertTrue(fragment.contains("void main()") && fragment.contains("fragColor"));
+            if (pass.equals("voxels")) {
+                assertTrue(fragment.contains("uniform vec3 Sun;"));
+                assertTrue(program.getAsJsonArray("uniforms").asList().stream().map(e -> e.getAsJsonObject())
+                        .anyMatch(u -> u.get("name").getAsString().equals("Sun") && u.get("count").getAsInt() == 3));
+            }
             if (List.of("voxels", "edges", "parts", "parts_back", "shield").contains(pass)) {
                 for (String axis : List.of("ViewLeft", "ViewUp")) {
                     boolean bound = false;

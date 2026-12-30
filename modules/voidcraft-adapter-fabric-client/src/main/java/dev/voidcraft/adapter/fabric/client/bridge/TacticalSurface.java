@@ -8,6 +8,7 @@ import dev.voidcraft.client.schematic.hologram.HullVoxels;
 import dev.voidcraft.client.tactical.holo.BoxMesh;
 import dev.voidcraft.client.tactical.holo.HoloCam;
 import dev.voidcraft.contract.sensor.HullSilhouetteProjection;
+import dev.voidcraft.model.space.ModelVector;
 import java.util.Arrays;
 import java.util.List;
 import dev.voidcraft.model.targeting.AimSpec;
@@ -190,6 +191,10 @@ final class TacticalSurface {
         powered = plants == 0 ? 1 : (double) online / plants;
     }
 
+    static ModelVector sun(HoloCam eye) {
+        return eye.left().scaled(.42).plus(eye.up().scaled(.78)).minus(eye.forward().scaled(.46));
+    }
+
     static double build(double age) {
         double t = Math.min(1, Math.max(0, (age - .12) / 1.65));
         return t * t * (3 - 2 * t);
@@ -282,6 +287,8 @@ final class TacticalSurface {
         BridgePrograms.VOXELS.bind(g.f);
         program.safeGetUniform("Eye").set((float) eye.eyeX(), (float) eye.eyeY(), (float) eye.eyeZ(), (float) unit);
         BridgePrograms.axes(program, eye);
+        var sun = sun(eye);
+        program.safeGetUniform("Sun").set((float) sun.x(), (float) sun.y(), (float) sun.z());
         program.safeGetUniform("Lens").set((float) cx, (float) cy, (float) eye.focal(), (float) glass);
         program.safeGetUniform("Pose").set(g.p.graphics.pose().last().pose());
         program.safeGetUniform("Size").set((float) (2 * bound[0] / unit), (float) rows,
@@ -344,9 +351,7 @@ final class TacticalSurface {
             sorted[faces++] = ((long) (-vertex[0][2] * 100000) << 32) | i;
         }
         Arrays.sort(sorted, 0, faces);
-        double lx = -.42 * eye.left().x() + .78 * eye.up().x() - .46 * eye.forward().x();
-        double ly = -.42 * eye.left().y() + .78 * eye.up().y() - .46 * eye.forward().y();
-        double lz = -.42 * eye.left().z() + .78 * eye.up().z() - .46 * eye.forward().z();
+        var sun = sun(eye);
         for (int k = 0; k < faces; k++) {
             int i = (int) sorted[k];
             boolean valid = true;
@@ -363,7 +368,8 @@ final class TacticalSurface {
             double nz = BoxMesh.normalComponent(n, 2);
             double facing = (dx * nx + dy * ny + dz * nz) / Math.sqrt(dx * dx + dy * dy + dz * dz);
             double rim = Math.pow(Math.max(0, 1 - facing), 2.5) * (1 - .30 * glass);
-            double light = (.30 + .70 * Math.max(0, lx * nx + ly * ny + lz * nz)) * (.85 + random[i] * .3);
+            double incidence = sun.x() * nx + sun.y() * ny + sun.z() * nz;
+            double light = (.30 + .70 * Math.max(0, incidence)) * (.85 + random[i] * .3);
             double band = (row[i] - (-1 + (g.time * .2 % 1) * (rows + 2))) / Math.max(1.4, rows * .02);
             light += .25 * Math.exp(-band * band);
             double glow = build < 1 ? 1.5 * Math.exp(-(front(build, rows, random[i]) - row[i]) * 6 / (rows + 5)) : 0;
