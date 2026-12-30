@@ -15,6 +15,8 @@ import dev.voidcraft.client.hud.OverlayContact;
 import dev.voidcraft.model.firecontrol.FireOutcome;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.client.hud.OverlayKeys;
+import dev.voidcraft.client.seat.holo.DashGeometry;
+import dev.voidcraft.client.seat.holo.SeatHudModel;
 import dev.voidcraft.client.tactical.ShieldPowerControl;
 import dev.voidcraft.client.tactical.holo.HoloLayout.Box;
 import dev.voidcraft.client.tactical.holo.HoloPage;
@@ -1239,7 +1241,10 @@ final class BridgeTactical {
             var side = currentImpact().flatMap(FireResult::face);
             if (blocked && side.isPresent() && facePercent(side.get().ordinal()) >= 0) {
                 int code = side.get().ordinal();
-                sub = faceName(code) + " " + facePercent(code) + "% " + t("left_count");
+                String face = faceName(code);
+                String label = face.substring(0, 1) + face.substring(1).toLowerCase(Locale.ROOT);
+                sub = Component.translatable("voidcraft.tactical.bridge.shield_left", label,
+                        facePercent(code)).getString();
             } else {
                 sub = blocked ? upper(f.lockWord()) + "   " + range() : partProgress();
             }
@@ -1967,6 +1972,10 @@ final class BridgeTactical {
             g.text(name(ship), line.x() + g.u(20), mid, b.w() - g.u(105), WHITE);
             if (scienceMap) {
                 scanGrade(ship, mid);
+            } else if (f.reportHeldTicks <= 40 && ship.drawable() && !ship.dashed()) {
+                long token = ship.token().value();
+                mapBand(DashGeometry.shieldBand(f.science, token), mid - 3.5 * g.k, 0x45c8ff);
+                mapBand(DashGeometry.hullBand(f.science, token), mid + .6 * g.k, GREEN);
             }
             if (ship.positioned()) {
                 double d = Math.hypot(Math.hypot(ship.positionX() - f.ownX, ship.positionZ() - f.ownZ),
@@ -1995,6 +2004,16 @@ final class BridgeTactical {
                 () -> scienceMap = true, false);
         engageKey(new Box(b.x(), y + g.u(25), b.w(), g.u(31)));
         enemy(b, y + g.u(63));
+    }
+
+    private void mapBand(java.util.Optional<SeatHudModel.Band> reading, double top, int colour) {
+        if (reading.isEmpty()) {
+            return;
+        }
+        var band = reading.orElseThrow();
+        double left = b.right() - 88 * g.k, width = 40 * g.k;
+        g.fill(left, top, width, 2.6 * g.k, 0, .6);
+        g.fill(left, top, width * (band.bucket() + 1) / band.count(), 2.6 * g.k, colour, 1);
     }
 
     Box mapSwitch(boolean science) {
@@ -2600,7 +2619,8 @@ final class BridgeTactical {
         int h = (int) Math.ceil(w * 9.0 / 16);
         int left = (int) Math.max(viewport.w() - w, Math.min(0, viewport.w() * .5 - x * w));
         int top = (int) Math.max(viewport.h() - h, Math.min(0, viewport.h() * .5 - y * h));
-        if (!TacticalOptics.draw(g, shown, viewport.x() + left, viewport.y() + top, w, h)) {
+        double field = page == HoloPage.TARGET ? 48 : follow ? 52 : 60;
+        if (!TacticalOptics.draw(g, shown, viewport, field, viewport.x() + left, viewport.y() + top, w, h)) {
             ViewscreenRenderer.drawPicture(g.p.graphics, viewport.x() + left, viewport.y() + top, w, h,
                     shown.picture().orElseThrow());
         }

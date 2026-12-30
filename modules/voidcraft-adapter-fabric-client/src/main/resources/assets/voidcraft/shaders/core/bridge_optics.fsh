@@ -27,6 +27,16 @@ void main() {
     float n = noise3(d * 2.3) * .6 + noise3(d * 5.1) * .3 + noise3(d * 11.) * .1;
     vec3 sky = vec3(.006, .010, .022) + vec3(.02, .045, .10) * smoothstep(.45, .9, n);
     sky += vec3(.035, .016, .05) * smoothstep(.55, .95, noise3(d * 1.7 + 4.));
+    for (int layer = 0; layer < 2; layer++) {
+        vec3 grid = d * (layer == 0 ? 70. : 140.);
+        vec3 cell = floor(grid);
+        float h = hash3(cell + float(layer) * 17.);
+        if (h > .965) {
+            float radius = length(fract(grid) - .5);
+            vec3 tint = mix(vec3(.7, .85, 1.), vec3(1., .85, .65), hash3(cell + 5.));
+            sky += tint * (1. - smoothstep(0., .3, radius)) * (h - .965) * 26.;
+        }
+    }
     vec3 source = texture(Sampler0, uv).rgb;
     float value = max(source.r, max(source.g, source.b));
     vec3 exposed = 1. - pow(max(1. - source, vec3(0.)), vec3(2.55 + .55 * Style.y));

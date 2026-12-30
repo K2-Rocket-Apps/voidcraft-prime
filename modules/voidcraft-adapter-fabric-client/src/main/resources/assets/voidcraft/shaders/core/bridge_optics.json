@@ -116,6 +116,12 @@
       ]
     },
     {
+      "name": "Centre",
+      "type": "float",
+      "count": 2,
+      "values": [0.0, 0.0]
+    },
+    {
       "name": "Front",
       "type": "float",
       "count": 3,

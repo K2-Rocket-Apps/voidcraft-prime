@@ -195,7 +195,8 @@ final class TacticalPlaytestScenario implements ScenarioDefinition {
             if (read.shieldTally(ship.key()).hits() == 0 && !read.damage(ship.key()).hullTouched()) {
                 return;
             }
-            var mark = ctx.requireSite().cell(65, 4, 306);
+            // Close on the flagship without crossing behind the corvette directly on her bow.
+            var mark = ctx.requireSite().cell(-62, 12, 274);
             run.note(ctx.crew().goTo(helm, new WorldPoint(mark.x() + .5, mark.y(), mark.z() + .5)).describe());
             ordered = true;
         }
