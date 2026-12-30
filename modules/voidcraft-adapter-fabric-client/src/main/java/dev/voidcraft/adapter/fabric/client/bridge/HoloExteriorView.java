@@ -505,14 +505,14 @@ final class HoloExteriorView {
                 Math.max(extent.max().y() - extent.min().y() + 1, extent.max().z() - extent.min().z() + 1));
         double radius = size * .9 + 4;
         // Orbit on the firing ship's existing camera sphere, inside the usual collision checks.
-        Vector3d across = side.normalize();
-        Vector3d back = new Vector3d(up).cross(across);
-        double azimuth = Math.atan2(.28, .86) + f.lensYaw;
-        // Guns.camera uses 0.30 radians about the contact. Convert that height to our own
-        // permitted camera sphere, leaving room to orbit even on distant contacts.
-        double elevation = Math.asin(Math.min(.93, Math.sin(.30) * to.length() / radius)) + f.lensPitch;
-        Vector3d offset = across.mul(Math.cos(azimuth)).add(back.mul(Math.sin(azimuth)))
-                .mul(Math.cos(elevation)).add(new Vector3d(up).mul(Math.sin(elevation))).mul(radius);
+        // The ordinary chase zoom permits up to 2.5 times the default stand-off. Leave room
+        // for the distance from the seat to our centre. submit still checks the actual eye.
+        Minecraft client = Minecraft.getInstance();
+        var player = client.player.position();
+        double room = client.options.getEffectiveRenderDistance() * 12.0
+                - centre.distance(player.x, player.y, player.z) - 1;
+        double limit = Math.max(radius, Math.min(radius * 2.5, room));
+        Vector3d offset = TacticalLens.offset(to, up, radius, limit, f.lensYaw, .30 + f.lensPitch);
         Vector3d eye = new Vector3d(centre).add(offset);
         Vector3d forward = to.sub(offset);
         if (forward.lengthSquared() < 1 || new Vector3d(up).cross(forward).lengthSquared() < 1.0e-9) {

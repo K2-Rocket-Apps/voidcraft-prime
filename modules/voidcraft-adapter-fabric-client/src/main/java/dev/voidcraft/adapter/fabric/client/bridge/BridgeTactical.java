@@ -197,7 +197,7 @@ final class BridgeTactical {
             return false;
         }
         double step = Minecraft.getInstance().getWindow().getGuiScale() / (f.layout.unit() * g.k);
-        yaw -= x * step * .010;
+        yaw = Math.max(-1.45, Math.min(1.45, yaw - x * step * .010));
         pitch = Math.max(-1.1, Math.min(1.2, pitch + y * step * .008));
         return true;
     }
