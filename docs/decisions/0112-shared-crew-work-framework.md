@@ -242,6 +242,16 @@ non-Helm orders. A frozen schema 2 frame covers all 128 seven-flag combinations,
 following task fields. Schema 3 round trips all 256 assist/profile combinations. `identities.dat` remains schema 1,
 and unsupported snapshot or identity versions still fail closed before any state is installed.
 
+Schema 4 stores a full `AimSpec` in each target selection. The reader consumes the optional subsystem
+index in schemas 1 through 3. An absent index means hull centre and a present index retains the specified
+subsystem. A frozen schema 3 frame from develop `b675377b6` covers both forms followed by a tractor order.
+The identity file remains at schema 1.
+
+A contact token belongs to one observer's plot. A new plot can reuse the same number for another ship.
+After decoding a snapshot, install reserves every task ID and journals `NOT_RESTORED` for each selection,
+mark, track list or navigation order naming a previous contact. Token-free clears and unrelated orders
+still return to the board. The next save omits refused tasks.
+
 **Revisions, not source versions, decide staleness.** Source versions reset when a ship reloads, so they are kept
 for diagnostics only. A change to the work or its location bumps the task's revision (D2), and an answer for an older
 revision than the task now carries is `STALE_RESULT`: the actor is released with `SOURCE_CHANGED` and the new

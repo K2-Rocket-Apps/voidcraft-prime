@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.personal;
 
+import com.mojang.brigadier.CommandDispatcher;
 import dev.voidcraft.model.personal.PersonalWeaponFamily;
 import java.util.Objects;
 import java.util.function.BiPredicate;
@@ -12,8 +13,11 @@ import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.fabricmc.fabric.api.item.v1.FabricItemSettings;
 import net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder;
 import net.fabricmc.fabric.api.screenhandler.v1.ExtendedScreenHandlerType;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.effect.MobEffect;
@@ -47,6 +51,18 @@ public final class PersonalCombatRegistrations {
     public static final PhaserItem PHASER_RIFLE = new PhaserItem(PersonalWeaponFamily.RIFLE,
             new FabricItemSettings().stacksTo(1).rarity(Rarity.RARE));
 
+    /** Developer weapon. Absent from creative tabs and gated independently on the server. */
+    public static final PhaserItem ANNIHILATOR = new PhaserItem(PersonalWeaponFamily.RIFLE,
+            new FabricItemSettings().stacksTo(1).rarity(Rarity.EPIC));
+
+    /** The field version shares the rig and uses the normal rifle's power pack. */
+    public static final PhaserItem ANNIHILATOR_PLAYER = new PhaserItem(PersonalWeaponFamily.RIFLE,
+            new FabricItemSettings().stacksTo(1).rarity(Rarity.RARE));
+
+    public static boolean isAnnihilator(ItemStack stack) {
+        return stack.is(ANNIHILATOR_PLAYER) || stack.is(ANNIHILATOR);
+    }
+
     /** The pistol's cell. */
     public static final EnergyCellItem PISTOL_CELL = new EnergyCellItem(PersonalWeaponFamily.PISTOL,
             new FabricItemSettings().stacksTo(1));
@@ -75,6 +91,25 @@ public final class PersonalCombatRegistrations {
     private PersonalCombatRegistrations() {
     }
 
+    /** Match the shared admin root and also guard the grant independently. */
+    public static void registerCommands(CommandDispatcher<CommandSourceStack> dispatcher) {
+        dispatcher.register(Commands.literal("voidcraft")
+                .requires(source -> source.hasPermission(4))
+                .then(Commands.literal("annihilator").requires(source -> source.hasPermission(4))
+                        .executes(context -> {
+                            var source = context.getSource();
+                            var player = source.getPlayerOrException();
+                            var inventory = player.getInventory();
+                            if (inventory.getFreeSlot() < 0 || !inventory.add(new ItemStack(ANNIHILATOR))) {
+                                source.sendFailure(Component.translatable("voidcraft.ax07.full"));
+                                return 0;
+                            }
+                            player.inventoryMenu.broadcastChanges();
+                            source.sendSuccess(() -> Component.translatable("voidcraft.ax07.dev_given"), false);
+                            return 1;
+                        })));
+    }
+
     /** Registers everything, once. */
     public static synchronized void registerAll() {
         if (registered) {
@@ -84,6 +119,15 @@ public final class PersonalCombatRegistrations {
         Registry.register(BuiltInRegistries.MOB_EFFECT, StunnedMobEffect.ID, STUNNED);
         Registry.register(BuiltInRegistries.ITEM, PersonalCombatIds.PHASER_PISTOL, PHASER_PISTOL);
         Registry.register(BuiltInRegistries.ITEM, PersonalCombatIds.PHASER_RIFLE, PHASER_RIFLE);
+        Registry.register(BuiltInRegistries.ITEM, PersonalCombatIds.ANNIHILATOR, ANNIHILATOR);
+        Registry.register(BuiltInRegistries.ITEM, PersonalCombatIds.ANNIHILATOR_PLAYER, ANNIHILATOR_PLAYER);
+        for (AxMode mode : AxMode.values()) {
+            for (String cue : java.util.List.of("charge", "fire", "impact", "switch", "cool")) {
+                var id = PersonalCombatIds.id("ax07." + mode.key() + "." + cue);
+                Registry.register(BuiltInRegistries.SOUND_EVENT, id,
+                        net.minecraft.sounds.SoundEvent.createVariableRangeEvent(id));
+            }
+        }
         Registry.register(BuiltInRegistries.ITEM, PersonalCombatIds.PISTOL_CELL, PISTOL_CELL);
         Registry.register(BuiltInRegistries.ITEM, PersonalCombatIds.RIFLE_CELL, RIFLE_CELL);
         Registry.register(BuiltInRegistries.BLOCK, PersonalCombatIds.ARMORY_RACK, ARMORY_RACK_BLOCK);
@@ -96,6 +140,7 @@ public final class PersonalCombatRegistrations {
         ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.COMBAT).register(entries -> {
             entries.accept(PHASER_PISTOL);
             entries.accept(PHASER_RIFLE);
+            entries.accept(ANNIHILATOR_PLAYER);
             entries.accept(PISTOL_CELL);
             entries.accept(RIFLE_CELL);
         });

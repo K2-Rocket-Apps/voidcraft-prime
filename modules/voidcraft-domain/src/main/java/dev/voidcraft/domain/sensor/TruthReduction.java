@@ -7,6 +7,7 @@ import dev.voidcraft.model.sensor.DisclosurePrecision;
 import dev.voidcraft.model.sensor.FieldDisclosure;
 import dev.voidcraft.model.sensor.KnowledgeField;
 import dev.voidcraft.model.sensor.ScanTier;
+import dev.voidcraft.model.sensor.ShieldFaceReading;
 import dev.voidcraft.model.station.CommandDomain;
 import java.util.ArrayList;
 import java.util.List;
@@ -63,13 +64,56 @@ public final class TruthReduction {
         Objects.requireNonNull(tier, "tier");
         Objects.requireNonNull(grants, "grants");
         List<BelievedField> believed = new ArrayList<>();
+        boolean tactical = grants.contains(CommandDomain.WEAPONS) && !grants.contains(CommandDomain.SENSORS);
         for (KnowledgeField field : KnowledgeField.values()) {
             FieldDisclosure row = DisclosureMatrix.INSTANCE.row(field);
+            // Only the Tactical scan adds the structural recount. A shared seat with the
+            // full Science feed keeps its existing projection and payload budget.
+            if ((field == KnowledgeField.HULL_INTEGRITY_BAND || field == KnowledgeField.HULL_POLARIZATION)
+                    && !tactical) {
+                continue;
+            }
+            if (field == KnowledgeField.SHIELD_ASPECT && (!tactical || geometry.aspect().isEmpty()
+                    || countOf(believed, KnowledgeField.SHIELD_REGION_CHARGE) == 0)) {
+                continue;
+            }
             if (!row.disclosedTo(tier, grants)) {
                 continue;
             }
             DisclosurePrecision precision = row.precisionAt(tier);
-            for (DisclosedValue value : valuesFor(field, precision, truth, estimate, geometry)) {
+            var values = valuesFor(field, precision, truth, estimate, geometry);
+            // A magazine and a launcher share an inventory class. Append only actual tubes
+            // already located by this Tactical survey. Preserve the mount order for gun classes.
+            if (field == KnowledgeField.WEAPON_MOUNT_CELLS && tactical && tier == ScanTier.DEEP
+                    && DisclosureMatrix.INSTANCE.row(KnowledgeField.SUBSYSTEM_CELLS).disclosedTo(tier, grants)) {
+                var inventory = truth.vectors().getOrDefault(KnowledgeField.SUBSYSTEM_CELLS, List.of());
+                int limit = DisclosureMatrix.INSTANCE.row(KnowledgeField.SUBSYSTEM_CELLS).maximumEntries();
+                values = new ArrayList<>(values);
+                for (int i = 0; i < Math.min(inventory.size(), limit) && values.size() < row.maximumEntries(); i++) {
+                    var cell = inventory.get(i);
+                    if (cell.tube()) {
+                        values.add(new DisclosedValue.Vector(cell.x(), cell.y(), cell.z(), 1));
+                    }
+                }
+            }
+            if (field == KnowledgeField.WEAPON_CLASS && tactical && tier == ScanTier.DEEP
+                    && precision == DisclosurePrecision.BANDED
+                    && DisclosureMatrix.INSTANCE.row(KnowledgeField.WEAPON_MOUNT_CELLS).disclosedTo(tier, grants)) {
+                var mounts = truth.scalars().getOrDefault(field, List.of());
+                var cells = truth.vectors().getOrDefault(KnowledgeField.WEAPON_MOUNT_CELLS, List.of());
+                for (int i = 0; i < Math.min(mounts.size(), cells.size()); i++) {
+                    var kind = mounts.get(i).mount();
+                    if (kind.isPresent()) {
+                        values.set(i, dev.voidcraft.model.sensor.TacticalWeaponClass.band(kind.orElseThrow()));
+                    }
+                }
+            }
+            if (field == KnowledgeField.SHIELD_REGION_CHARGE && precision == DisclosurePrecision.EXACT
+                    && tactical
+                    && !values.isEmpty() && values.size() < 6) {
+                values = sparseFaces(truth, values);
+            }
+            for (DisclosedValue value : values) {
                 if (countOf(believed, field) >= row.maximumEntries()) {
                     break;
                 }
@@ -79,6 +123,30 @@ public final class TruthReduction {
         return List.copyOf(believed);
     }
 
+    private static List<DisclosedValue> sparseFaces(ShipTruth truth, List<DisclosedValue> original) {
+        var charges = truth.scalars().get(KnowledgeField.SHIELD_REGION_CHARGE);
+        if (charges == null || charges.size() != original.size()) {
+            return original;
+        }
+        int mask = 0;
+        for (var charge : charges) {
+            if (charge.face().isEmpty()) {
+                return original;
+            }
+            mask |= 1 << charge.face().orElseThrow().ordinal();
+        }
+        if (Integer.bitCount(mask) != charges.size()) {
+            return original;
+        }
+        List<DisclosedValue> named = new ArrayList<>(charges.size());
+        for (var charge : charges) {
+            int face = charge.face().orElseThrow().ordinal();
+            var reading = new ShieldFaceReading(face, mask, (int) charge.value());
+            named.add(new DisclosedValue.Exact(reading.encode()));
+        }
+        return named;
+    }
+
     private static List<DisclosedValue> valuesFor(
             KnowledgeField field,
             DisclosurePrecision precision,
@@ -86,6 +154,7 @@ public final class TruthReduction {
             ContactEstimate estimate,
             ObservationGeometry geometry) {
         return switch (field) {
+            case SHIELD_ASPECT -> List.of(new DisclosedValue.Bucket(geometry.aspect().orElseThrow().ordinal(), 6));
             case PRESENCE -> List.of(DisclosedValue.Existence.PRESENT);
             case BEARING ->
                     List.of(bucketOf(field, geometry.bearingDegrees(), 360.0, precision));

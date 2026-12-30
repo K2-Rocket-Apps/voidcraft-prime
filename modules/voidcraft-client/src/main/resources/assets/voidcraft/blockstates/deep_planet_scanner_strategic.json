@@ -1,0 +1,27 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "voidcraft:block/deep_planet_scanner_strategic"
+    },
+    "facing=east": {
+      "model": "voidcraft:block/deep_planet_scanner_strategic",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "voidcraft:block/deep_planet_scanner_strategic",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "voidcraft:block/deep_planet_scanner_strategic",
+      "y": 270
+    },
+    "facing=up": {
+      "model": "voidcraft:block/deep_planet_scanner_strategic",
+      "x": 270
+    },
+    "facing=down": {
+      "model": "voidcraft:block/deep_planet_scanner_strategic",
+      "x": 90
+    }
+  }
+}

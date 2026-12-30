@@ -44,9 +44,10 @@ final class OwnShipHull {
      * @param y where it sits
      * @param z where it sits
      * @param facing the way the block faces
+     * @param cell the full-resolution block for the bridge table
      * @param family its weapon family
      */
-    record Mount(double x, double y, double z, BlockFacing facing, WeaponFamily family) {
+    record Mount(double x, double y, double z, BlockFacing facing, WeaponFamily family, BlockCell cell) {
     }
 
     /**
@@ -174,7 +175,7 @@ final class OwnShipHull {
             double gy = (aim.cell().y() - extent.min().y() + 0.5) / step;
             double gz = (aim.cell().z() - extent.min().z() + 0.5) / step;
             mounts.add(new Mount((gx - nx / 2.0) * unit, (gy - ny / 2.0) * unit, (gz - nz / 2.0) * unit,
-                    aim.facing(), family.get()));
+                    aim.facing(), family.get(), aim.cell()));
         }
         return new Model(mesh, deck, dx, dz, nx * unit / 2.0, ny * unit / 2.0, nz * unit / 2.0, longest,
                 List.copyOf(mounts), List.copyOf(cameras));

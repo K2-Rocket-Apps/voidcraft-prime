@@ -8,7 +8,10 @@ import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
 import dev.voidcraft.domain.damage.DamageEngine;
 import dev.voidcraft.domain.damage.DamageState;
+import dev.voidcraft.domain.firecontrol.SeatAim;
 import dev.voidcraft.domain.launcher.LauncherSystem;
+import dev.voidcraft.model.projectile.ProjectileAim;
+import dev.voidcraft.model.sensor.ContactToken;
 import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.pointdefense.PointDefenseSystem;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
@@ -91,6 +94,7 @@ class LauncherFireHandlerTest {
 
     private ComponentRegistry components;
     private LauncherSystem launchers;
+    private final ProjectileAim choice = new ProjectileAim(new ModelVector(2, 4, 5), Rotation.IDENTITY);
     private ProjectileRegistry projectiles;
     private StationRegistry stations;
     private StationProtocol protocol;
@@ -174,7 +178,9 @@ class LauncherFireHandlerTest {
         bus.register(new WeaponFireHandler(components, weapons));
         PointDefenseSystem pointDefense = new PointDefenseSystem(components, allocation, projectiles, ports);
         bus.register(new PointDefenseModeHandler(components, pointDefense));
-        bus.register(new LauncherFireHandler(components, launchers));
+        SeatAim aim = (session, firingShip, at) -> Optional.of(new SeatAim.Target(ModelPoint.ORIGIN,
+                target().ship(), new ContactToken(4L), 1.0, Optional.empty(), Optional.of(choice)));
+        bus.register(new LauncherFireHandler(components, launchers, FireCommandObserver.NONE, aim));
         // Issue #30 declares an atmosphere door kind this suite never submits either; start()'s
         // "every declared kind has a handler" invariant still needs one registered.
         bus.register(StationTestSupport.unexercised(
@@ -248,6 +254,10 @@ class LauncherFireHandlerTest {
         bus.register(StationTestSupport.unexercised(StationCommandKinds.DRONE_FABRICATE));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.DRONE_CANCEL_FABRICATION));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.DRONE_SERVICE));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.SENSOR_MARK_SUBSYSTEM));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.SENSOR_SET_FIRE_CONTROL_MODE));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.SENSOR_SCAN_TARGET));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.SENSOR_SET_SCAN_FOCUS));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.POWER_RELEASE_LIFE_SUPPORT_LOCK));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.NAV_INTERCEPT));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.NAV_SET_ROUTE));
@@ -297,6 +307,21 @@ class LauncherFireHandlerTest {
         launchers.resolveLaunches(handle(), now);
         assertEquals(DamageProvenance.station(GUNNER, ship, GUNNER_SESSION),
                 projectiles.ownedByShip(ship).get(0).provenance().orElseThrow());
+        assertEquals(Optional.of(choice), projectiles.ownedByShip(ship).get(0).guidanceAim());
+    }
+
+    @Test
+    void aDifferentTargetCannotInheritTheSeatsChosenPoint() {
+        ComponentRecord launcher = registerLauncher(readyState());
+        registerMagazine(launcher.key(), new MagazineState(3, 0, MunitionKind.MISSILE));
+        seat(GUNNER_SESSION, GUNNER, tactical);
+        protocol.acquire(GUNNER_SESSION, stamp()).orElseThrow();
+        TickStamp now = stamp();
+        bus.submit(launchEnvelope(GUNNER_SESSION, 1L, tactical, launcher.key(),
+                Optional.of(new TargetRef(new ShipKey(100L))), FORWARD), now);
+        assertEquals(CommandStatus.APPLIED, bus.drain(now).get(0).status());
+        launchers.resolveLaunches(handle(), now);
+        assertEquals(Optional.empty(), projectiles.ownedByShip(ship).get(0).guidanceAim());
     }
 
     @Test

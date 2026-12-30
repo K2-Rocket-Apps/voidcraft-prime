@@ -241,20 +241,27 @@ class KnowledgeLedgerTest {
     void sharingDoesNotWidenDisclosure() {
         KnowledgeLedger ledger = ledger();
         ObserverContext scanner = SensorFixtures.science(1L);
-        ObserverContext gunner = SensorFixtures.tactical(2L);
+        ObserverContext pilot = SensorFixtures.helm(2L);
+        ObserverContext gunner = SensorFixtures.tactical(3L);
         ledger.register(scanner);
+        ObserverKnowledge pilotKnowledge = ledger.register(pilot);
         ObserverKnowledge gunnerKnowledge = ledger.register(gunner);
         ledger.observe(scanner.id(), observation(SensorFixtures.TARGET, ScanTier.DEEP, 1));
         ledger.share(new TickStamp(1), 64);
 
-        ContactRecord received = gunnerKnowledge.of(SensorFixtures.TARGET).orElseThrow();
-        // Tactical holds SHIELDS and WEAPONS, never SENSORS. The Science officer's analysis must
-        // not end up in Tactical's store at all — the projector would refuse to disclose it, but a
-        // store that quietly accumulates other people's intelligence is one careless consumer away
-        // from a leak.
+        ContactRecord received = pilotKnowledge.of(SensorFixtures.TARGET).orElseThrow();
+        // The Helm holds neither SENSORS nor WEAPONS. The Science officer's analysis must not end
+        // up in the pilot's store at all — the projector would refuse to disclose it, but a store
+        // that quietly accumulates other people's intelligence is one careless consumer away from
+        // a leak.
         assertTrue(received.believed().stream().noneMatch(field -> field.field()
                         == dev.voidcraft.model.sensor.KnowledgeField.SHIELD_FREQUENCY_EXACT),
-                "the exact frequency is Science's, not Tactical's");
+                "the exact frequency is not the pilot's");
+        // ADR-0191 (plan 3.9, R1): Tactical earns everything Science does, so it keeps the shared frequency.
+        assertTrue(gunnerKnowledge.of(SensorFixtures.TARGET).orElseThrow().believed().stream()
+                        .anyMatch(field -> field.field()
+                                == dev.voidcraft.model.sensor.KnowledgeField.SHIELD_FREQUENCY_EXACT),
+                "Tactical keeps what Science shared");
         assertTrue(received.believed().stream().noneMatch(field -> field.field()
                         == dev.voidcraft.model.sensor.KnowledgeField.CREW_COUNT));
         assertTrue(received.believed().stream().anyMatch(field -> field.field()

@@ -16,6 +16,10 @@ public final class PersonalCombatIds {
     /** The phaser rifle. */
     public static final ResourceLocation PHASER_RIFLE = id("phaser_rifle");
 
+    public static final ResourceLocation ANNIHILATOR = id("annihilator");
+
+    public static final ResourceLocation ANNIHILATOR_PLAYER = id("annihilator_player");
+
     /** The pistol's energy cell. */
     public static final ResourceLocation PISTOL_CELL = id("phaser_cell");
 

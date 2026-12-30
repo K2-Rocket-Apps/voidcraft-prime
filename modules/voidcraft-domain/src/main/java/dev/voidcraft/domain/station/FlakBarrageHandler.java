@@ -77,10 +77,14 @@ public final class FlakBarrageHandler implements StationCommandHandler {
         ComponentKey weapon = ((CommandTarget.OnComponent) command.envelope().target()).component();
         ModelVector boresight = ((CommandPayload.WeaponFireRequestPayload) command.envelope().payload())
                 .aimDirectionModel();
-        ModelVector line = components.get(weapon, command.envelope().ship().ship()).value()
+        Optional<ModelVector> directed = components.get(weapon, command.envelope().ship().ship()).value()
                 .flatMap(record -> designatedLine(command, record)
-                        .map(designated -> weapons.flakAimToward(record, designated, true)))
-                .orElse(boresight);
+                        .map(designated -> weapons.flakAimToward(record, designated, true)));
+        if (directed.isEmpty() && aim.requiresSolution(command.session(), command.envelope().ship())) {
+            return Optional.of(StationFault.of(StationFaultCode.TARGET_UNAVAILABLE,
+                    command.session().ship(), command.session().station()));
+        }
+        ModelVector line = directed.orElse(boresight);
         WeaponResult<Void> result = weapons.requestFlakBarrage(
                 WeaponCommandOrigin.SERVER, command.envelope().ship(), weapon, line,
                 StationAttackPrincipal.from(command), command.envelope().sequence(), command.tick());

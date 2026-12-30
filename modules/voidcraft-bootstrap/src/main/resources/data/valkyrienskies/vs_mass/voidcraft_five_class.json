@@ -50,6 +50,26 @@
     "friction": 0.5
   },
   {
+    "block": "voidcraft:fire_control_array_supercapital",
+    "mass": 4000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:fire_control_array_strategic",
+    "mass": 12000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:structural_scanner_supercapital",
+    "mass": 4000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:structural_scanner_strategic",
+    "mass": 12000.0,
+    "friction": 0.5
+  },
+  {
     "block": "voidcraft:thruster_supercapital",
     "mass": 4000.0,
     "friction": 0.5
@@ -307,6 +327,56 @@
   {
     "block": "voidcraft:strategic_armor",
     "mass": 6000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:long_range_array_supercapital",
+    "mass": 4000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:long_range_array_strategic",
+    "mass": 12000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:planet_scanner_supercapital",
+    "mass": 4000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:planet_scanner_strategic",
+    "mass": 12000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:deep_planet_scanner_supercapital",
+    "mass": 4000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:deep_planet_scanner_strategic",
+    "mass": 12000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:stellar_scanner_supercapital",
+    "mass": 4000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:stellar_scanner_strategic",
+    "mass": 12000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:space_sensor_supercapital",
+    "mass": 4000.0,
+    "friction": 0.5
+  },
+  {
+    "block": "voidcraft:space_sensor_strategic",
+    "mass": 12000.0,
     "friction": 0.5
   }
 ]

@@ -111,7 +111,8 @@ public final class SpoofOverlay {
         ContactEstimate estimate = effect.falseEstimate().orElse(observation.estimate());
         List<BelievedField> believed = new ArrayList<>(observation.believed().size());
         for (BelievedField field : observation.believed()) {
-            if (effect.suppressed().contains(field.field())) {
+            if (effect.suppressed().contains(field.field()) || field.field() == KnowledgeField.SHIELD_ASPECT
+                    || field.field() == KnowledgeField.HULL_POLARIZATION) {
                 continue;
             }
             Optional<BelievedField> kept = rebuilt(field, estimate, tier);

@@ -125,14 +125,20 @@ public final class WeaponFireHandler implements StationCommandHandler {
                 .filter(WeaponExtension.class::isInstance)
                 .map(extension -> ((WeaponExtension) extension).kind() == WeaponKind.FLAK)
                 .orElse(false);
+        Optional<ModelVector> directed = phaser || flak ? phaserAim(command, record.orElseThrow()) : Optional.empty();
+        if ((phaser || flak) && directed.isEmpty() && aim.isPresent()
+                && aim.get().requiresSolution(command.session(), command.envelope().ship())) {
+            return Optional.of(StationFault.of(StationFaultCode.TARGET_UNAVAILABLE,
+                    command.session().ship(), command.session().station()));
+        }
         ModelVector aimDirection;
         if (phaser) {
-            aimDirection = phaserAim(command, record.orElseThrow()).orElse(requested);
+            aimDirection = directed.orElse(requested);
         } else if (flak) {
             // Issue #716: a flak shot goes toward the seat's designation, turned in to the cannon's arc, exactly
             // as a Barrage does; the payload's line (the cannon's facing, from a console) only when none.
             ComponentRecord cannon = record.orElseThrow();
-            aimDirection = phaserAim(command, cannon)
+            aimDirection = directed
                     .map(line -> weapons.flakAimToward(cannon, line, false))
                     .orElse(requested);
         } else {

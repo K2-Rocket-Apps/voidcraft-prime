@@ -29,6 +29,41 @@ class TruthReductionTest {
                 SensorFixtures.geometry(), tier, grants);
     }
 
+    @Test
+    void onlyADeepTacticalReadingNamesASparseBankWithoutAddingRows() {
+        var hull = SensorFixtures.truth();
+        var bank = ShipTruth.of(hull.ship(), hull.position(), hull.velocity(), hull.sizeMetres())
+                .raisedFace(dev.voidcraft.model.shield.ShieldRegion.PORT, 612)
+                .raisedFace(dev.voidcraft.model.shield.ShieldRegion.DORSAL, 943).build();
+        var fields = TruthReduction.reduce(bank, SensorFixtures.estimate(), SensorFixtures.geometry(),
+                ScanTier.DEEP, TACTICAL).stream().filter(b -> b.field() == KnowledgeField.SHIELD_REGION_CHARGE)
+                .map(b -> ((DisclosedValue.Exact) b.value()).value()).toList();
+        assertEquals(2, fields.size());
+        var reading = dev.voidcraft.model.sensor.ShieldFaceReading.decode(fields.get(0)).orElseThrow();
+        assertEquals(2, reading.face());
+        assertEquals(20, reading.mask());
+        assertEquals(612, reading.permille());
+        assertEquals(943, dev.voidcraft.model.sensor.ShieldFaceReading.charge(fields.get(1)));
+        assertTrue(dev.voidcraft.model.sensor.ShieldFaceReading.decode(612).isEmpty());
+        var science = TruthReduction.reduce(bank, SensorFixtures.estimate(), SensorFixtures.geometry(),
+                ScanTier.DEEP, SCIENCE);
+        assertTrue(carriesExact(science, 612));
+        assertTrue(carriesExact(science, 943));
+        assertFalse(carriesExact(science, fields.get(0)));
+        assertTrue(TruthReduction.reduce(bank, SensorFixtures.estimate(), SensorFixtures.geometry(),
+                ScanTier.BETTER, TACTICAL).stream().noneMatch(b -> b.field() == KnowledgeField.SHIELD_REGION_CHARGE));
+        assertTrue(TruthReduction.reduce(bank, SensorFixtures.estimate(), SensorFixtures.geometry(),
+                ScanTier.DEEP, NONE).stream().noneMatch(b -> b.field() == KnowledgeField.SHIELD_REGION_CHARGE));
+    }
+
+    @Test
+    void subsystemPagesRequireADeepWeaponsSeat() {
+        assertTrue(SurveyDetail.admits(ScanTier.DEEP, TACTICAL));
+        assertFalse(SurveyDetail.admits(ScanTier.BETTER, TACTICAL));
+        assertFalse(SurveyDetail.admits(ScanTier.DEEP, NONE));
+        assertFalse(SurveyDetail.admits(ScanTier.DEEP, SCIENCE));
+    }
+
     private static boolean carriesExact(List<BelievedField> believed, long value) {
         return believed.stream().anyMatch(field ->
                 field.value() instanceof DisclosedValue.Exact exact && exact.value() == value);
@@ -204,14 +239,16 @@ class TruthReductionTest {
     }
 
     @Test
-    @DisplayName("a deep Science scan is the only reduction that carries the exact frequency")
+    @DisplayName("a deep Science or Tactical scan carries the exact frequency, and no shallower one does")
     void deepScienceEarnsTheFrequency() {
         assertTrue(carriesExact(reduce(ScanTier.DEEP, SCIENCE), SensorFixtures.SECRET_FREQUENCY));
-        assertFalse(carriesExact(reduce(ScanTier.DEEP, TACTICAL), SensorFixtures.SECRET_FREQUENCY));
+        // ADR-0191 (plan 3.9, R1): Tactical is told everything Science is.
+        assertTrue(carriesExact(reduce(ScanTier.DEEP, TACTICAL), SensorFixtures.SECRET_FREQUENCY));
+        assertFalse(carriesExact(reduce(ScanTier.BETTER, TACTICAL), SensorFixtures.SECRET_FREQUENCY));
     }
 
     @Test
-    @DisplayName("a deep Tactical scan earns mount cells and weakness, and nothing Science-gated")
+    @DisplayName("a deep Tactical scan earns mount cells and weakness, and every Science-gated field (ADR-0191)")
     void deepTacticalEarnsGunneryData() {
         List<BelievedField> believed = reduce(ScanTier.DEEP, TACTICAL);
         assertTrue(believed.stream()
@@ -219,9 +256,9 @@ class TruthReductionTest {
         assertTrue(believed.stream()
                 .anyMatch(field -> field.field() == KnowledgeField.STRUCTURAL_WEAKNESS));
         assertTrue(believed.stream()
-                .noneMatch(field -> field.field() == KnowledgeField.SUBSYSTEM_CELLS));
+                .anyMatch(field -> field.field() == KnowledgeField.SUBSYSTEM_CELLS));
         assertTrue(believed.stream()
-                .noneMatch(field -> field.field() == KnowledgeField.CREW_COUNT));
+                .anyMatch(field -> field.field() == KnowledgeField.CREW_COUNT));
     }
 
     @Test

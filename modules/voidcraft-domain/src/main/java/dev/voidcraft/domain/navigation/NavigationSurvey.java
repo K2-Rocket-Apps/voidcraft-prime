@@ -49,8 +49,23 @@ public final class NavigationSurvey {
      * @return how many levels rose
      */
     public int observe(ShipKey ship, RouteOrigin origin, long tick) {
+        return observe(ship, origin, tick, InstrumentReach.NONE);
+    }
+
+    /**
+     * The plain survey, then what her instruments add (ADR-0184 D5). Bounded as the plain survey is, plus the systems
+     * within {@link InstrumentReach#MAX_LANES} lanes and their bodies.
+     *
+     * @param ship the ship
+     * @param origin where the server holds her
+     * @param tick the celestial tick
+     * @param reach what her working survey instruments add
+     * @return how many levels rose
+     */
+    public int observe(ShipKey ship, RouteOrigin origin, long tick, InstrumentReach reach) {
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(origin, "origin");
+        Objects.requireNonNull(reach, "reach");
         int raised = 0;
         if (origin instanceof RouteOrigin.InSpace inSpace) {
             raised += raise(ship, inSpace.system(), ChartLevel.SURVEYED);
@@ -63,16 +78,62 @@ public final class NavigationSurvey {
             for (CelestialKey body : catalog.bodiesIn(inSpace.system())) {
                 Destination destination = catalog.destination(body).orElseThrow();
                 Optional<WorldPoint> at = space.worldPositionOf(body, tick);
-                boolean near = at.isPresent() && RouteOrigin.distance(at.get(), inSpace.position())
-                        <= destination.arrivalRadiusMetres() + catalog.surveyRangeMetres();
-                raised += subtree(ship, body, near ? ChartLevel.SURVEYED : ChartLevel.CHARTED);
+                double distance = at.isPresent() ? RouteOrigin.distance(at.get(), inSpace.position())
+                        : Double.POSITIVE_INFINITY;
+                boolean near = distance <= destination.arrivalRadiusMetres() + catalog.surveyRangeMetres();
+                boolean scanned = distance <= destination.arrivalRadiusMetres() + reach.bodySurveyMetres();
+                ChartLevel level = scanned && reach.resolve() ? ChartLevel.RESOLVED
+                        : near || scanned || reach.wholeSystem() ? ChartLevel.SURVEYED : ChartLevel.CHARTED;
+                raised += subtree(ship, body, level);
             }
+            raised += lanes(ship, inSpace.system(), reach);
         } else {
             CelestialKey body = ((RouteOrigin.OnSurface) origin).body();
             if (catalog.destination(body).isEmpty()) {
                 return 0;
             }
             raised += subtree(ship, body, ChartLevel.SURVEYED);
+        }
+        return raised;
+    }
+
+    /** The systems out along her charted lanes, breadth first, to the reach's depth; their bodies with them. */
+    private int lanes(ShipKey ship, CelestialKey here, InstrumentReach reach) {
+        int depth = Math.max(Math.max(reach.chartLanes(), reach.surveyLanes()), reach.laneStars() ? 1 : 0);
+        if (depth == 0) {
+            return 0;
+        }
+        int raised = 0;
+        java.util.Set<CelestialKey> seen = new java.util.HashSet<>(java.util.List.of(here));
+        java.util.List<CelestialKey> ring = java.util.List.of(here);
+        for (int lanesOut = 1; lanesOut <= depth; lanesOut++) {
+            java.util.List<CelestialKey> next = new java.util.ArrayList<>();
+            for (CelestialKey from : ring) {
+                for (dev.voidcraft.model.navigation.Lane lane : catalog.lanesOf(from)) {
+                    if (knowledge.levelOf(ship, lane, catalog) == ChartLevel.UNCHARTED) {
+                        continue;
+                    }
+                    CelestialKey there = lane.otherEnd(from);
+                    if (seen.add(there)) {
+                        next.add(there);
+                    }
+                }
+            }
+            for (CelestialKey system : next) {
+                boolean survey = lanesOut <= reach.surveyLanes();
+                ChartLevel systemLevel = survey || (lanesOut == 1 && reach.laneStars()) ? ChartLevel.SURVEYED
+                        : lanesOut <= reach.chartLanes() ? ChartLevel.CHARTED : ChartLevel.UNCHARTED;
+                if (systemLevel == ChartLevel.UNCHARTED) {
+                    continue;
+                }
+                raised += raise(ship, system, systemLevel);
+                if (survey || lanesOut <= reach.chartLanes()) {
+                    for (CelestialKey body : catalog.bodiesIn(system)) {
+                        raised += subtree(ship, body, survey ? ChartLevel.SURVEYED : ChartLevel.CHARTED);
+                    }
+                }
+            }
+            ring = next;
         }
         return raised;
     }

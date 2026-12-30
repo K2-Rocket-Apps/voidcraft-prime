@@ -921,3 +921,8 @@ soak, which needs a reference server, and is inherited by Issue #49.
 - [Architecture Plan](../ARCHITECTURE_PLAN.md)
 - [Self-hosted runner operations](../RUNNERS.md)
 - [Agent working agreement](../../AGENTS.md)
+
+## Tactical amendment
+
+The patrol Tactical mean is 12 KiB/s. All tick and p95 ceilings remain in force.
+See [ADR-0191](0191-tactical-analysis-and-aim.md) for the wire contract and tests.

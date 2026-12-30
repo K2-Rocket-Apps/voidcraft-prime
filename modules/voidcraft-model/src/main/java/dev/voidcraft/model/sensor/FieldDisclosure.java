@@ -143,7 +143,29 @@ public record FieldDisclosure(
         if (precisionAt(tier) == DisclosurePrecision.ABSENT) {
             return false;
         }
-        return requiredDomain.isEmpty() || grants.contains(requiredDomain.get());
+        return admits(grants);
+    }
+
+    /**
+     * Whether a role holding {@code grants} passes this row's role gate, whatever the tier.
+     *
+     * <p>A row gated on {@code SENSORS} also admits {@code WEAPONS}: Tactical is told everything Science is (the
+     * owner's answer to the targeting plan's Q1 and Q7, rule R1, amending ADR-0031's matrix). The widening is one way:
+     * a row gated on {@code WEAPONS} still admits only {@code WEAPONS}, so Science is not given the mount and
+     * weak-point
+     * fields by it. Every reader of a row's gate asks this method, so the rule is written once.
+     *
+     * @param grants the command domains the observer's role holds
+     * @return true when the role gate is satisfied
+     */
+    public boolean admits(Set<CommandDomain> grants) {
+        Objects.requireNonNull(grants, "grants");
+        if (requiredDomain.isEmpty()) {
+            return true;
+        }
+        CommandDomain required = requiredDomain.get();
+        return grants.contains(required)
+                || (required == CommandDomain.SENSORS && grants.contains(CommandDomain.WEAPONS));
     }
 
     private static void requireNonDecreasing(

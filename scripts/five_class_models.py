@@ -96,7 +96,9 @@ BUDGETS = {
     "beam_mount": 110, "spinal_mount": 120, "phaser_array": 110, "nullstar_launcher": 120, "launcher_mount": 110,
     "launcher_magazine": 110, "pointdefense_mount": 110, "flak_cannon": 90, "thruster": 100, "main_engine": 110,
     "lift_engine": 100, "reactor_core": 120, "power_storage": 110, "power_conduit": 60, "shield_emitter": 110,
-    "search_array": 100, "survey_array": 100, "life_support_unit": 110, "jammer_array": 110, "decoy_launcher": 110,
+    "search_array": 100, "survey_array": 100, "fire_control_array": 100, "life_support_unit": 110,
+    "structural_scanner": 110,
+    "jammer_array": 110, "decoy_launcher": 110,
     "gravity_generator": 110, "warp_coil": 110, "tractor_emitter": 110, "hull_field_emitter": 110,
     "cloaking_device": 110, "transporter_core": 100, "pattern_buffer": 100, "transporter_inhibitor": 90,
     "holo_projector": 110,
@@ -230,7 +232,12 @@ def _turned(point, axis, angle, origin):
     """Turns a point about an axis through an origin, by degrees, the way Minecraft's element rotation does."""
     if not angle:
         return point
-    c, s = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+    # The CRT and libm disagree by one ulp on sin(radians(45)). Keep the baked element basis
+    # identical on both platforms so a shadow probe on a face cannot change the packed atlas.
+    if abs(angle) == 45:
+        c, s = 0.7071067811865476, math.copysign(0.7071067811865475, angle)
+    else:
+        c, s = math.cos(math.radians(angle)), math.sin(math.radians(angle))
     x, y, z = (point[i] - origin[i] for i in range(3))
     x, y, z = {"x": (x, y * c - z * s, y * s + z * c), "y": (x * c + z * s, y, z * c - x * s),
                "z": (x * c - y * s, x * s + y * c, z)}[axis]
@@ -366,7 +373,8 @@ PROUD_SIDE = 2
 OUTSIDE_FAMILIES = {
     "beam_mount", "spinal_mount", "phaser_array", "nullstar_launcher", "launcher_mount", "pointdefense_mount",
     "flak_cannon", "thruster", "main_engine", "lift_engine", "shield_emitter", "search_array", "survey_array",
-    "jammer_array", "decoy_launcher", "tractor_emitter", "hull_field_emitter",
+    "fire_control_array", "jammer_array",
+    "structural_scanner", "decoy_launcher", "tractor_emitter", "hull_field_emitter",
 }
 RULES = ("holes", "gaps", "culling", "proud", "pixels", "budget")
 

@@ -5,6 +5,7 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerData;
+import net.minecraft.world.inventory.DataSlot;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
@@ -18,6 +19,7 @@ import org.jetbrains.annotations.Nullable;
 public final class ScienceConsoleMenu extends AbstractContainerMenu implements ConsoleMenu {
 
     private final ContainerData data;
+    private final DataSlot focus;
     @Nullable
     private final BridgeStationBlockEntity blockEntity;
 
@@ -40,6 +42,26 @@ public final class ScienceConsoleMenu extends AbstractContainerMenu implements C
         this.data = data;
         this.blockEntity = blockEntity;
         addDataSlots(data);
+        // Unlike the shared array selector, this value belongs to the observer opening this exact menu.
+        focus = addDataSlot(new DataSlot() {
+            private int word;
+
+            @Override
+            public int get() {
+                if (blockEntity == null) {
+                    return word;
+                }
+                return blockEntity.sessionOf(inventory.player)
+                        .flatMap(session -> blockEntity.boundShip().flatMap(ship -> BridgeStationBridge.statusSource()
+                                .flatMap(source -> source.scanFocus(session, ship))))
+                        .map(ScienceFocusButtons::word).orElse(0);
+            }
+
+            @Override
+            public void set(int value) {
+                word = value;
+            }
+        });
     }
 
     /**
@@ -50,6 +72,11 @@ public final class ScienceConsoleMenu extends AbstractContainerMenu implements C
      */
     public int status(int index) {
         return data.get(index);
+    }
+
+    /** This seat's feedback, empty when using automatic selection. */
+    public Optional<dev.voidcraft.model.sensor.ScanFocusReadout> scanFocus() {
+        return ScienceFocusButtons.decode(focus.get());
     }
 
     @Override

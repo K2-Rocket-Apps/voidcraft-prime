@@ -62,7 +62,14 @@ import dev.voidcraft.model.firecontrol.BankSelector;
 import dev.voidcraft.model.firecontrol.FireMount;
 import dev.voidcraft.model.firecontrol.FireRefusal;
 import dev.voidcraft.model.firecontrol.WeaponBank;
+import dev.voidcraft.model.launcher.LauncherExtension;
 import dev.voidcraft.model.launcher.LauncherFault;
+import dev.voidcraft.model.launcher.LauncherState;
+import dev.voidcraft.model.launcher.MagazineExtension;
+import dev.voidcraft.model.launcher.MagazineState;
+import dev.voidcraft.model.projectile.MunitionKind;
+import dev.voidcraft.model.projectile.ProjectileAim;
+import dev.voidcraft.model.projectile.ProjectileState;
 import dev.voidcraft.model.lock.TargetRef;
 import dev.voidcraft.model.pointdefense.PointDefenseExtension;
 import dev.voidcraft.model.pointdefense.PointDefenseMode;
@@ -143,6 +150,8 @@ class WeaponBankFireHandlerAuthorityTest {
 
     private ComponentRegistry components;
     private WeaponSystem weapons;
+    private LauncherSystem launchers;
+    private Optional<ProjectileAim> guidanceAim = Optional.empty();
     private StationRegistry stations;
     private StationProtocol protocol;
     private StationCommandBus bus;
@@ -157,6 +166,7 @@ class WeaponBankFireHandlerAuthorityTest {
     private List<SeatAim.Target> tracks = List.of();
     /** Where the first gunner believes its designation is; a test may move it. */
     private ModelPoint designation = TARGET;
+    private boolean unavailableOrder;
     private long tick = 1L;
     private long sequence;
 
@@ -187,7 +197,7 @@ class WeaponBankFireHandlerAuthorityTest {
                 Optional.empty());
         ProjectileRegistry projectiles = new ProjectileRegistry();
         weapons.useFlakLaunch(new FlakLaunch(projectiles, FlakLaunch.FuseRange.NONE, Optional.empty()));
-        LauncherSystem launchers = new LauncherSystem(components, allocation, projectiles, ports);
+        launchers = new LauncherSystem(components, allocation, projectiles, ports);
         PointDefenseSystem pointDefense = new PointDefenseSystem(components, allocation, projectiles, ports);
         WeaponBankIndex banks = new WeaponBankIndex(components);
         components.addCommitListener(banks);
@@ -196,9 +206,15 @@ class WeaponBankFireHandlerAuthorityTest {
         SeatAim aim = new SeatAim() {
             @Override
             public Optional<Target> designated(StationSession session, ShipHandle seatShip, TickStamp now) {
-                return session.key().equals(GUNNER_SESSION)
-                        ? Optional.of(new SeatAim.Target(designation, OTHER_SHIP, new ContactToken(7L)))
+                return session.key().equals(GUNNER_SESSION) && !unavailableOrder
+                        ? Optional.of(new SeatAim.Target(designation, OTHER_SHIP, new ContactToken(7L),
+                                1.0, Optional.empty(), guidanceAim))
                         : Optional.empty();
+            }
+
+            @Override
+            public boolean requiresSolution(StationSession session, ShipHandle seatShip) {
+                return unavailableOrder;
             }
 
             @Override
@@ -247,6 +263,19 @@ class WeaponBankFireHandlerAuthorityTest {
         assertEquals(List.of(FireRefusal.NOT_BEARING, FireRefusal.NOT_BEARING), observed.refusals());
         assertFalse(charged(bow.key()), "the bearing array spent its shot");
         assertTrue(charged(port.key()) && charged(aft.key()), "the others were never asked to fire");
+    }
+
+    @Test
+    void anUnavailableSalvoCannotBecomeABlindBankPress() {
+        ComponentRecord bow = readyPhaser(new BlockCell(0, 5, 0), BOW);
+        seatAndLease(GUNNER_SESSION, GUNNER, tactical);
+        unavailableOrder = true;
+        bankFire(GUNNER_SESSION, tactical, ship, BankSelector.ALL_BEARING, AimMode.DESIGNATION_OR_BORESIGHT);
+        assertTrue(observed.fired().isEmpty());
+        assertEquals(List.of(FireRefusal.NO_DESIGNATION), observed.refusals());
+        assertTrue(charged(bow.key()));
+        bankFire(GUNNER_SESSION, tactical, ship, BankSelector.ALL_BEARING, AimMode.BORESIGHT);
+        assertEquals(List.of(bow.key()), observed.fired(), "explicit blind fire remains a separate choice");
     }
 
     @Test
@@ -484,6 +513,32 @@ class WeaponBankFireHandlerAuthorityTest {
             return submitted;
         }
         return bus.drain(now).get(0);
+    }
+
+    @Test
+    void aBankPressCarriesItsSolvedAimThroughLaunch() {
+        LauncherState ready = new LauncherState(0, 0, ThermalAlarmLevel.NOMINAL, true);
+        MunitionKind kind = MunitionKind.MISSILE;
+        ComponentRecord tube = components.register(ship, LauncherTypes.LAUNCHER_MOUNT,
+                new ComponentPlacement(new BlockCell(0, 5, 0), BOW), new ComponentHealth(100, 100),
+                ComponentOperatingState.OPERATIONAL,
+                Optional.of(new LauncherExtension(LauncherTypes.LAUNCHER_MOUNT, kind, ready)),
+                ComponentCause.FIXTURE, stamp()).orElseThrow();
+        components.register(ship, LauncherTypes.MAGAZINE,
+                new ComponentPlacement(new BlockCell(1, 5, 0), UP), new ComponentHealth(100, 100),
+                ComponentOperatingState.OPERATIONAL,
+                Optional.of(new MagazineExtension(LauncherTypes.MAGAZINE, Optional.of(tube.key()), kind,
+                        new MagazineState(3, 0, kind))), ComponentCause.FIXTURE, stamp()).orElseThrow();
+        seatAndLease(GUNNER_SESSION, GUNNER, tactical);
+        guidanceAim = Optional.of(new ProjectileAim(new ModelVector(5, 1, -8), Rotation.IDENTITY));
+        CommandAcknowledgement ack = bankFire(GUNNER_SESSION, tactical, ship, BankSelector.ALL_BEARING,
+                AimMode.DESIGNATION);
+        assertEquals(CommandStatus.APPLIED, ack.status(), ack.toString());
+
+        ProjectileState launched = launchers.resolveLaunches(handle(), stamp()).get(0).orElseThrow();
+        assertEquals(Optional.of(new TargetRef(OTHER_SHIP)), launched.target());
+        assertEquals(guidanceAim, launched.guidanceAim());
+        assertTrue(launched.provenance().isPresent());
     }
 
     private ComponentRecord readyPhaser(BlockCell cell, ModelVector facing) {

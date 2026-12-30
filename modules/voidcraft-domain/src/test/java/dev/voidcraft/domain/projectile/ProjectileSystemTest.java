@@ -45,6 +45,7 @@ import dev.voidcraft.model.lock.LockQualityView;
 import dev.voidcraft.model.lock.LockState;
 import dev.voidcraft.model.lock.TargetRef;
 import dev.voidcraft.model.projectile.GuidanceMode;
+import dev.voidcraft.model.projectile.ProjectileAim;
 import dev.voidcraft.model.projectile.ProjectileKey;
 import dev.voidcraft.model.projectile.ProjectilePhase;
 import dev.voidcraft.model.projectile.ProjectileState;
@@ -60,6 +61,8 @@ import dev.voidcraft.model.ship.ShipLifecycleTransition;
 import dev.voidcraft.model.shield.ShieldFrequencyTuning;
 import dev.voidcraft.model.shield.ShieldTuning;
 import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.time.TickStamp;
@@ -574,6 +577,63 @@ class ProjectileSystemTest {
         assertTrue(damage.isEmpty(),
                 "a decoy must never author damage: hit validation is spatial, and there is no "
                         + "hull at a decoy's position to claim the round");
+    }
+
+    private void launchOffsetAt(ShipKey target) {
+        ProjectileAim aim = new ProjectileAim(new ModelVector(0, 120, 0), Rotation.IDENTITY);
+        spawn(new ProjectileState(new ProjectileKey(1L), OWNER_SHIP, new ComponentKey(1L),
+                ProjectileTuning.torpedoDefaults(), Optional.of(new TargetRef(target)), WorldPoint.ORIGIN,
+                new WorldVector(10, 0, 0), 0, LockQuality.NONE, ProjectilePhase.IN_FLIGHT,
+                new TickStamp(0L), 1L, Optional.empty(), Optional.of(aim)));
+    }
+
+    @Test
+    void theChosenPointTurnsWithBeliefAndSurvivesLossAndReacquisition() {
+        world.registerShip(TARGET_SHIP, new WorldPoint(300, 0, -600), WorldVector.ZERO);
+        newSystem((observer, target, tick) -> {
+            if (tick.tick() == 2L) {
+                return LockQualityView.none(target, tick);
+            }
+            Rotation turn = Rotation.ofAxisAngle(1, 0, 0, Math.PI / 2);
+            return new LockQualityView(target, LockQuality.FULL, LockState.LOCKED,
+                    Optional.of(new WorldPoint(300, 0, 0)), Optional.of(WorldVector.ZERO), tick,
+                    tick.tick() > 2L ? Optional.of(turn) : Optional.empty());
+        });
+        launchOffsetAt(TARGET_SHIP);
+        tickAll(new TickStamp(1L));
+        ProjectileState first = projectiles.get(new ProjectileKey(1L)).orElseThrow();
+        assertTrue(first.velocity().y() > 0, "initial solved offset must survive launch");
+        tickAll(new TickStamp(2L));
+        ProjectileState lost = projectiles.get(first.key()).orElseThrow();
+        assertEquals(first.guidanceAim(), lost.guidanceAim());
+        assertEquals(0.0, lost.velocity().z(), 1e-9, "coast until the lock returns");
+        tickAll(new TickStamp(3L));
+        ProjectileState regained = projectiles.get(first.key()).orElseThrow();
+        assertTrue(regained.velocity().z() > 0, "the new belief moves the chosen point around the hull");
+        assertEquals(LockQuality.FULL, regained.lastQuality());
+    }
+
+    @Test
+    void aChosenAimWithoutBeliefCannotUseServerKinematics() {
+        world.registerShip(TARGET_SHIP, new WorldPoint(300, -600, 0), WorldVector.ZERO);
+        newSystem(ALWAYS_FULL_QUALITY);
+        launchOffsetAt(TARGET_SHIP);
+        tickAll(new TickStamp(1L));
+        assertEquals(0.0, projectiles.get(new ProjectileKey(1L)).orElseThrow().velocity().y(), 1e-9);
+    }
+
+    @Test
+    void aMovingDecoyWithNoFrameStillDrawsAnAimedRound() {
+        ShipKey phantom = DecoyIdentity.ofSequence(0L);
+        newSystem((observer, target, tick) -> LockQualityView.believing(target, LockQuality.FULL,
+                LockState.LOCKED, new WorldPoint(300, -120, tick.tick() * 10), new WorldVector(0, 0, 200), tick));
+        launchOffsetAt(phantom);
+        for (long tick = 1; tick <= 5; tick++) {
+            tickAll(new TickStamp(tick));
+        }
+        ProjectileState flown = projectiles.get(new ProjectileKey(1L)).orElseThrow();
+        assertTrue(flown.position().z() > 0.0);
+        assertEquals(0.0, flown.position().y(), 1e-9, "use the last solved offset on the moving belief");
     }
 
     private void spawn(ProjectileState state) {

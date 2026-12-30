@@ -7,24 +7,51 @@ wrong.
 
 ## The holographic console (the default since Issue #505)
 
-A Tactical console now opens the holographic console ([ADR-0135](decisions/0135-tactical-v3-target-page.md)
-Amendment 3): one screen over the whole window, laid out in its own units, with five pages on tabs and the number
-keys.
+The console opens on TARGET. Use a number key or click a tab. V advances one page.
+H opens Help. F makes the current view fill the table. I opens the camera and Y returns to TARGET.
+J opens the local page selector. O opens the command list for scan, pursue, fight all, centre and
+Science mark. Escape closes a panel or full view before it releases the seat.
+For a powered ship and opponents, use the [Windows playtest](../verification/tactical-holo/PLAYTEST.md).
 
-| Page | Key | What it shows |
+| Key | Page | Controls |
 |---|---|---|
-| Battlespace | 1 | A 3D holotank of what this seat's sensors hold round the ship as she lies: contacts as their disclosed hulls on stems (at the whole disclosed shell, sized from their size band against her own hull), trails, vectors and error clouds, the reticle on the designated one; her own ship and banks on the left; the target card and contact list on the right. Drag orbits, the wheel zooms, C steps the camera (free, top, chase, duel). |
-| Target | 2 | The designated contact as a solid hologram in its shield shell (or, while you designate nothing and ENGAGE ALL or a crewmate has a target, the ship's target, titled SHIP'S TARGET); a live TRACK CAM from her chase camera turned on it (when she has a working exterior camera); lock, range, rate, shield and hull bands; weak points, mounts and subsystems where the seat has earned them. |
-| Weapons | 3 | The fire control board: a card per weapon family, her footprint from above with the chosen family's mounts lit and an arc over each side that bears, six side keys (each a bank and its FIRE), the whole-ship keys, and the chosen family's mounts with their own FIRE keys. NULLSTAR asks twice. |
-| Defense | 4 | Her own six shield faces as a hex shell round her hull, each face's charge, trend, overcharge and window keys, the colour and power keys, and transport window approvals. |
-| View | 5 | The view out through her own exterior cameras: CHASE (drag swings it round her, wheel up pulls it back and wheel down brings it in, a new designation turns it on the target), each hull camera (drag turns it within its 45-degree gimbal), or your own eyes when she has none. The reticle flies to and locks on the designated contact; the corner shows the battlespace. C steps the camera. |
+| 1 | TARGET | T designates the next contact. Drag to orbit, right-drag to pan, scroll to zoom. Click the name to open MAP. |
+| 2 | MAP | Drag the holotank. Scroll to zoom. Click an observed contact to designate it. |
+| 3 | GUNS | Choose a weapon family, fire a bank or individual mount, or change the fire-control sensor mode. NULLSTAR has its own confirmation. |
+| 4 | SHIELDS | Inspect all six faces, charge, boost, colour, power and transport windows. |
+| 5 | CAMERA | HER follows the designated track. CHASE shows your own ship. C cycles available views. |
+| 6 | FLEET | Review the observed contacts and current designation. Linking and formation controls are unavailable. |
 
-The command bar on every page: NEXT TARGET (T), RELEASE (R), FIRE BEARING (Space), TORPEDO (G), ENGAGE ALL, the camera
-key (C), CLASSIC (H) and LEAVE SEAT (Esc). Every key sends the classic console's own button id through the station
-pipeline, so what the server allows and answers is unchanged.
+**Choose an aim.** Press T. A question mark means the seat lacks evidence. SCAN requests a survey
+array if one is available. Science can take it back. A passing ship can lose its lock or move out of view.
+Release with R. A selected system lights when the server returns the new aim.
 
-**The classic console below is kept for one release.** CLASSIC (or H) switches to it on the same menu for the session,
-H on the classic console switches back, and `-Dvoidcraft.tactical.layout=classic` opens it by default. The harnesses
+- SYSTEM groups parts visible in the current report. Shift+1 through Shift+5 select weapons, shields,
+  propulsion, power and sensors. Propulsion groups engines and thrusters where the scan only reports a family.
+- POWER selects generation and storage. Select a bus by letter to restrict the order to that scanned network.
+  Membership is versioned. Select again after a change. The current report holds 16 parts and up to eight buses.
+- BLOCK toggles individual parts. The BOX switch changes a drag into a selection of visible marks.
+  CUT clips the disclosed shape. It cannot reveal an unscanned room.
+- AREA chooses one of six hull regions. Click the hull to preview its region and double-click to designate it.
+- SHIP starts at generation, then weapons, remaining power and propulsion. Choose DESTROY and confirm
+  a second time for a whole ship. FOCUS concentrates the order and SPREAD divides eligible mounts across
+  up to eight points. Target selection alone never fires.
+
+**Fight.** Space fires bearing weapons. G requests a torpedo salvo. E toggles ENGAGE ALL, C opens or steps
+the camera and Esc leaves the seat. Check the SHIELDS or FLEET event line. A shot can
+fire and miss. The old single-button path still handles the classic controls. Block and network selections
+send a bounded mask or versioned label with a menu ID and contact token over `voidcraft:target_set`.
+The server checks the menu, ship, session, designation and disclosed entries before changing the order.
+A zero mask on MAP requests a fresh centre designation. The station resolves the token in that seat's
+observer ledger. Labels for individual enemy shield faces require six disclosed charges in region order.
+When the list is shorter there is no reliable mapping between the entries and the faces.
+
+**Listen.** Controls stay silent. A short sound follows a confirmed selection, a lock or a fresh analysis.
+The quieter combat sounds follow the station's fire results. Offline feedback requires a previously
+working part that now has zero health on the same contact. A missing scan does not count as damage.
+
+**The classic console below is kept for one release.** Open H then CLASSIC for the previous holographic screen.
+Its CLASSIC control opens the original panel. H on that panel returns to the new layout, and `-Dvoidcraft.tactical.layout=classic` opens it by default. The harnesses
 that look for the classic screen's class or click it by position pass that property (`verification/tactical-banks/`,
 `holo-consoles/`, `engage-console/`, `issue-286-viewscreen/`, `combat-fixes/`, `hull-defense/` and
 `scripts/moving-endeavour-smoke.py`). Those that press keys by button id through the menu
@@ -43,7 +70,9 @@ each run showed.
   (`HoloTargetReticle`): the same fly-in, bracket slam, closing rings, lock flash, degraded shake and shatter.
 - **The Science console** leads each contact row with the console's relation mark and shows a target card: the
   seat's own designation, or otherwise the ship's Tactical target, with its hologram, lock, range and closing rate
-  (`ScienceTargetCard`).
+  (`ScienceTargetCard`). A long-range array (ADR-0184 D9) adds contacts to the same picture: heard all round from
+  their emissions, never better than BASIC, so a contact only it holds shows no class until another array scans it.
+  The survey log of space objects is not on this console yet (Lumen's `survey_log`, `inspect survey`).
 - **The Tactical console's monitor face** wears the holographic style; its words are unchanged.
 
 ## Layout (classic console)
@@ -250,6 +279,28 @@ value blank and never shows zero. The reasons are:
 
 The disclosure matrix decides which reason applies. `TacticalConsolePresentationTest` covers the
 negative case for every section.
+
+## Fire-control arrays (ADR-0192)
+
+A **fire-control array** (`voidcraft:fire_control_array`, in all five classes) is a narrow, short, fast sensor that
+serves the guns: 800 m over 20 degrees, a sweep every 4 ticks, 90 W, never deeper than BETTER. It sees nothing the
+search array does not. What it earns is a position estimate a quarter as wide on the contact in its cone, so a shot
+laid on the believed position falls on a smaller box (ADR-0087 found small targets missed for want of this). A
+coarser look from another array does not undo that estimate for 10 ticks, and an analysis Science already holds keeps
+its depth and takes the tighter estimate.
+
+Its mode is Tactical's (plan rule R3): the holographic console's **Weapons** page has a **FIRE CONTROL** row under
+point defense with three keys, **PASSIVE**, **ACTIVE** and **FOCUSED** (buttons 52 to 54). A press sends
+`sensor.set_fire_control_mode` for every fire-control array the ship carries, and the lit key is the mode they share
+(none lit when they disagree). With no array fitted the keys are drawn unlit and their tooltip says so. Science's
+`sensor.set_mode` refuses a fire-control array, and Science's console no longer lists one. The classic layout and the
+command seat do not carry these keys yet. Lumen's `fire_control_mode` presses the same keys.
+
+The **structural scanner** (`voidcraft:structural_scanner`) is the opposite instrument and Science's: 400 m over 30
+degrees, a sweep every 40 ticks, very hot, 400 W, DEEP at best. Its signal falls to nothing at 400 m, so it analyses a
+silent hull only once brought within about 140 m. Its effects inside a regional analysis (more entries, deeper
+interior reach) wait for that analysis (ADR-0192 D6). `/voidcraftdev inspect sensors <ship>` shows every array's
+mode, heat and served watts, and which console sets it.
 
 ## Fire and Launch
 

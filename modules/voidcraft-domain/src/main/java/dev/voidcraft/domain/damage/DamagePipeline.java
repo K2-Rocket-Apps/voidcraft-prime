@@ -775,6 +775,11 @@ public final class DamagePipeline {
             return DamageResult.of(emptyPlan(hit, shield));
         }
         int remaining = shield.residual();
+        // This cause is minted by the server after validating the operator and active AX-07 stack.
+        // Keep real cell identities, component ownership and the persistent integrity scale.
+        MaterialProfile equivalent = hit.causeRef().startsWith("ax07/max/")
+                && (hit.kind() == DamageKind.RAY || hit.kind() == DamageKind.BLAST)
+                ? catalog.profileOf(new BlockTypeId("minecraft", "cobblestone")) : null;
         int armorSpent = 0;
         int toughnessSpent = 0;
         int stopped = 0;
@@ -833,7 +838,8 @@ public final class DamagePipeline {
             }
             MaterialProfile profile = catalog.profileOf(occupied.type());
             int integrityBefore = remainingIntegrity(cell, occupied.type(), profile);
-            CellStrike strike = PenetrationMath.strike(remaining, profile, integrityBefore);
+            CellStrike strike = equivalent == null ? PenetrationMath.strike(remaining, profile, integrityBefore)
+                    : equivalentStrike(remaining, profile, integrityBefore, equivalent);
             List<ComponentStrike> cellStrikes = strikesAt(cell, strike);
             int cellUnits = (strike.integrityRemoved() > 0 ? 1 : 0) + cellStrikes.size();
             if (Math.addExact(units, cellUnits) > maxUnits) {
@@ -855,9 +861,10 @@ public final class DamagePipeline {
                 dirty.add(cell);
             }
             if (strike.destroyed()) {
-                mutations.add(mutationFor(cell, profile.remnant()));
+                BlockTypeId remnant = equivalent == null ? profile.remnant() : equivalent.remnant();
+                mutations.add(mutationFor(cell, remnant));
                 dirty.add(cell);
-                if (profile.remnant().equals(BlockTypeId.AIR)) {
+                if (remnant.equals(BlockTypeId.AIR)) {
                     // Only a cell that actually becomes empty can sever the hull. A solid remnant
                     // still conducts, so counting it as a cut would report a false split.
                     emptied.add(cell);
@@ -950,6 +957,16 @@ public final class DamagePipeline {
                 List.of(),
                 List.of(),
                 false);
+    }
+
+    private static CellStrike equivalentStrike(int energy, MaterialProfile actual, int before,
+            MaterialProfile equivalent) {
+        // Round remaining health up on the temporary scale so any occupied block still costs energy.
+        int projected = (before * equivalent.integrity() + actual.integrity() - 1) / actual.integrity();
+        CellStrike strike = PenetrationMath.strike(energy, equivalent, projected);
+        int removed = strike.destroyed() ? before : before * strike.integrityRemoved() / projected;
+        return new CellStrike(energy, strike.armorSpent(), strike.toughnessSpent(), removed, strike.leftover(),
+                strike.stopped(), strike.destroyed());
     }
 
     private List<ComponentStrike> strikesAt(BlockCell cell, CellStrike strike) {

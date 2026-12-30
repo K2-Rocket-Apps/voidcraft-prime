@@ -435,5 +435,34 @@ class HelmNavigationStationTest {
             assertEquals(held.estimate().position().distanceTo(new WorldPoint(0, 64, 0)),
                     selection.rangeMetres().orElseThrow(), 1e-9);
         }
+
+        @Test
+        @DisplayName("a fix carries an outline only when the seat holds her silhouette and her box")
+        void theOutlineIsTheSilhouetteTheSeatHolds() {
+            SweepFixtures.World fixture = analysed(1L, StationRoles.HELM);
+            NavigableContacts contacts = new NavigableContacts(fixture.ledger, new NavTargetRegistry());
+            ContactRecord held = contact(fixture, 1L);
+            var target = new dev.voidcraft.model.helm.AutopilotTarget(new ObserverId(1L), held.token());
+            java.util.List<ShipKey> asked = new java.util.ArrayList<>();
+            dev.voidcraft.model.helm.HullOutline shell =
+                    new dev.voidcraft.model.helm.HullOutline(4.0, new double[] {0, 0, 10});
+            contacts.useOutlines((observer, ship, box, tier, observed, now) -> {
+                asked.add(ship);
+                return Optional.of(shell);
+            });
+
+            assertTrue(contacts.fixOf(target, TICK).orElseThrow().outline().isEmpty(), "no box, nothing to lay it on");
+            contacts.useHulls(ship -> Optional.of(dev.voidcraft.model.helm.HullBox.of(
+                    new dev.voidcraft.model.space.ShipFrame(new dev.voidcraft.model.space.DimensionKey("minecraft",
+                            "overworld"), dev.voidcraft.model.space.ModelPoint.ORIGIN, new WorldPoint(0, 64, -200),
+                            dev.voidcraft.model.space.Rotation.IDENTITY, 1.0),
+                    dev.voidcraft.model.space.ModelPoint.ORIGIN, new dev.voidcraft.model.space.ModelVector(4, 4, 4))));
+            boolean shown = held.believed().stream()
+                    .anyMatch(field -> field.field() == dev.voidcraft.model.sensor.KnowledgeField.HULL_SILHOUETTE);
+            assertFalse(shown, "the fixture's hull carries no silhouette field");
+            assertTrue(contacts.fixOf(target, TICK).orElseThrow().outline().isEmpty(),
+                    "a seat never told her silhouette has none to fly by");
+            assertTrue(asked.isEmpty(), "and does not even ask for one: asking demands a scan");
+        }
     }
 }

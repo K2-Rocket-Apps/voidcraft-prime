@@ -563,3 +563,8 @@ The flag itself is two bytes in a contact (the field id and the existence tag). 
 contact encodes at 242 bytes, so `KnowledgeBudgetCostTest` failed against the 240 above, as it is meant to. The
 per-contact cost below `DEEP` is now 248 bytes (`KnowledgeBudget.CONTACT_BYTES`). Every tier still refreshes its whole
 contact set in its eight-second window: the tightest, S, needs `17 x 248 + 3 x 1536 = 8824` bytes of its 9,824.
+
+## Tactical amendment
+
+WEAPONS receives Science fields at the earned depth. This grants no reverse access or command authority.
+See [ADR-0191](0191-tactical-analysis-and-aim.md) for the wire contract and tests.

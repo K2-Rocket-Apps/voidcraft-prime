@@ -163,6 +163,14 @@ public final class FleetScenario implements ScenarioDefinition {
 
     @Override
     public List<ScenarioStep> script(ScenarioRun run) {
+        return script(run, SandboxScenario::endeavour, List.of(), List.of(), true, STATIONS);
+    }
+
+    // The Tactical playtest uses the same boarding, protection and combat loop with its own fitted arena.
+    static List<ScenarioStep> script(ScenarioRun run,
+            java.util.function.Function<CrewedShip, List<ScenarioStep>> buildFlagship,
+            List<ScenarioStep> additionalShips, List<ScenarioStep> commissioning, boolean pads,
+            List<Station> stations) {
         int count = run.context().size() > 0 ? run.context().size() : SIZE.defaultValue();
         Optional<HullProfile> capital = SandboxScenario.capital(run);
         boolean cosco = capital.isPresent();
@@ -176,7 +184,7 @@ public final class FleetScenario implements ScenarioDefinition {
         for (int i = 0; i < count; i++) {
             corvettes.add(new CrewedShip(name(i)));
         }
-        Battle battle = new Battle(count, endeavour.toString());
+        Battle battle = new Battle(count, endeavour.toString(), stations);
 
         List<ScenarioStep> steps = new ArrayList<>();
         if (cosco) {
@@ -196,14 +204,17 @@ public final class FleetScenario implements ScenarioDefinition {
             run.monitor(CombatSteps.narrator(endeavour));
             run.monitor(r -> keeper[0].observe(r));
             steps.add(ScenarioBuild.survey());
-            steps.addAll(SandboxScenario.endeavour(endeavour));
+            steps.addAll(buildFlagship.apply(endeavour));
         }
         for (int i = 0; i < count; i++) {
             int index = i;
-            steps.addAll(cosco ? corvette(index, endeavour.toString(), r -> coscoAim(r, flagship, hull[0], index), true)
-                    : corvette(index, flagship, r -> endeavourAim(r, index), false));
+            Station station = stations.get(index);
+            steps.addAll(cosco
+                    ? corvette(index, station, flagship, r -> coscoAim(r, flagship, hull[0], index), true, pads)
+                    : corvette(index, station, flagship, r -> endeavourAim(r, index, station), false, pads));
         }
         // Task #54: every ship stands on its pad now, and the open arena between them need not tick.
+        steps.addAll(additionalShips);
         steps.add(ScenarioBuild.keepGroundLoaded());
         for (int i = 0; i < count; i++) {
             CrewedShip corvette = corvettes.get(i);
@@ -220,15 +231,16 @@ public final class FleetScenario implements ScenarioDefinition {
                 "the " + endeavour + "'s shields to charge", cosco ? 3_600 : 1_200,
                 r -> charged(r.context(), endeavour),
                 r -> new ScenarioReadouts(r.context().systems()).shieldSummary(endeavour.ship(r.context()).key())));
+        steps.addAll(commissioning);
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "briefing", "tell the player where everything is",
                 r -> {
                     if (cosco) {
                         coscoBriefing(r, flagship, count);
                     } else {
-                        briefing(r, endeavour, count);
+                        briefing(r, endeavour, count, stations);
                     }
                 }));
-        steps.add(ScenarioStep.gate("staged", "you to say /voidcraftdev scenario fleet start",
+        steps.add(ScenarioStep.gate("staged", "you to say /voidcraftdev scenario " + run.definition().id() + " start",
                 r -> aboard(r, endeavour, cosco ? hull[0] : null)));
 
         steps.add(ScenarioStep.act(ScenarioLifecycle.RUNNING, "open-fire", "open fire", r -> {
@@ -250,12 +262,12 @@ public final class FleetScenario implements ScenarioDefinition {
     // ------------------------------------------------------------------ setup
 
     /** Where corvette {@code index} is laid on the Endeavour or Strake: a skin cell of her blueprint. */
-    private static WorldPoint endeavourAim(ScenarioRun run, int index) {
+    private static WorldPoint endeavourAim(ScenarioRun run, int index, Station station) {
         ScenarioContext ctx = run.context();
         boolean strake = SandboxScenario.strake(run);
         String name = strake ? SandboxScenario.STRAKE : ENDEAVOUR;
         ScenarioShip flagship = ctx.ship(name);
-        BlockCell aim = strake ? strakeAim(index) : STATIONS.get(index).aim();
+        BlockCell aim = strake ? strakeAim(index) : station.aim();
         return new ScenarioReadouts(ctx.systems()).world(flagship, flagship.local(aim))
                 .orElseThrow(() -> new ScenarioException(name + " has no readable frame"));
     }
@@ -336,9 +348,8 @@ public final class FleetScenario implements ScenarioDefinition {
      * @param level whether the corvette stands level with that point on a pad of its own in the air,
      *     rather than on the ground: a capital hull's rim stands far above the arena floor
      */
-    private static List<ScenarioStep> corvette(int index, String flagship,
-            java.util.function.Function<ScenarioRun, WorldPoint> aimOf, boolean level) {
-        Station station = STATIONS.get(index);
+    private static List<ScenarioStep> corvette(int index, Station station, String flagship,
+            java.util.function.Function<ScenarioRun, WorldPoint> aimOf, boolean level, boolean pads) {
         String name = name(index);
         String key = ScenarioShip.keyOf(name);
         // A gunship's fixed turret aims with its hull, so it faces her square on; a torpedo boat on a
@@ -361,8 +372,10 @@ public final class FleetScenario implements ScenarioDefinition {
             r.note(String.format(java.util.Locale.ROOT, "%s laid at (%d, %d, %d), on her point at y %.1f",
                     name, plate[0].x(), plate[0].y(), plate[0].z(), aim[0].y()));
         }));
-        steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, key + "-pad",
-                r -> FleetGeometry.corvettePad(plate[0], facing)));
+        if (pads) {
+            steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, key + "-pad",
+                    r -> FleetGeometry.corvettePad(plate[0], facing)));
+        }
         steps.addAll(ScenarioBuild.ship(ScenarioLifecycle.SETUP, name, r -> plate[0],
                 (r, ship) -> ship.plateCentre(),
                 (r, ship) -> {
@@ -432,7 +445,7 @@ public final class FleetScenario implements ScenarioDefinition {
         run.note("damage claims scoped to " + ctx.scope() + " for " + owner);
     }
 
-    private static void briefing(ScenarioRun run, CrewedShip endeavour, int count) {
+    private static void briefing(ScenarioRun run, CrewedShip endeavour, int count, List<Station> stations) {
         ScenarioContext ctx = run.context();
         ScenarioReadouts read = new ScenarioReadouts(ctx.systems());
         ScenarioShip ship = endeavour.ship(ctx);
@@ -440,10 +453,13 @@ public final class FleetScenario implements ScenarioDefinition {
                 .orElseThrow(() -> new ScenarioException(ENDEAVOUR + " has no readable frame"));
         StringBuilder where = new StringBuilder();
         for (int i = 0; i < count; i++) {
-            where.append(i == 0 ? "" : "; ").append(name(i)).append(' ').append(STATIONS.get(i).where());
+            where.append(i == 0 ? "" : "; ").append(name(i)).append(' ').append(stations.get(i).where());
         }
         run.beat(count + " corvette" + (count == 1 ? "" : "s") + " stand round her: " + where + ".");
-        run.beat("Her nose turret bears on " + name(0) + " from the start. For the others, turn her with Helm's yaw"
+        String start = stations.get(0).bearing() == 270
+                ? "Her nose turret bears on " + name(0) + " from the start. For the others, turn"
+                : "The forward firing lane is clear. For the corvettes, turn";
+        run.beat(start + " her with Helm's yaw"
                 + " keys until her nose points at one, then designate it and fire from Tactical. A corvette is out"
                 + " when its turret loses power: cut the power line down its middle.");
         if (count > 1) {
@@ -516,8 +532,9 @@ public final class FleetScenario implements ScenarioDefinition {
                 run.beat("You are not online in this dimension, so you were not put aboard the " + endeavour + ".");
             }
         }
+        String command = " /voidcraftdev scenario " + run.definition().id();
         run.beat("STAGED. Nothing fires until you say so: walk her, open any console, lock a target. Type"
-                + " /voidcraftdev scenario fleet start to begin; /voidcraftdev scenario fleet status or stop.");
+                + command + " start to begin;" + command + " status or stop.");
     }
 
     // ------------------------------------------------------------------ the battle
@@ -525,6 +542,7 @@ public final class FleetScenario implements ScenarioDefinition {
     /** The battle's running score. */
     static final class Battle {
         final int count;
+        final List<Station> stations;
         final String flagship;
         final boolean[] out;
         long startedAt;
@@ -535,7 +553,8 @@ public final class FleetScenario implements ScenarioDefinition {
         int torpedoes;
         String lastScore = "";
 
-        Battle(int count, String flagship) {
+        Battle(int count, String flagship, List<Station> stations) {
+            this.stations = List.copyOf(stations);
             this.count = count;
             this.flagship = flagship;
             this.out = new boolean[count];
@@ -621,7 +640,7 @@ public final class FleetScenario implements ScenarioDefinition {
                 if (battle.out[index]) {
                     continue;
                 }
-                if (STATIONS.get(index).torpedoBoat() && !tubeReady(ctx, corvettes.get(index))) {
+                if (battle.stations.get(index).torpedoBoat() && !tubeReady(ctx, corvettes.get(index))) {
                     // A tube that is cycling or reloading is not pressed: the turn passes on, as a
                     // gunner would not press Launch at a tube that says it is not ready.
                     continue;
@@ -630,7 +649,7 @@ public final class FleetScenario implements ScenarioDefinition {
                 battle.lastShot = now;
                 CrewSeat gunner = corvettes.get(index).gunner();
                 CrewAction press;
-                if (STATIONS.get(index).torpedoBoat()) {
+                if (battle.stations.get(index).torpedoBoat()) {
                     // A torpedo boat launches at what its own array has found and its gunner
                     // designated, and its gunner designates the flagship: Next Target steps through
                     // what the array holds — the other corvettes are contacts too — until the

@@ -133,11 +133,12 @@ public record HoloLayout(double unit, int width, int height) {
     }
 
     /**
-     * @return the hero's share of a two-panel page: the left three fifths of the body
+     * @return the hero's share of a two-panel page: the table beside a bounded action rail
      */
     public Box hero() {
         Box body = body();
-        return new Box(body.x(), body.y(), body.w() * 3 / 5, body.h());
+        int rail = Math.max(224, Math.min(290, body.w() * 38 / 100));
+        return new Box(body.x(), body.y(), body.w() - GAP - rail, body.h());
     }
 
     /** @return what is beside the hero */

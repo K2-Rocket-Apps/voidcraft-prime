@@ -92,7 +92,17 @@ public final class FireResultCoordinator {
             Function<SessionKey, java.util.Optional<dev.voidcraft.model.firecontrol.SalvoResult>> salvos, Sink sink) {
         Objects.requireNonNull(frame, "frame");
         Objects.requireNonNull(results, "results");
+        return publish(frame, results, salvos, seat -> java.util.Optional.empty(), sink);
+    }
+
+    /** Keep a late bank strike scoped to the same seat as the command and its single-shot history. */
+    public int publish(Map<ShipKey, List<Seat>> frame, Function<SessionKey, List<FireResult>> results,
+            Function<SessionKey, java.util.Optional<dev.voidcraft.model.firecontrol.SalvoResult>> salvos,
+            Function<SessionKey, java.util.Optional<FireResult>> impacts, Sink sink) {
+        Objects.requireNonNull(frame, "frame");
+        Objects.requireNonNull(results, "results");
         Objects.requireNonNull(salvos, "salvos");
+        Objects.requireNonNull(impacts, "impacts");
         Objects.requireNonNull(sink, "sink");
         Set<ObserverShip> retained = new LinkedHashSet<>();
         int published = 0;
@@ -105,11 +115,14 @@ public final class FireResultCoordinator {
                     continue;
                 }
                 List<FireResult> held = results.apply(seat.session());
+                var salvo = salvos.apply(seat.session());
+                var impact = impacts.apply(seat.session()).filter(hit ->
+                        FireResultProjection.fitsImpact(held.size(), salvo));
                 FireResultProjection projection = new FireResultProjection(
                         held.size() > FireResultProjection.MAXIMUM_RESULTS
                                 ? held.subList(held.size() - FireResultProjection.MAXIMUM_RESULTS, held.size())
                                 : held,
-                        salvos.apply(seat.session()));
+                        salvo, impact);
                 FireResultProjection before = delivered.get(key);
                 if (projection.equals(before)
                         || (before == null && projection.results().isEmpty() && projection.salvo().isEmpty())) {

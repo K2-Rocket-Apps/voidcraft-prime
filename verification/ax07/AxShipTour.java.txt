@@ -1,0 +1,349 @@
+package dev.voidcraft.adapter.fabric.client.personal;
+
+import dev.voidcraft.adapter.fabric.personal.AxSettings;
+import dev.voidcraft.model.personal.AxProfile;
+import dev.voidcraft.model.space.ShipFrame;
+import dev.voidcraft.model.block.BlockMutation;
+import dev.voidcraft.model.block.BlockMutationPlan;
+import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.block.PlanId;
+import dev.voidcraft.domain.ship.ShipBlockPort;
+import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.ModelPoint;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+
+/** Isolated integrated-server benchmark. Read-only frame inspection only in the test classpath. */
+public final class AxShipTour implements ClientModInitializer {
+    private int phase,wait,mode,age;
+    private final String hull=System.getProperty("ax.ship");
+    private final boolean drone=hull.equals("drone");
+    private volatile long previousDrone, currentDrone;
+    private final boolean cosco=hull.equals("cosco");
+    private volatile boolean briefed;
+    private volatile boolean noTarget;
+    private final boolean slab=hull.equals("slab");
+    private volatile ShipFrame frame;
+    private BlockCell base;
+    private int cursor;
+    private volatile dev.voidcraft.model.space.WorldPoint torpedoTarget;
+    private volatile dev.voidcraft.model.space.WorldPoint deck;
+    private volatile boolean targetChecked;
+    private volatile boolean deckChecked;
+    private volatile boolean polling;
+    private Object bootstrap;
+    private long t0;
+    private double sum,peak;
+    private int slow;
+    private volatile int n;
+    private volatile int completed;
+    private int readyBy;
+    private final Object meter=new Object();
+    private String state="";
+    private Minecraft mc;
+
+    @Override public void onInitializeClient() {
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STARTED.register(client ->
+                org.lwjgl.glfw.GLFW.glfwHideWindow(client.getWindow().getWindow()));
+        if(cosco) net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.GAME.register((msg,bar)->{
+            if(msg.getString().contains("Main bridge: deck"))briefed=true;
+        });
+        ClientTickEvents.END_CLIENT_TICK.register(this::tick);
+        ServerTickEvents.START_SERVER_TICK.register(server -> t0=System.nanoTime());
+        ServerTickEvents.END_SERVER_TICK.register(server -> {
+            if (!polling) return;
+            completed++;
+            if (frame!=null) synchronized(meter) {
+                double time=(System.nanoTime()-t0)*1e-6;
+                peak=Math.max(peak,time);
+                sum+=time;
+                if(time>50) slow++;
+                n++;
+            }
+            if (!slab && server.getTickCount()%10!=0) return;
+            try {
+                if(bootstrap==null) bootstrap=FabricLoader.getInstance().getEntrypoints("main",ModInitializer.class)
+                        .stream().filter(o->o.getClass().getSimpleName().equals("VoidcraftBootstrap"))
+                        .findFirst().orElseThrow();
+                if(cosco && !briefed) return;
+                Object service=field(bootstrap,"spawnService");
+                if(service==null) throw new AssertionError("ship spawn service disabled");
+                String info=service.getClass().getMethod("spawned").invoke(service).toString();
+                if(!info.equals(state)) System.out.println("AXSTAGE "+(state=info));
+                if(!cosco && !slab && !info.contains("  built"))return;
+                Object engine=field(field(bootstrap,"personalWeapons"),"damage");
+                Map<?,?> frames=(Map<?,?>)field(engine,"frames");
+                for(var entry:frames.entrySet()) {
+                    long id=((dev.voidcraft.model.ship.ShipKey)entry.getKey()).value();
+                    if(slab) {
+                        ShipHandle handle=(ShipHandle)field(entry.getValue(),"ship");
+                        ShipBlockPort blocks=(ShipBlockPort)field(engine,"blocks");
+                        if(buildSlab(blocks,handle))frame=(ShipFrame)field(entry.getValue(),"frame");
+                        break;
+                    } else if(cosco ? id==1 : drone
+                            ? id>previousDrone && info.contains("ship#"+id+"  built")
+                            : info.contains("ship#"+id+" ")) {
+                        if(drone)currentDrone=id;
+                        frame=(ShipFrame)field(entry.getValue(),"frame");
+                        break;
+                    }
+                }
+            } catch(Exception ex) { throw new AssertionError(ex); }
+        });
+    }
+    // Test-only construction through the same ship block API as the cascade fixture.
+    // Solid, unpowered stone. The top half of a one-cell bore is left open for the torpedo.
+    private boolean buildSlab(ShipBlockPort blocks, ShipHandle handle) {
+        if(base==null) {
+            var extent=blocks.extentOf(handle);
+            if(!extent.isAvailable())return false;
+            base=extent.orElseThrow().min().offset(3,0,3);
+        }
+        int volume=35*35*36;
+        if(cursor==volume)return true;
+        var group=new java.util.ArrayList<BlockMutation>();
+        int begin=cursor;
+        var stone=new BlockTypeId("minecraft","stone");
+        while(cursor<volume && group.size()<240) {
+            int x=cursor%35-17, z=cursor/35%35-17, y=cursor/(35*35)+1;
+            cursor++;
+            if(x==0 && z==8 && y>19)continue;
+            group.add(new BlockMutation.SetBlock(base.offset(x,y,z),stone,java.util.Optional.empty()));
+        }
+        var result=blocks.commit(new BlockMutationPlan(handle,new PlanId(Long.MAX_VALUE-100000-begin),group));
+        if(!result.isAvailable()) {
+            cursor=begin;
+            if(completed%100==0)System.out.println("AX SLAB WAIT "+begin+" "+result.fault());
+        } else if(begin==0 || cursor==volume || completed%40==0) {
+            System.out.println("AX SLAB "+cursor+" / "+volume);
+        }
+        return false;
+    }
+
+    private static Object field(Object o,String name) throws Exception {
+        var f=o.getClass().getDeclaredField(name);
+        f.setAccessible(true);
+        return f.get(o);
+    }
+    // Read only a small box of already loaded shipyard blocks once, outside the measured firing windows.
+    private void choose(boolean interior) {
+        var server=mc.getSingleplayerServer();
+        var id=mc.player.getUUID();
+        server.execute(() -> {
+            var level=server.getPlayerList().getPlayer(id).serverLevel();
+            var anchor=frame.modelAnchor();
+            var center=net.minecraft.core.BlockPos.containing(anchor.x(),anchor.y(),anchor.z());
+            int best=0;
+            for(int x=-6;x<=6;x++) for(int z=-12;z<=12;z++) {
+                int count=0;
+                for(int y=15;y>=-15;y--) {
+                    var p=center.offset(x,y,z);
+                    if(!level.hasChunkAt(p) || level.getBlockState(p).isAir())continue;
+                    count++;
+                    if(!interior || !level.getBlockState(p).isCollisionShapeFullBlock(level,p)) continue;
+                    int run=0;
+                    while(run<12 && level.getBlockState(p.above().south(run)).isAir()
+                            && level.getBlockState(p.above(2).south(run)).isAir()) run++;
+                    if(run<4 || run<=best)continue;
+                    boolean roof=false;
+                    for(int dy=3;dy<=6;dy++) if(!level.getBlockState(p.above(dy)).isAir())roof=true;
+                    if(roof) {
+                        best=run;
+                        deck=frame.toWorld(new dev.voidcraft.model.space.ModelPoint(
+                                p.getX()+.5,p.getY()+1.03,p.getZ()+.5));
+                    }
+                }
+                if(!interior && count>best) {
+                    best=count;
+                    torpedoTarget=frame.toWorld(new dev.voidcraft.model.space.ModelPoint(
+                            center.getX()+x+.5,anchor.y(),center.getZ()+z+.5));
+                }
+            }
+            if(interior)deckChecked=true;else targetChecked=true;
+            System.out.println("AX SELECT "+(interior?"deck ":"column ")+best);
+        });
+    }
+    private void cmd(String line) {
+        mc.player.connection.sendCommand(line);
+    }
+    private void tick(Minecraft client) {
+        mc=client;
+        if(cosco && phase>=4 && phase<=7 && mc.player!=null){
+            // Keep the observation point fixed even if a removed deck is directly below the tester.
+            if(!mc.player.getAbilities().flying) {
+                mc.player.getAbilities().flying=true;
+                mc.player.onUpdateAbilities();
+            }
+            mc.player.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+        }
+        if(phase>=5 && phase<=7 && mc.player!=null){
+            mc.player.setYRot(0);
+            mc.player.setXRot(90);
+        }
+        if(slab && phase==7 && mode!=3 && n<32) {
+            // Sweep the cross-section instead of repeatedly shooting down an empty channel.
+            mc.player.setYRot(n<15?90:-90);
+            mc.player.setXRot((float)Math.toDegrees(Math.atan2(12.62,Math.abs(n-15))));
+        }
+        if(phase==7 && (wait==57 || wait==249 || wait==265 || wait==237 || wait==46
+                || wait==276 || wait==271 || wait==285 || wait==290 || wait==280 || wait==295 || wait==66)) {
+            net.minecraft.client.Screenshot.grab(mc.gameDirectory, "mode-"+mode+"-"+wait+".png",
+                    mc.getMainRenderTarget(), c -> {});
+        }
+        if(wait-->0 || mc.getOverlay()!=null)return;
+        if(phase==0 && mc.screen instanceof TitleScreen) {
+            phase=1;
+            mc.options.pauseOnLostFocus=false;
+            // Isolate the benchmark window from desktop input. The harness drives the normal attack action.
+            var unknown=com.mojang.blaze3d.platform.InputConstants.UNKNOWN;
+            for(var key:mc.options.keyMappings)key.setKey(unknown);
+            net.minecraft.client.KeyMapping.resetMapping();
+            mc.options.gamma().set(.8);
+            var settings=new LevelSettings("Stress", GameType.CREATIVE,false,Difficulty.PEACEFUL,true,
+                    new GameRules(),WorldDataConfiguration.DEFAULT);
+            mc.createWorldOpenFlows().createFreshLevel("Stress",settings,new WorldOptions(149L,false,false),
+                    r->r.registryOrThrow(Registries.WORLD_PRESET).getOrThrow(WorldPresets.FLAT)
+                            .createWorldDimensions());
+            wait=60;
+        } else if(phase==1 && mc.player!=null && mc.level!=null && mc.screen==null){
+            cmd("gamerule doMobSpawning false");
+            cmd(cosco?"tp @s 0 -60 0 0 0":"execute in voidcraft:space run tp @s 0 112 40960 0 0");
+            wait=45;phase++;
+        } else if(phase==2 && mc.screen==null){
+            mc.player.getAbilities().flying=true;
+            mc.player.onUpdateAbilities();
+            cmd(cosco?"voidcraftdev scenario sandbox ship cosco":slab?"voidcraftdev ship spawnfixture":"voidcraftdev ship spawn "+hull);
+            polling=true;
+            wait=60;phase++;
+        } else if(phase==3){
+            if(frame==null) {
+                if(++age>9000 || !cosco && !slab && age>100 && state.contains("no spawned ships"))
+                    throw new AssertionError("Fixture failed "+state);
+                return;
+            }
+            System.out.println("AXREADY "+hull+" "+frame);
+            wait=95;phase++;
+        } else if(phase==4){
+            if(drone && !targetChecked) {
+                choose(false);wait=10;return;
+            }
+            var p=frame.worldAnchor();
+            if(cosco) {
+                if(!targetChecked) {
+                    targetChecked=true;
+                    var server=mc.getSingleplayerServer();
+                    int x=-66+44*mode;
+                    server.execute(()->{
+                        var level=server.overworld();
+                        var current=frame;
+                        var center=current.toModel(new dev.voidcraft.model.space.WorldPoint(x+.5,90,425.5));
+                        var ref=net.minecraft.core.BlockPos.containing(center.x(),center.y(),center.z());
+                        for(int y=Math.min(319,ref.getY()+75);y>=Math.max(-64,ref.getY()-145);y--) {
+                            var b=new net.minecraft.core.BlockPos(ref.getX(),y,ref.getZ());
+                            if(level.hasChunkAt(b) && !level.getBlockState(b).isAir()) {
+                                torpedoTarget=current.toWorld(new ModelPoint(b.getX()+.5,y+32,b.getZ()+.5));
+                                return;
+                            }
+                        }
+                        System.out.println("AX missing surface under "+ref);
+                        noTarget=true;
+                    });
+                }
+                var eye=torpedoTarget;
+                if(noTarget){mc.stop();phase=99;return;}
+                if(eye==null)return;
+                cmd(String.format(Locale.ROOT,"tp @s %.3f %.3f %.3f 0 90",eye.x(),eye.y(),eye.z()));
+                torpedoTarget=null;
+                targetChecked=false;
+            } else if(slab) {
+                var start=frame.toWorld(new ModelPoint(base.x()+.5,base.y()+48,
+                        base.z()+.5+(mode==0?-14:mode==1?-7:mode==2?0:8)));
+                cmd(String.format(Locale.ROOT,"tp @s %.3f %.3f %.3f -90 90",start.x(),start.y(),start.z()));
+            } else if(drone && torpedoTarget!=null) {
+                cmd(String.format(Locale.ROOT,"tp @s %.3f %.3f %.3f 0 90",torpedoTarget.x(),p.y()+34,
+                        torpedoTarget.z()));
+            } else cmd(String.format(Locale.ROOT,"tp @s %.3f %.3f %.3f 0 90",p.x()+.2,p.y()+49,p.z()+.2
+                    + (mode==3?1:mode==1?-1:mode==2?.38:0)*10));
+            cmd("item replace entity @s hotbar.0 with voidcraft:annihilator");
+            wait=20;phase++;
+        } else if(phase==5){
+            var buf=PacketByteBufs.create();
+            int[] values=(cosco?AxProfile.developer(mode):AxProfile.preset(Integer.getInteger("ax.preset",3),mode)).encode();
+            if(!cosco)values[7]=30;
+            AxSettings.write(buf,AxProfile.decode(values));
+            ClientPlayNetworking.send(AxSettings.CHANNEL,buf);
+            readyBy=completed+18;phase++;wait=18;
+        } else if(phase==6){
+            var current=AxSettings.of(mc.player.getMainHandItem());
+            if(completed<readyBy || current.mode()!=mode || current.duration()!=(cosco?AxProfile.developer(mode).duration():30)) {
+                if(completed>readyBy+5) {
+                    System.out.println("AX profile not yet synced, retrying "+current);
+                    phase=5;wait=3;
+                }
+                return;
+            }
+            mc.gui.getChat().clearMessages(false);
+            System.out.println("AXBENCH START "+hull+" "+mode+" "+mc.player.position()+" "+
+                    mc.player.getLookAngle()+" "+frame.worldAnchor());
+            synchronized(meter){n=slow=0; peak=sum=0;}
+            if(!PersonalWeaponClient.onAttackPressed(mc))throw new AssertionError("trigger rejected");
+            phase++;wait=mode==3?300:70;
+        } else if(phase==7){
+            if(n<(mode==3?(cosco?660:460):cosco?260:70))return;
+            net.minecraft.client.Screenshot.grab(mc.gameDirectory, "result-"+mode+".png",
+                    mc.getMainRenderTarget(), c -> {});
+            synchronized(meter) {
+            System.out.println("AXBENCH END "+hull+" "+mode+" ticks="+n+" ms="+sum/n+" peak="+peak+
+                    " slow="+slow+" fps="+mc.getFps());
+            }
+            if(++mode==4) {
+                phase++;polling=false;
+                if(cosco || slab || hull.equals("drone")) {mc.stop();return;}
+                choose(true);wait=15;
+            } else if(drone) {
+                // The previous hit can consume the entire drone. Spawn a distinct target per mode.
+                previousDrone=currentDrone;
+                targetChecked=false;
+                torpedoTarget=null;
+                frame=null;
+                age=0;
+                cmd("tp @s "+(mode*240)+" 112 40960 0 0");
+                phase=2;wait=40;
+            } else {phase=4;wait=15;}
+        } else if(phase==8 && deckChecked) {
+            if(deck==null){mc.stop();return;}
+            cmd(String.format(Locale.ROOT,"tp @s %.3f %.3f %.3f 0 0",deck.x(),deck.y(),deck.z()));
+            cmd("item replace entity @s hotbar.0 with voidcraft:annihilator{ax07_mode:2}");
+            wait=25;phase++;
+        } else if(phase==9) {
+            mc.gui.getChat().clearMessages(false);
+            System.out.println("AX ABOARD "+deck+" actual "+mc.player.position());
+            PersonalWeaponClient.onAttackPressed(mc);
+            wait=19;phase++;
+        } else if(phase==10) {
+            net.minecraft.client.Screenshot.grab(mc.gameDirectory, "aboard.png",mc.getMainRenderTarget(),c->{});
+            wait=38;phase++;
+        } else if(phase==11) {
+            mc.stop();phase++;
+        }
+    }
+}

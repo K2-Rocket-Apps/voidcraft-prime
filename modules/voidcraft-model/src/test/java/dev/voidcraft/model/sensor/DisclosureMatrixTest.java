@@ -30,6 +30,43 @@ class DisclosureMatrixTest {
     }
 
     @Test
+    @DisplayName("Tactical is told everything Science is, at every tier (plan 3.9, R1)")
+    void tacticalSeesEverythingScienceSees() {
+        for (ScanTier tier : ScanTier.values()) {
+            Set<KnowledgeField> science = DisclosureMatrix.INSTANCE.disclosedAt(tier, SCIENCE);
+            Set<KnowledgeField> tactical = DisclosureMatrix.INSTANCE.disclosedAt(tier, TACTICAL);
+            assertTrue(tactical.containsAll(science),
+                    "at " + tier + " Tactical misses " + difference(science, tactical));
+        }
+    }
+
+    @Test
+    @DisplayName("a Science seat is not given Tactical's weapon fields by the same rule")
+    void scienceIsNotGivenTheWeaponFields() {
+        Set<KnowledgeField> science = DisclosureMatrix.INSTANCE.disclosedAt(ScanTier.DEEP, SCIENCE);
+        assertFalse(science.contains(KnowledgeField.WEAPON_MOUNT_CELLS));
+        assertFalse(science.contains(KnowledgeField.STRUCTURAL_WEAKNESS));
+    }
+
+    @Test
+    @DisplayName("a role holding neither domain is still told no gated field")
+    void theWidenedGateAdmitsOnlyWeapons() {
+        Set<CommandDomain> helm = Set.of(CommandDomain.FLIGHT);
+        FieldDisclosure row = DisclosureMatrix.INSTANCE.row(KnowledgeField.SUBSYSTEM_CELLS);
+        assertTrue(row.admits(TACTICAL));
+        assertTrue(row.admits(SCIENCE));
+        assertFalse(row.admits(helm));
+        assertFalse(row.admits(NO_GRANTS));
+    }
+
+    private static Set<KnowledgeField> difference(Set<KnowledgeField> from, Set<KnowledgeField> minus) {
+        Set<KnowledgeField> left = EnumSet.noneOf(KnowledgeField.class);
+        left.addAll(from);
+        left.removeAll(minus);
+        return left;
+    }
+
+    @Test
     @DisplayName("an unscanned contact discloses nothing at all")
     void unscannedDisclosesNothing() {
         assertTrue(DisclosureMatrix.INSTANCE.disclosedAt(ScanTier.NONE, SCIENCE).isEmpty());
@@ -79,13 +116,13 @@ class DisclosureMatrixTest {
     }
 
     @Test
-    @DisplayName("Science and Tactical earn different deep intelligence")
+    @DisplayName("Tactical earns Science's deep intelligence and keeps its own (plan 3.9, R1)")
     void rolesDiffer() {
         Set<KnowledgeField> science = DisclosureMatrix.INSTANCE.disclosedAt(ScanTier.DEEP, SCIENCE);
         Set<KnowledgeField> tactical =
                 DisclosureMatrix.INSTANCE.disclosedAt(ScanTier.DEEP, TACTICAL);
         assertTrue(science.contains(KnowledgeField.CARGO_MANIFEST));
-        assertFalse(tactical.contains(KnowledgeField.CARGO_MANIFEST));
+        assertTrue(tactical.contains(KnowledgeField.CARGO_MANIFEST));
         assertTrue(tactical.contains(KnowledgeField.STRUCTURAL_WEAKNESS));
         assertFalse(science.contains(KnowledgeField.STRUCTURAL_WEAKNESS));
     }

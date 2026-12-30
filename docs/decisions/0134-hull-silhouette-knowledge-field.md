@@ -245,3 +245,20 @@ particular. Nothing claims an attitude that was not disclosed.
 - **A worker thread with an immutable snapshot.** Section reads are game-thread, the fold into two bitsets is cheap,
   and the flood fill is over at most 34³ cells. A snapshot would copy the whole hull to save a few hundred
   microseconds spread over ticks.
+
+## Amendment — designated Tactical exterior
+
+The observer with a weapons grant may receive a finer exterior of the designated contact when both the
+contact and the firing solution have reached DEEP. The exterior is still computed from the observed
+shape, including a decoy's borrowed shape, using the same outside flood fill, history, freshness and
+settle rules. Neither the extent in blocks nor the interior is transmitted. The existing markers remain
+limited to the cells independently disclosed by the report. A change of designation or tier removes
+eligibility. Other contacts keep the original 16 and 32 cell grids.
+
+The optional grid has a fixed longest edge of 100 and at most 160,000 cells. Its occupancy is folded
+from the same section visits. A version 3 payload carries format 2, the marker count (including zero),
+the markers and one zlib stream of the raw grid. Its decoded length must match the grid exactly and
+it must consume the entire stream. The sender tries 32 and then 16 if detail exceeds the existing
+2,048 byte cap. No extra packet or increase in cadence is allowed. Versions 1 and 2 retain their
+original size checks and canonical representations. The matching client and server build is required
+for a seat receiving version 3.

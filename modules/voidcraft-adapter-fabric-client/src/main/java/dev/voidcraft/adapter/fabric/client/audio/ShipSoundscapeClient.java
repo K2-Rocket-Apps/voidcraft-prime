@@ -147,7 +147,8 @@ public final class ShipSoundscapeClient {
         Vector3d listener = new Vector3d(camera.x, camera.y, camera.z);
         AccessibilityConfig config = AccessibilityHolder.get();
         boolean recorded = SoundSetHolder.get() == SoundSet.RECORDED;
-        ambience(client, level, listener, config, recorded);
+        boolean table = dev.voidcraft.adapter.fabric.client.bridge.TacticalHoloScreen.quietTable(client.screen);
+        ambience(client, level, listener, config, recorded && !table);
         turrets(client, level, listener, config, recorded);
         flights(client, listener, config, recorded);
     }
@@ -191,8 +192,9 @@ public final class ShipSoundscapeClient {
             }
             if (recorded) {
                 double motor = TURRETS.motorSpeed(turret.pos());
+                boolean quiet = dev.voidcraft.adapter.fabric.client.bridge.TacticalHoloScreen.quietTable(client.screen);
                 offer(candidates, turret.pos(), at.get(), listener, TurretSounds.motorOf(turret.grade()),
-                        TurretSounds.motorLevel(motor, turret.fastestDegreesPerTick()),
+                        TurretSounds.motorLevel(motor, turret.fastestDegreesPerTick()) * (quiet ? .15 : 1),
                         TurretSounds.motorPitch(motor, turret.fastestDegreesPerTick()));
             }
         });

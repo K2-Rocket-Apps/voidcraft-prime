@@ -1,6 +1,8 @@
 package dev.voidcraft.persistence.crew;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -10,12 +12,19 @@ import dev.voidcraft.model.crew.CrewWork;
 import dev.voidcraft.model.helm.AssistFlags;
 import dev.voidcraft.model.helm.HelmIntent;
 import dev.voidcraft.model.station.CommandPayload;
+import dev.voidcraft.model.station.CommandTarget;
+import dev.voidcraft.model.station.StationCommandKinds;
+import dev.voidcraft.model.targeting.AimSpec;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.OptionalInt;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Frozen old bytes must remain readable when the live record shape changes.
@@ -31,6 +40,77 @@ import org.junit.jupiter.api.Test;
 class CrewCodecMigrationTest {
 
     private final CrewCodec codec = new CrewCodec();
+
+    /** Captured and round-trip checked with develop b675377b6's CommandPayload, CrewCodec and RecordCodec. */
+    @Test
+    void migratesBothLegacyTargetShapesWithoutMovingTheFollowingOrder() throws Exception {
+        byte[] bytes = frozen("crew-v3-targets.hex");
+        assertEquals(3, ByteBuffer.wrap(bytes).getInt(Long.BYTES));
+        // Nothing in this fixture uses the assist or handling records that differ in versions 1 and 2.
+        for (int version = 3; version >= 1; version--) {
+            if (version < 3) {
+                ByteBuffer.wrap(bytes).putInt(Long.BYTES, version);
+                reframe(bytes);
+            }
+            CrewShipSnapshot migrated = codec.decode(bytes);
+            assertEquals(CrewMigrationSamples.versionThreeTargets(), migrated);
+            assertEquals(new AimSpec.Centre(), aim(migrated, 0));
+            assertEquals(new AimSpec.Subsystem(37), aim(migrated, 1));
+            byte[] rewritten = codec.encode(migrated);
+            assertEquals(4, ByteBuffer.wrap(rewritten).getInt(Long.BYTES));
+            assertEquals(migrated, codec.decode(rewritten));
+        }
+    }
+
+    private static AimSpec aim(CrewShipSnapshot snapshot, int index) {
+        var order = (CrewWork.StationOrder) snapshot.tasks().get(index).work();
+        return ((CommandPayload.TargetSelectionPayload) order.payload()).aim();
+    }
+
+    @Test
+    void invalidLegacyTargetIsReportedAsCorruptEvenWithAValidChecksum() throws Exception {
+        byte[] bytes = frozen("crew-v3-targets.hex");
+        ByteBuffer fields = ByteBuffer.wrap(bytes);
+        assertEquals(37, fields.getInt(490));
+        fields.putInt(490, -1);
+        reframe(bytes);
+        assertThrows(CorruptCrewDataException.class, () -> codec.decode(bytes));
+    }
+
+    @Test
+    void unsupportedSnapshotSurvivesANewSaveByteForByte(@TempDir Path directory) throws Exception {
+        var store = new FileCrewStore(directory, codec);
+        var snapshot = CrewMigrationSamples.versionThreeTargets();
+        byte[] unknown = codec.encode(snapshot);
+        ByteBuffer.wrap(unknown).putInt(Long.BYTES, CrewCodec.VERSION + 1);
+        reframe(unknown);
+        Files.write(directory.resolve("ship-" + snapshot.ship().value() + ".dat"), unknown);
+        var refused = store.loadAll().get(0);
+        assertInstanceOf(UnsupportedCrewSchemaException.class, refused.failure().orElseThrow());
+        store.save(snapshot);
+        assertArrayEquals(unknown, Files.readAllBytes(directory.resolve(refused.file())));
+        assertEquals(snapshot, store.loadAll().get(0).snapshot().orElseThrow());
+    }
+
+    @Test
+    void currentSchemaRoundTripsEveryAimAndBothMarkActions() {
+        CrewShipSnapshot sample = CrewMigrationSamples.versionThreeTargets();
+        var task = sample.tasks().get(0);
+        for (AimSpec aim : AimSpec.examples()) {
+            var work = new CrewWork.StationOrder(StationCommandKinds.TARGETING_SELECT, CommandTarget.NONE,
+                    new CommandPayload.TargetSelectionPayload(22L, aim));
+            var changed = task.reported(work, task.priority(), task.location(), task.reachability(), 97L);
+            var snapshot = new CrewShipSnapshot(sample.ship(), 1L, 60L, List.of(), List.of(changed));
+            assertEquals(snapshot, codec.decode(codec.encode(snapshot)));
+        }
+        for (OptionalInt index : List.of(OptionalInt.empty(), OptionalInt.of(3))) {
+            var work = new CrewWork.StationOrder(StationCommandKinds.SENSOR_MARK_SUBSYSTEM, CommandTarget.NONE,
+                    new CommandPayload.SubsystemMarkPayload(22L, index));
+            var changed = task.reported(work, task.priority(), task.location(), task.reachability(), 97L);
+            var snapshot = new CrewShipSnapshot(sample.ship(), 1L, 60L, List.of(), List.of(changed));
+            assertEquals(snapshot, codec.decode(codec.encode(snapshot)));
+        }
+    }
 
     @Test
     void readsFrozenV2WithEveryAssistCombinationWithoutConsumingTheFollowingTask() throws Exception {
@@ -55,7 +135,7 @@ class CrewCodecMigrationTest {
             assertFalse(flags.weightSupport());
         }
         byte[] rewritten = codec.encode(migrated);
-        assertEquals(3, ByteBuffer.wrap(rewritten).getInt(Long.BYTES));
+        assertEquals(4, ByteBuffer.wrap(rewritten).getInt(Long.BYTES));
         assertEquals(migrated, codec.decode(rewritten));
         assertEquals(1, CrewCodec.IDENTITIES_VERSION, "roster migration must not change the identity-file schema");
     }
@@ -64,9 +144,7 @@ class CrewCodecMigrationTest {
     void refusesTruncatedFrozenV1EvenWhenItsChecksumIsValid() throws Exception {
         byte[] legacy = frozenV1();
         byte[] truncated = java.util.Arrays.copyOf(legacy, legacy.length - 1);
-        java.util.zip.CRC32 checksum = new java.util.zip.CRC32();
-        checksum.update(truncated, Long.BYTES, truncated.length - Long.BYTES);
-        ByteBuffer.wrap(truncated).putLong(checksum.getValue());
+        reframe(truncated);
         assertThrows(CorruptCrewDataException.class, () -> codec.decode(truncated));
     }
 
@@ -88,9 +166,15 @@ class CrewCodecMigrationTest {
             CrewShipSnapshot expected = new CrewShipSnapshot(sample.ship(), sample.revision(), sample.savedTick(),
                     sample.actors(), List.of(changedTask));
             byte[] bytes = codec.encode(expected);
-            assertEquals(3, ByteBuffer.wrap(bytes).getInt(Long.BYTES));
+            assertEquals(4, ByteBuffer.wrap(bytes).getInt(Long.BYTES));
             assertEquals(expected, codec.decode(bytes), "all seven flags survive: mask=" + mask);
         }
+    }
+
+    private static void reframe(byte[] bytes) {
+        java.util.zip.CRC32 checksum = new java.util.zip.CRC32();
+        checksum.update(bytes, Long.BYTES, bytes.length - Long.BYTES);
+        ByteBuffer.wrap(bytes).putLong(checksum.getValue());
     }
 
     private static byte[] frozenV1() throws Exception {

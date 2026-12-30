@@ -1,0 +1,52 @@
+// Loaded only by playtest.ps1. The extra Fabric entrypoint lives on runClient's classpath alone.
+gradle.beforeProject { p ->
+    if (p != p.rootProject) {
+        return
+    }
+    p.pluginManager.withPlugin("fabric-loom") {
+        def world = p.findProperty("tacticalWorld")
+        if (!(world ==~ /tactical-[a-f0-9]{12}/)) {
+            throw new GradleException("Use verification/tactical-holo/playtest.ps1 to create a fresh run directory.")
+        }
+        p.loom.runs.named("client") { run ->
+            run.runDir("run/" + world)
+            run.vmArg("-Dvoidcraft.tactical.world=" + world)
+            run.vmArg("-Dvoidcraft.tactical.smoke=" + p.findProperty("tacticalSmoke"))
+            if (p.findProperty("tacticalSmoke") == "true" && System.getenv("VOIDCRAFT_TACTICAL_PAIR") == "host") {
+                def wing = UUID.nameUUIDFromBytes("OfflinePlayer:FleetWing".getBytes("UTF-8"))
+                run.vmArg("-Dvoidcraft.scenario.tactical.escort=" + wing)
+            }
+        }
+
+        def here = p.file("verification/tactical-holo")
+        def generated = p.layout.buildDirectory.dir("tactical-playtest")
+        def prepare = p.tasks.register("prepareTacticalPlaytest", Sync) { t ->
+            t.from(here) {
+                include "TacticalPlaytest.java.txt", "FleetProbe.java.txt"
+                rename "FleetProbe.java.txt", "FleetProbe.java"
+                rename "TacticalPlaytest.java.txt", "TacticalPlaytest.java"
+            }
+            t.into(generated.map { it.dir("src") })
+        }
+        def compile = p.tasks.register("compileTacticalPlaytest", JavaCompile) { t ->
+            t.source(prepare)
+            t.classpath = p.sourceSets.client.compileClasspath + p.sourceSets.client.output
+            t.destinationDirectory.set(generated.map { it.dir("classes") })
+            t.options.release.set(17)
+            t.options.encoding = "UTF-8"
+            t.options.compilerArgs.add("-proc:none")
+        }
+        def mod = p.tasks.register("assembleTacticalPlaytest", Sync) { t ->
+            t.from(compile.flatMap { it.destinationDirectory })
+            t.from(here) {
+                include "playtest.fabric.mod.json"
+                rename "playtest.fabric.mod.json", "fabric.mod.json"
+            }
+            t.into(generated.map { it.dir("mod") })
+        }
+        p.tasks.named("runClient") { t ->
+            t.dependsOn(mod)
+            t.classpath(p.files(mod))
+        }
+    }
+}

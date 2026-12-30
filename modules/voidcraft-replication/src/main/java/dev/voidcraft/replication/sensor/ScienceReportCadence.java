@@ -132,7 +132,8 @@ public final class ScienceReportCadence {
                 new KnowledgeProjection(0L, contacts),
                 progress,
                 report.solution().map(solution -> new TargetSolutionProjection(solution.contact(), solution.tier(), 0,
-                        0, solution.subsystemIndex(), solution.subsystemClass(), solution.staleSubsystem())),
+                        0, solution.subsystemIndex(), solution.subsystemClass(), solution.staleSubsystem(),
+                        solution.aim(), solution.surveyVersion())),
                 report.locks(),
                 report.interference(),
                 report.pointDefense());

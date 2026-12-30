@@ -39,6 +39,9 @@ import dev.voidcraft.model.station.StationRole;
 import dev.voidcraft.model.station.StationRoles;
 import dev.voidcraft.model.station.StationSession;
 import dev.voidcraft.model.time.TickStamp;
+import dev.voidcraft.model.targeting.AimSpec;
+import dev.voidcraft.model.targeting.HullArea;
+import dev.voidcraft.model.targeting.TargetSystem;
 import java.util.OptionalInt;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -229,7 +232,9 @@ class SensorStationHandlersTest {
         void designatingASubsystemTacticalNeverSawIsRefusedIndistinguishablyAndStoresNothing() {
             SweepFixtures.World fixture = analysed(1L, StationRoles.TACTICAL);
             TargetDesignationRegistry designations = new TargetDesignationRegistry();
-            int index = indexOf(fixture, 1L, SubsystemClass.SENSOR);
+            // Since ADR-0191 Tactical is told every part, so the part it never saw is one past its analysis.
+            int index = fixture.discovered.discoveryOf(new dev.voidcraft.model.sensor.ObserverId(1L),
+                    SweepFixtures.TARGET_SHIP).orElseThrow().subsystems().size();
             assertEquals(StationFaultCode.TARGET_UNAVAILABLE,
                     handlerFor(fixture, designations).apply(command(1L, StationRoles.TACTICAL,
                                     StationCommandKinds.TARGETING_SELECT,
@@ -240,6 +245,19 @@ class SensorStationHandlersTest {
                             .orElseThrow().code());
             assertEquals(0, designations.size(),
                     "a refused designation must not become the standing selection");
+        }
+
+        /** ADR-0191 (plan 3.9, R2): a sensor array is no mount, and Tactical may still name it. */
+        @Test
+        void tacticalDesignatesASensorArrayItWasToldOf() {
+            SweepFixtures.World fixture = analysed(1L, StationRoles.TACTICAL);
+            TargetDesignationRegistry designations = new TargetDesignationRegistry();
+            int index = indexOf(fixture, 1L, SubsystemClass.SENSOR);
+            assertTrue(handlerFor(fixture, designations).apply(command(1L, StationRoles.TACTICAL,
+                    StationCommandKinds.TARGETING_SELECT, new CommandTarget.None(),
+                    new CommandPayload.TargetSelectionPayload(contact(fixture, 1L).token().value(),
+                            OptionalInt.of(index)))).isEmpty());
+            assertEquals(1, designations.size());
         }
 
         @Test
@@ -277,6 +295,43 @@ class SensorStationHandlersTest {
                     () -> new CommandPayload.TargetSelectionPayload(1L, OptionalInt.of(-1)));
         }
 
+        /** Plan 3.1: the aim travels on the selection and is stored with it once it solves. */
+        @Test
+        void aSystemAimIsStoredWithTheDesignation() {
+            SweepFixtures.World fixture = analysed(1L, StationRoles.TACTICAL);
+            TargetDesignationRegistry designations = new TargetDesignationRegistry();
+            AimSpec aim = new AimSpec.SystemClass(TargetSystem.SENSORS);
+            assertTrue(handlerFor(fixture, designations).apply(command(1L, StationRoles.TACTICAL,
+                    StationCommandKinds.TARGETING_SELECT, new CommandTarget.None(),
+                    new CommandPayload.TargetSelectionPayload(contact(fixture, 1L).token().value(), aim)))
+                    .isEmpty());
+            assertEquals(aim, designations.of(new dev.voidcraft.model.sensor.ObserverId(1L))
+                    .orElseThrow().aim());
+        }
+
+        @Test
+        void anAreaAimIsStoredWithTheDesignation() {
+            SweepFixtures.World fixture = analysed(1L, StationRoles.TACTICAL);
+            TargetDesignationRegistry designations = new TargetDesignationRegistry();
+            AimSpec aim = new AimSpec.Area(HullArea.STERN_LOWER);
+            assertTrue(handlerFor(fixture, designations).apply(command(1L, StationRoles.TACTICAL,
+                    StationCommandKinds.TARGETING_SELECT, new CommandTarget.None(),
+                    new CommandPayload.TargetSelectionPayload(contact(fixture, 1L).token().value(), aim)))
+                    .isEmpty());
+            assertEquals(aim, designations.of(new dev.voidcraft.model.sensor.ObserverId(1L))
+                    .orElseThrow().aim());
+        }
+
+        @Test
+        void theLegacyIndexIsASubsystemAim() {
+            assertEquals(new AimSpec.Subsystem(4),
+                    new CommandPayload.TargetSelectionPayload(9L, OptionalInt.of(4)).aim());
+            assertEquals(OptionalInt.of(4),
+                    new CommandPayload.TargetSelectionPayload(9L, new AimSpec.Subsystem(4)).subsystemIndex());
+            assertEquals(AimSpec.centre(),
+                    new CommandPayload.TargetSelectionPayload(9L, OptionalInt.empty()).aim());
+        }
+
         private int indexOf(
                 SweepFixtures.World fixture, long observerId, SubsystemClass subsystemClass) {
             for (SubsystemIdentity identity : fixture.discovered
@@ -289,6 +344,109 @@ class SensorStationHandlersTest {
                 }
             }
             throw new IllegalStateException("no " + subsystemClass + " in the fixture");
+        }
+    }
+
+    @Nested
+    @DisplayName("Science marks a part for Tactical on the same ship (plan 3.1, SCIENCE_MARK)")
+    class ScienceMarking {
+
+        private SweepFixtures.World twoSeats() {
+            SweepFixtures.World fixture = new SweepFixtures.World();
+            SweepFixtures.surveyArray(fixture.registry, SweepFixtures.OBSERVER_SHIP, SensorMode.ACTIVE);
+            SweepFixtures.equipTarget(fixture.registry, SweepFixtures.TARGET_SHIP);
+            fixture.shields.put(
+                    SweepFixtures.TARGET_SHIP, SweepFixtures.shields(SweepFixtures.TARGET_SHIP));
+            fixture.world.at(SweepFixtures.OBSERVER_SHIP, ORIGIN);
+            fixture.world.present(SweepFixtures.candidate(
+                    SweepFixtures.TARGET_SHIP, new WorldPoint(0, 64, -200), EmissionProfile.SILENT));
+            fixture.ledger.register(SweepFixtures.observer(1L, SweepFixtures.OBSERVER_SHIP, StationRoles.SCIENCE));
+            fixture.ledger.register(SweepFixtures.observer(2L, SweepFixtures.OBSERVER_SHIP, StationRoles.TACTICAL));
+            fixture.run(10L, 400);
+            return fixture;
+        }
+
+        private long tokenOf(SweepFixtures.World fixture, long observerId) {
+            return fixture.ledger
+                    .knowledgeOf(new dev.voidcraft.model.sensor.ObserverId(observerId)).orElseThrow()
+                    .of(SweepFixtures.TARGET_SHIP).orElseThrow().token().value();
+        }
+
+        private int sensorIndex(SweepFixtures.World fixture, long observerId) {
+            for (SubsystemIdentity identity : fixture.discovered
+                    .discoveryOf(new dev.voidcraft.model.sensor.ObserverId(observerId), SweepFixtures.TARGET_SHIP)
+                    .orElseThrow().subsystems()) {
+                if (identity.subsystemClass() == SubsystemClass.SENSOR) {
+                    return identity.index();
+                }
+            }
+            throw new IllegalStateException("no sensor in the fixture");
+        }
+
+        @Test
+        void aMarkScienceSetIsWhatTacticalsMarkAimSolvesTo() {
+            SweepFixtures.World fixture = twoSeats();
+            TargetSolutionService solutions = new TargetSolutionService(
+                    fixture.ledger, fixture.discovered, TargetSolutionTuning.DEFAULT);
+            ScienceMarkHandler marks = new ScienceMarkHandler(ObserverDirectory.ofLedger(fixture.ledger), solutions);
+            assertEquals(StationCommandKinds.SENSOR_MARK_SUBSYSTEM, marks.kind());
+            assertTrue(marks.apply(command(1L, StationRoles.SCIENCE, StationCommandKinds.SENSOR_MARK_SUBSYSTEM,
+                    new CommandTarget.None(), new CommandPayload.SubsystemMarkPayload(
+                            tokenOf(fixture, 1L), OptionalInt.of(sensorIndex(fixture, 1L))))).isEmpty());
+
+            TargetDesignationRegistry designations = new TargetDesignationRegistry();
+            TargetSelectionHandler select = new TargetSelectionHandler(
+                    ObserverDirectory.ofLedger(fixture.ledger), solutions, designations);
+            assertTrue(select.apply(command(2L, StationRoles.TACTICAL, StationCommandKinds.TARGETING_SELECT,
+                    new CommandTarget.None(), new CommandPayload.TargetSelectionPayload(
+                            tokenOf(fixture, 2L), AimSpec.scienceMark()))).isEmpty());
+        }
+
+        @Test
+        void withNoMarkTheMarkAimIsRefusedAndNothingIsStored() {
+            SweepFixtures.World fixture = twoSeats();
+            TargetSolutionService solutions = new TargetSolutionService(
+                    fixture.ledger, fixture.discovered, TargetSolutionTuning.DEFAULT);
+            TargetDesignationRegistry designations = new TargetDesignationRegistry();
+            assertEquals(StationFaultCode.TARGET_UNAVAILABLE, new TargetSelectionHandler(
+                    ObserverDirectory.ofLedger(fixture.ledger), solutions, designations)
+                    .apply(command(2L, StationRoles.TACTICAL, StationCommandKinds.TARGETING_SELECT,
+                            new CommandTarget.None(), new CommandPayload.TargetSelectionPayload(
+                                    tokenOf(fixture, 2L), AimSpec.scienceMark()))).orElseThrow().code());
+            assertEquals(0, designations.size());
+        }
+
+        @Test
+        void aPartScienceWasNeverToldOfCannotBeMarked() {
+            SweepFixtures.World fixture = twoSeats();
+            TargetSolutionService solutions = new TargetSolutionService(
+                    fixture.ledger, fixture.discovered, TargetSolutionTuning.DEFAULT);
+            int past = fixture.discovered.discoveryOf(new dev.voidcraft.model.sensor.ObserverId(1L),
+                    SweepFixtures.TARGET_SHIP).orElseThrow().subsystems().size();
+            assertEquals(StationFaultCode.TARGET_UNAVAILABLE,
+                    new ScienceMarkHandler(ObserverDirectory.ofLedger(fixture.ledger), solutions)
+                            .apply(command(1L, StationRoles.SCIENCE, StationCommandKinds.SENSOR_MARK_SUBSYSTEM,
+                                    new CommandTarget.None(), new CommandPayload.SubsystemMarkPayload(
+                                            tokenOf(fixture, 1L), OptionalInt.of(past)))).orElseThrow().code());
+        }
+
+        @Test
+        void anEmptyMarkClearsIt() {
+            SweepFixtures.World fixture = twoSeats();
+            TargetSolutionService solutions = new TargetSolutionService(
+                    fixture.ledger, fixture.discovered, TargetSolutionTuning.DEFAULT);
+            ScienceMarkHandler marks = new ScienceMarkHandler(ObserverDirectory.ofLedger(fixture.ledger), solutions);
+            marks.apply(command(1L, StationRoles.SCIENCE, StationCommandKinds.SENSOR_MARK_SUBSYSTEM,
+                    new CommandTarget.None(), new CommandPayload.SubsystemMarkPayload(
+                            tokenOf(fixture, 1L), OptionalInt.of(sensorIndex(fixture, 1L)))));
+            assertTrue(marks.apply(command(1L, StationRoles.SCIENCE, StationCommandKinds.SENSOR_MARK_SUBSYSTEM,
+                    new CommandTarget.None(), new CommandPayload.SubsystemMarkPayload(
+                            tokenOf(fixture, 1L), OptionalInt.empty()))).isEmpty());
+            assertEquals(StationFaultCode.TARGET_UNAVAILABLE, new TargetSelectionHandler(
+                    ObserverDirectory.ofLedger(fixture.ledger), solutions, new TargetDesignationRegistry())
+                    .apply(command(2L, StationRoles.TACTICAL, StationCommandKinds.TARGETING_SELECT,
+                            new CommandTarget.None(), new CommandPayload.TargetSelectionPayload(
+                                    tokenOf(fixture, 2L), AimSpec.scienceMark()))).orElseThrow().code());
         }
     }
 }

@@ -76,15 +76,26 @@ class EngineFiresTest {
     }
 
     @Test
-    @DisplayName("a cut flame flies off, its throat stays hot a while, then it is gone")
+    @DisplayName("an engine that is cut is dark in the very next frame, however long and hard it burned")
     void dies() {
-        play(2.0, burn(0, 1.0));
-        play(0.5);
-        assertTrue(only().flame() && only().cut() > 0.4 && only().thrust() > 0.9);
-        play(1.0);
-        assertTrue(!only().flame() && only().heat() > 0.1 && only().heat() < 0.6);
-        play(8.0);
-        assertTrue(fires.of(1).isEmpty() && fires.ships().isEmpty());
+        for (double thrust : new double[] {1.0, 0.1}) {
+            play(20.0, burn(0, thrust));
+            assertTrue(only().heat() > 0.9 * thrust, "hot through");
+            play(FRAME);
+            assertTrue(fires.of(1).isEmpty(), "no flame and no glow after a cut from " + thrust);
+        }
+        play(EngineFires.DARK_SECONDS + 1.0);
+        assertTrue(fires.ships().isEmpty(), "a ship dark for good is forgotten");
+    }
+
+    @Test
+    @DisplayName("one engine cut goes dark alone: those that burn on are as they were")
+    void onlyTheCutOne() {
+        play(2.0, burn(0, 1.0), burn(4, 0.6));
+        play(FRAME, burn(4, 0.6));
+        assertEquals(4.0, only().sample().position().x(), 1e-6);
+        assertEquals(0.6, only().thrust(), 0.01);
+        assertTrue(only().age() > 1.9, "it was not lit again");
     }
 
     @Test
@@ -94,9 +105,12 @@ class EngineFiresTest {
         play(0.05);
         play(FRAME, burn(0, 1.0));
         assertTrue(only().age() > 1.0, "never went out");
-        play(0.5);
-        play(FRAME, burn(0, 1.0));
-        assertTrue(only().age() < 0.05 && only().cut() < 0.0, "lit anew");
+        for (double dark : new double[] {0.5, 60.0}) {
+            play(dark);
+            play(FRAME, burn(0, 1.0));
+            assertTrue(only().age() < 0.05 && only().heat() < 0.1, "lit anew, from cold, after " + dark);
+            play(1.0, burn(0, 1.0));
+        }
     }
 
     @Test
@@ -110,8 +124,14 @@ class EngineFiresTest {
             now += FRAME;
             fires.observe(1, ANCHOR, some, now);
         }
+        assertEquals(12, fires.of(1).size());
+        List<Plume> many = new ArrayList<>();
+        for (int i = 0; i < 2 * EngineFires.MOST; i++) {
+            many.add(burn(i, i < EngineFires.MOST ? 0.2 : 1.0));
+        }
+        play(1.0, many.toArray(Plume[]::new));
         assertEquals(EngineFires.MOST, fires.of(1).size());
-        assertEquals(12, fires.of(1).stream().filter(fire -> fire.cut() < 0.0).count());
+        assertTrue(fires.of(1).stream().allMatch(fire -> fire.thrust() > 0.9), "the hardest burning stay");
     }
 
     @Test

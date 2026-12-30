@@ -96,7 +96,7 @@ class PhysicalDiscoveryTest {
             assertTrue(inventory.contains(
                     new DisclosedValue.Exact(SubsystemClass.SHIELD_EMITTER.ordinal())));
             assertTrue(inventory.contains(new DisclosedValue.Exact(SubsystemClass.SENSOR.ordinal())));
-            assertTrue(inventory.contains(new DisclosedValue.Exact(SubsystemClass.POWER.ordinal())));
+            assertTrue(inventory.contains(new DisclosedValue.Exact(SubsystemClass.POWER_PLANT.ordinal())));
         }
 
         @Test
@@ -152,7 +152,7 @@ class PhysicalDiscoveryTest {
     }
 
     @Nested
-    @DisplayName("Tactical resolves mounts and weak points, and nothing else")
+    @DisplayName("Tactical resolves mounts and weak points, and everything Science does")
     class TacticalAnalysis {
 
         @Test
@@ -172,13 +172,24 @@ class PhysicalDiscoveryTest {
                     "the worst-hurt component comes first");
         }
 
+        /** ADR-0191 (plan 3.9, R1): Tactical is told everything Science is, the inventory included. */
         @Test
-        void tacticalNeverLearnsTheFrequencyOrTheInventory() {
-            ContactRecord record = scanned(analysedTarget(), tactical());
+        void tacticalLearnsTheFrequencyAndTheInventoryAsScienceDoes() {
+            ContactRecord tactical = scanned(analysedTarget(), tactical());
+            ContactRecord science = scanned(analysedTarget(), science());
+            for (KnowledgeField field : List.of(KnowledgeField.SHIELD_FREQUENCY_EXACT,
+                    KnowledgeField.SUBSYSTEM_INVENTORY, KnowledgeField.SUBSYSTEM_CELLS,
+                    KnowledgeField.REACTOR_OUTPUT_EXACT)) {
+                assertEquals(valuesOf(science, field), valuesOf(tactical, field), field.name());
+                assertFalse(valuesOf(tactical, field).isEmpty(), field.name());
+            }
+        }
+
+        @Test
+        void aPilotLearnsNoneOfIt() {
+            ContactRecord record = scanned(analysedTarget(), helm());
             assertTrue(valuesOf(record, KnowledgeField.SHIELD_FREQUENCY_EXACT).isEmpty());
-            assertTrue(valuesOf(record, KnowledgeField.SUBSYSTEM_INVENTORY).isEmpty());
             assertTrue(valuesOf(record, KnowledgeField.SUBSYSTEM_CELLS).isEmpty());
-            assertTrue(valuesOf(record, KnowledgeField.REACTOR_OUTPUT_EXACT).isEmpty());
         }
 
         @Test
@@ -222,6 +233,11 @@ class PhysicalDiscoveryTest {
     private static ObserverContext tactical() {
         return SweepFixtures.observer(
                 2L, SweepFixtures.OBSERVER_SHIP, SweepFixtures.tactical());
+    }
+
+    private static ObserverContext helm() {
+        return SweepFixtures.observer(
+                3L, SweepFixtures.OBSERVER_SHIP, SweepFixtures.helm());
     }
 
     private static void intact(ComponentRegistry registry) {

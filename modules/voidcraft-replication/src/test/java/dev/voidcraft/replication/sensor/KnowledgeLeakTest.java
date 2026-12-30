@@ -95,7 +95,7 @@ class KnowledgeLeakTest {
 
                 List<Long> found = leaks(payload, KnowledgeFixtures.secrets());
                 List<Long> permitted = permittedSecrets(role, tier);
-                assertEquals(permitted, found,
+                assertEquals(new java.util.HashSet<>(permitted), new java.util.HashSet<>(found),
                         role.id() + " at " + tier + " received " + found + ", expected "
                                 + permitted);
             }
@@ -110,8 +110,10 @@ class KnowledgeLeakTest {
         if (tier != ScanTier.DEEP) {
             return List.of();
         }
-        if (role.equals(StationRoles.SCIENCE)) {
-            return List.of(
+        List<Long> gunnery = List.of(0x0B0A_2000_0000_0022L, 0x0EA0_3000_0000_0031L);
+        if (role.equals(StationRoles.SCIENCE) || role.equals(StationRoles.TACTICAL)) {
+            // Plan 3.9 (ADR-0191, R1): Tactical is told everything Science is, beside its own gunnery data.
+            List<Long> science = List.of(
                     KnowledgeFixtures.SECRET_FREQUENCY,
                     KnowledgeFixtures.SECRET_REACTOR_OUTPUT,
                     KnowledgeFixtures.SECRET_CREW,
@@ -122,9 +124,12 @@ class KnowledgeLeakTest {
                     0x0B0E_7712_0000_0021L,
                     0x0CE1_1000_0000_0013L,
                     0x1A70_4000_0000_0041L);
-        }
-        if (role.equals(StationRoles.TACTICAL)) {
-            return List.of(0x0B0A_2000_0000_0022L, 0x0EA0_3000_0000_0031L);
+            if (role.equals(StationRoles.SCIENCE)) {
+                return science;
+            }
+            List<Long> both = new ArrayList<>(science);
+            both.addAll(gunnery);
+            return both;
         }
         return List.of();
     }
@@ -191,10 +196,12 @@ class KnowledgeLeakTest {
         ledger.share(new TickStamp(1), 16);
 
         // Science's own deep values were reduced under Science's grants. Tactical receives the
-        // contact, and the projector still refuses every field Tactical's role does not hold.
+        // contact: what Science held, which Tactical's role also earns (ADR-0191), and none of
+        // Tactical's own gunnery data, which Science never held to share.
         byte[] payload = payloadFor(tacticalKnowledge, new TickStamp(1));
-        assertEquals(List.of(), leaks(payload, KnowledgeFixtures.secrets()),
-                "sharing must not widen disclosure past the receiver's own role");
+        assertEquals(new java.util.HashSet<>(permittedSecrets(StationRoles.SCIENCE, ScanTier.DEEP)),
+                new java.util.HashSet<>(leaks(payload, KnowledgeFixtures.secrets())),
+                "sharing carries exactly what the sharer held and the receiver's role earns");
     }
 
     @Test
@@ -239,9 +246,8 @@ class KnowledgeLeakTest {
         // filtered.
         for (var record : tacticalKnowledge.contacts()) {
             for (var believed : record.believed()) {
-                var required = dev.voidcraft.model.sensor.DisclosureMatrix.INSTANCE
-                        .row(believed.field()).requiredDomain();
-                assertTrue(required.isEmpty() || tactical.grants().contains(required.get()),
+                assertTrue(dev.voidcraft.model.sensor.DisclosureMatrix.INSTANCE
+                                .row(believed.field()).admits(tactical.grants()),
                         believed.field() + " is stored for a role that did not earn it");
             }
         }
