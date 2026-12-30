@@ -206,7 +206,7 @@ public final class GalaxyBackdrop {
         return new double[] {r, g, bl};
     }
 
-    /** Andromeda's: a steep band, a wide golden core, blue arms with rose knots, two lanes of dust, and home far off. */
+    /** Andromeda's: a steep band, a wide golden core, blue arms with rose knots, two lanes of dust, home far off. */
     private static double[] andromeda(WorldVector direction, boolean colorSafe) {
         double x = direction.x();
         double y = direction.y();

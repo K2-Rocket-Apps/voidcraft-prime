@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.model.warp.ChaseBerths;
 import org.junit.jupiter.api.Test;
 
-/** The Warp camera only watches, so a pilot who has broken into her bubble has to be told that the Helm answers again. */
+/** The Warp camera only watches, so a pilot who has broken into her bubble is told that the Helm answers again. */
 class WarpHelmPromptTest {
 
     private static final long SECOND = 1_000_000_000L;

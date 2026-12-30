@@ -45,7 +45,7 @@ class WarpVisualsHoldTest {
         heardEvery50ms(v, 0, 15 * S);
         double spinUp = WarpVisuals.spinUpSeconds(Warp.Kind.NORMAL);
         double held = v.snapClock(15 * S);
-        assertTrue(held < 0 && held >= -WarpVisuals.HELD_SECONDS, "15 s with no warp record: still drawn, never let go");
+        assertTrue(held < 0 && held >= -WarpVisuals.HELD_SECONDS, "15 s with no warp record: still drawn, not let go");
         assertEquals(15 - spinUp, v.overdue(15 * S), 1e-9, "how long past its 3 s the spin-up has waited");
         assertTrue(v.strip(15 * S), "her strip stays");
         assertTrue(v.bubble(15 * S).isPresent(), "her warp light stays");
