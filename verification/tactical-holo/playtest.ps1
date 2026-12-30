@@ -55,11 +55,17 @@ if ($Smoke -and $env:VOIDCRAFT_TACTICAL_CAPTURE -eq '1') {
 }
 Write-Host "Tactical playtest files in $game"
 Write-Host "Follow $game\logs\latest.log for TACTICALTEST messages."
+$join = ""
+if ($Smoke -and $env:VOIDCRAFT_TACTICAL_PAIR -eq 'wing') {
+    $port = [int] $env:VOIDCRAFT_TACTICAL_PORT
+    if ($port -lt 1024 -or $port -gt 65535) { throw 'Invalid local Fleet port' }
+    $join = " --username FleetWing --quickPlayMultiplayer 127.0.0.1:$port"
+}
 Push-Location -LiteralPath $root
 try {
     & .\gradlew.bat --console=plain --init-script 'verification/tactical-holo/playtest.init.gradle' `
         "-PtacticalWorld=$world" "-PtacticalSmoke=$mode" '-Dvoidcraft.devCommands=true' `
-        '-Dvoidcraft.bridgeDiagnostics=true' runClient "--args=--width $Width --height $Height"
+        '-Dvoidcraft.bridgeDiagnostics=true' runClient "--args=--width $Width --height $Height$join"
     if ($LASTEXITCODE -ne 0) {
         throw "runClient exited with code $LASTEXITCODE."
     }
@@ -68,6 +74,12 @@ try {
         throw "Tactical did not reach a verified seat and lock. See $game\logs\latest.log"
     }
     Get-Content -LiteralPath $ready
+    if ($Smoke -and $env:VOIDCRAFT_TACTICAL_PAIR -in @('host', 'wing')) {
+        if (-not (Test-Path -LiteralPath (Join-Path $game 'screenshots/fleet-confirmed.png'))) {
+            throw 'Fleet consent test did not finish'
+        }
+        return
+    }
     $expected = @('01-tactical', '02-locked')
     if ($Smoke) {
         $reveals = @(Get-ChildItem -LiteralPath (Join-Path $game 'screenshots') -Filter 'build-*.png')

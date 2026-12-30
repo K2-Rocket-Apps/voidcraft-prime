@@ -12,13 +12,18 @@ gradle.beforeProject { p ->
             run.runDir("run/" + world)
             run.vmArg("-Dvoidcraft.tactical.world=" + world)
             run.vmArg("-Dvoidcraft.tactical.smoke=" + p.findProperty("tacticalSmoke"))
+            if (p.findProperty("tacticalSmoke") == "true" && System.getenv("VOIDCRAFT_TACTICAL_PAIR") == "host") {
+                def wing = UUID.nameUUIDFromBytes("OfflinePlayer:FleetWing".getBytes("UTF-8"))
+                run.vmArg("-Dvoidcraft.scenario.tactical.escort=" + wing)
+            }
         }
 
         def here = p.file("verification/tactical-holo")
         def generated = p.layout.buildDirectory.dir("tactical-playtest")
         def prepare = p.tasks.register("prepareTacticalPlaytest", Sync) { t ->
             t.from(here) {
-                include "TacticalPlaytest.java.txt"
+                include "TacticalPlaytest.java.txt", "FleetProbe.java.txt"
+                rename "FleetProbe.java.txt", "FleetProbe.java"
                 rename "TacticalPlaytest.java.txt", "TacticalPlaytest.java"
             }
             t.into(generated.map { it.dir("src") })

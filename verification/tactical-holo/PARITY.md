@@ -320,6 +320,23 @@ The extras disappeared on POWER because the selectable list still ended at sixte
 - [ ] Compare the entire handoff against the faster reference. Real shots
       spend time piercing the hull. No component can be marked lost on a timer.
 
+## Runs 52–54 and the two-crew test
+
+- [x] Run 52 identified the gun families. Run 53 failed to compile after
+      the disabled-hull lighting change. Run 54 fixed the miniature draw
+      call and showed one beam, three phasers, one tube and one defense
+      gun. Only real launchers count as tubes. Run 54 recorded eleven
+      shots and eight hits. The focused build passed 755 tests.
+- [x] In the first connected pair the server refused Escort with NOT_CREW.
+      The regression now checks both scenario crew assignments and cleanup.
+      In pair 3 the real clients occupied different ships. The flagship
+      selected contact 5. Escort had four contacts and no target through
+      the focus proposal, then acquired local contact 4 after ACCEPT.
+      The flagship saw Escort acknowledge FOCUS on its own contact 5.
+- [ ] Check map separation in a wider formation, CAMERA elevation, the
+      disabled transition and the remaining unknown readings. Keep the
+      sensor limits on identity, orientation and hull precision.
+
 ## Handover
 
 - [ ] No unexplained visual, audio or functional differences in the paired review.

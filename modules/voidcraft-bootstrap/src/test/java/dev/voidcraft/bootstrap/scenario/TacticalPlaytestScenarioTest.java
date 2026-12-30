@@ -38,8 +38,10 @@ import org.junit.jupiter.api.Test;
 
 class TacticalPlaytestScenarioTest {
     @Test
+    @org.junit.jupiter.api.parallel.ResourceLock(org.junit.jupiter.api.parallel.Resources.SYSTEM_PROPERTIES)
     void fiveContactFormationHasNoDecoyLauncherAndARealObserver() {
         var player = UUID.fromString("00000000-0000-0000-0000-00000000f1ee");
+        var crew = UUID.fromString("00000000-0000-0000-0000-00000000f1ef");
         var harness = new ScenarioHarness();
         var stage = new FakeScenarioStage(harness.world);
         var manager = new ScenarioManager(ScenarioCatalog.builtIn(), harness.systems, stage);
@@ -48,7 +50,18 @@ class TacticalPlaytestScenarioTest {
                 new WorldPoint(0.5, FakeScenarioStage.SURFACE_Y + 1, 0.5), 0f, Optional.of(player),
                 OptionalInt.empty()));
         ScenarioRun run = manager.active().orElseThrow();
-        harness.runUntil(manager, 10_000, () -> run.lifecycle() == ScenarioLifecycle.STAGED || run.lifecycle().ended());
+        String property = "voidcraft.scenario.tactical.escort";
+        String previous = System.setProperty(property, crew.toString());
+        try {
+            harness.runUntil(manager, 10_000, () -> run.lifecycle() == ScenarioLifecycle.STAGED
+                    || run.lifecycle().ended());
+        } finally {
+            if (previous == null) {
+                System.clearProperty(property);
+            } else {
+                System.setProperty(property, previous);
+            }
+        }
         assertEquals(ScenarioLifecycle.STAGED, run.lifecycle(), run.failure() + "\n"
                 + String.join("\n", stage.announcements()));
         ScenarioContext ctx = run.context();
@@ -60,8 +73,8 @@ class TacticalPlaytestScenarioTest {
         assertEquals(1, read.components(own.key(), SensorTypes.STRUCTURAL_SCANNER).size());
         assertTrue(!ctx.systems().sides().sameSide(own.key(), ctx.ship(SandboxScenario.STRAKE).key()));
         var escort = ctx.ship("Escort");
-        var crew = UUID.fromString("00000000-0000-0000-0000-00000000f1ef");
-        harness.sides.assignCrew(ActorKeys.fromUuid(crew), escort.key());
+        assertEquals(Optional.of(escort.key()), harness.sides.crewShipOf(ActorKeys.fromUuid(crew)));
+        assertEquals(Optional.of(own.key()), harness.sides.crewShipOf(ActorKeys.fromUuid(player)));
         var lead = board(harness, run, own, player, 9_072);
         var wing = board(harness, run, escort, crew, 9_073);
         var access = new TacticalFleetAccess(harness.knowledge, harness.iff, harness.sides, harness.bridgeStatus,
@@ -108,6 +121,7 @@ class TacticalPlaytestScenarioTest {
                 && read.world(blade, blade.plateCentre()).orElseThrow().distanceTo(start) > 1) < 240,
                 "Strake's pilot did not manoeuvre after the shield took fire");
         manager.stop();
+        assertTrue(harness.sides.crewShipOf(ActorKeys.fromUuid(crew)).isEmpty());
     }
 
     private static Seat board(ScenarioHarness harness, ScenarioRun run, ScenarioShip ship, UUID player, long id) {

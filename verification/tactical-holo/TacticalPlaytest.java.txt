@@ -1,5 +1,6 @@
 package dev.voidcraft.playtest;
 
+import dev.voidcraft.adapter.fabric.client.bridge.FleetProbe;
 import dev.voidcraft.adapter.fabric.client.bridge.TacticalHoloScreen;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
 import dev.voidcraft.adapter.fabric.client.tactical.FireResultClientState;
@@ -47,7 +48,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
     private static final String WORLD = System.getProperty("voidcraft.tactical.world", "");
     private static final boolean SMOKE = Boolean.getBoolean("voidcraft.tactical.smoke");
 
-    private enum Phase { TITLE, JOIN, BUILD, STAGE, START, BOARD, OPEN, CONTACTS, LOCK, PICK, POWER, FIRE, ANSWER,
+    private enum Phase { TITLE, JOIN, BUILD, STAGE, START, BOARD, OPEN, PAIRED, CONTACTS, LOCK, PICK, POWER, FIRE, ANSWER,
         TOUR, CUT, RESTORE, RESTORED, BLOCKS, PICKED, LIKE, GUN_CARD, GUN_REPLY, LENS, CLEAR, PRESET, NETWORK_TAB,
         NETWORK_ACK, NETWORK_CLEAR, ENGAGE, STOP, MAP_SWITCH, MAP_BACK, FLEET_DRAG, FLEET_REPLY, BLADE, RETURN,
         NEXT_ECHO, REACQUIRE, REVEALING, VERIFY, DONE }
@@ -133,6 +134,8 @@ public final class TacticalPlaytest implements ClientModInitializer {
     private int motionFrames;
     private static final int[] REVEAL = {160, 400, 680, 920, 1100, 1360, 1650, 1900, 2210, 2530};
     private int attempts;
+    private final FleetProbe pair = new FleetProbe(SMOKE && RANGE);
+    private volatile String fleetFailure = "";
 
     @Override
     public void onInitializeClient() {
@@ -179,10 +182,13 @@ public final class TacticalPlaytest implements ClientModInitializer {
             return;
         }
         try {
+            if (!fleetFailure.isEmpty()) {
+                throw new IllegalStateException(fleetFailure);
+            }
             if (!failed.isEmpty()) {
                 throw new IllegalStateException(failed);
             }
-            if (++elapsed > (phase == Phase.STAGE || phase == Phase.JOIN ? 12_000 : 2_400)) {
+            if (++elapsed > (pair.active() || phase == Phase.STAGE || phase == Phase.JOIN ? 12_000 : 2_400)) {
                 throw new IllegalStateException("Timed out waiting for " + phase);
             }
             if (SMOKE && phase == Phase.REVEALING && motionFrames < REVEAL.length
@@ -247,6 +253,14 @@ public final class TacticalPlaytest implements ClientModInitializer {
         Path game = client.gameDirectory.toPath().toAbsolutePath().normalize();
         switch (phase) {
             case TITLE -> {
+                if (pair.wing()) {
+                    GLFW.glfwHideWindow(client.getWindow().getWindow());
+                    if (client.level != null && client.player != null
+                            && client.level.dimension().location().toString().equals("voidcraft:space")) {
+                        next(Phase.BOARD, 40);
+                    }
+                    return;
+                }
                 if (!(client.screen instanceof TitleScreen)) {
                     return;
                 }
@@ -284,7 +298,10 @@ public final class TacticalPlaytest implements ClientModInitializer {
             }
             case STAGE -> {
                 if (staged) {
-                    if (SMOKE) {
+                    if (pair.host()) {
+                        pair.listen(client, reason -> fleetFailure = reason);
+                        next(Phase.BOARD, 40);
+                    } else if (SMOKE) {
                         client.player.connection.sendCommand("voidcraftdev scenario " + SCENARIO + " start");
                         next(Phase.START, 10);
                     } else {
@@ -305,9 +322,27 @@ public final class TacticalPlaytest implements ClientModInitializer {
             case BOARD -> board(client);
             case OPEN -> {
                 if (client.screen instanceof TacticalHoloScreen) {
-                    next(Phase.CONTACTS, 65);
+                    if (pair.active()) {
+                        press(client, GLFW.GLFW_KEY_6);
+                        next(Phase.PAIRED, 60);
+                    } else {
+                        next(Phase.CONTACTS, 65);
+                    }
                 } else if (elapsed > 100) {
                     next(Phase.BOARD, 15);
+                }
+            }
+            case PAIRED -> {
+                if (!(client.screen instanceof TacticalHoloScreen glass)) {
+                    throw new IllegalStateException("Fleet lost the occupied desk");
+                }
+                String snapshot = pair.step(client, glass, elapsed);
+                if (snapshot != null) {
+                    grab(client, snapshot);
+                    if (snapshot.equals("fleet-confirmed")) {
+                        readout = snapshot;
+                        next(Phase.VERIFY, pair.wing() ? 30 : 100);
+                    }
                 }
             }
             case CONTACTS -> {
@@ -705,12 +740,12 @@ public final class TacticalPlaytest implements ClientModInitializer {
         for (BlockPos cell : BlockPos.betweenClosed(at.offset(-4, -3, -4), at.offset(4, 3, 4))) {
             var block = client.level.getBlockState(cell).getBlock();
             if (BuiltInRegistries.BLOCK.getKey(block).toString().equals("voidcraft:tactical_console")) {
-                Vec3 hit = Vec3.atCenterOf(cell).add(0, 0, -0.5);
+                Vec3 hit = Vec3.atCenterOf(cell).add(0, 0, pair.wing() ? .5 : -.5);
                 if (hit.distanceToSqr(local.x, local.y, local.z) > 4.5 * 4.5) {
                     continue;
                 }
                 var result = client.gameMode.useItemOn(client.player, InteractionHand.MAIN_HAND,
-                        new BlockHitResult(hit, Direction.NORTH, cell.immutable(), false));
+                        new BlockHitResult(hit, pair.wing() ? Direction.SOUTH : Direction.NORTH, cell.immutable(), false));
                 client.player.swing(InteractionHand.MAIN_HAND);
                 LOG.info("TACTICALTEST ship={} console={} use={}", ship, cell, result);
                 next(Phase.OPEN, 10);

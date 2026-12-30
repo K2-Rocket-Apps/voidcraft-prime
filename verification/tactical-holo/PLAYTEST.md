@@ -24,13 +24,40 @@ in interactive mode.
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-holo\playtest.ps1 -Smoke -Width 1280 -Height 720
 ```
 
-Smoke starts the battle and waits for a deep scan of the echo near Strake. It switches to GUNS and back
-to TARGET so the reveal starts with the detailed model. Each `build-<frame>-<ms>.png`
-records the elapsed time since the renderer received the mesh. Compare the frames with the same desk in
-the demo. Check the camera swing, the rising ring, the staggered blocks, the scan plane and the shield closure.
-The launcher captures `blade.png` and then selects the gunship straight ahead for the live-fire check.
+For the five-contact formation set `$env:VOIDCRAFT_TACTICAL_RANGE = "1"` in the launching shell.
+The scenario is `tactical-range`. The flagship has a capital phaser covering Strake's berth at 360 m.
+Strake's pilot orders lateral thrust on first impact and brakes after the crossing. Escort has a
+working search array and an outside Tactical console. The capital refit has no decoy launcher in this
+formation. Use `/voidcraftdev scenario tactical-range start` to start the staged battle manually.
 
-It waits for DEEP and LOCKED, clicks the POWER tab, waits for the server to acknowledge
+### Two-player FLEET check
+
+Use a free local port above 1023. In the first PowerShell window set the following variables and run the
+smoke launcher. Wait for `FLEETTEST listening on loopback` in that run's log.
+
+```powershell
+$env:VOIDCRAFT_TACTICAL_RANGE = "1"
+$env:VOIDCRAFT_TACTICAL_PORT = "57135"
+$env:VOIDCRAFT_TACTICAL_PAIR = "host"
+.\verification\tactical-holo\playtest.ps1 -Smoke -Width 1280 -Height 720
+```
+
+In a second shell repeat those commands with `"wing"` in place of `"host"`. Use the same port.
+This test uses offline development accounts on a disposable integrated server bound to 127.0.0.1.
+Run it only on a trusted workstation. The first client commissions FleetWing on Escort by UUID.
+Both players must open real Tactical seats. Look for `fleet-invite.png` and `fleet-focus.png` in
+the second client's screenshots and `fleet-confirmed.png` in both. Both clients close automatically.
+Use a new shell without those environment variables for a single-client test.
+
+### Single-player live fire
+
+Smoke starts the battle and waits for a deep scan of Strake. It changes contact and reacquires Strake.
+Each `build-<frame>-<ms>.png` shows elapsed assembly time, including up to 250 ms of selection latency
+once the scanned mesh arrives. Check the camera swing, ring, staggered blocks, scan plane and shield
+closure against the demo. The range run keeps Strake selected for the fight. The closer engagement
+uses the forward gunship.
+
+It waits for DEEP and LOCKED, clicks the POWER group in SYSTEM, waits for the server to acknowledge
 POWER, and presses Space. A pass requires a server salvo with at least one mount fired and four nonempty
 Minecraft screenshots, followed by captures of MAP, GUNS, SHIELDS, CAMERA and FLEET named
 `page-2.png` through `page-6.png`. The smoke client hides its window before creating the world.
@@ -52,7 +79,7 @@ before boarding. Operations has a light tractor, and the transporter alcove has 
 
 | Control | Action |
 |---|---|
-| 1ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“6 | Target, map, guns, shields, camera, fleet |
+| 1 to 6 | Target, map, guns, shields, camera, fleet |
 | T / R | Designate next contact / release |
 | POWER tab | Choose the power group on a sufficiently scanned target |
 | Shift+4 | Select the power group from Target |
@@ -129,8 +156,8 @@ before firing. The demo navigation above the console belongs to the web page. Ke
 demo and the comparison images local.
 
 The camera shows the actual test range. Contacts use the identity, hull and system data disclosed
-to the seat. A missing reading stays unknown. FLEET shows contacts and the seat's target. Linking
-ships and issuing formation orders are unavailable. The comparison does not establish identical
+to the seat. A missing reading stays unknown. This early run predates the two-crew FLEET controls.
+The comparison does not establish identical
 timing or audio, multiplayer behavior or the performance of a capital ship.
 
 ## Earlier Tactical verification before the rebuild

@@ -112,6 +112,8 @@ final class TacticalPlaytestScenario implements ScenarioDefinition {
     private static Blueprint escort() {
         // The second Tactical crew needs its own plot of both the flagship and the forward firing lane.
         Blueprint hull = EndeavourHull.targetDrone();
+        // A second player needs a deck behind the outward-facing Tactical station.
+        hull.fill(new BlockCell(-2, 1, 4), new BlockCell(2, 1, 7), ScenarioHulls.PLATING);
         hull.set(new BlockCell(-3, 2, 4), SensorTypes.SEARCH_ARRAY_BLOCK, BlockFacing.WEST);
         return hull;
     }
@@ -152,6 +154,14 @@ final class TacticalPlaytestScenario implements ScenarioDefinition {
             sides.assignShip(ship.key(), ship == own || ship == escort ? blue : red);
         }
         ctx.request().player().ifPresent(player -> sides.assignCrew(ActorKeys.fromUuid(player), own.key()));
+        // A two-player developer run can commission an Escort gunner by UUID at scenario setup.
+        // This is a normal crew assignment, cleared along with the sides when the run ends.
+        if (formation) {
+            Optional.ofNullable(System.getProperty("voidcraft.scenario.tactical.escort"))
+                    .map(java.util.UUID::fromString)
+                    .filter(player -> !ctx.request().player().equals(Optional.of(player)))
+                    .ifPresent(player -> sides.assignCrew(ActorKeys.fromUuid(player), escort.key()));
+        }
         for (var seat : ctx.crew().seats()) {
             sides.assignCrew(seat.actor(), seat.ship());
         }
