@@ -52,7 +52,6 @@ final class BridgeTable {
     private final TacticalMarks marks = new TacticalMarks();
     private final long[] found = new long[144];
     private dev.voidcraft.model.firecontrol.FireResult lastResult;
-    private long firedAt = -10000;
 
     double slice() {
         return slice;
@@ -497,7 +496,6 @@ final class BridgeTable {
             spin = glass = 0;
             slice = 1;
             impacts.reset();
-            firedAt = -10000;
             targetWaves.clear();
             strikeAt = -10000;
             struck = null;
@@ -587,7 +585,6 @@ final class BridgeTable {
             if (!result.equals(lastResult)) {
                 lastResult = result;
                 if (!own && result.contact().filter(t -> t.value() == token).isPresent()) {
-                    firedAt = f.nowMs;
                     switch (result.outcome()) {
                         case HIT_SHIELD, HIT_HULL -> {
                             flashHull = result.blocksDamaged() > 0 || result.blocksDestroyed() > 0;
@@ -977,8 +974,7 @@ final class BridgeTable {
         components.draw(g, camera, yaw, pitch, centreX, centreY, surface.unit,
                 salvo == null && screen.tab != 1 ? .34 : .85);
         g.pass(BridgePrograms.LOCK);
-        boolean finished = outOfFight && salvo != null && salvo.whole() && !salvo.destroy() && !this.firing;
-        boolean firing = !finished && (this.firing || firedAt >= screen.focusAt && f.nowMs - firedAt < 1600);
+        boolean finished = outOfFight && salvo != null && salvo.whole() && !salvo.destroy() && !firing;
         if (!firing && !outOfFight && salvo != null && salvo.whole() && project(0, 0, 0, a)) {
             marks.whole(a[0], a[1], a[3]);
         }

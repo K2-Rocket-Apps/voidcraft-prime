@@ -34,7 +34,42 @@ final class TacticalMarks {
         }
     }
 
-    private final Spring sx = new Spring(), sy = new Spring(), sw = new Spring(), sh = new Spring();
+    /** Keep tracking the picked group even when only its individual tags are visible. */
+    static final class LockFrame {
+        private final Spring sx = new Spring(), sy = new Spring(), sw = new Spring(), sh = new Spring();
+        private boolean ready;
+
+        void clear() {
+            ready = false;
+        }
+
+        void follow(double x, double y, double w, double h, double dt, boolean reduced) {
+            boolean reset = reduced || !ready;
+            sx.follow(x, 260, 26, dt, reset);
+            sy.follow(y, 260, 26, dt, reset);
+            sw.follow(w, 240, 22, dt, reset);
+            sh.follow(h, 240, 22, dt, reset);
+            ready = true;
+        }
+
+        double x() {
+            return sx.position;
+        }
+
+        double y() {
+            return sy.position;
+        }
+
+        double width() {
+            return sw.position;
+        }
+
+        double height() {
+            return sh.position;
+        }
+    }
+
+    private final LockFrame frame = new LockFrame();
     private final List<Pin> pins = new ArrayList<>();
     private final double[] tagYs = new double[6], tagXs = new double[6];
     private BridgeGlass glass;
@@ -53,6 +88,7 @@ final class TacticalMarks {
         fresh = at != set;
         if (fresh) {
             set = at;
+            frame.clear();
             jumped = -10000;
             lead = null;
             java.util.Arrays.fill(tagYs, Double.NaN);
@@ -121,6 +157,8 @@ final class TacticalMarks {
 
     void draw(TacticalHoloScreen screen, AimSpec.Salvo order, boolean firing, int index, List<TargetDesk.Part> parts) {
         if (pins.isEmpty() || order == null) {
+            frame.clear();
+            jumped = -10000;
             lead = null;
             return;
         }
@@ -146,15 +184,25 @@ final class TacticalMarks {
             }
         }
         if (firing) {
-            if (index >= 0) {
+            if (current != null) {
                 combat(current, true, -1, false);
+            } else {
+                frame.clear();
+                jumped = -10000;
+                lead = null;
             }
         } else {
             lead = null;
+            jumped = -10000;
             if (order.whole()) {
                 combat(null, false, wholeHealth(parts), false);
-            } else if (!screen.boxMode && screen.tab < 2) {
-                labels(screen, order);
+            } else {
+                boolean visible = track(count == 1 ? pins.get(0) : null);
+                if (!screen.boxMode && screen.tab < 2 && (count > 1 || visible)) {
+                    labels(screen, order);
+                } else if (count == 1 && visible && !screen.boxMode) {
+                    single(pins.get(0), frame.x(), frame.y(), frame.width(), frame.height(), GOLD, false);
+                }
             }
         }
     }
@@ -180,13 +228,7 @@ final class TacticalMarks {
         glass.p.alpha = alpha;
     }
 
-    private void combat(Pin focus, boolean firing, double ratio, boolean finished) {
-        var cell = focus == null ? null : focus.part.cell();
-        if (cell != null && lead != null && !cell.equals(lead) && !reduced) {
-            previousX = sx.position;
-            previousY = sy.position;
-            jumped = last;
-        }
+    private boolean track(Pin focus) {
         double x0 = Double.MAX_VALUE, y0 = Double.MAX_VALUE, x1 = -Double.MAX_VALUE, y1 = -Double.MAX_VALUE;
         for (Pin pin : pins) {
             if (focus != null && pin != focus) {
@@ -203,14 +245,24 @@ final class TacticalMarks {
         y0 = Math.max(area.y() + 42 * unit, y0);
         y1 = Math.min(area.bottom() - 3 * unit, y1);
         if (x1 - x0 < 12 * unit || y1 - y0 < 8 * unit) {
+            return false;
+        }
+        var cell = focus == null ? null : focus.part.cell();
+        if (cell != null && lead != null && !cell.equals(lead) && !reduced) {
+            previousX = frame.x();
+            previousY = frame.y();
+            jumped = last;
+        }
+        frame.follow((x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2, dt, reduced);
+        return true;
+    }
+
+    private void combat(Pin focus, boolean firing, double ratio, boolean finished) {
+        if (!track(focus)) {
             return;
         }
-        boolean reset = reduced || fresh || lead == null && cell != null || sw.position == 0;
-        lead = cell;
-        double x = sx.follow((x0 + x1) / 2, 260, 26, dt, reset);
-        double y = sy.follow((y0 + y1) / 2, 260, 26, dt, reset);
-        double w = sw.follow((x1 - x0) / 2, 240, 22, dt, reset);
-        double h = sh.follow((y1 - y0) / 2, 240, 22, dt, reset);
+        lead = focus == null ? null : focus.part.cell();
+        double x = frame.x(), y = frame.y(), w = frame.width(), h = frame.height();
         if (!firing && !finished) {
             wholeCaption(ratio, x, y, w, h);
             return;
@@ -385,8 +437,7 @@ final class TacticalMarks {
         }
         if (groups.size() == 1) {
             Pin pin = groups.get(0).nearest;
-            double r = Math.max(8 * unit, pin.pixels * 1.4);
-            single(pin, pin.x, pin.y, r, r, GOLD, false);
+            single(pin, frame.x(), frame.y(), frame.width(), frame.height(), GOLD, false);
             return;
         }
         groups.sort(Comparator.comparingDouble(group -> rows ? group.y : group.x));

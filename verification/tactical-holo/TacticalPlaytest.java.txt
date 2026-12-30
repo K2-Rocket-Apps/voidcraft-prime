@@ -49,7 +49,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
     private static final boolean SMOKE = Boolean.getBoolean("voidcraft.tactical.smoke");
 
     private enum Phase { TITLE, JOIN, BUILD, STAGE, START, BOARD, OPEN, PAIRED, CONTACTS, LOCK, PICK, POWER, FIRE, ANSWER,
-        TOUR, CUT, RESTORE, RESTORED, BLOCKS, PICKED, LIKE, GUN_CARD, GUN_REPLY, LENS, CLEAR, PRESET, NETWORK_TAB,
+        HOLD, TOUR, CUT, RESTORE, RESTORED, BLOCKS, PICKED, LIKE, GUN_CARD, GUN_REPLY, LENS, CLEAR, PRESET, NETWORK_TAB,
         NETWORK_ACK, NETWORK_CLEAR, ENGAGE, STOP, MAP_SWITCH, MAP_BACK, FLEET_DRAG, FLEET_REPLY, BLADE, RETURN,
         NEXT_ECHO, REACQUIRE, REVEALING, DISABLED_MAP, VERIFY, DONE }
 
@@ -435,9 +435,15 @@ public final class TacticalPlaytest implements ClientModInitializer {
                         next(Phase.VERIFY, 20);
                         return;
                     }
-                    press(client, GLFW.GLFW_KEY_2);
-                    next(Phase.TOUR, Capture.ON ? 46 : 18);
+                    next(Phase.HOLD, Capture.ON ? 36 : 2);
                 }
+            }
+            case HOLD -> {
+                if (((TacticalHoloScreen) client.screen).harnessState().contains("firing=true")) {
+                    throw new IllegalStateException("A late reply restarted fire after HOLD");
+                }
+                press(client, GLFW.GLFW_KEY_2);
+                next(Phase.TOUR, Capture.ON ? 46 : 18);
             }
             case DISABLED_MAP -> {
                 grab(client, "disabled-map");

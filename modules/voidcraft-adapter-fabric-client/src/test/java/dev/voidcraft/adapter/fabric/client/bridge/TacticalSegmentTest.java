@@ -7,6 +7,36 @@ import org.junit.jupiter.api.Test;
 
 class TacticalSegmentTest {
     @Test
+    void firingContractsFromTheSelectionAndHoldingReturnsToIt() {
+        var frame = new TacticalMarks.LockFrame();
+        frame.follow(100, 120, 70, 40, .02, false);
+        assertEquals(100, frame.x());
+        frame.follow(200, 20, 10, 10, .02, false);
+        assertEquals(107.0564, frame.x(), 1e-6);
+        assertEquals(112.9436, frame.y(), 1e-6);
+        assertEquals(66.03136, frame.width(), 1e-6);
+        assertEquals(38.01568, frame.height(), 1e-6);
+        for (int i = 0; i < 50; i++) {
+            frame.follow(100, 120, 70, 40, .02, false);
+        }
+        assertEquals(100, frame.x(), .001);
+        assertEquals(70, frame.width(), .001);
+    }
+
+    @Test
+    void reducedMotionAndLostDisclosureNeverCarryOverTheOldFrame() {
+        var frame = new TacticalMarks.LockFrame();
+        frame.follow(100, 120, 70, 40, .02, false);
+        frame.follow(200, 20, 10, 10, .02, true);
+        assertEquals(200, frame.x());
+        assertEquals(10, frame.width());
+        frame.clear();
+        frame.follow(300, 150, 60, 25, .02, false);
+        assertEquals(300, frame.x());
+        assertEquals(25, frame.height());
+    }
+
+    @Test
     void controlGroupsUseTheDeskDelayAndCubicEase() {
         assertEquals(0, BridgeGlass.rowProgress(.03, 0), 1e-9);
         assertEquals(.875, BridgeGlass.rowProgress(.18, 0), 1e-9);
