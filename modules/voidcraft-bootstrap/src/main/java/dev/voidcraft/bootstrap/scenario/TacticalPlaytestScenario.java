@@ -1,5 +1,6 @@
 package dev.voidcraft.bootstrap.scenario;
 
+import dev.voidcraft.adapter.fabric.bridge.HelmManeuvers;
 import dev.voidcraft.domain.ewar.EwarTypes;
 import dev.voidcraft.domain.match.SideId;
 import dev.voidcraft.domain.power.PowerTypes;
@@ -174,11 +175,13 @@ final class TacticalPlaytestScenario implements ScenarioDefinition {
         run.monitor(new Patrol(pilot, mode));
     }
 
-    /** Break across the firing lane once hit. The real pilot and ship have to make the turn. */
+    /** Close laterally on first impact, presenting the same broadside throughout the pass. */
     private static final class Crossing implements java.util.function.Consumer<ScenarioRun> {
         private final CrewSeat helm;
         private final ScenarioShip ship;
-        private boolean ordered;
+        private WorldPoint start;
+        private long brakingTick;
+        private boolean stopped;
 
         Crossing(CrewSeat helm, ScenarioShip ship) {
             this.helm = helm;
@@ -187,18 +190,25 @@ final class TacticalPlaytestScenario implements ScenarioDefinition {
 
         @Override
         public void accept(ScenarioRun run) {
-            if (ordered || run.lifecycle() != ScenarioLifecycle.RUNNING) {
+            if (stopped || run.lifecycle() != ScenarioLifecycle.RUNNING) {
                 return;
             }
             var ctx = run.context();
             var read = new ScenarioReadouts(ctx.systems());
-            if (read.shieldTally(ship.key()).hits() == 0 && !read.damage(ship.key()).hullTouched()) {
-                return;
+            var position = read.world(ship, ship.plateCentre());
+            if (start == null) {
+                if (position.isEmpty()
+                        || read.shieldTally(ship.key()).hits() == 0 && !read.damage(ship.key()).hullTouched()) {
+                    return;
+                }
+                start = position.orElseThrow();
+                brakingTick = run.elapsedTicks() + 220;
+                run.note(ctx.crew().helm(helm, HelmManeuvers.PORT).describe());
+            } else if (run.elapsedTicks() >= brakingTick || position.isEmpty()
+                    || position.orElseThrow().distanceTo(start) >= 28) {
+                run.note(ctx.crew().helm(helm, HelmManeuvers.ALL_STOP).describe());
+                stopped = true;
             }
-            // Close on the flagship without crossing behind the corvette directly on her bow.
-            var mark = ctx.requireSite().cell(-62, 12, 274);
-            run.note(ctx.crew().goTo(helm, new WorldPoint(mark.x() + .5, mark.y(), mark.z() + .5)).describe());
-            ordered = true;
         }
     }
 

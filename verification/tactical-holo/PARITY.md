@@ -285,6 +285,21 @@ The extras disappeared on POWER because the selectable list still ended at sixte
       test used discovery order because the fixture omitted the production frame
       lookup. Test the same selection as the game before inferring hit accuracy.
 
+## Runs 45–47
+
+- [x] Use the production frame lookup in the scenario regression. Verify both
+      crews see Strake and her pilot moves the actual ship once hit.
+- [x] Run 45 lost the solution as Strake crossed behind the corvette. Run 46
+      kept the lock but the turn hid her broadside. Run 47 used port thrust and
+      all stop through the helm. CAMERA kept the broadside visible. Both runs
+      46 and 47 completed ALL LIKE, the map round trip and Fleet drag, with
+      eleven shots and eight hits apiece. MAP rows now fit five contacts.
+- [ ] Check assembly timing from the actual selection event. Check the glow
+      under GUNS, still brighter than the reference, and CAMERA inclination.
+      Observed names, hull condition and weapon classes still differ.
+- [ ] Check sustained fire for a confirmed handoff. Test Fleet consent in two
+      game clients in addition to the scenario regression.
+
 ## Handover
 
 - [ ] No unexplained visual, audio or functional differences in the paired review.
