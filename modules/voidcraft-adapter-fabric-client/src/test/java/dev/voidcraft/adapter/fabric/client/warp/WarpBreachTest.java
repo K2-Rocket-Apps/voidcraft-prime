@@ -263,6 +263,25 @@ class WarpBreachTest implements WarpBreach.Sight {
         }
     }
 
+    /** The words are "The main ship's stream is ahead": it is there from the moment she is told of, not seconds later. */
+    @Test
+    void theStreamSheChasesIsThereAsSoonAsTheChaseIsTold() {
+        way = Warp.Kind.RIPTIDE;
+        aboard = GUEST;
+        told = Warp.BreachStage.CLOSING;
+        hulls.put(GUEST, at(SHIP, 100, 200, 300));
+        tearAt = now + 17_000_000_000L;
+        assertEquals(0, WarpBreachLook.streamed(WarpBreach.lead(now), now), 1e-9, "it comes in, it does not jump in");
+        double was = 0;
+        for (int i = 0; i < 40; i++) {
+            step();
+            double is = WarpBreachLook.streamed(WarpBreach.lead(now), now);
+            assertTrue(is >= was, "it only grows");
+            was = is;
+        }
+        assertEquals(1, was, 1e-9, "all of it, 16 s and more before she reaches it");
+    }
+
     /** It is only the film that has a road: with nothing told there is nothing. */
     @Test
     void withNothingToldThereIsNothing() {

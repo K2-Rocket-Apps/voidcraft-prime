@@ -737,6 +737,14 @@ final class WarpBreachLook {
     // The stream
 
     /**
+     * How much of the stream the main ship flies in is there while others come to it: all of it from when their chase
+     * is told. That is 17 s before the first is in it, four more than the Movie's film of it has.
+     */
+    static double streamed(WarpBreach.Film near, long now) {
+        return near.much(now) * near.shown(now);
+    }
+
+    /**
      * The stream that holds them all.
      *
      * @param camera the camera
@@ -750,8 +758,7 @@ final class WarpBreachLook {
             return 1;
         }
         WarpBreach.Film near = WarpBreach.lead(now);
-        double come = near == null || WarpMates.guests() ? 1 : near.much(now)
-                * WarpMotion.ease(-ChaseRoad.TOUCH, 1.2 - ChaseRoad.TOUCH, near.q(now));
+        double come = near == null || WarpMates.guests() ? 1 : streamed(near, now);
         // However early in her trip they come, it is in her stream that they find her.
         double much = near == null ? alpha * come : Math.max(alpha, 1) * come;
         // Once she is out of sight with it, whoever was after her is in nobody's stream but her own.
