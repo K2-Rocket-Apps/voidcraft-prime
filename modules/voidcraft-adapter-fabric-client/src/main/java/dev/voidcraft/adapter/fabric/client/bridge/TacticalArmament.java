@@ -14,7 +14,7 @@ import java.util.Map;
 /** Join the four family bands to mount cells from the same DEEP report, never to inventory order. */
 final class TacticalArmament {
     enum Row {
-        BEAMS, PHASERS, SPINAL_GUNS, LAUNCHERS, NULLSTARS, FLAK_GUNS, GUN_MOUNTS, DEFENSE_GUNS
+        BEAMS, PHASERS, SPINAL_GUNS, TORPEDO_TUBES, NULLSTARS, FLAK_GUNS, GUN_MOUNTS, DEFENSE_GUNS
     }
 
     record Count(int known, int live) {
@@ -44,7 +44,10 @@ final class TacticalArmament {
             }
             Row row;
             if (part.type() == SubsystemClass.LAUNCHER) {
-                row = Row.LAUNCHERS;
+                if (!cells.contains(part.cell())) {
+                    continue;
+                }
+                row = Row.TORPEDO_TUBES;
             } else if (part.type() == SubsystemClass.POINT_DEFENSE) {
                 row = Row.DEFENSE_GUNS;
             } else if (part.type() == SubsystemClass.WEAPON) {

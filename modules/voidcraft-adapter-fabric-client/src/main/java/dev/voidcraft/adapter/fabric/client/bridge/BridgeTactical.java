@@ -389,6 +389,7 @@ final class BridgeTactical {
                             screen.framedAim = order;
                             screen.focusAt = f.nowMs;
                         }
+                        table.outOfFight = outOfFight();
                         table.ship(screen, false, false, parts);
                     }
                     case BATTLESPACE, FLEET -> plot(box);
@@ -1261,7 +1262,8 @@ final class BridgeTactical {
                 sub = blocked ? upper(f.lockWord()) + "   " + range() : partProgress();
             }
         }
-        int y = heading(title, sub) - g.u(2);
+        boolean disabled = live && outOfFight() && !volley.active() && !confirm && selection == null;
+        int y = (disabled ? heading(t("cant_fight_now"), sub, GREEN) : heading(title, sub)) - g.u(2);
         if (live && parts.isEmpty()) {
             int start = b.right() - g.u(50);
             g.fill(start, b.y() + g.u(5), g.u(50), g.u(4), CYAN, .17);

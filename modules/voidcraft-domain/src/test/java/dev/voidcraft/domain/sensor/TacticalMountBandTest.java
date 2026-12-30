@@ -38,6 +38,22 @@ class TacticalMountBandTest {
     }
 
     @Test
+    void tubeIsListedAfterGunsButItsMagazineIsNotAMount() {
+        var hull = SensorFixtures.truth();
+        var truth = ShipTruth.of(hull.ship(), hull.position(), hull.velocity(), hull.sizeMetres())
+                .subsystem(11, 12, 13, false).subsystem(14, 15, 16, true)
+                .vector(KnowledgeField.WEAPON_MOUNT_CELLS, 21, 22, 23).build();
+        var fields = TruthReduction.reduce(truth, SensorFixtures.estimate(), SensorFixtures.geometry(),
+                ScanTier.DEEP, Set.of(CommandDomain.WEAPONS));
+        assertEquals(List.of(new DisclosedValue.Vector(21, 22, 23, 1), new DisclosedValue.Vector(14, 15, 16, 1)),
+                fields.stream().filter(f -> f.field() == KnowledgeField.WEAPON_MOUNT_CELLS)
+                        .map(BelievedField::value).toList());
+        var conn = TruthReduction.reduce(truth, SensorFixtures.estimate(), SensorFixtures.geometry(),
+                ScanTier.DEEP, Set.of(CommandDomain.WEAPONS, CommandDomain.SENSORS));
+        assertEquals(1, conn.stream().filter(f -> f.field() == KnowledgeField.WEAPON_MOUNT_CELLS).count());
+    }
+
+    @Test
     void coarseAndUnrelatedReadingsCannotNameAMountFamily() {
         assertTrue(mounts(ScanTier.BETTER, CommandDomain.WEAPONS).stream().allMatch(Optional::isEmpty));
         assertTrue(mounts(ScanTier.DEEP, CommandDomain.SENSORS).stream().allMatch(Optional::isEmpty));

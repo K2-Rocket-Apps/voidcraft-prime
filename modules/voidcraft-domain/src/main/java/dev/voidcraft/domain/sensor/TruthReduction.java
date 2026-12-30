@@ -77,6 +77,20 @@ public final class TruthReduction {
             }
             DisclosurePrecision precision = row.precisionAt(tier);
             var values = valuesFor(field, precision, truth, estimate, geometry);
+            // A magazine and a launcher share an inventory class. Append only actual tubes
+            // already located by this Tactical survey. Preserve the mount order for gun classes.
+            if (field == KnowledgeField.WEAPON_MOUNT_CELLS && tactical && tier == ScanTier.DEEP
+                    && DisclosureMatrix.INSTANCE.row(KnowledgeField.SUBSYSTEM_CELLS).disclosedTo(tier, grants)) {
+                var inventory = truth.vectors().getOrDefault(KnowledgeField.SUBSYSTEM_CELLS, List.of());
+                int limit = DisclosureMatrix.INSTANCE.row(KnowledgeField.SUBSYSTEM_CELLS).maximumEntries();
+                values = new ArrayList<>(values);
+                for (int i = 0; i < Math.min(inventory.size(), limit) && values.size() < row.maximumEntries(); i++) {
+                    var cell = inventory.get(i);
+                    if (cell.tube()) {
+                        values.add(new DisclosedValue.Vector(cell.x(), cell.y(), cell.z(), 1));
+                    }
+                }
+            }
             if (field == KnowledgeField.WEAPON_CLASS && tactical && tier == ScanTier.DEEP
                     && precision == DisclosurePrecision.BANDED
                     && DisclosureMatrix.INSTANCE.row(KnowledgeField.WEAPON_MOUNT_CELLS).disclosedTo(tier, grants)) {

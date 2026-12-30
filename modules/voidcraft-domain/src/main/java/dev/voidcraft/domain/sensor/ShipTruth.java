@@ -82,8 +82,12 @@ public record ShipTruth(
      * @param x the east component
      * @param y the up component
      * @param z the south component
+     * @param tube whether this subsystem cell is a physical torpedo tube
      */
-    public record TruthVector(long x, long y, long z) {
+    public record TruthVector(long x, long y, long z, boolean tube) {
+        public TruthVector(long x, long y, long z) {
+            this(x, y, z, false);
+        }
     }
 
     public ShipTruth {
@@ -164,6 +168,12 @@ public record ShipTruth(
         Builder mountClass(long value, long scale, java.util.Optional<dev.voidcraft.model.weapon.WeaponKind> family) {
             scalars.computeIfAbsent(KnowledgeField.WEAPON_CLASS, key -> new ArrayList<>())
                     .add(new TruthScalar(value, scale, java.util.Optional.empty(), family));
+            return this;
+        }
+
+        Builder subsystem(long x, long y, long z, boolean tube) {
+            vectors.computeIfAbsent(KnowledgeField.SUBSYSTEM_CELLS, key -> new ArrayList<>())
+                    .add(new TruthVector(x, y, z, tube));
             return this;
         }
 

@@ -211,7 +211,7 @@ final class TacticalSurface {
 
     /** The table scissor limits both clears. Only the nearest surviving fragment supplies colour. */
     boolean render(BridgeGlass g, HoloCam eye, double build, double cut, double glass, double wave, double impact,
-            double yaw, double pitch, double cx, double cy, int tint, boolean own, boolean shields) {
+            double yaw, double pitch, double cx, double cy, int tint, boolean own, double dim, double light) {
         palette(tint, glass, own);
         var program = BridgePrograms.VOXELS.shader();
         if (program == null || program.getUniform("Pose") == null || program.getUniform("Style") == null) {
@@ -237,10 +237,10 @@ final class TacticalSurface {
         program.safeGetUniform("Size").set((float) (2 * bound[0] / unit), (float) rows,
                 (float) (2 * bound[2] / unit), (float) cells);
         program.safeGetUniform("Tint").set((tint >> 16 & 255) / 255f, (tint >> 8 & 255) / 255f,
-                (tint & 255) / 255f, own ? shields ? .80f : .62f : 1f);
+                (tint & 255) / 255f, (float) dim);
         program.safeGetUniform("Reveal").set((float) build, (float) plane, (float) impact, (float) g.p.alpha);
         program.safeGetUniform("Effects").set((float) ((1.06 - 1.12 * Math.min(1.2, wave)) * 2 * bound[2] / unit),
-                (float) intensity, (float) Math.max(2, scale), (float) powered);
+                (float) intensity, (float) Math.max(2, scale), (float) (powered * light));
         boolean retained = false;
         try {
             clearDepth();

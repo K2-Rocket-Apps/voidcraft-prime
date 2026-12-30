@@ -29,6 +29,8 @@ final class BridgeTable {
     final double[] charge = new double[6];
     int selectedFace;
     boolean firing;
+    boolean outOfFight;
+    private double dim;
     private double centreX, centreY;
     private final TacticalImpacts impacts = new TacticalImpacts();
     private final TacticalEye eye = new TacticalEye();
@@ -344,7 +346,7 @@ final class BridgeTable {
             shader.safeGetUniform("Table").set((float) floor, (float) radius, busy,
                     wave > 0 && wave < 1 ? (float) wave : -1f);
             double strength = map || token == -2 ? 1 : .85 - .43 * glass;
-            int tint = (int) (79 * strength) << 16 | (int) (227 * strength) << 8 | (int) (255 * strength);
+            int tint = blend(0, outOfFight ? GOLD : CYAN, strength);
             g.fill(area.x(), area.y(), area.w(), area.h(), tint, 1);
             g.p.flush();
         } else {
@@ -505,6 +507,10 @@ final class BridgeTable {
         // Only integrate visible frames. Returning from a different page must not jump the orbit.
         double dt = f.nowMs - last > 250 ? 0 : Math.max(0, (f.nowMs - last) * .001);
         last = f.nowMs;
+        if (changed) {
+            dim = 0;
+        }
+        dim += ((outOfFight ? .45 : 0) - dim) * (still ? 1 : 1 - Math.exp(-2 * dt));
         build = TacticalSurface.build(age);
         boolean aimed = !own && !(TargetDesk.aim(f) instanceof AimSpec.Centre);
         if (screen.dragging || aimed || fixed) {
@@ -532,7 +538,7 @@ final class BridgeTable {
         // Tall ships, unlike the flat blade escort, need headroom above the emitter.
         double scale = Math.min(own ? .95 : .975, .56 / Math.max(.1, surface.radius[1]));
         lift = Math.max(-.62 + surface.bound[1] * scale + (own ? .18 : .16), own ? -.04 : -.06)
-                + .012 * Math.sin(g.time * (own ? .7 : .8));
+                + .012 * Math.sin(g.time * (own ? .7 : .8)) - (outOfFight ? .05 : 0);
         double focal = base * zoom;
         camera = HoloCam.orbit(area.x() + (own ? 0 : screen.panX),
                 area.bottom() - h + (own ? 0 : screen.panY), area.w(), h, yaw, pitch, 3.5 / scale,
@@ -583,7 +589,8 @@ final class BridgeTable {
         boolean depth = surface.render(g, camera, build, high, glass, wave,
                 calm ? 0 : own ? Math.max(0, 1 - since * 3) * .6 : flashHull ? Math.exp(-since * 6) : 0,
                 yaw, pitch, centreX, centreY, own ? shields ? blend(0x4a90b8, shieldTint(), .25)
-                        : 0x4c84b0 : 0x3c8fb4, own, shields);
+                        : 0x4c84b0 : 0x3c8fb4, own, dim, outOfFight ? .25
+                                * (calm || Math.sin(g.time * 17) > .2 ? 1 : .3) : 1);
         try {
             rise(build, (-.62 - lift) / scale, 1 / scale, depth);
             if (depth && !own && build >= 1) {

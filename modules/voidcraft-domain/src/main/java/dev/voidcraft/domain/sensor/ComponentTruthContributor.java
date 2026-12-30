@@ -280,10 +280,9 @@ public final class ComponentTruthContributor implements ShipTruthContributor {
         for (ComponentRecord record : window) {
             builder.scalar(KnowledgeField.SUBSYSTEM_INVENTORY,
                     catalog.classify(registry, record).ordinal(), classScale);
-            builder.vector(KnowledgeField.SUBSYSTEM_CELLS,
-                    record.placement().cell().x(),
-                    record.placement().cell().y(),
-                    record.placement().cell().z());
+            var cell = record.placement().cell();
+            builder.subsystem(cell.x(), cell.y(), cell.z(),
+                    record.typeId().equals(dev.voidcraft.domain.launcher.LauncherTypes.LAUNCHER_MOUNT));
             ComponentHealth health = record.health();
             builder.scalar(KnowledgeField.SUBSYSTEM_HEALTH, health.current(), health.maximum());
         }
