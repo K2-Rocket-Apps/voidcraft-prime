@@ -47,7 +47,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
     private static final String WORLD = System.getProperty("voidcraft.tactical.world", "");
     private static final boolean SMOKE = Boolean.getBoolean("voidcraft.tactical.smoke");
 
-    private enum Phase { TITLE, JOIN, BUILD, STAGE, START, BOARD, OPEN, CONTACTS, LOCK, PICK, POWER, FIRE, ANSWER, TOUR, CUT, RESTORE, RESTORED, BLOCKS, PICKED, LIKE, GUN_CARD, GUN_REPLY, LENS, CLEAR, PRESET, ENGAGE, STOP, FLEET_DRAG, FLEET_REPLY, BLADE, RETURN, NEXT_ECHO, REACQUIRE, REVEALING, VERIFY, DONE }
+    private enum Phase { TITLE, JOIN, BUILD, STAGE, START, BOARD, OPEN, CONTACTS, LOCK, PICK, POWER, FIRE, ANSWER, TOUR, CUT, RESTORE, RESTORED, BLOCKS, PICKED, LIKE, GUN_CARD, GUN_REPLY, LENS, CLEAR, PRESET, NETWORK_TAB, NETWORK_ACK, NETWORK_CLEAR, ENGAGE, STOP, FLEET_DRAG, FLEET_REPLY, BLADE, RETURN, NEXT_ECHO, REACQUIRE, REVEALING, VERIFY, DONE }
 
     private Phase phase = Phase.TITLE;
     private final Capture capture = new Capture();
@@ -488,9 +488,40 @@ public final class TacticalPlaytest implements ClientModInitializer {
                     press(client, GLFW.GLFW_KEY_C);
                     next(Phase.PRESET, 24);
                 } else {
-                    press(client, GLFW.GLFW_KEY_E);
-                    next(Phase.ENGAGE, 12);
+                    clickAt(client, .743, .182);
+                    next(Phase.NETWORK_TAB, 19);
                 }
+            }
+            case NETWORK_TAB -> {
+                grab(client, "network-tab");
+                clickAt(client, .747, .249);
+                next(Phase.NETWORK_ACK, 20);
+            }
+            case NETWORK_ACK -> {
+                var solution = ScienceClientState.current().flatMap(report -> report.solution());
+                if (solution.isEmpty() || !(solution.get().aim() instanceof AimSpec.Salvo order)
+                        || order.networkIndex() == 0) {
+                    if (elapsed > 60) {
+                        throw new IllegalStateException("No server acknowledgement of the power network pick");
+                    }
+                    return;
+                }
+                LOG.info("TACTICALTEST network confirmed={} version={}", order.networkIndex(), order.networkVersion());
+                grab(client, "network-picked");
+                press(client, GLFW.GLFW_KEY_R);
+                next(Phase.NETWORK_CLEAR, 8);
+            }
+            case NETWORK_CLEAR -> {
+                if (!ScienceClientState.current().flatMap(report -> report.solution())
+                        .map(solution -> solution.aim() instanceof AimSpec.Centre).orElse(false)) {
+                    if (elapsed > 60) {
+                        throw new IllegalStateException("Release of power network was not acknowledged");
+                    }
+                    return;
+                }
+                clickAt(client, .671, .182);
+                press(client, GLFW.GLFW_KEY_E);
+                next(Phase.ENGAGE, 12);
             }
             case ENGAGE -> {
                 if (!((TacticalHoloScreen) client.screen).harnessState().contains("engaged=true")) {
