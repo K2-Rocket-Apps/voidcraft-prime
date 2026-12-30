@@ -738,6 +738,9 @@ public final class TacticalPlaytest implements ClientModInitializer {
                 }
                 if (requestedShots > 0 && captured == requestedShots
                         && client.screen instanceof TacticalHoloScreen holo) {
+                    if (!SMOKE) {
+                        present(client);
+                    }
                     String ready = WORLD + " ship=" + ship + " " + readout + " " + holo.harnessState();
                     Files.writeString(game.resolve("tactical-ready.txt"), ready, StandardOpenOption.CREATE_NEW);
                     LOG.info("TACTICALTEST READY {}", ready);
@@ -784,6 +787,25 @@ public final class TacticalPlaytest implements ClientModInitializer {
                 return;
             }
         }
+    }
+
+    private static void present(Minecraft client) {
+        long display = GLFW.glfwGetPrimaryMonitor();
+        long window = client.getWindow().getWindow();
+        if (display == 0 || GLFW.glfwGetWindowMonitor(window) != 0) {
+            return;
+        }
+        int[] left = {0}, top = {0}, width = {0}, height = {0}, w = {0}, h = {0};
+        GLFW.glfwGetMonitorWorkarea(display, left, top, width, height);
+        GLFW.glfwGetWindowSize(window, w, h);
+        GLFW.glfwRestoreWindow(window);
+        GLFW.glfwSetWindowPos(window, left[0] + Math.max(0, (width[0] - w[0]) / 2),
+                top[0] + Math.max(32, (height[0] - h[0]) / 2));
+        GLFW.glfwShowWindow(window);
+        GLFW.glfwFocusWindow(window);
+        GLFW.glfwGetWindowPos(window, left, top);
+        LOG.info("TACTICALTEST primary x={} y={} size={}x{} focus={}", left[0], top[0], w[0], h[0],
+                GLFW.glfwGetWindowAttrib(window, GLFW.GLFW_FOCUSED));
     }
 
     private void lock(Minecraft client) {

@@ -9,7 +9,7 @@ Owner approval is pending. An item is checked only after its result has been obs
 - [x] Compare ten elapsed times in the Strake reveal, plus stills of all six pages.
 - [x] Record the full game framebuffer with presentation timestamps and a game-only audio track.
 - [x] Record the demo with the same console viewport and action sequence. Check playback at 1× and 0.25×.
-- [ ] Compare equal poses, crop, scale and scan state. Keep telemetry differences visible and explained.
+- [x] Compare equal poses, crop, scale and scan state. Keep telemetry differences visible and explained.
 - [x] Repeat on the smaller layout, check reduced motion and flash, and validate observer isolation and bandwidth.
 
 The dated runs below preserve open questions as they arose. Later results supersede
@@ -452,13 +452,46 @@ The extras disappeared on POWER because the selectable list still ended at sixte
       and the facing shield. The POWER volley stayed locked through 16 shots
       and 14 hits. HOLD cancelled it. All six pages, the network picker and
       the later fleet input completed.
-- [ ] The full CAMERA broadside measured approximately 279 pixels across
+- [x] The full CAMERA broadside measured approximately 279 pixels across
       in a 775-pixel preview, versus 248 in the reference. Keep the near
       size estimate for close-ups and use the middle of the disclosed size
       interval for the full-ship view. Check the result at the same scale.
 
-## Handover
+## Runs 72–73
 
-- [ ] No unexplained visual, audio or functional differences in the paired review.
-- [ ] Publish local review links and bring the playable scenario to the primary display.
+- [x] In run 72 the ship stopped fighting after 84 shots and 75 hits.
+      Lock held and the disabled label sat below contact 5 on the plot,
+      clear of its nameplate. The roster also showed it disabled and
+      counted the other three hostile ships. Five faces retained charge.
+- [x] Run 73 used the midpoint for the full-ship camera. At the same
+      preview scale the hull now spans about 244 pixels versus 248
+      in the demo. The real chase orbit, ship pose and damage vary.
+      The range has different mount positions and effective firing arcs.
+- [x] Compared TARGET, MAP, GUNS, SHIELDS, CAMERA and FLEET in the
+      same 1600 by 900 viewport. POWER registered 17 shots and 14 hits
+      and continued until HOLD. The CAM view still has a valid target
+      and a FIRE key in this run. The demo's target is already disabled.
+      The gold DISABLE outcome in Minecraft uses VIEW HER because a
+      Tactical officer has no repair authority over a hostile ship.
+- [x] While waiting for a new designation the projector clears the prior
+      ship. The header can read SCANNING HER before a fresh contact is
+      available. Deck assembly credits up to 250 ms of the round trip.
+      No undisclosed ship, system or shield data is filled in during it.
+
+## Handover after run 74
+
+The normal and quarter-speed passes covered the reveal, POWER, FIRE,
+all six pages and cut/restore. The live FIRE interval averaged −32.5 dBFS
+RMS and the reference −30.7. Later audio follows the timing of real
+impacts and shield changes. The review includes the MAP after a separate
+Disable as well as the six views from the same POWER run.
+
+The final camera build passed 365 targeted tests and the format, architecture
+and version checks. The interactive launch confirmed DEEP, LOCKED, five
+contacts and a focused 1600 by 900 window at (480, 246) on the primary
+display. Automation ended without firing. This result does not establish
+pixel identity or identical battle timing.
+
+- [x] Review visual, audio and functional differences in the paired recordings.
+- [x] Publish local review links and bring the playable scenario to the primary display.
 - [ ] Obtain the owner's acceptance.

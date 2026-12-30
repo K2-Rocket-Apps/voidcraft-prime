@@ -15,6 +15,8 @@ Wait for the seated view. The launcher right-clicks the Endeavour's Tactical con
 disclosed contact near Strake's berth. If it cannot earn DEEP and LOCKED there, it switches to the forward
 gunship. The handover requires a server-reported DEEP solution and matching LOCKED contact.
 The fleet remains staged so you can look around. Screenshots come from Minecraft.
+At handover the launcher centers the interactive window on the primary monitor,
+requests focus and logs its position. Smoke launches skip this step.
 If setup fails, look for `TACTICALTEST FAILED` and the preceding phase in the client log.
 
 To exercise whole-ship Disable, set `VOIDCRAFT_TACTICAL_RANGE`,
@@ -25,6 +27,9 @@ also requests torpedoes through G. It fails if the desk does not cease on a
 confirmed loss of combat capability. Check the focus and sustain lines in the
 log for the selected cell, actual hits and stop reason. Leave framebuffer capture
 off for this long test unless you intend to record only the first 3,600 frames.
+
+The POWER tour checks that fire continues up to HOLD or stops because no live
+parts remain. An expired scan now fails the tour even after confirmed hits.
 
 For a short live-fire run that closes the game automatically, use the command below. Width and height also work
 in interactive mode.
