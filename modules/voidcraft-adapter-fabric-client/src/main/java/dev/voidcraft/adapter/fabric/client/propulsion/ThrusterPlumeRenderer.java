@@ -90,8 +90,7 @@ public final class ThrusterPlumeRenderer {
         }
         long tick = ThrusterPlumeClientState.tick();
         double partialTick = clampUnit(context.tickDelta());
-        List<ThrusterPlumeEffects.ShipExhaust> exhaust =
-                ThrusterPlumeClientState.effects().exhaust(tick, partialTick);
+        List<ThrusterPlumeEffects.ShipExhaust> exhaust = ThrusterPlumeClientState.drawn();
         Vec3 camera = context.camera().getPosition();
         Vector3d viewpoint = new Vector3d(camera.x, camera.y, camera.z);
         List<ThrusterPlumeGeometry.Quad> quads = new ArrayList<>();
@@ -99,8 +98,7 @@ public final class ThrusterPlumeRenderer {
         boolean reducedMotion = AccessibilityHolder.get().motionReduced();
         boolean steadyLight = reducedMotion
                 || AccessibilityHolder.get().flashReduced();
-        for (ThrusterPlumeEffects.ShipExhaust ship :
-                ThrusterPlumeClientState.effects().freshExhaust(tick)) {
+        for (ThrusterPlumeEffects.ShipExhaust ship : exhaust) {
             Optional<Matrix4dc> shipToWorld =
                     VsClientShipTransforms.renderShipToWorld(context.world(), ship.shipId());
             // ADR-0148: a ship hidden from this player leaves no wake, and the wake she left is forgotten.
@@ -128,7 +126,8 @@ public final class ThrusterPlumeRenderer {
         } else if (!secondary) {
             ThrusterPlumeClientState.trails().advance(tick, newTrailPoints);
         }
-        if (EngineShaders.loaded() && fires(context, tick, partialTick, secondary, reducedMotion, steadyLight)) {
+        if (EngineShaders.loaded()
+                && fires(context, exhaust, tick, partialTick, secondary, reducedMotion, steadyLight)) {
             return;
         }
         for (ThrusterPlumeEffects.ShipExhaust ship : exhaust) {
@@ -202,13 +201,13 @@ public final class ThrusterPlumeRenderer {
     }
 
     /** Draws the exhaust as fire; false when it cannot, and the plain jets are to be drawn. */
-    private static boolean fires(WorldRenderContext context, long tick, double partialTick, boolean secondary,
-            boolean still, boolean calm) {
+    private static boolean fires(WorldRenderContext context, List<ThrusterPlumeEffects.ShipExhaust> exhaust, long tick,
+            double partialTick, boolean secondary, boolean still, boolean calm) {
         EngineFires fires = ThrusterPlumeClientState.fires();
         if (!secondary) {
             double now = (tick + partialTick) / 20.0;
             Set<Long> burning = new HashSet<>();
-            for (ThrusterPlumeEffects.ShipExhaust ship : ThrusterPlumeClientState.effects().freshExhaust(tick)) {
+            for (ThrusterPlumeEffects.ShipExhaust ship : exhaust) {
                 burning.add(ship.shipId());
                 fires.observe(ship.shipId(), ship.modelAnchor(), ship.plumes(), now);
             }
@@ -277,8 +276,7 @@ public final class ThrusterPlumeRenderer {
                 ? ThrusterPlumeStyle.defaultPalette(sample.actuatorClass())
                 : ThrusterFlameMaterial.palette(block.getNamespace(), block.getPath(), sample.actuatorClass());
         Vector3d wall = new Vector3d();
-        double clear = fire.flame() ? blockedAt(level, mouth, along, look.lengthAt(fire.thrust()), wall)
-                : Double.POSITIVE_INFINITY;
+        double clear = blockedAt(level, mouth, along, look.lengthAt(fire.thrust()), wall);
         return Optional.of(new EngineFireRenderer.Jet(fire, look, palette, mouth.sub(camera), along, wall, clear));
     }
 

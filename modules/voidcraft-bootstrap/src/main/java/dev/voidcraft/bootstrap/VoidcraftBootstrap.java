@@ -914,6 +914,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                 "Damage claims invalid; prior policy retained: " + invalid.getMessage());
                     }
                 }));
+        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
+                dev.voidcraft.adapter.fabric.personal.PersonalCombatRegistrations.registerCommands(dispatcher));
         // Issue #283: /helm goto and /helm autopilot, for a player seated at a Helm console holding its
         // lease. Not a developer command: the station pipeline gates it exactly as it gates a key.
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->

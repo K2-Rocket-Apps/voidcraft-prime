@@ -1,9 +1,28 @@
 # AX-07 Annihilator
 
-Use the same Voidcraft Prime Fabric build on Minecraft 1.20.1 on the server and both clients. The item is restricted to permission level 2 or higher. Enable cheats in a disposable superflat world.
+Use the same Voidcraft Prime Fabric build on Minecraft 1.20.1 on the server and both clients.
+
+## Player AX-07
+
+Open **Creative inventory → Voidcraft → AX-07 Annihilator** or look in **Combat**. This is `voidcraft:annihilator_player`. A Survival player can use it without operator permissions once issued. There is no player recipe yet.
+
+Attack fires, Use aims and Sneak + Use cycles modes. Apostrophe and semicolon select the next and previous modes. Press the grave accent key to swap in a fuller **Phaser Rifle Power Pack**. Rebind these under Controls. Watch the capacitor, pack and heat on the HUD.
+
+| Mode | Energy per press | Minimum interval at 20 TPS | Result |
+| --- | ---: | ---: | --- |
+| Penetrator | 22 EU | 1.2 s | One maximum rifle ray |
+| Scatter | 15 EU | 0.7 s | Five diverging 3 EU rays sharing one standard shot |
+| Heavy Beam | 8 EU | 0.6 s | One low rifle hit with a sustained beam effect |
+| Super Torpedo | 22 EU | 1.2 s | One traveling round with a two-block ship blast radius |
+
+The server uses the rifle's recharge, heat, shutdown and recovery rules across all four modes. Mode changes preserve the firing interval. The player item always uses 1× energy for ship hits, including in operator hands. It ignores developer profile tags and requests.
+
+## Developer AX-07
+
+Run `/voidcraft annihilator` as a level 4 operator with an empty inventory slot. This grants the existing `voidcraft:annihilator` to the caller. It remains restricted to permission level 2 or higher for use, and is excluded from both creative tabs. Enable cheats in a disposable superflat world.
 
 ```mcfunction
-/give @s voidcraft:annihilator
+/voidcraft annihilator
 /function voidcraft:ax07_range
 ```
 
@@ -20,9 +39,11 @@ Attack fires immediately. Each new press restarts a sweep or launches another ro
 | 03 Heavy Beam | Rifle low | 25-tick purple sweep through a 5-block diameter, up to 250 candidate cells/tick |
 | 04 Super Torpedo | Rifle maximum | Green projectile at 1.35 blocks per server tick with a banded ship blast |
 
+[Live firing measurements and limitations](BREACH.md) cover the USS Cosco, Aeternum, Endeavour, Strake, four fresh drones and an unshielded stone fixture.
+
 ## Max-power breaches
 
-The default and the Max stress preset use 65,536× ship energy. At that multiplier only, the AX-07 uses the catalog's cobblestone response for solid ship cells. Actual material identity, stored health scale, component locations, secondary proposals, protection, shields and hull fields stay intact. Select a lower multiplier to test the real armor values. The server applies this rule to AX-07 primary hits, leaving other weapons and secondary explosions on their usual rules.
+The default and the Max stress preset use 65,536× ship energy. At that multiplier only, the AX-07 uses the catalog's cobblestone strike cost and air remnant for solid ship cells. Actual material identity, stored health scale, component locations, secondary proposals, protection, shields and hull fields stay intact. Select a lower multiplier to test the real armor values. The server applies this rule to AX-07 primary hits, leaving other weapons and secondary explosions on their usual rules.
 
 Once an initial beam has removed hull material, its unspent exit energy opens a breach centered on the first damaged cell. Penetrator uses radius 4. Scatter uses radius 5 per successful initial ray. Heavy Beam uses radius 10 at its default diameter, scaling with the width control. Additional sweep probes stay narrow. A torpedo uses the selected blast radius up to 16. These are distances in blocks, not guaranteed removals. All volumes use the native damage engine. A single click schedules the whole event, so give it time to finish before evaluating the hole.
 
@@ -45,9 +66,12 @@ Use a graphical Windows session, JDK 17, configured Loom assets and Python with 
 ```powershell
 python verification/ax07/assets_test.py
 .\gradlew.bat --offline --max-workers=4 -I verification/ax07/launch.gradle axClasspath
+python verification/ax07/live.py --player
 python verification/ax07/live.py
 python verification/ax07/encode.py <printed-run-directory> <output-directory>
 ```
+
+The `--player` run checks both creative tabs, the operator grant and discharge, refusal of a transferred developer item, a Survival peer firing all modes with a copied developer profile, repeated triggers during cooldown, energy consumption and a power pack swap. It saves menu and beam screenshots in the respective test clients. The plain run records the developer test.
 
 The harness adds a temporary client entry point only in the copied development resources, creates a new world under build, and connects a second development client on 127.0.0.1. No external listener is opened. It uses the bound mode key and normal attack handler. The checks include actual movement with bob enabled, server discharges and impacts, penetration, a rejected cell swap and observer cue reception. After the recorded section the harness tries to configure and fire as a non-operator, then authorizes the second local test player for simultaneous beam fire. It sets an empty legacy item to 99 heat with both lockouts set, checks consecutive discharges at maximum heat, waits for thermal recovery, opens the settings panel, launches a longer-range torpedo and tests opt-in delay. None of the test entry points ship in the mod. Only one capture should run at a time. Allow around 13 GB for raw frames. The encoder uses actual framebuffer images stamped with client tick and partial tick. It retains the final first-person movement trial, resamples by nearest frame at 60 fps and mixes the mod's Ogg files at the logged cue times. Game playback is muted in the capture profiles. The output contains no desktop audio or music.
 
@@ -69,4 +93,4 @@ The optional slab test creates a native VS plate, then uses the existing block c
 
 The hidden Cosco test runs the overworld sandbox with longer VS load distances. It waits for the bridge briefing and fires once per mode from above different saucer locations, using the default developer durations. To set up a manual run, start a disposable flat Creative save with cheats, developer commands enabled and `shipLoadDistance = 640.0` and `shipUnloadDistance = 720.0` in the instance's VS server configuration. Run `/voidcraftdev scenario sandbox ship cosco` and wait for the bridge briefing before shooting. Shots during construction can destroy components the scenario is waiting to discover.
 
-Each other ship test creates a fresh flat world, enables development commands, sets voidcraft.environment=off to isolate the ship from ambient heating, teleports to the space dimension, spawns one ship and waits for assembly. It positions the player using the server ship frame. Each trigger uses a fresh item, a 30-tick duration and the selected preset. The four modes fire in sequence into the same ship. Timing waits for completed server ticks, including stalls. The optional --profile flag saves ship.jfr under the test client directory. Zero outcomes means no P8 hit was recorded. Windows include charge and recovery so they are not measures of peak capacity. FPS is the Minecraft sample at window end. The drone harness seeks a surviving column of hull for the torpedo. On larger ships it searches a small local volume once after timing, then tries an interior shot if it finds a clear deck under a roof. This last shot is excluded from the table. Screenshots are in the test client's screenshots folder.
+Each other ship test creates a fresh flat world, enables development commands, sets voidcraft.environment=off to isolate the ship from ambient heating, teleports to the space dimension, spawns one ship and waits for assembly. It positions the player using the server ship frame. Each trigger uses a fresh item, a 30-tick duration and the selected preset. The four modes fire in sequence into the same ship except on the small drone fixture. Timing waits for completed server ticks, including stalls. The optional --profile flag saves ship.jfr under the test client directory. Zero outcomes means no P8 hit was recorded. Windows include charge and recovery so they are not measures of peak capacity. FPS is the Minecraft sample at window end. A single shot can destroy the small drone. The harness spawns a fresh one for each trigger and aims at a loaded hull column. On larger ships it searches a small local volume once after timing, then tries an interior shot if it finds a clear deck under a roof. This last shot is excluded from the table. Screenshots are in the test client's screenshots folder.

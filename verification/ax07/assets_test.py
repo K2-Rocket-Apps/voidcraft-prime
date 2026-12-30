@@ -20,6 +20,15 @@ class Assets(unittest.TestCase):
         self.assertIn('voidcraft.ax07.controls',lang)
         for mode in ['penetrator','scatter','heavy_beam','super_torpedo']:
             self.assertIn('voidcraft.ax07.mode.'+mode,lang)
+    def test_player_variant(self):
+        item = 'annihilator_player'
+        lang = json.loads((RES/'lang/en_us.json').read_text(encoding='utf8'))
+        self.assertIn('item.voidcraft.'+item, lang)
+        self.assertNotEqual(lang['item.voidcraft.annihilator'], lang['item.voidcraft.'+item])
+        self.assertEqual(json.loads((RES/'models/item'/f'{item}.json').read_text())['parent'], 'builtin/entity')
+        data = ROOT/'voidcraft-bootstrap/src/main/resources/data/voidcraft/recipes'
+        self.assertFalse(any('voidcraft:'+item in f.read_text(encoding='utf8') for f in data.rglob('*.json')))
+
     def test_sound_bank(self):
         table = json.loads((RES/'sounds.json').read_text())
         sounds=set()
