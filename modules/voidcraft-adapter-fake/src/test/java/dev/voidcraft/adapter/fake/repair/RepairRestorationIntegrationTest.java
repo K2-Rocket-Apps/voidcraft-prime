@@ -19,7 +19,10 @@ import dev.voidcraft.model.power.PowerShedReason;
 import dev.voidcraft.model.repair.RepairFaultCode;
 import dev.voidcraft.model.repair.RepairKind;
 import dev.voidcraft.model.repair.RepairStatus;
+import dev.voidcraft.model.repair.RepairTask;
 import dev.voidcraft.model.repair.RepairTools;
+import dev.voidcraft.model.space.BlockCell;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -63,6 +66,29 @@ class RepairRestorationIntegrationTest {
         assertEquals(RepairKind.HULL_SEAL, hullTask.kind());
         assertEquals(RepairShip.PLATING, hullTask.replacement());
         assertEquals(RepairTools.HULL_SEALER, hullTask.recipe().tool());
+    }
+
+    @Test
+    @DisplayName("the far end of a boom whose length was shot away is still repaired, though it is beyond the two "
+            + "chunks kept resident round what is left of her (ADR-0030's fifth amendment)")
+    void theEndOfAShotAwayBoomIsRepaired() {
+        RepairIntegrationHarness ship = RepairIntegrationHarness.settledShipWithBoom(60);
+        BlockCell tip = RepairIntegrationHarness.boomCell(60);
+        ship.destroy(tip, 70L);
+        RepairTask task = ship.anyRepairTaskAt(tip).orElseThrow();
+        List<BlockCell> rest = new ArrayList<>();
+        for (int i = 1; i < 60; i++) {
+            if (!ship.blockAt(RepairIntegrationHarness.boomCell(i)).equals(BlockTypeId.AIR)) {
+                rest.add(RepairIntegrationHarness.boomCell(i));
+            }
+        }
+        ship.shootAway(rest);
+        ship.residentWithinHullPlus(32);
+        ship.run(2);
+
+        assertEquals(RepairStatus.COMPLETED, ship.repairAt(tip, task.kind(), 71L).status(),
+                "a repair at a cell 60 beyond her blocks must not be refused as not resident");
+        assertEquals(task.replacement(), ship.blockAt(tip));
     }
 
     @Test

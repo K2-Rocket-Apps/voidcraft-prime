@@ -120,9 +120,12 @@ moves or reverts it (D7). The framework keeps only a ledger entry that says it w
   to 127. One operation may cover at most `max_vessel_blocks` cells and the operations together at most 100,000, so no
   `fill` can be made to cost a million cells before the cap is checked. The finished template places at most
   `max_vessel_blocks` blocks (D10).
-  **Why 64.** The adapter keeps every chunk within nine of a loaded ship's bound resident (ADR-0030 D2), so a hull
-  within 64 cells of the plate is always inside that margin and needs no ticket of its own after assembly. It also bounds
-  the spawn-time site check to about a hundred chunks.
+  **Why 64.** When this was decided the adapter kept every chunk within nine of a loaded ship's bound resident (ADR-0030
+  D2), so a hull within 64 cells of the plate was always inside that margin and needed no ticket of its own after
+  assembly. It also bounds the spawn-time site check to about a hundred chunks. ADR-0030's fifth amendment cut that
+  margin to two chunks, and the spawner now holds its template's footprint resident while it commits
+  (`ShipBlockPort.holdResident`, every tick of `BUILDING`); 64 still bounds the site check, and the hold's reach of 128
+  cells is twice it.
 - **The plate stays.** The 49 stone blocks of the assembled plate are part of every ship, as they are part of every hull
   in the repository (the drone's keel is the plate). A template that does not want a plate cell says `remove`.
 - **A template holds blocks and nothing else.** `Blueprint`'s own rule: "Nothing in a blueprint is a component."

@@ -43,6 +43,10 @@ final class WeaponRaycastFixture implements ShipBlockPort {
         return handle;
     }
 
+    int solidCount() {
+        return solidCells.size();
+    }
+
     void placeSolid(BlockCell cell) {
         solidCells.put(cell, STONE);
     }
@@ -108,12 +112,19 @@ final class WeaponRaycastFixture implements ShipBlockPort {
 
     @Override
     public ShipResult<CommittedPlan> commit(BlockMutationPlan plan) {
-        throw new UnsupportedOperationException("not needed by WeaponRaycast");
+        return commitWithoutStructureNotification(plan);
     }
 
     @Override
     public ShipResult<CommittedPlan> commitWithoutStructureNotification(BlockMutationPlan plan) {
-        throw new UnsupportedOperationException("not needed by WeaponRaycast");
+        for (var mutation : plan.mutations()) {
+            if (!(mutation instanceof dev.voidcraft.model.block.BlockMutation.RemoveBlock)) {
+                throw new UnsupportedOperationException("only removal is modeled");
+            }
+            solidCells.remove(mutation.cell());
+        }
+        return ShipResult.of(new CommittedPlan(plan.plan(), plan.ship(), new dev.voidcraft.model.time.TickStamp(1),
+                plan.mutations().size()));
     }
 
     @Override

@@ -274,3 +274,15 @@ ran.
 poll, on the inference (not measured then) that a busy server had no spare time at all. It stopped where vanilla does,
 one step short, and the owner's run of 2026-12-28 on the Overworld failed as before. Its tests modelled a queue that
 was always full, which is why they passed.
+
+## Amendment 2 (2026-12-29) — a streamed hull's own shipyard is narrowed too
+
+D3's `keepOnlyHerExtent` ran only for the arena's ground. A streamed hull's shipyard stayed force-loaded at the box her
+build was planned in plus 16 blocks, as large as the plan allowed, long after she was built. Now the step that discovers
+her components (`<name>-discovered`) narrows it to her own extent (`ChunkLoad.narrowTo`): the old tickets are released
+and her own chunks forced again in rows of at most `CHUNKS_FORCED_PER_TICK`, all in that tick, so no call exceeds the
+stage's per-call cap and no chunk of her is ever unforced in between. `-Dvoidcraft.scenario.keepWholeArena=true` keeps
+the whole box as before. `CoscoBuildScenarioTest` checks every chunk of her extent is still forced and none of the ring
+two chunks round it; `ScenarioChunkLoadTest` narrows a box to 594 chunks, more than one call may force, and checks all
+594 are held and all released after. Measurements are in
+[ADR-0030](0030-ship-shipyard-chunk-residency-keep-alive.md)'s fifth amendment.

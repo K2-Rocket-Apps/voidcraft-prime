@@ -1,5 +1,7 @@
 package dev.voidcraft.adapter.fabric.power;
 
+import dev.voidcraft.adapter.fabric.profile.ProfileCallbacks;
+import dev.voidcraft.model.profile.TickWork;
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.bridge.EngineeringConsoleMenu;
 import dev.voidcraft.adapter.fabric.computer.ComputerViews;
@@ -15,7 +17,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.network.FriendlyByteBuf;
@@ -62,7 +63,7 @@ public final class PowerPanelNetwork {
     }
 
     public static void register() {
-        ServerTickEvents.END_SERVER_TICK.register(PowerPanelNetwork::publish);
+        ProfileCallbacks.end(TickWork.POWER, PowerPanelNetwork::publish);
         ServerPlayNetworking.registerGlobalReceiver(ORDER, (server, player, handler, buf, sender) ->
                 PowerPanelOrder.read(buf).ifPresent(order -> server.execute(() -> press(player, order))));
     }

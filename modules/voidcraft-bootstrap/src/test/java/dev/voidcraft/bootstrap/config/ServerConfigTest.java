@@ -78,6 +78,17 @@ final class ServerConfigTest {
     }
 
     @Test
+    void aStreamedBuildTakesAtMostFifteenMillisecondsOfATickUnlessToldOtherwise() throws IOException {
+        assertEquals(15_000_000L, ServerConfig.load(directory, key -> null, ignored -> { }).buildTuning()
+                .nanosPerTick());
+        Map<String, String> legacy = Map.of("voidcraft.scenario.buildMillisPerTick", "0");
+        assertEquals(0L, ServerConfig.load(directory, legacy::get, ignored -> { }).buildTuning().nanosPerTick());
+        write("{\"schema\":1,\"scenario\":{\"buildMillisPerTick\":40}}");
+        assertEquals(40_000_000L, ServerConfig.load(directory, key -> null, ignored -> { }).buildTuning()
+                .nanosPerTick());
+    }
+
+    @Test
     void retainsLegacyLevelFourPermissionAndOnlyTheFileCanOverrideIt() throws IOException {
         String property = "voidcraft.match.permissionLevel";
         for (String value : List.of("0x4", "5")) {

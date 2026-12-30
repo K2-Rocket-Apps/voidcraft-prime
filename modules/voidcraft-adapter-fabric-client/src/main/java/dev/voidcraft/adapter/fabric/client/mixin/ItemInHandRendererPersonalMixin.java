@@ -27,6 +27,17 @@ public abstract class ItemInHandRendererPersonalMixin {
     @Final
     private EntityRenderDispatcher entityRenderDispatcher;
 
+    // Own the two hands before vanilla applies camera-lag rotations and the changing equip stack.
+    @Inject(method = "renderHandsWithItems", at = @At("HEAD"), cancellable = true)
+    private void voidcraft$axHands(float partial, PoseStack poses, MultiBufferSource.BufferSource buffers,
+            net.minecraft.client.player.LocalPlayer player, int light, CallbackInfo callback) {
+        if (PersonalWeaponAnimation.axInHand() && PersonalWeaponAnimation.drawFirstPerson(entityRenderDispatcher,
+                player, partial, InteractionHand.MAIN_HAND, player.getMainHandItem(), poses, buffers, light)) {
+            buffers.endBatch();
+            callback.cancel();
+        }
+    }
+
     @Inject(method = "renderArmWithItem", at = @At("HEAD"), cancellable = true)
     private void voidcraft$drawPhaser(AbstractClientPlayer player, float partialTick, float pitch,
             InteractionHand hand, float swingProgress, ItemStack stack, float equipProgress, PoseStack poses,

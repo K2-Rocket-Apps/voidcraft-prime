@@ -1,5 +1,7 @@
 package dev.voidcraft.domain.helm;
 
+import dev.voidcraft.model.profile.ShipProbe;
+import dev.voidcraft.model.profile.TickWork;
 import dev.voidcraft.domain.component.BoundedCausalJournal;
 import dev.voidcraft.domain.power.PowerDistributionLookup;
 import dev.voidcraft.domain.propulsion.PropulsionCommandOrigin;
@@ -95,6 +97,13 @@ import java.util.Set;
  */
 @CalledOn(ThreadRole.GAME)
 public final class HelmSystem implements ShipLifecycleListener, PowerDistributionLookup {
+    private ShipProbe probe = ShipProbe.OFF;
+
+    /** Install an optional server-thread observer for existing per-vessel batches. */
+    public void profile(ShipProbe probe) {
+        this.probe = java.util.Objects.requireNonNull(probe);
+    }
+
 
     private final PropulsionSystem propulsion;
     private final PropulsionCommands propulsionCommands;
@@ -204,12 +213,17 @@ public final class HelmSystem implements ShipLifecycleListener, PowerDistributio
         Objects.requireNonNull(directory, "directory");
         Objects.requireNonNull(state, "state");
         for (ShipHandle ship : activeInKeyOrder(directory)) {
-            observeHandle(ship);
-            var view = state.kinematicsOf(ship);
-            if (view.isAvailable()) {
-                views.put(ship.ship(), new BoundView(ship, view.orElseThrow()));
-            } else {
-                views.remove(ship.ship());
+            probe.enter(ship, TickWork.HELM);
+            try {
+                observeHandle(ship);
+                var view = state.kinematicsOf(ship);
+                if (view.isAvailable()) {
+                    views.put(ship.ship(), new BoundView(ship, view.orElseThrow()));
+                } else {
+                    views.remove(ship.ship());
+                }
+            } finally {
+                probe.leave();
             }
         }
     }
@@ -828,8 +842,13 @@ public final class HelmSystem implements ShipLifecycleListener, PowerDistributio
         Objects.requireNonNull(directory, "directory");
         Objects.requireNonNull(tick, "tick");
         for (ShipHandle ship : activeInKeyOrder(directory)) {
-            observeHandle(ship);
-            solveOne(ship, tick);
+            probe.enter(ship, TickWork.HELM);
+            try {
+                observeHandle(ship);
+                solveOne(ship, tick);
+            } finally {
+                probe.leave();
+            }
         }
     }
 
@@ -916,28 +935,33 @@ public final class HelmSystem implements ShipLifecycleListener, PowerDistributio
         Objects.requireNonNull(directory, "directory");
         Objects.requireNonNull(tick, "tick");
         for (ShipHandle ship : activeInKeyOrder(directory)) {
-            Session session = sessionOf(ship.ship());
-            ControlAuthoritySnapshot next = snapshotOf(ship, session, tick);
-            if (session.authority.isEmpty() || materiallyChanged(session.authority.get(), next)) {
-                session.authoritySequence++;
-                session.authority = Optional.of(new ControlAuthoritySnapshot(
-                        next.ship(),
-                        next.tick(),
-                        session.authoritySequence,
-                        next.status(),
-                        next.outcome(),
-                        next.allocatorFault(),
-                        next.requested(),
-                        next.achieved(),
-                        next.residual(),
-                        next.saturated(),
-                        next.feasibleCount(),
-                        next.excludedCount(),
-                        next.exclusions(),
-                        next.assists(),
-                        next.tokenId()));
-                session.authorityDirty = true;
-                journalTransition(ship.ship(), tick, session, "helm:authority");
+            probe.enter(ship, TickWork.HELM);
+            try {
+                Session session = sessionOf(ship.ship());
+                ControlAuthoritySnapshot next = snapshotOf(ship, session, tick);
+                if (session.authority.isEmpty() || materiallyChanged(session.authority.get(), next)) {
+                    session.authoritySequence++;
+                    session.authority = Optional.of(new ControlAuthoritySnapshot(
+                            next.ship(),
+                            next.tick(),
+                            session.authoritySequence,
+                            next.status(),
+                            next.outcome(),
+                            next.allocatorFault(),
+                            next.requested(),
+                            next.achieved(),
+                            next.residual(),
+                            next.saturated(),
+                            next.feasibleCount(),
+                            next.excludedCount(),
+                            next.exclusions(),
+                            next.assists(),
+                            next.tokenId()));
+                    session.authorityDirty = true;
+                    journalTransition(ship.ship(), tick, session, "helm:authority");
+                }
+            } finally {
+                probe.leave();
             }
         }
     }

@@ -11,6 +11,7 @@ import dev.voidcraft.domain.collision.CollisionStepRing;
 import dev.voidcraft.domain.collision.CollisionWitnessTracker;
 import dev.voidcraft.domain.collision.CollisionWitnessTracker.Classification;
 import dev.voidcraft.domain.collision.CollisionWitnessTracker.Reason;
+import dev.voidcraft.domain.collision.CollisionWitnessTracker.Result;
 import dev.voidcraft.domain.collision.ContactEpisodeBook;
 import dev.voidcraft.domain.surface.HullSurfaceIndex;
 import dev.voidcraft.model.block.BlockTypeId;
@@ -36,6 +37,7 @@ import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.time.TickStamp;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -321,6 +323,46 @@ final class CollisionWitnessTrackerTest {
     }
 
     @Test
+    void aTerrainColumnIsReadOnlyUpToItsHighestBlock() {
+        // A section that holds one tall block (a drydock pylon) was read to its height in every column, every physics
+        // step. Above a column's highest block there is only air, so it is read no further, and nothing else changes.
+        CollisionWitnessTrackerTest whole = new CollisionWitnessTrackerTest();
+        whole.slideOverComb(false);
+        CollisionWitnessTrackerTest clipped = new CollisionWitnessTrackerTest();
+        clipped.slideOverComb(true);
+
+        assertEquals(9, whole.geometry.visited.size(), whole.geometry.visited::toString);
+        assertEquals(List.of(new BlockCell(0, -1, 0)), clipped.geometry.visited);
+        assertEquals(whole.geometry.visited.stream().filter(cell -> cell.y() <= Geometry.combTop(cell.x(), cell.z()))
+                .toList(), clipped.geometry.visited);
+        assertEquals(whole.tracker.latest().counts(), clipped.tracker.latest().counts());
+        assertEquals(whole.tracker.latest().results().stream().map(Result::classification).toList(),
+                clipped.tracker.latest().results().stream().map(Result::classification).toList());
+        assertEquals(whole.tracker.latest().cellsRead(), clipped.tracker.latest().cellsRead(), "the same budget");
+    }
+
+    @Test
+    void anAreasColumnTopsAreAskedForOnceAndNotColumnByColumn() {
+        // Each area read is within one chunk, and the adapter found that chunk for each of its columns: 256 lookups and
+        // shipyard checks where one does. The tops are asked for an area at a time, and the answer is the same.
+        CollisionWitnessTrackerTest clipped = new CollisionWitnessTrackerTest();
+        clipped.slideOverComb(true);
+
+        assertEquals(0, clipped.geometry.columnTopCalls, "no column is asked for alone");
+        assertTrue(clipped.geometry.areaTopCalls > 0);
+        assertEquals(List.of(new BlockCell(0, -1, 0)), clipped.geometry.visited);
+    }
+
+    private void slideOverComb(boolean columnTops) {
+        geometry.comb = true;
+        geometry.columnTops = columnTops;
+        double g = 9.80665;
+        offer(1, List.of(slideBody(1, 0, 10, g)));
+        offer(2, List.of(slideBody(2, 0.5, 9.8, g)));
+        run();
+    }
+
+    @Test
     void aHullOnTheGroundThatIsNotHeldUpIsNoSlide() {
         // No gravity known, no velocity lost: nothing measurably held her up, so the overlap stays unexplained.
         geometry.floor = true;
@@ -438,6 +480,35 @@ final class CollisionWitnessTrackerTest {
         /** Issue #651: the floor's section reported as a region far larger than the per-tick query budget. */
         private boolean wideSection;
         private long motionGeneration = 1;
+        /** Solid cells only at y = -1, z = 0 and even x from -4 to 4, in a section from y = -16 to -1. */
+        private boolean comb;
+        private boolean columnTops;
+        private final List<BlockCell> visited = new ArrayList<>();
+
+        private static int combTop(int x, int z) {
+            return z == 0 && Math.abs(x) <= 4 && x % 2 == 0 ? -1 : Integer.MIN_VALUE;
+        }
+
+        private int columnTopCalls;
+        private int areaTopCalls;
+
+        @Override
+        public int terrainColumnTop(DimensionKey dimension, int x, int z) {
+            columnTopCalls++;
+            return comb && columnTops ? combTop(x, z) : Integer.MAX_VALUE;
+        }
+
+        @Override
+        public void terrainColumnTops(DimensionKey dimension, BlockRegion columns, int[] tops) {
+            areaTopCalls++;
+            int width = columns.max().z() - columns.min().z() + 1;
+            for (int x = columns.min().x(); x <= columns.max().x(); x++) {
+                for (int z = columns.min().z(); z <= columns.max().z(); z++) {
+                    tops[(x - columns.min().x()) * width + z - columns.min().z()] =
+                            comb && columnTops ? combTop(x, z) : Integer.MAX_VALUE;
+                }
+            }
+        }
 
         @Override
         public ShipResult<List<BlockRegion>> terrainSections(DimensionKey dimension, BlockRegion query, int limit) {
@@ -445,6 +516,10 @@ final class CollisionWitnessTrackerTest {
                 return ShipResult.unavailable(FaultCode.REGION_NOT_RESIDENT);
             }
             if (rock != null) { return ShipResult.of(List.of(rock)); }
+            if (comb) {
+                return ShipResult.of(List.of(BlockRegion.between(new BlockCell(-8, -16, -8),
+                        new BlockCell(7, -1, 7))));
+            }
             if (floor && wideSection) {
                 return ShipResult.of(List.of(BlockRegion.between(new BlockCell(-64, -64, -64),
                         new BlockCell(63, -1, 63))));
@@ -457,6 +532,10 @@ final class CollisionWitnessTrackerTest {
 
         @Override
         public Cell terrainCell(DimensionKey dimension, BlockCell cell) {
+            visited.add(cell);
+            if (comb) {
+                return new Cell(cell.y() <= combTop(cell.x(), cell.z()) ? Shape.FULL_CELL : Shape.EMPTY, 1);
+            }
             if (rock != null && rock.contains(cell)) { return new Cell(Shape.FULL_CELL, 1); }
             boolean ground = floor && cell.y() == -1 && cell.z() == 0 && Math.abs(cell.x()) <= 4;
             return new Cell(cell.equals(WALL) || ground ? Shape.FULL_CELL : Shape.EMPTY, 1);

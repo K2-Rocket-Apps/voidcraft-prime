@@ -196,6 +196,33 @@ class VesselSpawnerTest {
         }
 
         @Test
+        @DisplayName("a keel reaching 64 blocks from her plate, beyond the two chunks a live ship keeps resident, is "
+                + "held first and stands whole")
+        void aLongKeelIsHeldResidentAndStands() {
+            VesselRig rig = new VesselRig();
+            VesselTemplate keel = VesselRig.solid(3, 1, 129);
+            // ADR-0030's fifth amendment: two chunks round her own, so 32 cells at the least.
+            rig.world.everyShipResidentWithinHullPlus(32);
+            rig.declare(VesselRig.declared(KEY, keel, 1, AT_X, AT_Z, BlockFacing.SOUTH));
+            for (int i = 0; i < 3_000 && !rig.standing(KEY, 1); i++) {
+                rig.tick();
+            }
+            assertTrue(rig.standing(KEY, 1), rig.spawner.status() + " " + rig.warns);
+            ShipKey ship = onlyShip(rig, LABEL);
+            assertEquals(49 + 3 * 129, rig.blockCount(ship));
+            BlockCell centre = rig.plateCell(ship, AT_X, AT_Y, AT_Z);
+            VesselTemplate turned = keel.turnedBowToward(BlockFacing.SOUTH);
+            int minX = turned.blocks().stream().mapToInt(b -> b.cell().x()).min().orElseThrow();
+            int maxX = turned.blocks().stream().mapToInt(b -> b.cell().x()).max().orElseThrow();
+            int minZ = turned.blocks().stream().mapToInt(b -> b.cell().z()).min().orElseThrow();
+            int maxZ = turned.blocks().stream().mapToInt(b -> b.cell().z()).max().orElseThrow();
+            assertEquals(Optional.of(dev.voidcraft.model.space.BlockRegion.between(
+                            new BlockCell(centre.x() + minX, centre.y() + 1, centre.z() + minZ),
+                            new BlockCell(centre.x() + maxX, centre.y() + 1, centre.z() + maxZ))),
+                    rig.world.heldResident(ship), "the spawner holds the template's own footprint");
+        }
+
+        @Test
         @DisplayName("then nothing: 1,000 idle ticks make no yard call and no ledger write")
         void idleCostsNothing() {
             VesselRig rig = new VesselRig();

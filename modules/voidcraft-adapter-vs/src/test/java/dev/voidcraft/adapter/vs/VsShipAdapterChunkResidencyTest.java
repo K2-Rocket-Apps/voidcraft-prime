@@ -1,11 +1,20 @@
 package dev.voidcraft.adapter.vs;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockRegion;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Random;
+import java.util.Set;
+import net.minecraft.server.level.FullChunkStatus;
 import net.minecraft.world.level.ChunkPos;
 import org.joml.primitives.AABBi;
 import org.joml.primitives.AABBic;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -20,14 +29,16 @@ import org.junit.jupiter.api.Test;
  * the ship's own voxel bound touches sits within the returned radius of the returned centre, so the
  * ticket this feeds to {@code ServerChunkCache#addRegionTicket} always covers the whole ship.
  *
- * <p>A first attempt at this fix used too small a margin — bounding the ticket to the ship's own
- * solid-block extent plus vanilla {@code TicketType.FORCED}'s own radius of 2 — and a live re-run
- * still resolved {@code REGION_NOT_RESIDENT}, one chunk short, because a weapon's occupancy scan
- * reaches well past its ship's own hull (see {@code BLOCK_RESIDENCY_TICKET_RADIUS_MARGIN}'s own doc
- * comment). {@link #theProductionMarginCoversTheExactLiveGapTheFirstFixAttemptLeftOpen} pins that
- * exact live measurement down as a regression case.
+ * <p>Since ADR-0030's fifth amendment a long hull is held by a row of square tickets as wide as her narrow side
+ * ({@link VsShipAdapter#chunkTicketTilesFor}) rather than one square as wide as her long side, and the margin is two
+ * chunks: what the engine holds for her is counted exactly here.
  */
 class VsShipAdapterChunkResidencyTest {
+
+    @BeforeAll
+    static void bootstrapVanilla() {
+        ShipBlockResidencyTest.bootstrapVanilla();
+    }
 
     @Test
     @DisplayName("a ship that fits in one chunk gets a footprint of exactly the radius margin")
@@ -91,22 +102,162 @@ class VsShipAdapterChunkResidencyTest {
     }
 
     @Test
-    @DisplayName("the production margin covers the exact live gap this issue's first fix attempt left open")
-    void theProductionMarginCoversTheExactLiveGapTheFirstFixAttemptLeftOpen() {
-        // A live dedicated-server run of this exact ship (BlockAccess#extentOf's measured 7x7x1 bound)
-        // logged DamageEngine still resolving to REGION_NOT_RESIDENT at chunk (-1791868, 768127) — a
-        // WeaponRaycast/DamagePipeline.resolveOccupied read reaching well past the ship's own solid
-        // hull, not merely a boundary-adjacent cell of it — under this fix's own first attempt, whose
-        // margin of 2 chunks produced centre (-1791872, 768127) radius 3: a Chebyshev distance of 4,
-        // one short. BLOCK_RESIDENCY_TICKET_RADIUS_MARGIN exists because of this exact measurement.
+    @DisplayName("the cell Issue #95 measured live is beyond the two-chunk margin, so it is read as open space")
+    void theIssue95CellIsBeyondTheMargin() {
+        // A live run logged DamageEngine resolving REGION_NOT_RESIDENT at chunk (-1791868, 768127), a beam's walk past
+        // a 7x7x1 plate. The nine-chunk margin was sized to hold it; since ADR-0057 D4 every walk that leaves the hull
+        // takes such a cell as the open space it is, and CrossHullBeamIntegrationTest fires through it on a fake world
+        // that keeps nothing beyond her extent resident. Here: it is not resident, and her own chunk ticks entities.
         AABBic voxels = new AABBi(-28669955, 128, 12290044, -28669948, 129, 12290051);
+        List<VsShipAdapter.ChunkTicketFootprint> tiles = VsShipAdapter.chunkTicketTilesFor(voxels);
+        ShipBlockResidencyTest.Engine engine = new ShipBlockResidencyTest.Engine();
+        ShipBlockResidency<String> residency = new ShipBlockResidency<>(engine);
+        tiles.forEach(tile -> residency.keep("space", tile.centre(), tile.radius()));
+        residency.settle(true);
+        engine.endTick(true);
 
-        VsShipAdapter.ChunkTicketFootprint footprint = VsShipAdapter.chunkTicketFootprintFor(
-                voxels, VsShipAdapter.BLOCK_RESIDENCY_TICKET_RADIUS_MARGIN);
+        assertFalse(engine.statusAt("space", -1791868, 768127).isOrAfter(FullChunkStatus.FULL));
+        assertEquals(FullChunkStatus.ENTITY_TICKING, engine.statusAt("space", -28669955 >> 4, 12290044 >> 4));
+    }
 
-        assertTrue(
-                chebyshevDistanceInChunks(footprint.centre(), -1791868, 768127) <= footprint.radius(),
-                "the production margin must cover the live-measured failing chunk (-1791868, 768127)");
+    @Test
+    @DisplayName("a long hull growing chunk by chunk, her narrow side too, has every chunk of hers ticking every tick")
+    void aGrowingLongHullIsTickingEveryTick() {
+        // Streamed as a capital hull is: a chunk longer every other tick and a chunk wider every eighth, so her tiles'
+        // width, number and centres all change while she grows, and an even narrow side gives tiles a row more.
+        ShipBlockResidencyTest.Engine engine = new ShipBlockResidencyTest.Engine();
+        ShipBlockResidency<String> residency = new ShipBlockResidency<>(engine);
+        int x0 = 4_000;
+        int z0 = -3_000;
+        for (int step = 0; step < 64; step++) {
+            int length = 1 + step / 2;
+            int width = 1 + step / 8;
+            AABBic voxels = new AABBi(x0 * 16 + 3, 0, z0 * 16 + 5, (x0 + length) * 16 - 2, 40, (z0 + width) * 16 - 7);
+            VsShipAdapter.chunkTicketTilesFor(voxels).forEach(tile -> residency.keep("space", tile.centre(),
+                    tile.radius()));
+            residency.settle(true);
+            engine.endTick(true);
+            for (int x = x0 - 2; x < x0 + length + 2; x++) {
+                for (int z = z0 - 2; z < z0 + width + 2; z++) {
+                    FullChunkStatus status = engine.statusAt("space", x, z);
+                    boolean hers = x >= x0 && x < x0 + length && z >= z0 && z < z0 + width;
+                    assertTrue(hers ? status == FullChunkStatus.ENTITY_TICKING : status.isOrAfter(FullChunkStatus.FULL),
+                            "step " + step + ", chunk " + x + ", " + z + " is " + status);
+                }
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("the USS Cosco's shipyard is held by two square tickets: 2,745 chunks, 777 whole, 561 ticking")
+    void aCapitalHullIsHeldByTilesNotOneSquare() {
+        // Her bound: 33 x 17 chunks (523 x 266 m). One square ticket round it, as before, was 33 chunks on a side
+        // before its margin: 75 x 75 = 5,625 chunks held with the nine-chunk margin, 2,209 of them ticking.
+        int x0 = -1_792_000;
+        int z0 = 768_000;
+        AABBic voxels = new AABBi(x0 * 16, 0, z0 * 16, (x0 + 33) * 16, 220, (z0 + 17) * 16);
+
+        List<VsShipAdapter.ChunkTicketFootprint> tiles = VsShipAdapter.chunkTicketTilesFor(voxels);
+
+        assertEquals(2, tiles.size());
+        ShipBlockResidencyTest.Engine engine = new ShipBlockResidencyTest.Engine();
+        ShipBlockResidency<String> residency = new ShipBlockResidency<>(engine);
+        tiles.forEach(tile -> residency.keep("space", tile.centre(), tile.radius()));
+        residency.settle(true);
+        engine.endTick(true);
+        assertEquals(61 * 45, engine.held().size(), "every chunk the engine holds, the rim included");
+        int margin = ShipBlockResidency.MARGIN_CHUNKS;
+        assertEquals(37 * 21, within(tiles, margin).size(), "whole chunks: her own and two round them");
+        int ticking = 0;
+        for (int x = x0 - margin; x < x0 + 33 + margin; x++) {
+            for (int z = z0 - margin; z < z0 + 17 + margin; z++) {
+                boolean hers = x >= x0 && x < x0 + 33 && z >= z0 && z < z0 + 17;
+                FullChunkStatus status = engine.statusAt("space", x, z);
+                if (status == FullChunkStatus.ENTITY_TICKING) {
+                    ticking++;
+                }
+                assertTrue(hers ? status == FullChunkStatus.ENTITY_TICKING : status.isOrAfter(FullChunkStatus.FULL),
+                        "chunk " + x + ", " + z + " is " + status);
+            }
+        }
+        assertEquals(33 * 17, ticking, "chunks whose entities tick, by the engine's own levels: exactly her own");
+    }
+
+    @Test
+    @DisplayName("tiles cover every chunk of any bound, and reach at most one chunk past it")
+    void tilesCoverEveryBound() {
+        Random random = new Random(473);
+        for (int i = 0; i < 2_000; i++) {
+            int minX = random.nextInt(4_000) - 2_000;
+            int minZ = random.nextInt(4_000) - 2_000;
+            AABBic voxels = new AABBi(minX, 0, minZ, minX + 1 + random.nextInt(800), 10,
+                    minZ + 1 + random.nextInt(800));
+            List<VsShipAdapter.ChunkTicketFootprint> tiles = VsShipAdapter.chunkTicketTilesFor(voxels);
+            int cx0 = voxels.minX() >> 4;
+            int cx1 = (voxels.maxX() - 1) >> 4;
+            int cz0 = voxels.minZ() >> 4;
+            int cz1 = (voxels.maxZ() - 1) >> 4;
+            int shortSide = Math.min(cx1 - cx0, cz1 - cz0) + 1;
+            int longSide = Math.max(cx1 - cx0, cz1 - cz0) + 1;
+            int side = 2 * (shortSide / 2) + 1;
+            assertEquals((longSide + side - 1) / side, tiles.size(), "as few tiles as cover her " + voxels);
+            Set<Long> own = within(tiles, 0);
+            for (int x = cx0; x <= cx1; x++) {
+                for (int z = cz0; z <= cz1; z++) {
+                    assertTrue(own.contains(ChunkPos.asLong(x, z)), "chunk " + x + ", " + z + " of " + voxels);
+                }
+            }
+            for (long chunk : own) {
+                int x = ChunkPos.getX(chunk);
+                int z = ChunkPos.getZ(chunk);
+                assertTrue(x >= cx0 - 1 && x <= cx1 + 1 && z >= cz0 - 1 && z <= cz1 + 1,
+                        "chunk " + x + ", " + z + " is beyond " + voxels);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("a region held for a template 64 cells from her plate is tiled with her own bound, chunk by chunk")
+    void aHeldRegionIsTiledWithHerBound() {
+        // A 7x7 plate at shipyard (1000..1006, 64, 2000..2006) and a keel held 64 cells to either side along z.
+        AABBic plate = new AABBi(1000, 64, 2000, 1007, 65, 2007);
+        BlockRegion keel = BlockRegion.between(new BlockCell(1002, 65, 1939), new BlockCell(1004, 65, 2067));
+        Set<Long> held = within(VsShipAdapter.chunkTicketTilesFor(VsShipAdapter.heldBound(plate, keel)), 0);
+        for (int z = keel.min().z(); z <= keel.max().z(); z++) {
+            for (int x = keel.min().x(); x <= keel.max().x(); x++) {
+                assertTrue(held.contains(ChunkPos.asLong(x >> 4, z >> 4)), "cell " + x + ", " + z);
+            }
+        }
+        Set<Long> plateOnly = within(VsShipAdapter.chunkTicketTilesFor(plate), VsShipAdapter
+                .BLOCK_RESIDENCY_TICKET_RADIUS_MARGIN);
+        assertFalse(plateOnly.contains(ChunkPos.asLong(1003 >> 4, 1939 >> 4)),
+                "without the hold her keel's far end is beyond what is resident");
+    }
+
+    @Test
+    @DisplayName("a hold reaches at most 128 cells beyond her bound")
+    void aHoldHasAReach() {
+        AABBic plate = new AABBi(1000, 64, 2000, 1007, 65, 2007);
+        assertTrue(VsShipAdapter.withinHoldReach(plate,
+                BlockRegion.between(new BlockCell(872, 0, 1872), new BlockCell(1134, 300, 2134))));
+        assertFalse(VsShipAdapter.withinHoldReach(plate,
+                BlockRegion.between(new BlockCell(871, 64, 2000), new BlockCell(1000, 64, 2000))));
+        assertFalse(VsShipAdapter.withinHoldReach(plate,
+                BlockRegion.between(new BlockCell(1000, 64, 2000), new BlockCell(1000, 64, 2135))));
+    }
+
+    /** Every chunk within each tile's own radius, plus {@code margin}. */
+    private static Set<Long> within(List<VsShipAdapter.ChunkTicketFootprint> tiles, int margin) {
+        Set<Long> chunks = new HashSet<>();
+        for (VsShipAdapter.ChunkTicketFootprint tile : tiles) {
+            int reach = tile.radius() + margin;
+            for (int x = -reach; x <= reach; x++) {
+                for (int z = -reach; z <= reach; z++) {
+                    chunks.add(ChunkPos.asLong(tile.centre().x + x, tile.centre().z + z));
+                }
+            }
+        }
+        return chunks;
     }
 
     private static void assertFootprintCoversWholeBound(AABBic voxels, int radiusMargin) {

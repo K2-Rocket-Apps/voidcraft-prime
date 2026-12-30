@@ -159,7 +159,7 @@ each `component#N`.
 | `/voidcraftdev ship here` | Reports the ship under the invoking player, or refuses if not standing on one. |
 | `/voidcraftdev ship spawnfixture` | Builds a deterministic 7×7 stone plate six blocks in front of the invoking player and assembles it into a real Valkyrien Skies ship. Player-only. See below. |
 | `/voidcraftdev ship spawnfixture <x> <y> <z>` | The same, with the plate's centre block given explicitly, so it works from the server console. |
-| `/voidcraftdev ship spawn <endeavour\|drone\|strake\|halcyon\|tempest\|cosco>` | Builds a whole ship beside the invoking player on clear ground: the sandbox's *Endeavour* (every console, light phasers and light tractor, her starboard airlock minded as you walk up, her cores capped at 450 W), its shielded target drone, the *USS Strake* (STANDARD ~10k blade escort with phasers and tractor; [`uss-strake.md`](uss-strake.md)), the single-seat *Halcyon* runabout flown from one Conn seat ([`halcyon.md`](halcyon.md)), the capital *USS Tempest* (the sandbox's plan, streamed build, automatic doors and split buses, her airlocks minded; [`uss-tempest.md`](uss-tempest.md)), or the *USS Cosco* by the same build at her own profile ([`uss-cosco.md`](uss-cosco.md)). It does **not** start, stop or touch a running scenario or any ship one holds, so it works during `scenario sandbox`, `fleet` and the rest, aboard the USS Cosco included. See "Spawning a ship beside you" below. |
+| `/voidcraftdev ship spawn <endeavour\|drone\|strake\|halcyon\|tempest\|cosco\|...>` | Builds a whole ship beside the invoking player on clear ground: the sandbox's *Endeavour* (every console, light phasers and light tractor, her starboard airlock minded as you walk up, her cores capped at 450 W), its shielded target drone, the *USS Strake* (STANDARD ~10k blade escort with phasers and tractor; [`uss-strake.md`](uss-strake.md)), the single-seat *Halcyon* runabout flown from one Conn seat ([`halcyon.md`](halcyon.md)), the capital *USS Tempest* (the sandbox's plan, streamed build, automatic doors and split buses, her airlocks minded; [`uss-tempest.md`](uss-tempest.md)), or (`cosco`) her million-block sister the *USS Cosco*, built the same way ([`uss-cosco.md`](uss-cosco.md)). Every kind is listed when an unknown one is named. It does **not** start, stop or touch a running scenario or any ship one holds, so it works during `scenario sandbox`, `fleet` and the rest, aboard the USS Cosco included. See "Spawning a ship beside you" below. |
 | `/voidcraftdev ship spawn <kind> <x> <y> <z>` | The same, beside a named point, so it works from the server console. |
 | `/voidcraftdev ship spawned` | Lists the ships `ship spawn` made, numbered, with each one's ship id and whether it is built or still building. |
 | `/voidcraftdev ship despawn <number\|all>` | Takes a spawned ship away with her pad and every chunk her build force-loaded. Only ships `ship spawn` and `ship copy` made; a scenario's ships go with `scenario stop`. |
@@ -1327,7 +1327,17 @@ and recorded as `SERVER_ARGS` in `state.txt`: `COMBAT_SCENARIOS_SERVER_ARGS=-Dvo
 scripts/combat-scenarios-live.sh tow` reruns the tow with every station command the pipeline refuses
 logged at INFO. Only the properties `gradle/runtime-checks.gradle` forwards by name reach the game JVM
 (`voidcraft.devCommands`, `voidcraft.bridgeDiagnostics`, `voidcraft.scenario.buildMutationsPerTick`,
-`voidcraft.scenario.keepWholeArena`, `voidcraft.runJfr`, `voidcraft.runHeap`).
+`voidcraft.scenario.buildMillisPerTick`, `voidcraft.scenario.keepWholeArena`, `voidcraft.runJfr`, `voidcraft.runHeap`).
+
+**Measuring the server's tick.** `-Dvoidcraft.runJfr=<name>.jfr` starts a flight recording when the game JVM starts
+(written to `run/` when it exits, with `-XX:+DebugNonSafepoints`, so a sample inside an inlined method is put on that
+method). Start it this way rather than attaching `jcmd JFR.start` to a running server: an attach redefines classes (a
+122 ms pause on the shared machine) and the JIT then recompiles for seconds, inside whatever is being measured.
+`-Dvoidcraft.slowTickLog=<ms>` logs, on `voidcraft/slow-tick`, every whole tick longer than that many ms with its
+phases, which add up to it: `voidcraft-start`, `before-levels`, each level's own tick by dimension, `after-levels` and
+`voidcraft-end`, with the server thread's processor time and the garbage collection inside it
+(`slow tick 1234: 57.0 ms (cpu 41.0, gc 3) voidcraft-start 1.5, ...`). `-Dvoidcraft.runGcLog=<name>.log` writes a G1
+log beside it. `-Dvoidcraft.vs.worldResidency=false` (ADR-0030) is forwarded too, for a before-and-after run.
 
 **`-Dvoidcraft.scenario.keepWholeArena=true`** keeps a fleet's (and the Cosco sandbox's) whole surveyed arena
 force-loaded for the run, as before ADR-0097. Without it, once every ship stands, the run keeps loaded only the

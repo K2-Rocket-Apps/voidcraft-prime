@@ -8,18 +8,18 @@ import java.util.Objects;
 import net.minecraft.world.level.ChunkPos;
 
 /**
- * Which shipyard regions {@link VsShipAdapter}'s block-residency tickets hold, and how wide (ADR-0030, Issue #473). It
- * widens a new ship's region, and lets a gone ship's region go, a ring of chunks at a time, each within a budget of
- * chunks a tick that every ship on the server shares. The budget is smaller in a tick that is long already.
+ * Which shipyard regions {@link VsShipAdapter}'s block-residency tickets hold, and how wide (ADR-0030, Issue #473). A
+ * ship's region is held whole on the tick she is seen, or grows. A gone ship's region is let go of a ring of chunks at
+ * a time, within a budget of chunks a tick that every ship on the server shares, smaller in a tick that is late
+ * already.
  *
  * <p><b>Why in steps.</b> For a region ticket of radius {@code r} the engine holds a square of chunks
- * {@value #RIM_CHUNKS} wider than {@code r} on every side, because a whole chunk needs its neighbours part made. For
- * one Endeavour that is 2,209 chunks. Taking them on in the tick she was first seen, and saving them in the tick her
- * ticket lapsed, each stalled the server for more than a second.
+ * {@value #RIM_CHUNKS} wider than {@code r} on every side, because a whole chunk needs its neighbours part made.
+ * Saving them all in the tick a ticket lapsed stalled the server for more than a second.
  *
- * <p><b>What never waits.</b> A ship's own chunks, and {@value #NEAR_MARGIN_CHUNKS} round them, are held on the tick
- * she is seen, or grows. Only the rest of the {@value #MARGIN_CHUNKS}-chunk margin comes in steps, and until it is
- * there a read out in it answers {@code REGION_NOT_RESIDENT}, as a read beyond the margin always has.
+ * <p><b>Nothing waits.</b> A ship's own chunks, and {@value #MARGIN_CHUNKS} round them, are held on the tick she is
+ * seen (ADR-0030's fifth amendment). There is no wider margin: until then a nine-chunk one was widened to in steps, and
+ * every chunk of it was held and ticked for a read that takes an unread cell beyond her as open space anyway.
  *
  * <p>Pure bookkeeping: it is told where ships are and says which tickets to hold and to drop, so a test can run it with
  * no server. It renews every ticket every tick, so if the adapter stops running it they lapse. Server thread only.
@@ -28,14 +28,12 @@ import net.minecraft.world.level.ChunkPos;
  */
 final class ShipBlockResidency<L> {
 
-    /** The margin a ship's region widens to, in chunks round her own (ADR-0030 D2 sized it). */
-    static final int MARGIN_CHUNKS = VsShipAdapter.BLOCK_RESIDENCY_TICKET_RADIUS_MARGIN;
-
     /**
-     * The part of the margin that is held at once. The engine ticks entities only from two chunks in from a region's
-     * edge, and a crew seat is an entity in the shipyard, so without these two her outermost chunks would stand still.
+     * The chunks held round a ship's own. The engine ticks entities only from two chunks in from a region's edge, and a
+     * crew seat is an entity in the shipyard, so without these two her outermost chunks would stand still. Reads a
+     * block or two beside her hull (repairs, breach fields, landing sites) are inside them too.
      */
-    static final int NEAR_MARGIN_CHUNKS = 2;
+    static final int MARGIN_CHUNKS = VsShipAdapter.BLOCK_RESIDENCY_TICKET_RADIUS_MARGIN;
 
     /** Chunks the engine holds beyond a ticket's radius, at ever earlier stages of generation. */
     static final int RIM_CHUNKS = 12;
@@ -46,21 +44,6 @@ final class ShipBlockResidency<L> {
      * when a ship goes: her world chunks go at once, and {@link ShipPhysicsResidency}'s tickets lapse at her own.
      */
     static final int GRACE_TICKS = 100;
-
-    /**
-     * The chunks a tick, on average, that regions may take on: about one ring of an Endeavour's. A chunk was measured
-     * at some 0.2 ms of the server thread, so that is about 30 ms.
-     */
-    static final int GROW_CHUNKS_PER_TICK = 160;
-
-    /**
-     * The same for a tick that starts late, or that belongs to a hull being built: such ticks are long already. It is
-     * not zero, so that on a server that is always late a ship still gets her margin, in some 140 ticks.
-     */
-    static final int GROW_CHUNKS_PER_SLOW_TICK = 8;
-
-    /** A hull's new blocks are discovered in the ticks after the one they went in, so those belong to the build too. */
-    static final int BUILDING_TICKS = 2;
 
     /**
      * The chunks a tick, on average, that may be let go of. The engine saves each one, at about 0.4 ms, in what time a
@@ -109,10 +92,10 @@ final class ShipBlockResidency<L> {
     }
 
     /**
-     * So many chunks a tick. A ticket cannot hold part of a ring, so a ring dearer than that is taken whole and the
-     * ticks after it pay for it before the next. In slow ticks it is the other way round: they put by for a ring first,
-     * so that none is taken in the tick that made the server late. A tick takes one ring, or several that are no more
-     * than its share together; what it leaves over for that goes to the next of its kind.
+     * So many chunks a tick. A ticket cannot let go of part of a ring, so a ring dearer than that is let go of whole
+     * and the ticks after it pay for it before the next. In late ticks it is the other way round: they put by for a
+     * ring first, so that none is let go of in the tick that made the server late. A tick lets go of one ring, or
+     * several that are no more than its share together; what it leaves over for that goes to the next of its kind.
      */
     private static final class Budget {
         private int perTick;
@@ -144,10 +127,8 @@ final class ShipBlockResidency<L> {
     private final Tickets<L> tickets;
     /** In the order they were first held, which is the order they are let go of in. */
     private final Map<Place<L>, Region> regions = new LinkedHashMap<>();
-    private final Budget growing = new Budget();
     private final Budget releasing = new Budget();
     private long now;
-    private long buildingUntil;
     /** The chunks that the regions of gone ships still held at the end of the last tick, their grace over. */
     private int heldByGoneShips;
 
@@ -156,7 +137,7 @@ final class ShipBlockResidency<L> {
     }
 
     /**
-     * Asks for one ship's region this tick. Her own chunks and the near margin are held before this returns.
+     * Asks for one ship's region this tick. Her own chunks and the margin are held before this returns.
      *
      * @param level the level her shipyard is in
      * @param centre the middle of her own chunks
@@ -167,50 +148,24 @@ final class ShipBlockResidency<L> {
         Region region = regions.computeIfAbsent(place, unknown -> new Region());
         region.own = own;
         region.askedFor = now;
-        int atOnce = own + NEAR_MARGIN_CHUNKS;
-        if (region.radius == NOTHING) {
-            // A hull that lost or gained her outermost chunks has a new middle. What is held round it already costs
-            // nothing to hold on to, and she does not wait for it behind everybody else's rings.
-            atOnce = Math.max(atOnce, Math.min(own + MARGIN_CHUNKS, heldRound(level, centre)));
-        }
-        if (region.radius < atOnce) {
-            resize(place, region, atOnce);
+        int due = own + MARGIN_CHUNKS;
+        if (region.radius < due) {
+            resize(place, region, due);
         } else {
             tickets.hold(level, centre, region.radius);
         }
     }
 
-    /** Says that blocks were put into a ship this tick, or taken out of one. */
-    void blocksChanged() {
-        buildingUntil = now + BUILDING_TICKS;
-    }
-
     /**
-     * Ends a tick's asking: widens what is still narrow, and lets go of what nobody has asked for lately.
+     * Ends a tick's asking: lets go of what nobody has asked for lately.
      *
      * @param timeToSpare whether the engine will find time this tick to save chunks nobody holds
      */
     void settle(boolean timeToSpare) {
-        boolean growSlowly = !timeToSpare || now < buildingUntil;
-        growing.startTick(growSlowly ? GROW_CHUNKS_PER_SLOW_TICK : GROW_CHUNKS_PER_TICK, growSlowly);
         releasing.startTick(timeToSpare ? RELEASE_CHUNKS_PER_TICK : Math.min(RELEASE_CHUNKS_PER_TICK,
                 Math.max(RELEASE_CHUNKS_PER_LATE_TICK, heldByGoneShips / LATE_TICKS_TO_RELEASE_ALL)), !timeToSpare);
-        grow();
         release();
         now++;
-    }
-
-    private void grow() {
-        while (true) {
-            // The narrowest margin first, so a new ship is not kept waiting behind others that are nearly whole.
-            var next = regions.entrySet().stream()
-                    .filter(entry -> asked(entry.getValue()) && entry.getValue().margin() < MARGIN_CHUNKS)
-                    .min(Comparator.comparingInt(entry -> entry.getValue().margin())).orElse(null);
-            if (next == null || !growing.spend(ring(next.getValue().radius + 1))) {
-                return;
-            }
-            resize(next.getKey(), next.getValue(), next.getValue().radius + 1);
-        }
     }
 
     private void release() {
@@ -257,13 +212,6 @@ final class ShipBlockResidency<L> {
                         && distance(other.getKey().centre(), place.centre()) <= other.getValue().own)
                 .mapToInt(other -> other.getValue().radius - distance(other.getKey().centre(), place.centre())).max()
                 .orElse(now - region.askedFor <= GRACE_TICKS ? region.radius : NOTHING);
-    }
-
-    /** The widest radius round a chunk that lies inside one region held already. */
-    private int heldRound(L level, ChunkPos centre) {
-        return regions.entrySet().stream().filter(each -> each.getKey().level().equals(level))
-                .mapToInt(each -> each.getValue().radius - distance(each.getKey().centre(), centre)).max()
-                .orElse(NOTHING);
     }
 
     private static int distance(ChunkPos one, ChunkPos other) {

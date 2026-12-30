@@ -11,7 +11,10 @@ import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.DimensionKey;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.function.IntBinaryOperator;
+import java.util.function.IntPredicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -67,26 +70,50 @@ public final class VsCollisionGeometry implements CollisionGeometryPort, Collisi
                 int maxX = Math.min(hi.x(), (x << 4) + 15);
                 int minZ = Math.max(lo.z(), z << 4);
                 int maxZ = Math.min(hi.z(), (z << 4) + 15);
-                // Above a column's highest non-air block there is only air: clip to the chunk's own surface
-                // heightmap so a hull over flat ground reads the ground, not the sixteen-tall section of air it is
-                // in (the live Strake drop of Issue #651 spent 57,000 cells a step on that air).
-                int top = Integer.MIN_VALUE;
-                for (int cx = minX; cx <= maxX; cx++) {
-                    for (int cz = minZ; cz <= maxZ; cz++) {
-                        top = Math.max(top, chunk.getHeight(Heightmap.Types.WORLD_SURFACE, cx & 15, cz & 15));
-                    }
-                }
-                for (int y = lowY; y <= highY; y++) {
-                    int minY = Math.max(lo.y(), y << 4);
-                    int maxY = Math.min(Math.min(hi.y(), (y << 4) + 15), top);
-                    if (minY <= maxY && !chunk.getSection(y - level.getMinSection()).hasOnlyAir()) {
-                        result.add(BlockRegion.between(new BlockCell(minX, minY, minZ),
-                                new BlockCell(maxX, maxY, maxZ)));
-                    }
-                }
+                LevelChunk column = chunk;
+                int minSection = level.getMinSection();
+                columnRegions(minX, maxX, minZ, maxZ, lowY, highY, lo.y(), hi.y(),
+                        y -> !column.getSection(y - minSection).hasOnlyAir(),
+                        (cx, cz) -> column.getHeight(Heightmap.Types.WORLD_SURFACE, cx & 15, cz & 15), result);
             }
         }
         return ShipResult.of(List.copyOf(result));
+    }
+
+    /**
+     * One chunk column's share of {@link #terrainSections}: each of its sections from {@code lowY} to {@code highY}
+     * that holds a block, clipped to the query's {@code loY} to {@code hiY} and below the column's highest block. Above
+     * that there is only air: clipping to it lets a hull over flat ground read the ground, not the sixteen-tall section
+     * of air it is in (the live Strake drop of Issue #651 spent 57,000 cells a step on that air). The heightmap is read
+     * only when a section holds a block, so a column of open space costs a look at each of its sections, not 256 reads
+     * of its heightmap, every physics step.
+     *
+     * @param sectionHasBlocks whether a section, by its index, holds anything but air
+     * @param height the highest non-air cell's y at a column cell
+     * @param out where its regions are added, lowest first
+     */
+    static void columnRegions(int minX, int maxX, int minZ, int maxZ, int lowY, int highY, int loY, int hiY,
+            IntPredicate sectionHasBlocks, IntBinaryOperator height, List<BlockRegion> out) {
+        int first = lowY;
+        while (first <= highY && !sectionHasBlocks.test(first)) {
+            first++;
+        }
+        if (first > highY) {
+            return;
+        }
+        int top = Integer.MIN_VALUE;
+        for (int cx = minX; cx <= maxX; cx++) {
+            for (int cz = minZ; cz <= maxZ; cz++) {
+                top = Math.max(top, height.applyAsInt(cx, cz));
+            }
+        }
+        for (int y = first; y <= highY; y++) {
+            int minY = Math.max(loY, y << 4);
+            int maxY = Math.min(Math.min(hiY, (y << 4) + 15), top);
+            if (minY <= maxY && sectionHasBlocks.test(y)) {
+                out.add(BlockRegion.between(new BlockCell(minX, minY, minZ), new BlockCell(maxX, maxY, maxZ)));
+            }
+        }
     }
 
     @Override
@@ -96,6 +123,75 @@ public final class VsCollisionGeometry implements CollisionGeometryPort, Collisi
             return UNAVAILABLE;
         }
         return read(level, cell);
+    }
+
+    @Override
+    public int terrainColumnTop(DimensionKey dimension, int x, int z) {
+        ServerLevel level = ships.levelOf(dimension);
+        if (level == null || ValkyrienSkies.api().isChunkInShipyard(level, x >> 4, z >> 4)) {
+            return Integer.MAX_VALUE;
+        }
+        LevelChunk chunk = level.getChunkSource().getChunkNow(x >> 4, z >> 4);
+        // The heightmap a chunk keeps as its blocks change: above it there is only air.
+        return chunk == null ? Integer.MAX_VALUE : chunk.getHeight(Heightmap.Types.WORLD_SURFACE, x & 15, z & 15);
+    }
+
+    @Override
+    public void terrainColumnTops(DimensionKey dimension, BlockRegion columns, int[] tops) {
+        ServerLevel level = ships.levelOf(dimension);
+        if (level == null) {
+            Arrays.fill(tops, 0, columnCount(columns), Integer.MAX_VALUE);
+            return;
+        }
+        fillColumnTops(columns, (chunkX, chunkZ) -> {
+            if (ValkyrienSkies.api().isChunkInShipyard(level, chunkX, chunkZ)) {
+                return null;
+            }
+            LevelChunk chunk = level.getChunkSource().getChunkNow(chunkX, chunkZ);
+            return chunk == null ? null : (x, z) -> chunk.getHeight(Heightmap.Types.WORLD_SURFACE, x, z);
+        }, tops);
+    }
+
+    /** A chunk's column heights, by the column's place in its chunk. */
+    interface ColumnHeights {
+        int top(int localX, int localZ);
+    }
+
+    /** A loaded world chunk's heights, or {@code null} for a chunk that is not loaded or is in the shipyard. */
+    interface ChunkHeights {
+        ColumnHeights at(int chunkX, int chunkZ);
+    }
+
+    /**
+     * {@link #terrainColumnTop} for each column of an area, asking for each chunk it spans once.
+     *
+     * @param tops filled as {@link dev.voidcraft.domain.collision.CollisionGeometryPort#terrainColumnTops} says
+     */
+    static void fillColumnTops(BlockRegion columns, ChunkHeights chunks, int[] tops) {
+        int minX = columns.min().x();
+        int minZ = columns.min().z();
+        int maxX = columns.max().x();
+        int maxZ = columns.max().z();
+        int width = maxZ - minZ + 1;
+        for (int chunkX = minX >> 4; chunkX <= maxX >> 4; chunkX++) {
+            for (int chunkZ = minZ >> 4; chunkZ <= maxZ >> 4; chunkZ++) {
+                ColumnHeights heights = chunks.at(chunkX, chunkZ);
+                int x0 = Math.max(minX, chunkX << 4);
+                int x1 = Math.min(maxX, (chunkX << 4) + 15);
+                int z0 = Math.max(minZ, chunkZ << 4);
+                int z1 = Math.min(maxZ, (chunkZ << 4) + 15);
+                for (int x = x0; x <= x1; x++) {
+                    for (int z = z0; z <= z1; z++) {
+                        tops[(x - minX) * width + z - minZ] = heights == null ? Integer.MAX_VALUE
+                                : heights.top(x & 15, z & 15);
+                    }
+                }
+            }
+        }
+    }
+
+    private static int columnCount(BlockRegion columns) {
+        return (columns.max().x() - columns.min().x() + 1) * (columns.max().z() - columns.min().z() + 1);
     }
 
     @Override

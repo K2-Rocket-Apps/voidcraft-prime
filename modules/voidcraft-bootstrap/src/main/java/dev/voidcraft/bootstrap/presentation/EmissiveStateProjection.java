@@ -45,6 +45,8 @@ public final class EmissiveStateProjection {
     private final MinecraftServer server;
     private final VsShipAdapter ships;
     private final Map<ShipKey, Long> fingerprint = new LinkedHashMap<>();
+    /** The published layout's share of the fingerprint, kept while power is not published again. */
+    private final BlockAppearancePlan.Fingerprints<ShipKey> fingerprints = new BlockAppearancePlan.Fingerprints<>();
     private final Map<ShipKey, Map<BlockCell, Integer>> presented = new LinkedHashMap<>();
     private final Map<ShipKey, Map<BlockCell, Integer>> desired = new LinkedHashMap<>();
     private final Map<ShipKey, ArrayDeque<BlockCell>> pending = new LinkedHashMap<>();
@@ -68,6 +70,7 @@ public final class EmissiveStateProjection {
     public void forget(ShipKey ship) {
         Objects.requireNonNull(ship, "ship");
         fingerprint.remove(ship);
+        fingerprints.forget(ship);
         presented.remove(ship);
         desired.remove(ship);
         pending.remove(ship);
@@ -91,7 +94,7 @@ public final class EmissiveStateProjection {
             return;
         }
         ShipKey key = ship.ship();
-        long nextFingerprint = BlockAppearancePlan.digest(thermal.get(), published.get());
+        long nextFingerprint = fingerprints.of(key, thermal.get(), published.get());
         Map<BlockCell, Integer> have = presented.computeIfAbsent(key, ignored -> new LinkedHashMap<>());
         if (!Long.valueOf(nextFingerprint).equals(fingerprint.get(key)) || !desired.containsKey(key)) {
             fingerprint.put(key, nextFingerprint);
