@@ -27,6 +27,8 @@ final class TacticalSurface {
     private static final int[] SLOT = {0xff4458, 0x40d0ff, 0xffd040, 0xff9a3c, 0xb080ff, 0xb6f06c, 0xff9fd0, 0x60e090};
     private final double[] emission = new double[8];
     private final int[] material;
+    private TacticalFaceIndex byBlock;
+    private double powered = 1;
     private final int[] packed = new int[9];
     private double show = 1;
     private boolean initial = true;
@@ -149,23 +151,30 @@ final class TacticalSurface {
     }
 
     void disclose(HullSilhouetteProjection shell, List<TargetDesk.Part> parts) {
-        Arrays.fill(material, 0);
-        for (var part : parts) {
-            var v = part.cell();
-            if (v == null) {
-                continue;
-            }
-            var p = part.marker(shell).orElse(null);
-            if (p == null) {
-                continue;
-            }
+        if (byBlock == null) {
+            byBlock = new TacticalFaceIndex(material.length, unit, bound);
             for (int i = 0; i < material.length; i++) {
-                if (Math.abs(cell(i, 0) - p.x()) < unit * .51 && Math.abs(cell(i, 1) - p.y()) < unit * .51
-                        && Math.abs(cell(i, 2) - p.z()) < unit * .51) {
-                    material[i] = part.hp() == 0 ? 0 : slot(part.colour());
+                byBlock.add(i, cell(i, 0), cell(i, 1), cell(i, 2));
+            }
+            byBlock.finish();
+        }
+        Arrays.fill(material, 0);
+        int plants = 0, online = 0;
+        for (var part : parts) {
+            if (part.type() == dev.voidcraft.model.sensor.SubsystemClass.POWER_PLANT && part.hp() >= 0) {
+                plants++;
+                if (part.hp() > 45) {
+                    online++;
+                }
+            }
+            if (part.cell() != null) {
+                var p = part.marker(shell).orElse(null);
+                if (p != null) {
+                    byBlock.paint(material, p.x(), p.y(), p.z(), part.hp() == 0 ? 0 : slot(part.colour()));
                 }
             }
         }
+        powered = plants == 0 ? 1 : (double) online / plants;
     }
 
     static double build(double age) {
@@ -231,7 +240,7 @@ final class TacticalSurface {
                 (tint & 255) / 255f, own ? shields ? .80f : .62f : 1f);
         program.safeGetUniform("Reveal").set((float) build, (float) plane, (float) impact, (float) g.p.alpha);
         program.safeGetUniform("Effects").set((float) ((1.06 - 1.12 * Math.min(1.2, wave)) * 2 * bound[2] / unit),
-                (float) intensity, (float) Math.max(2, scale), own ? shields ? 2f : 1f : 0f);
+                (float) intensity, (float) Math.max(2, scale), (float) powered);
         boolean retained = false;
         try {
             clearDepth();

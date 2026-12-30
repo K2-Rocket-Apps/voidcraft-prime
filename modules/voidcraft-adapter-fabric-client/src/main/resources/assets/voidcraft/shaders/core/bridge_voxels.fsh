@@ -48,6 +48,7 @@ void main() {
     float band = -1. + fract(time * .2) * (Size.y + 2.);
     float o = (P.y - band) / max(1.4, Size.y * .02);
     k += base * .25 * exp(-o * o);
+    k *= .35 + .65 * Effects.w;
     k += vec3(1., .62, .22) * exp(-(Reveal.y - P.y) * 2.2) * step(Reveal.y, Size.y + .5) * .5;
     if (Reveal.x < 1.) {
         float e = exp(-max(front - c.y, 0.) * (6. / (Size.y + 5.)));
