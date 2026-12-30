@@ -591,6 +591,11 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         return new SimpleContainerData(STATUS_SIZE);
     }
 
+    /** Tactical opening snapshot, separate from status. Two label characters per vanilla short. */
+    static SimpleContainerData tacticalLabelData() {
+        return new SimpleContainerData(12);
+    }
+
     /**
      * Re-derives this console's station binding and refreshes the synced status data every tick.
      *

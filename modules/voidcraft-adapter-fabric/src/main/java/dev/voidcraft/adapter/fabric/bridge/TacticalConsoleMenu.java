@@ -5,7 +5,6 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerData;
-import net.minecraft.world.inventory.SimpleContainerData;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
@@ -26,7 +25,7 @@ import org.jetbrains.annotations.Nullable;
 public final class TacticalConsoleMenu extends AbstractContainerMenu implements ConsoleMenu {
 
     private final ContainerData data;
-    private final ContainerData label = new SimpleContainerData(12);
+    private final ContainerData label = BridgeStationBlockEntity.tacticalLabelData();
     @Nullable
     private final BridgeStationBlockEntity blockEntity;
 

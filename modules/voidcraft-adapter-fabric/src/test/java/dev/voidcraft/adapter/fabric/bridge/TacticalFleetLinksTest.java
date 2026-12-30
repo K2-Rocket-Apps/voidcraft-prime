@@ -108,7 +108,8 @@ class TacticalFleetLinksTest implements TacticalFleetLinks.Access {
 
     @Test
     void vesselLabelStaysWithinTwelveVanillaShortsAndClearsUnusedCharacters() {
-        var slots = new net.minecraft.world.inventory.SimpleContainerData(12);
+        var slots = BridgeStationBlockEntity.tacticalLabelData();
+        assertEquals(12, slots.getCount());
         TacticalConsoleMenu.encodeLabel(slots, "USS Endeavour ABCDEFGHIJKLMN");
         assertEquals("USS ENDEAVOUR ABCDEFGHIJ", TacticalConsoleMenu.decodeLabel(slots));
         TacticalConsoleMenu.encodeLabel(slots, "Strake!");

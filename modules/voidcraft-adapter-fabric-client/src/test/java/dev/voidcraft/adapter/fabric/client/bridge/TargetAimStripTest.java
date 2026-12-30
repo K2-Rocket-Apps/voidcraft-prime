@@ -11,6 +11,7 @@ import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.sensor.SubsystemClass;
 import dev.voidcraft.model.targeting.AimSpec;
 import dev.voidcraft.model.targeting.HullArea;
+import dev.voidcraft.model.targeting.TargetGroup;
 import dev.voidcraft.model.targeting.TargetSystem;
 import java.util.HashSet;
 import java.util.List;
@@ -27,12 +28,17 @@ class TargetAimStripTest {
     }
 
     @Test
-    @DisplayName("the strip offers every aim key once, in two rows")
+    @DisplayName("the classic two rows and the salvo controls cover each aim key exactly once")
     void everyKeyOnce() {
         TargetAimStrip strip = TargetAimStrip.of(true, Optional.empty());
         List<Integer> ids = new java.util.ArrayList<>();
         strip.rows().forEach(row -> row.forEach(key -> ids.add(key.buttonId())));
         assertEquals(2, strip.rows().size());
+        for (TargetGroup group : TargetGroup.values()) {
+            ids.add(TacticalAimButtons.GROUP + group.ordinal());
+        }
+        ids.addAll(List.of(TacticalAimButtons.WHOLE, TacticalAimButtons.DISABLE, TacticalAimButtons.DESTROY,
+                TacticalAimButtons.FOCUS, TacticalAimButtons.SPREAD, TacticalAimButtons.CONFIRM_DESTROY));
         assertEquals(new HashSet<>(TacticalAimButtons.ids()), new HashSet<>(ids));
         assertEquals(ids.size(), new HashSet<>(ids).size());
     }
