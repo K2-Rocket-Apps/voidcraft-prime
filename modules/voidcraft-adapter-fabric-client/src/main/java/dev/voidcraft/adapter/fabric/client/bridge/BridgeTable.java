@@ -508,7 +508,7 @@ final class BridgeTable {
         }
     }
 
-    private void rise(double progress, double floor, double radius, boolean depth) {
+    private void lights(boolean depth, java.util.function.Consumer<BufferBuilder> draw) {
         var program = BridgePrograms.RISE.shader();
         if (program == null || program.getUniform("Pose") == null) {
             return;
@@ -523,7 +523,17 @@ final class BridgeTable {
         }
         RenderSystem.depthMask(false);
         try {
-            var buffer = HoloDraw.begin();
+            draw.accept(HoloDraw.begin());
+            HoloDraw.end();
+        } finally {
+            RenderSystem.depthMask(true);
+            HoloDraw.normal();
+            HoloDraw.restore();
+        }
+    }
+
+    private void rise(double progress, double floor, double radius, boolean depth, RiseRing ring) {
+        lights(depth, buffer -> {
             for (int i = 0; i < 12; i++) {
                 double q = i * .5236 + g.time * .1;
                 light(buffer, Math.cos(q) * radius, floor, Math.sin(q) * radius,
@@ -542,24 +552,40 @@ final class BridgeTable {
                             -starts[2], HoloDraw.argb(alpha, 0x9febff));
                 }
             }
-            if (progress < 1 && !warming) {
-                sparks(buffer, progress, floor, radius);
+            if (progress < 1 && ring != null) {
+                sparks(buffer, progress, floor, radius, ring);
             }
-            HoloDraw.end();
-        } finally {
-            RenderSystem.depthMask(true);
-            HoloDraw.normal();
-            HoloDraw.restore();
-        }
+        });
     }
 
     static double moteHeight(int i, double seconds) {
         return (rnd(i * 5 + 1) + seconds * (.03 + .05 * rnd(i * 5 + 4))) % 1;
     }
 
-    private void sparks(BufferBuilder buffer, double progress, double floor, double radius) {
-        double height = surface.bound[1] * (2 * Math.min(1, progress * 1.12) - 1);
-        double rx = 1.24 * surface.bound[0] + .10 * surface.bound[2], rz = 1.24 * surface.bound[2];
+    record RiseRing(double rx, double rz, double halfHeight) {
+        static RiseRing of(double x, double y, double z) {
+            return new RiseRing(1.24 * x + .10 * z, 1.24 * z, y);
+        }
+
+        double height(double progress) {
+            return halfHeight * (2 * Math.min(1, progress * 1.12) - 1);
+        }
+    }
+
+    // Only use the already disclosed dimensions. The previous surface belongs to a different contact.
+    static RiseRing previewRing(long wanted, HullSilhouetteProjection shell, List<ContactProjection> contacts,
+            int held) {
+        if (wanted <= 0 || shell == null || shell.contact().value() != wanted
+                || TacticalReveal.previewTier(wanted, contacts, held) == null) {
+            return null;
+        }
+        double unit = .975 / shell.resolution();
+        return RiseRing.of(shell.sizeX() * unit, shell.sizeY() * unit, shell.sizeZ() * unit);
+    }
+
+    private void sparks(BufferBuilder buffer, double progress, double floor, double radius, RiseRing ring) {
+        double height = ring.height(progress);
+        double rx = ring.rx(), rz = ring.rz();
         for (int i = 0; i < 44; i++) {
             double a = i * .1428, b = a + .1428;
             light(buffer, Math.cos(a) * rx, height, Math.sin(a) * rz, Math.cos(b) * rx, height, Math.sin(b) * rz,
@@ -614,8 +640,18 @@ final class BridgeTable {
         }
     }
 
-    /** Run just the projector's opening swing. There is no target, pick surface or inferred shape here. */
-    private void lightProjector(double age) {
+    /** An explicit pick can light the disclosed outline before the seat confirms the designation. */
+    private void lightProjector(double age, long wanted) {
+        var f = g.f;
+        RiseRing ring = null;
+        if (wanted > 0 && !f.foreignTarget && f.science.isPresent()) {
+            var token = new dev.voidcraft.model.sensor.ContactToken(wanted);
+            var shell = HullSilhouetteClientState.shown(token, f.science)
+                    .map(HullSilhouetteClientState.Shell::silhouette).orElse(null);
+            ring = previewRing(wanted, shell, f.science.get().knowledge().contacts(), f.reportHeldTicks);
+        }
+        double base = ring == null ? -.06 : Math.max(-.46 + ring.halfHeight(), -.06)
+                + .012 * Math.sin(g.time * .8);
         double oldYaw = yaw, oldPitch = pitch;
         yaw = 2.35 - 1.9 * Math.exp(-2.6 * age);
         pitch = .36 + .59 * Math.exp(-2.6 * age);
@@ -624,11 +660,11 @@ final class BridgeTable {
         centreX = area.x() + area.w() * .5;
         centreY = area.bottom() - height * .5;
         camera = HoloCam.orbit(area.x(), area.bottom() - height, area.w(), height, yaw, pitch,
-                3.5, 0, .06, 0, 2 * Math.atan(height * .5 / focal));
+                3.5, 0, -base, 0, 2 * Math.atan(height * .5 / focal));
         field(centreX, centreY + focal * .62 / 3.5 * .7, CYAN,
                 g.f.config.flashReduced() ? 1 : 1 + .8 * Math.exp(-age * 2));
-        emitter(-.56, 1, true, blend(0, CYAN, .85));
-        rise(0, -.56, 1, false);
+        emitter(-.62 - base, 1, true, blend(0, CYAN, .85));
+        rise(TacticalSurface.build(age), -.62 - base, 1, false, ring);
         yaw = oldYaw;
         pitch = oldPitch;
     }
@@ -644,7 +680,7 @@ final class BridgeTable {
         long pending = own ? -1 : reveal.warming(next, f.nowMs, f.config.motionReduced());
         warming = pending >= 0;
         if (warming) {
-            lightProjector(pending * .001);
+            lightProjector(pending * .001, reveal.preview(next, f.nowMs));
             return;
         }
         boolean changed = next != token;
@@ -787,7 +823,8 @@ final class BridgeTable {
                                 * (calm || Math.sin(g.time * 17) > .2 ? 1 : .3) : 1);
         try {
             camera = desk;
-            rise(build, (-.62 - lift) / scale, 1 / scale, depth);
+            rise(build, (-.62 - lift) / scale, 1 / scale, depth, build >= 1 ? null
+                    : RiseRing.of(surface.bound[0], surface.bound[1], surface.bound[2]));
             camera = f.tableCamera;
             if (depth && !own && build >= 1) {
                 wires.draw(g, camera, screen, trace, area, high);
@@ -849,7 +886,10 @@ final class BridgeTable {
             if (own) {
                 ownSignals(f, shields, calm, lift, scale);
             } else if (target != null && observerFace >= 0 && observerFace < charge.length) {
-                approach(shieldPath(observerFace, charge[observerFace], g.time, calm), scale);
+                var path = shieldPath(observerFace, charge[observerFace], g.time, calm);
+                if (path != null) {
+                    lights(depth, buffer -> approach(buffer, path, scale));
+                }
                 if (!observerSpot(desk, area, observerFace, scale, lift, g.k, a)) {
                     return;
                 }
@@ -890,12 +930,7 @@ final class BridgeTable {
                 open && !calm ? (time * .8) % 1 : 0);
     }
 
-    private void approach(ShieldPath path, double scale) {
-        if (path == null) {
-            return;
-        }
-        g.pass(BridgePrograms.PROJECTION);
-        g.p.additive();
+    private void approach(BufferBuilder buffer, ShieldPath path, double scale) {
         var axis = path.axis();
         int tint = path.open() ? GREEN : RED;
         for (int i = 0; i < 12; i++) {
@@ -903,18 +938,17 @@ final class BridgeTable {
                 continue;
             }
             double start = path.radius(i / 12.) / scale, end = path.radius((i + 1) / 12.) / scale;
-            if (project(axis.x() * start, axis.y() * start, axis.z() * start, a)
-                    && project(axis.x() * end, axis.y() * end, axis.z() * end, b)) {
-                g.p.line(a[0], a[1], b[0], b[1], tint, .85 * path.pulse(), .003 * (a[3] + b[3]) / scale);
-            }
+            light(buffer, axis.x() * start, axis.y() * start, axis.z() * start,
+                    axis.x() * end, axis.y() * end, axis.z() * end, .006 / scale, tint, .85 * path.pulse());
         }
         for (int i = 0; i < (path.open() ? 2 : 1); i++) {
             double r = path.radius(i == 0 ? 1 : path.travel()) / scale;
             if (project(axis.x() * r, axis.y() * r, axis.z() * r, a)) {
-                g.p.bloom(a[0], a[1], (i == 0 ? .035 : .03) * a[3] / scale, tint, .9 * path.pulse());
+                double w = (i == 0 ? .035 : .03) * a[3] / scale;
+                HoloDraw.quad(buffer, a[0] - w, a[1] - w, a[0] + w, a[1] + w, -a[2],
+                        HoloDraw.argb(.9 * path.pulse() * g.p.alpha, tint));
             }
         }
-        g.p.normal();
     }
 
     // Use the centre of the disclosed sector. A vertical sector gives us no direction

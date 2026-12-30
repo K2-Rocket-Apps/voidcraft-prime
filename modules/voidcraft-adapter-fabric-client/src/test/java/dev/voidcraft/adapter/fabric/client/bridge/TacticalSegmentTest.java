@@ -6,13 +6,39 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.client.tactical.holo.HoloLayout.Box;
 import dev.voidcraft.client.tactical.holo.HoloCam;
+import dev.voidcraft.contract.sensor.ContactProjection;
 import dev.voidcraft.contract.sensor.HullSilhouetteProjection;
+import dev.voidcraft.model.sensor.Confidence;
+import dev.voidcraft.model.sensor.ContactState;
 import dev.voidcraft.model.sensor.ContactToken;
 import dev.voidcraft.model.sensor.DisclosedValue;
+import dev.voidcraft.model.sensor.Provenance;
+import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.sensor.SubsystemClass;
+import dev.voidcraft.model.station.CommandDomain;
+import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class TacticalSegmentTest {
+    @Test
+    void incomingRingFitsThePickedShellAndDropsItWhenTheReportExpires() {
+        var token = new ContactToken(5);
+        var shell = new HullSilhouetteProjection(token, 12, 6, 32, java.util.BitSet.valueOf(new long[] {1}));
+        var current = List.of(new ContactProjection(token, ContactState.TRACKED, ScanTier.DEEP, Confidence.FULL,
+                35, Provenance.OWN_SENSORS, Set.of(CommandDomain.WEAPONS), List.of()));
+        var ring = BridgeTable.previewRing(5, shell, current, 5);
+        assertEquals((12 * .62 + 32 * .05) * 1.95 / 32, ring.rx(), 1e-9);
+        assertEquals(.62 * 1.95, ring.rz(), 1e-9);
+        assertEquals(-3 * 1.95 / 32, ring.height(0), 1e-9);
+        assertEquals(3 * 1.95 / 32, ring.height(.9), 1e-9);
+        assertTrue(BridgeTable.previewRing(5, shell, current, 6) == null);
+        assertTrue(BridgeTable.previewRing(5, shell, List.of(), 0) == null);
+        assertTrue(BridgeTable.previewRing(0, shell, current, 0) == null);
+        assertTrue(BridgeTable.previewRing(2, shell, current, 0) == null);
+        assertTrue(BridgeTable.previewRing(5, null, current, 0) == null);
+    }
+
     @Test
     void shieldPathNeedsTheObservedFaceAndOnlyOpensOnZeroCharge() {
         assertTrue(BridgeTable.shieldPath(-1, 0, 1, false) == null);
