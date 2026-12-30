@@ -687,6 +687,56 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
 
 ## Current handover
 
+- [x] Run 94 confirmed the side sensor blocks, thrusters, engines and
+      four pink defence marks on GUNS. On SHIELDS the general glow
+      cleared and the hit ring travelled across the active sector.
+      The recording includes both CUT cycles, 17 shots, 14 hits and
+      HOLD. There were 1,244 presented frames. Checked 13 chapters at
+      normal and quarter speed, all 14 viewer entries and both audio
+      tracks in the 2,987-frame export. The 11.5 s FIRE sample was
+      −32.3 dBFS RMS in Minecraft and −30.7 in the demo.
+- [x] Run 95 saved the previous world, then opened the interactive
+      1600 by 900 range on the primary display at (480, 246). At DONE,
+      contact 5 had a DEEP lock at quality 896. There were five contacts
+      and no firing or engagement order. The playable build is 6379cdc06.
+      The 419-test pre-merge run passed, with zero format findings and
+      zero source and bytecode architecture violations.
+- [x] Integrated develop through #1077 after launch. Checked the 4,437
+      English strings for duplicates and compared them with the union
+      of the Tactical strings and the five upstream AX-07 updates.
+- [ ] Verify the live appearance with the owner. The enemy shell has no
+      material IDs. Its marks use disclosed functions. Direction uses a
+      reported shield sector. The range's phaser positions, formation,
+      contact identities, reactions and time to disable differ from the
+      demo. The viewer includes the separate Disable and orbit runs.
+
+Reproduction from a clean PowerShell session
+
+```powershell
+$env:VOIDCRAFT_TACTICAL_RANGE='1'
+$env:VOIDCRAFT_TACTICAL_CAPTURE='1'
+$env:VOIDCRAFT_TACTICAL_EARLY_CUT='1'
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-holo\playtest.ps1 -Smoke
+$env:VOIDCRAFT_TACTICAL_CAPTURE=$null
+$env:VOIDCRAFT_TACTICAL_EARLY_CUT=$null
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-holo\playtest.ps1
+```
+
+The merged-tree check adds the AX-07 and propulsion selectors to the
+pre-merge command. Run it separately from the interactive client.
+
+```powershell
+.\gradlew.bat --daemon --console=plain --max-workers=3 :test `
+    --tests "*TacticalSegmentTest" --tests "*Tactical*Test" --tests "*Holo*Test" `
+    --tests "*ConsoleStatusWidthTest" --tests "*ConsoleScreenLiteralsTest" `
+    --tests "*TargetAimStripTest" --tests "*ContactPlotPanelTest" `
+    --tests "*AxEventTest" --tests "*PersonalWeaponSystemTest" --tests "*ThrusterPlume*Test" `
+    --tests "*EngineFiresTest" --tests "*ThrusterTrailHistoryTest" `
+    checkFormat checkArchitectureSources checkArchitectureBytecode
+```
+
+## Earlier playable builds
+
 - [x] Run 91 replaced run 88 after its normal save. The new window
       reached DONE at (480, 246), 1600 by 900 with primary focus. The
       player has five contacts and a confirmed lock on contact 5 at
