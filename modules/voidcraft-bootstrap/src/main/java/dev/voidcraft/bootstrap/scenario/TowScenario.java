@@ -588,16 +588,72 @@ public final class TowScenario implements ScenarioDefinition {
                         + r.context().crew().drainReport(forward.value));
     }
 
-    /** The ship's pilot presses All Stop and the step waits for the hull to come to rest. */
+    /**
+     * The ship's pilot presses All Stop and the step waits for the hull to come to rest, or, where nothing aboard
+     * her can brake the drift she is left with (the Corvette has one main engine astern, and in
+     * {@code voidcraft:space} nothing else slows her), to coast steadily: then a beat says so.
+     */
     static ScenarioStep settle(String label, CrewedShip side) {
         ScenarioBuild.Holder<CrewAction> stop = new ScenarioBuild.Holder<>();
+        Settling settling = new Settling();
         return ScenarioStep.of(ScenarioLifecycle.RUNNING, label, side + " to come to rest", 1_200,
                 r -> stop.value = r.context().crew().helm(side.pilot(), HelmManeuvers.ALL_STOP),
-                r -> new ScenarioReadouts(r.context().systems()).speed(side.ship(r.context())) < 0.3
-                        ? StepOutcome.DONE : StepOutcome.CONTINUE,
+                r -> {
+                    double speed = new ScenarioReadouts(r.context().systems()).speed(side.ship(r.context()));
+                    if (!settling.done(speed, r.context().now().tick())) {
+                        return StepOutcome.CONTINUE;
+                    }
+                    if (settling.coasting()) {
+                        r.beat(String.format(Locale.ROOT, "%s coasts on at %.2f m/s: nothing aboard her brakes that"
+                                + " drift", side, settling.speed()));
+                    }
+                    return StepOutcome.DONE;
+                },
                 r -> String.format(Locale.ROOT, "%s is still moving at %.2f m/s; %s", side,
                         new ScenarioReadouts(r.context().systems()).speed(side.ship(r.context())),
                         r.context().crew().drainReport(stop.value)));
+    }
+
+    /**
+     * When a hull let go has done all she can to stop: under {@link #REST} m/s, or under {@link #COAST_LIMIT} m/s
+     * with her speed changing less than {@link #COAST_CHANGE} m/s for {@link #COAST_TICKS} ticks.
+     */
+    static final class Settling {
+        static final double REST = 0.3;
+        static final double COAST_LIMIT = 2.0;
+        static final double COAST_CHANGE = 0.05;
+        static final long COAST_TICKS = 100;
+
+        private boolean coasting;
+        private double speed;
+        private double from;
+        private long since = Long.MIN_VALUE;
+
+        boolean done(double speed, long tick) {
+            this.speed = speed;
+            if (speed < REST) {
+                return true;
+            }
+            if (speed >= COAST_LIMIT) {
+                since = Long.MIN_VALUE;
+                return false;
+            }
+            if (since == Long.MIN_VALUE || Math.abs(speed - from) > COAST_CHANGE) {
+                since = tick;
+                from = speed;
+                return false;
+            }
+            coasting = tick - since >= COAST_TICKS;
+            return coasting;
+        }
+
+        boolean coasting() {
+            return coasting;
+        }
+
+        double speed() {
+            return speed;
+        }
     }
 
     // ------------------------------------------------------------------ reads
