@@ -34,7 +34,7 @@ final class BridgeGlass {
     /** Retain only keys drawn last frame. Contact labels can move to a new box on every frame. */
     static final class KeyMotion {
         private final java.util.Map<Box, State> states = new java.util.HashMap<>();
-        private long frame, now;
+        private long frame, now, opened;
         private Box held;
 
         private static final class State {
@@ -44,6 +44,9 @@ final class BridgeGlass {
 
         void begin(long millis) {
             states.values().removeIf(state -> state.seen != frame);
+            if (frame == 0) {
+                opened = millis;
+            }
             frame++;
             now = millis;
         }
@@ -103,8 +106,15 @@ final class BridgeGlass {
         int panel = Math.max(u(224), Math.min(u(290), (int) (w * .365)));
         int split = w - panel - gap;
         table = new Box(0, top, split - gap, h - top - u(h >= u(330) ? 44 : 30));
-        rail = new Box(split, top + gap, panel, table.h() - 2 * gap);
-        time = f.config.motionReduced() ? 0 : (f.nowMs % 60000) * .001;
+        time = f.config.motionReduced() ? 0 : (f.nowMs - keys.opened) * .001;
+        f.boot = f.config.motionReduced() ? 1 : Math.min(1, time / 1.15);
+        int slide = u(44 * (1 - out((f.boot - .35) / .55)));
+        rail = new Box(split + slide, top + gap, panel, table.h() - 2 * gap);
+    }
+
+    static double out(double t) {
+        double remaining = 1 - Math.max(0, Math.min(1, t));
+        return 1 - remaining * remaining * remaining;
     }
 
     int u(double value) {

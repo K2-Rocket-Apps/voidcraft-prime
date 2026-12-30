@@ -307,7 +307,7 @@ final class BridgeTactical {
         if (page != TacticalHoloScreen.page()) {
             page = TacticalHoloScreen.page();
             draggingFrom = assign = -1;
-            changed = f.nowMs;
+            changed = f.nowMs + Math.round(1150 * Math.max(0, .45 - f.boot));
             overlay = 0;
         }
         table = switch (page) {
@@ -319,7 +319,7 @@ final class BridgeTactical {
             targetTable.forgetUndisclosed(f);
         }
         g.entering = f.config.motionReduced() ? 1 : (f.nowMs - changed) * .001;
-        g.p.alpha = Math.min(1, f.boot * 3.2);
+        g.p.alpha = 1;
         g.pass(BridgePrograms.GLASS);
         b = g.rail.inset(g.u(4));
         parts = tableParts(f);
@@ -430,8 +430,75 @@ final class BridgeTactical {
                 }
             }
         }
+        if (f.boot < 1) {
+            startup();
+        }
         g.p.flushText();
         g.p.program(f, null);
+    }
+
+    private String vessel() {
+        return f.ship.map(id -> Component.translatable("voidcraft.tactical.bridge.vessel", id).getString())
+                .orElse("");
+    }
+
+    private static String typed(String value, double progress) {
+        return value.substring(0, (int) Math.round(value.length() * Math.min(1, Math.max(0, progress))));
+    }
+
+    private void startup() {
+        double boot = f.boot, k = g.k;
+        double veil = 1 - BridgeGlass.out((boot - .45) / .5);
+        g.pass(BridgePrograms.GLASS);
+        g.fill(0, 0, g.w, g.h, 0x01040a, .94 * veil);
+        double fraction = BridgeGlass.out(boot / .4);
+        double opacity = Math.min(1, (1 - boot) / .3) * .9;
+        g.p.additive();
+        trace(full ? tableBounds() : g.table, fraction, opacity);
+        if (!full) {
+            trace(g.rail, fraction, opacity);
+        }
+        g.p.normal();
+        if (veil <= .02) {
+            return;
+        }
+        String name = t("tactical");
+        String console = typed(name, (boot - .12) / .45);
+        if (console.length() < name.length() && (f.config.flashReduced() || Math.sin(g.time * 20) > 0)) {
+            console += "_";
+        }
+        double cx = g.table.x() + g.table.w() * .5, cy = g.table.y() + g.table.h() * .42;
+        double width = Math.min(160 * k, g.table.w() * .5);
+        g.p.alpha = veil;
+        g.print(console, cx, cy - 9 * k, g.table.w(), 2, blend(CYAN, WHITE, .5), 1);
+        g.p.alpha = veil * .9;
+        g.print(typed(vessel(), (boot - .25) / .35), cx, cy + 9.5 * k, g.table.w(), 1, INK, 1);
+        g.p.alpha = veil;
+        g.print(t("starting"), cx, cy + 23.5 * k, g.table.w(), 1, DIM, 1);
+        g.fill(cx - width / 2, cy + 32 * k, width, 2 * k, CYAN, .25);
+        g.p.additive();
+        g.fill(cx - width / 2, cy + 32 * k, width * BridgeGlass.out(boot / .9), 2 * k, CYAN, .95);
+        g.p.normal();
+        g.p.alpha = 1;
+    }
+
+    private void trace(Box box, double fraction, double opacity) {
+        double x = box.x() + 2 * g.k, y = box.y() + 2 * g.k;
+        double w = box.w() - 4 * g.k, h = box.h() - 4 * g.k;
+        double remaining = 2 * (w + h) * fraction;
+        for (int i = 0; i < 4 && remaining > 0; i++) {
+            double side = i % 2 == 0 ? w : h;
+            double step = Math.min(remaining, side);
+            double endX = x + (i == 0 ? step : i == 2 ? -step : 0);
+            double endY = y + (i == 1 ? step : i == 3 ? -step : 0);
+            g.p.line(x, y, endX, endY, CYAN, opacity, 1.2 * g.k);
+            if (step < side && !f.config.flashReduced()) {
+                g.fill(endX - 2 * g.k, endY - 2 * g.k, 4 * g.k, 4 * g.k, WHITE, opacity);
+            }
+            x = endX;
+            y = endY;
+            remaining -= side;
+        }
     }
 
     private double tabPosition, tabVelocity;
@@ -448,6 +515,8 @@ final class BridgeTactical {
         g.print(title.substring(0, reveal), g.u(8), 11.25 * g.k, g.w * .135, 1.5, blend(CYAN, WHITE, .55), 0);
         double tw = Math.max(54, Math.min(88, (g.w / g.k - 420) / 6));
         double x = g.w - g.k * (2 + 6 * (tw + 2));
+        double vesselX = (16 + 1.5 * length(title)) * g.k;
+        g.print(vessel(), vesselX, 12 * g.k, x - 178 * g.k - vesselX, 1, blend(CYAN, DIM, .5), 0);
         boolean waiting = screen.fleet().pending() != Action.NONE;
         g.capped(new Box((int) Math.round(x - 170 * g.k), keyY, g.u(80), keyH), "J", t("tablet"), null,
                 0x65b4ee, overlay == 2, () -> shortcut(GLFW.GLFW_KEY_J));
@@ -476,31 +545,12 @@ final class BridgeTactical {
         g.p.additive();
         g.fill(x + g.k * (tabPosition * (tw + 2) + 6), h - 1.2 * g.k, (tw - 12) * g.k, 1.8 * g.k, CYAN, 1);
         g.p.normal();
-        int y = g.table.bottom() + 3;
-        g.fill(0, y - 3, g.w, g.h - y + 3, DARK, 1);
-        Box commands = new Box(5, y, g.w - 10, Math.min(g.u(24), g.h - y - 4));
-        if (commands.bottom() + g.u(11) < g.h) {
-            int baseline = commands.bottom() + g.u(8);
-            Entry latest = events.peekFirst();
-            if (latest == null || f.nowMs - latest.at() > 20000) {
-                g.text(upper(f.lockWord()), 10, baseline, g.w * .63, INK);
-            } else {
-                g.text(latest.message(), 10, baseline, g.w * .63, latest.tint());
-            }
-            var charges = HoloDefensePage.charges(f);
-            if (charges != null && charges.length > 0) {
-                int weakest = 0;
-                for (int i = 1; i < charges.length; i++) {
-                    if (charges[i] < charges[weakest]) {
-                        weakest = i;
-                    }
-                }
-                g.right(t("your_shield") + "  " + faceName(weakest) + "  " + Math.round(charges[weakest] * 100)
-                        + "%", g.w - 10, baseline, g.w * .33, charges[weakest] < .25 ? GOLD : CYAN);
-            }
-        }
+        int y = g.table.bottom(), gap = g.u(4);
+        g.fill(0, y, g.w, g.h - y, 0x030a11, 1);
+        Box commands = new Box(gap, y, g.w - 2 * gap, g.h - y - gap);
         g.panel(commands, CYAN);
-        Box row = commands.inset(4);
+        double kw = (commands.w() - 29 * g.k) / 8;
+        int hover = -1;
         boolean holding = volley.active() || engaged();
         boolean picked = !(aim(f) instanceof AimSpec.Centre);
         String[] labels = {t("t_next_ship"), t("r_let_go"), holding ? t("spc_hold") : t("spc_fire"),
@@ -514,7 +564,11 @@ final class BridgeTactical {
                 () -> shortcut(GLFW.GLFW_KEY_F)};
         int[] colour = {VIOLET, CYAN, holding ? GOLD : RED, GOLD, RED, CYAN, VIOLET, CYAN};
         for (int i = 0; i < labels.length; i++) {
-            Box key = cell(row, i, 8, row.y(), row.h());
+            Box key = new Box(g.u(8) + (int) Math.round(i * (kw + 3 * g.k)), y + g.u(3),
+                    (int) Math.round(kw), g.u(20));
+            if (f.over(key)) {
+                hover = i;
+            }
             boolean selected = switch (i) {
                 case 2 -> holding;
                 case 4 -> engaged();
@@ -531,6 +585,40 @@ final class BridgeTactical {
                 g.key(key, labels[i], colour[i], selected, actions[i]);
             }
         }
+        if (g.h - y > g.u(40)) {
+            footnotes(y + g.u(31), hover);
+        }
+    }
+
+    private void footnotes(int y, int hover) {
+        int pad = g.u(11), half = g.w / 2 - g.u(14);
+        var latest = events.peekFirst();
+        if (hover >= 0) {
+            String key = hover == 5 && page == HoloPage.VIEW ? "camera_next" : "hint_" + hover;
+            g.text(t(key), pad, y, half, WHITE);
+        } else if (latest == null) {
+            g.text(t("seat_ready"), pad, y, half, DIM);
+        } else {
+            g.text(latest.message(), pad, y, half, blend(latest.tint(), WHITE, .3));
+        }
+        double[] charge = HoloDefensePage.charges(f);
+        if (charge == null || charge.length == 0) {
+            return;
+        }
+        int down = -1;
+        boolean allDown = true;
+        for (int i = 0; i < charge.length; i++) {
+            if (charge[i] <= 0) {
+                down = i;
+            } else {
+                allDown = false;
+            }
+        }
+        String status = allDown ? t("shields_down") : down < 0 ? t("ship_fine")
+                : Component.translatable("voidcraft.tactical.bridge.face_down",
+                        faceName(down).toLowerCase(Locale.ROOT)).getString();
+        int warning = f.config.flashReduced() || Math.sin(g.time * 10) > -.3 ? RED : 0xffb0a8;
+        g.right(status, g.w - pad, y, half, down < 0 ? GREEN : warning);
     }
 
     private void shipsKey(Box box) {
