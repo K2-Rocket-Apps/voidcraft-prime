@@ -687,6 +687,31 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
 
 ## Current handover
 
+- [x] Run 161 reached the primary display at 1600 by 900 with five
+      contacts, DEEP quality 864, LOCKED on 1, no engagement or firing.
+      All 625 selected tests passed with no skips. Format, source and
+      bytecode checks were clean. The viewer opened all 18 tabs.
+- [x] Runs 158 and 160 captured one game client at a time. Idle flight
+      seat resets were clearing the local camera during Tactical fire.
+      Two regression tests reproduced the lost frame and ownership
+      change. The local slot now distinguishes its two users. The same
+      scheduler still budgets optical renders. Combat slot setups fell
+      from 779 to one. The inset showed movement and real beam hits.
+      Tactical-pacing-160.html compares actual screen draw times. In
+      the first 30 s from ANSWER the rate went from 14.9 to 53.0 fps,
+      p95 from 82.1 to 30.7 ms and intervals over 50 ms from 98% to
+      0.3%. The recorder took 138 ms of the worst 162 ms frame.
+      The new reveal averaged 57.4 fps with a 45.6 ms maximum.
+- [x] The first turn tracked from input in both clients. The largest
+      yaw residual through 300 ms was 0.027 rad, falling below 0.001
+      by 1.5 s. No extra lead applied. Tactical-rings-160.mp4 and
+      Tactical-list-160.mp4 compare demo, 158 and 160 at 1x and 1/4x.
+      Run 160 confirmed Disable at 56.032 s with 25 shots and 19 hits.
+- [ ] Run 161 bow marks were 1.22 px apart folded, 5.18 px at CUT and
+      1.73 px after reset. Check pitch and projected corners before
+      changing the cut plane. The face-only approach indication, optical
+      angle, initial reveal, firing times and sound mix still differ.
+
 - [x] Run 157 reached the primary display at 1600 by 900 with contact
       1 of five DEEP and LOCKED, quality 864, no order and no firing.
       The viewer opened 18 tabs. All 528 selected tests passed. Format,
@@ -713,12 +738,12 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
       all nine chapters at both speeds. The reveal measured −46.4 dBFS
       RMS versus −46.7. FIRE measured −32.2 versus −26.6 with different
       volley and impact timing. Both tracks are in Tactical-review-156.mp4.
-- [ ] Recheck frame pacing with only the capture client running. With
+- [x] Rechecked frame pacing in 158 and 160 above. Previously, with
       the interactive client also running, the reveal averaged 37.6 fps
       with a 280 ms worst frame, and the engagement averaged 19.5 fps.
       The largest gaps started 1,259 and 2,904 ms after the pick.
       Check the change to the detailed shell against the frame stall.
-- [ ] Check the first turn with input timestamps from both clients.
+- [x] Checked the first turn with input timestamps from both clients.
       The older 30 fps reference marks the pick after the click call.
       Its draw trace contains a 44.9 ms gap near the pick. A separate
       live demo trace measured yaw 0.765 at 66.3 ms, corresponding to
