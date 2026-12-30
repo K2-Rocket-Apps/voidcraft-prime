@@ -8,6 +8,14 @@ import org.junit.jupiter.api.Test;
 
 class TacticalLensTest {
     @Test
+    void hullMeterReportsOnlyTheDisclosedRange() {
+        assertEquals("0-6%", BridgeTactical.percentBand(0, 16));
+        assertEquals("18-24%", BridgeTactical.percentBand(3, 16));
+        assertEquals("25-31%", BridgeTactical.percentBand(4, 16));
+        assertEquals("93-100%", BridgeTactical.percentBand(15, 16));
+    }
+
+    @Test
     void theTrackAnglesAreMeasuredAtTheContact() {
         var contact = new Vector3d(0, 0, 340);
         var up = new Vector3d(0, 1, 0);

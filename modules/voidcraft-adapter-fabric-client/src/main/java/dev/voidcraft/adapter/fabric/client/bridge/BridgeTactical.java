@@ -840,9 +840,24 @@ final class BridgeTactical {
     }
 
     private String hull() {
-        var reading = f.target.readings().hull().reading();
-        return reading instanceof dev.voidcraft.client.tactical.TacticalReading.Known
-                ? upper(f.words(reading)) : t("unknown");
+        var band = f.target.readings().hull();
+        return band.index().isEmpty() ? t("unknown") : percentBand(band.index().getAsInt(), band.count());
+    }
+
+    /** Integer percentage display, including a possible 100 only at the top of the scale. */
+    static String percentBand(int index, int count) {
+        int low = index * 100 / count;
+        int high = index + 1 == count ? 100 : ((index + 1) * 100 - 1) / count;
+        return low + "-" + high + "%";
+    }
+
+    private int hullTint() {
+        var band = f.target.readings().hull();
+        if (band.index().isEmpty()) {
+            return DIM;
+        }
+        double ratio = (band.lit() - .5) / band.count();
+        return ratio > .6 ? GREEN : ratio > .3 ? GOLD : RED;
     }
 
     private String shield() {
@@ -1081,7 +1096,7 @@ final class BridgeTactical {
         g.text(t("hull"), l, y + g.u(21), g.u(32), DIM);
         g.fill(bar, y + g.u(19), span, g.u(4), DIM, .23);
         if (hull.index().isPresent()) {
-            g.fill(bar, y + g.u(19), span * hull.lit() / (double) hull.count(), g.u(4), GREEN, 1);
+            g.fill(bar, y + g.u(19), span * hull.lit() / (double) hull.count(), g.u(4), hullTint(), 1);
         }
         g.right(hull(), r, y + g.u(21), g.u(28), WHITE);
         // The observer has no polarity telemetry. Never infer OFF from missing data.
@@ -1649,7 +1664,7 @@ final class BridgeTactical {
         if (y + g.u(44) <= panel.bottom()) {
             g.text(t("about_her"), panel.x(), y, panel.w(), DIM);
             y += g.u(13);
-            metric(panel, y, t("hull2"), hull(), hull().equals(t("unknown")) ? DIM : GREEN);
+            metric(panel, y, t("hull2"), hull(), hullTint());
             y += g.u(12);
             int plants = 0, online = 0;
             boolean known = true;
@@ -2811,9 +2826,16 @@ final class BridgeTactical {
         if (ok) {
             var shield = f.target.readings().shield();
             var hull = f.target.readings().hull();
-            cameraMeter(cell(b, 0, 2, y, 14), t("her_shield"), shield(), 0x45c8ff,
-                    shield.bandCount() == 0 ? 0 : (double) shield.litSegments() / shield.bandCount());
-            cameraMeter(cell(b, 1, 2, y, 14), t("her_hull"), hull(), GREEN,
+            // A hit identifies its own face. Without one, the facing is immaterial only if all
+            // six readings agree. Otherwise retain the reported strength band.
+            long charge = currentImpact().flatMap(FireResult::face)
+                    .map(side -> facePercent(side.ordinal())).orElseGet(this::commonCharge);
+            String strength = charge >= 0 ? charge + "%" : shield.bandIndex().isEmpty() ? shield()
+                    : percentBand(shield.bandIndex().getAsInt(), shield.bandCount());
+            cameraMeter(cell(b, 0, 2, y, 14), t("her_shield"), strength, 0x45c8ff,
+                    charge >= 0 ? charge * .01 : shield.bandCount() == 0 ? 0
+                            : (double) shield.litSegments() / shield.bandCount());
+            cameraMeter(cell(b, 1, 2, y, 14), t("her_hull"), hull(), hullTint(),
                     hull.index().isEmpty() ? 0 : (double) hull.lit() / hull.count());
             y += g.u(19);
             Box key = new Box(b.x(), y, b.w(), g.u(31));
@@ -2827,6 +2849,16 @@ final class BridgeTactical {
             y += g.u(35);
         }
         enemy(b, y);
+    }
+
+    private long commonCharge() {
+        long first = facePercent(0);
+        for (int i = 1; i < 6 && first >= 0; i++) {
+            if (facePercent(i) != first) {
+                return -1;
+            }
+        }
+        return first;
     }
 
     private void cameraMeter(Box r, String caption, String text, int tint, double value) {

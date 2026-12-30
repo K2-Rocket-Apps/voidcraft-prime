@@ -41,6 +41,11 @@ void main() {
     float value = max(source.r, max(source.g, source.b));
     vec3 exposed = 1. - pow(max(1. - source, vec3(0.)), vec3(2.55 + .55 * Style.y));
     float background = 1. - smoothstep(.01, .13, value);
-    vec3 lit = exposed + background * sqrt(sky) * (1. - exposed);
+    // The feed already includes the world's lighting. Recover its midtones and use the
+    // bridge camera's exponential shoulder and .86 linear ceiling on pale plating.
+    vec3 linear = exposed * exposed;
+    vec3 radiance = 1.39 * linear / (1. - .68 * linear);
+    vec3 plating = sqrt((1. - exp(-radiance)) * .86);
+    vec3 lit = mix(plating, exposed + sqrt(sky) * (1. - exposed), background);
     fragColor = vec4(lit, Desk.z > 0. ? opacity : 0.);
 }
