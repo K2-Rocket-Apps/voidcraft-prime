@@ -1339,6 +1339,16 @@ phases, which add up to it: `voidcraft-start`, `before-levels`, each level's own
 (`slow tick 1234: 57.0 ms (cpu 41.0, gc 3) voidcraft-start 1.5, ...`). `-Dvoidcraft.runGcLog=<name>.log` writes a G1
 log beside it. `-Dvoidcraft.vs.worldResidency=false` (ADR-0030) is forwarded too, for a before-and-after run.
 
+**`-Dvoidcraft.spawnCheck=on|verify|off`** (forwarded to `runServer`) decides how vanilla's "is a player close
+enough for spawning" check is answered for a chunk (`SpawnCheckShortcut`, `ChunkMapSpawnCheckMixin`). Valkyrien
+Skies wraps that check so that every one of the many chunks round a big hull converts its position through the ship
+lookup, every tick. `on` (the default) answers the two cases that conversion cannot change without it: a chunk
+outside the shipyard is asked by the public `getPlayersCloseForSpawning`, which runs the same three questions
+without the wrapper, and a shipyard chunk of a loaded ship is answered yes, as Valkyrien Skies' own return handler
+does. Every other chunk is left to the method. `verify` answers both ways, returns the method's answer, warns on
+each difference and logs `spawn check verified N chunks, M differed` every 100,000; `off` leaves the method alone.
+`SpawnCheckShortcutContractTest` fails when either method or Valkyrien Skies' handlers on it change.
+
 **`-Dvoidcraft.scenario.keepWholeArena=true`** keeps a fleet's (and the Cosco sandbox's) whole surveyed arena
 force-loaded for the run, as before ADR-0097. Without it, once every ship stands, the run keeps loaded only the
 ground its ships stand on: every pad and drydock pylon it laid, a chunk each side. The server log says which
