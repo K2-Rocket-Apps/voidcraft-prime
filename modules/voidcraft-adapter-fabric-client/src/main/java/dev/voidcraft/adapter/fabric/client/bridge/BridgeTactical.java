@@ -1096,7 +1096,8 @@ final class BridgeTactical {
     }
 
     private long assessed = -1, seen, previous;
-    private double cardHeight;
+    private double cardHeight, readHeight, readHover;
+    private long readAt, readSeen;
     private final double[] levels = new double[6];
     private final long[] faceUntil = new long[6];
     private final long[] previousCharge = new long[6];
@@ -1154,6 +1155,7 @@ final class BridgeTactical {
             assessed = f.designated.token().value();
             seen = previous = f.nowMs - Math.max(0, Math.min(250, table.buildMillis(assessed)));
             cardHeight = 0;
+            readSeen = 0;
             java.util.Arrays.fill(levels, 0);
             java.util.Arrays.fill(previousCharge, -1);
             java.util.Arrays.fill(faceUntil, 0);
@@ -1162,7 +1164,7 @@ final class BridgeTactical {
         previous = f.nowMs;
         double age = (f.nowMs - seen) * .001;
         double reveal = still ? 1 : 1 - Math.pow(1 - Math.max(0, Math.min(1, (age - .15) / .35)), 3);
-        cardHeight += ((info ? 121 : 66) - cardHeight) * (still ? 1 : 1 - Math.exp(-12 * dt));
+        cardHeight += ((info ? 121 : 64) - cardHeight) * (still ? 1 : 1 - Math.exp(-12 * dt));
         int h = Math.min(box.bottom() - y - g.u(22), g.u(cardHeight * reveal));
         if (h < 4) {
             return;
@@ -1248,11 +1250,25 @@ final class BridgeTactical {
         g.text(t(near >= 0 || side < 0 ? "toward_you" : "last_hit"), l, y + g.u(54), w * .5, DIM);
         g.right(faceValue(side, pct), r, y + g.u(54), w * .49, pct == 0 ? RED : WHITE);
         g.p.unclip();
-        int top = card.bottom() + g.u(6);
-        int space = box.bottom() - top - g.u(4);
-        if (space >= g.u(16)) {
-            assessmentDetails(new Box(x, top, Math.min(g.u(150), w + g.u(10)),
-                    Math.min(space, g.u(detail ? 158 : 16))));
+        int top = y + g.u(cardHeight + 7);
+        int space = box.bottom() - top - g.u(8);
+        if (space >= g.u(44)) {
+            if (readSeen == 0 || f.nowMs - readSeen > 300) {
+                readAt = f.nowMs;
+                readHeight = detail ? space / g.k : 17;
+                readHover = 0;
+            }
+            readSeen = f.nowMs;
+            double elapsed = (f.nowMs - readAt) * .001;
+            double arrive = still ? 1 : BridgeGlass.out(elapsed / .42);
+            double unfold = still ? 1 : BridgeGlass.out((elapsed - .08) / .45);
+            readHeight += ((detail ? space / g.k : 17) - readHeight) * (still ? 1 : 1 - Math.exp(-12 * dt));
+            int extent = Math.min(space, g.u(17 + (readHeight - 17) * unfold));
+            int width = Math.min(g.u(150), w + g.u(10));
+            double alpha = g.p.alpha;
+            g.p.alpha *= arrive;
+            assessmentDetails(new Box(x - g.u(24 * (1 - arrive)), top, width, extent), elapsed, dt);
+            g.p.alpha = alpha;
         }
     }
 
@@ -1271,41 +1287,44 @@ final class BridgeTactical {
         return t(outOfFight() ? "intact" : "working");
     }
 
-    private void assessmentDetails(Box facts) {
-        g.panel(facts, CYAN);
-        int x = facts.x() + g.u(6), y = facts.y(), r = facts.right() - g.u(6);
-        g.text(t("tactical"), x, y + g.u(9), facts.w() * .39, WHITE);
+    private void assessmentDetails(Box facts, double age, double dt) {
+        int x = facts.x(), y = facts.y(), r = facts.right();
+        Box fold = new Box(x, y, facts.w(), g.u(16));
+        readHover += ((f.over(fold) ? 1 : 0) - readHover) * (1 - Math.exp(-14 * dt));
+        g.readoutFrame(facts, readHover, detail);
+        g.hit(facts, null, null);
+        g.hit(fold, () -> detail = !detail, null);
         var current = contact(f);
         String depth = current == null ? "?" : current.tier() == dev.voidcraft.model.sensor.ScanTier.DEEP
                 ? t("deep_scanned") : upper(word("depth." + lower(current.tier())));
-        int width = Math.min(facts.w() - g.u(68), g.u(BridgeGlass.length(depth) + 7));
-        g.plate(new Box(r - width - g.u(10), y + g.u(3), width, g.u(12)), GREEN, .22, true);
-        g.right(depth, r - g.u(13), y + g.u(9), width - g.u(5), GREEN);
-        g.right(detail ? "-" : "+", r, y + g.u(9), g.u(9), CYAN);
-        g.hit(facts, () -> detail = !detail, null);
-        if (!detail) {
+        int colour = current == null ? DIM : switch (current.tier()) {
+            case DEEP -> GREEN;
+            case BETTER -> CYAN;
+            default -> GOLD;
+        };
+        int width = Math.min(facts.w() - g.u(68), g.u(BridgeGlass.length(depth) + 8));
+        int badge = r - width - g.u(19);
+        g.text(t("tactical"), x + g.u(7), y + 8.5 * g.k, badge - x - g.u(11), WHITE);
+        g.paint(badge, y + g.u(3), width, g.u(11), 2, colour, blend(0x061019, colour, .25),
+                blend(0x061019, colour, .12), .95, .9, .7);
+        g.print(depth, badge + width * .5 + .5 * g.k, y + 8.5 * g.k, width - g.u(5), 1, colour, 1);
+        if (facts.h() <= g.u(17)) {
             return;
         }
-        g.p.clip(facts.x(), y, facts.w(), facts.h());
-        g.text(t("her_weapons"), x, y + g.u(24), r - x, CYAN);
+        g.p.clip(x, y + g.u(17), facts.w(), facts.h() - g.u(17));
+        var rows = g.new Readout(facts, age);
+        rows.heading(t("her_weapons"));
         var mounts = TacticalArmament.count(current, parts);
-        int row = 0;
         for (var entry : mounts.entrySet()) {
             var count = entry.getValue();
-            int line = y + g.u(35 + 10 * row++);
-            g.text(t(lower(entry.getKey())), x, line, (r - x) * .48, DIM);
             boolean intact = count.live() == count.known();
             String value = count.live() + (intact ? "" : " " + t("of") + " " + count.known()) + " " + hardwareState();
-            g.right(value, r, line, (r - x) * .5, count.live() == 0 ? GREEN : intact ? RED : GOLD);
+            rows.value(t(lower(entry.getKey())), value, count.live() == 0 ? GREEN : intact ? RED : GOLD);
         }
-        if (row == 0) {
-            g.text(t("gun_mounts"), x, y + g.u(35), (r - x) * .48, DIM);
-            g.right("?", r, y + g.u(35), (r - x) * .5, DIM);
-            row++;
+        if (mounts.isEmpty()) {
+            rows.value(t("gun_mounts"), "?", DIM);
         }
-        y += g.u(10 * (row - 4));
-        g.text(t("her_shield"), x, y + g.u(78), r - x, CYAN);
-        Box inner = facts.inset(g.u(6));
+        rows.heading(t("her_shield"));
         int down = 0;
         boolean complete = true;
         long min = 101;
@@ -1321,12 +1340,12 @@ final class BridgeTactical {
         }
         int near = toward();
         long charge = near < 0 ? -1 : facePercent(near);
-        metric(inner, y + g.u(89), t("toward_you"), faceValue(near, charge), charge == 0 ? GREEN : 0x45c8ff);
+        rows.value(t("toward_you"), faceValue(near, charge), charge == 0 ? GREEN : 0x45c8ff);
         if (charge >= 0) {
-            g.fill(x, y + g.u(94), inner.w() * charge / 100., g.u(2), 0x45c8ff, 1);
+            rows.charge(charge);
         }
-        metric(inner, y + g.u(102), t("weakest_side"), faceValue(side, min), min == 0 ? GREEN : GOLD);
-        metric(inner, y + g.u(113), t("sides_down"),
+        rows.value(t("weakest_side"), faceValue(side, min), min == 0 ? GREEN : GOLD);
+        rows.value(t("sides_down"),
                 !complete ? "?" : down == 0 ? t("none") : down + " " + t("of") + " 6",
                 down == 0 ? GOLD : GREEN);
         long emitters = parts.stream().filter(p -> p.type() == SubsystemClass.SHIELD_EMITTER).count();
@@ -1335,11 +1354,11 @@ final class BridgeTactical {
             long live = parts.stream().filter(p -> p.type() == SubsystemClass.SHIELD_EMITTER && p.hp() > 0).count();
             operational = live + " " + t("of") + " " + emitters + " " + hardwareState();
         }
-        metric(inner, y + g.u(124), t("emitters"), operational, WHITE);
+        rows.value(t("emitters"), operational, WHITE);
         if (facts.h() >= g.u(155)) {
-            g.text(t("weak_spots"), x, y + g.u(138), r - x, CYAN);
+            rows.heading(t("weak_spots"));
             var weak = parts.stream().filter(part -> part.hp() >= 0).min(java.util.Comparator.comparingLong(Part::hp));
-            g.text(weak.map(part -> upper(tooltip(part))).orElse(t("scan_her_first")), x, y + g.u(149), r - x, GOLD);
+            rows.value("", weak.map(part -> upper(tooltip(part))).orElse(t("scan_her_first")), GOLD);
         }
         g.p.unclip();
     }

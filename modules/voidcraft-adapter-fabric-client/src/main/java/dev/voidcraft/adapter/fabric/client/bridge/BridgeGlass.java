@@ -172,6 +172,89 @@ final class BridgeGlass {
         return 1 - remaining * remaining * remaining;
     }
 
+    static double readoutRow(double age, int index, boolean still) {
+        return still ? 1 : out((age - .18 - index * .035) / .25);
+    }
+
+    void readoutFrame(Box box, double hover, boolean expanded) {
+        double x = box.x(), y = box.y(), w = box.w(), h = box.h();
+        int ink = blend(CYAN, WHITE, .25);
+        p.additive();
+        p.outline(new double[] {x + 5 * k, y - 2 * k, x + w + 2 * k, y - 2 * k, x + w + 2 * k, y + h - 5 * k,
+                x + w - 5 * k, y + h + 2 * k, x - 2 * k, y + h + 2 * k, x - 2 * k, y + 5 * k}, 6, CYAN, .16, 2 * k);
+        p.normal();
+        paint(x, y, w, h, 5, blend(0x2f7f9c, CYAN, .6), blend(0x071722, CYAN, .07), 0x03080c, .91, .75, .8);
+        double b = Math.min(10 * k, h / 3);
+        for (int i = 0; i < 4; i++) {
+            double dx = i % 2 == 0 ? 1 : -1, dy = i < 2 ? 1 : -1;
+            double cx = dx > 0 ? x - k : x + w + k, cy = dy > 0 ? y - k : y + h + k;
+            p.line(cx, cy, cx + dx * b, cy, ink, 1, 1.4 * k);
+            p.line(cx, cy, cx, cy + dy * b, ink, 1, 1.4 * k);
+        }
+        double bright = .4 + .15 * hover;
+        p.shade(x + k, y + k, x + w - k, y + 16 * k, CYAN, bright, .05, .05, bright);
+        fill(x + k, y + 16 * k, w - 2 * k, .7 * k, CYAN, .65);
+        fill(x + w - 14 * k, y + 7 * k, 8 * k, 2 * k, ink, .9);
+        if (!expanded) {
+            fill(x + w - 11 * k, y + 4 * k, 2 * k, 8 * k, ink, .9);
+        }
+    }
+
+    /** Plot.readout lays out its rows at full height while the glass opens in front of them. */
+    final class Readout {
+        private final Box box;
+        private final double age, alpha, width;
+        private double rowX, y;
+        private int index;
+
+        Readout(Box box, double age) {
+            this.box = box;
+            this.age = age;
+            alpha = p.alpha;
+            width = box.w() - 14 * k;
+            y = box.y() + 21 * k;
+        }
+
+        private double left() {
+            double amount = readoutRow(age, index++, f.config.motionReduced());
+            p.alpha = alpha * amount;
+            rowX = box.x() + (7 - (1 - amount) * 8) * k;
+            return rowX;
+        }
+
+        void heading(String title) {
+            double x = left();
+            fill(x - 4 * k, y + 3 * k, 2 * k, 6 * k, CYAN, .9);
+            text(title, x, y + 5.5 * k, width, blend(CYAN, WHITE, .35));
+            double start = (length(title) + 5) * k;
+            fill(x + start, y + 5.5 * k, Math.max(0, width - start), .6 * k, CYAN, .4);
+            y += 15 * k;
+        }
+
+        void value(String name, String value, int tint) {
+            double x = left();
+            text(name, x, y + 3.5 * k, width, DIM);
+            right(value, box.right() - 7 * k, y + 3.5 * k, Math.max(20 * k, width - (length(name) + 8) * k), tint);
+            y += 11 * k;
+        }
+
+        void charge(long percent) {
+            double x = rowX;
+            int tint = percent == 0 ? RED : 0x45c8ff;
+            double span = width * Math.min(1, percent * .01);
+            fill(x, y - k, width, 2.5 * k, 0x02070b, .75);
+            fill(x, y - k, width, 2.5 * k, tint, .14);
+            if (span > 0) {
+                fill(x, y - k, span, 2.5 * k, tint, .9);
+                p.shade(x, y - k, x + span, y + 1.5 * k, WHITE, .35, .35, 0, 0);
+                p.additive();
+                fill(x + span - k, y - 1.5 * k, 1.4 * k, 3.5 * k, blend(tint, WHITE, .6), .8);
+                p.normal();
+            }
+            y += 5 * k;
+        }
+    }
+
     int u(double value) {
         return (int) Math.round(k * value);
     }

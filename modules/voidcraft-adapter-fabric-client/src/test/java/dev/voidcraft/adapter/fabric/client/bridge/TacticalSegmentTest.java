@@ -212,6 +212,15 @@ class TacticalSegmentTest {
     }
 
     @Test
+    void readoutRowsFollowTheContactHeaderAtThirtyFiveMillisecondIntervals() {
+        assertEquals(0, BridgeGlass.readoutRow(.18, 0, false), 1e-9);
+        assertEquals(.875, BridgeGlass.readoutRow(.305, 0, false), 1e-9);
+        assertEquals(0, BridgeGlass.readoutRow(.32, 4, false), 1e-9);
+        assertEquals(1, BridgeGlass.readoutRow(.57, 4, false), 1e-9);
+        assertEquals(1, BridgeGlass.readoutRow(0, 7, true));
+    }
+
+    @Test
     void gunSelectorTravelsTheFullDistanceAndResetsWhenModesAreMixed() {
         var keys = new BridgeGlass.KeyMotion();
         var guns = new Box(0, 0, 240, 20);
