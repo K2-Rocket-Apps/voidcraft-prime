@@ -93,6 +93,9 @@ class FarHullBreachStreamTest {
         FarHullBreachStream stream = new FarHullBreachStream();
         stream.plan(100, List.of(host(7, ALL)));
         stream.resend();
-        assertEquals(3, stream.plan(102, List.of(host(7, ALL))).pushes().size());
+        FarHullBreachStream.Plan again = stream.plan(102, List.of(host(7, ALL)));
+        assertEquals(3, again.pushes().size());
+        assertEquals(1, again.entries().size(), "red if her update were not told again first: a client takes a level"
+                + " only for a ship it was told of");
     }
 }
