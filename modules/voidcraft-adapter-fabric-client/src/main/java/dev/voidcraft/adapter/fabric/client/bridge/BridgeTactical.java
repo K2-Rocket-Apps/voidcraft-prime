@@ -18,7 +18,9 @@ import dev.voidcraft.client.tactical.holo.HoloPage;
 import dev.voidcraft.client.tactical.holo.WeaponFamily;
 import dev.voidcraft.model.firecontrol.FireResult;
 import dev.voidcraft.model.firecontrol.SalvoCount;
+import dev.voidcraft.model.sensor.IffRelation;
 import dev.voidcraft.model.sensor.SensorMode;
+import dev.voidcraft.adapter.fabric.bridge.TacticalFleetLinks.Action;
 import dev.voidcraft.model.sensor.SubsystemClass;
 import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.targeting.AimSpec;
@@ -327,7 +329,9 @@ final class BridgeTactical {
         int l = (int) (g.w * .154);
         Box extras = new Box(l, 3, x - l - 6, h - 4);
         g.key(cell(extras, 0, 2, 3, h - 4), t("j_tablet"), CYAN, overlay == 2, () -> shortcut(GLFW.GLFW_KEY_J));
-        g.key(cell(extras, 1, 2, 3, h - 4), t("o_orders"), CYAN, overlay == 3, () -> shortcut(GLFW.GLFW_KEY_O));
+        boolean waiting = screen.fleet().pending() != Action.NONE;
+        g.key(cell(extras, 1, 2, 3, h - 4), t("o_orders") + (waiting ? " !" : ""), waiting ? GOLD : CYAN,
+                overlay == 3 || waiting, () -> shortcut(GLFW.GLFW_KEY_O));
         Box tabs = new Box(x, 3, g.w - x - 5, h - 4);
         for (HoloPage tab : HoloPage.values()) {
             Box at = cell(tabs, tab.ordinal(), 6, 3, h - 4);
@@ -440,6 +444,8 @@ final class BridgeTactical {
                         upper(Component.translatable(tab.nameKey())), CYAN, tab == page, () -> show(tab));
             }
             g.key(cell(r, 0, 1, r.y() + g.u(102), g.u(19)), t("leave_seat"), RED, false, screen::onClose);
+        } else if (screen.fleet().pending() != Action.NONE) {
+            proposal(r, r.y() + g.u(24));
         } else {
             row(r, 0, t("scan_target"), TacticalFireControlButtons.SCAN_TARGET);
             row(r, 1, t("pursue"), BUTTON_TACTICAL_PURSUE);
@@ -1306,7 +1312,8 @@ final class BridgeTactical {
             double pz = fleet ? (contact.positionZ() - view.z) * .92 / view.range : dz / d * r * e;
             double py = fleet ? -.48 + Math.max(-.07, Math.min(.22, height / view.range * .7))
                     : -.28 + height / Math.max(150, d) * r * .75;
-            int colour = f.relationRgb(contact.relation().orElse(null));
+            int colour = fleet && member(contact.token().value()) ? 0x42efc0
+                    : f.relationRgb(contact.relation().orElse(null));
             double size = contact.sizeBucketCount() < 2 ? .19
                     : .17 + .25 * contact.sizeBucket() / (contact.sizeBucketCount() - 1.0);
             var shell = dev.voidcraft.adapter.fabric.client.sensor.HullSilhouetteClientState
@@ -1325,6 +1332,12 @@ final class BridgeTactical {
             plotEffects.draw(table, g, e);
         }
         table.finishPlot();
+        if (fleet) {
+            g.pass(BridgePrograms.GLASS);
+            for (var member : screen.fleet().members()) {
+                drawOrder(pins, member.contact(), member.target());
+            }
+        }
         Box legend = new Box(box.right() - g.u(94), box.y() + g.u(25), g.u(86), g.u(60));
         if (fleet) {
             placed.add(legend);
@@ -1350,7 +1363,8 @@ final class BridgeTactical {
             }
             int extent = g.u(13);
             g.hit(new Box((int) x - extent, (int) y - extent, 2 * extent, 2 * extent), () -> choose(contact), null);
-            int side = contact.relation().map(relation -> switch (relation) {
+            int side = fleet && member(contact.token().value()) ? 1 : contact.relation()
+                    .map(relation -> switch (relation) {
                 case FRIENDLY -> 2;
                 case NEUTRAL -> 3;
                 case HOSTILE -> 4;
@@ -1452,6 +1466,17 @@ final class BridgeTactical {
     }
 
     private void choose(OverlayContact ship) {
+        if (page == HoloPage.FLEET && assign >= 0) {
+            if (ship.relation().orElse(null) == IffRelation.HOSTILE) {
+                if (assign == 0) {
+                    screen.designate(ship.token().value());
+                    assign = -1;
+                } else {
+                    order(Action.FOCUS, assign, ship.token().value());
+                }
+            }
+            return;
+        }
         if (ship.selected()) {
             show(HoloPage.TARGET);
         } else if (ship.token().value() > 0) {
@@ -2048,22 +2073,193 @@ final class BridgeTactical {
         enemy(b, y + g.u(45));
     }
 
-    private void fleet() {
-        int y = heading(t("no_fleet_yet"), t("friendly_contacts_on_your_sensors"));
-        g.key(cell(b, 0, 2, y, g.u(20)), t("fleet_fire"), CYAN, true, () -> show(HoloPage.WEAPONS));
-        g.key(cell(b, 1, 2, y, g.u(20)), t("link_ships"), GREEN, false, null);
-        y += g.u(26);
-        g.key(cell(b, 0, 2, y, g.u(17)), t("all_on_target"), RED, false, null);
-        g.key(cell(b, 1, 2, y, g.u(17)), t("each_picks"), CYAN, false, null);
-        y += g.u(25);
-        g.text(t("who_fires_on_what"), b.x(), y, b.w(), DIM);
-        metric(b, y + g.u(14), t("you"), f.designated == null ? "-" : upper(f.designatedLabel()), INK);
-        y += g.u(32);
-        g.text(t("fleet_orders"), b.x(), y, b.w(), DIM);
-        String[] orders = {t("form_up"), t("focus_target"), t("jump_together"), t("hold"), t("break_off")};
-        for (int i = 0; i < orders.length; i++) {
-            g.key(cell(b, i, 3, y + g.u(8), g.u(18)), orders[i], CYAN, false, null);
+    private void drawOrder(List<MapPin> pins, long from, long to) {
+        MapPin a = null, b = null;
+        for (var pin : pins) {
+            if (pin.contact().token().value() == from) {
+                a = pin;
+            }
+            if (pin.contact().token().value() == to) {
+                b = pin;
+            }
         }
-        history(y + g.u(60));
+        if (a != null && b != null && to > 0) {
+            g.p.line(a.x(), a.y(), b.x(), b.y(), 0x42efc0, .8, g.k);
+            double u = f.config.motionReduced() ? .5 : g.time % 1;
+            g.p.ring(a.x() + u * (b.x() - a.x()), a.y() + u * (b.y() - a.y()), g.k * 2, WHITE, .9, g.k);
+        }
+    }
+
+    private boolean linking;
+    private long assign = -1;
+    private int linkOffset;
+
+    private boolean member(long token) {
+        return screen.fleet().members().stream().anyMatch(m -> m.contact() == token);
+    }
+
+    private String fleetName(long token) {
+        for (var contact : f.contacts.contacts()) {
+            if (contact.token().value() == token) {
+                return TacticalHoloFrame.tokenLabel(contact).getString();
+            }
+        }
+        return "?";
+    }
+
+    private static String fleetWord(Action action) {
+        return switch (action) {
+            case FOCUS -> t("focus_target");
+            case FORM -> t("form_up");
+            case HOLD -> t("hold");
+            case BREAK -> t("break_off");
+            case FREE -> t("each_picks");
+            case INVITE -> t("link_ships");
+            default -> t("awaiting_order");
+        };
+    }
+
+    private void order(Action action, long who, long target) {
+        if (screen.fleetOrder(action, who, target, 0)) {
+            logEvent(t("requested") + " " + fleetWord(action), CYAN);
+        }
+        assign = -1;
+    }
+
+    private void reply(boolean accept) {
+        var view = screen.fleet();
+        if (view.pending() != Action.NONE && screen.fleetOrder(accept ? Action.ACCEPT : Action.DECLINE,
+                view.sender(), view.focus(), view.reply())) {
+            if (accept && (view.pending() == Action.HOLD || view.pending() == Action.BREAK)) {
+                volley.hold();
+            }
+            overlay = 0;
+        }
+    }
+
+    private void proposal(Box r, int y) {
+        var view = screen.fleet();
+        g.text(fleetName(view.sender()) + "  " + fleetWord(view.pending())
+                + (view.focus() > 0 ? "  " + fleetName(view.focus()) : ""), r.x(), y + g.u(6), r.w(), GOLD);
+        g.key(cell(r, 0, 2, y + g.u(14), g.u(19)), t("approve"), GREEN, false, () -> reply(true));
+        g.key(cell(r, 1, 2, y + g.u(14), g.u(19)), t("deny"), RED, false, () -> reply(false));
+    }
+
+    private void linkPage(int y) {
+        var view = screen.fleet();
+        if (view.pending() != Action.NONE) {
+            proposal(b, y);
+            y += g.u(37);
+        }
+        if (!view.members().isEmpty()) {
+            g.key(cell(b, 0, 1, y, g.u(20)), t("leave_fleet"), RED, false,
+                    () -> screen.fleetOrder(Action.LEAVE, 0, 0, 0));
+            y += g.u(23);
+        }
+        var candidates = f.contacts.contacts().stream().filter(c -> c.token().value() > 0
+                && (member(c.token().value()) || c.relation().orElse(null) == IffRelation.FRIENDLY)).toList();
+        rule(t("friendly_contacts_on_your_sensors"), y + g.u(5));
+        y += g.u(12);
+        int rows = Math.max(1, (b.bottom() - y - g.u(27)) / g.u(22));
+        if (linkOffset >= candidates.size()) {
+            linkOffset = 0;
+        }
+        for (int i = linkOffset; i < Math.min(candidates.size(), linkOffset + rows); i++) {
+            long token = candidates.get(i).token().value();
+            boolean linked = member(token);
+            int tint = linked ? GREEN : CYAN;
+            Box row = cell(b, 0, 1, y, g.u(19));
+            g.plate(row, tint, .17, true);
+            g.text(name(candidates.get(i)), b.x() + g.u(5), y + g.u(10), b.w() * .55, tint);
+            int width = g.u(64);
+            Runnable action = null;
+            if (linked && view.leading()) {
+                action = () -> screen.fleetOrder(Action.LEAVE, token, 0, 0);
+            } else if (!linked && (view.members().isEmpty() || view.leading())) {
+                action = () -> order(Action.INVITE, token, 0);
+            }
+            g.key(new Box(b.right() - width, y, width, row.h()),
+                    t(linked ? view.leading() ? "unlink" : "linked" : "ask_to_link"), tint, linked, action);
+            y += g.u(22);
+        }
+        if (candidates.size() > rows) {
+            g.key(cell(b, 0, 1, y, g.u(18)), t("more_ships"), CYAN, false, () -> linkOffset += rows);
+        }
+    }
+
+    private void fleetRow(int y, long token, long target, Action state) {
+        boolean own = token == 0, chosen = assign == token;
+        int w = (int) (b.w() * .46);
+        Box who = new Box(b.x(), y, w, g.u(18));
+        Box to = new Box(b.x() + w + 3, y, b.w() - w - 3, g.u(18));
+        g.button(who, own ? GREEN : CYAN, chosen, true);
+        sideIcon(own ? 0 : 1, b.x() + g.u(8), y + g.u(9), own ? GREEN : CYAN);
+        g.text(own ? t("you") : fleetName(token), b.x() + g.u(15), y + g.u(9), w - g.u(18), INK);
+        Runnable pick = own || screen.fleet().leading() ? () -> assign = chosen ? -1 : token : null;
+        g.hit(who, pick, null);
+        g.button(to, target > 0 ? RED : CYAN, false, pick != null);
+        g.text(target > 0 ? "> " + fleetName(target) : t("no_target"), to.x() + g.u(5), y + g.u(5),
+                to.w() - g.u(8), WHITE);
+        g.text(own ? t("your_guns") : fleetWord(state), to.x() + g.u(5), y + g.u(13), to.w() - g.u(8), DIM);
+        g.hit(to, pick, null);
+    }
+
+    private void fleet() {
+        var view = screen.fleet();
+        int size = view.members().size();
+        if (assign > 0 && !member(assign)) {
+            assign = -1;
+        }
+        String hint = assign >= 0 ? t("pick_a_ship") : size == 0 ? t("ask_friendly")
+                : view.leading() ? t("you_lead") : t("orders_at_key");
+        int y = heading(size == 0 ? t("no_fleet_yet") : t("fleet_of") + " " + (size + 1), hint);
+        g.pictured(cell(b, 0, 2, y, g.u(20)), BridgeIcon.FIRE, t("fleet_fire"), CYAN, !linking,
+                () -> linking = false, false);
+        g.pictured(cell(b, 1, 2, y, g.u(20)), BridgeIcon.CONTACT, t("link_ships"), GREEN, linking,
+                () -> {
+                    linking = true;
+                    assign = -1;
+                }, false);
+        y += g.u(24);
+        if (linking) {
+            linkPage(y);
+            return;
+        }
+        long selected = f.designated == null ? 0 : f.designated.token().value();
+        boolean foe = selected > 0 && f.designated.relation().orElse(null) == IffRelation.HOSTILE;
+        Runnable focus = view.leading() && foe ? () -> order(Action.FOCUS, 0, selected) : null;
+        g.pictured(cell(b, 0, 2, y, g.u(20)), BridgeIcon.TARGET,
+                foe ? t("all_on") + " " + fleetName(selected) : t("all_on_target"), RED, false, focus, false);
+        g.pictured(cell(b, 1, 2, y, g.u(20)), BridgeIcon.NO, t("each_picks"), CYAN, false,
+                view.leading() ? () -> order(Action.FREE, 0, 0) : null, false);
+        y += g.u(29);
+        rule(t("who_fires_on_what"), y);
+        y += g.u(7);
+        fleetRow(y, 0, selected, Action.NONE);
+        y += g.u(20);
+        for (var member : view.members()) {
+            if (y + g.u(84) > b.bottom()) {
+                break;
+            }
+            fleetRow(y, member.contact(), member.target(), member.order());
+            y += g.u(20);
+        }
+        y += g.u(7);
+        rule(t("fleet_orders"), y);
+        y += g.u(7);
+        for (int i = 0; i < 5; i++) {
+            Box key = i < 3 ? cell(b, i, 3, y, g.u(21)) : cell(b, i - 3, 2, y + g.u(24), g.u(21));
+            Action command = switch (i) {
+                case 0 -> Action.FORM;
+                case 1 -> Action.FOCUS;
+                case 3 -> Action.HOLD;
+                case 4 -> Action.BREAK;
+                default -> Action.NONE;
+            };
+            Runnable send = !view.leading() || command == Action.NONE ? null
+                    : command == Action.FOCUS ? focus : () -> order(command, 0, 0);
+            g.key(key, i == 2 ? t("jump_together") : fleetWord(command), CYAN, false, send);
+        }
+        history(y + g.u(51));
     }
 }

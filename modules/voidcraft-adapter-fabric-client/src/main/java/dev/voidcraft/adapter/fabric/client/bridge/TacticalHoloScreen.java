@@ -5,6 +5,9 @@ import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.bridge.EngageAllWords;
 import dev.voidcraft.adapter.fabric.bridge.TacticalBankButtons;
 import dev.voidcraft.adapter.fabric.bridge.TacticalConsoleMenu;
+import dev.voidcraft.adapter.fabric.bridge.TacticalFleetChannel;
+import dev.voidcraft.adapter.fabric.bridge.TacticalFleetLinks;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import dev.voidcraft.adapter.fabric.client.hud.CameraViewPose;
 import dev.voidcraft.adapter.fabric.client.render.PlayerViewFov;
 import dev.voidcraft.adapter.fabric.client.alert.ShipAlertClientState;
@@ -86,6 +89,43 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
     /** How long the console takes to boot, milliseconds. */
     static final long BOOT_MS = 2_300;
     private final BridgeTactical bridge = new BridgeTactical(this);
+    private TacticalFleetLinks.View fleet = TacticalFleetLinks.View.EMPTY;
+    private long fleetAt;
+
+    public static void registerFleet() {
+        ClientPlayNetworking.registerGlobalReceiver(TacticalFleetChannel.CHANNEL, (client, handler, buf, sender) -> {
+            if (buf.readableBytes() < 27 || buf.readableBytes() > 163) {
+                return;
+            }
+            int menuId = buf.readInt();
+            var report = TacticalFleetChannel.read(buf);
+            client.execute(() -> {
+                if (client.screen instanceof TacticalHoloScreen screen && screen.menu.containerId == menuId
+                        && client.getConnection() == handler) {
+                    screen.fleet = report;
+                    screen.fleetAt = Util.getMillis();
+                }
+            });
+        });
+    }
+
+    TacticalFleetLinks.View fleet() {
+        return bound() && Util.getMillis() - fleetAt < 10000 ? fleet : TacticalFleetLinks.View.EMPTY;
+    }
+
+    boolean fleetOrder(TacticalFleetLinks.Action action, long who, long target, int reply) {
+        if (!bound() || legacy || !ClientPlayNetworking.canSend(TacticalFleetChannel.CHANNEL)) {
+            return false;
+        }
+        var packet = net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create();
+        packet.writeInt(menu.containerId);
+        packet.writeByte(action.ordinal());
+        packet.writeLong(who);
+        packet.writeLong(target);
+        packet.writeInt(reply);
+        ClientPlayNetworking.send(TacticalFleetChannel.CHANNEL, packet);
+        return true;
+    }
     /** Only the current Tactical station has its own quiet mix. */
     public static boolean quietTable(net.minecraft.client.gui.screens.Screen screen) {
         return screen instanceof TacticalHoloScreen tactical && !tactical.legacy;
