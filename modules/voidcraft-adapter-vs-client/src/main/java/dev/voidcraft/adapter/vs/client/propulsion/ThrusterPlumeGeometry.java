@@ -62,7 +62,7 @@ public final class ThrusterPlumeGeometry {
      * Builds every quad one ship's exhaust contributes this frame.
      *
      * @param shipToWorld the ship's model-to-world transform for this frame
-     * @param emissions the ship's drawable plumes, already faded by the client store
+     * @param emissions the ship's drawable plumes, as the server last said they burn
      * @param detail the level of detail the ship's range selected
      * @param viewpoint the world point every returned coordinate is measured from; for a renderer
      *     this is the camera, and the nozzle flares and aggregate glows face it
@@ -473,7 +473,7 @@ public final class ThrusterPlumeGeometry {
      * One plume to draw: the authoritative sample and how brightly it is burning this frame.
      *
      * @param sample the authoritative per-actuator state
-     * @param intensity the faded magnitude, in {@code (0, 1]}
+     * @param intensity the drawn magnitude, in {@code (0, 1]}
      * @param palette the colours its nozzle burns in
      * @param nozzleOffsetMetres how far its nozzle's mouth is from its cell centre, at least
      *     {@link ThrusterPlumeStyle#NOZZLE_OFFSET_METRES}
@@ -514,7 +514,7 @@ public final class ThrusterPlumeGeometry {
      * @param layer which layer this quad belongs to, which selects its colour and alpha
      * @param actuatorClass the emitting family, which selects the style
      * @param impaired whether the server said this actuator is held below its rating
-     * @param intensity the faded magnitude the quad was built at
+     * @param intensity the drawn magnitude the quad was built at
      * @param a the first corner
      * @param b the second corner
      * @param c the third corner

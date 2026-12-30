@@ -13,7 +13,7 @@ import java.util.Objects;
 
 /**
  * The client's bounded, per-ship set of exhaust plumes, and the only thing that decides how long
- * one keeps burning after the server stops saying so.
+ * one is still heard after the server stops saying it burns.
  *
  * <p>Pure and engine-agnostic on purpose — it names no Minecraft and no Valkyrien Skies type — so
  * the whole cap, decay, and degradation policy is unit-testable with no game running. It holds
@@ -26,12 +26,13 @@ import java.util.Objects;
  * authoritative set stops carrying it. That is why the only inputs below are a ship id, a set, and
  * a tick.
  *
- * <p><b>Two clocks, and both of them end at nothing drawn.</b> A plume that leaves the
- * authoritative set fades over {@link ThrusterPlumeCadence#CLIENT_DECAY_TICKS} and is then
- * dropped — the issue's clean cutoff. A whole ship that has not been heard from within
- * {@link ThrusterPlumeCadence#CLIENT_STALE_TICKS} fades the same way and is dropped as well, which
- * is what stops a ship that unloaded, left the interest radius, or was never told to stop from
- * burning forever on one client.
+ * <p><b>Two views of it.</b> {@link #freshExhaust} is what the server says burns now, and is all
+ * that is drawn: the frame after a cut arrives the engine is dark. {@link #exhaust} also holds a
+ * plume that left the authoritative set for {@link ThrusterPlumeCadence#CLIENT_DECAY_TICKS}, so
+ * that the engine sound fades rather than clicks off; nothing else reads it. A whole ship that has
+ * not been heard from within {@link ThrusterPlumeCadence#CLIENT_STALE_TICKS} drops out of the
+ * fresh view and fades out of the other, which is what stops a ship that unloaded, left the
+ * interest radius, or was never told to stop from burning forever on one client.
  *
  * <p><b>Over the caps, the dimmest plumes go — never a whole ship.</b> Both caps are enforced
  * where the frame is assembled rather than where a packet lands, and they take the dimmest plumes
@@ -129,7 +130,8 @@ public final class ThrusterPlumeEffects {
     }
 
     /**
-     * Every plume a renderer should draw this frame, per ship, inside both caps.
+     * Every plume still heard this frame, per ship, inside both caps: the fresh set and the plumes
+     * fading after a cut. The engine sound reads it; the picture draws {@link #freshExhaust}.
      *
      * @param nowTick the current client tick
      * @param partialTick the fraction of the current tick already elapsed, {@code [0, 1]}
@@ -151,7 +153,10 @@ public final class ThrusterPlumeEffects {
         return drawn <= maxTotal ? List.copyOf(exhaust) : trimToTotal(exhaust, drawn);
     }
 
-    /** Fresh authoritative entries only. Fading and stale plumes cannot seed a new wake point. */
+    /**
+     * Fresh authoritative entries only: what is drawn. Fading and stale plumes are neither drawn nor
+     * able to seed a new wake point.
+     */
     public List<ShipExhaust> freshExhaust(long nowTick) {
         prune(nowTick);
         List<ShipExhaust> fresh = new ArrayList<>();
