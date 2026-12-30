@@ -1,6 +1,7 @@
 # ADR-0187: The slipstream chase
 
-- Status: Proposed (the owner's 2026-12-28 warp request, PR C of the chase logic plan).
+- Status: Proposed (the owner's 2026-12-28 warp request, PR C of the chase logic plan). Amended 2026-12-30: flying
+  and fighting inside the bubble (D6, D14 to D16) and the chased crew's warning (D17), the master plan's section 9.
 - Date: 2026-12-29.
 - Amends [ADR-0171](0171-warp-drive-state-machine-transit-and-hazards.md). Builds on
   [ADR-0185](0185-warp-drives-factors-and-cores.md)'s drives and factors and
@@ -120,11 +121,73 @@ is deleted, unloaded past the grace or quarantined: every guest drops out where 
 `WarpRecovery.guestFate` is the one rule live and after a restart. Fault points `join` and `bubble`
 (`-Dvoidcraft.warp.faultPause`) prove every crash order of the join.
 
-### D6. Inside the bubble, held still
+### D6. Inside the bubble: led in, then flying (amended 2026-12-30)
 
-A guest is held still at her place. Her crew and riders are measured from her own ship's anchor and place
-(`riderTaken`, `heldAt`, `hostSlotOf`), because a capital guest stands over a kilometre behind her host's slot point.
-Ordinary sensors and weapons work between bubble mates.
+While the break-in film leads her in, a guest is held still at her place: for `ChaseBerths.LED_TICKS` (160 ticks, 8 s)
+after her join settles. Her crew and riders are measured from her own ship's anchor and place (`riderTaken`, `heldAt`,
+`hostSlotOf`), because a capital guest stands over a kilometre behind her host's slot point.
+
+From then she flies (the master plan's section 9, step 5; B10's "Inside"; `BubbleFlight`). The rule is one table of
+where she is (`BubbleFlight.Place`) and what the station bus's domain hold (ADR-0171 D3) still holds:
+
+| Place | Who | FLIGHT | WEAPONS | TRACTOR, TRANSPORTER |
+|---|---|---|---|---|
+| `ALONE` | a ship alone in warp, or not yet in the corridor | held | held | held |
+| `WITH_OTHERS` | a host, or a formation mate, with another ship in the bubble | held | free | held |
+| `LED` | a guest whose break-in still leads her | held | free | held |
+| `FREE` | a guest past her break-in | free | free | held |
+
+- The host is not let go. He is the bubble's middle and flies the lane, and his journal, slot and arrival are where the
+  corridor thinks he is. Formation mates (ships that went to warp together) stay held as well: they did not break in,
+  have no berth that moves with them, and letting them go needs the same live run this rule has had.
+- A held tractor or transporter press, and a `LED` guest's Helm press, is told to her crew in words (`WARP-HELD`, at
+  most once in 100 ticks a ship and domain): a tractor beam or a transporter cannot reach across a warp bubble's field,
+  and "the Helm is yours when she is through". Every other hold is as it was and says nothing new.
+- While she flies, her arrival offset follows her: the host's arrival, drop-out, abort or coil loss (D5) brings her out
+  where she is relative to him, not at her berth (`BubbleFlight.liveOffset`).
+- After a restart a guest who was taken back into the bubble (`WarpRecovery.guestFate` STAY) is let go at once, from
+  wherever the save put her: the film does not play again.
+- `WarpRecovery.seen()` is unchanged. It answers IN_SLOT within 2,000 m (`WarpRuntime.AT_TARGET_METRES`) of her target
+  (her berth) or of the slot's middle. The edge is 1,500 m from the host's middle and her berth is inside the bubble,
+  so a guest at the edge is still seen; a guest moved 2,000 m away by something else is still lost.
+  `SlipstreamJoinTest.aFlyingGuestIsSeenInHerSlotOutToTheEdgeAndLostBeyondIt` pins it.
+
+Ordinary sensors work between bubble mates: SENSORS is never held. Weapons work both ways while the guest moves:
+`BubbleMatesFireTest` fires each gunboat's beam at the other through the real Tactical pipeline from 40 m to 100 m.
+
+### D14. The bubble's edge: 1,500 m from his middle
+
+A flying guest whose hull's middle is more than `BubbleFlight.EDGE_METRES` (1,500 m) from her host's, measured in the
+lane's frame, drops out alone at her own point of the lane: `WarpMachine.leftBubble` (`DropCause.LEFT_BUBBLE`,
+`WARP-EDGE`), she leaves his group, and her arrival place is her own lane point (`WarpArrivals.alone`). The host and the
+others ride on. `chase-fly` says so to the player and ends.
+
+### D15. Nobody flies through a bubble mate: a keep-out push
+
+The host does not move and is held by the engine; a guest under thrust could tunnel through his hull between two
+physics steps. So the engine's collisions stay on, and on each new physics observation (`physTickIndex`) a flying
+guest whose hull box comes within `BubbleFlight.KEEP_OUT_METRES` (4 m, half of `ChaseBerths.ROOM`) of another hull's
+in the bubble, and is not already opening at `min(4 m/s, 0.5 per second of depth)` along the shallowest axis, is given
+a one-time impulse back out on that axis (`BubbleFlight.keepOut`, `WARP-KEEPOUT`). It rides her actuator frame
+exactly as a kinetic shield's impulse does (ADR-0179: applied on the frame's first physics step only, never a per-tick
+wrench a stalled server would repeat) and is dropped when more than 2 ticks old. Boxes are the lane-frame hull boxes
+(`WarpChaseRules.Hull`), so a turned hull is boxed generously, never too small.
+
+### D16. A guest who shoots out her host's coils brings both out
+
+D5's coil loss, reached by fire: a guest's weapons are free in the bubble, and a host whose coils are all destroyed
+drops out with `COIL_LOST`; every guest's ride then ends `HOST_DROPPED` at his point of the lane.
+`GuestFireBreaksTheHostsCoilsTest` proves it by beam fire through the Tactical pipeline, shot by shot, until
+`WarpDriveModel` counts no coil (the master plan's section 9, step 6). It is not a new rule; the test passed on its
+first run.
+
+### D17. The chased crew's warning and the breach alert
+
+A chased ship whose own warp scanner reads the chaser (D9) shows `VESSEL CLOSING IN SLIPSTREAM - CONTACT 14 S` (the
+seconds to contact; "N VESSELS" when more than one), from `WarpBreachCues.alert` (`WarpBreachAlert`, kind `CLOSING`,
+`vessels`, `contactTicks`). A ship without a scanner that reads gets no warning, by the owner's word. At the tear the
+alert is `WARP BUBBLE BREACHED - VESSEL IN SLIPSTREAM` (`voidcraft.ship_alert.slipstream_breach`). The words are lang
+keys (`voidcraft.warp.alert.closing`, `closing_many`, `breached`, `breached_many`); the look draws them.
 
 ### D7. Cues: CLOSING, BREAKING_IN, TEAR, JOINED, FAILED, GOT_AWAY
 
@@ -246,11 +309,12 @@ Camouflage may be up, and it hides a ship from everyone not aboard her (ADR-0148
 
 ## What is off, and why
 
-- Flying inside the bubble is off and has no switch. A switch that did nothing would be a placeholder. Flight needs
-  `seen()` to accept a guest out to the bubble's edge, and refusals for tractors and transporters between bubble mates.
-  Neither is built.
-- A forming field's warp factor is not read: `WarpFieldReading` has no factor, so a field row's is 0. Only the one
-  chased (from the reckoning) and a wake (which records it) show a factor.
+- Formation mates are not let go inside a bubble, and the host never is (D6). A crewless guest flown far from her
+  berth may reach chunks the corridor's tickets around her berth do not hold.
+- The client's warp camera (`WarpInputGate`) still takes the keys while the warp view is open: to fly inside, the
+  pilot closes it. That is the look's file.
+- Sensors between bubble mates are proven by the hold's rule (SENSORS is never held), not by a picture test.
+- PURSUE and ENGAGE ALL through warp, and surveying the destination during warp, are not built (the plan's "not now").
 - Knowing that a ship was lost while her crew were away is memory only. After a restart the sector rule still brings
   them out of a slot no ship holds, but not out of a host's bubble that still flies.
 - No bridge console draws the chase page yet. That is the look's part, in another checkout.
@@ -263,6 +327,7 @@ Camouflage may be up, and it hides a ship from everyone not aboard her (ADR-0148
 
 ## Consequences
 
+- `Warp.DropCause.LEFT_BUBBLE` is appended last (D14); the warp codec sends it by ordinal and the save by name.
 - `Warp.ChaseJoin`, `Warp.BreachStage` and `Warp.BreachRole` (`MATE` appended) and the refusals `NOT_FASTER`,
   `CATCH_TOO_LATE`, `SHE_IS_FASTER` and `AHEAD_OF_HER` are wire order: new values go last.
 - A fifth far-hull channel, `voidcraft:far_hull_breach`, server to client, in the motion message's bytes. An older

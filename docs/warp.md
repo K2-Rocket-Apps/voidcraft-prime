@@ -183,7 +183,7 @@ in her sensors' class.
 |---|---|---|---|
 | Light | 5 km | 120 W | that a field is forming, and its bearing and range |
 | Standard | 10 km | 120 W | and its band (charging, ready or spinning up) and how full it is |
-| Capital | 15 km | 120 W | and her coils, her lane, the system it ends in, and her drive |
+| Capital | 15 km | 120 W | and her coils, her lane, the system it ends in, her drive, and the factor she has set and her top factor |
 | Supercapital | 30 km | 480 W | and the wakes ships leave (15 minutes) |
 | Strategic | 60 km | 1,200 W | and her exact time to arrival; wakes for 30 minutes |
 
@@ -201,7 +201,13 @@ ARM does: every core, factor, power and group rule still applies. The answer giv
 margin between them; hers is the earliest she could make unless the scanner is strategic. It is refused, in words, when
 the field is no longer read, its lane is not read, it ends where she already is, or no charted route reaches it. Give
 it with `/warp intercept <handle>` or through Lumen. The picture reaches the client (`WarpScanView`); no console draws it
-yet.
+yet. Since a capital scanner reads a field's factors, the chase page shows SLIPSTREAM's sum for a field before she
+goes.
+
+The star map's warp layer is what the ship's own scanner reads, put on the lanes: each forming field and each wake's
+departure or arrival end, with how old it is and the class of scanner that read it (at most 32, and none older than 30
+minutes). It carries nothing the scanner picture does not: no ship's name, no route, no order. The map's client holds
+it (`NavWarpLayer`); no screen draws it yet.
 
 ## The slipstream chase
 
@@ -238,11 +244,21 @@ cancel`, or Lumen's `warp_order`.
   camouflage hides her is not sent, and a camouflaged chaser's break-in is not told to those she is hidden from, as
   her other warp events are not; nobody can cloak in warp. See [`far-hulls.md`](far-hulls.md).
 - **Inside.** The chaser comes out at her berth beside the host, as in the Movie (behind, above, below, then behind
-  again), moved out only until her hull stands 8 m clear of every hull already in the bubble, and rides on held still.
-  When they come out of warp they come out beside each other the same way. Sensors and weapons work between bubble
-  mates. Flying inside the bubble is not built. When she arrives they all come out at her lane's end. When she drops
-  out, aborts, loses her coils or core, or is lost, every ship that broke in drops out where she got to. One that aborts
-  drops out alone. Cancel the chase before the break-in. Once in, leave by aborting the warp.
+  again), moved out only until her hull stands 8 m clear of every hull already in the bubble, and is held still while
+  the break-in film leads her in (8 s). Then her Helm and thrusters are hers again: she flies inside the bubble,
+  relative to the host, who stays its middle and flies the lane. The host and ships that went to warp together stay
+  held. Every ship with another in her bubble may fire, both ways, and sensors work between them; a ship alone in
+  warp may not fire. A tractor beam or a transporter never reaches across the field: the press is refused and her crew
+  is told so. Within 4 m of another hull in the bubble and closing, she is pushed back out once (the engine's own
+  collisions also stay on). She may go up to 1,500 m from the host's middle; past that she drops out of warp alone,
+  at her own point of the lane, and the others ride on. When the host arrives they all come out at his lane's end, each
+  where she is relative to him. When he drops out, aborts, loses his coils or core (a guest's fire can shoot them out),
+  or is lost, every ship that broke in drops out where he got to. One that aborts drops out alone. Cancel the chase
+  before the break-in. Once in, leave by aborting the warp or by flying out past the edge. To fly, close the warp
+  view: while it is open it takes the keys.
+- **The chased crew is warned.** A chased ship whose own warp scanner reads the chaser is shown `VESSEL CLOSING IN
+  SLIPSTREAM - CONTACT 14 S` (the seconds left; how many vessels when more than one). A ship without a scanner that
+  reads gets no warning. At the tear the alert is `WARP BUBBLE BREACHED - VESSEL IN SLIPSTREAM`.
 - **A formation leader who chases.** The leader of ships that went to warp together may order SLIPSTREAM. When she
   breaks into another bubble she leaves her formation as a leader who drops out does: the others keep their places and
   their own warp and come out on their own end tick, and the first of them in formation order leads the rest, so a
