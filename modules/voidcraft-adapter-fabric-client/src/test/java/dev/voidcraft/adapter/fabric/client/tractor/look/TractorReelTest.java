@@ -123,4 +123,31 @@ class TractorReelTest {
         assertEquals(Shot.LET_GO, push.at(100.0, NOTHING).shot());
         assertEquals(Shot.DRIFTING, push.at(105.0, NOTHING).shot());
     }
+
+    @Test
+    void ofTwoThingsAtOnceTheHeavierIsShown() {
+        TractorReel reel = new TractorReel(false);
+        reel.beat(Beat.SNAP, 10.0);
+        reel.beat(Beat.RELEASE, 10.1);
+        assertEquals(Shot.SNAP, reel.at(10.1, NOTHING).shot(), "she tore loose, whatever else ended with it");
+    }
+
+    @Test
+    void theLivePictureStaysOnHerFightForAsLongAsSheFights() {
+        TractorReel reel = new TractorReel(false);
+        reel.beat(Beat.STRAIN, 10.0);
+        assertEquals(Shot.SURGE, reel.at(10.0, new Told(TractorMode.HOLD, 1, 0.6)).shot());
+        assertEquals(Shot.SURGE, reel.at(17.0, new Told(TractorMode.HOLD, 1, 0.9)).shot());
+        assertNull(reel.at(17.1, new Told(TractorMode.HOLD, 1, 0.3)), "she gave up");
+    }
+
+    @Test
+    void aNewOrderDoesNotCutAwayAShotThatHasOnlyJustComeOn() {
+        TractorReel reel = new TractorReel(true);
+        reel.beat(Beat.LATCH, 1.0);
+        reel.at(1.0, HELD);
+        assertEquals(Shot.HOLD, reel.at(5.6, HELD).shot());
+        assertEquals(Shot.HOLD, reel.at(7.0, new Told(TractorMode.TOW, 1, 0.1)).shot());
+        assertEquals(Shot.TOW, reel.at(9.9, new Told(TractorMode.TOW, 1, 0.1)).shot());
+    }
 }

@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fabric.client.tractor.look;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
 import org.joml.Vector3d;
 import org.junit.jupiter.api.Test;
 
@@ -132,6 +133,16 @@ class TractorShotsTest {
                 Vector3d way = new Vector3d(0.0, 0.0, z).sub(end.eye()).normalize();
                 double aside = Math.toDegrees(way.angle(new Vector3d(end.at()).sub(end.eye()).normalize()));
                 assertTrue(aside < 32.0, size[0] + " and " + size[1] + ": " + z + " is " + aside + " degrees off");
+            }
+        }
+    }
+
+    @Test
+    void withNoBridgeKnownHerFightIsShownInstead() {
+        for (double age : new double[] {0.0, 1.3, 4.0}) {
+            for (TractorShots.Shot shot : List.of(TractorShots.Shot.BRIDGE, TractorShots.Shot.ALARM)) {
+                assertEquals(TractorShots.view(TractorShots.Shot.SURGE, film(), age),
+                        TractorShots.view(shot, film(), age));
             }
         }
     }

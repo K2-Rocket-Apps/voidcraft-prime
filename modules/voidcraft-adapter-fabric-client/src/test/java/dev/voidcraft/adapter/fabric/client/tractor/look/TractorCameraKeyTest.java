@@ -123,4 +123,12 @@ class TractorCameraKeyTest {
         assertEquals(0.0, TractorCameraKeeper.shakes(0.2, -1.0, false, 0.0), 1e-6);
         assertEquals(0.0, TractorCameraKeeper.shakes(20.0, 0.1, false, 0.0), 1e-6, "letting go is gentle");
     }
+
+    @Test
+    void hurtComesBeforeAWarp() {
+        TractorCameraKeeper keeper = new TractorCameraKeeper();
+        keeper.open(1.0);
+        assertEquals(Optional.of(Close.HURT), keeper.tick(1.1, true, true, true, true),
+                "a viewer under fire gets their own eyes back, not another film");
+    }
 }
