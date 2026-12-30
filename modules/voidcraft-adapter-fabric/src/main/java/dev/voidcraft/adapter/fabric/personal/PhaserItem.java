@@ -57,6 +57,12 @@ public final class PhaserItem extends Item implements FabricItem {
         return family;
     }
 
+    /** Read recharge and thermal state with the same values as the firing mode. */
+    public PersonalWeaponTuning tuning(ItemStack stack) {
+        return stack.is(PersonalCombatRegistrations.ANNIHILATOR_PLAYER)
+                ? AxMode.of(stack).playerTuning() : tuning();
+    }
+
     /** @return the family's tuning */
     public PersonalWeaponTuning tuning() {
         return PersonalWeaponTuning.forFamily(family);
@@ -109,7 +115,7 @@ public final class PhaserItem extends Item implements FabricItem {
 
     @Override
     public int getBarWidth(ItemStack stack) {
-        PersonalWeaponTuning tuning = tuning();
+        PersonalWeaponTuning tuning = tuning(stack);
         PersonalWeaponState state = PersonalWeaponStacks.read(stack, tuning, 0L);
         double share = (double) (state.cellMilli() + state.capacitorMilli())
                 / (tuning.cellCapacityMilli() + tuning.capacitorCapacityMilli());
@@ -123,7 +129,7 @@ public final class PhaserItem extends Item implements FabricItem {
 
     @Override
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> lines, TooltipFlag flag) {
-        PersonalWeaponTuning tuning = tuning();
+        PersonalWeaponTuning tuning = tuning(stack);
         long now = level == null ? 0L : level.getGameTime();
         PersonalWeaponState state = PersonalEnergyMath.advance(PersonalWeaponStacks.read(stack, tuning, now), tuning,
                 now);

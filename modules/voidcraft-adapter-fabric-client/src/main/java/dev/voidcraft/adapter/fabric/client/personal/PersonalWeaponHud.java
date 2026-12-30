@@ -52,7 +52,7 @@ public final class PersonalWeaponHud {
             return;
         }
         Font font = client.font;
-        PersonalWeaponTuning tuning = phaser.tuning();
+        PersonalWeaponTuning tuning = phaser.tuning(stack);
         long now = client.level.getGameTime();
         PersonalWeaponState state = PersonalEnergyMath.advance(PersonalWeaponStacks.read(stack, tuning, now), tuning,
                 now);

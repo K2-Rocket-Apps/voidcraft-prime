@@ -100,7 +100,7 @@ public final class AxEffects {
         });
         AxLightPass.register();
         WorldRenderEvents.AFTER_TRANSLUCENT.register(ctx -> {
-            if (!LIVE.isEmpty()) {
+            if (!LIVE.isEmpty() || PersonalWeaponClientState.hasBeams()) {
                 AxLightPass.draw(ctx, LIVE);
             }
         });
