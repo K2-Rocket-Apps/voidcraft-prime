@@ -48,6 +48,7 @@ import dev.voidcraft.model.firecontrol.FireResult;
 import dev.voidcraft.model.firecontrol.FireTargetRelation;
 import dev.voidcraft.model.lock.LockState;
 import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.targeting.AimSpec;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;

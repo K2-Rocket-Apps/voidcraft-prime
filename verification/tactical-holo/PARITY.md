@@ -132,6 +132,31 @@ The extras disappeared on POWER because the selectable list still ended at sixte
 - [ ] Live contacts, friendly orders and link consent still need a multiplayer comparison.
       Preserve non-disclosure of unearned names, integrity, internal parts and threat data.
 
+## Follow-up captures
+
+- [x] Run 25 recorded nine shots and eight hits. Run 26 recorded 1,502 frames and nine
+      hits in nine shots. Both exercised the direct PHASERS key and received a BOW response.
+      The paired tour still shows fewer lit parts on Strake, a different view of its bow and
+      missing motion on the gun table. The demo has 142 parts. The first game map held 64.
+- [x] Run 27 recorded 1,952 frames. The paired review at 1x and 0.25x covered all six
+      pages plus POWER, FIRE, CUT and RESTORE. At 1.99 s the demo already shows the internals.
+      The game had applied a second reveal delay. Start the part clock on discovery.
+      The reveal and POWER intervals measured -33.4 and -30.1 dBFS, with WARNING playing
+      over both. Compare again with the revised warning and turret levels.
+- [ ] Run 27 failed in game despite a successful Gradle exit. The disclosed extra rows
+      oscillated between 96, 48 and zero. The server confirmed marker 60, then the
+      designation disappeared before ALL LIKE returned. The gun card never received a
+      reply. Verify an uninterrupted selection beyond index 63 and all matching parts.
+      Check observer-specific progress, 64-record scan budget and 200-tick analysis expiry.
+- [x] 435 focused tests passed at d0f87d7e2. Format, architecture and pin checks passed.
+- [ ] Compare the revised camera transition, manual rotation, FIRE and HOLD on CAMERA,
+      optical hit tracking and the red name tag during a real volley. Do not assume that
+      a visible beam names its victim. Use only the resolved contact from the firing seat.
+- [ ] Verify mount lights and shot paths against own-ship block centres, observe a real
+      shield charge drop and review the target bearing on the projection table.
+- [ ] Verify the FLEET link request, acceptance, target assignment and withdrawal from
+      two active Tactical seats. Test when the second seat lacks its own contact.
+
 ## Handover
 
 - [ ] No unexplained visual, audio or functional differences in the paired review.

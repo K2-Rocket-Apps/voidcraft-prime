@@ -33,6 +33,7 @@ final class BridgeTable {
     private final TacticalParts components = new TacticalParts();
     private boolean partDepth;
     dev.voidcraft.client.tactical.holo.WeaponFamily gun;
+    private final TacticalBarrels barrels = new TacticalBarrels();
     private final TacticalMarks marks = new TacticalMarks();
     private final long[] found = new long[144];
     private dev.voidcraft.model.firecontrol.FireResult lastResult;
@@ -409,6 +410,7 @@ final class BridgeTable {
                     mesh = BoxMesh.closeUp(voxels.sizeX(), voxels.sizeY(), voxels.sizeZ(), voxels::occupied);
                 }
                 surface = new TacticalSurface(mesh, voxels);
+                barrels.build(f.own.orElseThrow(), voxels == null ? null : voxels.extent());
             } else if (target != null) {
                 var hull = target.silhouette();
                 surface = new TacticalSurface(BoxMesh.closeUp(hull.sizeX(), hull.sizeY(), hull.sizeZ(),
@@ -534,13 +536,18 @@ final class BridgeTable {
                 }
             }
         });
+        if (own && !f.ownRipples.isEmpty()) {
+            var ripple = f.ownRipples.get(f.ownRipples.size() - 1);
+            strikeAt = ripple.atMs();
+            struck = new dev.voidcraft.model.space.ModelVector(ripple.dx(), ripple.dy(), ripple.dz());
+        }
         double since = (f.nowMs - strikeAt) * .001;
         double wave = !calm && aimed && build >= 1 ? (f.nowMs - screen.focusAt) / 340.0 : -1;
         g.pass(BridgePrograms.HULL);
         surface.illuminate(own, shields, screen.tab, TargetDesk.aim(f), (f.nowMs - screen.focusAt) * .001,
                 dt, still);
         boolean depth = surface.render(g, camera, build, high, glass, wave,
-                !calm && flashHull ? Math.exp(-since * 6) : 0,
+                calm ? 0 : own ? Math.max(0, 1 - since * 3) * .6 : flashHull ? Math.exp(-since * 6) : 0,
                 yaw, pitch, centreX, centreY, own ? shields ? blend(0x4a90b8, shieldTint(), .25)
                         : 0x4c84b0 : 0x3c8fb4, own, shields);
         try {
@@ -554,8 +561,14 @@ final class BridgeTable {
                         slice >= .99 ? struck : null, since, lastResult);
             } else if (own && !shields) {
                 g.pass(BridgePrograms.GLASS);
-                for (var mount : f.own.orElseThrow().mounts()) {
-                    double r = surface.unit * (236. / 255.) * 1.13;
+                barrels.observe(f.ship.orElse(-1L), f.nowMs);
+                for (var mount : barrels.lamps()) {
+                    double min = f.own.orElseThrow().metres() > 150 ? .95 : 1.2;
+                    double r = surface.unit * (mount.family() == dev.voidcraft.client.tactical.holo.WeaponFamily.SPINAL
+                            ? 150 : 118) * 2.26 / 255.;
+                    if (project(mount.x(), mount.y(), mount.z(), a)) {
+                        r = Math.max(r, min * g.k / a[3]);
+                    }
                     boolean defense = mount.family() == dev.voidcraft.client.tactical.holo.WeaponFamily.POINT_DEFENSE;
                     boolean chosen = mount.family() == gun;
                     var card = f.board.card(mount.family());
@@ -564,7 +577,7 @@ final class BridgeTable {
                             : gun != null && !chosen ? .10 : loading ? .42 : 1;
                     if (alpha > 0) {
                         cube(mount.x(), mount.y(), mount.z(), r, BridgeIcon.tint(mount.family()),
-                                alpha, chosen ? 1 : 0);
+                                alpha, !calm && barrels.hot(mount, f.nowMs) ? 4 : chosen ? 1 : 0);
                     }
                 }
                 components.draw(g, camera, yaw, pitch, centreX, centreY, surface.unit, .65);
@@ -605,11 +618,73 @@ final class BridgeTable {
             if (charged && age > 1.8 && slice >= .99) {
                 shell(surface.radius, shields, Math.min(1, (age - 1.8) / .7), aimed, calm ? 10 : since, depth);
             }
+            if (own) {
+                ownSignals(f, shields, calm, lift, scale);
+            }
         } finally {
             if (depth) {
                 TacticalSurface.clearDepth();
             }
         }
+    }
+
+    private void ownSignals(TacticalHoloFrame f, boolean shields, boolean calm, double lift, double scale) {
+        g.pass(BridgePrograms.PROJECTION);
+        g.p.additive();
+        if (!calm && !shields) {
+            for (var shot : barrels.shots()) {
+                var m = shot.lamp();
+                double alpha = 1 - (f.nowMs - shot.at()) / 500.;
+                int tint = BridgeIcon.tint(m.family());
+                if (project(m.x(), m.y(), m.z(), a)) {
+                    double len = 3 / scale;
+                    line(m.x(), m.y(), m.z(), m.x() + shot.dx() * len, m.y() + shot.dy() * len,
+                            m.z() + shot.dz() * len, tint, alpha, .014 * a[3] / scale);
+                    g.p.bloom(a[0], a[1], .09 * a[3] / scale, tint, alpha);
+                }
+            }
+        }
+        if (!calm) {
+            for (var hit : f.ownRipples) {
+                double hot = 1 - (f.nowMs - hit.atMs()) / 250.;
+                if (hot > 0) {
+                    var radius = surface.radius;
+                    line(hit.dx() * 3, hit.dy() * 3, hit.dz() * 3, hit.dx() * radius[0],
+                            hit.dy() * radius[1], hit.dz() * radius[2], 0xff6a5a, hot, 1.8 * g.k);
+                }
+            }
+        }
+        var target = f.designated;
+        if (target != null && target.positioned()) {
+            var m = f.ownRotation;
+            double x = target.positionX() - f.ownX;
+            double y = target.positionY() - f.ownY;
+            double z = target.positionZ() - f.ownZ;
+            double dx = m[0] * x + m[3] * y + m[6] * z;
+            double dz = m[2] * x + m[5] * y + m[8] * z;
+            double len = Math.hypot(dx, dz);
+            if (len > .01) {
+                int tint = f.relationRgb(target.relation().orElse(null));
+                dx /= len * scale;
+                dz /= len * scale;
+                double floor = (-.61 - lift) / scale;
+                double phase = f.config.motionReduced() ? 0 : g.time * 1.6;
+                for (int i = 0; i < 9; i++) {
+                    double from = .62 + i * .05, to = from + .025;
+                    line(dx * from, floor, dz * from, dx * to, floor, dz * to, tint,
+                            .4 + .6 * ((phase - i * .111 + 1) % 1), 1.25 * g.k);
+                }
+                if (project(dx * 1.16, floor, dz * 1.16, a)) {
+                    g.pass(BridgePrograms.GLASS);
+                    String name = f.designatedLabel().getString().toUpperCase(java.util.Locale.ROOT);
+                    double w = Math.min(area.w() - 8 * g.k, length(name) * g.k);
+                    double tx = Math.max(area.x() + g.u(4) + w / 2, Math.min(area.right() - g.u(4) - w / 2, a[0]));
+                    double ty = Math.max(area.y() + g.u(30), Math.min(area.bottom() - g.u(20), a[1]));
+                    g.print(name, tx, ty, w, 1, tint, 1);
+                }
+            }
+        }
+        g.pass(BridgePrograms.GLASS);
     }
 
     boolean face(int side, double[] out) {
