@@ -14,6 +14,35 @@ import org.junit.jupiter.api.Test;
 
 class TacticalSegmentTest {
     @Test
+    void shieldPathNeedsTheObservedFaceAndOnlyOpensOnZeroCharge() {
+        assertTrue(BridgeTable.shieldPath(-1, 0, 1, false) == null);
+        assertTrue(BridgeTable.shieldPath(6, 0, 1, false) == null);
+        assertTrue(BridgeTable.shieldPath(0, -.001, 1, false) == null);
+        var blocked = BridgeTable.shieldPath(1, .001, Math.PI / 4, false);
+        assertFalse(blocked.open());
+        assertEquals(.4, blocked.pulse(), 1e-9);
+        assertEquals(1, BridgeTable.shieldPath(1, 1, Math.PI / 4, true).pulse());
+        var open = BridgeTable.shieldPath(4, 0, .5, false);
+        assertTrue(open.open());
+        assertEquals(1, open.axis().y());
+        assertEquals(1, open.pulse());
+        assertEquals(.4, open.travel(), 1e-9);
+        assertEquals(0, BridgeTable.shieldPath(4, 0, .5, true).travel());
+    }
+
+    @Test
+    void shieldApproachHasSixDashesOrTwelveContiguousSteps() {
+        var blocked = BridgeTable.shieldPath(0, 1, 0, false);
+        var open = BridgeTable.shieldPath(0, 0, 0, false);
+        assertEquals(1.15 * 1.95, blocked.radius(0), 1e-9);
+        assertEquals(.62 * 1.95, blocked.radius(1), 1e-9);
+        for (int i = 0; i < 12; i++) {
+            assertEquals(i % 2 == 0, blocked.lit(i));
+            assertTrue(open.lit(i));
+        }
+    }
+
+    @Test
     void disabledHullPitchesAndRollsAroundItsOwnCentreWhileTheDeskRemainsLevel() {
         var desk = HoloCam.orbit(3, 4, 800, 410, 2.35, .36, 3.7, .08, -.14, .04, 1.2);
         double roll = .34, pitch = roll * .35;

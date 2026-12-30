@@ -413,7 +413,7 @@ final class BridgeTactical {
         table.selectedFace = face;
         if (page == HoloPage.TARGET) {
             for (int i = 0; i < 6; i++) {
-                table.charge[i] = facePercent(i) * .01;
+                table.charge[i] = facePermille(i) * .001;
             }
         }
         if (!screen.bound()) {
@@ -2109,6 +2109,11 @@ final class BridgeTactical {
     }
 
     private long facePercent(int side) {
+        long charge = facePermille(side);
+        return charge <= 0 ? charge : Math.max(1, Math.round(charge / 10.));
+    }
+
+    private long facePermille(int side) {
         var held = contact(f);
         if (held == null) {
             return -1;
@@ -2117,7 +2122,7 @@ final class BridgeTactical {
         var states = held.entriesOf(dev.voidcraft.model.sensor.KnowledgeField.SHIELD_REGION_CHARGE);
         if (states.size() == 6
                 && states.get(side).value() instanceof dev.voidcraft.model.sensor.DisclosedValue.Exact q) {
-            return Math.round(q.value() / 10.0);
+            return q.value() >= 0 && q.value() <= 1000 ? q.value() : -1;
         }
         int seen = 0, mask = 0;
         long value = 0;
@@ -2132,7 +2137,7 @@ final class BridgeTactical {
             mask = named.mask();
             seen |= 1 << named.face();
             if (side == named.face()) {
-                value = Math.round(named.permille() / 10.);
+                value = named.permille();
             }
         }
         return seen != 0 && mask == seen ? value : -1;

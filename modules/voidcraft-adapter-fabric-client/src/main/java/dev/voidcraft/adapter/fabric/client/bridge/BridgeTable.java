@@ -848,7 +848,11 @@ final class BridgeTable {
             }
             if (own) {
                 ownSignals(f, shields, calm, lift, scale);
-            } else if (target != null && observerSpot(desk, area, observerFace, scale, lift, g.k, a)) {
+            } else if (target != null && observerFace >= 0 && observerFace < charge.length) {
+                approach(shieldPath(observerFace, charge[observerFace], g.time, calm), scale);
+                if (!observerSpot(desk, area, observerFace, scale, lift, g.k, a)) {
+                    return;
+                }
                 g.pass(BridgePrograms.GLASS);
                 g.p.ring(a[0], a[1], g.k, CYAN, .6, 2 * g.k);
                 double alpha = g.p.alpha;
@@ -863,6 +867,54 @@ final class BridgeTable {
                 TacticalSurface.clearDepth();
             }
         }
+    }
+
+    record ShieldPath(dev.voidcraft.model.space.ModelVector axis, boolean open, double pulse, double travel) {
+        double radius(double t) {
+            return (1.15 - .53 * t) * 1.95;
+        }
+
+        boolean lit(int step) {
+            return open || step % 2 == 0;
+        }
+    }
+
+    // The scan discloses a face, not an exact incoming vector. Use its centre even on a vertical approach.
+    static ShieldPath shieldPath(int face, double strength, double time, boolean calm) {
+        if (face < 0 || face >= 6 || !(strength >= 0 && strength <= 1)) {
+            return null;
+        }
+        boolean open = strength == 0;
+        var axis = dev.voidcraft.model.shield.ShieldRegion.values()[face].outwardAxis();
+        return new ShieldPath(axis, open, open || calm ? 1 : .7 + .3 * Math.sin(time * 6),
+                open && !calm ? (time * .8) % 1 : 0);
+    }
+
+    private void approach(ShieldPath path, double scale) {
+        if (path == null) {
+            return;
+        }
+        g.pass(BridgePrograms.PROJECTION);
+        g.p.additive();
+        var axis = path.axis();
+        int tint = path.open() ? GREEN : RED;
+        for (int i = 0; i < 12; i++) {
+            if (!path.lit(i)) {
+                continue;
+            }
+            double start = path.radius(i / 12.) / scale, end = path.radius((i + 1) / 12.) / scale;
+            if (project(axis.x() * start, axis.y() * start, axis.z() * start, a)
+                    && project(axis.x() * end, axis.y() * end, axis.z() * end, b)) {
+                g.p.line(a[0], a[1], b[0], b[1], tint, .85 * path.pulse(), .003 * (a[3] + b[3]) / scale);
+            }
+        }
+        for (int i = 0; i < (path.open() ? 2 : 1); i++) {
+            double r = path.radius(i == 0 ? 1 : path.travel()) / scale;
+            if (project(axis.x() * r, axis.y() * r, axis.z() * r, a)) {
+                g.p.bloom(a[0], a[1], (i == 0 ? .035 : .03) * a[3] / scale, tint, .9 * path.pulse());
+            }
+        }
+        g.p.normal();
     }
 
     // Use the centre of the disclosed sector. A vertical sector gives us no direction
