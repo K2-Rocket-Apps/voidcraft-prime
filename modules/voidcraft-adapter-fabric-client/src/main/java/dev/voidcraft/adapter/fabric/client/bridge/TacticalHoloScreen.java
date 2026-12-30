@@ -1180,7 +1180,25 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         return bridge.buildMillis();
     }
 
-    /** @return the frame last drawn, for the live harness; empty before the first */
+    /** @return the seat's observed aim and health for the live fight log */
+    public String harnessAim() {
+        var f = frame;
+        if (f == null || f.designated == null || !f.seatDesignates() || f.reportHeldTicks > 40) {
+            return "unavailable";
+        }
+        int index = f.science.flatMap(report -> report.solution())
+                .filter(s -> !s.staleSubsystem() && s.contact().equals(f.designated.token()))
+                .map(s -> s.subsystemIndex().orElse(-1)).orElse(-1);
+        var rows = TargetDesk.tableParts(f);
+        if (index < 0 || index >= rows.size()) {
+            return "unresolved " + index;
+        }
+        var part = rows.get(index);
+        return "slot=" + index + " name=" + part.name().getString() + " health=" + part.hp()
+                + " observedCell=" + part.cell();
+    }
+
+    /** @return the frame last drawn, for the live harness, empty before the first */
     public String harnessState() {
         TacticalHoloFrame f = frame;
         if (f == null) {

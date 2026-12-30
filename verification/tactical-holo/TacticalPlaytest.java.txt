@@ -51,6 +51,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
 
     private Phase phase = Phase.TITLE;
     private final Capture capture = new Capture();
+    private String observedAim = "";
     private static final boolean RANGE = "1".equals(System.getenv("VOIDCRAFT_TACTICAL_RANGE"));
     private static final String SCENARIO = RANGE ? "tactical-range" : "tactical";
     private static final boolean ENDURANCE = SMOKE && "1".equals(System.getenv("VOIDCRAFT_TACTICAL_ENDURANCE"));
@@ -190,6 +191,13 @@ public final class TacticalPlaytest implements ClientModInitializer {
                 }
             }
             if (phase == Phase.ANSWER) {
+                if (client.screen instanceof TacticalHoloScreen holo && elapsed % 2 == 0) {
+                    String aim = holo.harnessAim();
+                    if (!observedAim.equals(aim)) {
+                        LOG.info("TACTICALTEST focus={} {}", elapsed, aim);
+                        observedAim = aim;
+                    }
+                }
                 FireResultClientState.salvo(ship).filter(s -> s.sequence() > previousSalvo).ifPresent(result -> {
                     int fired = result.total(SalvoCount.FIRED);
                     int hit = result.total(SalvoCount.HIT);
@@ -204,7 +212,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
             if (ENDURANCE && phase == Phase.ANSWER && elapsed % 40 == 0
                     && client.screen instanceof TacticalHoloScreen holo) {
                 var impact = FireResultClientState.tacticalImpact(ship);
-                LOG.info("TACTICALTEST sustain={} {} impact={}", elapsed, holo.harnessState(), impact);
+                LOG.info("TACTICALTEST sustain={} {} {} impact={}", elapsed, holo.harnessState(), observedAim, impact);
                 if (!holo.harnessState().contains("firing=true") && elapsed >= 240) {
                     wait = Math.min(wait, 40);
                 } else if (elapsed % 120 == 0 && elapsed >= 240 && wait > 80) {
