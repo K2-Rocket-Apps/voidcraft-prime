@@ -65,6 +65,7 @@ public record IntegratedTerrainSnapshot(NoiseBasedChunkGenerator generator, Leve
     }
 
     public static void blockChanged(LevelChunk chunk, BlockPos pos) {
+        RemoteTerrainService.blockChanged(chunk, pos); // Issue #1002: pages a server sent are stale
         if (chunk.getLevel() instanceof ServerLevel level && level.dimension() == Level.OVERWORLD) {
             var snapshot = forServer(level.getServer());
             if (snapshot != null

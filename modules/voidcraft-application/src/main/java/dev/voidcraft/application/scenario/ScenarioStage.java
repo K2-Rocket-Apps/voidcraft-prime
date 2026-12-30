@@ -77,6 +77,50 @@ public interface ScenarioStage {
     boolean areaLoaded(DimensionKey dimension, int minX, int minZ, int maxX, int maxZ);
 
     /**
+     * {@link #areaLoaded}, for a rectangle {@link #forceLoadInBackground forced in the background} that a caller is
+     * waiting on: the world's chunk system is first given a bounded share of this tick to finish it. Minecraft
+     * finishes such a chunk (reads it, makes it whole) only in the server's spare time between ticks, so on a server
+     * whose ticks fill their time a rectangle nobody demands never loads, however far or near a player stands
+     * (Fault 3 of the 2026-12-28 far-ship gallery: a Tempest's shipyard, 218 of 228 chunks half made after 600 ticks).
+     *
+     * <p>A stage whose loads cost nothing has nothing to finish; that is what this default does.
+     *
+     * @param dimension the dimension
+     * @param minX lowest block x
+     * @param minZ lowest block z
+     * @param maxX highest block x
+     * @param maxZ highest block z
+     * @return true when all of it is loaded
+     */
+    default boolean finishLoading(DimensionKey dimension, int minX, int minZ, int maxX, int maxZ) {
+        return areaLoaded(dimension, minX, minZ, maxX, maxZ);
+    }
+
+    /**
+     * How many of the chunks under a rectangle have loaded, for a wait that judges whether loading is still moving
+     * rather than how long it has taken: the work it waits on runs at whatever speed the machine and the server's
+     * load allow (Fault 3, 2026-12-28).
+     *
+     * @param dimension the dimension
+     * @param minX lowest block x, inclusive
+     * @param minZ lowest block z, inclusive
+     * @param maxX highest block x, inclusive
+     * @param maxZ highest block z, inclusive
+     * @return chunks of the rectangle that {@link #areaLoaded} reads as loaded
+     */
+    default int loadedChunks(DimensionKey dimension, int minX, int minZ, int maxX, int maxZ) {
+        int loaded = 0;
+        for (int cz = minZ >> 4; cz <= maxZ >> 4; cz++) {
+            for (int cx = minX >> 4; cx <= maxX >> 4; cx++) {
+                if (areaLoaded(dimension, cx << 4, cz << 4, (cx << 4) + 15, (cz << 4) + 15)) {
+                    loaded++;
+                }
+            }
+        }
+        return loaded;
+    }
+
+    /**
      * The highest non-air block in every column of a rectangle, which must be loaded.
      *
      * <p>Read from the world-surface heightmap, so everything above the answer is air in every

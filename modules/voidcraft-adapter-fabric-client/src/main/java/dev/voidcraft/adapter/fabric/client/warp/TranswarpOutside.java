@@ -86,6 +86,20 @@ final class TranswarpOutside implements WarpPainter {
                 + hole[2] * hole[2]), by.length() * 1.2);
     }
 
+    @Override
+    public double through(boolean in) {
+        return in ? TranswarpMotion.HOLE_AHEAD : TranswarpMotion.HOLE_BEHIND;
+    }
+
+    @Override
+    public float[] shine(double clock, boolean in, boolean dim) {
+        TranswarpMotion.Blow blow = TranswarpMotion.blow(in ? clock : Double.NaN, in ? Double.NaN : clock, false);
+        double open = (in ? TranswarpMotion.wayIn(clock) : TranswarpMotion.wayOut(clock)).open();
+        double knock = blow == null ? 0 : blow.strength() * Math.exp(-blow.clock() * 3);
+        float glow = (float) ((knock > 0.12 ? knock * 4 : open * (in ? 1.6 : 1.8)) * (dim && knock > 0.12 ? 0.25 : 1));
+        return new float[] {glow, 0.38f * glow, 0.9f * glow};
+    }
+
     /** @return how much of this warp there is to see now, 0 to 1, for the glow and the corners */
     private static double amount(double clock, boolean in) {
         return in ? WarpMotion.ease(-3.4, -1.9, clock)
@@ -106,8 +120,9 @@ final class TranswarpOutside implements WarpPainter {
             boolean in, long now, boolean calm, boolean dim) {
         double la = by.length();
         double seen = amount(clock, in);
-        WarpLight.corners(seen);
-        WarpLight.glow(seen);
+        double near = WarpLight.nearness(by.at(camera, 0, 0, 0), la);
+        WarpLight.corners(seen * near);
+        WarpLight.glow(seen * near);
         TranswarpMotion.Blow blow = TranswarpMotion.blow(in ? clock : Double.NaN, in ? Double.NaN : clock, false);
         if (blow != null && !calm) {
             WarpLight.tiles(context, by.at(camera, 0, 0, blow.along() * la), blow.size() * la,
@@ -130,12 +145,9 @@ final class TranswarpOutside implements WarpPainter {
         if (cut) {
             WarpLight.cut(context, turned, centre, p.stretch(), plane, in ? 1 : -1);
         }
-        double open = (in ? TranswarpMotion.wayIn(clock) : TranswarpMotion.wayOut(clock)).open();
-        double knock = blow == null ? 0 : blow.strength() * Math.exp(-blow.clock() * 3);
-        float glow = (float) ((knock > 0.12 ? knock * 4 : open * (in ? 1.6 : 1.8)) * (dim && knock > 0.12 ? 0.25 : 1));
         WarpLight.hull(context, ship, turned, centre, p.stretch(), now / 1e9, new WarpLight.HullLight(seen,
                 WarpLight.KEY_SPACE, WarpLight.SIDE_SPACE, RIM, new double[] {0, 0, plane + la * (in ? -0.4 : 0.3)},
-                new float[] {glow, 0.38f * glow, 0.9f * glow}), cut ? plane : Double.NaN, in ? 1 : -1);
+                shine(clock, in, dim)), cut ? plane : Double.NaN, in ? 1 : -1);
         if (!cut && p.stretch() < 1.05) {
             WarpWindows.draw(context, Minecraft.getInstance().level, ship, seen);
         }
