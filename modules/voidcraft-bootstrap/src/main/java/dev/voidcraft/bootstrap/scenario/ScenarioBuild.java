@@ -560,6 +560,8 @@ public final class ScenarioBuild {
                         return;
                     }
                     int before = arena.stream().mapToInt(forced -> forced.chunks().size()).sum();
+                    java.util.Set<Long> held = new java.util.HashSet<>();
+                    arena.forEach(forced -> held.addAll(forced.chunks()));
                     // Released first: a stage forces only a chunk it does not already hold, so a pad's chunks
                     // would otherwise be left out of the new hold and unloaded with the arena.
                     arena.forEach(ctx.stage()::release);
@@ -567,9 +569,10 @@ public final class ScenarioBuild {
                     try {
                         Optional<BlockRegion> surveyed = ctx.site().map(ArenaSite::volume);
                         for (BlockRegion ground : ctx.ground()) {
-                            BlockRegion hold = groundHold(ground, surveyed);
-                            kept.add(ctx.stage().forceLoad(ctx.dimension(),
-                                    hold.min().x(), hold.min().z(), hold.max().x(), hold.max().z()));
+                            for (BlockRegion strip : heldRuns(groundHold(ground, surveyed), ground, held)) {
+                                kept.add(ctx.stage().forceLoad(ctx.dimension(),
+                                        strip.min().x(), strip.min().z(), strip.max().x(), strip.max().z()));
+                            }
                         }
                     } finally {
                         ctx.arenaChunks(kept);
@@ -609,6 +612,39 @@ public final class ScenarioBuild {
         }
         return BlockRegion.between(new BlockCell(minX, ground.min().y(), minZ),
                 new BlockCell(maxX, ground.max().y(), maxZ));
+    }
+
+    /**
+     * The chunks of one pad's {@link #groundHold} to force again once the arena is released: those the run held, and
+     * every chunk of the pad itself, as runs of whole chunks along x, one row of chunks at a time. What the run held
+     * need not be its surveyed arena (a spawn in open space holds only its clearance boxes), so this, and not the
+     * survey, is what makes "never more than it held" true by construction.
+     *
+     * @param hold the pad's hold, from {@link #groundHold}
+     * @param ground the pad or pylon
+     * @param held the packed chunks the run held, {@code (x & 0xffffffffL) | ((long) z << 32)}
+     * @return chunk-aligned regions, at the pad's height
+     */
+    static List<BlockRegion> heldRuns(BlockRegion hold, BlockRegion ground, java.util.Set<Long> held) {
+        List<BlockRegion> runs = new ArrayList<>();
+        int y = ground.min().y();
+        for (int cz = hold.min().z() >> 4; cz <= hold.max().z() >> 4; cz++) {
+            int start = Integer.MIN_VALUE;
+            for (int cx = hold.min().x() >> 4; cx <= (hold.max().x() >> 4) + 1; cx++) {
+                boolean keep = cx <= hold.max().x() >> 4
+                        && (held.contains((cx & 0xffffffffL) | ((long) cz << 32))
+                                || (cx >= ground.min().x() >> 4 && cx <= ground.max().x() >> 4
+                                        && cz >= ground.min().z() >> 4 && cz <= ground.max().z() >> 4));
+                if (keep && start == Integer.MIN_VALUE) {
+                    start = cx;
+                } else if (!keep && start != Integer.MIN_VALUE) {
+                    runs.add(BlockRegion.between(new BlockCell(start << 4, y, cz << 4),
+                            new BlockCell(((cx - 1) << 4) + 15, y, (cz << 4) + 15)));
+                    start = Integer.MIN_VALUE;
+                }
+            }
+        }
+        return runs;
     }
 
     /**
