@@ -15,17 +15,9 @@ import java.util.Optional;
  * issue means by discovering subsystem data "from physical indexed state" rather than from a
  * sensor-only mirror that could drift.
  *
- * <p>What is absent is as deliberate as what is present. This issue ships the two contributors
- * whose sources exist and are safe to read here: physical components and the shield bank.
- * {@code HULL_INTEGRITY_BAND}, {@code CARGO_MANIFEST}, {@code CREW_COUNT}, and
- * {@code INTERNAL_LAYOUT} get no contributor, for three different reasons worth stating rather
- * than leaving to inference. There is no cargo system yet, so a manifest would be invented. There
- * is no per-ship hull integrity aggregate yet, and building one inside a sensor issue would be the
- * unrelated scope AGENTS.md forbids. And compartment layout is already behind
- * {@code PermissionedCompartmentInspector} precisely because interior layout is what an enemy must
- * not be able to ask for — so {@code INTERNAL_LAYOUT} has to arrive through that permission
- * boundary rather than around it. Per ADR-0031 Decision D3, a field with no contributor discloses
- * nothing at all, which is the correct answer in all four cases and not a silently reduced one.
+ * <p>Only installed contributors can originate a value. The production Tactical hull band uses
+ * the structural counts already maintained by combat status. A missing count stays unknown.
+ * Compartment layout stays behind the permissioned inspector and is never inferred from a scan.
  */
 public final class PhysicalTruthAssembler {
 
