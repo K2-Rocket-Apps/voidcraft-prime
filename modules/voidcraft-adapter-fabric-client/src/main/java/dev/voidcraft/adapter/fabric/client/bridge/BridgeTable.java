@@ -21,6 +21,7 @@ import org.lwjgl.opengl.GL11;
 final class BridgeTable {
     private final double[] a = new double[4], b = new double[4], c = new double[4], d = new double[4];
     private long token = -1, born;
+    final TacticalReveal reveal = new TacticalReveal();
     private BridgeGlass g;
     private HoloCam camera;
     private Box area;
@@ -458,9 +459,10 @@ final class BridgeTable {
         var previous = inventory;
         updateSurface(f, own, target, parts);
         long next = surface == null ? -1 : own ? -2 : f.designated.token().value();
-        if (next != token) {
+        boolean changed = next != token;
+        if (changed) {
             token = next;
-            born = last = touched = f.nowMs;
+            born = last = touched = f.nowMs - reveal.lead(next, f.nowMs, f.config.motionReduced());
             java.util.Arrays.fill(found, -1);
             touched -= own ? 5000 : 3000;
             spin = glass = 0;
@@ -480,7 +482,7 @@ final class BridgeTable {
                 screen.targetPitch = .36;
             }
         }
-        if (target != null && (inventory != previous || born == f.nowMs)) {
+        if (target != null && (inventory != previous || changed)) {
             // Sense starts the clock at discovery, even while the hull is still assembling.
             // Later health updates keep that clock. Losing disclosure forgets the part.
             for (int i = 0; i < inventory.size(); i++) {
@@ -511,11 +513,11 @@ final class BridgeTable {
             spin += .1 * dt;
         }
         double strength = own ? shields ? .85 : .16 : aimed || screen.tab == 1 || screen.tab == 3 ? .1 : .30;
-        bubble += (strength - bubble) * (still || born == last ? 1 : 1 - Math.exp(-(own ? 6 : 5) * dt));
+        bubble += (strength - bubble) * (still || changed ? 1 : 1 - Math.exp(-(own ? 6 : 5) * dt));
         double h = area.h() - (own ? 0 : g.u(8));
         double base = Math.min(area.w() * 1.68, h * 1.62);
         boolean slow = age < 2.1 && !aimed && !screen.dragging;
-        double k = still || own && born == last ? 1 : 1 - Math.exp(-dt * (slow ? 2.6 : 9));
+        double k = still || own && changed ? 1 : 1 - Math.exp(-dt * (slow ? 2.6 : 9));
         double s = still || own ? 1 : 1 - Math.exp(-dt * (slow ? 2.4 : 5.5));
         if (aimed) {
             spin = 0;

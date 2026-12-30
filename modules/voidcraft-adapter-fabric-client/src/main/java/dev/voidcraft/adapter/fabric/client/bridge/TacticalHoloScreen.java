@@ -144,6 +144,9 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
     }
 
     void designate(long token) {
+        if (!legacy) {
+            bridge.selecting(token, Util.getMillis());
+        }
         var packet = net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create();
         packet.writeInt(menu.containerId);
         packet.writeLong(token);
@@ -346,6 +349,9 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
 
     void send(int buttonId) {
         if (minecraft != null && minecraft.gameMode != null) {
+            if (!legacy && buttonId == BridgeStationBlockEntity.BUTTON_TACTICAL_DESIGNATE_NEXT) {
+                bridge.selecting(0, Util.getMillis());
+            }
             minecraft.gameMode.handleInventoryButtonClick(menu.containerId, buttonId);
         }
     }

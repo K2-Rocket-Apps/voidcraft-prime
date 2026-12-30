@@ -177,6 +177,11 @@ final class BridgeTactical {
         return targetTable.buildMillis();
     }
 
+    void selecting(long expected, long now) {
+        long current = f != null && f.seatDesignates() ? f.designated.token().value() : -1;
+        targetTable.reveal.request(current, expected, now);
+    }
+
     boolean dragCamera(double x, double y) {
         hand();
         if (page == HoloPage.BATTLESPACE || page == HoloPage.FLEET) {

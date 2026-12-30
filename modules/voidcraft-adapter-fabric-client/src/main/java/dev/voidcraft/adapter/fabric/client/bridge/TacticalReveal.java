@@ -1,0 +1,25 @@
+package dev.voidcraft.adapter.fabric.client.bridge;
+
+/** Local timing only. A request cannot initiate a reveal or supply a silhouette. */
+final class TacticalReveal {
+    private long from;
+    private long wanted;
+    private long at = -1;
+
+    /** Zero denotes NEXT, for which only the server knows the next contact. */
+    void request(long current, long expected, long now) {
+        from = current;
+        wanted = expected;
+        at = now;
+    }
+
+    /** Credit a short round trip once, leaving the assembly visible even after a stall. */
+    long lead(long disclosed, long now, boolean reduced) {
+        if (at < 0 || disclosed <= 0 || disclosed == from || wanted != 0 && wanted != disclosed) {
+            return 0;
+        }
+        long elapsed = now - at;
+        at = -1;
+        return reduced || elapsed > 1000 ? 0 : Math.max(0, Math.min(elapsed, 250));
+    }
+}
