@@ -59,6 +59,7 @@ public final class SpawnCheckShortcut {
             "org.valkyrienskies.mod.mixin.feature.tick_ship_chunks.MixinChunkMap#noPlayersCloseForSpawning",
             "org.valkyrienskies.mod.mixin.server.world.MixinChunkMap#onHasPlayersNearby",
             "dev.voidcraft.adapter.vs.mixin.ChunkMapSpawnCheckMixin#voidcraft$answerWithoutTheConversion");
+    private static final String OWN_MIXIN = "dev.voidcraft.adapter.vs.mixin.ChunkMapSpawnCheckMixin";
     private static final String OVERWRITE = "Lorg/spongepowered/asm/mixin/Overwrite;";
 
     /** Whether no other handler acts on either check, decided on the first chunk asked; {@code null} until then. */
@@ -148,6 +149,20 @@ public final class SpawnCheckShortcut {
         return found;
     }
 
+    /**
+     * Why the shortcut may not answer, given Mixin's record of what targets {@code ChunkMap}: another handler on
+     * either check, or a record that does not even hold the shortcut's own mixin and so cannot be complete.
+     *
+     * @param mixins the record
+     * @return the reasons; empty when the shortcut may answer
+     */
+    public static List<String> refusals(Collection<MixinSource> mixins) {
+        if (mixins.stream().noneMatch(mixin -> mixin.className().equals(OWN_MIXIN))) {
+            return List.of("the record of ChunkMap's mixins does not hold the shortcut's own");
+        }
+        return otherHandlers(mixins);
+    }
+
     private static boolean actsOnACheck(MethodNode method, UnaryOperator<String> remap) {
         List<AnnotationNode> annotations = new ArrayList<>();
         if (method.visibleAnnotations != null) {
@@ -213,8 +228,9 @@ public final class SpawnCheckShortcut {
 
     /**
      * Whether the shortcut may answer at all: no mixin applied to {@code ChunkMap} but the ones it accounts for acts on
-     * either spawning check. Read from Mixin's record of what it applied, once, on the first chunk asked (the class is
-     * loaded by then); anything that cannot be read counts as another handler, so the method answers as before.
+     * either spawning check. Read from Mixin's record of what targets the class, once, on the first chunk asked (the
+     * class is loaded by then); a record without the shortcut's own mixin, or anything that cannot be read, counts as
+     * another handler, so the method answers as before.
      * Server thread only.
      *
      * @return true when the shortcut's answer is the method's
@@ -236,7 +252,7 @@ public final class SpawnCheckShortcut {
                 return false;
             }
             List<MixinSource> applied = new ArrayList<>();
-            for (IMixinInfo mixin : chunkMap.getAppliedMixins()) {
+            for (IMixinInfo mixin : targeting(chunkMap)) {
                 ClassNode node = mixin.getClassNode(0);
                 if (node == null) {
                     LOGGER.warn("spawn check shortcut off: {} could not be read", mixin.getClassName());
@@ -244,9 +260,9 @@ public final class SpawnCheckShortcut {
                 }
                 applied.add(new MixinSource(mixin.getClassName(), node, remapOf(mixin)));
             }
-            List<String> others = otherHandlers(applied);
-            if (!others.isEmpty()) {
-                LOGGER.warn("spawn check shortcut off: other handlers act on ChunkMap's spawning checks: {}", others);
+            List<String> refused = refusals(applied);
+            if (!refused.isEmpty()) {
+                LOGGER.warn("spawn check shortcut off ({} mixins on ChunkMap read): {}", applied.size(), refused);
                 return false;
             }
             LOGGER.info("spawn check shortcut on: {} mixins on ChunkMap, none but the accounted ones on its spawning "
@@ -256,6 +272,22 @@ public final class SpawnCheckShortcut {
             LOGGER.warn("spawn check shortcut off: the mixins on ChunkMap could not be read", unreadable);
             return false;
         }
+    }
+
+    /**
+     * Every mixin that targets the class: the ones Mixin prepared for it (its private {@code mixins}, filled from every
+     * config before the class is woven) and the ones it records as applied. {@code getAppliedMixins} alone came back
+     * empty in a live run, so it cannot be the whole record.
+     */
+    private static java.util.Set<IMixinInfo> targeting(ClassInfo target) throws ReflectiveOperationException {
+        java.util.Set<IMixinInfo> all = new java.util.LinkedHashSet<>();
+        java.lang.reflect.Field prepared = ClassInfo.class.getDeclaredField("mixins");
+        prepared.setAccessible(true);
+        for (Object mixin : (java.util.Set<?>) prepared.get(target)) {
+            all.add((IMixinInfo) mixin);
+        }
+        all.addAll(target.getAppliedMixins());
+        return all;
     }
 
     /** The mixin's configuration's reference map; Mixin's configuration class is not public, its getter is. */

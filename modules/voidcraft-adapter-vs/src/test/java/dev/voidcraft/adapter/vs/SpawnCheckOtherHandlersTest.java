@@ -71,6 +71,25 @@ class SpawnCheckOtherHandlersTest {
                 SpawnCheckShortcut.otherHandlers(mixins));
     }
 
+    @Test
+    @DisplayName("a record of ChunkMap's mixins that does not hold the shortcut's own is incomplete, so the shortcut "
+            + "stays off; with its own and no other handler it answers")
+    void aRecordWithoutTheShortcutItselfIsRefused() {
+        assertEquals(List.of("the record of ChunkMap's mixins does not hold the shortcut's own"),
+                SpawnCheckShortcut.refusals(List.of()));
+        assertEquals(List.of("the record of ChunkMap's mixins does not hold the shortcut's own"),
+                SpawnCheckShortcut.refusals(List.of(mixin("org.valkyrienskies.mod.mixin.server.world.MixinChunkMap",
+                        UnaryOperator.identity(), handler("onHasPlayersNearby", WRAP,
+                                "anyPlayerCloseEnoughForSpawning")))));
+        assertEquals(List.of(), SpawnCheckShortcut.refusals(List.of(mixin(
+                "dev.voidcraft.adapter.vs.mixin.ChunkMapSpawnCheckMixin", UnaryOperator.identity(),
+                handler("voidcraft$answerWithoutTheConversion", INJECT, "anyPlayerCloseEnoughForSpawning")))));
+        assertEquals(List.of("com.other.A#onAny"), SpawnCheckShortcut.refusals(List.of(
+                mixin("dev.voidcraft.adapter.vs.mixin.ChunkMapSpawnCheckMixin", UnaryOperator.identity()),
+                mixin("com.other.A", UnaryOperator.identity(),
+                        handler("onAny", INJECT, "anyPlayerCloseEnoughForSpawning")))));
+    }
+
     private static SpawnCheckShortcut.MixinSource mixin(String name, UnaryOperator<String> remap,
             MethodNode... methods) {
         ClassNode node = new ClassNode();
