@@ -197,12 +197,13 @@ public final class TowScenario implements ScenarioDefinition {
                 r -> starboardUp(r.context(), bastion),
                 r -> new ScenarioReadouts(r.context().systems()).shieldSummary(bastion.ship(r.context()).key())));
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "where", "say where to watch from", r -> {
-            WorldPoint at = new ScenarioReadouts(r.context().systems()).frame(tug.ship(r.context()))
-                    .map(frame -> frame.worldAnchor()).orElse(WorldPoint.ORIGIN);
+            WorldPoint at = towerAt(r, tug);
+            WorldPoint eye = watchFrom(at);
             r.beat(String.format(Locale.ROOT, "%s is at %.0f %.0f %.0f. Watch from about %.0f %.0f %.0f, above"
-                    + " her port quarter.", towerName, at.x(), at.y(), at.z(), at.x() + 30, at.y() + 25,
-                    at.z() - 20));
+                    + " her port quarter.", towerName, at.x(), at.y(), at.z(), eye.x(), eye.y(), eye.z()));
         }));
+        // Tractor v2: whoever started it is put there, with all three emitters still cold, to see them wake.
+        steps.add(ScenarioBuild.watch("watch", r -> watchFrom(towerAt(r, tug)), r -> towerAt(r, tug)));
 
         // 1. A beam does not reach through a holding face.
         steps.add(engage("shield-refused", tug, fit.port(), "port", TractorMode.HOLD, bastion,
@@ -262,6 +263,16 @@ public final class TowScenario implements ScenarioDefinition {
                         shieldedName, runnerName, tally.brokeAtMetres, towedName, tally.reeledToMetres,
                         tally.towedMetres, tally.clearedAtMetres))));
         return steps;
+    }
+
+    private static WorldPoint towerAt(ScenarioRun run, CrewedShip tower) {
+        return new ScenarioReadouts(run.context().systems()).frame(tower.ship(run.context()))
+                .map(frame -> frame.worldAnchor()).orElse(WorldPoint.ORIGIN);
+    }
+
+    /** Above the tower's port quarter, where all three of her beams and the hulls they meet are in sight. */
+    static WorldPoint watchFrom(WorldPoint tower) {
+        return new WorldPoint(tower.x() + 30, tower.y() + 25, tower.z() - 20);
     }
 
     // ------------------------------------------------------------------ the cast (ADR-0138)

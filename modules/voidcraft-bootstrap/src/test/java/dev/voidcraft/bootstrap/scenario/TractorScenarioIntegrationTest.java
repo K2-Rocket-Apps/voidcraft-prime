@@ -10,6 +10,8 @@ import dev.voidcraft.domain.tractor.TractorLinkHook;
 import dev.voidcraft.domain.tractor.TractorViews;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.tractor.TractorEmitterPhase;
+import dev.voidcraft.model.tractor.TractorEmitterSample;
 import dev.voidcraft.model.tractor.TractorFaultCode;
 import java.util.ArrayList;
 import java.util.List;
@@ -109,6 +111,32 @@ class TractorScenarioIntegrationTest {
         assertTrue(run.outcome().startsWith("TOW COMPLETE"), run.outcome());
         DogfightScenarioIntegrationTest.assertBeats(stage, BEATS);
         assertEquals(serverTicks / 4, steps, "exactly one Voidcraft step per four server ticks");
+        manager.stop();
+    }
+
+    @Test
+    @DisplayName("whoever starts the tow watches from plain sight of the Tug, whose three emitters are all still cold")
+    void theWatcherSeesTheTugBeforeHerEmittersWake() {
+        ScenarioHarness harness = towHarness();
+        FakeScenarioStage stage = new FakeScenarioStage(harness.world);
+        ScenarioManager manager = new ScenarioManager(new ScenarioRegistry().register(new TowScenario()),
+                harness.systems, stage);
+        harness.step(null);
+        manager.start("tow", request());
+        ScenarioRun run = manager.active().orElseThrow();
+        harness.runUntil(manager, 12_000, () -> run.lifecycle().ended() || stage.observerMoved(PLAYER));
+        assertTrue(stage.observerMoved(PLAYER), "the watcher was left where they stood: " + run.failure() + "\n"
+                + String.join("\n", stage.announcements()));
+        ScenarioShip tug = run.context().ship(TowScenario.TUG);
+        WorldPoint anchor = new ScenarioReadouts(run.context().systems()).frame(tug).orElseThrow().worldAnchor();
+        WorldPoint eye = stage.observerAt(PLAYER).orElseThrow();
+        double away = Math.sqrt(Math.pow(eye.x() - anchor.x(), 2) + Math.pow(eye.y() - anchor.y(), 2)
+                + Math.pow(eye.z() - anchor.z(), 2));
+        assertTrue(away < 64.0, "the watcher is " + away + " m from the Tug");
+        List<TractorEmitterSample> emitters = harness.tractors.emitterSamples(tug.key(), harness.tick());
+        assertEquals(3, emitters.size(), emitters.toString());
+        assertTrue(emitters.stream().allMatch(emitter -> emitter.phase() == TractorEmitterPhase.COLD),
+                "nothing has woken yet: " + emitters);
         manager.stop();
     }
 

@@ -48,6 +48,8 @@ public final class TractorBeamBroadcastHook implements TractorLinkHook, TractorG
     private final TractorBeamCoordinator coordinator = new TractorBeamCoordinator();
     private final TractorEmitterPublisher emitterPublisher = new TractorEmitterPublisher();
     private final List<TractorGroupEvent> pendingCues = new ArrayList<>();
+    /** Each emitter state and group event sent, in the server log (with {@code -Dvoidcraft.bridgeDiagnostics}). */
+    private final TractorWireDiagnostics diagnostics = new TractorWireDiagnostics();
 
     /**
      * @param server the running server, used to find the players near a beam
@@ -111,6 +113,7 @@ public final class TractorBeamBroadcastHook implements TractorLinkHook, TractorG
         }
         TractorEmitterBroadcast.sendStates(server, live.dimension().namespace(), live.dimension().path(), xyz,
                 new TractorEmitterStatePacket.Payload(sourceId.get(), samples));
+        diagnostics.states(sourceId.get(), samples);
         return true;
     }
 
@@ -130,10 +133,11 @@ public final class TractorBeamBroadcastHook implements TractorLinkHook, TractorG
         for (int index = 0; index < points.size(); index++) {
             put(xyz, index, points.get(index));
         }
-        TractorEmitterBroadcast.sendCue(server, live.dimension().namespace(), live.dimension().path(), xyz,
-                new TractorGroupCue(event.kind(), sourceId.get(), targetId, event.groupId(), event.tick().tick(),
-                        event.lead(), cap(event.members()), cap(event.called()), event.mode(),
-                        event.strainTwentieths(), event.heat(), event.durationTicks(), event.reason()));
+        TractorGroupCue cue = new TractorGroupCue(event.kind(), sourceId.get(), targetId, event.groupId(),
+                event.tick().tick(), event.lead(), cap(event.members()), cap(event.called()), event.mode(),
+                event.strainTwentieths(), event.heat(), event.durationTicks(), event.reason());
+        TractorEmitterBroadcast.sendCue(server, live.dimension().namespace(), live.dimension().path(), xyz, cue);
+        diagnostics.cue(cue);
     }
 
     private Optional<ShipFrame> frameOf(ShipKey ship) {
