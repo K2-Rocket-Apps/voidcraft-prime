@@ -30,6 +30,13 @@ import org.junit.jupiter.api.Test;
  */
 class TacticalButtonIdTest {
     @Test
+    void holdFireIsDistinctFromTheEngagementToggleAndTheViewer() {
+        assertEquals(124, TacticalFireControlButtons.HOLD_FIRE);
+        assertTrue(ViewerButtons.requestOf(TacticalFireControlButtons.HOLD_FIRE).isEmpty());
+        assertTrue(TacticalFireControlButtons.HOLD_FIRE != BridgeStationBlockEntity.BUTTON_TACTICAL_ENGAGE_ALL);
+    }
+
+    @Test
     void familyKeyCanOnlyNameOneOfTheFourBankFamilies() {
         for (var family : BankFamily.values()) {
             assertEquals(family, TacticalGunPacket.family(TacticalGunPacket.key(family)));
@@ -87,6 +94,7 @@ class TacticalButtonIdTest {
         ids.add(TacticalFireControlButtons.ACTIVE);
         ids.add(TacticalFireControlButtons.FOCUSED);
         ids.add(TacticalFireControlButtons.SCAN_TARGET);
+        ids.add(TacticalFireControlButtons.HOLD_FIRE);
         return ids;
     }
 

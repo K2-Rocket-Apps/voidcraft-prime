@@ -865,6 +865,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
                 if (key.press() != null) {
                     if (!legacy) {
                         bridge.motion.press(key.box(), Util.getMillis());
+                        bridge.beginOrder(key.box(), x, y);
                     }
                     key.press().run();
                 }
@@ -889,6 +890,10 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         bridge.motion.release();
+        if (!legacy && button == 0 && frame != null && minecraft != null && page == HoloPage.FLEET) {
+            double unit = minecraft.getWindow().getGuiScale() / frame.layout.unit();
+            bridge.dropOrder(mouseX * unit, mouseY * unit);
+        }
         if (dragging && button == 0 && !slicing && page == HoloPage.TARGET && frame != null
                 && minecraft != null && frame.seatDesignates() && dragToken == frame.designated.token().value()
                 && (legacy ? frame.layout.hero() : bridge.tableBounds()).holds(dragStartX, dragStartY)) {
@@ -1148,6 +1153,22 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
             }
         }
         return aim.selectedSet().equals(expected);
+    }
+
+    /** Drive the existing hit regions, including the ordinary mouse-release path. */
+    public long harnessFleetDrag() {
+        if (legacy || page != HoloPage.FLEET || minecraft == null || frame == null) {
+            return -1;
+        }
+        double[] p = new double[4];
+        long target = bridge.dragTest(p);
+        if (target > 0) {
+            double k = frame.layout.unit() / minecraft.getWindow().getGuiScale();
+            mouseClicked(k * p[0], k * p[1], 0);
+            mouseDragged(k * p[2], k * p[3], 0, k * (p[2] - p[0]), k * (p[3] - p[1]));
+            mouseReleased(k * p[2], k * p[3], 0);
+        }
+        return target;
     }
 
     /** @return time in the current target reveal, or a negative value until the mesh arrives */

@@ -47,7 +47,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
     private static final String WORLD = System.getProperty("voidcraft.tactical.world", "");
     private static final boolean SMOKE = Boolean.getBoolean("voidcraft.tactical.smoke");
 
-    private enum Phase { TITLE, JOIN, BUILD, STAGE, START, BOARD, OPEN, CONTACTS, LOCK, PICK, POWER, FIRE, ANSWER, TOUR, CUT, RESTORE, RESTORED, BLOCKS, PICKED, LIKE, GUN_CARD, GUN_REPLY, LENS, CLEAR, PRESET, ENGAGE, STOP, BLADE, RETURN, NEXT_ECHO, REACQUIRE, REVEALING, VERIFY, DONE }
+    private enum Phase { TITLE, JOIN, BUILD, STAGE, START, BOARD, OPEN, CONTACTS, LOCK, PICK, POWER, FIRE, ANSWER, TOUR, CUT, RESTORE, RESTORED, BLOCKS, PICKED, LIKE, GUN_CARD, GUN_REPLY, LENS, CLEAR, PRESET, ENGAGE, STOP, FLEET_DRAG, FLEET_REPLY, BLADE, RETURN, NEXT_ECHO, REACQUIRE, REVEALING, VERIFY, DONE }
 
     private Phase phase = Phase.TITLE;
     private final Capture capture = new Capture();
@@ -511,6 +511,33 @@ public final class TacticalPlaytest implements ClientModInitializer {
                     return;
                 }
                 grab(client, "14-stopped");
+                client.gameMode.handleInventoryButtonClick(client.player.containerMenu.containerId,
+                        dev.voidcraft.adapter.fabric.bridge.TacticalFireControlButtons.HOLD_FIRE);
+                press(client, GLFW.GLFW_KEY_6);
+                next(Phase.FLEET_DRAG, 34);
+            }
+            case FLEET_DRAG -> {
+                var screen = (TacticalHoloScreen) client.screen;
+                if (!screen.harnessState().contains("engaged=false")) {
+                    throw new IllegalStateException("A repeated HOLD restarted the ship's guns");
+                }
+                heldToken = screen.harnessFleetDrag();
+                if (heldToken <= 0) {
+                    throw new IllegalStateException("No visible hostile for the fleet drag");
+                }
+                next(Phase.FLEET_REPLY, 20);
+            }
+            case FLEET_REPLY -> {
+                var current = ScienceClientState.current().flatMap(s -> s.solution());
+                if (current.isEmpty() || current.get().contact().value() != heldToken) {
+                    if (elapsed > 80) {
+                        throw new IllegalStateException("The fleet drag did not designate the chosen contact");
+                    }
+                    return;
+                }
+                LOG.info("TACTICALTEST fleet drag confirmed={} repeated hold remained off", heldToken);
+                grab(client, "15-fleet-drag");
+                press(client, GLFW.GLFW_KEY_1);
                 next(Phase.VERIFY, 12);
             }
             case BLADE -> {

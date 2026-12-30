@@ -232,7 +232,7 @@ final class BridgeTactical {
 
     private void toggleAll() {
         volley.hold();
-        screen.send(BUTTON_TACTICAL_ENGAGE_ALL);
+        screen.send(engaged() ? TacticalFireControlButtons.HOLD_FIRE : BUTTON_TACTICAL_ENGAGE_ALL);
     }
 
     private void letGo() {
@@ -247,7 +247,7 @@ final class BridgeTactical {
             return volley::hold;
         }
         if (engaged()) {
-            return this::toggleAll;
+            return send(TacticalFireControlButtons.HOLD_FIRE);
         }
         if (!f.seatDesignates() || aim(f) instanceof AimSpec.Centre) {
             return null;
@@ -302,8 +302,11 @@ final class BridgeTactical {
     void render(TacticalHoloFrame frame, Minecraft client) {
         f = frame;
         g = new BridgeGlass(f, motion);
+        fleetSources.clear();
+        fleetDestinations.clear();
         if (page != TacticalHoloScreen.page()) {
             page = TacticalHoloScreen.page();
+            draggingFrom = assign = -1;
             changed = f.nowMs;
             overlay = 0;
         }
@@ -405,6 +408,9 @@ final class BridgeTactical {
             }
         }
         bars();
+        if (overlay == 0 && page == HoloPage.FLEET) {
+            dragOrder();
+        }
         if (overlay != 0) {
             popup();
         }
@@ -572,7 +578,8 @@ final class BridgeTactical {
         } else {
             row(r, 0, t("scan_target"), TacticalFireControlButtons.SCAN_TARGET);
             row(r, 1, t("pursue"), BUTTON_TACTICAL_PURSUE);
-            row(r, 2, t(engaged() ? "hold_fire" : "fight_all"), BUTTON_TACTICAL_ENGAGE_ALL);
+            row(r, 2, t(engaged() ? "hold_fire" : "fight_all"),
+                    engaged() ? TacticalFireControlButtons.HOLD_FIRE : BUTTON_TACTICAL_ENGAGE_ALL);
             row(r, 3, t("release_target"), BUTTON_TACTICAL_RELEASE_TARGET);
             row(r, 4, t("science_mark"), TacticalAimButtons.MARK);
             int slot = 0;
@@ -1509,7 +1516,8 @@ final class BridgeTactical {
                 }
             }
             int extent = g.u(13);
-            g.hit(new Box((int) x - extent, (int) y - extent, 2 * extent, 2 * extent), () -> choose(contact), null);
+            Box dot = new Box((int) x - extent, (int) y - extent, 2 * extent, 2 * extent);
+            mapKey(dot, contact);
             int side = fleet && member(contact.token().value()) ? 1 : contact.relation()
                     .map(relation -> switch (relation) {
                 case FRIENDLY -> 2;
@@ -1559,6 +1567,11 @@ final class BridgeTactical {
         // another leader in a close formation but must never be drawn through its name.
         if (Double.isFinite(ownX)) {
             g.print(t("you"), ownX, ownY, g.u(40), 1, GREEN, 1);
+            if (fleet && !linking) {
+                Box mine = new Box((int) ownX - g.u(14), (int) ownY - g.u(7), g.u(28), g.u(14));
+                source(mine, 0);
+                g.hit(mine, () -> assign = assign == 0 ? -1 : 0, null);
+            }
         }
         for (var entry : labels) {
             var contact = entry.pin().contact();
@@ -1573,7 +1586,7 @@ final class BridgeTactical {
             int padding = fleet ? g.u(10) : 0;
             g.print(caption, label.x() + (w + padding) * .5, label.y() + h * .5, w - 4 - padding,
                     1, contact.selected() ? WHITE : colour, 1);
-            g.hit(label, () -> choose(contact), null);
+            mapKey(label, contact);
         }
         String count = f.contacts.contacts().size() + " " + t("ships_on_sensors");
         g.text(fleet ? t("fleet_view") : t("who_is_around_you") + ": " + count,
@@ -1621,6 +1634,19 @@ final class BridgeTactical {
             case 3 -> diamond((int) x, (int) y, colour);
             case 4 -> g.p.outline(new double[] {x - r, y - r, x + r, y - r, x, y + r}, 3, colour, 1, g.k);
             default -> g.print("?", x, y, 2 * r, 1, colour, 1);
+        }
+    }
+
+    private void mapKey(Box box, OverlayContact ship) {
+        long token = ship.token().value();
+        if (page == HoloPage.FLEET && !linking) {
+            source(box, token);
+            fleetDestinations.put(box, ship);
+        }
+        if (fleetSources.containsKey(box)) {
+            g.hit(box, () -> assign = assign == token ? -1 : token, null);
+        } else {
+            g.hit(box, () -> choose(ship), null);
         }
     }
 
@@ -2403,7 +2429,84 @@ final class BridgeTactical {
 
     private boolean linking;
     private long assign = -1;
-    private int linkOffset;
+    private int linkOffset, rosterOffset;
+    private final java.util.Map<Box, Long> fleetSources = new java.util.IdentityHashMap<>();
+    private final java.util.Map<Box, OverlayContact> fleetDestinations = new java.util.IdentityHashMap<>();
+    private long draggingFrom = -1;
+    private double dragX, dragY;
+
+    private void source(Box bounds, long token) {
+        if (page == HoloPage.FLEET && !linking && (token == 0 || screen.fleet().leading() && member(token))) {
+            fleetSources.put(bounds, token);
+        }
+    }
+
+    void beginOrder(Box bounds, double x, double y) {
+        draggingFrom = fleetSources.getOrDefault(bounds, -1L);
+        dragX = x;
+        dragY = y;
+    }
+
+    private OverlayContact destination(double x, double y) {
+        for (int i = f.keys.size() - 1; i >= 0; i--) {
+            var key = f.keys.get(i);
+            if (key.box().holds(x, y)) {
+                return fleetDestinations.get(key.box());
+            }
+        }
+        return null;
+    }
+
+    /** Test seam for a real mouse drag from YOU to a different hostile ship on the table. */
+    long dragTest(double[] coordinates) {
+        var source = fleetSources.entrySet().stream().filter(e -> e.getValue() == 0)
+                .map(java.util.Map.Entry::getKey).filter(box -> box.x() >= b.x()).findFirst();
+        if (source.isEmpty()) {
+            return -1;
+        }
+        coordinates[0] = source.get().x() + source.get().w() / 2.;
+        coordinates[1] = source.get().y() + source.get().h() / 2.;
+        for (var key : f.keys) {
+            var target = fleetDestinations.get(key.box());
+            if (target == null || target.selected() || target.relation().orElse(null) != IffRelation.HOSTILE
+                    || f.designated != null && f.designated.token().equals(target.token())) {
+                continue;
+            }
+            coordinates[2] = key.box().x() + key.box().w() / 2.;
+            coordinates[3] = key.box().y() + key.box().h() / 2.;
+            if (destination(coordinates[2], coordinates[3]) == target) {
+                return target.token().value();
+            }
+        }
+        return -1;
+    }
+
+    private void dragOrder() {
+        if (draggingFrom < 0 || Math.hypot(f.mouseX - dragX, f.mouseY - dragY) < g.u(4)) {
+            return;
+        }
+        var contact = destination(f.mouseX, f.mouseY);
+        boolean valid = contact != null && contact.relation().orElse(null) == IffRelation.HOSTILE;
+        int tint = valid ? RED : CYAN;
+        orderLine(dragX, dragY, f.mouseX, f.mouseY, tint);
+        g.p.ring(f.mouseX, f.mouseY, g.u(8), tint, .85, g.k);
+    }
+
+    void dropOrder(double x, double y) {
+        long from = draggingFrom;
+        draggingFrom = -1;
+        if (from < 0 || page != HoloPage.FLEET || linking || overlay != 0 || !screen.bound()
+                || Math.hypot(x - dragX, y - dragY) < g.u(4)
+                || from > 0 && (!screen.fleet().leading() || !member(from))) {
+            return;
+        }
+        var target = destination(x, y);
+        assign = -1;
+        if (target != null && target.relation().orElse(null) == IffRelation.HOSTILE) {
+            assign = from;
+            choose(target);
+        }
+    }
 
     private boolean member(long token) {
         return screen.fleet().members().stream().anyMatch(m -> m.contact() == token);
@@ -2443,6 +2546,9 @@ final class BridgeTactical {
                 view.sender(), view.focus(), view.reply())) {
             if (accept && (view.pending() == Action.HOLD || view.pending() == Action.BREAK)) {
                 volley.hold();
+                if (view.pending() == Action.HOLD && engaged()) {
+                    screen.send(TacticalFireControlButtons.HOLD_FIRE);
+                }
             }
             overlay = 0;
         }
@@ -2507,6 +2613,8 @@ final class BridgeTactical {
         sideIcon(own ? 0 : 1, b.x() + g.u(8), y + g.u(9), own ? GREEN : CYAN);
         g.text(own ? t("you") : fleetName(token), b.x() + g.u(15), y + g.u(9), w - g.u(18), INK);
         Runnable pick = own || screen.fleet().leading() ? () -> assign = chosen ? -1 : token : null;
+        source(who, token);
+        source(to, token);
         g.hit(who, pick, null);
         g.button(to, target > 0 ? RED : CYAN, false, pick != null);
         g.text(target > 0 ? "> " + fleetName(target) : t("no_target"), to.x() + g.u(5), y + g.u(5),
@@ -2548,11 +2656,20 @@ final class BridgeTactical {
         y += g.u(7);
         fleetRow(y, 0, selected, Action.NONE);
         y += g.u(20);
-        for (var member : view.members()) {
-            if (y + g.u(84) > b.bottom()) {
-                break;
-            }
+        int capacity = Math.max(1, (b.bottom() - y - g.u(64)) / g.u(20));
+        boolean pages = size > capacity;
+        int rows = pages ? Math.max(1, capacity - 1) : capacity;
+        if (!pages || rosterOffset >= size) {
+            rosterOffset = 0;
+        }
+        for (int i = rosterOffset; i < Math.min(size, rosterOffset + rows); i++) {
+            var member = view.members().get(i);
             fleetRow(y, member.contact(), member.target(), member.order());
+            y += g.u(20);
+        }
+        if (pages) {
+            g.key(new Box(b.x(), y, b.w(), g.u(18)), t("more_ships"), CYAN, false,
+                    () -> rosterOffset = rosterOffset + rows >= size ? 0 : rosterOffset + rows);
             y += g.u(20);
         }
         y += g.u(7);

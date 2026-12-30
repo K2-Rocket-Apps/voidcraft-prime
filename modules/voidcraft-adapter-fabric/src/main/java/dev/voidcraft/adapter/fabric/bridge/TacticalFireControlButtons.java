@@ -19,6 +19,8 @@ public final class TacticalFireControlButtons {
     public static final int FOCUSED = 54;
     /** Borrow one survey array on this seat's designation. This never changes a fire-control array. */
     public static final int SCAN_TARGET = 55;
+    /** HOLD has one meaning even when the crew saw an older engagement report. */
+    public static final int HOLD_FIRE = 124;
 
     private TacticalFireControlButtons() {
     }

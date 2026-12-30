@@ -1400,11 +1400,13 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         // ADR-0087: a crew member at a Helm or Tactical console ENGAGE ALL has taken over presses a control:
         // the console is theirs again, and the automation stands down. ADR-0100: at any console of the ship's
         // Helm or Tactical role, not only the two the automation sits at.
-        boolean engageKey = page.equals(StationRoles.TACTICAL) && buttonId == BUTTON_TACTICAL_ENGAGE_ALL;
+        boolean holdKey = page.equals(StationRoles.TACTICAL) && buttonId == TacticalFireControlButtons.HOLD_FIRE;
+        boolean engageKey = holdKey || page.equals(StationRoles.TACTICAL) && buttonId == BUTTON_TACTICAL_ENGAGE_ALL;
         boolean pursueKey = page.equals(StationRoles.TACTICAL) && buttonId == BUTTON_TACTICAL_PURSUE;
         boolean nullstarAutoKey = page.equals(StationRoles.TACTICAL) && buttonId == BUTTON_TACTICAL_NULLSTAR_AUTO;
         // The key's order is the ship's state as it stands before this press can change it (ADR-0100), read here.
-        boolean engageRunning = engageKey && engageActive();
+        // A HOLD can race another player stopping the same automation. Never turn a stale HOLD into START.
+        boolean engageRunning = holdKey || engageKey && engageActive();
         // ADR-0106: the PURSUE key reads DISENGAGE only while a pursuit runs; pressed while ENGAGE ALL fights
         // everything, it takes the console back and orders the pursuit instead.
         boolean pursuitRunning = pursueKey && engageActive() && engageRules()
