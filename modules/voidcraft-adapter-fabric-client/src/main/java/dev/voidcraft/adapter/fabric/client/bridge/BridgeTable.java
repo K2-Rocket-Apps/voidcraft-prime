@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fabric.client.bridge;
 import static dev.voidcraft.adapter.fabric.client.bridge.BridgeGlass.*;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferBuilder;
 import dev.voidcraft.adapter.fabric.client.sensor.HullSilhouetteClientState;
 import dev.voidcraft.client.tactical.holo.BoxMesh;
 import dev.voidcraft.client.tactical.holo.HoloCam;
@@ -281,28 +282,73 @@ final class BridgeTable {
         g.pass(BridgePrograms.PROJECTION);
     }
 
-    private void stage(double progress, double floor, double radius) {
-        emitter(floor, radius, false);
-        for (int i = 0; i < 12; i++) {
-            double q = i * Math.PI / 6 + g.time * .1;
-            line(Math.cos(q) * radius, floor, Math.sin(q) * radius,
-                    Math.cos(q) * .72, floor + .34 + .25 * (1 - progress),
-                    Math.sin(q) * .72, CYAN, .05 + .4 * (1 - progress), 1);
-        }
-        if (progress >= 1) {
+    // The rise shares the depth of the assembled cells. Width is in table units on either side of the ray.
+    private void light(BufferBuilder buffer, double x, double y, double z, double u, double v, double w,
+            double width, int tint, double alpha) {
+        if (alpha < .004 || !project(x, y, z, starts) || !project(u, v, w, ends)) {
             return;
         }
-        g.pass(BridgePrograms.SCAN);
+        double dx = ends[0] - starts[0], dy = ends[1] - starts[1];
+        double length = Math.hypot(dx, dy);
+        if (length < .001) {
+            return;
+        }
+        int colour = HoloDraw.argb(alpha * g.p.alpha, tint);
+        for (int i = 0; i < 4; i++) {
+            var p = i < 2 ? starts : ends;
+            double d = (i == 0 || i == 3 ? width : -width) * p[3] / length;
+            HoloDraw.vertex(buffer, p[0] - dy * d, p[1] + dx * d, p[2], colour);
+        }
+    }
+
+    private void rise(double progress, double floor, double radius, boolean depth) {
+        var program = BridgePrograms.RISE.shader();
+        if (program == null || program.getUniform("Pose") == null) {
+            return;
+        }
+        g.p.flushText();
+        HoloDraw.additive();
+        BridgePrograms.RISE.bind(g.f);
+        program.safeGetUniform("Pose").set(g.p.graphics.pose().last().pose());
+        if (depth) {
+            RenderSystem.enableDepthTest();
+            RenderSystem.depthFunc(GL11.GL_LEQUAL);
+        }
+        RenderSystem.depthMask(false);
+        try {
+            var buffer = HoloDraw.begin();
+            for (int i = 0; i < 12; i++) {
+                double q = i * .5236 + g.time * .1;
+                light(buffer, Math.cos(q) * radius, floor, Math.sin(q) * radius,
+                        Math.cos(q) * .72 * radius, floor + (.34 + .25 * (1 - progress)) * radius,
+                        Math.sin(q) * .72 * radius, .012 * radius, CYAN, .05 + .4 * (1 - progress));
+            }
+            if (progress < 1) {
+                sparks(buffer, progress, floor, radius);
+            }
+            HoloDraw.end();
+        } finally {
+            RenderSystem.depthMask(true);
+            HoloDraw.normal();
+            HoloDraw.restore();
+        }
+    }
+
+    private void sparks(BufferBuilder buffer, double progress, double floor, double radius) {
         double height = surface.bound[1] * (2 * Math.min(1, progress * 1.12) - 1);
         double rx = 1.24 * surface.bound[0] + .10 * surface.bound[2], rz = 1.24 * surface.bound[2];
-        loop(rx, height, rz, 44, 0xe8fbff, .95 * (1 - progress * progress * progress), 1.65);
+        for (int i = 0; i < 44; i++) {
+            double a = i * .1428, b = a + .1428;
+            light(buffer, Math.cos(a) * rx, height, Math.sin(a) * rz, Math.cos(b) * rx, height, Math.sin(b) * rz,
+                    .012 * radius, 0xe8fbff, .95 * (1 - progress * progress * progress));
+        }
         for (int i = 0; i < 46; i++) {
-            double q = rnd(i * 7 + 3) * 2 * Math.PI, r = Math.sqrt(rnd(i * 7 + 4));
+            double q = rnd(i * 7 + 3) * 6.283, r = Math.sqrt(rnd(i * 7 + 4));
             double u = (rnd(i * 7 + 5) + g.time * (1.1 + rnd(i * 7 + 6))) % 1;
             double x = Math.cos(q) * r * rx * .8, z = Math.sin(q) * r * rz * .8;
             double y = floor + (height - floor) * u * u;
-            line(x, y, z, x, Math.min(height, y + .05 + .10 * u), z, CYAN,
-                    (1 - progress) * .9 * Math.sin(u * Math.PI), .92);
+            light(buffer, x, y, z, x, Math.min(height, y + (.05 + .10 * u) * radius), z,
+                    .007 * radius, CYAN, (1 - progress) * .9 * Math.sin(u * Math.PI));
         }
     }
 
@@ -400,7 +446,7 @@ final class BridgeTable {
                 eye.x, eye.y - lift / scale, eye.z, 2 * Math.atan(h * .5 / focal));
         centreX = area.x() + area.w() * .5 + (own ? 0 : screen.panX);
         centreY = area.bottom() - h * .5 + (own ? 0 : screen.panY);
-        stage(build, (-.62 - lift) / scale, 1 / scale);
+        emitter((-.62 - lift) / scale, 1 / scale, false);
         double high = slice >= .999 ? surface.mesh.highest() + .0001
                 : surface.mesh.lowest() + Math.max(surface.unit, surface.bound[1] * 2 * slice);
         f.tableCamera = camera;
@@ -429,6 +475,7 @@ final class BridgeTable {
                 !calm && flashHull ? Math.exp(-since * 6) : 0,
                 yaw, pitch, centreX, centreY, own ? shields ? 0x4a90b8 : 0x4c84b0 : 0x3c8fb4, own, shields);
         try {
+            rise(build, (-.62 - lift) / scale, 1 / scale, depth);
             components.reset();
             partDepth = depth && BridgePrograms.PARTS.shader() != null && BridgePrograms.PARTS_BACK.shader() != null;
             if (build >= 1 && target != null) {
