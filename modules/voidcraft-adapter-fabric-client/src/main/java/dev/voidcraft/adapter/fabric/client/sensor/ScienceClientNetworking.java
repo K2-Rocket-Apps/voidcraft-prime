@@ -29,6 +29,21 @@ public final class ScienceClientNetworking {
                     });
                 });
         ClientPlayNetworking.registerGlobalReceiver(
+                dev.voidcraft.adapter.fabric.sensor.TacticalWirePacket.CHANNEL,
+                (client, handler, buf, sender) -> {
+                    dev.voidcraft.contract.sensor.TacticalWirePage page;
+                    try {
+                        page = dev.voidcraft.adapter.fabric.sensor.TacticalWirePacket.read(buf);
+                    } catch (RuntimeException malformed) {
+                        return;
+                    }
+                    client.execute(() -> {
+                        if (client.getConnection() == handler) {
+                            TacticalMapClient.acceptWires(page);
+                        }
+                    });
+                });
+        ClientPlayNetworking.registerGlobalReceiver(
                 dev.voidcraft.adapter.fabric.sensor.SubsystemMapPacket.CHANNEL,
                 (client, handler, buf, responseSender) -> {
                     dev.voidcraft.contract.sensor.SubsystemMapProjection page;

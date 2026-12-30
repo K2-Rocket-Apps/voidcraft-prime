@@ -11,7 +11,7 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 
-/** Preserve small v4 frames. Extended maps use 14 bytes per row and at most 1,834 bytes total. */
+/** Preserve small v4 frames. Extended maps use 14 bytes per row and at most 1,837 bytes total. */
 public final class SubsystemMapPacket {
     public static final ResourceLocation CHANNEL = new ResourceLocation("voidcraft", "subsystem_map");
     private static final int VERSION = 4;

@@ -1192,6 +1192,9 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
                 + " detail=" + (f.designated == null ? 0 : f.science.map(report ->
                         dev.voidcraft.adapter.fabric.client.sensor.TacticalMapClient.parts(
                                 report, f.designated.token().value()).size()).orElse(0))
+                + " wires=" + (f.designated == null ? 0 : f.science.map(report ->
+                        dev.voidcraft.adapter.fabric.client.sensor.TacticalMapClient.wires(
+                                report, f.designated.token().value()).size()).orElse(0))
                 + " cut=" + Math.round(cut * 100) + " firing=" + bridge.firing() + " stopped=" + bridge.fireStop()
                 + " own=" + f.own.isPresent() + " camera=" + HoloExteriorView.showing()
                 + " cameras=" + f.own.map(own -> own.cameras().size()).orElse(0)

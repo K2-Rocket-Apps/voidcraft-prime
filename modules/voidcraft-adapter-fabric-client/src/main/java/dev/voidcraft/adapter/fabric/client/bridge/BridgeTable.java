@@ -584,6 +584,9 @@ final class BridgeTable {
                         : 0x4c84b0 : 0x3c8fb4, own, shields);
         try {
             rise(build, (-.62 - lift) / scale, 1 / scale, depth);
+            if (depth && !own && build >= 1) {
+                wires.draw(g, camera, screen, trace, area, high);
+            }
             components.reset();
             partDepth = depth && BridgePrograms.PARTS.shader() != null && BridgePrograms.PARTS_BACK.shader() != null;
             if (build >= 1 && target != null) {
@@ -762,6 +765,7 @@ final class BridgeTable {
         faceColour(rgb, alpha, 2);
     }
 
+    final TacticalWires wires = new TacticalWires();
     final TacticalNetworkTrace trace = new TacticalNetworkTrace();
 
     private void networkLabel(TacticalHoloScreen screen, HullSilhouetteProjection model, List<TargetDesk.Part> parts,
@@ -932,7 +936,7 @@ final class BridgeTable {
             marks.whole(a[0], a[1], a[3]);
         }
         marks.draw(screen, salvo, firing);
-        if (screen.tab == 1) {
+        if (screen.tab == 1 && (salvo == null || salvo.networkIndex() == 0)) {
             for (var network : networks) {
                 networkLabel(screen, model, parts, high, salvo, network);
             }
