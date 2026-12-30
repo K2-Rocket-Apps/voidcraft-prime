@@ -994,6 +994,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
         if (!legacy && (page == HoloPage.WEAPONS || page == HoloPage.DEFENSE)) {
+            bridge.hand();
             ownZoom = Math.max(.6, Math.min(7, ownZoom * Math.pow(1.14, delta)));
             return true;
         }

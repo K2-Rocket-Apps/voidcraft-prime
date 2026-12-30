@@ -9,6 +9,38 @@ import org.junit.jupiter.api.Test;
 
 class TacticalSegmentTest {
     @Test
+    void orbitStopsOnInputEvenWhenTheMouseIsReleasedBeforeTheNextFrame() {
+        var orbit = new BridgeTable.Orbit();
+        orbit.reset(1000, false);
+        assertTrue(orbit.entering(2999));
+        assertFalse(orbit.idle(3000));
+        assertTrue(orbit.idle(3001));
+        orbit.touch(3050);
+        assertFalse(orbit.entering(3051));
+        assertFalse(orbit.idle(8050));
+        assertTrue(orbit.idle(8051));
+        orbit.reset(9000, false);
+        assertTrue(orbit.entering(9000));
+        assertFalse(orbit.entering(11100));
+        orbit.reset(12000, true);
+        assertTrue(orbit.idle(12001));
+        assertFalse(orbit.entering(12001));
+    }
+
+    @Test
+    void orbitPanUsesTheSameGlideAsRotationAndClearsOnAnotherShip() {
+        var orbit = new BridgeTable.Orbit();
+        orbit.pan(90, -60, .25);
+        assertEquals(22.5, orbit.x);
+        assertEquals(-15, orbit.y);
+        orbit.pan(90, -60, 1);
+        assertEquals(90, orbit.x);
+        orbit.reset(3000, false);
+        assertEquals(0, orbit.x);
+        assertEquals(0, orbit.y);
+    }
+
+    @Test
     void observerMarkUsesTheDisclosedHorizontalFaceInTheShipCamera() {
         var cam = dev.voidcraft.client.tactical.holo.HoloCam.orbit(0, 0, 400, 300, 0, .35, 4, 0, 0, 0, 1.3);
         var box = new Box(0, 0, 400, 300);

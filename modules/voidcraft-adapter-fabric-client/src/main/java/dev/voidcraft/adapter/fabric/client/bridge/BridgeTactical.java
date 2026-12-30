@@ -406,7 +406,7 @@ final class BridgeTactical {
                             if (screen.framedToken != token || order instanceof AimSpec.Centre) {
                                 screen.cut = 1;
                             }
-                            hand();
+                            releasePreset();
                             screen.framedToken = token;
                             screen.framedAim = order;
                             screen.focusAt = f.nowMs;
@@ -2778,6 +2778,14 @@ final class BridgeTactical {
     }
 
     void hand() {
+        releasePreset();
+        // A drag and its release can both arrive between two rendered frames.
+        if (f != null && (table == targetTable || table == ownTable)) {
+            table.orbit.touch(net.minecraft.Util.getMillis());
+        }
+    }
+
+    private void releasePreset() {
         eyes[page.ordinal()] = 0;
         table.fixed = false;
     }

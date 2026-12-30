@@ -40,11 +40,40 @@ final class BridgeTable {
     private boolean partDepth;
     dev.voidcraft.client.tactical.holo.WeaponFamily gun;
     boolean fixed;
+    final Orbit orbit = new Orbit();
+
+    static final class Orbit {
+        private long touched, slowUntil;
+        double x, y;
+
+        void reset(long now, boolean own) {
+            touched = now - (own ? 5000 : 3000);
+            slowUntil = own ? now : now + 2100;
+            x = y = 0;
+        }
+
+        void touch(long now) {
+            touched = slowUntil = now;
+        }
+
+        boolean entering(long now) {
+            return now < slowUntil;
+        }
+
+        boolean idle(long now) {
+            return now - touched > 5000;
+        }
+
+        void pan(double toX, double toY, double fraction) {
+            x += (toX - x) * fraction;
+            y += (toY - y) * fraction;
+        }
+    }
 
     void orient(long now, boolean locked) {
         fixed = locked;
         spin = 0;
-        touched = now - 3000;
+        orbit.touch(now - 3000);
         eye.centre();
     }
 
@@ -146,7 +175,7 @@ final class BridgeTable {
     private TacticalSurface surface;
     private Object source, disclosed;
     private List<TargetDesk.Part> inventory = List.of();
-    private long last, touched, strikeAt;
+    private long last, strikeAt;
     private double spin, yaw, pitch, zoom, lift, slice = 1, glass;
     private boolean flashHull;
     private dev.voidcraft.model.space.ModelVector struck;
@@ -491,9 +520,9 @@ final class BridgeTable {
         boolean changed = next != token;
         if (changed) {
             token = next;
-            born = last = touched = f.nowMs - reveal.lead(next, f.nowMs, f.config.motionReduced());
+            born = last = f.nowMs - reveal.lead(next, f.nowMs, f.config.motionReduced());
             java.util.Arrays.fill(found, -1);
-            touched -= own ? 5000 : 3000;
+            orbit.reset(born, own);
             spin = glass = 0;
             slice = 1;
             impacts.reset();
@@ -508,6 +537,7 @@ final class BridgeTable {
             if (!own && target != null) {
                 screen.targetYaw = 2.35;
                 screen.targetPitch = .36;
+                screen.panX = screen.panY = 0;
             }
         }
         if (target != null && (inventory != previous || changed)) {
@@ -540,15 +570,15 @@ final class BridgeTable {
         build = TacticalSurface.build(age);
         boolean aimed = !own && !(TargetDesk.aim(f) instanceof AimSpec.Centre);
         if (screen.dragging || aimed || fixed) {
-            touched = f.nowMs;
-        } else if (!still && f.nowMs - touched > 5000) {
+            orbit.touch(f.nowMs);
+        } else if (!still && orbit.idle(f.nowMs)) {
             spin += .1 * dt;
         }
         double strength = own ? shields ? .85 : .16 : aimed || screen.tab == 1 || screen.tab == 3 ? .1 : .30;
         bubble += (strength - bubble) * (still || changed ? 1 : 1 - Math.exp(-(own ? 6 : 5) * dt));
         double h = area.h() - (own ? 0 : g.u(8));
         double base = Math.min(area.w() * 1.68, h * 1.62);
-        boolean slow = age < 2.1 && !aimed && !screen.dragging;
+        boolean slow = orbit.entering(f.nowMs);
         double k = still || own && changed ? 1 : 1 - Math.exp(-dt * (slow ? 2.6 : 9));
         double s = still || own ? 1 : 1 - Math.exp(-dt * (slow ? 2.4 : 5.5));
         if (aimed) {
@@ -568,11 +598,12 @@ final class BridgeTable {
         lift = Math.max(-.62 + surface.bound[1] * scale + (own ? .18 : .16), own ? -.04 : -.06)
                 + .012 * Math.sin(g.time * (own ? .7 : .8)) - (outOfFight ? .05 : 0);
         double focal = base * zoom;
-        camera = HoloCam.orbit(area.x() + (own ? 0 : screen.panX),
-                area.bottom() - h + (own ? 0 : screen.panY), area.w(), h, yaw, pitch, 3.5 / scale,
+        orbit.pan(own ? 0 : screen.panX, own ? 0 : screen.panY, k);
+        camera = HoloCam.orbit(area.x() + orbit.x,
+                area.bottom() - h + orbit.y, area.w(), h, yaw, pitch, 3.5 / scale,
                 eye.x, eye.y - lift / scale, eye.z, 2 * Math.atan(h * .5 / focal));
-        centreX = area.x() + area.w() * .5 + (own ? 0 : screen.panX);
-        centreY = area.bottom() - h * .5 + (own ? 0 : screen.panY);
+        centreX = area.x() + area.w() * .5 + orbit.x;
+        centreY = area.bottom() - h * .5 + orbit.y;
         double highlight = calm ? 1 : 1 + .8 * Math.exp(-age * 2);
         field(centreX, centreY + (own ? h * .18 : focal * .62 / 3.5 * .7),
                 shields ? shieldTint() : CYAN, own ? 1.1 : highlight);
