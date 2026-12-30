@@ -227,7 +227,8 @@ public final class TacticalPlaytest implements ClientModInitializer {
                 var impact = FireResultClientState.tacticalImpact(ship);
                 LOG.info("TACTICALTEST sustain={} {} {} impact={}", elapsed, holo.harnessState(), observedAim, impact);
                 if (!holo.harnessState().contains("firing=true") && elapsed >= 240) {
-                    wait = Math.min(wait, 40);
+                    // Let the four-second camera inset close before sampling the finished desk.
+                    wait = Math.min(wait, DISABLE ? 105 : 40);
                 } else if (elapsed % 120 == 0 && elapsed >= 240 && wait > 80) {
                     press(client, GLFW.GLFW_KEY_G);
                 }

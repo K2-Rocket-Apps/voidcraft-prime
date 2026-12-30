@@ -735,8 +735,21 @@ final class BridgeTactical {
         return heading(title, sub, tint);
     }
 
+    private final String[] prompts = new String[HoloPage.values().length];
+    private final long[] promptedAt = new long[prompts.length];
+
     private int heading(String title, String sub, int tint) {
-        g.print(title, b.x(), b.y() + g.u(7), b.w(), 1.52, tint, 0);
+        int slot = page.ordinal();
+        if (!title.equals(prompts[slot])) {
+            prompts[slot] = title;
+            promptedAt[slot] = f.nowMs;
+        }
+        double remaining = f.config.motionReduced() ? 0 : Math.exp(-.009 * (f.nowMs - promptedAt[slot]));
+        double alpha = g.p.alpha;
+        double size = length(title) * 1.5 * g.k < b.w() - 2 * g.k ? 1.5 : 1;
+        g.p.alpha *= 1 - .75 * remaining;
+        g.print(title, b.x() + 8 * remaining * g.k, b.y() + g.u(7), b.w() - 8 * remaining * g.k, size, tint, 0);
+        g.p.alpha = alpha;
         g.text(sub, b.x(), b.y() + g.u(20), b.w(), INK);
         return b.y() + g.u(28);
     }
@@ -1315,6 +1328,21 @@ final class BridgeTactical {
     }
 
     private void target() {
+        // While the projector is empty the seat may still describe the previous contact.
+        // Do not present its gauges or leave an actionable order under the new name.
+        if (table.warming) {
+            int top = heading(t("scanning_her"), t("looking_inside_her_hull"), CYAN) - g.u(2);
+            for (int i = 0; i < TABS.length; i++) {
+                g.key(cell(b, i, 5, top, g.u(21)), upper(word(TABS[i])), CYAN, screen.tab == i, null);
+            }
+            if (screen.tab == 0) {
+                for (var group : TargetGroup.values()) {
+                    systemTile(group, cell(b, group.ordinal(), 4, top + g.u(25), g.u(25)), 0, false);
+                }
+            }
+            g.fire(new Box(b.x(), top + g.u(106), b.w(), g.u(31)), t("fire"), null);
+            return;
+        }
         boolean live = f.seatDesignates();
         if (!live || f.designated.token().value() != screen.confirmToken) {
             screen.confirmUntil = 0;
