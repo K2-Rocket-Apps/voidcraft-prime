@@ -20,7 +20,7 @@ import org.joml.Matrix4f;
 final class TractorMovieCard {
 
     /** The films' picture, wide to high. */
-    private static final double WIDE = 2.39;
+    static final double WIDE = 2.39;
     /** The width the films' own numbers are for. */
     private static final double PAGE = 1280.0;
     /** The films' letters are drawn from this many of their pixels to one dot of the game's. */
@@ -228,7 +228,7 @@ final class TractorMovieCard {
         }
     }
 
-    private static void frame(Slate ink, double x0, double y0, double x1, double y1, double s) {
+    static void frame(Slate ink, double x0, double y0, double x1, double y1, double s) {
         double line = Math.max(1.0, Math.round(s));
         ink.rect(x0, y0, x1, y0 + line, 0x78A0FF, 0.28);
         ink.rect(x0, y1 - line, x1, y1, 0x78A0FF, 0.28);
@@ -251,7 +251,7 @@ final class TractorMovieCard {
     }
 
     /** Words round a middle, standing on a line, smaller when they would not fit. */
-    private static void centred(Slate ink, Component text, double middle, double line, double pixels, int rgb,
+    static void centred(Slate ink, Component text, double middle, double line, double pixels, int rgb,
             double strength, double room) {
         double width = ink.width(text);
         if (width == 0.0) {

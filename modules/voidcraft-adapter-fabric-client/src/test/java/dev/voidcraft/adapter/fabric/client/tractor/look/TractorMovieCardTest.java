@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Test;
 /** The words over the tractor movie, at the shapes windows have. */
 class TractorMovieCardTest {
 
-    private static final int[][] WINDOWS = {{1920, 1080}, {1280, 720}, {854, 480}, {2560, 1380}, {3440, 1440},
+    static final int[][] WINDOWS = {{1920, 1080}, {1280, 720}, {854, 480}, {2560, 1380}, {3440, 1440},
         {1024, 768}, {2560, 1080}};
     private static final VanillaFontWidths FONT = VanillaFontWidths.load();
 

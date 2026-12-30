@@ -92,7 +92,7 @@ public final class TractorCamera {
         return player == null ? Optional.empty() : VsClientShipTransforms.shipCarrying(player);
     }
 
-    /** Opens it when there is a beam to watch. */
+    /** Opens it when there is a beam to watch, or the films to pick from for who may start one. */
     public static boolean openIfWatchable() {
         Minecraft client = Minecraft.getInstance();
         LocalPlayer player = client.player;
@@ -107,7 +107,7 @@ public final class TractorCamera {
                         .orElse(Double.POSITIVE_INFINITY));
         boolean fresh = FILM.track() != null && now - FILM.told() < FRESH;
         if (pair.isEmpty() && !fresh) {
-            return false;
+            return TractorFilmPicker.open();
         }
         if (pair.isPresent()) {
             BeamLives.Life lead = pair.get().lead();

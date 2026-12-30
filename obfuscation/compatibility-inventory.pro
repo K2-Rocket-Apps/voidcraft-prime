@@ -425,6 +425,7 @@
 -keepnames class dev.voidcraft.adapter.fabric.client.scenario.DevSettingsScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.scenario.ScenarioCastScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.scenario.ScenarioPickerScreen
+-keepnames class dev.voidcraft.adapter.fabric.client.tractor.look.TractorFilmPicker
 -keepnames class dev.voidcraft.adapter.fabric.client.transit.TurboliftScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.transporter.CommunicatorScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.transporter.TransporterConsoleScreen
