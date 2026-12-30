@@ -327,7 +327,7 @@ final class WarpChases {
 
     /**
      * The earliest tick her tear can come, for her solve's CATCH_TOO_LATE: her own tick once she is staged, else the
-     * Movie's 17 s from her first catch, or from now when she has none.
+     * Movie's 17 s from now, since CLOSING is first told when she is staged and runs 17 s.
      *
      * @param chaser the chaser
      * @param now the tick
@@ -341,7 +341,7 @@ final class WarpChases {
                 }
             }
         }
-        return approach.getOrDefault(chaser, now) + ChaseBerths.APPROACH_TICKS;
+        return now + ChaseBerths.APPROACH_TICKS;
     }
 
     /**
@@ -464,9 +464,12 @@ final class WarpChases {
         return made;
     }
 
-    /** @return the first's tick of a group: its latest catch, never sooner than 17 s after any was solved */
+    /**
+     * @return the first's tick of a group: its latest catch, never sooner than 17 s after any was solved nor 17 s
+     *     after now, when CLOSING is first told (staging that waited for another under way would cut it short)
+     */
     private long firstOf(List<Pursuit> group, long now) {
-        long first = now + NOTICE_TICKS;
+        long first = now + Math.max(NOTICE_TICKS, ChaseBerths.APPROACH_TICKS);
         for (Pursuit p : group) {
             first = Math.max(first, p.solved().orElseThrow().catchTick());
             first = Math.max(first, approach.getOrDefault(p.chaser(), now) + ChaseBerths.APPROACH_TICKS);

@@ -232,7 +232,8 @@ class WarpChasesTest {
         chases.due(900 + APPROACH);
         WarpChases.Planned next = plan(chases, 1_240);
         assertEquals(List.of(TWO), next.staged().get(0).chasers());
-        assertEquals(1_000 + APPROACH, next.staged().get(0).tick(), "her own approach, from her own solve");
+        assertEquals(1_240 + APPROACH, next.staged().get(0).tick(),
+                "17 s from when she is staged and first told CLOSING, not 100 ticks from her solve's 17 s");
     }
 
     /** A chaser already under way and not yet solved is waited for, no longer than the window. */
@@ -256,8 +257,11 @@ class WarpChasesTest {
         Lanes lanes = new Lanes();
         lanes.underWay = Set.of(TWO);
         assertEquals(List.of(), chases.plan(lanes, 1_000 + WarpChases.WINDOW_TICKS - 1).staged());
-        assertEquals(List.of(ONE),
-                chases.plan(lanes, 1_000 + WarpChases.WINDOW_TICKS).staged().get(0).chasers());
+        WarpChases.Tear tear = chases.plan(lanes, 1_000 + WarpChases.WINDOW_TICKS).staged().get(0);
+        assertEquals(List.of(ONE), tear.chasers());
+        // CLOSING is first told when she is staged: 17 s from then, not from her catch 200 ticks before.
+        assertEquals(1_000 + WarpChases.WINDOW_TICKS + APPROACH, tear.tick(),
+                "red if waiting for the other cut CLOSING short of 17 s");
     }
 
     /** CATCH_TOO_LATE reckons with the approach: a catch made now is torn no sooner than 17 s from now. */
@@ -287,7 +291,8 @@ class WarpChasesTest {
         WarpChases chases = chasing(ONE);
         assertEquals(500 + APPROACH, chases.notBefore(ONE, 500), "never solved: from now");
         chases.solved(ONE, at(900), 900);
-        assertEquals(900 + APPROACH, chases.notBefore(ONE, 960), "from her first catch, not from now");
+        assertEquals(960 + APPROACH, chases.notBefore(ONE, 960),
+                "not staged yet: CLOSING would be told from now, so 17 s from now");
         chases.pursue(TWO, HER, 1, BubbleSlots.Side.ABOVE, 1);
         chases.solved(TWO, at(900), 900);
         plan(chases, 900);

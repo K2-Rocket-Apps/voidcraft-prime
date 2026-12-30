@@ -1936,9 +1936,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         for (ShipKey ship : WarpChaseRules.alarmed(stage, chaser, host, hiddenFrom.test(chaser, NOBODY_ABOARD))) {
             sources.alarm().accept(ship, dev.voidcraft.model.alert.ShipAlertKind.SLIPSTREAM_BREACH);
         }
-        LOGGER.info("WARP-BREACH stage={} chaser={} host={} side={} in={} berth={} order={} together={}", stage,
-                chaser, host, side, Math.max(0, tearInTicks), whole.get().berth(), whole.get().order(),
-                whole.get().together());
+        LOGGER.info("WARP-BREACH stage={} chaser={} host={} side={} in={} berth={} order={} together={} tick={}",
+                stage, chaser, host, side, Math.max(0, tearInTicks), whole.get().berth(), whole.get().order(),
+                whole.get().together(), clock);
     }
 
     /**
@@ -2200,9 +2200,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             }
             breakIns.told(chaser, tear.host(), Warp.BreachStage.CLOSING, clock, recordOf(chaser).request(),
                     recordOf(tear.host()).request());
-            LOGGER.info("WARP-BREACH stage=CLOSING chaser={} host={} in={} berth={} order={} together={} to={}",
-                    chaser, tear.host(), tick - clock, whole.get().berth(), whole.get().order(),
-                    whole.get().together(), due);
+            LOGGER.info("WARP-BREACH stage=CLOSING chaser={} host={} in={} berth={} order={} together={} tick={}"
+                    + " to={}", chaser, tear.host(), tick - clock, whole.get().berth(), whole.get().order(),
+                    whole.get().together(), clock, due);
         }
     }
 
@@ -2430,11 +2430,18 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         pendingMoves.put(chaser, new PendingMove(chaser, mine.request(), generation, target, false,
                 Warp.DropCause.NONE, Optional.of(bubble), tearTick));
         double[] rest = ChaseBerths.rest(his.way(), seat.berth(), hostHull.size(), seat.longest(), seat.together());
+        // Her box's middle where she is put, and his, in the lane frame from the slot point: what a run checks for
+        // two boxes meeting.
+        double[] centre = {offset[0] + guestHull.centre()[0], offset[1] + guestHull.centre()[1],
+            -offset[2] + guestHull.centre()[2]};
         LOGGER.info("WARP-JOIN ship={} host={} side={} rank={} berth={} order={} together={} longest={} rest=({}, {},"
-                + " {}) box=({}, {}, {}) offset=({}, {}, {}) place={} generation={} tear={}", chaser, host, side,
+                + " {}) box=({}, {}, {}) offset=({}, {}, {}) centre=({}, {}, {}) hostcentre=({}, {}, {})"
+                + " hostbox=({}, {}, {}) place={} generation={} tear={}", chaser, host, side,
                 slot.rank(), seat.berth(), seat.order(), seat.together(), seat.longest(), r1(rest[0]), r1(rest[1]),
                 r1(rest[2]), r1(guestHull.size()[0]), r1(guestHull.size()[1]), r1(guestHull.size()[2]),
-                r1(offset[0]), r1(offset[1]), r1(offset[2]), place, generation, tearTick);
+                r1(offset[0]), r1(offset[1]), r1(offset[2]), r1(centre[0]), r1(centre[1]), r1(centre[2]),
+                r1(hostHull.centre()[0]), r1(hostHull.centre()[1]), r1(hostHull.centre()[2]),
+                r1(hostHull.size()[0]), r1(hostHull.size()[1]), r1(hostHull.size()[2]), place, generation, tearTick);
         tellBreach(chaser, host, side, Warp.BreachStage.BREAKING_IN, (int) (tearTick - clock));
     }
 
