@@ -34,7 +34,13 @@ class WarpMatesSwungTest {
             for (double roll : new double[] {0, 0.6}) {
                 for (double stretch : new double[] {1, 1.35}) {
                     double[] o = {14, -6, -120, stretch, 1, roll};
-                    WarpMates.Placed light = WarpMates.swung(h, o, new double[] {0, 0, 0, roll, turn[0], turn[1], 1});
+                    // By the ordinary warp nothing but the break-in itself banks her.
+                    double[] by = {0, 0, 0, roll, turn[0], turn[1], 1};
+                    double[] flat = WarpMates.rolled(new double[] {14, -6, -120, stretch, 1, 0}, by, true);
+                    assertEquals(roll, flat[5], 1e-12, "she banks as the one who stands in for her does");
+                    assertEquals(0.3, WarpMates.rolled(new double[] {0, 0, 0, 1, 1, 0.3}, by, false)[5], 1e-12,
+                            "the others have it in their pose already");
+                    WarpMates.Placed light = WarpMates.swung(h, flat, by);
                     Matrix4d moved = WarpMates.moved(light.hull(), light.o());
                     Matrix4d blocks = WarpRenderMatrix.toWorld(position, inShip, lies, one, new double[] {o[0], o[1],
                         o[2], stretch, 1, roll, turn[0], turn[1], middle.x, middle.y, middle.z}, new Matrix4d());

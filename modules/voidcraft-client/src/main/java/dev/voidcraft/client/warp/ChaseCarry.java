@@ -6,7 +6,8 @@ package dev.voidcraft.client.warp;
  */
 public final class ChaseCarry {
 
-    private static final double SECONDS = 1.5;
+    /** How long the way over takes. */
+    static final double SECONDS = 1.5;
 
     private double[] off = new double[3];
     private long since;

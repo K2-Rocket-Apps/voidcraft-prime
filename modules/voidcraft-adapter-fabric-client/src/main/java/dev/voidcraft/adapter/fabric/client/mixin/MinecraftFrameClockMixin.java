@@ -19,4 +19,10 @@ public abstract class MinecraftFrameClockMixin {
     private void voidcraft$beginThePicture(boolean renderLevel, CallbackInfo callback) {
         WarpFrame.begin();
     }
+
+    @Inject(method = "runTick", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/GameRenderer;render(FJZ)V", shift = At.Shift.AFTER))
+    private void voidcraft$endThePicture(boolean renderLevel, CallbackInfo callback) {
+        WarpFrame.end();
+    }
 }

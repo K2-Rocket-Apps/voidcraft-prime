@@ -453,8 +453,15 @@ public final class WarpCamera {
             return own;
         }
         WarpShots.Shot broken = breach(now);
-        return (broken != null ? WarpShots.fov(broken.zoom()) : transwarp() && transit(now) ? TUNNEL_FOV : FOV)
+        return (broken != null ? WarpShots.fov(broken.zoom(), aspect())
+                : transwarp() && transit(now) ? TUNNEL_FOV : FOV)
                 + (transit(now) ? WarpStorm.rush(now) : 0);
+    }
+
+    /** @return how much wider the picture is than high */
+    static double aspect() {
+        com.mojang.blaze3d.platform.Window window = Minecraft.getInstance().getWindow();
+        return window.getWidth() / (double) Math.max(1, window.getHeight());
     }
 
     /** The shot a chase is watched by now, or null. The lens is asked for before the place, so both take this one. */

@@ -117,6 +117,11 @@ final class WarpBreachLook {
         double[] size = pose == null ? f.stage().host() : f.guestSize();
         double k = near(c, WarpMotion.shipLength(size[0], size[1], size[2]));
         double[] lamp = scaled(eye(f.holeAt(), camera), k);
+        if (f.dropped()) {
+            // She dwindles into the dark astern: nothing fades a hull.
+            double left = WarpMotion.ease(0, 0.6, f.much(now));
+            axes = new double[][] {scaled(axes[0], left), scaled(axes[1], left), scaled(axes[2], left)};
+        }
         other.draw(context, id, new double[] {camera.x + c[0] * k, camera.y + c[1] * k, camera.z + c[2] * k},
                 new double[][] {scaled(axes[0], k), scaled(axes[1], k), scaled(axes[2], k)}, 0, lamp,
                 WarpBreach.glow(f, now));
@@ -317,7 +322,7 @@ final class WarpBreachLook {
         if (films.isEmpty() && WarpStorm.wall(drawn, centre, axes, t, alpha, inside, colour, now)) {
             return;
         }
-        if (!wall(drawn, centre, axes, t, alpha, inside, colour, films, now)) {
+        if (!wall(drawn, centre, axes, t, alpha, inside, all.radii(), colour, films, now)) {
             WarpGpu.wall(drawn, centre, axes, t, alpha, inside, 1, colour);
         }
     }
@@ -329,7 +334,7 @@ final class WarpBreachLook {
     }
 
     private static boolean wall(Matrix4f pose, double[] centre, double[][] axes, double t, double alpha, double inside,
-            float[] colour, List<WarpBreach.Film> films, long now) {
+            double[] radii, float[] colour, List<WarpBreach.Film> films, long now) {
         ShaderInstance shader = WarpShaders.breach;
         if (shader == null) {
             return false;
@@ -352,9 +357,9 @@ final class WarpBreachLook {
                 if (holes == MOST || q > BreachFilm.HEALED) {
                     continue;
                 }
-                double[] h = f.road().hole();
-                double[] r = f.stage().radii();
-                double[] d = {h[0] / r[0], h[1] / r[1], h[2] / r[2]};
+                // Where it is on the wall as that is drawn now, whoever it was staged for.
+                double[] h = f.hole();
+                double[] d = {h[0] / radii[0], h[1] / radii[1], h[2] / radii[2]};
                 double l = Math.max(1e-6, Math.sqrt(WarpBreach.dot(d, d)));
                 double much = f.grip(now);
                 double later = f.road().delay();
@@ -494,7 +499,7 @@ final class WarpBreachLook {
         double[] host = eye(f.hostAt(), camera);
         double unit = 48 / la;
         // As the other touches it, it rings from there.
-        double[] knock = {clock > ChaseRoad.TOUCH ? 0.05 * push : 0, f.road().hole()[2], all.round()};
+        double[] knock = {clock > ChaseRoad.TOUCH ? 0.05 * push : 0, f.hole()[2], all.round()};
         tube(pose, host, new double[][] {own.right(), own.up(), own.bow()}, new Tube(-l * 13, l * 9, all.round(), 0, 1,
                 0, new double[4], new double[] {0.03, unit * 0.03, -6}, knock, f.gone(now) ? 0 : 1.05), la, t, PIPE);
         double head = ChaseRoad.head(clock) * l;
@@ -708,7 +713,7 @@ final class WarpBreachLook {
             double much = f.grip(now);
             double shut = BreachFilm.Bore.shut(f.stage().together());
             double[] d = f.road().out();
-            shader.safeGetUniform("Bore").set((float) d[0], (float) d[1], (float) (f.road().hole()[2] / wide),
+            shader.safeGetUniform("Bore").set((float) d[0], (float) d[1], (float) (f.hole()[2] / wide),
                     (float) (gap(f) / wide));
             WarpGpu.vector(shader, "BoreFrom", f.road().away());
             shader.safeGetUniform("Open").set((float) (BreachFilm.Bore.open(q, shut) * much));
@@ -799,7 +804,7 @@ final class WarpBreachLook {
                         if (f.guest == all.ids().get(i)) {
                             double q = f.q(now);
                             d = f.road().out();
-                            along = f.road().hole()[2];
+                            along = f.hole()[2];
                             pull = BreachFilm.Soak.reach(q) * f.grip(now);
                             // All of it calms down together, however late the last of them came.
                             double first = f.first(now);
@@ -856,7 +861,7 @@ final class WarpBreachLook {
             return;
         }
         double turn = ChaseBerths.round(Warp.Kind.RIPTIDE, f.berth());
-        double z = f.road().hole()[2];
+        double z = f.hole()[2];
         for (int j = 0; j < 7; j++) {
             double a = turn + (j - 3) * 0.16;
             double run = f.stage().length() * (1.1 + 0.25 * (j * 7 % 4)) * melt;

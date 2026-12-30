@@ -133,6 +133,11 @@ final class WarpMates {
         return WarpClient.visuals().group().stream().filter(Warp.Mate::guest).map(Warp.Mate::ship).toList();
     }
 
+    /** @return those who set out together, by ship: the group without any who broke in */
+    static List<Long> formation() {
+        return WarpClient.visuals().group().stream().filter(mate -> !mate.guest()).map(Warp.Mate::ship).toList();
+    }
+
     /** @return the ship whose warp it is, -1 when she goes alone */
     static long host() {
         return WarpClient.visuals().group().stream().filter(mate -> mate.place() == 0).findFirst()
@@ -427,15 +432,36 @@ final class WarpMates {
      */
     static double[] turning(long id, double[] o, long now) {
         double[] by = aside(now);
+        double[] m = rolled(o, by, plain());
         if (by[4] == 0 && by[5] == 0) {
-            return o;
+            return m;
         }
         return VsClientShipTransforms.blockExtent(Minecraft.getInstance().level, id)
-                .map(b -> new double[] {o[0], o[1], o[2], o[3], o[4], o[5], by[4], by[5],
+                .map(b -> new double[] {m[0], m[1], m[2], m[3], m[4], m[5], by[4], by[5],
                     (b.min().x() + b.max().x() + 1) / 2.0, (b.min().y() + b.max().y() + 1) / 2.0,
                     (b.min().z() + b.max().z() + 1) / 2.0})
                 // Her blocks not told yet: turned all the same, as her light is, only about her pivot.
-                .orElseGet(() -> new double[] {o[0], o[1], o[2], o[3], o[4], o[5], by[4], by[5]});
+                .orElseGet(() -> new double[] {m[0], m[1], m[2], m[3], m[4], m[5], by[4], by[5]});
+    }
+
+    private static boolean plain() {
+        return WarpClient.visuals().way() == Warp.Kind.NORMAL;
+    }
+
+    /**
+     * By Transwarp and Riptide a ship's pose has her roll in it, and a break-in's with it; the ordinary warp's has
+     * none.
+     *
+     * @param plain whether it is the ordinary warp
+     * @return how the hull is moved, banked as a break-in has her
+     */
+    static double[] rolled(double[] o, double[] by, boolean plain) {
+        if (!plain || by[3] == 0) {
+            return o;
+        }
+        double[] out = o.clone();
+        out[5] += by[3];
+        return out;
     }
 
     /** A hull where she is drawn, and what is left of her motion to do from there. */
@@ -446,9 +472,9 @@ final class WarpMates {
     static Placed placed(WarpHull h, double[] o, long now) {
         double[] by = aside(now);
         if (drawing == null && by[4] == 0 && by[5] == 0 || drawing != null && aside == null) {
-            return new Placed(h, o);
+            return new Placed(h, rolled(o, by, plain()));
         }
-        return swung(h, o, by);
+        return swung(h, rolled(o, by, plain()), by);
     }
 
     /**

@@ -94,7 +94,7 @@ public final class ChaseShots {
 
         /** How far to the side a place may be in it, radians. */
         double side() {
-            return Math.min(WIDEST, FRAMED * Math.atan(WarpShots.LENS * aspect));
+            return Math.min(WIDEST, FRAMED * Math.atan(WarpShots.lens(aspect) * aspect));
         }
 
         Seen first() {
@@ -130,6 +130,17 @@ public final class ChaseShots {
     public static boolean outside(Angle angle, Warp.Kind way, boolean chaser, double t) {
         return way == Warp.Kind.TRANSWARP && angle == Angle.MOVIE && t < INSIDE && eyes(angle, way, chaser, t)
                 == From.OUTSIDE;
+    }
+
+    /** @return the number of the shot it is, another after every cut */
+    public static int cut(Angle angle, Warp.Kind way, boolean chaser, double t) {
+        int shots = 0;
+        if (angle == Angle.MOVIE) {
+            for (Cut c : way == Warp.Kind.NORMAL ? BURSTING : JOINING) {
+                shots += t >= c.until() ? 1 : 0;
+            }
+        }
+        return (shots * 2 + (outside(angle, way, chaser, t) ? 1 : 0)) * Angle.values().length + angle.ordinal();
     }
 
     /** @return whether it is watched from aboard the chased ship */

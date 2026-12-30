@@ -8,13 +8,10 @@ import java.util.function.LongSupplier;
  */
 public final class FrameClock {
 
-    /** How long a frame may last before the time is taken to have moved on without one. */
-    private static final long STALE = 250_000_000L;
-
     private final LongSupplier real;
     private long at;
     private long last;
-    private boolean begun;
+    private boolean drawing;
 
     /** @param real the running clock, nanoseconds */
     public FrameClock(LongSupplier real) {
@@ -24,14 +21,18 @@ public final class FrameClock {
     /** A new frame begins. */
     public void begin() {
         at = real.getAsLong();
-        begun = true;
+        drawing = true;
     }
 
-    /** @return the time this frame is drawn for, nanoseconds; the running clock while none is */
+    /** The frame is drawn. */
+    public void end() {
+        drawing = false;
+    }
+
+    /** @return the time this frame is drawn for, however long it takes, nanoseconds; the running clock between two */
     public long now() {
-        long time = real.getAsLong();
-        long now = begun && time - at < STALE ? at : time;
-        // A long frame that was given the running clock is not taken back.
+        long now = drawing ? at : real.getAsLong();
+        // What was given out between two frames is not taken back.
         last = last == 0 || now - last > 0 ? now : last;
         return last;
     }

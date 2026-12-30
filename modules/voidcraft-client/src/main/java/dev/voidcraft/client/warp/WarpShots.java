@@ -66,6 +66,21 @@ public final class WarpShots {
         return 2 * Math.toDegrees(Math.atan(LENS * zoom));
     }
 
+    /**
+     * The Movie takes in more height when its window is narrow, so that as much is seen to the sides.
+     *
+     * @param aspect how much wider the picture is than high
+     * @return half the height of what the lens takes in, a metre off
+     */
+    public static double lens(double aspect) {
+        return Math.min(0.95, Math.max(LENS, 0.6 / Math.max(1e-3, aspect)));
+    }
+
+    /** @return the vertical field of view of a shot in a picture of that shape, degrees */
+    public static double fov(double zoom, double aspect) {
+        return 2 * Math.toDegrees(Math.atan(lens(aspect) * zoom));
+    }
+
     /** How long the arrival is watched before the viewer is back in their own eyes, seconds. */
     public static final double ARRIVAL_WATCHED = 5.0;
     /** How long a shot under way lasts, about: the Movie's six over its 31 seconds. */

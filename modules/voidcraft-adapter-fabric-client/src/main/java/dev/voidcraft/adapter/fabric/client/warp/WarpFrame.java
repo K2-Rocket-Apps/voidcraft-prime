@@ -18,6 +18,11 @@ public final class WarpFrame {
         CLOCK.begin();
     }
 
+    /** This picture is drawn. */
+    public static void end() {
+        CLOCK.end();
+    }
+
     /** @return the time it is drawn for, on {@link System#nanoTime()}'s clock */
     public static long now() {
         return CLOCK.now();

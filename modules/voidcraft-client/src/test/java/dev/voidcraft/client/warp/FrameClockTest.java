@@ -24,10 +24,11 @@ class FrameClockTest {
     }
 
     @Test
-    void beforeTheFirstFrameAndLongAfterTheLastItIsTheRealTime() {
+    void outsideAFrameItIsTheRealTime() {
         assertEquals(time, clock.now());
         clock.begin();
         time += 2_000 * MS;
+        clock.end();
         assertEquals(time, clock.now(), "a window that draws nothing is not stuck in the past");
     }
 
@@ -41,6 +42,9 @@ class FrameClockTest {
             if (i % 3 == 0) {
                 clock.begin();
             }
+            if (i % 7 == 0) {
+                clock.end();
+            }
             long now = clock.now();
             assertTrue(now >= last, "back by " + (last - now) + " ns at " + i);
             last = now;
@@ -51,5 +55,14 @@ class FrameClockTest {
     void whatIsLedNeverStepsAwayFromWhereItIsLed() {
         assertEquals(0, FrameClock.led(10 * MS, 4 * MS, 0.5), 0, "an older reading moves nothing");
         assertEquals(1 - Math.exp(-2), FrameClock.led(0, 1_000 * MS, 0.5), 1e-12);
+    }
+
+    /** However long a frame hangs, its last ship is drawn for the same moment as its first. */
+    @Test
+    void aFrameThatHangsIsStillOfOneMoment() {
+        clock.begin();
+        long at = clock.now();
+        time += 1_900 * MS;
+        assertEquals(at, clock.now());
     }
 }

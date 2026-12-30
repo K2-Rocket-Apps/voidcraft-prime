@@ -50,11 +50,12 @@ public final class ChaseWall {
      * @param own the tunnel's or the stream's own radius
      * @param shared the Movie's for all of them
      * @param come how far it has grown from the one to the other, 0 to 1
+     * @param host the chased ship's breadth, height and length
      * @param guests those with her
      * @return its radius round her middle
      */
-    public static double round(double own, double shared, double come, List<Held> guests) {
-        double r = own + (shared - own) * come;
+    public static double round(double own, double shared, double come, double[] host, List<Held> guests) {
+        double r = Math.max(own + (shared - own) * come, out(new Held(new double[3], host, 1)));
         for (Held g : guests) {
             r = Math.max(r, out(g) * g.much());
         }
@@ -77,13 +78,26 @@ public final class ChaseWall {
         return Math.max(1, reach * 1.03);
     }
 
-    /** As above, for a tunnel or a stream. */
-    public static double room(double round, List<Held> in) {
-        double r = round;
+    /** As above, for a tunnel or a stream, which has to hold the chased ship herself as well. */
+    public static double room(double round, double[] host, List<Held> in) {
+        double r = Math.max(round, out(new Held(new double[3], host, 1)));
         for (Held g : in) {
             r = Math.max(r, out(g));
         }
         return r / round;
+    }
+
+    /**
+     * That room in steps, held to until it is too small or far too big, so that a ship who sways in her place does not
+     * have the whole chase laid anew.
+     *
+     * @param was the room there was
+     * @param room the room there has to be
+     * @return the room there is
+     */
+    public static double steady(double was, double room) {
+        double step = Math.ceil(room * 20 - 1e-6) / 20;
+        return was >= room && was - step < 0.099 && was > 1 ? was : step;
     }
 
     /** How far from the middle of the lane the wall has to be for one of them. */
