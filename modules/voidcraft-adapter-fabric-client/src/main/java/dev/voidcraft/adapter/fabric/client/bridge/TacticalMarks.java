@@ -235,7 +235,9 @@ final class TacticalMarks {
                     6, WHITE, .9 * (1 - q), 1.4 * unit);
         }
         if (finished) {
-            wholeCaption(ratio, x, y, w, h);
+            // Leave one line below the completion banner and the fading picture-in-picture.
+            double below = Math.max(area.y() + area.h() * .4 + 16 * unit, area.y() + 110 * unit);
+            wholeCaption(ratio, x, Math.max(y, below + h + 8 * unit), w, h);
             return;
         }
         if (focus != null) {

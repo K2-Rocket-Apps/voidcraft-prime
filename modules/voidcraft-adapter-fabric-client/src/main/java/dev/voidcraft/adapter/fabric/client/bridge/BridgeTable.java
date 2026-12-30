@@ -553,6 +553,8 @@ final class BridgeTable {
         double k = still || own && changed ? 1 : 1 - Math.exp(-dt * (slow ? 2.6 : 9));
         double s = still || own ? 1 : 1 - Math.exp(-dt * (slow ? 2.4 : 5.5));
         if (aimed) {
+            // Freeze the angle reached by the idle orbit before choosing a part or the entire ship.
+            screen.targetYaw += spin;
             spin = 0;
         }
         eye.follow(screen, f, target == null ? null : target.silhouette(), parts, area.w(), base, g.k, s);
