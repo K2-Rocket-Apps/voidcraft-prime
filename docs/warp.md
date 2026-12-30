@@ -221,9 +221,13 @@ cancel`, or Lumen's `warp_order`.
 - **The break-in.** Chasers that would catch her within 10 s of one another go together, on the latest of their ticks.
   One already on her way after her but not yet reckoned is waited for, up to 10 s past the first catch, so chasers
   that left a moment apart still break in as one. A chase is the warp it was ordered for: when that warp is over, it is.
-  Both crews are told 5 s ahead, the strain builds, and both ships go to red alert. The wall tears on the tick, with
-  one hard knock. Every other ship already in her bubble feels it too, at 40% of the shake. Her own crew are also told
-  a ship is closing, on the first second their own warp scanner reads. A chase that ends before its move is made
+  The chase is told from 17 s out, as in the Movie: no tear comes sooner than 340 ticks after the catch is reckoned,
+  and every crew of the chase is told each chaser closing, with the seconds to her own tear, from then on (her own crew
+  on the first second their own warp scanner reads). The chasers of one tear come in one after another, each on her own
+  beat (0, 0.45, 0.8, 1.2 and 1.55 s; 0.8 times that by Transwarp, 1.2 times by Riptide). Both crews are told 5 s
+  ahead, the strain builds, and both ships go to red alert. The wall tears on the tick, with one hard knock. Every
+  other ship already in her bubble feels it too, at 40% of the shake. A chaser told closing who is outrun for 5 s
+  (she is faster, or the catch would come too late) is told that she got away. A chase that ends before its move is made
   (cancelled, failed, replaced by another order, or the chaser's warp over) is told as failed to everyone it was told
   to, and a warning that she was closing is called off, so nobody is left waiting for a ship that is not coming. Her
   move may come a few seconds after the tick it was told for when the chunks of her place are slow; the film holds at
@@ -233,29 +237,35 @@ cancel`, or Lumen's `warp_order`.
   crew told she is closing is sent hers from then. Nothing else of the corridor is sent, and no place is. A ship whose
   camouflage hides her is not sent, and a camouflaged chaser's break-in is not told to those she is hidden from, as
   her other warp events are not; nobody can cloak in warp. See [`far-hulls.md`](far-hulls.md).
-- **Inside.** The chaser comes out 400 m off the bubble on the side chosen, beside any ship already on that side, and
-  rides on held still. Sensors and weapons work between bubble mates. Flying inside the bubble is not built. When she
-  arrives they all come out at her lane's end. When she drops out, aborts, loses her coils or core, or is lost, every
-  ship that broke in drops out where she got to. One that aborts drops out alone. Cancel the chase before the break-in.
-  Once in, leave by aborting the warp.
+- **Inside.** The chaser comes out at her berth beside the host, as in the Movie (behind, above, below, then behind
+  again), moved out only until her hull stands 8 m clear of every hull already in the bubble, and rides on held still.
+  When they come out of warp they come out beside each other the same way. Sensors and weapons work between bubble
+  mates. Flying inside the bubble is not built. When she arrives they all come out at her lane's end. When she drops
+  out, aborts, loses her coils or core, or is lost, every ship that broke in drops out where she got to. One that aborts
+  drops out alone. Cancel the chase before the break-in. Once in, leave by aborting the warp.
 - **A formation leader who chases.** The leader of ships that went to warp together may order SLIPSTREAM. When she
   breaks into another bubble she leaves her formation as a leader who drops out does: the others keep their places and
   their own warp and come out on their own end tick, and the first of them in formation order leads the rest, so a
   chaser of one of them breaks into that ship's bubble. A guest of hers rides on with the new leader. Several of one
-  formation may break into one bubble on the same tick, each at a place of her own. A chaser never goes to warp in
-  the formation of the ship she chases, however near her she engages: she flies a warp of her own after her.
+  formation may break into one bubble, each on her own beat and at a place of her own. A chaser never goes to warp
+  in any formation, neither the one of the ship she chases nor one with another chaser, however near she engages,
+  by a resume or after a restart: she flies a warp of her own. A leader who orders SLIPSTREAM leaves her formation at
+  the order.
 - **How many.** One bubble holds `chase_max_ships` ships (default 6), the ships she left with counted. Their players,
   other riders and blocks are summed against 32, 64 and 24,576, so the capital hulls do not share a bubble. A hull's
   blocks are counted once each warp, so one built on between warps is counted again.
 - **The Helm chase page.** Each crew is sent the ships in warp their scanner reads, with the server's reckoning for the
-  one they chase, on `voidcraft:warp_chase` (`WarpChaseView` on the client; Lumen's `ship_system_status chase`). No
-  console draws it yet. A forming field's own warp factor is not read, so only the one chased and a wake show one.
+  one they chase, on `voidcraft:warp_chase` (`WarpChaseView` on the client; Lumen's `ship_system_status chase`). The
+  warp panel opens it as the chase page (`WarpChaseScreen`), which sends SLIPSTREAM and its side. A forming field's own warp factor is not read, so only the one chased and a wake show one.
 - **Coming back.** One who logs back in to the corridor after their ship was lost while they were away is brought out
   onto her lane from anywhere in the corridor, even from a bubble her host still flies.
 
-The scenarios `/voidcraftdev scenario chase [1-5]`, `transwarp-chase` and `riptide-chase` run a chase by themselves,
-and their `-quarry` forms put the player aboard the ship being chased (see [`dev-commands.md`](dev-commands.md),
-"Warp").
+The scenarios `/voidcraftdev scenario chase [1-5]`, `transwarp-chase` and `riptide-chase` run the Movie's chase by
+themselves: the Kestrel is in warp 8 s before the chasers go after her at a higher factor, and 45 s after the last is
+in she drops out with all of them beside her, and the scenario is over. Their `-quarry` forms put the player aboard the
+ship being chased, and `chase-fly` (`transwarp-chase-fly`, `riptide-chase-fly`) gives the player the chaser's Helm to
+catch, or lose, a Kestrel already in warp, who goes one factor faster once he is half way. Each is in the cast picker.
+`scenario warp [1-7]` is the group warp, and says so (see [`dev-commands.md`](dev-commands.md), "Warp").
 
 ## Operators
 

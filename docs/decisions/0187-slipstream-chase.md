@@ -43,10 +43,18 @@ A chaser never goes to warp in the same group as the ship she chases, nor the ch
 asked by `WarpGroups.engaged` at ENGAGE and by the foresight at ARM). The first live run (2026-12-29) found it: the
 scenario's chaser, armed beside the Kestrel on her lane and engaged a tick after her, went as her follower in her slot,
 and was never behind her to catch her. SLIPSTREAM arms her as the chaser she is about to be, so she is not foreseen in
-her quarry's group either. Two chasers of one ship may still go as one group.
+her quarry's group either.
 
-Several of one formation breaking into one bubble on the same tick, as the scenario's chasers do, come in one after
-another in the order they ordered it, each at a place of her own.
+Since the owner's flight of `chase 5` (2026-12-29: every chaser went to warp in the Kestrel's group, a group warp, not a
+chase) a chaser goes in no group at all, as in the Movie, where every ship is in her own bubble. `WarpChaseRules.apart`
+keeps two ships apart when either has a pursuit, by every path: ENGAGE inside the 60-tick window, a RESUME (which
+engages again through the same check), and a formation leader's order, because a leader who orders SLIPSTREAM leaves her
+group at the order and her guests are rehosted (`WARP-GROUP ship=... leaves her group: she chases ...`). Pursuits are
+not saved, so after a restart two ships both restored mid-warp are kept apart until their warps end; a group warp a
+restart caught mid-charge therefore goes on ship by ship. Boarding at the tear still puts the guest in her host's group:
+that is the one bubble she broke into.
+
+Several chasers breaking into one bubble come in one after another, each on her own tick (D4).
 
 ### D2. The order: SLIPSTREAM
 
@@ -75,25 +83,34 @@ she arrives is `CATCH_TOO_LATE`. A chaser on another lane, or out of warp, fails
 
 ### D4. A break-in is told ahead and made on its tick
 
-Pursuers of one host whose catches fall within 10 s of the earliest go together, on the latest of those ticks. A
-pursuer of the same host whose drive is already under way but who is not solved yet is waited for, no later than a
-tear 10 s after the earliest catch (`WarpChases.plan`): the first live run (2026-12-29) caught the Kestrel at once,
-and the second chaser, 8 ticks behind the first on her formation beat, broke in by a tear of her own 101 ticks later.
-A pursuit belongs to the warp SLIPSTREAM armed her for and ends when her drive is at rest again, however it ended
-(`WarpChaseRules.warpOver`); before, one who rode the bubble to its end still held hers, `IN_BUBBLE`, there. Each
-join is journalled (`JOIN_INTENT`) and its chunks built when the tear is locked, 100 ticks (5 s) ahead, and the fenced
-move is held for the tear's own tick. A host who has left that warp by then calls it off (`SlipstreamJoin.stayed`).
-Her chunk wait counts from the notice, so chunks that are slow hold the move past the tear, to the 200 ticks from her
-tickets every move is given (`WarpRuntime.moveGate`); TEAR is told when the move is made, and the client waits up to
-30 s past the announced tick for it (`WarpBreachCues.LATE_TEAR_TICKS`) rather than dropping the break-in and starting
-its film again. A ship whose join is journalled or under way is refused another SLIPSTREAM `TOO_LATE`, as cancel is.
-The guest is placed 400 m plus her radius off the bubble's occupied box (`BubbleSlots`), side by side with any guest
-already on that side, and journalled `IN_CORRIDOR` in the host's slot with `record.bubble` set in the same save (save
-schema 5). One bubble holds `chase_max_ships` ships (default 6, 2 to 6), its formation counted, and the riders of every
-ship in it are summed against 32 players, 64 entities and 24,576 blocks (`BUBBLE_FULL`), which keeps the capital
-hulls out. A hull's blocks are counted once a warp (`WarpChaseRules.BlockCounts`, by her request) and forgotten when
-her warp ends. The chasers of one tear are let in one after another into the bubble as the tear found it
-(`WarpChaseRules.Room`), each counted against the next.
+The chase is told from 17 s out, as the Movie tells it. No tear is sooner than `ChaseBerths.APPROACH_TICKS` (340)
+after the chasers' catch is solved in the lane (`WarpChases.notBefore`, `firstOf`), and a catch that leaves less than
+that before she arrives is `CATCH_TOO_LATE`. Each chaser of one tear has a tick of her own: the first's plus
+`ChaseBerths.beat(kind, order)` (0, 0.45, 0.8, 1.2 and 1.55 s, times 0.8 for Transwarp and 1.2 for Riptide). The
+server logs `WARP-BREACH stage=CLOSING chaser=... in=... berth=... order=... together=... tick=... to=...` when it tells
+it and `WARP-JOIN ... rest=... box=... centre=... hostbox=... place=...` when she is placed.
+
+Pursuers of one host whose catches fall within 10 s of the earliest go together, on the latest of those ticks. A pursuer
+of the same host whose drive is already under way but who is not solved yet is waited for, no later than a tear 10 s
+after the earliest catch (`WarpChases.plan`): the first live run (2026-12-29) caught the Kestrel at once, and the second
+chaser, 8 ticks behind the first on her formation beat, broke in by a tear of her own 101 ticks later. A pursuit belongs
+to the warp SLIPSTREAM armed her for and ends when her drive is at rest again, however it ended
+(`WarpChaseRules.warpOver`); before, one who rode the bubble to its end still held hers, `IN_BUBBLE`, there. Each join
+is journalled (`JOIN_INTENT`) and its chunks built when the tear is locked, 100 ticks (5 s) ahead, and the fenced move
+is held for the tear's own tick. A host who has left that warp by then calls it off (`SlipstreamJoin.stayed`). Her chunk
+wait counts from the notice, so chunks that are slow hold the move past the tear, to the 200 ticks from her tickets
+every move is given (`WarpRuntime.moveGate`); TEAR is told when the move is made, and the client waits up to 30 s past
+the announced tick for it (`WarpBreachCues.LATE_TEAR_TICKS`) rather than dropping the break-in and starting its film
+again. A ship whose join is journalled or under way is refused another SLIPSTREAM `TOO_LATE`, as cancel is. The guest is
+placed at her berth beside the host, as in the Movie (`ChaseBerths.rest`: berth by her side and rank, 0 to 4 for behind,
+above, below, behind, behind), and moved out by `ChaseBerths.clear` until her box stands 8 m (`ROOM`) clear of every box
+already in the bubble. The 400 m it was before had no reason but clearance, which the boxes now give. The guests come
+out of warp beside each other in the same places. She is journalled `IN_CORRIDOR` in the host's slot with
+`record.bubble` set in the same save (save schema 5). One bubble holds `chase_max_ships` ships (default 6, 2 to 6), its
+formation counted, and the riders of every ship in it are summed against 32 players, 64 entities and 24,576 blocks
+(`BUBBLE_FULL`), which keeps the capital hulls out. A hull's blocks are counted once a warp
+(`WarpChaseRules.BlockCounts`, by her request) and forgotten when her warp ends. The chasers of one tear are let in one
+after another into the bubble as the tear found it (`WarpChaseRules.Room`), each counted against the next.
 
 ### D5. Endings follow the host
 
@@ -109,22 +126,30 @@ A guest is held still at her place. Her crew and riders are measured from her ow
 (`riderTaken`, `heldAt`, `hostSlotOf`), because a capital guest stands over a kilometre behind her host's slot point.
 Ordinary sensors and weapons work between bubble mates.
 
-### D7. Cues: CLOSING, BREAKING_IN, TEAR, JOINED, FAILED
+### D7. Cues: CLOSING, BREAKING_IN, TEAR, JOINED, FAILED, GOT_AWAY
 
-`voidcraft:warp_breach` (`Warp.Breach`, `WarpCodec` breach version 1) carries a stage, a role, both ships' engine ids,
-the side, the ticks to the tear and a shake (a strength and a length only). The strain before the tear is 450 permille
-for the lead, the tear one knock of 1,000 for 88 ticks. Roles: `CHASER` (the ship breaking in), `HOST` (the bubble's
-owner) and `MATE`, appended, for every other ship already in the bubble (formation mates and earlier guests), at 40%
-of the shake for as long (`Breach.toldTo`, `WarpChaseRules.breachCrews`). `CLOSING` goes to the chased crew alone, and
-only when their own warp scanner reads; it is marked told only once it was sent, so a pass on which it did not read
-asks again on the next tick. Every way a pursuit ends goes through `WarpChases.cancel`, which keeps what it still owes
-(`WarpChases.ended`): a break-in told and never made is told `FAILED` to everyone it was told to, and a `CLOSING` whose
-chaser never broke in is told `FAILED` to the chased crew, which ends their warning (`WarpBreachCues`) and her far
-hull (`WarpBreakIns`). That covers a cancel, a failed solve or join, a new order replacing the old, and the chaser's
-warp ending (`cleanUp`); the chased ship arriving or leaving her warp fails the next solve. A server stop ends every
-pursuit and disconnects every client, which forgets every cue. Both ships go to red alert at `BREAKING_IN` through
-their own alert book (`ShipAlertKind.SLIPSTREAM_BREACH`, critical, 200 ticks, lapsing by itself); mates are not raised
-(`WarpChaseRules.alarmed`). What stealth does to the cues is D13.
+`voidcraft:warp_breach` (`Warp.Breach`, `WarpCodec` breach version 2) carries a stage, a role, both ships' engine ids,
+the side, the ticks to the tear, a shake (a strength and a length only) and the staging: her berth, her order in the
+tear, how many go together and the longest beat, so the client stages the Movie's shots from the cue alone
+(`WarpBreachCues.View`). `CLOSING` is told per chaser from the moment the tear is staged, at least 340 ticks before it,
+with the ticks to that ship's own tear, and told again whenever that changes by more than 2 ticks
+(`WarpChases.RETELL_TICKS`); the crews of every chaser of a tear are told of every chaser of it, and the host's and his
+mates' while their own scanner reads. The stand-in hulls (`FarHullBreachStream`) are sent from `CLOSING` to all who are
+told. She gets away: a chaser told `CLOSING` whose solve says she is outrun (`NOT_FASTER`, `SHE_IS_FASTER`,
+`CATCH_TOO_LATE`) for 100 ticks (`AWAY_TICKS`) ends `GOT_AWAY`, told to everyone the chase was told to, and the client
+holds it as `View.away()` for its last moments. It has no sound yet. The role stays `CHASER` for the ship breaking in.
+The strain before the tear is 450 permille for the lead, the tear one knock of 1,000 for 88 ticks. Roles: `CHASER` (the
+ship breaking in), `HOST` (the bubble's owner) and `MATE`, appended, for every other ship already in the bubble
+(formation mates and earlier guests), at 40% of the shake for as long (`Breach.toldTo`, `WarpChaseRules.breachCrews`).
+`CLOSING` goes to the chased crew alone, and only when their own warp scanner reads; it is marked told only once it was
+sent, so a pass on which it did not read asks again on the next tick. Every way a pursuit ends goes through
+`WarpChases.cancel`, which keeps what it still owes (`WarpChases.ended`): a break-in told and never made is told
+`FAILED` to everyone it was told to, and a `CLOSING` whose chaser never broke in is told `FAILED` to the chased crew,
+which ends their warning (`WarpBreachCues`) and her far hull (`WarpBreakIns`). That covers a cancel, a failed solve or
+join, a new order replacing the old, and the chaser's warp ending (`cleanUp`); the chased ship arriving or leaving her
+warp fails the next solve. A server stop ends every pursuit and disconnects every client, which forgets every cue. Both
+ships go to red alert at `BREAKING_IN` through their own alert book (`ShipAlertKind.SLIPSTREAM_BREACH`, critical, 200
+ticks, lapsing by itself); mates are not raised (`WarpChaseRules.alarmed`). What stealth does to the cues is D13.
 
 ### D8. The Helm chase page: `voidcraft:warp_chase`
 
@@ -152,15 +177,27 @@ A player who joins in the corridor after their ship was lost is looked for anywh
 only within 1,000 m of a slot point. One whose ship is known to be lost is brought out even though her host still holds
 the slot. Anyone else is brought out only from a slot no ship holds. Nobody aboard a ship is moved.
 
-### D11. The chase scenario
+### D11. The chase scenarios
 
-`ChaseScenario` (`chase`, `transwarp-chase`, `riptide-chase`, and the `-quarry` forms where the player is aboard the one
-chased). The Kestrel and 1 to 5 chasers (default 2), all Endeavours, are built in open space. Each chaser carries a
-capital warp scanner in place of her own, which is one block. The Kestrel goes at factor 1. Each chaser orders
-SLIPSTREAM once her scanner reads the Kestrel's field. They hold until the Kestrel engages and every chaser is poised,
-then go together, at most 600 ticks after the first is poised. The first live run (2026-12-29, a dedicated server,
-no client) measured the tear 22 to 23 s after the ships stand with Warp, 32 s with Riptide and 53 s with Transwarp,
-whose drive is slower to charge: the catch itself comes at once, and only the 100-tick notice is left before it. A chaser whose scanner never read the Kestrel stays behind and says so.
+The owner's flight of `chase 5` (2026-12-29) was a group warp, and his words were that a chase is a ship already in
+warp, caught by a faster one. `ChaseScenario` now tells the Movie, by each drive (`chase`, `transwarp-chase`,
+`riptide-chase`), in three forms:
+
+- `chase` (and the other two): the Kestrel goes at factor 1 and is in warp for 8 s (160 ticks), seen going, before 1
+  to 5 chasers (default 2) go together at a higher factor. Their sides are behind, above, below, behind, behind, so five
+  take berths 0 to 4. Each carries a capital warp scanner in place of her own and orders SLIPSTREAM on the Kestrel's
+  field; a chaser whose scanner never read it stays behind and says so. 45 s (900 ticks) after the last is in, the
+  Kestrel drops out and all come out beside her; the scenario is over then and does not start over.
+- `chase-quarry`: the same, told from the Kestrel's bridge.
+- `chase-fly`: the Kestrel is in warp already and the player has the Endeavour's Helm, whose ship carries a
+  supercapital scanner so she reads the Kestrel's wake. He gives every order himself (factor, SLIPSTREAM, side) on the
+  chase page; the scenario does nothing for him but the crew's readiness (the drive's way and the confirm). When he is
+  half way to her she goes one factor faster, once, as the Movie's `flyStep` does. He can lose her: outrun, she gets
+  away (`GOT_AWAY`), and the scenario says so and is over.
+
+Each is told in the Movie's words (`wordsInv`), short, and its title says CHASE; the group warp (`warp [1-7]`) is
+unchanged and says GROUP WARP. All are in the cast picker (ADR-0138) by the roles `quarry` and `chaser_1` to
+`chaser_5` (`chaser` for `chase-fly`), each an Endeavour or one of the Resolution's five versions.
 
 ### D12. The ships of a break-in are shown from the corridor
 

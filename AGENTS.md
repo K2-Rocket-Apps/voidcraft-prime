@@ -1118,7 +1118,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   The slipstream chase ([ADR-0187](docs/decisions/0187-slipstream-chase.md)): `warp <ship> slipstream <handle>
   [behind|above|below]|cancel` (or `/warp slipstream ...`, `voidcraft:nav.slipstream`) chases a read ship into her
   bubble; `/voidcraftdev scenario chase [1-5]` (and `chase-quarry`, `transwarp-chase`, `riptide-chase`) runs one by
-  itself. The Helm chase page is `voidcraft:warp_chase`.
+  itself, and `chase-fly` gives the player the chaser's Helm. The Helm chase page is `voidcraft:warp_chase`.
 - **Batteries, breakers and the life support lock** ([ADR-0016](docs/decisions/0016-power-generation-storage-allocation.md)
   Amendment 1, PR #1065): battery sizes and limits are `PowerBlockRatings`. `LifeSupportLock` keeps batteries for life
   support once her plant is lost, and `power.release_life_support_lock` turns it off. It is not saved. Every breaker
