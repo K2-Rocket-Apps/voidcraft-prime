@@ -341,6 +341,18 @@ final class CollisionWitnessTrackerTest {
         assertEquals(whole.tracker.latest().cellsRead(), clipped.tracker.latest().cellsRead(), "the same budget");
     }
 
+    @Test
+    void anAreasColumnTopsAreAskedForOnceAndNotColumnByColumn() {
+        // Each area read is within one chunk, and the adapter found that chunk for each of its columns: 256 lookups and
+        // shipyard checks where one does. The tops are asked for an area at a time, and the answer is the same.
+        CollisionWitnessTrackerTest clipped = new CollisionWitnessTrackerTest();
+        clipped.slideOverComb(true);
+
+        assertEquals(0, clipped.geometry.columnTopCalls, "no column is asked for alone");
+        assertTrue(clipped.geometry.areaTopCalls > 0);
+        assertEquals(List.of(new BlockCell(0, -1, 0)), clipped.geometry.visited);
+    }
+
     private void slideOverComb(boolean columnTops) {
         geometry.comb = true;
         geometry.columnTops = columnTops;
@@ -477,9 +489,25 @@ final class CollisionWitnessTrackerTest {
             return z == 0 && Math.abs(x) <= 4 && x % 2 == 0 ? -1 : Integer.MIN_VALUE;
         }
 
+        private int columnTopCalls;
+        private int areaTopCalls;
+
         @Override
         public int terrainColumnTop(DimensionKey dimension, int x, int z) {
+            columnTopCalls++;
             return comb && columnTops ? combTop(x, z) : Integer.MAX_VALUE;
+        }
+
+        @Override
+        public void terrainColumnTops(DimensionKey dimension, BlockRegion columns, int[] tops) {
+            areaTopCalls++;
+            int width = columns.max().z() - columns.min().z() + 1;
+            for (int x = columns.min().x(); x <= columns.max().x(); x++) {
+                for (int z = columns.min().z(); z <= columns.max().z(); z++) {
+                    tops[(x - columns.min().x()) * width + z - columns.min().z()] =
+                            comb && columnTops ? combTop(x, z) : Integer.MAX_VALUE;
+                }
+            }
         }
 
         @Override

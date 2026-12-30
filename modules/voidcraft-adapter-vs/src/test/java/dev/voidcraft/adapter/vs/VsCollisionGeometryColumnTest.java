@@ -94,4 +94,38 @@ class VsCollisionGeometryColumnTest {
         }
         return result;
     }
+
+    @Test
+    @DisplayName("an area's column tops ask for each chunk once and answer what each column alone would")
+    void anAreasTopsAskForEachChunkOnce() {
+        Random random = new Random(720);
+        for (int run = 0; run < 500; run++) {
+            int minX = random.nextInt(200) - 100;
+            int minZ = random.nextInt(200) - 100;
+            BlockRegion area = BlockRegion.between(new BlockCell(minX, -5, minZ),
+                    new BlockCell(minX + random.nextInt(40), 7, minZ + random.nextInt(40)));
+            // A chunk is missing (unloaded or in the shipyard) one time in five; a column's top is a function of it.
+            IntBinaryOperator top = (x, z) -> (x * 31 + z * 17) % 90 - 64;
+            java.util.Map<Long, Integer> asked = new java.util.HashMap<>();
+            int width = area.max().z() - area.min().z() + 1;
+            int[] tops = new int[(area.max().x() - area.min().x() + 1) * width];
+            VsCollisionGeometry.fillColumnTops(area, (chunkX, chunkZ) -> {
+                asked.merge(((long) chunkX << 32) ^ (chunkZ & 0xffffffffL), 1, Integer::sum);
+                return Math.floorMod(chunkX * 7 + chunkZ * 3, 5) == 0 ? null
+                        : (localX, localZ) -> top.applyAsInt((chunkX << 4) + localX, (chunkZ << 4) + localZ);
+            }, tops);
+
+            int chunks = ((area.max().x() >> 4) - (area.min().x() >> 4) + 1)
+                    * ((area.max().z() >> 4) - (area.min().z() >> 4) + 1);
+            assertEquals(chunks, asked.size(), "every chunk of " + area);
+            asked.values().forEach(count -> assertEquals(1, count, "each chunk once"));
+            for (int x = area.min().x(); x <= area.max().x(); x++) {
+                for (int z = area.min().z(); z <= area.max().z(); z++) {
+                    boolean missing = Math.floorMod((x >> 4) * 7 + (z >> 4) * 3, 5) == 0;
+                    assertEquals(missing ? Integer.MAX_VALUE : top.applyAsInt(x, z),
+                            tops[(x - area.min().x()) * width + z - area.min().z()], "column " + x + ", " + z);
+                }
+            }
+        }
+    }
 }

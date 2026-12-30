@@ -11,6 +11,7 @@ import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.DimensionKey;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.IntBinaryOperator;
 import java.util.function.IntPredicate;
@@ -133,6 +134,64 @@ public final class VsCollisionGeometry implements CollisionGeometryPort, Collisi
         LevelChunk chunk = level.getChunkSource().getChunkNow(x >> 4, z >> 4);
         // The heightmap a chunk keeps as its blocks change: above it there is only air.
         return chunk == null ? Integer.MAX_VALUE : chunk.getHeight(Heightmap.Types.WORLD_SURFACE, x & 15, z & 15);
+    }
+
+    @Override
+    public void terrainColumnTops(DimensionKey dimension, BlockRegion columns, int[] tops) {
+        ServerLevel level = ships.levelOf(dimension);
+        if (level == null) {
+            Arrays.fill(tops, 0, columnCount(columns), Integer.MAX_VALUE);
+            return;
+        }
+        fillColumnTops(columns, (chunkX, chunkZ) -> {
+            if (ValkyrienSkies.api().isChunkInShipyard(level, chunkX, chunkZ)) {
+                return null;
+            }
+            LevelChunk chunk = level.getChunkSource().getChunkNow(chunkX, chunkZ);
+            return chunk == null ? null : (x, z) -> chunk.getHeight(Heightmap.Types.WORLD_SURFACE, x, z);
+        }, tops);
+    }
+
+    /** A chunk's column heights, by the column's place in its chunk. */
+    interface ColumnHeights {
+        int top(int localX, int localZ);
+    }
+
+    /** A loaded world chunk's heights, or {@code null} for a chunk that is not loaded or is in the shipyard. */
+    interface ChunkHeights {
+        ColumnHeights at(int chunkX, int chunkZ);
+    }
+
+    /**
+     * {@link #terrainColumnTop} for each column of an area, asking for each chunk it spans once.
+     *
+     * @param tops filled as {@link dev.voidcraft.domain.collision.CollisionGeometryPort#terrainColumnTops} says
+     */
+    static void fillColumnTops(BlockRegion columns, ChunkHeights chunks, int[] tops) {
+        int minX = columns.min().x();
+        int minZ = columns.min().z();
+        int maxX = columns.max().x();
+        int maxZ = columns.max().z();
+        int width = maxZ - minZ + 1;
+        for (int chunkX = minX >> 4; chunkX <= maxX >> 4; chunkX++) {
+            for (int chunkZ = minZ >> 4; chunkZ <= maxZ >> 4; chunkZ++) {
+                ColumnHeights heights = chunks.at(chunkX, chunkZ);
+                int x0 = Math.max(minX, chunkX << 4);
+                int x1 = Math.min(maxX, (chunkX << 4) + 15);
+                int z0 = Math.max(minZ, chunkZ << 4);
+                int z1 = Math.min(maxZ, (chunkZ << 4) + 15);
+                for (int x = x0; x <= x1; x++) {
+                    for (int z = z0; z <= z1; z++) {
+                        tops[(x - minX) * width + z - minZ] = heights == null ? Integer.MAX_VALUE
+                                : heights.top(x & 15, z & 15);
+                    }
+                }
+            }
+        }
+    }
+
+    private static int columnCount(BlockRegion columns) {
+        return (columns.max().x() - columns.min().x() + 1) * (columns.max().z() - columns.min().z() + 1);
     }
 
     @Override

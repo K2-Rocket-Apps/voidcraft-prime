@@ -707,19 +707,16 @@ public final class CollisionWitnessTracker {
     }
 
     /**
-     * Every cell of a region, x then y then z, leaving out the cells above each column's highest block, which are air: a section that holds a
-     * drydock pylon held every column of it to the pylon's height, and each of those cells was read every physics step.
-     * The cells it does visit are visited in the order a walk of every cell takes.
+     * Every cell of a region, x then y then z, leaving out the cells above each column's highest block, which are air:
+     * a section that holds a drydock pylon held every column of it to the pylon's height, and each of those cells was
+     * read every physics step. The cells it does visit are visited in the order a walk of every cell takes. The tops
+     * are asked for the whole area at once, which the adapter answers with one chunk lookup a chunk.
      */
     private boolean visitBelowTops(BlockRegion region, DimensionKey dimension,
             java.util.function.Predicate<BlockCell> visitor) {
         int width = region.max().z() - region.min().z() + 1;
         int[] tops = new int[(region.max().x() - region.min().x() + 1) * width];
-        for (int x = region.min().x(); x <= region.max().x(); x++) {
-            for (int z = region.min().z(); z <= region.max().z(); z++) {
-                tops[(x - region.min().x()) * width + z - region.min().z()] = geometry.terrainColumnTop(dimension, x, z);
-            }
-        }
+        geometry.terrainColumnTops(dimension, region, tops);
         for (int x = region.min().x(); x <= region.max().x(); x++) {
             int row = (x - region.min().x()) * width;
             for (int y = region.min().y(); y <= region.max().y(); y++) {
