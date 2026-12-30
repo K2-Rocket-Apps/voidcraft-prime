@@ -10,7 +10,10 @@ import dev.voidcraft.adapter.fabric.bridge.TacticalFireControlButtons;
 import dev.voidcraft.adapter.fabric.client.tactical.FireResultClientState;
 import dev.voidcraft.adapter.fabric.client.transporter.TransporterStatusClient;
 import dev.voidcraft.adapter.fabric.client.viewscreen.ViewscreenRenderer;
+import dev.voidcraft.adapter.fabric.client.weapon.WeaponFireClientState;
 import dev.voidcraft.client.hud.OverlayContact;
+import dev.voidcraft.model.firecontrol.FireOutcome;
+import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.client.hud.OverlayKeys;
 import dev.voidcraft.client.tactical.ShieldPowerControl;
 import dev.voidcraft.client.tactical.holo.HoloLayout.Box;
@@ -54,7 +57,12 @@ final class BridgeTactical {
     private int compact;
     private double magnification = 1.46;
     private boolean hitView;
-    private double opticalX, opticalY;
+    private double yaw, pitch;
+    private long cutAt, focusUntil, focusShip = -1, pendingUntil, beamTick = -1;
+    private int lens = -1;
+    private FireResult seenShot;
+    private WorldPoint focus;
+    private double offsetX, offsetY, offsetZ;
     private long viewToken = -1, viewUntil, lastView;
     private double inset;
     private int aimedPart = -1;
@@ -63,7 +71,10 @@ final class BridgeTactical {
 
     private void updateInset() {
         long token = f.seatDesignates() ? f.designated.token().value() : -1;
-        if (token != viewToken || !screen.bound()) {
+        long ship = f.ship.orElse(-1L);
+        boolean reset = ship != focusShip || token != viewToken || !screen.bound();
+        if (reset) {
+            focusShip = ship;
             viewToken = token;
             viewUntil = 0;
             inset = 0;
@@ -82,8 +93,62 @@ final class BridgeTactical {
         }
         double dt = Math.min(.25, Math.max(0, (f.nowMs - lastView) * .001));
         lastView = f.nowMs;
+        updateFocus(reset, dt);
         double open = token > 0 && f.nowMs < viewUntil && f.reportHeldTicks <= 20 ? 1 : 0;
         inset += (open - inset) * (f.config.motionReduced() ? 1 : 1 - Math.exp(-9 * dt));
+    }
+
+    // The contact names the result. Only an already visible beam from this ship near that
+    // contact can supply a point. Never request a transform or a block from the other ship.
+    private void updateFocus(boolean reset, double dt) {
+        var shot = f.latest.orElse(null);
+        if (reset || viewToken < 0 || focusShip < 0 || f.reportHeldTicks > 20
+                || !f.designated.positioned() || !f.designated.sized()) {
+            seenShot = shot;
+            pendingUntil = focusUntil = 0;
+            beamTick = WeaponFireClientState.tick();
+            focus = null;
+            offsetX = offsetY = offsetZ = 0;
+            return;
+        }
+        if (!java.util.Objects.equals(shot, seenShot)) {
+            seenShot = shot;
+            pendingUntil = shot != null && shot.contact().filter(f.designated.token()::equals).isPresent()
+                    && (shot.outcome() == FireOutcome.HIT_SHIELD || shot.outcome() == FireOutcome.HIT_HULL)
+                    ? f.nowMs + 250 : 0;
+        }
+        double x = f.designated.positionX(), y = f.designated.positionY(), z = f.designated.positionZ();
+        if (pendingUntil > f.nowMs) {
+            long tick = WeaponFireClientState.tick();
+            var beams = WeaponFireClientState.effects().tracers(tick);
+            for (int i = beams.size() - 1; i >= 0; i--) {
+                var beam = beams.get(i);
+                if (beam.startTick() <= beamTick || tick - beam.startTick() > 5 || !beam.hit()
+                        || beam.shipId() != focusShip || beam.worldSpan().isEmpty()) {
+                    continue;
+                }
+                var point = beam.worldSpan().get().endpoint();
+                if (nearHull(point, x, y, z, f.designated.hullRadiusMetres())) {
+                    focus = point;
+                    focusUntil = f.nowMs + 850;
+                    beamTick = beam.startTick();
+                    pendingUntil = 0;
+                    break;
+                }
+            }
+        }
+        if (focus != null && (f.nowMs >= focusUntil || !nearHull(focus, x, y, z, f.designated.hullRadiusMetres()))) {
+            focus = null;
+        }
+        double k = f.config.motionReduced() ? 1 : 1 - Math.exp(-4 * dt);
+        offsetX += ((focus == null ? 0 : focus.x() - x) - offsetX) * k;
+        offsetY += ((focus == null ? 0 : focus.y() - y) - offsetY) * k;
+        offsetZ += ((focus == null ? 0 : focus.z() - z) - offsetZ) * k;
+    }
+
+    static boolean nearHull(WorldPoint point, double x, double y, double z, double radius) {
+        double dx = point.x() - x, dy = point.y() - y, dz = point.z() - z;
+        return radius > 0 && Double.isFinite(radius) && dx * dx + dy * dy + dz * dz <= radius * radius * 2.25;
     }
 
     String fireStop() {
@@ -119,8 +184,9 @@ final class BridgeTactical {
         if (page != HoloPage.VIEW || !follow) {
             return false;
         }
-        opticalX = Math.max(-.4, Math.min(.4, opticalX + x / (g.w * magnification)));
-        opticalY = Math.max(-.4, Math.min(.4, opticalY + y / (g.h * magnification)));
+        double step = Minecraft.getInstance().getWindow().getGuiScale() / (f.layout.unit() * g.k);
+        yaw -= x * step * .010;
+        pitch = Math.max(-1.1, Math.min(1.2, pitch + y * step * .008));
         return true;
     }
 
@@ -134,7 +200,8 @@ final class BridgeTactical {
         if (page != HoloPage.VIEW || !follow) {
             return false;
         }
-        magnification = Math.max(1, Math.min(12, magnification * Math.pow(1.15, delta)));
+        double base = hitView ? 7 : 1.46;
+        magnification = Math.max(Math.max(1, .4 * base), Math.min(4 * base, magnification * Math.pow(1.15, delta)));
         return true;
     }
     private final TacticalVolley volley = new TacticalVolley();
@@ -157,7 +224,7 @@ final class BridgeTactical {
     }
 
     private Runnable fire() {
-        if (page == HoloPage.TARGET && (selection != null || volley.active())) {
+        if ((page == HoloPage.TARGET || page == HoloPage.VIEW) && (selection != null || volley.active())) {
             return volley.active() || volley.ready(f) ? () -> volley.toggle(screen, f, parts) : null;
         }
         return f.banks.fireAllBearing().enabled() ? send(TacticalBankButtons.FIRE_ALL_BEARING) : null;
@@ -216,7 +283,7 @@ final class BridgeTactical {
         parts = tableParts(f);
         selection = aim(f) instanceof AimSpec.Salvo s ? s : null;
         boolean wasFiring = volley.active();
-        if (page != HoloPage.TARGET || overlay != 0 || client.isPaused()) {
+        if ((page != HoloPage.TARGET && page != HoloPage.VIEW) || overlay != 0 || client.isPaused()) {
             volley.hold();
         } else {
             volley.update(screen, f, parts);
@@ -1953,7 +2020,7 @@ final class BridgeTactical {
         g.p.clip(box.x(), box.y(), box.w(), box.h());
         g.p.clip(x, y, w, h);
         boolean aiming = aimedPart >= 0 && aimedPart < parts.size();
-        trackedPicture(view, viewport, aiming ? 3.55 : 1.46, 0, 0);
+        trackedPicture(view, viewport, aiming ? 3.55 : 1.46, aiming);
         g.p.unclip();
         g.pass(BridgePrograms.GLASS);
         int tint = volley.active() ? RED : CYAN;
@@ -1971,28 +2038,29 @@ final class BridgeTactical {
                 follow = true;
                 hitView = true;
                 magnification = 7;
-                opticalX = opticalY = 0;
+                yaw = pitch = 0;
                 show(HoloPage.VIEW);
             }, null);
         }
     }
 
     private void trackedPicture(HoloExteriorView.Shown shown, Box viewport, double power,
-            double panX, double panY) {
+            boolean atHit) {
         double[] target = new double[2];
         double x = .5, y = .5;
         if (power > 1 && f.designated != null && shown.pose().isPresent()) {
             var view = shown.pose().orElseThrow();
-            if (HoloExteriorView.project(view, f.designated.positionX(), f.designated.positionY(),
-                    f.designated.positionZ(), target)) {
+            if (HoloExteriorView.project(view, f.designated.positionX() + (atHit ? offsetX : 0),
+                    f.designated.positionY() + (atHit ? offsetY : 0),
+                    f.designated.positionZ() + (atHit ? offsetZ : 0), target)) {
                 x = target[0] / Math.max(1, view.width());
                 y = target[1] / Math.max(1, view.height());
             }
         }
         int w = (int) Math.ceil(Math.max(viewport.w(), viewport.h() * 16.0 / 9) * power);
         int h = (int) Math.ceil(w * 9.0 / 16);
-        int left = (int) Math.max(viewport.w() - w, Math.min(0, viewport.w() * .5 - x * w + panX * w));
-        int top = (int) Math.max(viewport.h() - h, Math.min(0, viewport.h() * .5 - y * h + panY * h));
+        int left = (int) Math.max(viewport.w() - w, Math.min(0, viewport.w() * .5 - x * w));
+        int top = (int) Math.max(viewport.h() - h, Math.min(0, viewport.h() * .5 - y * h));
         if (!TacticalOptics.draw(g, shown, viewport.x() + left, viewport.y() + top, w, h)) {
             ViewscreenRenderer.drawPicture(g.p.graphics, viewport.x() + left, viewport.y() + top, w, h,
                     shown.picture().orElseThrow());
@@ -2001,6 +2069,8 @@ final class BridgeTactical {
 
     private void camera(Minecraft client, Box box) {
         boolean tracking = follow && f.designated != null && f.designated.positioned();
+        f.lensYaw = tracking && yaw == 0 && !f.config.motionReduced() ? Math.sin(g.time * .12) * .5 : yaw;
+        f.lensPitch = pitch;
         var shown = tracking ? HoloExteriorView.prepareTrack(client, f, screen.getMenu()::status, box)
                 : HoloExteriorView.prepare(client, f, screen.getMenu()::status);
         g.p.flushText();
@@ -2009,7 +2079,7 @@ final class BridgeTactical {
         } else if (shown.picture().isPresent()) {
             // Magnify the approved optical feed in place. No camera can move to the enemy ship.
             g.p.clip(box.x(), box.y(), box.w(), box.h());
-            trackedPicture(shown, box, tracking ? magnification : 1, tracking ? opticalX : 0, tracking ? opticalY : 0);
+            trackedPicture(shown, box, tracking ? magnification : 1, tracking && hitView);
             g.p.unclip();
         } else {
             g.pass(BridgePrograms.GLASS);
@@ -2017,37 +2087,62 @@ final class BridgeTactical {
             g.text(t("acquiring"), box.x() + 10, box.y() + 25, box.w() - 20, DIM);
         }
         g.pass(BridgePrograms.GLASS);
-        g.fill(box.x(), box.y(), box.w(), g.u(18), DARK, .83);
+        int next = tracking ? hitView ? 1 : 0 : shown.source() == HoloExteriorView.Source.EYES ? 3 : 2;
+        if (lens != next) {
+            cutAt = f.nowMs;
+            lens = next;
+        }
+        double z = (f.nowMs - cutAt) / 350.;
+        if (z < 1 && !f.config.flashReduced() && !f.config.motionReduced()) {
+            for (int i = 0; i < 14; i++) {
+                double y = box.y() + box.h() * BridgeTable.rnd((int) (g.time * 30) + i * 7);
+                g.fill(box.x(), y, box.w(), Math.min(box.bottom() - y, g.k * (1 + 3 * BridgeTable.rnd(i))),
+                        0xbfefff, .35 * (1 - z));
+            }
+            g.fill(box.x(), box.y(), box.w(), box.h(), 0x02060a, .6 * (1 - z));
+        }
+        g.p.shade(box.x(), box.y(), box.right(), box.y() + g.u(26), 0x02070c, .75, .75, 0, 0);
         if (shown.picture().isPresent() || shown.source() == HoloExteriorView.Source.EYES) {
-            g.fill(box.x() + g.u(6), box.y() + g.u(7), g.u(4), g.u(4), RED, 1);
-            g.text(t("live"), box.x() + g.u(13), box.y() + g.u(9), box.w() / 3, WHITE);
+            if (f.config.flashReduced() || Math.sin(g.time * 5) > -.3) {
+                g.p.ring(box.x() + g.u(9), box.y() + g.u(9), 1.5 * g.k, RED, 1, 3 * g.k);
+            }
+            g.text(t("live"), box.x() + g.u(16), box.y() + g.u(9), box.w() / 3, WHITE);
         } else {
             g.text(t("acquiring"), box.x() + g.u(8), box.y() + g.u(9), box.w() / 3, INK);
         }
         for (int corner = 0; corner < 4; corner++) {
-            int x = (corner & 1) == 0 ? box.x() + 5 : box.right() - 5;
-            int y = (corner & 2) == 0 ? box.y() + 20 : box.bottom() - 8;
-            g.p.line(x, y, x + ((corner & 1) == 0 ? 18 : -18), y, CYAN, .85, 1);
-            g.p.line(x, y, x, y + ((corner & 2) == 0 ? 18 : -18), CYAN, .85, 1);
+            int x = (corner & 1) == 0 ? box.x() + g.u(6) : box.right() - g.u(6);
+            int y = (corner & 2) == 0 ? box.y() + g.u(22) : box.bottom() - g.u(8);
+            g.p.line(x, y, x + ((corner & 1) == 0 ? 16 : -16) * g.k, y, CYAN, .8, g.k);
+            g.p.line(x, y, x, y + ((corner & 2) == 0 ? 16 : -16) * g.k, CYAN, .8, g.k);
         }
         if (f.designated != null) {
-            g.right(upper(f.designatedLabel()) + " " + range(), box.right() - 6, box.y() + 10, box.w() * .67, RED);
+            int tint = f.relationRgb(f.designated.relation().orElse(null));
+            g.right(upper(f.designatedLabel()) + "  " + range(), box.right() - g.u(6),
+                    box.y() + g.u(9), box.w() * .67, tint);
         }
     }
 
     private void optics() {
-        int y = heading(t("watching_her"), t("drag_to_look_around_scroll_to_zoom"));
+        boolean ok = f.designated != null && f.designated.positioned();
+        String title = !ok ? "nothing_to_watch" : switch (lens) {
+            case 1 -> "watching_hit";
+            case 2 -> "watching_behind";
+            case 3 -> "watching_bridge";
+            default -> "watching_her";
+        };
+        int y = heading(t(title), t("drag_to_look_around_scroll_to_zoom"));
         String[] labels = {t("her"), t("the_hit"), t("behind_you"), t("your_bridge")};
         Runnable[] ops = {() -> {
             follow = true;
             hitView = false;
             magnification = 1.46;
-            opticalX = opticalY = 0;
+            yaw = pitch = 0;
         }, () -> {
             follow = true;
             hitView = true;
             magnification = 7;
-            opticalX = opticalY = 0;
+            yaw = pitch = 0;
         }, () -> {
             follow = false;
             HoloExteriorView.reset();
@@ -2056,21 +2151,47 @@ final class BridgeTactical {
             HoloExteriorView.requestEyes(screen.getMenu()::status);
         }};
         for (int i = 0; i < 4; i++) {
-            Box lens = cell(b, i, 4, y, g.u(30));
-            boolean selected = follow ? i == (hitView ? 1 : 0)
-                    : i == (HoloExteriorView.showing() == HoloExteriorView.Source.EYES ? 3 : 2);
-            g.plate(lens, CYAN, selected ? .26 : .09, selected);
-            int centre = lens.x() + lens.w() / 2;
-            BridgeIcon.LENS[i].draw(g, centre, y + g.u(9), g.u(11), CYAN, 1);
-            g.print(labels[i], centre, y + g.u(22), lens.w() - 6, .96, INK, 1);
-            g.hit(lens, ops[i], null);
+            Box key = cell(b, i, 4, y, g.u(31));
+            boolean selected = i == lens;
+            Runnable press = !ok && i < 2 ? null : ops[i];
+            g.button(key, CYAN, selected, press != null);
+            int centre = key.x() + key.w() / 2;
+            BridgeIcon.LENS[i].draw(g, centre, y + g.u(8.5), g.u(11), selected ? WHITE : CYAN, press == null ? .4 : 1);
+            int ink = press == null ? DIM : selected ? WHITE : INK;
+            String[] lines = labels[i].split(" ", 2);
+            if (BridgeGlass.length(labels[i]) * g.k < key.w() - g.u(3) || lines.length == 1) {
+                g.print(labels[i], centre, y + g.u(21.5), key.w() - 3, 1, ink, 1);
+            } else {
+                g.print(lines[0], centre, y + g.u(18), key.w() - 3, 1, ink, 1);
+                g.print(lines[1], centre, y + g.u(26), key.w() - 3, 1, ink, 1);
+            }
+            g.hit(key, press, null);
         }
-        y += g.u(38);
-        metric(cell(b, 0, 2, y, 12), y, t("her_shield"), shield(), CYAN);
-        metric(cell(b, 1, 2, y, 12), y, t("her_hull"), hull(), GREEN);
-        g.key(new Box(b.x(), y + g.u(13), b.w(), g.u(23)), t("pick_what_to_hit"), CYAN, false,
-                () -> show(HoloPage.TARGET));
-        enemy(b, y + g.u(45));
+        y += g.u(35);
+        if (ok) {
+            var shield = f.target.readings().shield();
+            var hull = f.target.readings().hull();
+            cameraMeter(cell(b, 0, 2, y, 14), t("her_shield"), shield(), 0x45c8ff,
+                    shield.bandCount() == 0 ? 0 : (double) shield.litSegments() / shield.bandCount());
+            cameraMeter(cell(b, 1, 2, y, 14), t("her_hull"), hull(), GREEN,
+                    hull.index().isEmpty() ? 0 : (double) hull.lit() / hull.count());
+            y += g.u(19);
+            Box key = new Box(b.x(), y, b.w(), g.u(31));
+            if (volley.active() || selection != null) {
+                g.fire(key, t(volley.active() ? "hold_fire" : "fire"), fire(), volley.active());
+            } else {
+                g.pictured(key, BridgeIcon.TARGET, t("pick_what_to_hit"), RED, false, () -> show(HoloPage.TARGET), false);
+            }
+            y += g.u(35);
+        }
+        enemy(b, y);
+    }
+
+    private void cameraMeter(Box r, String caption, String text, int tint, double value) {
+        g.text(caption, r.x(), r.y() + g.u(3.5), r.w() * .57, DIM);
+        g.right(text, r.right(), r.y() + g.u(3.5), r.w() * .41, WHITE);
+        g.fill(r.x(), r.y() + g.u(10), r.w(), g.u(4), tint, .16);
+        g.fill(r.x(), r.y() + g.u(10), r.w() * value, g.u(4), tint, 1);
     }
 
     private void drawOrder(List<MapPin> pins, long from, long to) {

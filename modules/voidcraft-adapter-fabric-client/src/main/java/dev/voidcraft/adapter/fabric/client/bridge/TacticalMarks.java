@@ -207,6 +207,9 @@ final class TacticalMarks {
         if (last - jumped < 350) {
             glass.p.line(previousX, previousY, x, y, rgb, .8 * (1 - (last - jumped) / 350.0), unit);
         }
+        if (focus != null) {
+            single(focus, x, y, w, h, rgb, true);
+        }
     }
 
     private static final class Cluster {
@@ -339,7 +342,9 @@ final class TacticalMarks {
             }
         }
         if (groups.size() == 1) {
-            single(groups.get(0).nearest);
+            Pin pin = groups.get(0).nearest;
+            double r = Math.max(8 * unit, pin.pixels * 1.4);
+            single(pin, pin.x, pin.y, r, r, GOLD, false);
             return;
         }
         groups.sort(Comparator.comparingDouble(group -> rows ? group.y : group.x));
@@ -409,18 +414,34 @@ final class TacticalMarks {
         return box;
     }
 
-    private void single(Pin pin) {
+    private void single(Pin pin, double cx, double cy, double hw, double hh, int tint, boolean firing) {
+        if (age <= .22) {
+            return;
+        }
         String name = pin.name();
         name = name.substring(0, Math.min(name.length(), Math.max(0, (int) ((age - .22) / .018))));
         double fade = clamp((age - .22) / .12);
         double w = Math.max(34, length(name) + 8) * unit;
-        double r = Math.max(8 * unit, pin.pixels * 1.4);
-        boolean left = pin.x + r + w + 14 * unit > area.right() - 18 * unit;
-        double x = left ? pin.x - r - w - 8 * unit : pin.x + r + 8 * unit;
-        double y = Math.max(area.y() + 42 * unit, pin.y - r - 8 * unit);
-        glass.p.line(pin.x + (left ? -r : r), pin.y - r, left ? x + w : x, y + 7 * unit,
-                GOLD, fade, .8 * unit);
-        badge(x, y, w, name, GOLD, fade);
+        boolean left = cx + hw + w + 14 * unit > area.right() - 18 * unit;
+        double x = left ? cx - hw - w - 8 * unit : cx + hw + 8 * unit;
+        double y = Math.max(area.y() + 42 * unit, cy - hh - 8 * unit);
+        double edge = area.x() + 3 * unit;
+        boolean above = left && x < edge;
+        if (above) {
+            x = Math.max(edge, Math.min(cx - w / 2, area.right() - 20 * unit - w));
+            y = cy - hh - 22 * unit;
+            if (y < area.y() + 42 * unit) {
+                y = Math.min(cy + hh + 5 * unit, area.bottom() - 48 * unit);
+            }
+        }
+        if (firing && x + w > area.right() - 162 * unit && y < area.y() + 107.4 * unit
+                && y + 16 * unit > area.y() + 26 * unit) {
+            x = Math.max(edge, area.right() - 166 * unit - w);
+        }
+        if (!above) {
+            glass.p.line(cx + (left ? -hw : hw), cy - hh, left ? x + w : x, y + 7 * unit, tint, fade, .8 * unit);
+        }
+        badge(x, y, w, name, tint, fade);
         if (pin.part.hp() >= 0) {
             double hp = clamp(pin.part.hp() / 100.0);
             glass.fill(x + 4 * unit, y + 12 * unit, w - 8 * unit, 1.8 * unit, 0, .7 * fade);

@@ -13,6 +13,15 @@ import org.junit.jupiter.api.Test;
 
 class TacticalVolleyTest {
     @Test
+    void hitCameraRequiresTheBeamToEndNearTheDisclosedContact() {
+        var hit = new dev.voidcraft.model.space.WorldPoint(17, 12, -35);
+        assertEquals(true, BridgeTactical.nearHull(hit, 10, 10, -30, 9));
+        assertEquals(false, BridgeTactical.nearHull(hit, 10, 10, -30, 4));
+        assertEquals(false, BridgeTactical.nearHull(hit, 10, 10, -30, Double.NaN));
+        assertEquals(false, BridgeTactical.nearHull(hit, 17, 12, -35, 0));
+    }
+
+    @Test
     void oneLateRefreshHoldsFireAndTwoMissedReportsDisarm() {
         assertEquals(TacticalVolley.Report.CURRENT, TacticalVolley.freshness(20));
         assertEquals(TacticalVolley.Report.WAIT, TacticalVolley.freshness(21));

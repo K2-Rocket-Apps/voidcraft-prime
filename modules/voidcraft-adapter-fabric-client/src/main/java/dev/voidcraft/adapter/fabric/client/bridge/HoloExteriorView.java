@@ -503,10 +503,20 @@ final class HoloExteriorView {
         double size = Math.max(extent.max().x() - extent.min().x() + 1,
                 Math.max(extent.max().y() - extent.min().y() + 1, extent.max().z() - extent.min().z() + 1));
         double radius = size * .9 + 4;
-        Vector3d offset = side.normalize().mul(.86).add(new Vector3d(up).mul(.42))
-                .sub(new Vector3d(to).normalize().mul(.28)).normalize().mul(radius);
+        // Orbit on the firing ship's existing camera sphere, inside the usual collision checks.
+        Vector3d across = side.normalize();
+        Vector3d back = new Vector3d(up).cross(across);
+        double azimuth = Math.atan2(.28, .86) + f.lensYaw;
+        double elevation = .30 + f.lensPitch;
+        Vector3d offset = across.mul(Math.cos(azimuth)).add(back.mul(Math.sin(azimuth)))
+                .mul(Math.cos(elevation)).add(new Vector3d(up).mul(Math.sin(elevation))).mul(radius);
         Vector3d eye = new Vector3d(centre).add(offset);
-        Vector3d forward = to.sub(offset).normalize();
+        Vector3d forward = to.sub(offset);
+        if (forward.lengthSquared() < 1 || new Vector3d(up).cross(forward).lengthSquared() < 1.0e-9) {
+            return ViewscreenPose.chaseToward(transform, extent,
+                    target.positionX(), target.positionY(), target.positionZ());
+        }
+        forward.normalize();
         up.sub(new Vector3d(forward).mul(up.dot(forward))).normalize();
         return new ViewscreenPose(new WorldPoint(eye.x, eye.y, eye.z),
                 new WorldVector(forward.x, forward.y, forward.z), new WorldVector(up.x, up.y, up.z));

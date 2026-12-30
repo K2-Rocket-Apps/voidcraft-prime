@@ -150,7 +150,7 @@ final class BridgeTable {
         }
     }
 
-    private static double rnd(int seed) {
+    static double rnd(int seed) {
         double v = Math.sin(seed * 12.9898) * 43758.5453;
         return v - Math.floor(v);
     }
