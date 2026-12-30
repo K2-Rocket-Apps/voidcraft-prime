@@ -40,8 +40,8 @@ public interface CollisionGeometryPort {
     }
 
     /**
-     * {@link #terrainColumnTop} for every column of an area at once, so an adapter finds each chunk once rather than once
-     * a column.
+     * {@link #terrainColumnTop} for every column of an area at once, so an adapter finds each chunk once rather
+     * than once a column.
      *
      * @param dimension the world
      * @param columns the area; only its {@code x} and {@code z} matter
