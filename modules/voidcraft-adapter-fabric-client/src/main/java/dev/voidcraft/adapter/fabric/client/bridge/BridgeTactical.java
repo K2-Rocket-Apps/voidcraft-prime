@@ -932,7 +932,8 @@ final class BridgeTactical {
                 }
                 known |= works;
             }
-            known &= deep;
+            // Intact hardware alone cannot establish a capability after a confirmed combat loss.
+            known &= deep && (!works || !outOfFight());
             if (known) {
                 (works ? BridgeIcon.OK : BridgeIcon.NO).draw(g, px + g.u(4), y, g.u(8), works ? GREEN : RED, 1);
             }
@@ -1190,7 +1191,11 @@ final class BridgeTactical {
                 live += part.hp() > 0 ? 1 : 0;
             }
         }
-        return known == 0 ? "?" : live + " " + t("working");
+        return known == 0 ? "?" : live + " " + hardwareState();
+    }
+
+    private String hardwareState() {
+        return t(outOfFight() ? "intact" : "working");
     }
 
     private void assessmentDetails(Box facts) {
@@ -1217,7 +1222,7 @@ final class BridgeTactical {
             int line = y + g.u(35 + 10 * row++);
             g.text(t(lower(entry.getKey())), x, line, (r - x) * .48, DIM);
             boolean intact = count.live() == count.known();
-            String value = count.live() + (intact ? "" : " " + t("of") + " " + count.known()) + " " + t("working");
+            String value = count.live() + (intact ? "" : " " + t("of") + " " + count.known()) + " " + hardwareState();
             g.right(value, r, line, (r - x) * .5, count.live() == 0 ? GREEN : intact ? RED : GOLD);
         }
         if (row == 0) {
@@ -1255,7 +1260,7 @@ final class BridgeTactical {
         String operational = working(SubsystemClass.SHIELD_EMITTER);
         if (emitters > 0 && !operational.equals("?")) {
             long live = parts.stream().filter(p -> p.type() == SubsystemClass.SHIELD_EMITTER && p.hp() > 0).count();
-            operational = live + " " + t("of") + " " + emitters + " " + t("working");
+            operational = live + " " + t("of") + " " + emitters + " " + hardwareState();
         }
         metric(inner, y + g.u(124), t("emitters"), operational, WHITE);
         g.text(t("weak_spots"), x, y + g.u(138), r - x, CYAN);
