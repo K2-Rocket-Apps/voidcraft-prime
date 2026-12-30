@@ -88,6 +88,7 @@ public final class ComponentRegistry {
     private final Map<ShipKey, Long> dirtyGeneration = new LinkedHashMap<>();
     private final List<ComponentListener> listeners = new ArrayList<>();
     private final List<ComponentListener> commitListeners = new ArrayList<>();
+    private final List<ComponentLiveIndex> liveIndexes = new ArrayList<>();
     private long nextKeyValue;
     private boolean catalogDirty;
     private long catalogGeneration;
@@ -177,6 +178,14 @@ public final class ComponentRegistry {
      */
     public void addCommitListener(ComponentListener listener) {
         commitListeners.add(Objects.requireNonNull(listener, "listener"));
+    }
+
+    /** Seed an index once, then notify it of successful commits and changes to live membership. */
+    public void addLiveIndex(ComponentLiveIndex index) {
+        Objects.requireNonNull(index, "index");
+        byId.values().forEach(index::loaded);
+        liveIndexes.add(index);
+        addCommitListener(index);
     }
 
     /**
@@ -1101,6 +1110,9 @@ public final class ComponentRegistry {
             }
         }
         retiredShips.remove(ship);
+        for (ComponentLiveIndex index : liveIndexes) {
+            incoming.forEach(index::loaded);
+        }
         return ComponentResult.of(incoming);
     }
 
@@ -1124,6 +1136,7 @@ public final class ComponentRegistry {
         for (ComponentRecord record : records) {
             unindex(record);
         }
+        liveIndexes.forEach(index -> index.unloaded(ship));
         dirtyShips.remove(ship);
         dirtyGeneration.remove(ship);
         retiredShips.remove(ship);
@@ -1140,6 +1153,7 @@ public final class ComponentRegistry {
         for (ComponentRecord record : records) {
             unindex(record);
         }
+        liveIndexes.forEach(index -> index.unloaded(ship));
         retiredShips.add(ship);
         markDirty(ship);
     }
@@ -1298,6 +1312,7 @@ public final class ComponentRegistry {
         if (resumeAt <= 0L) {
             throw new IllegalArgumentException("next key value must be positive, got " + resumeAt);
         }
+        liveIndexes.forEach(ComponentLiveIndex::abandoned);
         byId.clear();
         impairedByShip.clear();
         abandonedAt = ++changes;

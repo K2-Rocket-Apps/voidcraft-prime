@@ -58,3 +58,30 @@ colour-safe setting, as before.
 opens every bridge console (and photographs each with the pointer over its first key), cuts two holes in her hull
 with `/fill` so Damage Control, Engineering and the Captain's display have work, and flies her forward from the
 Helm. See its README for the checks and the runs.
+
+## Adding a console with a target table
+
+Start with [Tactical](tactical-console.md) and the [playtest guide](../verification/tactical-holo/PLAYTEST.md).
+The Fabric client code lives in `dev.voidcraft.adapter.fabric.client.bridge`.
+
+1. Define the station role, lease and command handlers first. Test a denied observer and a revoked
+   lease. Use the station's own readout. The Tactical contact list belongs to its observer.
+2. Gather the current readout once per frame. See `TacticalHoloScreen.gather` and `TacticalHoloFrame`
+   for the separation between input state, disclosed facts and render state. Clear selection when
+   the contact or seat changes. Preserve an unavailable reading as unavailable.
+3. Compute boxes with `HoloLayout.of` using the window dimensions and GUI scale. Place a model in
+   `hero()`, controls in `beside()` and common actions in `commands()`. Use each box for drawing
+   and hit testing. Keep a single command path for the mouse and keyboard. `TargetDesk` shows how
+   to attach an action, an enabled flag and a selected flag to the same key.
+4. Draw the glass and line work with `HoloPen` and `HoloDraw`. Restore normal alpha blending before
+   drawing text or overlays. Test on a light background and a dark one. An opaque black panel can
+   hide a working 3D view even when the server reports a lock.
+5. For custom effects, `BridgePrograms` loads `bridge_<name>` from
+   `assets/voidcraft/shaders/core`. Supply the JSON, vertex shader and fragment shader together.
+   The Tactical binding supplies the table geometry and time in `Desk`, and pixel scale and motion
+   settings in `Style`. Its frame type is Tactical-specific. For another station, factor shared
+   drawing inputs out of that binding and keep the station's data separate. Preserve the vanilla
+   position/colour fallback. Test reduced motion, resource reload and a missing program.
+6. Put player-facing strings under the station's language prefix. Exercise the smallest supported
+   window, keyboard focus, overlapping controls and leaving the seat. Verify the command on the
+   server and inspect the captured frame. A highlighted control alone cannot establish success.

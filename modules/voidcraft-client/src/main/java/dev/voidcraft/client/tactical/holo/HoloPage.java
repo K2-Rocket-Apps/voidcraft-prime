@@ -5,16 +5,18 @@ package dev.voidcraft.client.tactical.holo;
  */
 public enum HoloPage {
 
-    /** The 3D holotank: own ship, every contact, the lock. */
-    BATTLESPACE,
     /** The designated target as a hologram, its track camera and its gauges. */
     TARGET,
+    /** The 3D holotank: own ship, every contact, the lock. */
+    BATTLESPACE,
     /** The fire control board. */
     WEAPONS,
     /** The ship inside her six shield faces. */
     DEFENSE,
     /** The view out, with the reticle. */
-    VIEW;
+    VIEW,
+    /** The observer's fleet contact roster. */
+    FLEET;
 
     /** @return the page's name, as a translation key */
     public String nameKey() {

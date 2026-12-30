@@ -252,6 +252,10 @@ class ShieldStationHandlersTest {
         bus.register(StationTestSupport.unexercised(StationCommandKinds.DRONE_FABRICATE));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.DRONE_CANCEL_FABRICATION));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.DRONE_SERVICE));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.SENSOR_MARK_SUBSYSTEM));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.SENSOR_SET_FIRE_CONTROL_MODE));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.SENSOR_SCAN_TARGET));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.SENSOR_SET_SCAN_FOCUS));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.POWER_RELEASE_LIFE_SUPPORT_LOCK));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.NAV_INTERCEPT));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.NAV_SET_ROUTE));

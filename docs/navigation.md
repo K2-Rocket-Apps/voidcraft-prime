@@ -51,6 +51,24 @@ map). She learns more from where the server holds her, once a second:
 Charts are the ship's own, not a player's: every officer aboard reads the same ones, and they are saved with the world
 in `<world>/voidcraft/navigation/navigation.dat`.
 
+### Surveying from afar (ADR-0184 D5)
+
+A ship's working survey instruments carry the same once-a-second survey further (`InstrumentReach`, the best of each
+part over every instrument she has working):
+
+| Instrument (block) | LIGHT | STANDARD | CAPITAL | SUPERCAPITAL | STRATEGIC |
+|---|---|---|---|---|---|
+| Planet scanner (`planet_scanner`): bodies within range of their approach are surveyed | 100 km | 200 km | 400 km, **resolved** | 800 km, resolved | 1,600 km, resolved |
+| Far planet scanner (`deep_planet_scanner`) | bodies 1,000 km | bodies 3,000 km | the whole system | + charts one lane out | + two lanes out |
+| Solar system scanner (`stellar_scanner`) | flare forecast 5 min | 10 min | + the lanes' stars surveyed | + their systems surveyed | + two lanes out |
+
+A **resolved** destination (`ChartLevel.RESOLVED`, after `surveyed`) names a feature whose concealment is `partial` as
+a survey names an open one; `hidden` stays hidden. Lanes are followed only where the ship's own charts hold them.
+`sensors.survey_from_afar=false` in `config/voidcraft-sensors.properties` turns all of this off. In warp the same
+instruments survey the end of her lane from the charts, from where she will come out, in a share of the trip set by
+their class ([ADR-0193](decisions/0193-surveying-the-destination-during-warp.md); [`warp.md`](warp.md), "Surveying the
+destination in warp"); the corridor stays blind to every other reading.
+
 ## The shipped charts
 
 `data/voidcraft/navigation/charts.json`, over the default space pack:

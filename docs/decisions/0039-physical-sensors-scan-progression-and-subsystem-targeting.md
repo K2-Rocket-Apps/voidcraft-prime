@@ -505,3 +505,8 @@ waiting to happen.
   discovered.
 - No `VISION.md` milestone is claimed beyond checking Phase 11's box for this issue. Phase 11 is not
   complete: Issue #36's electronic warfare is still open, and it is the record that closes the phase.
+
+## Tactical amendment
+
+D7 permits named parts from the receiving observer’s own analysis at DEEP.
+See [ADR-0191](0191-tactical-analysis-and-aim.md) for the wire contract and tests.

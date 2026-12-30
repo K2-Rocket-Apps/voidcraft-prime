@@ -237,10 +237,10 @@ def write_asset(root, name, elements, textures=True):
         texture_name = f"{name}{suffix}.png"
         if textures:
             texture(level).save(os.path.join(folder, texture_name), optimize=True)
-        with open(os.path.join(folder, f"{name}{suffix}.bbmodel"), "w", encoding="utf-8") as out:
+        with open(os.path.join(folder, f"{name}{suffix}.bbmodel"), "w", encoding="utf-8", newline="\n") as out:
             json.dump(bbmodel(name + suffix, texture_name, elements), out, indent=2)
             out.write("\n")
-    with open(manifest_path, "w", encoding="utf-8") as out:
+    with open(manifest_path, "w", encoding="utf-8", newline="\n") as out:
         json.dump(manifest, out, indent=2)
         out.write("\n")
     return quads

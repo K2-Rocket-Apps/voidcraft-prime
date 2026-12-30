@@ -15,6 +15,35 @@ import org.junit.jupiter.api.Test;
  */
 class HoloLayoutTest {
 
+    @Test
+    void focusKeepsHullContextAndPlacesThePickedFaceTowardTheCamera() {
+        var east = new TargetFrame.Point(0.8, 0.25, 0);
+        var front = TargetFrame.choose(List.of(east), 0);
+        assertTrue(Math.sin(front.yaw()) > 0.8);
+        assertTrue(front.pitch() > 0);
+        assertTrue(front.zoom() >= 1.1 && front.zoom() <= 1.9);
+        var both = TargetFrame.choose(List.of(east, new TargetFrame.Point(-0.9, 0, 0)), 0);
+        assertTrue(both.zoom() < front.zoom());
+        assertEquals(1.0, TargetFrame.choose(List.of(), 2.5).zoom());
+    }
+
+    @Test
+    void pickingUsesTheProjectedFaceAndCutPlane() {
+        BoxMesh box = BoxMesh.ofBoxes(new double[][] {{0, 0, 0, 2, 1, 1}});
+        HoloCam camera = HoloCam.orbit(0, 0, 360, 260, 0, 0, 5.4, 0, 0, 0, 0.7);
+        assertEquals(dev.voidcraft.model.targeting.HullArea.BOW_UPPER,
+                HullPick.area(box, camera, 222, 120, 1).orElseThrow());
+        assertTrue(HullPick.area(box, camera, 222, 120, -1).isEmpty());
+        assertTrue(HullPick.area(box, camera, 5, 20, 1).isEmpty());
+    }
+
+    @org.junit.jupiter.api.Test
+    void targetFirstAndSixSeparatePages() {
+        org.junit.jupiter.api.Assertions.assertEquals(
+                java.util.List.of("TARGET", "BATTLESPACE", "WEAPONS", "DEFENSE", "VIEW", "FLEET"),
+                java.util.Arrays.stream(HoloPage.values()).map(Enum::name).toList());
+    }
+
     private static final int[][] WINDOWS = {
         {960, 540, 2}, {1280, 720, 2}, {1920, 1080, 4}, {1920, 1080, 2}, {1920, 1080, 1}, {2560, 1440, 4},
         {1366, 768, 2}, {854, 480, 2}, {3840, 2160, 4}};

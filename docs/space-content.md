@@ -495,6 +495,32 @@ dropped, so a file whose every element has a typo (an id with no namespace, a ra
 changes nothing, where a file with nothing in it at all is an empty file and returns to the default pack. The reply
 lists what the parser dropped and what the catalog refused, the first 20 of each, and the log has every one.
 
+## What a ship's sensors read (ADR-0184)
+
+Space content is also read by ships. Every ship keeps a **survey log** (`SpaceSurveyLog`): every space object her
+instruments have read, at the deepest reading she has (`DETECTED` or `SURVEYED`), with only what was read: a position
+banded by its uncertainty, a radius, whether a station or derelict is built and shows life signs, and an anomaly's
+strength and edge. Vessels are never in it (they are ships; the ship sweep reads them).
+
+- A **search or survey array** detects objects ahead of it, at its own arc and range.
+- A **space sensor** (`voidcraft:space_sensor`, five classes) reads all round: LIGHT detects within 5 km and finds
+  anomalies within 500 m; STANDARD surveys exactly (10 km); CAPITAL reads structure signs (built, life signs) on
+  stations and derelicts (20 km); SUPERCAPITAL an anomaly's strength (50 km); STRATEGIC its edge (100 km, anomalies 10 km).
+- When a ship's log first holds a hidden ion current, every player aboard her then **discovers** it as if they had flown
+  in (the R6 change to ADR-0109). `sensors.anomaly_detection=false` turns that off.
+
+The pass runs every 20 ticks over at most 64 ships and 64 nearest objects a ship. The log is capped at 512 rows a ship
+and 131,072 in all (a row past a cap is refused and counted, never evicting), and saved in
+`<world>/voidcraft/navigation/space-survey.dat`: a newer schema is kept byte for byte with saves refused that run, a
+corrupt file is set aside as `.unreadable`. No sensor reads into or out of the warp corridor; a ship in warp only
+surveys the end of her lane from the charts, and the file (schema 2) keeps those finds and that survey too
+([ADR-0193](decisions/0193-surveying-the-destination-during-warp.md)). `/voidcraftdev inspect
+survey <ship>` prints the log (see [`dev-commands.md`](dev-commands.md)); Lumen reads it with `survey_log`.
+
+`config/voidcraft-sensors.properties` holds the operator's switches: `sensors.anomaly_detection`,
+`sensors.survey_from_afar` and `sensors.cross_system` (`true` or `false`; all on when the file is missing; a bad file
+turns scanning in space off and says why at boot). `-Dvoidcraft.sensors.space=off` turns it all off.
+
 ## What a player is told
 
 A client is told, for each object, a **unit direction, an apparent size, a level of detail, a kind and an

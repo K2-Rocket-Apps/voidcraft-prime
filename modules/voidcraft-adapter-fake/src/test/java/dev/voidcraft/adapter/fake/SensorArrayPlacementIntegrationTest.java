@@ -185,8 +185,11 @@ class SensorArrayPlacementIntegrationTest {
                 "the placed survey array is the installed hardware that earns analysis");
         assertTrue(valuesOf(surveyScan.science(), KnowledgeField.SUBSYSTEM_INVENTORY).size() > 0,
                 "Science receives the already-approved deep physical inventory");
-        assertTrue(valuesOf(surveyScan.tactical(), KnowledgeField.SUBSYSTEM_INVENTORY).isEmpty(),
-                "placing an array must not widen the existing per-observer disclosure matrix");
+        assertEquals(valuesOf(surveyScan.science(), KnowledgeField.SUBSYSTEM_INVENTORY),
+                valuesOf(surveyScan.tactical(), KnowledgeField.SUBSYSTEM_INVENTORY),
+                "Tactical earns the same deep inventory as Science");
+        assertTrue(valuesOf(surveyScan.helm(), KnowledgeField.SUBSYSTEM_INVENTORY).isEmpty(),
+                "the shared sweep grants no inventory to Helm");
     }
 
     @Test
@@ -363,12 +366,15 @@ class SensorArrayPlacementIntegrationTest {
         ObserverContext tactical = observer(2L, dev.voidcraft.model.station.StationRoles.TACTICAL);
         ledger.register(science);
         ledger.register(tactical);
+        ObserverContext helm = observer(3L, dev.voidcraft.model.station.StationRoles.HELM);
+        ledger.register(helm);
         SensorSweep sweep = sweep(ledger, sensorPower);
         for (int pass = 0; pass < 800; pass++) {
             sweep.tick(world.tick());
             world.advanceTick();
         }
-        return new ScanPair(contactOf(ledger, science.id()), contactOf(ledger, tactical.id()));
+        return new ScanPair(contactOf(ledger, science.id()), contactOf(ledger, tactical.id()),
+                contactOf(ledger, helm.id()));
     }
 
     private SensorSweepResult scanOneTick(SensorPowerPort sensorPower) {
@@ -448,6 +454,6 @@ class SensorArrayPlacementIntegrationTest {
         }
     }
 
-    private record ScanPair(ContactRecord science, ContactRecord tactical) {
+    private record ScanPair(ContactRecord science, ContactRecord tactical, ContactRecord helm) {
     }
 }

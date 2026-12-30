@@ -1,6 +1,7 @@
 package dev.voidcraft.domain.sensor;
 
 import dev.voidcraft.model.sensor.KnowledgeField;
+import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
@@ -47,10 +48,24 @@ public record ShipTruth(
      *
      * @param value the exact value, non-negative
      * @param scaleMaximum the top of the scale it is bucketed against, positive
+     * @param face the face of a physical region charge, absent for ordinary scalars
+     * @param mount the firing family for a physical mount, absent for a generic class
      */
-    public record TruthScalar(long value, long scaleMaximum) {
+    public record TruthScalar(long value, long scaleMaximum, java.util.Optional<ShieldRegion> face,
+            java.util.Optional<dev.voidcraft.model.weapon.WeaponKind> mount) {
+        public TruthScalar(long value, long scaleMaximum, java.util.Optional<ShieldRegion> face) {
+            this(value, scaleMaximum, face, java.util.Optional.empty());
+        }
+        public TruthScalar(long value, long scaleMaximum) {
+            this(value, scaleMaximum, java.util.Optional.empty());
+        }
 
         public TruthScalar {
+            Objects.requireNonNull(mount, "mount");
+            Objects.requireNonNull(face, "face");
+            if (face.isPresent() && (scaleMaximum != 1000 || value > 1000)) {
+                throw new IllegalArgumentException("invalid shield charge");
+            }
             if (value < 0L) {
                 throw new IllegalArgumentException("truth scalar must not be negative, got " + value);
             }
@@ -67,8 +82,12 @@ public record ShipTruth(
      * @param x the east component
      * @param y the up component
      * @param z the south component
+     * @param tube whether this subsystem cell is a physical torpedo tube
      */
-    public record TruthVector(long x, long y, long z) {
+    public record TruthVector(long x, long y, long z, boolean tube) {
+        public TruthVector(long x, long y, long z) {
+            this(x, y, z, false);
+        }
     }
 
     public ShipTruth {
@@ -143,6 +162,24 @@ public record ShipTruth(
         public Builder scalar(KnowledgeField field, long value, long scaleMaximum) {
             scalars.computeIfAbsent(field, key -> new ArrayList<>())
                     .add(new TruthScalar(value, scaleMaximum));
+            return this;
+        }
+
+        Builder mountClass(long value, long scale, java.util.Optional<dev.voidcraft.model.weapon.WeaponKind> family) {
+            scalars.computeIfAbsent(KnowledgeField.WEAPON_CLASS, key -> new ArrayList<>())
+                    .add(new TruthScalar(value, scale, java.util.Optional.empty(), family));
+            return this;
+        }
+
+        Builder subsystem(long x, long y, long z, boolean tube) {
+            vectors.computeIfAbsent(KnowledgeField.SUBSYSTEM_CELLS, key -> new ArrayList<>())
+                    .add(new TruthVector(x, y, z, tube));
+            return this;
+        }
+
+        Builder raisedFace(ShieldRegion region, long permille) {
+            scalars.computeIfAbsent(KnowledgeField.SHIELD_REGION_CHARGE, key -> new ArrayList<>())
+                    .add(new TruthScalar(permille, 1000, java.util.Optional.of(region)));
             return this;
         }
 

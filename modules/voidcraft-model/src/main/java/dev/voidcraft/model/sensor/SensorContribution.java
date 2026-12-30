@@ -23,6 +23,8 @@ import java.util.Objects;
  * @param healthPermille remaining integrity as a fraction of maximum, 0 to 1000
  * @param powered whether the power network is currently serving this array
  * @param operatingState whether the component itself can function
+ * @param listening whether the array only listens (the long-range array, ADR-0184 D5): it is always passive, and
+ *     its return is the target's own emission, so a cold or cloaked hull returns nothing
  */
 public record SensorContribution(
         ShipKey ship,
@@ -32,7 +34,14 @@ public record SensorContribution(
         SensorArrayState state,
         int healthPermille,
         boolean powered,
-        ComponentOperatingState operatingState) {
+        ComponentOperatingState operatingState,
+        boolean listening) {
+
+    /** An array that looks, as every array but the long-range array does. */
+    public SensorContribution(ShipKey ship, ComponentKey key, ComponentPlacement placement, SensorArrayTuning tuning,
+            SensorArrayState state, int healthPermille, boolean powered, ComponentOperatingState operatingState) {
+        this(ship, key, placement, tuning, state, healthPermille, powered, operatingState, false);
+    }
 
     public SensorContribution {
         Objects.requireNonNull(ship, "ship");

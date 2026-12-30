@@ -100,14 +100,24 @@ class ArchivesTest {
         Archives.Extraction done = Archives.extract(archive, root);
         assertEquals("a", read(root.resolve("lib/a.so")));
         assertTrue(Files.isDirectory(root.resolve("share")));
+        Path link = root.resolve("lib/link.so");
+        assertEquals("a", read(link));
+        if (POSIX || Files.isSymbolicLink(link)) {
+            assertTrue(Files.isSymbolicLink(link));
+            assertEquals(1, done.links());
+            assertEquals(2, done.files());
+        } else {
+            // An unprivileged Windows process materializes the target as a separate regular file.
+            assertTrue(Files.isRegularFile(link, LinkOption.NOFOLLOW_LINKS));
+            assertFalse(Files.isSameFile(link, root.resolve("lib/a.so")));
+            assertEquals(0, done.links());
+            assertEquals(3, done.files());
+        }
         if (POSIX) {
-            assertTrue(Files.isSymbolicLink(root.resolve("lib/link.so")));
-            assertEquals("a", read(root.resolve("lib/link.so")));
             assertTrue(Files.isExecutable(root.resolve("bin/run")));
             assertFalse(Files.getPosixFilePermissions(root.resolve("lib/a.so"))
                     .contains(PosixFilePermission.OWNER_EXECUTE));
         }
-        assertEquals(2, done.files());
     }
 
     @Test

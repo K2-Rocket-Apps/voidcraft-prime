@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.personal;
 
+import dev.voidcraft.model.personal.AxProfile;
 import dev.voidcraft.model.personal.PersonalEnergyMath;
 import dev.voidcraft.model.personal.PersonalFireSetting;
 import dev.voidcraft.model.personal.PersonalWeaponState;
@@ -33,6 +34,16 @@ public enum AxMode {
 
     public AxMode step(int step) {
         return ORDER[Math.floorMod(ordinal() + step, ORDER.length)];
+    }
+
+    /** The field weapon never reads the operator profile or schedules free damage sweeps. */
+    public AxProfile playerProfile() {
+        int duration = this == HEAVY_BEAM ? 12 : 1;
+        return new AxProfile(ordinal(), 1, 10, 96, 11, 2, 0, duration, 100, 48, 96, 30);
+    }
+
+    PersonalEnergyMath.Fire firePlayer(PersonalWeaponState state, long now) {
+        return PersonalEnergyMath.fire(state.withSetting(setting), PersonalWeaponTuning.rifle(), now);
     }
 
     /** Only heat is integrated. No capacitor, pack, trip lockout, or cycle time, even on legacy stacks. */

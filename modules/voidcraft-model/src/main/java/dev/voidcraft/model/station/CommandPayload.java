@@ -694,16 +694,60 @@ public sealed interface CommandPayload {
      * subsystem index cannot be built at all, and whether this observer has earned the named
      * subsystem is stage 9's question.
      *
+     * <p>Since plan 3.1 the selection carries an {@link dev.voidcraft.model.targeting.AimSpec}: the centre, one
+     * disclosed subsystem, a sixth of the hull, a system of the hull's, or the part Science marked.
+     *
      * @param contactToken the observer's own contact token value, positive
-     * @param subsystemIndex the disclosed subsystem index, empty to designate the whole hull
+     * @param aim what on the contact the seat aims at
      */
-    record TargetSelectionPayload(long contactToken, java.util.OptionalInt subsystemIndex)
+    record TargetSelectionPayload(long contactToken, dev.voidcraft.model.targeting.AimSpec aim)
             implements CommandPayload {
         public TargetSelectionPayload {
-            Objects.requireNonNull(subsystemIndex, "subsystemIndex");
+            Objects.requireNonNull(aim, "aim");
             if (contactToken <= 0L) {
                 throw new IllegalArgumentException(
                         "contact token must be positive, got " + contactToken);
+            }
+        }
+
+        /**
+         * The selection every caller made before plan 3.1: the whole hull, or one disclosed subsystem.
+         *
+         * @param contactToken the observer's own contact token value, positive
+         * @param subsystemIndex the disclosed subsystem index, empty to designate the whole hull
+         */
+        public TargetSelectionPayload(long contactToken, java.util.OptionalInt subsystemIndex) {
+            this(contactToken, legacyAim(subsystemIndex));
+        }
+
+        private static dev.voidcraft.model.targeting.AimSpec legacyAim(java.util.OptionalInt subsystemIndex) {
+            Objects.requireNonNull(subsystemIndex, "subsystemIndex");
+            if (subsystemIndex.isPresent() && subsystemIndex.getAsInt() < 0) {
+                throw new IllegalArgumentException(
+                        "subsystem index must not be negative, got " + subsystemIndex.getAsInt());
+            }
+            return dev.voidcraft.model.targeting.AimSpec.fromLegacy(subsystemIndex);
+        }
+
+        /** The subsystem this selection names, empty for every aim but one subsystem. */
+        public java.util.OptionalInt subsystemIndex() {
+            return aim.legacyIndex();
+        }
+    }
+
+    /**
+     * Science marking one part of a contact for Tactical on the same ship (plan 3.1, {@code SCIENCE_MARK}), or
+     * clearing its mark. Resolved against the submitting seat's own contact and discovery, exactly as
+     * {@link TargetSelectionPayload} is, so a token or index from anybody else's plot names nothing.
+     *
+     * @param contactToken the seat's own contact token value, positive
+     * @param subsystemIndex the disclosed subsystem index Science marks; empty to clear its mark on the contact
+     */
+    record SubsystemMarkPayload(long contactToken, java.util.OptionalInt subsystemIndex) implements CommandPayload {
+        public SubsystemMarkPayload {
+            Objects.requireNonNull(subsystemIndex, "subsystemIndex");
+            if (contactToken <= 0L) {
+                throw new IllegalArgumentException("contact token must be positive, got " + contactToken);
             }
             if (subsystemIndex.isPresent() && subsystemIndex.getAsInt() < 0) {
                 throw new IllegalArgumentException(

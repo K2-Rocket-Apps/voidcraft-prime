@@ -84,7 +84,7 @@ public final class PersonalWeaponHud {
                     x + 6, y + 11, HoloChrome.argb(0xFF, accent), false);
         }
         int barWidth = WIDTH - 40;
-        if (mode != null) {
+        if (stack.is(PersonalCombatRegistrations.ANNIHILATOR)) {
             var profile = dev.voidcraft.adapter.fabric.personal.AxSettings.of(stack);
             label(graphics, font, "DEV   /   UNLIMITED", x + 6, y + 27);
             label(graphics, font, "HULL   x" + profile.multiplier(), x + 6, y + 36);

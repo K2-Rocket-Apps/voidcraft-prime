@@ -26,6 +26,21 @@ public final class ScienceConsoleLayout {
     public static final ConsoleSelectorLayout SELECTOR = ConsoleSelectorLayout.endingAt(
             WIDTH - ConsoleSpacing.PANEL_PADDING, MODE_ROW_Y, BUTTON_HEIGHT);
 
+    /** Retain five contact rows for the target card on a 240-pixel GUI, up to seven on taller screens. */
+    public static int contactRows(int height) {
+        return Math.max(5, Math.min(7, 5 + (height - 240) / ConsoleSpacing.ROW_HEIGHT));
+    }
+
+    /** Six regional scan choices and automatic selection share one row above MARK. */
+    public static EngineeringConsoleLayout.Rect focusButton(int index, int rowY) {
+        if (index < 0 || index >= 7) {
+            throw new IllegalArgumentException("there are seven focus keys");
+        }
+        int width = (WIDTH - 2 * ConsoleSpacing.PANEL_PADDING - 6 * MODE_BUTTON_GAP) / 7;
+        return new EngineeringConsoleLayout.Rect(
+                ConsoleSpacing.PANEL_PADDING + index * (width + MODE_BUTTON_GAP), rowY, width, BUTTON_HEIGHT);
+    }
+
     private ScienceConsoleLayout() {
     }
 
@@ -42,5 +57,21 @@ public final class ScienceConsoleLayout {
         return new EngineeringConsoleLayout.Rect(
                 ConsoleSpacing.PANEL_PADDING + index * (MODE_BUTTON_WIDTH + MODE_BUTTON_GAP), MODE_ROW_Y,
                 MODE_BUTTON_WIDTH, BUTTON_HEIGHT);
+    }
+
+    /**
+     * One of the two MARK keys under the contacts (plan 3.1): MARK FOR TACTICAL, then CLEAR MARK, each half the row.
+     *
+     * @param index 0 mark the next part, 1 clear the mark
+     * @param rowY the row's top, panel-relative
+     * @return its rectangle, panel-relative
+     */
+    public static EngineeringConsoleLayout.Rect markButton(int index, int rowY) {
+        if (index < 0 || index > 1) {
+            throw new IllegalArgumentException("there are two mark keys");
+        }
+        int width = (WIDTH - 2 * ConsoleSpacing.PANEL_PADDING - MODE_BUTTON_GAP) / 2;
+        return new EngineeringConsoleLayout.Rect(
+                ConsoleSpacing.PANEL_PADDING + index * (width + MODE_BUTTON_GAP), rowY, width, BUTTON_HEIGHT);
     }
 }

@@ -41,6 +41,7 @@ import dev.voidcraft.model.station.StationCommandKinds;
 import dev.voidcraft.model.station.StationRoles;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.OptionalDouble;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -89,6 +90,46 @@ class LumenSystemToolsTest {
 
     private static String refused(String name, JsonValue.Obj arguments) {
         return assertInstanceOf(ConsoleActionTool.Plan.Refuse.class, plan(name, arguments), name).explanation();
+    }
+
+    /** Plan 3.1 (ADR-0191): the Target page's aim keys are one choice on the designate tool. */
+    @Test
+    void weaponsDesignateTakesTheTargetPagesAims() {
+        var ship = new dev.voidcraft.model.targeting.AimSpec.Salvo(
+                dev.voidcraft.model.targeting.AimSpec.Salvo.SHIP);
+        assertEquals(new CommandPayload.TargetSelectionPayload(5L, ship), submitted("weapons_designate",
+                JsonValue.object().put("contact_token", 5).put("aim", "disable_ship").build(),
+                StationCommandKinds.TARGETING_SELECT).payload());
+        assertEquals(new CommandPayload.TargetSelectionPayload(5L, new dev.voidcraft.model.targeting.AimSpec
+                .SystemClass(dev.voidcraft.model.targeting.TargetSystem.PROPULSION)), submitted("weapons_designate",
+                JsonValue.object().put("contact_token", 5).put("aim", "engines").build(),
+                StationCommandKinds.TARGETING_SELECT).payload());
+        assertEquals(new CommandPayload.TargetSelectionPayload(5L, new dev.voidcraft.model.targeting.AimSpec
+                .Area(dev.voidcraft.model.targeting.HullArea.STERN_UPPER)), submitted("weapons_designate",
+                JsonValue.object().put("contact_token", 5).put("aim", "stern_upper").build(),
+                StationCommandKinds.TARGETING_SELECT).payload());
+        assertEquals(new CommandPayload.TargetSelectionPayload(5L, dev.voidcraft.model.targeting.AimSpec
+                .scienceMark()), submitted("weapons_designate", JsonValue.object().put("contact_token", 5)
+                .put("aim", "science_mark").build(), StationCommandKinds.TARGETING_SELECT).payload());
+        assertEquals(new CommandPayload.TargetSelectionPayload(5L, OptionalInt.of(2)), submitted(
+                "weapons_designate", JsonValue.object().put("contact_token", 5).put("subsystem_index", 2).build(),
+                StationCommandKinds.TARGETING_SELECT).payload());
+        assertEquals(new CommandPayload.TargetSelectionPayload(5L, OptionalInt.empty()), submitted(
+                "weapons_designate", JsonValue.object().put("contact_token", 5).build(),
+                StationCommandKinds.TARGETING_SELECT).payload());
+        assertThrows(IllegalArgumentException.class, () -> plan("weapons_designate", JsonValue.object()
+                .put("contact_token", 5).put("aim", "engines").put("subsystem_index", 2).build()));
+    }
+
+    /** Plan 3.1: Science's MARK FOR TACTICAL and CLEAR MARK keys. */
+    @Test
+    void sensorsMarkMarksOrClearsAPartForTactical() {
+        assertEquals(new CommandPayload.SubsystemMarkPayload(7L, OptionalInt.of(3)), submitted("sensors_mark",
+                JsonValue.object().put("contact_token", 7).put("subsystem_index", 3).build(),
+                StationCommandKinds.SENSOR_MARK_SUBSYSTEM).payload());
+        assertEquals(new CommandPayload.SubsystemMarkPayload(7L, OptionalInt.empty()), submitted("sensors_mark",
+                JsonValue.object().put("contact_token", 7).build(), StationCommandKinds.SENSOR_MARK_SUBSYSTEM)
+                .payload());
     }
 
     @Test

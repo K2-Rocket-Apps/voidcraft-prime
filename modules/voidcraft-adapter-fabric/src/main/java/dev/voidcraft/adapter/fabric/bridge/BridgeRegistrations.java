@@ -149,6 +149,9 @@ public final class BridgeRegistrations {
 
     /** Registers every block, item, block entity type, and menu type this issue adds. */
     public static void registerAll() {
+        TargetSetPacket.register();
+        TacticalGunPacket.register();
+        TacticalFleetChannel.register();
         Registry.register(BuiltInRegistries.BLOCK, BridgeIds.HELM_CONSOLE, HELM_CONSOLE_BLOCK);
         Registry.register(BuiltInRegistries.BLOCK, BridgeIds.ENGINEERING_CONSOLE, ENGINEERING_CONSOLE_BLOCK);
         Registry.register(BuiltInRegistries.BLOCK, BridgeIds.TACTICAL_CONSOLE, TACTICAL_CONSOLE_BLOCK);

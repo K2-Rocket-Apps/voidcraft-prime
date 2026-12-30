@@ -1,0 +1,952 @@
+package dev.voidcraft.playtest;
+
+import dev.voidcraft.adapter.fabric.client.bridge.FleetProbe;
+import dev.voidcraft.adapter.fabric.client.bridge.TacticalHoloScreen;
+import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
+import dev.voidcraft.adapter.fabric.client.tactical.FireResultClientState;
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.client.tactical.holo.HoloLayout;
+import dev.voidcraft.model.firecontrol.SalvoCount;
+import dev.voidcraft.model.lock.LockState;
+import dev.voidcraft.model.sensor.ScanTier;
+import dev.voidcraft.model.targeting.AimSpec;
+import dev.voidcraft.model.targeting.TargetGroup;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.util.List;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4d;
+import org.joml.Vector3d;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/** HoloTour's live boarding flow, limited to a fresh local world and the player's actual Tactical seat. */
+public final class TacticalPlaytest implements ClientModInitializer {
+    private static final Logger LOG = LoggerFactory.getLogger("voidcraft/tactical-playtest");
+    private static final String WORLD = System.getProperty("voidcraft.tactical.world", "");
+    private static final boolean SMOKE = Boolean.getBoolean("voidcraft.tactical.smoke");
+
+    private enum Phase { TITLE, JOIN, BUILD, STAGE, START, BOARD, OPEN, PAIRED, CONTACTS, LOCK, PICK, POWER, FIRE, ANSWER,
+        HOLD, TOUR, CUT, RESTORE, RESTORED, BLOCKS, PICKED, LIKE, GUN_CARD, GUN_REPLY, LENS, CLEAR, PRESET, NETWORK_TAB,
+        NETWORK_ACK, NETWORK_CLEAR, ENGAGE, STOP, MAP_SWITCH, MAP_BACK, FLEET_DRAG, FLEET_REPLY, BLADE, RETURN,
+        NEXT_ECHO, REACQUIRE, REVEALING, DISABLED_MAP, OBSERVER, VERIFY, DONE }
+
+    private Phase phase = Phase.TITLE;
+    private final Capture capture = new Capture();
+    private final FrameTimes meter = SMOKE && "1".equals(System.getenv("VOIDCRAFT_TACTICAL_TIMING"))
+            ? new FrameTimes() : null;
+    private String observedAim = "";
+    private static final boolean RANGE = "1".equals(System.getenv("VOIDCRAFT_TACTICAL_RANGE"));
+    private static final String SCENARIO = RANGE ? "tactical-range" : "tactical";
+    private static final boolean ENDURANCE = SMOKE && "1".equals(System.getenv("VOIDCRAFT_TACTICAL_ENDURANCE"));
+    private static final boolean DISABLE = ENDURANCE && "1".equals(System.getenv("VOIDCRAFT_TACTICAL_DISABLE"));
+
+    /** Count completed Tactical draws even with capture off. No readback, flush or file access per sample. */
+    private static final class FrameTimes {
+        private final long[] at = new long[120_000];
+        private final Phase[] stages = new Phase[at.length];
+        private final int[] pages = new int[at.length];
+        private int count;
+        private boolean saved;
+
+        void rendered(Phase stage, int page) {
+            if (saved || count == at.length || stage == Phase.VERIFY || stage == Phase.DONE) {
+                return;
+            }
+            at[count] = System.nanoTime();
+            stages[count] = stage;
+            pages[count++] = page;
+        }
+
+        void save(Minecraft client) throws IOException {
+            if (saved) {
+                return;
+            }
+            saved = true;
+            Path report = client.gameDirectory.toPath().resolve("render-times.tsv");
+            try (var writer = Files.newBufferedWriter(report, StandardOpenOption.CREATE_NEW)) {
+                writer.write("phase\tpage\tnanos\n");
+                for (int i = 0; i < count; i++) {
+                    writer.write(stages[i] + "\t" + pages[i] + "\t" + (at[i] - at[0]) + "\n");
+                }
+            }
+            LOG.info("TACTICALTEST counted {} screen draws, capture={} capped={}",
+                    count, Capture.ON, count == at.length);
+        }
+    }
+
+    /** The test client reads only its own render target. Each sample keeps its real presentation time. */
+    private static final class Capture {
+        private static final boolean ON = SMOKE && "1".equals(System.getenv("VOIDCRAFT_TACTICAL_CAPTURE"));
+        private java.nio.channels.FileChannel frames;
+        private java.io.BufferedWriter timing;
+        private java.nio.ByteBuffer pixels;
+        private long origin, last;
+        private int count;
+
+        void sample(Minecraft client, Phase phase, int page) throws IOException {
+            if (!ON || phase == Phase.DONE || phase == Phase.VERIFY) {
+                return;
+            }
+            long now = System.nanoTime();
+            if (now - last < (ENDURANCE ? 30_000_000L : 22_000_000L) || count >= 3600) {
+                return;
+            }
+            var target = client.getMainRenderTarget();
+            int width = target.width, height = target.height;
+            Path directory = client.gameDirectory.toPath();
+            if (frames == null) {
+                origin = now;
+                frames = java.nio.channels.FileChannel.open(directory.resolve("tactical.rgba"),
+                        StandardOpenOption.WRITE, StandardOpenOption.CREATE_NEW);
+                timing = Files.newBufferedWriter(directory.resolve("frames.tsv"), StandardOpenOption.CREATE_NEW);
+                timing.write("frame\tseconds\tphase\tpage\twidth\theight\taudioBytes\n");
+                pixels = java.nio.ByteBuffer.allocateDirect(width * height * 4);
+            }
+            if (width * height * 4 != pixels.capacity()) {
+                throw new IOException("The recording window changed size");
+            }
+            last = now;
+            int previous = org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL11.GL_TEXTURE_BINDING_2D);
+            target.bindRead();
+            try {
+                pixels.clear();
+                org.lwjgl.opengl.GL11.glGetTexImage(org.lwjgl.opengl.GL11.GL_TEXTURE_2D, 0,
+                        org.lwjgl.opengl.GL11.GL_RGBA, org.lwjgl.opengl.GL11.GL_UNSIGNED_BYTE, pixels);
+            } finally {
+                com.mojang.blaze3d.platform.GlStateManager._bindTexture(previous);
+            }
+            while (pixels.hasRemaining()) {
+                frames.write(pixels);
+            }
+            Path sound = directory.resolve("tactical.wav");
+            timing.write(count++ + "\t" + (now - origin) * 1e-9 + "\t" + phase + "\t" + page
+                    + "\t" + width + "\t" + height + "\t" + (Files.exists(sound) ? Files.size(sound) : 0) + "\n");
+        }
+
+        void finish() throws IOException {
+            if (frames != null) {
+                timing.close();
+                frames.close();
+                frames = null;
+                pixels = null;
+                LOG.info("TACTICALTEST recorded {} frames", count);
+            }
+        }
+    }
+    private int elapsed;
+    private final java.util.Map<Long, Integer> firedShots = new java.util.HashMap<>();
+    private final java.util.Map<Long, Integer> hits = new java.util.HashMap<>();
+    private long previousSalvo, bladeToken;
+    private int wait;
+    private boolean staged;
+    private boolean firing;
+    private String failed = "";
+    private long ship;
+    private int markerIndex;
+    private String readout = "";
+    private int captured, requestedShots;
+    private int motionFrames;
+    private static final int[] REVEAL = {160, 400, 680, 920, 1100, 1360, 1650, 1900, 2210, 2530};
+    private int attempts;
+    private final FleetProbe pair = new FleetProbe(SMOKE && RANGE);
+    private volatile String fleetFailure = "";
+
+    @Override
+    public void onInitializeClient() {
+        LOG.info("TACTICALTEST installed world={} smoke={}", WORLD, SMOKE);
+        ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            String text = message.getString();
+            pair.arena(text);
+            if (text.contains("STAGED. Nothing fires") || text.contains("STAGED:")) {
+                staged = true;
+            }
+            if (text.contains("OPEN FIRE")) {
+                firing = true;
+            }
+            if (text.contains("[TACTICAL PLAYTEST] FAILED") || text.contains("Unknown or incomplete command")) {
+                failed = text;
+            }
+        });
+        if (Capture.ON || meter != null) {
+            net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
+                if (screen instanceof TacticalHoloScreen) {
+                    net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.afterRender(screen)
+                            .register((view, graphics, mouseX, mouseY, delta) -> {
+                                if (meter != null) {
+                                    meter.rendered(phase, tourPage);
+                                }
+                                if (!Capture.ON) {
+                                    return;
+                                }
+                                graphics.flush();
+                                try {
+                                    capture.sample(client, phase, tourPage);
+                                } catch (IOException ex) {
+                                    failed = ex.toString();
+                                }
+                            });
+                }
+            });
+        }
+        ClientTickEvents.END_CLIENT_TICK.register(this::tick);
+    }
+
+    private void next(Phase step, int delay) {
+        LOG.info("TACTICALTEST phase={}", step);
+        phase = step;
+        elapsed = 0;
+        wait = delay;
+    }
+
+    private void tick(Minecraft client) {
+        if (phase == Phase.DONE) {
+            return;
+        }
+        try {
+            if (!fleetFailure.isEmpty()) {
+                throw new IllegalStateException(fleetFailure);
+            }
+            if (!failed.isEmpty()) {
+                throw new IllegalStateException(failed);
+            }
+            boolean extended = pair.active() || phase == Phase.STAGE || phase == Phase.JOIN
+                    || DISABLE && phase == Phase.ANSWER;
+            if (++elapsed > (extended ? 12_000 : 2_400)) {
+                throw new IllegalStateException("Timed out waiting for " + phase);
+            }
+            if (SMOKE && phase == Phase.REVEALING && motionFrames < REVEAL.length
+                    && client.screen instanceof TacticalHoloScreen holo) {
+                long at = holo.harnessBuildMillis(bladeToken);
+                if (at >= REVEAL[motionFrames] && ScienceClientState.current().flatMap(r -> r.solution())
+                        .filter(v -> v.contact().value() == bladeToken).isPresent()) {
+                    grab(client, "build-" + motionFrames++ + "-" + at);
+                }
+            }
+            if (phase == Phase.ANSWER) {
+                if (client.screen instanceof TacticalHoloScreen holo && elapsed % 2 == 0) {
+                    String aim = holo.harnessAim();
+                    if (!observedAim.equals(aim)) {
+                        LOG.info("TACTICALTEST focus={} {}", elapsed, aim);
+                        observedAim = aim;
+                    }
+                }
+                FireResultClientState.salvo(ship).filter(s -> s.sequence() > previousSalvo).ifPresent(result -> {
+                    int fired = result.total(SalvoCount.FIRED);
+                    int hit = result.total(SalvoCount.HIT);
+                    if (firedShots.getOrDefault(result.sequence(), -1) != fired
+                            || hits.getOrDefault(result.sequence(), -1) != hit) {
+                        LOG.info("TACTICALTEST volley sequence={} fired={} hit={}", result.sequence(), fired, hit);
+                    }
+                    firedShots.put(result.sequence(), fired);
+                    hits.put(result.sequence(), hit);
+                });
+            }
+            if (ENDURANCE && phase == Phase.ANSWER && elapsed % 40 == 0
+                    && client.screen instanceof TacticalHoloScreen holo) {
+                var impact = FireResultClientState.tacticalImpact(ship);
+                LOG.info("TACTICALTEST sustain={} {} {} impact={}", elapsed, holo.harnessState(), observedAim, impact);
+                if (!holo.harnessState().contains("firing=true") && elapsed >= 240) {
+                    // Let the four-second camera inset close before sampling the finished desk.
+                    wait = Math.min(wait, DISABLE ? 105 : 40);
+                } else if (elapsed % 120 == 0 && elapsed >= 240 && wait > 80) {
+                    press(client, GLFW.GLFW_KEY_G);
+                }
+            }
+            if (wait > 0) {
+                wait--;
+                return;
+            }
+            advance(client);
+        } catch (RuntimeException | IOException problem) {
+            try {
+                capture.finish();
+                if (meter != null) {
+                    meter.save(client);
+                }
+            } catch (IOException saveFailure) {
+                problem.addSuppressed(saveFailure);
+            }
+            LOG.error("TACTICALTEST FAILED phase={} screen={}", phase, client.screen, problem);
+            phase = Phase.DONE;
+            client.stop();
+        }
+    }
+
+    private int tourPage = 2;
+    private int lens;
+    private long heldToken;
+
+    private void advance(Minecraft client) throws IOException {
+        Path game = client.gameDirectory.toPath().toAbsolutePath().normalize();
+        switch (phase) {
+            case TITLE -> {
+                if (pair.wing()) {
+                    GLFW.glfwHideWindow(client.getWindow().getWindow());
+                    if (client.level != null && client.player != null
+                            && client.level.dimension().location().toString().equals("voidcraft:space")) {
+                        next(Phase.BOARD, 40);
+                    }
+                    return;
+                }
+                if (!(client.screen instanceof TitleScreen)) {
+                    return;
+                }
+                if (!WORLD.matches("tactical-[a-f0-9]{12}") || !game.endsWith(WORLD)
+                        || Files.exists(game.resolve("saves").resolve(WORLD))) {
+                    throw new IllegalStateException("Expected a fresh playtest directory, got " + game);
+                }
+                if (SMOKE) {
+                    GLFW.glfwHideWindow(client.getWindow().getWindow());
+                }
+                client.createWorldOpenFlows().createFreshLevel(WORLD,
+                        new LevelSettings(WORLD, GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                                new GameRules(), WorldDataConfiguration.DEFAULT),
+                        new WorldOptions(153L, false, false),
+                        registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                                .getOrThrow(WorldPresets.FLAT).createWorldDimensions());
+                next(Phase.JOIN, 40);
+            }
+            case JOIN -> {
+                if (client.player != null && client.level != null && client.getSingleplayerServer() != null) {
+                    for (String command : List.of("gamerule doDaylightCycle false", "gamerule doWeatherCycle false",
+                            "gamerule doMobSpawning false", "weather clear", "time set noon",
+                            "execute in voidcraft:space run tp @s 385000 180 335000 0 0")) {
+                        client.player.connection.sendCommand(command);
+                    }
+                    next(Phase.BUILD, 60);
+                }
+            }
+            case BUILD -> {
+                if (!client.level.dimension().location().toString().equals("voidcraft:space")) {
+                    return;
+                }
+                client.player.connection.sendCommand("voidcraftdev scenario " + SCENARIO);
+                next(Phase.STAGE, 20);
+            }
+            case STAGE -> {
+                if (staged) {
+                    if (pair.host()) {
+                        pair.listen(client, reason -> fleetFailure = reason);
+                        next(Phase.BOARD, 40);
+                    } else if (SMOKE) {
+                        client.player.connection.sendCommand("voidcraftdev scenario " + SCENARIO + " start");
+                        next(Phase.START, 10);
+                    } else {
+                        next(Phase.BOARD, 30);
+                    }
+                }
+            }
+            case START -> {
+                if (firing) {
+                    if (Capture.ON) {
+                        client.getSoundManager().addListener((instance, event) ->
+                                LOG.info("TACTICALTEST audio {} gain={} pitch={}",
+                                        instance.getLocation(), instance.getVolume(), instance.getPitch()));
+                    }
+                    next(Phase.BOARD, 20);
+                }
+            }
+            case BOARD -> board(client);
+            case OPEN -> {
+                if (client.screen instanceof TacticalHoloScreen) {
+                    if (pair.active()) {
+                        press(client, GLFW.GLFW_KEY_6);
+                        next(Phase.PAIRED, 60);
+                    } else {
+                        next(Phase.CONTACTS, 65);
+                    }
+                } else if (elapsed > 100) {
+                    next(Phase.BOARD, 15);
+                }
+            }
+            case PAIRED -> {
+                if (!(client.screen instanceof TacticalHoloScreen glass)) {
+                    throw new IllegalStateException("Fleet lost the occupied desk");
+                }
+                String snapshot = pair.step(client, glass, elapsed);
+                if (snapshot != null) {
+                    grab(client, snapshot);
+                    if (snapshot.equals("fleet-unlinked")) {
+                        readout = snapshot;
+                        next(Phase.VERIFY, pair.wing() ? 30 : 100);
+                    }
+                }
+            }
+            case CONTACTS -> {
+                var report = ScienceClientState.current();
+                if (report.isPresent() && !report.get().knowledge().contacts().isEmpty()) {
+                    var console = (TacticalHoloScreen) client.screen;
+                    if (!console.harnessPickNear(RANGE ? 33 : -42, RANGE ? 350 : 104)) {
+                        if (elapsed > 240) {
+                            throw new IllegalStateException("No disclosed echo near the blade escort berth");
+                        }
+                        return;
+                    }
+                    grab(client, "01-tactical");
+                    next(Phase.BLADE, 10);
+                }
+            }
+            case LOCK -> lock(client);
+            case PICK -> {
+                var solution = ScienceClientState.current().flatMap(report -> report.solution());
+                if (ScienceClientState.ticksSinceReport() > 20 || solution.isEmpty()
+                        || solution.get().tier() != ScanTier.DEEP) {
+                    return;
+                }
+                grab(client, "02-locked");
+                if (SMOKE && !ENDURANCE && "1".equals(System.getenv("VOIDCRAFT_TACTICAL_EARLY_CUT"))) {
+                    next(Phase.CUT, 2);
+                    return;
+                }
+                if (SMOKE && !ENDURANCE && "1".equals(System.getenv("VOIDCRAFT_TACTICAL_ORBIT"))) {
+                    var window = client.getWindow();
+                    var glass = (TacticalHoloScreen) client.screen;
+                    double x = window.getGuiScaledWidth() * .55;
+                    double y = window.getGuiScaledHeight() * (210. / 900);
+                    double dx = window.getGuiScaledWidth() * -.175;
+                    double dy = window.getGuiScaledHeight() * (48. / 900);
+                    glass.mouseClicked(x, y, 0);
+                    glass.mouseDragged(x + dx, y + dy, 0, dx, dy);
+                    glass.mouseReleased(x + dx, y + dy, 0);
+                    next(Phase.OBSERVER, 27);
+                    return;
+                }
+                if (SMOKE) {
+                    if (DISABLE) {
+                        clickAt(client, .956, .194);
+                    } else {
+                        clickPower(client);
+                    }
+                    next(Phase.POWER, 8);
+                } else {
+                    next(Phase.VERIFY, 2);
+                }
+            }
+            case OBSERVER -> {
+                grab(client, "observer");
+                clickPower(client);
+                next(Phase.POWER, 8);
+            }
+            case POWER -> {
+                var solution = ScienceClientState.current().flatMap(report -> report.solution());
+                if (solution.isPresent() && solution.get().aim() instanceof AimSpec.Salvo order
+                        && (DISABLE ? order.whole() && !order.destroy() : order.includes(TargetGroup.POWER))) {
+                    String goal = DISABLE ? "DISABLE" : "POWER";
+                    readout += " aim=" + goal;
+                    LOG.info("TACTICALTEST server acknowledged {}", goal);
+                    next(Phase.FIRE, Capture.ON ? 32 : 4);
+                }
+            }
+            case FIRE -> {
+                grab(client, DISABLE ? "03-disable" : "03-power");
+                previousSalvo = FireResultClientState.salvo(ship).map(s -> s.sequence()).orElse(-1L);
+                press(client, GLFW.GLFW_KEY_SPACE);
+                LOG.info("TACTICALTEST fire {}", ((TacticalHoloScreen) client.screen).harnessState());
+                next(Phase.ANSWER, DISABLE ? 9600 : ENDURANCE ? 1600 : Capture.ON ? 235 : 8);
+            }
+            case ANSWER -> {
+                var result = FireResultClientState.salvo(ship);
+                if (result.isPresent()) {
+                    LOG.info("TACTICALTEST salvo={}", result.get());
+                    grab(client, "04-salvo");
+                    int fired = firedShots.values().stream().mapToInt(Integer::intValue).sum();
+                    int hit = hits.values().stream().mapToInt(Integer::intValue).sum();
+                    if (fired == 0) {
+                        throw new IllegalStateException("No bank fired during the volley");
+                    }
+                    readout += " fired=" + fired + " hit=" + hit;
+                    var glass = (TacticalHoloScreen) client.screen;
+                    if (DISABLE && !glass.harnessState().contains("firing=false stopped=cant_fight_now")) {
+                        throw new IllegalStateException("No confirmed disable. " + glass.harnessState());
+                    }
+                    if (!ENDURANCE && !glass.harnessState().contains("firing=true")
+                            && !glass.harnessState().contains("firing=false stopped=no_live_parts")) {
+                        throw new IllegalStateException("POWER stopped before HOLD. " + glass.harnessState());
+                    }
+                    if (glass.harnessState().contains("firing=true")) {
+                        press(client, GLFW.GLFW_KEY_SPACE);
+                        if (glass.harnessState().contains("firing=true")) {
+                            throw new IllegalStateException("HOLD failed to cancel the volley");
+                        }
+                        LOG.info("TACTICALTEST hold {}", glass.harnessState());
+                    }
+                    if (DISABLE) {
+                        press(client, GLFW.GLFW_KEY_2);
+                        next(Phase.DISABLED_MAP, 46);
+                        return;
+                    }
+                    if (ENDURANCE) {
+                        next(Phase.VERIFY, 20);
+                        return;
+                    }
+                    next(Phase.HOLD, Capture.ON ? 36 : 2);
+                }
+            }
+            case HOLD -> {
+                if (((TacticalHoloScreen) client.screen).harnessState().contains("firing=true")) {
+                    throw new IllegalStateException("A late reply restarted fire after HOLD");
+                }
+                press(client, GLFW.GLFW_KEY_2);
+                next(Phase.TOUR, Capture.ON ? 46 : 18);
+            }
+            case DISABLED_MAP -> {
+                grab(client, tourPage == 2 ? "disabled-map" : "disabled-" + tourPage);
+                if (tourPage < 6) {
+                    tourPage++;
+                    press(client, GLFW.GLFW_KEY_1 + tourPage - 1);
+                    next(Phase.DISABLED_MAP, 46);
+                } else {
+                    press(client, GLFW.GLFW_KEY_1);
+                    next(Phase.VERIFY, 20);
+                }
+            }
+            case TOUR -> {
+                grab(client, "page-" + tourPage);
+                if (++tourPage <= 6) {
+                    press(client, GLFW.GLFW_KEY_1 + tourPage - 1);
+                    next(Phase.TOUR, Capture.ON ? 46 : 34);
+                } else {
+                    press(client, GLFW.GLFW_KEY_1);
+                    next(Phase.CUT, 52);
+                }
+            }
+            case CUT -> {
+                var glass = (TacticalHoloScreen) client.screen;
+                var window = client.getWindow();
+                double x = window.getGuiScaledWidth() * (954. / 1600);
+                double y = window.getGuiScaledHeight() * .48;
+                double dy = window.getGuiScaledHeight() * (5. / 900);
+                glass.mouseClicked(x, y, 0);
+                glass.mouseDragged(x, y + dy, 0, 0, dy);
+                glass.mouseReleased(x, y + dy, 0);
+                if (glass.harnessState().contains("cut=100 ")) {
+                    throw new IllegalStateException("Cut slider did not take a drag");
+                }
+                next(Phase.RESTORE, 24);
+            }
+            case RESTORE -> {
+                grab(client, tourPage == 2 ? "early-cut" : "07-cut");
+                var glass = (TacticalHoloScreen) client.screen;
+                var window = client.getWindow();
+                double x = window.getGuiScaledWidth() * (954. / 1600);
+                double y = window.getGuiScaledHeight() * .48;
+                glass.mouseClicked(x, y, 0);
+                glass.mouseDragged(x, 1, 0, 0, 1 - y);
+                glass.mouseReleased(x, 1, 0);
+                if (!glass.harnessState().contains("cut=100 ")) {
+                    throw new IllegalStateException("Cut slider did not restore");
+                }
+                next(Phase.RESTORED, 24);
+            }
+            case RESTORED -> {
+                if (tourPage == 2) {
+                    grab(client, "early-restored");
+                    clickPower(client);
+                    next(Phase.POWER, 8);
+                    return;
+                }
+                grab(client, "08-restored");
+                if ("1".equals(System.getenv("VOIDCRAFT_TACTICAL_MAP_PICK"))) {
+                    clickAt(client, .812, .195);
+                    next(Phase.BLOCKS, 12);
+                } else {
+                    next(Phase.VERIFY, 3);
+                }
+            }
+            case BLOCKS -> {
+                grab(client, "09-blocks");
+                markerIndex = ((TacticalHoloScreen) client.screen).harnessPickMarker();
+                if (markerIndex < 16) {
+                    throw new IllegalStateException("No exposed survey marker to select");
+                }
+                next(Phase.PICKED, 28);
+            }
+            case PICKED -> {
+                grab(client, "10-picked");
+                var solution = ScienceClientState.current().flatMap(report -> report.solution());
+                var report = ScienceClientState.current().orElseThrow();
+                boolean ok = solution.isPresent() && dev.voidcraft.adapter.fabric.client.sensor.TacticalMapClient
+                        .expand(report, solution.get().aim()) instanceof AimSpec.Salvo order
+                        && order.selectedSet().cardinality() == 1 && order.selectedSet().get(markerIndex)
+                        && solution.get().subsystemIndex().orElse(-1) == markerIndex;
+                LOG.info("TACTICALTEST marker={} confirmed={} aim={}", markerIndex, ok, solution.map(s -> s.aim()));
+                if (!ok) {
+                    throw new IllegalStateException("Hologram marker did not resolve to the selected component");
+                }
+                clickAt(client, .950, .340);
+                next(Phase.LIKE, 48);
+            }
+            case LIKE -> {
+                grab(client, "11-like");
+                var solution = ScienceClientState.current().flatMap(report -> report.solution());
+                boolean matches = ((TacticalHoloScreen) client.screen).harnessMatchesLike(markerIndex);
+                LOG.info("TACTICALTEST like matches={} aim={}", matches, solution.map(s -> s.aim()));
+                if (!matches) {
+                    throw new IllegalStateException("ALL LIKE did not resolve exactly the same type and function");
+                }
+                press(client, GLFW.GLFW_KEY_3);
+                next(Phase.GUN_CARD, 32);
+            }
+            case GUN_CARD -> {
+                previousSalvo = FireResultClientState.salvo(ship).map(s -> s.sequence()).orElse(-1L);
+                clickAt(client, .831, .208);
+                next(Phase.GUN_REPLY, 6);
+            }
+            case GUN_REPLY -> {
+                var reply = FireResultClientState.salvo(ship).filter(s -> s.sequence() > previousSalvo);
+                if (reply.isEmpty()) {
+                    if (elapsed > 100) {
+                        throw new IllegalStateException("No server acknowledgement of the PHASERS card");
+                    }
+                    return;
+                }
+                var salvo = reply.get();
+                LOG.info("TACTICALTEST gun card fired={} refusal={} banks={}", salvo.total(SalvoCount.FIRED),
+                        salvo.refused(), salvo.banks());
+                if (salvo.total(SalvoCount.FIRED) == 0 || salvo.banks().stream().anyMatch(bank ->
+                        bank.bank().family() != dev.voidcraft.model.firecontrol.BankFamily.PHASER
+                                && bank.count(SalvoCount.FIRED) > 0)) {
+                    throw new IllegalStateException("The family key did not discharge just the bearing phasers");
+                }
+                grab(client, "12-phasers");
+                heldToken = ScienceClientState.current().flatMap(s -> s.solution()).orElseThrow().contact().value();
+                press(client, GLFW.GLFW_KEY_5);
+                next(Phase.LENS, 30);
+            }
+            case LENS -> {
+                var screen = (TacticalHoloScreen) client.screen;
+                grab(client, "lens-" + lens);
+                LOG.info("TACTICALTEST lens={} {}", lens, screen.harnessState());
+                if (++lens < 4) {
+                    press(client, GLFW.GLFW_KEY_C);
+                    next(Phase.LENS, 23);
+                } else {
+                    press(client, GLFW.GLFW_KEY_R);
+                    next(Phase.CLEAR, 18);
+                }
+            }
+            case CLEAR -> {
+                var current = ScienceClientState.current().flatMap(s -> s.solution());
+                if (current.isEmpty() || current.get().contact().value() != heldToken
+                        || !(current.get().aim() instanceof AimSpec.Centre)) {
+                    if (elapsed > 58) {
+                        throw new IllegalStateException("R should clear the pick and keep her designated");
+                    }
+                    return;
+                }
+                press(client, GLFW.GLFW_KEY_1);
+                lens = 0;
+                next(Phase.PRESET, 16);
+            }
+            case PRESET -> {
+                if (lens > 0) {
+                    grab(client, "preset-" + lens);
+                }
+                if (++lens <= 4) {
+                    press(client, GLFW.GLFW_KEY_C);
+                    next(Phase.PRESET, 24);
+                } else {
+                    clickAt(client, .743, .182);
+                    next(Phase.NETWORK_TAB, 19);
+                }
+            }
+            case NETWORK_TAB -> {
+                grab(client, "network-tab");
+                clickAt(client, .747, .249);
+                next(Phase.NETWORK_ACK, 20);
+            }
+            case NETWORK_ACK -> {
+                var solution = ScienceClientState.current().flatMap(report -> report.solution());
+                if (solution.isEmpty() || !(solution.get().aim() instanceof AimSpec.Salvo order)
+                        || order.networkIndex() == 0) {
+                    if (elapsed > 60) {
+                        throw new IllegalStateException("No server acknowledgement of the power network pick");
+                    }
+                    return;
+                }
+                LOG.info("TACTICALTEST network confirmed={} version={}", order.networkIndex(), order.networkVersion());
+                grab(client, "network-picked");
+                press(client, GLFW.GLFW_KEY_R);
+                next(Phase.NETWORK_CLEAR, 8);
+            }
+            case NETWORK_CLEAR -> {
+                if (!ScienceClientState.current().flatMap(report -> report.solution())
+                        .map(solution -> solution.aim() instanceof AimSpec.Centre).orElse(false)) {
+                    if (elapsed > 60) {
+                        throw new IllegalStateException("Release of power network was not acknowledged");
+                    }
+                    return;
+                }
+                clickAt(client, .671, .182);
+                press(client, GLFW.GLFW_KEY_E);
+                next(Phase.ENGAGE, 12);
+            }
+            case ENGAGE -> {
+                if (!((TacticalHoloScreen) client.screen).harnessState().contains("engaged=true")) {
+                    if (elapsed > 60) {
+                        throw new IllegalStateException("E did not engage all");
+                    }
+                    return;
+                }
+                grab(client, "13-engaged");
+                press(client, GLFW.GLFW_KEY_SPACE);
+                next(Phase.STOP, 12);
+            }
+            case STOP -> {
+                if (!((TacticalHoloScreen) client.screen).harnessState().contains("engaged=false")) {
+                    if (elapsed > 60) {
+                        throw new IllegalStateException("Space did not hold automatic fire");
+                    }
+                    return;
+                }
+                grab(client, "14-stopped");
+                client.gameMode.handleInventoryButtonClick(client.player.containerMenu.containerId,
+                        dev.voidcraft.adapter.fabric.bridge.TacticalFireControlButtons.HOLD_FIRE);
+                press(client, GLFW.GLFW_KEY_2);
+                next(Phase.MAP_SWITCH, 26);
+            }
+            case MAP_SWITCH -> {
+                if (!((TacticalHoloScreen) client.screen).harnessSwitchPlot(false)) {
+                    throw new IllegalStateException("MAP failed to open the sensor plot");
+                }
+                next(Phase.MAP_BACK, 24);
+            }
+            case MAP_BACK -> {
+                grab(client, "14-science-map");
+                if (!((TacticalHoloScreen) client.screen).harnessSwitchPlot(true)) {
+                    throw new IllegalStateException("Sensor plot failed to return to MAP");
+                }
+                press(client, GLFW.GLFW_KEY_6);
+                next(Phase.FLEET_DRAG, 34);
+            }
+            case FLEET_DRAG -> {
+                var screen = (TacticalHoloScreen) client.screen;
+                if (!screen.harnessState().contains("engaged=false")) {
+                    throw new IllegalStateException("A repeated HOLD restarted the ship's guns");
+                }
+                heldToken = screen.harnessFleetDrag();
+                if (heldToken <= 0) {
+                    throw new IllegalStateException("No visible hostile for the fleet drag");
+                }
+                next(Phase.FLEET_REPLY, 20);
+            }
+            case FLEET_REPLY -> {
+                var current = ScienceClientState.current().flatMap(s -> s.solution());
+                if (current.isEmpty() || current.get().contact().value() != heldToken) {
+                    if (elapsed > 80) {
+                        throw new IllegalStateException("The fleet drag did not designate the chosen contact");
+                    }
+                    return;
+                }
+                LOG.info("TACTICALTEST fleet drag confirmed={} repeated hold remained off", heldToken);
+                grab(client, "15-fleet-drag");
+                press(client, GLFW.GLFW_KEY_1);
+                next(Phase.VERIFY, 12);
+            }
+            case BLADE -> {
+                var report = ScienceClientState.current().orElseThrow();
+                boolean deep = report.solution().filter(solution -> solution.tier() == ScanTier.DEEP
+                        && report.locks().stream().anyMatch(lock -> lock.contact().equals(solution.contact())
+                        && lock.state() == LockState.LOCKED)).isPresent();
+                if (elapsed > 85 && (deep || elapsed > 440)) {
+                    LOG.info("TACTICALTEST blade deep={} elapsed={}", deep, elapsed);
+                    if (SMOKE) {
+                        if (!deep) {
+                            throw new IllegalStateException("Blade escort never earned DEEP and LOCKED");
+                        }
+                        // Re-enter TARGET with the full scan just as in the demo after cycling away and back.
+                        press(client, GLFW.GLFW_KEY_3);
+                        bladeToken = report.solution().orElseThrow().contact().value();
+                        next(Phase.RETURN, 44);
+                    } else {
+                        if (!deep && !((TacticalHoloScreen) client.screen).harnessPickNear(
+                                RANGE ? 67 : 0, RANGE ? 7 : 94)) {
+                            throw new IllegalStateException("No disclosed echo at the gunship berth");
+                        }
+                        next(Phase.LOCK, 20);
+                    }
+                }
+            }
+            case RETURN -> {
+                press(client, GLFW.GLFW_KEY_1);
+                next(Phase.NEXT_ECHO, 6);
+            }
+            case NEXT_ECHO -> {
+                press(client, GLFW.GLFW_KEY_T);
+                next(Phase.REACQUIRE, 10);
+            }
+            case REACQUIRE -> {
+                if (ScienceClientState.current().flatMap(r -> r.solution())
+                        .filter(v -> v.contact().value() == bladeToken).isPresent()) {
+                    if (elapsed > 80) {
+                        throw new IllegalStateException("T did not switch away from Strake");
+                    }
+                    return;
+                }
+                // As in the reference, trigger assembly by changing contact, never by changing page.
+                if (!((TacticalHoloScreen) client.screen).harnessPickNear(RANGE ? 33 : -42, RANGE ? 350 : 104)) {
+                    throw new IllegalStateException("Lost the observed Strake contact");
+                }
+                next(Phase.REVEALING, 0);
+            }
+            case REVEALING -> {
+                if (motionFrames == REVEAL.length && elapsed > 64) {
+                    grab(client, "blade");
+                    next(Phase.LOCK, 20);
+                }
+            }
+            case VERIFY -> {
+                capture.finish();
+                if (meter != null) {
+                    meter.save(client);
+                }
+                if (elapsed > 600) {
+                    throw new IllegalStateException("Screenshot callbacks: " + captured + " of " + requestedShots);
+                }
+                if (requestedShots > 0 && captured == requestedShots
+                        && client.screen instanceof TacticalHoloScreen holo) {
+                    if (!SMOKE) {
+                        present(client);
+                    }
+                    String ready = WORLD + " ship=" + ship + " " + readout + " " + holo.harnessState();
+                    Files.writeString(game.resolve("tactical-ready.txt"), ready, StandardOpenOption.CREATE_NEW);
+                    LOG.info("TACTICALTEST READY {}", ready);
+                    next(Phase.DONE, 0);
+                    if (SMOKE) {
+                        client.stop();
+                    }
+                }
+            }
+            case DONE -> { }
+        }
+    }
+
+    // The staging gate boards the player on the bridge. Search only within reach in her current frame.
+    private void board(Minecraft client) {
+        wait = 10;
+        if (++attempts > 180) {
+            throw new IllegalStateException("No reachable Tactical console aboard the flagship");
+        }
+        var aboard = VsClientShipTransforms.shipCarrying(client.player);
+        if (aboard.isEmpty()) {
+            return;
+        }
+        ship = aboard.get();
+        var frame = VsClientShipTransforms.tickShipToWorld(client.level, ship);
+        if (frame.isEmpty()) {
+            return;
+        }
+        Vec3 eye = client.player.getEyePosition();
+        Vector3d local = new Matrix4d(frame.get()).invert().transformPosition(new Vector3d(eye.x, eye.y, eye.z));
+        BlockPos at = BlockPos.containing(local.x, local.y, local.z);
+        for (BlockPos cell : BlockPos.betweenClosed(at.offset(-4, -3, -4), at.offset(4, 3, 4))) {
+            var block = client.level.getBlockState(cell).getBlock();
+            if (BuiltInRegistries.BLOCK.getKey(block).toString().equals("voidcraft:tactical_console")) {
+                Vec3 hit = Vec3.atCenterOf(cell).add(0, 0, pair.wing() ? .5 : -.5);
+                if (hit.distanceToSqr(local.x, local.y, local.z) > 4.5 * 4.5) {
+                    continue;
+                }
+                var result = client.gameMode.useItemOn(client.player, InteractionHand.MAIN_HAND,
+                        new BlockHitResult(hit, pair.wing() ? Direction.SOUTH : Direction.NORTH, cell.immutable(), false));
+                client.player.swing(InteractionHand.MAIN_HAND);
+                LOG.info("TACTICALTEST ship={} console={} use={}", ship, cell, result);
+                next(Phase.OPEN, 10);
+                return;
+            }
+        }
+    }
+
+    private static void present(Minecraft client) {
+        long display = GLFW.glfwGetPrimaryMonitor();
+        long window = client.getWindow().getWindow();
+        if (display == 0 || GLFW.glfwGetWindowMonitor(window) != 0) {
+            return;
+        }
+        int[] left = {0}, top = {0}, width = {0}, height = {0}, w = {0}, h = {0};
+        GLFW.glfwGetMonitorWorkarea(display, left, top, width, height);
+        GLFW.glfwGetWindowSize(window, w, h);
+        GLFW.glfwRestoreWindow(window);
+        GLFW.glfwSetWindowPos(window, left[0] + Math.max(0, (width[0] - w[0]) / 2),
+                top[0] + Math.max(32, (height[0] - h[0]) / 2));
+        GLFW.glfwShowWindow(window);
+        GLFW.glfwFocusWindow(window);
+        GLFW.glfwGetWindowPos(window, left, top);
+        LOG.info("TACTICALTEST primary x={} y={} size={}x{} focus={}", left[0], top[0], w[0], h[0],
+                GLFW.glfwGetWindowAttrib(window, GLFW.GLFW_FOCUSED));
+    }
+
+    private void lock(Minecraft client) {
+        var report = ScienceClientState.current().orElseThrow();
+        if (report.solution().isEmpty()) {
+            if (elapsed % 100 == 0) {
+                press(client, GLFW.GLFW_KEY_T);
+            }
+            return;
+        }
+        var target = report.solution().get();
+        if (target.tier() == ScanTier.DEEP && report.locks().stream().anyMatch(lock ->
+                lock.contact().equals(target.contact()) && lock.state() == LockState.LOCKED)) {
+            readout = "contact=" + target.contact().value() + " scan=" + target.tier()
+                    + " quality=" + target.qualityPermille() + " lock=LOCKED";
+            LOG.info("TACTICALTEST {}", readout);
+            next(Phase.PICK, SMOKE ? 10 : 34);
+        }
+    }
+
+    // Select the power family in SYSTEM. POWER itself opens a separate network picker.
+    private static void clickPower(Minecraft client) {
+        clickAt(client, .95, .275);
+    }
+
+    private static void clickAt(Minecraft client, double px, double py) {
+        var screen = (TacticalHoloScreen) client.screen;
+        var window = client.getWindow();
+        double x = window.getGuiScaledWidth() * px;
+        double y = window.getGuiScaledHeight() * py;
+        screen.mouseClicked(x, y, 0);
+        screen.mouseReleased(x, y, 0);
+    }
+
+    private static void press(Minecraft client, int key) {
+        var screen = (TacticalHoloScreen) client.screen;
+        screen.keyPressed(key, 0, 0);
+        screen.keyReleased(key, 0, 0);
+    }
+
+    private void grab(Minecraft client, String name) {
+        var screen = (TacticalHoloScreen) client.screen;
+        LOG.info("TACTICALTEST shot={} {}", name, screen.harnessState());
+        requestedShots++;
+        Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message ->
+                client.execute(() -> {
+                    if (client.gameDirectory.toPath().resolve("screenshots/" + name + ".png").toFile().length() > 0) {
+                        captured++;
+                    } else {
+                        failed = message.getString();
+                    }
+                }));
+    }
+}

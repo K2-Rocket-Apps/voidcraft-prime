@@ -188,6 +188,7 @@ final class ClientAssetCompletenessTest {
         PropulsionRegistrations.class,
         ShieldRegistrations.class,
         SensorRegistrations.class,
+        dev.voidcraft.adapter.fabric.sensor.SurveyInstrumentRegistrations.class,
         PowerRegistrations.class,
         AtmosphereRegistrations.class,
         WeaponRegistrations.class,
@@ -276,6 +277,48 @@ final class ClientAssetCompletenessTest {
                 ResourceLocation classic = new ResourceLocation(NAMESPACE, SoundSet.classicPath(cue));
                 eventPaths.add(classic.getPath());
                 totalBytes += requireCueAssets(failures, sounds, lang, cue, classic, referenced, SoundSet.CLASSIC);
+            }
+            // Seat-local feedback is never sent on the combat channel. Keep its own 80 KiB cap
+            // so adding UI samples cannot increase the allowance for any combat cue.
+            long seatBytes = 0;
+            for (String key : List.of("pickblock", "picksys", "pickzone", "picknet", "pickship", "scanned",
+                    "lock", "fire", "hold", "beam", "torp", "partdead", "partoff", "shieldhit", "shielddown",
+                    "hullhit", "cut", "disabled")) {
+                String event = "tactical." + key;
+                eventPaths.add(event);
+                String resource = "sounds/tactical/" + key + ".ogg";
+                referenced.add(resource);
+                JsonObject definition = sounds.getAsJsonObject(event);
+                String subtitle = "subtitles.voidcraft." + event;
+                if (definition == null || !definition.has("subtitle") || !definition.has("sounds")
+                        || !subtitle.equals(definition.get("subtitle").getAsString()) || !lang.has(subtitle)
+                        || definition.getAsJsonArray("sounds").size() != 1
+                        || !(NAMESPACE + ":tactical/" + key).equals(
+                                soundName(definition.getAsJsonArray("sounds").get(0)))) {
+                    failures.add("Invalid Tactical cue or missing subtitle " + event);
+                }
+                try (InputStream in = ClientAssetCompletenessTest.class.getClassLoader()
+                        .getResourceAsStream("assets/" + NAMESPACE + "/" + resource)) {
+                    byte[] bytes = in == null ? new byte[0] : in.readAllBytes();
+                    OggInfo sound = OggInfo.parse(bytes);
+                    // The demo's one-shot completion cue has a three-second release. Give only that
+                    // cue its own allowance and keep the existing UI and combat limits unchanged.
+                    boolean completion = key.equals("disabled");
+                    if (sound == null || sound.channels() != 1 || sound.sampleRate() <= 0 || sound.totalSamples() <= 0
+                            || sound.totalSamples() > sound.sampleRate() * (completion ? 3.0 : 1.2)) {
+                        failures.add("Expected a short mono Tactical cue at " + resource);
+                    }
+                    if (!completion) {
+                        seatBytes += bytes.length;
+                    } else if (bytes.length > 13 * 1024) {
+                        failures.add("Tactical completion cue exceeds 13 KiB");
+                    }
+                } catch (IOException error) {
+                    failures.add(resource + " " + error);
+                }
+            }
+            if (seatBytes > 80 * 1024) {
+                failures.add("Tactical cues exceed 80 KiB");
             }
             requireAxSounds(failures, sounds, eventPaths, referenced);
             for (String key : sounds.keySet()) {

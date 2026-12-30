@@ -34,6 +34,12 @@ public final class TargetDesignationRegistry {
 
     private final Map<ObserverId, TargetDesignation> designations = new LinkedHashMap<>();
     private final Map<ObserverId, List<ContactToken>> tracks = new LinkedHashMap<>();
+    private final List<java.util.function.Consumer<ObserverId>> releaseHooks = new java.util.ArrayList<>();
+
+    /** Notify transient controls when their contact is released or replaced, even within one tick. */
+    public void onRelease(java.util.function.Consumer<ObserverId> hook) {
+        releaseHooks.add(Objects.requireNonNull(hook, "hook"));
+    }
 
     /**
      * Replaces one observer's designation.
@@ -44,7 +50,10 @@ public final class TargetDesignationRegistry {
     public void designate(ObserverId observer, TargetDesignation designation) {
         Objects.requireNonNull(observer, "observer");
         Objects.requireNonNull(designation, "designation");
-        designations.put(observer, designation);
+        TargetDesignation before = designations.put(observer, designation);
+        if (before != null && !before.contact().equals(designation.contact())) {
+            releaseHooks.forEach(hook -> hook.accept(observer));
+        }
     }
 
     /**
@@ -102,7 +111,11 @@ public final class TargetDesignationRegistry {
     public boolean clear(ObserverId observer) {
         Objects.requireNonNull(observer, "observer");
         tracks.remove(observer);
-        return designations.remove(observer) != null;
+        if (designations.remove(observer) == null) {
+            return false;
+        }
+        releaseHooks.forEach(hook -> hook.accept(observer));
+        return true;
     }
 
     /** @return how many observers currently have a designation */

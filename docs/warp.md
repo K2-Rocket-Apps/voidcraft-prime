@@ -211,6 +211,26 @@ departure or arrival end, with how old it is and the class of scanner that read 
 minutes). It carries nothing the scanner picture does not: no ship's name, no route, no order. The map's client holds
 it (`NavWarpLayer`); no screen draws it yet.
 
+## Surveying the destination in warp
+
+A ship in transit whose planet, far planet or solar system scanner reads (powered, whole) learns from the charts what
+is at the end of her lane before she is there ([ADR-0193](decisions/0193-surveying-the-destination-during-warp.md)).
+Each instrument reads what it would read from where she will come out, by its class (the table in
+[`navigation.md`](navigation.md)): bodies in range, the whole system, the stars at the ends of its lanes, systems a lane
+or two out. Charts only: never a ship, a station's state, a space object or a coordinate, and never a `hidden` feature.
+The corridor stays blind to everything else.
+
+It takes a share of the trip set by the class: LIGHT 90%, STANDARD 75%, CAPITAL 60%, SUPERCAPITAL 45%, STRATEGIC 30%,
+so a longer trip takes longer. The clock is the lane: only what she travels while an instrument works counts, and a
+restart or a slow pass loses nothing. A RESUME down the same lane goes on from where it was; a RETURN or another warp
+starts a new survey. A ship that drops out or aborts keeps what she read. Every find is saved in her survey log
+(`space-survey.dat`) with the instrument and class that found it and the server tick, and logged on `voidcraft/survey`
+as `WARP-SURVEY found ...`. `sensors.survey_from_afar=false` or scanning in space off turns it off.
+
+`/voidcraftdev inspect survey <ship>` and Lumen's `survey_log` show it ("survey ahead in warp: toward ... by ...",
+then the finds, newest first). Her crew's client is sent it on `voidcraft:warp_survey` when it changes
+(`WarpSurveyView`); no screen draws it yet.
+
 ## The slipstream chase
 
 A faster ship can follow another into warp, catch her in the corridor and break into her bubble

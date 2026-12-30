@@ -58,7 +58,9 @@ public enum EngagementEnd {
      * A pursuit's one target left her sensors, and stayed out of them, while it still exists, or came to read
      * friendly (ADR-0106): it holds station. Never reported as destroyed.
      */
-    TARGET_LOST;
+    TARGET_LOST,
+    /** The last confirmed scan shows that the ship cannot continue fighting. */
+    TARGET_DISABLED;
 
     /**
      * The end an autopilot release means, when the automation had engaged that autopilot itself.

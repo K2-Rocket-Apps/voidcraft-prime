@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.Test;
 /** ADR-0136 D10: the Keychain is given the secret through security -i's standard input, quoted for its parser. */
 class MacKeychainStoreTest {
 
+    private static final String SECURITY = Path.of("/usr/bin/security").toString();
     private static final List<String> AWKWARD = List.of("AIzaSyD-plain_key0123456789",
             "sk-or-v1-\"quoted\" and spaced", "back\\slash\\\\double", "'single' $dollar `tick` ;semi|pipe&",
             "trailing backslash\\", "\"", " leading and trailing ");
@@ -25,7 +27,7 @@ class MacKeychainStoreTest {
             RecordingRunner runner = new RecordingRunner().answer(0, "", "");
             MacKeychainStore store = new MacKeychainStore(runner);
             assertTrue(store.write("gemini", secret), secret);
-            assertEquals(List.of("/usr/bin/security", "-i"), runner.started.get(0).command());
+            assertEquals(List.of(SECURITY, "-i"), runner.started.get(0).command());
             runner.assertNeverOnACommandLine(secret);
             String line = runner.lastStdin();
             assertTrue(line.endsWith("\n"), "security drops a last line with no newline");
@@ -62,7 +64,7 @@ class MacKeychainStoreTest {
                 "security: SecKeychainSearchCopyNext: The specified item could not be found in the keychain.\n");
         MacKeychainStore store = new MacKeychainStore(runner);
         assertEquals(Optional.of("AIzaSyD-key"), store.read("gemini"));
-        assertEquals(List.of("/usr/bin/security", "find-generic-password", "-s", "voidcraft-lumen", "-a", "gemini",
+        assertEquals(List.of(SECURITY, "find-generic-password", "-s", "voidcraft-lumen", "-a", "gemini",
                 "-w"), runner.started.get(0).command());
         assertTrue(runner.started.get(0).stdin().isEmpty());
         assertEquals(Optional.empty(), store.read("gemini"), "errSecItemNotFound is no secret");
@@ -76,7 +78,7 @@ class MacKeychainStoreTest {
         assertTrue(store.delete("openrouter"));
         assertTrue(store.delete("openrouter"));
         assertFalse(store.delete("openrouter"));
-        assertEquals(List.of("/usr/bin/security", "delete-generic-password", "-s", "voidcraft-lumen", "-a",
+        assertEquals(List.of(SECURITY, "delete-generic-password", "-s", "voidcraft-lumen", "-a",
                 "openrouter"), runner.started.get(0).command());
     }
 

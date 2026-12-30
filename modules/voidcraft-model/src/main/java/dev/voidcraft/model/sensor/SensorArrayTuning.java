@@ -27,6 +27,10 @@ import java.util.Objects;
  * @param heatLimit the heat at which the array stops returning anything until it cools
  * @param powerDrawWatts what the array draws while it is powered, non-negative
  * @param minimumHealthPermille the health below which the array returns nothing, 0 to 1000
+ * @param estimatePermille how wide this array's position estimate is, in thousandths of the estimate the sweep makes
+ *     from range and tier alone, 1 to 1000. The search and survey arrays make that estimate (1000); a fire-control
+ *     array (plan 6.3) narrows it. It changes where a contact is believed to be, never what tier it earns, and it
+ *     stays server-side with the estimate it shapes
  */
 public record SensorArrayTuning(
         int baseRangeMetres,
@@ -39,7 +43,8 @@ public record SensorArrayTuning(
         int coolingPerTick,
         int heatLimit,
         int powerDrawWatts,
-        int minimumHealthPermille) {
+        int minimumHealthPermille,
+        int estimatePermille) {
 
     public SensorArrayTuning {
         if (baseRangeMetres < 1) {
@@ -82,6 +87,41 @@ public record SensorArrayTuning(
             throw new IllegalArgumentException(
                     "minimum health must be 0..1000 permille, got " + minimumHealthPermille);
         }
+        if (estimatePermille < 1 || estimatePermille > 1000) {
+            throw new IllegalArgumentException(
+                    "estimate must be 1..1000 permille, got " + estimatePermille);
+        }
+    }
+
+    /**
+     * A tuning row that makes the sweep's own estimate, as every array before the fire-control array did.
+     *
+     * @param baseRangeMetres how far an undamaged, cool, {@link SensorMode#ACTIVE} array reaches
+     * @param baseArcDegrees the full cone an undamaged array covers, 1 to 360
+     * @param bestTier the deepest tier this hardware can earn in any mode
+     * @param baseRevisitIntervalTicks how often an {@link SensorMode#ACTIVE} array re-observes a target
+     * @param targetsPerArray how many targets one array can hold at once, positive
+     * @param deepScanTicks how long an {@link SensorMode#ACTIVE} array must hold a target to analyse it
+     * @param heatPerSweep heat added by one {@link SensorMode#ACTIVE} sweep
+     * @param coolingPerTick heat shed each tick, positive
+     * @param heatLimit the heat at which the array stops returning anything until it cools
+     * @param powerDrawWatts what the array draws while it is powered, non-negative
+     * @param minimumHealthPermille the health below which the array returns nothing, 0 to 1000
+     */
+    public SensorArrayTuning(
+            int baseRangeMetres,
+            int baseArcDegrees,
+            ScanTier bestTier,
+            int baseRevisitIntervalTicks,
+            int targetsPerArray,
+            int deepScanTicks,
+            int heatPerSweep,
+            int coolingPerTick,
+            int heatLimit,
+            int powerDrawWatts,
+            int minimumHealthPermille) {
+        this(baseRangeMetres, baseArcDegrees, bestTier, baseRevisitIntervalTicks, targetsPerArray, deepScanTicks,
+                heatPerSweep, coolingPerTick, heatLimit, powerDrawWatts, minimumHealthPermille, 1000);
     }
 
     /**
@@ -92,7 +132,8 @@ public record SensorArrayTuning(
      * standard array at best (never less than {@link ScanTier#BASIC}: an array that can earn
      * nothing is not a sensor). A capital array reaches half again as far and holds twice as many
      * targets. Arc, cadence, analysis time, heat and draw are the hardware's own in every class,
-     * so every mode that is sustainable on the standard array is sustainable on its variants.
+     * so every mode that is sustainable on the standard array is sustainable on its variants. The
+     * estimate term is the hardware's own in every class too.
      *
      * @param grade the array's class
      * @return the tuning that class runs
@@ -112,7 +153,8 @@ public record SensorArrayTuning(
                     coolingPerTick,
                     heatLimit,
                     powerDrawWatts,
-                    minimumHealthPermille);
+                    minimumHealthPermille,
+                    estimatePermille);
             case CAPITAL -> new SensorArrayTuning(
                     ComponentGrade.scale(baseRangeMetres, rangePermille(grade), 1),
                     baseArcDegrees,
@@ -124,7 +166,8 @@ public record SensorArrayTuning(
                     coolingPerTick,
                     heatLimit,
                     powerDrawWatts,
-                    minimumHealthPermille);
+                    minimumHealthPermille,
+                    estimatePermille);
             // ADR-0174: the two classes above capital reach three and six times as far and pay for it in
             // draw and heat; cooling rises with heat so every mode's duty cycle still closes.
             case SUPERCAPITAL, STRATEGIC -> new SensorArrayTuning(
@@ -138,7 +181,8 @@ public record SensorArrayTuning(
                     ComponentGrade.scale(coolingPerTick, thermalPermille(grade), 1),
                     ComponentGrade.scale(heatLimit, thermalPermille(grade), 1),
                     ComponentGrade.scale(powerDrawWatts, powerPermille(grade), 1),
-                    minimumHealthPermille);
+                    minimumHealthPermille,
+                    estimatePermille);
         };
     }
 

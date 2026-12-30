@@ -90,6 +90,7 @@ class HullSilhouettePipelineTest {
         final ObserverKnowledge knowledge;
         final ContactProjector projector = new ContactProjector(DecayPolicy.DEFAULT);
         long tick = 100L;
+        boolean designated;
         /** The contacts the observer goes on seeing every tick of {@link #run}, at their tier. */
         final Map<ShipKey, ScanTier> watched = new java.util.LinkedHashMap<>();
 
@@ -123,8 +124,12 @@ class HullSilhouettePipelineTest {
         }
 
         ScienceProjection report() {
-            return new ScienceProjection(projector.project(knowledge, new TickStamp(tick)), List.of(),
-                    Optional.empty(), List.of(), InterferenceBand.NONE, Optional.empty());
+            var picture = projector.project(knowledge, new TickStamp(tick));
+            var solution = picture.contacts().stream().filter(c -> designated).findFirst()
+                    .map(c -> new dev.voidcraft.contract.sensor.TargetSolutionProjection(c.token(), c.tier(),
+                            950, 0, java.util.OptionalInt.empty(), Optional.empty(), false));
+            return new ScienceProjection(picture, List.of(), solution, List.of(), InterferenceBand.NONE,
+                    Optional.empty());
         }
 
         /** Runs the tick loop as the publish hook does; every shell sent, in order. */
@@ -178,6 +183,30 @@ class HullSilhouettePipelineTest {
         assertFalse(shell.occupied(5, 2, 8), "the sealed room's pillar");
         assertFalse(shell.occupied(5, 2, 16), "the bulkhead");
         assertTrue(new HullSilhouetteCodec().encode(shell).length <= HullSilhouetteCodec.MAXIMUM_BYTES);
+    }
+
+    @Test
+    void onlyTheDesignatedDeepTargetEarnsTheDetailedExterior() {
+        Scene scene = new Scene();
+        scene.watch(scene.target, ScanTier.DEEP);
+        scene.designated = true;
+        var sent = scene.run(HullSilhouetteReplicator.SETTLE_TICKS + 40, Optional::of);
+        assertEquals(1, sent.size());
+        var shell = sent.get(0);
+        assertEquals(100, shell.resolution());
+        assertEquals(expected(100).shell(), shell.shell());
+        assertFalse(shell.occupied(17, 8, 26), "the sealed pillar must still be private");
+        assertFalse(shell.occupied(17, 8, 51), "the sealed bulkhead must still be private");
+        assertTrue(new HullSilhouetteCodec().encode(shell).length <= HullSilhouetteCodec.MAXIMUM_BYTES);
+        scene.designated = false;
+        var ordinary = scene.run(40, Optional::of);
+        assertEquals(1, ordinary.size());
+        assertEquals(32, ordinary.get(0).resolution());
+        Scene shallow = new Scene();
+        shallow.watch(shallow.target, ScanTier.BETTER);
+        shallow.designated = true;
+        var coarse = shallow.run(HullSilhouetteReplicator.SETTLE_TICKS + 40, Optional::of);
+        assertEquals(16, coarse.get(0).resolution());
     }
 
     @Test

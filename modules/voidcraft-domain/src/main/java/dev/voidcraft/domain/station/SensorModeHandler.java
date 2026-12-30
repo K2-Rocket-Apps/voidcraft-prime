@@ -41,12 +41,20 @@ public final class SensorModeHandler implements StationCommandHandler {
 
     private final ComponentRegistry registry;
     private final ComponentCommands commands;
+    private final java.util.function.Consumer<ComponentKey> reclaim;
 
     /**
      * @param registry the authoritative component registry
      * @param commands the mutation surface, which refuses a CLIENT origin
      */
     public SensorModeHandler(ComponentRegistry registry, ComponentCommands commands) {
+        this(registry, commands, array -> { });
+    }
+
+    /** Successful Science orders take priority over a temporary Tactical focus, even in the same mode. */
+    public SensorModeHandler(ComponentRegistry registry, ComponentCommands commands,
+            java.util.function.Consumer<ComponentKey> reclaim) {
+        this.reclaim = Objects.requireNonNull(reclaim, "reclaim");
         this.registry = Objects.requireNonNull(registry, "registry");
         this.commands = Objects.requireNonNull(commands, "commands");
     }
@@ -91,6 +99,7 @@ public final class SensorModeHandler implements StationCommandHandler {
                     command.session().station()));
         }
         if (sensor.mode() == mode) {
+            reclaim.accept(array.key());
             // Already in the commanded mode. Returning empty would acknowledge APPLIED without a
             // mutation, which is honest here: the desired state the operator asked for is the
             // state the array is in, and bumping a revision to say so would dirty the ship for
@@ -108,6 +117,7 @@ public final class SensorModeHandler implements StationCommandHandler {
                 ComponentCause.EXPLICIT_MUTATION,
                 command.tick());
         if (updated.isAvailable()) {
+            reclaim.accept(array.key());
             return Optional.empty();
         }
         return Optional.of(StationFault.of(
@@ -119,6 +129,9 @@ public final class SensorModeHandler implements StationCommandHandler {
     private Optional<ComponentRecord> array(AdmittedCommand command) {
         ComponentKey key = ((CommandTarget.OnComponent) command.envelope().target()).component();
         Optional<ComponentRecord> record = registry.get(key, command.session().ship()).value();
-        return record.filter(found -> SensorTypes.tuningOf(found.typeId()).isPresent());
+        // ADR-0192: a fire-control array's mode is Tactical's, through FireControlModeHandler; to Science it is not
+        // an array this command can address, refused exactly as a component that is not a sensor is.
+        return record.filter(found -> SensorTypes.tuningOf(found.typeId()).isPresent()
+                && !SensorTypes.firesControl(found.typeId()));
     }
 }

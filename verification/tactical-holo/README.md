@@ -1,5 +1,8 @@
 # The holographic Tactical console, in a real client
 
+[Open the Windows Tactical playtest and command sheet](PLAYTEST.md) for a fresh world, a live Tactical seat,
+a powered six-ship engagement and an optional automated firing check. The historical Linux capture tour follows.
+
 Issue #505, [ADR-0135](../../docs/decisions/0135-tactical-v3-target-page.md) Amendment 3. Evidence tooling, not a
 gate.
 

@@ -32,6 +32,7 @@ import java.util.Objects;
  * @param subsystemClass what the scan called it
  * @param cell the ship-local cell the scan found it in
  * @param ageTicks how long ago the analysis that resolved it was taken, non-negative
+ * @param surveyVersion the seat's supplementary page number, zero for the primary analysis
  */
 public record SubsystemAimPoint(
         int index,
@@ -39,13 +40,22 @@ public record SubsystemAimPoint(
         ComponentRevision revision,
         SubsystemClass subsystemClass,
         BlockCell cell,
-        int ageTicks) {
+        int ageTicks,
+        int surveyVersion) {
+
+    public SubsystemAimPoint(int index, ComponentKey component, ComponentRevision revision,
+            SubsystemClass subsystemClass, BlockCell cell, int ageTicks) {
+        this(index, component, revision, subsystemClass, cell, ageTicks, 0);
+    }
 
     public SubsystemAimPoint {
         Objects.requireNonNull(component, "component");
         Objects.requireNonNull(revision, "revision");
         Objects.requireNonNull(subsystemClass, "subsystemClass");
         Objects.requireNonNull(cell, "cell");
+        if (surveyVersion < 0 || surveyVersion > 1023 || surveyVersion != 0 && (index < 16 || index >= 144)) {
+            throw new IllegalArgumentException("invalid survey slot");
+        }
         if (index < 0) {
             throw new IllegalArgumentException("subsystem index must not be negative, got " + index);
         }

@@ -32,7 +32,7 @@ public final class SensorDiscoveryRules {
     private SensorDiscoveryRules() {
     }
 
-    /** Registers both placed array rules, in every class, into a component-discovery catalog. */
+    /** Registers every placed array rule, in every class, into a component-discovery catalog. */
     public static void registerInto(ComponentDiscoveryCatalog catalog) {
         GradedBlocks.register(
                 catalog,
@@ -48,6 +48,27 @@ public final class SensorDiscoveryRules {
                 SensorTypes.SURVEY_ARRAY,
                 TOPICS,
                 (sample, grade) -> discover(sample, SensorTypes.SURVEY_ARRAY, grade));
+        GradedBlocks.register(
+                catalog,
+                SensorTypes.LONG_RANGE_ARRAY_BLOCK,
+                SensorTypes.GRADES,
+                SensorTypes.LONG_RANGE_ARRAY,
+                TOPICS,
+                (sample, grade) -> discover(sample, SensorTypes.LONG_RANGE_ARRAY, grade));
+        GradedBlocks.register(
+                catalog,
+                SensorTypes.FIRE_CONTROL_ARRAY_BLOCK,
+                SensorTypes.GRADES,
+                SensorTypes.FIRE_CONTROL_ARRAY,
+                TOPICS,
+                (sample, grade) -> discover(sample, SensorTypes.FIRE_CONTROL_ARRAY, grade));
+        GradedBlocks.register(
+                catalog,
+                SensorTypes.STRUCTURAL_SCANNER_BLOCK,
+                SensorTypes.GRADES,
+                SensorTypes.STRUCTURAL_SCANNER,
+                TOPICS,
+                (sample, grade) -> discover(sample, SensorTypes.STRUCTURAL_SCANNER, grade));
     }
 
     /**

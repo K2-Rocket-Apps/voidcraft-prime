@@ -79,13 +79,22 @@ public final class BoxMesh {
      * @return the mesh, empty when no cell is solid
      */
     public static BoxMesh ofGrid(int sizeX, int sizeY, int sizeZ, Occupancy grid, int longest) {
+        return limitedGrid(sizeX, sizeY, sizeZ, grid, longest, MAX_FACES);
+    }
+
+    /** A single Tactical close-up has a separate bounded face budget. Miniatures retain their ordinary limit. */
+    public static BoxMesh closeUp(int sizeX, int sizeY, int sizeZ, Occupancy grid) {
+        return limitedGrid(sizeX, sizeY, sizeZ, grid, 160, 32_000);
+    }
+
+    private static BoxMesh limitedGrid(int sizeX, int sizeY, int sizeZ, Occupancy grid, int longest, int cap) {
         Objects.requireNonNull(grid, "grid");
         if (sizeX < 1 || sizeY < 1 || sizeZ < 1 || longest < 1) {
             throw new IllegalArgumentException("a grid and its sampling need positive sizes");
         }
         int step = Math.max(1, (int) Math.ceil(Math.max(sizeX, Math.max(sizeY, sizeZ)) / (double) longest));
         while (true) {
-            BoxMesh mesh = sample(sizeX, sizeY, sizeZ, grid, step);
+            BoxMesh mesh = sample(sizeX, sizeY, sizeZ, grid, step, cap);
             if (mesh != null) {
                 return mesh;
             }
@@ -138,7 +147,7 @@ public final class BoxMesh {
         }
     }
 
-    private static BoxMesh sample(int sizeX, int sizeY, int sizeZ, Occupancy grid, int step) {
+    private static BoxMesh sample(int sizeX, int sizeY, int sizeZ, Occupancy grid, int step, int cap) {
         int nx = (sizeX + step - 1) / step;
         int ny = (sizeY + step - 1) / step;
         int nz = (sizeZ + step - 1) / step;
@@ -168,7 +177,7 @@ public final class BoxMesh {
                 }
             }
         }
-        if (count > MAX_FACES) {
+        if (count > cap) {
             return null;
         }
         float[] vertices = new float[count * 12];

@@ -145,6 +145,14 @@ final class HoloExteriorView {
                 source.sector);
     }
 
+    /** The forward hull camera carries a clean picture. Off a viewer the operator still has their eyes. */
+    static void requestBridge(IntUnaryOperator words) {
+        leave();
+        gimbalYaw = gimbalPitch = pendingShare = 0;
+        wanted = allowed(ViewerControlPanel.statusOf(words), Source.FWD) ? Source.FWD : Source.EYES;
+        startFollow();
+    }
+
     /** Steps to the next source the viewer's rules allow, ending on the operator's own eyes and round again. */
     static void next(IntUnaryOperator words) {
         Optional<ViewerStatus> status = ViewerControlPanel.statusOf(words);
@@ -444,8 +452,10 @@ final class HoloExteriorView {
             pose = Optional.empty();
         } else if (trackRequest) {
             pose = f.designated == null || !f.designated.positioned() ? Optional.empty()
-                    : Optional.of(ViewscreenPose.chaseToward(transform.get(), extent.get(),
-                            f.designated.positionX(), f.designated.positionY(), f.designated.positionZ()));
+                    : Optional.of(TacticalHoloScreen.quietTable(minecraft.screen)
+                            ? sightline(f, transform.get(), extent.get())
+                            : ViewscreenPose.chaseToward(transform.get(), extent.get(),
+                                    f.designated.positionX(), f.designated.positionY(), f.designated.positionZ()));
         } else {
             pose = wanted == Source.CHASE ? Optional.of(orbit(f, transform.get(), extent.get()))
                     : hullCamera(f, transform.get(), wanted.sector);
@@ -471,8 +481,48 @@ final class HoloExteriorView {
         // As sharp as the glass it fills: the whole window for the View page, about half of it for the TRACK CAM.
         int guiWidth = minecraft.getWindow().getGuiScaledWidth();
         int guiHeight = minecraft.getWindow().getGuiScaledHeight();
-        ViewscreenRenderer.submitSeatView(pose.get(), trackRequest ? guiWidth / 2 : guiWidth,
-                trackRequest ? guiHeight / 2 : guiHeight);
+        boolean inset = trackRequest && TacticalHoloScreen.page() != dev.voidcraft.client.tactical.holo.HoloPage.VIEW;
+        ViewscreenRenderer.submitSeatView(pose.get(), inset ? guiWidth / 2 : guiWidth,
+                inset ? guiHeight / 2 : guiHeight);
+    }
+
+    /** Look across our own chase orbit from above and abeam, clearing our bow in the optical feed.
+     * The range, loaded-chunk and collision checks in submit apply to this eye too. */
+    private static ViewscreenPose sightline(TacticalHoloFrame f, Matrix4dc transform, BlockRegion extent) {
+        var target = f.designated;
+        Vector3d centre = transform.transformPosition(new Vector3d(
+                (extent.min().x() + extent.max().x() + 1) * .5,
+                (extent.min().y() + extent.max().y() + 1) * .5,
+                (extent.min().z() + extent.max().z() + 1) * .5));
+        Vector3d to = new Vector3d(target.positionX(), target.positionY(), target.positionZ()).sub(centre);
+        Vector3d up = transform.transformDirection(new Vector3d(0, 1, 0)).normalize();
+        Vector3d side = new Vector3d(up).cross(to);
+        if (to.lengthSquared() < 1 || side.lengthSquared() < 1.0e-9) {
+            return ViewscreenPose.chaseToward(transform, extent,
+                    target.positionX(), target.positionY(), target.positionZ());
+        }
+        double size = Math.max(extent.max().x() - extent.min().x() + 1,
+                Math.max(extent.max().y() - extent.min().y() + 1, extent.max().z() - extent.min().z() + 1));
+        double radius = size * .9 + 4;
+        // Orbit on the firing ship's existing camera sphere, inside the usual collision checks.
+        // The ordinary chase zoom permits up to 2.5 times the default stand-off. Leave room
+        // for the distance from the seat to our centre. submit still checks the actual eye.
+        Minecraft client = Minecraft.getInstance();
+        var player = client.player.position();
+        double room = client.options.getEffectiveRenderDistance() * 12.0
+                - centre.distance(player.x, player.y, player.z) - 1;
+        double limit = Math.max(radius, Math.min(radius * 2.5, room));
+        Vector3d offset = TacticalLens.offset(to, up, radius, limit, f.lensYaw, .30 + f.lensPitch);
+        Vector3d eye = new Vector3d(centre).add(offset);
+        Vector3d forward = to.sub(offset);
+        if (forward.lengthSquared() < 1 || new Vector3d(up).cross(forward).lengthSquared() < 1.0e-9) {
+            return ViewscreenPose.chaseToward(transform, extent,
+                    target.positionX(), target.positionY(), target.positionZ());
+        }
+        forward.normalize();
+        up.sub(new Vector3d(forward).mul(up.dot(forward))).normalize();
+        return new ViewscreenPose(new WorldPoint(eye.x, eye.y, eye.z),
+                new WorldVector(forward.x, forward.y, forward.z), new WorldVector(up.x, up.y, up.z));
     }
 
     private static void refuse() {

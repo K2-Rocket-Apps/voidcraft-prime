@@ -19,8 +19,8 @@ import java.util.Objects;
  */
 public record HullSilhouette(int sizeX, int sizeY, int sizeZ, BitSet shell) {
 
-    /** The finest grid a silhouette is built at: 32 cells along the longest axis, the {@code DEEP} resolution. */
-    public static final int MAX_RESOLUTION = 32;
+    /** The designated Tactical exterior uses a fixed grid, independent of physical block count. */
+    public static final int MAX_RESOLUTION = 100;
 
     public HullSilhouette {
         requireSize(sizeX, "sizeX");

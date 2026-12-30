@@ -128,6 +128,24 @@ public final class ScienceProjector {
      */
     public TargetSolutionProjection solution(TargetSolution solution, int analysisFreshTicks) {
         Objects.requireNonNull(solution, "solution");
+        return solution(solution, analysisFreshTicks, solution.subsystem()
+                .map(point -> (dev.voidcraft.model.targeting.AimSpec)
+                        new dev.voidcraft.model.targeting.AimSpec.Subsystem(point.index()))
+                .orElseGet(dev.voidcraft.model.targeting.AimSpec::centre));
+    }
+
+    /**
+     * The Tactical summary of one server-side solution, with the aim its seat chose (plan 3.1).
+     *
+     * @param solution the server's solution
+     * @param analysisFreshTicks how long an analysis stays fresh enough to aim with, positive
+     * @param chosen the aim the seat's designation names
+     * @return what its owner may be shown
+     */
+    public TargetSolutionProjection solution(
+            TargetSolution solution, int analysisFreshTicks, dev.voidcraft.model.targeting.AimSpec chosen) {
+        Objects.requireNonNull(solution, "solution");
+        Objects.requireNonNull(chosen, "chosen");
         Optional<SubsystemAimPoint> aim = solution.subsystem();
         return new TargetSolutionProjection(
                 solution.contact(),
@@ -136,6 +154,9 @@ public final class ScienceProjector {
                 solution.ageTicks(),
                 aim.map(point -> OptionalInt.of(point.index())).orElseGet(OptionalInt::empty),
                 aim.map(SubsystemAimPoint::subsystemClass),
-                aim.map(point -> point.stale(analysisFreshTicks)).orElse(false));
+                aim.map(point -> point.stale(analysisFreshTicks)).orElse(false),
+                chosen,
+                chosen instanceof dev.voidcraft.model.targeting.AimSpec.Salvo
+                        ? aim.map(SubsystemAimPoint::surveyVersion).orElse(0) : 0);
     }
 }

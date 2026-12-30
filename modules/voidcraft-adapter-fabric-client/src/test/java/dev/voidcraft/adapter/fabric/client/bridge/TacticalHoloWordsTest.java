@@ -30,6 +30,44 @@ import org.junit.jupiter.api.Test;
  */
 class TacticalHoloWordsTest {
 
+    @Test
+    void bridgePassesAreCompleteAndUseTheBatchedVertexFormat() throws IOException {
+        Path root = Path.of("modules/voidcraft-adapter-fabric-client/src/main/resources/assets/voidcraft/shaders/core");
+        for (String pass : List.of("glass", "table", "voxels", "hull", "edges", "scan", "parts", "parts_back",
+                "lock", "shield", "polar", "signal", "projection", "rise")) {
+            String name = "bridge_" + pass;
+            JsonObject program = JsonParser.parseString(Files.readString(root.resolve(name + ".json")))
+                    .getAsJsonObject();
+            assertTrue(program.has("blend"), "opaque overlay masks the console " + name);
+            JsonObject blend = program.getAsJsonObject("blend");
+            // Premultiplied light must not be attenuated a second time.
+            String src = pass.equals("voxels") || pass.equals("shield") || pass.equals("edges")
+                    || pass.equals("rise") || pass.startsWith("parts")
+                    ? "1" : "srcalpha";
+            assertTrue(src.equals(blend.get("srcrgb").getAsString()), name);
+            if (pass.equals("voxels") || pass.equals("parts")) {
+                assertTrue("1-srcalpha".equals(blend.get("dstrgb").getAsString()));
+            } else if (pass.equals("shield") || pass.equals("parts_back")) {
+                assertTrue("1-srccolor".equals(blend.get("dstrgb").getAsString()));
+            } else if (pass.equals("edges") || pass.equals("rise")) {
+                // The brightest fold wins at a corner. Projector rays and motes add their light.
+                String equation = pass.equals("edges") ? "max" : "add";
+                assertTrue(equation.equals(blend.get("func").getAsString()), name);
+                assertTrue("1".equals(blend.get("dstrgb").getAsString()), name);
+            }
+            if (pass.equals("parts_back")) {
+                name = "bridge_parts";
+            }
+            for (String stage : List.of("vertex", "fragment")) {
+                assertTrue(program.get(stage).getAsString().equals("voidcraft:" + name));
+            }
+            String vertex = Files.readString(root.resolve(name + ".vsh"));
+            assertTrue(vertex.contains("in vec3 Position") && vertex.contains("in vec4 Color"));
+            String fragment = Files.readString(root.resolve(name + ".fsh"));
+            assertTrue(fragment.contains("void main()") && fragment.contains("fragColor"));
+        }
+    }
+
     private static final String BRIDGE = "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter"
             + "/fabric/client/bridge/";
     private static final String MODEL = "modules/voidcraft-client/src/main/java/dev/voidcraft/client/tactical/holo/";
@@ -167,5 +205,53 @@ class TacticalHoloWordsTest {
         }
         List<String> missing = keys.stream().filter(key -> !lang.has(key)).toList();
         assertTrue(missing.isEmpty(), "no string for: " + missing);
+    }
+
+    @Test
+    void bridgeLabelsHaveTranslationsAndPixelWidths() throws IOException {
+        String page = Files.readString(root().resolve(BRIDGE + "BridgeTactical.java"));
+        Matcher labels = Pattern.compile("\\bt\\(\"([a-z0-9_]+)\"\\)").matcher(page);
+        JsonObject english = lang();
+        int seen = 0;
+        while (labels.find()) {
+            String key = "voidcraft.tactical.bridge." + labels.group(1);
+            assertTrue(english.has(key), key);
+            String text = english.get(key).getAsString();
+            assertTrue(!text.isBlank() && BridgeGlass.length(text) > 0, key);
+            seen++;
+        }
+        assertTrue(seen > 60, "the bridge page should be covered");
+        for (int i = 32; i < 127; i++) {
+            assertTrue(BridgeGlass.length(Character.toString((char) i)) > 0);
+        }
+    }
+
+    @Test
+    void buildStartsAfterTheCameraAndStaggersNeighboursWithinOneLayer() {
+        assertTrue(TacticalSurface.build(.12) == 0);
+        assertTrue(Math.abs(TacticalSurface.build(.945) - .5) < .000001);
+        assertTrue(TacticalSurface.build(1.78) == 1);
+        for (int rows : new int[] {1, 8, 32, 96}) {
+            assertTrue(TacticalSurface.front(0, rows, 0) < .5);
+            assertTrue(TacticalSurface.front(1, rows, 1) > rows - .5);
+            assertTrue(TacticalSurface.front(.5, rows, .1) > rows * .5);
+            assertTrue(TacticalSurface.front(.5, rows, .9) < rows * .5);
+        }
+    }
+
+    @Test
+    void bridgeUsesItsOwnRenderingPath() throws IOException {
+        for (String type : List.of("BridgeTactical", "BridgeGlass", "BridgeTable", "TacticalSurface")) {
+            String source = Files.readString(root().resolve(BRIDGE + type + ".java"));
+            for (String legacy : List.of("HoloChrome.", "HologramShaders.", "HoloSolids.", "hologram_hull")) {
+                assertTrue(!source.contains(legacy), type + " references " + legacy);
+            }
+        }
+        String surface = Files.readString(root().resolve(BRIDGE + "TacticalSurface.java"));
+        assertTrue(surface.contains("BridgePrograms.VOXELS"));
+        String table = Files.readString(root().resolve(BRIDGE + "BridgeTable.java"));
+        for (String pass : List.of("TABLE", "HULL", "SHIELD", "SCAN", "LOCK", "PARTS")) {
+            assertTrue(table.contains("BridgePrograms." + pass), pass);
+        }
     }
 }

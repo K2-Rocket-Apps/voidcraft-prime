@@ -18,8 +18,10 @@ import dev.voidcraft.model.crew.CrewTask;
 import dev.voidcraft.model.crew.CrewTaskId;
 import dev.voidcraft.model.crew.CrewTaskState;
 import dev.voidcraft.model.crew.CrewView;
+import dev.voidcraft.model.crew.CrewWork;
 import dev.voidcraft.model.repair.RepairToolId;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.station.CommandPayload;
 import dev.voidcraft.model.station.StationRole;
 import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
@@ -801,7 +803,8 @@ public final class CrewSystem {
      *
      * <p>What cannot be restored is journalled as {@link CrewReason#NOT_RESTORED} with why, never silently dropped:
      * an actor outside the crew identity range or already enlisted, an actor beyond the ship's crew cap, a task
-     * whose identity or source key is already live, or a task beyond the board's capacity.
+     * whose identity or source key is already live, a task beyond the board's capacity, or a station order
+     * that names a contact on a previous observer's plot.
      *
      * @param snapshot the snapshot
      * @param tick the installing tick
@@ -826,7 +829,8 @@ public final class CrewSystem {
             restored++;
         }
         for (CrewTask task : snapshot.tasks()) {
-            String refused = board.task(task.id()).isPresent() ? "its identity is live"
+            String refused = hasStaleContact(task) ? "expired contact token"
+                    : board.task(task.id()).isPresent() ? "its identity is live"
                     : board.bySource(ship, task.sourceKey()).isPresent() ? task.sourceKey() + " is posted again"
                     : board.size(ship) >= policy.maxTasksPerShip() ? "the board is full" : "";
             if (!refused.isEmpty()) {
@@ -1245,6 +1249,18 @@ public final class CrewSystem {
                     : task);
         }
         return new CrewShipSnapshot(ship, revision, tick, actorsOf(ship), tasks);
+    }
+
+    // An observer can reuse a token for a different ship after restart. Token-free clears remain valid.
+    private static boolean hasStaleContact(CrewTask task) {
+        if (!(task.work() instanceof CrewWork.StationOrder order)) {
+            return false;
+        }
+        CommandPayload payload = order.payload();
+        return payload instanceof CommandPayload.TargetSelectionPayload
+                || payload instanceof CommandPayload.SubsystemMarkPayload
+                || (payload instanceof CommandPayload.TargetTracksPayload tracks && !tracks.contactTokens().isEmpty())
+                || (payload instanceof CommandPayload.NavTargetPayload target && target.contactToken().isPresent());
     }
 
     private static CrewTask rebase(CrewTask task, long delta) {

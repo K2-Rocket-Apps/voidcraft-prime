@@ -1,0 +1,166 @@
+package dev.voidcraft.adapter.fabric.client.bridge;
+
+import dev.voidcraft.adapter.fabric.bridge.TacticalFleetLinks.Action;
+import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
+import dev.voidcraft.client.hud.OverlayContacts;
+import dev.voidcraft.model.sensor.IffRelation;
+import java.net.InetAddress;
+import java.util.function.Consumer;
+import net.minecraft.client.Minecraft;
+import org.slf4j.LoggerFactory;
+
+/** Two local Loom clients, with separate menus, observer ledgers and network connections. */
+public final class FleetProbe {
+    private final String role;
+    private int next;
+    private int ready;
+    private long expected;
+    private long before;
+    private boolean boarded;
+    private boolean ordered;
+    private String berth;
+    private int confirmed = -1;
+    private boolean withdrew;
+
+    public FleetProbe(boolean smoke) {
+        role = smoke ? System.getenv("VOIDCRAFT_TACTICAL_PAIR") : null;
+    }
+
+    public boolean host() {
+        return "host".equals(role);
+    }
+
+    public boolean wing() {
+        return "wing".equals(role);
+    }
+
+    public boolean active() {
+        return host() || wing();
+    }
+
+    public void arena(String text) {
+        if (!host() || berth != null) {
+            return;
+        }
+        var origin = java.util.regex.Pattern.compile("Arena: x=(-?\\d+) y=(-?\\d+) z=(-?\\d+)").matcher(text);
+        if (origin.find()) {
+            // The survey can move the entire arena. Stand two metres behind Escort's outward console.
+            berth = (Integer.parseInt(origin.group(1)) + 154.5) + " "
+                    + (Integer.parseInt(origin.group(2)) + 3) + " " + (Integer.parseInt(origin.group(3)) + 121.5);
+        }
+    }
+
+    public void listen(Minecraft client, Consumer<String> failure) {
+        var server = client.getSingleplayerServer();
+        int port = Integer.parseInt(System.getenv("VOIDCRAFT_TACTICAL_PORT"));
+        if (!host() || server == null || server.isPublished() || port < 1024 || port > 65535) {
+            throw new IllegalStateException("Expected a fresh integrated server and local Fleet port");
+        }
+        server.execute(() -> {
+            try {
+                // Development accounts on the loopback interface only. No LAN discovery.
+                server.getConnection().startTcpServerListener(InetAddress.getByName("127.0.0.1"), port);
+                server.setUsesAuthentication(false);
+                LoggerFactory.getLogger("FleetProbe").info("FLEETTEST listening on loopback {}", port);
+            } catch (Exception e) {
+                failure.accept(e.toString());
+            }
+        });
+    }
+
+    public String step(Minecraft client, TacticalHoloScreen screen, int elapsed) {
+        var fleet = screen.fleet();
+        var report = ScienceClientState.current();
+        long selected = report.flatMap(r -> r.solution()).map(s -> s.contact().value()).orElse(0L);
+        if (elapsed % 100 == 0) {
+            LoggerFactory.getLogger("FleetProbe").info("FLEETTEST {} {} {} selected={}", role, elapsed, fleet, selected);
+        }
+        if (confirmed >= 0) {
+            if (selected != expected) {
+                throw new IllegalStateException("A link change altered our own designation");
+            }
+            if (wing() && !withdrew && elapsed >= confirmed + 100) {
+                screen.fleetOrder(Action.LEAVE, 0, 0, 0);
+                withdrew = true;
+            }
+            if (elapsed > confirmed + 240) {
+                throw new IllegalStateException("Fleet membership survived withdrawal");
+            }
+            if (fleet.members().isEmpty() && fleet.pending() == Action.NONE && !fleet.leading()) {
+                if (wing() && !withdrew) {
+                    throw new IllegalStateException("Fleet split before withdrawal");
+                }
+                return "fleet-unlinked";
+            }
+            return null;
+        }
+        if (host()) {
+            var connection = client.player.connection;
+            if (!boarded && connection.getPlayerInfo("FleetWing") != null) {
+                if (berth == null) {
+                    throw new IllegalStateException("Missing Tactical range survey");
+                }
+                connection.sendCommand("execute in voidcraft:space run tp FleetWing " + berth + " 180 0");
+                boarded = true;
+            }
+            if (report.isEmpty() || elapsed < next) {
+                return null;
+            }
+            if (expected == 0) {
+                if (!ordered) {
+                    ordered = screen.harnessPickNear(33, 350);
+                    next = elapsed + 40;
+                    return null;
+                }
+                if (selected == 0) {
+                    return null;
+                }
+                expected = selected;
+            }
+            if (!boarded) {
+                return null;
+            }
+            if (fleet.members().isEmpty()) {
+                for (var contact : OverlayContacts.of(report.get()).contacts()) {
+                    if (contact.relation().orElse(null) == IffRelation.FRIENDLY) {
+                        screen.fleetOrder(Action.INVITE, contact.token().value(), 0, 0);
+                        next = elapsed + 60;
+                        break;
+                    }
+                }
+            } else if (fleet.leading()) {
+                var escort = fleet.members().get(0);
+                if (escort.order() == Action.FOCUS && escort.target() == expected) {
+                    confirmed = elapsed;
+                    return "fleet-confirmed";
+                }
+                screen.fleetOrder(Action.FOCUS, escort.contact(), expected, 0);
+                next = elapsed + 40;
+            }
+        } else if (fleet.pending() != Action.NONE && !ordered) {
+            if (ready == 0) {
+                before = selected;
+                ready = elapsed + 20;
+                return fleet.pending() == Action.INVITE ? "fleet-invite" : "fleet-focus";
+            }
+            if (elapsed >= ready) {
+                if (fleet.pending() == Action.FOCUS) {
+                    if (selected != before || fleet.focus() <= 0 || fleet.focus() == before) {
+                        throw new IllegalStateException("Focus changed without consent or was not locally visible");
+                    }
+                    expected = fleet.focus();
+                    ordered = true;
+                }
+                screen.fleetOrder(Action.ACCEPT, fleet.sender(), fleet.focus(), fleet.reply());
+                ready = Integer.MAX_VALUE;
+            }
+        } else if (fleet.pending() == Action.NONE) {
+            ready = 0;
+            if (ordered && selected == expected && !fleet.members().isEmpty()) {
+                confirmed = elapsed;
+                return "fleet-confirmed";
+            }
+        }
+        return null;
+    }
+}

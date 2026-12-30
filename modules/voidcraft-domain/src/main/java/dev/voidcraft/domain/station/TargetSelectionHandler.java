@@ -18,7 +18,6 @@ import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.OptionalInt;
 
 /**
  * Applies {@code voidcraft:targeting.select_target}: Tactical designating a contact and, when they
@@ -133,11 +132,7 @@ public final class TargetSelectionHandler implements StationCommandHandler {
     private TargetDesignation designationOf(AdmittedCommand command) {
         CommandPayload.TargetSelectionPayload payload =
                 (CommandPayload.TargetSelectionPayload) command.envelope().payload();
-        ContactToken token = new ContactToken(payload.contactToken());
-        OptionalInt index = payload.subsystemIndex();
-        return index.isPresent()
-                ? TargetDesignation.ofSubsystem(token, index.getAsInt(), command.tick())
-                : TargetDesignation.ofHull(token, command.tick());
+        return TargetDesignation.of(new ContactToken(payload.contactToken()), payload.aim(), command.tick());
     }
 
     private StationFault faultFor(AdmittedCommand command, TargetRefusal refusal) {
