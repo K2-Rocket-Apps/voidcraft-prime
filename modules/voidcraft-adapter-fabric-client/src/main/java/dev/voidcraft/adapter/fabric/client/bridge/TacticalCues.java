@@ -19,7 +19,14 @@ final class TacticalCues {
     private long ship = -1, volley = -1, nextLaunch, nextHit;
     private dev.voidcraft.model.firecontrol.FireResult lastResult;
     private boolean soundingVolley;
-    private long nextEffect;
+    private long nextEffect, nextCut;
+
+    void slice(double before, double after, long now) {
+        if (Math.abs(after - before) > .05 && now >= nextCut) {
+            play("cut", .04f);
+            nextCut = now + 350;
+        }
+    }
     private long nextLock;
     private List<TargetDesk.Part> prior = List.of();
     private boolean locked, scanned, initialised;

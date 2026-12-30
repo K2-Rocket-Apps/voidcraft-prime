@@ -46,7 +46,7 @@ final class BridgeTactical {
     private long changed;
     private HoloPage page;
     private int compact;
-    private double magnification = 1.30;
+    private double magnification = 1.46;
     private boolean hitView;
     private double opticalX, opticalY;
     private long viewToken = -1, viewUntil, lastView;
@@ -657,7 +657,9 @@ final class BridgeTactical {
     double cutAt(double y) {
         Box bar = cutTrack();
         double q = (bar.bottom() - y) / bar.h();
-        return q > .96 ? 1 : Math.max(.08, q);
+        double next = q > .96 ? 1 : Math.max(.08, q);
+        cues.slice(screen.cut, next, f.nowMs);
+        return next;
     }
 
     private void slider() {
@@ -1766,7 +1768,7 @@ final class BridgeTactical {
         g.p.clip(box.x(), box.y(), box.w(), box.h());
         g.p.clip(x, y, w, h);
         boolean aiming = aimedPart >= 0 && aimedPart < parts.size();
-        trackedPicture(view, viewport, aiming ? 1.54 : 1.30, 0, 0);
+        trackedPicture(view, viewport, aiming ? 3.55 : 1.46, 0, 0);
         g.p.unclip();
         g.pass(BridgePrograms.GLASS);
         int tint = volley.active() ? RED : CYAN;
@@ -1806,8 +1808,10 @@ final class BridgeTactical {
         int h = (int) Math.ceil(w * 9.0 / 16);
         int left = (int) Math.max(viewport.w() - w, Math.min(0, viewport.w() * .5 - x * w + panX * w));
         int top = (int) Math.max(viewport.h() - h, Math.min(0, viewport.h() * .5 - y * h + panY * h));
-        ViewscreenRenderer.drawPicture(g.p.graphics, viewport.x() + left, viewport.y() + top, w, h,
-                shown.picture().orElseThrow());
+        if (!TacticalOptics.draw(g, shown, viewport.x() + left, viewport.y() + top, w, h)) {
+            ViewscreenRenderer.drawPicture(g.p.graphics, viewport.x() + left, viewport.y() + top, w, h,
+                    shown.picture().orElseThrow());
+        }
     }
 
     private void camera(Minecraft client, Box box) {
@@ -1852,7 +1856,7 @@ final class BridgeTactical {
         Runnable[] ops = {() -> {
             follow = true;
             hitView = false;
-            magnification = 1.30;
+            magnification = 1.46;
             opticalX = opticalY = 0;
         }, () -> {
             follow = true;

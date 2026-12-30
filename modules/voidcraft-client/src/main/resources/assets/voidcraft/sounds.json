@@ -1242,6 +1242,7 @@
   "tactical.partoff": {"subtitle": "subtitles.voidcraft.tactical.partoff", "sounds": ["voidcraft:tactical/partoff"]},
   "tactical.shieldhit": {"subtitle": "subtitles.voidcraft.tactical.shieldhit", "sounds": ["voidcraft:tactical/shieldhit"]},
   "tactical.fire": {"subtitle": "subtitles.voidcraft.tactical.fire", "sounds": ["voidcraft:tactical/fire"]},
+  "tactical.cut": {"subtitle": "subtitles.voidcraft.tactical.cut", "sounds": ["voidcraft:tactical/cut"]},
   "tactical.hold": {"subtitle": "subtitles.voidcraft.tactical.hold", "sounds": ["voidcraft:tactical/hold"]},
   "tactical.shielddown": {"subtitle": "subtitles.voidcraft.tactical.shielddown", "sounds": ["voidcraft:tactical/shielddown"]},
   "tactical.hullhit": {"subtitle": "subtitles.voidcraft.tactical.hullhit", "sounds": ["voidcraft:tactical/hullhit"]}
