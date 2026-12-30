@@ -111,7 +111,7 @@ public final class CombatAudioClient {
             return false;
         }
         Minecraft.getInstance().getSoundManager().play(new SimpleSoundInstance(
-                event(play.cue()).getLocation(), SoundSource.MASTER, play.volume(), play.pitch(),
+                event(play.cue()).getLocation(), SoundSource.MASTER, presentationVolume(play), play.pitch(),
                 RandomSource.create(), false, 0, SoundInstance.Attenuation.NONE, 0.0, 0.0, 0.0, true));
         return true;
     }
@@ -127,7 +127,7 @@ public final class CombatAudioClient {
                 x = at.x;
                 y = at.y;
                 z = at.z;
-                volume = play.volume();
+                volume = presentationVolume(play);
                 pitch = play.pitch();
             }
 
@@ -176,9 +176,25 @@ public final class CombatAudioClient {
                 x, y, z,
                 event(play.cue()),
                 SoundSource.BLOCKS,
-                play.volume(),
+                presentationVolume(play),
                 play.pitch(),
                 false);
+    }
+
+    private static float presentationVolume(CuePlay play) {
+        var screen = Minecraft.getInstance().screen;
+        if (!dev.voidcraft.adapter.fabric.client.bridge.TacticalHoloScreen.quietTable(screen)) {
+            return play.volume();
+        }
+        // A single incoming beam generates impact, shield and alert events in the same tick.
+        // Keep the station cues distinct from the spatial sounds, and preserve critical alarms.
+        return play.volume() * switch (play.cue()) {
+            case BEAM_IMPACT, PROJECTILE_IMPACT, TURRET_LOCK -> .055f;
+            case SHIELD_IMPACT, HULL_IMPACT_LIGHT, HULL_IMPACT_HEAVY -> .13f;
+            case ALERT_CAUTION -> .09f;
+            case ALERT_WARNING -> .35f;
+            default -> 1f;
+        };
     }
 
     private static boolean admit(CuePlay play, double x, double y, double z) {

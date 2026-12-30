@@ -118,6 +118,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
     private long pageAt = openedAt;
 
     /** The Weapons and Defense pages' cameras. */
+    double ownZoom = 1;
     double defenseYaw = 0.8;
     double defensePitch = 0.35;
     double targetYaw = 0.68;
@@ -834,11 +835,17 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
             return true;
         }
         double scale = minecraft.getWindow().getGuiScale();
+        if (!legacy && (page == HoloPage.WEAPONS || page == HoloPage.DEFENSE)) {
+            double step = scale / (frame.layout.unit() * bridge.unit());
+            defenseYaw -= dragX * step * .0125;
+            defensePitch = Math.max(-.65, Math.min(1.4, defensePitch + dragY * step * .010));
+            return true;
+        }
         if (!legacy && bridge.dragCamera(dragX, dragY)) {
             return true;
         }
         switch (page) {
-            case BATTLESPACE -> {
+            case BATTLESPACE, FLEET -> {
                 tank.tankMode = 0;
                 tank.tankYaw += dragX * scale * 0.0035;
                 tank.tankYawGoal = tank.tankYaw;
@@ -895,6 +902,10 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
+        if (!legacy && (page == HoloPage.WEAPONS || page == HoloPage.DEFENSE)) {
+            ownZoom = Math.max(.6, Math.min(7, ownZoom * Math.pow(1.14, delta)));
+            return true;
+        }
         if (!legacy && bridge.zoomCamera(delta)) {
             return true;
         }
@@ -909,7 +920,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
             goal = null;
             targetZoom = Math.max(legacy ? .65 : .6, Math.min(legacy ? 4.2 : 7,
                     targetZoom * Math.pow(1.14, delta)));
-        } else if (page == HoloPage.BATTLESPACE) {
+        } else if (page == HoloPage.BATTLESPACE || !legacy && page == HoloPage.FLEET) {
             tank.tankZoomGoal = Math.max(0.6, Math.min(3.2, tank.tankZoomGoal * (delta > 0.0 ? 1.14 : 0.88)));
         } else if (page == HoloPage.WEAPONS) {
             HoloWeaponsPage.scroll(delta);

@@ -11,6 +11,7 @@ import java.util.List;
 final class TacticalVolley {
     private long token, ship, sequence, next, requested, started;
     private AimSpec order;
+    private Object readiness;
     private boolean waiting;
 
     boolean active() {
@@ -24,6 +25,7 @@ final class TacticalVolley {
     void hold() {
         order = null;
         waiting = false;
+        readiness = null;
     }
 
     private static long latest(TacticalHoloFrame f) {
@@ -101,10 +103,11 @@ final class TacticalVolley {
                 return;
             }
         }
-        if (f.nowMs < next || !ready(f)) {
+        if (f.nowMs < next || !ready(f) || f.readiness.orElse(null) == readiness) {
             return;
         }
         sequence = latest(f);
+        readiness = f.readiness.orElse(null);
         requested = f.nowMs;
         waiting = true;
         next = requested + (salvo.whole() && !salvo.destroy() ? 170 : Math.max(70, Math.round(170 - .8 * left)));

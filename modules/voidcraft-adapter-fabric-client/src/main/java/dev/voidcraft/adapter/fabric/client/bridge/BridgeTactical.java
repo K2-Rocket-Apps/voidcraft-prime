@@ -40,8 +40,8 @@ final class BridgeTactical {
     private long changed;
     private HoloPage page;
     private int compact;
-    private double bearing;
-    private double magnification = 5;
+    private double magnification = 1.95;
+    private boolean hitView;
     private double opticalX, opticalY;
 
     boolean firing() {
@@ -61,6 +61,15 @@ final class BridgeTactical {
     }
 
     boolean dragCamera(double x, double y) {
+        if (page == HoloPage.BATTLESPACE || page == HoloPage.FLEET) {
+            var view = page == HoloPage.FLEET ? fleetView : mapView;
+            double step = net.minecraft.client.Minecraft.getInstance().getWindow().getGuiScale()
+                    / (f.layout.unit() * g.k);
+            view.angle -= x * step * .0125;
+            view.pitch = Math.max(-.6, Math.min(1.45, view.pitch + y * step * .010));
+            view.touched = f.nowMs;
+            return true;
+        }
         if (page != HoloPage.VIEW || !follow) {
             return false;
         }
@@ -70,6 +79,12 @@ final class BridgeTactical {
     }
 
     boolean zoomCamera(double delta) {
+        if (page == HoloPage.BATTLESPACE || page == HoloPage.FLEET) {
+            var view = page == HoloPage.FLEET ? fleetView : mapView;
+            view.zoom = Math.max(.6, Math.min(7, view.zoom * Math.pow(1.14, delta)));
+            view.touched = f.nowMs;
+            return true;
+        }
         if (page != HoloPage.VIEW || !follow) {
             return false;
         }
@@ -742,83 +757,122 @@ final class BridgeTactical {
                 OverlayKeys.relationKey(ship.relation().orElse(null))));
     }
 
+    private static final class MapView {
+        double angle, pitch, zoom = 1, spin;
+        double x, z, range = 1200;
+        long last, touched;
+        MapView(double angle, double pitch) {
+            this.angle = angle;
+            this.pitch = pitch;
+        }
+    }
+
+    private final MapView mapView = new MapView(.38, .62);
+    private final MapView fleetView = new MapView(.6, .78);
+    private final double[] location = new double[4];
+
     private void plot(Box box) {
         boolean fleet = page == HoloPage.FLEET;
-        double cx = box.w() * .5, cy = box.y() + box.h() * .715;
-        double radius = Math.min(box.w() * .40, box.h() * .48) * screen.tank.tankZoomGoal;
-        double scale = radius / (fleet ? 500 : 220);
-        table.deck(cx, cy, radius, .66);
-        g.pass(BridgePrograms.PROJECTION);
-        g.text(fleet ? t("fleet_view") : t("who_is_around_you"), 10, box.y() + 12, box.w() * .5, CYAN);
+        MapView view = fleet ? fleetView : mapView;
+        double dt = Math.max(0, Math.min(.1, .001 * (f.nowMs - view.last)));
+        boolean first = view.last == 0 || f.config.motionReduced();
+        view.last = f.nowMs;
         if (fleet) {
-            g.right(f.contacts.contacts().size() + " " + t("ships"), box.right() - 10, box.y() + 12, 100, INK);
-            g.p.line(10, box.bottom() - 10, box.w() * .3, box.bottom() - 10, CYAN, .95, 1);
-            g.text(Math.round(500 * box.w() * .3 / radius) + " M", box.w() * .31, box.bottom() - 10, 70, INK);
-        } else {
-            shipsKey(box);
+            double x0 = f.ownX, x1 = f.ownX, z0 = f.ownZ, z1 = f.ownZ;
+            for (OverlayContact contact : f.contacts.contacts()) {
+                if (contact.positioned()) {
+                    x0 = Math.min(x0, contact.positionX());
+                    x1 = Math.max(x1, contact.positionX());
+                    z0 = Math.min(z0, contact.positionZ());
+                    z1 = Math.max(z1, contact.positionZ());
+                }
+            }
+            double k = first ? 1 : 1 - Math.exp(-3 * dt);
+            view.x += ((x0 + x1) * .5 - view.x) * k;
+            view.z += ((z0 + z1) * .5 - view.z) * k;
+            double fit = Math.max(350, Math.max(x1 - x0, z1 - z0) * .58);
+            view.range += (fit - view.range) * (first ? 1 : 1 - Math.exp(-2.5 * dt));
+        } else if (!first && f.nowMs - view.touched > 5000) {
+            view.spin += dt * .10;
         }
-        g.print(t("you"), cx, cy, 40, 1, GREEN, 1);
-        bearing = screen.tank.tankYaw;
+        table.plot(view.angle + view.spin, view.pitch, view.zoom, fleet);
+        double t = f.config.motionReduced() ? 0 : Math.min(1, (f.nowMs - changed) / 500.0) - 1;
+        double e = 1 + t * t * (2.4 * t + 1.4);
+        double ox = fleet ? (f.ownX - view.x) * .92 / view.range : 0;
+        double oz = fleet ? (f.ownZ - view.z) * .92 / view.range : 0;
+        if (table.miniature(f.own.map(OwnShipHull.Model::mesh).orElse(null), ox, fleet ? -.48 : -.32, oz,
+                Math.atan2(f.ownRotation[2], f.ownRotation[8]), fleet ? .24 : .34, GREEN, location)) {
+            g.pass(BridgePrograms.GLASS);
+            g.print(t("you"), location[0], location[1] + g.u(12), g.u(40), 1, GREEN, 1);
+        }
         List<Box> placed = new java.util.ArrayList<>();
         for (var contact : f.contacts.contacts()) {
             if (!contact.positioned()) {
                 continue;
             }
-            double dx = (contact.positionX() - f.ownX) * scale, dz = (contact.positionZ() - f.ownZ) * scale;
-            double size = Math.max(1, Math.hypot(dx, dz) / radius);
-            double x = cx + (dx * Math.cos(bearing) + dz * Math.sin(bearing)) / size;
-            double y = cy + (dx * Math.sin(bearing) - dz * Math.cos(bearing)) * .65 / size;
+            double dx = contact.positionX() - f.ownX, dz = contact.positionZ() - f.ownZ;
+            double height = contact.positionY() - f.ownY;
+            double d = Math.max(.000001, Math.hypot(dx, dz));
+            double r = BridgeTable.rangeRadius(d);
+            double px = fleet ? (contact.positionX() - view.x) * .92 / view.range : dx / d * r * e;
+            double pz = fleet ? (contact.positionZ() - view.z) * .92 / view.range : dz / d * r * e;
+            double py = fleet ? -.48 + Math.max(-.07, Math.min(.22, height / view.range * .7))
+                    : -.28 + height / Math.max(150, d) * r * .75;
             int colour = f.relationRgb(contact.relation().orElse(null));
-            double height = Math.min(box.h() / 3.0, Math.max(18, 38 + (contact.positionY() - f.ownY) * scale));
-            g.p.ring(x, y, 4, colour, .8, 1);
-            g.p.line(x, y, x, y - height, colour, .66, .9);
-            g.p.line(cx, cy + 6, x, y, colour, .42, .6);
-            int tag = g.u(68);
-            int left = Math.max(box.x() + 3, Math.min(box.right() - tag - 3, (int) x - tag / 2));
-            int top = Math.max(box.y() + 22, Math.min(box.bottom() - 58, (int) (y - height - 15)));
-            int step = g.u(14);
-            for (int attempt = 0; attempt < 16; attempt++) {
-                boolean overlaps = false;
-                for (Box other : placed) {
-                    if (Math.abs(other.x() - left) < tag && Math.abs(other.y() - top) < step) {
-                        overlaps = true;
-                        break;
-                    }
+            double size = contact.sizeBucketCount() < 2 ? .19
+                    : .17 + .25 * contact.sizeBucket() / (contact.sizeBucketCount() - 1.0);
+            var shell = dev.voidcraft.adapter.fabric.client.sensor.HullSilhouetteClientState
+                    .shown(contact.token(), f.science);
+            double heading = contact.velocityKnown() ? Math.atan2(contact.velocityX(), contact.velocityZ()) : 0;
+            if (!table.miniature(shell.map(s -> ContactMeshes.of(s, false)).orElse(null), px, py, pz, heading,
+                    fleet ? Math.min(.30, size) : size, colour, location)) {
+                continue;
+            }
+            g.pass(BridgePrograms.GLASS);
+            double x = location[0], y = location[1];
+            int extent = g.u(13);
+            g.hit(new Box((int) x - extent, (int) y - extent, 2 * extent, 2 * extent), () -> choose(contact), null);
+            String caption = name(contact);
+            int w = g.u(Math.max(32, length(caption) + 10)), h = g.u(13);
+            int baseX = Math.max(box.x() + 3, Math.min(box.right() - w - 3, (int) x - w / 2));
+            int baseY = (int) (y - g.u(22));
+            Box label = null;
+            for (int attempt = 0; attempt <= 32; attempt++) {
+                int delta = ((attempt + 1) / 2) * (attempt % 2 == 0 ? -1 : 1);
+                int left = baseX, top = baseY + delta * (h + g.u(2));
+                if (attempt > 8) {
+                    left += (attempt % 2 == 0 ? -1 : 1) * (w + g.u(4));
+                    top = baseY + ((attempt - 9) / 2 - 4) * (h + g.u(2));
                 }
-                if (!overlaps) {
+                if (left < 0 || left + w > box.right() || top < box.y() + g.u(23)
+                        || top + h > box.bottom() - g.u(26)) {
+                    continue;
+                }
+                Box candidate = new Box(left, top, w, h);
+                if (placed.stream().noneMatch(candidate::overlaps)) {
+                    label = candidate;
                     break;
                 }
-                top -= step;
-                if (top < box.y() + 22) {
-                    top = box.bottom() - 58;
-                }
             }
-            Box label = new Box(left, top, tag, g.u(12));
+            if (label == null) {
+                continue;
+            }
             placed.add(label);
-            g.p.line(left + tag * .5, label.bottom(), x, y - height, colour, .68, 1);
-            var hull = dev.voidcraft.adapter.fabric.client.sensor.HullSilhouetteClientState
-                    .shown(contact.token(), f.science);
-            if (hull.isPresent()) {
-                var model = hull.get().silhouette();
-                for (int ix = 0; ix < model.sizeX(); ix++) {
-                    for (int iz = 0; iz < model.sizeZ(); iz++) {
-                        for (int iy = model.sizeY() - 1; iy >= 0; iy--) {
-                            if (model.occupied(ix, iy, iz)) {
-                                g.fill(x + (iz - model.sizeZ() / 2.0) * .95,
-                                        y - height + (ix - model.sizeX() / 2.0) * .68 - iy * .23,
-                                        1, .85, colour, .66);
-                                break;
-                            }
-                        }
-                    }
-                }
-            }
-            g.plate(label, colour, .18, contact.selected());
-            g.print(name(contact), left + tag * .5, label.y() + label.h() * .5, tag - 4, .83, colour, 1);
-            if (hull.isEmpty()) {
-                g.p.ring(x, y - height, 4, colour, .94, 2);
-            }
+            g.p.line(label.x() + w * .5, label.y() + h * .5, x, y, colour, .57, .68 * g.k);
+            g.plate(label, colour, .15, contact.selected());
+            g.print(caption, label.x() + w * .5, label.y() + h * .5, w - 4, 1, colour, 1);
             g.hit(label, () -> choose(contact), null);
+        }
+        g.text(fleet ? t("fleet_view") : t("who_is_around_you"), g.u(5), box.y() + g.u(8), box.w() * .63, CYAN);
+        if (fleet) {
+            g.right(f.contacts.contacts().size() + " " + t("ships"), box.right() - 10, box.y() + 12, 100, INK);
+            double width = 500 * .92 / view.range * Math.min(box.w() * 1.68, box.h() * 1.62) * view.zoom / 3.5;
+            if (width < box.w() * .72) {
+                g.p.line(10, box.bottom() - 10, 10 + width, box.bottom() - 10, CYAN, .95, 1);
+                g.text("500 M", 14 + width, box.bottom() - 10, 70, INK);
+            }
+        } else {
+            shipsKey(box);
         }
     }
 
@@ -970,9 +1024,12 @@ final class BridgeTactical {
         }
         for (int i = 0; i < 6; i++) {
             int index = i;
-            double angle = i * Math.PI / 3 - screen.defenseYaw;
-            int x = (int) (box.w() * (.5 + .365 * Math.cos(angle)));
-            int y = (int) (box.y() + box.h() * (.5 + .325 * Math.sin(angle)));
+            double[] point = new double[4];
+            if (!table.face(i, point)) {
+                continue;
+            }
+            int x = Math.max(box.x() + 30, Math.min(box.right() - 30, (int) point[0]));
+            int y = Math.max(box.y() + g.u(25), Math.min(box.bottom() - g.u(12), (int) point[1]));
             g.key(new Box(x - 29, y - 7, 58, 14), (face == i ? faceName(i) + " " : "")
                     + Math.round(charges[i] * 100) + "%", face == i ? WHITE : CYAN, face == i, () -> face = index);
         }
@@ -1047,7 +1104,9 @@ final class BridgeTactical {
         }
         g.p.flushText();
         g.p.clip(box.x(), box.y(), box.w(), box.h());
-        ViewscreenRenderer.drawPicture(g.p.graphics, x, y, w, h, view.picture().orElseThrow());
+        g.p.clip(x, y, w, h);
+        trackedPicture(view, viewport, 2.15, 0, 0);
+        g.p.unclip();
         g.pass(BridgePrograms.GLASS);
         g.p.outline(new double[] {x, y, x + w, y, x + w, y + h, x, y + h}, 4, RED, .9, g.k);
         g.fill(x, y + h - g.u(10), w, g.u(10), 0x02070b, .65);
@@ -1059,6 +1118,26 @@ final class BridgeTactical {
         g.hit(viewport, () -> show(HoloPage.VIEW), null);
     }
 
+    private void trackedPicture(HoloExteriorView.Shown shown, Box viewport, double power,
+            double panX, double panY) {
+        double[] target = new double[2];
+        double x = .5, y = .5;
+        if (power > 1 && f.designated != null && shown.pose().isPresent()) {
+            var view = shown.pose().orElseThrow();
+            if (HoloExteriorView.project(view, f.designated.positionX(), f.designated.positionY(),
+                    f.designated.positionZ(), target)) {
+                x = target[0] / Math.max(1, view.width());
+                y = target[1] / Math.max(1, view.height());
+            }
+        }
+        int w = (int) Math.ceil(Math.max(viewport.w(), viewport.h() * 16.0 / 9) * power);
+        int h = (int) Math.ceil(w * 9.0 / 16);
+        int left = (int) Math.max(viewport.w() - w, Math.min(0, viewport.w() * .5 - x * w + panX * w));
+        int top = (int) Math.max(viewport.h() - h, Math.min(0, viewport.h() * .5 - y * h + panY * h));
+        ViewscreenRenderer.drawPicture(g.p.graphics, viewport.x() + left, viewport.y() + top, w, h,
+                shown.picture().orElseThrow());
+    }
+
     private void camera(Minecraft client, Box box) {
         boolean tracking = follow && f.designated != null && f.designated.positioned();
         var shown = tracking ? HoloExteriorView.prepareTrack(client, f, screen.getMenu()::status, box)
@@ -1068,13 +1147,8 @@ final class BridgeTactical {
             HoloExteriorView.followWithEyes(client, f, HoloExteriorView.followShare(f));
         } else if (shown.picture().isPresent()) {
             // Magnify the approved optical feed in place. No camera can move to the enemy ship.
-            double power = tracking ? magnification : 1;
-            int w = (int) Math.ceil(Math.max(box.w(), box.h() * 16.0 / 9) * power);
-            int h = (int) Math.ceil(w * 9.0 / 16);
-            int left = (int) ((box.w() - w) * (.5 - (tracking ? opticalX : 0)));
-            int top = (int) ((box.h() - h) * (.5 - (tracking ? opticalY : 0)));
             g.p.clip(box.x(), box.y(), box.w(), box.h());
-            ViewscreenRenderer.drawPicture(g.p.graphics, box.x() + left, box.y() + top, w, h, shown.picture().get());
+            trackedPicture(shown, box, tracking ? magnification : 1, tracking ? opticalX : 0, tracking ? opticalY : 0);
             g.p.unclip();
         } else {
             g.pass(BridgePrograms.GLASS);
@@ -1083,8 +1157,12 @@ final class BridgeTactical {
         }
         g.pass(BridgePrograms.GLASS);
         g.fill(box.x(), box.y(), box.w(), g.u(18), DARK, .83);
-        g.text(tracking && shown.picture().isPresent() ? t("her") : shown.source().name(),
-                10, box.y() + 10, box.w() / 3, INK);
+        if (shown.picture().isPresent() || shown.source() == HoloExteriorView.Source.EYES) {
+            g.fill(box.x() + g.u(6), box.y() + g.u(7), g.u(4), g.u(4), RED, 1);
+            g.text(t("live"), box.x() + g.u(13), box.y() + g.u(9), box.w() / 3, WHITE);
+        } else {
+            g.text(t("acquiring"), box.x() + g.u(8), box.y() + g.u(9), box.w() / 3, INK);
+        }
         for (int corner = 0; corner < 4; corner++) {
             int x = (corner & 1) == 0 ? box.x() + 5 : box.right() - 5;
             int y = (corner & 2) == 0 ? box.y() + 20 : box.bottom() - 8;
@@ -1098,20 +1176,29 @@ final class BridgeTactical {
 
     private void optics() {
         int y = heading(t("watching_her"), t("drag_to_look_around_scroll_to_zoom"));
-        String[] labels = {t("her"), t("chase"), t("next_cam"), t("your_bridge")};
+        String[] labels = {t("her"), t("the_hit"), t("behind_you"), t("your_bridge")};
         Runnable[] ops = {() -> {
             follow = true;
+            hitView = false;
+            magnification = 1.95;
+            opticalX = opticalY = 0;
+        }, () -> {
+            follow = true;
+            hitView = true;
+            magnification = 7;
             opticalX = opticalY = 0;
         }, () -> {
             follow = false;
             HoloExteriorView.reset();
-        }, this::cycleCamera, () -> {
+        }, () -> {
             follow = false;
             HoloExteriorView.requestEyes(screen.getMenu()::status);
         }};
         for (int i = 0; i < 4; i++) {
             Box lens = cell(b, i, 4, y, g.u(30));
-            g.plate(lens, CYAN, i == 0 && follow ? .26 : .09, i == 0 && follow);
+            boolean selected = follow ? i == (hitView ? 1 : 0)
+                    : i == (HoloExteriorView.showing() == HoloExteriorView.Source.EYES ? 3 : 2);
+            g.plate(lens, CYAN, selected ? .26 : .09, selected);
             int centre = lens.x() + lens.w() / 2;
             BridgeIcon.LENS[i].draw(g, centre, y + g.u(9), g.u(11), CYAN, 1);
             g.print(labels[i], centre, y + g.u(22), lens.w() - 6, .96, INK, 1);

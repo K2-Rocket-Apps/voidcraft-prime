@@ -11,7 +11,7 @@ import org.slf4j.LoggerFactory;
 
 /** Optional screen-space passes. CPU vertices already encode visibility, cuts, light and damage. */
 enum BridgePrograms {
-    GLASS, TABLE, HULL, EDGES, SCAN, PARTS, LOCK, SHIELD, POLAR, SIGNAL, PROJECTION;
+    GLASS, TABLE, VOXELS, HULL, EDGES, SCAN, PARTS, LOCK, SHIELD, POLAR, SIGNAL, PROJECTION;
 
     private ShaderInstance shader;
 
@@ -41,7 +41,7 @@ enum BridgePrograms {
             return;
         }
         var box = frame.layout.hero();
-        float seconds = (frame.nowMs % 8000L) / 1000f;
+        float seconds = (frame.nowMs % 1000000L) / 1000f;
         program.safeGetUniform("Desk").set(box.x() + box.w() / 2f,
                 frame.layout.height() - box.y() - box.h() / 2f, (float) box.h(), seconds);
         float motion = frame.config.motionReduced() || frame.config.flashReduced() ? 0f : 1f;

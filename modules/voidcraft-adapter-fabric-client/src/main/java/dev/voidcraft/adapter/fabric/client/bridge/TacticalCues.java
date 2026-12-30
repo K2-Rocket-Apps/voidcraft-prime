@@ -1,5 +1,9 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
+import dev.voidcraft.adapter.fabric.client.tactical.FireResultClientState;
+import dev.voidcraft.model.firecontrol.BankFamily;
+import dev.voidcraft.model.firecontrol.FireOutcome;
+import dev.voidcraft.model.firecontrol.SalvoCount;
 import dev.voidcraft.model.lock.LockState;
 import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.targeting.AimSpec;
@@ -12,7 +16,8 @@ import net.minecraft.sounds.SoundEvent;
 /** Sonify changes in the seat's report. Clicking a control never plays a sound. */
 final class TacticalCues {
     private long token = -1;
-    private long fire = -1;
+    private long fire = -1, ship = -1, volley = -1, nextLaunch, nextHit;
+    private FireOutcome outcome;
     private long nextEffect;
     private long nextLock;
     private int working;
@@ -20,6 +25,14 @@ final class TacticalCues {
     private AimSpec aim = AimSpec.centre();
 
     void tick(TacticalHoloFrame frame, AimSpec.Salvo selection, List<TargetDesk.Part> parts) {
+        long seat = frame.ship.orElse(-1L);
+        if (ship != seat) {
+            initialised = false;
+            ship = seat;
+            volley = fire = -1;
+            outcome = null;
+            nextLock = nextEffect = nextLaunch = nextHit = 0;
+        }
         var contact = TargetDesk.contact(frame);
         long target = contact == null ? -1 : contact.token().value();
         boolean changed = target != token;
@@ -61,22 +74,37 @@ final class TacticalCues {
                 nextEffect = frame.nowMs + 500;
             }
         }
+        // A bank acknowledgement names a family and count only. Its unlocated hit counter
+        // cannot distinguish a shield from plating, or even identify the affected contact.
+        frame.ship.flatMap(FireResultClientState::salvo).ifPresent(result -> {
+            if (initialised && volley != result.sequence() && result.total(SalvoCount.FIRED) > 0) {
+                boolean launch = result.banks().stream().anyMatch(bank -> bank.count(SalvoCount.FIRED) > 0
+                        && bank.bank().family() == BankFamily.LAUNCHER);
+                discharge(frame.nowMs, launch);
+            }
+            volley = result.sequence();
+        });
         frame.latest.ifPresent(result -> {
-            if (initialised && fire != result.sequence() && frame.nowMs >= nextEffect) {
-                if (result.blocksDestroyed() > 0) {
-                    play("partdead", .15f);
-                } else {
-                    switch (result.outcome()) {
-                        case LAUNCHED -> play("torp", .14f);
-                        case FIRED -> play("beam", .11f);
-                        case HIT_SHIELD -> play("shieldhit", .071f);
-                        case HIT_HULL -> play("hullhit", .12f);
-                        default -> { }
+            if (initialised && (fire != result.sequence() || outcome != result.outcome())) {
+                switch (result.outcome()) {
+                    case LAUNCHED, FIRED -> discharge(frame.nowMs, result.outcome() == FireOutcome.LAUNCHED);
+                    case HIT_SHIELD, HIT_HULL -> {
+                        if (frame.nowMs >= nextHit) {
+                            if (result.blocksDestroyed() > 0) {
+                                play("partdead", .24f);
+                                nextHit = frame.nowMs + 350;
+                            } else {
+                                boolean shield = result.outcome() == FireOutcome.HIT_SHIELD;
+                                play(shield ? "shieldhit" : "hullhit", shield ? .071f : .12f);
+                                nextHit = frame.nowMs + (shield ? 280 : 300);
+                            }
+                        }
                     }
+                    default -> { }
                 }
-                nextEffect = frame.nowMs + 300;
             }
             fire = result.sequence();
+            outcome = result.outcome();
         });
         initialised = true;
         working = alive;
@@ -84,6 +112,13 @@ final class TacticalCues {
         locked = lock;
         token = target;
         aim = current;
+    }
+
+    private void discharge(long now, boolean launch) {
+        if (now >= nextLaunch) {
+            play(launch ? "torp" : "beam", launch ? .14f : .11f);
+            nextLaunch = now + 300;
+        }
     }
 
     private static void play(String name, float level) {

@@ -2,12 +2,15 @@ package dev.voidcraft.adapter.fabric.client.bridge;
 
 import static dev.voidcraft.adapter.fabric.client.bridge.BridgeGlass.*;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import dev.voidcraft.client.schematic.hologram.HullVoxels;
 import dev.voidcraft.client.tactical.holo.BoxMesh;
 import dev.voidcraft.client.tactical.holo.HoloCam;
 import dev.voidcraft.contract.sensor.HullSilhouetteProjection;
 import java.util.Arrays;
 import java.util.List;
+import net.minecraft.client.Minecraft;
+import org.lwjgl.opengl.GL11;
 
 /** Per-voxel material and reveal data. Cached independently of the eye and the scan animation. */
 final class TacticalSurface {
@@ -122,7 +125,74 @@ final class TacticalSurface {
         return (int) Math.min(255, 127.5 * (base * light + (.5 + .5 * base) * rim + (base + .35) * glow + fire));
     }
 
-    void draw(BridgeGlass g, HoloCam eye, double build, double cut, double glass, double wave, double impact,
+    /** Local block coordinates stay intact until the fragment is shaded, even across a cut. */
+    private void emit(int tint) {
+        var buffer = HoloDraw.begin();
+        for (int i = 0; i < mesh.faces(); i++) {
+            int rgb = material[i];
+            int packed = (mesh.normal(i) + (rgb == 0 ? 0 : 6)) << 24 | (rgb == 0 ? tint : rgb);
+            for (int j = 0; j < 4; j++) {
+                HoloDraw.vertex(buffer, mesh.at(i, j, 0), mesh.at(i, j, 1), mesh.at(i, j, 2), packed);
+            }
+        }
+        HoloDraw.end();
+    }
+
+    private static void clearDepth() {
+        RenderSystem.depthMask(true);
+        RenderSystem.clearDepth(1);
+        RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
+    }
+
+    /** The table scissor limits both clears. Only the nearest surviving fragment supplies colour. */
+    void render(BridgeGlass g, HoloCam eye, double build, double cut, double glass, double wave, double impact,
+            double yaw, double pitch, double cx, double cy, int tint) {
+        var program = BridgePrograms.VOXELS.shader();
+        if (program == null || program.getUniform("Pose") == null || program.getUniform("Style") == null) {
+            draw(g, eye, build, cut, glass, wave, impact, yaw, pitch);
+            return;
+        }
+        g.p.flushText();
+        double scale = g.k / g.p.px;
+        double cells = 1;
+        double range = Math.sqrt(square(eye.eyeX()) + square(eye.eyeY()) + square(eye.eyeZ()));
+        while (cells < 1024 && cells * eye.focal() * unit / (range * g.p.px) < 7) {
+            cells *= 2;
+        }
+        double intensity = wave < 0 ? 0 : .9 * Math.max(0, Math.min(1, (1.5 - wave) * 2));
+        double plane = cut >= mesh.highest() ? rows + 2 : (cut + bound[1]) / unit;
+        HoloDraw.normal();
+        BridgePrograms.VOXELS.bind(g.f);
+        program.safeGetUniform("Eye").set((float) eye.eyeX(), (float) eye.eyeY(), (float) eye.eyeZ(), (float) unit);
+        program.safeGetUniform("Turn").set((float) Math.cos(yaw), (float) Math.sin(yaw),
+                (float) Math.cos(pitch), (float) Math.sin(pitch));
+        program.safeGetUniform("Lens").set((float) cx, (float) cy, (float) eye.focal(), (float) glass);
+        program.safeGetUniform("Pose").set(g.p.graphics.pose().last().pose());
+        program.safeGetUniform("Size").set((float) (2 * bound[0] / unit), (float) rows,
+                (float) (2 * bound[2] / unit), (float) cells);
+        program.safeGetUniform("Tint").set((tint >> 16 & 255) / 255f, (tint >> 8 & 255) / 255f,
+                (tint & 255) / 255f, 1f);
+        program.safeGetUniform("Reveal").set((float) build, (float) plane, (float) impact, (float) g.p.alpha);
+        program.safeGetUniform("Effects").set((float) ((1.06 - 1.12 * Math.min(1.2, wave)) * 2 * bound[2] / unit),
+                (float) intensity, (float) Math.max(2, scale), 0f);
+        try {
+            clearDepth();
+            RenderSystem.enableDepthTest();
+            RenderSystem.depthFunc(GL11.GL_LEQUAL);
+            RenderSystem.colorMask(false, false, false, false);
+            emit(tint);
+            RenderSystem.colorMask(true, true, true, true);
+            RenderSystem.depthMask(false);
+            emit(tint);
+        } finally {
+            RenderSystem.colorMask(true, true, true, true);
+            clearDepth();
+            HoloDraw.normal();
+            HoloDraw.restore();
+        }
+    }
+
+    private void draw(BridgeGlass g, HoloCam eye, double build, double cut, double glass, double wave, double impact,
             double yaw, double pitch) {
         int faces = 0;
         for (int i = 0; i < mesh.faces(); i++) {

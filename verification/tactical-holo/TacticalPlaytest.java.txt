@@ -112,6 +112,9 @@ public final class TacticalPlaytest implements ClientModInitializer {
         }
     }
     private int elapsed;
+    private final java.util.Map<Long, Integer> firedShots = new java.util.HashMap<>();
+    private final java.util.Map<Long, Integer> hits = new java.util.HashMap<>();
+    private long previousSalvo;
     private int wait;
     private boolean staged;
     private boolean firing;
@@ -181,12 +184,29 @@ public final class TacticalPlaytest implements ClientModInitializer {
                     grab(client, "build-" + motionFrames++ + "-" + at);
                 }
             }
+            if (phase == Phase.ANSWER) {
+                FireResultClientState.salvo(ship).filter(s -> s.sequence() > previousSalvo).ifPresent(result -> {
+                    int fired = result.total(SalvoCount.FIRED);
+                    int hit = result.total(SalvoCount.HIT);
+                    if (firedShots.getOrDefault(result.sequence(), -1) != fired
+                            || hits.getOrDefault(result.sequence(), -1) != hit) {
+                        LOG.info("TACTICALTEST volley sequence={} fired={} hit={}", result.sequence(), fired, hit);
+                    }
+                    firedShots.put(result.sequence(), fired);
+                    hits.put(result.sequence(), hit);
+                });
+            }
             if (wait > 0) {
                 wait--;
                 return;
             }
             advance(client);
         } catch (RuntimeException | IOException problem) {
+            try {
+                capture.finish();
+            } catch (IOException saveFailure) {
+                problem.addSuppressed(saveFailure);
+            }
             LOG.error("TACTICALTEST FAILED phase={} screen={}", phase, client.screen, problem);
             phase = Phase.DONE;
             client.stop();
@@ -220,13 +240,17 @@ public final class TacticalPlaytest implements ClientModInitializer {
             case JOIN -> {
                 if (client.player != null && client.level != null && client.getSingleplayerServer() != null) {
                     for (String command : List.of("gamerule doDaylightCycle false", "gamerule doWeatherCycle false",
-                            "gamerule doMobSpawning false", "weather clear", "time set noon", "tp @s 0 -60 0 0 0")) {
+                            "gamerule doMobSpawning false", "weather clear", "time set noon",
+                            "execute in voidcraft:space run tp @s 385000 180 335000 0 0")) {
                         client.player.connection.sendCommand(command);
                     }
                     next(Phase.BUILD, 60);
                 }
             }
             case BUILD -> {
+                if (!client.level.dimension().location().toString().equals("voidcraft:space")) {
+                    return;
+                }
                 client.player.connection.sendCommand("voidcraftdev scenario tactical");
                 next(Phase.STAGE, 20);
             }
@@ -242,6 +266,11 @@ public final class TacticalPlaytest implements ClientModInitializer {
             }
             case START -> {
                 if (firing) {
+                    if (Capture.ON) {
+                        client.getSoundManager().addListener((instance, event) ->
+                                LOG.info("TACTICALTEST audio {} gain={} pitch={}",
+                                        instance.getLocation(), instance.getVolume(), instance.getPitch()));
+                    }
                     next(Phase.BOARD, 20);
                 }
             }
@@ -288,20 +317,22 @@ public final class TacticalPlaytest implements ClientModInitializer {
             }
             case FIRE -> {
                 grab(client, "03-power");
+                previousSalvo = FireResultClientState.salvo(ship).map(s -> s.sequence()).orElse(-1L);
                 press(client, GLFW.GLFW_KEY_SPACE);
                 LOG.info("TACTICALTEST fire {}", ((TacticalHoloScreen) client.screen).harnessState());
-                next(Phase.ANSWER, Capture.ON ? 96 : 8);
+                next(Phase.ANSWER, Capture.ON ? 235 : 8);
             }
             case ANSWER -> {
                 var result = FireResultClientState.salvo(ship);
                 if (result.isPresent()) {
                     LOG.info("TACTICALTEST salvo={}", result.get());
                     grab(client, "04-salvo");
-                    int fired = result.get().total(SalvoCount.FIRED);
+                    int fired = firedShots.values().stream().mapToInt(Integer::intValue).sum();
+                    int hit = hits.values().stream().mapToInt(Integer::intValue).sum();
                     if (fired == 0) {
-                        throw new IllegalStateException("No bank fired");
+                        throw new IllegalStateException("No bank fired during the volley");
                     }
-                    readout += " fired=" + fired + " hit=" + result.get().total(SalvoCount.HIT);
+                    readout += " fired=" + fired + " hit=" + hit;
                     var glass = (TacticalHoloScreen) client.screen;
                     if (glass.harnessState().contains("firing=true")) {
                         press(client, GLFW.GLFW_KEY_SPACE);

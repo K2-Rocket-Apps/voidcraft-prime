@@ -131,7 +131,7 @@ final class BridgeGlass {
         print(s, x, y, max, 1, rgb, 2);
     }
 
-    private static int blend(int base, int tint, double amount) {
+    static int blend(int base, int tint, double amount) {
         int rgb = 0;
         for (int i = 0; i < 24; i += 8) {
             double from = base >> i & 255;
