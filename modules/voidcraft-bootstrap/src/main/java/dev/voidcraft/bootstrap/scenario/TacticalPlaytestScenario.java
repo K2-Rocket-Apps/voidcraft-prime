@@ -155,6 +155,10 @@ final class TacticalPlaytestScenario implements ScenarioDefinition {
             sides.assignCrew(seat.actor(), seat.ship());
         }
         if (formation) {
+            var blade = ctx.ship(SandboxScenario.STRAKE);
+            var helm = ctx.crew().seat("Strake pilot", blade, StationRoles.HELM, true);
+            sides.assignCrew(helm.actor(), blade.key());
+            run.monitor(new Crossing(helm, blade));
             run.beat("Blue: " + own + " and " + escort + ". Red: USS Strake, two corvettes and " + capital
                     + ". Select the distant contact for a capital phaser engagement.");
             return;
@@ -168,6 +172,33 @@ final class TacticalPlaytestScenario implements ScenarioDefinition {
         run.beat("Blue: " + own + " and " + escort + ". Red: USS Strake, the three corvettes and " + capital
                 + ". Press T and wait for DEEP on the forward corvette. Start to release the capital patrol.");
         run.monitor(new Patrol(pilot, mode));
+    }
+
+    /** Break across the firing lane once hit. The real pilot and ship have to make the turn. */
+    private static final class Crossing implements java.util.function.Consumer<ScenarioRun> {
+        private final CrewSeat helm;
+        private final ScenarioShip ship;
+        private boolean ordered;
+
+        Crossing(CrewSeat helm, ScenarioShip ship) {
+            this.helm = helm;
+            this.ship = ship;
+        }
+
+        @Override
+        public void accept(ScenarioRun run) {
+            if (ordered || run.lifecycle() != ScenarioLifecycle.RUNNING) {
+                return;
+            }
+            var ctx = run.context();
+            var read = new ScenarioReadouts(ctx.systems());
+            if (read.shieldTally(ship.key()).hits() == 0 && !read.damage(ship.key()).hullTouched()) {
+                return;
+            }
+            var mark = ctx.requireSite().cell(65, 4, 306);
+            run.note(ctx.crew().goTo(helm, new WorldPoint(mark.x() + .5, mark.y(), mark.z() + .5)).describe());
+            ordered = true;
+        }
     }
 
     private static final class Patrol implements java.util.function.Consumer<ScenarioRun> {

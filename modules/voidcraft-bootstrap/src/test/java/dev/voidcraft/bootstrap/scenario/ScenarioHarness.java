@@ -785,7 +785,11 @@ final class ScenarioHarness {
                         new dev.voidcraft.domain.sensor.silhouette.HullSilhouetteTruthContributor())),
                 componentTruth, discoveredSubsystems, spoofOverlay, SensorEnvironment.CLEAR,
                 SensorSweepBudget.DEFAULT, ScanThresholds.DEFAULT, EmissionTuning.DEFAULT, iff);
-        targetSolutions = new TargetSolutionService(knowledge, discoveredSubsystems, TargetSolutionTuning.DEFAULT);
+        // Match the production firing transform so Tactical salvos start on the nearest eligible part.
+        targetSolutions = new TargetSolutionService(knowledge, discoveredSubsystems, TargetSolutionTuning.DEFAULT,
+                new dev.voidcraft.domain.targeting.ScienceMarks(),
+                ship -> world.directory().resolve(ship).value()
+                        .flatMap(handle -> world.state().frameOf(handle).value()));
         locks = new LockSystem(knowledge, targetDesignations, targetSolutions, lockRegistry, LockTuning.DEFAULT);
         locks.useEventHook(alertFeed);
         KnowledgeLockQualityProvider lockQuality = new KnowledgeLockQualityProvider(

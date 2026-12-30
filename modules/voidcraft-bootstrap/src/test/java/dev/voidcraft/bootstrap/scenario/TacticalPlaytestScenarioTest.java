@@ -77,6 +77,37 @@ class TacticalPlaytestScenarioTest {
         assertTrue(access.token(wing, lead.ship()) > 0, "escort cannot see the flagship");
         assertEquals(Optional.of(strake), access.hostile(lead, access.token(lead, strake)));
         assertEquals(Optional.of(strake), access.hostile(wing, access.token(wing, strake)));
+        var blade = ctx.ship(SandboxScenario.STRAKE);
+        var station = ctx.systems().stations().stationsOf(own.key(), StationRoles.TACTICAL).get(0);
+        var handle = own.handle(ctx.systems().directory()).orElseThrow();
+        long token = access.token(lead, strake);
+        var select = new CommandEnvelope(lead.session(), 1L, StationCommandKinds.TARGETING_SELECT, handle,
+                station.id(), CommandTarget.NONE,
+                new CommandPayload.TargetSelectionPayload(token, OptionalInt.empty()));
+        assertEquals(CommandStatus.ACCEPTED, harness.stationGateway.submit(select, ctx.now()).status());
+        var id = new ObserverId(lead.session().session());
+        var plot = harness.knowledge.knowledgeOf(id).orElseThrow();
+        assertTrue(harness.runUntil(manager, 900, () -> plot.of(strake)
+                .map(record -> record.tier() == ScanTier.DEEP).orElse(false)) < 900);
+        var power = new CommandPayload.TargetSelectionPayload(token, new AimSpec.Salvo(TargetGroup.POWER.bit()));
+        var order = new CommandEnvelope(lead.session(), 2L, StationCommandKinds.TARGETING_SELECT, handle,
+                station.id(), CommandTarget.NONE, power);
+        assertEquals(CommandStatus.ACCEPTED, harness.stationGateway.submit(order, ctx.now()).status());
+        harness.runUntil(manager, 10, () -> false);
+        var held = harness.targetDesignations.of(id).orElseThrow();
+        var solution = harness.targetSolutions.solve(plot.context(), held, ctx.now()).solution().orElseThrow();
+        assertTrue(solution.subsystem().isPresent());
+        manager.startStaged("tactical-range");
+        var start = read.world(blade, blade.plateCentre()).orElseThrow();
+        assertEquals(0, read.shieldTally(strake).hits());
+        var fire = TacticalBankButtons.pressFor(TacticalBankButtons.FIRE_ALL_BEARING, own.key()).orElseThrow();
+        var press = new CommandEnvelope(lead.session(), 3L, fire.kind(), handle, station.id(),
+                fire.target(), fire.payload());
+        assertEquals(CommandStatus.ACCEPTED, harness.stationGateway.submit(press, ctx.now()).status());
+        assertTrue(harness.runUntil(manager, 240, () -> read.shieldTally(strake).hits() > 0
+                && read.world(blade, blade.plateCentre()).orElseThrow().distanceTo(start) > 1) < 240,
+                "Strake's pilot did not manoeuvre after the shield took fire");
+        manager.stop();
     }
 
     private static Seat board(ScenarioHarness harness, ScenarioRun run, ScenarioShip ship, UUID player, long id) {
