@@ -198,4 +198,16 @@ class WarpMotionTest {
         org.junit.jupiter.api.Assertions.assertEquals(0, WarpMotion.outOfLane(0, false)[2], 0);
         org.junit.jupiter.api.Assertions.assertArrayEquals(new double[] {0, 1, 1}, WarpMotion.outOfLane(0.2, true), 0);
     }
+
+    @Test
+    void sheStandsStillOnTheInstantBeforeTheSnapHoweverLongSheIsHeldThere() {
+        double most = 0;
+        for (double t = 0; t < 20; t += 0.013) {
+            Pose held = WarpMotion.departure(-WarpVisuals.HELD_SECONDS, t, false);
+            assertEquals(0, held.right(), EPS, "held for a late server, she is not thrown about");
+            assertEquals(0, held.up(), EPS);
+            most = Math.max(most, Math.abs(WarpMotion.departure(-0.05, t, false).right()));
+        }
+        assertTrue(most > 0.007, "she shakes as before until a twentieth of a second before the snap");
+    }
 }

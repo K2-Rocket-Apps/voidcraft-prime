@@ -45,6 +45,7 @@
     "LightTextureSpaceTintMixin",
     "ClientPacketListenerTransitionMixin",
     "ClientPacketListenerWarpLeaseMixin",
+    "ConnectionServerHeardMixin",
     "ReceivingLevelScreenTransitionMixin",
     "RenderChunkRegionAppearanceMixin",
     "RebuildTaskAppearanceMixin",

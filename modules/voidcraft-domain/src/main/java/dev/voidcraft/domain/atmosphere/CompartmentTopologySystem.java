@@ -26,6 +26,7 @@ import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentResult;
 import dev.voidcraft.model.damage.DamagePlan;
 import dev.voidcraft.model.fault.ShipResult;
+import dev.voidcraft.model.ship.LifecycleReason;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipLifecycleState;
@@ -693,6 +694,8 @@ public final class CompartmentTopologySystem
             return;
         }
         if (!state.handle.epoch().equals(change.ship().epoch())) {
+            // Refused as stale, as ever. A fence this crossed cannot be carried: the block is in the world.
+            state.fenceCarried = false;
             return;
         }
         InvalidationSource source = change.plan().isPresent()
@@ -714,6 +717,7 @@ public final class CompartmentTopologySystem
             return;
         }
         if (!state.handle.epoch().equals(plan.ship().epoch())) {
+            state.fenceCarried = false;
             return;
         }
         CompartmentGrid mirror = scheduler.grid(plan.ship().ship()).orElse(null);
@@ -826,6 +830,10 @@ public final class CompartmentTopologySystem
             return;
         }
         if (transition.runsLifecycleFence()) {
+            // A transfer's fence (a warp move, a planet crossing) moves her with every block where it was in her own
+            // frame; what the mirror holds is still hers, and only the queued work the fence drops must be done again
+            // (the Cosco hang, 2026-12-29: 1.18 million cells queued again on each of a warp's three moves).
+            state.fenceCarried = transition.reason() == LifecycleReason.DIMENSION_CHANGED && !state.hasWork();
             state.clearQueuedWork();
         }
         if (transition.to() != ShipLifecycleState.ACTIVE
@@ -847,7 +855,10 @@ public final class CompartmentTopologySystem
         if (!state.ownershipValid && transition.to() == ShipLifecycleState.ACTIVE) {
             scheduler.markOwnershipValid(state.handle);
             state.ownershipValid = true;
-            enqueueWholeShip(state, InvalidationSource.OWNERSHIP_MIGRATION, transition.tick());
+            if (!state.fenceCarried) {
+                enqueueWholeShip(state, InvalidationSource.OWNERSHIP_MIGRATION, transition.tick());
+            }
+            state.fenceCarried = false;
         }
     }
 
@@ -1460,6 +1471,8 @@ public final class CompartmentTopologySystem
         private boolean wholeShipPending;
         private boolean initialized;
         private boolean ownershipValid = true;
+        /** Whether the fence she is under dropped nothing and was a transfer's, so her mirror is carried over it. */
+        private boolean fenceCarried;
         private boolean persistDirty;
         private boolean resident = true;
         private int nextX;

@@ -14,7 +14,8 @@ import java.util.Optional;
  * What the crew's client shows of her warp drive (Issue #43, ADR-0171 D9), derived only from the server's progress
  * records: the HUD strip's lines and the sky's warp layer, every amount a pure function of the last record and the
  * clock. Nothing here predicts the drive: a phase begins on screen when its record arrives, and a busy record not
- * renewed for {@link #STALE_NANOS} fades out rather than holding a tunnel the server has stopped confirming.
+ * renewed for {@link #STALE_NANOS} fades out rather than holding a tunnel the server has stopped confirming; a spin-up
+ * fades only when nothing at all has been heard from the server for that long ({@link #heard}).
  *
  * <p>Not thread safe; the client thread owns it.
  */
@@ -134,6 +135,7 @@ public final class WarpVisuals {
         transitAt = Long.MIN_VALUE;
         unwindAt = Long.MIN_VALUE;
         warnedAt = Long.MIN_VALUE;
+        heardAt = Long.MIN_VALUE;
         group = List.of();
         // The way of a trip that is over for them: kept, it would time the next one's spin-up (review, 2026-12-28).
         way = Kind.NORMAL;
@@ -348,13 +350,15 @@ public final class WarpVisuals {
         }
         double k = snapClock(now);
         double q = catchClock(now);
+        // Held at the snap for a late server, she trembles; the spin-up's shake would otherwise stay at its peak.
+        double held = 1 - 0.88 * WarpMotion.ease(0, 2, overdue(now));
         if (way == Kind.TRANSWARP) {
             double left = secondsToDropOut(now);
-            return TranswarpMotion.shake(k, Double.isNaN(left) ? q : -left, warpSpace(now) > 0)
+            return TranswarpMotion.shake(k, Double.isNaN(left) ? q : -left, warpSpace(now) > 0) * held
                     + shudder(now, false) * 0.8;
         }
         if (way == Kind.RIPTIDE) {
-            return RiptideMotion.shake(k, q) + shudder(now, false) * 0.8;
+            return RiptideMotion.shake(k, q) * held + shudder(now, false) * 0.8;
         }
         double s = 0;
         if (!Double.isNaN(k)) {
@@ -363,7 +367,7 @@ public final class WarpVisuals {
         if (!Double.isNaN(q)) {
             s += bump(q, -0.3, 0, 0.2, 1.1) * 0.7 + 1.7 * WarpMotion.rattle(q, 0, 1);
         }
-        return s + shudder(now, false) * 0.8;
+        return s * held + shudder(now, false) * 0.8;
     }
 
     /**
@@ -428,7 +432,39 @@ public final class WarpVisuals {
     }
 
     private boolean fresh(long now) {
-        return current.state() == State.IDLE || now - receivedAt <= STALE_NANOS;
+        return current.state() == State.IDLE || now - receivedAt <= STALE_NANOS
+                || current.state() == State.ENGAGING && heardAt != Long.MIN_VALUE && now - heardAt <= STALE_NANOS;
+    }
+
+    /** When anything at all was last heard from the server, or {@link Long#MIN_VALUE}. */
+    private long heardAt = Long.MIN_VALUE;
+
+    /**
+     * Anything at all was heard from the server: a packet of any kind, however late its warp record is. The Cosco hang
+     * of 2026-12-29: her server's tick stood still for 8 s right after ENGAGE while her client went on hearing it (the
+     * engine's packets, 22 a second), and at {@link #STALE_NANOS} her spin-up would have been let go, her warp light
+     * put out and her hull leapt back to rest. So a spin-up is held drawn while the server is heard from at all, and
+     * let go only when it has said nothing whatever for {@link #STALE_NANOS}: a server that is really gone. Only the
+     * spin-up is held so: a tunnel or a charge the server stops confirming still fades on its own record's age.
+     *
+     * @param now the client's monotonic clock when it was heard, nanoseconds
+     */
+    public void heard(long now) {
+        if (heardAt == Long.MIN_VALUE || now > heardAt) {
+            heardAt = now;
+        }
+    }
+
+    /**
+     * @param now the clock
+     * @return seconds the spin-up has run past its own length while the server has not yet said she has gone; 0 when
+     *     she is not spinning up, the spin-up is not yet over, or she has been let go
+     */
+    public double overdue(long now) {
+        if (current.state() != State.ENGAGING || engageAt == Long.MIN_VALUE || !fresh(now)) {
+            return 0;
+        }
+        return Math.max(0, (now - engageAt) / 1e9 - spinUpSeconds(way));
     }
 
     /**
