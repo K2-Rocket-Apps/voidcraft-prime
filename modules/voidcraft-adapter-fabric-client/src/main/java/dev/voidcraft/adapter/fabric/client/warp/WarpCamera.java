@@ -57,6 +57,7 @@ public final class WarpCamera {
     private static int health;
     /** Whose the view is, and when it closes: the ship it opened on, until the key, a hurt, a step off or the end. */
     private static final WarpCameraKeeper KEEPER = new WarpCameraKeeper();
+    private static final WarpHelmPrompt HELM = new WarpHelmPrompt();
     /** Which way was ahead when the view opened, so that she is seen to turn in front of a camera that does not. */
     private static WarpHull opened;
     private static long ship = -1;
@@ -157,6 +158,7 @@ public final class WarpCamera {
         while (previous.consumeClick()) {
             turn--;
         }
+        helm();
         if (!on) {
             return;
         }
@@ -498,8 +500,30 @@ public final class WarpCamera {
         return d[0] * d[0] + d[1] * d[1] + d[2] * d[2] < reach * reach;
     }
 
-    /** The keys, small at the foot of the picture, for as long as it takes to read them. */
+    /** Keeps account of the viewer's own break-in, view open or not: it may be opened long after she is through. */
+    private static void helm() {
+        if (WarpClient.visuals().current().state() != Warp.State.TRANSIT) {
+            HELM.over();
+            return;
+        }
+        long now = WarpFrame.now();
+        WarpBreach.Film hers = WarpBreach.hers(now);
+        if (hers != null && hers.torn()) {
+            HELM.torn(now - (long) (hers.q(now) * 1e9));
+        }
+    }
+
+    /**
+     * The keys, small at the foot of the picture, for as long as it takes to read them; and, once she has broken into
+     * another's bubble and flies again, that she does, because this view holds the flight keys.
+     */
     static void hint(GuiGraphics graphics, Minecraft client, int width, int height) {
+        long now = WarpFrame.now();
+        if (on && HELM.news(now) || on && HELM.free(now) && System.nanoTime() - since <= 8_000_000_000L) {
+            graphics.drawCenteredString(client.font, Component.translatable("voidcraft.warp_camera.fly",
+                    toggle.getTranslatedKeyMessage()), width / 2, height - 24, 0xFF7FE7FF);
+            return;
+        }
         if (!on || System.nanoTime() - since > 8_000_000_000L) {
             return;
         }
