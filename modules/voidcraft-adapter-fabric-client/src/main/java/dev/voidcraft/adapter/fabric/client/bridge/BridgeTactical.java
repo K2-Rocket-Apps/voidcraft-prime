@@ -1149,6 +1149,26 @@ final class BridgeTactical {
         String sub = !live ? t("t_next_ship") : parts.isEmpty() ? t("looking_inside_her_hull")
                 : confirm ? t("this_wipes_out_the_whole_ship")
                 : selection == null ? t("click_a_key_or_click_her") : upper(f.lockWord());
+        if (screen.tab == 1 && live && !confirm && !parts.isEmpty()) {
+            if (selection == null) {
+                sub = t("pick_network");
+            }
+            for (var bus : networks(contact(f))) {
+                if (selection == null && targetTable.trace.progress(bus) < 1) {
+                    title = t("finding_power");
+                    sub = t("following_wires");
+                    if (targetTable.trace.waiting(bus)) {
+                        sub = Component.translatable("voidcraft.tactical.bridge.queued_network",
+                                letter(bus.index())).getString();
+                        break;
+                    }
+                } else if (selection != null && selection.networkIndex() == bus.index()
+                        && selection.networkVersion() == bus.version()) {
+                    sub = Component.translatable("voidcraft.tactical.bridge.network_count",
+                            letter(bus.index()), Integer.bitCount(bus.members())).getString();
+                }
+            }
+        }
         if (selection != null && !confirm && !volley.active() && !selection.whole()
                 && selection.networkIndex() == 0 && selection.parts() == 0 && selection.mapVersion() == 0) {
             int chosen = 0;
@@ -1523,21 +1543,40 @@ final class BridgeTactical {
             g.print(faceName(n) + " " + face, place.x() + place.w() / 2.0, place.y() + place.h() / 2.0,
                     place.w() - 4, .93, INK, 1);
         }
-        y += g.u(50);
-        if (page == HoloPage.TARGET || page == HoloPage.BATTLESPACE) {
-            history(y);
-            return;
-        }
-        if (y + g.u(21) < panel.bottom()) {
+        y += g.u(48);
+        if (y + g.u(44) <= panel.bottom()) {
             g.text(t("about_her"), panel.x(), y, panel.w(), DIM);
-            metric(panel, y + g.u(13), t("hull2"), hull(), GREEN);
+            y += g.u(13);
+            metric(panel, y, t("hull2"), hull(), hull().equals(t("unknown")) ? DIM : GREEN);
+            y += g.u(12);
+            int plants = 0, online = 0;
+            boolean known = true;
+            for (var part : parts) {
+                if (part.type() == SubsystemClass.POWER_PLANT) {
+                    plants++;
+                    known &= part.hp() >= 0;
+                    if (part.hp() > 45) {
+                        online++;
+                    }
+                }
+            }
+            String power = known && plants > 0 ? Component.translatable("voidcraft.tactical.bridge.running_plants",
+                    online, plants).getString() : t("not_read");
+            if (y + g.u(7) <= panel.bottom()) {
+                metric(panel, y, t("plant_count"), power, known && plants > 0 && online == 0 ? RED : WHITE);
+                y += g.u(12);
+            }
+            if (y + g.u(7) <= panel.bottom()) {
+                // The health report says nothing about load or delivered watts.
+                metric(panel, y, t("power_made"), t("not_read"), DIM);
+                y += g.u(12);
+            }
+            if (y + g.u(7) <= panel.bottom()) {
+                metric(panel, y, t("parts_found"), String.valueOf(parts.size()), WHITE);
+                y += g.u(15);
+            }
         }
-        if (y + g.u(35) < panel.bottom()) {
-            metric(panel, y + g.u(26), t("parts_found"), String.valueOf(parts.size()), INK);
-        }
-        if (y + g.u(48) < panel.bottom()) {
-            metric(panel, y + g.u(39), t("power_networks"), String.valueOf(networks(contact(f)).size()), INK);
-        }
+        history(y);
     }
 
     private String name(OverlayContact ship) {
@@ -2264,21 +2303,31 @@ final class BridgeTactical {
     }
 
     private void history(int y) {
-        if (y + g.u(5) > b.bottom()) {
+        if (y + g.u(18) > b.bottom()) {
             return;
         }
         g.text(t("what_happened"), b.x(), y, b.w(), DIM);
+        if (events.isEmpty()) {
+            g.text(t("no_events"), b.x(), y + g.u(12), b.w(), DIM);
+        }
+        int index = 0;
         for (Entry event : events) {
             y += g.u(11);
             if (y + g.u(4) > b.bottom()) {
                 break;
             }
-            long age = Math.max(0, f.nowMs - event.at()) / 1000;
-            double glow = Math.max(0, 1 - age / 45.);
-            int tint = blend(DIM, event.tint(), .45 + .55 * glow);
-            g.fill(b.x(), y - g.u(3), g.k, g.u(6), tint, 1);
-            g.text(event.message(), b.x() + g.u(4), y, b.w() - g.u(38), tint);
-            g.right(age == 0 ? t("now") : age + " S", b.right(), y, g.u(33), DIM);
+            double age = Math.max(0, f.nowMs - event.at()) * .001;
+            double alpha = g.p.alpha;
+            g.p.alpha *= Math.max(.45, 1 - index++ * .07);
+            g.fill(b.x(), y - g.u(3), 1.6 * g.k, g.u(6), event.tint(), 1);
+            String elapsed = age < 2 ? t("now") : age < 60 ? (int) age + " S" : (int) (age / 60) + " MIN";
+            g.right(elapsed, b.right(), y, g.u(40), DIM);
+            if (!f.config.motionReduced()) {
+                g.p.alpha *= Math.min(1, age / .15 + .3);
+            }
+            g.text(event.message(), b.x() + g.u(5), y, b.w() - g.u(10 + length(elapsed)),
+                    blend(event.tint(), WHITE, age < 2 ? .8 : .45));
+            g.p.alpha = alpha;
         }
     }
 
