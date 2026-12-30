@@ -24,6 +24,7 @@ uniform vec3 SkipCenter;      // her middle, in view space
 uniform vec3 SkipX;           // her axes, in view space
 uniform vec3 SkipY;
 uniform vec3 SkipZ;
+uniform vec4 Film;            // toward the Movie's key light, in view space, and how far its camera is open
 
 out vec4 fragColor;
 
@@ -70,5 +71,16 @@ void main() {
     // Something already glowing (a lamp, a console, a beam) keeps its light.
     float glow = smoothstep(0.90, 1.0, max(colour.r, max(colour.g, colour.b))) * 0.65;
     vec3 lit = colour.rgb * light;
+    if (Film.w > 0.0) {
+        // The Movie never shows a hull black (movie.js P.ship): a key from above, a cool fill, and an edge that takes the
+        // star's colour when the star stands behind her. Its sums are of squares, as there.
+        // Far off the depth is too coarse for a true direction, and the edge would sparkle.
+        float edge = (1.0 - abs(dot(n, normalize(-p)))) * (1.0 - smoothstep(160.0, 420.0, distance));
+        float behind = 0.35 + 0.65 * max(dot(normalize(p), normalize(SunView)), 0.0) * Params.x;
+        vec3 key2 = vec3(0.95, 0.88, 0.78) * max(dot(n, Film.xyz), 0.0) + vec3(0.34, 0.39, 0.52);
+        vec3 film = colour.rgb * colour.rgb * max(light * light, key2)
+                + mix(vec3(0.30, 0.42, 0.70), SunColor, behind) * edge * edge * edge * behind * 0.30;
+        lit = mix(lit, sqrt(film), Film.w);
+    }
     fragColor = vec4(mix(colour.rgb, lit, weight * (1.0 - glow)), colour.a);
 }
