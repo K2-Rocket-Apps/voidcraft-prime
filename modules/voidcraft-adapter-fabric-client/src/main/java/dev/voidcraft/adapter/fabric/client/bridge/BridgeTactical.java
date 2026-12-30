@@ -1121,17 +1121,26 @@ final class BridgeTactical {
         return TacticalVolley.outOfFight(f);
     }
 
-    private String fightStatus(boolean ready) {
+    record FightBadge(String key, int ink) {
+        static FightBadge assessed(boolean out, boolean hurt) {
+            if (out) {
+                return new FightBadge("cant_fight", RED);
+            }
+            return hurt ? new FightBadge("hurt_fighting", GOLD) : new FightBadge("ready_to_fight", GREEN);
+        }
+    }
+
+    private FightBadge fightStatus(boolean ready) {
         if (outOfFight()) {
-            return t("cant_fight");
+            return FightBadge.assessed(true, false);
         }
         if (!ready || count(TargetGroup.WEAPONS, true) == 0) {
-            return upper(f.lockWord());
+            return null;
         }
         if (count(TargetGroup.POWER, true) == 0 || count(TargetGroup.PROPULSION, true) == 0) {
-            return t("guns_online");
+            return new FightBadge("guns_online", GOLD);
         }
-        return t(parts.stream().anyMatch(p -> p.hp() >= 0 && p.hp() <= 45) ? "hurt_fighting" : "ready_to_fight");
+        return FightBadge.assessed(false, parts.stream().anyMatch(p -> p.hp() >= 0 && p.hp() <= 45));
     }
 
     private int faceInk(int side, long charge) {
@@ -1200,8 +1209,9 @@ final class BridgeTactical {
         }
         int l = x + g.u(6), r = card.right() - g.u(6);
         boolean ready = f.lock == dev.voidcraft.model.lock.LockState.LOCKED;
-        String state = fightStatus(ready);
-        int sc = outOfFight() ? GOLD : ready ? GREEN : f.lockRgb();
+        FightBadge condition = fightStatus(ready);
+        String state = condition == null ? upper(f.lockWord()) : t(condition.key());
+        int sc = condition == null ? f.lockRgb() : condition.ink();
         int badge = Math.min(w - g.u(25), g.u(BridgeGlass.length(state) + 8));
         g.paint(l - g.u(2), y + g.u(2), badge, g.u(11), 2, sc, blend(0x0a1a24, sc, .30),
                 blend(0x061019, sc, .18), 1, .9, .7);

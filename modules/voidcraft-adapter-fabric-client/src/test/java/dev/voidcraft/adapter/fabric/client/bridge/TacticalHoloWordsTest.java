@@ -208,10 +208,21 @@ class TacticalHoloWordsTest {
     }
 
     @Test
+    void contactReadinessUsesTheBadgeColourEvenWithALock() {
+        assertTrue(BridgeTactical.FightBadge.assessed(false, false).ink() == BridgeGlass.GREEN);
+        assertTrue(BridgeTactical.FightBadge.assessed(false, true).ink() == BridgeGlass.GOLD);
+        assertTrue(BridgeTactical.FightBadge.assessed(true, true).ink() == BridgeGlass.RED);
+        assertTrue(BridgeTactical.FightBadge.assessed(true, false).ink() == BridgeGlass.RED);
+    }
+
+    @Test
     void bridgeLabelsHaveTranslationsAndPixelWidths() throws IOException {
         String page = Files.readString(root().resolve(BRIDGE + "BridgeTactical.java"));
         Matcher labels = Pattern.compile("\\bt\\(\"([a-z0-9_]+)\"[),]").matcher(page);
         JsonObject english = lang();
+        for (String state : List.of("ready_to_fight", "hurt_fighting", "cant_fight", "guns_online")) {
+            assertTrue(english.has("voidcraft.tactical.bridge." + state), state);
+        }
         int seen = 0;
         while (labels.find()) {
             String key = "voidcraft.tactical.bridge." + labels.group(1);
