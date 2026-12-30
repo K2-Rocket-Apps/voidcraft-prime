@@ -17,7 +17,8 @@ import java.util.UUID;
 /**
  * {@code /voidcraftdev scenario ambush}: one patrol ship, two raiders, two bearings.
  *
- * <p>The <i>Warden</i> — the same fitted cascade hull as the <i>Resolute</i> — is on patrol when two
+ * <p>The <i>Warden</i> — the <i>Resolute</i>'s fitted cascade hull in its patrol fit
+ * ({@link ScenarioHulls#patrolWarship}) — is on patrol when two
  * raiders open fire at once: <i>Raider A</i> on her starboard beam, whose spinal mount stands on the
  * line to her Deck 6, and <i>Raider B</i> off her starboard quarter, 28 degrees round, whose guided
  * rounds have to turn in. Her array plots both. Her gunner takes A first, then changes target to B and fights it
@@ -27,11 +28,12 @@ import java.util.UUID;
  * <p>B's port face stands between her plant and the Warden's tube. A torpedo meets a charged face at its bubble
  * (ADR-0108), and the tube's 100-tick cooldown against a collapsed face's 200-tick recovery would land every
  * second round on the tick the face comes back. So, as in the dogfight, each salvo at B is her spinal mount's
- * beam, which knocks the face down, then the torpedo, which goes through to the hull. Her mount faces her bow,
- * so before each salvo her pilot turns her onto B with the Helm's yaw keys on her own thrusters
- * ({@link CombatSteps#bearOn}); the raiders go on firing while she turns, and if she cannot come round the
- * scenario says why. None of her thrusters bears her weight, so it is fought in {@code voidcraft:space}
- * ({@link #settle}), as the Fleet Battle is.
+ * beam, which knocks the face down, then the torpedo, which goes through to the hull. Her mount looks along her
+ * starboard beam, at A, so before each salvo her pilot turns her onto B with the Helm's yaw keys on her own
+ * thrusters ({@link CombatSteps#bearOn}); the raiders go on firing while she turns, her damage control goes on
+ * mending what they cut ({@link CombatSteps#damageControl}), and if she cannot come round the scenario says why.
+ * None of her thrusters bears her weight, so it is fought in {@code voidcraft:space} ({@link #settle}), as the
+ * Fleet Battle is.
  *
  * <p>What this proves over the dogfight is the multi-contact path: two contacts in one seat's
  * knowledge, a designation cycled between them with Next Target, two attackers' hits committed
@@ -52,6 +54,9 @@ public final class AmbushScenario implements ScenarioDefinition {
 
     /** How many salvos the Warden fires at B before the scenario calls it undecided. */
     static final int MAX_SALVOS_AT_B = 6;
+
+    /** A raider that has not pressed Launch during the turn yet. */
+    private static final long NEVER = -1L;
 
     @Override
     public String id() {
@@ -148,7 +153,7 @@ public final class AmbushScenario implements ScenarioDefinition {
         List<ScenarioStep> steps = new ArrayList<>();
         steps.add(ScenarioBuild.survey());
         steps.addAll(DogfightScenario.warship(ScenarioLifecycle.SETUP, WARDEN,
-                r -> r.context().requireSite().cell(0, 1, 0), 10));
+                r -> r.context().requireSite().cell(0, 1, 0), 10, ScenarioHulls::patrolWarship));
         steps.add(carryToTheFight(warden));
         steps.addAll(DogfightScenario.raider(ScenarioLifecycle.SETUP, RAIDER_A, WARDEN, 0.0));
         steps.addAll(DogfightScenario.raider(ScenarioLifecycle.SETUP, RAIDER_B, WARDEN, RAIDER_B_BEARING));
@@ -226,16 +231,30 @@ public final class AmbushScenario implements ScenarioDefinition {
                 beforeSalvos[0] = CombatSteps.Impact.read(read, b);
             }
             if (salvos[0] > MAX_SALVOS_AT_B) {
+                double range = CombatSteps.bearing(r.context(), warden, raiderB)
+                        .map(CombatSteps.Bearing::rangeMetres).orElse(Double.NaN);
                 throw new ScenarioException("Raider B still has power after " + MAX_SALVOS_AT_B + " salvos: "
-                        + stillPowered(beforeSalvos[0], CombatSteps.Impact.read(read, b), read.generators(b).size()));
+                        + stillPowered(beforeSalvos[0], CombatSteps.Impact.read(read, b), read.generators(b).size(),
+                                read.speed(warden.ship(r.context())), range));
             }
             r.beat("Warden: salvo " + salvos[0] + " at Raider B");
         }));
         // B stands 28 degrees round from the beam her spinal mount looks along, so she turns onto B with her own
         // Helm, and holds her there each salvo, while both raiders go on firing. Then the dogfight's volley: the
         // beam brings B's face down and the torpedo follows it in.
-        long[] raiderPressedAt = {Long.MIN_VALUE, Long.MIN_VALUE};
+        // When each raider last pressed Launch here; NEVER until the first. (A Long.MIN_VALUE "never" overflowed in
+        // the subtraction below, so the raiders never fired while she turned: review finding 1, 2026-12-29.)
+        long[] raiderPressedAt = {NEVER, NEVER};
+        // Her damage control goes on working while she turns: the raiders' torpedoes come through her starboard
+        // face, steer at her centre of mass, which her main engines are level with, and cut the conduits that feed
+        // her thrusters. A crew that stood by while that happened left her with no main engine and her manoeuvring
+        // thrusters starved, coasting past the line (review finding 1, ENGINE_MASSES). It mends conduits and
+        // components; a lost thruster is not rebuilt, since a rebuilt block comes back without its facing.
+        java.util.function.Consumer<ScenarioRun> underFire = CombatSteps.damageControl(warden,
+                task -> task.kind() == RepairKind.CONDUIT || task.kind() == RepairKind.COMPONENT,
+                DevCascadeHull.CRITICAL_CONDUIT_CELL);
         steps.add(CombatSteps.bearOn("warden-bears-on-b", warden, raiderB, r -> {
+            underFire.accept(r);
             ScenarioContext ctx = r.context();
             ScenarioReadouts read = new ScenarioReadouts(ctx.systems());
             List<CrewedShip> raiders = List.of(raiderA, raiderB);
@@ -244,7 +263,8 @@ public final class AmbushScenario implements ScenarioDefinition {
                 dev.voidcraft.model.ship.ShipKey key = raider.ship(ctx).key();
                 boolean ready = raider.launcher(ctx).map(tube -> read.launcherReady(key, tube)).orElse(false)
                         && read.roundsLoaded(key) > 0;
-                if (ready && !CombatSteps.dark(ctx, raider) && r.elapsedTicks() - raiderPressedAt[i] >= 20) {
+                if (ready && !CombatSteps.dark(ctx, raider)
+                        && (raiderPressedAt[i] == NEVER || r.elapsedTicks() - raiderPressedAt[i] >= 20)) {
                     raiderPressedAt[i] = r.elapsedTicks();
                     r.note(ctx.crew().launch(raider.gunner()).describe());
                 }
@@ -286,15 +306,22 @@ public final class AmbushScenario implements ScenarioDefinition {
      * @param before her bank and hull at the first salvo
      * @param after now
      * @param cores her warp cores still standing
+     * @param speed how fast the Warden drifts, m/s: her pilot turns her and never stops her, so a turn's push can
+     *     add to it
+     * @param range from the Warden's spinal mount to B, metres; NaN when it cannot be read
      * @return the description
      */
-    static String stillPowered(CombatSteps.Impact before, CombatSteps.Impact after, int cores) {
+    static String stillPowered(CombatSteps.Impact before, CombatSteps.Impact after, int cores, double speed,
+            double range) {
         return "her shields took " + (after.shieldTally().hits() - before.shieldTally().hits()) + " hits (absorbed "
                 + (after.shieldTally().absorbed() - before.shieldTally().absorbed()) + ", collapsed "
                 + (after.shieldTally().collapses() - before.shieldTally().collapses()) + " times); her hull lost "
                 + (after.tally().blocksRemoved() - before.tally().blocksRemoved()) + " blocks and "
                 + (after.tally().componentStrikes() - before.tally().componentStrikes()) + " components were struck; "
-                + cores + (cores == 1 ? " warp core" : " warp cores") + " still lit";
+                + cores + (cores == 1 ? " warp core" : " warp cores") + " still lit; "
+                + String.format(java.util.Locale.ROOT, "the Warden drifts at %.1f m/s, ", speed)
+                + (Double.isNaN(range) ? "Raider B's range could not be read"
+                        : String.format(java.util.Locale.ROOT, "Raider B %.0f m from her spinal mount", range));
     }
 
     /**

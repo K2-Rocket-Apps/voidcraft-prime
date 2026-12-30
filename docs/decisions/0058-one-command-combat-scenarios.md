@@ -3,7 +3,8 @@
 - **Status:** **Accepted** — `/voidcraftdev scenario dogfight|ambush|damage-control` stage, crew and
   fight a whole engagement from one typed command on a real dedicated server, and in-process on
   every `./gradlew build`.
-- **Decision date:** 2026-09-26
+- **Decision date:** 2026-09-26; **Amendment 1:** 2026-12-29 (the ambush in space, its turn under fire, and the
+  observer carried there)
 - **Builds on:** [Issue #171](https://github.com/CrazyMan28/voidcraft-prime/issues/171) and
   [ADR-0057](0057-first-playable-combat-scenario-and-its-live-rig.md), whose engagement this makes
   repeatable without pasted `/setblock` lines, external scripts or a claim file edited by hand.
@@ -224,3 +225,86 @@ cleanup line twice.
 - The live runs are on one host with software rendering; the client frame times recorded are that
   host's, not a target.
 - A world with obstacles in every candidate direction was exercised in-process only.
+
+## Amendment 1 (2026-12-29) — The ambush in space: a turn under fire, and the observer carried there
+
+The owner's 28 December `scenario ambush` ended "Raider B still has power after 6 salvos" while the in-process test
+passed. Two causes were proved, and a review of the first fix found more. This amendment records what the ambush
+does now.
+
+- **The harness models ADR-0108.** `ScenarioHarness` gives `ProjectileSystem` the shield bank's field lookup, as
+  `VoidcraftBootstrap` does, so an in-process round meets a charged face at its bubble and detonates there. Before,
+  every in-process round flew through every bubble to the hull. `AmbushScenarioIntegrationTest` asserts a line that
+  only such a round can print (`<ship> <REGION> shield struck by projectile`). With the lookup taken out again, that
+  assertion fails ("no round met a charged face").
+- **D5, where the ambush is fought.** The ambush is fought in `voidcraft:space` at the x, y and z it was asked for,
+  as the Fleet Battle is. On a pad under gravity the pad holds the Warden, and her thrusters cannot turn her. In
+  space the survey runs as anywhere else. Its pads are laid and removed as before, and carry no weight there. A
+  roofed dimension is still refused.
+- **D5, the observer.** The text above describes the first version: an observer switched to spectator and moved.
+  Every scenario now makes the asking player a Creative observer where they stand. The ambush and the warp scenarios
+  then carry that player to space with `ScenarioStage.boardPlayerAcross`, and `stop` puts them back. A carried
+  observer who logs out is saved in their own game mode, so nobody is left in Survival in vacuum. If the run still
+  stands when they come back, they are its Creative observer again where they are; if it has ended, they are put
+  back where they stood. `CarriedObservers` (application) keeps that record and `FabricScenarioStage` acts on it;
+  the fake stage mirrors it.
+- **D6, `CombatSteps.bearOn`.** A step that turns a ship's fixed mount onto a target with the Helm's own Yaw Left,
+  Yaw Right and All Stop keys, through the station pipeline, until the mount bears and her turn has settled.
+  - It flies her on the engine's own angular velocity about the world's up. Her frames' change over five ticks is
+    used only when the engine cannot be asked, because that average reads late. On a hull that gains a degree a
+    second each tick a thruster burns, the lag kept her hunting about the line.
+  - Each time she reverses on the line, the pilot halves the throttle, which scales the rotation stick. The least
+    is 12 %. The pilot puts the throttle back to full off the line and before the step ends, because full is where
+    every scenario flies.
+  - A turn that cannot be made says why, in words:
+    - the mount is destroyed;
+    - a press was refused (naming the press and the code);
+    - the target is more than 30 degrees out of the plane her yaw turns in, refused at once;
+    - she came no nearer the line by half a degree for 10 s, whatever keys were pressed, so switching keys is not
+      progress;
+    - the target is past the mount's own reach once she bears;
+    - the step's limit ran out.
+  - Each says how far off she is, how many main engines and manoeuvring thrusters she has left, how many are starved
+    and how fast she drifts. Her drift and the range are reported, never taken off: she has no reason to stop, and
+    the reach check names the range if it ever matters.
+  - `BearOnIntegrationTest` and `BearingTest` cover each case.
+- **D6, `CombatSteps.damageControl`.** Damage control that works while another step is the one waited on. It takes
+  the same orders `repair` would, in the same order, through the same pipeline. During the ambush's turn it mends
+  conduits and components. It does not rebuild a lost thruster: `RepairSystem` rebuilds a block from its type alone
+  (`BlockMutation.SetBlock` without a facing), so a rebuilt nozzle would come back unoriented. That gap predates this
+  amendment and is not fixed here.
+- **The raiders fire while she turns.** The first fix meant them to and they never did. Its "never pressed" value was
+  `Long.MIN_VALUE`, so `now - pressedAt` overflowed negative and no press was ever due. With them firing, their
+  torpedoes come through her starboard face during the turn. The rounds steer at her centre of mass, which her main
+  engines are level with. With the engine's own masses (the `ENGINE_MASSES` variation) they took all four main
+  engines inside the first turn, and she could not stop it.
+- **The patrol fit.** The fight was tuned in its fittings, never by quieting the raiders. The Warden is
+  `ScenarioHulls.patrolWarship()`: the Issue #31 warship plus two manoeuvring thrusters that push her astern, one on
+  each trunk of Deck 2, plus two more layers of armour outboard of her starboard skin, from her keel to Deck 6, along
+  her engine room. Every nozzle the warship has pushes her forward. So she yawed only by pushing one side forward,
+  and once her starboard engines were gone nothing stopped a turn to starboard. The belt keeps the raiders' rounds
+  from reaching her engines within a turn. With these changes she disables Raider B in every in-process variation,
+  in three or four salvos, with both raiders launching during every turn (`roundsLaunchedWhileSheTurned > 0` is
+  asserted).
+- **Why a yaw is 500 kN forward.** A pure yaw demand on the warship is answered with about 500 kN of forward thrust.
+  Every warship nozzle faces north and pushes her bow-ward, so the allocator can yaw her only by pushing one side.
+  The 1,932,160 N m yaw torque over 500 kN is a 3.86 m arm. Under a saturated demand,
+  `ControlAllocator.allocateAttitudeFirst` falls back to its plain trade when an attitude-holding force would be under
+  a quarter, which is that case. The allocator was not changed; the patrol fit's astern pair gives her a couple both
+  ways.
+- **Timescale.** At 0.5 the ambush takes a different number of salvos than at 1.0. ADR-0059 slows Voidcraft's
+  simulation and not the hull's motion, and the turn under fire mixes the two. `TimescaleScenarioIntegrationTest`
+  therefore holds the ambush to the same steps up to its first turn and to the same verdict, and damage control to
+  the same steps throughout.
+
+What was not verified:
+
+- The Fabric rejoin wiring has not run in a real game. The live run starts the ambush from the server console, so
+  nobody is carried.
+- Warp's rejoin shares the code path, but no warp test logs a player out and in.
+- `bearOn` turns about the world's up only. The pitch and roll she picks up while turning are not flown out.
+- That every part of the patrol fit and the pilot is needed on its own was not measured part by part. Before the
+  belt, `ENGINE_MASSES` failed (all four main engines lost in the first turn). Before the belt, `THREE_PHYSICS_STEPS`
+  also failed without the throttle easing, hunting 0.9 degrees off the line, and passed with it. With the belt, the
+  last run eased the throttle only in `FACING_NORTH`.
+
