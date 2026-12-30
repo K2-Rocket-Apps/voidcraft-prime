@@ -70,6 +70,36 @@ class WarpGroupsTest {
         assertSame(quarry, engage(groups, 2, 1_002, new WorldPoint(150, 64, 100)), "anyone else still goes with her");
     }
 
+    /**
+     * ADR-0187 item 6: a chaser engaging while her quarry's group is still taking ships (its leader already in warp),
+     * and engaging again after a resume, leads a group of her own both times; and a formation leader who orders
+     * SLIPSTREAM leaves her formation, whose others keep their places with the next of them leading.
+     */
+    @Test
+    void aChaserLeadsHerOwnGroupEveryTimeSheEngagesAndALeaderWhoChasesLeavesHers() {
+        WarpGroups groups = new WarpGroups();
+        WarpGroups.Group quarry = engage(groups, 0, 1_000, HERE);
+        engage(groups, 2, 1_005, new WorldPoint(150, 64, 100));
+        java.util.function.Predicate<ShipKey> chaser = other -> true;
+        WarpGroups.Group hers = groups.engaged(ship(1), LANE, Warp.Kind.NORMAL, new WorldPoint(120, 64, 100), 80, 30,
+                1_010, chaser);
+        assertFalse(quarry == hers);
+        assertEquals(List.of(ship(1)), hers.members());
+        WarpGroups.Group again = groups.engaged(ship(1), LANE, Warp.Kind.NORMAL, new WorldPoint(120, 64, 100), 80,
+                30, 1_020, chaser);
+        assertEquals(List.of(ship(1)), again.members(), "a resume engages her again: alone again");
+        assertEquals(List.of(ship(0), ship(2)), quarry.members());
+
+        WarpGroups formation = new WarpGroups();
+        WarpGroups.Group led = engage(formation, 0, 1_000, HERE);
+        engage(formation, 1, 1_001, new WorldPoint(150, 64, 100));
+        engage(formation, 2, 1_002, new WorldPoint(200, 64, 100));
+        formation.left(ship(0));
+        assertTrue(formation.of(ship(0)).isEmpty(), "she is in no group once she chases");
+        assertEquals(ship(1), led.leader(), "the next of them leads");
+        assertEquals(List.of(ship(1), ship(2)), led.members());
+    }
+
     @Test
     void norInAGroupHerQuarryFollowsIn() {
         WarpGroups groups = new WarpGroups();

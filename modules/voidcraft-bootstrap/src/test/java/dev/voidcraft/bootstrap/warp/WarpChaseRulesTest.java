@@ -390,14 +390,31 @@ class WarpChaseRulesTest {
                 "red if a crew never told were told it failed");
     }
 
+    /**
+     * The owner flew {@code chase 5} (2026-12-29) and every chaser went in the Kestrel's group: a group warp, not a
+     * chase. A chaser goes in no group at all, by any path that makes one (an ENGAGE beside others, the foreseen group
+     * at ARM, a resume, which arms and engages again): she flies her own bubble, as in the Movie ("every ship is in her
+     * own bubble"), until she tears into her quarry's. A pursuit that failed still keeps her apart for the rest of that
+     * warp. After a restart, which forgets every pursuit, two ships both restored in the middle of a warp are kept
+     * apart until their warps are over, so a chaser and her quarry restored charging do not go as one.
+     */
     @Test
-    void aChaserAndTheShipSheChasesNeverGoTogetherAndTwoChasersOfOneMay() {
+    void aChaserGoesInNoGroupByAnyPath() {
         java.util.function.Function<ShipKey, Optional<ShipKey>> pursues = ship -> ship.equals(FIRST)
                 || ship.equals(SECOND) ? Optional.of(HOST) : Optional.empty();
-        assertTrue(WarpChaseRules.apart(FIRST, HOST, pursues), "she chases him");
-        assertTrue(WarpChaseRules.apart(HOST, FIRST, pursues), "he is chased by her");
-        assertFalse(WarpChaseRules.apart(FIRST, SECOND, pursues), "two chasers of one ship may go as one");
-        assertFalse(WarpChaseRules.apart(HOST, MATE, pursues), "nobody else is kept apart");
+        java.util.function.Predicate<ShipKey> none = ship -> false;
+        assertTrue(WarpChaseRules.apart(FIRST, HOST, pursues, none), "she chases him");
+        assertTrue(WarpChaseRules.apart(HOST, FIRST, pursues, none), "he is chased by her");
+        assertTrue(WarpChaseRules.apart(FIRST, MATE, pursues, none), "nor with a ship already in warp beside him");
+        assertTrue(WarpChaseRules.apart(MATE, SECOND, pursues, none), "whoever engages beside her");
+        assertTrue(WarpChaseRules.apart(FIRST, SECOND, pursues, none), "two chasers each fly their own bubble");
+        assertFalse(WarpChaseRules.apart(HOST, MATE, pursues, none), "a group warp is still a group warp");
+        assertFalse(WarpChaseRules.apart(FIRST, FIRST, pursues, none), "nobody is apart from herself");
+
+        java.util.function.Predicate<ShipKey> restored = Set.of(HER, HOST)::contains;
+        java.util.function.Function<ShipKey, Optional<ShipKey>> forgotten = ship -> Optional.empty();
+        assertTrue(WarpChaseRules.apart(HER, HOST, forgotten, restored), "both restored mid-warp: kept apart");
+        assertFalse(WarpChaseRules.apart(HER, MATE, forgotten, restored), "one armed after the restart may join");
     }
 
     /**

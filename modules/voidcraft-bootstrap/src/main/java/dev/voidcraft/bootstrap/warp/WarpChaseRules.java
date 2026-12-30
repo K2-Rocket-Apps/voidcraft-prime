@@ -400,8 +400,8 @@ final class WarpChaseRules {
     /**
      * ADR-0187 as the owner ordered it on 2026-12-29: where a guest flies in the bubble, the Movie's berth
      * ({@link ChaseBerths#rest}) off the host's box, moved out by {@link ChaseBerths#clear} until her box is
-     * {@link ChaseBerths#ROOM} clear of every hull there (the formation, the guests, those on their way in), in place of
-     * the 400 m off the bubble she had before.
+     * {@link ChaseBerths#ROOM} clear of every hull there (the formation, the guests, those on their way in), in place
+     * of the 400 m off the bubble she had before.
      *
      * @param kind the host's way, whose berths they are
      * @param berth her berth
@@ -494,18 +494,25 @@ final class WarpChaseRules {
     }
 
     /**
-     * Whether two ships may not go to warp as one group: one chases the other. Seen live (2026-12-29): a chaser who
-     * engaged a tick after her quarry, beside her on her lane, went as her follower in her slot, and was never behind
-     * her to catch her. Two chasers of one ship may go as one.
+     * Whether two ships may not go to warp as one group (ADR-0187 as the owner amended it, 2026-12-29: a chase is
+     * not a group warp). A chaser goes in no group at all, by any path that makes one: she flies her own bubble, as in
+     * the Movie ("every ship is in her own bubble"), until she tears into her quarry's. Her pursuit keeps her apart
+     * while it stands, failed or not. A restart forgets every pursuit, so two ships both restored in the middle of a
+     * warp are kept apart until their warps are over.
      *
      * @param one a ship
      * @param other another
      * @param pursues the ship each pursues, or is being armed to pursue; empty for none
-     * @return whether they are kept apart
+     * @param restored whether a ship was restored by a restart in the middle of the warp she is in
+     * @return whether they may not go as one
      */
-    static boolean apart(ShipKey one, ShipKey other, java.util.function.Function<ShipKey, Optional<ShipKey>> pursues) {
-        return pursues.apply(one).filter(other::equals).isPresent()
-                || pursues.apply(other).filter(one::equals).isPresent();
+    static boolean apart(ShipKey one, ShipKey other, java.util.function.Function<ShipKey, Optional<ShipKey>> pursues,
+            java.util.function.Predicate<ShipKey> restored) {
+        if (one.equals(other)) {
+            return false;
+        }
+        return pursues.apply(one).isPresent() || pursues.apply(other).isPresent()
+                || restored.test(one) && restored.test(other);
     }
 
     /**

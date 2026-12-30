@@ -4462,6 +4462,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
                             return warp == null ? dev.voidcraft.model.warp.Warp.Refusal.NONE : warp.chaseWhy(chaser);
                         }
 
+                        @Override
+                        public java.util.OptionalInt tearIn(ShipKey chaser) {
+                            return warp == null ? java.util.OptionalInt.empty() : warp.chaseTearIn(chaser);
+                        }
+
                         private dev.voidcraft.model.celestial.CelestialKey celestial(String key) {
                             int colon = key.indexOf(':');
                             return new dev.voidcraft.model.celestial.CelestialKey(key.substring(0, colon),
@@ -4481,18 +4486,34 @@ public final class VoidcraftBootstrap implements ModInitializer {
                             dev.voidcraft.model.warp.Warp.Kind.RIPTIDE, warpOrders))
                     .register(new dev.voidcraft.bootstrap.scenario.WarpScenario(true,
                             dev.voidcraft.model.warp.Warp.Kind.RIPTIDE, warpOrders))
-                    // ADR-0187: the slipstream chase, from a chaser's bridge and from the quarry's, by each drive.
-                    .register(new dev.voidcraft.bootstrap.scenario.ChaseScenario(false,
+                    // ADR-0187: the chase, from a chaser's bridge, from the quarry's, and flown by the player, by each
+                    // drive.
+                    .register(new dev.voidcraft.bootstrap.scenario.ChaseScenario(
+                            dev.voidcraft.bootstrap.scenario.ChaseScenario.Mode.CHASER,
                             dev.voidcraft.model.warp.Warp.Kind.NORMAL, warpOrders))
-                    .register(new dev.voidcraft.bootstrap.scenario.ChaseScenario(true,
+                    .register(new dev.voidcraft.bootstrap.scenario.ChaseScenario(
+                            dev.voidcraft.bootstrap.scenario.ChaseScenario.Mode.QUARRY,
                             dev.voidcraft.model.warp.Warp.Kind.NORMAL, warpOrders))
-                    .register(new dev.voidcraft.bootstrap.scenario.ChaseScenario(false,
+                    .register(new dev.voidcraft.bootstrap.scenario.ChaseScenario(
+                            dev.voidcraft.bootstrap.scenario.ChaseScenario.Mode.FLY,
+                            dev.voidcraft.model.warp.Warp.Kind.NORMAL, warpOrders))
+                    .register(new dev.voidcraft.bootstrap.scenario.ChaseScenario(
+                            dev.voidcraft.bootstrap.scenario.ChaseScenario.Mode.CHASER,
                             dev.voidcraft.model.warp.Warp.Kind.TRANSWARP, warpOrders))
-                    .register(new dev.voidcraft.bootstrap.scenario.ChaseScenario(true,
+                    .register(new dev.voidcraft.bootstrap.scenario.ChaseScenario(
+                            dev.voidcraft.bootstrap.scenario.ChaseScenario.Mode.QUARRY,
                             dev.voidcraft.model.warp.Warp.Kind.TRANSWARP, warpOrders))
-                    .register(new dev.voidcraft.bootstrap.scenario.ChaseScenario(false,
+                    .register(new dev.voidcraft.bootstrap.scenario.ChaseScenario(
+                            dev.voidcraft.bootstrap.scenario.ChaseScenario.Mode.FLY,
+                            dev.voidcraft.model.warp.Warp.Kind.TRANSWARP, warpOrders))
+                    .register(new dev.voidcraft.bootstrap.scenario.ChaseScenario(
+                            dev.voidcraft.bootstrap.scenario.ChaseScenario.Mode.CHASER,
                             dev.voidcraft.model.warp.Warp.Kind.RIPTIDE, warpOrders))
-                    .register(new dev.voidcraft.bootstrap.scenario.ChaseScenario(true,
+                    .register(new dev.voidcraft.bootstrap.scenario.ChaseScenario(
+                            dev.voidcraft.bootstrap.scenario.ChaseScenario.Mode.QUARRY,
+                            dev.voidcraft.model.warp.Warp.Kind.RIPTIDE, warpOrders))
+                    .register(new dev.voidcraft.bootstrap.scenario.ChaseScenario(
+                            dev.voidcraft.bootstrap.scenario.ChaseScenario.Mode.FLY,
                             dev.voidcraft.model.warp.Warp.Kind.RIPTIDE, warpOrders)),
                     scenarioSystems, scenarioStage);
             scenarioManager = scenarios;

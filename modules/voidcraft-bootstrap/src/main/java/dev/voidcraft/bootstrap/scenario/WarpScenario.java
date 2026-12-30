@@ -118,6 +118,17 @@ public final class WarpScenario implements ScenarioDefinition {
         default Warp.Refusal chaseWhy(ShipKey chaser) {
             return Warp.Refusal.NONE;
         }
+
+        /**
+         * ADR-0187: how long until a chaser tears into her quarry's bubble, as her crew is told it (CLOSING and
+         * BREAKING_IN carry it).
+         *
+         * @param chaser a ship
+         * @return ticks to her own tear; empty while her tear is not staged
+         */
+        default java.util.OptionalInt tearIn(ShipKey chaser) {
+            return java.util.OptionalInt.empty();
+        }
     }
 
     static final String SHIP = "Endeavour";
@@ -183,14 +194,18 @@ public final class WarpScenario implements ScenarioDefinition {
 
     @Override
     public String title() {
-        return name().toUpperCase(Locale.ROOT) + (watch ? ", FROM OUTSIDE" : "");
+        // Not a chase (the owner, 2026-12-29): every ship goes together from here, and none chases another.
+        return "GROUP WARP" + (kind == Warp.Kind.NORMAL ? "" : " BY " + kind.name())
+                + (watch ? ", FROM OUTSIDE" : "");
     }
 
     @Override
     public String summary() {
         String by = kind == Warp.Kind.NORMAL ? "" : " by " + name();
-        return watch ? "watch the Endeavour come about, go" + by + " and arrive"
-                : "the Endeavour's bridge, her route set and her warp field charging: she goes" + by + " by herself";
+        return watch ? "a group warp from outside: watch the Endeavour (and any with her) come about, go" + by
+                + " together and arrive"
+                : "a group warp from the Endeavour's bridge, her route set and her warp field charging: she (and any"
+                        + " with her) goes" + by + " together, by herself";
     }
 
     @Override
@@ -345,18 +360,19 @@ public final class WarpScenario implements ScenarioDefinition {
             });
             if (watch) {
                 ctx.stage().placeObserver(player, SpaceDimension.KEY, first, feet);
-                run.beat(convoy == null ? "Watch her: she charges, comes about onto her lane and goes by herself."
-                        : "Watch them: " + ships.size() + " ships charge, come about onto their lane and go together"
-                                + " by themselves.");
+                run.beat(convoy == null
+                        ? "GROUP WARP. Watch her: she charges, comes about onto her lane and goes by herself."
+                        : "GROUP WARP. Watch them: " + ships.size() + " ships charge, come about onto their lane and go"
+                                + " together by themselves.");
             } else if (convoy == null) {
-                run.beat("You have her bridge. Her warp field is charging for " + Leg.FAR + " and she is coming about."
-                        + " When she is READY she goes by herself, once: stay aboard, or fly out and watch. The = key"
-                        + " watches her from outside, " + WARP_CAMERA_KEYS + " change the angle.");
+                run.beat("GROUP WARP. You have her bridge. Her warp field is charging for " + Leg.FAR + " and she is"
+                        + " coming about. When she is READY she goes by herself, once: stay aboard, or fly out and"
+                        + " watch. The = key watches her from outside, " + WARP_CAMERA_KEYS + " change the angle.");
             } else {
-                run.beat("You have the Endeavour's bridge, at the back of " + ships.size() + " ships. Their warp fields"
-                        + " are charging for " + Leg.FAR + " and they are coming about. When every one is READY they"
-                        + " go together, once: stay aboard, or fly out and watch. The = key watches from outside, "
-                        + WARP_CAMERA_KEYS + " change the angle.");
+                run.beat("GROUP WARP. You have the Endeavour's bridge, at the back of " + ships.size() + " ships. Their"
+                        + " warp fields are charging for " + Leg.FAR + " and they are coming about. When every one is"
+                        + " READY they go together, once: stay aboard, or fly out and watch. The = key watches from"
+                        + " outside, " + WARP_CAMERA_KEYS + " change the angle.");
             }
         }
 
@@ -766,7 +782,7 @@ public final class WarpScenario implements ScenarioDefinition {
             if (!watch) {
                 beat.accept((together == legs.size() ? "All " + legs.size() + " ships are"
                         : together + " of " + legs.size() + (together == 1 ? " ships is" : " ships are"))
-                        + " READY for " + Leg.FAR + ": " + (together == 1 ? "she goes" : "they go together")
+                        + " READY for " + Leg.FAR + ": " + (together == 1 ? "she goes" : "a GROUP WARP, together,")
                         + " in a few seconds.");
             }
             for (int i : poised) {

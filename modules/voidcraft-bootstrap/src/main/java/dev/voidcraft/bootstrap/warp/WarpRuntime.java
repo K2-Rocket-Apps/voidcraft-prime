@@ -481,6 +481,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         for (WarpSaveCodec.ShipEntry entry : saved.ships()) {
             records.put(entry.record().ship(), entry.record());
             journals.put(entry.record().ship(), entry.journal());
+            if (entry.record().state().busy()) {
+                restoredMidWarp.add(entry.record().ship());
+            }
             if (entry.record().state().inWarp() || entry.journal().stage() != WarpJournal.Stage.NONE) {
                 recovering.put(entry.record().ship(), true);
             }
@@ -650,6 +653,20 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      */
     public Refusal chaseWhy(ShipKey chaser) {
         return chases.of(chaser).map(WarpChases.Pursuit::why).orElse(Refusal.NONE);
+    }
+
+    /**
+     * @param chaser a ship
+     * @return ticks to her own tear while it is staged and her pursuit stands, as CLOSING tells her crew; empty
+     *     otherwise
+     */
+    public java.util.OptionalInt chaseTearIn(ShipKey chaser) {
+        Warp.ChaseJoin join = chaseOf(chaser);
+        if (join != Warp.ChaseJoin.PURSUING && join != Warp.ChaseJoin.BREAKING_IN) {
+            return java.util.OptionalInt.empty();
+        }
+        return chases.tearOf(chaser).map(tear -> java.util.OptionalInt.of((int) Math.max(0, tear.tickOf(chaser)
+                - clock))).orElse(java.util.OptionalInt.empty());
     }
 
     /**
@@ -1394,18 +1411,24 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 frame.get().worldAnchor(), size[0], size[1], clock, other -> apart(ship.ship(), other)));
     }
 
-    /** @return whether these two may not go as one group: one chases the other ({@link WarpChaseRules#apart}) */
+    /** @return whether these two may not go as one group: either chases, or both were restored mid-warp */
     private boolean apart(ShipKey one, ShipKey other) {
-        return WarpChaseRules.apart(one, other, this::pursues);
+        return WarpChaseRules.apart(one, other, this::pursues, restoredMidWarp::contains);
     }
 
-    /** @return the ship she pursues, or is being armed to pursue on this order; empty for none, or one that failed */
+    /** @return the ship she pursues, or is being armed to pursue on this order; empty for none */
     private Optional<ShipKey> pursues(ShipKey ship) {
         if (ship.equals(armingChaser)) {
             return Optional.ofNullable(armingChased);
         }
-        return chases.of(ship).filter(p -> p.join() != Warp.ChaseJoin.FAILED).map(WarpChases.Pursuit::chased);
+        return chases.of(ship).map(WarpChases.Pursuit::chased);
     }
+
+    /**
+     * Ships restored by a restart in the middle of a warp (armed, charging or in warp), until it is over: a restart
+     * forgets every pursuit, so these are kept apart from each other ({@link WarpChaseRules#apart}).
+     */
+    private final Set<ShipKey> restoredMidWarp = new java.util.HashSet<>();
 
     /** The chaser a SLIPSTREAM order is arming, and whom for, while it arms: her pursuit is recorded only after. */
     private ShipKey armingChaser;
@@ -1701,6 +1724,16 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             return armed;
         }
         chases.pursue(ship.ship(), chased.orElseThrow(), handle, side, clock);
+        // A chaser goes in no group (WarpChaseRules.apart): a formation leader who orders SLIPSTREAM leaves hers now,
+        // as she would at her tear, and her guests ride on with the next of it; one foreseen beside others at ARM
+        // leaves that too.
+        armedBeside.left(ship.ship());
+        Optional<WarpGroups.Group> formation = groups.of(ship.ship());
+        if (formation.isPresent()) {
+            LOGGER.info("WARP-GROUP ship={} leaves her group: she chases {}", ship.ship(), chased.orElseThrow());
+            groups.left(ship.ship());
+            rehost(ship.ship(), formation.get());
+        }
         // A pursuit she had is replaced: a warning it gave the crew it chased is called off.
         tellChaseEndings();
         return Refusal.NONE;
@@ -2859,6 +2892,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         if (WarpChaseRules.warpOver(Optional.ofNullable(before).map(WarpRecord::state), now)) {
             // ADR-0187: her pursuit was this warp's; whatever it still owes the crews it told is told now.
             chases.cancel(key);
+            restoredMidWarp.remove(key);
             tellChaseEndings();
             chaseBlocks.forget(key);
         }
@@ -4220,6 +4254,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     private void cleanUp(ShipKey ship) {
         leaveGroup(ship);
         chases.cancel(ship);
+        restoredMidWarp.remove(ship);
         // A break-in of hers told and never made, or a warning she was closing, is told it came to nothing.
         tellChaseEndings();
         chaseBlocks.forget(ship);
