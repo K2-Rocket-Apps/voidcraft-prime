@@ -431,6 +431,7 @@ final class BridgeTable {
         if (next != token) {
             token = next;
             born = last = touched = f.nowMs;
+            java.util.Arrays.fill(busVersion, 0);
             touched -= own ? 5000 : 3000;
             spin = glass = 0;
             slice = 1;
@@ -639,6 +640,62 @@ final class BridgeTable {
         faceColour(rgb, alpha, 2);
     }
 
+    private final int[] busVersion = new int[8];
+    private final long[] busAt = new long[8];
+
+    private void networkLabel(TacticalHoloScreen screen, HullSilhouetteProjection model, List<TargetDesk.Part> parts,
+            double high, AimSpec.Salvo order, dev.voidcraft.model.sensor.PowerNetworkReading network) {
+        double x = 0, y = 0, z = 0;
+        int count = 0;
+        for (var part : parts) {
+            if (part.index() >= 16 || (network.members() & 1 << part.index()) == 0
+                    || !TargetGroup.POWER.onPanel(part.type(), part.function()) || part.cell() == null) {
+                continue;
+            }
+            var p = part.marker(model).orElse(null);
+            if (p != null && p.y() <= high) {
+                x += p.x();
+                y += p.y();
+                z += p.z();
+                count++;
+            }
+        }
+        if (count == 0 || !project(x / count, y / count, z / count, a)
+                || !project(x * 1.25 / count, y / count + .62 / .975, z * 1.25 / count, b)) {
+            return;
+        }
+        double tx = Math.max(area.x() + g.u(10), Math.min(area.right() - g.u(28), b[0]));
+        double ty = Math.max(area.y() + g.u(44), Math.min(area.bottom() - g.u(40), b[1]));
+        int slot = network.index() - 1;
+        if (busVersion[slot] != network.version()) {
+            busVersion[slot] = network.version();
+            busAt[slot] = g.f.nowMs;
+        }
+        boolean selected = order != null && order.networkIndex() == network.index()
+                && order.networkVersion() == network.version();
+        double alpha = order != null && order.networkIndex() != 0 && !selected ? .45 : 1;
+        double age = g.f.config.motionReduced() ? 1 : (g.f.nowMs - busAt[slot]) * .001;
+        double t = Math.min(1, age / .30) - 1;
+        double spring = 1 + t * t * (2.4 * t + 1.4);
+        alpha *= Math.min(1, age / .1);
+        tx = a[0] + (tx - a[0]) * spring;
+        ty = a[1] + (ty - a[1]) * spring;
+        int rgb = BUS[slot];
+        g.pass(BridgePrograms.GLASS);
+        if (age < .7 && !g.f.config.flashReduced()) {
+            g.p.ring(a[0], a[1], (4 + age * 46) * g.k, rgb, 1 - age / .7, 1.4 * g.k);
+        }
+        g.p.line(a[0], a[1], tx, ty + g.u(7), rgb, .9 * alpha, .8 * g.k);
+        Box tag = new Box((int) tx - g.u(8), (int) ty - g.u(8), g.u(16), g.u(15));
+        g.surface(tag, rgb, blend(0x0a1a24, rgb, selected ? .6 : .25), 0x050d14, alpha, alpha, false);
+        g.print(TargetDesk.letter(network.index()), tx, ty, tag.w(), 1, selected ? WHITE : rgb, 1);
+        if (!screen.boxMode) {
+            long contact = g.f.designated.token().value();
+            g.hit(tag, () -> screen.submitSet(contact, AimSpec.Salvo.network(network.index(), network.version(),
+                    order != null && order.destroy(), order != null && order.spread()).argument()), null);
+        }
+    }
+
     private void markers(TacticalHoloScreen screen, HullSilhouetteProjection model, List<TargetDesk.Part> parts,
             double high) {
         TacticalHoloFrame f = g.f;
@@ -647,7 +704,8 @@ final class BridgeTable {
         var networks = TargetDesk.networks(TargetDesk.contact(f));
         marks.begin(g, area, screen.focusAt);
         boolean motion = !f.config.motionReduced();
-        int labelled = 0;
+        int focused = firing ? f.science.flatMap(report -> report.solution()).filter(s -> !s.staleSubsystem()
+                && s.contact().equals(f.designated.token())).map(s -> s.subsystemIndex().orElse(-1)).orElse(-1) : -1;
         for (var part : parts) {
             var v = part.cell();
             if (v == null) {
@@ -723,7 +781,8 @@ final class BridgeTable {
             double pixels = a[3] * surface.unit;
             double min = g.k * (salvo == null && screen.tab == 0 ? .6 : 1.15) / a[3];
             if (elapsed >= 0 && alpha > 0) {
-                boolean hitNow = !dead && motion && !f.config.flashReduced() && impacts.hot(part.index(), f.nowMs);
+                boolean hitNow = !dead && motion && !f.config.flashReduced() && (impacts.hot(part.index(), f.nowMs)
+                        || picked && focused == part.index());
                 int packed = Math.max(1, Math.min(255, (int) (size * pop)));
                 double half = surface.unit * packed * 2.26 / 255.;
                 double radius = Math.max(min, half) * (hitNow ? 1.2 + .15 * Math.sin(g.time * 26) : 1);
@@ -731,19 +790,6 @@ final class BridgeTable {
                 boolean recent = damaged && impacts.recent(part.index(), f.nowMs, 1400);
                 int kind = dead ? 3 : hitNow ? 4 : recent ? 2 : damaged ? 3 : picked ? 1 : 0;
                 cube(marker.x(), marker.y(), marker.z(), radius, rgb, alpha, kind);
-            }
-            if (bus != 0 && (labelled & (1 << bus)) == 0) {
-                g.pass(BridgePrograms.GLASS);
-                labelled |= 1 << bus;
-                double py = Math.max(area.y() + 64, y - 56);
-                g.p.line(x, y, x, py, rgb, .9, .9);
-                Box badge = new Box((int) x - 8, (int) py - 8, 16, 16);
-                g.plate(badge, rgb, .16, true);
-                if (!screen.boxMode) {
-                    g.hit(badge, select, TargetDesk.tooltip(part));
-                }
-                g.print(TargetDesk.letter(bus), x, py, 13, 1, rgb, 1);
-                g.pass(BridgePrograms.GLASS);
             }
             if (picked && !dead) {
                 marks.add(part, x, y, pixels, stern);
@@ -757,6 +803,11 @@ final class BridgeTable {
             marks.whole(a[0], a[1], a[3]);
         }
         marks.draw(screen, salvo, firing);
+        if (screen.tab == 1) {
+            for (var network : networks) {
+                networkLabel(screen, model, parts, high, salvo, network);
+            }
+        }
     }
 
     // If a partial bank has no face identifiers, draw a neutral surface without assigning outages.
