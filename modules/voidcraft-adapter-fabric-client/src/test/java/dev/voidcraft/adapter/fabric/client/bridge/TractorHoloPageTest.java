@@ -11,6 +11,7 @@ import dev.voidcraft.client.tactical.holo.HoloLayout;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
+import net.minecraft.network.chat.Component;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -58,6 +59,30 @@ class TractorHoloPageTest {
                 "CHARGING 0.8 s", "WARM 3.4 s", "TRIPPED · cooling", "NO POWER", "OFFLINE", "AUTO GROUP", "TOW",
                 "RELEASE ALL", "STAY ARMED", "AUTO RE-LATCH", "ARM", "DISARM")) {
             assertTrue(words.contains(word), word + " is missing from " + words);
+        }
+    }
+
+    @Test
+    @DisplayName("the ship's newest alert is in the bar, between the title and the level keys, in every window")
+    void alert() {
+        for (int[] size : TractorConsoleLayoutTest.WINDOWS) {
+            HoloLayout window = TractorConsoleLayoutTest.window(size);
+            for (String said : List.of("REACTOR OUT",
+                    "THE FORWARD STARBOARD SHIELD GENERATOR IS OFFLINE AND BURNING")) {
+                InkRecorder ink = draw(window, TractorConsoleSamples.towLine(), false);
+                int before = ink.words.size();
+                TractorHoloPage.alert(ink, window, Component.literal(said), 0xFF4040);
+                assertEquals(before + 1, ink.words.size(), window.toString());
+                InkRecorder.Word word = ink.words.get(before);
+                assertTrue(said.startsWith(word.text().substring(0, 4)), word.text());
+                assertTrue(word.y() + word.h() <= window.bar().bottom(), word + " leaves the bar of " + window);
+                for (InkRecorder.Word other : ink.words.subList(0, before)) {
+                    assertFalse(word.overlaps(other), word + " over " + other + " in " + window);
+                }
+                for (Level level : Level.values()) {
+                    assertTrue(word.x() + word.w() <= TractorConsoleLayout.of(window).level(level).x());
+                }
+            }
         }
     }
 

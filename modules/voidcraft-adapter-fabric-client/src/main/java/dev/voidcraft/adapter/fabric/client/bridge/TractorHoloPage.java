@@ -146,6 +146,14 @@ final class TractorHoloPage {
         }
     }
 
+    /** The newest thing the ship warns this seat of, in the bar beside the level keys. */
+    static void alert(HoloInk ink, HoloLayout window, Component words, int rgb) {
+        double from = HoloLayout.GAP + 2 + ink.width(TractorConsoleWords.say("title"), Size.TITLE) + 12;
+        double to = TractorConsoleLayout.of(window).level(Level.MANUAL).x() - 10;
+        ink.text(ink.fit(words, to - from, Size.TEXT), to, (window.bar().h() - ink.height(Size.TEXT)) / 2.0, rgb,
+                Align.RIGHT, Size.TEXT);
+    }
+
     private static void panel(HoloInk ink, Box box, String title, int rgb) {
         double c = 5.0;
         double x = box.x();

@@ -6,7 +6,9 @@ import dev.voidcraft.adapter.fabric.client.bridge.TractorConsoleView.Level;
 import dev.voidcraft.adapter.fabric.client.bridge.TractorConsoleView.Role;
 import dev.voidcraft.adapter.fabric.client.bridge.TractorConsoleView.Status;
 import dev.voidcraft.adapter.fabric.client.bridge.TractorConsoleView.Tile;
+import dev.voidcraft.adapter.fabric.client.bridge.TractorHoloPage.Hit;
 import dev.voidcraft.model.tractor.TractorMode;
+import java.util.List;
 import java.util.Locale;
 import net.minecraft.network.chat.Component;
 
@@ -75,6 +77,60 @@ final class TractorConsoleWords {
     static Component force(int force, int need) {
         return Math.max(force, need) < 1000 ? say("force.kn", force, need)
                 : say("force.mn", tenths(force / 1000.0), tenths(need / 1000.0));
+    }
+
+    static Component relation(TractorConsoleView.Relation relation) {
+        return say("relation." + relation.name().toLowerCase(Locale.ROOT));
+    }
+
+    /** What a click there does, or what is there, a line each. */
+    static List<Component> tip(Hit hit, TractorConsoleView view) {
+        if (hit instanceof Hit.Pressed pressed) {
+            String name = pressed.key().name().toLowerCase(Locale.ROOT);
+            return List.of(say("tip.press", say("name." + name), TractorConsoleDesk.hotkey(pressed.key()).words()),
+                    say("tip." + name));
+        }
+        if (hit instanceof Hit.Set set) {
+            return List.of(level(set.level()), say("tip.level." + set.level().name().toLowerCase(Locale.ROOT)));
+        }
+        if (hit instanceof Hit.Emitter one) {
+            return tip(view.tiles().get(one.place()));
+        }
+        if (hit instanceof Hit.Held held) {
+            Group group = view.groups().get(held.place());
+            return List.of(group.target(), linked(group));
+        }
+        if (hit instanceof Hit.Ship ship) {
+            TractorConsoleView.Blip blip = view.blips().get(ship.place());
+            return List.of(blip.name(), dotted(say("range", Math.round(Math.hypot(blip.right(), blip.ahead()))),
+                    relation(blip.relation())));
+        }
+        return List.of(say("tip.page"));
+    }
+
+    private static List<Component> tip(Tile tile) {
+        Component heat = say("tip.heat", tile.heat());
+        if (tile.mode() != TractorMode.RELEASE) {
+            heat = dotted(mode(tile.mode()), heat);
+        }
+        if (tile.role() != Role.NONE) {
+            heat = dotted(role(tile.role()), heat);
+        }
+        Component first = dotted(say("emitter", tile.number()), state(tile));
+        return tile.fault().isPresent() ? List.of(first, heat, tile.fault().get()) : List.of(first, heat);
+    }
+
+    private static Component dotted(Component one, Component other) {
+        return say("dotted", one, other);
+    }
+
+    /** What the narrator says of the page. */
+    static Component narration(TractorConsoleView view) {
+        if (!view.signal()) {
+            return say("no_signal");
+        }
+        return view.pickedGroup().map(group -> say("narration", group.target(), mode(group.mode()), group.linked(),
+                group.total(), group.strain(), group.heat())).orElseGet(() -> say("no_groups"));
     }
 
     static Component say(String key, Object... args) {
