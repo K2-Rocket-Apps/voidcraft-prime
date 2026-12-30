@@ -689,9 +689,8 @@ final class BridgeTactical {
     }
 
     private void shipsKey(Box box) {
-        Box link = new Box(box.right() - g.u(63), box.y() + 4, g.u(58), g.u(18));
-        g.key(link, t("ships"), CYAN, false, () -> show(HoloPage.BATTLESPACE));
-        BridgeIcon.MAP.draw(g, link.x() + g.u(9), link.y() + link.h() / 2, g.u(11), CYAN, 1);
+        Box link = new Box(box.right() - g.u(69), box.y() + g.u(3), g.u(66), g.u(19));
+        g.pictured(link, BridgeIcon.SHIP, t("ships"), CYAN, false, () -> show(HoloPage.BATTLESPACE), false);
     }
 
     private void foot(Box box) {
@@ -1918,7 +1917,7 @@ final class BridgeTactical {
                 OverlayKeys.relationKey(ship.relation().orElse(null))));
     }
 
-    private record MapPin(OverlayContact contact, double x, double y, double radius, int colour) {
+    private record MapPin(OverlayContact contact, double x, double y, double radius, int colour, int side) {
     }
 
     private record MapLabel(MapPin pin, Box bounds, String text, int side, boolean disabled) {
@@ -1958,7 +1957,7 @@ final class BridgeTactical {
             double k = first ? 1 : 1 - Math.exp(-3 * dt);
             view.x += ((x0 + x1) * .5 - view.x) * k;
             view.z += ((z0 + z1) * .5 - view.z) * k;
-            double fit = Math.max(145, Math.max(x1 - x0, z1 - z0) * .58);
+            double fit = TacticalPlot.fleetRange(x1 - x0, z1 - z0);
             view.range += (fit - view.range) * (first ? 1 : 1 - Math.exp(-2.5 * dt));
         } else if (!first && eyes[page.ordinal()] == 0 && f.nowMs - view.touched > 5000) {
             view.spin += dt * .10;
@@ -1971,15 +1970,25 @@ final class BridgeTactical {
         table.plot(view.shownAngle, view.shownPitch, view.shownZoom, fleet);
         double t = f.config.motionReduced() ? 0 : Math.min(1, (f.nowMs - changed) / 500.0) - 1;
         double e = 1 + t * t * (2.4 * t + 1.4);
-        double ox = fleet ? (f.ownX - view.x) * .92 / view.range : 0;
-        double oz = fleet ? (f.ownZ - view.z) * .92 / view.range : 0;
+        var chart = new TacticalPlot(fleet, fleet ? view.x : f.ownX, f.ownY, fleet ? view.z : f.ownZ, view.range, e);
+        var origin = chart.at(f.ownX, f.ownY, f.ownZ);
+        double ox = origin.x(), oz = origin.z();
+        double ownSize = fleet ? TacticalPlot.fleetSize(f.own.map(OwnShipHull.Model::metres).orElse(48.), view.range)
+                : .34;
+        if (fleet) {
+            table.fleetGrid(ox, oz, view.range);
+        }
         List<Box> placed = new java.util.ArrayList<>();
         double ownX = Double.NaN, ownY = Double.NaN;
         if (table.miniature(table.ownMiniature(f), ox, fleet ? -.48 : -.32, oz,
-                Math.atan2(f.ownRotation[2], f.ownRotation[8]), fleet ? .24 : .34, GREEN, location)) {
+                Math.atan2(f.ownRotation[2], f.ownRotation[8]), ownSize, fleet ? FLEET_INK[0] : 0x58d890,
+                location, fleet, true)) {
             ownX = location[0];
             ownY = location[1];
-            if (table.spot(ox, -.62, oz, location)) {
+            if (fleet) {
+                table.fleetMark(ox, oz, 0, FLEET_INK[0], false);
+                ownY += g.u(13.5);
+            } else if (table.spot(ox, -.62, oz, location)) {
                 ownX = location[0];
                 ownY = location[1] + g.u(8.5);
             }
@@ -1990,43 +1999,44 @@ final class BridgeTactical {
             if (!contact.positioned()) {
                 continue;
             }
-            double dx = contact.positionX() - f.ownX, dz = contact.positionZ() - f.ownZ;
-            double height = contact.positionY() - f.ownY;
-            double d = Math.max(.000001, Math.hypot(dx, dz));
-            double r = BridgeTable.rangeRadius(d);
-            double px = fleet ? (contact.positionX() - view.x) * .92 / view.range : dx / d * r * e;
-            double pz = fleet ? (contact.positionZ() - view.z) * .92 / view.range : dz / d * r * e;
-            double py = fleet ? -.48 + Math.max(-.07, Math.min(.22, height / view.range * .7))
-                    : -.28 + height / Math.max(150, d) * r * .75;
-            int colour = fleet && member(contact.token().value()) ? 0x42efc0
+            var point = chart.at(contact.positionX(), contact.positionY(), contact.positionZ());
+            double px = point.x(), py = point.y(), pz = point.z();
+            int side = fleet && member(contact.token().value()) ? 1 : contact.relation()
+                    .map(relation -> switch (relation) {
+                case FRIENDLY -> 2;
+                case NEUTRAL -> 3;
+                case HOSTILE -> 4;
+                case SUSPECT -> 5;
+            }).orElse(-1);
+            int colour = fleet && side >= 1 && side <= 4 ? fleetInk(side)
                     : f.relationRgb(contact.relation().orElse(null));
             double size = contact.sized() ? Math.max(.17, Math.min(.44,
                     .13 + .078 * Math.log(Math.max(.01, contact.hullRadiusMetres()) / 10))) : .19;
-            if (fleet) {
-                size = Math.min(.30, size);
+            if (fleet && contact.sized()) {
+                size = TacticalPlot.fleetSize(2 * contact.hullRadiusMetres(), view.range);
             }
             var shell = dev.voidcraft.adapter.fabric.client.sensor.HullSilhouetteClientState
                     .shown(contact.token(), f.science);
             double heading = contact.velocityKnown() ? Math.atan2(contact.velocityX(), contact.velocityZ()) : 0;
             if (!table.miniature(shell.map(s -> ContactMeshes.of(s, true)).orElse(null), px, py, pz, heading,
-                    size, colour, location)) {
+                    size, colour, location, fleet, false)) {
                 continue;
             }
-            if (contact.selected() && !fleet) {
+            if (fleet) {
+                table.fleetMark(px, pz, side, colour, contact.selected());
+            } else if (contact.selected()) {
                 table.bearing(px, pz, colour);
             }
-            pins.add(new MapPin(contact, location[0], location[1], location[3] * size * .5, colour));
+            pins.add(new MapPin(contact, location[0], location[1], location[3] * size * .5, colour, side));
         }
-        if (!fleet) {
-            plotEffects.draw(table, g, e);
-        }
+        plotEffects.draw(table, g, chart);
         table.finishPlot();
         if (fleet) {
             g.pass(BridgePrograms.GLASS);
             if (Double.isFinite(ownX) && f.seatDesignates()) {
                 for (var pin : pins) {
                     if (pin.contact().token().equals(f.designated.token())) {
-                        orderLine(ownX, ownY - g.u(9), pin.x(), pin.y(), GREEN);
+                        orderLine(ownX, ownY - g.u(13.5), pin.x(), pin.y(), FLEET_INK[0]);
                     }
                 }
             }
@@ -2049,34 +2059,28 @@ final class BridgeTactical {
             var contact = pin.contact();
             double x = pin.x(), y = pin.y();
             int colour = pin.colour();
-            if (contact.selected()) {
+            if (contact.selected() && !fleet) {
                 double rx = Math.max(g.u(9), pin.radius() * .8), ry = Math.max(g.u(8), pin.radius() * .55);
+                double arm = Math.min(10 * g.k, .7 * Math.min(rx, ry));
                 for (int k = 0; k < 4; k++) {
                     int sx = k % 2 == 0 ? -1 : 1, sy = k < 2 ? -1 : 1;
                     double u = x + sx * rx, v = y + sy * ry;
-                    g.p.line(u, v, u - sx * g.u(5), v, colour, 1, g.k);
-                    g.p.line(u, v, u, v - sy * g.u(5), colour, 1, g.k);
+                    g.p.line(u, v, u - sx * arm, v, colour, 1, 1.2 * g.k);
+                    g.p.line(u, v, u, v - sy * arm, colour, 1, 1.2 * g.k);
                 }
             }
             int extent = g.u(13);
             Box dot = new Box((int) x - extent, (int) y - extent, 2 * extent, 2 * extent);
             mapKey(dot, contact);
-            int side = fleet && member(contact.token().value()) ? 1 : contact.relation()
-                    .map(relation -> switch (relation) {
-                case FRIENDLY -> 2;
-                case NEUTRAL -> 3;
-                case HOSTILE -> 4;
-                case SUSPECT -> 5;
-            }).orElse(-1);
+            int side = pin.side();
             String caption = TacticalHoloFrame.tokenLabel(contact).getString();
-            if (fleet && side >= 0) {
-                caption = sideName(side) + " " + caption;
-            }
-            boolean disabled = !fleet && !scienceMap && fightState(contact) == FightState.DISABLED;
-            int w = g.u(Math.max(disabled ? length(t("disabled")) + 6 : 24, length(caption) + (fleet ? 19 : 8)));
-            int h = g.u(disabled ? 24 : 13);
+            boolean disabled = (fleet || !scienceMap) && fightState(contact) == FightState.DISABLED;
+            int extra = fleet ? 26 + (side >= 0 ? length(sideName(side)) : 0) : 8;
+            int w = g.u(Math.max(disabled ? length(t("disabled")) + 6 : 24, length(caption) + extra));
+            int h = g.u(disabled ? (fleet ? 27 : 24) : 13);
             int baseX = Math.max(box.x() + 3, Math.min(box.right() - w - 3, (int) x - w / 2));
-            int baseY = (int) (y - Math.min(g.u(26), pin.radius() * .55) - g.u(disabled ? 27 : 16));
+            int baseY = fleet ? (int) Math.max(box.y() + g.u(40), y - pin.radius() * .9 - g.u(24))
+                    : (int) (y - Math.min(g.u(26), pin.radius() * .55) - g.u(disabled ? 27 : 16));
             Box label = null;
             double cost = Double.MAX_VALUE;
             for (int row = -5; row <= 6; row++) {
@@ -2103,7 +2107,7 @@ final class BridgeTactical {
             }
             int pad = g.u(2);
             placed.add(new Box(label.x() - pad, label.y() - pad, w + 2 * pad, h + 2 * pad));
-            if (fleet || Math.abs(label.x() - baseX) > 2 || Math.abs(label.y() - baseY) > g.u(20)) {
+            if (Math.abs(label.x() - baseX) > 2 || Math.abs(label.y() - baseY) > g.u(20)) {
                 g.p.line(label.x() + w * .5, label.y() + h * .5, x, y, colour, .57, .68 * g.k);
             }
             labels.add(new MapLabel(pin, label, caption, side, disabled));
@@ -2125,20 +2129,31 @@ final class BridgeTactical {
             String caption = entry.text();
             Box plate = label;
             if (entry.disabled()) {
-                int width = g.u(Math.max(24, length(caption) + 8));
+                int width = fleet ? w : g.u(Math.max(24, length(caption) + 8));
                 plate = new Box(label.x() + (w - width) / 2, label.y(), width, g.u(13));
             }
             g.surface(plate, colour, blend(0x08161f, colour, contact.selected() ? .45 : .12),
                     0x040a10, .92, contact.selected() ? 1 : .75, false);
-            if (fleet) {
-                sideIcon(side, label.x() + g.u(7), label.y() + h * .5, colour);
-            }
-            int padding = fleet ? g.u(10) : 0;
             double mid = label.y() + plate.h() * .5;
-            g.print(caption, label.x() + (w + padding) * .5, mid, w - 4 - padding,
-                    1, contact.selected() ? WHITE : colour, 1);
+            int ink = contact.selected() ? WHITE : colour;
+            if (fleet) {
+                sideIcon(side, label.x() + 6.5 * g.k, mid, colour);
+                double start = label.x() + 15 * g.k;
+                if (side >= 0) {
+                    String word = sideName(side);
+                    double span = (length(word) + 6) * g.k;
+                    g.fill(label.x() + 12 * g.k, label.y() + g.k, span, 11 * g.k,
+                            colour, contact.selected() ? .55 : .32);
+                    g.text(word, start, mid, span, WHITE);
+                    start += span;
+                }
+                g.text(caption, start, mid, label.right() - start - 2 * g.k, ink);
+            } else {
+                g.print(caption, label.x() + w * .5, mid, w - 4, 1, ink, 1);
+            }
             if (entry.disabled()) {
-                g.print(t("disabled"), label.x() + w * .5, mid + g.u(11), w - 4, 1, GOLD, 1);
+                g.print(t(fleet ? "cant_fight" : "disabled"), label.x() + w * .5,
+                        mid + g.u(fleet ? 15 : 11), w - 4, 1, GOLD, 1);
             }
             mapKey(label, contact);
         }
@@ -2149,16 +2164,19 @@ final class BridgeTactical {
         if (fleet) {
             fleetHint(box);
             g.surface(legend, DARK, 0x04101a, 0x02060a, .75, .2, false);
-            int[] tints = {GREEN, 0x42efc0, 0xa9caff, 0xe6dbb9, RED};
-            for (int i = 0; i < tints.length; i++) {
+            for (int i = 0; i < FLEET_INK.length; i++) {
                 int at = legend.y() + g.u(7 + i * 11);
-                sideIcon(i, legend.x() + g.u(8), at, tints[i]);
-                g.text(sideName(i), legend.x() + g.u(16), at, legend.w() - g.u(19), tints[i]);
+                sideIcon(i, legend.x() + g.u(8), at, fleetInk(i));
+                g.text(sideName(i), legend.x() + g.u(16), at, legend.w() - g.u(19), fleetInk(i));
             }
-            double width = 500 * .92 / view.range * Math.min(box.w() * 1.68, box.h() * 1.62) * view.shownZoom / 3.5;
-            if (width < box.w() * .72) {
-                g.p.line(10, box.bottom() - 10, 10 + width, box.bottom() - 10, CYAN, .95, 1);
-                g.text("500 M", 14 + width, box.bottom() - 10, 70, INK);
+            int step = TacticalPlot.step(view.range);
+            double width = step * .92 / view.range * Math.min(box.w() * 1.68, box.h() * 1.62) * view.shownZoom / 3.5;
+            double x = box.x() + 8 * g.k, y = box.bottom() - 14 * g.k;
+            if (width < box.w() - 65 * g.k) {
+                g.fill(x, y, width, 1.4 * g.k, CYAN, .9);
+                g.fill(x, y - 3 * g.k, 1.2 * g.k, 6 * g.k, CYAN, .9);
+                g.fill(x + width, y - 3 * g.k, 1.2 * g.k, 6 * g.k, CYAN, .9);
+                g.text(step + " M", x + width + 5 * g.k, y + .5 * g.k, 50 * g.k, CYAN);
             }
         } else {
             shipsKey(box);
@@ -2180,6 +2198,19 @@ final class BridgeTactical {
         }
     }
 
+    private static final int[] FLEET_INK = {0x62f59a, 0x5cf2c4, 0x6fa8ff, 0xe9d9a0, 0xff4b57};
+
+    private int fleetInk(int side) {
+        if (f.config.colorSafePalette() && side >= 2) {
+            return f.relationRgb(switch (side) {
+                case 2 -> dev.voidcraft.model.sensor.IffRelation.FRIENDLY;
+                case 3 -> dev.voidcraft.model.sensor.IffRelation.NEUTRAL;
+                default -> dev.voidcraft.model.sensor.IffRelation.HOSTILE;
+            });
+        }
+        return FLEET_INK[side];
+    }
+
     private static String sideName(int side) {
         return switch (side) {
             case 0 -> t("you");
@@ -2193,17 +2224,24 @@ final class BridgeTactical {
 
     private void sideIcon(int side, double x, double y, int colour) {
         double r = g.k * 3.4;
-        switch (side) {
-            case 0 -> g.p.ring(x, y, r * .5, colour, 1, r);
-            case 1 -> {
-                g.p.ring(x, y, r, colour, 1, g.k);
-                g.fill(x - g.k, y - g.k, 2 * g.k, 2 * g.k, colour, 1);
+        if (side < 0 || side > 4) {
+            g.print("?", x, y, 2 * r, 1, colour, 1);
+            return;
+        }
+        int count = side == 0 ? 12 : side == 1 ? 16 : side == 4 ? 3 : 4;
+        double turn = side == 4 ? Math.PI : side == 2 ? Math.PI / 4 : 0;
+        double step = 2 * Math.PI / count;
+        for (int i = 0; i < count; i++) {
+            double a = turn + i * step, b = a + step;
+            double ax = Math.sin(a) * r, ay = -Math.cos(a) * r;
+            double bx = Math.sin(b) * r, by = -Math.cos(b) * r;
+            if (side != 0) {
+                g.stroke(x + ax, y + ay, x + bx, y + by, 1.3 * g.k, colour, 1);
             }
-            case 2 -> g.p.outline(new double[] {x - r, y - r, x + r, y - r, x + r, y + r, x - r, y + r},
-                    4, colour, 1, g.k);
-            case 3 -> diamond((int) x, (int) y, colour);
-            case 4 -> g.p.outline(new double[] {x - r, y - r, x + r, y - r, x, y + r}, 3, colour, 1, g.k);
-            default -> g.print("?", x, y, 2 * r, 1, colour, 1);
+            if (side < 2) {
+                double k = side == 0 ? .9 : .35;
+                g.p.quad(x, y, x + ax * k, y + ay * k, x + bx * k, y + by * k, x, y, colour, 1);
+            }
         }
     }
 
@@ -3189,14 +3227,17 @@ final class BridgeTactical {
             }
         }
         if (a != null && b != null && to > 0) {
-            orderLine(a.x(), a.y(), b.x(), b.y(), 0x42efc0);
+            orderLine(a.x(), a.y(), b.x(), b.y(), FLEET_INK[1]);
         }
     }
 
     private void orderLine(double ax, double ay, double bx, double by, int tint) {
-        g.p.line(ax, ay, bx, by, tint, .8, g.k);
-        double u = f.config.motionReduced() ? .5 : g.time % 1;
-        g.p.ring(ax + u * (bx - ax), ay + u * (by - ay), g.k * 2, WHITE, .9, g.k);
+        double seconds = f.config.motionReduced() ? 0 : g.time;
+        for (int i = 0; i < 18; i++) {
+            double p = i / 18., q = (i + 1) / 18.;
+            g.p.line(ax + (bx - ax) * p, ay + (by - ay) * p, ax + (bx - ax) * q, ay + (by - ay) * q,
+                    tint, .9 * TacticalPlot.orderLight(i, seconds), 1.15 * g.k);
+        }
     }
 
     private boolean linking;

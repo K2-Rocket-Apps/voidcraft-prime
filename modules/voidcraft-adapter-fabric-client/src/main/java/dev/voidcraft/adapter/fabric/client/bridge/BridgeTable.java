@@ -281,7 +281,7 @@ final class BridgeTable {
         emitter(-.62, 1, true, CYAN);
         if (!fleet) {
             for (double metres : new double[] {150, 400, 900}) {
-                double r = rangeRadius(metres);
+                double r = TacticalPlot.rangeRadius(metres);
                 loop(r, -.616, r, 96, CYAN, .35, .65 * g.k);
                 if (metres >= 400 && project(-r * .707, -.62, -r * .707, a)) {
                     g.pass(BridgePrograms.GLASS);
@@ -308,18 +308,47 @@ final class BridgeTable {
         return project(x, y, z, out) && area.holds(out[0], out[1]);
     }
 
-    static double rangeRadius(double metres) {
-        return Math.log1p(metres / 120) / Math.log1p(1300 / 120.0) * .92;
+    void fleetGrid(double ownX, double ownZ, double range) {
+        double step = TacticalPlot.step(range) * .92 / range;
+        for (int i = 1; i <= 4 && step * i <= 1.05; i++) {
+            floorMark(ownX, ownZ, step * i, CYAN, .22, 64, 0, .55 * g.k);
+        }
+        for (int i = -3; i <= 3; i++) {
+            double q = i * .25, h = Math.sqrt(1 - q * q);
+            line(q, -.618, -h, q, -.618, h, CYAN, .07, .45 * g.k);
+            line(-h, -.618, q, h, -.618, q, CYAN, .07, .45 * g.k);
+        }
+    }
+
+    void fleetMark(double x, double z, int side, int tint, boolean selected) {
+        g.pass(BridgePrograms.PROJECTION);
+        if (side == 0) {
+            loopAt(x, z, .04, tint, .9);
+        } else if (side >= 1 && side <= 4) {
+            int count = side == 4 ? 3 : side == 1 ? 24 : 4;
+            double turn = side == 4 ? Math.PI : side == 2 ? Math.PI / 4 : 0;
+            floorMark(x, z, .045, tint, .95, count, turn, .9 * g.k);
+            if (side == 1 && project(x, -.614, z, a)) {
+                g.p.bloom(a[0], a[1], g.k * 2, tint, .76);
+            }
+        }
+        if (selected) {
+            double wave = g.f.config.motionReduced() ? .5 : (g.time * .9) % 1;
+            loopAt(x, z, .05 + wave * .08, tint, 1 - wave);
+        }
     }
 
     boolean miniature(BoxMesh mesh, double x, double y, double z, double heading, double length, int tint,
-            double[] point) {
-        if (!project(x, y, z, point) || !project(x, -.62, z, a)) {
+            double[] point, boolean fleet, boolean own) {
+        if (!project(x, y, z, point)) {
             return false;
         }
         g.pass(BridgePrograms.PROJECTION);
-        g.p.line(a[0], a[1], point[0], point[1], tint, .65, .7 * g.k);
-        loopAt(x, z, .055, tint, .9);
+        double stem = fleet ? length * .2 : own ? .06 : .05;
+        line(x, -.62, z, x, y - stem, z, tint, (own ? .7 : .6) - (fleet ? .1 : 0), (fleet ? .6 : .75) * g.k);
+        if (!fleet && !own) {
+            loopAt(x, z, .055, tint, .9);
+        }
         if (mesh == null) {
             g.p.ring(point[0], point[1], 4 * g.k, tint, .93, 1.15 * g.k);
             return true;
@@ -364,10 +393,16 @@ final class BridgeTable {
     }
 
     private void loopAt(double x, double z, double radius, int colour, double opacity) {
-        for (int i = 0; i < 24; i++) {
-            double t = i * Math.PI / 12, u = t + Math.PI / 12;
-            line(x + radius * Math.cos(t), -.615, z + radius * Math.sin(t),
-                    x + radius * Math.cos(u), -.615, z + radius * Math.sin(u), colour, opacity, .65 * g.k);
+        floorMark(x, z, radius, colour, opacity, 24, 0, .65 * g.k);
+    }
+
+    private void floorMark(double x, double z, double radius, int colour, double opacity, int count,
+            double turn, double width) {
+        double step = 2 * Math.PI / count;
+        for (int i = 0; i < count; i++) {
+            double t = turn + i * step, u = t + step;
+            line(x + radius * Math.sin(t), -.614, z + radius * Math.cos(t),
+                    x + radius * Math.sin(u), -.614, z + radius * Math.cos(u), colour, opacity, width);
         }
     }
 

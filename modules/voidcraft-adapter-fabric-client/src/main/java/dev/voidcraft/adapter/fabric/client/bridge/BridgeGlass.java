@@ -406,7 +406,7 @@ final class BridgeGlass {
         stroke(x, y + c, x + c, y, width, colour, opacity);
     }
 
-    private void stroke(double x, double y, double u, double v, double width, int tint, double alpha) {
+    void stroke(double x, double y, double u, double v, double width, int tint, double alpha) {
         double length = Math.hypot(u - x, v - y);
         if (length > .000001) {
             double a = (y - v) * width / (2 * length), b = (u - x) * width / (2 * length);

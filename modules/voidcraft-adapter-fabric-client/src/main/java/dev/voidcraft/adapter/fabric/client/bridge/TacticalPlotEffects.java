@@ -10,7 +10,7 @@ final class TacticalPlotEffects {
     private final ProjectilePose pose = new ProjectilePose();
     private final double[] start = new double[4], end = new double[4];
 
-    void draw(BridgeTable table, BridgeGlass g, double reveal) {
+    void draw(BridgeTable table, BridgeGlass g, TacticalPlot chart) {
         g.pass(BridgePrograms.PROJECTION);
         long tick = ProjectileClientState.tick();
         double partial = ProjectileClientState.partialTick(Minecraft.getInstance().getFrameTime());
@@ -18,7 +18,7 @@ final class TacticalPlotEffects {
         ProjectileClientState.tracks().forEachTrack(track -> {
             if (!track.expired(tick)) {
                 track.sample(tick, partial, pose);
-                if (spot(table, g.f, reveal, pose.worldX(), pose.worldY(), pose.worldZ(), start)) {
+                if (spot(table, chart, pose.worldX(), pose.worldY(), pose.worldZ(), start)) {
                     g.p.bloom(start[0], start[1], g.k * 5, 0xff8a4c, .8 * gain);
                     g.fill(start[0] - g.k, start[1] - g.k, 2 * g.k, 2 * g.k, 0xffcc8c, gain);
                 }
@@ -32,18 +32,15 @@ final class TacticalPlotEffects {
             var span = shot.worldSpan().orElseThrow();
             var a = span.origin();
             var b = span.endpoint();
-            if (spot(table, g.f, reveal, a.x(), a.y(), a.z(), start)
-                    && spot(table, g.f, reveal, b.x(), b.y(), b.z(), end)) {
+            if (spot(table, chart, a.x(), a.y(), a.z(), start)
+                    && spot(table, chart, b.x(), b.y(), b.z(), end)) {
                 g.p.line(start[0], start[1], end[0], end[1], 0xff9868, gain * shot.beamBrightness(now, partial), g.k);
             }
         }
     }
 
-    private static boolean spot(BridgeTable table, TacticalHoloFrame f, double reveal, double x, double y,
-            double z, double[] out) {
-        double dx = x - f.ownX, dz = z - f.ownZ;
-        double d = Math.max(.000001, Math.hypot(dx, dz)), r = BridgeTable.rangeRadius(d);
-        return table.spot(dx / d * r * reveal, -.28 + (y - f.ownY) / Math.max(150, d) * r * .75,
-                dz / d * r * reveal, out);
+    private static boolean spot(BridgeTable table, TacticalPlot chart, double x, double y, double z, double[] out) {
+        var p = chart.at(x, y, z);
+        return table.spot(p.x(), p.y(), p.z(), out);
     }
 }
