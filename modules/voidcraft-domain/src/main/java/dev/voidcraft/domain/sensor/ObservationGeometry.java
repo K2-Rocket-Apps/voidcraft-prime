@@ -1,6 +1,7 @@
 package dev.voidcraft.domain.sensor;
 
 import dev.voidcraft.model.sensor.IffRelation;
+import dev.voidcraft.model.shield.ShieldRegion;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -22,9 +23,11 @@ import java.util.Optional;
  * @param bearingDegrees direction from the observer, 0 to 360 exclusive
  * @param underWay whether the target is moving appreciably
  * @param relation what the observer's ship believes the target to be, empty when nothing assessed it
+ * @param aspect which shield region faces the observing ship, if resolved by its own survey
  */
 public record ObservationGeometry(
-        double rangeMetres, double bearingDegrees, boolean underWay, Optional<IffRelation> relation) {
+        double rangeMetres, double bearingDegrees, boolean underWay, Optional<IffRelation> relation,
+        Optional<ShieldRegion> aspect) {
 
     public ObservationGeometry {
         if (!Double.isFinite(rangeMetres) || rangeMetres < 0.0) {
@@ -35,6 +38,13 @@ public record ObservationGeometry(
                     "bearing must be 0..360 exclusive, got " + bearingDegrees);
         }
         Objects.requireNonNull(relation, "relation");
+        Objects.requireNonNull(aspect, "aspect");
+    }
+
+    /** A return without a fitted shield aspect. */
+    public ObservationGeometry(double rangeMetres, double bearingDegrees, boolean underWay,
+            Optional<IffRelation> relation) {
+        this(rangeMetres, bearingDegrees, underWay, relation, Optional.empty());
     }
 
     /**

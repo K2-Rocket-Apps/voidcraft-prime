@@ -3669,6 +3669,7 @@
   "voidcraft.tactical.bridge.hurt_fighting": "HURT, STILL FIGHTING",
   "voidcraft.tactical.bridge.deep_scanned": "DEEP SCANNED",
   "voidcraft.tactical.bridge.toward_you": "TOWARD YOU",
+  "voidcraft.tactical.bridge.down": "DOWN",
   "voidcraft.tactical.bridge.last_hit": "LAST HIT",
   "voidcraft.tactical.bridge.polar": "POLAR",
   "voidcraft.tactical.bridge.not_read": "NOT READ",

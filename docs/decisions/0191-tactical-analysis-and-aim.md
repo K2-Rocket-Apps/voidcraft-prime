@@ -58,3 +58,14 @@ scalar. The charge is still in permille. No extra rows are sent. A full bank sta
 ordinal order and a legacy partial reading cannot be assigned to a face. No contact
 with zero radiating faces gains a charge or frequency. Science keeps its existing
 numbers. A recipient must check the whole mask before treating an absent face as down.
+
+## Observer-facing shield sector
+
+A direct DEEP Tactical observation with a shield charge can carry one six-way
+SHIELD_ASPECT bucket. The server casts from the observing ship toward the fitted
+shield centre in target-local coordinates. No pose or observer position travels
+with it. A missing partition, an observer inside the bounds or a spoof omits it.
+Crew and alliance sharing discard this row. The desk uses a fresh tracked reading
+only when it can resolve the bank. A shot can hit a different sector, so a
+confirmed impact takes precedence for firing progress. This adds no channel or
+change to update cadence.

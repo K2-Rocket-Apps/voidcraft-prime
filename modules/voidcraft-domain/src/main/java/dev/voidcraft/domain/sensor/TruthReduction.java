@@ -72,6 +72,10 @@ public final class TruthReduction {
             if (field == KnowledgeField.HULL_INTEGRITY_BAND && !tactical) {
                 continue;
             }
+            if (field == KnowledgeField.SHIELD_ASPECT && (!tactical || geometry.aspect().isEmpty()
+                    || countOf(believed, KnowledgeField.SHIELD_REGION_CHARGE) == 0)) {
+                continue;
+            }
             if (!row.disclosedTo(tier, grants)) {
                 continue;
             }
@@ -149,6 +153,7 @@ public final class TruthReduction {
             ContactEstimate estimate,
             ObservationGeometry geometry) {
         return switch (field) {
+            case SHIELD_ASPECT -> List.of(new DisclosedValue.Bucket(geometry.aspect().orElseThrow().ordinal(), 6));
             case PRESENCE -> List.of(DisclosedValue.Existence.PRESENT);
             case BEARING ->
                     List.of(bucketOf(field, geometry.bearingDegrees(), 360.0, precision));

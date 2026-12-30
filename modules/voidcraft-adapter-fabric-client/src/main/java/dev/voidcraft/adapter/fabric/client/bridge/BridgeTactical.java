@@ -1104,6 +1104,7 @@ final class BridgeTactical {
         g.right(t("not_read"), r, y + g.u(32), w * .55, DIM);
         g.text(t("shield"), l, y + g.u(43), g.u(38), DIM);
         int[] order = {2, 0, 3, 1, 4, 5};
+        int near = toward();
         double step = (r - bar + g.k) / 6.;
         for (int i = 0; i < 6; i++) {
             int side = order[i];
@@ -1124,22 +1125,29 @@ final class BridgeTactical {
             } else {
                 g.print("?", left + step / 2, y + g.u(43), step, .83, DIM, 1);
             }
+            if (near == side) {
+                double a = left - .8 * g.k, edge = left + step - .2 * g.k;
+                double start = y + 38.2 * g.k, end = y + 47.8 * g.k;
+                g.p.outline(new double[] {a, start, edge, start, edge, end, a, end}, 4, WHITE, .95, g.k);
+            }
             if (info) {
                 int v = y + g.u(65 + i * 9);
-                g.text(faceName(side), l, v, w * .40, DIM);
+                g.text(faceName(side), l, v, w * .40, near == side ? WHITE : INK);
+                if (near == side) {
+                    g.fill(bar - 3 * g.k, v - 3 * g.k, 1.5 * g.k, 6 * g.k, WHITE, .9);
+                }
                 g.fill(bar, v - g.u(2), span, g.u(4), DIM, .25);
                 if (pct >= 0) {
                     g.fill(bar, v - g.u(2), span * levels[side], g.u(4), faceInk(side, pct), 1);
                 }
-                g.right(pct < 0 ? "?" : pct + "%", r, v, g.u(28), WHITE);
+                g.right(pct < 0 ? "?" : pct == 0 ? t("down") : Long.toString(pct), r, v, g.u(28),
+                        pct == 0 ? RED : near == side ? WHITE : INK);
             }
         }
-        var struck = currentImpact().flatMap(FireResult::face);
-        int side = struck.map(Enum::ordinal).orElse(-1);
+        int side = near >= 0 ? near : currentImpact().flatMap(FireResult::face).map(Enum::ordinal).orElse(-1);
         long pct = side < 0 ? -1 : facePercent(side);
-        String value = side < 0 ? "?" : faceName(side) + " " + (pct < 0 ? "?" : pct + "%");
-        g.text(t(side < 0 ? "toward_you" : "last_hit"), l, y + g.u(54), w * .5, DIM);
-        g.right(value, r, y + g.u(54), w * .49, pct == 0 ? RED : WHITE);
+        g.text(t(near >= 0 || side < 0 ? "toward_you" : "last_hit"), l, y + g.u(54), w * .5, DIM);
+        g.right(faceValue(side, pct), r, y + g.u(54), w * .49, pct == 0 ? RED : WHITE);
         g.p.unclip();
         int top = card.bottom() + g.u(6);
         int space = box.bottom() - top - g.u(4);
@@ -1208,19 +1216,25 @@ final class BridgeTactical {
                 side = i;
             }
         }
-        metric(inner, y + g.u(89), t("weakest_side"), side < 0 ? "?" : faceName(side) + " " + min + "%", GOLD);
-        metric(inner, y + g.u(101), t("sides_down"), !complete ? "?" : down == 0 ? t("none") : Integer.toString(down),
-                down == 0 ? WHITE : RED);
+        int near = toward();
+        long charge = near < 0 ? -1 : facePercent(near);
+        metric(inner, y + g.u(89), t("toward_you"), faceValue(near, charge), charge == 0 ? GREEN : 0x45c8ff);
+        if (charge >= 0) {
+            g.fill(x, y + g.u(94), inner.w() * charge / 100., g.u(2), 0x45c8ff, 1);
+        }
+        metric(inner, y + g.u(102), t("weakest_side"), faceValue(side, min), min == 0 ? GREEN : GOLD);
+        metric(inner, y + g.u(113), t("sides_down"), !complete ? "?" : down == 0 ? t("none") : down + " " + t("of") + " 6",
+                down == 0 ? GOLD : GREEN);
         long emitters = parts.stream().filter(p -> p.type() == SubsystemClass.SHIELD_EMITTER).count();
         String operational = working(SubsystemClass.SHIELD_EMITTER);
         if (emitters > 0 && !operational.equals("?")) {
             long live = parts.stream().filter(p -> p.type() == SubsystemClass.SHIELD_EMITTER && p.hp() > 0).count();
             operational = live + " " + t("of") + " " + emitters + " " + t("working");
         }
-        metric(inner, y + g.u(113), t("emitters"), operational, WHITE);
-        g.text(t("weak_spots"), x, y + g.u(130), r - x, CYAN);
+        metric(inner, y + g.u(124), t("emitters"), operational, WHITE);
+        g.text(t("weak_spots"), x, y + g.u(138), r - x, CYAN);
         var weak = parts.stream().filter(part -> part.hp() >= 0).min(java.util.Comparator.comparingLong(Part::hp));
-        g.text(weak.map(part -> upper(tooltip(part))).orElse(t("scan_her_first")), x, y + g.u(142), r - x, GOLD);
+        g.text(weak.map(part -> upper(tooltip(part))).orElse(t("scan_her_first")), x, y + g.u(149), r - x, GOLD);
         g.p.unclip();
     }
 
@@ -1276,9 +1290,8 @@ final class BridgeTactical {
             boolean blocked = strikingShield();
             title = blocked ? t("breaking_shield") : index >= 0 && index < parts.size()
                     ? t("hitting") + " " + upper(parts.get(index).name()) : t("firing");
-            var side = currentImpact().flatMap(FireResult::face);
-            if (blocked && side.isPresent() && facePercent(side.get().ordinal()) >= 0) {
-                int code = side.get().ordinal();
+            int code = impactOrFacing();
+            if (blocked && code >= 0 && facePercent(code) >= 0) {
                 String face = faceName(code);
                 String label = face.substring(0, 1) + face.substring(1).toLowerCase(Locale.ROOT);
                 sub = Component.translatable("voidcraft.tactical.bridge.shield_left", label,
@@ -1573,8 +1586,8 @@ final class BridgeTactical {
         double value;
         String shown;
         if (shielded) {
-            var face = currentImpact().flatMap(FireResult::face);
-            long percent = face.map(side -> facePercent(side.ordinal())).orElse(-1L);
+            int face = impactOrFacing();
+            long percent = face < 0 ? -1 : facePercent(face);
             shown = percent < 0 ? shield() : percent + "%";
             var band = f.target.readings().shield();
             value = percent >= 0 ? percent / 100.0 : band.bandCount() == 0 ? 0
@@ -1607,6 +1620,27 @@ final class BridgeTactical {
             case 4 -> t("top");
             default -> t("belly");
         };
+    }
+
+    private static String faceValue(int side, long percent) {
+        return side < 0 ? "?" : faceName(side) + " " + (percent < 0 ? "?" : percent == 0 ? t("down") : percent + "%");
+    }
+
+    private int impactOrFacing() {
+        return currentImpact().flatMap(FireResult::face).map(Enum::ordinal).orElseGet(this::toward);
+    }
+
+    private int toward() {
+        var report = contact(f);
+        if (report == null || report.tier() != dev.voidcraft.model.sensor.ScanTier.DEEP
+                || report.state() != dev.voidcraft.model.sensor.ContactState.TRACKED
+                || report.provenance() != dev.voidcraft.model.sensor.Provenance.OWN_SENSORS
+                || f.reportHeldTicks > 40 || report.ageTicks() > 40 - f.reportHeldTicks) {
+            return -1;
+        }
+        var rows = report.entriesOf(dev.voidcraft.model.sensor.KnowledgeField.SHIELD_ASPECT);
+        return rows.size() == 1 && rows.getFirst().value() instanceof dev.voidcraft.model.sensor.DisclosedValue.Bucket b
+                && b.bucketCount() == 6 && facePercent(b.index()) >= 0 ? b.index() : -1;
     }
 
     private long facePercent(int side) {
@@ -2828,7 +2862,8 @@ final class BridgeTactical {
             var hull = f.target.readings().hull();
             // A hit identifies its own face. Without one, the facing is immaterial only if all
             // six readings agree. Otherwise retain the reported strength band.
-            long charge = currentImpact().flatMap(FireResult::face)
+            int near = toward();
+            long charge = near >= 0 ? facePercent(near) : currentImpact().flatMap(FireResult::face)
                     .map(side -> facePercent(side.ordinal())).orElseGet(this::commonCharge);
             String strength = charge >= 0 ? charge + "%" : shield.bandIndex().isEmpty() ? shield()
                     : percentBand(shield.bandIndex().getAsInt(), shield.bandCount());

@@ -251,6 +251,9 @@ public final class DisclosureMatrix {
         // gate of one entry; the console view's own cap holds the tracks (TransporterConsoleView.MAX_TRACKS, 16).
         put(rows, KnowledgeField.PERSONNEL_TRACKS, absent(), absent(), exact(), transporter(), 1,
                 0, 0, 2);
+        // Observer-relative. No rotation, model coordinates or continuous angles leave the server.
+        put(rows, KnowledgeField.SHIELD_ASPECT, absent(), absent(), banded(), weapons(), 1,
+                0, 6, 0);
         return new DisclosureMatrix(rows);
     }
 

@@ -5,6 +5,7 @@ import dev.voidcraft.model.helm.HullBox;
 import dev.voidcraft.model.sensor.SensorCapability;
 import dev.voidcraft.model.sensor.SensorGeometry;
 import dev.voidcraft.model.shield.ShieldFieldGeometry;
+import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
@@ -19,6 +20,22 @@ record SurveyRegion(Partition partition, HullArea area, ModelPoint face) {
 
     /** A rotation or translation of the ship never changes which cells belong to a region. */
     record Partition(ModelPoint centre, ModelVector half) {
+        /** Sector intersected by a ray from the observing hull to the fitted shield centre. */
+        Optional<ShieldRegion> toward(ModelPoint observer) {
+            var v = observer.minus(centre);
+            var unit = new ModelVector(v.x() / half.x(), v.y() / half.y(), v.z() / half.z());
+            double best = 1;
+            ShieldRegion face = null;
+            for (var region : ShieldRegion.DEFAULT_TIE_ORDER) {
+                double score = region.outwardAxis().dot(unit);
+                if (score > best) {
+                    best = score;
+                    face = region;
+                }
+            }
+            return Optional.ofNullable(face);
+        }
+
         HullArea containing(BlockCell cell) {
             ModelVector offset = cell.centreInModel().minus(centre);
             double fraction = half.x() >= half.z() ? offset.x() / half.x() : offset.z() / half.z();

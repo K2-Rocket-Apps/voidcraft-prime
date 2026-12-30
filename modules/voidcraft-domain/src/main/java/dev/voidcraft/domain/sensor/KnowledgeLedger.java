@@ -514,7 +514,8 @@ public final class KnowledgeLedger {
             boolean sameHull) {
         List<BelievedField> kept = new ArrayList<>(believed.size());
         for (BelievedField field : believed) {
-            if (!field.survivesAt(tier)) {
+            // Each gunner earns the current facing on their own direct sweep.
+            if (!field.survivesAt(tier) || field.field() == KnowledgeField.SHIELD_ASPECT) {
                 continue;
             }
             // A network label indexes just the originating seat's own discovery. A peer earns its own

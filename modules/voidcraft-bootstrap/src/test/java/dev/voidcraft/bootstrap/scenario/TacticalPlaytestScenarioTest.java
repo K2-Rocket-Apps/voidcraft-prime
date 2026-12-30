@@ -102,6 +102,8 @@ class TacticalPlaytestScenarioTest {
         var plot = harness.knowledge.knowledgeOf(id).orElseThrow();
         assertTrue(harness.runUntil(manager, 900, () -> plot.of(strake)
                 .map(record -> record.tier() == ScanTier.DEEP).orElse(false)) < 900);
+        assertTrue(plot.of(strake).orElseThrow().believed().stream()
+                .anyMatch(field -> field.field() == dev.voidcraft.model.sensor.KnowledgeField.SHIELD_ASPECT));
         var power = new CommandPayload.TargetSelectionPayload(token, new AimSpec.Salvo(TargetGroup.POWER.bit()));
         var order = new CommandEnvelope(lead.session(), 2L, StationCommandKinds.TARGETING_SELECT, handle,
                 station.id(), CommandTarget.NONE, power);

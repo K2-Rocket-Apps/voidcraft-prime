@@ -131,5 +131,8 @@ public enum KnowledgeField {
      * transporter scan lock held. Never a contact field: tracks travel only in the console's own view, built per
      * observer by {@code PersonnelSensing}, and this row is the gate it reads. Appended last.
      */
-    PERSONNEL_TRACKS
+    PERSONNEL_TRACKS,
+
+    /** One of six shield sectors facing the observing Tactical ship on its own deep return. */
+    SHIELD_ASPECT
 }

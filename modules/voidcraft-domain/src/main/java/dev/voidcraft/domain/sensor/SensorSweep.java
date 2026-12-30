@@ -25,6 +25,7 @@ import dev.voidcraft.model.sensor.SensorContribution;
 import dev.voidcraft.model.sensor.SensorGeometry;
 import dev.voidcraft.model.sensor.SensorSuiteMath;
 import dev.voidcraft.model.sensor.SuiteAssessment;
+import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ShipFrame;
@@ -377,8 +378,16 @@ public final class SensorSweep {
         boolean detailed = earned.entrySet().stream().anyMatch(e -> SurveyDetail.admits(
                 e.getValue().returned().tier(), e.getKey().context().grants()));
         var detail = detailed ? components.detail(scan.orElseThrow()) : SurveyDetail.EMPTY;
+        boolean gunner = panel || detailed && earned.entrySet().stream().anyMatch(e ->
+                SurveyDetail.admits(e.getValue().returned().tier(), e.getKey().context().grants())
+                        && !e.getKey().context().grants().contains(CommandDomain.SENSORS));
+        var aspect = gunner
+                ? truth.partitionOf(candidate.ship()).flatMap(box -> world.frameOf(candidate.ship())
+                        .filter(ShipFrame::isUnitScale)
+                        .flatMap(target -> box.toward(target.toModel(frame.worldAnchor()))))
+                : Optional.<ShieldRegion>empty();
         earned.forEach((knowledge, best) -> applyObservation(
-                knowledge, candidate, assembled, best, subsystems, area, detail, now, tally));
+                knowledge, candidate, assembled, best, subsystems, area, detail, aspect, now, tally));
     }
 
     /**
@@ -471,6 +480,7 @@ public final class SensorSweep {
             List<SubsystemIdentity> subsystems,
             Optional<HullArea> area,
             SurveyDetail detail,
+            Optional<ShieldRegion> aspect,
             TickStamp now,
             Tally tally) {
         ScanReturn returned = best.returned();
@@ -499,7 +509,7 @@ public final class SensorSweep {
         ContactEstimate estimate = estimateOf(candidate, best.sigmaMetres());
         ObservationGeometry geometry = new ObservationGeometry(
                 best.array().rangeMetres(), best.array().bearingDegrees(), underWay(candidate),
-                relations.relationOf(candidate.ship(), knowledge.context().ship()));
+                relations.relationOf(candidate.ship(), knowledge.context().ship()), aspect);
         List<BelievedField> believed = TruthReduction.reduce(
                 assembled, estimate, geometry, returned.tier(), knowledge.context().grants());
         PowerNetworkSurvey networks = PowerNetworkSurvey.NONE;
