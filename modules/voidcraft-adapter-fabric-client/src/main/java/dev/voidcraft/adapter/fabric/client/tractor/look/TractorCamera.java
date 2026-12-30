@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.client.tractor.look;
 
 import com.mojang.blaze3d.platform.Window;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.fabric.client.tractor.TractorEmitterClientState;
 import dev.voidcraft.adapter.fabric.client.tractor.look.BeamLives.Life;
 import dev.voidcraft.adapter.fabric.client.tractor.look.TractorCameraKeeper.Pair;
 import dev.voidcraft.adapter.fabric.client.tractor.look.TractorShots.Angle;
@@ -217,18 +218,33 @@ public final class TractorCamera {
         boolean calm = AccessibilityHolder.get().motionReduced();
         TractorReel.Told holds = FILM.holds();
         boolean lost = cut.shot() == Shot.SNAP || cut.shot() == Shot.ALARM;
+        // What the server said of the film's emitters: their numbers and heat, the exact strain, what charges.
+        TractorReadout.Readout told = readout();
         TractorMovieCard.Read read = holds.mode() == null ? null
-                : new TractorMovieCard.Read(TractorCaptions.mode(holds.mode()), FILM.metres(), List.of(),
-                        holds.strain(), OptionalInt.empty(), lost);
+                : new TractorMovieCard.Read(TractorCaptions.mode(holds.mode()), FILM.metres(), told.emitters(),
+                        holds.strain(), told.twentieths(), lost);
+        TractorMovieCard.Charge charge = told.charge().map(c -> new TractorMovieCard.Charge(c.booting()
+                ? TractorCaptions.say("booting") : TractorCaptions.charging(c.quick()), c.done(), c.left()))
+                .orElse(null);
         TractorMovieCard.View view = new TractorMovieCard.View(title, titled ? TractorCaptions.titleShows(now - opened)
                 : 0.0, TractorCaptions.of(cut.shot(), holds.beams(), FILM.metres()),
-                TractorCaptions.shows(cut.shot(), cut.age()), read, null, cut.shot() == Shot.ALARM,
+                TractorCaptions.shows(cut.shot(), cut.age()), read, charge, cut.shot() == Shot.ALARM,
                 TractorCaptions.say("view." + angle.name().toLowerCase(Locale.ROOT)), fades(now - turned, ANGLE),
                 Component.translatable("voidcraft.tractor_movie.hint", previous.getTranslatedKeyMessage(),
                         next.getTranslatedKeyMessage(), toggle.getTranslatedKeyMessage()), fades(now - opened, HINTS));
         Window window = Minecraft.getInstance().getWindow();
         TractorMovieCard.draw(TractorMovieCard.slate(graphics, Minecraft.getInstance().font, window.getGuiScale()),
                 window.getWidth(), window.getHeight(), view, now % 3600.0, calm);
+    }
+
+    private static TractorReadout.Readout readout() {
+        TractorFilm.Track track = FILM.track();
+        if (track == null) {
+            return new TractorReadout.Readout(List.of(), OptionalInt.empty(), java.util.Optional.empty());
+        }
+        return TractorReadout.of(List.copyOf(TractorEmitterClientState.emitters().forShip(track.source())),
+                track.lead(), track.second(), TractorEmitterClientState.tick(),
+                Minecraft.getInstance().getFrameTime());
     }
 
     /** @return 1 until shortly before that long, then less, then 0 */

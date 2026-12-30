@@ -1067,6 +1067,7 @@
   "voidcraft.tractor_movie.strain": "Strain",
   "voidcraft.tractor_movie.strain.of": "%s / 20",
   "voidcraft.tractor_movie.seconds": "%s s",
+  "voidcraft.tractor_movie.booting": "BOOTING",
   "voidcraft.tractor_movie.charging": "CHARGING",
   "voidcraft.tractor_movie.charging.quick": "EMITTER %s QUICK CHARGE",
   "voidcraft.tractor_movie.view.film": "View: the film",
