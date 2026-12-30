@@ -1306,9 +1306,11 @@ final class BridgeTactical {
             operational = live + " " + t("of") + " " + emitters + " " + hardwareState();
         }
         metric(inner, y + g.u(124), t("emitters"), operational, WHITE);
-        g.text(t("weak_spots"), x, y + g.u(138), r - x, CYAN);
-        var weak = parts.stream().filter(part -> part.hp() >= 0).min(java.util.Comparator.comparingLong(Part::hp));
-        g.text(weak.map(part -> upper(tooltip(part))).orElse(t("scan_her_first")), x, y + g.u(149), r - x, GOLD);
+        if (facts.h() >= g.u(155)) {
+            g.text(t("weak_spots"), x, y + g.u(138), r - x, CYAN);
+            var weak = parts.stream().filter(part -> part.hp() >= 0).min(java.util.Comparator.comparingLong(Part::hp));
+            g.text(weak.map(part -> upper(tooltip(part))).orElse(t("scan_her_first")), x, y + g.u(149), r - x, GOLD);
+        }
         g.p.unclip();
     }
 
@@ -1398,6 +1400,8 @@ final class BridgeTactical {
                 screen.confirmUntil = 0;
                 if (live && index == 4) {
                     screen.send(TacticalAimButtons.WHOLE);
+                } else if (live && selection != null && selection.whole() && !volley.active()) {
+                    screen.send(TacticalAimButtons.CENTRE);
                 }
             });
         }

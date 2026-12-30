@@ -78,10 +78,9 @@ final class TacticalCues {
             } else if (deep && (changed || !scanned)) {
                 play("scanned", .055f);
             } else if (!changed && !current.equals(aim) && frame.nowMs >= nextEffect) {
-                if (selection != null) {
-                    if (selection.whole()) {
-                        play("pickship", .11f);
-                    } else if (selection.networkIndex() != 0) {
+                // SHIP is a silent tab change in Tac. Only explicit part selections sound.
+                if (selection != null && !selection.whole()) {
+                    if (selection.networkIndex() != 0) {
                         play("picknet", .12f);
                     } else if (selection.parts() != 0 || selection.mapVersion() != 0) {
                         play("pickblock", .09f);

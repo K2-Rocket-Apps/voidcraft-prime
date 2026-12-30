@@ -876,7 +876,7 @@ final class BridgeTable {
             double x = a[0], y = a[1];
             int rgb = part.colour();
             int bus = 0;
-            boolean picked = part.picked(salvo);
+            boolean picked = salvo != null && salvo.whole() || part.picked(salvo);
             for (var network : networks) {
                 if (part.on(network) && screen.tab == 1) {
                     bus = network.index();
@@ -926,7 +926,7 @@ final class BridgeTable {
             double u = Math.min(1, Math.max(0, elapsed / .32)) - 1;
             double pop = Math.max(.05, 1 + u * u * (2.4 * u + 1.4));
             double landed = motion ? (f.nowMs - screen.focusAt) * .001 - .32 * stern : 1;
-            double alpha = picked ? 1 : salvo == null ? screen.tab == 2 ? 1 : .70 : salvo.whole() ? .16
+            double alpha = picked ? 1 : salvo == null ? screen.tab == 2 ? 1 : .70
                     : salvo.parts() != 0 || salvo.mapVersion() != 0 ? .45 : 0;
             if (screen.tab == 1 && bus == 0 && !picked) {
                 alpha = 0;
@@ -956,6 +956,15 @@ final class BridgeTable {
                 boolean damaged = part.hp() >= 0 && part.hp() <= 45;
                 boolean recent = damaged && impacts.recent(part.index(), f.nowMs, 1400);
                 int kind = dead ? 3 : hitNow ? 4 : recent ? 2 : damaged ? 3 : picked ? 1 : 0;
+                // Fade the completed order with the table. Intact hardware stays distinguishable.
+                if (dim > 0 && !firing && salvo != null && salvo.whole() && !salvo.destroy() && !hitNow) {
+                    double progress = dim / .45;
+                    rgb = blend(rgb, 0x101820, .78 * progress);
+                    alpha *= 1 - .20 * progress;
+                    if (!damaged && progress > .5) {
+                        kind = 0;
+                    }
+                }
                 cube(marker.x(), marker.y(), marker.z(), radius, rgb, alpha, kind);
             }
             if (picked && !dead) {
