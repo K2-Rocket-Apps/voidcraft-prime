@@ -73,9 +73,10 @@ public final class ComponentRegistry {
     private final Map<ShipKey, Map<CapabilityId, LinkedHashSet<ComponentKey>>> capabilityByShip =
             new LinkedHashMap<>();
     /**
-     * Each ship's live components that are impaired: not {@link ComponentOperatingState#OPERATIONAL}, or below full
-     * health. Kept by {@link #putLive} and {@link #removeLive}, the only writers of {@link #byId}, so it always names
-     * exactly the impaired records {@link #byId} holds and {@link #countImpairedByCapability} need not read the rest.
+     * Each ship's live components that are impaired: not {@link ComponentOperatingState#OPERATIONAL}, or with no
+     * health left ({@link dev.voidcraft.model.component.ComponentHealth#isIntact}). Kept by {@link #putLive} and
+     * {@link #removeLive}, the only writers of {@link #byId}, so it always names exactly the impaired records
+     * {@link #byId} holds and {@link #countImpairedByCapability} need not read the rest.
      */
     private final Map<ShipKey, Set<ComponentKey>> impairedByShip = new HashMap<>();
     /** Each ship's last change, as a number that only grows: see {@link #changeStamp}. */
@@ -784,9 +785,9 @@ public final class ComponentRegistry {
     }
 
     /**
-     * How many of {@link #byCapability} are impaired: not {@link ComponentOperatingState#OPERATIONAL}, or below full
-     * health. It is {@link #countByCapability} with that test, but reads only the ship's impaired components, which on
-     * an undamaged hull are none: a Helm console asks for her degraded engines every tick.
+     * How many of {@link #byCapability} are impaired: not {@link ComponentOperatingState#OPERATIONAL}, or with no
+     * health left. It is {@link #countByCapability} with that test, but reads only the ship's impaired components,
+     * which on an undamaged hull are none: a Helm console asks for her degraded engines every tick.
      *
      * @param ship the ship
      * @param capability the capability
