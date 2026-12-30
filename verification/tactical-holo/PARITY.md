@@ -687,6 +687,51 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
 
 ## Current handover
 
+- [x] Run 151 on the primary display reached TARGET at 1600 by 900,
+      focused on contact 1 of five at DEEP and LOCKED with quality 864,
+      no firing and no engagement order. All 523 selected tests ran
+      successfully including the late pick guard. Formatting and both
+      architecture checks were clean. All 18 viewer tabs loaded.
+- [x] The unconfirmed second bow glow is absent in all three game
+      poses. Only a launcher in the disclosed mount list lights as a
+      tube at rest. Other cells remain selectable, with picks, damage
+      and BLOCK view preserved. A uniquely identified spinal mount
+      uses size 150. The largest connected forward red mark was 1.06 px
+      apart folded, 5.71 px during CUT and 2.18 px after VIEW. During
+      CUT the demo also had a detached 19-pixel patch to the left of
+      its 518-pixel mark. Selecting the leftmost patch would give a
+      misleading 16.59 px. Compared the same input times to within 6 ms.
+- [ ] Keep the motion checks open for CUT, the first assembly ring,
+      the second-stage hull resolution change and CAMERA. The demo
+      shows a red contact near the table edge and the live view
+      sometimes shows YOU instead. Check their separate sources.
+
+- [x] In 148 the client held fire with 21 ticks since the last report,
+      disarmed at 41 (tick 1441) and received a fresh report at tick 1458.
+      The lock stayed valid. Server diagnostics logged a 1,850 ms stall.
+      Retained all 1,056 frames as timestamped video with audio plus the
+      failed run log. The scan expiry did not count as a Disable.
+- [x] Run 150 used the same code as 148. Its 23 shots scored 17 hits.
+      DISABLE followed FIRE by 27.89 s in Minecraft and 2.90 s in the
+      demo. The captured 1,408 frames were ordered and nonblank. The
+      sampled locked frame and MAP, CAMERA and FLEET stills matched the
+      recorded pixels. Verified both audio streams and 18 chapters.
+      Capture averaged 37.4 fps during assembly, 16.4 during the fight
+      and 17.5 on CAMERA. FIRE averaged −32.4 dBFS in the game and
+      −26.6 dBFS in the demo, with the first peaks at different times.
+- [x] At 50 ms the picked contact had a visible readout in 148 and 150.
+      Only the selected token's current scan tier is eligible. On a
+      488 by 360 crop per side, x 0–209 and y 151–182, mean absolute
+      channel error for the first 150 ms went from 17.91 in 146 to
+      14.62 in 148 and 13.99 in 150. Ability checks still await the
+      designation. At 426 ms in 150 the observer had 990 faces. By
+      724 ms it had 8,290. This upgrade happened later in 148.
+- [ ] In 148 the previous ship reappeared at 250 ms during an explicit
+      pick. The new guard holds the projector at 250 ms until the reply
+      or one-second timeout. NEXT keeps its shorter window. Both fight
+      recordings predate the guard. Recheck a delayed server reply in
+      the game. Do not use stale geometry to fill the initial interval.
+
 - [x] Interactive run 147 reached TARGET on the focused primary display
       at (480, 246), 1600 by 900. Contact 1 of five was DEEP and LOCKED at
       quality 864 with no fire or engagement order. INFO paused spin at
@@ -697,12 +742,12 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
       browser viewport. The five stills were 0.6 to 6.8 ms beyond their
       targets. The movies use the original continuous recordings. Checked
       all 18 tabs in tactical-review147.html including the updated controls.
-- [ ] The earlier red centroid included a second illuminated block on
+- [x] The earlier red centroid included a second illuminated block on
       the game side. Reusing the 145 threshold and crop with eight-way
       connected regions over 12 pixels, the leftmost mark was 1.13 px
       apart folded, 5.54 px during CUT and 2.23 px after VIEW. Counting
-      both marks instead gave 7.04, 5.17 and 13.78 px. Check the second
-      mark against hull occlusion and disclosure before changing the pose.
+      both marks instead gave 7.04, 5.17 and 13.78 px. See 151 for the
+      mount disclosure fix.
 
 - [x] Run 146 used the desk clock for the projection, block reveal, discovery
       highlights and orbit. Previously all shader phases depended on client
