@@ -325,9 +325,14 @@ final class SystemScene {
                 StarMapGfx.softLine(graphics, name.want().x(), name.want().y(), toX, toY, 0.8, name.argb() & 0xFFFFFF,
                         0.8, 0.8);
             }
-            graphics.drawString(font, name.words(), (int) spot.x(), (int) spot.y(), name.argb());
+            // Left of its mark, both lines end at it.
+            double right = spot.x() + name.want().width();
+            boolean left = right <= name.want().x();
+            graphics.drawString(font, name.words(), (int) (left ? right - font.width(name.words()) : spot.x()),
+                    (int) spot.y(), name.argb());
             if (!name.second().isEmpty()) {
-                graphics.drawString(font, name.second(), (int) spot.x(), (int) spot.y() + 10, 0xA0FFC870);
+                graphics.drawString(font, name.second(), (int) (left ? right - font.width(name.second()) : spot.x()),
+                        (int) spot.y() + 10, 0xA0FFC870);
             }
         }
     }
