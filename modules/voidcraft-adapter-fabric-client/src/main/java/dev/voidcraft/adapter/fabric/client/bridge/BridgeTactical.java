@@ -393,8 +393,17 @@ final class BridgeTactical {
                     firingView(client, box);
                 }
             } else if (page == HoloPage.WEAPONS || page == HoloPage.DEFENSE) {
-                BridgeIcon.SHIP.draw(g, 12, box.y() + 13, g.u(11), GREEN, 1);
-                g.text(t("your_ship"), 22, box.y() + 13, box.w() / 2, GREEN);
+                int left = box.x() + g.u(5), mid = box.y() + g.u(10.5);
+                String title = t("your_ship");
+                g.p.shade(box.x(), box.y(), box.right(), box.y() + g.u(24), 0x02070c, .8, .8, 0, 0);
+                BridgeIcon.SHIP.draw(g, left + g.u(5.5), mid, g.u(11), GREEN, 1);
+                g.text(title, left + g.u(15), mid, box.w() / 2, GREEN);
+                // Guns.title displays the mean charge of the six faces, including collapsed faces.
+                var charges = HoloDefensePage.charges(f);
+                if (charges != null && f.readout.orElseThrow().tactical().regions().size() == 6) {
+                    int percent = (int) (Math.round(java.util.Arrays.stream(charges).sum() * 1000) / 60);
+                    g.text(percent + "%", left + g.u(23 + length(title)), mid, g.u(39), 0x45c8ff);
+                }
                 shipsKey(box);
                 if (page == HoloPage.DEFENSE) {
                     faceLabels(box);
@@ -703,6 +712,10 @@ final class BridgeTactical {
 
     private int heading(String title, String sub) {
         int tint = page == HoloPage.TARGET && selection != null ? volley.active() ? 0xff7a6a : GOLD : CYAN;
+        return heading(title, sub, tint);
+    }
+
+    private int heading(String title, String sub, int tint) {
         g.print(title, b.x(), b.y() + g.u(7), b.w(), 1.52, tint, 0);
         g.text(sub, b.x(), b.y() + g.u(20), b.w(), INK);
         return b.y() + g.u(28);
@@ -2136,13 +2149,17 @@ final class BridgeTactical {
     }
 
     private void shields() {
-        int y = heading(t("click_a_side_of_your_ship"), t("then_make_it_stronger"));
-        faces(y, g.u(25), true);
-        y += g.u(57);
         var charges = HoloDefensePage.charges(f);
         boolean boost = boosted(face);
         var power = ShieldPowerControl.of(f.readout);
         boolean raise = power.offered().orElse(false);
+        int down = charges == null ? 0 : (int) java.util.Arrays.stream(charges).filter(c -> c <= 0).count();
+        String hint = down == 0 ? t("then_make_it_stronger")
+                : word(down == 1 ? "side_down" : "sides_down_charging", down).getString();
+        int y = raise ? heading(t("shields_are_down"), t("no_shield_protection"), RED)
+                : heading(t("click_a_side_of_your_ship"), hint);
+        faces(y, g.u(25), true);
+        y += g.u(57);
         boolean active = !raise && charges != null;
         g.pictured(cell(b, 0, 2, y, g.u(27)), BridgeIcon.UP, boost ? t("stop_boost") : t("make_stronger"),
                 GOLD, boost, active ? send(BUTTON_TACTICAL_OVERCHARGE_BASE + face * 2 + (boost ? 0 : 1)) : null, true);
