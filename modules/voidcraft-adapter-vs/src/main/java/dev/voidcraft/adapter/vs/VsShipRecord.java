@@ -8,6 +8,7 @@ import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipLifecycleState;
 import dev.voidcraft.model.ship.ShipLifecycleTransition;
+import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.Objects;
@@ -43,6 +44,8 @@ final class VsShipRecord {
     private LifecycleReason lastTransitionReason;
     private final VsCapitalDragState capitalDrag;
     private int activeChunkCount = -1;
+    private BlockRegion heldRegion;
+    private long heldUntil;
     private ShipPhysicsResidency.ChunkRect worldFootprint;
     private boolean worldFootprintOverBudget;
     private long worldFootprintBudgetEvents;
@@ -104,6 +107,26 @@ final class VsShipRecord {
     }
 
     /** @return how many shipyard chunks the engine last reported her blocks in, -1 before the first */
+    /**
+     * Holds a region of her shipyard resident until a tick ({@code ShipBlockPort#holdResident}); a later hold replaces
+     * it.
+     *
+     * @param region ship-local cells, inclusive
+     * @param untilTick the last tick it is held on
+     */
+    void holdResident(BlockRegion region, long untilTick) {
+        heldRegion = Objects.requireNonNull(region, "region");
+        heldUntil = untilTick;
+    }
+
+    /** @return the region held on {@code tick}, if its hold has not lapsed */
+    Optional<BlockRegion> heldRegion(long tick) {
+        if (heldRegion != null && tick > heldUntil) {
+            heldRegion = null;
+        }
+        return Optional.ofNullable(heldRegion);
+    }
+
     int activeChunkCount() {
         return activeChunkCount;
     }

@@ -421,6 +421,15 @@ radius 25, so 75 x 75 = 5,625 chunks held (the rim included), 51 x 51 whole and 
    the open space it is ([ADR-0057](0057-first-playable-combat-scenario-and-its-live-rig.md) D4, `LiveDamageHull`,
    `WeaponRaycast`). Nothing but her own blocks is ever in her shipyard, so no read answers differently.
    `FakeShipWorld.residentOnlyWithinHull` has long modelled the stricter case of nothing beyond her extent resident.
+   **Writes do answer differently**, and the review of this amendment found where: a vessel template reaches 64 cells
+   from its plate (ADR-0111's "Why 64" counted on the nine chunks), and its far sections were refused as
+   `REGION_NOT_RESIDENT` until the build stalled and gave up. A writer that puts blocks where she has none yet now holds
+   that place first: `ShipBlockPort.holdResident(ship, region)`, renewed every tick it is wanted, lapsing
+   `RESIDENCY_HOLD_TICKS` (40) after the last call, and reaching at most `RESIDENCY_HOLD_REACH` (128) cells beyond her
+   bound. The adapter tiles her bound and the held region together (`VsShipAdapter.heldBound`), so the hold costs
+   chunks only while it is wanted. `VesselSpawner` holds its template's footprint while it builds
+   (`VesselSpawnerTest.aLongKeelIsHeldResidentAndStands`, on `FakeShipWorld.residentWithinHullPlus(ship, 32)`, which
+   models this amendment's margin for reads and writes alike).
 2. **A long hull is held by a row of squares** (`VsShipAdapter.chunkTicketTilesFor`), each as wide as her narrow side
    (one chunk wider when that is even), as few as cover her long side, the last pulled back to her end. Their union is
    her own chunks exactly, or one row more for an even narrow side. Each square is a region of `ShipBlockResidency`

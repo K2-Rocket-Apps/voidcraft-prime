@@ -132,6 +132,7 @@ import org.joml.Vector3d;
 import org.joml.Vector3dc;
 import org.joml.primitives.AABBd;
 import org.joml.primitives.AABBdc;
+import org.joml.primitives.AABBi;
 import org.joml.primitives.AABBic;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -210,6 +211,15 @@ public final class VsShipAdapter {
      * answered nothing differently, and cost a capital hull some 2,900 chunks held and 1,600 random-ticked every tick.
      */
     static final int BLOCK_RESIDENCY_TICKET_RADIUS_MARGIN = 2;
+
+    /** How long a {@link BlockAccess#holdResident} lasts after the last call: two seconds. */
+    static final int RESIDENCY_HOLD_TICKS = 40;
+
+    /**
+     * How far beyond her blocks a hold may reach. ADR-0111 lets a template reach 64 cells from its plate; this is twice
+     * that, so that no caller can have a shipyard's worth of chunks held for one ship.
+     */
+    static final int RESIDENCY_HOLD_REACH = 128;
 
     /**
      * How long a force-loaded chunk survives after this adapter's last renewal, in ticks.
@@ -1421,7 +1431,7 @@ public final class VsShipAdapter {
             VsShipRecord record = recordFor(ship);
             record.markSeen();
             record.observeDimension(dimensionKeyOf(ship.getChunkClaimDimension()), tick).ifPresent(this::publish);
-            keepBlockRegionResident(ship, record.dimension());
+            keepBlockRegionResident(ship, record);
             keepPhysicsResident(ship, record);
             qualifyCapitalWorkload(ship, record.capitalDrag());
             disableCapitalAerodynamics(ship, record, physicsFirings::get);
@@ -1608,8 +1618,8 @@ public final class VsShipAdapter {
      * <p>Her chunks and the margin are ticketed before this returns. What she no longer needs is let go of in steps,
      * which {@link ShipBlockResidency#settle} takes once every ship has been asked for.
      */
-    private void keepBlockRegionResident(LoadedServerShip ship, DimensionKey dimension) {
-        ServerLevel level = levelOf(dimension);
+    private void keepBlockRegionResident(LoadedServerShip ship, VsShipRecord record) {
+        ServerLevel level = levelOf(record.dimension());
         if (level == null) {
             return;
         }
@@ -1620,7 +1630,8 @@ public final class VsShipAdapter {
             // REGION_NOT_RESIDENT.
             return;
         }
-        for (ChunkTicketFootprint tile : chunkTicketTilesFor(voxels)) {
+        AABBic bound = record.heldRegion(tick.tick()).map(held -> heldBound(voxels, held)).orElse(voxels);
+        for (ChunkTicketFootprint tile : chunkTicketTilesFor(bound)) {
             blockResidency.keep(level, tile.centre(), tile.radius());
         }
     }
@@ -1791,6 +1802,27 @@ public final class VsShipAdapter {
                     radius));
         }
         return tiles;
+    }
+
+    /**
+     * Her voxel bound grown to take in a region held resident for her ({@link BlockAccess#holdResident}).
+     *
+     * @param voxels her bound, maxima exclusive
+     * @param held ship-local cells, inclusive
+     * @return the least bound holding both, maxima exclusive
+     */
+    static AABBic heldBound(AABBic voxels, BlockRegion held) {
+        return new AABBi(Math.min(voxels.minX(), held.min().x()), Math.min(voxels.minY(), held.min().y()),
+                Math.min(voxels.minZ(), held.min().z()), Math.max(voxels.maxX(), held.max().x() + 1),
+                Math.max(voxels.maxY(), held.max().y() + 1), Math.max(voxels.maxZ(), held.max().z() + 1));
+    }
+
+    /** @return whether every cell of {@code held} is within {@link #RESIDENCY_HOLD_REACH} across of her bound */
+    static boolean withinHoldReach(AABBic voxels, BlockRegion held) {
+        return held.min().x() >= voxels.minX() - RESIDENCY_HOLD_REACH
+                && held.max().x() < voxels.maxX() + RESIDENCY_HOLD_REACH
+                && held.min().z() >= voxels.minZ() - RESIDENCY_HOLD_REACH
+                && held.max().z() < voxels.maxZ() + RESIDENCY_HOLD_REACH;
     }
 
     /** @param centre chunk coordinates; {@code radius} chunks in every direction, inclusive */
@@ -3149,6 +3181,19 @@ public final class VsShipAdapter {
             if (ship == null) { return false; }
             record.capitalDrag().prepare(occupiedBlocks);
             protectCapital(ship, record.capitalDrag());
+            return true;
+        }
+
+        @Override
+        public boolean holdResident(ShipHandle handle, BlockRegion region) {
+            Objects.requireNonNull(region, "region");
+            if (blockReadRefusalFor(handle).isPresent()) { return false; }
+            VsShipRecord record = byKey.get(handle.ship());
+            LoadedServerShip ship = engineShipOf(record);
+            AABBic voxels = ship == null ? null : ship.getShipAABB();
+            if (voxels == null || !withinHoldReach(voxels, region)) { return false; }
+            // Ticketed from the next reconciliation, at the start of a tick, with her own region.
+            record.holdResident(region, tick.tick() + RESIDENCY_HOLD_TICKS);
             return true;
         }
 

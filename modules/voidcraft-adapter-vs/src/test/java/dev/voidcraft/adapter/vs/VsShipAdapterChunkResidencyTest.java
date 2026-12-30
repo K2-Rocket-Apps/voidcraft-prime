@@ -1,8 +1,11 @@
 package dev.voidcraft.adapter.vs;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockRegion;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
@@ -161,6 +164,36 @@ class VsShipAdapterChunkResidencyTest {
                         "chunk " + x + ", " + z + " is beyond " + voxels);
             }
         }
+    }
+
+    @Test
+    @DisplayName("a region held for a template 64 cells from her plate is tiled with her own bound, chunk by chunk")
+    void aHeldRegionIsTiledWithHerBound() {
+        // A 7x7 plate at shipyard (1000..1006, 64, 2000..2006) and a keel held 64 cells to either side along z.
+        AABBic plate = new AABBi(1000, 64, 2000, 1007, 65, 2007);
+        BlockRegion keel = BlockRegion.between(new BlockCell(1002, 65, 1939), new BlockCell(1004, 65, 2067));
+        Set<Long> held = within(VsShipAdapter.chunkTicketTilesFor(VsShipAdapter.heldBound(plate, keel)), 0);
+        for (int z = keel.min().z(); z <= keel.max().z(); z++) {
+            for (int x = keel.min().x(); x <= keel.max().x(); x++) {
+                assertTrue(held.contains(ChunkPos.asLong(x >> 4, z >> 4)), "cell " + x + ", " + z);
+            }
+        }
+        Set<Long> plateOnly = within(VsShipAdapter.chunkTicketTilesFor(plate), VsShipAdapter
+                .BLOCK_RESIDENCY_TICKET_RADIUS_MARGIN);
+        assertFalse(plateOnly.contains(ChunkPos.asLong(1003 >> 4, 1939 >> 4)),
+                "without the hold her keel's far end is beyond what is resident");
+    }
+
+    @Test
+    @DisplayName("a hold reaches at most 128 cells beyond her bound")
+    void aHoldHasAReach() {
+        AABBic plate = new AABBi(1000, 64, 2000, 1007, 65, 2007);
+        assertTrue(VsShipAdapter.withinHoldReach(plate,
+                BlockRegion.between(new BlockCell(872, 0, 1872), new BlockCell(1134, 300, 2134))));
+        assertFalse(VsShipAdapter.withinHoldReach(plate,
+                BlockRegion.between(new BlockCell(871, 64, 2000), new BlockCell(1000, 64, 2000))));
+        assertFalse(VsShipAdapter.withinHoldReach(plate,
+                BlockRegion.between(new BlockCell(1000, 64, 2000), new BlockCell(1000, 64, 2135))));
     }
 
     /** Every chunk within each tile's own radius, plus {@code margin}. */
