@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.tactical;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fabric.bridge.BridgeReadoutPacket;
@@ -18,6 +19,7 @@ import dev.voidcraft.contract.sensor.ContactProjection;
 import dev.voidcraft.contract.sensor.KnowledgeProjection;
 import dev.voidcraft.contract.sensor.ScanProgressProjection;
 import dev.voidcraft.contract.sensor.ScienceProjection;
+import dev.voidcraft.contract.sensor.TacticalWirePage;
 import dev.voidcraft.contract.sensor.TargetSolutionProjection;
 import dev.voidcraft.contract.station.ControlLeaseProjection;
 import dev.voidcraft.contract.station.StationSessionProjection;
@@ -150,7 +152,7 @@ class TacticalBandwidthBudgetTest {
             int settled = science * DRIFT_SENDS_PER_SECOND;
             // A bounded change burst can run for several seconds on a large ship. One map slice
             // or one subsystem page, plus even a full fleet update, fits beside the refresh.
-            int map = Math.max(1837, 14 + 17 * dev.voidcraft.contract.sensor.TacticalWirePage.LIMIT);
+            int map = Math.max(1837, 14 + 17 * TacticalWirePage.LIMIT);
             assertTrue(settled + map + 163 < tier.meanPerSecond());
             // Engaged: every gate open every interval, with the realistic Tactical readout.
             int engaged = (science + tacticalReadout + readiness) * GATED_SENDS_PER_SECOND;
@@ -175,6 +177,27 @@ class TacticalBandwidthBudgetTest {
     }
 
     // ------------------------------------------------------------------------------- science
+
+    @Test
+    void wireLabelsAreBoundToTheCurrentDeepSolutionAndRevision() {
+        var contact = saturated(1, ScanTier.DEEP);
+        var fields = new ArrayList<>(contact.fields());
+        fields.removeIf(f -> f.field() == KnowledgeField.POWER_TOPOLOGY);
+        fields.add(new DisclosedField(KnowledgeField.POWER_TOPOLOGY,
+                new dev.voidcraft.model.sensor.PowerNetworkReading(3, 13, 1).encode()));
+        var updated = new ContactProjection(contact.token(), ContactState.TRACKED, ScanTier.DEEP,
+                new Confidence(1000), 0, Provenance.CREW_SHARED, TACTICAL, fields);
+        var report = new ScienceProjection(new KnowledgeProjection(1, List.of(updated)), List.of(),
+                Optional.of(new TargetSolutionProjection(contact.token(), ScanTier.DEEP, 1000, 50,
+                        OptionalInt.empty(), Optional.empty(), false)), List.of(), InterferenceBand.SEVERE,
+                Optional.empty());
+        assertEquals(8, TacticalWirePage.authorizedLabels(report, contact.token(), 13));
+        assertEquals(0, TacticalWirePage.authorizedLabels(report, contact.token(), 12));
+        assertEquals(0, TacticalWirePage.authorizedLabels(report, new ContactToken(2), 13));
+        var released = new ScienceProjection(report.knowledge(), List.of(), Optional.empty(),
+                List.of(), InterferenceBand.SEVERE, Optional.empty());
+        assertEquals(0, TacticalWirePage.authorizedLabels(released, contact.token(), 13));
+    }
 
     private static int scienceBytes(KnowledgeBudget tier) {
         List<ContactProjection> contacts = new ArrayList<>();

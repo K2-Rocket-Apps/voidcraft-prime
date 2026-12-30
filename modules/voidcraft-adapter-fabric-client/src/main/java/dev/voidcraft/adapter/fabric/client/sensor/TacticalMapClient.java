@@ -3,9 +3,6 @@ package dev.voidcraft.adapter.fabric.client.sensor;
 import dev.voidcraft.contract.sensor.ScienceProjection;
 import dev.voidcraft.contract.sensor.SubsystemMapProjection;
 import dev.voidcraft.contract.sensor.TacticalWirePage;
-import dev.voidcraft.model.sensor.PowerNetworkReading;
-import dev.voidcraft.model.sensor.KnowledgeField;
-import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.targeting.AimSpec;
 import java.util.List;
 
@@ -13,11 +10,13 @@ import java.util.List;
 public final class TacticalMapClient {
     private static SubsystemMapProjection page;
     private static TacticalWirePage lastWire;
+    private static int labels;
     private static final java.util.ArrayList<TacticalWirePage.Run> staging = new java.util.ArrayList<>();
     private static List<TacticalWirePage.Run> wiring = List.of();
 
     private static void clearWires() {
         lastWire = null;
+        labels = 0;
         staging.clear();
         wiring = List.of();
     }
@@ -32,6 +31,9 @@ public final class TacticalMapClient {
             return;
         }
         lastWire = next;
+        for (var run : next.runs()) {
+            labels |= 1 << run.label();
+        }
         staging.addAll(next.runs());
         if (next.part() + 1 == next.count()) {
             wiring = List.copyOf(staging);
@@ -47,15 +49,9 @@ public final class TacticalMapClient {
     }
 
     private static boolean authorized(ScienceProjection report) {
-        return report.solution().filter(s -> s.tier() == ScanTier.DEEP && s.contact().equals(lastWire.token()))
-                .isPresent() && report.knowledge().contacts().stream()
-                .filter(c -> c.token().equals(lastWire.token()) && c.tier() == ScanTier.DEEP
-                        && c.carries(KnowledgeField.HULL_SILHOUETTE) && c.carries(KnowledgeField.SUBSYSTEM_CELLS))
-                .flatMap(c -> c.entriesOf(KnowledgeField.POWER_TOPOLOGY).stream())
-                .flatMap(field -> PowerNetworkReading.decode(field.value()).stream())
-                .anyMatch(bus -> bus.version() == lastWire.revision());
+        int allowed = TacticalWirePage.authorizedLabels(report, lastWire.token(), lastWire.revision());
+        return allowed != 0 && (labels & ~allowed) == 0;
     }
-
 
     private TacticalMapClient() {
     }
@@ -70,7 +66,7 @@ public final class TacticalMapClient {
     }
 
     static void retain(ScienceProjection report) {
-        if (page != null && !visible(report)) {
+        if (page != null && !page.visible(report)) {
             page = null;
         }
         if (lastWire != null && !authorized(report)) {
@@ -78,15 +74,8 @@ public final class TacticalMapClient {
         }
     }
 
-    private static boolean visible(ScienceProjection report) {
-        return report.solution().filter(s -> s.tier() == ScanTier.DEEP && s.contact().equals(page.token())).isPresent()
-                && report.knowledge().contacts().stream().anyMatch(c -> c.token().equals(page.token())
-                        && c.tier() == ScanTier.DEEP && c.carries(KnowledgeField.SUBSYSTEM_INVENTORY)
-                        && c.carries(KnowledgeField.SUBSYSTEM_CELLS) && c.carries(KnowledgeField.SUBSYSTEM_HEALTH));
-    }
-
     public static AimSpec expand(ScienceProjection report, AimSpec aim) {
-        if (aim instanceof AimSpec.Salvo order && order.mixed() && page != null && visible(report)
+        if (aim instanceof AimSpec.Salvo order && order.mixed() && page != null && page.visible(report)
                 && order.mapVersion() == page.version() && (page.picks() | page.upper() | page.tail()) != 0) {
             var set = java.util.BitSet.valueOf(new long[] {page.picks(), page.upper(), page.tail()});
             var expanded = AimSpec.Salvo.selection(page.version(), set, order);
@@ -102,6 +91,6 @@ public final class TacticalMapClient {
     }
 
     public static List<SubsystemMapProjection.Part> parts(ScienceProjection report, long token) {
-        return page == null || page.token().value() != token || !visible(report) ? List.of() : page.parts();
+        return page == null || page.token().value() != token || !page.visible(report) ? List.of() : page.parts();
     }
 }

@@ -41,6 +41,18 @@ public final class TacticalWireReplicator {
         transfers.keySet().retainAll(observers);
     }
 
+    /** Called on report delivery even when there is no bandwidth for a map this tick. */
+    public void reported(ObserverId observer, ScienceProjection report) {
+        var transfer = transfers.get(observer);
+        if (transfer != null) {
+            var key = transfer.key;
+            int allowed = TacticalWirePage.authorizedLabels(report, key.token, key.revision);
+            if ((key.mask & ~allowed) != 0) {
+                transfers.remove(observer);
+            }
+        }
+    }
+
     public Optional<TacticalWirePage> due(ObserverKnowledge knowledge, ScienceProjection report,
             HullSilhouetteService hulls, Function<ShipKey, Optional<ShipKey>> shapeOf) {
         var id = knowledge.context().id();

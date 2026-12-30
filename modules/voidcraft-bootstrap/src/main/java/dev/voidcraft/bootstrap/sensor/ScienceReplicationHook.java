@@ -350,6 +350,13 @@ public final class ScienceReplicationHook {
             if (cadence.due(actorId, report, now.tick()) && player != null
                     && ScienceReportSend.report(player, report)) {
                 cadence.sent(actorId, report, now.tick());
+                var reportingSeat = observerKnowledge.context().id();
+                if (maps != null) {
+                    maps.reported(reportingSeat, report);
+                }
+                if (wires != null) {
+                    wires.reported(reportingSeat, report);
+                }
                 sentTo.add(actorId);
             }
             if (silhouettes.isPresent() && player != null) {

@@ -1,6 +1,8 @@
 package dev.voidcraft.contract.sensor;
 
 import dev.voidcraft.model.sensor.ContactToken;
+import dev.voidcraft.model.sensor.KnowledgeField;
+import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.sensor.SubsystemClass;
 import dev.voidcraft.model.targeting.TargetGroup.Function;
 import java.util.List;
@@ -75,5 +77,12 @@ public record SubsystemMapProjection(ContactToken token, int version, List<Part>
                 throw new IllegalArgumentException("invalid part health");
             }
         }
+    }
+
+    public boolean visible(ScienceProjection report) {
+        return report.solution().filter(s -> s.tier() == ScanTier.DEEP && s.contact().equals(token())).isPresent()
+                && report.knowledge().contacts().stream().anyMatch(c -> c.token().equals(token())
+                        && c.tier() == ScanTier.DEEP && c.carries(KnowledgeField.SUBSYSTEM_INVENTORY)
+                        && c.carries(KnowledgeField.SUBSYSTEM_CELLS) && c.carries(KnowledgeField.SUBSYSTEM_HEALTH));
     }
 }

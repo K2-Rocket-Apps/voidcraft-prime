@@ -46,6 +46,14 @@ public final class SubsystemMapReplicator {
         last.put(id, now.tick());
     }
 
+    /** Match client eviction on a brief loss of disclosure without resetting the seat budget. */
+    public void reported(ObserverId observer, ScienceProjection report) {
+        var old = sent.get(observer);
+        if (old != null && !old.page.visible(report)) {
+            sent.remove(observer);
+        }
+    }
+
     public Optional<SubsystemMapProjection> due(ObserverKnowledge knowledge, ScienceProjection report,
             HullSilhouetteService hulls, Function<ShipKey, Optional<ShipKey>> shapeOf, TickStamp now) {
         var id = knowledge.context().id();
