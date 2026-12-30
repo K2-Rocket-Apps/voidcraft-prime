@@ -251,7 +251,8 @@ final class TacticalSurface {
             RenderSystem.colorMask(true, true, true, true);
             RenderSystem.depthMask(false);
             emit();
-            folds.draw(g, eye, yaw, pitch, cx, cy, unit, bound, plane, build, glass, tint);
+            folds.draw(g, eye, yaw, pitch, cx, cy, unit, bound, plane, build,
+                    TacticalFolds.opacity(own, glass, dim), tint);
             retained = true;
             return true;
         } finally {

@@ -1,8 +1,8 @@
 {
   "blend": {
-    "func": "add",
+    "func": "max",
     "srcrgb": "1",
-    "dstrgb": "1-srccolor"
+    "dstrgb": "1"
   },
   "vertex": "voidcraft:bridge_edges",
   "fragment": "voidcraft:bridge_edges",

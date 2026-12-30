@@ -725,26 +725,13 @@ final class BridgeTable {
                     line(-x, at, z, x, at, z, CYAN, .36, .52);
                 }
             }
-            if (!own && build >= 1 && slice < .999) {
-                g.pass(BridgePrograms.SCAN);
-                double plane = high;
-                double x = surface.bound[0], z = surface.bound[2];
-                if (project(-x, plane, -z, a) && project(x, plane, -z, b)
-                        && project(x, plane, z, c) && project(-x, plane, z, d)) {
-                    quad(CYAN, .16);
-                    int edge = GOLD;
-                    g.p.line(a[0], a[1], b[0], b[1], edge, 1, 1.5);
-                    g.p.line(b[0], b[1], c[0], c[1], edge, 1, 1.5);
-                    g.p.line(c[0], c[1], d[0], d[1], edge, 1, 1.5);
-                    g.p.line(d[0], d[1], a[0], a[1], edge, 1, 1.5);
-                }
-            }
+            // The voxel shader lights only the exposed cut edge. The shield stays at its full radius.
             double[] bank = own ? HoloDefensePage.charges(f) : null;
             if (bank != null) {
                 System.arraycopy(bank, 0, charge, 0, 6);
             }
             boolean charged = own ? bank != null : f.target.readings().shield().drawsShell();
-            if (charged && age > 1.8 && slice >= .99) {
+            if (charged && age > 1.8) {
                 shell(surface.radius, shields, Math.min(1, (age - 1.8) / .7), aimed, calm ? 10 : since, depth);
             }
             if (own) {

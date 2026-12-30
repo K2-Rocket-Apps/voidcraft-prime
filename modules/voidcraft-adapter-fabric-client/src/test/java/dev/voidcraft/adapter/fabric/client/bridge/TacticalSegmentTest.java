@@ -9,6 +9,14 @@ import org.junit.jupiter.api.Test;
 
 class TacticalSegmentTest {
     @Test
+    void outlineStrengthFollowsGlassOnlyOnTargetsAndFadesWhenDisabled() {
+        assertEquals(.7, TacticalFolds.opacity(true, .72, 0), 1e-9);
+        assertEquals(.7, TacticalFolds.opacity(false, 0, 0), 1e-9);
+        assertEquals(.49, TacticalFolds.opacity(false, 1, 0), 1e-9);
+        assertEquals(.49 * .685, TacticalFolds.opacity(false, 1, .45), 1e-9);
+    }
+
+    @Test
     void tableShowsOnlyTheDisclosedTargetHullBand() {
         assertEquals(-1f, BridgeTable.integrity(false, 16, 16));
         assertEquals(-1f, BridgeTable.integrity(true, 0, 0));
