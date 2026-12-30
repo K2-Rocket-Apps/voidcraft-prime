@@ -233,6 +233,27 @@ The extras disappeared on POWER because the selectable list still ended at sixte
 - [ ] Record the extended engagement with VOIDCRAFT_TACTICAL_ENDURANCE=1.
       Check the result of each actual impact, cinders, handoffs and the stop state.
 
+## Runs 40 through 42
+
+- [x] Run 40 received five contacts and tracked Strake at 350 m. Nine shots fired,
+      seven hit. A 26-chunk renderer did not load the ship in the optical feed.
+      The server ship loading limit was 128 m. This formation now has a private
+      server config in its fresh playtest directory. The normal server is unchanged.
+- [x] Run 41 showed the real broadside at the correct width. A corvette was in the
+      foreground. The first volley fired both a phaser and a torpedo. A 3.2 s server
+      stall expired the held report. Firing stopped even though both rounds hit.
+      Runs 40 and 41 were compared at normal and quarter speed across all pages.
+- [x] Run 42 used a smaller simulation distance and the real 480 m array. Recorded
+      103.45 s including an 80 s sustained fight, 58 shots, 47 hits and no lock loss.
+      The first current target was BREAKER as in the demo. The shell changed from
+      8,290 to 12,094 faces during damage. Visible wire runs fluctuated between
+      zero and 169 as the shell changed. The inset also framed her too far away.
+- [x] Two isolated tests now pass for replacing the cable map on the last packet,
+      switching targets and invalidating an interrupted or superseded transfer.
+- [ ] Check the 48 degree inset and revised wire refresh in a live fight after
+      integration with develop. Verify actual loss of a chosen component, the next
+      lock and debris. A hit on an unrelated block is not a successful handoff.
+
 ## Handover
 
 - [ ] No unexplained visual, audio or functional differences in the paired review.

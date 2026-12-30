@@ -15,6 +15,7 @@ import dev.voidcraft.model.sensor.ObserverId;
 import dev.voidcraft.model.sensor.PowerNetworkReading;
 import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.BlockRegion;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -28,7 +29,8 @@ import java.util.function.Function;
 public final class TacticalWireReplicator {
     private final DiscoveredSubsystems scans;
     private final PowerNetworkSystem power;
-    private record Key(ContactToken token, ShipKey ship, long generation, long topology, int revision, int mask) { }
+    private record Key(ContactToken token, ShipKey ship, BlockRegion extent, int resolution,
+            long topology, int revision, int mask) { }
     private record Transfer(Key key, List<Run> runs, int next) { }
     private final Map<ObserverId, Transfer> transfers = new HashMap<>();
 
@@ -96,8 +98,10 @@ public final class TacticalWireReplicator {
         if (snapshot == null || snapshot.detail().isEmpty()) {
             return Optional.empty();
         }
-        var key = new Key(record.token(), ship, snapshot.generation(), view.topologyVersion(),
-                known.get(0).version(), mask);
+        // Armour damage regenerates the shell. A cable only moves in the drawing if the
+        // normalisation grid changes, or the disclosed topology itself has changed.
+        var key = new Key(record.token(), ship, snapshot.extent(), snapshot.detail().orElseThrow().resolution(),
+                view.topologyVersion(), known.get(0).version(), mask);
         Transfer transfer = transfers.get(id);
         if (transfer == null || !transfer.key.equals(key)) {
             var spans = TacticalConductors.spans(scans, id, ship, record.lastObserved(),

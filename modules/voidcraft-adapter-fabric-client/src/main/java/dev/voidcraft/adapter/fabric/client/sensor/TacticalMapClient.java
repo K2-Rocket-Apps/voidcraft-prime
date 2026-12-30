@@ -9,55 +9,29 @@ import java.util.List;
 /** One immutable page. The active Tactical report must still authorize it on every draw. */
 public final class TacticalMapClient {
     private static SubsystemMapProjection page;
-    private static TacticalWirePage lastWire;
-    private static int labels;
-    private static final java.util.ArrayList<TacticalWirePage.Run> staging = new java.util.ArrayList<>();
-    private static List<TacticalWirePage.Run> wiring = List.of();
-
-    private static void clearWires() {
-        lastWire = null;
-        labels = 0;
-        staging.clear();
-        wiring = List.of();
-    }
+    private static final TacticalWireAssembly WIRES = new TacticalWireAssembly();
 
     static void acceptWires(TacticalWirePage next) {
-        if (next.part() == 0) {
-            clearWires();
-        } else if (lastWire == null || !lastWire.token().equals(next.token())
-                || next.revision() != lastWire.revision() || lastWire.count() != next.count()
-                || next.part() != lastWire.part() + 1) {
-            clearWires();
-            return;
-        }
-        lastWire = next;
-        for (var run : next.runs()) {
-            labels |= 1 << run.label();
-        }
-        staging.addAll(next.runs());
-        if (next.part() + 1 == next.count()) {
-            wiring = List.copyOf(staging);
-            staging.clear();
-        }
+        WIRES.accept(next);
     }
 
     public static List<TacticalWirePage.Run> wires(ScienceProjection report, long token) {
-        if (lastWire == null || lastWire.token().value() != token || !authorized(report)) {
+        if (WIRES.last() == null || WIRES.last().token().value() != token || !authorized(report)) {
             return List.of();
         }
-        return wiring;
+        return WIRES.runs();
     }
 
     private static boolean authorized(ScienceProjection report) {
-        int allowed = TacticalWirePage.authorizedLabels(report, lastWire.token(), lastWire.revision());
-        return allowed != 0 && (labels & ~allowed) == 0;
+        int allowed = TacticalWirePage.authorizedLabels(report, WIRES.last().token(), WIRES.last().revision());
+        return allowed != 0 && (WIRES.labels() & ~allowed) == 0;
     }
 
     private TacticalMapClient() {
     }
 
     static void reset() {
-        clearWires();
+        WIRES.clear();
         page = null;
     }
 
@@ -69,8 +43,8 @@ public final class TacticalMapClient {
         if (page != null && !page.visible(report)) {
             page = null;
         }
-        if (lastWire != null && !authorized(report)) {
-            clearWires();
+        if (WIRES.last() != null && !authorized(report)) {
+            WIRES.clear();
         }
     }
 

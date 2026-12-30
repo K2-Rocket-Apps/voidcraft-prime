@@ -2469,6 +2469,7 @@ final class BridgeTactical {
         int y = box.y() + g.u(26);
         Box viewport = new Box(x, y, w, h);
         f.lensYaw = f.config.motionReduced() ? 0 : Math.sin(g.time * .25) * .35;
+        f.lensPitch = 0;
         var view = HoloExteriorView.prepareTrack(client, f, screen.getMenu()::status, viewport);
         if (view.picture().isEmpty()) {
             return;
@@ -2477,7 +2478,7 @@ final class BridgeTactical {
         g.p.clip(box.x(), box.y(), box.w(), box.h());
         g.p.clip(x, y, w, h);
         boolean aiming = aimedPart >= 0 && aimedPart < parts.size();
-        trackedPicture(view, viewport, aiming ? 2.34 : 1.46, aiming);
+        trackedPicture(view, viewport, opticalZoom(view, viewport, true, aiming), aiming);
         g.p.unclip();
         g.pass(BridgePrograms.GLASS);
         int tint = volley.active() ? RED : CYAN;
@@ -2498,22 +2499,24 @@ final class BridgeTactical {
         }
     }
 
-    /** Guns.camera frames the observed length at 52 degrees. Crop the approved feed to that angle. */
-    private double opticalZoom(HoloExteriorView.Shown shown, Box viewport) {
+    /** Tac.close uses 48 degrees, Guns.camera uses 52. Both crop the approved optical feed. */
+    private double opticalZoom(HoloExteriorView.Shown shown, Box viewport, boolean small, boolean hit) {
         var target = f.designated;
         if (target == null || !target.sized() || shown.pose().isEmpty()) {
-            return Math.max(1, magnification * (hitView ? 7 : 1.46));
+            return small ? hit ? 2.34 : 1.46 : Math.max(1, magnification * (hit ? 7 : 1.46));
         }
         var view = shown.pose().orElseThrow();
         double depth = (target.positionX() - view.eyeX()) * view.forwardX()
                 + (target.positionY() - view.eyeY()) * view.forwardY()
                 + (target.positionZ() - view.eyeZ()) * view.forwardZ();
         double size = 2 * target.hullRadiusMetres();
-        double distance = (hitView ? Math.max(22, size * .55) : size * .98 + 22)
-                * Math.max(1.12, .85 * viewport.h() / viewport.w() + .40);
-        double targetFocal = viewport.h() / (2 * Math.tan(Math.toRadians(26)));
+        double distance = small ? Math.max(26, size * (hit ? .72 : 1.15)) * Math.hypot(1, .34)
+                : (hit ? Math.max(22, size * .55) : size * .98 + 22)
+                        * Math.max(1.12, .85 * viewport.h() / viewport.w() + .40);
+        double targetFocal = viewport.h() / (2 * Math.tan(Math.toRadians(small ? 24 : 26)));
         double feedFocal = view.focalPixels() * Math.max(viewport.h(), viewport.w() * 9. / 16) / view.height();
-        return Math.max(1, Math.min(12, magnification * depth / distance * targetFocal / feedFocal));
+        double factor = (small ? 1 : magnification) * depth / distance * targetFocal / feedFocal;
+        return Math.max(1, Math.min(12, factor));
     }
 
     private void trackedPicture(HoloExteriorView.Shown shown, Box viewport, double power,
@@ -2599,7 +2602,7 @@ final class BridgeTactical {
             // Magnify the approved optical feed in place. No camera can move to the enemy ship.
             g.p.clip(box.x(), box.y(), box.w(), box.h());
             boolean forward = shown.source() == HoloExteriorView.Source.FWD;
-            trackedPicture(shown, box, tracking ? opticalZoom(shown, box) : forward ? magnification : 1,
+            trackedPicture(shown, box, tracking ? opticalZoom(shown, box, false, hitView) : forward ? magnification : 1,
                     tracking && hitView);
             g.p.unclip();
         } else {
