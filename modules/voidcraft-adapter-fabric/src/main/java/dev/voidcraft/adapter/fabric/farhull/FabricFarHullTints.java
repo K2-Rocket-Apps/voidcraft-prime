@@ -1,0 +1,60 @@
+package dev.voidcraft.adapter.fabric.farhull;
+
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.RenderShape;
+import net.minecraft.world.level.material.MapColor;
+
+/**
+ * Issue #999: how a block looks from kilometres away: its map colour (the small palette vanilla's maps already use),
+ * and whether it glows: it emits light, it is glass or a window, or it is an engine or thruster nozzle. An invisible
+ * block (air, barrier, light, structure void) is not drawn. Read-only registry lookups, cached by id.
+ */
+public final class FabricFarHullTints {
+
+    /** Palette bit for a glowing colour; equal to {@code FarHullLevel.LIT}. */
+    public static final int LIT = 1 << 24;
+    /** The answer for a block that is not drawn. */
+    public static final int INVISIBLE = -1;
+    private static final int GLASS = 0x8fb8d8;
+    private static final Map<String, Integer> CACHE = new ConcurrentHashMap<>();
+
+    private FabricFarHullTints() {
+    }
+
+    /**
+     * @param namespace the block id's namespace
+     * @param path the block id's path
+     * @return {@code 0x00RRGGBB}, with {@link #LIT} when it glows, or {@link #INVISIBLE}
+     */
+    public static int tint(String namespace, String path) {
+        return CACHE.computeIfAbsent(namespace + ":" + path, ignored -> compute(namespace, path));
+    }
+
+    private static int compute(String namespace, String path) {
+        ResourceLocation id = ResourceLocation.tryBuild(namespace, path);
+        if (id == null) {
+            return INVISIBLE;
+        }
+        Block block = BuiltInRegistries.BLOCK.get(id);
+        if (block == Blocks.AIR && !"air".equals(path)) {
+            // An id the registry does not know: draw it as plain hull rather than leave a hole.
+            return 0x707070;
+        }
+        var state = block.defaultBlockState();
+        if (state.isAir() || state.getRenderShape() == RenderShape.INVISIBLE) {
+            return INVISIBLE;
+        }
+        boolean glass = path.contains("glass") || path.contains("window") || path.contains("canopy");
+        boolean engine = "voidcraft".equals(namespace) && (path.contains("thruster") || path.contains("engine")
+                || path.contains("nozzle"));
+        boolean lit = state.getLightEmission() > 0 || glass || engine;
+        MapColor map = block.defaultMapColor();
+        int rgb = glass ? GLASS : map == null || map.col == 0 ? 0x707070 : map.col & 0xffffff;
+        return rgb | (lit ? LIT : 0);
+    }
+}

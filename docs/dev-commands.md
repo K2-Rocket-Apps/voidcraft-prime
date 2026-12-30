@@ -159,7 +159,7 @@ each `component#N`.
 | `/voidcraftdev ship here` | Reports the ship under the invoking player, or refuses if not standing on one. |
 | `/voidcraftdev ship spawnfixture` | Builds a deterministic 7×7 stone plate six blocks in front of the invoking player and assembles it into a real Valkyrien Skies ship. Player-only. See below. |
 | `/voidcraftdev ship spawnfixture <x> <y> <z>` | The same, with the plate's centre block given explicitly, so it works from the server console. |
-| `/voidcraftdev ship spawn <endeavour\|drone\|strake\|halcyon\|tempest>` | Builds a whole ship beside the invoking player on clear ground: the sandbox's *Endeavour* (every console, light phasers and light tractor, her starboard airlock minded as you walk up, her cores capped at 450 W), its shielded target drone, the *USS Strake* (STANDARD ~10k blade escort with phasers and tractor; [`uss-strake.md`](uss-strake.md)), the single-seat *Halcyon* runabout flown from one Conn seat ([`halcyon.md`](halcyon.md)), or the capital *USS Tempest* (the sandbox's plan, streamed build, automatic doors and split buses, her airlocks minded; [`uss-tempest.md`](uss-tempest.md)). It does **not** start, stop or touch a running scenario or any ship one holds, so it works during `scenario sandbox`, `fleet` and the rest, aboard the USS Cosco included. See "Spawning a ship beside you" below. |
+| `/voidcraftdev ship spawn <endeavour\|drone\|strake\|halcyon\|tempest\|cosco>` | Builds a whole ship beside the invoking player on clear ground: the sandbox's *Endeavour* (every console, light phasers and light tractor, her starboard airlock minded as you walk up, her cores capped at 450 W), its shielded target drone, the *USS Strake* (STANDARD ~10k blade escort with phasers and tractor; [`uss-strake.md`](uss-strake.md)), the single-seat *Halcyon* runabout flown from one Conn seat ([`halcyon.md`](halcyon.md)), the capital *USS Tempest* (the sandbox's plan, streamed build, automatic doors and split buses, her airlocks minded; [`uss-tempest.md`](uss-tempest.md)), or the *USS Cosco* by the same build at her own profile ([`uss-cosco.md`](uss-cosco.md)). It does **not** start, stop or touch a running scenario or any ship one holds, so it works during `scenario sandbox`, `fleet` and the rest, aboard the USS Cosco included. See "Spawning a ship beside you" below. |
 | `/voidcraftdev ship spawn <kind> <x> <y> <z>` | The same, beside a named point, so it works from the server console. |
 | `/voidcraftdev ship spawned` | Lists the ships `ship spawn` made, numbered, with each one's ship id and whether it is built or still building. |
 | `/voidcraftdev ship despawn <number\|all>` | Takes a spawned ship away with her pad and every chunk her build force-loaded. Only ships `ship spawn` and `ship copy` made; a scenario's ships go with `scenario stop`. |
@@ -1427,6 +1427,25 @@ build does not compile; `ShipSpawnServiceTest.everyKindIsBuiltByItsOwnSteps` nam
 The in-process proof is `ShipSpawnServiceTest`. It spawns an Endeavour while `scenario sandbox`
 runs and shows the sandbox's run and ships untouched. It then despawns her and shows her ship, pad and
 chunks given back, a lost drone cleaned up, and a failed survey leaving nothing behind.
+
+## Far hulls and distant ground (`farhull`, `terrain`)
+
+Issues #999 and #1002, [ADR-0182](decisions/0182-far-hulls-and-served-distant-ground.md),
+[`far-hulls.md`](far-hulls.md).
+
+- `/voidcraftdev farhull` prints the server's far-hull service: on or off, the range rule, every viewer with the
+  hulls they are sent, bytes sent and refused, and one line a ship (active or dormant, revision, quads and bytes per
+  level, how many players are sent her, whether she is stealthed).
+- `/voidcraftdev farhull gallery` spawns, in front of you in this dimension, an Endeavour at 1 km, a Tempest at 3 km,
+  an Endeavour at 4 km, the Cosco at 8 km and a Tempest at 10 km, each by `ship spawn`. `farhull gallery space` does
+  so only in `voidcraft:space`. A spawn whose ground is not ready is retried every second for ten minutes. Despawn them
+  with `ship despawn all`. The Cosco and the Tempests are held on their drydock clamps until the first thrust is
+  published for them ([`far-hulls.md`](far-hulls.md), "Limits"). When every ship has stood or failed the server log
+  says `far-ship gallery: done, 5 of 5 stand`, naming any that failed.
+- `/voidcraftdev terrain` prints the distant-ground server: viewers, their dimension and radius, pages built, sent,
+  cached and refused, chunk reads and unknown columns.
+- Client side, no permission: `/voidcraftfar` (one line a hull: owner, level, levels held, bytes, age),
+  `/voidcraftfar terrain` and `/voidcraftfar distance <km>`.
 
 ## Copying a ship (`ship select`, `ship copy`)
 

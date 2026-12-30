@@ -60,6 +60,8 @@ public final class ShipSpawnService implements DevShipSpawnControl {
      * ids are all {@link ScenarioBuild#PLAN_ID} less their run number.
      */
     static final int RUN_BASE = 500_000;
+    /** How many ended spawns {@link #standing} remembers. */
+    static final int ENDED_KEPT = 64;
 
     /**
      * The scope a spawn's ships are named in: spawned ship {@code n}'s engine name is {@code voidcraft-spawn-n-...},
@@ -103,6 +105,8 @@ public final class ShipSpawnService implements DevShipSpawnControl {
         HALCYON("halcyon", HalcyonHull.SHIP_NAME, HalcyonHull.ARENA),
         /** The USS Tempest (Issue #337): the capital sister ship, streamed in as the sandbox streams her. */
         TEMPEST("tempest", HullProfile.TEMPEST.shipKey(), CoscoSandbox.hullArena(HullProfile.TEMPEST)),
+        /** The USS Cosco (Issue #279): the million-block flagship, streamed in as the Tempest is (#999's gallery). */
+        COSCO("cosco", HullProfile.COSCO.shipKey(), CoscoSandbox.hullArena(HullProfile.COSCO)),
         /** The USS Bastion: the capital assault warship, streamed in a section at a time as the Tempest is. */
         BASTION("bastion", BastionHull.SHIP_NAME, SandboxScenario.BASTION_ARENA),
         /** The four-deck STANDARD multipurpose cruiser. */
@@ -136,6 +140,13 @@ public final class ShipSpawnService implements DevShipSpawnControl {
     private final ScenarioStage stage;
     private final HangarService hangars;
     private final Map<Integer, Spawned> spawned = new LinkedHashMap<>();
+    /** How the latest spawns that no longer stand ended, for {@link #standing}; the oldest are forgotten. */
+    private final Map<Integer, String> ended = new LinkedHashMap<>() {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Integer, String> eldest) {
+            return size() > ENDED_KEPT;
+        }
+    };
     private int nextRun = 1;
     private long ticks;
     private java.util.function.Supplier<Optional<String>> otherBattlefield = Optional::empty;
@@ -213,6 +224,20 @@ public final class ShipSpawnService implements DevShipSpawnControl {
     @Override
     public List<String> spawn(String kindId, DimensionKey dimension, WorldPoint origin, float yawDegrees,
             Optional<UUID> player) {
+        int number = start(kindId, dimension, origin, yawDegrees, player);
+        return List.of(String.format(Locale.ROOT, "Spawning the %s as spawned ship %d: surveying for clear"
+                + " ground beside you. The scenario, if one is running, is not touched.",
+                spawned.get(number).shipName, number));
+    }
+
+    /**
+     * {@link #spawn}, for a caller that waits on what it started (the far-ship gallery, Issue #999).
+     *
+     * @return the spawn's number, which {@link #standing} answers for
+     * @throws DevCommandException when the server cannot take a spawn now, or the kind is unknown
+     */
+    public int start(String kindId, DimensionKey dimension, WorldPoint origin, float yawDegrees,
+            Optional<UUID> player) {
         Objects.requireNonNull(kindId, "kind");
         Objects.requireNonNull(dimension, "dimension");
         Objects.requireNonNull(origin, "origin");
@@ -229,9 +254,33 @@ public final class ShipSpawnService implements DevShipSpawnControl {
         spawned.put(number, new Spawned(number, kind.shipName, run, player, null));
         LOGGER.info("SPAWN {} {} requested at {} by {}", number, kind.id, origin, player.map(UUID::toString)
                 .orElse("the console"));
-        return List.of(String.format(Locale.ROOT, "Spawning the %s as spawned ship %d: surveying for clear"
-                + " ground beside you. The scenario, if one is running, is not touched.", kind.shipName, number));
+        return number;
     }
+
+    /**
+     * What became of one spawn.
+     *
+     * @param number the spawn's number
+     * @return empty while she is still being built; whether she stands once built; and once she has been taken away,
+     *     failed or lost, what {@code ship spawned} said of it then. A number never spawned reads as never spawned.
+     */
+    public Optional<SpawnStanding> standing(int number) {
+        Spawned each = spawned.get(number);
+        if (each != null) {
+            return each.built() ? Optional.of(new SpawnStanding(true, "")) : Optional.empty();
+        }
+        String why = ended.get(number);
+        return Optional.of(new SpawnStanding(false, why == null ? "spawned ship " + number + " was never spawned"
+                : why));
+    }
+
+    /**
+     * How one spawn stands.
+     *
+     * @param stands whether she stands, built
+     * @param why why not; empty when she stands
+     */
+    public record SpawnStanding(boolean stands, String why) { }
 
     /**
      * Refuses a spawn the server cannot take now: another battlefield holds it, it holds as many as it allows, or one
@@ -425,6 +474,17 @@ public final class ShipSpawnService implements DevShipSpawnControl {
     }
 
     /**
+     * What the steps a spawn is built by say they do, in order.
+     *
+     * @param number the spawn's number
+     * @return the descriptions, empty when there is no such spawn
+     */
+    List<String> descriptions(int number) {
+        Spawned each = spawned.get(number);
+        return each == null ? List.of() : each.run.descriptions();
+    }
+
+    /**
      * Whether a spawn has been built and handed over.
      *
      * @param number the spawn's number
@@ -449,6 +509,7 @@ public final class ShipSpawnService implements DevShipSpawnControl {
         if (seats > 0) {
             line += "; " + seats + " crew seats closed";
         }
+        ended.put(each.number, line);
         LOGGER.info("SPAWN {}", line);
         return line;
     }
@@ -623,12 +684,15 @@ public final class ShipSpawnService implements DevShipSpawnControl {
                 yield new Standing(ship.name() + " is yours; /voidcraftdev ship despawn " + number
                         + " takes her away", " Three bridges, four electrical buses and two shuttle bays.", "her");
             }
-            case TEMPEST -> {
-                HullProfile profile = HullProfile.TEMPEST;
+            case TEMPEST, COSCO -> {
+                HullProfile profile = kind == Kind.COSCO ? HullProfile.COSCO : HullProfile.TEMPEST;
                 CrewedShip tempest = new CrewedShip(profile.shipKey());
                 CoscoHull[] hull = new CoscoHull[1];
                 SandboxScenario.Keeper[] keeper = new SandboxScenario.Keeper[1];
-                steps.addAll(CoscoSandbox.build(run, profile, tempest, hull, keeper, ScenarioBuild.survey(RINGS)));
+                // Both are held on their drydock clamps until the first thrust is published for them: a spawned Cosco
+                // let go freely beside other ships left her drydock upwards (Issue #999's gallery, 2026-12-28).
+                steps.addAll(CoscoSandbox.build(run, profile, tempest, hull, keeper, ScenarioBuild.survey(RINGS),
+                        true));
                 steps.add(ScenarioBuild.keepGroundLoaded());
                 steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "airlock-keeper", "find her airlock controllers",
                         r -> keeper[0].locate(r, tempest)));

@@ -8,7 +8,6 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
 import net.minecraft.world.level.Level;
-import org.joml.Quaterniond;
 import org.joml.Quaterniondc;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
@@ -265,18 +264,14 @@ public final class VsWarpRenderMotion {
      * is drawn, and her render bound taken, from that matrix.
      */
     static ShipTransform moved(ShipTransform t, double[] o) {
+        // The same pieces as the far hulls' matrix (WarpRenderMatrix.toWorld), so both draw a warping ship alike.
         Quaterniondc rotation = t.getShipToWorldRotation();
         Vector3dc scaling = t.getShipToWorldScaling();
-        Vector3d offset = new Vector3d(o[0] * scaling.x(), o[1] * scaling.y(), o[2] * scaling.z());
-        rotation.transform(offset);
-        Vector3d position = new Vector3d(t.getPositionInWorld()).add(offset);
-        boolean shown = o.length <= 4 || o[4] > 0.5;
-        Vector3d scale = shown ? new Vector3d(scaling) : new Vector3d(scaling).mul(1e-4);
-        Quaterniondc turned = o.length > 5 && o[5] != 0 ? new Quaterniond(rotation).rotateZ(o[5]) : rotation;
-        ShipTransform base = t.copy(position, t.getPositionInShip(), turned, scale);
-        double stretch = Math.max(0.05, o[3]);
-        return shown && Math.abs(stretch - 1) > 1e-4
-                ? answering(ShipTransform.class, new Stretched(base, stretch)) : base;
+        Vector3d position = WarpRenderMatrix.position(t.getPositionInWorld(), rotation, scaling, o, new Vector3d());
+        Vector3d scale = WarpRenderMatrix.scaling(scaling, o, new Vector3d());
+        ShipTransform base = t.copy(position, t.getPositionInShip(), WarpRenderMatrix.rotation(rotation, o), scale);
+        return WarpRenderMatrix.stretched(o)
+                ? answering(ShipTransform.class, new Stretched(base, WarpRenderMatrix.stretch(o))) : base;
     }
 
     /** One transform, its matrices stretched along her bow; everything else is the transform's own. */
@@ -288,10 +283,7 @@ public final class VsWarpRenderMotion {
         Stretched(ShipTransform base, double stretch) {
             this.base = base;
             Vector3dc pivot = base.getPositionInShip();
-            this.toWorld = new org.joml.Matrix4d(base.getShipToWorld())
-                    .translate(pivot.x(), pivot.y(), pivot.z())
-                    .scale(1, 1, stretch)
-                    .translate(-pivot.x(), -pivot.y(), -pivot.z());
+            this.toWorld = WarpRenderMatrix.stretch(new org.joml.Matrix4d(base.getShipToWorld()), pivot, stretch);
             this.toModel = new org.joml.Matrix4d(toWorld).invert();
         }
 

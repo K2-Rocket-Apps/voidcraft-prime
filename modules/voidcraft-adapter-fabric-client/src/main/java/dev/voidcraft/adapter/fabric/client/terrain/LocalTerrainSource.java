@@ -30,7 +30,7 @@ import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.levelgen.Heightmap;
 
 /** A worker-owned terrain source with no Level, live chunk or chunk ticket. */
-final class LocalTerrainSource implements Surface {
+final class LocalTerrainSource implements Surface, TerrainSource {
     private static final int MAX_COLUMNS = 16_384;
     private static final long WINDOW_NS = 50_000_000;
     private final IntegratedTerrainSnapshot inputs;
@@ -61,22 +61,44 @@ final class LocalTerrainSource implements Surface {
         store = new TerrainMeshStore(inputs.world().resolve("voidcraft").resolve("terrain-lod").resolve("overworld"));
     }
 
-    void setDuty(int percent) {
+    @Override
+    public void setDuty(int percent) {
         allowedNs = WINDOW_NS * percent / 100;
     }
 
-    IntegratedTerrainSnapshot.LiveSurfaces live() {
-        return inputs.live();
+    @Override
+    public void interest(int x, int z, int radius) {
+        inputs.live().interest(x, z, radius);
     }
 
-    record MeshResult(TerrainLodMesh mesh, long savedRevision, long workNs) { }
+    @Override
+    public void clearInterest() {
+        inputs.live().clearInterest();
+    }
 
-    Map<Tile, Long> changedSavedRegions(Map<Tile, Long> previous) {
+    @Override
+    public boolean prefetchAllowed() {
+        return inputs.live().prefetchAllowed();
+    }
+
+    @Override
+    public IntegratedTerrainSnapshot.Changes changesAfter(long sequence) {
+        return inputs.live().changesAfter(sequence);
+    }
+
+    @Override
+    public long sequence() {
+        return inputs.live().sequence();
+    }
+
+    @Override
+    public Map<Tile, Long> changedSavedRegions(Map<Tile, Long> previous) {
         speculative = false;
         return saved.changed(previous, this::checkpoint);
     }
 
-    MeshResult mesh(Tile tile, boolean ahead) {
+    @Override
+    public MeshResult mesh(Tile tile, boolean ahead) {
         speculative = ahead;
         long began = System.nanoTime();
         checkpoint();
@@ -107,11 +129,13 @@ final class LocalTerrainSource implements Surface {
         return new MeshResult(mesh, savedRevision, System.nanoTime() - began);
     }
 
-    void visible(float radius) {
+    @Override
+    public void visible(float radius) {
         maximumCoverage = Math.max(maximumCoverage, (int) radius);
     }
 
-    String statistics() {
+    @Override
+    public String statistics() {
         return "hits=" + hits.get() + " builds=" + builds.get() + " compressedBytes=" + written.get()
                 + " savedChunkReads=" + saved.reads() + " nativeColumns=" + nativeColumns.get()
                 + " editedColumns=" + editedColumns.get() + " maxRadius=" + maximumCoverage
@@ -234,7 +258,8 @@ final class LocalTerrainSource implements Surface {
         }
     }
 
-    int seaLevel() {
+    @Override
+    public int seaLevel() {
         return inputs.generator().getSeaLevel();
     }
 

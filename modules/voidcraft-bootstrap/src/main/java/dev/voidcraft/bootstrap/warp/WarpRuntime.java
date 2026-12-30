@@ -110,15 +110,15 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             Comparator.comparingLong(ChunkPos::toLong));
 
     /** The sector whose cells are the subspace corridor (ADR-0171 D2): no content, no charts, no routes. */
-    public static final double CORRIDOR_X = 5_600_000.5;
+    public static final double CORRIDOR_X = dev.voidcraft.model.warp.WarpCorridor.X;
     /** The corridor's first slot's z. */
-    public static final double CORRIDOR_Z = 5_600_000.5;
+    public static final double CORRIDOR_Z = dev.voidcraft.model.warp.WarpCorridor.Z;
     /** The corridor's slots' height. */
-    public static final double CORRIDOR_Y = 128.5;
+    public static final double CORRIDOR_Y = dev.voidcraft.model.warp.WarpCorridor.Y;
     /** Metres between corridor slots. */
-    public static final double SLOT_SPACING = 20_000;
+    public static final double SLOT_SPACING = dev.voidcraft.model.warp.WarpCorridor.SLOT_SPACING;
     /** Slots a corridor row holds. */
-    public static final int SLOTS_PER_ROW = 40;
+    public static final int SLOTS_PER_ROW = dev.voidcraft.model.warp.WarpCorridor.SLOTS_PER_ROW;
     /** Corridor slots in all. */
     public static final int MAX_SLOTS = SLOTS_PER_ROW * SLOTS_PER_ROW;
     /** The bubble's margin round the hull's block extent, blocks. */
@@ -366,6 +366,10 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     public static final int REJOIN_WAIT_TICKS = 1_200;
     /** Where each ship began to spin up, while she does: those watching are told there if it comes to nothing. */
     private final Map<ShipKey, Warp.Event> spinningUp = new HashMap<>();
+    /** Who was told each ship's spin-up, while she spins up: they are told how it ended, cloaked since or not. */
+    private final Map<ShipKey, Set<UUID>> spinUpTold = new HashMap<>();
+    /** Whether a ship's stealth field hides her from a player (ADR-0148 D5); nobody until the bootstrap says. */
+    private java.util.function.BiPredicate<ShipKey, UUID> hiddenFrom = (ship, player) -> false;
     /**
      * How near her corridor slot someone must be to be in it, metres: one farther away has been taken somewhere else
      * (a teleport, a scenario putting its player back), and is neither carried by her nor put out on her lane.
@@ -2494,6 +2498,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             announce(ship, Warp.EventKind.CANCEL, new WorldPoint(spinUp.x(), spinUp.y(), spinUp.z()),
                     spinUp.radius(), record);
         }
+        spinUpTold.remove(ship);
         LOGGER.warn("WARP-LOST ship={} {} in {} (stage={} slot={} recovering={} settling={}); her warp is ended,"
                 + " stranded={} released={}", ship, why, record.state(), journal.stage(), journal.slot(),
                 recovering.containsKey(ship), settling.containsKey(ship), stranded, releases.size());
@@ -3360,26 +3365,67 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         WorldVector heading = record.leg().flatMap(l -> direction(ship, l)).orElse(new WorldVector(0, 0, 1));
         Warp.Event event = new Warp.Event(kind, at.x(), at.y(), at.z(), Math.max(1f, Math.min(512f, radius)),
                 (float) heading.x(), (float) heading.z(), record.way());
+        Set<UUID> toldOfSpinUp = spinUpTold.getOrDefault(ship, Set.of());
         if (kind == Warp.EventKind.ENGAGE) {
             spinningUp.put(ship, event);
+            toldOfSpinUp = Set.of();
         } else {
             spinningUp.remove(ship);
+            spinUpTold.remove(ship);
         }
         Set<UUID> riders = new java.util.HashSet<>();
         for (Rider rider : rosters.getOrDefault(ship, List.of())) {
             riders.add(rider.id());
         }
-        int told = 0;
+        Set<UUID> toldNow = new java.util.HashSet<>();
+        int withheld = 0;
         for (ServerPlayer player : level.players()) {
             double dx = player.getX() - at.x();
             double dy = player.getY() - at.y();
             double dz = player.getZ() - at.z();
-            if (!riders.contains(player.getUUID()) && dx * dx + dy * dy + dz * dz <= EVENT_RANGE * EVENT_RANGE
-                    && dev.voidcraft.adapter.fabric.warp.WarpPackets.send(player, event)) {
-                told++;
+            UUID id = player.getUUID();
+            boolean hidden = hiddenFrom.test(ship, id);
+            if (tellsOfEvent(riders.contains(id), dx * dx + dy * dy + dz * dz, hidden, toldOfSpinUp.contains(id))) {
+                if (dev.voidcraft.adapter.fabric.warp.WarpPackets.send(player, event)) {
+                    toldNow.add(id);
+                }
+            } else if (hidden && !riders.contains(id)) {
+                withheld++;
             }
         }
-        LOGGER.info("WARP-EVENT ship={} kind={} at={} radius={} told={}", ship, kind, at, radius, told);
+        if (kind == Warp.EventKind.ENGAGE) {
+            spinUpTold.put(ship, Set.copyOf(toldNow));
+        }
+        LOGGER.info("WARP-EVENT ship={} kind={} at={} radius={} told={}{}", ship, kind, at, radius, toldNow.size(),
+                withheld == 0 ? "" : " withheld=" + withheld + " (her stealth hides her from them)");
+    }
+
+    /**
+     * Whether one player is told a warp event of a ship (ADR-0171 D9): the event says where she is, how large and which
+     * way she faces, and a client draws her bubble and her lit hull there, so a watcher her stealth field hides her
+     * from is not told (ADR-0148 D5). One told of her spin-up is told how it ended, whatever has changed since, so the
+     * picture they were shown is closed.
+     *
+     * @param rider whether they ride in her bubble (they have the tunnel, not the view from outside)
+     * @param distanceSquared their distance from the event, squared, metres
+     * @param hidden whether her stealth field hides her from them now
+     * @param toldOfSpinUp whether they were told of the spin-up this event ends
+     * @return whether they are told
+     */
+    static boolean tellsOfEvent(boolean rider, double distanceSquared, boolean hidden, boolean toldOfSpinUp) {
+        if (rider) {
+            return false;
+        }
+        return toldOfSpinUp || (!hidden && distanceSquared <= EVENT_RANGE * EVENT_RANGE);
+    }
+
+    /**
+     * Sets who a ship's stealth field hides her from, so her warp events are withheld from them.
+     *
+     * @param hidden whether a ship is hidden from a player (stealthed and they are not aboard)
+     */
+    public void hiddenFrom(java.util.function.BiPredicate<ShipKey, UUID> hidden) {
+        this.hiddenFrom = Objects.requireNonNull(hidden, "hidden");
     }
 
     private static float radiusOf(BlockRegion extent) {

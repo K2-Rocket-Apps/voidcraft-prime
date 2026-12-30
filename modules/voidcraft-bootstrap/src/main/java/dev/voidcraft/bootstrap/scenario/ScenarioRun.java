@@ -437,4 +437,9 @@ public final class ScenarioRun {
     List<String> labels() {
         return steps.stream().map(ScenarioStep::label).toList();
     }
+
+    /** @return what each step says it does, in order */
+    List<String> descriptions() {
+        return steps.stream().map(ScenarioStep::description).toList();
+    }
 }

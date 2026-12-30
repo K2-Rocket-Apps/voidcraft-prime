@@ -1,6 +1,6 @@
 # ADR-0097: A capital fleet keeps loaded only its ground, and holds her still while she is built
 
-- **Status:** **Accepted**
+- **Status:** **Accepted**; Amendment 1 (2026-12-28: a busy server finishes the chunks a build waits on)
 - **Decision date:** 2026-10-01
 - **Owning issue:** #269 (the owner's request of 2026-10-01, task #54: "fleet mode with 8 takes a long time and
   shit, I need it fixed … also fix lag")
@@ -199,3 +199,78 @@ most of it is her own settle, which now reports what it waits for every ten seco
   aboard.
 - **Setup time is unchanged by this.** The corvettes were never the slow part; her own build is ADR-0069's,
   and ADR-0089 already moved the stalls out of it.
+
+## Amendment 1 (2026-12-28): a busy server finishes what a build waits on
+
+**What failed.** The far-ship gallery of 2026-12-28 (ADR-0182) built its fifth ship, a Tempest, in `voidcraft:space`
+10 km from the only player, beside a standing Cosco, two Endeavours and a Tempest. Her plate was assembled and
+discovered at once ("lifecycle ship 10 ACTIVE", "held still"), and then `uss-tempest-assemble` waited 600 ticks and
+failed. The world's own save named the condition that never came true. At the autosave 22 s into the wait, only the
+ten chunks under her plate had been saved as whole (`minecraft:full`). The other 218 of her 228 shipyard chunks were
+saved once the failed build released them, at `structure_starts`, `biomes`, `carvers`, `initialize_light` and
+`spawn`: started, never finished. The same step for the Tempest at 3 km, a few minutes earlier, loaded the same 228
+chunks in one second. The survey just before the failure took 15 s where its earlier ones took one.
+Each of the step's timeouts also read "engine ship N has not become an active Voidcraft ship", which hid a waiting
+shipyard behind a ship that was already active.
+
+**Why, measured (2026-12-29).** The first fix of this amendment (withdrawn, below) did not hold: the owner ran the
+gallery again on the Overworld and the same fifth ship, a Tempest built right after the Cosco, failed the same way
+("228 chunks forced, not all loaded yet"). The wait was then measured on a dedicated server with no window, in a
+world of its own, with a probe that sampled the box once a second: each chunk's status, its ticket level, the chunk
+priority sorter's queues, the light engine's queue, the worker pool, the main-thread queue, and every task the build
+ran.
+
+- Nothing was stuck. The light queue held no tasks, the sorter's worldgen and light queues and its mailbox were empty,
+  every worker thread was parked idle (thread dumps), and all 228 chunks kept their forced tickets.
+- What waited was the sorter's main-thread queue. A chunk's last steps (made whole, its block and entity ticking, its
+  entities shown) run on the server thread, and the sorter hands that thread one chunk's step at a time, delivering
+  the next only after the last has run, by way of a worker thread. Vanilla runs those steps between ticks, from
+  `MinecraftServer.waitUntilNextTick`, only while `haveTime()` is true. Read from the 1.20.1 bytecode, that is
+  `now < (mayHaveDelayedTasks ? delayedTasksMaxNextTickTime : nextTickTime)`, and `mayHaveDelayedTasks` turns false at
+  the first poll that finds nothing. A server behind its schedule therefore runs tasks after a tick only until the
+  first empty poll: one chunk's step, since the next is still on its way through the sorter.
+- The server was behind its schedule throughout: 17 ticks a second over the 45 s of the slow wait, and
+  "Can't keep up! ... 15012ms or 300 ticks behind" in the middle of it. Its periodic ticks of 0.5 to 0.7 s were not
+  garbage collection (no pause in that window was over 40 ms).
+- The measured result was 374 sorter pops in 780 ticks, about 9 chunk steps a second. The Tempest's 240-chunk arena
+  took 45.5 s with no share at all and 29.5 s with the first share. Her shipyard took 2.6 s and 24.6 s, and at
+  that rate a busier machine passes 600 ticks. The first share had the same fault as vanilla: it stopped at the first
+  empty poll. It ran 16 to 55 tasks a second, 0.05 ms of its 4 ms a tick.
+- A Cosco alone does not cause it: the Tempest built right after a Cosco and nothing else loaded her shipyard in
+  0.3 s. What matters is a server that has fallen behind, which four or five standing ships and a loaded machine
+  bring about.
+
+**What changes.**
+- `ScenarioStage.finishLoading` is `areaLoaded` for a rectangle a caller waits on. On Fabric it gives the level's own
+  main-thread chunk queue (`ServerChunkCache.pollTask`, as vanilla runs it between ticks and inside any `getChunk`
+  that has to wait) a share of 4 ms of the tick (`FabricScenarioStage.CHUNK_WORK_NANOS_PER_TICK`). Within the share it
+  runs each step as it arrives and, when none has arrived yet, waits 50 µs and polls again (`ChunkWorkBudget`). It
+  stops once the rectangle has loaded or the share is spent. Every caller in one tick shares those 4 ms, a task
+  already started finishes, and none is started past the share. The wait is a spin (`Thread.onSpinWait`), because
+  `LockSupport.parkNanos` below a millisecond sleeps a millisecond or more on Windows and would overrun the share.
+- `ChunkLoad`, used by the survey, a streamed hull's shipyard and a ship copy's scan, and `fixedArena`'s spawns wait
+  through `finishLoading`. `LedgeredStage` passes it on.
+- A streamed ship's assembly step is judged by progress, as the steps after it are: it fails after
+  `STREAMED_STALL_TICKS` (600) ticks in which she was not assembled, her construction was not admitted, no strip of
+  her shipyard was forced and no more of it loaded (`ChunkLoad.progressed`, `ScenarioStage.loadedChunks`). A fixed
+  600 ticks was a limit on work whose speed depends on the machine.
+- Its failure names the first of its three conditions not met: no Voidcraft ship yet, the construction not
+  admitted, or her shipyard not loaded, with "N of M chunks loaded" (`ScenarioBuild.assemblyWait`).
+
+**Verified.**
+- `ChunkWorkBudgetTest` (6) models the sorter with a step delivered 0.4 ms after the last. Four of its tests failed
+  on the first share (it ran 1 step where 7 fit in the share, and it stopped waiting when nothing had arrived).
+- `BackgroundLoadOnABusyServerTest` (6) adds a shipyard that loads a chunk every 50 ticks and takes 800 in all, which
+  must build, and one that stops after 10 chunks, which must fail 600 ticks after the last one, saying
+  "26 of 32 chunks loaded". Both failed on the fixed 600 ticks, and the shipyard that never loads now says
+  "16 of 32".
+- Live, on a headless dedicated server on Windows: the gallery's order of ships, ending with a Cosco and then a
+  Tempest, on the same machine. With the new share the Tempest's arena loaded in 1.3 s, where it took 29.5 s with
+  the first share and 45.5 s with none. Her shipyard loaded in 2.1 s, and the share ran 1,000 to 2,000 tasks a
+  second for it. The ship stood 63 s after she was asked for, at 17 ticks a second.
+- Not verified: the owner's machine, a Linux server, and a client online during the build.
+
+**The first fix, withdrawn.** The amendment first gave the chunk queue 4 ms of each tick and stopped at the first empty
+poll, on the inference (not measured then) that a busy server had no spare time at all. It stopped where vanilla does,
+one step short, and the owner's run of 2026-12-28 on the Overworld failed as before. Its tests modelled a queue that
+was always full, which is why they passed.

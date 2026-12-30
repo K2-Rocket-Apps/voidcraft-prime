@@ -247,6 +247,7 @@ class ShipSpawnServiceTest {
         marker.put(ShipSpawnService.Kind.STRAKE, "strake-pad");
         marker.put(ShipSpawnService.Kind.HALCYON, "halcyon-pad");
         marker.put(ShipSpawnService.Kind.TEMPEST, "uss-tempest-assemble");
+        marker.put(ShipSpawnService.Kind.COSCO, "uss-cosco-assemble");
         marker.put(ShipSpawnService.Kind.BASTION, "bastion-pad");
         marker.put(ShipSpawnService.Kind.HORIZON, "horizon-pad");
         marker.put(ShipSpawnService.Kind.THESSALY, "thessaly-pad-0");
@@ -264,7 +265,7 @@ class ShipSpawnServiceTest {
         assertEquals(
                 List.of("endeavour", "endeavour2", "endeavour3", "endeavour4", "endeavour5", "resolution",
                         "resolution2", "resolution3", "resolution4", "resolution5", "drone", "strake", "halcyon",
-                        "tempest", "bastion", "horizon", "thessaly", "concordance", "aeternum"),
+                        "tempest", "cosco", "bastion", "horizon", "thessaly", "concordance", "aeternum"),
                 spawns.kinds());
         for (ShipSpawnService.Kind kind : ShipSpawnService.Kind.values()) {
             List<String> told = spawns.spawn(kind.id, FakeShipWorld.OVERWORLD, ASIDE, 0f, Optional.of(PLAYER));
@@ -287,6 +288,31 @@ class ShipSpawnServiceTest {
                 && labels.stream().noneMatch(each -> each.contains("cosco-assemble")),
                 "the Tempest is assembled and fitted as the Tempest: " + labels);
         spawns.despawn("all");
+    }
+
+    /**
+     * Issue #999's gallery: a Cosco let go freely on the ground beside four other ships, on a server that kept falling
+     * behind, left her drydock upwards at hundreds of metres a second (2026-12-28). A spawned Cosco is held on the
+     * Tempest's drydock clamps instead, over pylons that stop short of her plating, until the first thrust is published
+     * for her. The sandbox's Cosco, whose free rest is the measured one, is not changed.
+     */
+    @Test
+    void aSpawnedCoscoIsHeldOnHerDrydockClampsAsTheTempestIs() {
+        ScenarioHarness harness = new ScenarioHarness();
+        FakeScenarioStage stage = new FakeScenarioStage(harness.world);
+        ShipSpawnService spawns = new ShipSpawnService(harness.systems, stage);
+        harness.spawns = spawns;
+        harness.step(null);
+        for (String kind : List.of("cosco", "tempest")) {
+            List<String> told = spawns.spawn(kind, FakeShipWorld.OVERWORLD, ASIDE, 0f, Optional.of(PLAYER));
+            int number = Integer.parseInt(told.get(0).replaceAll(".* as spawned ship (\\d+):.*", "$1"));
+            List<String> descriptions = spawns.descriptions(number);
+            assertTrue(descriptions.contains("hold her on her drydock clamps, whole"),
+                    kind + " is held on her clamps: " + descriptions);
+            assertFalse(descriptions.contains("let her settle on her drydock, whole"),
+                    kind + " is never let go to settle freely: " + descriptions);
+            spawns.despawn("all");
+        }
     }
 
     @Test
@@ -317,7 +343,7 @@ class ShipSpawnServiceTest {
         assertTrue(
                 unknown.getMessage().contains("endeavour, endeavour2, endeavour3, endeavour4, endeavour5, resolution,"
                         + " resolution2, resolution3, resolution4, resolution5, drone, strake, halcyon, tempest,"
-                        + " bastion, horizon, thessaly, concordance"),
+                        + " cosco, bastion, horizon, thessaly, concordance"),
                 unknown.getMessage());
 
         spawns.spawn("drone", FakeShipWorld.OVERWORLD, ASIDE, 0f, Optional.of(PLAYER));

@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [" N ", "RCP", " N "],
+  "key": {
+    "N": {"item":"minecraft:netherite_ingot"},
+    "R": {"item":"voidcraft:phaser_rifle"},
+    "C": {"item":"minecraft:command_block"},
+    "P": {"item":"minecraft:nether_star"}
+  },
+  "result": {"item":"voidcraft:annihilator"}
+}

@@ -1,5 +1,8 @@
 package dev.voidcraft.domain.sensor;
 
+import dev.voidcraft.model.profile.ShipProbe;
+import dev.voidcraft.model.profile.TickWork;
+import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.sensor.Confidence;
 import dev.voidcraft.model.sensor.ContactEstimate;
@@ -77,6 +80,14 @@ import java.util.Set;
  * degradation rather than a cliff.
  */
 public final class SensorSweep {
+    private ShipProbe probe = ShipProbe.OFF;
+    private java.util.function.Function<ShipKey, ShipHandle> handles;
+
+    public void profile(ShipProbe observer, java.util.function.Function<ShipKey, ShipHandle> lookup) {
+        this.probe = observer;
+        this.handles = lookup;
+    }
+
 
     /**
      * How long a tighter estimate is kept against a coarser look at the same tier (plan 6.3, the fire-control array).
@@ -261,7 +272,12 @@ public final class SensorSweep {
         int sweeps = Math.min(budget.shipsPerTick(), crewed.size());
         for (int visited = 0; visited < sweeps; visited++) {
             ShipKey ship = crewed.get(Math.floorMod(shipCursor + visited, crewed.size()));
-            sweepShip(ship, now, tally);
+            probe.enter(probe.enabled() ? handles.apply(ship) : null, TickWork.SENSORS);
+            try {
+                sweepShip(ship, now, tally);
+            } finally {
+                probe.leave();
+            }
         }
         shipCursor = Math.floorMod(shipCursor + sweeps, crewed.size());
         return tally.toResult();

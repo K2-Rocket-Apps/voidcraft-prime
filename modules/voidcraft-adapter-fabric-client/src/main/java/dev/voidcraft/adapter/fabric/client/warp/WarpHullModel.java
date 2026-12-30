@@ -12,6 +12,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
 import dev.voidcraft.adapter.fabric.client.space.SpaceVisualSettings;
+import dev.voidcraft.adapter.vs.client.defense.VsShipHide;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.model.space.BlockRegion;
 import java.util.ArrayList;
@@ -739,7 +740,7 @@ final class WarpHullModel {
      */
     static void draw(WorldRenderContext context, Long ship, java.util.function.Consumer<ShaderInstance> light,
             double amount) {
-        if (ship == null || RenderPass.secondary()) {
+        if (ship == null || RenderPass.secondary() || VsShipHide.hides(ship)) {
             return;
         }
         Level level = Minecraft.getInstance().level;

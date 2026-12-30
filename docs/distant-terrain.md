@@ -115,9 +115,9 @@ qualification requirements under the epic.
 ## Limitations
 
 The terrain pass summarizes block columns rather than building complete distant block models. Overhangs,
-caves, thin structures, and individual block shapes can be simplified or missed between samples. The main
-singleplayer Overworld view is supported. Remote servers, other dimensions, unsupported generators,
-Fabulous, and active Iris shader packs keep their existing paths. Cold teleports and travel beyond the prediction
+caves, thin structures, and individual block shapes can be simplified or missed between samples. The singleplayer
+Overworld reads this world's own save and generator; every other case reads the server's pages (below). Fabulous
+and active Iris shader packs keep their existing paths. Cold teleports and travel beyond the prediction
 and worker limits use the existing fog fallback as coarse tiles finish.
 
 ## Ship and multiplayer integration
@@ -129,12 +129,53 @@ damage commits alongside ordinary structure edits. A distant hull that lacks res
 visual projection. The native ship-engine rollout is tracked in #1048, with world and fleet rendering in its
 Phase 6. Coordinate the renderer handoff with that phase through #999.
 
-Dedicated server terrain needs server-owned visual disclosure. The existing terrain source is an integrated-world
-reader that can sample by seed and inspect local region files. A separate remote source needs bounded, revisioned
-surface messages with server-approved coordinates, dimension and publication epochs. Its saved-column access must
-exclude shipyard backing regions and other restricted data. The server should authorize each player before admitting
-work and again before sending it. Ship proxies must also be fenced by visible hull incarnation and revoked as
-soon as disclosure ends. Track these integration and two-client qualification requirements in #1002 and #1053.
+Far hulls (Issue #999) are drawn by their own pass; see [far hulls](far-hulls.md).
+
+## Distant ground from the server
+
+Issue #1002, [ADR-0182](decisions/0182-far-hulls-and-served-distant-ground.md). On a dedicated server, in a
+dimension other than the singleplayer Overworld, and in a world whose generator the client cannot run (a flat world),
+the client asks the server for 512-block pages at 16, 32 or 64 m spacing on `voidcraft:terrain_*` (version 1). A
+sample is a height, a material and a biome; the client tints from its own biome registry and interpolates. The client
+sends a hello with its visual distance; a server without the channels sends nothing and the line under the setting
+says so.
+
+The server reads, in order: loaded chunks (copied on the server thread, at most 48 a tick), saved chunks of the
+current data version and status `full` (at most 192 reads in flight), a flat world's layers, and, only when the
+operator allows it, the noise generator. Any other column is unknown and is drawn as water at sea level. It sends no
+seed and takes no chunk ticket. It refuses space and the End (no ground to the horizon), a dimension with a ceiling (the Nether) and its
+own switch off. A void column (nothing down to the bottom of the world) is unknown. Requests are accepted only within
+the hello's radius plus 32 chunks of the player, and a page number beyond 2^20 either way (536,870,912 blocks, where
+its edge would still fit an int) is a malformed request. A block change is sent once a second to the viewers whose
+radius covers it, and the client rebuilds those tiles. Changes are checked whether or not anybody is connected, and a
+page being built from a surface that changed is dropped and built again. When more than 4,096 chunks of one dimension
+change in a second the list is let go and every page of that dimension is forgotten: the server's cached pages and
+pages being built, and each player in it is sent the info again, which empties their pages.
+
+Each player has a share of the service: 48 saved-chunk reads in flight (a quarter of the service's 192, so four
+players are read side by side; at most half), 16 pages being built (the service holds 256) and 8 new page builds a
+second, refilled evenly and never more than a second's worth saved. A page already cached costs nothing from it, and
+a hello within a second of the last is held and the last one answered when the second is up.
+
+`config/voidcraft-terrain-server.properties`:
+
+| Key | Default | Meaning |
+| --- | ---: | --- |
+| `enabled` | `true` | serve distant ground at all |
+| `maxRadiusChunks` | 256 | the widest radius a client is served (16 to 1,024) |
+| `ungenerated` | `hidden` | `generator` runs the noise generator for columns never generated |
+| `playerBytesPerTick` | 24576 | page bytes one player is sent in a tick |
+| `totalBytesPerTick` | 98304 | page bytes all players are sent in a tick |
+| `playerReadsInFlight` | 48 | saved-chunk reads one player may have in flight (8 to 96) |
+| `playerPagesPerSecond` | 8 | new page builds one player may start a second (1 to 64) |
+
+Known gaps: a chunk saved by an older Minecraft version reads as unknown until it is saved again; dirt, planks, logs
+and mud are drawn untinted on a server (the page carries a material, not a block); a captured column's biome is the
+biome source's, so a `/fillbiome` is not shown.
+
+Luna, Mars and other planets are served when they are ordinary dimensions without a ceiling. `/voidcraftdev terrain`
+prints the server's counters; `/voidcraftfar terrain` prints the client's source and counters. Unmeasured: the
+server's read cost, the bytes a flight costs, and how it looks on a real GPU.
 
 [LOD epic #997](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/997) ·
 [Persistent terrain #1001](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/1001)

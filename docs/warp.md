@@ -255,6 +255,16 @@ watcher sees the strings, the bubble, the trail and the flash, but not her block
 A ship that is itself in warp sees nothing of anyone else's warp. Every ship in transit is in a corridor slot of her
 own, far from everyone, and events go only to players within 16 km.
 
+An event says where she is, how large she is and which way she faces, and a watcher's client draws her bubble and her
+lit hull there. So a ship whose stealth field hides her from a player (ADR-0148 D5) sends that player none of them: no
+spin-up, departure or arrival (`WarpRuntime.tellsOfEvent`, `WarpEventAudienceTest`; the server log's `WARP-EVENT` line
+counts them as `withheld`). A player who was told of her spin-up is still told how it ended, a departure or a call-off,
+even if she has cloaked since, so the picture already begun is closed.
+
+Ships beyond the engine's load distance are drawn by the far-hull pass instead ([`far-hulls.md`](far-hulls.md)). It
+stops drawing her the moment her drive snaps (TRANSIT) and draws her again at her arrival place once she leaves
+ARRIVING. While a warp render motion runs on her, it never takes her over. In the corridor's sector it draws nothing.
+
 ### Transwarp
 
 A ship whose drive is set to transwarp (the warp panel, or `/warp transwarp`) goes through a hole in space instead of a
