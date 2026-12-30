@@ -124,10 +124,12 @@ before boarding. Operations has a light tractor, and the transporter alcove has 
 | F / I / Y | Full view, camera or return to TARGET |
 | Esc | Close the current panel or leave the console and release the seat |
 
-To start hostile fire in an interactive run, press Esc and enter `/voidcraftdev scenario tactical start`.
-Right-click the same console on the forward right of the bridge and press T again. A newly acquired seat
-may need its own scan and lock. Use the forward gunship for beams. A close shot can reach the hull before
-a torpedo arms, so use the farther torpedo boat for guided rounds.
+To start hostile fire in an interactive run, press Esc and enter
+`/voidcraftdev scenario tactical-range start` for the five-contact formation or
+`/voidcraftdev scenario tactical start` for the close engagement.
+Right-click the same console on the forward right of the bridge and select a contact. A newly acquired seat
+may need its own scan and lock. In the close engagement, use the forward gunship for beams.
+A close shot can reach the hull before a torpedo arms, so use the farther torpedo boat for guided rounds.
 
 ## Operator commands
 

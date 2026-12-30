@@ -687,6 +687,43 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
 
 ## Current handover
 
+- [x] Run 108 opened build 31478ff66 in a new playable range. The
+      focused 1600 × 900 window reported (480, 246) on the primary
+      monitor. At DONE the seat held contact 1 at quality 896, DEEP
+      and LOCKED with five contacts, no volley and no engagement.
+      The paired video for run 107 decodes with both audio tracks.
+      The six new page comparisons put the demo on the left.
+
+- [x] Run 105 matched all 95 font masks and checked the inset rims,
+      shadow and status badge. A 1,595 ms server stall coincided with
+      the focus becoming unavailable at tick 42. The volley disarmed.
+      Kept the lock and scan checks unchanged. All 451 selected tests
+      passed with zero skips, formatting findings or boundary violations.
+- [x] Run 107 recorded a single Minecraft instance after the previous
+      test world saved. Contact 1 reached DEEP at quality 896. The
+      battery hit zero at tick 96 and the reactor took focus at tick 98.
+      The run showed 12 shots, 9 confirmed hits and HOLD. Compared all
+      six pages and two cuts. The 11.5 s FIRE window averaged −35.1 dBFS
+      versus −30.7 in the demo. Separate Disable and orbit evidence still
+      comes from the earlier runs.
+- [x] Compared the TARGET readout crop in the three second assembly
+      clips, scaled to 488 × 360 per view, x 0–209 and y 151–344.
+      Mean absolute channel error on a 0–255 scale for the first 0.5 s
+      and final 1.5 s was 24.3 / 36.6 in run 100, 27.3 / 16.7 in run 102,
+      and 14.0 / 16.5 in run 107. This includes changing game data.
+- [ ] Check real presentation speed independently of the recorder.
+      Run 107 stored 1,067 samples, averaging 19.2 per second during
+      the reveal and 12.9 during firing. The test skips intervals under
+      22 ms and copies a full image synchronously. A 60 fps export
+      repeats samples and cannot prove smooth gameplay.
+
+- [x] Run 102 recorded 1,224 frames, 17 shots and 14 hits. Verified
+      both mode selectors and the sliding readout with actual contact
+      rows. The 450-test suite passed, including the 35 ms stagger.
+      All three static checks were clean. The loudest 50 ms of FIRE
+      reached −20.7 dBFS in each recording. Across the entire sample
+      Minecraft averaged −33.7 and the demo −30.7 dBFS.
+
 - [x] Run 96 exposed the forward corvette masking the Strake. In the
       dedicated range, move that ship to the port beam and keep the
       original Endeavour phaser stations at (±8, 4, 2). Ordinary Fleet
@@ -745,17 +782,20 @@ $env:VOIDCRAFT_TACTICAL_EARLY_CUT=$null
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-holo\playtest.ps1
 ```
 
-The merged-tree check adds the AX-07 and propulsion selectors to the
-pre-merge command. Run it separately from the interactive client.
+The range checks use Fleet and ScenarioFramework. For the broader
+merged-tree check replace those two filters with the AX-07 and
+propulsion selectors below. Run separately from the interactive client.
 
 ```powershell
 .\gradlew.bat --daemon --console=plain --max-workers=3 :test `
     --tests "*TacticalSegmentTest" --tests "*Tactical*Test" --tests "*Holo*Test" `
     --tests "*ConsoleStatusWidthTest" --tests "*ConsoleScreenLiteralsTest" `
     --tests "*TargetAimStripTest" --tests "*ContactPlotPanelTest" `
-    --tests "*AxEventTest" --tests "*PersonalWeaponSystemTest" --tests "*ThrusterPlume*Test" `
-    --tests "*EngineFiresTest" --tests "*ThrusterTrailHistoryTest" `
+    --tests "*Fleet*Test" --tests "*ScenarioFrameworkTest" `
     checkFormat checkArchitectureSources checkArchitectureBytecode
+# Additional merged-tree filters
+# --tests "*AxEventTest" --tests "*PersonalWeaponSystemTest" --tests "*ThrusterPlume*Test"
+# --tests "*EngineFiresTest" --tests "*ThrusterTrailHistoryTest"
 .\gradlew.bat --daemon --console=plain --max-workers=3 checkFormat checkArchitectureSources checkArchitectureBytecode
 ```
 
