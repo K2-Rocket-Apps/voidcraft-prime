@@ -88,7 +88,9 @@ class CoscoBlockEntityBudgetTest {
      * Voidcraft block entities she may carry, and how many of each: the consoles of her two bridges (and
      * each bridge's viewscreen console and, since the Lumen computer fit-out, its Computer Station), her main
      * viewscreens' panels, her turbolift pads, and the cross-ties between her buses. Each console and viewscreen
-     * panel ticks on the server. Her computer cores are plain blocks, not block entities.
+     * panel ticks on the server. Her computer cores are plain blocks, not block entities. Her tractor emitters carry
+     * tractor v2's drawing-only block entity (no ticker; a renderer the client draws by distance level), up to the
+     * twelve beams a ship may show.
      */
     private static final Map<String, Long> VOIDCRAFT_CAPS = Map.ofEntries(
             Map.entry("voidcraft:helm_console", 2L),
@@ -101,7 +103,9 @@ class CoscoBlockEntityBudgetTest {
             Map.entry("voidcraft:computer_station", 2L),
             Map.entry("voidcraft:viewscreen", 256L),
             Map.entry("voidcraft:turbolift", 256L),
-            Map.entry("voidcraft:power_breaker", 256L));
+            Map.entry("voidcraft:power_breaker", 256L),
+            Map.entry("voidcraft:tractor_emitter", 12L),
+            Map.entry("voidcraft:tractor_emitter_capital", 12L));
 
     private static final Class<?>[] ID_CLASSES = {
         dev.voidcraft.adapter.fabric.assembly.AssemblyIds.class,
@@ -260,7 +264,9 @@ class CoscoBlockEntityBudgetTest {
         } catch (IOException unreadable) {
             throw new IllegalStateException("cannot read " + root, unreadable);
         }
-        Pattern declaration = Pattern.compile("class (\\w+)[^{]*\\b(BaseEntityBlock|EntityBlock)\\b[^{]*\\{");
+        // Anchored to a declaration line, so "class and ..." in a comment cannot swallow the real declaration.
+        Pattern declaration = Pattern.compile("(?m)^[ \\t]*(?:public |protected |private |static |final |abstract )*"
+                + "class (\\w+)[^{]*\\b(BaseEntityBlock|EntityBlock)\\b[^{]*\\{");
         Set<String> entityClasses = new TreeSet<>();
         for (Map.Entry<String, String> source : sources.entrySet()) {
             Matcher m = declaration.matcher(source.getValue());

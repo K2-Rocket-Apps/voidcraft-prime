@@ -1008,6 +1008,20 @@ public sealed interface CommandPayload {
     }
 
     /**
+     * One of the crew's switches on a tractor emitter (tractor v2): Arm, Stay armed, Auto re-latch or Power. The
+     * target names one emitter, or none for every emitter aboard the commanding ship.
+     *
+     * @param which the switch
+     * @param on whether it is on
+     */
+    record TractorSwitchPayload(dev.voidcraft.model.tractor.TractorEmitterSwitch which, boolean on)
+            implements CommandPayload {
+        public TractorSwitchPayload {
+            java.util.Objects.requireNonNull(which, "which");
+        }
+    }
+
+    /**
      * One change to the ship's automation (ADR-0147 D2). The envelope names the ship; the edit names nothing outside
      * her, and every rule in it was already bounded when it was built.
      *

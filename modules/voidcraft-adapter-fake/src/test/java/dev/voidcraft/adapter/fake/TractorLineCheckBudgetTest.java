@@ -65,12 +65,21 @@ class TractorLineCheckBudgetTest {
 
         rig.tick();
         assertEquals(8, rig.tractors.lineChecksLastTick(), "the first tick spends the whole budget");
-        assertEquals(8, rig.tractors.linkCount(), "eight latched; the other eight wait, unrefused");
+        assertEquals(8, booting(rig, far), "eight acquired their hull and boot; the other eight wait, unrefused");
         assertTrue(rig.events.stream().noneMatch(event -> event.kind() == TractorLinkHook.Kind.REFUSED),
                 "an engage the budget did not reach is not a refusal: " + rig.events);
         rig.tick();
         assertTrue(rig.tractors.lineChecksLastTick() <= 8);
-        assertEquals(16, rig.tractors.linkCount(), "the rest latched the next tick");
+        assertEquals(16, booting(rig, far), "the rest acquired theirs the next tick");
+        // Tractor v2: while they boot and charge, each aim is walked again every few ticks inside the same budget.
+        int charging = 0;
+        for (int tick = 0; tick < 100 && rig.tractors.linkCount() < 16; tick++) {
+            rig.tick();
+            charging = Math.max(charging, rig.tractors.lineChecksLastTick());
+        }
+        assertEquals(16, rig.tractors.linkCount(), "all sixteen latched after the cold start: " + rig.events);
+        assertTrue(charging <= 8, "aim checks while charging stay inside the budget: peak " + charging);
+        assertTrue(charging > 0, "charging aims are walked again at all");
 
         int peak = 0;
         for (int tick = 0; tick < 3 * BEHAVIOUR.lineCheckIntervalTicks(); tick++) {
@@ -95,6 +104,16 @@ class TractorLineCheckBudgetTest {
         for (TractorLinkHook.Event end : ends) {
             assertEquals(Optional.of(TractorFaultCode.TARGET_SHIELDED), end.code(), end.toString());
         }
+    }
+
+    private static long booting(TractorWorld rig, ShipKey far) {
+        long count = 0;
+        for (ShipKey ship : List.of(rig.source, far)) {
+            count += rig.tractors.emitterSamples(ship, rig.world.tick()).stream()
+                    .filter(sample -> sample.phase() == dev.voidcraft.model.tractor.TractorEmitterPhase.BOOTING)
+                    .count();
+        }
+        return count;
     }
 
     private static List<ComponentKey> eightEmitters(TractorWorld rig, ShipKey ship, int x, ModelVector forward) {

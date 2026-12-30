@@ -1,9 +1,9 @@
 package dev.voidcraft.adapter.fabric.tractor;
 
 import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.tractor.TractorWire;
 import dev.voidcraft.model.tractor.TractorBeamPhase;
 import dev.voidcraft.model.tractor.TractorBeamSample;
-import dev.voidcraft.model.tractor.TractorBeamStyle;
 import dev.voidcraft.model.tractor.TractorMode;
 import java.util.ArrayList;
 import java.util.List;
@@ -16,7 +16,7 @@ import net.minecraft.resources.ResourceLocation;
  *
  * <p>A small <b>state set</b>, like {@code ThrusterPlumePacket}'s: the beams a source ship holds,
  * plus any that just ended, which is how a watcher sees a beam snap or let go. One packet per source
- * ship, at most {@link TractorBeamStyle#MAX_BEAMS_PER_SHIP} beams, {@link #MAX_ENCODED_BYTES} bytes.
+ * ship, at most {@link TractorWire#MAX_BEAMS_PER_SHIP} beams, {@link #MAX_ENCODED_BYTES} bytes.
  *
  * <p><b>What is deliberately absent</b> — pinned by {@code TractorBeamPacketTest}'s disclosure check:
  * no {@code ShipKey}, no component key, no force or torque, no watts or heat, no fault code, and no
@@ -38,8 +38,8 @@ public final class TractorBeamPacket {
     /** Emitter point (24), target id (8), attachment point (24), mode (1), strain band (1), phase (1). */
     public static final int BYTES_PER_BEAM = 59;
 
-    /** The largest body this channel can produce: 9 + 4 × 59 = 245 bytes. */
-    public static final int MAX_ENCODED_BYTES = HEADER_BYTES + TractorBeamStyle.MAX_BEAMS_PER_SHIP * BYTES_PER_BEAM;
+    /** The largest body this channel can produce: 9 + 12 × 59 = 717 bytes (tractor v2: twelve beams). */
+    public static final int MAX_ENCODED_BYTES = HEADER_BYTES + TractorWire.MAX_BEAMS_PER_SHIP * BYTES_PER_BEAM;
 
     /** Minecraft's custom-payload framing: the packet id (1) and {@code voidcraft:tractor_beam} (1 + 22). */
     public static final int WIRE_OVERHEAD_BYTES = 24;
@@ -115,7 +115,7 @@ public final class TractorBeamPacket {
         }
         long sourceId = buf.readLong();
         int declared = buf.readUnsignedByte();
-        int readable = Math.min(declared, TractorBeamStyle.MAX_BEAMS_PER_SHIP);
+        int readable = Math.min(declared, TractorWire.MAX_BEAMS_PER_SHIP);
         List<TractorBeamSample> beams = new ArrayList<>(readable);
         for (int index = 0; index < readable && buf.readableBytes() >= BYTES_PER_BEAM; index++) {
             double[] emitter = readPoint(buf);
@@ -161,14 +161,14 @@ public final class TractorBeamPacket {
      * One ship's visible beams on the wire.
      *
      * @param sourceId the Valkyrien Skies id of the ship whose emitters the beams leave
-     * @param beams at most {@link TractorBeamStyle#MAX_BEAMS_PER_SHIP}; empty means it shows none
+     * @param beams at most {@link TractorWire#MAX_BEAMS_PER_SHIP}; empty means it shows none
      */
     public record Payload(long sourceId, List<TractorBeamSample> beams) {
 
         public Payload {
             Objects.requireNonNull(beams, "beams");
-            if (beams.size() > TractorBeamStyle.MAX_BEAMS_PER_SHIP) {
-                throw new IllegalArgumentException("a payload carries at most " + TractorBeamStyle.MAX_BEAMS_PER_SHIP
+            if (beams.size() > TractorWire.MAX_BEAMS_PER_SHIP) {
+                throw new IllegalArgumentException("a payload carries at most " + TractorWire.MAX_BEAMS_PER_SHIP
                         + " beams, got " + beams.size());
             }
             beams = List.copyOf(beams);

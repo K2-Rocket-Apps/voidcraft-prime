@@ -72,7 +72,7 @@ class TractorTowDockIntegrationTest {
     void aTowReelsToItsLength() {
         TractorWorld rig = new TractorWorld();
         assertTrue(setLength(rig, 180).isApplied());
-        assertTrue(rig.command(TractorMode.TOW).isApplied());
+        assertTrue(rig.press(TractorMode.TOW).isApplied());
         rig.tick();
         TractorViews.Link latched = link(rig).orElseThrow();
         assertEquals(Optional.of(18.0), latched.lengthSetting(), "the setting travels with the link");
@@ -99,9 +99,9 @@ class TractorTowDockIntegrationTest {
         rig.tractors.useDocks((source, emitterCell, target) -> TractorDocks.Resolution.of(new TractorDocks.DockPoint(
                 "Test bay", dock, new ModelVector(1, 0, 0), new ModelVector(0, 1, 0), new ModelPoint(2.5, 1.0, 2.5),
                 new ModelVector(1, 0, 0), new ModelVector(0, 1, 0))));
-        assertTrue(rig.command(TractorMode.HOLD).isApplied());
+        assertTrue(rig.press(TractorMode.HOLD).isApplied());
         rig.tick();
-        TractorCommandResult docking = rig.command(TractorMode.DOCK);
+        TractorCommandResult docking = rig.press(TractorMode.DOCK);
         assertTrue(docking.isApplied(), "a held link may be sent to its dock: " + docking);
         boolean docked = false;
         for (int tick = 0; tick < 1_200 && !docked; tick++) {
@@ -127,7 +127,7 @@ class TractorTowDockIntegrationTest {
                             new ModelVector(0, 1, 0), new ModelPoint(2.5, 1.0, 2.5), new ModelVector(1, 0, 0),
                             new ModelVector(0, 1, 0))));
             assertTrue(setLength(rig, 200).isApplied());
-            assertTrue(rig.command(TractorMode.HOLD).isApplied());
+            assertTrue(rig.press(TractorMode.HOLD).isApplied());
             rig.tick();
             assertTrue(rig.command(mode).isApplied(), mode.toString());
             rig.ticks(40);
@@ -146,7 +146,7 @@ class TractorTowDockIntegrationTest {
 
     private static TractorWorld latched(TractorMode mode) {
         TractorWorld rig = new TractorWorld();
-        assertTrue(rig.command(mode).isApplied());
+        assertTrue(rig.press(mode).isApplied());
         rig.tick();
         assertTrue(link(rig).isPresent(), "no latch: " + rig.events);
         return rig;

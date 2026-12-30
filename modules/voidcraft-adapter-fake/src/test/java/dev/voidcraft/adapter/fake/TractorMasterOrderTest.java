@@ -31,6 +31,9 @@ import org.junit.jupiter.api.Test;
  */
 class TractorMasterOrderTest {
 
+    /** Tractor v2: a cold emitter boots and charges before it latches (60 ticks standard), with room to spare. */
+    private static final int START = 70;
+
     private static final ModelVector MINUS_X = new ModelVector(-1, 0, 0);
     private static final ModelVector PLUS_Z = new ModelVector(0, 0, 1);
     private static final BlockCell AFT = new BlockCell(0, 1, 2);
@@ -44,7 +47,7 @@ class TractorMasterOrderTest {
         ComponentKey aft = world.installEmitter(world.source, AFT, MINUS_X);
 
         assertTrue(order(world, TractorMode.HOLD, TractorAim.BORESIGHT).isApplied());
-        world.ticks(5);
+        world.ticks(START);
 
         TractorViews.Emitter bow = view(world, world.emitter);
         TractorViews.Emitter away = view(world, aft);
@@ -63,7 +66,7 @@ class TractorMasterOrderTest {
         ComponentKey side = world.installEmitter(world.source, SIDE, PLUS_Z);
 
         assertTrue(order(world, TractorMode.PULL, TractorAim.BORESIGHT).isApplied());
-        world.ticks(5);
+        world.ticks(START);
 
         assertEquals(Optional.of(TractorFaultCode.NO_HULL_ON_LINE), view(world, aft).lastFault());
         assertEquals(Optional.of(TractorFaultCode.NO_HULL_ON_LINE), view(world, side).lastFault());
@@ -99,7 +102,7 @@ class TractorMasterOrderTest {
                 world.handle(world.source), TractorMode.TOW, TractorAim.DESIGNATED, Optional.of(SEAT),
                 Optional.empty(), world.world.tick());
         assertTrue(result.isApplied());
-        world.ticks(5);
+        world.ticks(START);
 
         assertEquals(TractorMode.TOW, view(world, world.emitter).link().orElseThrow().mode());
         assertTrue(view(world, side).link().isEmpty());
@@ -123,7 +126,7 @@ class TractorMasterOrderTest {
     @DisplayName("an order changes the mode of a link already held, and Release all lets go of everything")
     void anOrderChangesHeldLinksAndReleaseAllLetsGo() {
         TractorWorld world = new TractorWorld();
-        world.command(TractorMode.HOLD);
+        world.press(TractorMode.HOLD);
         world.ticks(5);
         assertTrue(view(world, world.emitter).link().isPresent());
 

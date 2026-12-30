@@ -90,7 +90,9 @@ class CrewCodecTest {
             // names it, so this is additive and only the pin moved (aWarpFactorOrderRoundTrips).
             // ADR-0016 Amendment 1 adds the LifeSupportLockReleasePayload variant (no components), additive in the
             // same way. Each branch moved the pin for its own variant; this is the pin of the two together.
-            "7bf6a5c5c2e2a1be6c50235fb096c4ca3c5d27c67671e3ea72fefc446a7e6b20";
+            // Tractor v2 adds TractorSwitchPayload (and the TractorEmitterSwitch enum it names), additive in the same
+            // way.
+            "c60b0dfb118586b8b39566b8550fea3541e154efd78b6dcbc6c809310d567524";
 
     /**
      * The shape of {@link CrewIdentities}: two longs. Kept on its own pin and {@link CrewCodec#IDENTITIES_VERSION}

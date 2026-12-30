@@ -155,6 +155,31 @@ public final class TractorPresets {
     }
 
     /**
+     * One of the crew's switches on one emitter slot (tractor v2): Arm, Stay armed, Auto re-latch or Power.
+     *
+     * @param source the server's bridge status
+     * @param ship the ship the console is on
+     * @param slot the emitter slot, 1-based
+     * @param which the switch
+     * @param on whether it is on
+     * @return the envelope body, or a named refusal
+     */
+    public static TacticalFirePresets.Press setSwitch(BridgeStatusSource source, ShipKey ship, int slot,
+            dev.voidcraft.model.tractor.TractorEmitterSwitch which, boolean on) {
+        Objects.requireNonNull(source, "source");
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(which, "which");
+        Optional<Long> emitter = source.tractorEmitterComponentKey(ship, slot);
+        if (emitter.isEmpty()) {
+            return new TacticalFirePresets.Refused(NO_TRACTOR_EMITTER);
+        }
+        return new TacticalFirePresets.Submit(
+                StationCommandKinds.TRACTOR_SET_SWITCH,
+                new CommandTarget.OnComponent(new ComponentKey(emitter.orElseThrow())),
+                new CommandPayload.TractorSwitchPayload(which, on));
+    }
+
+    /**
      * Tow length steps for one emitter slot, applied on the server to the setting the emitter holds when the
      * command drains (ADR-0081 D2), as strength steps are: the Tactical page's tow length keys.
      *

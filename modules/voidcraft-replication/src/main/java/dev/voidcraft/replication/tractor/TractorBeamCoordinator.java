@@ -3,9 +3,9 @@ package dev.voidcraft.replication.tractor;
 import dev.voidcraft.domain.tractor.TractorLinkHook;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.tractor.TractorWire;
 import dev.voidcraft.model.tractor.TractorBeamCadence;
 import dev.voidcraft.model.tractor.TractorBeamPhase;
-import dev.voidcraft.model.tractor.TractorBeamStyle;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -147,10 +147,10 @@ public final class TractorBeamCoordinator implements TractorLinkHook {
 
     /** Held beams first, in emitter order, then the ended ones still owed a cut, to the per-ship cap. */
     private static List<TractorBeamVisual> compose(List<TractorBeamVisual> held, Cursor cursor) {
-        List<TractorBeamVisual> beams = new ArrayList<>(TractorBeamStyle.MAX_BEAMS_PER_SHIP);
+        List<TractorBeamVisual> beams = new ArrayList<>(TractorWire.MAX_BEAMS_PER_SHIP);
         Set<ComponentKey> emitters = new LinkedHashSet<>();
         for (TractorBeamVisual visual : held) {
-            if (beams.size() < TractorBeamStyle.MAX_BEAMS_PER_SHIP) {
+            if (beams.size() < TractorWire.MAX_BEAMS_PER_SHIP) {
                 beams.add(visual);
                 emitters.add(visual.emitterKey());
             }
@@ -158,7 +158,7 @@ public final class TractorBeamCoordinator implements TractorLinkHook {
         if (cursor != null) {
             for (Cut cut : cursor.cuts.values()) {
                 // An emitter that has already latched again shows its new beam; the old one is gone.
-                if (beams.size() < TractorBeamStyle.MAX_BEAMS_PER_SHIP
+                if (beams.size() < TractorWire.MAX_BEAMS_PER_SHIP
                         && !emitters.contains(cut.visual().emitterKey())) {
                     beams.add(cut.visual());
                 }

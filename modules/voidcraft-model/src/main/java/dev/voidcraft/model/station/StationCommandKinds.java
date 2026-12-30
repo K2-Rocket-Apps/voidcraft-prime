@@ -252,6 +252,15 @@ public final class StationCommandKinds {
             CommandDisposition.ACTION);
 
     /**
+     * One of the crew's switches on a tractor emitter, or on every emitter aboard (tractor v2): Arm, Stay armed,
+     * Auto re-latch, Power. An action: two different switches on one emitter pressed in one tick must not coalesce
+     * into the last.
+     */
+    public static final StationCommandKind TRACTOR_SET_SWITCH = new StationCommandKind(
+            "voidcraft", "tractor.set_switch", CommandDomain.TRACTOR,
+            CommandDisposition.ACTION);
+
+    /**
      * One press on the main viewer's controls (ADR-0078 D3): show a sector or the chase view, track,
      * zoom, reset. An action, not desired state: two zoom steps pressed in one tick are two steps, and
      * coalescing them would lose one.
@@ -717,6 +726,7 @@ public final class StationCommandKinds {
                 DRONE_FABRICATE,
                 DRONE_CANCEL_FABRICATION,
                 DRONE_SERVICE,
-                POWER_RELEASE_LIFE_SUPPORT_LOCK);
+                POWER_RELEASE_LIFE_SUPPORT_LOCK,
+                TRACTOR_SET_SWITCH);
     }
 }

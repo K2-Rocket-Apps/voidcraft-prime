@@ -12,6 +12,7 @@ import dev.voidcraft.model.tractor.TractorBeamCadence;
 import dev.voidcraft.model.tractor.TractorBeamPhase;
 import dev.voidcraft.model.tractor.TractorBeamSample;
 import dev.voidcraft.model.tractor.TractorBeamStyle;
+import dev.voidcraft.model.tractor.TractorWire;
 import dev.voidcraft.model.tractor.TractorMode;
 import java.util.ArrayList;
 import java.util.List;
@@ -110,22 +111,21 @@ class TractorBeamEffectsTest {
     }
 
     @Test
-    @DisplayName("at most eight beams are drawn, the brightest kept, and a ship's packet is trusted for four")
+    @DisplayName("at most the drawing cap is drawn, the brightest kept, and a ship's packet is trusted for twelve")
     void capsHold() {
-        List<TractorBeamSample> five = new ArrayList<>();
-        for (int index = 0; index < 5; index++) {
-            five.add(held(index));
+        List<TractorBeamSample> overCap = new ArrayList<>();
+        for (int index = 0; index <= TractorWire.MAX_BEAMS_PER_SHIP; index++) {
+            overCap.add(held(index));
         }
-        effects.accept(1L, five, 0L);
-        effects.accept(2L, five.subList(0, 4), 0L);
-        effects.accept(3L, five.subList(0, 4), 0L);
+        assertEquals(TractorWire.MAX_BEAMS_PER_SHIP, effects.accept(1L, overCap, 0L).size(),
+                "the beam past the wire's twelve is never trusted, so it never cues");
+        effects.accept(2L, overCap.subList(0, 4), 0L);
+        effects.accept(3L, overCap.subList(0, 4), 0L);
         effects.accept(3L, List.of(), 1L);
 
         List<Beam> beams = effects.beams(2L, 0.0);
 
         assertEquals(TractorBeamStyle.MAX_BEAMS_DRAWN, beams.size());
-        assertEquals(4, beams.stream().filter(beam -> beam.sourceId() == 1L).count(),
-                "the fifth beam of one packet is never trusted");
         assertFalse(beams.stream().anyMatch(beam -> beam.sourceId() == 3L),
                 "the fading beams lose to the held ones when the cap bites");
     }

@@ -88,13 +88,14 @@ class TractorPowerHeatMathTest {
     }
 
     @Test
-    @DisplayName("a tripped emitter stays tripped until it cools below its warning")
+    @DisplayName("a tripped emitter stays tripped until it has cooled to the lockout's 300 (tractor v2)")
     void tripHysteresis() {
         assertTrue(TractorPowerHeatMath.tripped(900.0, false, BEHAVIOUR));
         assertFalse(TractorPowerHeatMath.tripped(899.0, false, BEHAVIOUR));
         assertTrue(TractorPowerHeatMath.tripped(700.0, true, BEHAVIOUR));
-        assertTrue(TractorPowerHeatMath.tripped(600.0, true, BEHAVIOUR));
-        assertFalse(TractorPowerHeatMath.tripped(599.0, true, BEHAVIOUR));
+        assertTrue(TractorPowerHeatMath.tripped(599.0, true, BEHAVIOUR), "below the warning it is still locked");
+        assertTrue(TractorPowerHeatMath.tripped(301.0, true, BEHAVIOUR));
+        assertFalse(TractorPowerHeatMath.tripped(TractorTuning.TRIP_RESET_HEAT, true, BEHAVIOUR));
     }
 
     @Test

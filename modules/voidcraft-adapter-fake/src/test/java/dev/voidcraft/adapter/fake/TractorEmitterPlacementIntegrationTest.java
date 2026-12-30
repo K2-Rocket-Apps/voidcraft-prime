@@ -135,7 +135,7 @@ class TractorEmitterPlacementIntegrationTest {
     void breakingALatchedEmitterEndsItsLink() {
         place(TractorWorld.EMITTER_CELL, BlockFacing.EAST);
         rig.emitter = onlyEmitter().key();
-        assertTrue(rig.command(TractorMode.HOLD).isApplied());
+        assertTrue(rig.press(TractorMode.HOLD).isApplied());
         rig.tick();
         rig.world.setVelocities(rig.target, new WorldVector(1.0, 0, 0), WorldVector.ZERO);
         rig.ticks(3);
@@ -160,7 +160,7 @@ class TractorEmitterPlacementIntegrationTest {
         TractorWorld oracle = new TractorWorld();
 
         for (TractorWorld each : List.of(rig, oracle)) {
-            assertTrue(each.command(TractorMode.HOLD).isApplied());
+            assertTrue(each.press(TractorMode.HOLD).isApplied());
             each.tick();
             each.world.setVelocities(each.target, new WorldVector(1.0, 0, 0), WorldVector.ZERO);
             each.ticks(10);
