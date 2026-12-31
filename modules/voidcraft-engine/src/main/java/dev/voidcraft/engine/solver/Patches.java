@@ -97,10 +97,11 @@ final class Patches {
         int holderY;
         int holderZ;
         int holderRow;
-        /** The part of the face that is in the block, in square metres. */
+        /** Second moments in the axes of the face for a hook that may form here. */
         double uu;
         double uv;
         double vv;
+        /** The part of the face that is in the block, in square metres. */
         double face;
         /** The same times the share of this time it is in there. */
         double area;
@@ -266,7 +267,7 @@ final class Patches {
             double centre = scale * closing(holder, giver, hx + 0.5, hy + 0.5, hz + 0.5, k, side);
             double sweep = centre - slope[0] * cx - slope[1] * cy - slope[2] * cz;
             if (clip.sweep(low, high, axis, along, sweep, slope)) {
-                patch(pair, giver, holder, hx, hy, hz, holderRow, nx, ny, nz, clip.enters, dt);
+                patch(pair, giver, holder, hx, hy, hz, holderRow, nx, ny, nz, k, dt);
             }
         }
     }
@@ -344,7 +345,7 @@ final class Patches {
     }
 
     private void patch(Touching pair, Giver giver, Mover holder, int hx, int hy, int hz, int holderRow, double nx,
-            double ny, double nz, double enters, double dt) {
+            double ny, double nz, int faceAxis, double dt) {
         double caught = caught(giver, nx, ny, nz);
         if (caught <= 0.0) {
             return;
@@ -360,15 +361,15 @@ final class Patches {
         patch.holderZ = hz;
         patch.holderRow = holderRow;
         patch.face = clip.area * caught;
-        int axis = front(turn[0] * nx + turn[3] * ny + turn[6] * nz,
-                turn[1] * nx + turn[4] * ny + turn[7] * nz, turn[2] * nx + turn[5] * ny + turn[8] * nz);
-        clip.moments(turn, (axis + 1) % 3, (axis + 2) % 3);
-        patch.uu = clip.uu;
-        patch.uv = clip.uv;
-        patch.vv = clip.vv;
+        if (!giver.holds && pair.other.body != null) {
+            clip.moments(turn, (faceAxis + 1) % 3, (faceAxis + 2) % 3);
+            patch.uu = clip.uu;
+            patch.uv = clip.uv;
+            patch.vv = clip.vv;
+        }
         patch.area = clip.effective * caught;
         patch.mean = clip.mean;
-        patch.enters = enters;
+        patch.enters = clip.enters;
         double[] r = owner.r;
         double x = giver.x + 0.5 + clip.x;
         double y = giver.y + 0.5 + clip.y;

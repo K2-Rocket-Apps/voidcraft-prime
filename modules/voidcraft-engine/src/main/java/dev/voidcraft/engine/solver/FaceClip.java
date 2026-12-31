@@ -17,6 +17,7 @@ final class FaceClip {
     double z;
 
     private final double[] face = new double[3 * 16];
+    private final double[] widest = new double[3 * 16];
     private final double[] times = new double[34];
     private final double[] tilt = new double[3];
     /** Second moments per square metre, in the two axes of the holder face. */
@@ -25,8 +26,37 @@ final class FaceClip {
     double vv;
 
     void moments(double[] rotation, int u, int v) {
-        uu = vv = area / 12.0;
-        uv = 0;
+        // Integrate over triangles from the first vertex. One edge's signed area is
+        // proportional to the cross product of its ends in the two axes of the face.
+        double sum = 0;
+        double su = 0;
+        double sv = 0;
+        double suu = 0;
+        double suv = 0;
+        double svv = 0;
+        double a = 0;
+        double b = 0;
+        for (int index = 1; index < count; index++) {
+            double dx = points[3 * index] - points[0];
+            double dy = points[3 * index + 1] - points[1];
+            double dz = points[3 * index + 2] - points[2];
+            double c = rotation[u] * dx + rotation[u + 3] * dy + rotation[u + 6] * dz;
+            double d = rotation[v] * dx + rotation[v + 3] * dy + rotation[v + 6] * dz;
+            double weight = a * d - b * c;
+            sum += weight;
+            su += weight * (a + c);
+            sv += weight * (b + d);
+            suu += weight * (a * a + a * c + c * c);
+            suv += weight * (2 * a * b + a * d + c * b + 2 * c * d);
+            svv += weight * (b * b + b * d + d * d);
+            a = c;
+            b = d;
+        }
+        double cu = su / (3 * sum);
+        double cv = sv / (3 * sum);
+        uu = Math.max(0.0, suu / (6 * sum) - cu * cu);
+        uv = suv / (12 * sum) - cu * cv;
+        vv = Math.max(0.0, svv / (6 * sum) - cv * cv);
     }
 
     double enters;
@@ -84,6 +114,7 @@ final class FaceClip {
         double sz = 0;
         double time = 0;
         double peak = 0;
+        int caught = 0;
         effective = 0;
         enters = 1.0;
         for (int i = 1; i < n; i++) {
@@ -110,7 +141,11 @@ final class FaceClip {
                     continue;
                 }
                 enters = Math.min(enters, times[i - 1]);
-                peak = Math.max(peak, area);
+                if (area > peak) {
+                    peak = area;
+                    caught = count;
+                    System.arraycopy(points, 0, widest, 0, 3 * count);
+                }
                 double weight = area * half;
                 effective += weight;
                 sx += weight * x;
@@ -122,8 +157,8 @@ final class FaceClip {
         if (!(effective > 1e-12)) {
             return false;
         }
-        count = corners;
-        System.arraycopy(face, 0, points, 0, 3 * count);
+        count = caught;
+        System.arraycopy(widest, 0, points, 0, 3 * count);
         area = peak;
         x = sx / effective;
         y = sy / effective;
