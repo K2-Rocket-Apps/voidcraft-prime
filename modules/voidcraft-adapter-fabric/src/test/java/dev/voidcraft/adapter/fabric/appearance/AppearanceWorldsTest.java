@@ -14,8 +14,15 @@ import dev.voidcraft.model.hull.ShipBand;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.PlacedBlock;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.MethodInsnNode;
 
 class AppearanceWorldsTest {
 
@@ -64,22 +71,22 @@ class AppearanceWorldsTest {
     }
 
     @Test
-    void theHitIsCheckedBeforeEitherSingleBlockShortcut() throws java.io.IOException {
+    void theHitIsCheckedBeforeEitherSingleBlockShortcut() throws IOException {
         String name = "dev/voidcraft/adapter/fabric/appearance/AppearanceRegistrations";
-        var node = new org.objectweb.asm.tree.ClassNode();
+        var node = new ClassNode();
         try (var in = getClass().getClassLoader().getResourceAsStream(name + ".class")) {
-            new org.objectweb.asm.ClassReader(java.util.Objects.requireNonNull(in)).accept(node, 0);
+            new ClassReader(Objects.requireNonNull(in)).accept(node, 0);
         }
         var use = node.methods.stream().filter(method -> method.name.equals("use")).findFirst().orElseThrow();
-        var calls = new java.util.ArrayList<String>();
+        var calls = new ArrayList<String>();
         for (var instruction : use.instructions) {
-            if (instruction instanceof org.objectweb.asm.tree.MethodInsnNode call) {
+            if (instruction instanceof MethodInsnNode call) {
                 calls.add(call.name);
             }
         }
         assertTrue(calls.contains("storage"), "resolve the level of the hit first");
         assertTrue(calls.indexOf("storage") < calls.indexOf("displayClientMessage"));
-        for (String action : java.util.List.of("isShiftKeyDown", "getOffhandItem", "openFor")) {
+        for (String action : List.of("isShiftKeyDown", "getOffhandItem", "openFor")) {
             assertTrue(calls.indexOf("displayClientMessage") < calls.indexOf(action), action);
         }
     }

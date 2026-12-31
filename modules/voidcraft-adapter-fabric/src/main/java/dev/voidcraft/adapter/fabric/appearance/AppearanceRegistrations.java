@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fabric.appearance;
 import dev.voidcraft.adapter.fabric.profile.ProfileCallbacks;
 import dev.voidcraft.adapter.fabric.space.PlacedBlocks;
 import dev.voidcraft.contract.appearance.AppearanceEdit;
+import dev.voidcraft.model.hull.ShipBand;
 import dev.voidcraft.model.profile.TickWork;
 import dev.voidcraft.model.space.DimensionKey;
 import java.util.Objects;
@@ -51,6 +52,15 @@ public final class AppearanceRegistrations {
 
     /** What the client does when the tool is used: installed by the client entry point, inert on a server. */
     public interface ClientHooks {
+
+        /**
+         * @param level the level in which the ray started
+         * @param hit the selected block
+         * @return the storage level, including when the ray started outside a hull
+         */
+        default Level storage(Level level, BlockHitResult hit) {
+            return level;
+        }
 
         /**
          * Opens the panel on a block.
@@ -170,13 +180,14 @@ public final class AppearanceRegistrations {
         if (hand != InteractionHand.MAIN_HAND) {
             return InteractionResult.PASS;
         }
-        if (level instanceof PlacedBlocks.Aboard || player.level() instanceof PlacedBlocks.Aboard) {
-            if (!level.isClientSide()) {
-                player.displayClientMessage(Component.translatable("voidcraft.appearance.private_level"), true);
-            }
+        BlockPos pos = hit.getBlockPos();
+        Level storage = level.isClientSide() ? clientHooks.storage(level, hit) : level;
+        if (storage != level || level instanceof PlacedBlocks.Aboard || player.level() instanceof PlacedBlocks.Aboard
+                || ShipBand.contains(pos.getX(), pos.getY(), pos.getZ())) {
+            // FAIL cancels the client interaction before the server can send a reason.
+            player.displayClientMessage(Component.translatable("voidcraft.appearance.private_level"), true);
             return InteractionResult.FAIL;
         }
-        BlockPos pos = hit.getBlockPos();
         if (player.isShiftKeyDown()) {
             if (player instanceof ServerPlayer server) {
                 AppearanceService.restoreSingle(server, pos);

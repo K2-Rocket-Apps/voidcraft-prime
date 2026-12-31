@@ -11,6 +11,7 @@ import dev.voidcraft.model.appearance.AppearanceOperation;
 import dev.voidcraft.model.appearance.AppearanceSweep;
 import dev.voidcraft.model.appearance.AppearanceSweepScheduler;
 import dev.voidcraft.model.appearance.CellOutcome;
+import dev.voidcraft.model.hull.ShipBand;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.PlacedBlock;
 import dev.voidcraft.model.space.WorldPoint;
@@ -270,6 +271,10 @@ public final class AppearanceService {
      * @return true when allowed; otherwise the player has been told why
      */
     static boolean allowedHere(ServerPlayer player, ServerLevel level, BlockPos pos) {
+        if (level instanceof PlacedBlocks.Aboard || ShipBand.contains(pos.getX(), pos.getY(), pos.getZ())) {
+            tell(player, Component.translatable("voidcraft.appearance.private_level"));
+            return false;
+        }
         if (privileged(player) || shipCentre(level, pos).isPresent()) {
             return true;
         }

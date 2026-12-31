@@ -32,6 +32,11 @@ public final class AppearanceClientRegistrations {
         AppearanceOutline.registerAll();
         AppearanceRegistrations.installClientHooks(new AppearanceRegistrations.ClientHooks() {
             @Override
+            public Level storage(Level level, BlockHitResult hit) {
+                return ClientBlock.hit(level, hit).level();
+            }
+
+            @Override
             public void openFor(Level level, BlockHitResult hit) {
                 Minecraft client = Minecraft.getInstance();
                 // The use event fires inside the click, before the screen may change; open on the next frame.
