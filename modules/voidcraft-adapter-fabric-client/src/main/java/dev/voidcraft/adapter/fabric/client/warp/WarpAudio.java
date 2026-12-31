@@ -4,10 +4,10 @@ import dev.voidcraft.adapter.fabric.audio.CombatSounds;
 import dev.voidcraft.adapter.fabric.client.audio.CombatAudioClient;
 import dev.voidcraft.client.audio.CombatCueProfile;
 import dev.voidcraft.client.audio.CuePlay;
+import dev.voidcraft.client.warp.WarpCrewSounds;
 import dev.voidcraft.client.warp.WarpCues;
 import dev.voidcraft.model.audio.CombatCue;
 import dev.voidcraft.model.warp.Warp;
-import java.util.Optional;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
@@ -23,6 +23,7 @@ import net.minecraft.util.RandomSource;
 final class WarpAudio {
 
     private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger("voidcraft/warp-client");
+    private static final WarpCrewSounds<SoundInstance> CREW = new WarpCrewSounds<>();
     private static TransitHum hum;
     /** The drive's own cues the Movie's sound takes the place of, with its look. */
     private static final java.util.Set<CombatCue> MOVIE_SOUNDS = java.util.EnumSet.of(CombatCue.WARP_ENGAGE,
@@ -37,7 +38,7 @@ final class WarpAudio {
         WarpCues.on(before, after, boarded).filter(cue -> !WarpClient.MOVIE || !MOVIE_SOUNDS.contains(cue))
                 .ifPresent(cue -> {
                     LOGGER.info("WARP-SOUND {} aboard ship {}", cue, ship);
-                    CombatAudioClient.playToViewer(Optional.of(play(cue)));
+                    CombatAudioClient.viewerSound(play(cue)).ifPresent(WarpAudio::heard);
                 });
         MovieWarpAudio.onRecord(before, after, ship, boarded);
         // The Movie's look brings the Movie's own sound for the jump, the transit and the drop-out (MovieWarpAudio).
@@ -70,7 +71,12 @@ final class WarpAudio {
 
     /** Turbulence: the field shook; the alarm sounds where the crew stand. */
     static void onShudder() {
-        CombatAudioClient.playToViewer(Optional.of(play(CombatCue.WARP_ABORT)));
+        CombatAudioClient.viewerSound(play(CombatCue.WARP_ABORT)).ifPresent(WarpAudio::heard);
+    }
+
+    static void heard(SoundInstance sound) {
+        var manager = Minecraft.getInstance().getSoundManager();
+        CREW.heard(sound, manager::isActive, manager::stop);
     }
 
     /**
@@ -78,6 +84,7 @@ final class WarpAudio {
      * the crew's sounds stop, the bed and the spin-up's piece with them; what they hear of ships outside goes on.
      */
     static void endCrew() {
+        CREW.clear(Minecraft.getInstance().getSoundManager()::stop);
         MovieWarpAudio.endCrew();
         if (hum != null) {
             hum.end();
@@ -87,6 +94,7 @@ final class WarpAudio {
 
     /** Disconnect or join: the hum stops. */
     static void reset() {
+        CREW.clear(Minecraft.getInstance().getSoundManager()::stop);
         MovieWarpAudio.reset();
         if (hum != null) {
             hum.end();

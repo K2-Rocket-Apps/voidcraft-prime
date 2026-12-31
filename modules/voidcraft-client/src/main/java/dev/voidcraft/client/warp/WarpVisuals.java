@@ -240,7 +240,7 @@ public final class WarpVisuals {
      */
     public double catchClock(long now) {
         if (current.state() == State.TRANSIT && fresh(now)) {
-            double left = current.etaTicks() / 20.0 - (now - receivedAt) / 1e9;
+            double left = current.etaTicks() / 20.0 - sinceRecord(now);
             return left <= CATCH_LEAD_SECONDS && current.etaTicks() > 0 ? -Math.max(0, left) : Double.NaN;
         }
         if (collapseAt != Long.MIN_VALUE && now >= collapseAt) {
@@ -299,7 +299,7 @@ public final class WarpVisuals {
         if (current.state() != State.TRANSIT || !fresh(now) || current.etaTicks() <= 0) {
             return Double.NaN;
         }
-        return Math.max(0, current.etaTicks() / 20.0 - (now - receivedAt) / 1e9);
+        return Math.max(0, current.etaTicks() / 20.0 - sinceRecord(now));
     }
 
     /**
@@ -407,7 +407,7 @@ public final class WarpVisuals {
         double done = p.progressPermille() / 1000.0;
         double left = leg * (1 - done);
         double speed = left / (p.etaTicks() / 20.0);
-        double since = Math.max(0, (now - receivedAt) / 1e9);
+        double since = sinceRecord(now);
         double gone = Math.min(leg, leg * done + speed * since);
         return Optional.of(String.format(Locale.ROOT, "speed %s c   gone %.2f ly   to go %.2f ly",
                 big(speed / LIGHT_METRES_PER_SECOND), gone / METRES_PER_LIGHT_YEAR,
@@ -437,6 +437,12 @@ public final class WarpVisuals {
     /** @return the last record */
     public Progress current() {
         return current;
+    }
+
+    /** Interpolate to the next scheduled record. A stalled server may still be a long way from arrival. */
+    private double sinceRecord(long now) {
+        double elapsed = Math.max(0, (now - receivedAt) / 1e9);
+        return follow == null ? elapsed : Math.min(0.25, elapsed);
     }
 
     private boolean fresh(long now) {

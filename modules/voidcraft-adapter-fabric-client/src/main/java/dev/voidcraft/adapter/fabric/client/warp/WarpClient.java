@@ -197,8 +197,9 @@ public final class WarpClient {
         if (boarded) {
             // Another ship's trip: nothing of the last one is carried into it.
             if (VISUALS.underWay(now)) {
-                forget();
+                endCrew();
             } else {
+                WarpAudio.endCrew();
                 VISUALS.end(now);
             }
         }

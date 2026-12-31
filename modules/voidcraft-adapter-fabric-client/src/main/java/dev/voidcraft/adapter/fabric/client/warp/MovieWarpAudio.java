@@ -58,14 +58,14 @@ final class MovieWarpAudio {
             Minecraft.getInstance().getSoundManager().stop(engage);
             engage = null;
         }
-        if (TRACK.startsBed(after.request() + (ship << 24), after.kind(), before.state(), after.state(),
+        if (TRACK.startsBed(ship, after.request(), after.kind(), before.state(), after.state(),
                 after.etaTicks() > 0 ? after.etaTicks() / 20.0 : Double.NaN, bed != null && !bed.isStopped())) {
             bed = new Bed(after.kind(), before.state() == Warp.State.ENGAGING ? BED_DELAY_TICKS : 0);
             Minecraft.getInstance().getSoundManager().play(bed);
         } else if (after.state() != Warp.State.TRANSIT && bed != null) {
             // Dropped without the eta running out (a fault, an abort, an arrival the bed did not see coming).
             if (TRACK.leavesUnheard(before.state(), after.state())) {
-                aboard(bed.out);
+                WarpAudio.heard(aboard(bed.out));
             }
             bed.end();
             bed = null;
@@ -236,7 +236,7 @@ final class MovieWarpAudio {
         public void tick() {
             double left = WarpClient.visuals().secondsToDropOut(System.nanoTime());
             if (!ending && TRACK.nearsDropOut(left)) {
-                aboard(out);
+                WarpAudio.heard(aboard(out));
                 ending = true;
             }
             if (ending) {
@@ -268,7 +268,7 @@ final class MovieWarpAudio {
                 closed = true;
                 // One who comes to it later has missed it.
                 if (gone < closes + 1) {
-                    aboard(CombatCue.RIPTIDE_MOVIE_STREAM);
+                    WarpAudio.heard(aboard(CombatCue.RIPTIDE_MOVIE_STREAM));
                     under = 130;
                 }
             }
@@ -276,7 +276,7 @@ final class MovieWarpAudio {
             if (!opened && left <= opens) {
                 opened = true;
                 if (left > opens - 1) {
-                    aboard(CombatCue.RIPTIDE_MOVIE_RELEASE);
+                    WarpAudio.heard(aboard(CombatCue.RIPTIDE_MOVIE_RELEASE));
                     under = 50;
                 }
             }
