@@ -25,11 +25,14 @@ abstract class ProjectileHeldCrewMixin extends Entity implements VsShotPath.Shot
     }
 
     @Shadow
+    private boolean hasBeenShot;
+
+    @Shadow
     public abstract Entity getOwner();
 
     @Inject(method = "tick", at = @At("HEAD"))
     private void voidcraft$launchFromTheShip(CallbackInfo callback) {
-        if (firstTick && !level().isClientSide()) {
+        if (firstTick && !hasBeenShot && !level().isClientSide()) {
             VsHeldCrew.launched(getOwner(), this);
         }
     }

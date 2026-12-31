@@ -113,15 +113,18 @@ final class VsShipTransfer implements ShipTransferPort {
                 || !recovering && !surveyValid(host.sample(record))) {
             return new Fence(id, Progress.REFUSED, handle, Fault.CONFLICT);
         }
+        ShipLifecycleTransition transition;
         try {
-            ShipLifecycleTransition transition = record.fenceTransfer(id, handle, minimumEpoch, tick);
-            fenced = record.handle(); recovery = recovering;
-            host.hold(record, true);
-            host.publish(transition);
-            return new Fence(id, Progress.READY, fenced, Fault.NONE);
+            transition = record.fenceTransfer(id, handle, minimumEpoch, tick);
         } catch (IllegalStateException unavailable) {
             return new Fence(id, Progress.REFUSED, handle, Fault.CONFLICT);
         }
+        // The epoch has advanced. A failure from here needs containment, never a retry with the old handle.
+        fenced = record.handle();
+        recovery = recovering;
+        host.hold(record, true);
+        host.publish(transition);
+        return new Fence(id, Progress.READY, fenced, Fault.NONE);
     }
 
     @Override

@@ -48,6 +48,11 @@ public final class PlacedFeet {
         feet = Optional.of(Objects.requireNonNull(at, "at"));
     }
 
+    /** @return whether this placement can spend another tick waiting for a stale transform */
+    public boolean waitForTransform() {
+        return step(ship, false, false) == Step.WAIT;
+    }
+
     /** They were put somewhere else. */
     public void forget() {
         feet = Optional.empty();

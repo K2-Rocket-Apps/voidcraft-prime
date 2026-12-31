@@ -137,6 +137,11 @@ public final class PlacementBoarding {
          */
         public Step tick(double metresApart) {
             Step step = step(metresApart, waited);
+            // A correction restarts the short warp wait. The same ship still has one boarding deadline
+            // across missing transforms, stale transforms and absent deck chunks.
+            if (step == Step.WAIT && !feet.waitForTransform()) {
+                step = Step.GIVE_UP;
+            }
             switch (step) {
                 case WAIT -> waited++;
                 case GIVE_UP -> onTeleport();

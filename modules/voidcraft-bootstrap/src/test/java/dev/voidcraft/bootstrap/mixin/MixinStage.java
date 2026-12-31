@@ -59,12 +59,28 @@ final class MixinStage {
         subclass.superName = Type.getInternalName(on);
         subclass.methods.removeIf(method -> method.name.equals("<init>")
                 || (method.access & Opcodes.ACC_ABSTRACT) != 0);
-        subclass.fields.removeIf(field -> annotation(field, Shadow.class) != null);
+        subclass.fields.removeIf(field -> annotation(field, Shadow.class) != null && inherited(on, field));
         subclass.innerClasses.clear();
         ClassWriter writer = new ClassWriter(0);
         subclass.accept(writer);
         staged = new Definer().define(name.replace('/', '.'), writer.toByteArray());
         instance = unmade(staged);
+    }
+
+    // Real mixins execute inside the target. Our subclass cannot read a private field, so keep a
+    // staged copy for with() to populate, after checking the actual field name and descriptor.
+    private static boolean inherited(Class<?> on, FieldNode shadow) {
+        for (Class<?> type = on; type != null; type = type.getSuperclass()) {
+            for (Field field : type.getDeclaredFields()) {
+                if (field.getName().equals(shadow.name)) {
+                    if (!Type.getDescriptor(field.getType()).equals(shadow.desc)) {
+                        throw new AssertionError("Wrong descriptor for " + field);
+                    }
+                    return !java.lang.reflect.Modifier.isPrivate(field.getModifiers());
+                }
+            }
+        }
+        throw new AssertionError(on + " has no shadow target " + shadow.name);
     }
 
     /** The object the handlers run on. */
