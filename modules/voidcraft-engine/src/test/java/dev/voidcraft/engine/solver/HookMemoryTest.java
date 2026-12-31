@@ -80,6 +80,45 @@ class HookMemoryTest {
     }
 
     @Test
+    void wearingTheNextPlateCannotDetachAStillPullingHookFromItsNeighbour() {
+        Mover first = new Mover(box(ONE, new WorldPoint(1.01, 0, -4.99), Rotation.IDENTITY, WorldVector.ZERO),
+                0, Outside.NONE, false);
+        Mover second = new Mover(box(TWO, WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO),
+                1, Outside.NONE, false);
+        first.index = 0;
+        second.index = 1;
+        first.before[2] = 1;
+        LiveContact caught = new LiveContact(contact.id, contact.answer);
+        Hook old = new Hook();
+        old.first = new BlockCell(0, 0, 4);
+        old.second = new BlockCell(0, 0, 0);
+        old.firstDrives = true;
+        old.area = 0.04;
+        old.depth = 0.2;
+        old.way = new double[] {0, 0, 1};
+        old.place = new double[] {0.02, 0.5, 5};
+        old.deepest = new double[] {0.98, 0.5, 0};
+        caught.hooks.add(old);
+        Giving giving = new Giving(new Materials(TABLE), new BreakRules(new TreeMap<>(), new TreeMap<>(), Map.of()));
+        PushSolve solve = new PushSolve(new Mover[] {first, second});
+        Touching pair = new Touching(first, second, caught);
+        pair.look(new Marks(), 0);
+        Patches patches = new Patches(giving, solve);
+        patches.add(pair, RegionConfig.STEP);
+        Hooks hooks = new Hooks(giving);
+        hooks.add(pair, solve, RegionConfig.STEP);
+        assertEquals(4, hooks.pulls.size());
+        Patches.Patch onNext = patches.list.stream().filter(p -> p.holder == first
+                ? p.holderX == 0 && p.holderY == 0 && p.giver.x == 1 && p.giver.y == 0
+                : p.giver.x == 0 && p.giver.y == 0 && p.holderX == 1 && p.holderY == 0).findFirst().orElseThrow();
+        hooks.worn(onNext, solve, 100);
+        hooks.hook(patches.list);
+        assertEquals(2, caught.hooks.size(), "two worn plates, neither torn nor withdrawn");
+        assertEquals(new BlockCell(0, 0, 0), old.second);
+        assertEquals(0.2, old.depth);
+    }
+
+    @Test
     void aHookCannotKeepItsDepthAfterLosingOneEndAndSlidingClear() {
         Mover first = new Mover(box(ONE, new WorldPoint(0.3, 0, -5), Rotation.IDENTITY, WorldVector.ZERO),
                 0, Outside.NONE, false);
