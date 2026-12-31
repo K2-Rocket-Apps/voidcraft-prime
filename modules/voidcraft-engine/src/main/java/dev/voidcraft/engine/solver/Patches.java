@@ -309,8 +309,8 @@ final class Patches {
     /**
      * The part of the block that gives in which a face with this direction is held. Along the push it reaches a
      * quarter further than what is visibly left, so that a face that crushes the block goes on being held while the
-     * dent grows by whole quarters. Across the push a side that is pushed in counts until the wear has caught up with
-     * it, because nobody has paid for it before that. Then only what is visibly there counts.
+     * dent grows by whole quarters. Across the push omit just the part that is already
+     * paid for. Keeping a whole quarter until the last joule lets a twist crush it twice.
      */
     private void room(Giver giver, double nx, double ny, double nz) {
         for (int axis = 0; axis < 3; axis++) {
@@ -319,7 +319,8 @@ final class Patches {
             boolean front = Math.abs(axis == 0 ? nx : axis == 1 ? ny : nz) >= 0.5;
             if (giver.depth != 0 && Boxes.AXIS[giver.depth >> 3] == axis) {
                 int quarters = giver.depth & 7;
-                double gone = 0.25 * (front ? Math.max(0, quarters - 1) : giver.wear >= 0.25 * quarters ? quarters : 0);
+                double gone = front ? 0.25 * Math.max(0, quarters - 1)
+                        : Math.min(0.25 * quarters, giver.wear * giver.strength.crush() / giver.strength.push());
                 if (Boxes.SIDE[giver.depth >> 3] > 0) {
                     high[axis] -= gone;
                 } else {
