@@ -14,15 +14,19 @@ final class Reach {
 
     final double[] low = new double[3];
     final double[] high = new double[3];
-    /** Its centre of mass at the start, and the bigger of its speeds at the start and at the end. */
+    /** Its centre of mass at the start, and its speeds at the two ends of the stroke. */
     private final double[] centre = new double[3];
-    private final double[] speed = new double[6];
+    private final double[] start = new double[6];
+    private final double[] end = new double[6];
+    private boolean accelerated;
     /** Her box in her own axes: how she lies, its middle in the region and half its size. Null for a ball. */
     private double[] r;
     private final double[] middle = new double[3];
     private final double[] half = new double[3];
     /** How far her centre goes, and how far her farthest corner may turn. */
     private final double[] way = new double[3];
+    /** The offset from the straight chord halfway through an accelerated stroke. */
+    private final double[] bend = new double[3];
     private double turned;
 
     private Reach() {
@@ -74,19 +78,20 @@ final class Reach {
         }
         if (!body.fixed()) {
             FreeMotion free = new FreeMotion(motion, body.mass(), seconds, outside, first);
-            double[] start = new double[6];
-            double[] end = new double[6];
+            double[] start = reach.start;
+            double[] end = reach.end;
             Mover.put(start, free.startVelocity(), free.startSpin());
             Mover.put(end, free.finish().velocity(), free.finish().spin());
             reach.turned = Math.max(size(start, 3), size(end, 3)) * seconds * Math.sqrt(far);
             for (int axis = 0; axis < 3; axis++) {
                 double moved = 0.5 * (start[axis] + end[axis]) * seconds;
                 reach.way[axis] = moved;
-                reach.low[axis] += Math.min(0.0, moved) - reach.turned;
-                reach.high[axis] += Math.max(0.0, moved) + reach.turned;
+                double bend = (start[axis] - end[axis]) * seconds / 8;
+                reach.bend[axis] = bend;
+                reach.low[axis] += Math.min(0.0, moved) + Math.min(0.0, bend) - reach.turned;
+                reach.high[axis] += Math.max(0.0, moved) + Math.max(0.0, bend) + reach.turned;
             }
-            System.arraycopy(size(start, 0) >= size(end, 0) ? start : end, 0, reach.speed, 0, 3);
-            System.arraycopy(size(start, 3) >= size(end, 3) ? start : end, 3, reach.speed, 3, 3);
+            reach.accelerated = !java.util.Arrays.equals(start, end);
         }
         return reach;
     }
@@ -193,14 +198,16 @@ final class Reach {
         for (int axis = 0; axis < 3; axis++) {
             double at = 0.0;
             double moved = 0.0;
+            double curve = 0.0;
             double size = turned + other.turned;
             for (int k = 0; k < 3; k++) {
                 at += r[3 * k + axis] * (other.middle[k] - middle[k]);
                 moved += r[3 * k + axis] * (other.way[k] - way[k]);
+                curve += r[3 * k + axis] * (other.bend[k] - bend[k]);
                 size += Math.abs(turn[3 * axis + k]) * other.half[k];
             }
-            low[axis] = Math.max(-half[axis], at + Math.min(0.0, moved) - size);
-            high[axis] = Math.min(half[axis], at + Math.max(0.0, moved) + size);
+            low[axis] = Math.max(-half[axis], at + Math.min(0.0, moved) + Math.min(0.0, curve) - size);
+            high[axis] = Math.min(half[axis], at + Math.max(0.0, moved) + Math.max(0.0, curve) + size);
             if (low[axis] > high[axis]) {
                 return Sweep.NONE;
             }
@@ -216,6 +223,7 @@ final class Reach {
         double[] relative = new double[3];
         double[] at = new double[3];
         double[] local = new double[3];
+        int samples = accelerated || other != null && other.accelerated ? 2 : 1;
         for (int corner = 0; corner < 8; corner++) {
             System.arraycopy(from, 0, at, 0, 3);
             for (int k = 0; k < 3; k++) {
@@ -224,30 +232,36 @@ final class Reach {
                     at[axis] += turn[3 * axis + k] * along;
                 }
             }
-            double squared = 0.0;
-            for (int axis = 0; axis < 3; axis++) {
-                double speed = speedAt(at, axis) - (other == null ? 0.0 : other.speedAt(at, axis));
-                relative[axis] = speed;
-                squared += speed * speed;
-            }
-            if (edges) {
-                // FaceClip integrates travel along a face normal. For each choice of normal,
-                // bound the remaining motion over the whole box before picking the best axis.
-                for (int k = 0; k < 3; k++) {
-                    double along = turn[k] * relative[0] + turn[3 + k] * relative[1] + turn[6 + k] * relative[2];
-                    local[k] = along * along;
+            // Always subtract the two speeds at the same instant. A fast common
+            // velocity can make both bodies fastest at the instant they have no relative motion.
+            for (int time = 0; time < samples; time++) {
+                double squared = 0.0;
+                for (int axis = 0; axis < 3; axis++) {
+                    double speed = speedAt(at, axis, time)
+                            - (other == null ? 0.0 : other.speedAt(at, axis, time));
+                    relative[axis] = speed;
+                    squared += speed * speed;
                 }
-                for (int k = 0; k < 3; k++) {
-                    across[k] = Math.max(across[k], local[(k + 1) % 3] + local[(k + 2) % 3]);
+                if (edges) {
+                    // FaceClip integrates travel along a face normal. For each choice of normal,
+                    // bound the remaining motion over the whole box before picking the best axis.
+                    for (int k = 0; k < 3; k++) {
+                        double along = turn[k] * relative[0] + turn[3 + k] * relative[1] + turn[6 + k] * relative[2];
+                        local[k] = along * along;
+                    }
+                    for (int k = 0; k < 3; k++) {
+                        across[k] = Math.max(across[k], local[(k + 1) % 3] + local[(k + 2) % 3]);
+                    }
                 }
+                most = Math.max(most, squared);
             }
-            most = Math.max(most, squared);
         }
         double speed = Math.sqrt(most);
         return new Sweep(speed, edges ? Math.sqrt(Math.min(across[0], Math.min(across[1], across[2]))) : speed);
     }
 
-    private double speedAt(double[] at, int axis) {
+    private double speedAt(double[] at, int axis, int time) {
+        double[] speed = time == 0 ? start : end;
         int j = (axis + 1) % 3;
         int k = (axis + 2) % 3;
         return speed[axis] + speed[3 + j] * (at[k] - centre[k]) - speed[3 + k] * (at[j] - centre[j]);
