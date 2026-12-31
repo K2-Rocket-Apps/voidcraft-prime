@@ -3,6 +3,7 @@ package dev.voidcraft.bootstrap.shipmove;
 import dev.voidcraft.bootstrap.engine.CrewCarry;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import java.util.ArrayList;
@@ -69,6 +70,16 @@ public final class ShipCrewCarrier {
     public void release(ServerPlayer player) {
         carry.forgetCarrier(player);
         player.setDeltaMovement(0, 0, 0);
+    }
+
+    record Look(float yaw, float pitch) {
+    }
+
+    static Look carriedLook(Rotation from, Rotation to, float yaw, float pitch) {
+        float turn = (float) dev.voidcraft.model.warp.WarpHeading.turnDegrees(
+                dev.voidcraft.model.warp.WarpHeading.yawDegrees(from),
+                dev.voidcraft.model.warp.WarpHeading.yawDegrees(to));
+        return new Look(net.minecraft.util.Mth.wrapDegrees(yaw + turn), pitch);
     }
 
     /**

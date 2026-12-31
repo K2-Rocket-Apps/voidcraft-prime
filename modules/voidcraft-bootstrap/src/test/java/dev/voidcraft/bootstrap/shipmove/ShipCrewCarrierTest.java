@@ -20,6 +20,28 @@ class ShipCrewCarrierTest {
     private static final double EYE = 1.62;
     private static final ModelPoint FEET = new ModelPoint(-28_669_951.5, 130.0, 12_290_061.5);
 
+    @Test
+    void rollingTheDeckCarriesASidewaysLookUpWithIt() {
+        Rotation roll = Rotation.ofAxisAngle(0, 0, 1, Math.PI / 3);
+        ShipCrewCarrier.Look up = ShipCrewCarrier.carriedLook(Rotation.IDENTITY, roll, -90, 0);
+        assertEquals(-90, up.yaw(), 1e-5);
+        assertEquals(-60, up.pitch(), 1e-5);
+        ShipCrewCarrier.Look back = ShipCrewCarrier.carriedLook(roll, Rotation.IDENTITY, up.yaw(), up.pitch());
+        assertEquals(-90, back.yaw(), 1e-5);
+        assertEquals(0, back.pitch(), 1e-5);
+    }
+
+    @Test
+    void aPitchChangeCarriesTheLookAndALevelTurnStillWrapsYaw() {
+        Rotation pitch = Rotation.ofAxisAngle(1, 0, 0, Math.PI / 6);
+        ShipCrewCarrier.Look ahead = ShipCrewCarrier.carriedLook(pitch, Rotation.IDENTITY, 0, 30);
+        assertEquals(0, ahead.pitch(), 1e-5);
+        Rotation west = Rotation.ofAxisAngle(0, 1, 0, -Math.PI / 2);
+        ShipCrewCarrier.Look wrapped = ShipCrewCarrier.carriedLook(Rotation.IDENTITY, west, 170, -18);
+        assertEquals(-100, wrapped.yaw(), 1e-5);
+        assertEquals(-18, wrapped.pitch(), 1e-5);
+    }
+
     /** CrewGravityService.feetFromEye, the field's own reading: her eye in the world, then down her own up. */
     private static ModelPoint feetReadBack(ShipFrame frame, WorldPoint position) {
         ModelPoint eye = frame.toModel(new WorldPoint(position.x(), position.y() + EYE, position.z()));
