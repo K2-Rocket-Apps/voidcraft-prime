@@ -303,6 +303,7 @@ public final class ViewscreenRenderTargets {
                 .workSharePercent());
         boolean live = dev.voidcraft.adapter.fabric.client.warp.WarpClient.moving(now);
         scheduler.setLive(live);
+        scheduler.warpSky(dev.voidcraft.adapter.fabric.client.warp.WarpClient.warpSky(now));
         int slot = scheduler.pick(frame, now, zero != null, zero == null ? 0.0 : zero.distanceMetres,
                 one != null, one == null ? 0.0 : one.distanceMetres);
         if (slot != ViewscreenPassScheduler.NONE) {

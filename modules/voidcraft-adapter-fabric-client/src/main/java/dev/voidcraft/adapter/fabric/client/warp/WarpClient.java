@@ -491,6 +491,11 @@ public final class WarpClient {
         return VISUALS_ON && (VISUALS.current().state() == Warp.State.CHARGING || VISUALS.underWay(now));
     }
 
+    /** Whether a viewscreen pass would draw warp space instead of the local stars. */
+    public static boolean warpSky(long now) {
+        return VISUALS_ON && TUNNEL_ON && (MOVIE ? VISUALS.warpSpace(now) : VISUALS.tunnel(now)) > 0;
+    }
+
     /**
      * Called by the space sky pass before it draws anything: her crew's sky turns as transwarp twists her.
      *
