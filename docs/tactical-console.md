@@ -543,8 +543,9 @@ the last line of the read-out at the bottom left, just above the View's one row 
 A torpedo or missile goes off on the first face it meets that is up. If it breaks that face, what it has left
 strikes the hull where its own path meets it, in the same hit: when that blast costs her a block, a cell or a
 system the press is answered once, `HIT HULL` through that face, and when it costs her nothing (her polarization
-took it all, say) it is `HIT SHIELD ... DOWN`. If the face holds, it is `HIT SHIELD ... held` and nothing reached
-the hull.
+took it all, say) it is `HIT SHIELD ... DOWN`. If the face holds, it is `HIT SHIELD ... held`, and only the share
+a round whose frequency is close to the shield's slips past the face gets through: that share goes off at the
+bubble, and when its blast opens outer armour the press reads `HIT HULL` though the face still stands.
 This is a rule change of 31 December 2026 ([ADR-0108](decisions/0108-shield-contact-and-world-block-impacts.md)
 Amendment 2): before it, what was left went off at the bubble and mostly reached nothing.
 
