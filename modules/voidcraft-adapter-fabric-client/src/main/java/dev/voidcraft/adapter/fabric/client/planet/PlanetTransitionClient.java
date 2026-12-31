@@ -1,5 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.planet;
 
+import dev.voidcraft.adapter.fabric.client.alert.ShipAlertHud;
+import dev.voidcraft.adapter.fabric.client.sensor.ScienceHud;
 import dev.voidcraft.adapter.fabric.client.warp.WarpClient;
 import dev.voidcraft.adapter.fabric.planet.PlanetTransitionPacket;
 import dev.voidcraft.client.planet.PlanetTransitionView;
@@ -113,18 +115,17 @@ public final class PlanetTransitionClient {
         if (shown.isEmpty()) { return; }
         int width = minecraft.getWindow().getGuiScaledWidth();
         // Out of a warp she cools while her pilot orders the orbit entry: the warp strip is up there too.
-        panel(graphics, minecraft, shown.orElseThrow(), width / 2, 28, WarpClient.stripDrawn());
+        panel(graphics, minecraft, shown.orElseThrow(), width / 2, 28, true);
     }
 
     private static void renderLoading(GuiGraphics graphics, int width, int height) {
         Optional<Progress> shown = VIEW.shown(System.nanoTime());
         if (shown.isEmpty()) { return; }
-        panel(graphics, Minecraft.getInstance(), shown.orElseThrow(), width / 2, height / 2 + 30,
-                WarpStripPlace.Box.NOTHING);
+        panel(graphics, Minecraft.getInstance(), shown.orElseThrow(), width / 2, height / 2 + 30, false);
     }
 
     private static void panel(GuiGraphics graphics, Minecraft minecraft, Progress progress, int centreX, int wanted,
-            WarpStripPlace.Box strip) {
+            boolean inWorld) {
         String headline = PlanetTransitionView.headline(progress);
         String detail = PlanetTransitionView.detail(progress);
         // ADR-0181: an orbit entry being flown shows its numbers under the headline.
@@ -139,8 +140,14 @@ public final class PlanetTransitionClient {
         boolean bar = progress.total() > 0;
         int extra = numbers.isEmpty() ? 0 : line + 2;
         int height = line * 2 + 6 + extra + (bar ? 6 : 0);
-        int y = WarpStripPlace.clearOf(strip,
-                new WarpStripPlace.Box(left - 6, wanted - 4, left + barWidth + 6, wanted + height)) + 4;
+        int y = wanted;
+        if (inWorld) {
+            int screen = minecraft.getWindow().getGuiScaledWidth();
+            var entry = new WarpStripPlace.Box(left - 6, wanted - 4, left + barWidth + 6, wanted + height);
+            var picture = new WarpStripPlace.Box(0, 0, ScienceHud.right(), ScienceHud.bottom());
+            var alerts = new WarpStripPlace.Box(Math.min(screen, ShipAlertHud.left()), 0, screen, ShipAlertHud.bottom());
+            y = WarpStripPlace.orbitTop(entry, picture, alerts, WarpClient.stripDrawn()) + 4;
+        }
         int bottom = y + height;
         graphics.fill(left - 6, y - 4, left + barWidth + 6, bottom, 0xB0000814);
         graphics.renderOutline(left - 6, y - 4, barWidth + 12, bottom - y + 4, 0xFF000000 | colour);

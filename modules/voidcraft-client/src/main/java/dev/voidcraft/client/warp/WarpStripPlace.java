@@ -37,7 +37,8 @@ public final class WarpStripPlace {
 
     /** The two corner readouts are rooted at the top. The strip may be under them. */
     public static int orbitTop(Box entry, Box picture, Box alerts, Box strip) {
-        return clearOf(strip, entry);
+        int top = Math.max(clearOf(picture, entry), clearOf(alerts, entry));
+        return clearOf(strip, new Box(entry.left(), top, entry.right(), top + entry.bottom() - entry.top()));
     }
 
     /**
