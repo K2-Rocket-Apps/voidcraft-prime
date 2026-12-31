@@ -109,6 +109,36 @@ class TowInSpaceTest {
         manager.stop();
     }
 
+    @Test
+    @DisplayName("bringing her in, in space: a Tug left pitching and rolling as her pilot presses ALL STOP still comes"
+            + " to rest, and the film runs to its end")
+    void theFilmTugStopsTurningInSpace() {
+        // Live on 31 December (bringin-space) the film's Tug never came to rest after the carry's ALL STOP: 3.07 m/s
+        // and 265.8 m after 1300 ticks. The film's Tug had only the plain Tug's fore-and-aft thrusters, which cannot
+        // make a couple about her pitch or roll; the tow scenario's space Tug can.
+        TractorFilmScenario.Film film = TractorFilmScenario.Film.BRINGIN;
+        ScenarioHarness harness = inSpace();
+        FakeScenarioStage stage = new FakeScenarioStage(harness.world);
+        ScenarioManager manager = new ScenarioManager(new ScenarioRegistry().register(new TractorFilmScenario(film)),
+                harness.systems, stage);
+        harness.step(null);
+        manager.start(film.id(), new ScenarioStartRequest(DimensionGravity.SPACE,
+                new WorldPoint(0.5, FakeScenarioStage.SURFACE_Y + 1, 0.5), 0f, Optional.of(PLAYER)));
+        ScenarioRun run = manager.active().orElseThrow();
+        harness.runUntil(manager, 20_000, () -> run.lifecycle().ended()
+                || stage.announcements().stream().anyMatch(line -> line.contains("pilot presses ALL STOP")));
+        assertTrue(!run.lifecycle().ended(), run.failure() + "\n" + String.join("\n", stage.announcements()));
+        ScenarioShip tug = run.context().ships().stream().filter(ship -> ship.name().equals("Tug")).findFirst()
+                .orElseThrow();
+        var linear = harness.world.state().kinematicsOf(harness.world.handleOf(tug.key())).orElseThrow()
+                .linearVelocityMetresPerSecond();
+        harness.world.setVelocities(tug.key(), linear, new dev.voidcraft.model.space.WorldVector(0.03, 0.0, 0.03));
+        harness.runUntil(manager, 20_000, () -> run.lifecycle().ended());
+        String transcript = String.join("\n", stage.announcements()) + "\n" + poses(harness, run);
+        assertEquals(ScenarioLifecycle.COMPLETED, run.lifecycle(), run.failure() + "\n" + transcript);
+        manager.stop();
+    }
+
     /** Each hull's attitude as the run ended: a Tug left pitched or rolled points her stern beam off the Drone. */
     private static String poses(ScenarioHarness harness, ScenarioRun run) {
         StringBuilder out = new StringBuilder();

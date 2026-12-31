@@ -2,8 +2,10 @@ package dev.voidcraft.bootstrap.scenario;
 
 import dev.voidcraft.adapter.fabric.bridge.HelmManeuvers;
 import dev.voidcraft.domain.power.PowerTypes;
+import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.domain.tractor.TractorTypes;
 import dev.voidcraft.domain.tractor.TractorViews;
+import dev.voidcraft.model.helm.FlightEnvironment;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockFacing;
@@ -166,8 +168,12 @@ public final class TractorFilmScenario implements ScenarioDefinition {
         steps.add(ScenarioBuild.survey());
         steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, "tug-pad", r -> region(r, layout.tugPad())));
         steps.add(ScenarioBuild.pad(ScenarioLifecycle.SETUP, "lane-pad", r -> region(r, layout.lanePad())));
-        steps.addAll(CastHull.TUG.build(tug, "tower", 0, 0, filmTug(),
-                CastHull.plus(CastHull.TUG.fitted(), TractorTypes.EMITTER, 1), false));
+        // In space nothing but her own thrusters turns her: she carries the tow's space Tug's manoeuvring thrusters.
+        boolean inSpace = FlightEnvironment.of(run.context().dimension()) == FlightEnvironment.SPACE;
+        ScenarioBuild.Fitted tugFitted = CastHull.plus(CastHull.TUG.fitted(), TractorTypes.EMITTER, 1);
+        steps.addAll(CastHull.TUG.build(tug, "tower", 0, 0, filmTug(inSpace), inSpace
+                ? CastHull.plus(tugFitted, ThrusterTypes.MANEUVERING_THRUSTER, TowScenario.SPACE_TUG_EXTRA_THRUSTERS)
+                : tugFitted, false));
         steps.addAll(aheadHull.build(ahead, "ahead", 0, layout.aheadDz(), CastHull.unshielded(aheadHull.blueprint()),
                 CastHull.withoutShields(aheadHull.fitted()), false));
         steps.add(CombatSteps.board(ScenarioLifecycle.SETUP, "tug-board", tug,
@@ -468,7 +474,18 @@ public final class TractorFilmScenario implements ScenarioDefinition {
      * @return the blueprint, relative to the plate centre
      */
     public static Blueprint filmTug() {
-        Blueprint ship = TowScenario.tug();
+        return filmTug(false);
+    }
+
+    /**
+     * The film's Tug, and in space the tow's {@link TowScenario#spaceTug()} under her: the plain Tug's thrusters all
+     * push fore and aft, so nothing aboard her could stop a pitch or a roll once ALL STOP had let a burn go.
+     *
+     * @param inSpace whether she is built in {@code voidcraft:space}
+     * @return her blueprint
+     */
+    static Blueprint filmTug(boolean inSpace) {
+        Blueprint ship = inSpace ? TowScenario.spaceTug() : TowScenario.tug();
         ship.set(TowScenario.TUG_BOW_EMITTER, PowerTypes.CONDUIT_BLOCK);
         ship.set(E1, TractorTypes.EMITTER_BLOCK, BlockFacing.SOUTH);
         ship.set(new BlockCell(0, 2, 6), PowerTypes.CONDUIT_BLOCK);

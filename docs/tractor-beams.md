@@ -331,7 +331,10 @@ side is neither hidden by the bow thrusters nor out of one beam's arc before the
 
 Every beat is read from the committed links and the emitters' samples, so the times are the game's, not the
 film's. The film's Cosco, Halcyon, bay dock and warp arrival are not in them (a Tug stands in, as in `scenario
-tow`). `TractorFilmScenarioIntegrationTest` runs all three in process.
+tow`). `TractorFilmScenarioIntegrationTest` runs all three in process. In `voidcraft:space` the films' Tug is built
+on `scenario tow`'s space Tug, with its twelve more maneuvering thrusters: without them nothing aboard her could stop
+a pitch or a roll after the carry's ALL STOP (live on 31 December she was still drifting at 3 m/s 65 s later);
+`TowInSpaceTest` runs push off and bringing her in there, and gives her that turn once.
 
 ## Trying it: `scenario capture`
 
