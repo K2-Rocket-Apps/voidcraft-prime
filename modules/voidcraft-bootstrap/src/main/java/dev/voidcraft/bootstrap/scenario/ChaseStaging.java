@@ -161,6 +161,20 @@ final class ChaseStaging {
                 warning, Math.max(1, Math.min(ScenarioCaption.MAX_HOLD_TICKS, holdTicks)));
     }
 
+    /**
+     * How soon a line is read when others are told in the same tick ({@link CaptionQueue}): the chase's last words
+     * first, then a warning (its first sentence in capitals, as {@code WARP BUBBLE BREACHED}), then the rest.
+     *
+     * @param line what he is told
+     * @return the higher, the sooner
+     */
+    static int importance(String line) {
+        if (line.strip().endsWith(ChaseScenario.OVER)) {
+            return 3;
+        }
+        return caption(line, 1).warning() ? 2 : 1;
+    }
+
     /** The end of the first sentence: a full stop, question or cry mark followed by a space, else -1. */
     private static int sentenceEnd(String text) {
         for (int i = 0; i < text.length() - 1; i++) {

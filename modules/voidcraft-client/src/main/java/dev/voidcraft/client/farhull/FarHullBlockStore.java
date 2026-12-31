@@ -20,11 +20,13 @@ import java.util.function.LongFunction;
  * ({@link #retain}). Pure: palette entries are {@link FarHullBlocksWire.State}s, which the adapter makes block states
  * of.
  *
- * <p>A hull's pieces fill her in section by section; every piece taken moves her {@link Shown#version()} on, so a
- * mesher knows to look again. A shell is {@link Blocks#complete()} once every piece the header promised has come and
- * the counts agree; until then the far hull is what is drawn. A newer revision fills in beside a complete one, which
- * stays shown until the newer is complete too. Anything inconsistent drops that hull's shell whole and is counted.
- * Not thread-safe: the client thread's.
+ * <p>A hull's pieces fill her in section by section. A shell is {@link Blocks#complete()} once every piece the header
+ * promised has come and the counts agree; until then the far hull is what is drawn. A newer revision fills in beside a
+ * complete one, which stays shown until the newer is complete too. Anything inconsistent drops that hull's shell whole
+ * and is counted. {@link Shown#version()} moves when, and only when, what is shown of her changes: another shell, or
+ * more of the one that is still coming. It is drawn from one count for the whole store that never goes back, not even
+ * on {@link #clear()}, so no other shell, of her or of anyone, ever has it: a mesh made at a version is current while
+ * the version holds. Not thread-safe: the client thread's.
  */
 public final class FarHullBlockStore {
 
@@ -121,7 +123,8 @@ public final class FarHullBlockStore {
      * What is drawn of one hull now.
      *
      * @param blocks her latest complete shell, or the one coming while none is
-     * @param version moves on every time anything of her comes
+     * @param version moves on when, and only when, what is shown changes: another shell, or more of a shell coming;
+     *     never the same as any other shell's in this store
      */
     public record Shown(Blocks blocks, long version) {
         /** @return whether what is drawn is whole */
@@ -137,6 +140,8 @@ public final class FarHullBlockStore {
     }
 
     private final Map<Long, Slot> hulls = new LinkedHashMap<>();
+    /** The last version given out: every change to what is shown, of any hull, takes the next. */
+    private long versions;
     private long piecesTaken;
     private long dropped;
     private long malformed;
@@ -184,7 +189,9 @@ public final class FarHullBlockStore {
             slot.shown = target;
             slot.incoming = null;
         }
-        slot.version++;
+        if (target == slot.shown) {
+            slot.version = ++versions; // more of her, or a newer revision whole; a piece of one coming beside is not
+        }
         piecesTaken++;
         return true;
     }
@@ -222,8 +229,8 @@ public final class FarHullBlockStore {
         } else {
             slot.shown = fresh;
             slot.incoming = null;
+            slot.version = ++versions;
         }
-        slot.version++;
         piecesTaken++;
         return true;
     }
@@ -240,15 +247,16 @@ public final class FarHullBlockStore {
     private void fail(Slot slot, Blocks bad) {
         malformed++;
         if (slot.incoming == bad) {
-            slot.incoming = null;
+            slot.incoming = null; // what is shown is untouched
         } else if (slot.shown == bad) {
             slot.shown = slot.incoming;
             slot.incoming = null;
+            if (slot.shown != null) {
+                slot.version = ++versions;
+            }
         }
         if (slot.shown == null) {
             hulls.remove(bad.id);
-        } else {
-            slot.version++;
         }
     }
 

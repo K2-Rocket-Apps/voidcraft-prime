@@ -13,6 +13,8 @@ import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockFacing;
 import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.warp.ChaseBerths;
@@ -280,6 +282,23 @@ public final class ChaseScenario implements ScenarioDefinition {
         return hull == CastHull.ENDEAVOUR ? EndeavourHull.BRIDGE_STANDING : ResolutionHull.BRIDGE_STANDING;
     }
 
+    /**
+     * Where the player is put aboard and what they face, in her blueprint's cells: in {@code chase-fly}, which tells
+     * them they are at her Helm, before the Helm and looking at it, one press of use from opening it; in the chases
+     * they watch, on the bridge's centreline facing the bow.
+     *
+     * @param hull the ship they are put aboard
+     * @param mode the chase they are in
+     * @return their standing
+     */
+    static Standing standFor(CastHull hull, Mode mode) {
+        BlockCell bridge = bridgeOf(hull);
+        if (mode == Mode.FLY) {
+            return Standing.atHelm(hull.blueprint(), bridge);
+        }
+        return new Standing(bridge, bridge.offset(0, 1, 60));
+    }
+
     private static CastHull hullOf(ScenarioRun run, String role) {
         CastHull hull = CastHull.cast(run, role, QUARRY_ROLE.equals(role) ? QUARRY_HULL : CastHull.ENDEAVOUR);
         if (!HULLS.contains(hull)) {
@@ -311,6 +330,8 @@ public final class ChaseScenario implements ScenarioDefinition {
         }
         List<ScenarioStep> steps = new ArrayList<>();
         int aboard = mode == Mode.QUARRY ? chasers : 0;
+        // Two lines told in one tick are read one after the other, most important first, never one over the other.
+        CaptionQueue captions = new CaptionQueue(ChaseStaging::importance);
         steps.add(pace());
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "setting-up", "tell the player it is being set up",
                 r -> told(r, ChaseStaging.SETUP_HOLD_TICKS).accept(ChaseStaging.building(mode,
@@ -330,17 +351,18 @@ public final class ChaseScenario implements ScenarioDefinition {
             names.add(ships.get(i).name());
         }
         CrewedShip player = ships.get(aboard);
-        BlockCell bridge = bridgeOf(hulls.get(aboard));
+        Standing bridge = standFor(hulls.get(aboard), mode);
         if (mode == Mode.FLY) {
             Fly fly = new Fly(orders, kind, ships.get(0).name());
             java.util.function.Predicate<ScenarioRun> tick = r -> {
                 fly.tick(ships.get(chasers).ship(r.context()).key(), ships.get(0).ship(r.context()).key(),
-                        r.elapsedTicks(), told(r, ChaseStaging.BEAT_HOLD_TICKS), r::note);
+                        r.elapsedTicks(), queued(r, ChaseStaging.BEAT_HOLD_TICKS, captions), r::note);
+                captions.due(r.elapsedTicks(), fly.over()).ifPresent(r::caption);
                 return fly.over();
             };
-            steps.add(staging(fly::readyToBoard, fly::over, fly::staging, tick));
+            steps.add(staging(fly::readyToBoard, fly::over, fly::staging, tick, captions));
             steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "aboard", "bring the player to the Helm",
-                    r -> board(r, player, bridge, fly.over(), fly.boarded(r.elapsedTicks()))));
+                    r -> board(r, player, bridge, fly.over(), fly.boarded(r.elapsedTicks()), captions)));
             steps.add(running("fly the chase yourself", tick, fly::failure));
         } else {
             Hunt hunt = new Hunt(orders, kind, mode == Mode.QUARRY, names);
@@ -350,12 +372,13 @@ public final class ChaseScenario implements ScenarioDefinition {
                     keys.add(ships.get(i).ship(r.context()).key());
                 }
                 hunt.tick(ships.get(chasers).ship(r.context()).key(), keys, r.elapsedTicks(),
-                        told(r, ChaseStaging.BEAT_HOLD_TICKS), r::note);
+                        queued(r, ChaseStaging.BEAT_HOLD_TICKS, captions), r::note);
+                captions.due(r.elapsedTicks(), hunt.over()).ifPresent(r::caption);
                 return hunt.over();
             };
-            steps.add(staging(hunt::readyToBoard, hunt::over, hunt::staging, tick));
+            steps.add(staging(hunt::readyToBoard, hunt::over, hunt::staging, tick, captions));
             steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "aboard", "bring the player aboard",
-                    r -> board(r, player, bridge, hunt.over(), hunt.boarded(r.elapsedTicks(), r::note))));
+                    r -> board(r, player, bridge, hunt.over(), hunt.boarded(r.elapsedTicks(), r::note), captions)));
             steps.add(running("the chase, by itself", tick, hunt::failure));
         }
         return steps;
@@ -373,20 +396,32 @@ public final class ChaseScenario implements ScenarioDefinition {
     }
 
     /**
+     * Each line the player is told goes to chat and the log at once, and to his client as a caption through the
+     * run's queue, so that two told in one tick are both read ({@link CaptionQueue}).
+     */
+    private static Consumer<String> queued(ScenarioRun run, int hold, CaptionQueue captions) {
+        return line -> {
+            run.beat(line);
+            captions.tell(line, line.endsWith(OVER) ? ChaseStaging.END_HOLD_TICKS : hold, run.elapsedTicks());
+        };
+    }
+
+    /**
      * The setup the player waits through before he is brought aboard: the chase is ticked as it will be, until every
      * ship waits only to be sent (and in a chaser's chase the Kestrel is in warp), or the chase is already over.
      */
     private ScenarioStep staging(java.util.function.LongPredicate ready, java.util.function.BooleanSupplier over,
-            java.util.function.Supplier<String> state, java.util.function.Predicate<ScenarioRun> tick) {
+            java.util.function.Supplier<String> state, java.util.function.Predicate<ScenarioRun> tick,
+            CaptionQueue captions) {
         return ScenarioStep.of(ScenarioLifecycle.SETUP, "stage", "charge every drive before the player is aboard",
-                ChaseStaging.SETUP_TIMEOUT_TICKS + 20, r -> told(r, ChaseStaging.SETUP_HOLD_TICKS).accept(
+                ChaseStaging.SETUP_TIMEOUT_TICKS + 20, r -> queued(r, ChaseStaging.SETUP_HOLD_TICKS, captions).accept(
                         ChaseStaging.charging(mode)), r -> {
                             tick.test(r);
                             if (over.getAsBoolean()) {
                                 return StepOutcome.DONE;
                             }
                             if (ready.test(r.elapsedTicks())) {
-                                told(r, ChaseStaging.SETUP_HOLD_TICKS).accept(mode == Mode.QUARRY
+                                queued(r, ChaseStaging.SETUP_HOLD_TICKS, captions).accept(mode == Mode.QUARRY
                                         ? ChaseStaging.readyToGo() : ChaseStaging.sheIsInWarp());
                                 return StepOutcome.DONE;
                             }
@@ -400,11 +435,12 @@ public final class ChaseScenario implements ScenarioDefinition {
     }
 
     /** Brings him aboard with the words for it, unless the chase was over before he could be. */
-    private static void board(ScenarioRun run, CrewedShip aboard, BlockCell bridge, boolean over, String line) {
+    private static void board(ScenarioRun run, CrewedShip aboard, Standing bridge, boolean over, String line,
+            CaptionQueue captions) {
         if (over) {
             return;
         }
-        bring(run, aboard, bridge, line);
+        bring(run, aboard, bridge, line, captions);
     }
 
     /**
@@ -523,7 +559,8 @@ public final class ChaseScenario implements ScenarioDefinition {
     }
 
     /** Puts the player on the bridge of the ship they ride, facing her bow, and tells them what comes. */
-    private static void bring(ScenarioRun run, CrewedShip aboard, BlockCell bridge, String line) {
+    private static void bring(ScenarioRun run, CrewedShip aboard, Standing bridge, String line,
+            CaptionQueue captions) {
         ScenarioContext ctx = run.context();
         if (ctx.request().player().isEmpty()) {
             run.note("no player to bring aboard: the chase runs by itself");
@@ -532,12 +569,13 @@ public final class ChaseScenario implements ScenarioDefinition {
         UUID player = ctx.request().player().orElseThrow();
         ScenarioShip ship = aboard.ship(ctx);
         ScenarioReadouts readouts = new ScenarioReadouts(ctx.systems());
-        WorldPoint stand = readouts.world(ship, ship.local(bridge)).orElseThrow(
+        ShipFrame frame = readouts.frame(ship).orElseThrow(
                 () -> new ScenarioException(ship.name() + " has no readable frame"));
-        WorldPoint bow = readouts.world(ship, ship.local(bridge.offset(0, 1, 60))).orElseThrow(
-                () -> new ScenarioException(ship.name() + " has no readable frame"));
-        WorldPoint feet = new WorldPoint(stand.x(), stand.y() - 0.5, stand.z());
-        ScenarioStage.ObserverSnapshot before = ctx.stage().boardPlayerAcross(player, SpaceDimension.KEY, feet, bow)
+        BlockCell at = ship.local(bridge.feet());
+        WorldPoint feet = frame.toWorld(new ModelPoint(at.x() + 0.5, at.y() + Standing.FEET_LIFT, at.z() + 0.5));
+        WorldPoint toward = frame.toWorld(ship.local(bridge.look()).centreInModel());
+        ScenarioStage.ObserverSnapshot before = ctx.stage().boardPlayerAcross(player, SpaceDimension.KEY, feet,
+                toward)
                 .orElseThrow(() -> new ScenarioException("the player has left"));
         ctx.resources().hold("the player, brought aboard", () -> {
             if (!ctx.stage().returnPlayerAcross(before)) {
@@ -545,7 +583,7 @@ public final class ChaseScenario implements ScenarioDefinition {
                         + " when they rejoin");
             }
         });
-        told(run, ChaseStaging.ABOARD_HOLD_TICKS).accept(line);
+        queued(run, ChaseStaging.ABOARD_HOLD_TICKS, captions).accept(line);
     }
 
     /** The Movie's beats ({@code wordsInv}), in the order they come. */

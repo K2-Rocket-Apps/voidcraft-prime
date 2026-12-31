@@ -49,6 +49,119 @@ class WarpBreachCuesTest {
     }
 
     @Test
+    void aTearHeldForItsGroundIsWaitedForAsLongAsItTakesAndThenTears() {
+        WarpBreachCues cues = new WarpBreachCues();
+        cues.told(notice(9, 100), T0);
+        long due = T0 + 5 * SECOND;
+        cues.told(new Warp.Breach(BreachStage.HELD, BreachRole.CHASER, 41, 9, 0, 0, 0, 0), due);
+        long late = due + 170 * SECOND;
+        WarpBreachCues.View view = cues.views(late).get(0);
+        assertEquals(BreachStage.BREAKING_IN, view.stage(), "she is at the wall and not through it");
+        assertTrue(view.q() > 0, "past the tick it was due, where the film stands still before the tear");
+        cues.told(Warp.Breach.tear(BreachRole.CHASER, 41, 9, 0), late);
+        assertEquals(0.0, cues.views(late).get(0).q(), 1e-9);
+        assertEquals(List.of(), cues.views(late + 6 * SECOND), "and it ends as any other");
+    }
+
+    @Test
+    void aTearHeldThatComesToNothingIsGoneAtOnce() {
+        WarpBreachCues cues = new WarpBreachCues();
+        cues.told(notice(9, 100), T0);
+        cues.told(new Warp.Breach(BreachStage.HELD, BreachRole.CHASER, 41, 9, 0, 0, 0, 0), T0 + 5 * SECOND);
+        cues.told(new Warp.Breach(BreachStage.FAILED, BreachRole.CHASER, 41, 9, 0, 0, 0, 0), T0 + 60 * SECOND);
+        assertEquals(List.of(), cues.views(T0 + 60 * SECOND));
+    }
+
+    @Test
+    void aClientThatOnlyHeardItIsHeldShowsHerAtTheWallAndATornOneIsNotPutBack() {
+        WarpBreachCues cues = new WarpBreachCues();
+        Warp.Breach waits = new Warp.Breach(BreachStage.HELD, BreachRole.HOST, 41, 9, 1, 0, 0, 0);
+        cues.told(waits, T0);
+        assertEquals(BreachStage.BREAKING_IN, cues.views(T0 + 40 * SECOND).get(0).stage());
+        assertEquals(1, cues.views(T0 + 40 * SECOND).get(0).side());
+        cues.told(Warp.Breach.tear(BreachRole.HOST, 41, 9, 1), T0 + 41 * SECOND);
+        cues.told(waits, T0 + 41 * SECOND + 1);
+        assertEquals(BreachStage.TEAR, cues.views(T0 + 42 * SECOND).get(0).stage());
+        assertEquals(List.of(), cues.views(T0 + 48 * SECOND));
+    }
+
+    @Test
+    void theHostStaysWarnedWhileTheTearIsHeld() {
+        WarpBreachCues cues = new WarpBreachCues();
+        cues.told(new Warp.Breach(BreachStage.CLOSING, BreachRole.HOST, 41, 9, 0, 100, 0, 0), T0);
+        cues.told(new Warp.Breach(BreachStage.HELD, BreachRole.HOST, 41, 9, 0, 0, 0, 0), T0 + 5 * SECOND);
+        WarpBreachAlert alert = cues.alert(T0 + 30 * SECOND).orElseThrow();
+        assertEquals(WarpBreachAlert.Kind.CLOSING, alert.kind());
+        assertEquals(0, alert.contactTicks());
+    }
+
+    /**
+     * Picture review F4: the ending of a held tear is told to her crew by ship, so a player who left that crew in the
+     * hold never hears it. What this client holds of a trip's break-ins ends with this crew's trip.
+     */
+    @Test
+    void aHeldTearEndsWhenThisCrewsTripDoesAndIsNotCarriedIntoTheNext() {
+        WarpBreachCues cues = new WarpBreachCues();
+        cues.crew(Warp.State.TRANSIT);
+        cues.told(new Warp.Breach(BreachStage.CLOSING, BreachRole.HOST, 41, 9, 0, 100, 0, 0), T0);
+        cues.told(new Warp.Breach(BreachStage.HELD, BreachRole.HOST, 41, 9, 0, 0, 0, 0), T0 + 5 * SECOND);
+        cues.crew(Warp.State.TRANSIT);
+        assertEquals(1, cues.views(T0 + 20 * SECOND).size(), "held while the trip goes on");
+        cues.crew(Warp.State.IDLE); // died and respawned elsewhere, stepped or beamed off: her record is not theirs
+        assertEquals(List.of(), cues.views(T0 + 21 * SECOND));
+        assertTrue(cues.alert(T0 + 21 * SECOND).isEmpty(), "and no warning of her stands");
+        cues.crew(Warp.State.CHARGING);
+        cues.crew(Warp.State.TRANSIT); // the next trip aboard the same host
+        assertEquals(List.of(), cues.views(T0 + 90 * SECOND), "no film of the old chaser at her wall");
+        assertTrue(cues.alert(T0 + 90 * SECOND).isEmpty());
+    }
+
+    /** The server may tell her crew a ship is closing a tick before her record there says TRANSIT: it is kept. */
+    @Test
+    void aCueToldBeforeTheRecordSaysTransitIsKept() {
+        WarpBreachCues cues = new WarpBreachCues();
+        cues.crew(Warp.State.ENGAGING);
+        cues.told(new Warp.Breach(BreachStage.CLOSING, BreachRole.HOST, 41, 9, 0, 340, 0, 0), T0);
+        cues.crew(Warp.State.ENGAGING);
+        cues.crew(Warp.State.TRANSIT);
+        cues.crew(Warp.State.TRANSIT);
+        assertEquals(1, cues.views(T0 + SECOND).size());
+        assertEquals(WarpBreachAlert.Kind.CLOSING, cues.alert(T0 + SECOND).orElseThrow().kind());
+    }
+
+    /** She got away as the trip ended: that is pictured its 6 s as before, and then let go by its own clock. */
+    @Test
+    void sheGotAwayIsStillHeldItsSixSecondsPastTheEndOfTheTrip() {
+        WarpBreachCues cues = new WarpBreachCues();
+        cues.crew(Warp.State.TRANSIT);
+        cues.told(new Warp.Breach(BreachStage.CLOSING, BreachRole.CHASER, 41, 9, 0, 340, 0, 0), T0);
+        long told = T0 + 5 * SECOND;
+        cues.told(new Warp.Breach(BreachStage.GOT_AWAY, BreachRole.CHASER, 41, 9, 0, 0, 0, 0), told);
+        cues.crew(Warp.State.DROPPING_OUT);
+        assertTrue(cues.views(told + 3 * SECOND).get(0).away());
+        assertEquals(List.of(), cues.views(told + 6 * SECOND + 1));
+    }
+
+    /**
+     * A second net under the trip's end: the server stands a ship down after 3 minutes waiting for her ground, so a
+     * held tear nothing more is heard of is let go here at twice that, warning and all.
+     */
+    @Test
+    void aHeldTearNeverToldAgainIsLetGoLongAfterTheServerWouldHaveStoodHerDown() {
+        WarpBreachCues cues = new WarpBreachCues();
+        cues.told(new Warp.Breach(BreachStage.CLOSING, BreachRole.HOST, 41, 9, 0, 100, 0, 0), T0);
+        long due = T0 + 5 * SECOND;
+        cues.told(new Warp.Breach(BreachStage.HELD, BreachRole.HOST, 41, 9, 0, 0, 0, 0), due);
+        assertTrue(WarpBreachCues.HELD_TEAR_TICKS >= 2 * 3_600, "past the server's stand-down, with room to spare");
+        long last = due + WarpBreachCues.HELD_TEAR_TICKS * WarpBreachCues.TICK_NANOS;
+        assertTrue(cues.alert(due + 180 * SECOND + SECOND).isPresent(), "past the stand-down she is still awaited");
+        assertTrue(cues.alert(last).isPresent());
+        assertEquals(1, cues.views(last).size());
+        assertTrue(cues.alert(last + 1).isEmpty(), "the warning ends with it, though nothing asked for the views");
+        assertEquals(List.of(), cues.views(last + 1));
+    }
+
+    @Test
     void theShakeIsTheStrainUntilTheTearThenOneHardKnockForItsLength() {
         WarpBreachCues cues = new WarpBreachCues();
         cues.told(notice(9, 100), T0);

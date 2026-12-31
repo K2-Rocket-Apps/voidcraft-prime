@@ -55,6 +55,9 @@ class WarpGuestTest {
                 new double[] {10, -4, 30}, new float[] {1, 2, 3});
         assertArrayEquals(new double[] {5, -2, 15}, WarpGuest.light(light, half).shockAt(), 1e-9);
         assertArrayEquals(new float[] {1, 2, 3}, WarpGuest.light(light, half).shock(), 0f);
+        double[][] drawnOut = {{0, 0, -0.5}, {0, 0.5, 0}, {1.5, 0, 0}};
+        assertArrayEquals(new double[] {5, -2, 15}, WarpGuest.light(light, drawnOut).shockAt(), 1e-9,
+                "a bow drawn out brings the flash no further off");
     }
 
     @Test

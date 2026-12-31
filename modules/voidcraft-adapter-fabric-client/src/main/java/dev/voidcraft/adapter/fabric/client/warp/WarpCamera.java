@@ -57,7 +57,6 @@ public final class WarpCamera {
     private static int health;
     /** Whose the view is, and when it closes: the ship it opened on, until the key, a hurt, a step off or the end. */
     private static final WarpCameraKeeper KEEPER = new WarpCameraKeeper();
-    private static final WarpHelmPrompt HELM = new WarpHelmPrompt();
     /** Which way was ahead when the view opened, so that she is seen to turn in front of a camera that does not. */
     private static WarpHull opened;
     private static long ship = -1;
@@ -237,7 +236,7 @@ public final class WarpCamera {
         WarpVisuals v = WarpClient.visuals();
         double left = v.secondsToDropOut(now);
         if (!Double.isNaN(left)) {
-            return left <= before() && Double.isNaN(goingInTransit(now)) ? -left : Double.NaN;
+            return act(now) == Act.COMING ? -left : Double.NaN;
         }
         double q = v.catchClock(now);
         return q >= 0 ? q : Double.NaN;
@@ -255,19 +254,34 @@ public final class WarpCamera {
         return transwarp() ? TRANSWARP_BEFORE : SPACE_BEFORE;
     }
 
-    private static double goingInTransit(long now) {
-        double k = WarpClient.visuals().snapClock(now);
-        // Those of her group who go after her are seen going too.
-        // Not into her own coming, on a short trip.
-        double longer = WarpClient.visuals().secondsToDropOut(now) <= before() ? 0 : WarpMates.behind();
-        return k < SPACE_AFTER + longer ? k : Double.NaN;
+    /** What is seen of her from outside while she is in the lane: her going, her warp, her coming; one at a time. */
+    enum Act { GOING, UNDER_WAY, COMING }
+
+    /** @return what is seen of her from outside while she is in the lane */
+    static Act act(long now) {
+        WarpVisuals v = WarpClient.visuals();
+        return act(v.snapClock(now), WarpMates.behind(), v.secondsToDropOut(now), before());
+    }
+
+    /**
+     * @param snap seconds from her jump, NaN when its clock does not run
+     * @param behind how much longer it takes until those of her group who go after her are gone too, seconds
+     * @param left seconds until she comes out, NaN when it is not known
+     * @param before how long before that her coming is seen, seconds
+     * @return what is seen of her
+     */
+    static Act act(double snap, double behind, double left, double before) {
+        boolean nearly = left <= before;
+        // Those who go after her are not watched into her own coming, on a short trip.
+        if (snap < SPACE_AFTER + (nearly ? 0 : behind)) {
+            return Act.GOING;
+        }
+        return nearly ? Act.COMING : Act.UNDER_WAY;
     }
 
     /** @return whether she is in warp space as seen from outside: past her going, before her coming */
     static boolean transit(long now) {
-        WarpVisuals v = WarpClient.visuals();
-        return v.current().state() == Warp.State.TRANSIT && Double.isNaN(goingInTransit(now))
-                && !(v.secondsToDropOut(now) <= before());
+        return WarpClient.visuals().current().state() == Warp.State.TRANSIT && act(now) == Act.UNDER_WAY;
     }
 
     /** @return how she is drawn now, from outside */
@@ -503,13 +517,7 @@ public final class WarpCamera {
     /** Keeps account of the viewer's own break-in, view open or not: it may be opened long after she is through. */
     private static void helm() {
         if (WarpClient.visuals().current().state() != Warp.State.TRANSIT) {
-            HELM.over();
-            return;
-        }
-        long now = WarpFrame.now();
-        WarpBreach.Film hers = WarpBreach.hers(now);
-        if (hers != null && hers.through()) {
-            HELM.torn(now - (long) (hers.q(now) * 1e9));
+            WarpChaseClient.helmFree().clear();
         }
     }
 
@@ -518,8 +526,8 @@ public final class WarpCamera {
      * another's bubble and flies again, that she does, because this view holds the flight keys.
      */
     static void hint(GuiGraphics graphics, Minecraft client, int width, int height) {
-        long now = WarpFrame.now();
-        if (on && HELM.news(now) || on && HELM.free(now) && System.nanoTime() - since <= 8_000_000_000L) {
+        long now = System.nanoTime();
+        if (on && WarpHelmPrompt.shown(WarpChaseClient.helmFree().since(), since, now)) {
             graphics.drawCenteredString(client.font, Component.translatable("voidcraft.warp_camera.fly",
                     toggle.getTranslatedKeyMessage()), width / 2, height - 24, 0xFF7FE7FF);
             return;

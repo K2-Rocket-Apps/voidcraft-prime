@@ -4274,6 +4274,8 @@
   "voidcraft.warp.chase.slipstream": "SLIPSTREAM",
   "voidcraft.warp.alert.closing": "VESSEL CLOSING IN SLIPSTREAM - CONTACT %s S",
   "voidcraft.warp.alert.closing_many": "%s VESSELS CLOSING IN SLIPSTREAM - CONTACT %s S",
+  "voidcraft.warp.alert.closing_held": "VESSEL CLOSING IN SLIPSTREAM - CONTACT IMMINENT",
+  "voidcraft.warp.alert.closing_held_many": "%s VESSELS CLOSING IN SLIPSTREAM - CONTACT IMMINENT",
   "voidcraft.warp.alert.breached": "WARP BUBBLE BREACHED - VESSEL IN SLIPSTREAM",
   "voidcraft.warp.alert.breached_many": "WARP BUBBLE BREACHED - %s VESSELS IN SLIPSTREAM",
   "voidcraft.warp.chase.cancel": "Break off",

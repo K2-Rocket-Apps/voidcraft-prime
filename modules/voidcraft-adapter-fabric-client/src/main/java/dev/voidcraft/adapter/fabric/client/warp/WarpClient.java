@@ -691,9 +691,7 @@ public final class WarpClient {
 
     private static void renderHud(GuiGraphics graphics, float partialTick) {
         Minecraft minecraft = Minecraft.getInstance();
-        // The warp panel shows the same record in full: the strip would only repeat it above the panel.
-        if (!VISUALS_ON || minecraft.options.hideGui || minecraft.screen instanceof WarpPanelScreen
-                || minecraft.screen instanceof WarpScannerScreen) {
+        if (!hudShown(minecraft)) {
             return;
         }
         long now = WarpFrame.now();
@@ -720,12 +718,22 @@ public final class WarpClient {
                 w.caption().warning(), w.ageSeconds(), w.leftSeconds(), head, access.motionReduced()));
         WarpCaption.closing(WarpChaseClient.cues().alert(told), words.isPresent()).ifPresent(alert -> WarpCaption.draw(
                 graphics, minecraft.font, Component.translatable(alert.translationKey(), alert.args()).getString(), "",
-                true, Math.max(0, 17 - alert.contactTicks() / 20.0), alert.contactTicks() / 20.0, head,
-                access.motionReduced()));
+                true, WarpCaption.age(alert), WarpCaption.left(alert), head, access.motionReduced()));
         if (!VISUALS.strip(now)) {
             return;
         }
         strip(graphics, minecraft, width / 2, 6);
+    }
+
+    /** The warp panel shows the same record in full: the strip would only repeat it above the panel. */
+    private static boolean hudShown(Minecraft minecraft) {
+        return VISUALS_ON && !minecraft.options.hideGui && !(minecraft.screen instanceof WarpPanelScreen)
+                && !(minecraft.screen instanceof WarpScannerScreen);
+    }
+
+    /** @return whether the warp strip is at the middle of the screen's top edge now */
+    public static boolean stripShown() {
+        return hudShown(Minecraft.getInstance()) && VISUALS.strip(WarpFrame.now());
     }
 
     private static void strip(GuiGraphics graphics, Minecraft minecraft, int centreX, int y) {

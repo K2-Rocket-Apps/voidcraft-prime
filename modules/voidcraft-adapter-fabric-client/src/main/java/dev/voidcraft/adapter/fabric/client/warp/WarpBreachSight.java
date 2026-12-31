@@ -24,6 +24,11 @@ final class WarpBreachSight implements WarpBreach.Sight {
     }
 
     @Override
+    public WarpCamera.Act act(long now) {
+        return WarpCamera.on() ? WarpCamera.act(now) : WarpCamera.Act.UNDER_WAY;
+    }
+
+    @Override
     public Warp.Kind way() {
         return WarpClient.visuals().way();
     }

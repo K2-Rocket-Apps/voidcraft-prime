@@ -66,9 +66,9 @@ class ChaseCarryTest {
     void eachCutHasItsOwnNumber() {
         for (var way : dev.voidcraft.model.warp.Warp.Kind.values()) {
             int cuts = 0;
-            int before = ChaseShots.cut(WarpShots.Angle.MOVIE, way, false, 0);
+            int before = ChaseShots.cut(WarpShots.Angle.MOVIE, way, ChaseShots.Viewer.CHASED, 0);
             for (double t = 0; t < ChaseRoad.END; t += 0.05) {
-                int cut = ChaseShots.cut(WarpShots.Angle.MOVIE, way, false, t);
+                int cut = ChaseShots.cut(WarpShots.Angle.MOVIE, way, ChaseShots.Viewer.CHASED, t);
                 cuts += cut == before ? 0 : 1;
                 before = cut;
             }

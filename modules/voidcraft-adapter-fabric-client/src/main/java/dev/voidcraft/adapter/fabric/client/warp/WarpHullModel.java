@@ -301,8 +301,10 @@ final class WarpHullModel {
             if (VsClientShipTransforms.blockExtent(level, ship).isEmpty()) {
                 return;
             }
-            if (HULLS.size() >= MOST_SHIPS && !letOneGo(null)) {
-                return;
+            while (HULLS.size() >= MOST_SHIPS) {
+                if (!letOneGo(null)) {
+                    return;
+                }
             }
             hull = new Hull(level);
             HULLS.put(ship, hull);
@@ -331,12 +333,21 @@ final class WarpHullModel {
         if (!usable(level) || !sent.complete()) {
             return;
         }
+        // Let go of for the room, once the engine has her and she is drawn from its blocks: not made a second time.
+        if (!GUESTS.containsKey(sent.id()) && engineDraws(sent.id())) {
+            return;
+        }
         Hull hull = GUESTS.computeIfAbsent(sent.id(), id -> new Hull(level));
         hull.used = System.nanoTime();
         try {
             if (hull.making == null) {
-                if (hull.version == sent.version() || hull.tooBig) {
+                if (hull.version == sent.version()) {
                     return;
+                }
+                // Another shell may be small enough where the last was not, and one of another size is another ship
+                // altogether: nothing of the last is any good for either.
+                if (hull.tooBig || hull.box != null && !(sent.min().equals(hull.low) && sent.max().equals(hull.high))) {
+                    empty(hull);
                 }
                 hull.version = sent.version();
                 hull.low = sent.min();
@@ -636,13 +647,30 @@ final class WarpHullModel {
                 + GUESTS.values().stream().mapToInt(Hull::quads).sum();
     }
 
-    /** Lets the ship go that was not wanted for longest. @return whether there was one to let go */
+    /** @return whether a ship is being drawn from the engine's own blocks, so that what she came as is not needed */
+    private static boolean engineDraws(long ship) {
+        Hull hull = HULLS.get(ship);
+        return hull != null && !hull.pieces.isEmpty() && System.nanoTime() - hull.used < IDLE_NANOS;
+    }
+
+    /**
+     * Lets the ship go that was not wanted for longest; before any of them, one of a break-in that is kept twice.
+     *
+     * @return whether there was one to let go
+     */
     private static boolean letOneGo(Hull but) {
         return letOneGo(but, IDLE_NANOS);
     }
 
     private static boolean letOneGo(Hull but, long after) {
         long now = System.nanoTime();
+        for (Map.Entry<Long, Hull> e : GUESTS.entrySet()) {
+            if (e.getValue() != but && (now - e.getValue().used > after || engineDraws(e.getKey()))) {
+                empty(e.getValue());
+                GUESTS.remove(e.getKey());
+                return true;
+            }
+        }
         Map.Entry<Long, Hull> oldest = null;
         for (Map.Entry<Long, Hull> e : HULLS.entrySet()) {
             Hull hull = e.getValue();

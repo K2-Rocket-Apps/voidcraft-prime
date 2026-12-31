@@ -2,6 +2,8 @@ package dev.voidcraft.client.farhull;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.contract.farhull.FarHullBlocksWire;
@@ -11,9 +13,11 @@ import dev.voidcraft.model.farhull.HullBlockShell;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /** ADR-0182 Amendment 2: the client's store of a break-in's other ship, block for block. */
@@ -120,5 +124,65 @@ class FarHullBlockStoreTest {
             assertTrue(store.accept(pieces(id, 1, 1, 1).get(0)));
         }
         assertFalse(store.accept(pieces(999, 1, 1, 1).get(0)), "the seventeenth is not held");
+    }
+
+    /** A mesh made of a complete shell is current while that shell is shown, whatever comes beside it. */
+    @Test
+    void theVersionStaysWhileTheSameCompleteShellIsShown() {
+        FarHullBlockStore store = new FarHullBlockStore();
+        pieces(9, 3, 1, 33).forEach(store::accept);
+        FarHullBlockStore.Shown whole = store.shown(9).orElseThrow();
+        List<FarHullBlocksWire.Piece> newer = pieces(9, 3, 2, 33);
+        assertTrue(store.accept(newer.get(0)));
+        assertTrue(store.accept(newer.get(1)));
+        FarHullBlockStore.Shown still = store.shown(9).orElseThrow();
+        assertSame(whole.blocks(), still.blocks(), "the same complete shell is shown");
+        assertEquals(whole.version(), still.version(), "a header and a batch of revision 2 beside her change nothing");
+        FarHullBlocksWire.Piece bad = new FarHullBlocksWire.Piece(9, 3, 2, 2, newer.size(), new byte[] {1, 2, 3});
+        assertFalse(store.accept(bad));
+        assertSame(whole.blocks(), store.shown(9).orElseThrow().blocks(), "the broken newer one was dropped");
+        assertEquals(whole.version(), store.shown(9).orElseThrow().version(), "and what is shown is still hers");
+        List<FarHullBlocksWire.Piece> third = pieces(9, 3, 3, 33);
+        third.subList(0, third.size() - 1).forEach(store::accept);
+        assertEquals(whole.version(), store.shown(9).orElseThrow().version(), "all but the last piece of revision 3");
+        assertTrue(store.accept(third.get(third.size() - 1)));
+        FarHullBlockStore.Shown next = store.shown(9).orElseThrow();
+        assertEquals(3, next.blocks().revision());
+        assertNotEquals(whole.version(), next.version(), "revision 3 whole takes her place: that is a change");
+    }
+
+    /** No two different shells, of one ship or of several, ever share a version while the client is in the world. */
+    @Test
+    void noOtherShellEverHasTheSameVersion() {
+        FarHullBlockStore store = new FarHullBlockStore();
+        Set<Long> seen = new HashSet<>();
+        Set<Object> shells = new HashSet<>();
+        Runnable look = () -> {
+            for (long id : List.copyOf(store.ids())) {
+                FarHullBlockStore.Shown shown = store.shown(id).orElseThrow();
+                // A version is new exactly when what is shown is: the shell, or more of it.
+                Object what = List.of(shown.blocks(), shown.blocks().sections().size()); // Blocks: by identity
+                assertEquals(shells.add(what), seen.add(shown.version()), "ship " + id + " " + what);
+            }
+        };
+        for (int incarnation = 3; incarnation <= 5; incarnation++) {
+            for (FarHullBlocksWire.Piece piece : pieces(9, incarnation, 1, 33)) {
+                store.accept(piece);
+                look.run();
+            }
+            for (FarHullBlocksWire.Piece piece : pieces(4, incarnation, 1, 33)) {
+                store.accept(piece);
+                look.run();
+            }
+        }
+        long last = store.shown(9).orElseThrow().version();
+        store.retain(id -> OptionalInt.empty());
+        pieces(9, 5, 1, 33).forEach(store::accept);
+        long again = store.shown(9).orElseThrow().version();
+        assertFalse(seen.contains(again), "let go and sent again: a new shell, " + last + " then " + again);
+        store.clear();
+        pieces(9, 5, 1, 33).forEach(store::accept);
+        long back = store.shown(9).orElseThrow().version();
+        assertFalse(seen.contains(back) || back == again, "nor after the client left the world and came back");
     }
 }

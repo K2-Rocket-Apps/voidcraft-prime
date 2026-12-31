@@ -326,8 +326,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     private final Map<ShipKey, Long> arrivalReleaseAt = new HashMap<>();
     /** Where each ship left for her lane, and the places at the far end already chosen (several ships on one lane). */
     private final WarpArrivals arrivalPlaces = new WarpArrivals();
-    /** Ticks each pending move has waited for its destination's chunk. */
-    private final Map<ShipKey, Integer> waitingForChunk = new HashMap<>();
+    /** How long each pending move has waited for its ground, and what that wait says (exacthull finding 4). */
+    private final MoveWaits moveWaits = new MoveWaits();
     /**
      * How often a move still waiting for its destination's chunks says so. It never goes before they are built (the
      * Cosco hang, 2026-12-29): she must not arrive where the world is not there.
@@ -882,7 +882,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                         ? overridden.subList(0, Warp.Progress.MAX_OVERRIDES) : overridden,
                 r.leg().map(WarpLeg::distanceMetres).filter(d -> Double.isFinite(d) && d > 0).orElse(0.0),
                 r.way(), facts == null ? 0 : WarpMachine.effectiveFactor(r, facts),
-                facts == null ? 0 : facts.topFactor(r.way()), facts == null ? 1 : facts.driveCores().drives());
+                facts == null ? 0 : facts.topFactor(r.way()), facts == null ? 1 : facts.driveCores().drives())
+                .waitingFor(pendingMoves.containsKey(ship) ? moveWaits.waiting(ship) : Warp.Waiting.NONE);
     }
 
     /**
@@ -2108,21 +2109,23 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         WarpRecord.Bubble bubble = move.join().orElseThrow();
         WarpRecord his = recordOf(bubble.host());
         WarpRecord mine = recordOf(move.ship());
-        if (WarpChaseRules.stillJoinable(his, bubble, mine, recovering.containsKey(bubble.host()))) {
+        Optional<Refusal> why = WarpChaseRules.whyNotJoinable(his, bubble, mine,
+                recovering.containsKey(bubble.host()));
+        if (why.isEmpty()) {
             return true;
         }
         WarpJournal intent = journalOf(move.ship());
         pendingMoves.remove(move.ship());
-        waitingForChunk.remove(move.ship());
+        moveWaits.forget(move.ship());
         release(move.ship(), "join");
         if (intent.stage() == WarpJournal.Stage.JOIN_INTENT) {
             journals.put(move.ship(), dev.voidcraft.domain.warp.SlipstreamJoin.stayed(intent,
                     slotPoint(intent.slot())));
             dirty = true;
         }
-        LOGGER.info("WARP-JOIN ship={} host={} called off at the tear: host {} request {}, hers {}", move.ship(),
-                bubble.host(), his.state(), his.request(), mine.state());
-        failChase(move.ship(), Refusal.NO_WARP_READING);
+        LOGGER.info("WARP-JOIN ship={} host={} called off at the tear: host {} request {}, hers {}: {}", move.ship(),
+                bubble.host(), his.state(), his.request(), mine.state(), why.get());
+        failChase(move.ship(), why.get());
         return false;
     }
 
@@ -2979,6 +2982,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         if (flying.add(guest)) {
             ships.holdStill(guest, false);
             LOGGER.info("WARP-FLY ship={} host={} her break-in is over: the Helm is hers in his bubble", guest, host);
+            tellFree(guest, host, mine.bubble().orElseThrow().side());
             sources.crewMessage().accept(guest, "Through. The Helm is yours inside the bubble: keep within 1,500 m"
                     + " of her or you drop out of warp alone.");
         }
@@ -3792,6 +3796,63 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         dirty = true;
     }
 
+    /**
+     * Exacthull finding 4 (b): her join passed its tear's tick still waiting for its ground. The crews told of her
+     * tear are told it is held, so no film rips the wall before she comes or gives her up as late; her real tear is
+     * told from {@link #enter} when she is moved, as every tear is.
+     */
+    private void tellHeld(PendingMove move, int waited) {
+        WarpRecord.Bubble bubble = move.join().orElseThrow();
+        Optional<Warp.Breach> cue = cueOf(move.ship(), bubble.host(), bubble.side(), Warp.BreachStage.HELD, 0);
+        if (cue.isEmpty()) {
+            return;
+        }
+        sendBreach(move.ship(), cue.get(), tearCrews(move.ship(), bubble.host()), server.getPlayerList().getPlayers());
+        LOGGER.info("WARP-BREACH stage=HELD chaser={} host={} her place's ground is not built after {} ticks: the"
+                + " tear waits for it tick={}", move.ship(), bubble.host(), waited, clock);
+    }
+
+    /**
+     * Exacthull finding 3, said by the server: her lead is over and her Helm answers again, told to her own crew the
+     * tick she is let go, and to nobody else ({@link WarpChaseRules#freedCrews}).
+     */
+    private void tellFree(ShipKey guest, ShipKey host, dev.voidcraft.domain.warp.BubbleSlots.Side side) {
+        Optional<Warp.Breach> cue = cueOf(guest, host, side, Warp.BreachStage.FREE, 0);
+        if (cue.isEmpty()) {
+            return;
+        }
+        sendBreach(guest, cue.get(), WarpChaseRules.freedCrews(guest), server.getPlayerList().getPlayers());
+        LOGGER.info("WARP-BREACH stage=FREE chaser={} host={} her lead is over: her Helm answers again tick={}", guest,
+                host, clock);
+    }
+
+    /**
+     * Exacthull finding 4 (e): a ship still where she stood has waited {@link MoveWaits#STAND_DOWN_TICKS} for her
+     * corridor's ground. She stands down where she is: nothing was moved, so her journal goes back to no move and
+     * gives up its slot, her tickets are let go, her field vents, and her crew are told why. Never a move without
+     * ground; a ship already in the corridor is never stood down here.
+     */
+    private void standDownUnmoved(PendingMove move, int waited) {
+        ShipKey ship = move.ship();
+        WarpRecord record = recordOf(ship);
+        WarpJournal journal = journalOf(ship);
+        Optional<ShipHandle> handle = ships.directory().resolve(ship).value();
+        LOGGER.warn("WARP-STANDDOWN ship={} request={} her corridor's chunks were not built after {} ticks: she stands"
+                + " down where she is, never moved (slot {} given up)", ship, record.request(), waited, journal.slot());
+        if (handle.isPresent()) {
+            letGo(handle.get(), record, ships.state().frameOf(handle.get()).value().map(ShipFrame::worldAnchor));
+        } else {
+            ships.holdStill(ship, false);
+        }
+        cleanUp(ship);
+        records.put(ship, settled(record, State.COOLDOWN, Warp.DropCause.DESTINATION_LOST));
+        journals.put(ship, new WarpJournal(ship, record.request(), WarpJournal.Stage.NONE, -1, Optional.empty(),
+                journal.moveGeneration()));
+        sources.crewMessage().accept(ship, "Warp stood down: the corridor did not load in 3 minutes, and she never"
+                + " moves without her ground. She has not moved; the field vented.");
+        dirty = true;
+    }
+
     // -------------------------------------------------------------------------------------------------- P8
 
     /**
@@ -3874,26 +3935,38 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             boolean still = move.corridor() || move.join().isPresent();
             prepare(move.ship(), purpose, at, still ? 0 : move.target().linearVelocity().x(),
                     still ? 0 : move.target().linearVelocity().z());
-            int waited = waitingForChunk.merge(move.ship(), 1, Integer::sum);
             boolean ready = prepared(move.ship(), purpose);
             // ADR-0187 C7: a join is saved and its chunks built ahead, and made on the tear's own tick.
             MoveGate gate = moveGate(ready, clock, move.notBefore());
+            // Still where she stood: her move into the corridor, which alone may give up (exacthull finding 4).
+            boolean departing = move.corridor() && journalOf(move.ship()).stage() == WarpJournal.Stage.CORRIDOR_INTENT
+                    && recordOf(move.ship()).state() == State.ENGAGING;
+            MoveWaits.Step wait = moveWaits.step(move.ship(), gate, clock, move.notBefore(), move.join().isPresent(),
+                    departing);
             // From the tear on, a join still waiting for its chunks is called off too when there is nothing to join.
             if (gate != MoveGate.TEAR && clock >= move.notBefore() && move.join().isPresent() && !stillJoinable(move)) {
                 continue;
             }
-            if (gate == MoveGate.CHUNKS && waited % CHUNK_WAIT_TICKS == 0) {
+            if (wait.holdTear()) {
+                tellHeld(move, wait.waited());
+            }
+            if (wait.warn()) {
                 // She waits before the snap, never after it, however long her chunks take (the Cosco hang).
                 LOGGER.warn("WARP-MOVE ship={} {} chunks not built after {} ticks ({} tickets to put down); she"
-                        + " waits for them", move.ship(), purpose, waited, tickets.waiting());
+                        + " waits for them", move.ship(), purpose, wait.waited(), tickets.waiting());
+            }
+            if (wait.standDown()) {
+                standDownUnmoved(move, wait.waited());
+                continue;
             }
             if (gate != MoveGate.MOVE) {
                 continue;
             }
-            if (waited > 1) {
-                LOGGER.info("WARP-MOVE ship={} waited {} ticks for her {} chunks", move.ship(), waited, purpose);
+            if (wait.waited() > 0) {
+                LOGGER.info("WARP-MOVE ship={} waited {} ticks for her {} chunks{}", move.ship(), wait.waited(),
+                        purpose, moveWaits.tearHeld(move.ship()) ? " (her tear was told held)" : "");
             }
-            waitingForChunk.remove(move.ship());
+            moveWaits.forget(move.ship());
             pendingMoves.remove(move.ship());
             enter(move);
         }
@@ -4749,7 +4822,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         release(ship, "join");
         rosters.remove(ship);
         pendingMoves.remove(ship);
-        waitingForChunk.remove(ship);
+        moveWaits.forget(ship);
         waitingForSave.remove(ship);
         laneRetry.remove(ship);
         departedFrom.remove(ship);

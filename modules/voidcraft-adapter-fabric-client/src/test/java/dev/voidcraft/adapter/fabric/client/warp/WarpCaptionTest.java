@@ -37,6 +37,23 @@ class WarpCaptionTest {
         assertEquals(Optional.empty(), WarpCaption.closing(Optional.empty(), false));
     }
 
+    /** Her ground is late: she is still coming, and the crew must go on reading so for as long as it takes. */
+    @Test
+    void theWarningOfAHeldShipStaysAndCountsNothing() {
+        WarpBreachAlert held = new WarpBreachAlert(WarpBreachAlert.Kind.CLOSING, 1, 0, 0);
+        assertEquals(1, WarpCaption.shown(WarpCaption.age(held), WarpCaption.left(held)), 1e-9);
+        assertEquals("VESSEL CLOSING IN SLIPSTREAM - CONTACT IMMINENT", held.line());
+        assertEquals("voidcraft.warp.alert.closing_held", held.translationKey());
+        assertEquals(0, held.args().length);
+        WarpBreachAlert two = new WarpBreachAlert(WarpBreachAlert.Kind.CLOSING, 2, 0, 0);
+        assertEquals("2 VESSELS CLOSING IN SLIPSTREAM - CONTACT IMMINENT", two.line());
+        assertEquals("voidcraft.warp.alert.closing_held_many", two.translationKey());
+        assertEquals(1, two.args().length);
+        WarpBreachAlert coming = new WarpBreachAlert(WarpBreachAlert.Kind.CLOSING, 1, 100, 0);
+        assertEquals(12, WarpCaption.age(coming), 1e-9);
+        assertEquals(5, WarpCaption.left(coming), 1e-9);
+    }
+
     @Test
     void theyStandOverTheHotbarAndFitTheScreen() {
         for (int[] screen : new int[][] {{320, 240}, {427, 240}, {640, 360}, {960, 540}}) {

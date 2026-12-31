@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.adapter.fabric.appearance.VanillaRegistries;
 import dev.voidcraft.contract.farhull.FarHullBlocksWire;
 import dev.voidcraft.contract.farhull.FarHullWire;
 import dev.voidcraft.model.block.BlockProperties;
@@ -23,9 +24,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import net.minecraft.SharedConstants;
 import net.minecraft.core.Direction;
-import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -52,8 +51,7 @@ class BreachHullBlocksTest {
 
     @BeforeAll
     static void theGamesOwnRegistries() {
-        SharedConstants.tryDetectVersion();
-        Bootstrap.bootStrap();
+        VanillaRegistries.bootstrap();
     }
 
     @AfterEach

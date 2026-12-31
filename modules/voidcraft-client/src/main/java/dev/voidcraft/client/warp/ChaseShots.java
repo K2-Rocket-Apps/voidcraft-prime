@@ -30,6 +30,13 @@ public final class ChaseShots {
     public static final double INSIDE = 15.3;
     /** When the wall between the two tunnels begins to give. */
     private static final double CRACKING = 11.4;
+    /** Until when she who comes by Transwarp is seen in her own tunnel. */
+    private static final double BORED = RIP + 0.6;
+    /** How long she who comes is shown her own ship at first, as in the Movie, and the least a shot after it lasts. */
+    private static final double HER_OWN = 4.2;
+    private static final double LEAST = 1.5;
+    /** The number of the first shot when nothing in the Movie goes on from it. */
+    private static final int FIRST_SHOT = 50;
     /** How far to the side of the middle a place may be and still be well in the picture, of its half width. */
     private static final double FRAMED = 0.89;
     /** However wide the picture is, no farther than in the Movie's. */
@@ -40,6 +47,23 @@ public final class ChaseShots {
     /** Whose eyes it is watched through. */
     public enum From { OUTSIDE, CHASER, CHASED }
 
+    /**
+     * Who watches.
+     *
+     * @param chaser whether the viewer is aboard one who comes
+     * @param since for how long they have seen it, seconds
+     */
+    public record Viewer(boolean chaser, double since) {
+
+        /** Aboard the chased ship. */
+        public static final Viewer CHASED = new Viewer(false, 0);
+
+        /** @return aboard one who comes */
+        public static Viewer coming(double since) {
+            return new Viewer(true, since);
+        }
+    }
+
     private record Cut(double until, From from) {
     }
 
@@ -49,6 +73,20 @@ public final class ChaseShots {
     private static final Cut[] JOINING = {new Cut(4.6, From.OUTSIDE), new Cut(6.2, From.CHASED),
         new Cut(8.2, From.CHASER), new Cut(12.6, From.OUTSIDE), new Cut(14.4, From.CHASED), new Cut(20.4, From.OUTSIDE),
         new Cut(21.6, From.CHASED), new Cut(END, From.OUTSIDE)};
+    /**
+     * What she who comes is shown: the Movie's cuts for a chase one flies, first her own ship, then both, then in with
+     * her ({@code flyNow} and {@code JC} in {@code movie.js}), each moment once. By Transwarp she is left as soon as
+     * she is through: behind a big ship there is no room for the eye between her and the wall.
+     */
+    private static final Cut[] CHASING_BUBBLE = {new Cut(5.2, From.CHASER), new Cut(8.6, From.OUTSIDE),
+        new Cut(13.2, From.CHASER), new Cut(15.4, From.OUTSIDE), new Cut(18.3, From.CHASER),
+        new Cut(21.4, From.OUTSIDE), new Cut(24.6, From.CHASER), new Cut(END, From.OUTSIDE)};
+    private static final Cut[] CHASING_TUNNEL = {new Cut(5.2, From.CHASER), new Cut(8.6, From.OUTSIDE),
+        new Cut(11.2, From.CHASER), new Cut(13.8, From.OUTSIDE), new Cut(BORED, From.CHASER),
+        new Cut(21.4, From.OUTSIDE), new Cut(24.6, From.CHASER), new Cut(END, From.OUTSIDE)};
+    private static final Cut[] CHASING_STREAM = {new Cut(5.2, From.CHASER), new Cut(8.6, From.OUTSIDE),
+        new Cut(14.8, From.CHASER), new Cut(19.6, From.OUTSIDE), new Cut(23.4, From.CHASER),
+        new Cut(END, From.OUTSIDE)};
     private static final double[] AHEAD = {0, 0, 1};
 
     private ChaseShots() {
@@ -110,75 +148,118 @@ public final class ChaseShots {
         }
     }
 
-    /** @return whose eyes the Movie's own angle has at that moment */
-    public static From from(Warp.Kind way, double t) {
-        for (Cut c : way == Warp.Kind.NORMAL ? BURSTING : JOINING) {
+    private static Cut[] cuts(Warp.Kind way, boolean chaser) {
+        if (!chaser) {
+            return way == Warp.Kind.NORMAL ? BURSTING : JOINING;
+        }
+        return switch (way) {
+            case NORMAL -> CHASING_BUBBLE;
+            case TRANSWARP -> CHASING_TUNNEL;
+            case RIPTIDE -> CHASING_STREAM;
+        };
+    }
+
+    /**
+     * @param way how they fly
+     * @param who who watches
+     * @param t the Movie's clock
+     * @return whose eyes the Movie's own angle has at that moment
+     */
+    public static From from(Warp.Kind way, Viewer who, double t) {
+        if (who.chaser() && t < held(way, t - who.since())) {
+            return From.CHASER;
+        }
+        return cutAt(way, who.chaser(), t).from();
+    }
+
+    private static Cut cutAt(Warp.Kind way, boolean chaser, double t) {
+        Cut[] all = cuts(way, chaser);
+        for (Cut c : all) {
             if (t < c.until()) {
-                return c.from();
+                return c;
             }
         }
-        return From.OUTSIDE;
+        return all[all.length - 1];
+    }
+
+    /**
+     * Until when she who comes is shown her own ship at first: a chase is told late when the lane is short, and still
+     * begins with her. What little would be left of a shot from outside after it is hers too.
+     */
+    private static double held(Warp.Kind way, double began) {
+        double until = began + HER_OWN;
+        Cut then = cutAt(way, true, until);
+        if (then.from() == From.OUTSIDE && then.until() < END && then.until() - until < LEAST) {
+            until = then.until();
+        }
+        return way == Warp.Kind.TRANSWARP ? Math.min(until, Math.max(began, BORED)) : until;
     }
 
     /**
      * @param angle the angle the viewer holds
      * @param way how they fly
-     * @param chaser whether the viewer is aboard one who comes
+     * @param who who watches
      * @param t the Movie's clock
      * @return whether it is watched from outside the tunnel, where both tunnels are seen
      */
-    public static boolean outside(Angle angle, Warp.Kind way, boolean chaser, double t) {
-        return way == Warp.Kind.TRANSWARP && angle == Angle.MOVIE && t < INSIDE && eyes(angle, way, chaser, t)
+    public static boolean outside(Angle angle, Warp.Kind way, Viewer who, double t) {
+        return way == Warp.Kind.TRANSWARP && angle == Angle.MOVIE && t < INSIDE && eyes(angle, way, who, t)
                 == From.OUTSIDE;
     }
 
     /** @return the number of the shot it is, another after every cut */
-    public static int cut(Angle angle, Warp.Kind way, boolean chaser, double t) {
+    public static int cut(Angle angle, Warp.Kind way, Viewer who, double t) {
         int shots = 0;
         if (angle == Angle.MOVIE) {
-            for (Cut c : way == Warp.Kind.NORMAL ? BURSTING : JOINING) {
-                shots += t >= c.until() ? 1 : 0;
+            double held = who.chaser() ? held(way, t - who.since()) : 0;
+            boolean first = t < held;
+            if (first && cutAt(way, true, held).from() != From.CHASER) {
+                shots = FIRST_SHOT;
+            } else {
+                for (Cut c : cuts(way, who.chaser())) {
+                    shots += (first ? held : t) >= c.until() ? 1 : 0;
+                }
             }
         }
-        return (shots * 2 + (outside(angle, way, chaser, t) ? 1 : 0)) * Angle.values().length + angle.ordinal();
+        return (shots * 2 + (outside(angle, way, who, t) ? 1 : 0)) * Angle.values().length + angle.ordinal();
     }
 
     /** @return whether it is watched from aboard the chased ship */
-    public static boolean aboardHer(Angle angle, Warp.Kind way, boolean chaser, double t) {
-        return eyes(angle, way, chaser, t) == From.CHASED;
+    public static boolean aboardHer(Angle angle, Warp.Kind way, Viewer who, double t) {
+        return eyes(angle, way, who, t) == From.CHASED;
     }
 
-    private static From eyes(Angle angle, Warp.Kind way, boolean chaser, double t) {
-        From from = angle == Angle.MOVIE ? from(way, t) : From.OUTSIDE;
+    private static From eyes(Angle angle, Warp.Kind way, Viewer who, double t) {
+        From from = angle == Angle.MOVIE ? from(way, who, t) : From.OUTSIDE;
         if (from == From.CHASED && way == Warp.Kind.TRANSWARP && t < CRACKING) {
             // Her own tunnel's wall is still whole: from her there is nothing of them to be seen.
             return From.OUTSIDE;
         }
         // Only her own crew are in the tunnel she comes by.
-        return from == From.CHASER && way == Warp.Kind.TRANSWARP && !chaser && t < RIP + 0.6 ? From.OUTSIDE : from;
+        return from == From.CHASER && way == Warp.Kind.TRANSWARP && !who.chaser() && t < BORED ? From.OUTSIDE : from;
     }
 
     /**
      * @param angle the angle the viewer holds
      * @param s what there is to see
-     * @param chaser whether the viewer is aboard one who comes
+     * @param who who watches
      * @param t the Movie's clock
      * @return the shot; null once it is over, and while her crew are in the tunnel they come by with the camera there
      */
-    public static Shot shot(Angle angle, Scene s, boolean chaser, double t) {
+    public static Shot shot(Angle angle, Scene s, Viewer who, double t) {
         Warp.Kind way = s.stage().way();
         if (t > END) {
             return null;
         }
-        From from = eyes(angle, way, chaser, t);
+        From from = eyes(angle, way, who, t);
         boolean tunnel = way == Warp.Kind.TRANSWARP;
-        if (tunnel && chaser && (angle != Angle.MOVIE && t < RIP + 0.6 || from == From.CHASER && t < RIP + 0.6)) {
+        if (tunnel && who.chaser() && t < BORED && (angle != Angle.MOVIE || from == From.CHASER)) {
             return null;
         }
         Shot shot = switch (from) {
             case CHASER -> chaser(s, t);
             case CHASED -> chased(s, t);
-            default -> outside(angle, way, chaser, t) ? both(s, movie(angle, s, t), t) : movie(angle, s, t);
+            default -> outside(angle, way, who, t) ? both(s, movie(angle, s, t), t) : movie(angle, s, t);
         };
         double[] eye = shot.eye();
         for (int i = 0; i < 4; i++) {
@@ -189,7 +270,7 @@ public final class ChaseShots {
                 }
             }
         }
-        if (tunnel && !outside(angle, way, chaser, t)) {
+        if (tunnel && !outside(angle, way, who, t)) {
             double off = Math.hypot(eye[0], eye[1]);
             double most = s.stage().round() * 0.84;
             if (off > most) {

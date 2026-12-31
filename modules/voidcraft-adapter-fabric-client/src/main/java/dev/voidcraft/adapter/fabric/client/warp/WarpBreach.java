@@ -76,6 +76,9 @@ final class WarpBreach {
         /** @return whether the viewer is in the lane, in a world */
         boolean transit();
 
+        /** @return what the camera outside shows of her in the lane; under way while it is off */
+        WarpCamera.Act act(long now);
+
         Warp.Kind way();
 
         /** @return the ship the viewer is aboard, by her engine id; -1 for none */
@@ -160,6 +163,11 @@ final class WarpBreach {
         /** @return whether the viewer is aboard her who breaks in */
         boolean chaser() {
             return guest == mine;
+        }
+
+        /** @return who the viewer is in it, and for how long they have seen it */
+        ChaseShots.Viewer viewer(long now) {
+            return chaser() ? ChaseShots.Viewer.coming((now - born) / 1e9) : ChaseShots.Viewer.CHASED;
         }
 
         /** @return seconds from her own tear */
@@ -267,15 +275,6 @@ final class WarpBreach {
             return berth;
         }
 
-        /** @return whether she is in: a break-in called off, or outrun, never was */
-        boolean through() {
-            return through(stage);
-        }
-
-        static boolean through(Warp.BreachStage stage) {
-            return stage == Warp.BreachStage.TEAR || stage == Warp.BreachStage.JOINED;
-        }
-
         boolean torn() {
             return stage != Warp.BreachStage.BREAKING_IN && stage != Warp.BreachStage.CLOSING;
         }
@@ -348,13 +347,15 @@ final class WarpBreach {
             wall = null;
             return;
         }
-        if (!sight.transit()) {
+        if (!sight.transit() || sight.act(now) == WarpCamera.Act.GOING) {
+            // In the picture of her own jump she is alone: whoever she is after comes when it is over.
             FILMS.clear();
             SEEN.clear();
             own = null;
             wall = null;
             return;
         }
+        boolean coming = sight.act(now) == WarpCamera.Act.COMING;
         List<Long> broke = sight.broken();
         SEEN.keySet().retainAll(broke);
         broke.forEach(id -> SEEN.putIfAbsent(id, now));
@@ -371,7 +372,8 @@ final class WarpBreach {
                 f.tearAt = now - (long) (Math.min(f.q(now), HOLD) * 1e9);
             }
             f.felt = told ? f.felt : 0;
-            if (f.much(now) <= 0 || f.q(now) > BreachFilm.last(sight.way())) {
+            // Nor is one she did not reach, or who got away, in the picture of her own arrival.
+            if (coming && (f.away || !f.torn()) || f.much(now) <= 0 || f.q(now) > BreachFilm.last(sight.way())) {
                 it.remove();
             }
         }
@@ -916,8 +918,8 @@ final class WarpBreach {
         anew |= !shown.keySet().equals(ships.keySet());
         double t = lead.clock(now);
         WarpShots.Shot shot = ChaseShots.shot(angle, new ChaseShots.Scene(lead.stageOf, List.copyOf(ships.values()),
-                lead.road.hole(), lead.rest, sight.aspect()), lead.chaser(), t);
-        int cut = ChaseShots.cut(angle, lead.way(), lead.chaser(), t);
+                lead.road.hole(), lead.rest, sight.aspect()), lead.viewer(now), t);
+        int cut = ChaseShots.cut(angle, lead.way(), lead.viewer(now), t);
         if (anew && before.containsKey(lead.guest)) {
             // What it would have been now had nobody's place or size changed: the lead's is the first there too.
             List<ChaseShots.Seen> were = new ArrayList<>();
@@ -926,7 +928,7 @@ final class WarpBreach {
             boolean laid = lead.stageWas != null && lead.laidAt == looked;
             camera.changed(ChaseShots.shot(angle, laid ? new ChaseShots.Scene(lead.stageWas, were, lead.roadWas.hole(),
                     lead.shipWas.rest(), sight.aspect()) : new ChaseShots.Scene(lead.stageOf, were, lead.road.hole(),
-                    lead.rest, sight.aspect()), lead.chaser(), t), shot, cut, now);
+                    lead.rest, sight.aspect()), lead.viewer(now), t), shot, cut, now);
         }
         FILMS.values().forEach(f -> f.stageWas = null);
         shown = ships;
@@ -934,7 +936,7 @@ final class WarpBreach {
         if (shot == null) {
             return null;
         }
-        if (!sight.calm() && ChaseShots.aboardHer(angle, lead.way(), lead.chaser(), t)) {
+        if (!sight.calm() && ChaseShots.aboardHer(angle, lead.way(), lead.viewer(now), t)) {
             // Aboard the chased ship the whole picture is thrown over as her wall gives way.
             shot = new WarpShots.Shot(shot.eye(), shot.at(), shot.roll() + BreachFilm.lurch(lead.way(),
                     lead.first(now), now / 1e9 % 1000), shot.zoom());
@@ -962,7 +964,7 @@ final class WarpBreach {
         if (lead != null && lead.away && lead.chaser()) {
             return lead.way() == Warp.Kind.TRANSWARP;
         }
-        return lead != null && lead.lostAt == 0 && ChaseShots.outside(angle, lead.way(), lead.chaser(),
+        return lead != null && lead.lostAt == 0 && ChaseShots.outside(angle, lead.way(), lead.viewer(now),
                 lead.clock(now));
     }
 
