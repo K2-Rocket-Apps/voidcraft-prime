@@ -159,9 +159,8 @@ class TacticalReadinessCodecTest {
     void bankRowLayout() {
         byte[] encoded = codec.encode(oneBank());
         // Version 3 follows the bank rows with the tractor count, the omitted count and how many of those
-        // hold a hull: three more bytes; version 6 ends with the ship strip, two more with nothing listed.
-        assertEquals(FIRST_BANK_ROW + TacticalReadinessCodec.BANK_ROW_BYTES + 3
-                + TacticalReadinessCodec.TRACTOR_STRIP_BYTES, encoded.length);
+        // hold a hull: three more bytes; version 6 adds nothing to a report with no tractor section.
+        assertEquals(FIRST_BANK_ROW + TacticalReadinessCodec.BANK_ROW_BYTES + 3, encoded.length);
         assertEquals(oneBank(), codec.decode(encoded));
         assertEquals(new WeaponBank(BankFamily.LAUNCHER, BankSector.DORSAL).index(), encoded[FIRST_BANK_ROW]);
         assertEquals(350 / TacticalReadinessProjection.DISPLAY_STEP_PERMILLE, encoded[FIRST_BANK_ROW + 6]);
@@ -229,8 +228,7 @@ class TacticalReadinessCodecTest {
         assertEquals(2, encoded[FIRST_TRACTOR_ROW - 3], "the row count");
         assertEquals(5, encoded[FIRST_TRACTOR_ROW - 2], "the omitted count");
         assertEquals(2, encoded[FIRST_TRACTOR_ROW - 1], "how many of the omitted hold a hull");
-        assertEquals(FIRST_TRACTOR_ROW + expected.length + 2 * TacticalReadinessCodec.TRACTOR_CYCLE_BYTES
-                + TacticalReadinessCodec.TRACTOR_STRIP_BYTES, encoded.length);
+        assertEquals(FIRST_TRACTOR_ROW + expected.length, encoded.length, "cold rows and no strip: no section");
         assertEquals(java.util.HexFormat.of().formatHex(expected), java.util.HexFormat.of().formatHex(
                 Arrays.copyOfRange(encoded, FIRST_TRACTOR_ROW, FIRST_TRACTOR_ROW + expected.length)));
         assertEquals(2 * TacticalReadinessCodec.TRACTOR_ROW_BYTES + Long.BYTES, expected.length);
@@ -247,8 +245,7 @@ class TacticalReadinessCodecTest {
         TacticalReadinessProjection report = TacticalReadinessProjection.unarmed().withTractors(List.of(
                 TacticalReadinessFixtures.pulling(1, FireTargetRelation.UNIDENTIFIED, 0L)), 0);
         byte[] encoded = codec.encode(report);
-        assertEquals(FIRST_TRACTOR_ROW + TacticalReadinessCodec.TRACTOR_ROW_BYTES
-                + TacticalReadinessCodec.TRACTOR_CYCLE_BYTES + TacticalReadinessCodec.TRACTOR_STRIP_BYTES,
+        assertEquals(FIRST_TRACTOR_ROW + TacticalReadinessCodec.TRACTOR_ROW_BYTES,
                 encoded.length, "no token for a hull the seat holds no contact on");
         assertEquals(report, codec.decode(encoded));
 
@@ -406,6 +403,44 @@ class TacticalReadinessCodecTest {
         unnamed[cycle + 10] = (byte) FireTargetRelation.NONE.ordinal();
         assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(unnamed),
                 "a listed ship is known or unidentified, never none");
+    }
+
+    @Test
+    @DisplayName("version 6: the tractor section is written only when it carries something, and says so in one bit")
+    void theSectionIsAnnouncedAndOtherwiseAbsent() {
+        int known = FIRST_BANK_ROW - 2;
+        TacticalReadinessProjection cold = TacticalReadinessProjection.unarmed().withTractors(List.of(
+                TacticalReadinessFixtures.idleTractor(1), TacticalReadinessFixtures.idleTractor(2)), 0);
+        byte[] bare = codec.encode(cold);
+        assertEquals(FIRST_TRACTOR_ROW + 2 * TacticalReadinessCodec.TRACTOR_ROW_BYTES, bare.length,
+                "a Tactical seat's report is version 5's length to the byte");
+        assertEquals(0, bare[known] & TacticalReadinessCodec.TRACTOR_SECTION_BIT);
+        assertEquals(cold, codec.decode(bare));
+
+        TacticalReadinessProjection warm = TacticalReadinessProjection.unarmed().withTractors(List.of(
+                TacticalReadinessFixtures.idleTractor(1).withCycle(new TractorCycleReadiness(TractorEmitterPhase.WARM,
+                        40, 0, 0, 0)), TacticalReadinessFixtures.idleTractor(2)), 0);
+        byte[] carried = codec.encode(warm);
+        assertEquals(bare.length + 2 * TacticalReadinessCodec.TRACTOR_CYCLE_BYTES
+                + TacticalReadinessCodec.TRACTOR_STRIP_BYTES, carried.length);
+        assertEquals(TacticalReadinessCodec.TRACTOR_SECTION_BIT,
+                carried[known] & TacticalReadinessCodec.TRACTOR_SECTION_BIT);
+        assertEquals(warm, codec.decode(carried));
+
+        // NONE is the default level with nothing listed: a seat at Manual is told so by the section.
+        TacticalReadinessProjection manual = cold.withTractors(cold.tractors(), 0, 0,
+                new TractorShipReadiness(TractorAutoLevel.MANUAL, List.of()));
+        assertEquals(bare.length + 2 * TacticalReadinessCodec.TRACTOR_CYCLE_BYTES
+                + TacticalReadinessCodec.TRACTOR_STRIP_BYTES, codec.encode(manual).length);
+        assertEquals(manual, codec.decode(codec.encode(manual)), "a strip alone carries the section");
+
+        byte[] unknown = bare.clone();
+        unknown[known] = (byte) (unknown[known] | 4);
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(unknown), "an unknown bit");
+        byte[] promised = bare.clone();
+        promised[known] = (byte) (promised[known] | TacticalReadinessCodec.TRACTOR_SECTION_BIT);
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(promised),
+                "a section announced and not there");
     }
 
     @Test

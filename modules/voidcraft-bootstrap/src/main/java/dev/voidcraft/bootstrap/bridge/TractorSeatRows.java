@@ -90,17 +90,21 @@ final class TractorSeatRows {
                 ? SeatContacts.Sighting.UNIDENTIFIED
                 : contacts.identify(seat.key(), ship, held);
         boolean operations = seat != null && seat.role().equals(StationRoles.OPERATIONS);
+        // Only Operations runs the group, its level and its catch list, and only its page draws each row's cycle;
+        // Tactical is shown its two rows as version 5 showed them, so its armament channel is not one byte longer
+        // (TacticalBandwidthBudgetTest holds it at ADR-0003's per-channel share). The picture reads every emitter's
+        // cycle from its own samples, not from here.
+        if (!operations) {
+            return TractorReadinessRows.of(aboard, identify,
+                    seat != null && aim.atDesignation(seat.key(), ship, seat.role()),
+                    TacticalReadinessProjection.MAXIMUM_TACTICAL_TRACTORS, cell -> Optional.empty(),
+                    TractorShipReadiness.NONE);
+        }
         Map<BlockCell, TractorEmitterSample> samples = samplesByShip.computeIfAbsent(ship, this::samplesOf);
-        // Only Operations runs the group, its level and its catch list; Tactical is shown its two rows.
-        TractorShipReadiness strip = operations
-                ? TractorReadinessRows.stripOf(cycles.levelOf(ship), cycles.catchesOf(ship), identify)
-                : TractorShipReadiness.NONE;
-        return TractorReadinessRows.of(aboard, identify,
-                seat != null && aim.atDesignation(seat.key(), ship, seat.role()),
-                operations
-                        ? TacticalReadinessProjection.MAXIMUM_TRACTORS
-                        : TacticalReadinessProjection.MAXIMUM_TACTICAL_TRACTORS,
-                cell -> Optional.ofNullable(samples.get(cell)), strip);
+        TractorShipReadiness strip =
+                TractorReadinessRows.stripOf(cycles.levelOf(ship), cycles.catchesOf(ship), identify);
+        return TractorReadinessRows.of(aboard, identify, aim.atDesignation(seat.key(), ship, seat.role()),
+                TacticalReadinessProjection.MAXIMUM_TRACTORS, cell -> Optional.ofNullable(samples.get(cell)), strip);
     }
 
     /**

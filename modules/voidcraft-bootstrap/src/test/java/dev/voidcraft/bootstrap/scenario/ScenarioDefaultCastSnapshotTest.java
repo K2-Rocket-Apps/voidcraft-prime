@@ -33,7 +33,7 @@ class ScenarioDefaultCastSnapshotTest {
     @ParameterizedTest(name = "{0}")
     @CsvSource({
         "tow, 53778be0fa27f138132914515cb8acef404d99dc2d7868759b1bbfa210f77728",
-        "capture, d491a26f3656c2a7b20a57f5f78ff8f8abf7ad36c0450ddb9f78899c12e9caad",
+        "capture, d5cdc3f3ae8740fc742facf8a02c5945951583ed1a90fbe58859a62c91ea8621",
         "dogfight, 049ad144d106d0178de6c9c14856e106614f4ed41799089878af5ebf66c6a21d",
         "ambush, fb8937d4d863d373a3f79e96613aaae45f2f10337168f86542130bc192bba9d2",
         "damage-control, 6e8a27f7724808677a69b30987700fc3064fbaafd524104399347662773b1567",
