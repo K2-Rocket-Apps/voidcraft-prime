@@ -109,6 +109,20 @@ class SnappingTest {
     }
 
     @Test
+    void aLoadOnTheHighFaceBelongsToTheBlockThatWasHit() {
+        EngineBody row = body(LabHull.box("row", PLATE, 1, 1, 10), List.of());
+        // A load going through the centre must be shared equally. The last three entries
+        // name the block whose high face it reached, even if the point rounds onto the next.
+        double[] exact = {0.5, 0.5, 5, 10_000, 0, 0, 0, 0, 4};
+        double[] below = exact.clone();
+        below[2] = Math.nextDown(5.0);
+        Overload one = at(new Snapping(row, 1.0).pass(List.of(exact), 0, 1e12), 5);
+        Overload other = at(new Snapping(row, 1.0).pass(List.of(below), 0, 1e12), 5);
+        assertEquals(5_000, Math.abs(one.push().x()), 1e-6);
+        assertEquals(other.push().x(), one.push().x(), 1e-6);
+    }
+
+    @Test
     void aDetachedEndCannotPayToSnapTheRest() {
         // The last hit had 6 MJ before the loose ten plates left. Only 4 MJ now
         // belongs to the twenty plates that still have a 5 MJ joint between them.
