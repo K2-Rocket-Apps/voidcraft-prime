@@ -41,6 +41,25 @@ class LabDockTest {
         assertEquals("[]", report.faults().toString(), report::text);
     }
 
+    @Test
+    void aLongOverhangDoesNotRequireCoveringTheWholeBowWithGear() {
+        LabHull.Builder hull = LabHull.builder("overhang");
+        for (int y = 0; y < 20; y++) {
+            for (int x = 0; x < 20; x++) {
+                hull.put(x, y, 0, PLATE);
+                if (y >= 14) {
+                    hull.put(x, y, 1, PLATE);
+                }
+            }
+        }
+        LabHull ship = hull.build();
+        LabBody fitted = LabDock.together(ship, 2, TABLE).bodies().get(0);
+        assertTrue(fitted.struts().size() >= 2);
+        // Even a single row of this many pads above and below the centre is ample.
+        assertTrue(fitted.struts().size() < 40, () -> fitted.struts().size() + " pads");
+        assertTrue(fitted.hull().count() - ship.count() < ship.count() / 4);
+    }
+
     private static LabHull pointed() {
         LabHull.Builder hull = LabHull.builder("probe");
         for (int x = -3; x <= 3; x++) {
