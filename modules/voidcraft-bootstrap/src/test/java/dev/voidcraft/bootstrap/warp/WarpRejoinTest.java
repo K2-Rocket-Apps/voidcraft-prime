@@ -45,7 +45,7 @@ import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** ADR-0171 D6: who logged out aboard a ship is put back aboard her if she has warped since, wherever she is by then. */
+/** ADR-0171 D6. Return a player to their ship in her current dimension after an offline warp. */
 class WarpRejoinTest {
 
     static {

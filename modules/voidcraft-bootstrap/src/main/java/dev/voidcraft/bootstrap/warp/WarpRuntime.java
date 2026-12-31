@@ -3965,7 +3965,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     }
 
     private Optional<WorldVector> direction(ShipKey ship, WarpLeg leg) {
-        return direction(ship, leg, 0);
+        // The scenario formation and every departing ship must agree on the system roots.
+        return leg.inSystem() ? direction(ship, leg, 0) : laneDirection(leg.from(), leg.to());
     }
 
     private Optional<WorldVector> direction(ShipKey ship, WarpLeg leg, long delay) {
@@ -3998,7 +3999,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     private Optional<WorldPoint> lanePoint(ShipKey ship, WarpLeg leg, int permille, boolean arrival, long delay) {
         Optional<WorldPoint> from = startOf(ship, leg, delay);
         Optional<WorldPoint> to = endOf(ship, leg, delay);
-        Optional<WorldVector> dir = along(from, to);
+        Optional<WorldVector> dir = !leg.inSystem() && delay == 0 ? direction(ship, leg) : along(from, to);
         if (from.isEmpty() || to.isEmpty() || dir.isEmpty()) {
             return leg.inSystem() && arrival ? to : Optional.empty();
         }
