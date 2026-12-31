@@ -52,6 +52,11 @@ final class Hooks {
         final double force;
         final Budget budget;
         double wanted;
+        boolean active;
+        private double lower;
+        private double upper = Double.POSITIVE_INFINITY;
+        private double out;
+        private double in;
         /** Joules it took in this part, and whether the two stood still there but for what a hold always gives. */
         double joules;
         boolean creeps;
@@ -72,6 +77,45 @@ final class Hooks {
             this.gap = gap;
             this.force = force;
             this.budget = budget;
+        }
+
+        /**
+         * Slide at a corner can turn the tooth back into the hull. Switching all traction on and off
+         * would then give two different answers on alternating rounds. Bracket the impulse at which
+         * the tooth just stops withdrawing. A tooth already closing without grip stays free.
+         */
+        void traction(PushSolve solve) {
+            double speed = solve.closing(number);
+            double tried = solve.most[number];
+            if (!solve.shear[number]) {
+                active = speed >= -PushSolve.SOFT;
+                return;
+            }
+            if (speed < -PushSolve.SOFT) {
+                if (tried <= lower) {
+                    lower = 0;
+                    out = 0;
+                }
+                upper = tried;
+                in = -speed;
+            } else if (upper == Double.POSITIVE_INFINITY) {
+                return;
+            } else if (speed > PushSolve.SOFT) {
+                if (tried >= upper) {
+                    // Other constraints in the group moved the transition.
+                    upper = Double.POSITIVE_INFINITY;
+                    return;
+                }
+                lower = tried;
+                out = speed;
+            } else {
+                wanted = Math.min(wanted, tried);
+                return;
+            }
+            // Bisect until a solve with traction lies on each side. Interpolate inside that bracket.
+            double share = out == 0 ? 0.5 : Math.min(0.9, Math.max(0.1, out / (out + in)));
+            wanted = Math.min(wanted, lower + share * (upper - lower));
+            active = wanted > 0;
         }
 
         /** Records the work and returns the mean speed out of the bite, including sideways slip. */
@@ -348,13 +392,11 @@ final class Hooks {
         }
         for (Pull pull : pulls) {
             double speed = pull.work(solve);
-            // A tooth still travelling into the plate has no pull and hold() disables
-            // sideways traction. Leave its share for teeth that actually withdraw.
-            boolean withdrawing = solve.closing(pull.number) >= -PushSolve.SOFT;
-            if (withdrawing) {
+            pull.traction(solve);
+            if (pull.active) {
                 pull.budget.asked += pull.wanted * speed;
             }
-            again |= withdrawing != solve.shear[pull.number];
+            again |= pull.active != solve.shear[pull.number];
         }
         for (Pull pull : pulls) {
             Budget budget = pull.budget;
@@ -371,7 +413,7 @@ final class Hooks {
     /** A hook only resists slip while the tooth is still or withdrawing. */
     void hold(PushSolve solve) {
         for (Pull pull : pulls) {
-            solve.shear[pull.number] = solve.closing(pull.number) >= -PushSolve.SOFT;
+            solve.shear[pull.number] = pull.active;
         }
     }
 
