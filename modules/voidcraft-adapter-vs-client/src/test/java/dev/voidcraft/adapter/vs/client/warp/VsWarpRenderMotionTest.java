@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.vs.client.warp;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
+import dev.voidcraft.contract.warp.WarpRenderMotion;
 import java.lang.reflect.Proxy;
 import org.joml.Matrix4dc;
 import org.joml.Quaterniond;
@@ -33,8 +34,8 @@ class VsWarpRenderMotionTest {
                 }));
     }
 
-    private static VsWarpRenderMotion.Motion back(double metres, boolean holds) {
-        return new VsWarpRenderMotion.Motion() {
+    private static WarpRenderMotion back(double metres, boolean holds) {
+        return new WarpRenderMotion() {
             @Override
             public double[] at(long nanos) {
                 return new double[] {0, 0, metres, 1, 1, 0};
@@ -69,7 +70,7 @@ class VsWarpRenderMotionTest {
     void herPlaceIsKnownToTheMotionThatIsDrawnFromIt() {
         VsWarpRenderMotion.Provider her = provider();
         double[] seen = {Double.NaN};
-        her.move(new VsWarpRenderMotion.Motion() {
+        her.move(new WarpRenderMotion() {
             @Override
             public double[] at(long nanos) {
                 seen[0] = her.rest() == null ? Double.NaN : z(her.rest());
@@ -100,7 +101,7 @@ class VsWarpRenderMotionTest {
         VsWarpRenderMotion.Provider her = provider();
         her.move(back(-3, false));
         her.render(at(0), at(SPEED), 0.5);
-        her.move(new VsWarpRenderMotion.Motion() {
+        her.move(new WarpRenderMotion() {
             @Override
             public double[] at(long nanos) {
                 return null;

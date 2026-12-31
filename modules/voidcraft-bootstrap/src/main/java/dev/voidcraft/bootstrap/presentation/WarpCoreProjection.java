@@ -1,6 +1,7 @@
 package dev.voidcraft.bootstrap.presentation;
 
 import dev.voidcraft.adapter.fabric.warp.WarpCorePhase;
+import dev.voidcraft.bootstrap.engine.ProjectedShips;
 import dev.voidcraft.model.warp.Warp.Kind;
 import dev.voidcraft.model.warp.Warp.State;
 import java.util.Objects;
@@ -43,8 +44,11 @@ public final class WarpCoreProjection extends BlockPhaseProjection<WarpCorePhase
         };
     }
 
-    /** @param server the running server */
-    public WarpCoreProjection(MinecraftServer server) {
-        super(server, WarpCorePhase.PROPERTY);
+    /**
+     * @param server the running server
+     * @param ships marks changes to block appearance as projections
+     */
+    public WarpCoreProjection(MinecraftServer server, ProjectedShips ships) {
+        super(server, ships, WarpCorePhase.PROPERTY);
     }
 }

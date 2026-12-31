@@ -30,7 +30,8 @@ final class AxServer {
     private record Pending(ItemStack stack, DimensionKey dimension, AxMode mode, long due, int pulse,
             AxProfile settings) { }
     private record Sweep(UUID owner, DimensionKey dimension, AxMode mode, Vec3 origin, Vec3 aim,
-            PersonalShotProfile profile, double remaining, long id, AxProfile settings, boolean probe) { }
+            PersonalShotProfile profile, double remaining, long id, AxProfile settings,
+            boolean probe, boolean developer) { }
 
     private static final Map<UUID, Pending> ACTIVE = new HashMap<>();
     private static final Map<UUID, Long> INPUTS = new HashMap<>();
@@ -54,7 +55,8 @@ final class AxServer {
     static void configure(ServerPlayer player, AxProfile settings) {
         var stack = player.getMainHandItem();
         long now = player.serverLevel().getGameTime();
-        if (!PersonalWeaponServer.canAct(player) || !stack.is(PersonalCombatRegistrations.ANNIHILATOR)
+        if (!PersonalWeaponServer.canAct(player, true)
+                || !stack.is(PersonalCombatRegistrations.ANNIHILATOR)
                 || INPUTS.getOrDefault(player.getUUID(), -1L) == now) {
             return;
         }
@@ -85,6 +87,22 @@ final class AxServer {
             // Coalesce a packet burst within one simulation step. A new press can interrupt a sweep.
             INPUTS.put(owner, now);
             var settings = AxSettings.of(stack);
+            if (stack.is(PersonalCombatRegistrations.ANNIHILATOR_PLAYER)) {
+                var paid = mode.firePlayer(PersonalWeaponStacks.read(stack, RIFLE, now), now);
+                PersonalWeaponStacks.write(stack, paid.next());
+                if (!paid.fired()) {
+                    var refusal = paid.refusal().orElseThrow();
+                    if (refusal != dev.voidcraft.model.personal.PersonalEnergyMath.Refusal.CYCLING) {
+                        PersonalWeaponServer.status(player, PersonalWeaponPackets.StatusKind.REFUSED,
+                                refusal.ordinal());
+                    }
+                    return;
+                }
+                var dimension = PersonalWeaponServer.dimensionOf(player);
+                fire(player, new Pending(stack, dimension, mode, now, 0, settings));
+                ACTIVE.put(owner, new Pending(stack, dimension, mode, now + 1, 1, settings));
+                return;
+            }
             ACTIVE.put(owner, new Pending(stack, PersonalWeaponServer.dimensionOf(player), mode,
                     now + settings.charge(), 0, settings));
             if (settings.charge() > 0) {
@@ -99,7 +117,7 @@ final class AxServer {
         for (int n = NEXT.size(); n > 0; n--) {
             Sweep ray = NEXT.removeFirst();
             ServerPlayer p = server.getPlayerList().getPlayer(ray.owner);
-            if (p != null && PersonalWeaponServer.canAct(p)
+            if (p != null && PersonalWeaponServer.canAct(p, ray.developer)
                     && PersonalWeaponServer.dimensionOf(p).equals(ray.dimension)) {
                 submit(p, ray);
             }
@@ -109,7 +127,9 @@ final class AxServer {
             var entry = it.next();
             Pending shot = entry.getValue();
             ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
-            if (player == null || !PersonalWeaponServer.canAct(player) || player.getMainHandItem() != shot.stack
+            boolean developer = shot.stack.is(PersonalCombatRegistrations.ANNIHILATOR);
+            if (player == null || !PersonalWeaponServer.canAct(player, developer)
+                    || player.getMainHandItem() != shot.stack
                     || !PersonalWeaponServer.dimensionOf(player).equals(shot.dimension)) {
                 it.remove();
                 continue;
@@ -124,7 +144,10 @@ final class AxServer {
                 it.remove();
                 continue;
             }
-            if (shot.pulse % AxMetrics.stride() == 0) {
+            // The player beam paid for three pulses up front. Never run a developer sweep on a field item.
+            if (!developer && shot.mode.playerPulse(shot.pulse)) {
+                fire(player, shot);
+            } else if (developer && shot.pulse % AxMetrics.stride() == 0) {
                 if (shot.pulse == 0) {
                     var state = PersonalWeaponStacks.read(shot.stack, RIFLE, now);
                     PersonalWeaponStacks.write(shot.stack, shot.mode.discharge(state, now));
@@ -150,8 +173,9 @@ final class AxServer {
         if (shot.pulse == 0) {
             send(player, shot.mode, AxEvent.Kind.FIRE, eye, eye.add(look), serial, false);
         }
-        var rays = shot.mode.rays();
-        int count = shot.mode == AxMode.HEAVY_BEAM && AxMetrics.stride() == 1 ? 3 : rays.size();
+        boolean developer = shot.stack.is(PersonalCombatRegistrations.ANNIHILATOR);
+        var rays = developer ? shot.mode.rays() : shot.mode.playerRays();
+        int count = developer && shot.mode == AxMode.HEAVY_BEAM && AxMetrics.stride() == 1 ? 3 : rays.size();
         for (int i = 0; i < count; i++) {
             Vec3 direction = look;
             Vec3 origin = eye;
@@ -168,9 +192,9 @@ final class AxServer {
             }
             var ray = rays.get(i % rays.size());
             // Extra hull samples never multiply personal or ordinary terrain hits.
-            boolean probe = shot.pulse > 0 || i >= rays.size();
+            boolean probe = developer && (shot.pulse > 0 || i >= rays.size());
             submit(player, new Sweep(player.getUUID(), shot.dimension, shot.mode, origin, direction,
-                    ray, ray.rangeMetres(), serial, shot.settings, probe));
+                    ray, ray.rangeMetres(), serial, shot.settings, probe, developer));
         }
     }
 
@@ -188,8 +212,11 @@ final class AxServer {
         var request = new PersonalShotRequest(sweep.owner, player.getId(),
                 Optional.of(new DamageProvenance(ActorKeys.fromUuid(sweep.owner), Optional.empty(), Optional.empty())),
                 sweep.dimension, new WorldPoint(from.x, from.y, from.z), new WorldVector(aim.x, aim.y, aim.z),
-                PersonalWeaponFamily.RIFLE, sweep.mode.setting(), profile, PersonalWeaponServer.nextSequence())
-                .stress(sweep.settings, sweep.probe);
+                PersonalWeaponFamily.RIFLE, sweep.mode.setting(), profile, PersonalWeaponServer.nextSequence());
+        // Player beams enter normal personal combat. Only a projectile needs native blast geometry.
+        if (sweep.developer || sweep.mode == AxMode.SUPER_TORPEDO) {
+            request = request.stress(sweep.settings, sweep.probe);
+        }
         if (PersonalWeaponServer.submitAx(request)) {
             IN_FLIGHT.put(request.sequence(), sweep);
         }
@@ -216,7 +243,7 @@ final class AxServer {
             send(p, ray.mode, AxEvent.Kind.FLIGHT, ray.origin, end, ray.id, hit, ray.settings);
             if (!hit && remaining > 0 && end.distanceToSqr(ray.origin) > 0.00001) {
                 NEXT.add(new Sweep(ray.owner, ray.dimension, ray.mode, end, ray.aim, ray.profile, remaining, ray.id,
-                        ray.settings, false));
+                        ray.settings, false, ray.developer));
             } else {
                 send(p, ray.mode, AxEvent.Kind.IMPACT, ray.origin, end, ray.id, hit, ray.settings);
             }
@@ -240,7 +267,7 @@ final class AxServer {
                     }
                 }
             }
-            if (outcome.hit() && outcome.shipEngineId().isEmpty()) {
+            if (outcome.hit() && (!ray.developer || outcome.shipEngineId().isEmpty())) {
                 send(p, ray.mode, AxEvent.Kind.IMPACT, ray.origin, end, ray.id, true);
             }
         }

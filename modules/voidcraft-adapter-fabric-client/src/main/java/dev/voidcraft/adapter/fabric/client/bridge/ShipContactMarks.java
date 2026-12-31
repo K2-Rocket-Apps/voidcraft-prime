@@ -1,6 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.sensor.ContactPlot;
 import dev.voidcraft.client.sensor.ContactPlotLayout;
@@ -35,7 +35,7 @@ public final class ShipContactMarks {
         if (plot.contacts().isEmpty() || minecraft == null || minecraft.level == null) {
             return List.of();
         }
-        Optional<Matrix4dc> toWorld = VsClientShipTransforms.renderShipToWorld(minecraft.level, shipId);
+        Optional<Matrix4dc> toWorld = ClientShips.engine().renderShipToWorld(minecraft.level, shipId);
         if (toWorld.isEmpty()) {
             return List.of();
         }

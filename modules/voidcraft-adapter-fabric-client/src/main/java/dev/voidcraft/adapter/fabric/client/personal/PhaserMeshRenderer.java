@@ -4,7 +4,13 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.math.Axis;
 import dev.voidcraft.adapter.fabric.personal.PersonalCombatIds;
+import dev.voidcraft.adapter.fabric.personal.PersonalWeaponStacks;
+import dev.voidcraft.adapter.fabric.personal.PhaserItem;
+import dev.voidcraft.client.personal.PersonalBeamStyles;
+import dev.voidcraft.model.personal.PersonalEnergyMath;
+import net.minecraft.world.entity.LivingEntity;
 import dev.voidcraft.adapter.fabric.personal.PersonalCombatRegistrations;
 import java.io.IOException;
 import java.io.InputStream;
@@ -50,7 +56,11 @@ public final class PhaserMeshRenderer implements BuiltinItemRendererRegistry.Dyn
     private static volatile PhaserMeshRenderer instance;
 
     private final List<Spec> specs;
-    private volatile Map<Item, PhaserMesh> meshes = Map.of();
+    private record Rig(PhaserMesh base, PhaserMesh housing, PhaserMesh slide, PhaserMesh rotor, PhaserMesh vents) {
+    }
+
+    private final RenderType kit = PhaserRenderTypes.mesh(PersonalCombatIds.id("textures/phaser/field_kit.png"));
+    private volatile Map<Item, Rig> meshes = Map.of();
 
     private PhaserMeshRenderer(List<Spec> specs) {
         this.specs = specs;
@@ -75,8 +85,15 @@ public final class PhaserMeshRenderer implements BuiltinItemRendererRegistry.Dyn
                 PhaserRenderTypes.mesh(PersonalCombatIds.id("textures/phaser/" + name + ".png")));
     }
 
-    private Map<Item, PhaserMesh> load(ResourceManager manager) {
-        Map<Item, PhaserMesh> loaded = new HashMap<>();
+    private static PhaserMesh part(ResourceManager manager, Spec spec, String part) throws IOException {
+        var path = PersonalCombatIds.id(spec.mesh().getPath().replace(".vmesh", "_" + part + ".vmesh"));
+        try (var stream = manager.getResourceOrThrow(path).open()) {
+            return PhaserMesh.read(stream.readAllBytes());
+        }
+    }
+
+    private Map<Item, Rig> load(ResourceManager manager) {
+        Map<Item, Rig> loaded = new HashMap<>();
         for (Spec spec : specs) {
             Optional<Resource> resource = manager.getResource(spec.mesh());
             if (resource.isEmpty()) {
@@ -85,7 +102,8 @@ public final class PhaserMeshRenderer implements BuiltinItemRendererRegistry.Dyn
             }
             try (InputStream in = resource.get().open()) {
                 PhaserMesh mesh = PhaserMesh.read(in.readAllBytes());
-                loaded.put(spec.item(), mesh);
+                loaded.put(spec.item(), new Rig(mesh, part(manager, spec, "housing"), part(manager, spec, "slide"),
+                        part(manager, spec, "rotor"), part(manager, spec, "vents")));
                 LOGGER.debug("Phaser mesh {}: {} triangles, {} reduced", spec.mesh(), mesh.full().triangles(),
                         mesh.reduced().triangles());
             } catch (IOException malformed) {
@@ -100,7 +118,7 @@ public final class PhaserMeshRenderer implements BuiltinItemRendererRegistry.Dyn
     public void render(ItemStack stack, ItemDisplayContext mode, PoseStack poses, MultiBufferSource buffers,
             int light, int overlay) {
         // Full detail only where it fills the screen: the holder's own first-person view.
-        draw(stack, poses, buffers, light, overlay, mode.firstPerson());
+        draw(stack, poses, buffers, light, overlay, mode.firstPerson(), null, 0);
     }
 
     /**
@@ -113,31 +131,83 @@ public final class PhaserMeshRenderer implements BuiltinItemRendererRegistry.Dyn
      * @param light the packed light for the lit triangles
      * @param overlay the overlay coordinates
      * @param fullDetail the full level of detail (first person) or the reduced one
+     * @param holder the entity whose last confirmed discharge drives the action
+     * @param partialTick interpolation within the current client tick
      */
     public static void drawMesh(ItemStack stack, PoseStack poses, MultiBufferSource buffers, int light, int overlay,
-            boolean fullDetail) {
+            boolean fullDetail, LivingEntity holder, float partialTick) {
         PhaserMeshRenderer renderer = instance;
         if (renderer != null) {
-            renderer.draw(stack, poses, buffers, light, overlay, fullDetail);
+            renderer.draw(stack, poses, buffers, light, overlay, fullDetail, holder, partialTick);
         }
     }
 
     private void draw(ItemStack stack, PoseStack poses, MultiBufferSource buffers, int light, int overlay,
-            boolean fullDetail) {
-        PhaserMesh mesh = meshes.get(stack.getItem());
-        if (mesh == null) {
+            boolean fullDetail, LivingEntity holder, float partialTick) {
+        Rig rig = meshes.get(stack.getItem());
+        if (rig == null) {
             return;
         }
         Spec spec = specOf(stack.getItem());
         if (spec == null) {
             return;
         }
-        PhaserMesh.Level level = fullDetail ? mesh.full() : mesh.reduced();
-        VertexConsumer buffer = buffers.getBuffer(spec.renderType());
-        PoseStack.Pose pose = poses.last();
-        emit(buffer, pose.pose(), pose.normal(), level, 0, level.litTriangles(), light, overlay);
+        boolean rifle = stack.is(PersonalCombatRegistrations.PHASER_RIFLE);
+        var tuning = ((PhaserItem) stack.getItem()).tuning(stack);
+        long now = holder == null ? 0 : holder.level().getGameTime();
+        var state = PersonalWeaponStacks.read(stack, tuning, now);
+        if (holder != null) {
+            state = PersonalEnergyMath.advance(state, tuning, now);
+        }
+        var shot = holder == null ? null : PersonalWeaponClientState.lastShot(holder.getId());
+        double age = shot == null ? 100 : PersonalWeaponClientState.now() - shot.tick() + partialTick;
+        var maximum = tuning.shot(dev.voidcraft.model.personal.PersonalFireSetting.MAXIMUM).orElseThrow();
+        double strength = shot == null ? 0 : .5 + .5 * shot.energy() / maximum.energyEu();
+        double heat = Math.min(1, (double) state.heat() / tuning.tripHeat());
+        var motion = PhaserActuation.sample(age, strength, heat, state.tripped(), rifle);
+        int color = PersonalBeamStyles.of(tuning.family(), state.setting()).glowColorArgb();
+        int active = mix(color, 0xffffff, motion.flash());
+        int vent = mix(active, 0xff3614, state.tripped() ? 1 : heat * heat);
+        int bounce = (int) ((fullDetail ? 76 : 42) + motion.flash() * 162);
+        int spill = Math.max(light & 65535, bounce) | (light & 0xffff0000);
+        drawPart(buffers.getBuffer(spec.renderType()), poses, rig.base(), fullDetail, spill, overlay,
+                rifle ? 0xa5b4c5 : 0xbecbda, 0xffffff);
+        var metal = buffers.getBuffer(kit);
+        drawPart(metal, poses, rig.housing(), fullDetail, spill, overlay, 0xffffff, active);
+        poses.pushPose();
+        poses.translate(0, 0, motion.slide() / 16);
+        drawPart(metal, poses, rig.slide(), fullDetail, spill, overlay, 0xffffff, active);
+        poses.popPose();
+        poses.pushPose();
+        double pivot = (rifle ? 8.85 : 8.7) / 16;
+        poses.translate(.5, pivot, 0);
+        poses.mulPose(Axis.ZP.rotationDegrees((float) motion.turn()));
+        poses.translate(-.5, -pivot, 0);
+        drawPart(metal, poses, rig.rotor(), fullDetail, spill, overlay, 0xffffff, active);
+        poses.popPose();
+        poses.pushPose();
+        poses.translate(.5, motion.open() * .013, 0);
+        poses.scale(1 + (float) motion.open() * .19f, 1, 1);
+        poses.translate(-.5, 0, 0);
+        drawPart(metal, poses, rig.vents(), fullDetail, spill, overlay, 0xffffff, vent);
+        poses.popPose();
+    }
+
+    private static int mix(int a, int b, double u) {
+        int rgb = 0;
+        for (int shift = 0; shift <= 16; shift += 8) {
+            rgb |= (int) ((a >> shift & 255) * (1 - u) + (b >> shift & 255) * u) << shift;
+        }
+        return rgb;
+    }
+
+    private static void drawPart(VertexConsumer buffer, PoseStack poses, PhaserMesh mesh, boolean full,
+            int light, int overlay, int surface, int glow) {
+        var level = full ? mesh.full() : mesh.reduced();
+        var pose = poses.last();
+        emit(buffer, pose.pose(), pose.normal(), level, 0, level.litTriangles(), light, overlay, surface, -1, -1);
         emit(buffer, pose.pose(), pose.normal(), level, level.litTriangles(), level.triangles(),
-                LightTexture.FULL_BRIGHT, overlay);
+                LightTexture.FULL_BRIGHT, overlay, glow, -1, -1);
     }
 
     private Spec specOf(Item item) {
@@ -147,12 +217,6 @@ public final class PhaserMeshRenderer implements BuiltinItemRendererRegistry.Dyn
             }
         }
         return null;
-    }
-
-    /** Each triangle as a quad whose last vertex repeats its third, since entity buffers are drawn as quads. */
-    private static void emit(VertexConsumer buffer, Matrix4f pose, Matrix3f normal, PhaserMesh.Level level,
-            int fromTriangle, int toTriangle, int light, int overlay) {
-        emit(buffer, pose, normal, level, fromTriangle, toTriangle, light, overlay, 0xffffff, -1, -1);
     }
 
     /** An emissive range may sample a solid atlas swatch. Negative coordinates retain its authored UVs. */

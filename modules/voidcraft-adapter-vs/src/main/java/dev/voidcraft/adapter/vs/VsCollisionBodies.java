@@ -4,6 +4,7 @@ import dev.voidcraft.domain.collision.CollisionBodyPort;
 import dev.voidcraft.domain.collision.CollisionCommand;
 import dev.voidcraft.domain.collision.CollisionFixtures;
 import dev.voidcraft.domain.collision.CollisionObservations;
+import dev.voidcraft.domain.vessel.ShipPlatePlan;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipKinematics;
@@ -181,7 +182,7 @@ public final class VsCollisionBodies implements CollisionBodyPort {
         if (terrain.size() > 50000 || owned.size() >= 8) { throw new IllegalStateException("reset the range first"); }
         if (request.hull()) {
             ticket(level, request.x() >> 4, request.z() >> 4);
-            var spawn = fixture.spawn(dimension, new VsTestShipPlan(request.x(), request.y(), request.z()));
+            var spawn = fixture.spawn(dimension, new ShipPlatePlan(request.x(), request.y(), request.z()));
             owned.add(spawn.engineShipId());
             if (!spawn.matchedThePlan()) { throw new IllegalStateException("range assembler footprint mismatch"); }
             ServerShip ship = engine(spawn.engineShipId());

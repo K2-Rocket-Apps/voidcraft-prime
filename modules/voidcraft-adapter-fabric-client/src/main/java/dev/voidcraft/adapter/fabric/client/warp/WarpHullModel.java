@@ -12,10 +12,8 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.voidcraft.adapter.fabric.client.farhull.BreachHullBlocks;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.client.space.SpaceVisualSettings;
-import dev.voidcraft.adapter.vs.client.defense.VsShipHide;
-import dev.voidcraft.adapter.vs.client.farhull.VsClientNearHulls;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
@@ -270,7 +268,7 @@ final class WarpHullModel {
         long now = System.nanoTime();
         if (now - looked > LOOK_NANOS) {
             looked = now;
-            near = VsClientShipTransforms.shipsNear(level, at.x, at.y, at.z, NEAR);
+            near = ClientShips.engine().shipsNear(level, at.x, at.y, at.z, NEAR);
         }
         for (long ship : near) {
             Hull hull = HULLS.get(ship);
@@ -298,7 +296,7 @@ final class WarpHullModel {
         Hull hull = HULLS.get(ship);
         if (hull == null) {
             // No room is made, and no ship let go, for one that is not here.
-            if (VsClientShipTransforms.blockExtent(level, ship).isEmpty()) {
+            if (ClientShips.engine().blockExtent(level, ship).isEmpty()) {
                 return;
             }
             while (HULLS.size() >= MOST_SHIPS) {
@@ -377,7 +375,7 @@ final class WarpHullModel {
 
     /** Begins to read what may have changed of her. @return whether there is anything to do */
     private static boolean start(Hull hull, Level level, long ship, long now, boolean soon) {
-        Optional<BlockRegion> extent = VsClientShipTransforms.blockExtent(level, ship);
+        Optional<BlockRegion> extent = ClientShips.engine().blockExtent(level, ship);
         if (extent.isEmpty()) {
             return false;
         }
@@ -407,7 +405,7 @@ final class WarpHullModel {
             hull.dirty.addAll(HullParts.beyond(hull.tooBig ? null : hull.box, box));
             hull.tooBig = false;
         }
-        hull.columns = VsClientNearHulls.activeColumns(level, ship);
+        hull.columns = ClientShips.engine().activeColumns(level, ship);
         LongArrayList read = new LongArrayList();
         for (long at : hull.dirty) {
             int x = SectionPos.x(at);
@@ -1153,7 +1151,7 @@ final class WarpHullModel {
         }
         HULLS.entrySet().removeIf(e -> {
             boolean gone = now - e.getValue().used > GONE_NANOS
-                    && !VsClientShipTransforms.isLoaded(level, e.getKey());
+                    && !ClientShips.engine().isLoaded(level, e.getKey());
             if (gone) {
                 empty(e.getValue());
             }
@@ -1309,7 +1307,7 @@ final class WarpHullModel {
 
     /** @return where she is drawn now, ship space to the world */
     static Optional<Matrix4dc> toWorld(Level level, long ship) {
-        return elsewhere != null ? Optional.of(elsewhere) : VsClientShipTransforms.renderShipToWorld(level, ship);
+        return elsewhere != null ? Optional.of(elsewhere) : ClientShips.engine().renderShipToWorld(level, ship);
     }
 
     /** Draws with her hull at {@code toWorld}, whether or not she is there, or here at all. */
@@ -1332,7 +1330,7 @@ final class WarpHullModel {
      */
     static void draw(WorldRenderContext context, Long ship, java.util.function.Consumer<ShaderInstance> light,
             double amount) {
-        if (ship == null || RenderPass.secondary() || VsShipHide.hides(ship)) {
+        if (ship == null || RenderPass.secondary() || ClientShips.engine().hides(ship)) {
             return;
         }
         Level level = Minecraft.getInstance().level;
@@ -1349,7 +1347,7 @@ final class WarpHullModel {
         // One who has just broken in is not made from the engine's blocks yet: what she came as is the same ship.
         Hull guest = GUESTS.get(ship);
         if (guest != null && !guest.pieces.isEmpty()) {
-            VsClientShipTransforms.blockExtent(level, ship).flatMap(yard -> WarpGuest.yard(guest.low, guest.high,
+            ClientShips.engine().blockExtent(level, ship).flatMap(yard -> WarpGuest.yard(guest.low, guest.high,
                     yard.min(), yard.max())).ifPresent(d -> {
                         guest.used = System.nanoTime();
                         paint(context, guest, new Matrix4d(toWorld.get()).translate(d[0], d[1], d[2]), light, amount);

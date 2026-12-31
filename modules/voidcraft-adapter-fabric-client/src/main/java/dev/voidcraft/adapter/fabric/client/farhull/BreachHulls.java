@@ -2,7 +2,7 @@ package dev.voidcraft.adapter.fabric.client.farhull;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
-import dev.voidcraft.adapter.vs.client.farhull.VsClientNearHulls;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.client.farhull.FarHullOwnership;
 import dev.voidcraft.client.farhull.FarHullStore;
 import dev.voidcraft.model.farhull.FarHullLevel;
@@ -55,8 +55,8 @@ public final class BreachHulls {
         if (level == null) {
             return false;
         }
-        boolean loaded = VsClientNearHulls.loaded(level, id);
-        return engineHas(loaded, loaded ? VsClientNearHulls.coverage(level, id) : 0);
+        boolean loaded = ClientShips.engine().nearHullLoaded(level, id);
+        return engineHas(loaded, loaded ? ClientShips.engine().nearHullCoverage(level, id) : 0);
     }
 
     static boolean engineHas(boolean loaded, double coverage) {

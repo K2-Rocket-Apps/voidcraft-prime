@@ -3,8 +3,8 @@ package dev.voidcraft.adapter.fabric.client.pointdefense;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voidcraft.adapter.vs.client.pointdefense.PointDefenseGeometry;
 import dev.voidcraft.client.pointdefense.InterceptFlashEffects;
+import dev.voidcraft.client.pointdefense.PointDefenseGeometry;
 import dev.voidcraft.client.pointdefense.PointDefenseTracerEffects;
 import dev.voidcraft.model.pointdefense.InterceptFlashStyle;
 import dev.voidcraft.model.pointdefense.PointDefenseTracerStyle;

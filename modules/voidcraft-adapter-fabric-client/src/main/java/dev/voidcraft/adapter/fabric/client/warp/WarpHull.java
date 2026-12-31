@@ -1,7 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.warp;
 
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
-import dev.voidcraft.adapter.vs.client.warp.VsWarpRenderMotion;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.client.warp.WarpMotion;
 import java.util.Optional;
 import net.minecraft.world.level.Level;
@@ -123,7 +122,7 @@ record WarpHull(double[] centre, double[] right, double[] up, double[] bow, doub
      * @return whether her own blocks are over them, so they are in a room of hers rather than out on her hull
      */
     static boolean roofed(Level level, long id, Vec3 eye) {
-        Optional<Matrix4dc> toWorld = VsClientShipTransforms.tickShipToWorld(level, id);
+        Optional<Matrix4dc> toWorld = ClientShips.engine().tickShipToWorld(level, id);
         if (toWorld.isEmpty()) {
             return false;
         }
@@ -147,9 +146,9 @@ record WarpHull(double[] centre, double[] right, double[] up, double[] bow, doub
      * @return her hull, empty when she is not loaded or has no blocks
      */
     static Optional<WarpHull> of(Level level, long id, boolean rest) {
-        Optional<Matrix4dc> toWorld = rest ? VsWarpRenderMotion.restShipToWorld(level, id)
-                : VsClientShipTransforms.renderShipToWorld(level, id);
-        var extent = VsClientShipTransforms.blockExtent(level, id);
+        Optional<Matrix4dc> toWorld = rest ? ClientShips.engine().restShipToWorld(level, id)
+                : ClientShips.engine().renderShipToWorld(level, id);
+        var extent = ClientShips.engine().blockExtent(level, id);
         if (toWorld.isEmpty() || extent.isEmpty()) {
             return Optional.empty();
         }

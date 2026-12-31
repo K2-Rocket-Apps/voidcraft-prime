@@ -1,5 +1,9 @@
 {
-  "item.voidcraft.annihilator": "Annihilator",
+  "item.voidcraft.annihilator": "AX-07 Dev",
+  "item.voidcraft.annihilator_player": "AX-07 Annihilator",
+  "voidcraft.ax07.player_controls": "Rifle pack · Attack to fire · Use to aim · Sneak + Use to cycle modes",
+  "voidcraft.ax07.dev_given": "Developer AX-07 added to your inventory.",
+  "voidcraft.ax07.full": "Free an inventory slot for the developer AX-07.",
   "voidcraft.ax07.controls": "Developer only · Unlimited · Sneak + Use for setup",
   "voidcraft.ax07.mode.penetrator": "01 Penetrator",
   "voidcraft.ax07.mode.scatter": "02 Scatter",

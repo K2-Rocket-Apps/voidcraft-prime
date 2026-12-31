@@ -37,7 +37,7 @@ import org.valkyrienskies.mod.common.util.IEntityDraggingInformationProvider;
 public final class VsClientDragGuard {
 
     /** The distance, in metres, beyond which a ship is taken to have teleported rather than flown. */
-    public static final double TELEPORT_METRES = 2_000;
+    public static final double TELEPORT_METRES = dev.voidcraft.contract.warp.WarpRenderMotion.JUMP_METRES;
 
     private VsClientDragGuard() { }
 

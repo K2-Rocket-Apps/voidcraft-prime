@@ -1,9 +1,9 @@
 package dev.voidcraft.adapter.fabric.client.warp;
 
 import dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClient.CameraPose;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.space.SpaceDimension;
-import dev.voidcraft.adapter.vs.client.drag.VsClientDragGuard;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.contract.warp.WarpRenderMotion;
 import dev.voidcraft.model.viewscreen.ViewscreenSignalState;
 import dev.voidcraft.model.warp.Warp;
 import java.util.Optional;
@@ -86,9 +86,9 @@ public final class WarpHold {
         }
         long now = System.nanoTime();
         boolean warping = warping(now);
-        Optional<Long> carrying = VsClientShipTransforms.shipCarrying(entity);
+        Optional<Long> carrying = ClientShips.engine().shipCarrying(entity);
         if (carrying.isPresent()) {
-            Optional<Matrix4dc> toWorld = VsClientShipTransforms.renderShipToWorld(level, carrying.get());
+            Optional<Matrix4dc> toWorld = ClientShips.engine().renderShipToWorld(level, carrying.get());
             if (toWorld.isPresent() && !parted(toWorld.get(), carrying.get(), level, at)) {
                 ship = carrying.get();
                 eye = toWorld.get().invert(new Matrix4d()).transformPosition(new Vector3d(at.x, at.y, at.z));
@@ -103,7 +103,7 @@ public final class WarpHold {
         if (ship < 0 || now - seen > LONGEST_NANOS || !warping) {
             return Optional.empty();
         }
-        Optional<Matrix4dc> toWorld = VsClientShipTransforms.renderShipToWorld(level, ship);
+        Optional<Matrix4dc> toWorld = ClientShips.engine().renderShipToWorld(level, ship);
         if (toWorld.isEmpty() || !parted(toWorld.get(), ship, level, at)) {
             return Optional.empty();
         }
@@ -129,10 +129,10 @@ public final class WarpHold {
     }
 
     private static boolean parted(Matrix4dc toWorld, long id, Level level, Vec3 at) {
-        return VsClientShipTransforms.blockExtent(level, id).map(box -> {
+        return ClientShips.engine().blockExtent(level, id).map(box -> {
             Vector3d middle = toWorld.transformPosition(new Vector3d((box.min().x() + box.max().x() + 1) / 2.0,
                     (box.min().y() + box.max().y() + 1) / 2.0, (box.min().z() + box.max().z() + 1) / 2.0));
-            return middle.distance(at.x, at.y, at.z) > VsClientDragGuard.TELEPORT_METRES;
+            return middle.distance(at.x, at.y, at.z) > WarpRenderMotion.JUMP_METRES;
         }).orElse(false);
     }
 
@@ -188,7 +188,7 @@ public final class WarpHold {
      */
     static Optional<Long> aboard(Entity player) {
         long now = System.nanoTime();
-        Optional<Long> carrying = VsClientShipTransforms.shipCarrying(player);
+        Optional<Long> carrying = ClientShips.engine().shipCarrying(player);
         if (carrying.isPresent()) {
             rides = carrying.get();
             rode = now;
@@ -202,7 +202,7 @@ public final class WarpHold {
         }
         boolean warping = warping(now);
         boolean parted = rides >= 0 && now - rode <= LONGEST_NANOS && warping
-                && VsClientShipTransforms.renderShipToWorld(player.level(), rides)
+                && ClientShips.engine().renderShipToWorld(player.level(), rides)
                         .map(toWorld -> parted(toWorld, rides, player.level(), player.position())).orElse(false);
         // A player off her deck in her bubble (jumping, flying over her, her gravity let go) goes with her: aboard from
         // her arming, not only once she is under way, or the Warp camera and her picture blink while she charges.
@@ -246,8 +246,8 @@ public final class WarpHold {
         if (ship < 0) {
             return Double.POSITIVE_INFINITY;
         }
-        Optional<Matrix4dc> toWorld = VsClientShipTransforms.tickShipToWorld(player.level(), ship);
-        var extent = VsClientShipTransforms.blockExtent(player.level(), ship);
+        Optional<Matrix4dc> toWorld = ClientShips.engine().tickShipToWorld(player.level(), ship);
+        var extent = ClientShips.engine().blockExtent(player.level(), ship);
         if (toWorld.isEmpty() || extent.isEmpty()) {
             return Double.POSITIVE_INFINITY;
         }
