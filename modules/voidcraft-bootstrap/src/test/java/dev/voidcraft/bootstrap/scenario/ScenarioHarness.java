@@ -18,8 +18,6 @@ import dev.voidcraft.domain.alert.ShipAlertFeed;
 import dev.voidcraft.domain.alert.ShipAlertSystem;
 import dev.voidcraft.domain.atmosphere.AirlockSystem;
 import dev.voidcraft.domain.atmosphere.AirlockTuning;
-import dev.voidcraft.domain.atmosphere.AtmosphereDiscoveryRules;
-import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
 import dev.voidcraft.domain.atmosphere.CompartmentAtmosphereSystem;
 import dev.voidcraft.domain.atmosphere.CompartmentTopologyBudgets;
 import dev.voidcraft.domain.atmosphere.CompartmentTopologyScheduler;
@@ -43,7 +41,6 @@ import dev.voidcraft.domain.damage.DamageEngine;
 import dev.voidcraft.domain.damage.DamageState;
 import dev.voidcraft.domain.damage.ProductionMaterialCatalog;
 import dev.voidcraft.domain.damage.ServerAutomationActors;
-import dev.voidcraft.domain.ewar.EwarTypes;
 import dev.voidcraft.domain.hazard.CompartmentHazardEnvironment;
 import dev.voidcraft.domain.hazard.HazardFuelCatalog;
 import dev.voidcraft.domain.hazard.HazardSystem;
@@ -54,23 +51,17 @@ import dev.voidcraft.domain.helm.HelmSystem;
 import dev.voidcraft.domain.helm.PhysicsResultIngestor;
 import dev.voidcraft.domain.iff.IffAssessor;
 import dev.voidcraft.domain.iff.IffTuning;
-import dev.voidcraft.domain.launcher.LauncherDiscoveryRules;
 import dev.voidcraft.domain.launcher.LauncherMagazineAssociationSystem;
 import dev.voidcraft.domain.launcher.LauncherSystem;
-import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.lock.LockRegistry;
 import dev.voidcraft.domain.lock.LockSystem;
-import dev.voidcraft.domain.pointdefense.PointDefenseDiscoveryRules;
 import dev.voidcraft.domain.pointdefense.PointDefenseSystem;
-import dev.voidcraft.domain.pointdefense.PointDefenseTypes;
 import dev.voidcraft.domain.power.PowerAllocationCommands;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
 import dev.voidcraft.domain.power.PowerCommands;
-import dev.voidcraft.domain.power.PowerDiscoveryRules;
 import dev.voidcraft.domain.power.PowerNetworkSystem;
 import dev.voidcraft.domain.power.PowerTopologyBudgets;
 import dev.voidcraft.domain.power.PowerTopologyScheduler;
-import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.power.ReactorCommands;
 import dev.voidcraft.domain.power.ReactorThermalSystem;
 import dev.voidcraft.domain.power.SpanningForestEngine;
@@ -78,8 +69,6 @@ import dev.voidcraft.domain.projectile.ProjectileRegistry;
 import dev.voidcraft.domain.projectile.ProjectileSystem;
 import dev.voidcraft.domain.propulsion.PropulsionCommands;
 import dev.voidcraft.domain.propulsion.PropulsionSystem;
-import dev.voidcraft.domain.propulsion.ThrusterDiscoveryRules;
-import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.domain.repair.RepairInventoryPort;
 import dev.voidcraft.domain.repair.RepairSystem;
 import dev.voidcraft.domain.repair.RepairTuning;
@@ -90,22 +79,18 @@ import dev.voidcraft.domain.sensor.HullExtentSource;
 import dev.voidcraft.domain.sensor.KnowledgeLedger;
 import dev.voidcraft.domain.sensor.ObserverDirectory;
 import dev.voidcraft.domain.sensor.PhysicalTruthAssembler;
-import dev.voidcraft.domain.sensor.SensorDiscoveryRules;
 import dev.voidcraft.domain.sensor.SensorEnvironment;
 import dev.voidcraft.domain.sensor.SensorObserverSync;
 import dev.voidcraft.domain.sensor.SensorPowerPort;
 import dev.voidcraft.domain.sensor.SensorSuiteIndex;
 import dev.voidcraft.domain.sensor.SensorSweep;
 import dev.voidcraft.domain.sensor.SensorSweepBudget;
-import dev.voidcraft.domain.sensor.SensorTypes;
 import dev.voidcraft.domain.sensor.ShieldSnapshotSource;
 import dev.voidcraft.domain.sensor.ShieldTruthContributor;
 import dev.voidcraft.domain.sensor.ShipDirectorySensorWorldView;
 import dev.voidcraft.domain.sensor.ShipEmissionSource;
 import dev.voidcraft.domain.sensor.SpoofOverlay;
 import dev.voidcraft.domain.sensor.SubsystemCatalog;
-import dev.voidcraft.domain.shield.ShieldDiscoveryRules;
-import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.shield.ShieldPowerSystem;
 import dev.voidcraft.domain.shield.ShieldSystem;
 import dev.voidcraft.domain.station.AirlockCycleHandler;
@@ -129,6 +114,7 @@ import dev.voidcraft.domain.station.ReactorRestartHandler;
 import dev.voidcraft.domain.station.ReactorScramHandler;
 import dev.voidcraft.domain.station.ReactorSetTargetHandler;
 import dev.voidcraft.domain.station.ReactorShutdownHandler;
+import dev.voidcraft.domain.station.FireControlModeHandler;
 import dev.voidcraft.domain.station.SensorModeHandler;
 import dev.voidcraft.domain.station.ShieldAllocationHandler;
 import dev.voidcraft.domain.station.ShieldColourHandler;
@@ -148,10 +134,7 @@ import dev.voidcraft.domain.targeting.TargetDesignationRegistry;
 import dev.voidcraft.domain.targeting.TargetSolutionService;
 import dev.voidcraft.domain.targeting.TargetSolutionTuning;
 import dev.voidcraft.domain.viewscreen.HullCameraPowerPort;
-import dev.voidcraft.domain.viewscreen.HullCameraTypes;
-import dev.voidcraft.domain.weapon.WeaponDiscoveryRules;
 import dev.voidcraft.domain.weapon.WeaponSystem;
-import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.atmosphere.AtmosphereTuning;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.damage.DamageConfig;
@@ -322,6 +305,8 @@ final class ScenarioHarness {
      */
     final dev.voidcraft.domain.transporter.TransportOperations transporters;
     final dev.voidcraft.domain.hullfield.ExteriorShellService hullShells;
+    /** ADR-0134's silhouettes, which ADR-0095 Amendment 1's circles are drawn round, as the server wires them. */
+    final dev.voidcraft.domain.sensor.silhouette.HullSilhouetteService hullSilhouettes;
     final DamageTickDriver damageDriver;
     final CompartmentTopologySystem atmosphere;
     final CompartmentAtmosphereSystem gas;
@@ -487,31 +472,9 @@ final class ScenarioHarness {
         // Standing in for the packed-ice pad's friction: live, All Stop leaves a hull with no
         // reverse thrust to friction, and it comes to rest within a couple of seconds.
         world.linearDamping(1.5);
-        ComponentTypeCatalog types = new ComponentTypeCatalog();
-        types.register(ShieldEmitterTypes.emitterDescriptor());
-        ThrusterTypes.registerInto(types);
-        PowerTypes.registerInto(types);
-        WeaponTypes.registerInto(types);
-        AtmosphereTypes.registerInto(types);
-        LauncherTypes.registerInto(types);
-        PointDefenseTypes.registerInto(types);
-        SensorTypes.registerInto(types);
-        EwarTypes.registerInto(types);
-        HullCameraTypes.registerInto(types);
-        // Turbolift pads, registered as VoidcraftBootstrap registers them: until the USS Cosco (Issue #279)
-        // waited for hers, no in-process scenario noticed they were missing.
-        dev.voidcraft.domain.transit.TurboliftTypes.registerInto(types);
-        dev.voidcraft.domain.gravity.GravityGeneratorTypes.registerInto(types);
-        dev.voidcraft.domain.warp.WarpCoilTypes.registerInto(types);
-        dev.voidcraft.domain.warp.WarpDriveCoreTypes.registerInto(types);
-        dev.voidcraft.domain.sensor.WarpScannerTypes.registerInto(types);
-        // ADR-0136 D2: the ship computer's core, registered beside gravity as VoidcraftBootstrap registers it.
-        dev.voidcraft.domain.computer.ComputerCoreTypes.registerInto(types);
-        dev.voidcraft.domain.hangar.HangarConsoleTypes.registerInto(types);
-        dev.voidcraft.domain.tractor.TractorTypes.registerInto(types);
-        dev.voidcraft.domain.hullfield.HullFieldTypes.registerInto(types);
-        dev.voidcraft.domain.transporter.TransporterTypes.registerInto(types);
-        dev.voidcraft.domain.hullfield.CloakingDeviceTypes.registerInto(types);
+        // The server's own lists (ProductionComponents): copies kept here by hand missed the turbolift pads until
+        // Issue #279 and the survey instruments until the Resolution's flight of 2026-12-30 (ADR-0193).
+        ComponentTypeCatalog types = dev.voidcraft.bootstrap.ProductionComponents.types();
         registry = new ComponentRegistry(types);
         propulsion = new PropulsionSystem(registry, Optional.of(journal));
         helm = new HelmSystem(propulsion, new PropulsionCommands(propulsion, registry), Optional.empty(),
@@ -522,27 +485,7 @@ final class ScenarioHarness {
         world.lifecycle().addLifecycleListener(helm);
         world.lifecycle().addLifecycleListener(flight);
 
-        ComponentDiscoveryCatalog rules = new ComponentDiscoveryCatalog();
-        PowerDiscoveryRules.registerInto(rules);
-        AtmosphereDiscoveryRules.registerInto(rules);
-        dev.voidcraft.domain.ewar.EwarDiscoveryRules.registerInto(rules);
-        dev.voidcraft.domain.viewscreen.HullCameraDiscoveryRules.registerInto(rules);
-        dev.voidcraft.domain.transit.TurboliftDiscoveryRules.registerInto(rules);
-        dev.voidcraft.domain.gravity.GravityGeneratorDiscoveryRules.registerInto(rules);
-        dev.voidcraft.domain.warp.WarpCoilTypes.registerDiscoveryInto(rules);
-        dev.voidcraft.domain.warp.WarpDriveCoreTypes.registerDiscoveryInto(rules);
-        dev.voidcraft.domain.sensor.WarpScannerTypes.registerDiscoveryInto(rules);
-        dev.voidcraft.domain.computer.ComputerCoreDiscoveryRules.registerInto(rules);
-        dev.voidcraft.domain.hangar.HangarConsoleDiscoveryRules.registerInto(rules);
-        ThrusterDiscoveryRules.registerInto(rules);
-        ShieldDiscoveryRules.registerInto(rules);
-        SensorDiscoveryRules.registerInto(rules);
-        WeaponDiscoveryRules.registerInto(rules);
-        LauncherDiscoveryRules.registerInto(rules);
-        PointDefenseDiscoveryRules.registerInto(rules);
-        dev.voidcraft.domain.tractor.TractorDiscoveryRules.registerInto(rules);
-        dev.voidcraft.domain.hullfield.HullFieldDiscoveryRules.registerInto(rules);
-        dev.voidcraft.domain.transporter.TransporterDiscoveryRules.registerInto(rules);
+        ComponentDiscoveryCatalog rules = dev.voidcraft.bootstrap.ProductionComponents.discovery();
         // The live block port reads whole sections (ADR-0069); the in-process stand-in does too.
         world.sectionReads(true);
         discovery = new IncrementalComponentDiscovery(registry, rules, world.blocks(), world.lifecycle());
@@ -608,6 +551,9 @@ final class ScenarioHarness {
         damage.addCommitObserver(alertFeed);
         hullShells = new dev.voidcraft.domain.hullfield.ExteriorShellService(world.directory(), world.blocks());
         world.blocks().addStructureListener(hullShells);
+        hullSilhouettes = new dev.voidcraft.domain.sensor.silhouette.HullSilhouetteService(world.directory(),
+                world.blocks());
+        world.blocks().addStructureListener(hullSilhouettes);
         hullFields = dev.voidcraft.bootstrap.defense.HullFieldWiring.compose(world.directory(), world.blocks(),
                 registry, hullShells, allocation, helm, shields, shieldPower, propulsion, atmosphere);
         world.blocks().addStructureListener(hullFields);
@@ -755,7 +701,8 @@ final class ScenarioHarness {
         tractors.addLinkHook(alertFeed);
 
         ShieldSnapshotSource shieldSnapshots = ShieldSnapshotSource.of(shields);
-        ComponentTruthContributor componentTruth = new ComponentTruthContributor(registry, SubsystemCatalog.builtIn());
+        ComponentTruthContributor componentTruth =
+                new ComponentTruthContributor(registry, SubsystemCatalog.builtIn(), power);
         // ADR-0068's ledger and Issue #312's combat status, composed as VoidcraftBootstrap composes them:
         // before the sweep, whose classification scans disclose whether a contact is still in the fight.
         conditionLedger = new ComponentConditionLedger(registry);
@@ -779,15 +726,24 @@ final class ScenarioHarness {
         // ADR-0095, as the server wires it: standoffs are flown from box to box, and mounts laid on them.
         hullBoxes = dev.voidcraft.domain.navigation.HullBoxes.ofShields(shieldSnapshots, sensorWorld::frameOf);
         navigableContacts.useHulls(hullBoxes);
+        if (dev.voidcraft.bootstrap.navigation.SilhouetteStandoffSwitch.enabled()) {
+            navigableContacts.useOutlines(new dev.voidcraft.domain.sensor.silhouette.SilhouetteOutlines(
+                    hullSilhouettes, (observer, ship) -> java.util.Optional.of(ship)));
+        }
         sensorSweep = new SensorSweep(
                 knowledge,
                 sensorSuites,
                 sensorWorld,
-                PhysicalTruthAssembler.of(componentTruth, new ShieldTruthContributor(shieldSnapshots),
-                        new CombatStatusTruthContributor(combatStatus::status)),
+                new PhysicalTruthAssembler(List.of(componentTruth, new ShieldTruthContributor(shieldSnapshots),
+                        new CombatStatusTruthContributor(combatStatus::status),
+                        new dev.voidcraft.domain.sensor.silhouette.HullSilhouetteTruthContributor())),
                 componentTruth, discoveredSubsystems, spoofOverlay, SensorEnvironment.CLEAR,
                 SensorSweepBudget.DEFAULT, ScanThresholds.DEFAULT, EmissionTuning.DEFAULT, iff);
-        targetSolutions = new TargetSolutionService(knowledge, discoveredSubsystems, TargetSolutionTuning.DEFAULT);
+        // Match the production firing transform so Tactical salvos start on the nearest eligible part.
+        targetSolutions = new TargetSolutionService(knowledge, discoveredSubsystems, TargetSolutionTuning.DEFAULT,
+                new dev.voidcraft.domain.targeting.ScienceMarks(),
+                ship -> world.directory().resolve(ship).value()
+                        .flatMap(handle -> world.state().frameOf(handle).value()));
         locks = new LockSystem(knowledge, targetDesignations, targetSolutions, lockRegistry, LockTuning.DEFAULT);
         locks.useEventHook(alertFeed);
         KnowledgeLockQualityProvider lockQuality = new KnowledgeLockQualityProvider(
@@ -912,9 +868,20 @@ final class ScenarioHarness {
         stationBus.register(new dev.voidcraft.domain.station.WeaponBankFireHandler(registry, weaponBanks, weapons,
                 launchers, seatAim, world.state(), world.blocks(), fireResults));
         stationBus.register(new dev.voidcraft.domain.station.PointDefenseModeAllHandler(registry, pointDefense));
-        stationBus.register(new SensorModeHandler(registry, new ComponentCommands(registry)));
+        var scans = new dev.voidcraft.domain.station.ScanTargetHandler(
+                sensorSuites, sensorSweep.runtime(), knowledge, targetDesignations);
+        stationProtocol.addLeaseListener(scans);
+        stationBus.register(scans);
+        var scanFocus = new dev.voidcraft.domain.station.ScanFocusHandler(knowledge, sensorSweep);
+        stationProtocol.addLeaseListener(scanFocus);
+        stationBus.register(scanFocus);
+        stationBus.register(new SensorModeHandler(registry, new ComponentCommands(registry),
+                sensorSweep.runtime().surveyLoans()::reclaim));
+        stationBus.register(new FireControlModeHandler(registry, new ComponentCommands(registry)));
         stationBus.register(new TargetSelectionHandler(
                 ObserverDirectory.ofLedger(knowledge), targetSolutions, targetDesignations));
+        stationBus.register(new dev.voidcraft.domain.station.ScienceMarkHandler(
+                ObserverDirectory.ofLedger(knowledge), targetSolutions));
         stationBus.register(new EwarModeHandler(registry, new ComponentCommands(registry)));
         stationBus.register(new TargetReleaseHandler(ObserverDirectory.ofLedger(knowledge), targetDesignations));
         stationBus.register(new TargetSelectionHandler(ObserverDirectory.ofLedger(knowledge), targetSolutions,
@@ -993,7 +960,8 @@ final class ScenarioHarness {
                             public void told(ShipKey ship, String words) {
                                 warpFollowing.told(ship, words);
                             }
-                        }));
+                        }),
+                discoveredSubsystems, targetSolutions);
         courseKeeper = new dev.voidcraft.application.automation.CourseKeeper(
                 new dev.voidcraft.application.automation.CourseKeeper.Ports(
                         stationGateway, world.directory(), knowledge, navigableContacts, helm,
@@ -1054,6 +1022,7 @@ final class ScenarioHarness {
                 Optional.of(navigableContacts));
         alertConditions = new ShipAlertConditions(shipConditions);
         bridgeStatus.attachEngagements(engageAll);
+        bridgeStatus.attachTargeting(targetSolutions);
         automationRules = new dev.voidcraft.application.automation.ShipAutomationRules(
                 new dev.voidcraft.application.automation.ShipAutomationRules.Ports(stationGateway, stations,
                         world.directory(), automationBook,
@@ -1227,6 +1196,7 @@ final class ScenarioHarness {
         time("P6 flight.solve", () -> flight.solve(world.directory(), tick));
         time("P7 iff.refresh", () -> iff.refresh(tick));
         time("P7 sensors.tick", () -> sensorDriver.tick(tick));
+        time("P7 hullSilhouettes.tick", () -> hullSilhouettes.tick(tick));
         time("P7 locks.tick", () -> locks.tick(tick));
         for (ShipHandle ship : world.directory().activeShips()) {
             time("P8 weapons.resolveFire", () -> weapons.resolveFire(ship, tick));

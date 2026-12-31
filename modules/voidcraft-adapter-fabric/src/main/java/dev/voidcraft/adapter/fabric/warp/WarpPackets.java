@@ -31,11 +31,15 @@ public final class WarpPackets {
     public static final ResourceLocation BREACH = new ResourceLocation("voidcraft", "warp_breach");
     /** ADR-0187 C9: the Helm chase page, built for each crew from their own scanner and pursuit. */
     public static final ResourceLocation CHASE = new ResourceLocation("voidcraft", "warp_chase");
+    /** ADR-0193: what a crew's charting instruments have read ahead of her in warp, from the charts only. */
+    public static final ResourceLocation SURVEY = new ResourceLocation("voidcraft", "warp_survey");
 
     private static final dev.voidcraft.contract.warp.WarpChaseCodec CHASE_CODEC =
             new dev.voidcraft.contract.warp.WarpChaseCodec();
     private static final dev.voidcraft.contract.warp.WarpScanCodec SCAN_CODEC =
             new dev.voidcraft.contract.warp.WarpScanCodec();
+    private static final dev.voidcraft.contract.warp.WarpSurveyCodec SURVEY_CODEC =
+            new dev.voidcraft.contract.warp.WarpSurveyCodec();
 
     private static final WarpCodec CODEC = new WarpCodec();
 
@@ -126,6 +130,36 @@ public final class WarpPackets {
         FriendlyByteBuf buffer = PacketByteBufs.create();
         write(buffer, picture);
         ServerPlayNetworking.send(player, SCAN, buffer);
+        return true;
+    }
+
+    /** Reads a survey-ahead picture, strictly. */
+    public static dev.voidcraft.contract.warp.WarpSurveyProjection readSurvey(FriendlyByteBuf buffer) {
+        if (buffer.readableBytes() > dev.voidcraft.contract.warp.WarpSurveyCodec.MAX_BYTES + 5) {
+            throw new IllegalArgumentException("warp survey picture exceeds its budget");
+        }
+        var picture = SURVEY_CODEC.decode(
+                buffer.readByteArray(dev.voidcraft.contract.warp.WarpSurveyCodec.MAX_BYTES));
+        if (buffer.isReadable()) {
+            throw new IllegalArgumentException("trailing warp survey bytes");
+        }
+        return picture;
+    }
+
+    /**
+     * Sends one player their crew's survey-ahead picture, already encoded.
+     *
+     * @param player who
+     * @param picture the picture's bytes
+     * @return whether the player's client accepted the channel and was sent it
+     */
+    public static boolean sendSurvey(ServerPlayer player, byte[] picture) {
+        if (player == null || !ServerPlayNetworking.canSend(player, SURVEY)) {
+            return false;
+        }
+        FriendlyByteBuf buffer = PacketByteBufs.create();
+        write(buffer, picture);
+        ServerPlayNetworking.send(player, SURVEY, buffer);
         return true;
     }
 

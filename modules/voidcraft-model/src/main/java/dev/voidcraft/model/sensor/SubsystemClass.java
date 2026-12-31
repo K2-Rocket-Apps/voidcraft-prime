@@ -35,7 +35,7 @@ public enum SubsystemClass {
     /** A propulsion actuator: a main engine or a maneuvering thruster. */
     PROPULSION,
 
-    /** Any node of the power network, including generators and storage. */
+    /** Distribution, switching or another unspecialized power node. */
     POWER,
 
     /** A sensor array. */
@@ -48,5 +48,11 @@ public enum SubsystemClass {
     DOOR,
 
     /** An electronic-warfare emitter: a jammer array or a decoy launcher. */
-    EWAR
+    EWAR,
+
+    /** A generating node, including a reactor. */
+    POWER_PLANT,
+
+    /** Stored charge, separately targetable from generation. */
+    POWER_STORAGE
 }

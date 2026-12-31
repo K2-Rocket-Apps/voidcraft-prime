@@ -146,6 +146,8 @@ The systems added after the first catalog are reached through these tools:
 | Collision warning and last impact (#685) | `helm_status` (`lastImpact`, `warning`) | none: reading only; no automatic evasion |
 | Shields | `shield_status` | `shield_reinforce`, `shield_window_policy` |
 | Transporter power | `transporter_status` | `transporters_power` (Engineering), `transporter_standby` |
+| Scanning in space (ADR-0184) | `survey_log` (her own survey log by bearing and distance, her charting reach and flare horizon; SENSORS seats) | none: the instruments have no console keys |
+| Fire-control arrays (ADR-0192) | none: the tool refuses by name when none is fitted | `fire_control_mode` (passive, active, focused; optional array number): Tactical's `sensor.set_fire_control_mode`, one command per array. The structural scanner is Science's, through `sensor_mode` |
 
 `navigation_set_route` asks the star map for the destination's routes from the ship's own charts and confirms the one
 it offers, with the catalog revision and digest it was planned under, so the handler confirms that route or answers
@@ -158,8 +160,11 @@ reached: transporter scans and pattern locks, inhibitor modes, EWAR modes, per-c
 barrages, answering one window request, and the drone tab's task assignment, fabrication and behaviour weights. Each
 needs a numbering Lumen can be shown first.
 
-The catalog is 72 tools, about 30,300 characters (`LumenCatalogBoundsTest` keeps it within two thirds of the
-client's 48,000-character cut, and within the cut with every tool offered as unavailable).
+The catalog is 75 tools, 31,849 characters (names, descriptions and parameter schemas, as `LumenCatalogBoundsTest`
+counts them on 2026-12-31). The test keeps it within two thirds of the client's 48,000-character cut, 32,000, and within
+the cut with every tool offered as unavailable. That leaves 151 characters: a new tool needs room made for it first,
+by folding a key into its family's tool as a choice or by shortening text that is not needed to call a tool rightly,
+never by raising the bound.
 
 ### The typed console
 
@@ -813,3 +818,13 @@ What has **not** been verified:
 - A GPU on Linux or macOS, an Intel or discrete AMD GPU, or Gemma 4 12B on any GPU: the GPU runs above were on one
   Windows laptop, with E2B and E4B only.
 - How a model on the GPU that draws the game affects the game's frame time.
+
+## Tactical targeting and scan focus
+
+Use `weapons_designate` with the operating seat's own `contact_token`. The extra `aim` choices
+`defense`, `support` and `ewar` select scanned groups. `disable_ship` starts with generation and
+`spread_ship` distributes shots within that priority. Both are disable orders. Firing is a separate action.
+Use `sensor_mode` with `mode=focus`, the Science seat's contact token and a region from 0 through 5.
+Omitting the region returns focus to automatic selection. Science's MARK FOR TACTICAL is `sensor_mode` with
+`mode=mark`, the contact token and the disclosed part's `subsystem_index`; without the index it clears the mark. The [playtest guide](../verification/tactical-holo/PLAYTEST.md)
+lists the operator-only commands for comparing the server's observations with the console.

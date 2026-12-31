@@ -218,16 +218,62 @@ public final class NavigationService {
      * @return how many chart levels rose
      */
     public int survey(ShipKey ship) {
+        return survey(ship, InstrumentReach.NONE);
+    }
+
+    /**
+     * The plain survey, carried further by the ship's working survey instruments (ADR-0184 D5).
+     *
+     * @param ship the ship
+     * @param reach what her instruments add
+     * @return how many levels rose
+     */
+    public int survey(ShipKey ship, InstrumentReach reach) {
+        Objects.requireNonNull(reach, "reach");
         long now = tick();
         Optional<RouteOrigin> origin = locator.originOf(ship, now);
         if (origin.isEmpty()) {
             return 0;
         }
-        int raised = new NavigationSurvey(catalog, knowledge, space).observe(ship, origin.get(), now);
+        int raised = new NavigationSurvey(catalog, knowledge, space).observe(ship, origin.get(), now, reach);
         if (raised > 0) {
             plans.revalidate(catalog, knowledge);
         }
         return raised;
+    }
+
+    /**
+     * What her instruments would read of the system at the end of her lane while she is in warp (master plan R10):
+     * nothing is raised. See {@link NavigationSurvey#planAhead}.
+     *
+     * @param ship the ship
+     * @param system the system she is bound for
+     * @param arrival where she will come out
+     * @param reach what her instruments read
+     * @return what they would raise, in order
+     */
+    public List<NavigationSurvey.Raise> planAhead(ShipKey ship, CelestialKey system,
+            dev.voidcraft.model.space.WorldPoint arrival, InstrumentReach reach) {
+        return new NavigationSurvey(catalog, knowledge, space).planAhead(ship, system, arrival, tick(), reach);
+    }
+
+    /**
+     * Raises what a survey ahead has read, and checks every confirmed route once if anything rose.
+     *
+     * @param ship the ship
+     * @param raises what was read
+     * @return those whose own level rose
+     */
+    public List<NavigationSurvey.Raise> learn(ShipKey ship, List<NavigationSurvey.Raise> raises) {
+        Objects.requireNonNull(raises, "raises");
+        if (raises.isEmpty()) {
+            return List.of();
+        }
+        List<NavigationSurvey.Raise> rose = new NavigationSurvey(catalog, knowledge, space).learn(ship, raises);
+        if (!rose.isEmpty()) {
+            plans.revalidate(catalog, knowledge);
+        }
+        return rose;
     }
 
     /**

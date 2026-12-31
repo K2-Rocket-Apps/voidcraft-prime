@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fabric.tractor.TractorIds;
+import dev.voidcraft.bootstrap.ProductionWiring;
 import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
 import dev.voidcraft.domain.damage.ProductionMaterialCatalog;
 import dev.voidcraft.domain.tractor.TractorDiscoveryRules;
@@ -95,9 +96,14 @@ class TractorBlockRegistrationTest {
                 "dev", "voidcraft", "bootstrap", "VoidcraftBootstrap.java");
         assertTrue(source.contains("TractorRegistrations.registerAll()"),
                 "without this no player can place an emitter");
-        assertTrue(source.contains("TractorDiscoveryRules.registerInto(discoveryCatalog)"),
-                "without this a placed emitter is a decorative cube the domain never sees");
-        assertTrue(source.contains("TractorTypes.registerInto(componentTypes)"),
+        // c93293e5d: the rules and type are in the one list the composition root composes from.
+        ProductionWiring.assertTheRootComposesFromTheOneList(source);
+        for (var block : java.util.List.of(TractorTypes.EMITTER_BLOCK, TractorTypes.EMITTER_LIGHT_BLOCK,
+                TractorTypes.EMITTER_CAPITAL_BLOCK)) {
+            ProductionWiring.assertDiscovered(block, TractorTypes.EMITTER,
+                    "without this a placed " + block + " is a decorative cube the domain never sees");
+        }
+        ProductionWiring.assertRegistered(TractorTypes.EMITTER,
                 "without this the registry refuses the component the rule authors");
     }
 

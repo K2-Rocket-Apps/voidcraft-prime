@@ -17,9 +17,15 @@ same grade ladder as the five Endeavours (`ResolutionRefit`, through `EndeavourR
 
 Spawn one with `/voidcraftdev ship spawn resolution` (or `resolution2` to `resolution5`). She is also in the sandbox
 ship picker (`scenario sandbox ship resolution`) and in the scenario cast catalog (`CastHull.RESOLUTION` to
-`RESOLUTION_5`). Below supercapital her cores and her trunk along `x = 0, y = 1, z = -13..-4` are fitted a class up
-(capital cores, a supercapital conduit). The setup engineer leaves capital cores at their full rating and sets
-supercapital and strategic cores to the watts they can cool (`CombatSteps.capReactors`).
+`RESOLUTION_5`). Below supercapital her cores and her trunk under them, along `x = 0, z = -13..-4` in both decks'
+floors (`y = 1` and `y = 5`), are fitted a class up (capital cores, a supercapital conduit). The setup engineer leaves
+capital cores at their full rating and sets supercapital and strategic cores to the watts they can cool
+(`CombatSteps.capReactors`).
+
+The upper trunk was added on 2026-12-31. Once her survey instruments were really built, Resolution 2's guns, coils,
+cores and scanners drew 11,566 W on the upper grid's plain trunk, rated 8,096 W, and about 18,300 W on the two grids
+joined, rated 17,536 W. The joined grid stressed her tie until it tripped, and then the upper grid alone was over its
+rating. Ten supercapital cells add 4,800 W to each grid's rating (`WarpPowerBudgetTest`, `ResolutionPowerTest`).
 
 "Demand at full charge" is every gun charging at its full rate, each launcher and point defense engaging, life
 support at full draw and the planned sensors below. Shields are not in it.

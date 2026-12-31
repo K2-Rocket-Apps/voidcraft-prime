@@ -50,7 +50,7 @@ public final class SubsystemCatalog {
         classes.forEach((capability, subsystemClass) -> copy.put(
                 Objects.requireNonNull(capability, "capability"),
                 Objects.requireNonNull(subsystemClass, "subsystemClass")));
-        this.classes = Map.copyOf(copy);
+        this.classes = java.util.Collections.unmodifiableMap(copy);
     }
 
     /**
@@ -75,6 +75,14 @@ public final class SubsystemCatalog {
         Set<CapabilityId> declared = registry.capabilitiesOf(record);
         for (Map.Entry<CapabilityId, SubsystemClass> entry : classes.entrySet()) {
             if (declared.contains(entry.getKey())) {
+                if (entry.getValue() == SubsystemClass.POWER) {
+                    if (record.typeId().equals(PowerTypes.GENERATOR)) {
+                        return SubsystemClass.POWER_PLANT;
+                    }
+                    if (record.typeId().equals(PowerTypes.STORAGE)) {
+                        return SubsystemClass.POWER_STORAGE;
+                    }
+                }
                 return entry.getValue();
             }
         }

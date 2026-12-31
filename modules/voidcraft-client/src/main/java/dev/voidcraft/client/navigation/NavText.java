@@ -94,6 +94,7 @@ public final class NavText {
             case UNCHARTED -> "uncharted";
             case CHARTED -> "charted, not surveyed";
             case SURVEYED -> "surveyed";
+            case RESOLVED -> "surveyed, resolved";
         };
     }
 

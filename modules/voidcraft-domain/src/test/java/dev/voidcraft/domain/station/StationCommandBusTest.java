@@ -184,6 +184,10 @@ class StationCommandBusTest {
         bus.register(new RecordingHandler(StationCommandKinds.DRONE_FABRICATE));
         bus.register(new RecordingHandler(StationCommandKinds.DRONE_CANCEL_FABRICATION));
         bus.register(new RecordingHandler(StationCommandKinds.DRONE_SERVICE));
+        bus.register(new RecordingHandler(StationCommandKinds.SENSOR_MARK_SUBSYSTEM));
+        bus.register(new RecordingHandler(StationCommandKinds.SENSOR_SET_FIRE_CONTROL_MODE));
+        bus.register(new RecordingHandler(StationCommandKinds.SENSOR_SCAN_TARGET));
+        bus.register(new RecordingHandler(StationCommandKinds.SENSOR_SET_SCAN_FOCUS));
         bus.register(new RecordingHandler(StationCommandKinds.POWER_RELEASE_LIFE_SUPPORT_LOCK));
         bus.register(new RecordingHandler(StationCommandKinds.TRACTOR_SET_SWITCH));
         bus.register(new RecordingHandler(StationCommandKinds.TRACTOR_SET_AUTO_LEVEL));
@@ -526,6 +530,10 @@ class StationCommandBusTest {
             narrowBus.register(new RecordingHandler(StationCommandKinds.DRONE_FABRICATE));
             narrowBus.register(new RecordingHandler(StationCommandKinds.DRONE_CANCEL_FABRICATION));
             narrowBus.register(new RecordingHandler(StationCommandKinds.DRONE_SERVICE));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.SENSOR_MARK_SUBSYSTEM));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.SENSOR_SET_FIRE_CONTROL_MODE));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.SENSOR_SCAN_TARGET));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.SENSOR_SET_SCAN_FOCUS));
             narrowBus.register(new RecordingHandler(StationCommandKinds.POWER_RELEASE_LIFE_SUPPORT_LOCK));
             narrowBus.register(new RecordingHandler(StationCommandKinds.TRACTOR_SET_SWITCH));
             narrowBus.register(new RecordingHandler(StationCommandKinds.TRACTOR_SET_AUTO_LEVEL));

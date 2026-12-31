@@ -107,8 +107,7 @@ public record ContactProjection(
                 throw new IllegalArgumentException(
                         entry.field() + " is not disclosed at " + tier);
             }
-            if (row.requiredDomain().isPresent()
-                    && !grants.contains(row.requiredDomain().get())) {
+            if (!row.admits(grants)) {
                 throw new IllegalArgumentException(
                         entry.field() + " requires the " + row.requiredDomain().get()
                                 + " domain, which this observer does not hold");

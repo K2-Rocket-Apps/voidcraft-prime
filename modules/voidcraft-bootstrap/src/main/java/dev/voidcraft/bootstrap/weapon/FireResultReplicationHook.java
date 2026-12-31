@@ -133,7 +133,8 @@ public final class FireResultReplicationHook implements TacticalFireFeedback {
             frame.put(ship, List.copyOf(seats));
         }
         ledger.retainOnly(open);
-        int published = coordinator.publish(frame, ledger::resultsOf, ledger::salvoOf, new Sink());
+        int published = coordinator.publish(frame, ledger::resultsOf, ledger::salvoOf,
+                ledger::bankImpactOf, new Sink());
         engineIds.keySet().removeIf(ship -> !active.contains(ship));
         return published;
     }

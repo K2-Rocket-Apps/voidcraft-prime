@@ -1637,6 +1637,24 @@
       }
     ]
   },
+  "tactical.pickblock": {"subtitle": "subtitles.voidcraft.tactical.pickblock", "sounds": ["voidcraft:tactical/pickblock"]},
+  "tactical.picksys": {"subtitle": "subtitles.voidcraft.tactical.picksys", "sounds": ["voidcraft:tactical/picksys"]},
+  "tactical.pickzone": {"subtitle": "subtitles.voidcraft.tactical.pickzone", "sounds": ["voidcraft:tactical/pickzone"]},
+  "tactical.picknet": {"subtitle": "subtitles.voidcraft.tactical.picknet", "sounds": ["voidcraft:tactical/picknet"]},
+  "tactical.pickship": {"subtitle": "subtitles.voidcraft.tactical.pickship", "sounds": ["voidcraft:tactical/pickship"]},
+  "tactical.scanned": {"subtitle": "subtitles.voidcraft.tactical.scanned", "sounds": ["voidcraft:tactical/scanned"]},
+  "tactical.lock": {"subtitle": "subtitles.voidcraft.tactical.lock", "sounds": ["voidcraft:tactical/lock"]},
+  "tactical.beam": {"subtitle": "subtitles.voidcraft.tactical.beam", "sounds": ["voidcraft:tactical/beam"]},
+  "tactical.torp": {"subtitle": "subtitles.voidcraft.tactical.torp", "sounds": ["voidcraft:tactical/torp"]},
+  "tactical.partdead": {"subtitle": "subtitles.voidcraft.tactical.partdead", "sounds": ["voidcraft:tactical/partdead"]},
+  "tactical.partoff": {"subtitle": "subtitles.voidcraft.tactical.partoff", "sounds": ["voidcraft:tactical/partoff"]},
+  "tactical.shieldhit": {"subtitle": "subtitles.voidcraft.tactical.shieldhit", "sounds": ["voidcraft:tactical/shieldhit"]},
+  "tactical.fire": {"subtitle": "subtitles.voidcraft.tactical.fire", "sounds": ["voidcraft:tactical/fire"]},
+  "tactical.cut": {"subtitle": "subtitles.voidcraft.tactical.cut", "sounds": ["voidcraft:tactical/cut"]},
+  "tactical.hold": {"subtitle": "subtitles.voidcraft.tactical.hold", "sounds": ["voidcraft:tactical/hold"]},
+  "tactical.disabled": {"subtitle": "subtitles.voidcraft.tactical.disabled", "sounds": ["voidcraft:tactical/disabled"]},
+  "tactical.shielddown": {"subtitle": "subtitles.voidcraft.tactical.shielddown", "sounds": ["voidcraft:tactical/shielddown"]},
+  "tactical.hullhit": {"subtitle": "subtitles.voidcraft.tactical.hullhit", "sounds": ["voidcraft:tactical/hullhit"]},
   "power.breaker_open": {
     "subtitle": "subtitles.voidcraft.power.breaker_open",
     "sounds": [

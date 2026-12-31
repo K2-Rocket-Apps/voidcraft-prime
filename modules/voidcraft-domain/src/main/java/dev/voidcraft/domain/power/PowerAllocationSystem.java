@@ -8,6 +8,7 @@ import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.pointdefense.PointDefenseTypes;
 import dev.voidcraft.domain.ewar.EwarTypes;
 import dev.voidcraft.domain.sensor.SensorTypes;
+import dev.voidcraft.domain.survey.SurveyInstrumentTypes;
 import dev.voidcraft.domain.propulsion.ThrusterExtension;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
@@ -832,6 +833,21 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                             + extra.getOrDefault(node, 0),
                     ranks.getOrDefault(node, PowerPriority.NORMAL)));
         }
+        // A survey instrument (plan 8.4) is a continuous load like an array: running or not.
+        for (ComponentRecord record
+                : components.byCapability(ship, SurveyInstrumentTypes.SURVEY_INSTRUMENT)) {
+            if (record.operatingState() == ComponentOperatingState.INOPERATIVE
+                    || record.operatingState() == ComponentOperatingState.DESTROYED) {
+                continue;
+            }
+            int rated = SurveyInstrumentTypes.rowOf(record).map(row -> row.tuning().powerDrawWatts()).orElse(0);
+            if (rated == 0) {
+                continue;
+            }
+            PowerNodeId node = PowerNodeId.ofComponent(record.key());
+            loads.add(new PowerAttachedLoad(record.key(), record.placement().cell(),
+                    rated + extra.getOrDefault(node, 0), ranks.getOrDefault(node, PowerPriority.NORMAL)));
+        }
         // A hull camera is a continuous presentation instrument like a sensor array: it must be
         // served on the authority that selected it, not inferred from what this client can see.
         // Keeping it an attached load means the camera shares topology with the installed power
@@ -1410,6 +1426,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                 || record.typeId().equals(PointDefenseTypes.MOUNT)
                 || record.typeId().equals(LauncherTypes.LAUNCHER_MOUNT)
                 || SensorTypes.tuningOf(record.typeId()).isPresent()
+                || SurveyInstrumentTypes.isInstrument(record.typeId())
                 || HullCameraTypes.tuningOf(record.typeId()).isPresent()
                 || GravityGeneratorTypes.tuningOf(record).isPresent()
                 || ComputerCoreTypes.isCore(record)
@@ -1457,6 +1474,10 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
             // decision in every respect but which direction it points, and a crew whose reactor is
             // struggling should lose its jamming and its scanning together rather than discover
             // that one of the two quietly outranked the guns.
+            return PowerPriority.NORMAL;
+        }
+        if (SurveyInstrumentTypes.isInstrument(record.typeId())) {
+            // A survey instrument sheds with the arrays it works beside (plan 8.4).
             return PowerPriority.NORMAL;
         }
         if (SensorTypes.tuningOf(record.typeId()).isPresent()) {

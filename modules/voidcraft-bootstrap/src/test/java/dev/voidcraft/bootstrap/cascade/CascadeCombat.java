@@ -325,7 +325,19 @@ final class CascadeCombat {
                 dev.voidcraft.domain.station.FireCommandObserver.NONE, dev.voidcraft.domain.firecontrol.SeatAim.NONE));
         bus.register(new LauncherFireHandler(harness.registry, harness.launchers));
         bus.register(new PointDefenseModeHandler(harness.registry, pointDefense));
-        bus.register(new SensorModeHandler(harness.registry, new ComponentCommands(harness.registry)));
+        var scans = new dev.voidcraft.domain.station.ScanTargetHandler(
+                harness.sensorSuites, harness.sensorSweep.runtime(), harness.knowledge, harness.targetDesignations);
+        protocol.addLeaseListener(scans);
+        bus.register(scans);
+        var scanFocus = new dev.voidcraft.domain.station.ScanFocusHandler(harness.knowledge, harness.sensorSweep);
+        protocol.addLeaseListener(scanFocus);
+        bus.register(scanFocus);
+        bus.register(new SensorModeHandler(harness.registry, new ComponentCommands(harness.registry),
+                harness.sensorSweep.runtime().surveyLoans()::reclaim));
+        bus.register(new dev.voidcraft.domain.station.FireControlModeHandler(
+                harness.registry, new ComponentCommands(harness.registry)));
+        bus.register(new dev.voidcraft.domain.station.ScienceMarkHandler(
+                ObserverDirectory.ofLedger(harness.knowledge), harness.targetSolutions));
         bus.register(new TargetSelectionHandler(
                 ObserverDirectory.ofLedger(harness.knowledge), harness.targetSolutions, harness.targetDesignations));
         bus.register(new EwarModeHandler(harness.registry, new ComponentCommands(harness.registry)));
