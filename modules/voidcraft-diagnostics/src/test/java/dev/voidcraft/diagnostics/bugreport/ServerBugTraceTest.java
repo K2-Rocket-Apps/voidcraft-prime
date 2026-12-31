@@ -38,6 +38,17 @@ class ServerBugTraceTest {
     private final ServerBugTrace trace = new ServerBugTrace();
 
     @Test
+    void anUnusedActionCannotCrossIntoTheNextRecording() {
+        assertTrue(trace.start(PILOT, true, ServerBugTrace.Scope.NORMAL, 1));
+        trace.action(PILOT, 77);
+        trace.stop(PILOT, 1);
+        trace.nextBatch(PILOT, 1);
+        trace.endTick();
+        assertTrue(trace.start(PILOT, true, ServerBugTrace.Scope.NORMAL, 2));
+        assertEquals(0, trace.beginButton(PILOT, BugTraceEvent.builder("server.button", 2)));
+    }
+
+    @Test
     void aPressIsJoinedToItsSubmitAndItsDrain() {
         assertTrue(trace.start(PILOT, true, ServerBugTrace.Scope.NORMAL, 10));
         trace.action(PILOT, 77);
@@ -82,10 +93,22 @@ class ServerBugTraceTest {
         assertTrue(trace.nextBatch(OTHER, 3).isEmpty());
     }
 
+    /** The tag and its press are two packets: a tick may end between them. */
     @Test
-    void aTagNotUsedInItsTickAttributesNothing() {
+    void aTagThatCameJustBeforeATickEndedReachesItsPress() {
+        trace.start(PILOT, true, ServerBugTrace.Scope.NORMAL, 1);
+        trace.action(PILOT, 549);
+        trace.endTick();
+        assertEquals(549, trace.beginButton(PILOT, BugTraceEvent.builder("server.button", 2)));
+        trace.endButton();
+        assertEquals(0, trace.beginButton(PILOT, BugTraceEvent.builder("server.button", 2)));
+    }
+
+    @Test
+    void aTagNotUsedByTheEndOfTheNextTickAttributesNothing() {
         trace.start(PILOT, true, ServerBugTrace.Scope.NORMAL, 1);
         trace.action(PILOT, 5);
+        trace.endTick();
         trace.endTick();
         assertEquals(0, trace.beginButton(PILOT, BugTraceEvent.builder("server.button", 2)));
         trace.endButton();

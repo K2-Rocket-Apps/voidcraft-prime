@@ -2,7 +2,7 @@ package dev.voidcraft.bootstrap.power;
 
 import dev.voidcraft.adapter.fabric.audio.ShipCuePacket;
 import dev.voidcraft.adapter.fabric.power.PowerPanelNetwork;
-import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.bootstrap.engine.ShipApi;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
 import dev.voidcraft.domain.power.PowerNetworkSystem;
@@ -54,7 +54,7 @@ public final class PowerCueProjection {
     }
 
     /** Sends the cues; the planning above it needs no server. */
-    public record Sink(MinecraftServer server, VsShipAdapter ships, ComponentRegistry registry,
+    public record Sink(MinecraftServer server, ShipApi ships, ComponentRegistry registry,
             StationRegistry stations) {}
 
     private final Map<ShipKey, Boolean> lockWas = new HashMap<>();

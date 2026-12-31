@@ -6,12 +6,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voidcraft.adapter.vs.client.warp.VsWarpRenderMotion;
-import dev.voidcraft.adapter.vs.client.warp.WarpRenderMatrix;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.client.farhull.FarHullOwnership;
 import dev.voidcraft.client.farhull.FarHullPose;
 import dev.voidcraft.client.farhull.FarHullStore;
 import dev.voidcraft.contract.farhull.FarHullWire;
+import dev.voidcraft.contract.warp.WarpRenderMotion;
 import dev.voidcraft.model.farhull.FarHullEntry;
 import dev.voidcraft.model.farhull.FarHullLevel;
 import dev.voidcraft.model.space.ModelPoint;
@@ -42,10 +42,24 @@ class FarHullWarpsTest {
     private static final long B = 12;
     private static final double SECOND = 1e9;
 
+    @Test
+    void warpMovesThePivotAndRollsTheScaledAxesBeforeTurningToWorld() {
+        // A quarter turn about Y maps port (+X) to -Z and bow (+Z) to +X.
+        // The roll maps port to up and up to starboard. It does not rotate the pivot offset.
+        Vector3d pivot = new Vector3d(7, 11, 13);
+        Matrix4d world = ClientShips.engine().warpToWorld(new Vector3d(100, 200, 300), pivot,
+                new Quaterniond().rotationY(Math.PI / 2), new Vector3d(2, 3, 4),
+                new double[] {2, 3, 4, 5, 1, Math.PI / 2}, new Matrix4d());
+        assertTrue(world.transformPosition(new Vector3d(pivot)).equals(new Vector3d(116, 209, 296), 1e-9));
+        assertTrue(world.transformDirection(new Vector3d(1, 0, 0)).equals(new Vector3d(0, 2, 0), 1e-9));
+        assertTrue(world.transformDirection(new Vector3d(0, 1, 0)).equals(new Vector3d(0, 0, 3), 1e-9));
+        assertTrue(world.transformDirection(new Vector3d(0, 0, 1)).equals(new Vector3d(20, 0, 0), 1e-9));
+    }
+
     /** A stand-in for Valkyrien Skies and the stealth rule. */
     private static final class Engine implements FarHullWarps.Engine {
         final Map<Long, Double> loaded = new HashMap<>();
-        final Map<Long, VsWarpRenderMotion.Motion> moving = new HashMap<>();
+        final Map<Long, WarpRenderMotion> moving = new HashMap<>();
         final Set<Long> hidden = new HashSet<>();
         boolean passDraws = true;
 
@@ -65,7 +79,7 @@ class FarHullWarpsTest {
         }
 
         @Override
-        public boolean start(long id, VsWarpRenderMotion.Motion motion) {
+        public boolean start(long id, WarpRenderMotion motion) {
             if (!loaded(id)) {
                 return false;
             }
@@ -85,7 +99,7 @@ class FarHullWarpsTest {
     }
 
     /** A motion of fixed offsets, ended by hand. */
-    private static final class Fixed implements VsWarpRenderMotion.Motion {
+    private static final class Fixed implements WarpRenderMotion {
         double[] offsets;
         final boolean holds;
 
@@ -239,7 +253,7 @@ class FarHullWarpsTest {
             assertTrue(warps.start(A, new Fixed(true, o), false, at(1)));
             FarHullWarps.Moving m = warps.frame(at(1), 1).get(0);
             Matrix4d far = FarHullWarps.toWorld(m.pose(), m.offsets(), new Matrix4d());
-            Matrix4d engine = WarpRenderMatrix.toWorld(new Vector3d(HERE.x(), HERE.y(), HERE.z()),
+            Matrix4d engine = ClientShips.engine().warpToWorld(new Vector3d(HERE.x(), HERE.y(), HERE.z()),
                     new Vector3d(100.5, 64.5, 200.5), TURNED, new Vector3d(1, 1, 1), o, new Matrix4d());
             assertTrue(far.equals(engine, 1e-6), "far " + far + " engine " + engine);
             // At rest it is the far pass's own pose: her anchor at her world anchor, turned.

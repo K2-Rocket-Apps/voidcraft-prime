@@ -5,8 +5,8 @@ import com.mojang.math.Axis;
 import dev.voidcraft.adapter.fabric.audio.CombatSounds;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactClientState;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.collision.CollisionEventNetworking;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.audio.CombatAudio;
 import dev.voidcraft.client.audio.CuePlay;
 import dev.voidcraft.client.collision.CollisionClientSettings;
@@ -265,7 +265,7 @@ public final class CollisionAudioClient {
         }
         for (Map.Entry<CollisionVoiceGate.Key, Grind> entry : List.copyOf(GRINDS.entrySet())) {
             Grind grind = entry.getValue();
-            Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(client.level,
+            Optional<Matrix4dc> transform = ClientShips.engine().renderShipToWorld(client.level,
                     entry.getKey().engineId());
             if (transform.isEmpty()) {
                 for (CollisionScrapeLoops.Stop stop : LOOPS.shipGone(entry.getKey().engineId(), tick)) {
@@ -292,7 +292,7 @@ public final class CollisionAudioClient {
         if (stop.cause() == CollisionScrapeLoops.StopCause.RESET || client.level == null) {
             return;
         }
-        VsClientShipTransforms.renderShipToWorld(client.level, stop.key().engineId()).ifPresent(transform -> {
+        ClientShips.engine().renderShipToWorld(client.level, stop.key().engineId()).ifPresent(transform -> {
             Vector3d at = transform.transformPosition(new Vector3d(grind.x(), grind.y(), grind.z()));
             double level = Math.min(1.0, AccessibilityHolder.get().scaleVolume(0.6) * settings.volume());
             if (level > 0) {

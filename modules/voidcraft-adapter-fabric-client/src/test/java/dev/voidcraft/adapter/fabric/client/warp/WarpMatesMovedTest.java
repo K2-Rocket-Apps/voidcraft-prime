@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Where {@link WarpMates#moved} puts a point of a hull: her move along her own axes, her stretch along her bow and her
- * roll about it, all about her middle, in the order {@code VsWarpRenderMotion} gives a ship (stretch, then roll, then
+ * roll about it, all about her middle, in the order {@code WarpRenderMotion} gives a ship (stretch, then roll, then
  * the move). Every expected point is worked out by hand. Pure, no game.
  */
 class WarpMatesMovedTest {

@@ -11,9 +11,8 @@ import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.client.space.SpaceVisualSettings;
-import dev.voidcraft.adapter.vs.client.defense.VsShipHide;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.model.space.BlockRegion;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -184,7 +183,7 @@ final class WarpHullModel {
         hull.used = now;
         try {
             if (hull.making == null) {
-                Optional<BlockRegion> extent = VsClientShipTransforms.blockExtent(level, ship);
+                Optional<BlockRegion> extent = ClientShips.engine().blockExtent(level, ship);
                 boolean fresh = extent.isPresent() && !extent.get().equals(hull.box);
                 boolean stale = hull.changed && now - hull.built > AGAIN_NANOS
                         || hull.came != 0 && now - hull.came > SETTLE_NANOS;
@@ -717,7 +716,7 @@ final class WarpHullModel {
 
     /** @return where she is drawn now, ship space to the world */
     static Optional<Matrix4dc> toWorld(Level level, long ship) {
-        return elsewhere != null ? Optional.of(elsewhere) : VsClientShipTransforms.renderShipToWorld(level, ship);
+        return elsewhere != null ? Optional.of(elsewhere) : ClientShips.engine().renderShipToWorld(level, ship);
     }
 
     /** Draws with her hull at {@code toWorld}, whether or not she is there, or here at all. */
@@ -740,7 +739,7 @@ final class WarpHullModel {
      */
     static void draw(WorldRenderContext context, Long ship, java.util.function.Consumer<ShaderInstance> light,
             double amount) {
-        if (ship == null || RenderPass.secondary() || VsShipHide.hides(ship)) {
+        if (ship == null || RenderPass.secondary() || ClientShips.engine().hides(ship)) {
             return;
         }
         Level level = Minecraft.getInstance().level;
