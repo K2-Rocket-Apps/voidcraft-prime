@@ -46,10 +46,13 @@ public record StepInput(List<ForceFrame> forces, BreakRules rules, List<FacePool
         keepAwake = Collections.unmodifiableSortedMap(new TreeMap<>((Map<BodyId, String>) keepAwake));
     }
 
-    /** The same for the next step, when shields and polarized plating spent this in the last one. */
+    /** The region already holds the frames, even if a ship was lost. Only unspent defence carries forward. */
     StepInput after(List<FaceSpent> spent) {
-        return spent.isEmpty() ? this : new StepInput(forces, rules, faces.stream().map(pool -> pool.after(spent))
-                .toList(), nobodyNear, keepAwake, joints);
+        if (spent.isEmpty() && forces.isEmpty()) {
+            return this;
+        }
+        List<FacePool> left = spent.isEmpty() ? faces : faces.stream().map(pool -> pool.after(spent)).toList();
+        return new StepInput(List.of(), rules, left, nobodyNear, keepAwake, joints);
     }
 
     /** The same input with these joints. */

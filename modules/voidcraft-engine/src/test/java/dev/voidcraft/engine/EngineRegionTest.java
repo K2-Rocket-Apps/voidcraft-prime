@@ -15,7 +15,11 @@ import dev.voidcraft.engine.force.ForceFrame;
 import dev.voidcraft.engine.force.Gravity;
 import dev.voidcraft.engine.force.OutsideForce;
 import dev.voidcraft.engine.ground.GroundSource;
+import dev.voidcraft.engine.lab.Approach;
+import dev.voidcraft.engine.lab.LabBody;
+import dev.voidcraft.engine.lab.LabHull;
 import dev.voidcraft.engine.lab.LabTables;
+import dev.voidcraft.engine.lab.Scene;
 import dev.voidcraft.engine.material.MaterialTable;
 import dev.voidcraft.engine.material.Place;
 import dev.voidcraft.model.space.BlockCell;
@@ -53,6 +57,35 @@ class EngineRegionTest {
             region.step(StepInput.NONE);
         }
         return region.view().body(SHIP);
+    }
+
+    @Test
+    void destroyingTheShipWithAForceFrameDoesNotShortenAnotherShipsTick() {
+        EngineRegion region = region(new BodyMotion(new WorldPoint(100, 0, 0), Rotation.IDENTITY,
+                new WorldVector(1, 0, 0), WorldVector.ZERO));
+        Scene impact = Approach.noseToNose(LabHull.box("clod", LabTables.block("minecraft:dirt"), 1, 1, 1),
+                LabHull.box("wall", LabTables.block("voidcraft:capital_armor"), 5, 5, 2), 60, TABLE);
+        BodyId clod = new BodyId(2);
+        for (int index = 0; index < impact.bodies().size(); index++) {
+            LabBody body = impact.bodies().get(index);
+            region.add(BodyStart.hull(new BodyId(index + 2), body.hull().with(TABLE), body.motion()));
+        }
+        region.step(StepInput.NONE);
+        TickResult result = region.tick(StepInput.of(ForceFrame.of(clod, 1, WorldVector.ZERO)));
+        assertFalse(result.steps().get(0).view().bodies().containsKey(clod));
+        assertEquals(4, region.view().body(SHIP).finishedSteps());
+        assertEquals(3, result.steps().size());
+    }
+
+    @Test
+    void rejectingAnUnknownShipDoesNotLeaveAnImpulseForTheNextTick() {
+        EngineRegion region = region(moving(0, 0, 0, WorldVector.ZERO));
+        ForceFrame valid = new ForceFrame(SHIP, 1, WorldVector.ZERO, WorldVector.ZERO, new WorldVector(1000, 0, 0),
+                WorldVector.ZERO);
+        ForceFrame unknown = ForceFrame.of(new BodyId(2), 1, WorldVector.ZERO);
+        assertThrows(IllegalArgumentException.class, () -> region.tick(StepInput.of(valid, unknown)));
+        region.tick(StepInput.NONE);
+        assertEquals(WorldVector.ZERO, region.view().body(SHIP).motion().velocity());
     }
 
     @Test

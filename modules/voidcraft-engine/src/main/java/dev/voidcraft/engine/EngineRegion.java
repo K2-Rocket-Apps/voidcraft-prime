@@ -432,10 +432,14 @@ public final class EngineRegion {
     }
 
     private void take(List<ForceFrame> newer) {
+        // Validate the whole batch first. A stale body must not leave an earlier
+        // ship's impulse waiting for the next tick after this batch is rejected.
+        for (ForceFrame frame : newer) {
+            body(frame.body());
+        }
         for (ForceFrame frame : newer) {
             HeldFrame held = frames.get(frame.body());
             if (held == null || frame.number() > held.frame().number()) {
-                body(frame.body());
                 Outside.Kick due = held == null ? null : held.kick();
                 frames.put(frame.body(), new HeldFrame(frame, config.forceFrameSteps(), new Outside.Kick(
                         AT_ONCE, due == null ? frame.push() : due.push().plus(frame.push()),
