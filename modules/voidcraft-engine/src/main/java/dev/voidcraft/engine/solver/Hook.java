@@ -30,15 +30,20 @@ final class Hook {
         Hook copy = new Hook();
         copy.first = first;
         copy.second = second;
-        copy.firstDrives = firstDrives;
-        // The numbers in an array are never changed, only the array as a whole.
-        copy.place = place;
-        copy.way = way;
-        copy.deepest = deepest;
-        copy.area = area;
-        copy.depth = depth;
-        copy.taken = taken;
+        copy.biteFrom(this);
         return copy;
+    }
+
+    /** The geometry and spent work describe one bite. Transfer them together. */
+    void biteFrom(Hook source) {
+        firstDrives = source.firstDrives;
+        // The numbers in an array are never changed, only the array as a whole.
+        place = source.place;
+        way = source.way;
+        deepest = source.deepest;
+        area = source.area;
+        depth = source.depth;
+        taken = source.taken;
     }
 
     /** The same hook when the second body goes first. */

@@ -163,7 +163,16 @@ public final class RegionSolver {
 
     /** The bodies that lie against a body. */
     public List<BodyId> beside(BodyId body) {
-        return book.beside(body.value()).stream().map(BodyId::new).toList();
+        Set<BodyId> neighbours = new TreeSet<>();
+        book.beside(body.value()).forEach(number -> neighbours.add(new BodyId(number)));
+        for (Joint joint : joints) {
+            if (joint.holds(body)) {
+                neighbours.add(joint.first().body());
+                neighbours.add(joint.second().body());
+            }
+        }
+        neighbours.remove(body);
+        return List.copyOf(neighbours);
     }
 
     /** Forgets what crashes did to these cells of the ground. Returns the bodies that touch one of them. */
@@ -185,6 +194,7 @@ public final class RegionSolver {
         book.forget(body.value());
         marks.forget(body.value());
         stands.forget(body);
+        joints.removeIf(joint -> joint.holds(body));
         shares.forget(body.value());
         shieldsDown.keySet().removeIf(id -> id.body().equals(body));
     }
@@ -1004,6 +1014,9 @@ public final class RegionSolver {
         }
         groups.sort(Comparator.comparing(group -> group.bodies().get(0)));
         joints(input.joints(), held.keySet());
+        // A body can also lose its last block in the step that supplied the line.
+        joints.removeIf(joint -> !bodies.containsKey(joint.first().body())
+                || !bodies.containsKey(joint.second().body()));
         return new Outcome(bodies, changes, groups, outside, fromContacts, left, held, faces(starts, done));
     }
 
