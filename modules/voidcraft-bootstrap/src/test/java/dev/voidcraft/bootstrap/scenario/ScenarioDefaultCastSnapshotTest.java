@@ -30,6 +30,8 @@ class ScenarioDefaultCastSnapshotTest {
 
     private static final UUID PLAYER = UUID.fromString("00000000-0000-0000-0000-000000000136");
 
+    // ambush moved on 2026-12-31: its listing gained exactly carry-to-the-fight, warden-bears-on-b and warden-beam-b
+    // (ADR-0058 Amendment); without those three lines it hashes to the old fb8937d4...
     @ParameterizedTest(name = "{0}")
     @CsvSource({
         "tow, 53778be0fa27f138132914515cb8acef404d99dc2d7868759b1bbfa210f77728",

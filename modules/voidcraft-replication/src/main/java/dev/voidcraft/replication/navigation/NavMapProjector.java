@@ -91,9 +91,14 @@ public final class NavMapProjector {
                 .filter(key -> charted(catalog, knowledge, ship, key));
 
         Optional<CelestialKey> selection = request.selection().filter(key -> charted(catalog, knowledge, ship, key));
-        Destination focus = focusOf(catalog, knowledge, ship, request.focus(), shipPlace);
+        // ADR-0194: the level above the galaxies, once she has charted two.
+        List<CelestialKey> galaxies = catalog.roots().stream()
+                .filter(root -> charted(catalog, knowledge, ship, root)).toList();
+        boolean aboveGalaxies = galaxies.size() >= 2;
+        boolean knownSpace = aboveGalaxies && request.focus().filter(NavMapRequest.KNOWN_SPACE::equals).isPresent();
+        Destination focus = knownSpace ? KNOWN_SPACE : focusOf(catalog, knowledge, ship, request.focus(), shipPlace);
         List<CelestialKey> charted = new ArrayList<>();
-        for (CelestialKey child : catalog.childrenOf(focus.key())) {
+        for (CelestialKey child : knownSpace ? galaxies : catalog.childrenOf(focus.key())) {
             if (charted(catalog, knowledge, ship, child)) {
                 charted.add(child);
             }
@@ -128,8 +133,9 @@ public final class NavMapProjector {
                     lookOf(child).map(look -> look.atmosphereRgb() & 0xFFFFFF).orElse(0)));
         }
 
-        List<NavMapView.MapLane> lanes = new ArrayList<>();
-        for (CelestialKey key : shown) {
+        List<NavMapView.MapLane> lanes = knownSpace ? betweenGalaxies(catalog, knowledge, ship, index)
+                : new ArrayList<>();
+        for (CelestialKey key : knownSpace ? List.<CelestialKey>of() : shown) {
             for (Lane lane : catalog.lanesOf(key)) {
                 Integer from = index.get(lane.from());
                 Integer to = index.get(lane.to());
@@ -140,24 +146,28 @@ public final class NavMapProjector {
                 if (level == ChartLevel.UNCHARTED) {
                     continue;
                 }
-                boolean blocked = lane.details().disclosedFeatures(level).stream().anyMatch(feature ->
-                        feature.state() == KnowledgeState.KNOWN && feature.blocking()
-                                && feature.category() == dev.voidcraft.model.navigation.FeatureCategory.OBSTACLE);
-                lanes.add(new NavMapView.MapLane(from, to, level, blocked));
+                lanes.add(new NavMapView.MapLane(from, to, level, blocked(lane, level), lane.requiredDrive()));
             }
         }
 
         // Only charted ancestors: an uncharted region above a charted system is not disclosed by the breadcrumb.
-        List<NavMapView.Place> breadcrumb = catalog.ancestorsOf(focus.key()).stream()
-                .map(key -> catalog.destination(key).orElseThrow())
-                .filter(ancestor -> knowledge.levelOf(ship, ancestor) != ChartLevel.UNCHARTED)
-                .map(ancestor -> place(ancestor, knowledge.levelOf(ship, ancestor)))
-                .limit(NavMapView.MAX_BREADCRUMB).toList();
+        // ADR-0194: with two galaxies charted every level climbs to Known Space; Known Space itself has nothing above.
+        List<NavMapView.Place> breadcrumb = new ArrayList<>();
+        if (aboveGalaxies && !knownSpace) {
+            breadcrumb.add(place(KNOWN_SPACE, ChartLevel.CHARTED));
+        }
+        for (CelestialKey key : knownSpace ? List.<CelestialKey>of() : catalog.ancestorsOf(focus.key())) {
+            Destination ancestor = catalog.destination(key).orElseThrow();
+            if (knowledge.levelOf(ship, ancestor) != ChartLevel.UNCHARTED
+                    && breadcrumb.size() < NavMapView.MAX_BREADCRUMB) {
+                breadcrumb.add(place(ancestor, knowledge.levelOf(ship, ancestor)));
+            }
+        }
 
         Optional<NavMapView.MapPoint> shipAt = origin.flatMap(where -> frame.ship(where, tick));
         return new NavMapView(catalog.revision(), knowledge.revision(ship),
                 place(focus, knowledge.levelOf(ship, focus).max(ChartLevel.CHARTED)), frame.kind, frame.worldScale,
-                breadcrumb, children, page, pages, shipAt,
+                List.copyOf(breadcrumb), children, page, pages, shipAt,
                 shipPlace.map(key -> place(catalog.destination(key).orElseThrow(),
                         knowledge.levelOf(ship, catalog.destination(key).orElseThrow()))),
                 lanes, selection.map(key -> selection(ship, key)), confirmed(ship), contacts(ship, frame),
@@ -362,6 +372,51 @@ public final class NavMapProjector {
                 .map(contact -> new NavMapView.MapContact(new NavMapView.MapPoint(contact.at().x() - centre.x(),
                         contact.at().z() - centre.z()), contact.relation()))
                 .toList();
+    }
+
+    /**
+     * ADR-0194: the level above the galaxies. No chart names it; it is a galaxy-tier place at the celestial origin, so
+     * each galaxy on it is placed at its own centre.
+     */
+    private static final Destination KNOWN_SPACE = new Destination(NavMapRequest.KNOWN_SPACE, DestinationTier.GALAXY,
+            Optional.empty(), "Known Space", Optional.empty(), Optional.of(new CelestialPoint(0, 0, 0)),
+            Optional.empty(), 0, 0, 0, Optional.empty(), dev.voidcraft.model.navigation.NavDetails.NONE,
+            ChartLevel.CHARTED);
+
+    /**
+     * Every charted lane whose ends are in two galaxies on the page, once for each pair of galaxies, at most
+     * {@link NavMapView#MAX_LANES}. One look at the catalog's lanes, which the catalog bounds.
+     */
+    private static List<NavMapView.MapLane> betweenGalaxies(NavigationCatalog catalog, NavigationKnowledge knowledge,
+            ShipKey ship, Map<CelestialKey, Integer> index) {
+        List<NavMapView.MapLane> lanes = new ArrayList<>();
+        java.util.Set<Long> pairs = new java.util.HashSet<>();
+        for (Lane lane : catalog.lanes()) {
+            if (lanes.size() >= NavMapView.MAX_LANES) {
+                break;
+            }
+            Integer from = index.get(rootOf(catalog, lane.from()));
+            Integer to = index.get(rootOf(catalog, lane.to()));
+            if (from == null || to == null || from.equals(to)) {
+                continue;
+            }
+            ChartLevel level = knowledge.levelOf(ship, lane, catalog);
+            if (level == ChartLevel.UNCHARTED || !pairs.add((long) Math.min(from, to) << 32 | Math.max(from, to))) {
+                continue;
+            }
+            lanes.add(new NavMapView.MapLane(from, to, level, blocked(lane, level), lane.requiredDrive()));
+        }
+        return lanes;
+    }
+
+    private static CelestialKey rootOf(NavigationCatalog catalog, CelestialKey key) {
+        return catalog.ancestorsOf(key).stream().findFirst().orElse(key);
+    }
+
+    private static boolean blocked(Lane lane, ChartLevel level) {
+        return lane.details().disclosedFeatures(level).stream().anyMatch(feature ->
+                feature.state() == KnowledgeState.KNOWN && feature.blocking()
+                        && feature.category() == dev.voidcraft.model.navigation.FeatureCategory.OBSTACLE);
     }
 
     private Destination focusOf(NavigationCatalog catalog, NavigationKnowledge knowledge, ShipKey ship,

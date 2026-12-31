@@ -3511,6 +3511,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
             try {
                 navigation.attach(() -> Optional.of(booted.registry()), () -> Optional.of(bootedSpace),
                         booted::lookOf);
+                // ADR-0194: every sky names the galaxy its player stands in, from the charts.
+                dev.voidcraft.domain.navigation.NavigationService charts = navigation.service();
+                booted.useGalaxyAt(charts::galaxyAt);
             } catch (RuntimeException failure) {
                 LOGGER.error("Voidcraft navigation could not attach to space; the Helm map shows no charts this run",
                         failure);
@@ -4601,6 +4604,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
                             dev.voidcraft.model.warp.Warp.Kind.RIPTIDE, warpOrders))
                     .register(new dev.voidcraft.bootstrap.scenario.WarpScenario(true,
                             dev.voidcraft.model.warp.Warp.Kind.RIPTIDE, warpOrders))
+                    // ADR-0194: across the void to Andromeda by Transwarp, shortened for looking, and in full.
+                    .register(new dev.voidcraft.bootstrap.scenario.WarpScenario(false,
+                            dev.voidcraft.model.warp.Warp.Kind.TRANSWARP, warpOrders,
+                            dev.voidcraft.bootstrap.scenario.WarpScenario.Course.ANDROMEDA))
+                    .register(new dev.voidcraft.bootstrap.scenario.WarpScenario(false,
+                            dev.voidcraft.model.warp.Warp.Kind.TRANSWARP, warpOrders,
+                            dev.voidcraft.bootstrap.scenario.WarpScenario.Course.ANDROMEDA_FULL))
                     // ADR-0187: the chase, from a chaser's bridge, from the quarry's, and flown by the player, by each
                     // drive.
                     .register(new dev.voidcraft.bootstrap.scenario.ChaseScenario(

@@ -263,13 +263,21 @@ public record NavMapView(
      * @param to the index of the other
      * @param level what the ship knows of the lane
      * @param blocked whether a known obstacle blocks it
+     * @param requiredDrive the only drive that flies it (ADR-0194), never Warp; empty for a lane any drive flies
      */
-    public record MapLane(int from, int to, ChartLevel level, boolean blocked) {
+    public record MapLane(int from, int to, ChartLevel level, boolean blocked, Optional<Warp.Kind> requiredDrive) {
         public MapLane {
             Objects.requireNonNull(level, "level");
-            if (from < 0 || to < 0 || from == to || level == ChartLevel.UNCHARTED) {
+            Objects.requireNonNull(requiredDrive, "requiredDrive");
+            if (from < 0 || to < 0 || from == to || level == ChartLevel.UNCHARTED
+                    || requiredDrive.filter(kind -> kind == Warp.Kind.NORMAL).isPresent()) {
                 throw new IllegalArgumentException("bad map lane");
             }
+        }
+
+        /** A lane any drive flies. */
+        public MapLane(int from, int to, ChartLevel level, boolean blocked) {
+            this(from, to, level, blocked, Optional.empty());
         }
     }
 

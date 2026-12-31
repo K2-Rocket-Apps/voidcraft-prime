@@ -1,5 +1,6 @@
 package dev.voidcraft.client.space;
 
+import dev.voidcraft.contract.space.SkyProjection;
 import dev.voidcraft.model.space.WorldVector;
 
 /**
@@ -66,6 +67,16 @@ public final class GalaxyBackdrop {
             this.nebulae = nebulae;
         }
 
+        /**
+         * ADR-0194: the server names the galaxy, and one this class has no picture of looks like home.
+         *
+         * @param sky what the server last sent, possibly omitted or null
+         * @return the picture of the galaxy the viewer stands in
+         */
+        public static Sky of(SkyProjection sky) {
+            return ViewerGalaxy.inAndromeda(sky) ? ANDROMEDA : MILKY_WAY;
+        }
+
         /** @return the normal of the plane its band of light lies in */
         public WorldVector normal() {
             return normal;
@@ -78,7 +89,7 @@ public final class GalaxyBackdrop {
     }
 
     /** Home as it is seen from Andromeda: where it hangs, its axis, and its radius there, radians. */
-    static final WorldVector HOME_SEEN = unit(0.90, 0.20, -0.10);
+    static final WorldVector HOME_SEEN = unit(-49, -1, -3);
     private static final WorldVector HOME_AXIS = unit(0.62, 0.55, -0.56);
     static final double HOME_RADIUS = 0.14;
 
@@ -107,7 +118,24 @@ public final class GalaxyBackdrop {
             throw new IllegalArgumentException("the backdrop needs at least 2 x 2 pixels");
         }
         int[] pixels = new int[width * height];
-        for (int row = 0; row < height; row++) {
+        paintStrip(sky, width, height, colorSafe, 0, 1, pixels);
+        return pixels;
+    }
+
+    /**
+     * Paints one of several strips of the picture, which may be painted at the same time.
+     *
+     * @param sky which galaxy the viewer is in
+     * @param width the whole picture's width
+     * @param height the whole picture's height
+     * @param colorSafe whether to paint the nebulae in a neutral, lightness-only palette
+     * @param part which strip, from 0
+     * @param parts how many strips there are
+     * @param pixels the whole picture, of which only this strip is written
+     */
+    public static void paintStrip(Sky sky, int width, int height, boolean colorSafe, int part, int parts,
+            int[] pixels) {
+        for (int row = height * part / parts; row < height * (part + 1) / parts; row++) {
             double latitude = Math.PI / 2.0 - Math.PI * (row + 0.5) / height;
             double ring = Math.cos(latitude);
             double y = Math.sin(latitude);
@@ -117,7 +145,6 @@ public final class GalaxyBackdrop {
                 pixels[row * width + column] = shade(sky, direction, colorSafe);
             }
         }
-        return pixels;
     }
 
     /**

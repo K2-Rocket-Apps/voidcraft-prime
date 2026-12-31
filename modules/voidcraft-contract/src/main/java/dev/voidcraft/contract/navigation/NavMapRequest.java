@@ -15,6 +15,13 @@ import java.util.Optional;
  */
 public record NavMapRequest(Optional<CelestialKey> focus, Optional<CelestialKey> selection, int page) {
 
+    /**
+     * ADR-0194: the level above the galaxies, which no chart names: a request focused on it is answered with every
+     * galaxy the ship has charted and the charted lanes between them, once she has charted two; with one it is
+     * answered as if it had not been asked.
+     */
+    public static final CelestialKey KNOWN_SPACE = new CelestialKey("voidcraft", "known_space");
+
     /** The highest page a request may ask for. */
     public static final int MAX_PAGE = 1_024;
 
@@ -32,6 +39,11 @@ public record NavMapRequest(Optional<CelestialKey> focus, Optional<CelestialKey>
         if (!key.isReplicable()) {
             throw new IllegalArgumentException("not a replicable key");
         }
+    }
+
+    /** @return the level above the galaxies, nothing selected (ADR-0194) */
+    public static NavMapRequest knownSpace() {
+        return new NavMapRequest(Optional.of(KNOWN_SPACE), Optional.empty(), 0);
     }
 
     /** @return the map where the ship is, nothing selected */

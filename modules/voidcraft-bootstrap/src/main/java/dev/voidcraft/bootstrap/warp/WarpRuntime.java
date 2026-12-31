@@ -1546,6 +1546,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
 
     /** Ships that go to warp together, as one (the owner's order of 2026-12-29). */
     private final WarpGroups groups = new WarpGroups();
+    /** ADR-0194: a developer's shortened trips, for looking only; not saved. */
+    private final WarpTripScale trips = new WarpTripScale();
     /** What each grouped ship's crew were last told of her group, so leaving it is told once. */
     private final Map<ShipKey, Warp.Group> groupTold = new HashMap<>();
     /** How often a group is looked at for a change to tell its crews, ticks. */
@@ -3257,6 +3259,20 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             case LEFT_OUT, LOST -> {
             }
         }
+    }
+
+    /**
+     * ADR-0194: {@code voidcraftdev warp <ship> trip <percent>}, her charge and transit shortened for looking only.
+     *
+     * @param ship the ship
+     * @param percent how much of the real length she is flown, 1 to 100
+     * @return what the developer is told
+     * @throws IllegalArgumentException outside 1 to 100
+     */
+    public String shortenTrip(ShipKey ship, int percent) {
+        String answer = trips.set(ship, percent);
+        LOGGER.info("WARP-TRIP ship={} percent={}", ship, trips.percent(ship));
+        return answer;
     }
 
     /**
@@ -4975,6 +4991,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                     && forgetIdle(record.kind(), ships.savedEngineIdOf(ship), ships.engineIds())) {
                 records.remove(ship);
                 coreLooks.forget(ship);
+                trips.forget(ship);
                 journals.remove(ship);
                 lastSent.remove(ship);
                 lastFacts.remove(ship);
@@ -6032,16 +6049,17 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         double remaining = leg.map(WarpLeg::remainingMetres).orElse(0.0);
         boolean inSystem = leg.map(WarpLeg::inSystem).orElse(false);
         // ADR-0185: her factor, and her drive's speed read from the whole lane's length (Transwarp's perk).
-        long transit = leg.isPresent() ? drive.transitTicks(remaining, leg.get().distanceMetres()) : 0;
+        long transit = leg.isPresent() ? trips.transit(key, drive.transitTicks(remaining,
+                leg.get().distanceMetres())) : 0;
         if (inSystem) {
             // However short the jump, the tunnel lasts long enough to be seen and the arrival to be prepared.
             transit = Math.max(transit, SYSTEM_TRANSIT_TICKS);
         }
         WarpFacts.DriveFacts driveFacts = new WarpFacts.DriveFacts(drive.coils(), drive.damaged(),
                 drive.chargeWatts(), drive.sustainWatts(), served, drive.coolingMicroPerTick(core.coolingFailed()),
-                drive.heatMicroAtRated(!record.state().inWarp()), leg.isPresent() ? drive.requiredWattTicks(remaining)
-                        : 0, transit, Math.min(coils.topFactor(Warp.Kind.NORMAL, Optional.empty()),
-                                besides.orElse(WarpFactors.MAX)));
+                drive.heatMicroAtRated(!record.state().inWarp()),
+                leg.isPresent() ? trips.charge(key, drive.requiredWattTicks(remaining)) : 0, transit,
+                Math.min(coils.topFactor(Warp.Kind.NORMAL, Optional.empty()), besides.orElse(WarpFactors.MAX)));
         // A gravity well holds an interstellar departure; an in-system jump is how a ship leaves one body for another,
         // so it may start inside a body's approach (the owner's 2026-11-23 request).
         boolean inWell = !inSystem && nav.flatMap(n -> n.originOf(key)).map(origin -> origin
@@ -6060,7 +6078,11 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 // ADR-0171 Amendment 5: an ordinary warp is refused out of the fight either way; an emergency warp
                 // tells the two apart, and only ADR-0121's terminal DESTROYED holds it.
                 combat == ShipCombatStatus.MISSION_KILLED,
-                leg.isEmpty() || kinematics.isEmpty() || linedUp(key, leg.get(), kinematics.get()), cores);
+                leg.isEmpty() || kinematics.isEmpty() || linedUp(key, leg.get(), kinematics.get()), cores,
+                // ADR-0194: the drive each lane needs, read from the charts as they are now (nothing is saved).
+                nav.<WarpFacts.LaneRules>map(n -> lane -> n.catalog().lane(lane)
+                        .flatMap(dev.voidcraft.model.navigation.Lane::requiredDrive))
+                        .orElse(WarpFacts.LaneRules.NONE));
         lastFacts.put(key, facts);
         return facts;
     }
@@ -6151,7 +6173,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      * A ship's own route costs (ADR-0169 D5's hook): her drive, at her mass, when she has warp coils.
      *
      * @param ship a ship
-     * @return her drive model, or null for a ship with no coils (the standard model then)
+     * @return her drive model and working cores, or null for a ship with no coils (the standard model then)
      */
     public dev.voidcraft.domain.navigation.RouteCostModel costsOf(ShipKey ship) {
         if (sources.registry().byCapability(ship, WarpCoilTypes.COIL_CAPABILITY).isEmpty()) {
@@ -6161,8 +6183,19 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 .flatMap(handle -> ships.state().kinematicsOf(handle).value())
                 .map(k -> k.mass().massKg()).orElse(WarpDriveModel.REFERENCE_MASS_KILOGRAMS);
         WarpRecord record = recordOf(ship);
-        WarpDriveModel drive = flown(driveOf(ship, mass), record, driveCoresOf(ship, record));
-        return drive.chargeWatts() == 0 ? null : drive;
+        WarpFacts.DriveCoreFacts cores = driveCoresOf(ship, record);
+        WarpDriveModel drive = flown(driveOf(ship, mass), record, cores);
+        if (drive.chargeWatts() == 0) {
+            return null;
+        }
+        // ADR-0194: the drives she has a working core for decide which lanes the planner gives her.
+        java.util.EnumSet<Warp.Kind> drives = java.util.EnumSet.of(Warp.Kind.NORMAL);
+        for (Warp.Kind kind : Warp.Kind.values()) {
+            if (cores.available(kind)) {
+                drives.add(kind);
+            }
+        }
+        return new dev.voidcraft.domain.warp.WarpRouteCosts(drive, drives);
     }
 
     private WarpDriveModel driveOf(ShipKey ship, double mass) {

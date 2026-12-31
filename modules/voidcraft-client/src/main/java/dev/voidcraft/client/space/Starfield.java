@@ -26,7 +26,10 @@ public final class Starfield {
     /** The largest star, in radians: about 0.06 degrees. */
     public static final double MAX_RADIUS_RADIANS = 0.0010;
 
-    private static final Map<Long, List<SkyDraw.Point>> CACHE = new ConcurrentHashMap<>();
+    private static final Map<Field, List<SkyDraw.Point>> CACHE = new ConcurrentHashMap<>();
+
+    private record Field(int count, boolean colorSafe, GalaxyBackdrop.Sky sky) {
+    }
 
     private Starfield() {
     }
@@ -47,16 +50,30 @@ public final class Starfield {
      * @throws IllegalArgumentException when {@code count} is negative
      */
     public static List<SkyDraw.Point> generate(int count, boolean colorSafe) {
+        return generate(count, colorSafe, GalaxyBackdrop.Sky.MILKY_WAY);
+    }
+
+    /**
+     * @param count how many stars
+     * @param colorSafe whether to tint them from the colour-blind-safe palette
+     * @param sky the galaxy the viewer stands in, which has stars of its own (ADR-0194)
+     * @return that many stars, the same list every time for the same arguments
+     * @throws IllegalArgumentException when {@code count} is negative
+     */
+    public static List<SkyDraw.Point> generate(int count, boolean colorSafe, GalaxyBackdrop.Sky sky) {
         if (count < 0) {
             throw new IllegalArgumentException("count must not be negative, got " + count);
         }
-        return CACHE.computeIfAbsent(((long) count << 1) | (colorSafe ? 1L : 0L), key -> build(count, colorSafe));
+        return CACHE.computeIfAbsent(new Field(count, colorSafe, sky), Starfield::build);
     }
 
-    private static List<SkyDraw.Point> build(int count, boolean colorSafe) {
+    private static List<SkyDraw.Point> build(Field field) {
+        int count = field.count();
+        long seed = field.sky() == GalaxyBackdrop.Sky.MILKY_WAY ? SEED
+                : ContentRandom.mix(SEED + field.sky().ordinal());
         List<SkyDraw.Point> stars = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
-            long h = ContentRandom.mix(SEED ^ ((long) i << 20));
+            long h = ContentRandom.mix(seed ^ ((long) i << 20));
             double y = 2.0 * ContentRandom.unit(ContentRandom.mix(h + 1)) - 1.0;
             double angle = 2.0 * Math.PI * ContentRandom.unit(ContentRandom.mix(h + 2));
             // ADR-0126 D3: the field is denser along the galaxy's band, so the stars and the backdrop agree. Each star
@@ -64,7 +81,7 @@ public final class Starfield {
             for (int attempt = 1; attempt < 8; attempt++) {
                 double ringTry = Math.sqrt(Math.max(0.0, 1.0 - y * y));
                 WorldVector candidate = new WorldVector(ringTry * Math.cos(angle), y, ringTry * Math.sin(angle));
-                double keep = GalaxyBackdrop.starDensity(candidate) / 3.6;
+                double keep = GalaxyBackdrop.starDensity(field.sky(), candidate) / 3.6;
                 if (ContentRandom.unit(ContentRandom.mix(h + 100 + attempt)) < keep) {
                     break;
                 }
@@ -77,7 +94,7 @@ public final class Starfield {
             stars.add(new SkyDraw.Point(
                     new WorldVector(ring * Math.cos(angle), y, ring * Math.sin(angle)),
                     MIN_RADIUS_RADIANS + (MAX_RADIUS_RADIANS - MIN_RADIUS_RADIANS) * size * size,
-                    SkyPalette.starTint(h + 5, colorSafe),
+                    SkyPalette.starTint(h + 5, field.colorSafe()),
                     (float) (0.2 + 0.8 * brightness * brightness * brightness),
                     ContentRandom.unit(ContentRandom.mix(h + 6)) < 0.3));
         }

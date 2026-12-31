@@ -256,6 +256,15 @@ public final class SpaceRuntime {
     }
 
     /**
+     * ADR-0194: which galaxy each player's sky names, by where they are.
+     *
+     * @param lookup which galaxy a point is in
+     */
+    public void useGalaxyAt(dev.voidcraft.replication.space.SkyProjector.GalaxyLookup lookup) {
+        service.useGalaxyAt(lookup);
+    }
+
+    /**
      * What the object-state writer says to the log: the first failed write with its stack trace, a one-line
      * count once a minute while it keeps failing, and the recovery. A full disk is not a stack trace every
      * two seconds.
