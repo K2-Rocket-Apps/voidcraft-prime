@@ -953,6 +953,29 @@ public final class SpaceRuntime {
     }
 
     /**
+     * The space objects a ship's survey pass may read near her (plan 8.2).
+     *
+     * @param at where she is
+     * @param radiusMetres her instruments' farthest reach
+     * @param limit the most to return
+     * @return the objects, nearest first
+     */
+    public List<dev.voidcraft.model.content.SpaceObject> surveyCandidates(WorldPoint at, int radiusMetres,
+            int limit) {
+        return service.surveyCandidates(at, radiusMetres, limit);
+    }
+
+    /**
+     * A crew member learned of a hidden anomaly from their ship's space sensor (plan 8.9, Q5's default).
+     *
+     * @param player the crew member
+     * @param anomaly the anomaly
+     */
+    public void discoverBySensor(dev.voidcraft.model.actor.ActorKey player, CelestialKey anomaly) {
+        service.discoverBySensor(player, anomaly);
+    }
+
+    /**
      * @param object a structure
      * @return what a console calls it: its content type's name, in capitals
      */

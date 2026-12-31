@@ -12,6 +12,7 @@ import dev.voidcraft.model.helm.FlightController;
 import dev.voidcraft.model.helm.HelmIntent;
 import dev.voidcraft.model.helm.HelmThrottle;
 import dev.voidcraft.model.helm.HullBox;
+import dev.voidcraft.model.helm.HullOutline;
 import dev.voidcraft.model.helm.InterceptAim;
 import dev.voidcraft.model.helm.NavFix;
 import dev.voidcraft.model.helm.WaypointGeometry;
@@ -306,7 +307,12 @@ final class AutopilotRun {
         }
         WorldVector ownOffset = own.map(box -> level(box.centre().minus(here))).orElse(WorldVector.ZERO);
         WorldVector radial = horizontalUnit(frame, here.plus(ownOffset).minus(centre));
-        double radius = clearRadius(radial, order.standoffMetres(), believed.hull(), own);
+        // ADR-0095 Amendment 1: round a hull the seat has been shown, the circle clears the plating at her height.
+        double radius = believed.outline().isPresent()
+                ? outlineRadius(radial, orbitHeight.getAsDouble(), order.standoffMetres(),
+                        believed.hull().orElseThrow(),
+                        believed.outline().orElseThrow(), own)
+                : clearRadius(radial, order.standoffMetres(), believed.hull(), own);
         WorldPoint beside = centre.plus(radial.scaled(radius)).plus(ownOffset.scaled(-1.0));
         WorldPoint onCircle = new WorldPoint(beside.x(), orbitHeight.getAsDouble(), beside.z());
         WorldVector tangent = new WorldVector(-radial.z(), 0.0, radial.x());
@@ -389,6 +395,63 @@ final class AutopilotRun {
             Optional<HullBox> own) {
         return standoffMetres + target.map(box -> box.reach(away)).orElse(0.0)
                 + own.map(box -> box.reach(away.scaled(-1.0))).orElse(0.0);
+    }
+
+    /** Clearance kept over a cell's and her own extent across and above her line, metres. */
+    static final double OUTLINE_MARGIN_METRES = 2.0;
+
+    /**
+     * The share of the standoff a cell beside her line may lie within and still count: her look-ahead along the
+     * circle, so plating she would circle on into is stood off before she is beside it. Measured on the Cosco
+     * (ADR-0095 Amendment 1): the whole standoff clears nearly her whole box again, and half keeps her in reach.
+     */
+    static final double OUTLINE_LOOKAHEAD = 0.5;
+
+    /**
+     * ADR-0095 Amendment 1: how far from a target's box centre, along a level direction, a circle at a given
+     * height clears the plating the seat was shown (its outline). It is the farthest shell cell, out to its corner,
+     * that lies above or below her line within her own half-height, and across it within her own half-beam and half
+     * the standoff (so plating she would circle on into counts before she is beside it). Each test allows the cell's
+     * corner, since a cell turned with its hull reaches that far, and {@value #OUTLINE_MARGIN_METRES} m. The
+     * standoff and her own reach back are added. A cell she would pass above, below or well beside is no reason to
+     * stand off; with none near her line the circle comes in to the standoff from the centre. An outline with no
+     * cells is a failed scan, not an empty hull, and the circle is the box's. Every cell is visited once: at most
+     * {@link HullOutline#MAX_CELLS}.
+     *
+     * @param away the level unit direction from the target's centre to her
+     * @param height the circle's height, world y
+     * @param standoffMetres the clear space wanted
+     * @param target the target's box, which the outline is about
+     * @param outline the target's outline
+     * @param own her own box, when measured
+     * @return the circle's radius in that direction, metres
+     */
+    static double outlineRadius(WorldVector away, double height, double standoffMetres, HullBox target,
+            HullOutline outline, Optional<HullBox> own) {
+        if (outline.cells() == 0) {
+            return clearRadius(away, standoffMetres, Optional.of(target), own);
+        }
+        double corner = outline.cellMetres() / 2.0 * Math.sqrt(3.0);
+        WorldVector across = new WorldVector(-away.z(), 0.0, away.x());
+        double ownUp = own.map(box -> box.reach(new WorldVector(0.0, 1.0, 0.0))).orElse(0.0);
+        double ownAcross = own.map(box -> box.reach(across)).orElse(0.0);
+        double above = corner + ownUp + OUTLINE_MARGIN_METRES;
+        double beside = corner + ownAcross + OUTLINE_LOOKAHEAD * standoffMetres + OUTLINE_MARGIN_METRES;
+        double rise = height - target.centre().y();
+        double farthest = 0.0;
+        for (int cell = 0; cell < outline.cells(); cell++) {
+            WorldVector offset = target.axes().toWorld(outline.offset(cell));
+            if (Math.abs(offset.y() - rise) > above) {
+                continue;
+            }
+            double along = offset.x() * away.x() + offset.z() * away.z();
+            double off = Math.abs(offset.x() * across.x() + offset.z() * across.z());
+            if (off > beside) {
+                continue;
+            }
+            farthest = Math.max(farthest, along + corner);
+        }
+        return farthest + standoffMetres + own.map(box -> box.reach(away.scaled(-1.0))).orElse(0.0);
     }
 
     /** The horizontal unit direction of {@code away}; straight above or below, astern of her own bow. */

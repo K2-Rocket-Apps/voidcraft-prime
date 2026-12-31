@@ -133,6 +133,12 @@ public enum KnowledgeField {
      */
     PERSONNEL_TRACKS,
 
+    /** One of six shield sectors facing the observing Tactical ship on its own deep return. */
+    SHIELD_ASPECT,
+
+    /** Power setting on an observed hull field emitter bank, only on a deep Tactical return. */
+    HULL_POLARIZATION,
+
     /**
      * Another ship's forming warp field (ADR-0186): read by a warp scanner, by the scanner's class
      * ({@code WarpScannerClasses}), never by a scan tier. Never a contact field: the reading travels on

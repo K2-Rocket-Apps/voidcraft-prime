@@ -660,3 +660,7 @@ core the same swing put 24.8 m/s into corvette 5 and threw it off at 52 m/s.
   panels' keys).
 - Not yet run live for Amendments 5 and 6: the emergency override and the new tunnel need a run of the two live
   checks above. The tunnel's look was reviewed in `verification/warp-visuals/prototype/index.html`.
+
+## Amendment (ADR-0184, 2026-12-27)
+
+No sensor reads into or out of the subspace corridor ([ADR-0184](0184-scanning-in-space-survey-instruments-and-the-long-range-array.md) D7). Surveying the destination during a transit (rule change R10, plan question 13) is not built.

@@ -97,11 +97,11 @@ final class SystemReadTools {
     List<ComputerTool> all() {
         return List.of(
                 tool("ship_system_status", "Read one system as its console shows it. warp: state, leg, charge,"
-                        + " heat, progress, ETA, confirmation, refusal, checklist. scanner: warp fields by handle,"
-                        + " wakes, INTERCEPT. chase: ships in warp to slipstream, the catch, the chase. planet: the"
-                        + " latest orbit transition and any interception flown (status, distance to the capture"
-                        + " line, speeds, ETA, acceleration). defense: polarization, sections, emitters, cloaks,"
-                        + " breach fields, stealth, inhibitors. drones: each drone by number, bays, behaviour."
+                        + " heat, progress, ETA, confirmation, refusal, checklist. scanner: warp fields and wakes"
+                        + " by handle, INTERCEPT. chase: ships in warp to slipstream, the catch, the chase. planet:"
+                        + " the latest orbit transition and any interception flown to the capture line. defense:"
+                        + " polarization, sections, emitters, cloaks, breach fields, stealth, inhibitors. drones:"
+                        + " each drone by number, bays, behaviour."
                         + " automation: switches, systems, rules, journal. fixtures: doors, airlocks and breakers by"
                         + " number. environment: sunlight and radiation outside, hull heat, shield block, shelter.",
                         Set.of(), true, ToolSchema.object().choice("system", "which", SYSTEMS, true).build(),

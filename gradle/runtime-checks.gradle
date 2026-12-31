@@ -29,6 +29,12 @@ tasks.matching { it.name == "runServer" || it.name == "runClient" }.configureEac
         if (Boolean.getBoolean("voidcraft.bridgeDiagnostics")) {
             it.jvmArgs("-Dvoidcraft.bridgeDiagnostics=true")
         }
+        // ADR-0095 Amendment 1: the ORBIT silhouette standoff's switch, forwarded by name so a live run can be the
+        // before half (off) of a before-and-after. Unset, the server draws circles round silhouettes.
+        String silhouetteStandoff = System.getProperty("voidcraft.helm.silhouetteStandoff", "").trim()
+        if (!silhouetteStandoff.isEmpty()) {
+            it.jvmArgs("-Dvoidcraft.helm.silhouetteStandoff=" + silhouetteStandoff)
+        }
         // Plan section 19.6: the transporter's developer fault pause (TransportFaultPause), forwarded by name on the
         // same terms, so scripts/transporter-crash-recovery-smoke.sh can stop a server at each journal fault point. It
         // does nothing without voidcraft.devCommands, and nothing at all unless a point is named.

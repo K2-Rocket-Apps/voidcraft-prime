@@ -156,6 +156,28 @@ public final class WarpClient {
                 WarpScanView.received(picture);
             });
         });
+        // ADR-0193: what the crew's charting instruments have read ahead of her in warp (WarpSurveyView).
+        ClientPlayNetworking.registerGlobalReceiver(WarpPackets.SURVEY, (client, handler, buffer, sender) -> {
+            dev.voidcraft.contract.warp.WarpSurveyProjection picture;
+            try {
+                picture = WarpPackets.readSurvey(buffer);
+            } catch (RuntimeException malformed) {
+                LOGGER.warn("Rejected a malformed warp survey picture", malformed);
+                return;
+            }
+            client.execute(() -> {
+                if (client.getConnection() != handler) {
+                    return;
+                }
+                if (DIAGNOSTICS) {
+                    LOGGER.info("WARP-CLIENT survey toward={} underway={} instruments={} finds={}",
+                            picture.survey().map(t -> t.toward().name()).orElse(null),
+                            picture.survey().map(t -> t.underway()).orElse(null),
+                            picture.survey().map(t -> t.instruments().size()).orElse(0), picture.finds().size());
+                }
+                WarpSurveyView.received(picture, System.nanoTime());
+            });
+        });
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> client.execute(WarpClient::disconnected));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(WarpClient::disconnected));
         // A player placed aboard a hull before her new transform reached this client forgets her drag state here, so
@@ -510,6 +532,7 @@ public final class WarpClient {
         DEPARTURE.disconnected();
         MovieWarpAudio.forgetTrip();
         WarpScanView.forget();
+        WarpSurveyView.forget();
         WarpHullModel.clear();
         forget();
     }

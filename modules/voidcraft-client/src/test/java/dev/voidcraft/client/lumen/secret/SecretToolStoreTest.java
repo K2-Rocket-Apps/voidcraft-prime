@@ -21,7 +21,7 @@ class SecretToolStoreTest {
         String secret = "sk-or-v1-0123456789abcdef \"and\" $more";
         RecordingRunner runner = new RecordingRunner().answer(0, "", "");
         assertTrue(new SecretToolStore(runner, TOOL).write("openrouter", secret));
-        assertEquals(List.of("/usr/bin/secret-tool", "store", "--label", "Voidcraft Lumen (openrouter)", "service",
+        assertEquals(List.of(TOOL.toString(), "store", "--label", "Voidcraft Lumen (openrouter)", "service",
                 "voidcraft-lumen", "account", "openrouter"), runner.started.get(0).command());
         assertEquals(secret, runner.lastStdin(), "read_password_stdin keeps every byte, so nothing is added");
         runner.assertNeverOnACommandLine(secret);
@@ -35,7 +35,7 @@ class SecretToolStoreTest {
         RecordingRunner runner = new RecordingRunner().answer(0, "AIzaSyD-key", "").answer(1, "", "");
         SecretToolStore store = new SecretToolStore(runner, TOOL);
         assertEquals(Optional.of("AIzaSyD-key"), store.read("gemini"));
-        assertEquals(List.of("/usr/bin/secret-tool", "lookup", "service", "voidcraft-lumen", "account", "gemini"),
+        assertEquals(List.of(TOOL.toString(), "lookup", "service", "voidcraft-lumen", "account", "gemini"),
                 runner.started.get(0).command());
         assertEquals(Optional.empty(), store.read("gemini"));
     }
@@ -49,7 +49,7 @@ class SecretToolStoreTest {
         assertTrue(store.delete("gemini"));
         assertTrue(store.delete("gemini"));
         assertFalse(store.delete("gemini"));
-        assertEquals(List.of("/usr/bin/secret-tool", "clear", "service", "voidcraft-lumen", "account", "gemini"),
+        assertEquals(List.of(TOOL.toString(), "clear", "service", "voidcraft-lumen", "account", "gemini"),
                 runner.started.get(0).command());
     }
 }

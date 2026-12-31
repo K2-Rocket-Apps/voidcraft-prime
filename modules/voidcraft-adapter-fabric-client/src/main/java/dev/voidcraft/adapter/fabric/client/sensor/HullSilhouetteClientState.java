@@ -73,7 +73,14 @@ public final class HullSilhouetteClientState {
                 .anyMatch(projection -> projection.fields().stream()
                         .anyMatch(field -> field.field() == KnowledgeField.HULL_SILHOUETTE)))
                 .orElse(false);
-        return entitled ? of(contact) : Optional.empty();
+        if (!entitled) {
+            return Optional.empty();
+        }
+        return of(contact).filter(shell -> shell.silhouette().resolution() <= 32 || current
+                .filter(report -> report.knowledge().contacts().stream().anyMatch(c -> c.token().equals(contact)
+                        && c.tier() == dev.voidcraft.model.sensor.ScanTier.DEEP))
+                .flatMap(report -> report.solution()).filter(s -> s.contact().equals(contact)
+                        && s.tier() == dev.voidcraft.model.sensor.ScanTier.DEEP).isPresent());
     }
 
     /** Forgets every shell: a new connection starts with none. */

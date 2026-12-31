@@ -51,7 +51,8 @@ class ContactProjectorTest {
     }
 
     @Test
-    @DisplayName("a deep scan discloses different intelligence to Science, Tactical, and Helm")
+    @DisplayName(
+            "a deep scan discloses Science's intelligence to Science and Tactical, gunnery to Tactical, none to Helm")
     void deepTierByRole() {
         ObserverContext science = KnowledgeFixtures.science(1L);
         ObserverContext tactical = KnowledgeFixtures.tactical(2L);
@@ -77,8 +78,9 @@ class ContactProjectorTest {
 
         assertTrue(tacticalContact.carries(KnowledgeField.STRUCTURAL_WEAKNESS));
         assertTrue(tacticalContact.carries(KnowledgeField.WEAPON_MOUNT_CELLS));
-        assertFalse(tacticalContact.carries(KnowledgeField.SHIELD_FREQUENCY_EXACT));
-        assertFalse(tacticalContact.carries(KnowledgeField.CREW_COUNT));
+        // ADR-0191 (plan 3.9, R1): Tactical is told everything Science is.
+        assertTrue(tacticalContact.carries(KnowledgeField.SHIELD_FREQUENCY_EXACT));
+        assertTrue(tacticalContact.carries(KnowledgeField.CREW_COUNT));
 
         assertFalse(helmContact.carries(KnowledgeField.SHIELD_FREQUENCY_EXACT));
         assertFalse(helmContact.carries(KnowledgeField.STRUCTURAL_WEAKNESS));

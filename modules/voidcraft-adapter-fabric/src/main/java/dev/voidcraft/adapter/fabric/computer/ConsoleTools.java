@@ -59,6 +59,80 @@ public final class ConsoleTools {
     /** ADR-0187: the sides a chaser breaks into a bubble on, the chase page's side keys, in the payload's order. */
     static final List<String> SIDES = List.of("behind", "above", "below");
 
+    /** The Target page's aims, as {@code weapons_designate}'s {@code aim} choice names them (plan 3.1). */
+    private static final List<String> AIMS = List.of("centre", "weapons", "shields", "engines", "power", "sensors",
+            "science_mark", "bow_lower", "bow_upper", "midships_lower", "midships_upper", "stern_lower",
+            "stern_upper", "defense", "support", "ewar", "disable_ship", "spread_ship");
+
+    private static dev.voidcraft.model.targeting.AimSpec aimOf(String name) {
+        return switch (name) {
+            case "centre" -> dev.voidcraft.model.targeting.AimSpec.centre();
+            case "defense", "support", "ewar" -> new dev.voidcraft.model.targeting.AimSpec.Salvo(
+                    dev.voidcraft.model.targeting.TargetGroup.valueOf(name.toUpperCase(Locale.ROOT)).bit());
+            case "disable_ship", "spread_ship" -> new dev.voidcraft.model.targeting.AimSpec.Salvo(
+                    dev.voidcraft.model.targeting.AimSpec.Salvo.SHIP
+                            | (name.equals("spread_ship") ? dev.voidcraft.model.targeting.AimSpec.Salvo.SPREAD : 0));
+            case "science_mark" -> dev.voidcraft.model.targeting.AimSpec.scienceMark();
+            case "weapons" -> system(dev.voidcraft.model.targeting.TargetSystem.WEAPONS);
+            case "shields" -> system(dev.voidcraft.model.targeting.TargetSystem.SHIELDS);
+            case "engines" -> system(dev.voidcraft.model.targeting.TargetSystem.PROPULSION);
+            case "power" -> system(dev.voidcraft.model.targeting.TargetSystem.POWER);
+            case "sensors" -> system(dev.voidcraft.model.targeting.TargetSystem.SENSORS);
+            default -> new dev.voidcraft.model.targeting.AimSpec.Area(
+                    dev.voidcraft.model.targeting.HullArea.valueOf(name.toUpperCase(Locale.ROOT)));
+        };
+    }
+
+    private static dev.voidcraft.model.targeting.AimSpec system(dev.voidcraft.model.targeting.TargetSystem system) {
+        return new dev.voidcraft.model.targeting.AimSpec.SystemClass(system);
+    }
+
+    private static ConsoleActionTool.Plan sensorMode(ConsoleActionTool.Context c) {
+        String mode = string(c, "mode");
+        Optional<Integer> array = optionalInteger(c, "array");
+        OptionalLong token = optionalLong(c, "contact_token");
+        Optional<Integer> region = optionalInteger(c, "region");
+        Optional<Integer> part = optionalInteger(c, "subsystem_index");
+        if (mode.equals("mark")) {
+            if (token.isEmpty() || token.getAsLong() <= 0) {
+                return refuse("A mark needs this Science seat's contact_token.");
+            }
+            if (array.isPresent() || region.isPresent()) {
+                return refuse("A mark takes a contact_token and subsystem_index, no array or region.");
+            }
+            return submit(StationCommandKinds.SENSOR_MARK_SUBSYSTEM, CommandTarget.NONE,
+                    new CommandPayload.SubsystemMarkPayload(token.getAsLong(),
+                            part.map(OptionalInt::of).orElse(OptionalInt.empty())));
+        }
+        if (part.isPresent()) {
+            return refuse("Only a mark takes a subsystem_index.");
+        }
+        if (mode.equals("focus")) {
+            if (token.isEmpty() || token.getAsLong() <= 0 || array.isPresent()) {
+                return refuse("Focus needs this Science seat's contact_token and no array number.");
+            }
+            var areas = dev.voidcraft.model.targeting.HullArea.values();
+            if (region.isPresent() && (region.get() < 0 || region.get() >= areas.length)) {
+                return refuse("Choose region 0 to 5, or omit it for automatic selection.");
+            }
+            var aim = region.isPresent() ? new dev.voidcraft.model.targeting.AimSpec.Area(areas[region.get()])
+                    : dev.voidcraft.model.targeting.AimSpec.centre();
+            return submit(StationCommandKinds.SENSOR_SET_SCAN_FOCUS, CommandTarget.NONE,
+                    new CommandPayload.TargetSelectionPayload(token.getAsLong(), aim));
+        }
+        if (array.isEmpty() || token.isPresent() || region.isPresent()) {
+            return refuse("An array mode needs one array number and no contact or region.");
+        }
+        List<Long> arrays = c.status().sensorArrayComponentKeys(c.ship());
+        int index = array.get();
+        if (index < 1 || index > arrays.size()) {
+            return refuse("This ship has no sensor array " + index + ".");
+        }
+        return submit(StationCommandKinds.SENSOR_SET_MODE,
+                new CommandTarget.OnComponent(new ComponentKey(arrays.get(index - 1))),
+                new CommandPayload.SensorModePayload(SensorMode.valueOf(mode.toUpperCase(Locale.ROOT))));
+    }
+
     private ConsoleTools() {
     }
 
@@ -126,20 +200,18 @@ public final class ConsoleTools {
                         c -> withInstallation(c, installation -> submit(StationCommandKinds.TRANSPORTER_ABORT,
                                 CommandTarget.NONE, new CommandPayload.TransporterCorePayload(installation.core())))),
                 // Issue #43 (ADR-0171 D4): the warp drive's orders, the station commands the warp panel sends.
-                tool("warp_order", "Give the warp drive a Helm order: arm (check her systems, charge for the confirmed"
-                        + " route's warp leg), engage (go once the field is full and Engineering confirmed), abort"
-                        + " (drop out now), resume (carry on down the lane) or return (go back along it); normal,"
-                        + " transwarp or riptide (the way she goes, set before arming); factor 1 to 9; intercept, with"
-                        + " a field handle from ship_system_status scanner: route to where that lane ends and arm;"
-                        + " slipstream, with a handle from ship_system_status chase and a side (behind, above,"
-                        + " below; behind if none): chase that ship into her warp bubble, arming if at rest;"
-                        + " slipstream_cancel, before the break-in. Every refusal says what is wrong.",
+                tool("warp_order", "Helm warp orders: arm (check her systems, charge for the confirmed route's warp"
+                        + " leg); engage (once the field is full and Engineering confirmed); abort (drop out now);"
+                        + " resume (on down the lane); return (back along it); normal, transwarp, riptide (how she"
+                        + " goes, before arming); factor; intercept (arm for where a read field's lane ends);"
+                        + " slipstream (chase a ship into her bubble, arming at rest); slipstream_cancel (before the"
+                        + " break-in). Refusals say what is wrong.",
                         Set.of(CommandDomain.NAVIGATION), ToolSchema.object()
                                 .choice("order", "the order", WARP_ORDERS, true)
-                                .integer("factor", "the warp factor, for order factor", 1, 9, false)
-                                .integer("handle", "the field's or wake's handle, for order intercept or slipstream", 1,
-                                        Integer.MAX_VALUE, false)
-                                .choice("side", "the side to break in on, for order slipstream", SIDES, false)
+                                .integer("factor", "for factor", 1, 9, false)
+                                .integer("handle", "intercept: from ship_system_status scanner; slipstream: its chase",
+                                        1, Integer.MAX_VALUE, false)
+                                .choice("side", "slipstream; default behind", SIDES, false)
                                 .build(),
                         c -> switch (string(c, "order")) {
                             case "intercept" -> submit(StationCommandKinds.NAV_INTERCEPT, CommandTarget.NONE,
@@ -287,13 +359,9 @@ public final class ConsoleTools {
                             return submit(StationCommandKinds.NAV_SET_TARGET, CommandTarget.NONE,
                                     new CommandPayload.NavTargetPayload(token));
                         }),
-                tool("autopilot_order", "Give the Helm's autopilot an order. off releases it; hold keeps station"
-                        + " where she is; cruise keeps going ahead; goto flies to world coordinates x y z; approach"
-                        + " closes to a standoff from the Helm's selected contact and stops; follow keeps that standoff"
-                        + " as it moves; orbit circles it. For approach, follow and orbit give contact_token (from"
-                        + " sensor_contacts) to steer on that contact in this one call, or leave it out to keep the"
-                        + " Helm's selected contact. The ship flies there under her own engines; progress is in"
-                        + " autopilot_status.",
+                tool("autopilot_order", "Set autopilot. Use world coordinates for goto. Approach, follow and "
+                        + "orbit accept a sensor_contacts token or use the selected contact. "
+                        + "Check autopilot_status.",
                         Set.of(CommandDomain.NAVIGATION), ToolSchema.object()
                                 .choice("mode", "the order", List.of("off", "hold", "cruise", "goto", "approach",
                                         "follow", "orbit"), true)
@@ -328,27 +396,34 @@ public final class ConsoleTools {
                                     (ConsoleActionTool.Plan.Submit) order));
                         }),
                 // --- Tactical: weapons and shields ---
-                tool("weapons_designate", "Designate a contact for fire control by its token from this station's own"
-                        + " contact list, optionally aiming at one of its known subsystems. A lock follows from the"
-                        + " ship's sensors, not from this request.", Set.of(CommandDomain.WEAPONS), ToolSchema.object()
+                tool("weapons_designate", "Aim by local contact token. Choose aim or a disclosed "
+                        + "subsystem_index. Default is centre. Sensors determine lock.",
+                        Set.of(CommandDomain.WEAPONS), ToolSchema.object()
                                 .integer("contact_token", "the contact's token from this station's own list", 1,
                                         Long.MAX_VALUE, true)
-                                .integer("subsystem_index", "a subsystem index this station's scans disclosed", 0,
+                                .choice("aim", "aim or ship order", AIMS, false)
+                                .integer("subsystem_index", "disclosed part index", 0,
                                         255, false).build(),
-                        c -> submit(StationCommandKinds.TARGETING_SELECT, CommandTarget.NONE,
-                                new CommandPayload.TargetSelectionPayload(longValue(c, "contact_token"),
-                                        optionalInteger(c, "subsystem_index").map(OptionalInt::of)
-                                                .orElse(OptionalInt.empty())))),
+                        c -> {
+                            Optional<String> aim = c.arguments().string("aim");
+                            Optional<Integer> index = optionalInteger(c, "subsystem_index");
+                            if (aim.isPresent() && index.isPresent()) {
+                                throw new IllegalArgumentException("give 'aim' or 'subsystem_index', not both");
+                            }
+                            long token = longValue(c, "contact_token");
+                            CommandPayload.TargetSelectionPayload payload = aim.isPresent()
+                                    ? new CommandPayload.TargetSelectionPayload(token, aimOf(aim.get()))
+                                    : new CommandPayload.TargetSelectionPayload(token,
+                                            index.map(OptionalInt::of).orElse(OptionalInt.empty()));
+                            return submit(StationCommandKinds.TARGETING_SELECT, CommandTarget.NONE, payload);
+                        }),
                 tool("weapons_release_designation", "Release this station's fire-control designation.",
                         Set.of(CommandDomain.WEAPONS), ToolSchema.none(),
                         c -> submit(StationCommandKinds.TARGETING_RELEASE, CommandTarget.NONE,
                                 new CommandPayload.TargetReleasePayload())),
-                tool("weapons_fire", "Fire the ship's weapons exactly as the Tactical console's fire keys do."
-                        + " all_bearing fires every mount that bears; phasers, beams, spinal and torpedoes fire that"
-                        + " family; weapon_slot or launcher_slot fires one mount (slot needed). Aim at this station's"
-                        + " designation, along each mount's boresight, or designation when held else boresight. The"
-                        + " ship's own fire control decides every shot; each result is reported on the fire-result"
-                        + " channel and by recent_fire_results.", Set.of(CommandDomain.WEAPONS), ToolSchema.object()
+                tool("weapons_fire", "Request fire at the designation or along boresight. Slot selectors "
+                        + "require slot. Read recent_fire_results for outcomes.",
+                        Set.of(CommandDomain.WEAPONS), ToolSchema.object()
                                 .choice("selector", "what to fire", List.of("all_bearing", "phasers", "beams",
                                         "spinal", "torpedoes", "weapon_slot", "launcher_slot"), true)
                                 .integer("slot", "for weapon_slot or launcher_slot: the console's slot number", 1,
@@ -363,11 +438,8 @@ public final class ConsoleTools {
                         c -> submit(StationCommandKinds.POINT_DEFENSE_SET_MODE_ALL, new CommandTarget.OnShip(c.ship()),
                                 new CommandPayload.PointDefenseModeRequestPayload(PointDefenseMode.valueOf(
                                         string(c, "mode").toUpperCase(Locale.ROOT))))),
-                tool("engage_all", "Press the Tactical console's ENGAGE ALL (or DISENGAGE): the ship's own engagement"
-                        + " automation takes the Helm and Tactical and fights with the ship's real weapons until no"
-                        + " target is left. weapons_free fights everything not friendly; hostile only hostiles;"
-                        + " pursuit pursues this station's designation. Any manual Helm or Tactical control stands it"
-                        + " down. Its progress and why it stopped are in combat_status.",
+                tool("engage_all", "Engage via Helm and Tactical or disengage. Pursuit needs a "
+                        + "designation. Manual control cancels automation. See combat_status.",
                         Set.of(CommandDomain.WEAPONS), ToolSchema.object()
                                 .choice("action", "engage or disengage", List.of("engage", "disengage"), true)
                                 .choice("rules", "what it may fight", List.of("weapons_free", "hostile", "pursuit"),
@@ -497,21 +569,50 @@ public final class ConsoleTools {
                                 new CommandPayload.ShieldAllocationPayload(PowerPriority.valueOf(string(c, "priority")
                                         .toUpperCase(Locale.ROOT))))),
                 // --- Science: sensors ---
-                tool("sensor_mode", "Set one sensor array's mode (1, 2, ... in the Science console's order): passive"
-                        + " (quiet, shorter), active (full) or focused (long, narrow, loud).",
+                // Plan 3.1's MARK is a choice here, as focus is (ADR-0192 D8): Science's sensor keys are one tool.
+                tool("sensor_mode", "Set array mode, focus analysis on a contact region (omit region for auto), or"
+                        + " mark a disclosed part for Tactical (omit subsystem_index to clear).",
                         Set.of(CommandDomain.SENSORS), ToolSchema.object()
-                                .integer("array", "the array's number, 1 first", 1, 64, true)
-                                .choice("mode", "the mode", List.of("passive", "active", "focused"), true).build(),
+                                .integer("array", "1-based array", 1, 64, false)
+                                .choice("mode", "array, analysis or mark",
+                                        List.of("passive", "active", "focused", "focus", "mark"), true)
+                                .integer("contact_token", "focus or mark: this station's own token", 1, Long.MAX_VALUE,
+                                        false)
+                                .integer("region", "bow 0/1, mid 2/3, stern 4/5 (lower/upper)", 0, 5, false)
+                                .integer("subsystem_index", "mark only: disclosed part index", 0, 255, false).build(),
+                        ConsoleTools::sensorMode),
+                // --- Tactical: survey loan and fire-control arrays (ADR-0192) ---
+                tool("scan_target", "Focus one survey array on your designation until release.",
+                        Set.of(CommandDomain.WEAPONS), ToolSchema.object().build(),
+                        c -> submit(StationCommandKinds.SENSOR_SCAN_TARGET, CommandTarget.NONE,
+                                new CommandPayload.SensorModePayload(SensorMode.FOCUSED))),
+                tool("fire_control_mode", "Set one or all Tactical arrays to quiet, active or narrow "
+                        + "focused operation.", Set.of(CommandDomain.WEAPONS),
+                        ToolSchema.object()
+                                .choice("mode", "the mode", List.of("passive", "active", "focused"), true)
+                                .integer("array", "1 first; omit for all", 1, 64, false)
+                                .build(),
                         c -> {
-                            List<Long> arrays = c.status().sensorArrayComponentKeys(c.ship());
-                            int index = integer(c, "array");
-                            if (index > arrays.size()) {
-                                return refuse("This ship has no sensor array " + index + ".");
+                            List<Long> arrays = c.status().fireControlArrayComponentKeys(c.ship());
+                            CommandPayload payload = new CommandPayload.SensorModePayload(SensorMode.valueOf(
+                                    string(c, "mode").toUpperCase(Locale.ROOT)));
+                            Optional<Integer> one = optionalInteger(c, "array");
+                            if (arrays.isEmpty()) {
+                                return refuse("This ship has no fire-control array.");
                             }
-                            return submit(StationCommandKinds.SENSOR_SET_MODE,
-                                    new CommandTarget.OnComponent(new ComponentKey(arrays.get(index - 1))),
-                                    new CommandPayload.SensorModePayload(SensorMode.valueOf(string(c, "mode")
-                                            .toUpperCase(Locale.ROOT))));
+                            if (one.isPresent()) {
+                                return one.get() > arrays.size()
+                                        ? refuse("This ship has no fire-control array " + one.get() + ".")
+                                        : submit(StationCommandKinds.SENSOR_SET_FIRE_CONTROL_MODE,
+                                                new CommandTarget.OnComponent(new ComponentKey(arrays.get(one.get()
+                                                        - 1))), payload);
+                            }
+                            List<ConsoleActionTool.Plan.Submit> steps = arrays.stream()
+                                    .map(key -> (ConsoleActionTool.Plan.Submit) submit(
+                                            StationCommandKinds.SENSOR_SET_FIRE_CONTROL_MODE,
+                                            new CommandTarget.OnComponent(new ComponentKey(key)), payload))
+                                    .toList();
+                            return steps.size() == 1 ? steps.get(0) : new ConsoleActionTool.Plan.Sequence(steps);
                         }),
                 // --- The main viewer ---
                 tool("viewscreen_view", "Change what the bridge's main viewscreen shows.",

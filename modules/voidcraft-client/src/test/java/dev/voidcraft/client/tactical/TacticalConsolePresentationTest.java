@@ -109,8 +109,8 @@ class TacticalConsolePresentationTest {
         TacticalSection shields = view.section(TacticalSection.Id.TARGET_SHIELDS);
         assertUnknown(UnknownReason.NEEDS_SCAN, value(shields, "voidcraft.tactical.target_shields.presence"));
         assertUnknown(UnknownReason.NEEDS_SCAN, value(shields, "voidcraft.tactical.target_shields.strength"));
-        assertUnknown(UnknownReason.NOT_ENTITLED, value(shields, "voidcraft.tactical.target_shields.regions"));
-        assertUnknown(UnknownReason.NOT_ENTITLED, value(shields, "voidcraft.tactical.target_shields.frequency"));
+        assertUnknown(UnknownReason.NEEDS_SCAN, value(shields, "voidcraft.tactical.target_shields.regions"));
+        assertUnknown(UnknownReason.NEEDS_SCAN, value(shields, "voidcraft.tactical.target_shields.frequency"));
     }
 
     @Test
@@ -128,7 +128,7 @@ class TacticalConsolePresentationTest {
     }
 
     @Test
-    @DisplayName("a partially scanned target shows the bands it earned and still withholds role-gated fields")
+    @DisplayName("a partially scanned target shows the bands it earned and needs a deeper scan for exact charges")
     void partiallyScannedTarget() {
         ContactProjection contact = TacticalFixtures.better(TARGET, TACTICAL, true);
         TacticalConsoleView view = scienceOnly(TacticalFixtures.designated(contact));
@@ -147,11 +147,11 @@ class TacticalConsolePresentationTest {
         assertEquals("voidcraft.tactical.target_shields.raised",
                 keyOf(value(shields, "voidcraft.tactical.target_shields.presence")));
         assertEquals(List.of(10, 16), value(shields, "voidcraft.tactical.target_shields.strength").text().args());
-        assertUnknown(UnknownReason.NOT_ENTITLED, value(shields, "voidcraft.tactical.target_shields.regions"));
+        assertUnknown(UnknownReason.NEEDS_SCAN, value(shields, "voidcraft.tactical.target_shields.regions"));
     }
 
     @Test
-    @DisplayName("a fully scanned target still withholds per-region charge and frequency from Tactical")
+    @DisplayName("a deep scan without a return shows missing data for entitled Tactical fields")
     void fullyScannedTargetForTactical() {
         ContactProjection contact = TacticalFixtures.deep(TARGET, TACTICAL);
         ScienceProjection report = TacticalFixtures.report(List.of(contact),
@@ -159,8 +159,8 @@ class TacticalConsolePresentationTest {
                 Optional.empty());
         TacticalConsoleView view = scienceOnly(report);
         TacticalSection shields = view.section(TacticalSection.Id.TARGET_SHIELDS);
-        assertUnknown(UnknownReason.NOT_ENTITLED, value(shields, "voidcraft.tactical.target_shields.regions"));
-        assertUnknown(UnknownReason.NOT_ENTITLED, value(shields, "voidcraft.tactical.target_shields.frequency"));
+        assertUnknown(UnknownReason.NO_DATA, value(shields, "voidcraft.tactical.target_shields.regions"));
+        assertUnknown(UnknownReason.NO_DATA, value(shields, "voidcraft.tactical.target_shields.frequency"));
         TacticalReading solution = value(view.section(TacticalSection.Id.TARGET), "voidcraft.tactical.target.solution");
         assertEquals("voidcraft.tactical.target.solution_stale_value", keyOf(solution));
         assertEquals(ConsoleState.STALE, solution.state());

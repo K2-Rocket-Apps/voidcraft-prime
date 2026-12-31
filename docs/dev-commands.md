@@ -212,6 +212,7 @@ each `component#N`.
 | `/voidcraftdev dampers` | Issue #682 ([ADR-0079](decisions/0079-artificial-gravity-and-inertial-dampers.md) Amendment 4): how many pulses were put against a damper and how many some of which reached the crew, then for each loaded ship and gravity generator the acceleration its damper takes off the crew now, its headroom against its pulse capacity, the share of its demand served and its health. A read. |
 | `/voidcraftdev inspect station <ship>` | Bound stations, seats, sessions, and leases. |
 | `/voidcraftdev inspect tractor <ship>` | Every tractor emitter on one hull (ADR-0072): class, cell, beam axis, operating state, health, strength, heat and thermal alarm, trip, the mode waiting for P7, demanded and served watts, and the last fault by name with its tick, and the crew's tow length (`towLength=30.0m`, or `towLength=unset`); under each latched emitter, its link — target ship, latched cell, mode, hold and beam length, strain against its limit, the force cap, the force this tick and the wrench on each end, and any grace clock running. A TOW link adds `towTo=`, the length its tether is reeling to; a DOCK link adds `dock="<bay>" dist=… attitude=…deg speed=…m/s restAtDock=… DOCKED` (or `approaching`), which is where it leads its craft and how far she has come (ADR-0081). `held:` lines name every beam holding **this** hull, by mode and strain only. Capped (`cap=`, `truncated=`), permissioned, rate-limited and audited like `inspect lock` (`PermissionedTractorInspector`), because a link names its target. |
+| `/voidcraftdev inspect sensors <ship>` | Every sensor array on one hull ([ADR-0192](decisions/0192-fire-control-array-structural-scanner-and-tacticals-sensor-mode.md)), one line each: `#<key> <type> <class> console=<science\|tactical> mode=<PASSIVE\|ACTIVE\|FOCUSED> heat=<heat>/<limit> power=<served>/<demand>W [shed=<reason>] state=<state> at <cell> facing <axis>`. `heat=unswept` means no sweep has resolved the array yet; `power=unserved` means the last allocation attached no load for it. Reads retained state only: it does not seed the sweep (`SensorArrayRuntime.peek`). The command to reach for when an array senses less than its row says: the mode, heat and power say which. Names no target, so it is not permissioned beyond the suite's own gate. |
 | `/voidcraftdev inspect lock <ship>` | Every target lock the crew of that hull hold: state, cause, delivered quality, acquisition progress, the grace and retention clocks, the interference against it, and the ship each one is on. |
 | `/voidcraftdev fire <ship> <mount> [<target>]` | Fires one launcher or weapon mount **through the station command pipeline a Tactical console uses**: opens a server-origin seat (`StationAccessMode.SERVER`, which waives only the proximity check a headless server cannot answer) at the lowest-numbered station on `<ship>` whose role may issue WEAPONS commands, takes its control lease, and submits the envelope. The bus drains it next tick through the shipped `LauncherFireHandler`/`WeaponFireHandler`, and the drain outcome is logged as `voidcraftdev station command: ... was APPLIED` or `... was REJECTED, <code>`. Aims along the mount's own `forward`; `<target>` is the ship a guided round is launched at (a guided launch without one is the launcher's `TARGET_UNAVAILABLE`). The mount's power, heat, ammunition, cooldown, and arc all still apply, and the hit is authorised by the server's damage claims — name the invoking actor (`actor:1` from the console) for the target in `<world>/voidcraft/damage-claims.txt` and run `/voidcraft protection reload`. Refuses by name: `MOUNT_NOT_FOUND`, `NOT_A_WEAPON`, `NO_FIRE_CONTROL_STATION` (place a `voidcraft:tactical_console`), and a lease another operator holds. [ADR-0055](decisions/0055-live-fire-server-seats-and-the-cascade-rig.md). **A flak cannon fired at a named `<target>`** (Issue #716) is aimed along the line from the cannon to that ship's centre, read from the Ship API; the cannon's arc still refuses a line outside it. |
 | `/voidcraftdev barrage <ship> <mount> [<target>]` | Issue #716: a Capital flak cannon's **Barrage** (three real shells) through exactly the seat, lease and pipeline `fire` uses, as the Tactical console's CAPITAL BARRAGE key sends it (`voidcraft:weapon.request_barrage`). Aimed at `<target>`'s centre when named, along the cannon's facing otherwise. The weapon system refuses it as it refuses the console's: `BARRAGE_REQUIRES_CAPITAL_FLAK`, short of three shots of charge, heat, cooldown, `OUT_OF_ARC ... (barrage)`. Refuses `NOT_A_FLAK_CANNON` by name. |
@@ -772,6 +773,31 @@ fixture hull, placed core/conduit/search/survey blocks, inspector provenance/axi
 rotation, and removal. A headless server terminal has no seated Science or Tactical observer, so it
 does not fabricate a client contact; `SensorArrayPlacementIntegrationTest` covers the real
 authoritative sweep and its two-observer disclosure boundary.
+
+## Scanning in space (`inspect survey`)
+
+ADR-0184 adds `voidcraft:long_range_array` and the four survey instruments (`planet_scanner`, `deep_planet_scanner`,
+`stellar_scanner`, `space_sensor`), each in five classes (`_light`, standard, `_capital`, `_supercapital`,
+`_strategic`). Each is a six-way facing block and a continuous power load, fitted like an array above. The long-range
+array is a ship sensor array that only listens (passive, all round, BASIC at best); it shows in `inspect component` as
+`voidcraft:sensor/long_range_array`. The instruments show as `voidcraft:sensor/<name>` under the capability
+`voidcraft:sensor/survey_instrument`, which the ship sweep never reads.
+
+`/voidcraftdev inspect survey <ship>` prints, in order: the operator's sensor switches and where they came from; the
+ship's survey log summary; her charting **reach** (what her working planet, far planet and solar system scanners add to
+the navigation survey); her **flare forecast** horizon; then each logged object nearest first, with its class, its
+deepest reading, its distance and world bearing from her (0 north, 90 east), its uncertainty, radius, whether it is
+built and shows life signs, and an anomaly's strength. It prints no coordinate. A ship outside `voidcraft:space` has no
+distance or bearing. At most 24 rows; the summary says how many were left out.
+
+Last comes what her instruments read ahead of her in warp (ADR-0193): `survey ahead in warp: none`, or `survey ahead in
+warp: toward <system> by <lane>` with each charting instrument's class and how far it has got (`done`, or a percentage),
+then `found ahead, newest first:`, one line a find (`<key> <LEVEL> by the <instrument> (<CLASS>) at tick <n>`), and how
+many older finds were left out. A ship with no charting instrument working while in transit has none.
+
+Typical faults: an instrument that adds nothing is unpowered, below its minimum health or switched off by the operator
+(`sensors.survey_from_afar=false`); an empty log with a space sensor fitted means nothing is in its range, or scanning in
+space is off (the first line says so).
 
 ## Building a shield array by hand
 

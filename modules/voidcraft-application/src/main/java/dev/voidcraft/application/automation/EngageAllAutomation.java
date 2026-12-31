@@ -15,12 +15,14 @@ import dev.voidcraft.domain.navigation.NavigableContacts;
 import dev.voidcraft.domain.sensor.BelievedField;
 import dev.voidcraft.domain.sensor.ContactRecord;
 import dev.voidcraft.domain.sensor.KnowledgeLedger;
+import dev.voidcraft.domain.sensor.DiscoveredSubsystems;
 import dev.voidcraft.domain.sensor.ObserverKnowledge;
 import dev.voidcraft.domain.ship.ShipDirectory;
 import dev.voidcraft.domain.ship.ShipStatePort;
 import dev.voidcraft.domain.station.StationRegistry;
 import dev.voidcraft.domain.targeting.TargetDesignation;
 import dev.voidcraft.domain.targeting.TargetDesignationRegistry;
+import dev.voidcraft.domain.targeting.TargetSolutionService;
 import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.automation.EngagementDoctrine;
@@ -76,6 +78,7 @@ import dev.voidcraft.model.station.StationResult;
 import dev.voidcraft.model.station.StationRole;
 import dev.voidcraft.model.station.StationRoles;
 import dev.voidcraft.model.station.StationSession;
+import dev.voidcraft.model.targeting.AimSpec;
 import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
 import dev.voidcraft.model.time.TickStamp;
@@ -180,9 +183,7 @@ public final class EngageAllAutomation implements LeaseYield {
      */
     public static final int FIRST_LOOK_TICKS = 200;
     /**
-     * How long a pursuit's one target may be gone from her sensors before it is counted destroyed (ADR-0106): long
-     * enough that a flicker at the edge of her sensors' reach is not a kill, short enough that a hull blown apart
-     * ends the chase.
+     * How long a pursuit can lose contact before giving up the chase. Sensor loss is never a hull kill.
      */
     public static final int PURSUIT_LOST_TICKS = 200;
 
@@ -203,6 +204,7 @@ public final class EngageAllAutomation implements LeaseYield {
             EnumSet.of(ContactState.ACQUIRING, ContactState.TRACKED, ContactState.DEGRADED);
 
     private final Ports ports;
+    private final Optional<PursuitAim.Transfer> transfers;
     private final Map<ShipKey, Engagement> engagements = new LinkedHashMap<>();
     private final Map<ShipKey, Ended> ended = new LinkedHashMap<>();
     private int nextSlot;
@@ -321,6 +323,13 @@ public final class EngageAllAutomation implements LeaseYield {
      */
     public EngageAllAutomation(Ports ports) {
         this.ports = Objects.requireNonNull(ports, "ports");
+        this.transfers = Optional.empty();
+    }
+
+    /** The server binds the same observer discoveries and solutions the station handlers use. */
+    public EngageAllAutomation(Ports ports, DiscoveredSubsystems discovered, TargetSolutionService solutions) {
+        this.ports = Objects.requireNonNull(ports, "ports");
+        this.transfers = Optional.of(new PursuitAim.Transfer(discovered, solutions));
     }
 
     // -----------------------------------------------------------------
@@ -636,8 +645,29 @@ public final class EngageAllAutomation implements LeaseYield {
             refuse(ship, order, EngagementEnd.NO_TARGET, now, "nothing designated to pursue: select a target first");
             return;
         }
+        Optional<PursuitAim> chosen = Optional.empty();
+        if (pursued.isPresent() && order.pursue().isEmpty() && order.requester().isPresent()) {
+            ObserverId pressing = observerOf(order.requester().get());
+            Optional<TargetDesignation> designation = ports.designations().of(pressing);
+            if (designation.isPresent() && !(designation.get().aim() instanceof AimSpec.Centre)) {
+                chosen = ports.knowledge().knowledgeOf(pressing)
+                        .filter(seat -> seat.context().ship().equals(ship))
+                        .flatMap(seat -> transfers.flatMap(transfer ->
+                                transfer.capture(seat, designation.get(), pursued.get(), now)));
+                if (chosen.isEmpty()) {
+                    if (running == null) {
+                        refuse(ship, order, EngagementEnd.NO_TARGET, now, "chosen pursuit aim unavailable");
+                    } else {
+                        running.decide(now, "PURSUE refused: chosen aim unavailable");
+                    }
+                    return;
+                }
+            }
+        }
         if (running != null) {
+            running.pursuitAim = chosen;
             running.rules = order.rules();
+            running.pursuitHeld = running.target != null && running.target.ship.equals(pursued.orElse(null));
             running.pursued = pursued.orElse(null);
             running.pursuedSeenAt = now.tick();
             if (running.target != null && running.pursued != null && !running.target.ship.equals(running.pursued)) {
@@ -683,6 +713,7 @@ public final class EngageAllAutomation implements LeaseYield {
         SessionKey helm = new SessionKey(SESSION_BASE + 2L * slot + 1L, incarnation);
         Engagement engagement = new Engagement(order.ship(), order.rules(), order.actor(), tactical, helm,
                 tacticalStation.orElseThrow().id(), helmStation.orElseThrow().id(), now);
+        engagement.pursuitAim = chosen;
         engagement.pursued = pursued.orElse(null);
         engagement.pursuedSeenAt = now.tick();
         StationResult<StationSession> openedTactical = ports.gateway().openSession(
@@ -867,12 +898,29 @@ public final class EngageAllAutomation implements LeaseYield {
         if (frame.isEmpty()) {
             return;
         }
+        if (engagement.pursued != null && !ports.directory().resolve(engagement.pursued).isAvailable()) {
+            Optional<ShipLifecycleState> state = ports.directory().stateOf(engagement.pursued).value();
+            if (hullGone(state, engagement.pursuitHeld)) {
+                targetDestroyed(engagement, now, "hull gone");
+            } else if (now.tick() - engagement.pursuedSeenAt >= PURSUIT_LOST_TICKS) {
+                targetLost(engagement, now, "contact unavailable");
+            } else if (engagement.target != null) {
+                dropTarget(engagement, now);
+            }
+            return;
+        }
         if (engagement.target != null) {
             holdOrDrop(engagement, tactical.orElseThrow(), frame.orElseThrow(), now);
+            if (engagements.get(engagement.ship.ship()) != engagement) {
+                return;
+            }
         }
         if (now.tick() - engagement.lastEvaluated >= EVALUATE_EVERY_TICKS) {
             engagement.lastEvaluated = now.tick();
             evaluate(engagement, tactical.orElseThrow(), frame.orElseThrow(), now);
+            if (engagements.get(engagement.ship.ship()) != engagement) {
+                return;
+            }
         }
         if (engagement.target != null) {
             fight(engagement, frame.orElseThrow(), now);
@@ -1099,14 +1147,19 @@ public final class EngageAllAutomation implements LeaseYield {
         return true;
     }
 
+    /** A pruned tombstone is indistinguishable from an unknown order until the seat has held that ship. */
+    static boolean hullGone(Optional<ShipLifecycleState> state, boolean previouslyHeld) {
+        return state.map(value -> value == ShipLifecycleState.RETIRED).orElse(previouslyHeld);
+    }
+
     /** Stays on the target while the Tactical seat's sensors hold it; lets it go when they do not. */
     private void holdOrDrop(Engagement engagement, ObserverKnowledge tactical, ShipFrame frame, TickStamp now) {
         Target target = engagement.target;
         Optional<ContactRecord> record = tactical.of(target.ship);
-        if (engagement.pursued != null && !ports.directory().resolve(target.ship).isAvailable()) {
-            // ADR-0106: the one ship she was chasing no longer exists.
-            targetDestroyed(engagement, now, "#" + target.token.value() + " (ship#" + target.ship.value()
-                    + ") is destroyed");
+        if (record.isPresent() && !record.get().token().equals(target.token)) {
+            // Reacquisition on a fresh token requires designation and an observer-local aim check again.
+            dropTarget(engagement, now);
+            engagement.lastEvaluated = Long.MIN_VALUE / 2;
             return;
         }
         if (record.isPresent() && SEEN.contains(record.orElseThrow().state())) {
@@ -1121,12 +1174,12 @@ public final class EngageAllAutomation implements LeaseYield {
                 dropTarget(engagement, now);
                 return;
             }
-            if (outOfTheFight(record.orElseThrow())) {
+            if (outOfTheFight(record.orElseThrow())
+                    && !engagement.pursuitAim.map(PursuitAim::explicitGoal).orElse(false)) {
                 // Issue #312: her sensors show it out of the fight. She stops firing at it this tick rather
                 // than at the next evaluation, and takes it again only if her sensors show it back in.
                 if (engagement.pursued != null) {
-                    targetDestroyed(engagement, now, "#" + target.token.value() + " (ship#" + target.ship.value()
-                            + ") is out of the fight");
+                    targetDisabled(engagement, now);
                     return;
                 }
                 engagement.targetsEngaged++;
@@ -1142,8 +1195,7 @@ public final class EngageAllAutomation implements LeaseYield {
             return;
         }
         if (engagement.pursued != null) {
-            // A pursuit waits for its one target to come back into her sensors; evaluate() counts it destroyed if
-            // it does not within PURSUIT_LOST_TICKS.
+            // A pursuit waits for reacquisition. Its timeout is a lost contact.
             engagement.decide(now, "#" + target.token.value() + " is no longer held by her sensors: searching for it"
                     + followNote(engagement, target.ship, now));
             dropTarget(engagement, now);
@@ -1159,6 +1211,12 @@ public final class EngageAllAutomation implements LeaseYield {
         dropTarget(engagement, now);
         // Choose the next one now rather than at the next evaluation.
         engagement.lastEvaluated = Long.MIN_VALUE / 2;
+    }
+
+    /** COMBAT_STATUS discloses loss of fighting capability, which alone cannot establish hull loss. */
+    private void targetDisabled(Engagement engagement, TickStamp now) {
+        engagement.targetsEngaged++;
+        standDown(engagement, EngagementEnd.TARGET_DISABLED, now, "TARGET DISABLED: out of the fight");
     }
 
     /** A pursuit's one target is gone (ADR-0106): the chase is over, and she holds station. */
@@ -1235,7 +1293,7 @@ public final class EngageAllAutomation implements LeaseYield {
             if (!disclosed.contains(KnowledgeField.ESTIMATED_POSITION)) {
                 continue;
             }
-            if (outOfTheFight(record)) {
+            if (outOfTheFight(record) && !engagement.pursuitAim.map(PursuitAim::explicitGoal).orElse(false)) {
                 // Issue #312: out of the fight on the seat's own evidence. Never chosen, tracked or fired at;
                 // a pursuit that reaches here has nothing left to pursue.
                 outOfTheFight++;
@@ -1283,9 +1341,7 @@ public final class EngageAllAutomation implements LeaseYield {
         track(engagement, tracked, now);
         if (pursuit && best == null) {
             if (outOfTheFight > 0) {
-                targetDestroyed(engagement, now, "ship#" + engagement.pursued.value() + " is out of the fight");
-            } else if (!ports.directory().resolve(engagement.pursued).isAvailable()) {
-                targetDestroyed(engagement, now, "ship#" + engagement.pursued.value() + " is destroyed");
+                targetDisabled(engagement, now);
             } else if (now.tick() - engagement.observingSince >= FIRST_LOOK_TICKS
                     && now.tick() - engagement.pursuedSeenAt >= PURSUIT_LOST_TICKS) {
                 targetLost(engagement, now, "ship#" + engagement.pursued.value() + " has been out of her sensors"
@@ -1332,6 +1388,7 @@ public final class EngageAllAutomation implements LeaseYield {
             return;
         }
         if (pursuit) {
+            engagement.pursuitHeld = true;
             engagement.pursuedSeenAt = now.tick();
         }
         Target chosen = new Target(best.target(), best.token(), bestScore, now.tick());
@@ -1373,16 +1430,23 @@ public final class EngageAllAutomation implements LeaseYield {
     private void fight(Engagement engagement, ShipFrame frame, TickStamp now) {
         Target target = engagement.target;
         ObserverId tacticalObserver = observerOf(engagement.tactical);
+        Optional<AimSpec> aim = engagement.pursuitAim.isEmpty() ? Optional.of(AimSpec.centre())
+                : tacticalKnowledge(engagement).flatMap(seat -> transfers.flatMap(transfer ->
+                        transfer.resolve(engagement.pursuitAim.get(), seat, target.ship, now)));
+        if (aim.isEmpty()) {
+            // Steering can continue while the new seat analyses the target. Never substitute a centre shot.
+            steer(engagement, now);
+            return;
+        }
         boolean designated = ports.designations().of(tacticalObserver)
-                .map(TargetDesignation::contact)
-                .filter(target.token::equals)
+                .filter(held -> held.contact().equals(target.token) && held.aim().equals(aim.get()))
                 .isPresent();
         if (!designated) {
             if (now.tick() - engagement.lastDesignated >= RETRY_TICKS) {
                 engagement.lastDesignated = now.tick();
                 submit(engagement, engagement.tactical, engagement.tacticalStation,
                         StationCommandKinds.TARGETING_SELECT, CommandTarget.NONE,
-                        new CommandPayload.TargetSelectionPayload(target.token.value(), OptionalInt.empty()),
+                        new CommandPayload.TargetSelectionPayload(target.token.value(), aim.get()),
                         Purpose.DESIGNATE, now);
             }
         }
@@ -1715,7 +1779,9 @@ public final class EngageAllAutomation implements LeaseYield {
         ContactToken navFor;
         /** A pursuit's one ship (ADR-0106); null for every other rule. */
         ShipKey pursued;
+        Optional<PursuitAim> pursuitAim = Optional.empty();
         /** When her sensors last held the pursued ship. */
+        boolean pursuitHeld;
         long pursuedSeenAt;
         /** The track list last pressed, and when (ADR-0106). */
         List<Long> tracksSent = List.of();

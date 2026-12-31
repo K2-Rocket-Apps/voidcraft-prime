@@ -51,7 +51,7 @@ import java.util.OptionalInt;
 public final class ScienceProjectionCodec {
 
     /**
-     * The format version this build writes, and the only one it reads.
+     * The base report format. Only a Tactical solution using a supplementary survey uses v5.
      *
      * <p>Version 2 adds Issue #36's lock and interference sections. A version-1 payload is refused
      * rather than read as a version-2 one with two sections missing, because a report that silently
@@ -60,8 +60,11 @@ public final class ScienceProjectionCodec {
      * <p>Version 3 adds Issue #156's point-defense section, and refuses a version-2 payload for the
      * same reason: a report that silently lost it would read on a Tactical console as an array
      * with nothing armed, which is the one thing a crew under fire must not be told by omission.
+     *
+     * <p>Version 4 adds the aim the seat chose to its solution (plan 3.1, ADR-0191): a kind byte and an argument.
      */
-    public static final int VERSION = 3;
+    public static final int VERSION = 4;
+    private static final int PAGED_TACTICAL = 5;
 
     /**
      * The largest embedded {@link ContactPayloadCodec} section one report may carry.
@@ -91,7 +94,7 @@ public final class ScienceProjectionCodec {
         Objects.requireNonNull(report, "report");
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (DataOutputStream out = new DataOutputStream(bytes)) {
-            out.writeInt(VERSION);
+            out.writeInt(report.solution().filter(s -> s.surveyVersion() != 0).isPresent() ? PAGED_TACTICAL : VERSION);
             byte[] knowledge = knowledgeCodec.encode(report.knowledge());
             requireCount(knowledge.length, MAXIMUM_KNOWLEDGE_BYTES, "knowledge bytes");
             out.writeInt(knowledge.length);
@@ -117,7 +120,8 @@ public final class ScienceProjectionCodec {
     public ScienceProjection decode(byte[] data) {
         Objects.requireNonNull(data, "data");
         try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(data))) {
-            requireVersion(in.readInt());
+            int version = in.readInt();
+            requireVersion(version);
             int knowledgeLength = requireCount(in.readInt(), MAXIMUM_KNOWLEDGE_BYTES, "knowledge bytes");
             byte[] knowledgeBytes = in.readNBytes(knowledgeLength);
             if (knowledgeBytes.length != knowledgeLength) {
@@ -125,7 +129,10 @@ public final class ScienceProjectionCodec {
             }
             KnowledgeProjection knowledge = knowledgeCodec.decode(knowledgeBytes);
             List<ScanProgressProjection> progress = readProgress(in);
-            Optional<TargetSolutionProjection> solution = readSolution(in);
+            Optional<TargetSolutionProjection> solution = readSolution(in, version == PAGED_TACTICAL);
+            if (version == PAGED_TACTICAL && solution.map(TargetSolutionProjection::surveyVersion).orElse(0) == 0) {
+                throw new IllegalArgumentException("paged Tactical solution missing its map version");
+            }
             List<LockProjection> locks = readLocks(in);
             InterferenceBand interference =
                     constant(InterferenceBand.values(), in.readUnsignedByte(), "interference");
@@ -182,13 +189,20 @@ public final class ScienceProjectionCodec {
         out.writeInt(value.ageTicks());
         out.writeBoolean(value.subsystemIndex().isPresent());
         if (value.subsystemIndex().isPresent()) {
-            out.writeInt(value.subsystemIndex().getAsInt());
+            if (value.surveyVersion() == 0) {
+                out.writeInt(value.subsystemIndex().getAsInt());
+            } else {
+                out.writeByte(value.subsystemIndex().getAsInt());
+                out.writeShort(value.surveyVersion());
+            }
             out.writeByte(value.subsystemClass().orElseThrow().ordinal());
         }
         out.writeBoolean(value.staleSubsystem());
+        out.writeByte(value.aim().kind());
+        out.writeInt(value.aim().argument());
     }
 
-    private Optional<TargetSolutionProjection> readSolution(DataInputStream in) throws IOException {
+    private Optional<TargetSolutionProjection> readSolution(DataInputStream in, boolean paged) throws IOException {
         if (!in.readBoolean()) {
             return Optional.empty();
         }
@@ -199,14 +213,19 @@ public final class ScienceProjectionCodec {
         boolean hasSubsystem = in.readBoolean();
         OptionalInt subsystemIndex = OptionalInt.empty();
         Optional<SubsystemClass> subsystemClass = Optional.empty();
+        int surveyVersion = 0;
         if (hasSubsystem) {
-            subsystemIndex = OptionalInt.of(in.readInt());
+            subsystemIndex = OptionalInt.of(paged ? in.readUnsignedByte() : in.readInt());
+            surveyVersion = paged ? in.readUnsignedShort() : 0;
             subsystemClass =
                     Optional.of(constant(SubsystemClass.values(), in.readUnsignedByte(), "subsystemClass"));
         }
         boolean staleSubsystem = in.readBoolean();
+        dev.voidcraft.model.targeting.AimSpec aim =
+                dev.voidcraft.model.targeting.AimSpec.decode(in.readUnsignedByte(), in.readInt());
         return Optional.of(new TargetSolutionProjection(
-                token, tier, qualityPermille, ageTicks, subsystemIndex, subsystemClass, staleSubsystem));
+                token, tier, qualityPermille, ageTicks, subsystemIndex, subsystemClass, staleSubsystem, aim,
+                surveyVersion));
     }
 
     private void writeLocks(DataOutputStream out, List<LockProjection> locks) throws IOException {
@@ -263,7 +282,7 @@ public final class ScienceProjectionCodec {
     }
 
     private static void requireVersion(int version) {
-        if (version != VERSION) {
+        if (version != VERSION && version != PAGED_TACTICAL) {
             throw new IllegalArgumentException("unsupported payload version");
         }
     }
