@@ -141,7 +141,7 @@ public final class WarpCamera {
      */
     static void film(WarpShots.Angle wanted) {
         angle = wanted;
-        if (!on) {
+        if (!on && !TractorCamera.on()) {
             toggle();
         }
     }

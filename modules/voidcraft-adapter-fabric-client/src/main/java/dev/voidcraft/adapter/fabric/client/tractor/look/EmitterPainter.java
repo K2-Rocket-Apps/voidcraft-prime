@@ -178,6 +178,7 @@ final class EmitterPainter {
     private static void screen(ShaderInstance shader, LightLayer layer) {
         shader.setSampler("Depth", layer.depth());
         shader.safeGetUniform("Screen").set((float) layer.width(), (float) layer.height());
+        shader.safeGetUniform("Day").set(LightLayer.day());
     }
 
     private static void parts(ShaderInstance shader, Matrix4f view, Drawn one, boolean lamps)

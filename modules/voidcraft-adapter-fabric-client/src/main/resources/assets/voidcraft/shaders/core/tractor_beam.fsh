@@ -7,6 +7,8 @@ uniform sampler2D Depth;
 uniform sampler2D Noise;
 uniform mat4 ProjMat;
 uniform vec2 Screen;
+// How light the day is, 0 in space and at night.
+uniform float Day;
 uniform float Time;
 uniform vec3 Look;
 
@@ -63,7 +65,11 @@ float strand(float angle) {
 vec3 film(vec3 light) {
     vec3 x = light * 0.92;
     vec3 seen = clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
-    return -log(1.0 - min(pow(seen, vec3(1.0 / 2.2)), vec3(0.985))) / 0.72;
+    vec3 shown = -log(1.0 - min(pow(seen, vec3(1.0 / 2.2)), vec3(0.985))) / 0.72;
+    // The light layer burns bright light to white by day, for want of room above a bright world. Held back and deeper
+    // in colour, the beam stands before that world instead.
+    float most = max(shown.r, max(shown.g, shown.b));
+    return shown * pow(max(shown / max(most, 1e-4), 1e-4), vec3(1.4 * Day)) / (1.0 + 0.5 * Day * most);
 }
 
 void main() {

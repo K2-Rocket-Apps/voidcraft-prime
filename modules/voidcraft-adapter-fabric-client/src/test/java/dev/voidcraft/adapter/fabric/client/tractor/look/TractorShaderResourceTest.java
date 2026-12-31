@@ -95,6 +95,21 @@ class TractorShaderResourceTest {
     }
 
     /**
+     * By day the light layer burns bright light to white, so what shines holds itself back there. In space it must stay
+     * the film's own: a power of nought is asked for, and nought to that power is nothing a graphics card knows.
+     */
+    @Test
+    void whatShinesKeepsItsColourByDayAndTheFilmsOwnInSpace() throws IOException {
+        for (String shader : List.of("tractor_beam", "tractor_mote", "tractor_field", "tractor_glow",
+                "tractor_shine")) {
+            String source = read(shader + ".fsh");
+            assertTrue(source.contains("/ (1.0 + 0.5 * Day * most);"), shader);
+            assertTrue(Pattern.compile("pow\\(max\\((\\w+) / max\\(most, 1e-4\\), 1e-4\\), vec3\\(1\\.4 \\* Day\\)\\)")
+                    .matcher(source).find(), shader + " must never raise nought to the power of nought");
+        }
+    }
+
+    /**
      * The box is drawn by its far faces, so that the beam is there with the camera inside it. That needs its sides to
      * keep their hand: side, up and along must turn like x, y and z, or the near faces are drawn and it vanishes.
      */

@@ -373,14 +373,18 @@ public final class LightLayer {
         world();
         blend(GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
         over.safeGetUniform("Mode").set(1.0f);
-        ClientLevel level = Minecraft.getInstance().level;
-        over.safeGetUniform("Day").set(level == null ? 0.0f : day(level.dimensionType().hasSkyLight(),
-                level.getSkyDarken(1.0f)));
+        over.safeGetUniform("Day").set(day());
         over.setSampler("Scene", scene());
         over.setSampler("Light", light.texture);
         over.setSampler("Near", glow[1].texture);
         over.setSampler("Wide", glow[3].texture);
         screen(over);
+    }
+
+    /** @return how light the day is where the player is: the light is laid over the world by it */
+    public static float day() {
+        ClientLevel level = Minecraft.getInstance().level;
+        return level == null ? 0.0f : day(level.dimensionType().hasSkyLight(), level.getSkyDarken(1.0f));
     }
 
     /**

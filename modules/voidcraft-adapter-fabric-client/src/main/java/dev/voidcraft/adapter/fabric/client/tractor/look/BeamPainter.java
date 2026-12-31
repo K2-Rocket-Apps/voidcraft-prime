@@ -205,6 +205,7 @@ final class BeamPainter {
         shader.setSampler("Depth", layer.depth());
         shader.safeGetUniform("Screen").set((float) layer.width(), (float) layer.height());
         shader.safeGetUniform("Time").set(seconds);
+        shader.safeGetUniform("Day").set(LightLayer.day());
         return shader;
     }
 
