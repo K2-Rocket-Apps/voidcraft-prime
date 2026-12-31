@@ -33,8 +33,25 @@ import java.util.UUID;
  */
 public interface ScenarioStage {
 
-    /** Server-selected staging budget and whether a built battlefield keeps all of its chunks. */
-    record BuildTuning(int mutationsPerTick, boolean keepWholeArena) {
+    /**
+     * Server-selected staging budget and whether a built battlefield keeps all of its chunks.
+     *
+     * @param mutationsPerTick the most blocks a streamed build commits in one tick
+     * @param keepWholeArena whether a built battlefield keeps all of its chunks
+     * @param nanosPerTick how long a streamed hull's build may spend in one tick before it leaves its next plan to the
+     *     next tick; at least one plan goes in every tick. Zero is no time budget
+     */
+    record BuildTuning(int mutationsPerTick, boolean keepWholeArena, long nanosPerTick) {
+        public BuildTuning {
+            if (nanosPerTick < 0) {
+                throw new IllegalArgumentException("nanosPerTick " + nanosPerTick);
+            }
+        }
+
+        /** No time budget. */
+        public BuildTuning(int mutationsPerTick, boolean keepWholeArena) {
+            this(mutationsPerTick, keepWholeArena, 0L);
+        }
     }
 
     /** Stages without server configuration use the legacy scenario defaults. */
@@ -539,6 +556,16 @@ public interface ScenarioStage {
      * @return nanoseconds, or empty when the server does not report it
      */
     OptionalLong lastServerTickNanos();
+
+    /**
+     * The clock a streamed build's time budget ({@link BuildTuning#nanosPerTick}) is read from: the JVM's monotonic
+     * clock, which a test stage may replace to make a tick's time exact.
+     *
+     * @return nanoseconds from an arbitrary origin
+     */
+    default long nanoTime() {
+        return System.nanoTime();
+    }
 
     /**
      * A dimension's vertical build range.

@@ -1141,6 +1141,10 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
 - `scripts/halcyon-flight-comparison-smoke.sh` visits the six actual `halcyon-flight` chairs and checks physical
   response, independent settings, mouse capture, ordinary exit/re-entry and occupied cleanup. It shares the flight
   harness's exclusive Gradle slot. See [comparison controls](docs/halcyon-flight-comparison.md).
+- **Measuring the server's tick**: `-Dvoidcraft.runJfr=<name>.jfr` records from launch (with `-XX:+DebugNonSafepoints`;
+  never attach `jcmd JFR.start` to a server being measured), and `-Dvoidcraft.slowTickLog=<ms>` logs every whole tick
+  over that many ms with its phases on `voidcraft/slow-tick` (`SlowTickLog`). See
+  [`docs/dev-commands.md`](docs/dev-commands.md) ("Measuring the server's tick").
 - `scripts/ship-launch-repro.sh` (Issue #599, [ADR-0167](docs/decisions/0167-actuator-frames-expire-on-a-stalled-server.md))
   flies hulls on a dedicated server with `-Dvoidcraft.flightTrace=true` (`VsFlightRecorder`: per physics step, the
   velocity change nothing applied explains) in `LAUNCH_MODE` `programme`, `soak`, `stall`, `fire`, `ram` or `owner`, optionally

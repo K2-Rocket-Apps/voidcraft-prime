@@ -4,6 +4,7 @@ import importlib.util
 import io
 import math
 import pathlib
+import re
 import struct
 import sys
 import tempfile
@@ -12,28 +13,38 @@ import zlib
 from unittest import mock
 
 SCRIPT = pathlib.Path(__file__).resolve().parent / "shield-boundary-visual-assert.py"
+SMOKE = SCRIPT.parent / "shield-boundary-tnt-smoke.sh"
 WIDTH, HEIGHT = 640, 480
 SKY, GRASS, PLATING, RIPPLE = (174, 205, 255), (76, 101, 46), (98, 105, 117), (196, 224, 255)
+BUBBLE = (120, 170, 255)
+#: The live run's client captures at 1280x720 (CI run 52964055406), and the Plasma shell its TNT lights changed pixels
+#: up to 518 px from the centre there, by any amount at all (by the check's own measure, 467 px).
+LIVE_WIDTH, LIVE_HEIGHT, LIVE_BUBBLE_REACH = 1280, 720, 518
 
 
-def scene(ship=True, ground=True, ripple=False):
-    """The hull under the impact point, the ground beyond her, and the sky, as the observer's camera sees them."""
+def scene(ship=True, ground=True, ripple=False, bubble=0, width=WIDTH, height=HEIGHT):
+    """The hull under the impact point, the ground beyond her, and the sky, as the observer's camera sees them.
+
+    ``bubble`` lights the shield shell out to that many pixels from the centre, as Plasma's impact does.
+    """
     rows = []
-    for y in range(HEIGHT):
+    for y in range(height):
         row = bytearray()
-        for x in range(WIDTH):
-            radius = math.hypot(x - WIDTH / 2, y - HEIGHT / 2)
+        for x in range(width):
+            radius = math.hypot(x - width / 2, y - height / 2)
             if ripple and 40 <= radius <= 60:
                 colour = RIPPLE
-            elif ship and 220 <= x < 420 and 240 <= y < 440:
+            elif radius <= bubble:
+                colour = BUBBLE
+            elif ship and width * 11 / 32 <= x < width * 21 / 32 and height / 2 <= y < height * 11 / 12:
                 colour = PLATING
-            elif ground and y >= 200:
+            elif ground and y >= height * 5 / 12:
                 colour = GRASS
             else:
                 colour = SKY
             row += bytes(colour)
         rows.append(bytes(1) + bytes(row))
-    header = struct.pack(">IIBBBBB", WIDTH, HEIGHT, 8, 2, 0, 0, 0)
+    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
     parts = ((b"IHDR", header), (b"IDAT", zlib.compress(b"".join(rows))), (b"IEND", b""))
     return b"\x89PNG\r\n\x1a\n" + b"".join(
         struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body)) for kind, body in parts)
@@ -95,6 +106,16 @@ class ShieldBoundaryPicturesTest(unittest.TestCase):
         said = self.judge(scene(ship=False, ground=False), scene(), "--still-beyond", "200")
         self.assertIn("the first picture was not finished", said)
         self.assertNotIn("field change", said)
+
+    def test_the_live_limit_lets_the_whole_lit_bubble_through_and_still_refuses_an_unfinished_picture(self):
+        # Run 52964055406's first picture was finished, yet failed at 200 px: Plasma lights the whole shell, not a disc.
+        # Run 52773353688's first picture was truly unfinished, and must still fail with that same bubble lit.
+        limit = re.search(r"--still-beyond ([0-9]+)", SMOKE.read_text(encoding="utf-8"))[1]
+        live = {"width": LIVE_WIDTH, "height": LIVE_HEIGHT}
+        impact = scene(ripple=True, bubble=LIVE_BUBBLE_REACH, **live)
+        self.assertEqual("passed", self.judge(scene(**live), impact, "--still-beyond", limit))
+        said = self.judge(scene(ship=False, ground=False, **live), impact, "--still-beyond", limit)
+        self.assertIn("the first picture was not finished", said)
 
     def test_without_the_limit_the_rest_of_the_picture_does_not_matter(self):
         # shield-capital-tnt-smoke.sh photographs blasts that fill the view.

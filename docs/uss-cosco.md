@@ -171,7 +171,8 @@ What the run does, in order:
    (`CoscoHull.supportColumns`), because her centre of mass is far forward of her keel.
 4. **Streams her in** through `ScenarioBuild.streamedShip`: her whole shipyard footprint is
    force-loaded in slices, and her 1,334 sections are committed keel-up as plans of up to 4,096
-   blocks, at most 16,384 blocks a tick (`-Dvoidcraft.scenario.buildMutationsPerTick`). Her air is held
+   blocks, at most 16,384 blocks and 15 ms a tick (`-Dvoidcraft.scenario.buildMutationsPerTick`,
+   `scenario.buildMillisPerTick`; at least one plan a tick). Her air is held
    back until she has arrived (ADR-0034 D6's Issue #279 amendment), so however far behind the stream
    the server runs, every room she has is given air at once rather than only the rooms enclosed when her
    compartment topology first came clean.

@@ -779,6 +779,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ServerLifecycleEvents.SERVER_STOPPING.register(this::stopRuntime);
         ServerTickEvents.START_SERVER_TICK.register(this::startTick);
         ServerTickEvents.END_SERVER_TICK.register(this::endTick);
+        if (slowTicks != null) {
+            ServerTickEvents.START_WORLD_TICK.register(level -> slowTicks.levelStarted(
+                    level.dimension().location().toString()));
+            ServerTickEvents.END_WORLD_TICK.register(level -> slowTicks.levelEnded(
+                    level.dimension().location().toString()));
+            dev.voidcraft.adapter.fabric.profile.SavePhases.listen(slowTicks::reached);
+        }
         ServerTickEvents.END_SERVER_TICK.register(server ->
                 dev.voidcraft.adapter.fabric.personal.PersonalWeaponServer.finishAxTick());
         net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
@@ -4521,10 +4528,26 @@ public final class VoidcraftBootstrap implements ModInitializer {
     /** What each whole tick costs, for {@code space stats} and the match's tick lines; the server thread's alone. */
     private final ServerTickMeter tickMeter = new ServerTickMeter();
 
+    /** A line for each tick over {@code -Dvoidcraft.slowTickLog} ms, by phase; {@code null} unless asked for. */
+    private final SlowTickLog slowTicks =
+            SlowTickLog.fromProperty(LoggerFactory.getLogger("voidcraft/slow-tick")::info);
     private final ProfileSession profiles = new ProfileSession(System::nanoTime);
     private final WorkLedger timing = profiles.work();
 
     private void startTick(MinecraftServer server) {
+        if (slowTicks == null) {
+            startTickWork(server);
+            return;
+        }
+        slowTicks.serverTickStarted();
+        try {
+            startTickWork(server);
+        } finally {
+            slowTicks.voidcraftStartDone();
+        }
+    }
+
+    private void startTickWork(MinecraftServer server) {
         tickMeter.start();
         profiles.start();
         try {
@@ -4911,6 +4934,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
      * times before this event, so only this measure includes what Voidcraft does here (ADR-0109 D12).
      */
     private void endTick(MinecraftServer server) {
+        if (slowTicks != null) {
+            slowTicks.voidcraftEndStarted();
+        }
         timing.unassigned();
         try {
             runEndTick(server);
@@ -4943,6 +4969,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.bootstrap.bugreport.BugRecorderService recorder = bugRecorder;
             if (recorder != null) {
                 recorder.endTick();
+            }
+            if (slowTicks != null) {
+                slowTicks.serverTickEnded(server.getTickCount(),
+                        tickCost.map(dev.voidcraft.bootstrap.match.ServerTickCost::gcMillis).orElse(0L),
+                        tickCost.map(dev.voidcraft.bootstrap.match.ServerTickCost::cpuNanos).orElse(-1L));
             }
             tickCost.ifPresent(cost -> profiles.end(cost.wallNanos(), cost.cpuNanos(), cost.gcMillis(),
                     id -> profileServer.allowed(server, id), profileServer.aggregate(),

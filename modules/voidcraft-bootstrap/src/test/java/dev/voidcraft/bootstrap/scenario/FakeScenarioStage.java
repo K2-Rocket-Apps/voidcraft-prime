@@ -54,6 +54,17 @@ final class FakeScenarioStage implements ScenarioStage {
     private final Map<UUID, ObserverSnapshot> securing = new HashMap<>();
     private final Map<UUID, ObserverSnapshot> pendingSecureRejoin = new HashMap<>();
     private Guard guard;
+    private Optional<BuildTuning> tuning = Optional.empty();
+
+    /** Gives the stage a server's build tuning, as {@code FabricScenarioStage.configureBuild} does. */
+    void configureBuild(BuildTuning given) {
+        tuning = Optional.of(given);
+    }
+
+    @Override
+    public Optional<BuildTuning> buildTuning() {
+        return tuning;
+    }
 
     /** One player kept off one volume, mirroring {@code FabricScenarioStage.Guard}. */
     private record Guard(UUID player, DimensionKey dimension, BlockRegion volume) {
@@ -761,6 +772,23 @@ final class FakeScenarioStage implements ScenarioStage {
     @Override
     public OptionalLong lastServerTickNanos() {
         return OptionalLong.empty();
+    }
+
+    private long clockStep;
+    private long clockNow;
+
+    /** Makes {@link #nanoTime} advance by exactly this much each time it is read, from then on. */
+    void steppedClock(long nanosPerRead) {
+        clockStep = nanosPerRead;
+    }
+
+    @Override
+    public long nanoTime() {
+        if (clockStep == 0) {
+            return System.nanoTime();
+        }
+        clockNow += clockStep;
+        return clockNow;
     }
 
     /** @return chunks forced by the scenario, not counting the operator's own */

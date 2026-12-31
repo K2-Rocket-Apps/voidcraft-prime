@@ -72,6 +72,8 @@ dev.voidcraft.adapter.fabric.match.mixin.PlayerDropMixin	both	Player	no	keep	-	M
 dev.voidcraft.adapter.fabric.match.mixin.RegionFileStorageAccessor	both	RegionFileStorage	yes	drop	-	Only the purge of a deleted ship's saved chunks uses it; a ship becomes one file
 dev.voidcraft.adapter.fabric.match.mixin.SlotMayPlaceMixin	both	Slot	no	keep	-	Match rule: kit items stay in the match
 dev.voidcraft.adapter.fabric.planet.mixin.LevelStorageSourceMixin	both	LevelStorageSource	no	keep	-	Checks planet records before a world opens
+dev.voidcraft.adapter.fabric.profile.mixin.MinecraftServerSavePhasesMixin	both	MinecraftServer	no	keep	-	Times each phase of a whole-server save for the slow-tick log
+dev.voidcraft.adapter.fabric.profile.mixin.ServerLevelSavePhasesMixin	both	ServerLevel	no	keep	-	Times each phase of one world's save for the slow-tick log
 dev.voidcraft.adapter.fabric.seat.mixin.SeatDismountMixin	both	Player	no	keep	-	Sneaking does not tip a pilot out of a seat
 dev.voidcraft.adapter.fabric.space.mixin.LivingEntityAirSupplyMixin	both	LivingEntity	no	keep	-	Vacuum and weightless rules for crew
 dev.voidcraft.adapter.fabric.space.mixin.PlayerTravelWeightlessMixin	both	Player	no	keep	-	Vacuum and weightless rules for crew
@@ -87,6 +89,8 @@ dev.voidcraft.adapter.vs.client.mixin.RaycastRenderBoundsMixin	client	org.valkyr
 dev.voidcraft.adapter.vs.client.mixin.ShipTeleportInterpolationMixin	client	org.valkyrienskies.core.impl.shadow.Eg	yes	drop	-	Stops Valkyrien Skies sliding a ship across a jump; our own smoothing must snap on a jump
 dev.voidcraft.adapter.vs.client.mixin.SoundEngineHideMixin	client	SoundEngine	partly	keep	4	Sounds on or in a cloaked ship stay silent outside her; the position test moves to the new engine
 dev.voidcraft.adapter.vs.mixin.AssemblerAttributionMixin	both	Item	yes	drop	-	Works out who used the Valkyrien Skies assembler; our own assembler knows
+dev.voidcraft.adapter.vs.mixin.ChunkMapSpawnCheckInvoker	both	ChunkMap	yes	drop	-	Lets the spawn-check shortcut ask the game's own list of players close enough; goes with it
+dev.voidcraft.adapter.vs.mixin.ChunkMapSpawnCheckMixin	both	ChunkMap	yes	drop	-	Answers the spawning check without Valkyrien Skies' shipyard conversion; with no shipyard there is nothing to skip
 dev.voidcraft.adapter.vs.mixin.ChunkMapUnloadPaceMixin	both	ChunkMap	partly	keep	4	Spreads the saving of chunks nobody holds; a hull's own chunks go with Valkyrien Skies, a released match arena's do not; measure again then
 dev.voidcraft.adapter.vs.mixin.LevelBlockChangeMixin	both	Level	yes	drop	-	Hears hull edits by watching the world; hull edits will go through the engine, which reports them
 dev.voidcraft.adapter.vs.mixin.LevelRainHeightMixin	both	Level	partly	keep	6	Check rain at the actual height of a deck using the frozen ship view

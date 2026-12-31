@@ -25,6 +25,8 @@ import dev.voidcraft.model.thread.ThreadRole;
 import dev.voidcraft.model.thread.TickPhase;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -34,6 +36,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 
 /**
  * The authoritative live set of ship components, indexed by identity, capability, and ship-local
@@ -69,6 +72,24 @@ public final class ComponentRegistry {
     private final Map<ShipKey, ComponentSpatialIndex> physicalSpatialByShip = new LinkedHashMap<>();
     private final Map<ShipKey, Map<CapabilityId, LinkedHashSet<ComponentKey>>> capabilityByShip =
             new LinkedHashMap<>();
+    /**
+     * Each ship's live components that are impaired: not {@link ComponentOperatingState#OPERATIONAL}, or with no
+     * health left ({@link dev.voidcraft.model.component.ComponentHealth#isIntact}). Kept by {@link #putLive} and
+     * {@link #removeLive}, the only writers of {@link #byId}, so it always names exactly the impaired records
+     * {@link #byId} holds and {@link #countImpairedByCapability} need not read the rest.
+     */
+    private final Map<ShipKey, Set<ComponentKey>> impairedByShip = new HashMap<>();
+    /**
+     * The last list {@link #byCapability} built for each ship and capability, with the ship's {@link #changeStamp} it
+     * was built at. Every write of {@link #byId} moves that stamp on, so an entry whose stamp is still the ship's
+     * holds exactly the records a fresh build would, in the same order.
+     */
+    private final Map<ShipKey, Map<CapabilityId, CapabilityList>> capabilityLists = new HashMap<>();
+    /** Each ship's last change, as a number that only grows: see {@link #changeStamp}. */
+    private final Map<ShipKey, Long> changedAt = new HashMap<>();
+    private long changes;
+    /** {@link #changes} when live state was last abandoned, which changes every ship. */
+    private long abandonedAt;
     private final Set<ShipKey> dirtyShips = new LinkedHashSet<>();
     private final Set<ShipKey> retiredShips = new LinkedHashSet<>();
     private final Map<ShipKey, Long> dirtyGeneration = new LinkedHashMap<>();
@@ -397,12 +418,12 @@ public final class ComponentRegistry {
                 tick,
                 cause,
                 before.grade());
-        byId.put(after.key(), after);
+        putLive(after);
         ComponentEvent event = new ComponentEvent.Updated(before, after, tick, cause);
         try {
             publish(event);
         } catch (RuntimeException thrown) {
-            byId.put(before.key(), before);
+            putLive(before);
             throw thrown;
         }
         markDirty(ship);
@@ -439,14 +460,14 @@ public final class ComponentRegistry {
             events.add(new ComponentEvent.Updated(before, after, tick, ComponentCause.DAMAGE));
         }
         List<ComponentEvent.Updated> batch = List.copyOf(events);
-        batch.forEach(event -> byId.put(event.after().key(), event.after()));
+        batch.forEach(event -> putLive(event.after()));
         return Optional.of(batch);
     }
 
     /** Restores a batch that has never been published. */
     @CalledIn(TickPhase.P8_COMMIT)
     public void rollbackDamageBatch(List<ComponentEvent.Updated> events) {
-        events.forEach(event -> byId.put(event.before().key(), event.before()));
+        events.forEach(event -> putLive(event.before()));
     }
 
     /** The transaction is durable in memory. Listener failures are feedback degradation only. */
@@ -509,7 +530,7 @@ public final class ComponentRegistry {
                 tick,
                 cause,
                 before.grade());
-        byId.put(after.key(), after);
+        putLive(after);
         spatialOf(ship).put(after.key(), placement.cell());
         if (after.origin() == ComponentOrigin.PHYSICAL) {
             physicalSpatialOf(ship).put(after.key(), placement.cell());
@@ -518,7 +539,7 @@ public final class ComponentRegistry {
         try {
             publish(event);
         } catch (RuntimeException thrown) {
-            byId.put(before.key(), before);
+            putLive(before);
             spatialOf(ship).put(before.key(), before.placement().cell());
             if (before.origin() == ComponentOrigin.PHYSICAL) {
                 physicalSpatialOf(ship).put(before.key(), before.placement().cell());
@@ -732,6 +753,12 @@ public final class ComponentRegistry {
         if (keys == null || keys.isEmpty()) {
             return List.of();
         }
+        long stamp = changeStamp(ship);
+        Map<CapabilityId, CapabilityList> lists = capabilityLists.computeIfAbsent(ship, ignored -> new HashMap<>());
+        CapabilityList cached = lists.get(capability);
+        if (cached != null && cached.stamp() == stamp) {
+            return cached.records();
+        }
         List<ComponentRecord> records = new ArrayList<>(keys.size());
         for (ComponentKey key : keys) {
             ComponentRecord record = byId.get(key);
@@ -739,7 +766,101 @@ public final class ComponentRegistry {
                 records.add(record);
             }
         }
-        return List.copyOf(records);
+        List<ComponentRecord> built = List.copyOf(records);
+        lists.put(capability, new CapabilityList(stamp, built));
+        return built;
+    }
+
+    private record CapabilityList(long stamp, List<ComponentRecord> records) {
+    }
+
+    /**
+     * How many of {@link #byCapability} pass a test, without building that list: a console asks every tick.
+     *
+     * @param ship the ship
+     * @param capability the capability
+     * @param test which records count
+     * @return the count
+     */
+    public int countByCapability(ShipKey ship, CapabilityId capability, Predicate<ComponentRecord> test) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(capability, "capability");
+        Objects.requireNonNull(test, "test");
+        Map<CapabilityId, LinkedHashSet<ComponentKey>> byCapability = capabilityByShip.get(ship);
+        LinkedHashSet<ComponentKey> keys = byCapability == null ? null : byCapability.get(capability);
+        if (keys == null) {
+            return 0;
+        }
+        int count = 0;
+        for (ComponentKey key : keys) {
+            ComponentRecord record = byId.get(key);
+            if (record != null && test.test(record)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /**
+     * How many of {@link #byCapability} are impaired: not {@link ComponentOperatingState#OPERATIONAL}, or with no
+     * health left. It is {@link #countByCapability} with that test, but reads only the ship's impaired components,
+     * which on an undamaged hull are none: a Helm console asks for her degraded engines every tick.
+     *
+     * @param ship the ship
+     * @param capability the capability
+     * @return the count
+     */
+    public int countImpairedByCapability(ShipKey ship, CapabilityId capability) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(capability, "capability");
+        Set<ComponentKey> impaired = impairedByShip.get(ship);
+        Map<CapabilityId, LinkedHashSet<ComponentKey>> byCapability = capabilityByShip.get(ship);
+        LinkedHashSet<ComponentKey> keys = byCapability == null ? null : byCapability.get(capability);
+        if (impaired == null || keys == null) {
+            return 0;
+        }
+        int count = 0;
+        for (ComponentKey key : impaired) {
+            if (keys.contains(key)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /**
+     * A number that is the same at two moments only if no record of this ship was registered, replaced or removed in
+     * between: every write of {@link #byId} raises it for the ships it touches, and abandoned live state for all.
+     *
+     * @param ship the ship
+     * @return its change stamp
+     */
+    public long changeStamp(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        return Math.max(changedAt.getOrDefault(ship, 0L), abandonedAt);
+    }
+
+    /**
+     * The first of {@link #byCapability}, without building that list.
+     *
+     * @param ship the ship
+     * @param capability the capability
+     * @return the first live record in registration order, or empty
+     */
+    public Optional<ComponentRecord> firstByCapability(ShipKey ship, CapabilityId capability) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(capability, "capability");
+        Map<CapabilityId, LinkedHashSet<ComponentKey>> byCapability = capabilityByShip.get(ship);
+        LinkedHashSet<ComponentKey> keys = byCapability == null ? null : byCapability.get(capability);
+        if (keys != null) {
+            for (ComponentKey key : keys) {
+                ComponentRecord record = byId.get(key);
+                if (record != null) {
+                    return Optional.of(record);
+                }
+            }
+        }
+        return Optional.empty();
     }
 
     /**
@@ -1196,12 +1317,15 @@ public final class ComponentRegistry {
             throw new IllegalArgumentException("next key value must be positive, got " + resumeAt);
         }
         byId.clear();
+        impairedByShip.clear();
+        abandonedAt = ++changes;
         byShip.clear();
         orderedByShip.clear();
         physicalOrderedByShip.clear();
         spatialByShip.clear();
         physicalSpatialByShip.clear();
         capabilityByShip.clear();
+        capabilityLists.clear();
         dirtyShips.clear();
         dirtyGeneration.clear();
         retiredShips.clear();
@@ -1297,7 +1421,7 @@ public final class ComponentRegistry {
     }
 
     private void index(ComponentRecord record) {
-        byId.put(record.key(), record);
+        putLive(record);
         byShip.computeIfAbsent(record.ship(), ignored -> new LinkedHashSet<>()).add(record.key());
         orderedByShip
                 .computeIfAbsent(record.ship(), ignored -> new TreeSet<>(
@@ -1324,7 +1448,7 @@ public final class ComponentRegistry {
     }
 
     private void unindex(ComponentRecord record) {
-        byId.remove(record.key());
+        removeLive(record.key());
         LinkedHashSet<ComponentKey> shipKeys = byShip.get(record.ship());
         if (shipKeys != null) {
             shipKeys.remove(record.key());
@@ -1374,8 +1498,46 @@ public final class ComponentRegistry {
             }
             if (byCapability.isEmpty()) {
                 capabilityByShip.remove(record.ship());
+                capabilityLists.remove(record.ship());
             }
         }
+    }
+
+    /** The one way a record becomes live, or replaces the live record of its key. */
+    private void putLive(ComponentRecord record) {
+        ComponentRecord previous = byId.put(record.key(), record);
+        changed(record.ship());
+        if (previous != null) {
+            changed(previous.ship());
+            forgetImpaired(previous);
+        }
+        if (impaired(record)) {
+            impairedByShip.computeIfAbsent(record.ship(), ignored -> new HashSet<>()).add(record.key());
+        }
+    }
+
+    /** The one way a key stops being live. */
+    private void removeLive(ComponentKey key) {
+        ComponentRecord previous = byId.remove(key);
+        if (previous != null) {
+            changed(previous.ship());
+            forgetImpaired(previous);
+        }
+    }
+
+    private void changed(ShipKey ship) {
+        changedAt.put(ship, ++changes);
+    }
+
+    private void forgetImpaired(ComponentRecord record) {
+        Set<ComponentKey> keys = impairedByShip.get(record.ship());
+        if (keys != null && keys.remove(record.key()) && keys.isEmpty()) {
+            impairedByShip.remove(record.ship());
+        }
+    }
+
+    private static boolean impaired(ComponentRecord record) {
+        return record.operatingState() != ComponentOperatingState.OPERATIONAL || !record.health().isIntact();
     }
 
     private ComponentSpatialIndex spatialOf(ShipKey ship) {

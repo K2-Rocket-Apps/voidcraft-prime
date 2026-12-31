@@ -529,9 +529,13 @@ mkdir -p "${visual_dir}"
 cp "${baseline_png}" "${visual_dir}/01-dorsal-before-tnt.png"
 cp "${impact_png}" "${visual_dir}/02-dorsal-external-tnt.png"
 grep 'SHIELD-BOUNDARY-OBSERVER' "${client_log}" > "${visual_dir}/client-observer.txt"
-# 200 px: the ripple and the blast's smoke stay inside it in every run looked at.
+# 560 px of the 1280x720 capture: Plasma lights the whole shell round the ship, not a small disc round the hit, and in
+# this fixed view the shell's lit pixels end 518 px from the centre (467 px by the check's own threshold; run
+# 52964055406). How far it lights is the shell's fixed reach, not how far its ring has travelled when the picture is
+# taken, so a later capture lights no more. Beyond 560 px lie 174,868 pixels (the four corners), and an unfinished
+# first picture changes 39.5 % of them (run 52773353688) against the 1 % allowed. The old 200 px fitted the Legacy disc.
 python3 scripts/shield-boundary-visual-assert.py --observer-log "${visual_dir}/client-observer.txt" \
-    --still-beyond 200 "${baseline_png}" "${impact_png}" \
+    --still-beyond 560 "${baseline_png}" "${impact_png}" \
     || fail "the real client DORSAL baseline or impact failed the visual check"
 grep -qE 'SHIELD-BOUNDARY-OBSERVER FINISHED-CAPTURE 01-dorsal-before-tnt .*ship=true drawn=true changed=[0-9.]+$' \
     "${client_log}" || fail "the real client never held a finished, still view of the ship before the TNT"
