@@ -818,6 +818,40 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         return config.secondsPerLightYear();
     }
 
+    /** A scenario's own pace for one of its ships, seconds a light-year ({@link #flyAt}); not saved. */
+    private final Map<ShipKey, Double> paces = new HashMap<>();
+
+    /**
+     * A scenario's own pace for one of its ships: her warps are reckoned at it, and no other ship's are, until it is
+     * put back. Not saved: after a restart she flies at the server's pace.
+     *
+     * @param ship a ship of the scenario's
+     * @param secondsPerLightYear her pace, 1 to 600 seconds a light-year as {@code seconds_per_light_year} is; empty
+     *     to put her back to the server's
+     */
+    public void flyAt(ShipKey ship, java.util.OptionalDouble secondsPerLightYear) {
+        Objects.requireNonNull(ship, "ship");
+        if (secondsPerLightYear.isEmpty()) {
+            if (paces.remove(ship) != null) {
+                LOGGER.info("WARP-PACE ship={} back to the server's {} s a light-year", ship,
+                        config.secondsPerLightYear());
+            }
+            return;
+        }
+        double seconds = secondsPerLightYear.getAsDouble();
+        if (!(seconds >= 1.0 && seconds <= 600.0)) {
+            throw new IllegalArgumentException("a pace is 1 to 600 s a light-year, not " + seconds);
+        }
+        paces.put(ship, seconds);
+        LOGGER.info("WARP-PACE ship={} flies at {} s a light-year (the server's is {})", ship, seconds,
+                config.secondsPerLightYear());
+    }
+
+    /** @return the pace her warps are reckoned at: a scenario's for her, else the server's */
+    private double paceOf(ShipKey ship) {
+        return paces.getOrDefault(ship, config.secondsPerLightYear());
+    }
+
     /**
      * @param chaser a ship
      * @return ticks to her own tear while it is staged and her pursuit stands, as CLOSING tells her crew; empty
@@ -6114,7 +6148,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
 
     private WarpDriveModel driveOf(ShipKey ship, double mass) {
         return WarpDriveModel.of(sources.registry().byCapability(ship, WarpCoilTypes.COIL_CAPABILITY), mass,
-                config.secondsPerLightYear());
+                paceOf(ship));
     }
 
     /**

@@ -104,8 +104,25 @@ class ChaseScenarioTest {
             return List.of("route planned");
         }
 
+        /** Every order and every pace set, in order: "<ship> <order>" and "pace <ship> <seconds>". */
+        final List<String> said = new ArrayList<>();
+        /** The pace each ship's warps go at, set by the scenario; absent for the server's. */
+        final Map<Long, Double> paces = new HashMap<>();
+
+        @Override
+        public void flyAt(ShipKey ship, java.util.OptionalDouble secondsPerLightYear) {
+            said.add("pace " + ship.value() + " " + (secondsPerLightYear.isPresent()
+                    ? secondsPerLightYear.getAsDouble() : "server"));
+            if (secondsPerLightYear.isPresent()) {
+                paces.put(ship.value(), secondsPerLightYear.getAsDouble());
+            } else {
+                paces.remove(ship.value());
+            }
+        }
+
         @Override
         public List<String> drive(String request) {
+            said.add(request);
             long ship = Long.parseLong(request.substring(0, request.indexOf(' ')));
             String order = request.substring(request.indexOf(' ') + 1);
             if (order.startsWith("slipstream")) {
@@ -304,9 +321,11 @@ class ChaseScenarioTest {
             assertFalse(found.guardsArena(), name);
             assertEquals(Optional.of(new ScenarioSize("chasers", 1, 5, 1)), found.size(), name);
         }
+        // One ship, his: the number a fly version takes is her warp's pace (the owner, 2026-12-31).
         for (String name : List.of("chase-fly", "transwarp-chase-fly", "riptide-chase-fly")) {
             ScenarioDefinition found = registry.find(name).orElseThrow(() -> new AssertionError(name));
-            assertEquals(Optional.empty(), found.size(), name + ": one ship, his");
+            assertEquals(Optional.of(new ScenarioSize("seconds a light-year", 1, 600,
+                    name.startsWith("transwarp") ? 8 : 5)), found.size(), name);
         }
     }
 
@@ -1286,19 +1305,81 @@ class ChaseScenarioTest {
      * and Riptide. By Transwarp her whole warp there is 49 s against the 65 s he needs, so it is refused with the pace
      * that makes room, and at 7 s it is flown; at 1.5 s no drive leaves him time, and it says what to set.
      */
+    /**
+     * The owner, 2026-12-31: a scenario runs when it is typed without numbers. Every chase name, typed plainly, is
+     * accepted on a server at the owner's 5 s a light-year and at the default 30: the fly versions fly at a pace of
+     * their own, the Transwarp one at 8 (6.7 needed, and room), the others at the 5 they were proved at.
+     */
+    @Test
+    void everyChaseNameTypedPlainlyIsAccepted() {
+        double lane = 4.37 * dev.voidcraft.domain.navigation.NavigationChartsParser.METRES_PER_LIGHT_YEAR;
+        List<String> names = new ArrayList<>();
+        for (Warp.Kind kind : Warp.Kind.values()) {
+            for (ChaseScenario.Mode mode : ChaseScenario.Mode.values()) {
+                ChaseScenario chase = new ChaseScenario(mode, kind, new Chase(1));
+                names.add(chase.id());
+                int size = chase.size().map(allowed -> allowed.resolve(chase.id(), OptionalInt.empty())).orElse(0);
+                for (double server : new double[] {5.0, 30.0}) {
+                    assertEquals(Optional.empty(), ChaseScenario.refusal(mode, kind, lane, server, size),
+                            chase.id() + " typed plainly on a server at " + server + " s a light-year");
+                }
+            }
+        }
+        assertTrue(new ChaseScenario(ChaseScenario.Mode.FLY, Warp.Kind.TRANSWARP, new Chase(1)).summary()
+                .contains("seconds a light-year (8 with none)"), "the help says what its number is");
+        assertEquals(List.of("chase", "chase-quarry", "chase-fly", "transwarp-chase", "transwarp-chase-quarry",
+                "transwarp-chase-fly", "riptide-chase", "riptide-chase-quarry", "riptide-chase-fly"), names);
+        assertEquals(8, new ChaseScenario(ChaseScenario.Mode.FLY, Warp.Kind.TRANSWARP, new Chase(1)).size()
+                .orElseThrow().defaultValue());
+        assertEquals(5, new ChaseScenario(ChaseScenario.Mode.FLY, Warp.Kind.NORMAL, new Chase(1)).size()
+                .orElseThrow().defaultValue());
+        assertEquals(5, new ChaseScenario(ChaseScenario.Mode.FLY, Warp.Kind.RIPTIDE, new Chase(1)).size()
+                .orElseThrow().defaultValue());
+    }
+
+    /** A pace typed after a fly name is flown as typed, and refused in words when it is too fast. */
+    @Test
+    void aPaceTypedAfterAFlyNameIsKeptAndRefusedWhenTooFast() {
+        double lane = 4.37 * dev.voidcraft.domain.navigation.NavigationChartsParser.METRES_PER_LIGHT_YEAR;
+        ChaseScenario fly = new ChaseScenario(ChaseScenario.Mode.FLY, Warp.Kind.TRANSWARP, new Chase(1));
+        assertEquals(6, fly.size().orElseThrow().resolve(fly.id(), OptionalInt.of(6)), "as typed");
+        Optional<String> six = ChaseScenario.refusal(ChaseScenario.Mode.FLY, Warp.Kind.TRANSWARP, lane, 30.0, 6);
+        assertTrue(six.isPresent() && six.get().contains("at least 6.7") && six.get().contains("transwarp-chase-fly 7")
+                && six.get().contains("with no number"), six::toString);
+        assertEquals(Optional.empty(), ChaseScenario.refusal(ChaseScenario.Mode.FLY, Warp.Kind.TRANSWARP, lane, 5.0,
+                7), "7 is enough, whatever the server's own pace");
+        assertTrue(ChaseScenario.refusal(ChaseScenario.Mode.FLY, Warp.Kind.NORMAL, lane, 30.0, 1).isPresent());
+        // A chase you watch takes no pace: its number is its chasers, and it goes at the server's.
+        assertTrue(ChaseScenario.refusal(ChaseScenario.Mode.CHASER, Warp.Kind.TRANSWARP, lane, 1.5, 2).isPresent());
+    }
+
+    /** The run's pace is set on both ships before the Kestrel is armed, and is what her warp is reckoned at. */
+    @Test
+    void aFlownChaseSetsItsPaceOnBothShipsBeforeSheIsArmed() {
+        Chase chase = new Chase(1);
+        ChaseScenario.Fly fly = new ChaseScenario.Fly(chase, Warp.Kind.TRANSWARP, "Endeavour",
+                java.util.OptionalDouble.of(8));
+        fly.tick(new ShipKey(KESTREL), HIS, 0, beats::add, notes::add, coached::add);
+        assertEquals(Map.of(KESTREL, 8.0, HIS.value(), 8.0), chase.paces);
+        int paced = chase.said.indexOf("pace " + KESTREL + " 8.0");
+        int armed = chase.said.indexOf(KESTREL + " arm");
+        assertTrue(paced >= 0 && (armed < 0 || paced < armed), chase.said::toString);
+        assertEquals(List.of(new ShipKey(KESTREL), HIS), fly.paced());
+    }
+
     @ParameterizedTest
     @EnumSource(Warp.Kind.class)
     void aChaseYouFlyLeavesASlowPlayerTime(Warp.Kind kind) {
         double lane = 4.37 * dev.voidcraft.domain.navigation.NavigationChartsParser.METRES_PER_LIGHT_YEAR;
         Optional<String> owners = ChaseScenario.tooFast(ChaseScenario.Mode.FLY, kind, lane, 5.0);
         if (kind == Warp.Kind.TRANSWARP) {
-            assertTrue(owners.isPresent() && owners.get().contains("set it to at least 6.7"), owners::toString);
+            assertTrue(owners.isPresent() && owners.get().contains("at least 6.7 s a light-year"), owners::toString);
             assertEquals(Optional.empty(), ChaseScenario.tooFast(ChaseScenario.Mode.FLY, kind, lane, 7.0));
         } else {
             assertEquals(Optional.empty(), owners);
         }
         Optional<String> refused = ChaseScenario.tooFast(ChaseScenario.Mode.FLY, kind, lane, 1.5);
-        assertTrue(refused.isPresent() && refused.get().startsWith("This server's warp is too fast for a chase you"
-                + " fly"), refused::toString);
+        assertTrue(refused.isPresent() && refused.get().startsWith("That pace is too fast for a chase you fly"),
+                refused::toString);
     }
 }

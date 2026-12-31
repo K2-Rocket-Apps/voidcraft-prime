@@ -4545,6 +4545,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         }
 
                         @Override
+                        public void flyAt(ShipKey ship, java.util.OptionalDouble secondsPerLightYear) {
+                            if (warp != null) {
+                                warp.flyAt(ship, secondsPerLightYear);
+                            }
+                        }
+
+                        @Override
                         public boolean helmAttended(ShipKey ship) {
                             return stationGateway.sessionsOn(ship).stream().anyMatch(session -> session.role()
                                     .equals(dev.voidcraft.model.station.StationRoles.HELM)

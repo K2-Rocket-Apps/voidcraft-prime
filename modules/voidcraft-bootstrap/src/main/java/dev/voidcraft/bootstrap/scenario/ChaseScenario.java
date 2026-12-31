@@ -152,13 +152,45 @@ public final class ChaseScenario implements ScenarioDefinition {
             case QUARRY -> "it chases by itself" + by + ": you watch from the " + QUARRY + "'s bridge while the"
                     + " chasers catch her and break into her " + inside(kind);
             case FLY -> "you fly it yourself" + by + ": on the Helm's chase page you set the factor, order SLIPSTREAM"
-                    + " on the " + QUARRY + " and ENGAGE, and the screen shows each next step";
+                    + " on the " + QUARRY + " and ENGAGE, and the screen shows each next step. A number after its"
+                    + " name is the pace both ships fly at, seconds a light-year (" + flyPace(kind) + " with none)";
         };
     }
 
     @Override
     public Optional<ScenarioSize> size() {
-        return mode == Mode.FLY ? Optional.empty() : Optional.of(SIZE);
+        return mode == Mode.FLY ? Optional.of(new ScenarioSize("seconds a light-year", 1, MOST_PACE, flyPace(kind)))
+                : Optional.of(SIZE);
+    }
+
+    /** The slowest pace a fly version takes, seconds a light-year: {@code seconds_per_light_year}'s own ceiling. */
+    static final int MOST_PACE = 600;
+
+    /**
+     * The pace a fly version flies its two ships at when it is typed with no number, seconds a light-year (the owner,
+     * 2026-12-31: a scenario runs when it is typed without numbers). By Transwarp 8: a slow player needs 6.7 there,
+     * and 8 leaves room. By Warp and Riptide 5, the pace the owner plays at and these were proved at.
+     *
+     * @param kind how both ships go
+     * @return its pace
+     */
+    static int flyPace(Warp.Kind kind) {
+        return kind == Warp.Kind.TRANSWARP ? 8 : 5;
+    }
+
+    /**
+     * Why a start cannot be flown, from its pace: a fly version's own (the number typed after its name, or its
+     * {@link #flyPace}), any other the server's {@code seconds_per_light_year}.
+     *
+     * @param mode the chase
+     * @param kind how every ship goes
+     * @param laneMetres her lane's length
+     * @param serverPace this server's pace, seconds a light-year
+     * @param size the number the start resolved to ({@link #size()}): a fly version's pace, else its chasers
+     * @return why it cannot be flown; empty when it can
+     */
+    static Optional<String> refusal(Mode mode, Warp.Kind kind, double laneMetres, double serverPace, int size) {
+        return tooFast(mode, kind, laneMetres, mode == Mode.FLY ? size : serverPace);
     }
 
     @Override
@@ -356,7 +388,10 @@ public final class ChaseScenario implements ScenarioDefinition {
         CrewedShip player = ships.get(aboard);
         Standing bridge = standFor(hulls.get(aboard), mode);
         if (mode == Mode.FLY) {
-            Fly fly = new Fly(orders, kind, ships.get(0).name());
+            Fly fly = new Fly(orders, kind, ships.get(0).name(), java.util.OptionalDouble.of(run.context().size()));
+            steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "pace-held", "hold the chase's pace for its ships",
+                    r -> r.context().resources().hold("the chase's warp pace", () -> fly.paced().forEach(ship ->
+                            orders.flyAt(ship, java.util.OptionalDouble.empty())))));
             java.util.function.Predicate<ScenarioRun> tick = r -> {
                 fly.tick(ships.get(chasers).ship(r.context()).key(), ships.get(0).ship(r.context()).key(),
                         r.elapsedTicks(), queued(r, ChaseStaging.BEAT_HOLD_TICKS, captions), r::note,
@@ -547,14 +582,15 @@ public final class ChaseScenario implements ScenarioDefinition {
         }
         double least = Math.ceil(secondsPerLightYear * needed / trip * 10 - 1e-9) / 10;
         if (mode == Mode.FLY) {
-            return Optional.of(String.format(Locale.ROOT, "This server's warp is too fast for a chase you fly: the"
-                    + " %s would be at %s %d s after she goes to warp, and you need %d s of her warp (to reach the"
-                    + " Helm, give the order, charge your drive and catch her, %d s closing in and %d s inside before"
-                    + " she is out). seconds_per_light_year is %s; set it to at least %s in"
-                    + " config/voidcraft-warp.properties (the default is 30), and start the chase again.", QUARRY,
-                    WarpScenario.Leg.FAR, Math.round(trip / 20), (needed + 19) / 20,
-                    ChaseBerths.APPROACH_FLOOR_TICKS / 20, SlipstreamSolve.JOIN_MIN_TICKS / 20,
-                    plain(secondsPerLightYear), plain(least)));
+            String name = (kind == Warp.Kind.NORMAL ? "" : kind.name().toLowerCase(Locale.ROOT) + "-") + "chase-fly";
+            return Optional.of(String.format(Locale.ROOT, "That pace is too fast for a chase you fly: at %s s a"
+                    + " light-year the %s would be at %s %d s after she goes to warp, and you need %d s of her warp"
+                    + " (to reach the Helm, give the order, charge your drive and catch her, %d s closing in and %d s"
+                    + " inside before she is out). It needs at least %s s a light-year: type a number from %d after"
+                    + " its name (%s %d), or start it with no number for its own %d.", plain(secondsPerLightYear),
+                    QUARRY, WarpScenario.Leg.FAR, Math.round(trip / 20), (needed + 19) / 20,
+                    ChaseBerths.APPROACH_FLOOR_TICKS / 20, SlipstreamSolve.JOIN_MIN_TICKS / 20, plain(least),
+                    (long) Math.ceil(least), name, (long) Math.ceil(least), flyPace(kind)));
         }
         return Optional.of(String.format(Locale.ROOT, "This server's warp is too fast for a chase: the %s would be at"
                 + " %s %d s after she goes to warp, and a break-in needs %d s of her warp (her %d s lead, the"
@@ -574,7 +610,9 @@ public final class ChaseScenario implements ScenarioDefinition {
         return ScenarioStep.of(ScenarioLifecycle.SETUP, "pace", "check this server's warp leaves time for a chase",
                 20, r -> { }, r -> {
                     java.util.OptionalDouble lane = orders.laneMetres(WarpScenario.ORIGIN, WarpScenario.DESTINATION);
-                    java.util.OptionalDouble seconds = orders.secondsPerLightYear();
+                    // A fly version flies at its own pace (its number); a chase you watch at the server's.
+                    java.util.OptionalDouble seconds = mode == Mode.FLY
+                            ? java.util.OptionalDouble.of(r.context().size()) : orders.secondsPerLightYear();
                     if (lane.isEmpty() || seconds.isEmpty()) {
                         r.note("CHASE-STAGE pace unknown: no lane length or no pace to judge by");
                         return StepOutcome.DONE;
@@ -1289,6 +1327,9 @@ public final class ChaseScenario implements ScenarioDefinition {
         private Warp.Refusal lastWhy = Warp.Refusal.NONE;
         private String stepTold = "";
         private long stepToldAt = Long.MIN_VALUE;
+        /** The pace both ships fly at; empty for the server's. */
+        private final java.util.OptionalDouble pace;
+        private List<ShipKey> paced = List.of();
 
         /**
          * @param orders how the ships are ordered
@@ -1296,10 +1337,27 @@ public final class ChaseScenario implements ScenarioDefinition {
          * @param name his ship's name
          */
         Fly(WarpScenario.Orders orders, Warp.Kind kind, String name) {
+            this(orders, kind, name, java.util.OptionalDouble.empty());
+        }
+
+        /**
+         * @param orders how the ships are ordered
+         * @param kind how every ship goes
+         * @param name his ship's name
+         * @param pace the pace both ships fly at, seconds a light-year, set on both on the first tick; empty for the
+         *     server's
+         */
+        Fly(WarpScenario.Orders orders, Warp.Kind kind, String name, java.util.OptionalDouble pace) {
             this.orders = Objects.requireNonNull(orders, "orders");
             this.kind = Objects.requireNonNull(kind, "kind");
             this.name = Objects.requireNonNull(name, "name");
+            this.pace = Objects.requireNonNull(pace, "pace");
             this.quarry = new WarpScenario.Leg(orders, true, kind);
+        }
+
+        /** @return the ships whose pace this chase set, to be put back to the server's when the run ends */
+        List<ShipKey> paced() {
+            return paced;
         }
 
         /**
@@ -1345,6 +1403,13 @@ public final class ChaseScenario implements ScenarioDefinition {
                 Consumer<String> coach) {
             if (over) {
                 return;
+            }
+            if (pace.isPresent() && paced.isEmpty()) {
+                // Before anything of hers is ordered: her warp, and his, are reckoned at this pace.
+                orders.flyAt(kestrel, pace);
+                orders.flyAt(his, pace);
+                paced = List.of(kestrel, his);
+                note.accept("CHASE-STAGE pace both ships fly at " + plain(pace.getAsDouble()) + " s a light-year");
             }
             if (!factored) {
                 factored = true;
@@ -1612,7 +1677,7 @@ public final class ChaseScenario implements ScenarioDefinition {
         /** @return his rate along the lane at a factor, permille a tick; empty when this server's pace is not known */
         private java.util.OptionalDouble rate(int factor) {
             java.util.OptionalDouble lane = orders.laneMetres(WarpScenario.ORIGIN, WarpScenario.DESTINATION);
-            java.util.OptionalDouble seconds = orders.secondsPerLightYear();
+            java.util.OptionalDouble seconds = pace.isPresent() ? pace : orders.secondsPerLightYear();
             if (lane.isEmpty() || seconds.isEmpty() || factor < dev.voidcraft.model.warp.WarpFactors.MIN
                     || factor > dev.voidcraft.model.warp.WarpFactors.MAX) {
                 return java.util.OptionalDouble.empty();

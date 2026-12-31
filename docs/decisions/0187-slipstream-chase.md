@@ -349,10 +349,17 @@ host's, so a factor change is now an order only while he is out of warp.
 - The pace check for `chase-fly` (`ChaseScenario.flyTripTicks`) leaves a slow player time: 1 s to the Helm, up to 15 s
   to give the order, 20 s to charge (the owner's own 14 to 21 s and 20 s), the spin-up, then the catch at warp 9, the
   floor and the 10 s inside. At 5 s a light-year that fits by Warp and by Riptide; by Transwarp (1.5 times as fast on
-  Alpha Centauri's 4.37 ly) her whole warp is 49 s against the 65 s a slow player needs, so `transwarp-chase-fly` is
-  refused there and names the pace that makes room (6.7 s a light-year). Bringing him to the Helm while she charges,
-  so that his order and charge overlap hers, would make room at 5 s; it is not done here, because a player who
-  engaged before she went would be ahead of her in her own lane.
+  Alpha Centauri's 4.37 ly) her whole warp is 49 s against the 65 s a slow player needs: it needs 6.7 s a
+  light-year. Since 2026-12-31 (the owner: a scenario runs when it is typed without numbers) each fly version flies
+  its two ships at a pace of its own, the number typed after its name, seconds a light-year (1 to 600): with no
+  number 8 by Transwarp (6.7 and room) and 5 by Warp and Riptide, whatever the server's `seconds_per_light_year`.
+  The pace is set on both ships on the chase's first tick, before the Kestrel is armed (`WarpRuntime.flyAt`, log
+  `WARP-PACE`), reckons only their warps, is not saved, and is put back to the server's when the run ends. A number
+  typed too fast is refused with the least that fits (`transwarp-chase-fly 6` says to type 7 or none). The chases you
+  watch keep the server's pace; their number is still their chasers (`ChaseScenarioTest`,
+  `everyChaseNameTypedPlainlyIsAccepted`). Bringing him to the Helm while she charges, so that his order and charge
+  overlap hers, would make room at 5 s; it is not done, because a player who engaged before she went would be ahead
+  of her in her own lane.
 - **The coach.** While the chase is his to fly, its one next step stands on his screen as a scenario caption, with the
   seconds left before it is too late when the server's pace says so: "Right-click the Helm.", "Press WARP, then
   CHASE." (then "Pick her and press SLIPSTREAM."), "Set warp factor N or more.", "Your drive is charging.", "Press
