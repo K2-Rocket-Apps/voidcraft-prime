@@ -135,8 +135,8 @@ class TowOnTheGroundTest {
 
     @Test
     @DisplayName("a tow the crew leave alone never wrecks its own emitter: with the Drone free to swing round on her"
-            + " pad and dragged as hard as she was live, the stern beam reels, tows and pushes her clear below the damage heat, and"
-            + " keeps all its health")
+            + " pad and dragged as hard as she was live, the stern beam reels, tows and pushes her clear below the"
+            + " damage heat, and keeps all its health")
     void anOrdinaryTowNeverWrecksItsOwnEmitter() {
         ScenarioHarness harness = onTheGround();
         harness.world.restOnGround(LIVE_DRONE_FRICTION, GRAVITY);
