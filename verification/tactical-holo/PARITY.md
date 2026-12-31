@@ -687,6 +687,31 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
 
 ## Current handover
 
+See [the owner's decision list](OWNER-DECISIONS.md) for the differences between the reference,
+the live seat and the plan. The optional automatic fire commit is on a separate branch.
+
+- [x] Run 184 captured 2,013 frames with the manual-fire build. There were 25 FIRE inputs,
+      25 bank replies, 22 discharges and 17 hits. The 1600 × 900 TARGET card left only 2 px
+      between the meter cap and the band. The reference left 9 px.
+- [x] Run 185 failed at PICK with the first detail row reported as HP 100 instead of 100%.
+      The reactor test separately counted two positive readings when there were five.
+- [x] Run 186 verified the live DEEP labels, the revised meter spacing (12 px for a band)
+      and all six pages. It recorded 1,756 frames, 21 inputs and 21 bank replies, with
+      25 discharges and 22 hits. The disabled cue followed the seat report. No Tactical
+      click sample played on navigation. World combat sounds continue across pages.
+- [x] The new recording was checked at normal and quarter speed. The short paired export
+      uses run 186 only. Reindexing the same reactor from slot 20 to 18 to 17 is not a new
+      target. The earlier 184 recording showed an actual change of cell.
+- [x] Corrected the release payload's generated compatibility entry after the inventory
+      test failed. The rerun passed 568 tests, formatting and both architecture checks.
+      Fire-result packets, the window ledger, target solutions and save migration passed
+      their separate local checks.
+- [ ] Recheck the MAP tag and ship icon opacity under different live effects. Run 184
+      showed a filled icon and low contrast over the rim. Run 186 matched the reference
+      icon interior and had opaque labels. Verify CAMERA within the real orbit constraint.
+      The current six-page recording does not cover boot, CUT or a manual HOLD.
+- [ ] Owner review and acceptance remain open.
+
 - [ ] Owner clarification. Compare the presentation of real events, including
       lock and shot effects, at the moment each happens. Damage, reloads,
       target movement, battle duration and outcomes belong to the game.
@@ -696,7 +721,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
       at 1.750 s versus 1.717 s after the reference marker. The real order
       ended with DEEP 792 and LOCKED. The server reported 15 shots and 11 hits.
       Capture cost during combat reached 78.4 ms at p95 with NTFS compression.
-- [ ] Record without disk compression. Recheck the idle FIRE bands, the
+- [x] Record without disk compression. Recheck the idle FIRE bands, the
       SHIELDS title, the event log baseline and multiplier. The multiplier
       regression failed on the old font and passed on the new one. The
       selected Gradle tests, format and both architecture checks passed.
