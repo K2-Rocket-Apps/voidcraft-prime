@@ -242,6 +242,30 @@ class HeldCrewWiringTest {
         assertEquals(List.of(now, then, then), sent, "on their own feet in the world");
     }
 
+    @Test
+    void aPositionSentToCorrectAMovementPacketIsNotACommand() throws ReflectiveOperationException {
+        ServerPlayer player = MixinStage.unmade(ServerPlayer.class);
+        MinecraftServer server = MixinStage.unmade(net.minecraft.server.dedicated.DedicatedServer.class);
+        MixinStage.set(server, "serverThread", Thread.currentThread());
+        MixinStage.set(player, "server", server);
+        MixinStage stage = stage(FABRIC + "mixin.ServerGamePacketListenerGravityMixin",
+                Class.forName("net.minecraft.server.network.ServerGamePacketListenerImpl")).with("player", player);
+        List<Boolean> corrections = new ArrayList<>();
+        CrewGravityServerMoves.listen((who, correction) -> {
+            assertSame(player, who);
+            corrections.add(correction);
+        });
+        Runnable send = () -> stage.run("voidcraft$serverMovedThePlayer", CrewMovementPackets.teleport(), null,
+                new CallbackInfo("send", false));
+        Operation<Void> answer = arguments -> {
+            send.run();
+            return null;
+        };
+        stage.call("handleMovePlayer", GRAVITY_CONFIG, answer, (Object) null);
+        send.run();
+        assertEquals(List.of(true, false), corrections);
+    }
+
     /**
      * Vanilla's own pass over the blocks around the server's copy, with the client's answer to the move, tells a step
      * by where the copy was a tick ago. Seen live: a lift into a berry bush pricked whoever it put there.

@@ -58,7 +58,7 @@ public abstract class ServerGamePacketListenerGravityMixin {
     private void voidcraft$serverMovedThePlayer(Packet<?> packet, PacketSendListener listener,
             CallbackInfo callback) {
         if (packet instanceof ClientboundPlayerPositionPacket) {
-            CrewGravityServerMoves.moved(player);
+            CrewGravityServerMoves.moved(player, voidcraft$answering);
         }
     }
 

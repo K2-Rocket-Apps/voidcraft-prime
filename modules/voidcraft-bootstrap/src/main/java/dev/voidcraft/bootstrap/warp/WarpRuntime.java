@@ -2329,6 +2329,33 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     }
 
     /**
+     * A server teleport can take somebody away even after the bubble has gone. Client movement
+     * corrections never come here: they may still be reporting the deck before the jump.
+     *
+     * @param player who was just moved by the server
+     */
+    public void serverTeleport(ServerPlayer player) {
+        UUID rider = player.getUUID();
+        if (watches.isEmpty() || !watches.watching(rider)) {
+            return;
+        }
+        for (ShipKey ship : watches.ships(clock)) {
+            if (!watches.riders(ship).containsKey(rider)) {
+                continue;
+            }
+            Optional<ShipHandle> handle = ships.directory().resolve(ship).value();
+            Optional<ShipFrame> frame = handle.flatMap(h -> ships.state().frameOf(h).value());
+            Optional<BlockRegion> extent = handle.flatMap(h -> ships.blocks().extentOf(h).value());
+            if (player.level() != server.getLevel(SpaceDimension.LEVEL)
+                    || frame.isPresent() && extent.isPresent() && WarpPlacementWatch.thrownOff(
+                            outside(extent.get(), frame.get().toModel(positionOf(player))) * frame.get().scale())) {
+                putOff(rider, player.getGameProfile().getName(), "teleported", () -> { });
+                return;
+            }
+        }
+    }
+
+    /**
      * For {@link #PLACEMENT_WATCH_TICKS} after a move, a player it placed whom the server finds off her hull is put
      * back where they stood (ADR-0171 Amendment 3): the server decides where her crew are, not a client's drag.
      */

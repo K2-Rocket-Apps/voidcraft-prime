@@ -1,11 +1,18 @@
 package dev.voidcraft.adapter.fabric.gravity;
 
+import java.util.Set;
+import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 
 /** Real position packets for staging the movement listener. Only the Fabric adapter constructs packets. */
 public final class CrewMovementPackets {
 
     private CrewMovementPackets() {
+    }
+
+    /** A server position, sent both for commands and movement corrections. */
+    public static Object teleport() {
+        return new ClientboundPlayerPositionPacket(1, 2, 3, 0, 0, Set.of(), 1);
     }
 
     /** A position update as the listener receives it, for the mixin test's untyped arguments. */

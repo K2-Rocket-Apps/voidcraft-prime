@@ -2,7 +2,7 @@ package dev.voidcraft.adapter.fabric.gravity;
 
 import java.util.Objects;
 import java.util.Optional;
-import java.util.function.Consumer;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import net.minecraft.server.level.ServerPlayer;
@@ -29,15 +29,15 @@ import net.minecraft.world.phys.Vec3;
  */
 public final class CrewGravityServerMoves {
 
-    private static volatile Consumer<ServerPlayer> listener = player -> { };
+    private static volatile BiConsumer<ServerPlayer, Boolean> listener = (player, correction) -> { };
     private static volatile Predicate<ServerPlayer> held = player -> false;
     private static volatile Function<ServerPlayer, Optional<Vec3>> standing = player -> Optional.empty();
 
     private CrewGravityServerMoves() {
     }
 
-    /** @param moves what to do after the server has moved a player and told their client so */
-    public static void listen(Consumer<ServerPlayer> moves) {
+    /** @param moves what to do after a position is sent, with whether it answers a movement packet */
+    public static void listen(BiConsumer<ServerPlayer, Boolean> moves) {
         listener = Objects.requireNonNull(moves, "moves");
     }
 
@@ -53,7 +53,7 @@ public final class CrewGravityServerMoves {
 
     /** Forgets the listener, at server stop. */
     public static void clear() {
-        listener = player -> { };
+        listener = (player, correction) -> { };
         held = player -> false;
         standing = player -> Optional.empty();
     }
@@ -78,10 +78,11 @@ public final class CrewGravityServerMoves {
      * Called by the packet listener after it sent a player a position packet.
      *
      * @param player the player moved
+     * @param correction whether this is a reply to client movement
      */
-    public static void moved(ServerPlayer player) {
+    public static void moved(ServerPlayer player, boolean correction) {
         if (player != null) {
-            listener.accept(player);
+            listener.accept(player, correction);
         }
     }
 }
