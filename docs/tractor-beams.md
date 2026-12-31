@@ -348,7 +348,13 @@ film's. The film's Cosco, Halcyon, bay dock and warp arrival are not in them (a 
 tow`). `TractorFilmScenarioIntegrationTest` runs all three in process. In `voidcraft:space` the films' Tug is built
 on `scenario tow`'s space Tug, with its twelve more maneuvering thrusters: without them nothing aboard her could stop
 a pitch or a roll after the carry's ALL STOP (live on 31 December she was still drifting at 3 m/s 65 s later);
-`TowInSpaceTest` runs push off and bringing her in there, and gives her that turn once.
+`TowInSpaceTest` runs all three there, and gives her that turn once. The tow line's Corvette is built in space as
+`TowScenario.spaceCorvette()`: on the engine's masses her main engine pushed 0.6 m above her centre of mass, which
+lies down in her plate, and it turned her over running free between the two catches (live on 31 December, CANT_HOLD
+at the surge; her first beam had latched on her Helm console, 1.6 m above it). Stone ballast over her deck lifts her
+centre of mass onto the engine's line, and she carries the space Tug's twelve thrusters and two more generators to
+feed them. The bow beams pull above the Tug's own centre of mass, so she still sags about 15 degrees while they hold,
+and at the end both pilots press ALL STOP until each is level and still.
 
 ## Trying it: `scenario capture`
 

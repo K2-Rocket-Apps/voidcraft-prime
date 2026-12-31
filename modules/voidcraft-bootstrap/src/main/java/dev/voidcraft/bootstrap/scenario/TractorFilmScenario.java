@@ -180,8 +180,14 @@ public final class TractorFilmScenario implements ScenarioDefinition {
         steps.addAll(CastHull.TUG.build(tug, "tower", 0, 0, filmTug(inSpace), inSpace
                 ? CastHull.plus(tugFitted, ThrusterTypes.MANEUVERING_THRUSTER, TowScenario.SPACE_TUG_EXTRA_THRUSTERS)
                 : tugFitted, false));
-        steps.addAll(aheadHull.build(ahead, "ahead", 0, layout.aheadDz(), CastHull.unshielded(aheadHull.blueprint()),
-                CastHull.withoutShields(aheadHull.fitted()), false));
+        // So does the running Corvette: her main engine pitches her, and on the ground only her pad held her level.
+        boolean spaceRunner = inSpace && aheadHull == CastHull.CORVETTE;
+        ScenarioBuild.Fitted aheadFitted = CastHull.withoutShields(aheadHull.fitted());
+        steps.addAll(aheadHull.build(ahead, "ahead", 0, layout.aheadDz(),
+                CastHull.unshielded(spaceRunner ? TowScenario.spaceCorvette() : aheadHull.blueprint()),
+                spaceRunner ? CastHull.plus(CastHull.plus(aheadFitted, ThrusterTypes.MANEUVERING_THRUSTER,
+                        TowScenario.SPACE_TUG_EXTRA_THRUSTERS), PowerTypes.GENERATOR,
+                        TowScenario.SPACE_CORVETTE_EXTRA_GENERATORS) : aheadFitted, false));
         steps.add(CombatSteps.board(ScenarioLifecycle.SETUP, "tug-board", tug,
                 EnumSet.of(CombatSteps.Station.HELM, CombatSteps.Station.TACTICAL, CombatSteps.Station.ENGINEERING)));
         steps.add(CombatSteps.capReactors(ScenarioLifecycle.SETUP, "tug-cores", tug, TowScenario.CORE_CAP_WATTS));
@@ -201,7 +207,7 @@ public final class TractorFilmScenario implements ScenarioDefinition {
                 : level("auto-group", tug, TractorAutoLevel.AUTO_GROUP));
         TowScenario.Tally tally = new TowScenario.Tally();
         switch (film) {
-            case TOWLINE -> towLine(steps, tug, ahead, tally);
+            case TOWLINE -> towLine(steps, tug, ahead, tally, inSpace);
             case PUSHOFF -> pushOff(steps, tug, ahead, tally);
             case BRINGIN -> bringIn(steps, tug, ahead, tally);
         }
@@ -209,7 +215,7 @@ public final class TractorFilmScenario implements ScenarioDefinition {
     }
 
     private static void towLine(List<ScenarioStep> steps, CrewedShip tug, CrewedShip corvette,
-            TowScenario.Tally tally) {
+            TowScenario.Tally tally, boolean inSpace) {
         steps.add(TowScenario.strength("e1-strength", tug, E1, "E1", FILM_STRAIN_PERMILLE));
         steps.add(TowScenario.strength("e2-strength", tug, E2, "E2", FILM_HOLD_PERMILLE));
         steps.add(arm("e2-arm", tug, E2, "E2"));
@@ -222,6 +228,12 @@ public final class TractorFilmScenario implements ScenarioDefinition {
         steps.add(all("hold-close", tug, corvette, TractorMode.HOLD, 2, link -> link.mode() == TractorMode.HOLD,
                 "holding her close"));
         steps.add(releaseAll("release", tug, corvette));
+        if (inSpace) {
+            // Her bow beams pull above the Tug's centre of mass and left her pitching: in space nothing but her own
+            // thrusters stops that, so both pilots press ALL STOP and the film waits until each is level and still.
+            steps.add(TowScenario.steady("tug-steadies", tug));
+            steps.add(TowScenario.steady("corvette-steadies", corvette));
+        }
         steps.add(ScenarioStep.act(ScenarioLifecycle.RUNNING, "outcome", "tally the tow line", r -> r.outcome(
                 "TOWLINE COMPLETE: one beam held the Corvette, the group called the second, both held her running,"
                         + " reeled her in and let her go warm")));

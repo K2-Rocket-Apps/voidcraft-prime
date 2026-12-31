@@ -85,15 +85,16 @@ class TowInSpaceTest {
         manager.stop();
     }
 
-    /*
-     * The tow line is not here: in space its Corvette, one main engine astern and nothing to hold her attitude, is
-     * flipped over by the two beams on her nose (ahead (0, 0.82, -0.57) as the run failed), drags the Tug 20 degrees
-     * nose-down and strains both beams off: FAILED at surge, CANT_HOLD, in process and live (31 December). The film was
-     * laid out on the ground; flying it in space needs a runner that can hold her own attitude, a design question.
+    /**
+     * The three films in space, the tow line among them. Live on 31 December the tow line failed there (CANT_HOLD at
+     * surge): her main engine, on her deck, pushed 0.6 m above her centre of mass, down in her plate, and turned her
+     * over at about 1 rad/s^2 while she ran free between the two catches; her first beam had latched on her Helm
+     * console, 1.6 m above it. The films' space Corvette is balanced onto her engine's line and carries thrusters on
+     * every axis.
      */
     @ParameterizedTest(name = "{0}")
-    @EnumSource(value = TractorFilmScenario.Film.class, names = {"PUSHOFF", "BRINGIN"})
-    @DisplayName("the push off and bringing her in run to their end in space too")
+    @EnumSource(TractorFilmScenario.Film.class)
+    @DisplayName("each film runs to its end in space too")
     void eachFilmCompletesInSpace(TractorFilmScenario.Film film) {
         ScenarioHarness harness = inSpace();
         FakeScenarioStage stage = new FakeScenarioStage(harness.world);
@@ -106,6 +107,40 @@ class TowInSpaceTest {
         harness.runUntil(manager, 20_000, () -> run.lifecycle().ended());
         String transcript = String.join("\n", stage.announcements()) + "\n" + poses(harness, run);
         assertEquals(ScenarioLifecycle.COMPLETED, run.lifecycle(), run.failure() + "\n" + transcript);
+        manager.stop();
+    }
+
+    @Test
+    @DisplayName("the tow line in space, weighed as the engine weighs her: neither hull turns more than 25 degrees off"
+            + " level, and both end level and still")
+    void theTowLineHoldsSteadyInSpace() {
+        // Before the films' space Corvette was balanced, this run turned her over (her ahead vector reached
+        // (0, -1.00, -0.10)) and pitched the Tug to vertical.
+        TractorFilmScenario.Film film = TractorFilmScenario.Film.TOWLINE;
+        ScenarioHarness harness = inSpace();
+        harness.blockMass = ScenarioHarness.VS_MASSES;
+        FakeScenarioStage stage = new FakeScenarioStage(harness.world);
+        ScenarioManager manager = new ScenarioManager(new ScenarioRegistry().register(new TractorFilmScenario(film)),
+                harness.systems, stage);
+        harness.step(null);
+        manager.start(film.id(), new ScenarioStartRequest(DimensionGravity.SPACE,
+                new WorldPoint(0.5, FakeScenarioStage.SURFACE_Y + 1, 0.5), 0f, Optional.of(PLAYER)));
+        ScenarioRun run = manager.active().orElseThrow();
+        java.util.Map<String, Double> worst = new java.util.TreeMap<>();
+        harness.runUntil(manager, 20_000, () -> {
+            for (ScenarioShip ship : run.context().ships()) {
+                var ahead = harness.world.frameOf(ship.key()).rotation()
+                        .rotate(new dev.voidcraft.model.space.ModelVector(0, 0, 1));
+                worst.merge(ship.name(), Math.toDegrees(Math.asin(Math.min(1.0, Math.abs(ahead.y())))), Math::max);
+            }
+            return run.lifecycle().ended();
+        });
+        String transcript = String.join("\n", stage.announcements()) + "\n" + poses(harness, run) + worst;
+        assertEquals(ScenarioLifecycle.COMPLETED, run.lifecycle(), run.failure() + "\n" + transcript);
+        DogfightScenarioIntegrationTest.assertBeats(stage, "E1 SNAPPED OVERSTRAINED",
+                "E1 and E2 latch on one tick and HOLD Corvette together", "2 beams WARM");
+        worst.forEach((name, degrees) -> assertTrue(degrees <= 25.0,
+                name + " turned " + degrees + " degrees off level\n" + transcript));
         manager.stop();
     }
 

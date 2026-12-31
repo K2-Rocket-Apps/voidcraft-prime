@@ -968,6 +968,50 @@ public final class TowScenario implements ScenarioDefinition {
     static final int SPACE_TUG_EXTRA_THRUSTERS = 12;
 
     /**
+     * The Corvette as she is fitted for {@code voidcraft:space}: {@link #corvette()} balanced and given thrusters on
+     * every axis.
+     *
+     * <p>On Valkyrien Skies' masses (stone 2,500 kg, every other block 1,000 kg) her centre of mass is 0.6 m under
+     * her main engine's line, down in her plate, so at full thrust the engine pitches her at about 1 rad/s^2: on the
+     * ground her pad holds her level, and in space nothing did (the tow line in space, 31 December: she turned over
+     * running free between the two catches). Stone ballast over her deck amidships, a course of 34 round her Helm
+     * console and eight more above it, lifts her centre of mass onto the engine's line (to 4 mm, by those masses). Then
+     * {@link #spaceTug()}'s twelve more maneuvering thrusters, on a conduit row across her bow and her stern, give her
+     * Helm a couple about every axis, and two more generators carry them (fifteen thrusters at 8 W are more than her
+     * two generators' 128 W).
+     *
+     * @return the blueprint, relative to the plate centre
+     */
+    public static Blueprint spaceCorvette() {
+        Blueprint ship = corvette();
+        ship.fill(new BlockCell(-2, 2, -3), new BlockCell(2, 2, 3), STONE);
+        ship.set(new BlockCell(0, 2, 0), ScenarioHulls.HELM_CONSOLE);
+        for (int x : new int[] {-1, 1}) {
+            for (int z : new int[] {-2, -1, 1, 2}) {
+                ship.set(new BlockCell(x, 3, z), STONE);
+            }
+            ship.set(new BlockCell(x, 1, 2), PowerTypes.GENERATOR_BLOCK);
+        }
+        for (int z : new int[] {-4, 4}) {
+            for (int x = -2; x <= 2; x++) {
+                ship.set(new BlockCell(x, 1, z), PowerTypes.CONDUIT_BLOCK);
+            }
+            for (int side : new int[] {-1, 1}) {
+                // The outer one faces down and lifts, the inner one faces up and presses down: pitch, roll, heave.
+                ship.set(new BlockCell(2 * side, 2, z), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.DOWN);
+                ship.set(new BlockCell(side, 2, z), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.UP);
+            }
+            // Facing out, each pushes her the other way: sway and yaw.
+            ship.set(new BlockCell(-3, 1, z), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.WEST);
+            ship.set(new BlockCell(3, 1, z), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.EAST);
+        }
+        return ship;
+    }
+
+    /** The generators {@link #spaceCorvette()} adds to {@link #corvette()}. */
+    static final int SPACE_CORVETTE_EXTRA_GENERATORS = 2;
+
+    /**
      * The Endeavour refitted to tow (ADR-0138): {@link EndeavourHull#blueprint()} with three tractor emitters at deck
      * level, looking astern, ahead and to port, and the capture refit's capital core in her deck beside the trunk to
      * feed them, since her four capped warp cores have nothing to spare. The forward and port emitters are standard,
