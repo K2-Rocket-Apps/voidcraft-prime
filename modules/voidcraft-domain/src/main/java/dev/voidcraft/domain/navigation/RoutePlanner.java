@@ -155,7 +155,14 @@ public final class RoutePlanner {
             return Result.of(RouteFault.ALREADY_THERE, 0, 0);
         }
         origin = start;
-        return new Search(ship, origin.get(), destination, preference, tick).run();
+        Result result = new Search(ship, origin.get(), destination, preference, tick, false).run();
+        if (result.fault().equals(Optional.of(RouteFault.NO_ROUTE))
+                && new Search(ship, origin.get(), destination, preference, tick, true).run().plan().isPresent()) {
+            // ADR-0194: a way exists, but only across a lane whose drive she has no working core for. The second
+            // search is bounded as the first is and runs only when the first found nothing.
+            return Result.of(RouteFault.NEEDS_TRANSWARP, result.expansions(), result.edgeEvaluations());
+        }
+        return result;
     }
 
     /**
@@ -231,6 +238,8 @@ public final class RoutePlanner {
         private final Optional<CelestialPoint> destinationOrigin;
         private final Map<CelestialKey, Optional<CelestialPoint>> systemOrigins = new HashMap<>();
         private final Map<CelestialKey, Boolean> usableCache = new HashMap<>();
+        /** Whether lanes are flown whatever drive they need: only to tell NEEDS_TRANSWARP from NO_ROUTE. */
+        private final boolean anyDrive;
         private int expansions;
         private int edges;
         private long sequence;
@@ -238,7 +247,9 @@ public final class RoutePlanner {
         private record Queued(CelestialKey node, double cost, long sequence) {
         }
 
-        Search(ShipKey ship, RouteOrigin origin, CelestialKey destination, RoutePreference preference, long tick) {
+        Search(ShipKey ship, RouteOrigin origin, CelestialKey destination, RoutePreference preference, long tick,
+                boolean anyDrive) {
+            this.anyDrive = anyDrive;
             this.ship = ship;
             this.origin = origin;
             this.destination = destination;
@@ -269,7 +280,7 @@ public final class RoutePlanner {
             }
             Optional<CelestialPoint> here = systemOrigin(system);
             return here.map(point -> celestialDistance(point, destinationOrigin.get())
-                    / costs.warpCelestialMetresPerSecond()).orElse(0.0);
+                    / costs.fastestWarpCelestialMetresPerSecond()).orElse(0.0);
         }
 
         Result run() {
@@ -342,7 +353,9 @@ public final class RoutePlanner {
             features.addAll(to.details().disclosedFeatures(knowledge.levelOf(ship, to)));
             boolean warp = step.mode == LegMode.WARP;
             OptionalDouble energy = step.mode == LegMode.SYSTEM_WARP ? costs.energyJoules(LegMode.WARP, step.celestial)
-                    : costs.energyJoules(step.mode, step.distance);
+                    : step.mode == LegMode.WARP && step.lane.isPresent()
+                            ? costs.laneEnergyJoules(step.distance, step.lane.get().requiredDrive())
+                            : costs.energyJoules(step.mode, step.distance);
             return new RouteLeg(step.from.equals(ORIGIN) ? Optional.empty() : Optional.of(step.from), step.to,
                     step.mode, step.lane.map(Lane::key), warp ? DistanceFrame.CELESTIAL_METRES
                             : DistanceFrame.WORLD_METRES, step.distance, step.seconds, energy, step.mode.warp(), level,
@@ -543,7 +556,7 @@ public final class RoutePlanner {
                 Destination end = catalog.destination(other).orElseThrow();
                 ChartLevel laneLevel = knowledge.levelOf(ship, lane, catalog);
                 if (laneLevel == ChartLevel.UNCHARTED || blocked(lane.details().disclosedFeatures(laneLevel))
-                        || !usable(end)) {
+                        || !usable(end) || !(anyDrive || lane.flownBy(costs::flies))) {
                     continue;
                 }
                 Optional<CelestialPoint> a = systemOrigin(system);
@@ -553,7 +566,8 @@ public final class RoutePlanner {
                 }
                 double distance = celestialDistance(a.get(), b.get());
                 steps.add(new Step(from, other, LegMode.WARP, Optional.of(lane), distance,
-                        seconds(distance, costs.warpCelestialMetresPerSecond(), LegMode.WARP)));
+                        (long) Math.ceil(distance / costs.laneWarpCelestialMetresPerSecond(distance,
+                                lane.requiredDrive())) + costs.laneOverheadSeconds(lane.requiredDrive())));
             }
         }
 

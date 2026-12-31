@@ -1,6 +1,8 @@
 package dev.voidcraft.domain.navigation;
 
 import dev.voidcraft.model.navigation.LegMode;
+import dev.voidcraft.model.warp.Warp;
+import java.util.Optional;
 import java.util.OptionalDouble;
 
 /**
@@ -24,6 +26,52 @@ public interface RouteCostModel {
 
     /** @return warp speed, celestial metres a second; positive */
     double warpCelestialMetresPerSecond();
+
+    /**
+     * ADR-0194: whether the ship has a working drive of a kind, which a lane that needs one asks. The standard model
+     * stands for a ship whose drive is not known, so it flies only an ordinary warp.
+     *
+     * @param kind a drive
+     * @return whether she can fly a lane that needs it
+     */
+    default boolean flies(Warp.Kind kind) {
+        return kind == Warp.Kind.NORMAL;
+    }
+
+    /**
+     * @param laneMetres the whole lane's length, celestial metres
+     * @param drive the drive the lane needs, which she flies it by; empty for an ordinary lane, flown as she is set
+     * @return warp speed along that lane, celestial metres a second; positive
+     */
+    default double laneWarpCelestialMetresPerSecond(double laneMetres, Optional<Warp.Kind> drive) {
+        return warpCelestialMetresPerSecond();
+    }
+
+    /**
+     * @param drive the drive a lane needs; empty for an ordinary lane
+     * @return the fixed seconds a warp along it adds, as {@link #overheadSeconds(LegMode)} for {@link LegMode#WARP}
+     */
+    default long laneOverheadSeconds(Optional<Warp.Kind> drive) {
+        return overheadSeconds(LegMode.WARP);
+    }
+
+    /**
+     * @param laneMetres the whole lane's length, celestial metres
+     * @param drive the drive a lane needs; empty for an ordinary lane
+     * @return the energy a warp along it costs, as {@link #energyJoules(LegMode, double)} for {@link LegMode#WARP}
+     */
+    default OptionalDouble laneEnergyJoules(double laneMetres, Optional<Warp.Kind> drive) {
+        return energyJoules(LegMode.WARP, laneMetres);
+    }
+
+    /**
+     * The A* bound: no lane she can fly is faster than this, so the planner's estimate never overstates.
+     *
+     * @return the fastest warp speed of any lane she flies, celestial metres a second; positive
+     */
+    default double fastestWarpCelestialMetresPerSecond() {
+        return warpCelestialMetresPerSecond();
+    }
 
     /**
      * @param mode a leg's mode

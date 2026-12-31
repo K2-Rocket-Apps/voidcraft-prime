@@ -5767,7 +5767,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      * A ship's own route costs (ADR-0169 D5's hook): her drive, at her mass, when she has warp coils.
      *
      * @param ship a ship
-     * @return her drive model, or null for a ship with no coils (the standard model then)
+     * @return her drive model and working cores, or null for a ship with no coils (the standard model then)
      */
     public dev.voidcraft.domain.navigation.RouteCostModel costsOf(ShipKey ship) {
         if (sources.registry().byCapability(ship, WarpCoilTypes.COIL_CAPABILITY).isEmpty()) {
@@ -5777,8 +5777,19 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 .flatMap(handle -> ships.state().kinematicsOf(handle).value())
                 .map(k -> k.mass().massKg()).orElse(WarpDriveModel.REFERENCE_MASS_KILOGRAMS);
         WarpRecord record = recordOf(ship);
-        WarpDriveModel drive = flown(driveOf(ship, mass), record, driveCoresOf(ship, record));
-        return drive.chargeWatts() == 0 ? null : drive;
+        WarpFacts.DriveCoreFacts cores = driveCoresOf(ship, record);
+        WarpDriveModel drive = flown(driveOf(ship, mass), record, cores);
+        if (drive.chargeWatts() == 0) {
+            return null;
+        }
+        // ADR-0194: the drives she has a working core for decide which lanes the planner gives her.
+        java.util.EnumSet<Warp.Kind> drives = java.util.EnumSet.of(Warp.Kind.NORMAL);
+        for (Warp.Kind kind : Warp.Kind.values()) {
+            if (cores.available(kind)) {
+                drives.add(kind);
+            }
+        }
+        return new dev.voidcraft.domain.warp.WarpRouteCosts(drive, drives);
     }
 
     private WarpDriveModel driveOf(ShipKey ship, double mass) {

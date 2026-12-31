@@ -116,6 +116,8 @@ public final class NavText {
             case NO_ROUTE -> "no route: no charted way there, or every way is blocked";
             case SEARCH_LIMIT -> "no route within the planner's budget";
             case ALREADY_THERE -> "the ship is already there";
+            case NEEDS_TRANSWARP -> "no route: the way there is a Transwarp lane, and she has no working"
+                    + " Transwarp core";
         };
     }
 

@@ -21,5 +21,12 @@ public enum RouteFault {
     SEARCH_LIMIT,
 
     /** The ship is already there. */
-    ALREADY_THERE
+    ALREADY_THERE,
+
+    /**
+     * Charted, and a charted way reaches it, but every such way crosses a lane that needs a drive the ship has no
+     * working core for (ADR-0194: the lane to Andromeda needs Transwarp). Told only once the far end is charted, so
+     * it names nothing she does not already know.
+     */
+    NEEDS_TRANSWARP
 }
