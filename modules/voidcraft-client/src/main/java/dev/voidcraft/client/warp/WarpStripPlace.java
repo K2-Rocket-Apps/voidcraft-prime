@@ -35,6 +35,11 @@ public final class WarpStripPlace {
         return apart ? panel.top() : strip.bottom() + GAP;
     }
 
+    /** The two corner readouts are rooted at the top. The strip may be under them. */
+    public static int orbitTop(Box entry, Box picture, Box alerts, Box strip) {
+        return clearOf(strip, entry);
+    }
+
     /**
      * The strip's left edge.
      *

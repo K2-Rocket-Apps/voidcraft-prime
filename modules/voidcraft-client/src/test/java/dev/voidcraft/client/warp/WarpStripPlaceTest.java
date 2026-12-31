@@ -48,6 +48,19 @@ class WarpStripPlaceTest {
     }
 
     @Test
+    void clearingTheTwoCornersMovesThePanelIntoTheStripSoItMustClearThatToo() {
+        var panel = new WarpStripPlace.Box(120, 24, 520, 65);
+        var left = new WarpStripPlace.Box(0, 0, 268, 90);
+        var right = new WarpStripPlace.Box(414, 0, 640, 65);
+        var strip = new WarpStripPlace.Box(400, 71, 634, 105);
+        assertEquals(111, WarpStripPlace.orbitTop(panel, left, right, strip));
+        assertEquals(96, WarpStripPlace.orbitTop(panel, left, right, WarpStripPlace.Box.NOTHING));
+        assertEquals(71, WarpStripPlace.orbitTop(panel, WarpStripPlace.Box.NOTHING, right,
+                WarpStripPlace.Box.NOTHING));
+        assertEquals(24, WarpStripPlace.orbitTop(new WarpStripPlace.Box(282, 24, 398, 65), left, right, strip));
+    }
+
+    @Test
     void aPanelTheStripDoesNotTouchStaysWhereItIs() {
         WarpStripPlace.Box entry = new WarpStripPlace.Box(120, 24, 520, 65);
         assertEquals(24, WarpStripPlace.clearOf(WarpStripPlace.Box.NOTHING, entry), "no warp");
