@@ -221,6 +221,18 @@ class HookMemoryTest {
                 LabHull.box("plate", LabTables.block("voidcraft:hull_plating"), 1, 1, 1).with(TABLE),
                 new BodyMotion(WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO, WorldVector.ZERO)), TABLE);
         plate.damage(0, 0, 0, 0.9999, 0);
+        LiveContact caught = twoTeeth();
+        RegionSolver next = solver();
+        next.book.keep(caught);
+        BreakRules rules = new BreakRules(new TreeMap<>(), new TreeMap<>(), Map.of());
+        RegionSolver.Outcome after = next.step(new RegionSolver.Input(1, List.of(teeth, plate), Map.of(), Set.of(),
+                Map.of(), Map.of(), Set.of(), Set.of(), 2, rules, false, List.of(), List.of()));
+        // Both teeth pull through the same distance until the plate's last 0.01% of 4 MJ is spent.
+        assertEquals(400, after.groups().get(0).ledger().spent(EnergyLine.TEARING), 1);
+        assertEquals(1, after.bodies().size());
+    }
+
+    private LiveContact twoTeeth() {
         LiveContact caught = new LiveContact(contact.id, contact.answer);
         for (int x = 0; x < 2; x++) {
             Hook hook = new Hook();
@@ -234,14 +246,50 @@ class HookMemoryTest {
             hook.deepest = new double[] {0.25 + 0.5 * x, 0.5, 0};
             caught.hooks.add(hook);
         }
-        RegionSolver next = solver();
-        next.book.keep(caught);
-        BreakRules rules = new BreakRules(new TreeMap<>(), new TreeMap<>(), Map.of());
-        RegionSolver.Outcome after = next.step(new RegionSolver.Input(1, List.of(teeth, plate), Map.of(), Set.of(),
-                Map.of(), Map.of(), Set.of(), Set.of(), 2, rules, false, List.of(), List.of()));
-        // Both teeth pull through the same distance until the plate's last 0.01% of 4 MJ is spent.
-        assertEquals(400, after.groups().get(0).ledger().spent(EnergyLine.TEARING), 1);
-        assertEquals(1, after.bodies().size());
+        return caught;
+    }
+
+    @Test
+    void theToothGoingFurtherInCannotSpendThePlateThatTheOtherPullsOn() {
+        EngineBody teeth = new EngineBody(BodyStart.hull(ONE,
+                LabHull.box("teeth", LabTables.block("voidcraft:capital_armor"), 2, 1, 1).with(TABLE),
+                BodyMotion.still(new WorldPoint(-0.5, 0, -1), Rotation.IDENTITY)), TABLE);
+        EngineBody plate = new EngineBody(BodyStart.hull(TWO,
+                LabHull.box("plate", LabTables.block("voidcraft:hull_plating"), 1, 1, 1).with(TABLE),
+                BodyMotion.still(WorldPoint.ORIGIN, Rotation.IDENTITY)), TABLE);
+        plate.damage(0, 0, 0, 0.9999, 0);
+        Mover one = new Mover(teeth, 0, Outside.NONE, false);
+        Mover two = new Mover(plate, 1, Outside.NONE, false);
+        one.index = 0;
+        two.index = 1;
+        Mover[] movers = {one, two};
+        Hooks hooks = new Hooks(new Giving(new Materials(TABLE), new BreakRules(
+                new TreeMap<>(), new TreeMap<>(), Map.of())));
+        PushSolve solve = new PushSolve(movers);
+        hooks.add(new Touching(one, two, twoTeeth()), solve, RegionConfig.STEP);
+        // Turning about Y sends the two teeth in opposite directions, both slipping sideways.
+        one.before[4] = 20;
+        double[] inertia = {1e8, 0, 0, 0, 1e8, 0, 0, 0, 1e8};
+        double[] inverse = {1e-8, 0, 0, 0, 1e-8, 0, 0, 0, 1e-8};
+        for (Mover mover : movers) {
+            solve.body(mover.index, 1e8, inertia, mover.before, new double[9], new double[9], mover.before);
+        }
+        solve.solve(movers, new double[] {1e8, 1e8}, new double[][] {inverse, inverse});
+        hooks.limit(solve);
+        hooks.hold(solve);
+        double left = 0;
+        int in = 0;
+        for (Hooks.Pull pull : hooks.pulls) {
+            if (solve.closing(pull.number) < -PushSolve.SOFT) {
+                assertEquals(0, solve.mostSlide[pull.number]);
+                assertEquals(0, solve.push[pull.number]);
+                in++;
+            } else {
+                left += pull.work(solve) * solve.most[pull.number];
+            }
+        }
+        assertEquals(4, in);
+        assertEquals(400, left, 1);
     }
 
     private static RegionSolver solver() {
