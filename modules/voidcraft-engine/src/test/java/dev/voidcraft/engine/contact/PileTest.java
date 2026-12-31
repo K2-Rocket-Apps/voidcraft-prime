@@ -23,6 +23,7 @@ import dev.voidcraft.engine.body.BodyId;
 import dev.voidcraft.engine.body.BodyKind;
 import dev.voidcraft.engine.body.BodyMotion;
 import dev.voidcraft.engine.force.Gravity;
+import dev.voidcraft.engine.ground.GroundSource;
 import dev.voidcraft.engine.lab.Approach;
 import dev.voidcraft.engine.lab.CrashLab;
 import dev.voidcraft.engine.lab.CrashReport;
@@ -50,6 +51,18 @@ import org.junit.jupiter.params.provider.ValueSource;
  * may not press a third one into anybody.
  */
 class PileTest {
+
+    @Test
+    void twoCornersCanBiteBetweenTheEndsOfOneStep() {
+        EngineRegion region = region(GroundSource.space());
+        LabHull block = box(ARMOR, 1, 1, 1);
+        add(region, ONE, BodyKind.HULL, block, Small.at(0, 0, 0, 0));
+        add(region, TWO, BodyKind.HULL, block, new BodyMotion(new WorldPoint(-1.02, 0, 0.87),
+                Rotation.IDENTITY, new WorldVector(9, 0, 9), WorldVector.ZERO));
+        // Both endpoints miss. Halfway through the step the two blocks would overlap by 5.5 cm.
+        StepResult hit = region.step(StepInput.NONE);
+        assertEquals(1, hit.groups().stream().mapToInt(group -> group.touches().size()).sum());
+    }
 
     private static final int SECOND = 60;
     /** How deep the solver may leave two blocks in each other, which is less than the judge allows. */

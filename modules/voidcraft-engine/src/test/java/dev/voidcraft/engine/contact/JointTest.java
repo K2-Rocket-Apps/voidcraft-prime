@@ -47,6 +47,31 @@ class JointTest {
         return new Anchor(body, new BlockCell(x, y, z), new ModelPoint(px, py, pz));
     }
 
+    @Test
+    void aSlackTowDoesNotKeepAnOldImpactAlive() {
+        EngineRegion region = region(GroundSource.space());
+        Small.add(region, ONE, BodyKind.HULL, box(ARMOR, 1, 1, 1), at(0, 0, 0, 0));
+        Small.add(region, TWO, BodyKind.HULL, box(ARMOR, 1, 1, 1), at(0, 0, -1.001, 1));
+        Joint slack = Joint.tow(anchor(ONE, 0, 0, 0, 0.5, 0.5, 0.5),
+                anchor(TWO, 0, 0, 0, 0.5, 0.5, 0.5), 10, 1e6);
+        StepInput tied = StepInput.NONE.with(List.of(slack));
+        assertEquals(List.of(1), contacts(Small.run(region, tied, 1)));
+        region.step(StepInput.of(new ForceFrame(ONE, 1, WorldVector.ZERO, WorldVector.ZERO,
+                new WorldVector(0, 0, 1000), WorldVector.ZERO)).with(List.of(slack)));
+        Small.run(region, tied, 20);
+        assertTrue(apart(region, slack) > 1.3);
+        assertTrue(region.remember(ONE).values().stream().noneMatch(value -> value.what().equals("contact")
+                || value.what().equals("steps apart")), "a tow line is not a contact");
+        region.step(StepInput.of(new ForceFrame(ONE, 2, WorldVector.ZERO, WorldVector.ZERO,
+                new WorldVector(0, 0, -2000), WorldVector.ZERO)).with(List.of(slack)));
+        assertEquals(List.of(2), contacts(Small.run(region, tied, 30)));
+    }
+
+    private static List<Integer> contacts(List<StepResult> steps) {
+        return steps.stream().flatMap(step -> step.groups().stream()).flatMap(group -> group.touches().stream())
+                .map(touch -> touch.contact().number()).toList();
+    }
+
     /** A tug of 125 t, and a barge of 27 t with its bow 10 m behind her stern. */
     private static EngineRegion tug(double barge) {
         EngineRegion region = region(GroundSource.space());
