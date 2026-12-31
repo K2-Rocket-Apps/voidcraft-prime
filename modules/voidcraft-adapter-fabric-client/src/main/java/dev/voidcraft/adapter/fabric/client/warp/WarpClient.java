@@ -41,7 +41,8 @@ import org.slf4j.LoggerFactory;
 public final class WarpClient {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/warp-client");
-    private static final WarpVisuals VISUALS = new WarpVisuals();
+    private static final WarpFollow FOLLOW = new WarpFollow();
+    private static final WarpVisuals VISUALS = new WarpVisuals(FOLLOW);
     private static final boolean VISUALS_ON = !"off".equalsIgnoreCase(System.getProperty("voidcraft.warp.visuals"));
     private static final boolean TUNNEL_ON = !"off".equalsIgnoreCase(System.getProperty("voidcraft.warp.tunnel"));
     /**
@@ -93,7 +94,7 @@ public final class WarpClient {
                     return;
                 }
                 LOGGER.info("WARP-CLIENT group ship={} mates={}", group.ship(), group.mates());
-                VISUALS.grouped(group);
+                FOLLOW.group(group, VISUALS);
             });
         });
         ClientPlayNetworking.registerGlobalReceiver(WarpPackets.EVENT, (client, handler, buffer, sender) -> {
@@ -116,7 +117,10 @@ public final class WarpClient {
                     WarpAudio.onShudder();
                 } else {
                     if (event.kind() == Warp.EventKind.DEPART && VISUALS.current().state() == Warp.State.ENGAGING
-                            && DEPARTURE.hull() != null && DEPARTURE.hull().near(event)) {
+                            && DEPARTURE.mayStepOff(FOLLOW.ship(), client.player != null
+                                    && ClientShips.engine().shipCarrying(client.player).filter(id ->
+                                            id == FOLLOW.ship()).isPresent())
+                            && DEPARTURE.hull().near(event)) {
                         // Only those she leaves behind are told she has gone.
                         stepOff(client);
                     }
@@ -177,9 +181,6 @@ public final class WarpClient {
         });
     }
 
-    /** The ship whose warp is this player's own. */
-    private static final WarpFollow FOLLOW = new WarpFollow();
-
     private static void onRecord(Minecraft client, long ship, Warp.Progress progress, long now) {
         Long aboard = client.player == null ? null : WarpHold.aboard(client.player).orElse(null);
         boolean overHer = ship == overShip && over >= 0;
@@ -213,6 +214,7 @@ public final class WarpClient {
         if (!VISUALS.accept(progress, now)) {
             return;
         }
+        FOLLOW.accepted(VISUALS);
         if (before.state() != progress.state()) {
             LOGGER.info("WARP-CLIENT state={} request={} refusal={} drop={} charge={} progress={} eta={} ship={}",
                     progress.state(), progress.request(), progress.refusal(), progress.dropCause(),
@@ -286,7 +288,7 @@ public final class WarpClient {
         }
         left = aboard.isPresent() ? 0 : left + 1;
         if (!moved && client.player.isAlive() && VISUALS.current().state() == Warp.State.ENGAGING
-                && DEPARTURE.hull() != null
+                && DEPARTURE.mayStepOff(FOLLOW.ship(), aboard.filter(id -> id == followed).isPresent())
                 && WarpStepOff.now(left, WarpHold.pastBubble(client.player), DEPARTURE.hull().centre(),
                         WarpHold.ridden(client.level).map(WarpHull::centre),
                         new double[] {client.player.getX(), client.player.getY(), client.player.getZ()})) {
@@ -316,6 +318,9 @@ public final class WarpClient {
         }
         DEPARTURE.engaging();
         long ship = WarpHold.riddenShip();
+        if (!DEPARTURE.mayRemember(FOLLOW.ship(), ship)) {
+            return;
+        }
         ClientShips.engine().rememberWarpPlace(client.level, ship);
         WarpHold.ridden(client.level).ifPresent(hull -> DEPARTURE.see(ship, hull));
     }

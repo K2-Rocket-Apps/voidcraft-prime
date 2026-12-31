@@ -13,17 +13,23 @@ import java.util.Optional;
 /**
  * What the crew's client shows of her warp drive (Issue #43, ADR-0171 D9), derived only from the server's progress
  * records: the HUD strip's lines and the sky's warp layer, every amount a pure function of the last record and the
- * clock. Nothing here predicts the drive: a phase begins on screen when its record arrives, and a busy record not
- * renewed for {@link #STALE_NANOS} fades out rather than holding a tunnel the server has stopped confirming.
+ * clock. A phase begins when its record arrives. A connected client counts the server's time messages for
+ * confirmation. Without a live connection, a record expires after {@link #STALE_NANOS}.
  *
  * <p>Not thread safe; the client thread owns it.
  */
 public final class WarpVisuals {
 
+    private final WarpFollow follow;
+
+    /** Standalone playback uses the recording clock. */
     public WarpVisuals() {
+        follow = null;
     }
 
+    /** Live crew visuals share the connection's server-time lease with the sound and camera. */
     public WarpVisuals(WarpFollow follow) {
+        this.follow = Objects.requireNonNull(follow, "follow");
     }
 
     /** A busy record not renewed for this long fades: the server renews it four times a second, if it keeps up. */
@@ -434,7 +440,8 @@ public final class WarpVisuals {
     }
 
     private boolean fresh(long now) {
-        return current.state() == State.IDLE || now - receivedAt <= STALE_NANOS;
+        return current.state() == State.IDLE || follow != null && follow.confirmed()
+                || now - receivedAt <= STALE_NANOS;
     }
 
     /**
