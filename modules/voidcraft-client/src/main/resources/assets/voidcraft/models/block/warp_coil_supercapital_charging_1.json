@@ -1,7 +1,7 @@
 {
-  "parent": "minecraft:block/cube_column",
+  "parent": "voidcraft:block/warp_coil_supercapital_idle",
   "textures": {
-    "end": "voidcraft:block/warp_coil_end_charging_supercapital",
-    "side": "voidcraft:block/warp_coil_side_charging_1_supercapital"
+    "particle": "voidcraft:block/warp_coil_supercapital_charging_1",
+    "skin": "voidcraft:block/warp_coil_supercapital_charging_1"
   }
 }

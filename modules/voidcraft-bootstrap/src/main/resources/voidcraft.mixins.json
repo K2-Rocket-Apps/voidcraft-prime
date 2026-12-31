@@ -5,6 +5,8 @@
   "mixins": [
     "LevelBlockChangeMixin",
     "ServerLevelEntityGetterAccessor",
+    "LevelRainHeightMixin",
+    "ServerLevelWeatherHeightMixin",
     "VsPacketServerThreadMixin",
     "VsActiveChunksSerializationMixin",
     "MinecraftPlayerIdentityMixin",
@@ -12,8 +14,10 @@
     "VsShipDeltaFanOutMixin",
     "AssemblerAttributionMixin",
     "VsTransferReloadMixin",
-    "ServerPlayerHeldUseReachMixin",
-    "ChunkMapUnloadPaceMixin"
+    "VsDepartureWatchMixin",
+    "VsTeleportDragMixin",
+    "VsShipReportFrameMixin",
+    "ServerPlayerHeldUseReachMixin"
   ],
   "injectors": {
     "defaultRequire": 1

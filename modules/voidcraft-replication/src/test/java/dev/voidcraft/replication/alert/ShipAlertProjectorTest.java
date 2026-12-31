@@ -144,8 +144,9 @@ class ShipAlertProjectorTest {
         // charging, engaging and the two failures) are announced to everyone aboard and rank below these eight, so
         // they are rolled up too. Issue #685's HULL CRUSHED is announced (a crash is felt on every deck) and ranks
         // below the eight as well. HULL HEAT, RADIATION and SOLAR FLARE are announced too (ADR-0180) and rank below
-        // the eight: thirteen in all.
-        assertEquals(13, projection.rolledUp(), "the thirteen announced kinds past the cap are counted; seated-only"
+        // the eight. ADR-0016 Amendment 1's LIFE SUPPORT LOCK is announced (everyone aboard should know the batteries
+        // now feed only the air) and, a warning, ranks below the eight too: fourteen in all.
+        assertEquals(14, projection.rolledUp(), "the fourteen announced kinds past the cap are counted; seated-only"
                 + " kinds are not");
         assertTrue(projection.entries().stream().allMatch(entry -> entry.subject().isEmpty()));
     }

@@ -28,6 +28,9 @@ replies and log and the clients' witness lines. Evidence goes to build/reports/r
 
 Run nothing else under Gradle meanwhile: the client witness is copied into the source tree for the run and removed on
 exit.
+Since ADR-0181 (2026-12-23) ENTER ORBIT no longer inserts a hull: it flies an interception and the body's capture line
+must reach her. The insertion steps of this script (`each Endeavour's insertion`) were written for insertion and have not been re-run against
+it; `scripts/planet-intercept-live.py` is the live acceptance of orbit entry. The other steps are unchanged.
 """
 
 from __future__ import annotations

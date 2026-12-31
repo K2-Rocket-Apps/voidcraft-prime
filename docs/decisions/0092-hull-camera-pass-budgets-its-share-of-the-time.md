@@ -69,3 +69,16 @@ frame.
 - **The cost to the player's frame.** A pass still costs its whole price in the frame that carries it. A 10 ms
   pass at 10 a second is a 10 ms longer frame ten times a second. The share bounds the total, not the
   individual frame.
+
+## Amendment: every frame during the crew's own warp (2026-12-27)
+
+The owner found that the warp looked as if it ran at about 30 frames a second. The windows drew warp space every
+frame, at over 200 a second on their laptop; the viewscreen's picture of the same streaks was capped at 20.
+
+- While the crew's own ship charges (she is turning), jumps, is in transit or drops out, the 20 and 8 a second caps
+  are lifted, both leased pictures may be drawn in one frame, and the share is five times as large: half the time at
+  the default setting. The interval still follows the passes' mean cost, so a 20 ms pass gives 25 pictures a second
+  rather than halving the game's frame rate.
+- Outside a warp nothing changes.
+- Warp space also runs on the client's own clock now. The level's clock, which it used, is put right by the server
+  about once a second, and the streaks jumped with it.

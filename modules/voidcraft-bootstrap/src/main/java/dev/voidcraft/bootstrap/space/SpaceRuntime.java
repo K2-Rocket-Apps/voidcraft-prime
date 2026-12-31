@@ -845,6 +845,16 @@ public final class SpaceRuntime {
     }
 
     /**
+     * An upper bound on how fast a body's centre moves through space (ADR-0181), for the interception solver.
+     *
+     * @param body the body
+     * @return world metres a second, empty for an unknown or unplaced body
+     */
+    public java.util.OptionalDouble centreSpeedBound(CelestialKey body) {
+        return service.centreSpeedBound(body);
+    }
+
+    /**
      * What the ion currents push a weightless player at a position, per tick: the one thing the life-support hook
      * asks of space.
      *

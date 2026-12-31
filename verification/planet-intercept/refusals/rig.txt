@@ -1,0 +1,65 @@
+AUTOBIND Earth bound: revision 1
+PHASE incapable
+PLATE ship#1 thruster components=0
+AHEAD earth ahead: ship 1 set at 1199289,129,232293, 3000 m outside sol/earth's capture line (274400 m from its centre, inscribed radius 191400 m) where it will be in 240 s; body now at 1492755,0,98154 moving 783 m/s
+REQUEST incapable submit=ACCEPTED voidcraft:nav.planet_transition on ship#1 at station#1 (voidcraft:helm) (enter-orbit sol/earth); the command bus applies it on the next tick and logs t answer=PLANET-REQUEST request enter-orbit sol/earth ship 1 by actor#1: refused INCAPABLE (her working thrusters give 0.00 m/s^2; at least 0.02 is needed to manoeuvre)
+WHERE incapable-after ship=1 epoch=3 dim=voidcraft:space at=1199289.2,128.5,232292.9 t=4563.3
+PHASE scorched
+SHIP ship#2 origin=(0, 101, 48) model=(-28665855.544432387, 132.36574994038688, 12290050.406485902) world=(0.4555676132440567, 105.36574994038688, 51.406485902145505) stand=(0.0444323867559433, -2.365749940386877, 11.093514097854495)
+POWER scorched ship=2 (Minecraft) power-net#1:nodes=261:conduits=257:breakers=1:gen=0:store=64:demand=2:bottleneck=16:alloc=g0/c0/ch0/dch0/u0
+HEAT scorched ship=2 strikes=33
+REQUEST scorched submit=ACCEPTED voidcraft:nav.planet_transition on ship#2 at station#2 (voidcraft:helm) (enter-orbit sol/earth); the command bus applies it on the next tick and logs t answer=PLANET-REQUEST request enter-orbit sol/earth ship 2 by actor#1: refused INCAPABLE (her working thrusters give 0.00 m/s^2; at least 0.02 is needed to manoeuvre)
+WHERE scorched-after ship=2 epoch=3 dim=voidcraft:space at=0.5,105.4,51.4 t=4607.6
+PHASE damage
+SHIP ship#3 origin=(701200, 101, 48) model=(-28661759.54443235, 132.36574994038688, 12290050.406485902) world=(701200.4555676505, 105.36574994038688, 51.406485902145505) stand=(0.044432349503040314, -2.365749940386877, 11.093514097854495)
+AHEAD earth ahead: ship 3 set at 1184145,129,314037, 3000 m outside sol/earth's capture line (270900 m from its centre, inscribed radius 191400 m) where it will be in 300 s; body now at 1488180,0,152555 moving 783 m/s
+POWER damage-before ship=3 (Minecraft) power: networks=1 isolated=0 topologyVersion=546 ownershipValid=true dirty=false backlog=dirty=false:remaining=0:examined=0:published=0:stale=0:cancelled=0:rejected=0
+REQUEST damage submit=ACCEPTED voidcraft:nav.planet_transition on ship#3 at station#15 (voidcraft:helm) (enter-orbit sol/earth); the command bus applies it on the next tick and logs  answer=PLANET-REQUEST request enter-orbit sol/earth ship 3 by actor#1: accepted
+WHERE damage-approach ship=3 epoch=3 dim=voidcraft:space at=1184144.8,128.5,314036.8 t=4633.4
+FLIGHT damage-approach ship=3 speed=1.2 t=4635.4 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1189621.9,128.5,314509.8) distance=5497.5m bearing=275 eta=53625s braking=0.12m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE damage-approach verdict=INTERCEPTING boundaryM=78345 closingMps=427 relativeMps=778 etaS=231 accel=1.987 flying=true at=1184146,129,314043 speed=6.0 bodyAt=1487424,0,159761
+WHERE damage-approach ship=3 epoch=3 dim=voidcraft:space at=1184198.7,128.6,314100.7 t=4640.9
+FLIGHT damage-approach ship=3 speed=23.9 t=4642.9 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1189559.8,128.6,314564.0) distance=5376.9m bearing=275 eta=251s braking=0.32m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE damage-approach verdict=INTERCEPTING boundaryM=65300 closingMps=441 relativeMps=777 etaS=223 accel=1.987 flying=true at=1184245,129,314123 speed=28.1 bodyAt=1486785,0,165600
+WHERE damage-approach ship=3 epoch=3 dim=voidcraft:space at=1184348.6,128.7,314143.1 t=4646.4
+FLIGHT damage-approach ship=3 speed=35.8 t=4648.4 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1190561.6,128.7,314688.5) distance=6231.6m bearing=275 eta=174s braking=0.33m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE damage-approach verdict=INTERCEPTING boundaryM=55321 closingMps=447 relativeMps=785 etaS=217 accel=1.987 flying=true at=1184419,129,314149 speed=36.7 bodyAt=1486302,0,169881
+WHERE damage-approach ship=3 epoch=3 dim=voidcraft:space at=1184543.7,128.8,314160.0 t=4651.9
+FLIGHT damage-approach ship=3 speed=36.1 t=4653.9 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1190141.1,128.8,314638.5) distance=5609.9m bearing=275 eta=155s braking=0.28m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE damage-approach verdict=INTERCEPTING boundaryM=45057 closingMps=442 relativeMps=785 etaS=212 accel=1.987 flying=true at=1184616,129,314166 speed=35.6 bodyAt=1485806,0,174161
+WHERE damage-approach ship=3 epoch=3 dim=voidcraft:space at=1184736.4,128.8,314176.5 t=4657.4
+FLIGHT damage-approach ship=3 speed=35.0 t=4659.4 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1189806.9,128.8,314612.1) distance=5081.6m bearing=275 eta=145s braking=0.89m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE damage-approach verdict=INTERCEPTING boundaryM=42574 closingMps=436 relativeMps=786 etaS=206 accel=1.987 flying=true at=1184807,129,314181 speed=34.3 bodyAt=1485299,0,178439
+WHERE damage-approach ship=3 epoch=3 dim=voidcraft:space at=1184917.8,128.9,314185.6 t=4662.9
+FLIGHT damage-approach ship=3 speed=31.9 t=4664.9 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1189689.8,128.9,314596.4) distance=4782.2m bearing=275 eta=150s braking=1.99m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE damage-approach verdict=INTERCEPTING boundaryM=49660 closingMps=427 relativeMps=786 etaS=201 accel=1.987 flying=true at=1184981,129,314188 speed=30.7 bodyAt=1484779,0,182716
+DAMAGE damage-approach ship=3 engine and thruster blocks destroyed=50
+DAMAGE damage-approach after: (Minecraft) components of voidcraft:thruster/main_engine: live=0 shown=0 truncated=false
+WHERE damage-approach ship=3 epoch=3 dim=voidcraft:space at=1185479.4,129.2,314239.9 t=4681.4
+FLIGHT damage-approach ship=3 speed=31.3 t=4683.4 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1189980.2,129.0,314621.8) distance=4509.7m bearing=275 eta=144s braking=0.02m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE damage-approach verdict=NO_THRUST boundaryM=69278 closingMps=409 relativeMps=784 etaS=-1 accel=0.000 flying=true at=1185510,129,314244 speed=31.3 bodyAt=1483042,0,196313
+POWER damage-approach ship=3 (Minecraft) power: networks=1 isolated=0 topologyVersion=546 ownershipValid=true dirty=false backlog=dirty=false:remaining=0:examined=0:published=0:stale=0:cancelled=0:rejected=0
+END damage-approach PLANET-INTERCEPT ship=3 body=sol/earth request=1 ended REFUSED INCAPABLE: her thrusters give 0.000 m/s^2: she cannot fly the interception after=58s
+OUTCOME damage PLANET-INTERCEPT ship=3 body=sol/earth request=1 ended REFUSED INCAPABLE: her thrusters give 0.000 m/s^2: she cannot fly the interception
+WHERE damage-after ship=3 epoch=3 dim=voidcraft:space at=1185776.5,129.3,314276.1 t=4691.1
+POWER damage-after ship=3 (Minecraft) power: networks=1 isolated=0 topologyVersion=546 ownershipValid=true dirty=false backlog=dirty=false:remaining=0:examined=0:published=0:stale=0:cancelled=0:rejected=0
+STATUS (Minecraft) planet journal usable, generation 0, allocated 0, receipts 0
+STATUS watch none
+STATUS measured: transfers 0, admit->invoke 0 ticks, invoke->terminal 0 ticks, native move 0 us, scoped save 0 us, most census cells in a tick 0
+STATUS pending arrivals 0
+STATUS requests enabled (defaults (no voidcraft-planets.properties)), autobind true, bindings 3, queued 0 of 8, ships on surface worlds 0
+STATUS approaches 0 of 16
+STATUS   request enter-orbit sol/earth ship 1 by actor#1: refused INCAPABLE (her working thrusters give 0.00 m/s^2; at least 0.02 is needed to manoeuvre)
+STATUS   request enter-orbit sol/earth ship 2 by actor#1: refused INCAPABLE (her working thrusters give 0.00 m/s^2; at least 0.02 is needed to manoeuvre)
+STATUS   request enter-orbit sol/earth ship 3 by actor#1: accepted
+STATUS in minecraft:overworld
+STATUS   autobind: luna bound: revision 1, half-extent 39542 m, atmosphere 0 m, gravity 0.165 g, in voidcraft:luna
+STATUS   autobind: mars bound: revision 1, half-extent 77143 m, atmosphere 2314 m, gravity 0.379 g, in voidcraft:mars
+STATUS   interception of Earth by ship 3: accepted for actor#1
+STATUS   interception of Earth by ship 3: INTERCEPT autopilot engaged under lease 7
+STATUS   interception of Earth by ship 3: ended REFUSED INCAPABLE: her thrusters give 0.000 m/s^2: she cannot fly the interception
+STATUS   ship 3: Orbit entry abandoned: her thrusters give 0.000 m/s^2: she cannot fly the interception
+STATUS (voidcraft/environment) Voidcraft heat struck 1 component(s) on ship 2
+STATUS (voidcraft/environment) Voidcraft heat struck 1 component(s) on ship 2
+STATUS (voidcraft/environment) Voidcraft heat struck 1 component(s) on ship 2
+witness restored

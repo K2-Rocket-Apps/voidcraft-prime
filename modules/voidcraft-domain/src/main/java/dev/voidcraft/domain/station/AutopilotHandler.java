@@ -74,6 +74,11 @@ public final class AutopilotHandler implements StationCommandHandler {
     @Override
     public Optional<StationFault> apply(AdmittedCommand command) {
         AutopilotOrder order = orderOf(command);
+        if (order.mode() == dev.voidcraft.model.helm.AutopilotMode.INTERCEPT) {
+            // ADR-0181: an interception flies the aim an accepted orbit entry solved; on its own it has nothing to fly.
+            return Optional.of(StationFault.of(
+                    StationFaultCode.WRONG_CONTEXT, command.session().ship(), command.session().station()));
+        }
         Optional<AutopilotTarget> target = Optional.empty();
         if (order.mode().needsTarget()) {
             target = targetOf(command);

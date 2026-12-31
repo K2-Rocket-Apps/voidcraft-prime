@@ -4,11 +4,21 @@
 source set only for its execution. The observer connects one real development client to the
 dedicated server, films the actual block-built target from above its DORSAL face, captures a
 baseline and a moving external-TNT contact frame with Minecraft's own screenshot API, and logs
-the real decoded `ShieldImpactClientState` ripple. The script also installs a temporary probe immediately after
-the shield renderer's tessellator completion and asserts it emitted a localized impact-disc draw
-while the DORSAL ripple was live.
+the real decoded `ShieldImpactClientState` ripple. The script also installs a temporary probe
+(`install-render-probe.py`, which refuses to run when any of its anchors does not match exactly once) and asserts
+the hit was drawn in the frames before the capture. Legacy draws a hit as its localized impact disc, counted after
+its tessellator has ended. Plasma, the default, draws no disc. It lights the hit on its shell in the PLASMA skin
+pass, and throws arcs and sparks only above ground, with motion and flashes allowed. So a Plasma frame counts when
+its skin pass carried the watched hit: an impact begun after the capture was armed, at a shell point within 6 m of
+the TNT's world column, which is on the target alone. It counts only once `PlasmaShield.draw` has returned true,
+and once a frame however many parts it drew. `shield-capital-tnt-smoke.sh` installs the same probe.
 Its PNG oracle checks changed, brightened pixels in the field annulus around the centered impact,
-excluding the TNT flash at the centre. The observer, probe, and renderer edit are restored by the
+excluding the TNT flash at the centre. It first refuses a baseline that was not finished: more than 200 pixels from the
+impact the two captures must look the same (`--still-beyond 200`). The observer takes the baseline
+(`capture-finished`) once the line from the camera into the ship meets a block of hers, the renderer has nothing left to
+build and the picture has stood still for two seconds; the script fails if that never happened. Until 2026-12-26 it was taken two seconds after the camera was placed. On a slow CI runner
+that photographed an almost empty view: two such runs passed on the ship appearing, and one failed on it with a live
+ripple in its second picture. Both captures are kept when the oracle fails. The observer, probe, and renderer edit are restored by the
 script's exit trap.
 
 The harness never sends a combat packet or writes a client effect. Two primed TNT entities are

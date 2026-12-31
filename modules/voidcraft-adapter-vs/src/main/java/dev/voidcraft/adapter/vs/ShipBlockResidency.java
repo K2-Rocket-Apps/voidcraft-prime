@@ -69,11 +69,17 @@ final class ShipBlockResidency<L> {
     static final int RELEASE_CHUNKS_PER_TICK = 40;
 
     /**
-     * The same for a tick that starts late, in which the engine saves next to nothing. What is let go of then waits,
-     * and a match that starts while the last one's ships are let go of runs late for some seconds. It is not zero, so
-     * that a server that is always late does not hold the chunks of gone ships for good.
+     * The least of the same for a tick that starts late, in which the engine saves only a small share of what waits. A
+     * match that starts while the last one's ships are let go of runs late for some seconds, and this keeps its queue
+     * short.
      */
     static final int RELEASE_CHUNKS_PER_LATE_TICK = 4;
+
+    /**
+     * A late tick lets go of one in this many of the chunks that gone ships hold, if that is more. The engine saves
+     * what waits at the same rate, so a server that is always late still gives back what many ships leave behind.
+     */
+    private static final int LATE_TICKS_TO_RELEASE_ALL = 200;
 
     /** The radius of no ticket: one step narrower than the last that holds a chunk. */
     private static final int NOTHING = -RIM_CHUNKS - 1;
@@ -142,6 +148,8 @@ final class ShipBlockResidency<L> {
     private final Budget releasing = new Budget();
     private long now;
     private long buildingUntil;
+    /** The chunks that the regions of gone ships still held at the end of the last tick, their grace over. */
+    private int heldByGoneShips;
 
     ShipBlockResidency(Tickets<L> tickets) {
         this.tickets = Objects.requireNonNull(tickets, "tickets");
@@ -185,7 +193,8 @@ final class ShipBlockResidency<L> {
     void settle(boolean timeToSpare) {
         boolean growSlowly = !timeToSpare || now < buildingUntil;
         growing.startTick(growSlowly ? GROW_CHUNKS_PER_SLOW_TICK : GROW_CHUNKS_PER_TICK, growSlowly);
-        releasing.startTick(timeToSpare ? RELEASE_CHUNKS_PER_TICK : RELEASE_CHUNKS_PER_LATE_TICK, !timeToSpare);
+        releasing.startTick(timeToSpare ? RELEASE_CHUNKS_PER_TICK : Math.min(RELEASE_CHUNKS_PER_TICK,
+                Math.max(RELEASE_CHUNKS_PER_LATE_TICK, heldByGoneShips / LATE_TICKS_TO_RELEASE_ALL)), !timeToSpare);
         grow();
         release();
         now++;
@@ -205,6 +214,7 @@ final class ShipBlockResidency<L> {
     }
 
     private void release() {
+        heldByGoneShips = 0;
         for (Iterator<Map.Entry<Place<L>, Region>> all = regions.entrySet().iterator(); all.hasNext();) {
             var entry = all.next();
             Place<L> place = entry.getKey();
@@ -215,6 +225,9 @@ final class ShipBlockResidency<L> {
             int due = due(place, region);
             while (radius > due && releasing.spend(ring(radius))) {
                 radius--;
+            }
+            if (due == NOTHING) {
+                heldByGoneShips += held(radius);
             }
             if (radius == NOTHING) {
                 tickets.drop(place.level(), place.centre(), region.radius);
@@ -271,6 +284,12 @@ final class ShipBlockResidency<L> {
         if (before != NOTHING) {
             tickets.drop(place.level(), place.centre(), before);
         }
+    }
+
+    /** How many chunks a ticket holds, the rim included. */
+    private static int held(int radius) {
+        int side = 2 * (radius + RIM_CHUNKS) + 1;
+        return radius == NOTHING ? 0 : side * side;
     }
 
     /**

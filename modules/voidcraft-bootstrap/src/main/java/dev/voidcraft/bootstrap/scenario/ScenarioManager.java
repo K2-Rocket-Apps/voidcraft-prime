@@ -185,15 +185,16 @@ public final class ScenarioManager {
      * Starts a scenario.
      *
      * @param id its command-line name
-     * @param request who asked, and from where
+     * @param asked who asked, and from where
      * @return the lines to show them
      * @throws ScenarioException when the name is unknown or another run holds the battlefield
      */
-    public List<String> start(String id, ScenarioStartRequest request) {
+    public List<String> start(String id, ScenarioStartRequest asked) {
         Objects.requireNonNull(id, "id");
-        Objects.requireNonNull(request, "request");
+        Objects.requireNonNull(asked, "request");
         ScenarioDefinition definition = registry.find(id).orElseThrow(() -> new ScenarioException(
                 "no scenario called " + id + "; /voidcraftdev scenario list"));
+        ScenarioStartRequest request = definition.settle(asked);
         if (active != null) {
             throw new ScenarioException("scenario " + active.definition().id() + " is "
                     + active.lifecycle() + " and holds the battlefield; /voidcraftdev scenario stop first");

@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.client.weapon;
 
 import dev.voidcraft.client.weapon.FlakTurretMotion;
 import dev.voidcraft.model.component.ComponentGrade;
+import java.util.Arrays;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -26,6 +27,10 @@ public final class FlakTurretClientState {
     public static final int FORGET_TICKS = 400;
 
     private static final long NEVER = Long.MIN_VALUE / 4;
+
+    /** The barrels of the class with the most: a shot can arrive before the turret's block, and its class, is seen. */
+    private static final int MOST_BARRELS = Arrays.stream(ComponentGrade.values())
+            .mapToInt(grade -> FlakTurretMotion.spec(grade).barrels()).max().orElseThrow();
 
     /** What the level holds at a cell: a flak mount's facing and class, or null. */
     public interface MountLookup {
@@ -68,10 +73,14 @@ public final class FlakTurretClientState {
         boolean tracking;
         double charge;
         long statusTick = NEVER;
-        final long[] shotTick = {NEVER, NEVER, NEVER};
+        final long[] shotTick = new long[MOST_BARRELS];
         int next;
         long heardAt;
         double[] snap;
+
+        Track() {
+            Arrays.fill(shotTick, NEVER);
+        }
     }
 
     /**
@@ -194,7 +203,7 @@ public final class FlakTurretClientState {
         double[] recoil = new double[spec.barrels()];
         double[] heat = new double[spec.barrels()];
         double[] since = new double[spec.barrels()];
-        java.util.Arrays.fill(since, -1.0);
+        Arrays.fill(since, -1.0);
         if (track == null || !track.servo.placed()) {
             return new Pose(FlakTurretMotion.idleYaw(time, pos, spec, reducedMotion),
                     FlakTurretMotion.idleElevation(time, pos, spec, reducedMotion), recoil, heat, 0.0,

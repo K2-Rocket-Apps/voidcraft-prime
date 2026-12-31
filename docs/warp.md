@@ -7,20 +7,47 @@ says `warp=REQUIRED`, and the warp drive flies that leg.
 ## Which ships have it
 
 Warp coils are blocks (`voidcraft:warp_coil_light`, `voidcraft:warp_coil`, `voidcraft:warp_coil_capital`,
-`voidcraft:warp_coil_supercapital`, `voidcraft:warp_coil_strategic`) fed from the ship's power network. All five
-Endeavours, the Strake, the Horizon, the Bastion, the Thessaly, the Concordance and the Aeternum are built with them;
-the Tempest, the Cosco and the Halcyon are not. Any hull with coils on a powered network can warp.
+`voidcraft:warp_coil_supercapital`, `voidcraft:warp_coil_strategic`) fed from the ship's power network. The five
+Endeavours, the five Resolutions, the Strake, Horizon, Bastion, Thessaly, Concordance and Aeternum carry coils.
+The Tempest, the Cosco and the Halcyon do not. Any hull with coils on a powered network can warp.
 
-| Class | Charge | Sustain | Speed |
+| Class | Charge | Sustain | Top factor | Speed at the top |
+|---|---|---|---|---|
+| light | 50 W a coil | 12 W | 3 | 0.7x |
+| standard | 100 W | 25 W | 5 | 1.0x |
+| capital | 400 W | 100 W | 7 | 1.4x |
+| supercapital | 1,600 W | 400 W | 8 | 1.7x |
+| strategic | 6,400 W | 1,600 W | 9 | 2.0x |
+
+A ship's top is that of her **lowest** working coil class. The field she needs is (6 s + 3 s a light-year) at her
+coils' rated watts, scaled by her mass and by her drive's charge time below. Transit takes `seconds_per_light_year`
+(30 by default) a light-year over her speed.
+
+### Warp factors
+
+The crew set a factor from 1 to 9 (`/warp factor <n>` at the Helm, Engineering or the Captain's console, the warp
+panel's factor keys, or Lumen's `warp_order`). Speeds are 0.3, 0.5, 0.7, 0.85, 1.0, 1.2, 1.4, 1.7 and 2.0 times a
+standard coil's. A factor above her top is refused (`FACTOR_TOO_HIGH`); one she has not set is her top. A slower factor
+costs less to hold: sustain scales with the square of its speed over her top's. Set in transit, it rescales the rest of
+the trip. Engineering may not set it.
+
+### Three drives
+
+| | Warp | Transwarp | Riptide |
 |---|---|---|---|
-| light | 50 W a coil | 12 W | 0.7x |
-| standard | 100 W | 25 W | 1.0x |
-| capital | 400 W | 100 W | 1.4x |
-| supercapital | 1,600 W | 400 W | 1.7x |
-| strategic | 6,400 W | 1,600 W | 2.0x |
+| Needs | coils | coils and a working Transwarp core | coils and a working Riptide core |
+| Charge | in half the time | in twice the time, at half the heat a tick | in the same time |
+| Transit | x1 | x1 up to 3 ly of lane, x1.5 over 3 ly, x2 over 10 ly | x1 |
+| Holding the bubble | x1 | x1 | x1.5 |
 
-The field she needs is (6 s + 3 s a light-year) at her coils' rated watts, scaled by her mass. Transit takes
-`seconds_per_light_year` (30 by default) a light-year over the coils' speed.
+The cores (`voidcraft:transwarp_core` and `voidcraft:riptide_core`, five classes each) draw 60 W (light to capital),
+240 W (supercapital) or 600 W (strategic), only while their drive's warp is being prepared or flown, and hold that
+drive to their own class's top factor too. A core works while it is whole and undamaged. Every Endeavour and Resolution
+carries both, in her coils' class. Without its core a drive cannot be chosen (`NO_DRIVE_CORE`); a core lost while she
+prepares stands the drive down, and one lost in transit drops her out ("the drive core was lost"). The drive is chosen
+before ARM: from ARM to READY a choice is refused as busy, and in warp as too late. An emergency warp goes by the chosen
+drive if its core works, else by Warp. The cores light up with their drive: dormant, selected, charging, engaged, and
+damaged when hit.
 
 ## Going to warp
 
@@ -29,23 +56,40 @@ The field she needs is (6 s + 3 s a light-year) at her coils' rated watts, scale
    planet more than 50 km beyond its approach is an in-system jump (`system warp`); one nearer is flown. Look at a star or planet in the sky and press **Sight** (Right Shift by default)
    to sight it: the star map opens on it.
 2. **ARM** (the Helm). The drive checks her systems and starts charging the field from her coils. The coils glow up as
-   it fills.
+   it fills. While it fills, the warp field **turns her onto her lane**, leaning into the turn, whether or not her
+   thrusters could: a half turn takes about 15 s, a smaller one less, and a short charge turns her faster. The Helm
+   cannot steer while the field holds her heading; aborting stops the turn and gives her back. The field is not READY
+   until she points down her lane and is still.
 3. **CONFIRM** (Engineering, or the Captain). The Helm confirms only when nobody is at Engineering or the Captain's
    console.
 4. **ENGAGE** (the Helm), once the field is full and she is slow enough (40 m/s), in open space, out of a gravity
-   well and not cloaked (a cloaked ship cannot go to warp, and a ship in warp cannot raise her cloak). A 3 s spin-up, then the bubble forms and she is in subspace.
+   well and not cloaked (a cloaked ship cannot go to warp, and a ship in warp cannot raise her cloak). A 3 s spin-up, then the bubble
+   closes and she is in subspace. A spin-up can still be called off: the strings slacken and her bubble opens.
 5. **Transit.** The tunnel is on every window and the viewscreen; the HUD strip and the warp panel show the lane, the
    run and the ETA. Weapons, flight, tractors and transporters are off while in warp.
-6. **Arrival.** A jump to a planet drops out just inside its approach, ahead of it on its orbit (it moves faster
-   than she can hold station, so it comes to her). At a body with a surface world (Earth, Luna, Mars) the orbit entry
-   is asked for at once from the seated Helm pilot, whether the planet itself, its orbit or a site there was picked
-   ([ADR-0170 A7](decisions/0170-production-planet-handoff.md)); from its orbit, hold Down to land. With nobody at the
-   Helm, or after `/helm orbit cancel`, press GO THERE · ENTER ORBIT on the star map or type `/helm orbit enter` at
-   once: the body is moving, and Luna can be out of range in about a minute. A warp to another star drops out short
+6. **Arrival.** A jump to a planet drops out on its predicted track ahead of it (it moves faster than she can hold
+   station, so it comes to her): at the chart's arrival distance, or, for a body with a surface world, at least its
+   capture line plus 20 s of its travel (Earth 180 km, Mars 117 km, Luna about 35 km;
+   [ADR-0181](decisions/0181-physical-planetary-approach.md) D6). At such a body (Earth, Luna, Mars) the orbit entry is
+   asked for at once from the seated Helm pilot, whether the planet itself, its orbit or a site there was picked
+   ([ADR-0170 A7](decisions/0170-production-planet-handoff.md)), and the Helm's INTERCEPT autopilot then flies her onto
+   the body's track until its capture line reaches her; from its orbit, hold Down to land. With nobody at the Helm, or
+   after `/helm orbit cancel`, press GO THERE · ENTER ORBIT on the star map or type `/helm orbit enter` soon: the body
+   is coming towards her, and once it has passed her she cannot catch it. A warp to another star drops out short
    of it (120 km by
    default). With anyone aboard she drops out at
    rest, so her crew stay on her deck; an empty hull coasts down the lane at 120 m/s (40 m/s after an emergency
    drop-out). The coils cool down before the next warp.
+
+**Watching her go.** Anyone aboard can press **=** (Controls, Voidcraft, *Warp camera*) from the start of the charge to
+the end of the trip to see their own ship from outside: **0** and **-** change the angle (*Warp camera: the angle
+before* and *the next angle* in Controls; they were the arrow keys, which are the Helm flight view's and the seated
+pilot's yaw keys), = comes back. A hit, leaving the ship or the end of the trip brings the view back by itself.
+From the view the player only watches, for Warp, Transwarp and Riptide alike: nothing pressed or moved reaches them,
+their seat, a fighter or the ship (walking, looking, the hotbar, the seat's and the Helm's keys, the throttle, a
+phaser), and keys held as it opens are let go as a screen lets them go. The view's own three keys, Escape, chat and
+commands, F1, F2, F3, F5, F11, the player list, the combat HUD and plot page keys and the Bug Recorder still work. To
+do anything aboard, abort included, come back with = first (`WarpViewInput`, `WarpInputGate`).
 
 Every order is a key on the **warp panel** (WARP on the Helm's NAV page, WARP on Engineering, W on the Captain's
 console) or `/warp <order>` typed at that console. Each refusal says what is wrong and how to fix it; the panel lists
@@ -94,7 +138,13 @@ give the order (`warp_emergency`) through the same seat and permissions as a pla
 Everyone and everything saved inside her bubble as each move is made goes with her (at most 32 players and 64
 entities), placed back where they stood on her deck. **Stepping out of the bubble in transit** (walking off the hull, a teleport, a
 portal) leaves you in deep space at the point on the lane where she was, with a message, an alert and a marker on the
-map. A player who disconnects in transit is put aboard on rejoining; one who dies respawns at their own spawn.
+map. **Stepping off during the spin-up** leaves you where you are: within a quarter of a second she is a ship you
+see from outside, for the rest of her spin-up and as she goes. She goes from where you last saw her: one who steps
+off late is shown her going from a moment that is always at least 1.2 s before her snap (3.0 s for a transwarp, which
+glides forward through her whole spin-up), so the picture can run up to that much behind the spin-up's sound. Her hull
+stays loaded for those who watched her go for 5 s after her going is announced (`VsDepartureWatch`).
+
+A player who disconnects in transit is put aboard on rejoining; one who dies respawns at their own spawn.
 
 ## Hull visibility on arrival
 
@@ -111,6 +161,18 @@ replaces or removes them by id): **turbulence** (a coil heat spike, the tunnel s
 transit takes longer), **interdiction** (a forced drop-out) and **disclosure** (the lane's hidden features appear on
 her charts). A transit meets at most 8, at points fixed by the transit, and each once.
 
+**Turbulence is seen coming** (the owner's order, 2026-12-29; `WarpTurbulence`, `WarpStorms`). Her crew are warned
+2.4 s (48 ticks) before it strikes: the `TURBULENCE` event, now carrying the turbulence's seed (event wire version 3),
+the alarm once, and "[WARP] Turbulence ahead. Brace." It strikes three times, at 0, 1.75 and 3.9 s, and its heat is
+split over the three blows (a third each, the last taking the remainder, so the sum is the hazard's); "Turbulence in the
+lane. The coils took a heat spike of N%." comes with the first blow, and "[WARP] We are through it." 7.9 s after it.
+It is placed where the lane plan puts it when that fits, and moved when it does not: its warning never within 3 s of
+the snap into the lane, and nothing of it within 2 s of the drop-out. A trip too short for that (under 306 ticks of
+transit) has none. The client draws it with `TurbulenceMotion` (`WarpVisuals.turbulence(now, calm)`, `blow(i, now)`,
+`turbulenceSeed()`; `shudder()` is the frame's strain and flash). It is met once: a turbulence whose warning was on
+or before the tick a save was loaded at is not met again after a restart, so its blows that landed before the save
+are in her saved heat and the rest do not land.
+
 ## Operators
 
 `config/voidcraft-warp.properties`:
@@ -125,6 +187,201 @@ her charts). A transit meets at most 8, at points fixed by the transit, and each
 `-Dvoidcraft.warp=off` turns the drive off. State is saved in `<world>/voidcraft/warp/warp.dat`; a file the server
 cannot read is set aside and warp is held off for that run. Client switches: `-Dvoidcraft.warp.visuals=off`,
 `-Dvoidcraft.warp.tunnel=off`. Developer commands are in [`dev-commands.md`](dev-commands.md) ("Warp").
+
+## The Movie's look (warp proof of concept)
+
+The warp is drawn as the normal warp of the Voidcraft bridge demo's Movie, every moment timed from the server's records.
+It has its own per-pixel shaders, written only for the warp and ported from the Movie's GLSL. They live in
+`assets/voidcraft/shaders/core/warp_*`. `warp_wall` is the bubble wall, `warp_sky` is warp space, `warp_net` draws the
+strings, `warp_line` and `warp_dot` draw the trails and lights, and `warp_post` is the glow pass. `WarpShaders` loads
+them and `WarpGpu` draws with them. Everything is added as light, blended `ONE, ONE_MINUS_SRC_COLOR` as the Movie blends
+it. The warp's light is drawn into a layer of its own, depth-tested against the world. The glow pass blooms that layer
+alone, at a quarter and a sixteenth of the screen's size, and adds it to the picture; the world is never bloomed. A
+shader that fails to compile, or fails when drawn, is dropped until the next resource reload, and the earlier CPU look
+(`MovieWarp`) draws its part instead. `-Dvoidcraft.warp.shaders=off` and `-Dvoidcraft.warp.bloom=off` turn the shaders or
+the glow off. `-Dvoidcraft.warp.look=classic` brings back the corridor tunnel.
+
+The clocks are the Movie's. The snap is the end of the 3 s spin-up (`k = 0`). The drop-out is `q = 0`. One of her
+lengths, `La`, is her biggest measure: her length, 1.3 times her breadth, or 1.7 times her height. Her bubble's radii
+are half her size on each axis plus a fifth of her length (`WarpMotion`). The ship's model `+z` is her bow.
+
+Two passes work on the finished picture instead of adding light (`WarpLight`): `warp_hull` lights a warping hull, or the
+room about her crew, from the picture and its depth, and `warp_lens` pulls the picture toward the jump. Space draws a
+block with no lamp near it at about half its own colour, so `warp_hull` takes that back out first. Her lamp blocks are
+looked up and drawn as flat bright panes (`WarpWindows`). Under a shader pack neither pass runs, and Fast graphics
+leaves out the lens.
+
+### Her crew, on the bridge, elsewhere aboard, or on the hull
+
+Her turn onto the lane is real, so her crew see the sky go round. The jump itself is in the sky, in the shake, and in
+the light in the room.
+
+- **Warp space** fills the whole sky, drawn by the sky pass in her travel frame. Every window shows it, and so does the
+  bridge's forward viewscreen, because its nested pass draws the same sky. The sky cuts to it 50 ms after the snap,
+  inside the flash, and cuts back at the drop-out, as in the Movie.
+- **The bow.** Through the spin-up, strings gather round her own hull, scaled to her, and are pulled tight forward like a
+  drawn bow. At the snap they whip, and a pulse runs off ahead.
+- **The net.** As she drops out, a net spread ahead of her bow catches her, bulges, springs back and settles.
+- **Her bubble from inside**, an amber wall that sweeps on from the bow to the stern through the spin-up.
+- **The room.** The light of the windows falls on the room, with a flash at the snap and at the drop-out. The room
+  rolls slowly about her bow and drifts a little as she sways (`WarpMotion.deck`), and kicks at the snap and the catch
+  (`WarpClient.applyShake`).
+- **The jump moves her crew and her on one server tick, but the two reach the client some frames apart.** `WarpHold`
+  keeps the view in her room until they agree again, and keeps a viewscreen that had its picture from blinking to "no
+  power" while her power is solved afresh.
+
+### Anyone outside her, from any side, near or up to 16 km off
+
+These players are not aboard. They see her from the server's events alone (`WarpSightings`). Her hull itself moves, as
+a render-only offset of her Valkyrien Skies render transform (`VsWarpRenderMotion`, the API's own
+`ClientShip.setTransformProvider`). Her physics, collision and tick transform are never touched. The offset is applied
+along her own axes, so it reads the same from every side.
+
+Valkyrien Skies sends a hull only to players within its own ship load distance (128 m by default). Farther off, a
+watcher sees the strings, the bubble, the trail and the flash, but not her blocks.
+
+- **Spin-up** (ENGAGE, 3 s before the snap). Her amber bubble sweeps on over her from the bow to the stern. The strings
+  gather round her bow and tighten. Her engines brighten. For the last 1.3 s she crouches back, shaking.
+- **Called off** (CANCEL). The strings slacken and the bubble opens again, twice as fast as they came.
+- **Snap.** She stretches along her bow, shoots off and is gone in 0.3 s. The motion keeps drawing her where she was
+  until then, although the server has moved her. The strings whip and are flung off ahead, a trail runs down her lane,
+  and a flash bursts far off where she went. A DEPART with no spin-up seen (a watcher who came into range late) plays
+  from the snap.
+- **Arrival** (ARRIVE, or DROP_OUT in red), sent as the server moves her. It waits up to 1.5 s for her hull to stream
+  in, then plays from when she is seen: she comes in down her lane, and the net catches her and throws her on and back.
+- Reduced motion: she never shakes, sways, stretches or bounces, and the picture is not pulled. Reduced flash dims the
+  flashes.
+
+A ship that is itself in warp sees nothing of anyone else's warp. Every ship in transit is in a corridor slot of her
+own, far from everyone, and events go only to players within 16 km.
+
+An event says where she is, how large she is and which way she faces, and a watcher's client draws her bubble and her
+lit hull there. So a ship whose stealth field hides her from a player (ADR-0148 D5) sends that player none of them: no
+spin-up, departure or arrival (`WarpRuntime.tellsOfEvent`, `WarpEventAudienceTest`; the server log's `WARP-EVENT` line
+counts them as `withheld`). A player who was told of her spin-up is still told how it ended, a departure or a call-off,
+even if she has cloaked since, so the picture already begun is closed.
+
+Ships beyond the engine's load distance are drawn by the far-hull pass instead ([`far-hulls.md`](far-hulls.md)). It
+stops drawing her the moment her drive snaps (TRANSIT) and draws her again at her arrival place once she leaves
+ARRIVING. While a warp render motion runs on her, it never takes her over. In the corridor's sector it draws nothing.
+
+### Transwarp
+
+A ship whose drive is set to transwarp (the warp panel, or `/warp transwarp`) goes through a hole in space instead of a
+bubble. `TranswarpMotion` holds its clocks and `TranswarpOutside` and `TranswarpSky` draw it.
+
+- **Going** (3.4 s of spin-up). Seams of light crack a square lattice ahead of her, blocks of space break out of it and
+  the hole opens. She is drawn in and thinned toward its middle, cut off at its plane (`warp_cut`), and is through at
+  the snap. The hole shuts behind her and its blocks fly back into place.
+- **Aboard.** The sky is the inside of a tunnel (`warp_tunnel`) with the far end's light ahead, on the windows and on
+  the forward viewscreen. The far end grows until she is thrown out of it.
+- **Coming.** The server sends `OPENING` 2.4 s ahead to those near where she will come out, so they see space crack
+  before she bursts through (`WarpSightings`).
+- `warp_hole` and `warp_blocks` are solid: they hide what is behind them, so they are drawn on the picture itself and
+  not in the layer of light. Fast graphics draws half the blocks. If a shader is missing, the normal warp is drawn.
+
+### Riptide
+
+`/warp riptide` sets it. Space is water. `RiptideMotion` holds its clocks and `RiptideOutside` and `RiptideSky` draw it.
+
+- **Going** (3.1 s of spin-up). Strands of light wrap round her own outline (`ShipOutline`, sixteen slices of her blocks)
+  and stream off astern (`warp_skin`). Space ahead lies like still water (`warp_water`); she dives through it, is cut off
+  at it, and it throws up a crown and droplets (`warp_splash`). A ring of ripples runs out over the picture
+  (`warp_lens`).
+- **Under way.** Her light runs back past the windows. On a trip of 20 s or more it grows into a trail and then a stream
+  that closes round her (`warp_stream`), and lets her go before the end. A shorter trip has none.
+- **Coming.** The water behind her place rises, she comes up out of it, and the neck of water she draws pinches off.
+- If a shader is missing, the ordinary warp is drawn.
+
+### Settings
+
+| File | Key | Default | What it does |
+|---|---|---|---|
+| `config/voidcraft-warp-look.properties` (each player's own) | `sway` | 1 | how much she drifts and rolls under warp, and her deck under her crew (1 is 1.4 times the Movie's) |
+| | `shake` | 1 | how hard the view shakes at the jump and the drop-out |
+| | `pull` | 1 | how hard the picture is drawn in at the jump |
+| `config/voidcraft-warp.properties` (the server's) | `half_turn_seconds` | 15 | how long a half turn onto her lane takes, 4 to 60 |
+| | `turn_bank_degrees` | 10 | the most she leans into it, 0 to 25 |
+
+The first three are shares of their normal strength: 0 is none, 3 the most. They are read when the game starts.
+
+### Seeing it
+
+- `/voidcraftdev scenario warp` builds the Endeavour in space, puts you on her bridge and charges her. When she is
+  ready she goes by herself, once: stay aboard, or fly out and watch. `/voidcraftdev scenario warp watch` puts you
+  outside her to begin with, and takes you to where she arrives. One start is one jump: when she has arrived, or the
+  warp is called off, or her drive has refused one of its orders ten times, she is yours, and chat says so and how to go again
+  (plan a route on the Helm's NAV page and arm her at Engineering, or start the scenario again).
+  `/voidcraftdev scenario stop` puts you back.
+- `/voidcraftdev scenario transwarp`, and `transwarp watch`, do the same by transwarp; `scenario riptide`, and
+  `riptide watch`, by Riptide.
+- A number from 1 to 7 after any of them (`scenario warp 5`, `warp watch 5`, `warp 5 watch`) sends that many
+  Endeavours together, the player's own at the back of an arrowhead. They engage on the same tick and go as one
+  group (below). Each chosen arrival place is held until the ship stands in it, so that ships dropping out on the same
+  tick are never given one place (`WarpArrivals`). See [`quick-combat-scenarios.md`](quick-combat-scenarios.md).
+
+### Several ships go as one (2026-12-29)
+
+Ships that engage together form one group (`WarpGroups`): the same scenario order, or players' ships on the same
+lane in the same kind of warp engaged within 3 s of the group's first and within 600 m of one of its ships. The first
+to engage leads (place 0: the player's own ship in the scenario, which engages first); at most 7. The group shares
+the leader's corridor slot, each ship in the Movie's place to the leader's right, up and back, in lengths of the
+group's longest ship: `{0,0,0}, {1.25,.16,.5}, {-1.25,-.12,.6}, {.66,.86,1.35}, {-.66,-.82,1.45}, {1.9,-.5,2.1},
+{-1.9,.55,2.2}`, widened all together so that no two hulls come nearer than their half diagonals and 12 m. Each
+ship tickets her own place in it; a chunk two ships stand in is ticketed once. Ship n snaps into the lane n x 0.34 s
+(7 ticks) after the leader, n x 0.2 s (4 ticks) by Riptide, and is timed to drop out n x 0.6 s (12 ticks) after the
+leader, n x 0.14 s (3 ticks) by transwarp and n x 0.42 s (8 ticks) by Riptide (`WarpMachine.retime`, which keeps
+her progress continuous). They come out in the same shape, 1.7 times wider across and up (the back distances scale
+by 0.6 + 0.4 x 1.7, as the Movie's `slot(n, k)`). The group meets the hazards planned for the leader's warp, each
+ship as her own run crosses them, and its turbulence together, on one tick with one seed. One that drops out early,
+fails, or is called off leaves the group, and the others keep their places and their timing; a ship whose leader has
+not gone 5 s after her own spin-up goes without her, still in her place. Each grouped ship's crew are told her group
+every half second on `voidcraft:warp_group` (the ship aboard, then each ship's engine id, place and leave beat;
+`WarpVisuals.group()`, empty when alone). Groups are held in memory: after a restart in transit each ship finishes
+her warp on her own timing and comes out at her own lane point. Valkyrien Skies sends a client only the ships within
+its `shipLoadDistance` (128 m by default): the group spans up to about 2.5 lengths back and 1.9 across, so its far
+places are not drawn from the leader's bridge unless that is raised (Voidcraft does not reach into the engine for it).
+- `python scripts/warp-poc.py` boots a local server and a client and does the same. `--film DIR` films a jump from the
+  bridge, the hull, four sides of her leaving, her turn and her arrival, with ffmpeg; the frames come from the game
+  itself (`WarpFilm`), so nothing else on the screen is in them.
+
+### When a warp ends, however it ends (2026-12-28)
+
+The server keeps, for each ship, who it has told of her warp and under which engine id (`WarpAudience`). Whoever it
+stops telling is told so: a **release** record (`voidcraft:warp_state`, its `released` flag), after which their client
+ends the picture, the strip and the warp sounds for that ship (`WARP-CLIENT released from ship ...` in the client log).
+A client that hears nothing of the busy ship it follows for 8 of the server's seconds (its time-of-day packets, so a
+stalled or paused server ends nothing) lets go by itself (`WARP-CLIENT lease ran out`).
+A client follows one ship at a time: a record from another ship never takes over from a busy one unless the player is
+aboard her, so two ships near each other do not mix their strips or sounds, and the first record of a ship just boarded
+sounds only a drive armed that moment.
+
+- **She is deleted** in any state (a scenario stopped, an operator's `/vs delete`, mid-move, mid-settle, in recovery):
+  Voidcraft's ship registry publishes her retirement, and her warp is ended at once (`WARP-LOST ship=... deleted in
+  <state>`). Anyone aboard her in the corridor, or within 1 km of her slot, is left on her lane between the two stars
+  and told in chat (`WARP-STRANDED`); a crew member offline at the time is put there when they rejoin. A ship the engine
+  loses without Voidcraft deleting it is found by a backstop within ten seconds and retired the same way.
+- **Recovery finds her gone** after a restart, and the engine has no ship of her saved id at all: her warp is ended the
+  same way. A ship that is only slow to load is still quarantined for an operator, as before.
+- **A rejoin** waits at most a minute for her to load, then leaves the player where they are; one who logs in in an
+  empty corridor slot is put on its lane (or at the default arrival) and told.
+- **Leaving her**: digging or climbing out of her is never undone. Only someone the jump itself threw off (more than
+  2 km outside her hull, however soon after her move) is put back aboard. Whoever the server itself puts off her
+  (overboard, stranded, taken elsewhere) leaves every placement watch first (`WARP-UNWATCH`). A rider taken more than
+  1 km from her corridor slot (teleported away, `/kill`, a dimension change) is dropped from her roster
+  (`WARP-LEFT ... taken N km`).
+- **Left behind means left behind**: whoever is not on her roster at a move (jump, drop-out, arrival), on foot,
+  flying or in a vanilla vehicle, stays where they are, however recently they stood on her. Whoever sits in one of
+  her chairs goes with her seat. Valkyrien Skies would otherwise drag them by her teleport for 25 ticks after they
+  left her, on the server and on their client, and apply their client's position in the frame she left.
+  `WARP-LEFT-BEHIND` names each one near her at the move; `VS-DRAG ... not carried by her teleport` and
+  `VS-REPORT ... refused` (`voidcraft/drag`) show either engine path refused (ADR-0171 Amendment 9).
+- **Stepping off in her spin-up**: one who walks, flies or digs off her while she spins up sees her from outside from
+  their first tick out of her bubble, so her hull is never left unlit (`WARP-CLIENT stepped off ... ticksOut=1 way=...`,
+  the way she went by).
+  That is for one clearly off her, more than 1.5 m past her bubble; one at its edge (hovering over her, leaning off her
+  rail) is off her after a quarter of a second out without a break, so drifting in and out of it does not flip the view
+  to outside and back (`WarpStepOff.EDGE_METRES`).
 
 ## Checking it live
 

@@ -1,5 +1,7 @@
 package dev.voidcraft.client.planet;
 
+import dev.voidcraft.model.planet.PlanetTransition.Approach;
+import dev.voidcraft.model.planet.PlanetTransition.ApproachStatus;
 import dev.voidcraft.model.planet.PlanetTransition.Intent;
 import dev.voidcraft.model.planet.PlanetTransition.Phase;
 import dev.voidcraft.model.planet.PlanetTransition.Progress;
@@ -62,8 +64,9 @@ public final class PlanetTransitionView {
     public static String headline(Progress p) {
         String body = bodyName(p);
         String what = p.intent() == Intent.LEAVE_ORBIT ? "Leaving " + body + "'s orbit"
-                : p.intent() == Intent.ENTER_ORBIT ? "Orbital insertion: " + body : "Planet transition: " + body;
+                : p.intent() == Intent.ENTER_ORBIT ? "Orbit entry: " + body : "Planet transition: " + body;
         return switch (p.phase()) {
+            case APPROACHING -> what + " - " + p.approach().map(a -> statusWord(a.status())).orElse("approaching");
             case QUEUED -> what + " - waiting, #" + p.queuePosition() + " in line";
             case SURVEYING -> what + " - surveying the hull";
             case PREPARING -> what + " - preparing the destination";
@@ -82,6 +85,49 @@ public final class PlanetTransitionView {
     public static String detail(Progress p) {
         String work = p.percent().map(percent -> " (" + percent + "%)").orElse("");
         return p.detail().isEmpty() ? work.trim() : p.detail() + work;
+    }
+
+    /** What an interception's status reads as on the Helm (ADR-0181). */
+    public static String statusWord(ApproachStatus status) {
+        return switch (status) {
+            case INTERCEPTING -> "intercepting";
+            case HOLDING_FOR_BODY -> "holding on its track";
+            case MANUAL -> "plotted, flying by hand";
+            case CAPTURE_IMMINENT -> "capture line ahead";
+            case NO_SOLUTION -> "no interception she can fly";
+        };
+    }
+
+    /**
+     * The interception's numbers as one line (ADR-0181): distance to the capture line, closing rate, speed relative to
+     * the body, the time to the crossing, and the acceleration the plan counts on. Empty outside an approach.
+     */
+    public static Optional<String> telemetry(Progress p) {
+        return p.approach().map(PlanetTransitionView::telemetry);
+    }
+
+    /** As above, for one approach record. */
+    public static String telemetry(Approach a) {
+        String eta = a.eta().isPresent() ? clock(a.eta().orElseThrow()) : "--:--";
+        return String.format(Locale.ROOT, "%s to the line  closing %s  rel %s  ETA %s  %.2f m/s2",
+                distance(a.distanceMetres()), speed(a.closingMetresPerSecond()),
+                speed(a.relativeSpeedMetresPerSecond()), eta, a.accelerationMetresPerSecondSquared());
+    }
+
+    static String distance(double metres) {
+        return metres >= 10_000 ? String.format(Locale.ROOT, "%.0f km", metres / 1_000)
+                : metres >= 1_000 ? String.format(Locale.ROOT, "%.1f km", metres / 1_000)
+                : String.format(Locale.ROOT, "%.0f m", metres);
+    }
+
+    static String speed(double metresPerSecond) {
+        return String.format(Locale.ROOT, "%.0f m/s", metresPerSecond);
+    }
+
+    static String clock(double seconds) {
+        long whole = Math.max(0, Math.round(seconds));
+        return whole >= 3_600 ? String.format(Locale.ROOT, "%d:%02d:%02d", whole / 3_600, whole / 60 % 60, whole % 60)
+                : String.format(Locale.ROOT, "%d:%02d", whole / 60, whole % 60);
     }
 
     private static String bodyName(Progress p) {

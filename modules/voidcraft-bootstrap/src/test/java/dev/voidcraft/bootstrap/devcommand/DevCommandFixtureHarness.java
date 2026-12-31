@@ -92,6 +92,7 @@ import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.station.StationPermissions;
 import dev.voidcraft.model.station.StationPolicy;
 import dev.voidcraft.model.time.TickStamp;
@@ -133,6 +134,8 @@ final class DevCommandFixtureHarness {
     private final dev.voidcraft.domain.tractor.TractorSystem tractors;
     private final RecordingShipSpawner shipSpawner = new RecordingShipSpawner();
     private long tick = 100L;
+    /** Every warp order the shipped warp handler handed the drive: {@code "<ship> <intent> <actor> <tick>"}. */
+    private final List<String> warpOrders = new ArrayList<>();
     private long intentSequence = 1L;
 
     DevCommandFixtureHarness() {
@@ -292,12 +295,20 @@ final class DevCommandFixtureHarness {
                 StationCommandKinds.LAUNCHER_REQUEST_LAUNCH, StationCommandKinds.ATMOSPHERE_REQUEST_DOOR,
                 StationCommandKinds.TRACTOR_SET_MODE, StationCommandKinds.TRACTOR_SET_STRENGTH,
                 StationCommandKinds.TRACTOR_SET_LENGTH, StationCommandKinds.WEAPON_REQUEST_FIRE,
-                StationCommandKinds.WEAPON_REQUEST_BARRAGE));
+                StationCommandKinds.WEAPON_REQUEST_BARRAGE, StationCommandKinds.NAV_PLANET_TRANSITION,
+                StationCommandKinds.WARP_HELM, StationCommandKinds.WARP_ENGINEERING, StationCommandKinds.WARP_COMMAND));
         stationBus.register(new LauncherFireHandler(registry, launchers));
+        // Issue #43: the shipped warp handlers, over a drive that records each order it is handed and refuses none.
+        dev.voidcraft.domain.station.WarpCommandHandler.all(() -> Optional.of((handle, intent, actor, at) -> {
+            warpOrders.add(handle.ship().value() + " " + intent + " " + actor + " " + at.tick());
+            return dev.voidcraft.model.warp.Warp.Refusal.NONE;
+        })).forEach(stationBus::register);
         // Issue #716: the harness has no weapon system, so a weapon command is recorded as the bus hands it to
         // its handler; what the weapon system does with it is FlakFireTest's.
         stationBus.register(new RecordingWeaponHandler(StationCommandKinds.WEAPON_REQUEST_FIRE, weaponCommands));
         stationBus.register(new RecordingWeaponHandler(StationCommandKinds.WEAPON_REQUEST_BARRAGE, weaponCommands));
+        // ADR-0181: the harness has no planet runtime; an orbit entry is recorded as the bus hands it over.
+        stationBus.register(new RecordingPlanetHandler(weaponCommands));
         stationBus.register(new AtmosphereDoorHandler(registry, decompression));
         stationBus.register(new dev.voidcraft.domain.station.TractorModeHandler(
                 registry, tractors, session -> Optional.empty()));
@@ -358,6 +369,21 @@ final class DevCommandFixtureHarness {
                 stationGateway);
         context.attachTractors(tractors, new dev.voidcraft.diagnostics.tractor.PermissionedTractorInspector(
                 tractors, principal -> true, 16, 4, 8, 64));
+    }
+
+    /**
+     * Another plate ship, beside the first.
+     *
+     * @param at where she is
+     * @return her live handle
+     */
+    ShipHandle addPlateShip(WorldPoint at) {
+        return ships.handleOf(ships.addPlateShip(FakeShipWorld.OVERWORLD, at, 1.0));
+    }
+
+    /** @return every warp order the shipped warp handler applied, in the order it applied them */
+    List<String> warpOrders() {
+        return List.copyOf(warpOrders);
     }
 
     /** The live tractor system, for asserting what a {@code tractor} command stored. */
@@ -584,6 +610,34 @@ final class DevCommandFixtureHarness {
     }
 
     /** Applies a weapon command by recording it: the harness composes no weapon system. */
+    private record RecordingPlanetHandler(List<dev.voidcraft.model.station.CommandEnvelope> applied)
+            implements dev.voidcraft.domain.station.StationCommandHandler {
+
+        @Override
+        public dev.voidcraft.model.station.StationCommandKind kind() {
+            return StationCommandKinds.NAV_PLANET_TRANSITION;
+        }
+
+        @Override
+        public boolean accepts(dev.voidcraft.model.station.CommandPayload payload,
+                dev.voidcraft.model.station.CommandTarget target) {
+            return payload instanceof dev.voidcraft.model.station.CommandPayload.PlanetTransitionPayload;
+        }
+
+        @Override
+        public Optional<dev.voidcraft.model.station.StationFault> resolveTarget(
+                dev.voidcraft.domain.station.AdmittedCommand command) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<dev.voidcraft.model.station.StationFault> apply(
+                dev.voidcraft.domain.station.AdmittedCommand command) {
+            applied.add(command.envelope());
+            return Optional.empty();
+        }
+    }
+
     private record RecordingWeaponHandler(dev.voidcraft.model.station.StationCommandKind kind,
             List<dev.voidcraft.model.station.CommandEnvelope> applied)
             implements dev.voidcraft.domain.station.StationCommandHandler {

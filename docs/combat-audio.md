@@ -27,7 +27,11 @@ sound system beside it.
 | `TORPEDO_LAUNCH` | `voidcraft:combat.torpedo_launch` | a committed guided-weapon `LAUNCH` | the launch point |
 | `PROJECTILE_IMPACT` | `voidcraft:combat.projectile_impact` | a committed `IMPACT` | the impact point |
 | `EXPLOSION` | `voidcraft:combat.explosion` | a committed `IMPACT` (after the strike) or `INTERCEPT` | the event point |
-| `THRUSTER_LOOP` | `voidcraft:combat.thruster_loop` | a ship's authoritative exhaust is non-empty | the centre of the burn |
+| `ENGINE_*_LOOP` (main, maneuver, lift, thruster) | `voidcraft:combat.engine_<sort>_loop` | a sort of engine burns in a ship's authoritative exhaust ([ADR-0189](decisions/0189-engine-sounds-by-sort.md)) | the thrust-weighted middle of that sort's engines |
+| `ENGINE_*_IGNITE`, `ENGINE_*_CUT` (main, maneuver, lift) | `voidcraft:combat.engine_<sort>_ignite` / `_cut` | a sort of engine on a ship lights / goes out | the middle of its engines |
+| `ENGINE_MAIN_SURGE` | `voidcraft:combat.engine_main_surge` | a main bank's burn jumps by 0.25 or more within a few ticks | the middle of the bank |
+| `ENGINE_THRUSTER_PUFF_1..3` | `voidcraft:combat.engine_thruster_puff_<n>` | a new attitude-thruster firing | the thruster |
+| `ENGINE_COUGH_1..2` | `voidcraft:combat.engine_cough_<n>` | a damaged (impaired) engine burns, at random every 0.6 to 1.8 s | the damaged engine |
 | `PHASER_FIRE` | `voidcraft:combat.phaser_fire` | a resolved phaser array fire attempt, hit or miss ([ADR-0071](decisions/0071-phaser-arrays-weapon-banks-and-own-hull-interlock.md)) | the muzzle |
 
 ### The tractor beam's cues
@@ -81,6 +85,23 @@ ADR-0152 Amendment 5 adds nine, synthesised by `scripts/render-transporter-sound
 | `TRANSPORTER_MATERIALIZE` | sequence tick 33, after COMMIT | the destination pad | 4 | 4 |
 | `TRANSPORTER_COMPLETE` | sequence tick 50, after COMMIT | the destination pad | 4 | 4 |
 | `TRANSPORTER_ABORT` | ABORT before COMMIT, or a cancel before ENERGIZE (the seat) | the source pad | 4 | 4 |
+
+### The power cues
+
+ADR-0016 Amendment 1 adds four, synthesised by `scripts/render-power-sounds.py` (numpy and ffmpeg's libvorbis;
+`--verify` decodes the committed files and prints their length and level). They are mono files under
+`sounds/power/`, with no third-party samples. The breaker cues are Vorbis quality 4 and the lock cues quality 2,
+which kept the bank within its original 1.5 MiB budget. The server sends them as `voidcraft:ship_cue` kinds from
+`PowerCueProjection`, only for a breaker or lock change the power systems committed. Each plays at the breaker's
+block or at the Engineering console, through `ShipPoints`. The panel's own keys play nothing: a switch is heard
+when the server has thrown it.
+
+| Cue (`CombatCue`) | Played when | Where | Length | per tick | concurrent |
+|---|---|---|---|---|---|
+| `POWER_BREAKER_OPEN` | a breaker opened: by the crew, Auto or a trip | the breaker | 1.15 s | 4 | 8 |
+| `POWER_BREAKER_CLOSE` | a breaker closed | the breaker | 1.30 s | 4 | 8 |
+| `LIFE_SUPPORT_LOCK_ON` | the life support lock went on | up to four Engineering consoles | 2.50 s | 1 | 2 |
+| `LIFE_SUPPORT_LOCK_OFF` | it was ordered off, or power returned and it released | up to four Engineering consoles | 2.20 s | 1 | 2 |
 
 ### The collision cues
 
@@ -193,7 +214,9 @@ describes the committed `beam_discharge` and `phaser_fire`: it looks for the old
 
 These are the recorded set's durations; the classic set's are the ones in the older tables on this page. The
 longer recorded flak samples mean a voice is counted as sounding for longer, so in the recorded set the same
-concurrent caps refuse sooner under sustained fire. The gate's cap on all sound files is 1536 KiB (it was 448 KiB): the first seventeen recorded cues took it to 768 KiB, and the twenty-eight in "The rest of the ship" to this.
+concurrent caps refuse sooner under sustained fire. The first seventeen recorded cues raised the cap from
+448 KiB to 768 KiB. The twenty-eight in "The rest of the ship" raised it to 1536 KiB. See [Assets](#assets)
+for the current limits.
 
 ### What has and has not been judged
 
@@ -237,10 +260,10 @@ point. "Aboard" is the same test the shield shake uses (`ShieldImpactClientState
 which sound: the client plans it through `CombatAudio`, its limits and the viewer's settings. It goes to the players
 tracking the block's chunk. `AtmosphereDoorStateProjection` is its one sender.
 
-**Loops.** `LoopMixer` is `ThrusterLoopController`'s method made reusable: a fixed cap per group (six machines,
+**Loops.** `LoopMixer` is the engine loop's method (first `ThrusterLoopController`'s, now `EngineSoundController`'s) made reusable: a fixed cap per group (six machines,
 four turret motors, two Nullstars), nearest audible sources first, a bounded step a tick, and a stop only after a
 tick of silence. `ShipSoundscapeClient` owns the three mixers. The whole system adds at most **12 loops** to the
-41 voices counted above, and one-shot budgets for the new cues are in `CombatCueProfile`.
+47 voices counted above, and one-shot budgets for the new cues are in `CombatCueProfile`.
 
 **Where a sound on a ship is heard from.** A block on a ship is stored in shipyard cells. `ShipPoints` converts a
 block or a ship-local point through the ship's render transform, and every new positional sound uses it. Doing so
@@ -317,10 +340,10 @@ The shield *recovery* cue the issue also mentions has no recovery event to bind 
   past that range *before* it spends any budget. **These distances are design tunables that nobody
   has heard.**
 - **`voidcraft-client` names no Minecraft type** for the mapping: `CombatAudio`, `CombatCueProfile`,
-  `CueRateLimiter`, `ThrusterLoopController` and `TractorLoopController` are pure and unit-tested with
+  `CueRateLimiter`, `EngineSort`, `EngineSoundController` and `TractorLoopController` are pure and unit-tested with
   no game running.
   Registration is `voidcraft-adapter-fabric`'s `CombatSounds` (both sides, so the sound-event registry
-  agrees); playback and the engine loop's sound instance live in `voidcraft-adapter-fabric-client`.
+  agrees); playback and the engine loops' sound instances live in `voidcraft-adapter-fabric-client`.
 
 ## Budgets
 
@@ -346,9 +369,10 @@ torpedo that hits during a point-defense barrage and is refused its `EXPLOSION` 
 | `TRACTOR_ENGAGE` | 1 | 2 | 16 |
 | `TRACTOR_BREAK` | 1 | 2 | 20 |
 
-The worst case is therefore the sum of the concurrent column, **31 one-shots**, plus at most
-`ThrusterLoopController.MAX_LOOPS` (**6**) engine loops and `TractorLoopController.MAX_LOOPS` (**4**)
-tractor hums: **41 voices**, however hard the server is pushing. The Issue #168 cues alone were 22
+The worst case for the cues in this table is therefore the sum of the concurrent column, **31 one-shots**,
+plus at most `EngineSoundController.MAX_LOOPS` (**12**, [ADR-0189](decisions/0189-engine-sounds-by-sort.md); it
+was six engine loops before) engine loops and `TractorLoopController.MAX_LOOPS` (**4**) tractor hums: **47
+voices**, however hard the server is pushing. The engine one-shots' own budgets are in `CombatCueProfile`. The Issue #168 cues alone were 22
 one-shots and 28 voices. `CueRateLimiterTest.sustainedFireHoldsConcurrencyAtTheBudget` exercises it:
 sixty plays per tick of every one-shot at once for 400 ticks, and the peak is held at the budget
 (the eight Issue #168 cues measured 168 000 plays demanded, 575 admitted, and a peak of
@@ -362,29 +386,61 @@ The duration column is only true if it is at least as long as the file plays.
 `ClientAssetCompletenessTest` reads each `.ogg`'s real length from the Ogg framing and fails when a
 file outruns its profile, so this table cannot quietly drift from the assets.
 
-### The engine loop
+### The engine sounds
 
-`ThrusterLoopController` is the one stateful sound. Each client tick it is given one **level per ship**
-(`levelOf` combines a hull's plumes as independent light sources), so twelve actuators are one loop.
-It starts a loop at level 0.04, stops winding one down below 0.02 (separate thresholds, so a level on
-the edge does not flap), slews the followed level by at most 0.15 per tick so a step to full thrust
-fades in rather than clicking in, and cuts a loop only on the update *after* it reached silence.
-Volume and pitch follow the followed level; the viewer's volume setting scales it. Only hulls within
-the engine's audible range (48 blocks) are offered to the controller, so a distant hull cannot hold one
-of the six loop slots against one the viewer can hear. The cap is on *burning* hulls: when a louder
-hull displaces a loop, the displaced one winds down (at most about eight ticks) rather than cutting, so
-the running count can briefly exceed six.
+[ADR-0189](decisions/0189-engine-sounds-by-sort.md) replaced the one loop a ship had. `EngineSoundController` is
+given, each client tick, every engine the authoritative plume set says burns: its sort (`EngineSort`, from its block
+by the rule `EngineLook.of` draws its fire with, by the actuator class while the block is unknown), its thrust,
+whether it is impaired, and where it is. From that alone, never from velocity or a key:
 
-The sound instance (`ThrusterLoopSoundInstance`) is a puppet with no decisions of its own. The sound
-engine can drop a loop without telling the instance — a resource reload or `F3+S` clears its channel
-maps without calling `stop()`, and it discards a loop when the Blocks slider is at zero or skips a play at
-zero master volume — so each tick `ThrusterLoopClient` asks the engine (`SoundManager.isActive`) and
-plays the same instance again if it is gone, which is a retry each tick while audio stays off.
+- **Up to four loops a ship**, one for each sort that burns (thruster, maneuvering, main, lift), each at the
+  thrust-weighted middle of its own engines. A sort's burn is its engines combined as independent sources
+  (`1 - prod(1 - thrust)`), so a bank of twelve is one sound. Loudness and pitch (about 0.85 at idle to 1.12 at
+  full) follow that burn eased and slewed (at most 3.0 a second). A loop starts at 0.04 and is stopped only once it
+  has wound below 0.02. All ships together hold at most **12** loops, the loudest at the ear first (burn times the
+  sort's volume times the distance falloff); one displaced winds down, and the louder one starts in the slot that
+  frees, so the cap is never exceeded.
+- **Ignite** when a sort goes from no engine to burning on a ship, **surge** when a main bank's burn jumps by 0.25 or
+  more within 0.2 s and it did not light in the last 0.5 s, **cut** when a sort goes out. Volume follows the burn.
+  The same ship and sort never plays the same one again within 0.4 s, and an engine off for under 0.15 s neither
+  cuts nor ignites.
+- **Attitude thrusters** puff for each new firing, at most once every three ticks a ship and never the same sample
+  twice in a row; their hiss loop starts only once they have burned for longer than half a second.
+- **A damaged engine** that burns coughs at random every 0.6 to 1.8 s, one cough going at a time a ship.
+- **Arrivals are not ignitions.** A ship first heard within 1.25 s of joining, a dimension change, a resume from
+  pause or the listener moving more than 64 m in a tick, one that was hidden (ADR-0148) or could not be placed, and
+  one whose publication origin was replaced start their loops with no ignite and no puff. A hidden or vanished ship
+  goes quiet without a cut. The plume interest radius (192 m) is twice the furthest an engine is heard, so a ship
+  that first enters interest does so out of earshot.
+- **A pause cuts nothing.** On resume every loop runs on as it was until its ship is heard burning again, or for 3 s
+  at most; one not heard by then winds down with no cut.
+- Main and lift engines are heard to **96 m**, maneuvering engines, thrusters, puffs and coughs to **48 m**.
+
+`EngineSoundClient` (the Fabric client) only reads the plume store, names each engine's block, places it, and
+applies the answers: a loop through `ThrusterLoopSoundInstance` on the Blocks category, a one-shot through
+`CombatAudioClient.onShip` so it follows the ship and spends its cue's budget. The sound instance is a puppet with
+no decisions of its own. The sound engine can drop a loop without telling the instance — a resource reload or
+`F3+S` clears its channel maps without calling `stop()`, and it discards a loop when the Blocks slider is at zero
+or skips a play at zero master volume — so each tick `EngineSoundClient` asks the engine
+(`SoundManager.isActive`) and plays the same instance again if it is gone, which is a retry each tick while audio
+stays off.
+
+The sixteen files are under `sounds/engine/`, rendered by `scripts/render-engine-sounds.py` (synthesised, no
+third-party samples; `--verify` prints each file's length, level and, for a loop, how it joins).
 
 ## Assets
 
-Everything lives under `modules/voidcraft-client/src/main/resources/assets/voidcraft/`, the same
-directory as every other client asset:
+`ClientAssetCompletenessTest` keeps the recorded and classic `CombatCue` samples together under their
+unchanged **4480 KiB** cap. The AX-07 has a separate **160 KiB** cap for its 20 mono Ogg Vorbis files
+under `sounds/ax07/`. They total **157,432 bytes**. Neither set can borrow space from the other.
+
+`PersonalCombatRegistrations` registers charge, fire, impact, switch and cool for each of the four AX-07 modes.
+`AxEffects` plays them at unit pitch. The asset check verifies each `ax07.<mode>.<cue>` entry in `sounds.json`
+names exactly `voidcraft:ax07/<mode>_<cue>` and checks each sound lasts at most 2.5 seconds.
+`./gradlew registryTest` compares the AX-07 events in the live Minecraft registry with the JSON keys in both
+directions.
+
+The `CombatCue` assets live under `modules/voidcraft-client/src/main/resources/assets/voidcraft/`:
 
 - `sounds.json` — one entry per cue, keyed by the event path (`combat.beam_discharge`), each with a
   `subtitle` (lang key `subtitles.voidcraft.combat.*`, so every cue is captioned) and its samples, each
@@ -395,9 +451,9 @@ directory as every other client asset:
 
 Total added: **111 690 bytes** of samples (109 KiB) and 1 372 bytes of `sounds.json`. The tractor
 cues add 37 971 bytes (`tractor_engage` 9 384, `tractor_loop` 18 222, `tractor_break` 10 365), for
-**149 661 bytes** (146 KiB) in all. The gate caps the samples at 256 KiB.
+**149 661 bytes** (146 KiB) in all. The cap at that point was 256 KiB.
 
-The tractor hum is built like the engine loop (exactly 88 200 samples, every component a whole
+The tractor hum is built like the first engine loop was (exactly 88 200 samples, every component a whole
 number of cycles in 2 s) but higher and more tonal: spectral centroid about 1.4 kHz against the
 engine's 0.5 kHz. Its shimmer makes every sample step larger, so `--verify`'s seam ratio reads about
 1.5 rather than the engine's 0.2; measured on the decoded file, the wrap step is an ordinary step
@@ -415,7 +471,7 @@ the committed files). The script's docstring documents every recipe. The encoded
 reproducible on a given machine because the script rewrites the Ogg stream serial and page checksums
 to constants; the underlying FFT results could differ in the last bit on another machine.
 
-**Not verified in a running game:** the engine loop's client half (`ThrusterLoopClient` and its sound
+**Not verified in a running game:** the engine sounds' client half (`EngineSoundClient` and its sound
 instance, which need a live sound engine) and the weapon, shield and projectile receivers' playback
 calls have not been exercised in a live engagement; their logic is covered by the pure tests above and
 the loop's sound-engine behaviour was checked against the 1.20.1 bytecode, not by running it.

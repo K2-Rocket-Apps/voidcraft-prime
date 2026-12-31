@@ -54,7 +54,22 @@ inside it, clear of the edge warning and of each other (`ARENA_TOO_SMALL`).
 At each match, staging's first step (`ScenarioBuild.fixedArena`) force-loads each spawn's footprint plus 8 blocks in
 the background (since Issue #473 one after the other and ring by ring, ADR-0122) and, once loaded, fails the match by name
 if anything is there: an entity or another ship (`ARENA_SPAWN_OCCUPIED`) or content that would be built into it
-(`ARENA_SPAWN_RESERVED`). A fixed arena has nowhere else to go, so it never moves.
+(`ARENA_SPAWN_RESERVED`). A fixed arena has nowhere else to go, so it never moves. Since 2026-12-28 the failure also
+says how to clear what stands there: `/voidcraftdev ship despawn <n>` for a ship `ship spawn` or `ship copy` built
+(named `voidcraft-spawn-<n>-...`), and to fly or move anything else.
+
+The warp scenarios (`scenario warp`, `transwarp`, `riptide`, and their `watch` forms) borrowed this step for their one
+place in open space, and live on 2026-12-28 an Endeavour 2 spawned beside the player 3 s into `scenario warp` stood
+inside its spawn's 8-block margin; once the scenario was stopped (the spawned ship rightly stayed) every later start
+failed `ARENA_SPAWN_OCCUPIED`. Their place does not matter to them, only that it is open space, so they use
+`ScenarioBuild.openSpaceArena` instead: the configured place, then the eight round it in a fixed order
+(`openSpaceSpots`: +x, -x, +z, -z, then the diagonals), spaced twice the spawns' clear span plus 32 blocks, rounded to a
+whole chunk (192 blocks for the Endeavour), so a ship as large as hers parked in one place is not in the next and no
+chunk is forced for two places. Each place is judged as above, one spawn's chunks a tick; a refused place's chunks are
+let go before the next is forced, and the run's site is the place taken, so her plate and everything read from her
+frame follow it. Nothing in the way is moved or deleted. When all nine are taken the step fails naming what is in each
+and how to clear it. A match keeps its one place and its refusal: its ledger, bounds and crash sweep are of that place
+(`MatchArenaIntegrationTest.anOccupiedSpawnFailsTheMatchByName`; `WarpArenaSpotsTest`).
 
 ### D2. No pads: ships are built where they spawn
 

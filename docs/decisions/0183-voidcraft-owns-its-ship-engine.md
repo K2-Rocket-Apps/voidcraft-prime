@@ -9,8 +9,7 @@
   [#1049](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/1049). Every later phase gets its own issue before it
   starts.
 - **Verification so far:** `ShipEngineInventoryTest`, `ShipEngineInventoryRulesTest` and `VsPatchInventoryTest`, which
-  every `./gradlew build` runs. Phase 2 has begun, and the engine does not
-  crash ships yet, so nothing here is evidence that it works.
+  every `./gradlew build` runs. This decision documents the design. The crash lab verifies the solver separately.
 - **Read with:** [the engine rules](../ship-engine-rules.md), [the inventories](../ship-engine-inventory.md).
 
 ## Context
@@ -28,7 +27,7 @@ Voidcraft owns. That boundary held. Four things about what is behind it no longe
 3. **A VS ship cannot be packed up.** It has no export or import, which is what blocks ADR-0105's move between servers.
    Its one move between worlds holds the server thread for the whole ship, so ADR-0170 lets only 4,096 blocks cross to a
    planet.
-4. **We repair VS from outside.** Nineteen of Voidcraft's 92 mixins exist only because of it, and records 0080, 0082,
+4. **We repair VS from outside.** Twenty-three of Voidcraft's 103 mixins exist only because of it, and records 0080, 0082,
    0085, 0127, 0145 and 0146 are repairs to one release of it.
 
 ## Decision
@@ -181,8 +180,8 @@ are used by two files. Of those listed here they are 0122, 0146, 0169 and 0179, 
 | 0179 (kinetic shield) | The law, the exemptions and the one-time push | Carried over. The shield becomes a contact inside the solver | 5 |
 | 0179 (kinetic shield) | The limit that a push is lost when a later frame replaces it unread | Superseded: a push that no step has read is added to the next one | 3 |
 
-Records 0180 to 0182 exist only on unmerged branches today. If pull request #996's 0181 and 0182 were merged, this
-record would supersede both.
+This decision would supersede the proposed collision records 0181 and 0182 in pull request #996 if they merged.
+The records with those numbers on `develop` cover planetary approach and far hulls. Both remain in effect.
 
 ### Planets, warp and several servers
 

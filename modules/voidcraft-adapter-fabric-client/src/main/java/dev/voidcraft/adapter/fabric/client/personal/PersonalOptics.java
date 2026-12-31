@@ -85,7 +85,7 @@ public final class PersonalOptics {
         Minecraft client = Minecraft.getInstance();
         LocalPlayer player = client.player;
         if (player == null || SeatClientState.seated() || !client.options.getCameraType().isFirstPerson()
-                || client.getCameraEntity() != player
+                || client.getCameraEntity() != player || AnnihilatorRenderer.matches(player.getMainHandItem())
                 || !(player.getMainHandItem().getItem() instanceof PhaserItem phaser)) {
             return null;
         }

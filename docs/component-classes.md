@@ -48,16 +48,23 @@ freshly placed.
 | Maneuvering thruster (`thruster`) | 100 kN, 4 W | 250 kN, 8 W | 4 MN, 32 W |
 | Main / lift engine (`main_engine`, `lift_engine`) | 1 MN, 4 W | 2.5 MN, 8 W | 40 MN, 64 W |
 | Reactor core (`reactor_core`) | 384 W, coolable at 100% | 1,024 W (ADR-0017 warp-core profile; still #241) | 4,096 W, coolable at 100% |
-| Power storage (`power_storage`) | 16 watt-ticks | 32 watt-ticks | 1,024 watt-ticks |
+| Power storage (`power_storage`) | 38,400 watt-ticks, out 384 W, in 38 W | 102,400 watt-ticks, out 1,024 W, in 102 W | 409,600 watt-ticks, out 4,096 W, in 410 W |
 | Shield emitter (`shield_emitter`) | weight 0.5, cannot overcharge | weight 1 | weight 4 |
 | Search / survey array | range ×0.6, targets ×0.5, best tier one shallower | as configured | range ×1.5, targets ×2 |
 | Life support unit | gas moved and watts ×0.5 | as configured | gas moved and watts ×4 |
 | Jammer array | strength ×0.5, noise only (no TARGETED) | as configured | strength ×2 (capped at full strength), draw ×3 |
 | Decoy launcher | strength ×0.5 | as configured | strength ×2 (capped at full strength), draw ×3, launches twice as often |
 | Artificial gravity generator (`gravity_generator`) | — (no light class) | 48-block field, 10 W (ADR-0079) | 96-block field, 40 W |
+| Warp coil (`warp_coil`) | 50 W charge, 12 W sustain, top factor 3 (0.7x) | 100 W, 25 W, top factor 5 (1.0x) | 400 W, 100 W, top factor 7 (1.4x) |
+| Transwarp / Riptide core (`transwarp_core`, `riptide_core`, [ADR-0185](decisions/0185-warp-drives-factors-and-cores.md)) | 60 W while its drive is in hand, top factor 3 | 60 W, top factor 5 | 60 W, top factor 7 |
 
 Where the table says "as configured", the standard hardware is configured in the domain and the
 class is a factor of it; every other number is absolute.
+
+A battery holds 100 ticks of its class's reactor core, gives out at most that core's watts, and charges at a
+thousandth of its size a tick. A fifth of it is held back for life support: nothing else may draw it. A battery
+saved at an old size (16, 32, 1,024, 8,192 or 65,536 watt-ticks) is read at the new size and keeps its energy
+([ADR-0016](decisions/0016-power-generation-storage-allocation.md) Amendment 1).
 
 ## Supercapital and strategic
 
@@ -81,14 +88,15 @@ required values are in [the five-class plan](design/five-class-expansion-plan.md
 | Maneuvering thruster | 16 MN, 128 W | 64 MN, 512 W |
 | Main / lift engine | 160 MN, 256 W | 640 MN, 1,024 W |
 | Reactor core | 16,384 W, coolable at 90% | 65,536 W, coolable at 80% |
-| Power storage | 8,192 watt-ticks | 65,536 watt-ticks |
+| Power storage | 1,638,400 watt-ticks, out 16,384 W, in 1,638 W | 6,553,600 watt-ticks, out 65,536 W, in 6,554 W |
 | Power conduit | `power_conduit_supercapital`: 512 W a cell | `power_conduit_strategic`: 2,048 W a cell |
 | Search / survey array | 3,600 m / 9,600 m, targets ×3, draw ×4 | 7,200 m / 19,200 m, targets ×4, draw ×10 |
 | Jammer / decoy | reach ×2, draw ×6; decoys three times as often | reach ×3, draw ×12; decoys four times as often |
 | Life support unit | ×12 | ×32 |
 | Gravity generator | 160-block field, 120 W | 256-block field, 320 W |
 | Tractor emitter | 60 MN, 224 m | 240 MN, 288 m |
-| Warp coil | rating 1,600, 400 W, factor 1.7 | rating 6,400, 1,600 W, factor 2.0 |
+| Warp coil | rating 1,600, 400 W, top factor 8 (1.7x) | rating 6,400, 1,600 W, top factor 9 (2.0x) |
+| Transwarp / Riptide core | 240 W while its drive is in hand, top factor 8 | 600 W, top factor 9 |
 
 The capital Nullstar round is **reduced** to 100,000 EU (reach 480, corridor 72) by the same ADR; the 250,000 EU round
 it fired before is now the strategic round, inherited whole.
@@ -103,7 +111,8 @@ it fired before is now the strategic round, inherited whole.
 - **Mass.** Every supercapital and strategic block is several times heavier than the VS default, so fitting one to a
   small hull does not make it uncontrollably fast.
 - **A graded trunk.** A ship with SC or ST plants needs graded conduit to carry their output; plain conduit is rated
-  32 W a cell as before.
+  32 W a cell as before. The conduit has no capital class. A capital plant too big for its plain conduit takes the
+  supercapital trunk where it needs one: Endeavour 2's deck trunk (ADR-0185) is the case.
 
 ### Drones
 
@@ -206,12 +215,37 @@ plug in this way when they land. The flak cannon (Issue #716) draws its own text
 ```
 python3 scripts/render-component-class-textures.py
 python3 scripts/render-five-class-textures.py
+python3 scripts/render-five-class-weapons.py
+python3 scripts/render-five-class-flak.py
+python3 scripts/render-five-class-machines.py
 ```
 
-The second script derives the supercapital and strategic variants (blockstates, models, item models and marked
-textures) of every graded family from the committed standard assets, and draws the four new plate and armour
-textures.
+All five are deterministic and standard-library only, and `--check` on each of the last four fails when a committed file
+differs from it. The first derives the light and capital variants' textures, blockstates and models from the committed
+standard assets, and draws the capital hull and marking textures (16×16, no class band). The second draws only the
+supercapital and strategic plate and armour textures (`checkFiveClassTextures`, `testFiveClassTextures`): every graded
+family of those two classes has a model of its own from the other three, which share `scripts/five_class_models.py`
+(its materials, checks and previews; `testFiveClassModels`). `python3 scripts/five_class_models.py sheet DIR` draws
+each family's five classes side by side.
 
-It is deterministic and standard-library only. It derives every class variant's textures,
-blockstates and models from the committed standard assets, and draws the four capital hull and
-marking textures procedurally (16×16, no class band).
+The supercapital and strategic weapon and defence parts (beam and spinal mounts, phaser array, launchers, magazine,
+point defence, Nullstar and decoy launchers, jammer, tractor, shield and hull field emitters, cloaking device) have
+models of their own, drawn by `python3 scripts/render-five-class-weapons.py` to the rules in
+[`design/five-class-model-look.md`](design/five-class-model-look.md). `--preview DIR` writes a picture of each and
+changes nothing else; `./gradlew checkFiveClassWeapons testFiveClassWeapons` (part of `build`) fails when a committed
+file differs from the script or a model breaks those rules.
+
+The flak cannons of those two classes are drawn by `python3 scripts/render-five-class-flak.py`: the base as a block
+model, and the turret as one mesh a class in `assets/voidcraft/turret/`, which `FlakCannonRenderer` draws in parts
+(house, cradle, each barrel, tracking dish) so that it traverses, elevates and recoils. The item shows the same turret.
+`--preview DIR` pictures them beside the three smaller classes, at rest, aimed up, recoiling and hot
+(`checkFiveClassFlak`, `testFiveClassFlak`). Those three keep the boxes the renderer builds itself.
+`verification/issue-716-flak-cannon/capture.sh` photographs all five in a real client; its pictures are in
+`verification/issue-716-flak-cannon/five-class/`.
+
+The machines of those two classes (reactor core, power storage and conduit, the three engines, warp coil, life support,
+gravity generator, search and survey arrays, transporter core, inhibitor and pattern buffer, holographic projector) are
+drawn by `python3 scripts/render-five-class-machines.py` in the same way (`checkFiveClassMachines`,
+`testFiveClassMachines`). A model that shows a state (a coil's charge, a conduit's load, a transporter machine's
+condition) is one shape with a texture for each state. A nozzle that stands out of its block has its reach in
+`ThrusterFlameMaterial`, so its flame starts at its mouth; the test compares the two.

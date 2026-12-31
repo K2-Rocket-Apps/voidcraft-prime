@@ -72,6 +72,27 @@ class FlakTurretClientStateTest {
     }
 
     @Test
+    void everyBarrelOfEveryClassCanFireAndRecoil() {
+        for (ComponentGrade grade : ComponentGrade.values()) {
+            FlakTurretClientState.reset();
+            FlakTurretClientState.Mount mount = new FlakTurretClientState.Mount(1, grade);
+            FlakTurretClientState.status(POS, 0.0, 1.0, 0.0, false, 255);
+            ticks(2, mount);
+            int barrels = FlakTurretMotion.spec(grade).barrels();
+            assertEquals(barrels, FlakTurretClientState.pose(POS, mount, 0.0, false).recoil().length,
+                    grade + " is drawn before it has fired");
+            for (int barrel = 0; barrel < barrels; barrel++) {
+                FlakTurretClientState.shot(POS, barrel, 0.0, 1.0, 0.0, grade);
+            }
+            ticks(1, mount);
+            FlakTurretClientState.Pose pose = FlakTurretClientState.pose(POS, mount, 0.5, false);
+            for (int barrel = 0; barrel < barrels; barrel++) {
+                assertTrue(pose.recoil()[barrel] > 0.0 && pose.heat()[barrel] > 0.0, grade + "'s barrel " + barrel);
+            }
+        }
+    }
+
+    @Test
     void aShotRecoilsItsOwnBarrelAndSnapsTheTurretOntoTheShellsHeading() {
         FlakTurretMotion.Spec spec = FlakTurretMotion.spec(ComponentGrade.CAPITAL);
         FlakTurretClientState.status(POS, 0.0, 1.0, 0.0, false, 255);

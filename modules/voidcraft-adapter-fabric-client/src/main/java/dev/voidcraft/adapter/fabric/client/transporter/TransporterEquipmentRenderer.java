@@ -122,8 +122,12 @@ public final class TransporterEquipmentRenderer implements BlockEntityRenderer<T
         disc(glow, pose, 0.5, y + 0.002f, 0.5, 0.06, rgb, 0.9);
     }
 
-    private static boolean isBuffer(Block block) {
-        return block == TransporterRegistrations.BUFFER_BLOCK || block == TransporterRegistrations.BUFFER_CAPITAL_BLOCK;
+    /** Whether a machine is a pattern buffer, whose lights are motes, rather than a core. */
+    static boolean isBuffer(Block block) {
+        return block == TransporterRegistrations.BUFFER_BLOCK
+                || block == TransporterRegistrations.BUFFER_CAPITAL_BLOCK
+                || block == TransporterRegistrations.BUFFER_SUPERCAPITAL_BLOCK
+                || block == TransporterRegistrations.BUFFER_STRATEGIC_BLOCK;
     }
 
     /** Six petals round the lens, on the pad's top face, and the ring it sends up while charging or beaming. */

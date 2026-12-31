@@ -44,6 +44,23 @@ class EndeavourAutopilotTest {
     private static final ModelVector BOW = new ModelVector(0, 0, 1);
 
     @Test
+    @DisplayName("At rest her interception capability counts her main engines, which her idle solve leaves out")
+    void atRestHerInterceptionCapabilityCountsHerMainEngines() {
+        Flight flight = Flight.start();
+        var key = flight.endeavour().key();
+        flight.run(5);
+        double capability = flight.harness().helm.interceptAcceleration(key).orElseThrow();
+        // Her idle solve admits no spinal main engine (ADR-0040's alignment cone needs a demand along it): read from
+        // that set, the 2026-12-23 live run refused her INCAPABLE at 0.00 m/s^2 with every engine intact.
+        double fromIdleSolve = dev.voidcraft.model.helm.AutopilotGuidance.achievableAcceleration(
+                flight.harness().propulsion.solutionOf(key).orElseThrow(),
+                dev.voidcraft.model.helm.FlightController.FORWARD, 1.0);
+        assertTrue(capability > 1.0, "her mains give her more than 1 m/s^2 along the bow: " + capability);
+        assertTrue(capability > fromIdleSolve, "more than the idle solve's set alone: " + capability + " against "
+                + fromIdleSolve + " N/kg");
+    }
+
+    @Test
     @DisplayName("Go To 60 m ahead: she flies there on her own engines and stops within 3 m and 0.5 m/s")
     void sheFliesToAWaypointAndStops() {
         Flight flight = Flight.start();

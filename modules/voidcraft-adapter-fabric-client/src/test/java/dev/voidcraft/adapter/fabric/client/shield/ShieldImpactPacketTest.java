@@ -4,12 +4,14 @@ import dev.voidcraft.adapter.fabric.shield.ShieldImpactPacket;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.client.shield.ShieldImpactAnchors;
 import dev.voidcraft.model.shield.ShieldColour;
 import dev.voidcraft.model.shield.ShieldFeedbackTuning;
 import dev.voidcraft.model.shield.ShieldFieldGeometry;
+import dev.voidcraft.model.shield.ShieldHitSource;
 import dev.voidcraft.model.shield.ShieldImpactSeverity;
 import dev.voidcraft.model.shield.ShieldImpactSurface;
 import dev.voidcraft.model.shield.ShieldPresentationTransition;
@@ -167,7 +169,9 @@ class ShieldImpactPacketTest {
     @Test
     @DisplayName("ADR-0063 D13: the struck ship's bubble colour costs one byte and round-trips, every colour")
     void everyBubbleColourRoundTripsInOneByte() {
-        assertEquals(49, ShieldImpactPacket.ENCODED_BYTES, "one colour byte on top of the 48 an impact cost");
+        assertEquals(54, ShieldImpactPacket.ENCODED_BYTES,
+                "one colour byte on top of the 48 an impact cost, then ADR-0063's 2026-12-28 source byte and "
+                        + "absorbed-energy float");
         for (ShieldColour colour : ShieldColour.values()) {
             ShieldImpactPacket.Payload sent = new ShieldImpactPacket.Payload(
                     5L, ShieldRegion.AFT.ordinal(), ShieldImpactSeverity.WEAK.ordinal(), false,
@@ -200,13 +204,82 @@ class ShieldImpactPacketTest {
     }
 
     @Test
-    @DisplayName("the payload structurally cannot name a frequency, an energy, or a ShipKey")
+    @DisplayName("ADR-0063, 2026-12-28: what struck and how much the face absorbed round-trip")
+    void theSourceAndTheAbsorbedEnergyRoundTrip() {
+        for (ShieldHitSource source : ShieldHitSource.values()) {
+            ShieldImpactPacket.Payload sent = new ShieldImpactPacket.Payload(
+                    5L, ShieldRegion.AFT.ordinal(), ShieldImpactSeverity.HEAVY.ordinal(), false,
+                    ShieldPresentationTransition.IMPACT.ordinal(), ShieldColour.GREEN.wireId(), 1.0, 2.0, 3.0, 2.25,
+                    6.0, 4.0, source.wireId(), 36_000.0);
+            FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+            ShieldImpactPacket.write(buf, sent);
+            assertEquals(ShieldImpactPacket.ENCODED_BYTES, buf.readableBytes());
+            ShieldImpactPacket.Payload received = ShieldImpactPacket.read(buf);
+            assertEquals(0, buf.readableBytes());
+            assertEquals(sent, received, "every game energy is an integer far inside a float's exact range");
+            assertEquals(source, ShieldHitSource.fromWireId(received.sourceWireId()));
+        }
+    }
+
+    @Test
+    @DisplayName("an unknown source reads as OTHER and a broken energy as zero; the impact is still drawn")
+    void anUnknownSourceAndABrokenEnergyAreReadLeniently() {
+        for (float broken : new float[] {Float.NaN, Float.NEGATIVE_INFINITY, -12f, Float.POSITIVE_INFINITY}) {
+            ShieldImpactPacket.Payload sent = new ShieldImpactPacket.Payload(
+                    5L, ShieldRegion.AFT.ordinal(), ShieldImpactSeverity.WEAK.ordinal(), false,
+                    ShieldPresentationTransition.IMPACT.ordinal(), 0, 1.0, 2.0, 3.0, 2.25, 6.0, 4.0);
+            FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+            ShieldImpactPacket.write(buf, sent);
+            // Overwrite the trailing source byte and energy float as a newer or broken sender might.
+            buf.setByte(ShieldImpactPacket.ENCODED_BYTES - 5, 0xF0);
+            buf.setFloat(ShieldImpactPacket.ENCODED_BYTES - 4, broken);
+            ShieldImpactPacket.Payload received = ShieldImpactPacket.read(buf);
+            assertEquals(0xF0, received.sourceWireId(), "the byte is read unsigned");
+            assertEquals(ShieldHitSource.OTHER, ShieldHitSource.fromWireId(received.sourceWireId()));
+            assertEquals(0.0, received.absorbedEnergy(), "energy " + broken);
+        }
+    }
+
+    @Test
+    @DisplayName("a payload of any other length than the layout's is refused, short or long, and nothing is read")
+    void aPayloadOfAnotherLengthIsRefused() {
+        FriendlyByteBuf whole = new FriendlyByteBuf(Unpooled.buffer());
+        ShieldImpactPacket.write(whole, payload(ShieldRegion.FORWARD));
+
+        FriendlyByteBuf shorter = new FriendlyByteBuf(whole.copy(0, ShieldImpactPacket.ENCODED_BYTES - 5));
+        assertThrows(IllegalArgumentException.class, () -> ShieldImpactPacket.read(shorter),
+                "an older sender's 49-byte layout");
+        assertEquals(0, shorter.readerIndex(), "refused before reading");
+
+        FriendlyByteBuf longer = new FriendlyByteBuf(Unpooled.buffer());
+        longer.writeBytes(whole.copy());
+        longer.writeByte(7);
+        assertThrows(IllegalArgumentException.class, () -> ShieldImpactPacket.read(longer),
+                "a newer sender's longer layout");
+        assertEquals(0, longer.readerIndex());
+
+        assertEquals(981_733L, ShieldImpactPacket.read(whole).shipId(), "the layout's own length is read");
+    }
+
+    @Test
+    @DisplayName("a payload built without a source names OTHER and no energy")
+    void aPayloadWithoutASourceIsOtherAtZero() {
+        ShieldImpactPacket.Payload transition = new ShieldImpactPacket.Payload(
+                5L, ShieldRegion.AFT.ordinal(), ShieldImpactSeverity.NONE.ordinal(), false,
+                ShieldPresentationTransition.RECOVERY.ordinal(), 0, 1.0, 2.0, 3.0, 2.25, 6.0, 4.0);
+        assertEquals(ShieldHitSource.OTHER.wireId(), transition.sourceWireId());
+        assertEquals(0.0, transition.absorbedEnergy());
+    }
+
+    @Test
+    @DisplayName("the payload structurally cannot name a frequency, a bypass, a charge, or a ShipKey, and its "
+            + "one energy is the absorbed energy")
     void payloadCannotCarryHiddenState() {
         for (RecordComponent component : ShieldImpactPacket.Payload.class.getRecordComponents()) {
             String name = component.getName().toLowerCase(Locale.ROOT);
             assertFalse(name.contains("frequency") && !name.contains("radius"),
                     "impact payload must not name a frequency: " + component.getName());
-            assertFalse(name.contains("energy"), component.getName());
+            assertFalse(name.contains("energy") && !name.equals("absorbedenergy"), component.getName());
             assertFalse(name.contains("bypass"), component.getName());
             assertFalse(name.contains("charge"), component.getName());
             assertFalse(name.contains("shipkey"), component.getName());

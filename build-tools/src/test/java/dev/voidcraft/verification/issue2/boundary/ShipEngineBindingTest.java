@@ -224,6 +224,8 @@ final class ShipEngineBindingTest {
                 RESOURCES + "data/voidcraft/recipes/plate.json", "{\"item\": \"valkyrienskies:ship_assembler\"}\n"));
         assertEquals(List.of(NAMESPACE_CODE), codesForResource(work.resolve("capital"),
                 RESOURCES + "data/voidcraft/recipes/plate.json", "{\"mod\": \"ValkyrienSkies\"}\n"));
+        assertEquals(List.of(NAMESPACE_CODE), codesForResource(work.resolve("texture"),
+                "voidcraft-adapter-fabric/src/main/resources/assets/valkyrienskies/textures/plate.png", "pixels"));
         assertEquals(List.of(NAMESPACE_CODE), codesForResource(work.resolve("folder"),
                 "voidcraft-adapter-fabric/src/main/resources/data/valkyrienskies/vs_mass/plate.json", "[]\n"));
     }
@@ -241,6 +243,8 @@ final class ShipEngineBindingTest {
     void theResourcesTheEngineNeedsTodayAreAllowedByName(@TempDir Path work) throws IOException {
         assertEquals(List.of(), codesForResource(work.resolve("mixins"), RESOURCES + "voidcraft.mixins.json",
                 "{\"package\": \"dev.voidcraft.adapter.vs.mixin\", \"mixins\": [\"LevelBlockChangeMixin\"]}\n"));
+        assertEquals(List.of(), codesForResource(work.resolve("pace"), RESOURCES + "voidcraft.unload-pace.mixins.json",
+                "{\"package\": \"dev.voidcraft.adapter.vs.mixin\", \"mixins\": [\"ChunkMapUnloadPaceMixin\"]}\n"));
         assertEquals(List.of(), codesForResource(work.resolve("metadata"), RESOURCES + "fabric.mod.json",
                 "{\"depends\": {\"valkyrienskies\": \"*\"}}\n"));
         assertEquals(List.of(), codesForResource(work.resolve("mass"),

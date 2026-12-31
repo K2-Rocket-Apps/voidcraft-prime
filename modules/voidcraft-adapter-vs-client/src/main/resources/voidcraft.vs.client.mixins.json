@@ -5,6 +5,7 @@
   "client": [
     "ClientLevelShipAnimateTickMixin",
     "EntityRenderDispatcherHideMixin",
+    "GameRendererFarPlaneMixin",
     "LevelRendererHideMixin",
     "ParticleEngineHideMixin",
     "RaycastRenderBoundsMixin",

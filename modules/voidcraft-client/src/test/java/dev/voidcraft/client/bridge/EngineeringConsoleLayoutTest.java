@@ -27,7 +27,21 @@ class EngineeringConsoleLayoutTest {
     private static EngineeringConsoleLayout layout(List<String> labels, String low, String high) {
         List<Integer> widths = new ArrayList<>();
         labels.forEach(label -> widths.add(width(label)));
-        return EngineeringConsoleLayout.of(widths, width(low), width(high), 6, width("STANDBY"));
+        return layout(widths, width(low), width(high), 0, 240);
+    }
+
+    private static EngineeringConsoleLayout layout(List<Integer> widths, int low, int high, int notes, int screen) {
+        return EngineeringConsoleLayout.of(widths, low, high, 6, width("STANDBY"), width("POWER"), width("WARP"),
+                notes, screen);
+    }
+
+    /** Every key on the panel, whichever part of the screen puts it there. */
+    private static List<EngineeringConsoleLayout.Rect> keys(EngineeringConsoleLayout layout) {
+        List<EngineeringConsoleLayout.Rect> keys = new ArrayList<>(layout.reactorButtons());
+        layout.allocationRows().forEach(row -> keys.addAll(List.of(row.low(), row.high())));
+        keys.addAll(List.of(layout.transportersKey(), layout.powerKey(), layout.warpKey(),
+                layout.selector().previous(), layout.selector().next(), layout.selector().applyAll()));
+        return keys;
     }
 
     @Test
@@ -115,5 +129,60 @@ class EngineeringConsoleLayoutTest {
         EngineeringConsoleLayout.AllocationRow last = layout.allocationRows().get(5);
         assertTrue(key.y() >= last.top() + EngineeringConsoleLayout.ALLOCATION_ROW_HEIGHT, "below the Ventral row");
         assertTrue(key.width() >= width("STANDBY") + 2 * EngineeringConsoleLayout.LABEL_PADDING);
+    }
+
+    @Test
+    @DisplayName("no two keys on the console share a pixel, and every one is on the panel")
+    void noKeyLiesOnAnother() {
+        // WARP and POWER once lay on the reactor picker: a press on POWER chose another reactor.
+        EngineeringConsoleLayout layout = layout(ENGLISH, "Low", "High");
+        List<EngineeringConsoleLayout.Rect> keys = keys(layout);
+        for (int i = 0; i < keys.size(); i++) {
+            assertTrue(keys.get(i).x() >= 0 && keys.get(i).right() <= layout.width(), "key " + i + " is on the panel");
+            assertTrue(keys.get(i).y() >= 0 && keys.get(i).bottom() <= layout.height(),
+                    "key " + i + " is on the panel");
+            for (int j = i + 1; j < keys.size(); j++) {
+                assertFalse(keys.get(i).overlaps(keys.get(j)), i + " overlaps " + j);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("the title and the reactor picker's label have room beside their keys")
+    void titleRowHasRoomForItsWords() {
+        EngineeringConsoleLayout layout = layout(ENGLISH, "Low", "High");
+        assertTrue(layout.titleWidth() >= width("Engineering"), "title gets " + layout.titleWidth());
+        int label = layout.selector().left() - EngineeringConsoleLayout.RIGHT_X - 4;
+        assertTrue(label >= width("Reactor 10/12"), "picker label gets " + label);
+    }
+
+    @Test
+    @DisplayName("notes get the lines the screen has room for, under every key and inside the panel")
+    void notesFitUnderTheKeys() {
+        List<Integer> widths = ENGLISH.stream().map(EngineeringConsoleLayoutTest::width).toList();
+        for (int screen : new int[] {240, 270, 300, 450}) {
+            for (int notes = 0; notes <= 8; notes++) {
+                EngineeringConsoleLayout layout = layout(widths, width("Low"), width("High"), notes, screen);
+                String at = notes + " notes on " + screen + ": ";
+                assertTrue(layout.height() <= screen, at + layout.height());
+                assertTrue(layout.noteLines() <= notes, at + layout.noteLines());
+                assertTrue(layout.noteLines() >= Math.min(notes, 2), at + "the two worst always show");
+                int bottom = layout.notesY() + layout.noteLines() * EngineeringConsoleLayout.NOTE_PITCH;
+                assertTrue(layout.noteLines() == 0 || bottom <= layout.height() - ConsoleSpacing.PANEL_PADDING, at);
+                for (EngineeringConsoleLayout.Rect key : keys(layout)) {
+                    assertTrue(key.bottom() <= layout.notesY(), at + "a key ends at " + key.bottom());
+                }
+            }
+        }
+        assertEquals(8, layout(widths, width("Low"), width("High"), 8, 300).noteLines(), "all of them where they fit");
+    }
+
+    @Test
+    @DisplayName("with less room than notes the most severe are kept, in their own order")
+    void theWorstNotesAreKept() {
+        assertEquals(List.of(1, 3), EngineeringConsoleLayout.notesShown(List.of(0, 3, 1, 2, 1), 2));
+        assertEquals(List.of(0, 1), EngineeringConsoleLayout.notesShown(List.of(0, 0, 0), 2), "the earlier of equals");
+        assertEquals(List.of(0, 1, 2), EngineeringConsoleLayout.notesShown(List.of(0, 2, 1), 9));
+        assertEquals(List.of(), EngineeringConsoleLayout.notesShown(List.of(3), 0));
     }
 }

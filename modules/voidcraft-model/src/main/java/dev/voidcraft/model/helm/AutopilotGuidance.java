@@ -100,14 +100,53 @@ public final class AutopilotGuidance {
      * @param face a world point to keep her bow on, empty to use {@code faceTravel}
      * @param faceTravel whether, with no point to face, she turns her bow onto the direction of
      *     travel while she is far from the destination
+     * @param cruiseMetresPerSecond the fastest she is flown toward the destination:
+     *     {@link #CRUISE_METRES_PER_SECOND} for every leg but a planetary interception's (ADR-0181)
+     * @param arriveInSeconds for a leg to pass a point by a time (a planetary interception, ADR-0181), the seconds
+     *     until then: she is paced to be there {@link #PASS_EARLY_SHARE} early, not braked to stop on it; empty for
+     *     every other leg, which brakes to stop on its destination
      */
-    public record Leg(
-            WorldPoint destination, WorldVector destinationVelocity, Optional<WorldPoint> face, boolean faceTravel) {
+    public record Leg(WorldPoint destination, WorldVector destinationVelocity, Optional<WorldPoint> face,
+            boolean faceTravel, double cruiseMetresPerSecond, OptionalDouble arriveInSeconds) {
 
         public Leg {
             Objects.requireNonNull(destination, "destination");
             Objects.requireNonNull(destinationVelocity, "destinationVelocity");
             Objects.requireNonNull(face, "face");
+            Objects.requireNonNull(arriveInSeconds, "arriveInSeconds");
+            if (!Double.isFinite(cruiseMetresPerSecond) || cruiseMetresPerSecond <= 0.0) {
+                throw new IllegalArgumentException("a leg's cruise must be positive, got " + cruiseMetresPerSecond);
+            }
+            if (arriveInSeconds.isPresent() && Double.isNaN(arriveInSeconds.getAsDouble())) {
+                throw new IllegalArgumentException("a leg's arrival time must be a number");
+            }
+        }
+
+        /**
+         * A leg that brakes to stop on its destination, at a given cruise.
+         *
+         * @param destination where to bring her
+         * @param destinationVelocity how it moves
+         * @param face a point to face
+         * @param faceTravel whether to face the course when far out
+         * @param cruiseMetresPerSecond the fastest she is flown toward it
+         */
+        public Leg(WorldPoint destination, WorldVector destinationVelocity, Optional<WorldPoint> face,
+                boolean faceTravel, double cruiseMetresPerSecond) {
+            this(destination, destinationVelocity, face, faceTravel, cruiseMetresPerSecond, OptionalDouble.empty());
+        }
+
+        /**
+         * A leg at the ordinary cruise.
+         *
+         * @param destination where to bring her
+         * @param destinationVelocity how it moves
+         * @param face a point to face
+         * @param faceTravel whether to face the course when far out
+         */
+        public Leg(WorldPoint destination, WorldVector destinationVelocity, Optional<WorldPoint> face,
+                boolean faceTravel) {
+            this(destination, destinationVelocity, face, faceTravel, CRUISE_METRES_PER_SECOND);
         }
 
         /**
@@ -266,7 +305,9 @@ public final class AutopilotGuidance {
                 BRAKING_SHARE * Math.min(linearAuthority, capacity));
         WorldVector horizontal = new WorldVector(toGo.x(), 0.0, toGo.z());
         double horizontalDistance = horizontal.length();
-        double wanted = approachSpeed(horizontalDistance, CRUISE_METRES_PER_SECOND, braking, POSITION_GAIN_PER_SECOND);
+        double wanted = leg.arriveInSeconds().isPresent()
+                ? passSpeed(horizontalDistance, leg.cruiseMetresPerSecond(), leg.arriveInSeconds().getAsDouble())
+                : approachSpeed(horizontalDistance, leg.cruiseMetresPerSecond(), braking, POSITION_GAIN_PER_SECOND);
         WorldVector commanded = horizontalDistance > 1.0e-9
                 ? horizontal.scaled(wanted / horizontalDistance)
                 : WorldVector.ZERO;
@@ -283,6 +324,15 @@ public final class AutopilotGuidance {
             port /= largest;
             bow /= largest;
         }
+        boolean pass = leg.arriveInSeconds().isPresent();
+        if (pass) {
+            // A pass is flown as a hull with spinal mains must fly it (ADR-0181, found live): thrust along her bow,
+            // with the trim across it held inside the mains' cone so the allocator keeps them, and her bow turned onto
+            // the acceleration she needs (below). Asked for 15 degrees or more off her bow, the allocator excludes
+            // every main engine and she crawls on her small thrusters: at Luna, 25 m/s on 0.7 m/s^2 of a rated 3.97.
+            double trim = Math.tan(PASS_TRIM_RADIANS) * Math.abs(bow);
+            port = Math.max(-trim, Math.min(trim, port));
+        }
 
         // Vertical: the same curve on the climb rate hover's Up and Down keys command.
         double climbAuthority = FlightController.HOVER_CLIMB_METRES_PER_SECOND * scale;
@@ -294,7 +344,10 @@ public final class AutopilotGuidance {
 
         // Heading: a turn rate onto the point to face, or onto the course while she is far out.
         Optional<WorldVector> face = leg.face().map(point -> point.minus(here));
-        if (face.isEmpty() && leg.faceTravel() && horizontalDistance > FACE_TRAVEL_BEYOND_METRES) {
+        if (face.isEmpty() && pass && acceleration.length() > PASS_FACE_METRES_PER_SECOND_SQUARED) {
+            // Onto the acceleration she needs, which is a flip to brake on her mains when she must shed speed.
+            face = Optional.of(acceleration);
+        } else if (face.isEmpty() && leg.faceTravel() && horizontalDistance > FACE_TRAVEL_BEYOND_METRES) {
             face = Optional.of(horizontal);
         }
         double yaw = 0.0;
@@ -313,6 +366,38 @@ public final class AutopilotGuidance {
                 false);
         return new Steer(intent, distance, closing, relativeSpeed, eta, within, braking);
     }
+
+    /**
+     * The speed to pass a point by a time at (ADR-0181): the distance over the time left, less a share of it so she is
+     * early rather than late, never under a second, and never over the limit. Being early is free: as the time runs
+     * down with her at the point the speed asked falls to nothing and she waits on it. Being late is a miss. No braking
+     * curve: nothing has to stop on the point, and a stop braked on reverse thrusters alone may take many times longer
+     * than the time there is.
+     *
+     * @param distance how far the point is
+     * @param limit the cruise
+     * @param secondsLeft the time until she must be there
+     * @return the speed to close at
+     */
+    static double passSpeed(double distance, double limit, double secondsLeft) {
+        double left = Math.max(PASS_MIN_SECONDS, secondsLeft * (1.0 - PASS_EARLY_SHARE));
+        return Math.max(0.0, Math.min(limit, distance / left));
+    }
+
+    /**
+     * The most a pass trims across her bow (ADR-0181): inside the 15 degree cone a spinal main engine fires in
+     * ({@code ThrusterDiscoveryRules.MAIN_ENGINE_CONE_RADIANS}), with margin for the vertical channel.
+     */
+    public static final double PASS_TRIM_RADIANS = Math.toRadians(12);
+
+    /** Below this wanted acceleration a pass keeps her heading rather than chase noise round the compass. */
+    public static final double PASS_FACE_METRES_PER_SECOND_SQUARED = 0.2;
+
+    /** The share of the time left a pass is planned to be early by (ADR-0181). */
+    public static final double PASS_EARLY_SHARE = 0.25;
+
+    /** The least time a pass is paced over, so a point reached or overdue is closed at once, not divided by zero. */
+    static final double PASS_MIN_SECONDS = 1.0;
 
     /**
      * The speed to close a distance at: the least of a limit, a braking curve that stops on the

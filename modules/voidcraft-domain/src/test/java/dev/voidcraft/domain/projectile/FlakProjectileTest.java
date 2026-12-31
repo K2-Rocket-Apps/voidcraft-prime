@@ -116,6 +116,10 @@ class FlakProjectileTest {
         List<?> submitted = tick(21L);
 
         assertEquals(1, submitted.size(), "one ordinary BLAST request");
+        assertEquals(dev.voidcraft.model.shield.ShieldHitSource.FLAK,
+                ((dev.voidcraft.model.damage.DamageResult<?>) submitted.get(0)).value()
+                        .map(queued -> ((dev.voidcraft.model.damage.QueuedDamage) queued).request().shieldSource())
+                        .orElseThrow(), "a flak burst names itself to the shield");
         assertEquals(1, bursts.size());
         FlakBurstEvent burst = bursts.get(0);
         assertEquals(FlakFuseTrigger.CONTACT_HULL, burst.trigger());

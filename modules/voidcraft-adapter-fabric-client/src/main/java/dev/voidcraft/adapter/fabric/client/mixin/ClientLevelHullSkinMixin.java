@@ -22,6 +22,7 @@ public abstract class ClientLevelHullSkinMixin {
             CallbackInfo callback) {
         if (before != after) {
             HullFieldRenderer.blockChanged(pos, before, after);
+            dev.voidcraft.adapter.fabric.client.warp.WarpClient.blockChanged(pos);
         }
     }
 }

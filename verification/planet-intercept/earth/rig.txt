@@ -1,0 +1,261 @@
+AUTOBIND Earth bound: revision 1
+BIND mars [03:28:03] [Server thread/INFO] (Minecraft) mars bound: revision 1, half-extent 77143 m, atmosphere 2314 m, gravity 0.379 g, in voidcraft:mars
+PHASE earth-spawn
+SHIP ship#1 origin=(700000, 101, 48) model=(-28669951.544432387, 132.36574994038688, 12290050.406485902) world=(700000.4555676132, 105.36574994038688, 51.406485902145505) stand=(0.0444323867559433, -2.365749940386877, 11.093514097854495)
+AHEAD earth ahead: ship 1 set at 1201422,129,223744, 3000 m outside sol/earth's capture line (273900 m from its centre, inscribed radius 191400 m) where it will be in 240 s; body now at 1493423,0,87405 moving 783 m/s
+WHERE earth-set ship=1 epoch=3 dim=voidcraft:space at=1201422.0,128.5,223744.2 t=2937.8
+BOARD ship#1 PlanetA boarded PlanetA onto ship 1 in voidcraft:space at WorldPoint[x=1201422.0733676776, y=126.18, z=223755.28285670737]
+INVENTORY earth-before PlanetA [{Slot: 0b, id: "minecraft:emerald", Count: 7b}]
+POWER earth-before ship=1 (Minecraft) power: networks=1 isolated=0 topologyVersion=546 ownershipValid=true dirty=false backlog=dirty=false:remaining=0:examined=0:published=0:stale=0:cancelled=0:rejected=0
+FLIGHT earth-before ship=1 speed=0.0 t=2956.8 nav=lever=100.0% autopilot=OFF lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+PHASE earth-request
+REQUEST earth submit=ACCEPTED voidcraft:nav.planet_transition on ship#1 at station#1 (voidcraft:helm) (enter-orbit sol/earth); the command bus applies it on the next tick and logs t answer=PLANET-REQUEST request enter-orbit sol/earth ship 1 by actor#1: accepted
+WHERE earth-approach ship=1 epoch=3 dim=voidcraft:space at=1201422.0,128.5,223744.4 t=2957.6
+FLIGHT earth-approach ship=1 speed=2.1 t=2959.6 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1206727.8,128.5,225434.0) distance=5568.2m bearing=288 eta=9503s braking=0.12m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE earth-approach verdict=INTERCEPTING boundaryM=97428 closingMps=341 relativeMps=777 etaS=258 accel=1.987 flying=true at=1201422,129,223752 speed=6.8 bodyAt=1492106,0,107571
+WHERE earth-approach ship=1 epoch=3 dim=voidcraft:space at=1201467.3,128.6,223821.6 t=2965.1
+FLIGHT earth-approach ship=1 speed=24.5 t=2967.1 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1206464.7,128.6,225413.2) distance=5240.3m bearing=288 eta=231s braking=0.34m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE earth-approach verdict=INTERCEPTING boundaryM=88816 closingMps=351 relativeMps=772 etaS=251 accel=1.987 flying=true at=1201505,129,223848 speed=27.7 bodyAt=1491672,0,113429
+WHERE earth-approach ship=1 epoch=3 dim=voidcraft:space at=1201597.4,128.7,223885.7 t=2970.6
+FLIGHT earth-approach ship=1 speed=29.2 t=2972.6 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1206645.6,128.7,225500.4) distance=5293.8m bearing=288 eta=181s braking=0.43m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE earth-approach verdict=INTERCEPTING boundaryM=81971 closingMps=350 relativeMps=777 etaS=245 accel=1.987 flying=true at=1201648,129,223902 speed=29.2 bodyAt=1491339,0,117725
+WHERE earth-approach ship=1 epoch=3 dim=voidcraft:space at=1201745.6,128.8,223933.4 t=2976.1
+FLIGHT earth-approach ship=1 speed=29.3 t=2978.1 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1207161.3,128.8,225670.0) distance=5683.9m bearing=288 eta=194s braking=0.41m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE earth-approach verdict=INTERCEPTING boundaryM=74746 closingMps=344 relativeMps=778 etaS=239 accel=1.987 flying=true at=1201796,129,223949 speed=29.7 bodyAt=1490994,0,122019
+WHERE earth-approach ship=1 epoch=3 dim=voidcraft:space at=1201897.2,128.8,223979.1 t=2981.6
+FLIGHT earth-approach ship=1 speed=29.4 t=2983.6 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1206777.0,128.8,225531.8) distance=5115.0m bearing=288 eta=174s braking=0.11m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE earth-approach verdict=INTERCEPTING boundaryM=67156 closingMps=336 relativeMps=777 etaS=234 accel=1.987 flying=true at=1201948,129,223995 speed=29.1 bodyAt=1490637,0,126312
+WHERE earth-approach ship=1 epoch=3 dim=voidcraft:space at=1202046.1,128.9,224025.8 t=2987.1
+FLIGHT earth-approach ship=1 speed=28.2 t=2989.1 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1206476.9,128.9,225437.6) distance=4644.6m bearing=288 eta=165s braking=0.41m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE earth-approach verdict=INTERCEPTING boundaryM=59221 closingMps=329 relativeMps=778 etaS=229 accel=1.987 flying=true at=1202095,129,224041 speed=28.1 bodyAt=1490267,0,130604
+WHERE earth-approach ship=1 epoch=3 dim=voidcraft:space at=1202188.1,129.0,224073.7 t=2992.6
+FLIGHT earth-approach ship=1 speed=26.3 t=2994.6 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1206177.7,129.0,225346.5) distance=4182.1m bearing=288 eta=159s braking=1.93m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE earth-approach verdict=INTERCEPTING boundaryM=50959 closingMps=319 relativeMps=777 etaS=223 accel=1.987 flying=true at=1202232,129,224091 speed=25.6 bodyAt=1489884,0,134895
+POWER earth-approach ship=1 (Minecraft) power: networks=1 isolated=0 topologyVersion=546 ownershipValid=true dirty=false backlog=dirty=false:remaining=0:examined=0:published=0:stale=0:cancelled=0:rejected=0
+WHERE earth-approach ship=1 epoch=3 dim=voidcraft:space at=1202416.8,129.1,224159.4 t=3002.6
+FLIGHT earth-approach ship=1 speed=26.0 t=3004.6 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1206943.8,129.1,225609.4) distance=4747.5m bearing=288 eta=183s braking=0.41m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE earth-approach verdict=INTERCEPTING boundaryM=35123 closingMps=309 relativeMps=780 etaS=213 accel=1.987 flying=true at=1202462,129,224172 speed=27.2 bodyAt=1489158,0,142694
+POWER earth-approach ship=1 (Minecraft) power: networks=1 isolated=0 topologyVersion=546 ownershipValid=true dirty=false backlog=dirty=false:remaining=0:examined=0:published=0:stale=0:cancelled=0:rejected=0
+WHERE earth-approach ship=1 epoch=3 dim=voidcraft:space at=1202626.2,129.2,224211.4 t=3010.6
+FLIGHT earth-approach ship=1 speed=28.4 t=3012.6 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1206577.4,129.2,225470.1) distance=4140.2m bearing=288 eta=146s braking=0.35m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE earth-approach verdict=INTERCEPTING boundaryM=21714 closingMps=299 relativeMps=780 etaS=205 accel=1.987 flying=true at=1202676,129,224224 speed=28.6 bodyAt=1488547,0,148931
+POWER earth-approach ship=1 (Minecraft) power: networks=1 isolated=0 topologyVersion=546 ownershipValid=true dirty=false backlog=dirty=false:remaining=0:examined=0:published=0:stale=0:cancelled=0:rejected=0
+WHERE earth-approach ship=1 epoch=3 dim=voidcraft:space at=1202836.1,129.3,224276.5 t=3018.6
+FLIGHT earth-approach ship=1 speed=25.6 t=3020.6 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1206175.1,129.3,225341.6) distance=3499.2m bearing=288 eta=137s braking=1.91m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE earth-approach verdict=INTERCEPTING boundaryM=22149 closingMps=282 relativeMps=776 etaS=197 accel=1.987 flying=true at=1202877,129,224294 speed=24.7 bodyAt=1487910,0,155165
+POWER earth-approach ship=1 (Minecraft) power: networks=1 isolated=0 topologyVersion=546 ownershipValid=true dirty=false backlog=dirty=false:remaining=0:examined=0:published=0:stale=0:cancelled=0:rejected=0
+WHERE earth-approach ship=1 epoch=3 dim=voidcraft:space at=1203009.9,129.4,224347.8 t=3026.6
+FLIGHT earth-approach ship=1 speed=23.4 t=3028.6 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1206635.3,129.4,225507.1) distance=3802.4m bearing=288 eta=163s braking=0.64m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE earth-approach verdict=INTERCEPTING boundaryM=32226 closingMps=272 relativeMps=779 etaS=189 accel=1.987 flying=true at=1203048,129,224361 speed=23.7 bodyAt=1487247,0,161396
+WHERE earth-approach ship=1 epoch=3 dim=voidcraft:space at=1203186.4,129.5,224392.1 t=3034.1
+FLIGHT earth-approach ship=1 speed=28.0 t=3036.1 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1206778.6,129.4,225535.5) distance=3763.7m bearing=288 eta=135s braking=0.19m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE earth-approach verdict=INTERCEPTING boundaryM=40868 closingMps=266 relativeMps=781 etaS=181 accel=1.987 flying=true at=1203236,129,224403 speed=28.1 bodyAt=1486602,0,167235
+WHERE earth-approach ship=1 epoch=3 dim=voidcraft:space at=1203333.9,129.5,224425.0 t=3039.6
+FLIGHT earth-approach ship=1 speed=28.3 t=3041.6 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1206369.9,129.5,225393.3) distance=3180.6m bearing=288 eta=113s braking=0.40m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE earth-approach verdict=INTERCEPTING boundaryM=46700 closingMps=256 relativeMps=778 etaS=176 accel=1.987 flying=true at=1203382,130,224439 speed=27.8 bodyAt=1486114,0,171516
+WHERE earth-approach ship=1 epoch=3 dim=voidcraft:space at=1203470.0,129.6,224474.0 t=3045.1
+FLIGHT earth-approach ship=1 speed=24.1 t=3047.1 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1206171.9,129.6,225335.7) distance=2830.8m bearing=288 eta=118s braking=1.97m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE earth-approach verdict=INTERCEPTING boundaryM=52114 closingMps=242 relativeMps=777 etaS=171 accel=1.987 flying=true at=1203508,130,224491 speed=22.7 bodyAt=1485614,0,175795
+WHERE earth-approach ship=1 epoch=3 dim=voidcraft:space at=1203580.6,129.7,224522.9 t=3050.6
+FLIGHT earth-approach ship=1 speed=21.1 t=3052.6 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1206331.6,129.6,225401.3) distance=2884.4m bearing=288 eta=137s braking=1.48m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE earth-approach verdict=INTERCEPTING boundaryM=57115 closingMps=233 relativeMps=779 etaS=165 accel=1.987 flying=true at=1203615,130,224536 speed=21.0 bodyAt=1485101,0,180072
+WHERE earth-approach ship=1 epoch=3 dim=voidcraft:space at=1203688.9,129.7,224558.4 t=3056.1
+FLIGHT earth-approach ship=1 speed=23.8 t=3058.1 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1206953.0,129.7,225604.5) distance=3422.5m bearing=288 eta=145s braking=0.33m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE earth-approach verdict=INTERCEPTING boundaryM=61671 closingMps=231 relativeMps=783 etaS=159 accel=1.987 flying=true at=1203732,130,224566 speed=26.9 bodyAt=1484577,0,184348
+WHERE earth-approach ship=1 epoch=3 dim=voidcraft:space at=1203830.3,129.8,224583.8 t=3061.6
+FLIGHT earth-approach ship=1 speed=27.8 t=3063.6 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1206670.8,129.8,225489.0) distance=2975.8m bearing=288 eta=108s braking=0.33m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE earth-approach verdict=INTERCEPTING boundaryM=65755 closingMps=224 relativeMps=782 etaS=154 accel=1.987 flying=true at=1203877,130,224593 speed=28.1 bodyAt=1484040,0,188623
+POWER earth-approach ship=1 (Minecraft) power: networks=1 isolated=0 topologyVersion=546 ownershipValid=true dirty=false backlog=dirty=false:remaining=0:examined=0:published=0:stale=0:cancelled=0:rejected=0
+WHERE earth-approach ship=1 epoch=3 dim=voidcraft:space at=1204074.3,129.9,224659.6 t=3071.6
+FLIGHT earth-approach ship=1 speed=22.9 t=3073.6 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1206268.0,129.9,225358.9) distance=2297.1m bearing=288 eta=101s braking=2.01m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE earth-approach verdict=INTERCEPTING boundaryM=72044 closingMps=199 relativeMps=777 etaS=144 accel=1.987 flying=true at=1204110,130,224677 speed=21.0 bodyAt=1483032,0,196390
+POWER earth-approach ship=1 (Minecraft) power: networks=1 isolated=0 topologyVersion=546 ownershipValid=true dirty=false backlog=dirty=false:remaining=0:examined=0:published=0:stale=0:cancelled=0:rejected=0
+WHERE earth-approach ship=1 epoch=3 dim=voidcraft:space at=1204217.6,130.0,224720.4 t=3079.6
+FLIGHT earth-approach ship=1 speed=19.2 t=3081.6 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1206442.4,130.0,225431.3) distance=2331.1m bearing=288 eta=122s braking=0.41m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE earth-approach verdict=INTERCEPTING boundaryM=76037 closingMps=186 relativeMps=781 etaS=136 accel=1.987 flying=true at=1204250,130,224730 speed=20.2 bodyAt=1482196,0,202601
+POWER earth-approach ship=1 (Minecraft) power: networks=1 isolated=0 topologyVersion=546 ownershipValid=true dirty=false backlog=dirty=false:remaining=0:examined=0:published=0:stale=0:cancelled=0:rejected=0
+WHERE earth-approach ship=1 epoch=3 dim=voidcraft:space at=1204399.4,130.1,224756.6 t=3087.6
+FLIGHT earth-approach ship=1 speed=27.6 t=3089.6 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1206765.6,130.1,225510.4) distance=2477.9m bearing=288 eta=90s braking=0.33m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE earth-approach verdict=INTERCEPTING boundaryM=79002 closingMps=181 relativeMps=782 etaS=128 accel=1.987 flying=true at=1204447,130,224765 speed=27.7 bodyAt=1481334,0,208808
+POWER earth-approach ship=1 (Minecraft) power: networks=1 isolated=0 topologyVersion=546 ownershipValid=true dirty=false backlog=dirty=false:remaining=0:examined=0:published=0:stale=0:cancelled=0:rejected=0
+WHERE earth-approach ship=1 epoch=3 dim=voidcraft:space at=1204600.5,130.2,224811.3 t=3095.6
+FLIGHT earth-approach ship=1 speed=24.4 t=3097.6 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1206358.5,130.2,225371.4) distance=1840.2m bearing=288 eta=76s braking=1.67m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE earth-approach verdict=INTERCEPTING boundaryM=80986 closingMps=159 relativeMps=776 etaS=120 accel=1.987 flying=true at=1204637,130,224829 speed=22.3 bodyAt=1480447,0,215011
+WHERE earth-approach ship=1 epoch=3 dim=voidcraft:space at=1204731.9,130.3,224875.0 t=3103.1
+FLIGHT earth-approach ship=1 speed=17.4 t=3105.1 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1206170.8,130.3,225334.1) distance=1506.3m bearing=288 eta=87s braking=1.33m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE earth-approach verdict=INTERCEPTING boundaryM=82008 closingMps=143 relativeMps=780 etaS=113 accel=1.987 flying=true at=1204761,130,224885 speed=17.3 bodyAt=1479591,0,220823
+WHERE earth-approach ship=1 epoch=3 dim=voidcraft:space at=1204821.4,130.4,224902.9 t=3108.6
+FLIGHT earth-approach ship=1 speed=19.6 t=3110.6 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1206662.0,130.4,225492.1) distance=1928.4m bearing=288 eta=99s braking=0.33m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE earth-approach verdict=INTERCEPTING boundaryM=82202 closingMps=141 relativeMps=784 etaS=108 accel=1.987 flying=true at=1204858,130,224909 speed=23.9 bodyAt=1478949,0,225083
+WHERE earth-approach ship=1 epoch=3 dim=voidcraft:space at=1204950.9,130.4,224925.0 t=3114.2
+FLIGHT earth-approach ship=1 speed=27.1 t=3116.2 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1206761.2,130.4,225501.8) distance=1892.8m bearing=288 eta=71s braking=0.33m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE earth-approach verdict=INTERCEPTING boundaryM=81888 closingMps=134 relativeMps=783 etaS=101 accel=1.987 flying=true at=1204999,130,224934 speed=27.1 bodyAt=1478295,0,229341
+WHERE earth-approach ship=1 epoch=3 dim=voidcraft:space at=1205095.6,130.5,224957.0 t=3119.7
+FLIGHT earth-approach ship=1 speed=26.1 t=3121.7 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1206451.8,130.5,225389.3) distance=1418.2m bearing=288 eta=54s braking=0.99m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE earth-approach verdict=INTERCEPTING boundaryM=81114 closingMps=120 relativeMps=777 etaS=96 accel=1.987 flying=true at=1205136,131,224973 speed=24.5 bodyAt=1477628,0,233597
+WHERE earth-approach ship=1 epoch=3 dim=voidcraft:space at=1205205.5,130.6,225009.6 t=3125.2
+FLIGHT earth-approach ship=1 speed=19.0 t=3127.2 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1206361.3,130.6,225377.1) distance=1208.7m bearing=288 eta=65s braking=2.02m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE earth-approach verdict=INTERCEPTING boundaryM=79919 closingMps=104 relativeMps=778 etaS=91 accel=1.987 flying=true at=1205233,131,225025 speed=17.5 bodyAt=1476949,0,237851
+WHERE earth-approach ship=1 epoch=3 dim=voidcraft:space at=1205287.3,130.6,225048.3 t=3130.7
+FLIGHT earth-approach ship=1 speed=15.6 t=3132.7 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1206168.4,130.6,225329.5) distance=921.2m bearing=288 eta=59s braking=0.90m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE earth-approach verdict=INTERCEPTING boundaryM=78282 closingMps=93 relativeMps=781 etaS=85 accel=1.987 flying=true at=1205313,131,225056 speed=15.6 bodyAt=1476258,0,242104
+POWER earth-approach ship=1 (Minecraft) power: networks=1 isolated=0 topologyVersion=546 ownershipValid=true dirty=false backlog=dirty=false:remaining=0:examined=0:published=0:stale=0:cancelled=0:rejected=0
+WHERE earth-approach ship=1 epoch=3 dim=voidcraft:space at=1205437.3,130.7,225089.4 t=3140.7
+FLIGHT earth-approach ship=1 speed=22.2 t=3142.7 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1207191.8,130.7,225653.5) distance=1838.8m bearing=288 eta=86s braking=0.28m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE earth-approach verdict=INTERCEPTING boundaryM=74121 closingMps=84 relativeMps=787 etaS=75 accel=1.987 flying=true at=1205475,131,225091 speed=23.9 bodyAt=1474970,0,249830
+POWER earth-approach ship=1 (Minecraft) power: networks=1 isolated=0 topologyVersion=546 ownershipValid=true dirty=false backlog=dirty=false:remaining=0:examined=0:published=0:stale=0:cancelled=0:rejected=0
+WHERE earth-approach ship=1 epoch=3 dim=voidcraft:space at=1205617.7,130.8,225100.0 t=3148.7
+FLIGHT earth-approach ship=1 speed=23.8 t=3150.7 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1206337.8,130.8,225330.8) distance=749.5m bearing=288 eta=32s braking=0.41m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE earth-approach verdict=INTERCEPTING boundaryM=69665 closingMps=68 relativeMps=782 etaS=67 accel=1.987 flying=true at=1205659,131,225107 speed=23.4 bodyAt=1473911,0,256006
+POWER earth-approach ship=1 (Minecraft) power: networks=1 isolated=0 topologyVersion=546 ownershipValid=true dirty=false backlog=dirty=false:remaining=0:examined=0:published=0:stale=0:cancelled=0:rejected=0
+WHERE earth-approach ship=1 epoch=3 dim=voidcraft:space at=1205761.3,130.9,225162.7 t=3156.7
+FLIGHT earth-approach ship=1 speed=13.8 t=3158.7 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1206245.7,130.9,225315.8) distance=505.1m bearing=287 eta=41s braking=1.97m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE earth-approach verdict=INTERCEPTING boundaryM=64350 closingMps=40 relativeMps=777 etaS=59 accel=1.987 flying=true at=1205777,131,225178 speed=11.7 bodyAt=1472826,0,262178
+POWER earth-approach ship=1 (Minecraft) power: networks=1 isolated=0 topologyVersion=546 ownershipValid=true dirty=false backlog=dirty=false:remaining=0:examined=0:published=0:stale=0:cancelled=0:rejected=0
+WHERE earth-approach ship=1 epoch=3 dim=voidcraft:space at=1205825.1,131.0,225207.3 t=3164.7
+FLIGHT earth-approach ship=1 speed=9.0 t=3166.7 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1206367.9,131.0,225380.9) distance=567.9m bearing=288 eta=64s braking=0.40m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE earth-approach verdict=INTERCEPTING boundaryM=58162 closingMps=28 relativeMps=786 etaS=51 accel=1.987 flying=true at=1205843,131,225209 speed=13.3 bodyAt=1471714,0,268345
+WHERE earth-approach ship=1 epoch=3 dim=voidcraft:space at=1205968.2,131.2,225210.6 t=3172.2
+FLIGHT earth-approach ship=1 speed=27.1 t=3174.2 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1206638.4,131.1,225425.7) distance=698.1m bearing=288 eta=26s braking=0.36m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE earth-approach verdict=INTERCEPTING boundaryM=51434 closingMps=28 relativeMps=786 etaS=43 accel=1.987 flying=true at=1206015,131,225214 speed=27.1 bodyAt=1470649,0,274122
+WHERE earth-approach ship=1 epoch=3 dim=voidcraft:space at=1206110.9,131.2,225234.6 t=3177.7
+FLIGHT earth-approach ship=1 speed=25.4 t=3179.7 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1206524.1,131.2,225366.1) distance=428.0m bearing=288 eta=17s braking=0.96m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE earth-approach verdict=INTERCEPTING boundaryM=46011 closingMps=14 relativeMps=777 etaS=38 accel=1.987 flying=true at=1206150,131,225251 speed=23.9 bodyAt=1469854,0,278356
+WHERE earth-approach ship=1 epoch=3 dim=voidcraft:space at=1206217.8,131.3,225290.2 t=3183.2
+FLIGHT earth-approach ship=1 speed=18.3 t=3185.2 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1206638.0,131.3,225425.1) distance=437.2m bearing=288 eta=25s braking=2.02m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE earth-approach verdict=INTERCEPTING boundaryM=40228 closingMps=-3 relativeMps=778 etaS=32 accel=1.987 flying=true at=1206243,131,225306 speed=16.7 bodyAt=1469046,0,282588
+WHERE earth-approach ship=1 epoch=3 dim=voidcraft:space at=1206295.7,131.4,225331.0 t=3188.7
+FLIGHT earth-approach ship=1 speed=15.1 t=3190.7 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1206647.1,131.4,225443.1) distance=365.4m bearing=288 eta=24s braking=0.63m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE earth-approach verdict=INTERCEPTING boundaryM=33479 closingMps=-15 relativeMps=781 etaS=26 accel=1.987 flying=true at=1206327,131,225342 speed=15.2 bodyAt=1468151,0,287202
+WHERE earth-approach ship=1 epoch=3 dim=voidcraft:space at=1206372.7,131.4,225357.8 t=3194.2
+FLIGHT earth-approach ship=1 speed=15.0 t=3196.2 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1206447.6,131.4,225381.7) distance=75.4m bearing=288 eta=5s braking=0.65m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE earth-approach verdict=INTERCEPTING boundaryM=26886 closingMps=-27 relativeMps=785 etaS=21 accel=1.987 flying=true at=1206403,131,225364 speed=13.5 bodyAt=1467318,0,291428
+WHERE earth-approach ship=1 epoch=3 dim=voidcraft:space at=1206442.2,131.5,225364.6 t=3199.7
+FLIGHT earth-approach ship=1 speed=10.2 t=3201.7 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1206538.2,131.5,225394.3) distance=98.4m bearing=288 eta=10s braking=1.93m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE earth-approach verdict=INTERCEPTING boundaryM=19922 closingMps=-44 relativeMps=786 etaS=15 accel=1.987 flying=true at=1206461,132,225363 speed=7.4 bodyAt=1466473,0,295653
+POWER earth-approach ship=1 (Minecraft) power: networks=1 isolated=0 topologyVersion=546 ownershipValid=true dirty=false backlog=dirty=false:remaining=0:examined=0:published=0:stale=0:cancelled=0:rejected=0
+WHERE earth-approach ship=1 epoch=3 dim=voidcraft:space at=1206501.6,131.6,225368.2 t=3209.7
+FLIGHT earth-approach ship=1 speed=5.0 t=3211.7 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(1206502.5,131.6,225368.5) distance=0.1m bearing=106 braking=0.39m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE earth-approach verdict=INTERCEPTING boundaryM=6381 closingMps=-65 relativeMps=783 etaS=5 accel=1.987 flying=true at=1206512,132,225371 speed=4.8 bodyAt=1464904,0,303327
+POWER earth-approach ship=1 (Minecraft) power: networks=1 isolated=0 topologyVersion=546 ownershipValid=true dirty=false backlog=dirty=false:remaining=0:examined=0:published=0:stale=0:cancelled=0:rejected=0
+WHERE earth-approach unreadable
+FLIGHT earth-approach ship=1 speed=144.7 t=3239.5 nav=lever=100.0% autopilot=OFF lastRelease=SHIP_UNLOADED power=E4 S4 W4 vertical=FULL env=ATMOSPHERE climbLimit=500.0m/s
+SOLVE earth-approach verdict=INTERCEPTING boundaryM=5673 closingMps=-66 relativeMps=783 etaS=5 accel=1.987 flying=true at=1206514,132,225371 speed=4.7 bodyAt=1464825,0,303711
+END earth-approach PLANET planet transfer 1 DESCEND ended DESTINATION after=287s
+WHERE earth-arrived ship=1 epoch=5 dim=minecraft:overworld at=142779.4,42083.9,265663.8 t=3252.8
+FLIGHT earth-arrived ship=1 speed=292.0 t=3254.8 nav=lever=100.0% autopilot=OFF lastRelease=SHIP_UNLOADED power=E4 S4 W4 vertical=FULL env=ATMOSPHERE climbLimit=500.0m/s
+CREW earth-arrived PlanetA dim=minecraft:overworld pos=142808.46840444187,41100.5384236038,265685.02820669144
+INVENTORY earth-after PlanetA [{Slot: 0b, id: "minecraft:emerald", Count: 7b}]
+POWER earth-arrived ship=1 (Minecraft) power: networks=1 isolated=0 topologyVersion=546 ownershipValid=true dirty=false backlog=dirty=false:remaining=0:examined=0:published=0:stale=0:cancelled=0:rejected=0
+OUTCOME earth PLANET planet transfer 1 DESCEND ended DESTINATION
+PHASE mars-spawn
+SHIP ship#2 origin=(700600, 101, 48) model=(-28665855.544432387, 132.36574994038688, 12290050.406485902) world=(700600.4555676132, 105.36574994038688, 51.406485902145505) stand=(0.0444323867559433, -2.365749940386877, 11.093514097854495)
+AHEAD mars ahead: ship 2 set at -2108461,129,319718, 3000 m outside sol/mars's capture line (146829 m from its centre, inscribed radius 101829 m) where it will be in 240 s; body now at -2225685,0,491890 moving 637 m/s
+WHERE mars-set ship=2 epoch=3 dim=voidcraft:space at=-2108460.7,128.5,319717.9 t=3299.5
+BOARD ship#2 PlanetA boarded PlanetA onto ship 2 in voidcraft:space at WorldPoint[x=-2108460.6377588115, y=126.18, z=319729.00153100234]
+INVENTORY mars-before PlanetA [{Slot: 0b, id: "minecraft:emerald", Count: 8b}]
+POWER mars-before ship=2 (Minecraft) power: networks=1 isolated=0 topologyVersion=546 ownershipValid=true dirty=false backlog=dirty=false:remaining=0:examined=0:published=0:stale=0:cancelled=0:rejected=0
+FLIGHT mars-before ship=2 speed=0.0 t=3318.5 nav=lever=100.0% autopilot=OFF lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+PHASE mars-request
+REQUEST mars submit=ACCEPTED voidcraft:nav.planet_transition on ship#2 at station#14 (voidcraft:helm) (enter-orbit sol/mars); the command bus applies it on the next tick and logs t answer=PLANET-REQUEST request enter-orbit sol/mars ship 2 by actor#1: accepted
+WHERE mars-approach ship=2 epoch=3 dim=voidcraft:space at=-2108460.7,128.5,319718.2 t=3319.3
+FLIGHT mars-approach ship=2 speed=2.5 t=3321.3 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(-2113478.4,128.5,321204.3) distance=5233.0m bearing=74 eta=7493s braking=0.12m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE mars-approach verdict=INTERCEPTING boundaryM=34361 closingMps=417 relativeMps=643 etaS=183 accel=1.987 flying=true at=-2108461,129,319727 speed=6.7 bodyAt=-2229171,0,475842
+WHERE mars-approach ship=2 epoch=3 dim=voidcraft:space at=-2108505.8,128.6,319793.9 t=3326.8
+FLIGHT mars-approach ship=2 speed=23.3 t=3328.8 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(-2113889.4,128.6,321371.9) distance=5606.6m bearing=74 eta=265s braking=0.32m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE mars-approach verdict=INTERCEPTING boundaryM=39349 closingMps=429 relativeMps=646 etaS=175 accel=1.987 flying=true at=-2108541,129,319819 speed=27.4 bodyAt=-2230162,0,471172
+WHERE mars-approach ship=2 epoch=3 dim=voidcraft:space at=-2108645.6,128.7,319863.3 t=3332.3
+FLIGHT mars-approach ship=2 speed=39.9 t=3334.3 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(-2113835.7,128.7,321405.7) distance=5406.5m bearing=73 eta=136s braking=0.27m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE mars-approach verdict=INTERCEPTING boundaryM=42540 closingMps=431 relativeMps=642 etaS=169 accel=1.987 flying=true at=-2108716,129,319885 speed=40.6 bodyAt=-2230883,0,467747
+WHERE mars-approach ship=2 epoch=3 dim=voidcraft:space at=-2108851.6,128.8,319927.3 t=3337.8
+FLIGHT mars-approach ship=2 speed=40.0 t=3339.8 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(-2113380.9,128.8,321265.9) distance=4718.4m bearing=74 eta=118s braking=0.41m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE mars-approach verdict=INTERCEPTING boundaryM=45132 closingMps=425 relativeMps=641 etaS=164 accel=1.987 flying=true at=-2108924,129,319950 speed=39.8 bodyAt=-2231534,0,464631
+WHERE mars-approach ship=2 epoch=3 dim=voidcraft:space at=-2109046.3,128.8,319983.4 t=3343.3
+FLIGHT mars-approach ship=2 speed=39.2 t=3345.3 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(-2113547.0,128.8,321308.4) distance=4684.5m bearing=74 eta=120s braking=0.20m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE mars-approach verdict=INTERCEPTING boundaryM=47978 closingMps=417 relativeMps=640 etaS=159 accel=1.987 flying=true at=-2109114,129,320002 speed=39.4 bodyAt=-2232310,0,460892
+WHERE mars-approach ship=2 epoch=3 dim=voidcraft:space at=-2109247.1,128.9,320039.5 t=3348.8
+FLIGHT mars-approach ship=2 speed=40.3 t=3350.8 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(-2113906.6,128.9,321404.9) distance=4847.4m bearing=74 eta=120s braking=0.29m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE mars-approach verdict=INTERCEPTING boundaryM=50238 closingMps=412 relativeMps=641 etaS=152 accel=1.987 flying=true at=-2109319,129,320060 speed=40.5 bodyAt=-2233015,0,457462
+WHERE mars-approach ship=2 epoch=3 dim=voidcraft:space at=-2109447.9,129.0,320097.9 t=3354.3
+FLIGHT mars-approach ship=2 speed=40.5 t=3356.3 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(-2113581.8,129.0,321322.8) distance=4305.5m bearing=73 eta=106s braking=0.41m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE mars-approach verdict=INTERCEPTING boundaryM=52193 closingMps=406 relativeMps=641 etaS=147 accel=1.987 flying=true at=-2109525,129,320121 speed=40.4 bodyAt=-2233715,0,454032
+POWER mars-approach ship=2 (Minecraft) power: networks=1 isolated=0 topologyVersion=546 ownershipValid=true dirty=false backlog=dirty=false:remaining=0:examined=0:published=0:stale=0:cancelled=0:rejected=0
+WHERE mars-approach ship=2 epoch=3 dim=voidcraft:space at=-2109798.0,129.1,320213.2 t=3364.3
+FLIGHT mars-approach ship=2 speed=35.2 t=3366.3 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(-2113310.0,129.1,321250.0) distance=3655.3m bearing=74 eta=104s braking=1.94m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE mars-approach verdict=INTERCEPTING boundaryM=55005 closingMps=389 relativeMps=641 etaS=137 accel=1.987 flying=true at=-2109858,129,320233 speed=34.7 bodyAt=-2234974,0,447793
+POWER mars-approach ship=2 (Minecraft) power: networks=1 isolated=0 topologyVersion=546 ownershipValid=true dirty=false backlog=dirty=false:remaining=0:examined=0:published=0:stale=0:cancelled=0:rejected=0
+WHERE mars-approach ship=2 epoch=3 dim=voidcraft:space at=-2110057.3,129.2,320290.8 t=3372.3
+FLIGHT mars-approach ship=2 speed=37.0 t=3374.3 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(-2113854.7,129.2,321404.3) distance=3951.2m bearing=74 eta=107s braking=0.32m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE mars-approach verdict=INTERCEPTING boundaryM=56530 closingMps=380 relativeMps=639 etaS=129 accel=1.987 flying=true at=-2110125,129,320306 speed=38.9 bodyAt=-2235969,0,442799
+POWER mars-approach ship=2 (Minecraft) power: networks=1 isolated=0 topologyVersion=546 ownershipValid=true dirty=false backlog=dirty=false:remaining=0:examined=0:published=0:stale=0:cancelled=0:rejected=0
+WHERE mars-approach ship=2 epoch=3 dim=voidcraft:space at=-2110343.4,129.3,320356.5 t=3380.3
+FLIGHT mars-approach ship=2 speed=38.7 t=3382.3 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(-2113394.0,129.3,321258.6) distance=3171.5m bearing=74 eta=82s braking=0.41m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE mars-approach verdict=INTERCEPTING boundaryM=57401 closingMps=369 relativeMps=641 etaS=121 accel=1.987 flying=true at=-2110407,129,320373 speed=38.6 bodyAt=-2236953,0,437802
+POWER mars-approach ship=2 (Minecraft) power: networks=1 isolated=0 topologyVersion=546 ownershipValid=true dirty=false backlog=dirty=false:remaining=0:examined=0:published=0:stale=0:cancelled=0:rejected=0
+WHERE mars-approach ship=2 epoch=3 dim=voidcraft:space at=-2110616.5,129.4,320443.6 t=3388.3
+FLIGHT mars-approach ship=2 speed=34.3 t=3390.3 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(-2113423.4,129.4,321271.0) distance=2918.9m bearing=74 eta=85s braking=2.00m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE mars-approach verdict=INTERCEPTING boundaryM=57633 closingMps=354 relativeMps=643 etaS=114 accel=1.987 flying=true at=-2110674,129,320465 speed=33.8 bodyAt=-2237925,0,432804
+WHERE mars-approach ship=2 epoch=3 dim=voidcraft:space at=-2110839.8,129.5,320522.2 t=3395.8
+FLIGHT mars-approach ship=2 speed=33.8 t=3397.8 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(-2113855.5,129.5,321406.2) distance=3135.8m bearing=74 eta=93s braking=0.41m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE mars-approach verdict=INTERCEPTING boundaryM=57299 closingMps=342 relativeMps=639 etaS=105 accel=1.987 flying=true at=-2110897,129,320538 speed=35.0 bodyAt=-2238827,0,428116
+WHERE mars-approach ship=2 epoch=3 dim=voidcraft:space at=-2111021.2,129.5,320566.9 t=3401.3
+FLIGHT mars-approach ship=2 speed=35.6 t=3403.3 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(-2113579.3,129.5,321325.3) distance=2662.8m bearing=73 eta=75s braking=0.10m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE mars-approach verdict=INTERCEPTING boundaryM=56687 closingMps=334 relativeMps=639 etaS=100 accel=1.987 flying=true at=-2111081,130,320581 speed=35.2 bodyAt=-2239482,0,424677
+WHERE mars-approach ship=2 epoch=3 dim=voidcraft:space at=-2111200.8,129.6,320610.7 t=3406.8
+FLIGHT mars-approach ship=2 speed=34.5 t=3408.8 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(-2113328.1,129.6,321239.5) distance=2211.4m bearing=74 eta=64s braking=0.41m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE mars-approach verdict=INTERCEPTING boundaryM=55784 closingMps=324 relativeMps=640 etaS=95 accel=1.987 flying=true at=-2111259,130,320626 speed=34.3 bodyAt=-2240131,0,421237
+WHERE mars-approach ship=2 epoch=3 dim=voidcraft:space at=-2111372.3,129.7,320660.8 t=3412.3
+FLIGHT mars-approach ship=2 speed=33.5 t=3414.3 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(-2113541.5,129.7,321299.4) distance=2254.0m bearing=74 eta=67s braking=1.90m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE mars-approach verdict=INTERCEPTING boundaryM=54593 closingMps=314 relativeMps=641 etaS=90 accel=1.987 flying=true at=-2111426,130,320678 speed=33.7 bodyAt=-2240775,0,417796
+WHERE mars-approach ship=2 epoch=3 dim=voidcraft:space at=-2111541.4,129.7,320711.1 t=3417.8
+FLIGHT mars-approach ship=2 speed=35.0 t=3419.8 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(-2113965.7,129.7,321421.1) distance=2519.2m bearing=74 eta=72s braking=0.29m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE mars-approach verdict=INTERCEPTING boundaryM=53108 closingMps=306 relativeMps=640 etaS=84 accel=1.987 flying=true at=-2111599,130,320726 speed=35.7 bodyAt=-2241415,0,414353
+WHERE mars-approach ship=2 epoch=3 dim=voidcraft:space at=-2111723.2,129.8,320759.1 t=3423.3
+FLIGHT mars-approach ship=2 speed=35.7 t=3425.3 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(-2113531.6,129.8,321294.8) distance=1877.7m bearing=73 eta=53s braking=0.97m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE mars-approach verdict=INTERCEPTING boundaryM=51329 closingMps=294 relativeMps=639 etaS=78 accel=1.987 flying=true at=-2111782,130,320774 speed=34.8 bodyAt=-2242048,0,410910
+POWER mars-approach ship=2 (Minecraft) power: networks=1 isolated=0 topologyVersion=546 ownershipValid=true dirty=false backlog=dirty=false:remaining=0:examined=0:published=0:stale=0:cancelled=0:rejected=0
+WHERE mars-approach ship=2 epoch=3 dim=voidcraft:space at=-2112020.7,129.9,320823.9 t=3433.3
+FLIGHT mars-approach ship=2 speed=27.4 t=3435.3 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(-2113359.9,129.9,321220.0) distance=1391.1m bearing=74 eta=51s braking=1.31m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE mars-approach verdict=INTERCEPTING boundaryM=47423 closingMps=268 relativeMps=640 etaS=68 accel=1.987 flying=true at=-2112067,130,320838 speed=27.1 bodyAt=-2243187,0,404648
+POWER mars-approach ship=2 (Minecraft) power: networks=1 isolated=0 topologyVersion=546 ownershipValid=true dirty=false backlog=dirty=false:remaining=0:examined=0:published=0:stale=0:cancelled=0:rejected=0
+WHERE mars-approach ship=2 epoch=3 dim=voidcraft:space at=-2112220.0,130.0,320884.9 t=3441.4
+FLIGHT mars-approach ship=2 speed=27.7 t=3443.4 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(-2113707.7,130.0,321322.1) distance=1546.0m bearing=74 eta=56s braking=0.31m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE mars-approach verdict=INTERCEPTING boundaryM=43659 closingMps=253 relativeMps=640 etaS=61 accel=1.987 flying=true at=-2112266,130,320899 speed=28.6 bodyAt=-2244085,0,399636
+POWER mars-approach ship=2 (Minecraft) power: networks=1 isolated=0 topologyVersion=546 ownershipValid=true dirty=false backlog=dirty=false:remaining=0:examined=0:published=0:stale=0:cancelled=0:rejected=0
+WHERE mars-approach ship=2 epoch=3 dim=voidcraft:space at=-2112433.3,130.1,320954.8 t=3449.4
+FLIGHT mars-approach ship=2 speed=30.5 t=3451.4 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(-2113613.5,130.1,321304.6) distance=1223.4m bearing=74 eta=40s braking=0.22m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE mars-approach verdict=INTERCEPTING boundaryM=39304 closingMps=238 relativeMps=642 etaS=52 accel=1.987 flying=true at=-2112484,130,320973 speed=30.3 bodyAt=-2244973,0,394621
+POWER mars-approach ship=2 (Minecraft) power: networks=1 isolated=0 topologyVersion=546 ownershipValid=true dirty=false backlog=dirty=false:remaining=0:examined=0:published=0:stale=0:cancelled=0:rejected=0
+WHERE mars-approach ship=2 epoch=3 dim=voidcraft:space at=-2112649.6,130.2,321024.0 t=3457.4
+FLIGHT mars-approach ship=2 speed=28.0 t=3459.4 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(-2113411.1,130.2,321249.2) distance=789.4m bearing=74 eta=28s braking=0.40m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE mars-approach verdict=INTERCEPTING boundaryM=34408 closingMps=217 relativeMps=639 etaS=44 accel=1.987 flying=true at=-2112697,130,321038 speed=27.4 bodyAt=-2245849,0,389605
+WHERE mars-approach ship=2 epoch=3 dim=voidcraft:space at=-2112826.6,130.3,321058.5 t=3464.9
+FLIGHT mars-approach ship=2 speed=21.3 t=3466.9 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(-2113429.7,130.3,321237.6) distance=625.3m bearing=73 eta=30s braking=0.02m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE mars-approach verdict=INTERCEPTING boundaryM=29381 closingMps=192 relativeMps=637 etaS=37 accel=1.987 flying=true at=-2112863,130,321063 speed=19.9 bodyAt=-2246660,0,384900
+WHERE mars-approach ship=2 epoch=3 dim=voidcraft:space at=-2112930.7,130.4,321079.1 t=3470.4
+FLIGHT mars-approach ship=2 speed=18.8 t=3472.4 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(-2113375.6,130.4,321210.7) distance=460.8m bearing=74 eta=25s braking=1.04m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE mars-approach verdict=INTERCEPTING boundaryM=25417 closingMps=179 relativeMps=640 etaS=31 accel=1.987 flying=true at=-2112960,130,321088 speed=18.6 bodyAt=-2247248,0,381449
+WHERE mars-approach ship=2 epoch=3 dim=voidcraft:space at=-2113021.9,130.4,321110.8 t=3475.9
+FLIGHT mars-approach ship=2 speed=17.2 t=3477.9 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(-2113332.4,130.4,321198.5) distance=319.3m bearing=74 eta=19s braking=1.91m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE mars-approach verdict=UNREACHABLE boundaryM=21215 closingMps=163 relativeMps=640 etaS=-1 accel=1.987 flying=true at=-2113049,130,321122 speed=16.1 bodyAt=-2247831,0,377997
+WHERE mars-approach ship=2 epoch=3 dim=voidcraft:space at=-2113099.1,130.4,321140.9 t=3481.4
+FLIGHT mars-approach ship=2 speed=13.9 t=3483.4 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(-2113332.4,130.4,321198.5) distance=237.1m bearing=76 eta=17s braking=1.58m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE mars-approach verdict=UNREACHABLE boundaryM=16798 closingMps=147 relativeMps=638 etaS=-1 accel=1.987 flying=true at=-2113121,130,321148 speed=13.8 bodyAt=-2248409,0,374544
+WHERE mars-approach ship=2 epoch=3 dim=voidcraft:space at=-2113170.3,130.5,321159.7 t=3486.9
+FLIGHT mars-approach ship=2 speed=13.7 t=3488.9 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(-2113332.4,130.4,321198.5) distance=164.4m bearing=77 eta=12s braking=0.38m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE mars-approach verdict=UNREACHABLE boundaryM=12163 closingMps=133 relativeMps=638 etaS=-1 accel=1.987 flying=true at=-2113192,130,321165 speed=13.7 bodyAt=-2248982,0,371091
+WHERE mars-approach ship=2 epoch=3 dim=voidcraft:space at=-2113239.6,130.5,321177.8 t=3492.4
+FLIGHT mars-approach ship=2 speed=13.4 t=3494.4 nav=lever=100.0% autopilot=INTERCEPT/EN_ROUTE dest=(-2113332.4,130.4,321198.5) distance=92.0m bearing=77 eta=7s braking=0.60m/s2 lastRelease=none power=E4 S4 W4 vertical=FULL env=SPACE climbLimit=10.0m/s
+SOLVE mars-approach verdict=UNREACHABLE boundaryM=7312 closingMps=118 relativeMps=637 etaS=-1 accel=1.987 flying=true at=-2113262,130,321183 speed=13.0 bodyAt=-2249549,0,367636
+POWER mars-approach ship=2 (Minecraft) power: networks=1 isolated=0 topologyVersion=546 ownershipValid=true dirty=false backlog=dirty=false:remaining=0:examined=0:published=0:stale=0:cancelled=0:rejected=0
+WHERE mars-approach unreadable
+FLIGHT mars-approach ship=2 speed=-1.0 t=3541.9 nav=
+SOLVE mars-approach verdict=UNREACHABLE boundaryM=4584 closingMps=108 relativeMps=635 etaS=-1 accel=1.987 flying=true at=-2113297,130,321186 speed=10.6 bodyAt=-2249856,0,365751
+END mars-approach PLANET planet transfer 2 DESCEND ended DESTINATION after=267s
+WHERE mars-arrived unreadable
+FLIGHT mars-arrived ship=2 speed=-1.0 t=3595.9 nav=
+CREW mars-arrived PlanetA dim=none pos=none
+INVENTORY mars-after PlanetA none
+POWER mars-arrived ship=2
+OUTCOME mars PLANET planet transfer 2 DESCEND ended DESTINATION
+witness restored

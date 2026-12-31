@@ -26,9 +26,9 @@ import java.util.Set;
 /**
  * Endeavour 3: the original {@link EndeavourHull Endeavour} layout, with every graded block
  * refitted to STANDARD wherever that family has a standard variant. Weapons, magazines,
- * engines, shields, reactors, life support, sensors, ship systems and transporter machinery
+ * engines, shields, life support, sensors, ship systems and transporter machinery
  * are refitted without changing any cell or facing. Ungraded consoles, conduit, airlock,
- * windows and hull structure stay intact. Neither Endeavour nor Endeavour 2 is changed.
+ * windows and hull structure stay intact. Her four capital reactors share Endeavour 1's plant.
  */
 public final class EndeavourThreeHull {
 
@@ -43,7 +43,11 @@ public final class EndeavourThreeHull {
 
     /** @return the Endeavour blueprint, completely refitted to STANDARD where possible */
     public static Blueprint blueprint() {
-        return standardRefit(EndeavourHull.blueprint());
+        Blueprint refit = standardRefit(EndeavourHull.blueprint());
+        for (BlockCell core : EndeavourHull.WARP_CORE) {
+            refit.set(core, EndeavourHull.CAPITAL_CORE);
+        }
+        return refit;
     }
 
     /** The refit leaves the source blueprint unmodified and preserves each placement's facing. */
@@ -86,6 +90,10 @@ public final class EndeavourThreeHull {
         family(table, GravityGeneratorTypes.GENERATOR_BLOCK, GravityGeneratorTypes.GRADES);
         family(table, dev.voidcraft.domain.warp.WarpCoilTypes.COIL_BLOCK,
                 dev.voidcraft.domain.warp.WarpCoilTypes.GRADES);
+        family(table, dev.voidcraft.domain.warp.WarpDriveCoreTypes.TRANSWARP_CORE_BLOCK,
+                dev.voidcraft.domain.warp.WarpDriveCoreTypes.GRADES);
+        family(table, dev.voidcraft.domain.warp.WarpDriveCoreTypes.RIPTIDE_CORE_BLOCK,
+                dev.voidcraft.domain.warp.WarpDriveCoreTypes.GRADES);
         family(table, HullFieldTypes.EMITTER_BLOCK, HullFieldTypes.GRADES);
         family(table, CloakingDeviceTypes.DEVICE_BLOCK, CloakingDeviceTypes.GRADES);
         family(table, ComputerCoreTypes.CORE_BLOCK, ComputerCoreTypes.GRADES);

@@ -88,9 +88,11 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   | `scripts/bug-recorder-smoke.sh` | Issue #607's live acceptance for the Bug Recorder ([ADR-0159](docs/decisions/0159-bug-recorder-and-replay.md)), on a dedicated server with one real client under Xvfb (`:89`) driven by `verification/bug-recorder/RecorderDriver.java.txt`, judged by `scripts/bug-recorder-judge.py` with PASS/FAIL per assertion: the Endeavour's Tactical and Helm presses and a fixture plate's Tactical presses recorded through the recorder screen's own buttons, each press joined to the console it reached, its submit and its drain; a marked incident; the exported ZIP's files and no chat; the recording replayed and compared; the Detailed scope's menu data; a deopped player refused the server trace; frame and tick percentiles off, Normal and Detailed. `BUG_REPLAY=<recording.json>` replays a given file instead. Shares Gradle's build outputs: run nothing else meanwhile |
   | `python3 scripts/protected-jar-live.py` | not part of `build`: Issue #702's protected jar run the way a jar is run (a packaged dedicated server and Loom's production client, never `runServer`/`runClient`), beside the unprotected jar: ship systems and a flight on a fixture hull; `scenario dogfight` fought by a protected client against a protected and an unprotected server, with the protected jar's mixins applied to exactly the unprotected jar's targets; Sodium and Iris; pre-obfuscation V1/V2/V3 crew fixtures decoded through the mapping and a ReTrace; a Vineflower decompilation; and the Tempest's whole-tick cost. See [`verification/protected-jar/README.md`](verification/protected-jar/README.md) |
   | `./gradlew verifyProtectedJar` | not part of `build`: Issue #702's protected jar (`protectedJar`: ProGuard, rename only, after `remapJar`, against the intermediary Minecraft widened as at run time) checked against its input by `scripts/protected-jar-check.py`: resources byte-identical, every inventory class kept as its rule says, most classes and methods renamed, no local variable tables, line numbers and reflective attributes kept ([`docs/obfuscation.md`](docs/obfuscation.md), [ADR-0162](docs/decisions/0162-rename-only-obfuscation-of-the-distributed-jar.md)). The mapping in `build/obfuscation/` is private |
+  | `./gradlew checkShipFlightBaseline` | every ship's recorded flight in [`verification/ship-engine/flight-baseline/`](verification/ship-engine/flight-baseline/README.md) follows from the samples kept beside it and covers both dimensions or says why not, and the recorder and `scripts/ship-flight-compare.py` refuse a ship that accelerates, starts, holds still, turns or stops differently, a ship that lost engines, a recording of other code, a missing measurement, wrong units and a truncated recording |
   | `python3 scripts/check-player-download.py <jar> --sha256 <hex>` | not part of `build`: whether one jar may be served to players (Issue #702 stage 4): its SHA-256 is the tested one, it is a `-protected.jar` with no source and no mapping, carries `META-INF/LICENSE`, and most classes are renamed. The protected jar passes; the unprotected and sources jars fail. See [`docs/obfuscation-release.md`](docs/obfuscation-release.md) |
   | `python3 scripts/planet-transition-smoke.py --round-trip` | Issue #39's live planet transition acceptance ([ADR-0163](docs/decisions/0163-planet-orbit-and-surface-transitions.md)), on a dedicated server with **two real clients** under Xvfb (`:86`, `:85`), judged by `python3 scripts/planet-transition-judge.py round-trip` with PASS/FAIL per assertion: a two-deck powered hull with two chests is captured from Earth's upper orbit into the Overworld and released back to space twice (one native move each, engine and hull census agreeing on the owner, component/power/cargo digests matching, velocities surviving the move, one ship identity, cargo and crew inventories exactly once), lands by ordinary physics, leaves B behind in space and on the surface, and places A, offline during the ascent, aboard when A rejoins. `--fault-matrix` kills the server with SIGKILL at every durable stage and judges recovery (`... fault-matrix`); `--boot-guard` checks corrupt and newer journals keep the world closed (`... boot-guard`). The client witness is copied in for the run: run nothing else under Gradle meanwhile. See [`verification/issue-39-planets/runtime/README.md`](verification/issue-39-planets/runtime/README.md) |
   | `python scripts/planet-visuals-live.py [--scenario cap-disc\|cubes-off]` | Issue #40's live acceptance for planet visuals ([ADR-0168](docs/decisions/0168-planet-category-visuals-lod-and-diagnostics.md)), on **whatever display and GPU the machine has, Windows or Linux** (not Xvfb; run it where a real GPU is): one real client with its own singleplayer world, the showcase pack ([`verification/issue-40-planets/showcase-pack.json`](verification/issue-40-planets/showcase-pack.json)) loaded as operator content, and a witness that aims, shoots and sends commands. PASS/FAIL per assertion from the client's own log: the GL renderer (a software one is flagged); every showcase body aimed at and its frame not blank; `/voidcraftsky` naming every surface category; Gaia simple, then full, then larger at 1,200, 400 and 120 km; Luna and Jove full as cubes close up; looking straight up culls bodies as off screen; standing 150 km from Gaia on the line from Glare culls Glare as occluded; the external (third-person) view shows the same tiers and turn; the server's `space bodies` naming nine bodies and refusing no look; a real resource reload with a wrong-size map on the pack list, named once per load and ignored; and a frame-rate sample with vsync off. `--scenario cap-disc` (`-Dvoidcraft.space.bodyDetail=disc`) and `--scenario cubes-off` (`-Dvoidcraft.space.cubeBodies=off`) check the setting paths and print their frame rates beside the full one. `--keep` writes 960-pixel JPEGs under `verification/issue-40-planets/live/<tag>/`. It installs the witness for the run and removes it, and shares Gradle's outputs: run nothing else meanwhile. Results are in [`verification/issue-40-planets/README.md`](verification/issue-40-planets/README.md) |
+  | `scripts/world-weather-smoke.sh` | ADR-0176 Amendment 1's live check that Earth's weather and sky stay on Earth, on a dedicated server started twice on one world (the second time while it rains) with one real client under Xvfb (`:78`), judged by `scripts/world-weather-judge.py` with PASS/FAIL per assertion: a client on Luna, in the Nether and in space sees none of Earth's storm; no clouds, sunrise colours or Earth moon over Luna and Mars, and the Sun two thirds as wide over Mars; snow falls at y 250 and 300 and nothing falls from y 400 to 5,000; rain puts out a burning player at y 260 and not at y 460; no snow blocks on a ship at y 700 over Earth, on a ship and a roof at y 500 in space (lower down space is too warm for snow and the test would prove nothing), or on Luna and Mars; no dust mote in a ship's room or a room of world blocks, though the same measure finds them in open space. `WORLD_WEATHER_MODS` adds client mod jars such as Sodium and Iris. `WeatherMixinRegistrationTest` (`registryTest`, on every build) asks the woven game classes the same rules. Shares Gradle's build outputs: run nothing else meanwhile ([`verification/world-weather/`](verification/world-weather/README.md)) |
   | `scripts/gate-failure-experiments.sh` | every gate above still fails on a seeded defect |
   | `./gradlew capitalScenarioTest` | not part of `build`: the `@Tag("capital")` in-process tests with a 4 GB heap — the million-block USS Cosco and the 244,000-block USS Tempest built, fitted and boarded through `scenario sandbox ship cosco` and `... ship tempest` ([`docs/uss-cosco.md`](docs/uss-cosco.md), [`docs/uss-tempest.md`](docs/uss-tempest.md)) |
 
@@ -159,6 +161,10 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   (`SHIP_ENGINE_OUTSIDE_BINDING`, `SHIP_ENGINE_NAMESPACE`), and `ShipEngineBindingTest` and
   `ShipEngineBindingBytecodeTest` in `build-tools` prove they bite.
 
+- **Server tick profiler**. See [in-game controls, timing boundaries and access](docs/tps-profiler.md)
+  and [the fleet benchmark and client smoke](verification/tps-profiler/README.md). Extend the
+  existing P0-P10 work markers when adding a new tick subsystem.
+
 - **Repair drone navigation** (#803): [the runtime contract and live matrix](docs/drone-navigation.md) describes
   bounded planning, shape/world collision, retained jobs, traffic and console diagnostics. Use
   [`verification/repair-drone-live/bastion/README.md`](verification/repair-drone-live/bastion/README.md) for the
@@ -214,6 +220,11 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   and seeded-defect tests on every build. See
   [`verification/issue-424-asset-pipeline/README.md`](verification/issue-424-asset-pipeline/README.md)
   for editing limits and the real-client screenshot harness.
+
+- The supercapital and strategic models are generated: `python3 scripts/render-five-class-weapons.py`, `...-flak.py`,
+  `...-machines.py` and `...-textures.py` (`--check`, `--preview DIR`), on the shared kit `scripts/five_class_models.py`
+  (`sheet DIR` draws a family's five classes side by side). `checkAssetPipeline` runs every check and its tests. The look,
+  the quad budgets and how to add a family are in [`docs/design/five-class-model-look.md`](docs/design/five-class-model-look.md).
 
 - `/voidcraftdev lint <ship> [ship-class]` runs Issue #138's read-only shipyard checks over
   published power, propulsion, atmosphere, shield, component, and station views. It reports
@@ -376,12 +387,10 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   fingerprinted by `ScenarioDefaultCastSnapshotTest`; `TowCastIntegrationTest`, `CaptureCastIntegrationTest`,
   `DogfightCastIntegrationTest` and the capital `DogfightTempestCastTest` run every option, and
   `verification/scenario-cast-picker/capture.sh` is the real-client check of the picker.
-- `/voidcraftdev ship spawn <endeavour|endeavour2|endeavour3|endeavour4|endeavour5|drone|strake|halcyon|tempest|bastion|horizon|thessaly|concordance|aeternum>
-  [x y z]` builds a whole Endeavour, the
-  target drone, the *USS Strake* (STANDARD ~10k blade escort; [`docs/uss-strake.md`](docs/uss-strake.md)),
-  or the Tempest beside the player without starting, stopping or touching a running scenario or any
-  ship it holds; `ship spawned` lists them and `ship despawn <number|all>` takes one away with its pad
-  and chunks. `ShipSpawnService` runs each spawn as its own run from the sandbox's own build steps; see
+- `/voidcraftdev ship spawn <kind> [x y z]` builds a ship beside the player or near the requested point.
+  See [the full list of hulls](docs/dev-commands.md) for the Endeavour and Resolution refits, the Cosco and
+  other choices. This leaves running scenarios and their ships alone. `ship spawned` lists them.
+  `ship despawn <number|all>` takes one away with its pad and chunks. `ShipSpawnService` runs each spawn as its own run from the sandbox's own build steps; see
   [`docs/dev-commands.md`](docs/dev-commands.md) ("Spawning a ship beside you") and
   `ShipSpawnServiceTest`. `scripts/strake-live-smoke.sh` asserts Strake STANDARD phasers/tractor and
   Endeavour LIGHT phasers/tractor on a dedicated server. `verification/strake-tour/capture.sh` is the real-client tour of the redesigned hull (stills in
@@ -860,6 +869,12 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
 - **Distant terrain** ([terrain LOD](docs/distant-terrain.md)): `verification/terrain-lod/flight.sh` flies the
   Endeavour on the same seeded terrain at a chosen vanilla and visual distance. It needs an X11 display and optional
   FFmpeg for capture. The fixture temporarily installs a witness in the client build, so run Gradle tasks sequentially.
+- **Far hulls and served distant ground** (Issues #999, #1002, [ADR-0182](docs/decisions/0182-far-hulls-and-served-distant-ground.md)):
+  the server sends each player the outside shape and pose of every ship in plain sight beyond Valkyrien Skies' load
+  distance (never a cloaked one, no chunk ticket), and distant-ground pages on a server or in another dimension.
+  `/voidcraftdev farhull`, `farhull gallery [space]` (Cosco, Tempest, Endeavours at 1 to 10 km) and `terrain` read the
+  server; the client's `/voidcraftfar [terrain|distance <km>]` reads the client. See [`docs/far-hulls.md`](docs/far-hulls.md)
+  and [`docs/distant-terrain.md`](docs/distant-terrain.md) ("Distant ground from the server").
 - **Obfuscation inventory** (Issue #702, [ADR-0162](docs/decisions/0162-rename-only-obfuscation-of-the-distributed-jar.md),
   [`docs/obfuscation.md`](docs/obfuscation.md)): `obfuscation/voidcraft.pro` and the generated
   `obfuscation/compatibility-inventory.pro` are the ProGuard rules for the protected jar. `ObfuscationInventoryTest`
@@ -1089,6 +1104,14 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   [`verification/endeavour-planet/README.md`](verification/endeavour-planet/README.md).
   `verification/planet-ascent-helm/capture.sh` flies her up from her Helm console in a singleplayer client
   (`ASCENT_STALL=<ms>` adds client frame hitches), the case that left the owner behind (A5). Same Gradle rule.
+- **Physical orbit entry** ([ADR-0181](docs/decisions/0181-physical-planetary-approach.md)): ENTER ORBIT (and warp's
+  arrival) engages the INTERCEPT autopilot, which `PlanetIntercept` (pure, domain) re-solves every 10 ticks from the
+  body's ephemeris and her own thrust (`HelmSystem.interceptAcceleration`); she flies onto the body's track on her
+  engines and is handed to the surface world only when the capture line reaches her, at her own pose. Nothing moves
+  her but her engines. `planet status` lists approaches; each solve logs `PLANET-INTERCEPT`. `/voidcraftdev planet
+  ahead <ship> <s> [<m>] [body=...]` sets a hull at rest on a body's track (fixture). `python3
+  scripts/planet-intercept-live.py` flies Earth, Luna and Mars with two real clients (judged by
+  `scripts/planet-intercept-judge.py`; evidence in `verification/planet-intercept/`). Same Gradle rule.
 - **Navigation** (Issue #42, [ADR-0169](docs/decisions/0169-navigation-destinations-routes-and-helm-map.md),
   [`docs/navigation.md`](docs/navigation.md)): `data/voidcraft/navigation/charts.json` (and an operator's
   `<world>/voidcraft/navigation-charts.json`) is the Galaxy-to-Surface hierarchy over the celestial registry;
@@ -1113,6 +1136,13 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   The emergency override (ADR-0171 Amendment 5) is `/warp emergency`, the panels' held EMERGENCY WARP key, Lumen's
   `warp_emergency` and `/voidcraftdev warp <ship> emergency`. The tunnel and screen effects (Amendment 6) are
   prototyped in `verification/warp-visuals/prototype/index.html`, which opens in a browser.
+- **Batteries, breakers and the life support lock** ([ADR-0016](docs/decisions/0016-power-generation-storage-allocation.md)
+  Amendment 1, PR #1065): battery sizes and limits are `PowerBlockRatings`. `LifeSupportLock` keeps batteries for life
+  support once her plant is lost, and `power.release_life_support_lock` turns it off. It is not saved. Every breaker
+  move is named (`BreakerMover`) and drained for the Engineering panel (`PowerPanelProjector`, `PowerPanelNetwork`,
+  `PowerPanelClient`). `ShipBreakerPurposeTest` checks that every breaker on every hull separates something, and
+  `EndeavourBatteryScenarioTest` checks a dead plant with the lock on and off. The USS Resolution, the Endeavour's
+  two-deck sister in five versions, is in [`docs/uss-resolution.md`](docs/uss-resolution.md).
 - `scripts/halcyon-flight-comparison-smoke.sh` visits the six actual `halcyon-flight` chairs and checks physical
   response, independent settings, mouse capture, ordinary exit/re-entry and occupied cleanup. It shares the flight
   harness's exclusive Gradle slot. See [comparison controls](docs/halcyon-flight-comparison.md).
@@ -1140,6 +1170,12 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
 - `scripts/halcyon-fighter-flight-smoke.sh` drives the Halcyon's fighter profile with XTest on a dedicated
   server and two real clients, retaining physical-motion, input, camera, lease and exit evidence. Reserve the
   Gradle build directory for the run; see [`docs/halcyon-flight-verification.md`](docs/halcyon-flight-verification.md).
+- `python3 scripts/ship-flight-baseline.py fly|write|table` records how ships fly on a headless dedicated server, and
+  `python3 scripts/ship-flight-compare.py <baseline> <recording>` says `MATCH` or lists what differs beyond the measured
+  scatter; it refuses a recording flown on other code than this checkout's commit. Fly a change into a folder of its own
+  with `--out`. The recordings every ship must still match on the new ship engine are in
+  [`verification/ship-engine/flight-baseline/`](verification/ship-engine/flight-baseline/README.md). Run nothing else on
+  the machine while it flies: a flight on a slow server is refused.
 
 ## Prohibited shortcuts
 

@@ -1,0 +1,25 @@
+PASS luna: the rig ran it
+PASS luna: an Endeavour was spawned in space -- 1
+PASS luna: set at rest outside the capture line on the body's track -- luna ahead: ship 1 set at 1282147,129,361522, 1200 m outside sol/earth/luna's capture line (3520 m from its centre, inscribed radius 1320 m) where it will
+PASS luna: ENTER ORBIT accepted from the Helm seat -- luna submit=ACCEPTED voidcraft:nav.planet_transition on ship#1 at station#1 (voidcraft:helm) (enter-orbit sol/earth/luna); the command bus applies it on the next tick and l answer=PLANET-REQUEST request enter-orbit sol/earth/luna ship 1 by actor#1: acc
+PASS luna: the request named sol/earth/luna, not another body -- luna submit=ACCEPTED voidcraft:nav.planet_transition on ship#1 at station#1 (voidcraft:helm) (enter-orbit sol/earth/luna); the command bus applies it on the next tick and l answer=PLANET-REQUE
+PASS luna: the interception was re-solved as the body moved -- 182 solves
+PASS luna: solved against her own thrust -- capability up to 1.99 m/s^2
+PASS luna: the autopilot flew the solved aim -- 182/182 flying
+PASS luna: she accelerated from rest on her engines -- peak 28.4 m/s
+PASS luna: never beyond the crew envelope -- peak 28.4 m/s
+PASS luna: she travelled under her own power -- 1829 m between solves
+PASS luna: the body moved further than she did (it came to her) -- body 73791 m, ship 1829 m
+PASS luna: the capture line closed on her -- 71525 m -> 2511 m
+PASS luna: no instantaneous relocation in space -- 16 samples, fastest 26.7 m/s between them
+PASS luna: her engines were served by her power network throughout the approach -- 4/4 reads with generation and consumers served, e.g. gen=4096 W, 1546 W of 1800 W allocated
+PASS luna: the handoff completed -- luna-approach PLANET planet transfer 1 DESCEND ended DESTINATION after=128s
+PASS luna: she arrived in voidcraft:luna -- voidcraft:luna
+PASS luna: handed over inside the capture line, from her own pose -- chart height 10631 m against a capture line at 12653 m, 88 ticks from admission to the native move
+PASS luna: one native move -- 1 logged
+PASS luna: her crew arrived with her -- luna-arrived PlanetA dim=voidcraft:luna pos=-126101.88447809937,10548.447906502746,2651.6315346714505
+PASS luna: her crew's inventory unchanged -- [{Slot: 0b, id: "minecraft:emerald", Count: 7b}]
+PASS luna: PlanetA's client is in voidcraft:luna
+PASS luna: PlanetA's client photographed the approach -- 5 shots logged, 5 files
+PASS luna: PlanetB's client photographed the approach -- 5 shots logged, 5 files
+24/24 passed

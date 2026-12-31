@@ -13,7 +13,8 @@ import java.util.Optional;
 /**
  * Issue #41, ADR-0170 D1: decides whether one request may start, from facts the runtime gathered from committed
  * state. Pure and ordered: availability, body, ship lifecycle and epoch, duplicate in hand, condition and policy,
- * route stage, crew, cross-transfer compatibility, then backpressure. The first failing check names the refusal.
+ * route stage (for an orbit entry, whether she can intercept the body: ADR-0181), crew, cross-transfer
+ * compatibility, then backpressure. The first failing check names the refusal.
  */
 public final class PlanetTransitionValidator {
 
@@ -42,8 +43,10 @@ public final class PlanetTransitionValidator {
 
     public record Facts(boolean runtimeUsable, boolean enabled, boolean bodyKnown, Optional<PlanetBinding> binding,
             boolean active, long currentEpoch, boolean inHand, boolean destroyed, Optional<String> policy,
-            Location location, Crew crew, List<String> incompatible, int queued) {
+            Location location, Crew crew, List<String> incompatible, int queued,
+            Optional<PlanetIntercept.Plan> intercept) {
         public Facts {
+            Objects.requireNonNull(intercept, "intercept");
             Objects.requireNonNull(binding, "binding");
             Objects.requireNonNull(policy, "policy");
             Objects.requireNonNull(location, "location");
@@ -83,7 +86,7 @@ public final class PlanetTransitionValidator {
         if (facts.inHand()) { return Verdict.refuse(Refusal.BUSY, ""); }
         if (facts.destroyed()) { return Verdict.refuse(Refusal.SHIP_DESTROYED, ""); }
         if (facts.policy().isPresent()) { return Verdict.refuse(Refusal.POLICY, facts.policy().orElseThrow()); }
-        Verdict route = route(ask, binding, facts.location());
+        Verdict route = route(ask, binding, facts.location(), facts.intercept());
         if (!route.accepted()) { return route; }
         if (facts.crew().players() > PlanetTransfer.MAX_PLAYERS
                 || facts.crew().players() + facts.crew().others() > PlanetTransfer.MAX_PASSENGERS) {
@@ -100,20 +103,32 @@ public final class PlanetTransitionValidator {
         return ACCEPT;
     }
 
-    private static Verdict route(PlanetTransitionRequests.Ask ask, PlanetBinding binding, Location location) {
+    private static Verdict route(PlanetTransitionRequests.Ask ask, PlanetBinding binding, Location location,
+            Optional<PlanetIntercept.Plan> intercept) {
         if (ask.intent() == Intent.ENTER_ORBIT) {
-            if (!(location instanceof Location.InSpace space)) {
+            if (!(location instanceof Location.InSpace)) {
                 return Verdict.refuse(Refusal.WRONG_DIMENSION, describe(location));
             }
-            double range = PlanetInsertion.rendezvousHeight(binding);
-            if (!Double.isFinite(space.height()) || space.height() > range) {
-                return Verdict.refuse(Refusal.OUT_OF_RANGE, Math.round(space.height() / 1000) + " km above the face; "
-                        + "the rendezvous range is " + Math.round(range / 1000) + " km");
-            }
-            if (ask.target().isPresent() && !PlanetInsertion.onChart(binding, ask.target().orElseThrow())) {
+            if (ask.target().isPresent() && !onChart(binding, ask.target().orElseThrow())) {
                 return Verdict.refuse(Refusal.TARGET_OUTSIDE_CHART, ask.target().orElseThrow().toString());
             }
-            return ACCEPT;
+            // ADR-0181: the orbit is entered by flying there. A hull that cannot intercept the body is refused by name.
+            if (intercept.isEmpty()) {
+                return Verdict.refuse(Refusal.UNAVAILABLE, "no interception could be worked out for her");
+            }
+            PlanetIntercept.Plan plan = intercept.orElseThrow();
+            return switch (plan.verdict()) {
+                case INTERCEPTING, CAPTURING -> ACCEPT;
+                case NO_BODY -> Verdict.refuse(Refusal.UNKNOWN_BODY, "the body's course cannot be predicted");
+                case NO_THRUST -> Verdict.refuse(Refusal.INCAPABLE, String.format(java.util.Locale.ROOT,
+                        "her working thrusters give %.2f m/s^2; at least %.2f is needed to manoeuvre",
+                        plan.planningAcceleration() / PlanetIntercept.PLANNING_SHARE,
+                        PlanetIntercept.MIN_ACCELERATION / PlanetIntercept.PLANNING_SHARE));
+                case UNREACHABLE -> Verdict.refuse(Refusal.OUT_OF_RANGE, String.format(java.util.Locale.ROOT,
+                        "%.0f km from the capture line; no interception within %d min at %.2f m/s^2",
+                        plan.distanceToBoundary() / 1000, PlanetIntercept.HORIZON_TICKS / 1200,
+                        plan.planningAcceleration() / PlanetIntercept.PLANNING_SHARE));
+            };
         }
         if (!(location instanceof Location.OnSurface surface)) {
             return Verdict.refuse(Refusal.WRONG_DIMENSION, describe(location));
@@ -124,6 +139,11 @@ public final class PlanetTransitionValidator {
                     + (long) PlanetApproach.lowOrbitHeight(binding) + " m");
         }
         return ACCEPT;
+    }
+
+    /** True when the target lies on the binding's closed chart. */
+    public static boolean onChart(PlanetBinding binding, PlanetTransition.Target target) {
+        return Math.abs(target.u()) <= binding.radiusMetres() && Math.abs(target.v()) <= binding.radiusMetres();
     }
 
     private static String describe(Location location) {

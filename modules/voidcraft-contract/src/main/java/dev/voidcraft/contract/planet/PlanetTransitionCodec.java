@@ -25,11 +25,13 @@ import java.util.Objects;
  * other crew, so a record reaching the wrong player would disclose only that a crossing exists.
  */
 public final class PlanetTransitionCodec {
-    public static final int VERSION = 1;
+    /** Version 2 (ADR-0181) appends the interception telemetry; version 1 records, which carry none, still decode. */
+    public static final int VERSION = 2;
+    static final int VERSION_1 = 1;
     public static final int MAX_KEY_PART = 64;
     /** Version, request, two key parts, five small enums or counts, the counters and the detail, framed. */
     public static final int MAX_BYTES = 1 + 8 + 2 * (2 + 3 * MAX_KEY_PART) + 5 + 4 + 4
-            + 2 + 3 * Progress.MAX_DETAIL;
+            + 2 + 3 * Progress.MAX_DETAIL + 1 + 1 + 5 * 8;
 
     public byte[] encode(Progress progress) {
         Objects.requireNonNull(progress, "progress");
@@ -47,6 +49,16 @@ public final class PlanetTransitionCodec {
             out.writeInt(progress.done());
             out.writeInt(progress.total());
             text(out, progress.detail(), Progress.MAX_DETAIL);
+            out.writeBoolean(progress.approach().isPresent());
+            if (progress.approach().isPresent()) {
+                PlanetTransition.Approach approach = progress.approach().orElseThrow();
+                out.writeByte(approach.status().ordinal());
+                out.writeDouble(approach.distanceMetres());
+                out.writeDouble(approach.closingMetresPerSecond());
+                out.writeDouble(approach.relativeSpeedMetresPerSecond());
+                out.writeDouble(approach.etaSeconds());
+                out.writeDouble(approach.accelerationMetresPerSecondSquared());
+            }
         } catch (IOException impossible) {
             throw new UncheckedIOException(impossible);
         }
@@ -59,7 +71,8 @@ public final class PlanetTransitionCodec {
         Objects.requireNonNull(bytes, "bytes");
         if (bytes.length > MAX_BYTES) { throw new IllegalArgumentException("planet progress exceeds its budget"); }
         try (var in = new DataInputStream(new ByteArrayInputStream(bytes))) {
-            if (in.readUnsignedByte() != VERSION) {
+            int version = in.readUnsignedByte();
+            if (version != VERSION && version != VERSION_1) {
                 throw new IllegalArgumentException("unsupported planet progress version");
             }
             long request = in.readLong();
@@ -72,9 +85,17 @@ public final class PlanetTransitionCodec {
             int done = in.readInt();
             int total = in.readInt();
             String detail = text(in, Progress.MAX_DETAIL);
+            java.util.Optional<PlanetTransition.Approach> approach = java.util.Optional.empty();
+            int present = version == VERSION ? in.readUnsignedByte() : 0;
+            if (present > 1) { throw new IllegalArgumentException("invalid approach presence"); }
+            if (present == 1) {
+                approach = java.util.Optional.of(new PlanetTransition.Approach(
+                        of(PlanetTransition.ApproachStatus.values(), in.readUnsignedByte()), in.readDouble(),
+                        in.readDouble(), in.readDouble(), in.readDouble(), in.readDouble()));
+            }
             if (in.available() != 0) { throw new IllegalArgumentException("trailing planet progress bytes"); }
             if (queue > PlanetTransition.MAX_QUEUED) { throw new IllegalArgumentException("queue position too large"); }
-            return new Progress(request, body, intent, phase, refusal, queue, done, total, region, detail);
+            return new Progress(request, body, intent, phase, refusal, queue, done, total, region, detail, approach);
         } catch (IOException truncated) {
             throw new IllegalArgumentException("truncated planet progress", truncated);
         }

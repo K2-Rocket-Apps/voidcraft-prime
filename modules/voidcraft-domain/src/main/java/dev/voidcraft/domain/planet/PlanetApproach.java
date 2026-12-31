@@ -232,6 +232,13 @@ public final class PlanetApproach {
 
     private record Bands(List<PlanetRegion> regions, double[] thresholds) { }
 
+    /** A body-relative point's height above the nominal cube face (Chebyshev), in the binding's surface metres. */
+    public static double faceHeight(PlanetBinding binding, WorldVector bodyPoint) {
+        Objects.requireNonNull(binding, "binding");
+        Objects.requireNonNull(bodyPoint, "bodyPoint");
+        return height(bodyPoint, binding);
+    }
+
     /** @return the capture height above this binding's faces: Earth's 46,400 m, scaled by R (ADR-0176 D5) */
     public static double captureHeight(PlanetBinding binding) {
         return CAPTURE_HEIGHT * binding.radiusMetres() / EARTH_RADIUS;

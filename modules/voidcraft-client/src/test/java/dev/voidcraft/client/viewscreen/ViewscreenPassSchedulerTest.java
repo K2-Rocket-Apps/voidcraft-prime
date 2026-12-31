@@ -201,6 +201,38 @@ class ViewscreenPassSchedulerTest {
         assertEquals(1, scheduler.pick(1_002, now + 1_000 * MS, true, NEAR, true, NEAR));
     }
 
+    @Test
+    @DisplayName("live (a warp), the picture is drawn every frame, near or distant, both in one frame")
+    void liveEveryFrame() {
+        ViewscreenPassScheduler scheduler = new ViewscreenPassScheduler();
+        scheduler.setLive(true);
+        assertEquals(240, run(scheduler, 240, 1, FAR, false, 0.0, 1 * MS)[0], "1 ms passes at 240 frames a second");
+        scheduler.reset();
+        scheduler.setLive(true);
+        assertEquals(60, run(scheduler, 60, 1, NEAR, false, 0.0, 8 * MS)[0], "8 ms passes at 60 frames a second");
+        long now = 10_000 * MS;
+        scheduler.reset();
+        scheduler.setLive(true);
+        scheduler.rendered(0, 1, now, 1 * MS);
+        scheduler.rendered(1, 1, now, 1 * MS);
+        int first = scheduler.pick(2, now + 5 * MS, true, NEAR, true, NEAR);
+        scheduler.rendered(first, 2, now + 5 * MS, 1 * MS);
+        assertEquals(1 - first, scheduler.pick(2, now + 5 * MS, true, NEAR, true, NEAR), "the other, the same frame");
+        scheduler.rendered(1 - first, 2, now + 5 * MS, 1 * MS);
+        assertEquals(ViewscreenPassScheduler.NONE, scheduler.pick(2, now + 5 * MS, true, NEAR, true, NEAR));
+    }
+
+    @Test
+    @DisplayName("live, a dear pass still takes no more than half the time, and the caps come back after")
+    void liveKeepsAShare() {
+        ViewscreenPassScheduler scheduler = new ViewscreenPassScheduler();
+        scheduler.setLive(true);
+        window(scheduler, 20 * MS);
+        assertEquals(25.0, scheduler.nearHz(), 1e-9, "20 ms passes: 25 a second");
+        scheduler.setLive(false);
+        assertEquals(5.0, scheduler.nearHz(), 1e-9, "as before the warp");
+    }
+
     private long clock;
     private long frames;
 

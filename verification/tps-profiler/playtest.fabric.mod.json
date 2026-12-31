@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "voidcraft_profiler_playtest",
+  "version": "1.0.0",
+  "name": "Profiler smoke test",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["dev.voidcraft.adapter.fabric.client.profile.ProfilerPlaytest"]
+  },
+  "depends": {
+    "voidcraft": "*"
+  }
+}

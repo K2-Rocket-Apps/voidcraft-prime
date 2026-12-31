@@ -42,6 +42,7 @@ final class OriginalHulls {
             dev.voidcraft.domain.viewscreen.HullCameraDiscoveryRules.registerInto(c);
             dev.voidcraft.domain.gravity.GravityGeneratorDiscoveryRules.registerInto(c);
             dev.voidcraft.domain.warp.WarpCoilTypes.registerDiscoveryInto(c);
+            dev.voidcraft.domain.warp.WarpDriveCoreTypes.registerDiscoveryInto(c);
             dev.voidcraft.domain.computer.ComputerCoreDiscoveryRules.registerInto(c);
             dev.voidcraft.domain.hullfield.HullFieldDiscoveryRules.registerInto(c);
             ThrusterDiscoveryRules.registerInto(c);

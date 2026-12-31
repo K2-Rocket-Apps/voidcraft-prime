@@ -21,7 +21,13 @@ public record PersonalShotOutcome(
         WorldPoint endpoint,
         int bodies,
         Optional<Long> shipEngineId,
-        boolean submitted) {
+        boolean submitted,
+        Optional<WorldPoint> firstBody) {
+
+    public PersonalShotOutcome(PersonalShotRequest request, End end, WorldPoint endpoint, int bodies,
+            Optional<Long> shipEngineId, boolean submitted) {
+        this(request, end, endpoint, bodies, shipEngineId, submitted, Optional.empty());
+    }
 
     /** What stopped a handheld shot. */
     public enum End {
@@ -65,6 +71,7 @@ public record PersonalShotOutcome(
         Objects.requireNonNull(request, "request");
         Objects.requireNonNull(end, "end");
         Objects.requireNonNull(endpoint, "endpoint");
+        Objects.requireNonNull(firstBody, "firstBody");
         Objects.requireNonNull(shipEngineId, "shipEngineId");
         if (bodies < 0) {
             throw new IllegalArgumentException("bodies must not be negative");

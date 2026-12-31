@@ -1,0 +1,115 @@
+package dev.voidcraft.adapter.vs.client;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Locale;
+import java.util.TreeMap;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import org.joml.Vector3dc;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.ClientShip;
+import org.valkyrienskies.core.api.world.ClientShipWorld;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/**
+ * TEMPORARY evidence harness for ADR-0181's live interception runs, copied in by
+ * {@code scripts/planet-intercept-live.py} and removed afterwards; never part of the mod. Every ten client ticks it logs
+ * the player's dimension and position and every ship this client holds with her world position, so the judge can
+ * decide from the client's own state that the hull it draws travelled toward the planet. When the rig writes
+ * {@code intercept-shot.txt} in the game directory ({@code <name> <x> <y> <z> [third]}), it turns the camera to look at
+ * that world point (the planet's centre, as the server last logged it), waits two ticks and saves a screenshot.
+ */
+public final class PlanetClientWitness {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/planet-witness");
+    private static long ticks;
+    private static String pending;
+    private static int wait;
+
+    private PlanetClientWitness() {
+    }
+
+    public static void register() {
+        LOGGER.info("PLANETCLIENT harness installed");
+        ClientTickEvents.END_CLIENT_TICK.register(PlanetClientWitness::tick);
+    }
+
+    private static void tick(Minecraft client) {
+        ++ticks;
+        shot(client);
+        if (ticks % 10 != 0) {
+            return;
+        }
+        String screen = client.screen == null ? "none" : client.screen.getClass().getSimpleName();
+        if (client.player == null || client.level == null) {
+            LOGGER.info("PLANETCLIENT t={} player=- dim=- screen={}", ticks, screen);
+            return;
+        }
+        ClientShipWorld world = ValkyrienSkies.api().getClientShipWorld(client);
+        TreeMap<Long, String> held = new TreeMap<>();
+        if (world != null) {
+            for (ClientShip ship : world.getAllShips()) {
+                Vector3dc at = ship.getRenderTransform().getPositionInWorld();
+                held.merge(ship.getId(), String.format(Locale.ROOT, "%s@%.1f,%.1f,%.1f", ship.getChunkClaimDimension(),
+                        at.x(), at.y(), at.z()), (a, b) -> a + "|DUP|" + b);
+            }
+        }
+        LOGGER.info("PLANETCLIENT t={} player={} dim={} pos={},{},{} screen={} held={}", ticks,
+                client.player.getGameProfile().getName(), client.level.dimension().location(),
+                String.format(Locale.ROOT, "%.1f", client.player.getX()),
+                String.format(Locale.ROOT, "%.1f", client.player.getY()),
+                String.format(Locale.ROOT, "%.1f", client.player.getZ()), screen, held);
+    }
+
+    private static void shot(Minecraft client) {
+        if (client.player == null) {
+            return;
+        }
+        if (pending != null) {
+            if (--wait > 0) {
+                return;
+            }
+            Screenshot.grab(client.gameDirectory, pending + ".png", client.getMainRenderTarget(), message -> { });
+            LOGGER.info("PLANETCLIENT shot {} at {},{},{} yaw={} pitch={}", pending,
+                    String.format(Locale.ROOT, "%.1f", client.player.getX()),
+                    String.format(Locale.ROOT, "%.1f", client.player.getY()),
+                    String.format(Locale.ROOT, "%.1f", client.player.getZ()),
+                    String.format(Locale.ROOT, "%.1f", client.player.getYRot()),
+                    String.format(Locale.ROOT, "%.1f", client.player.getXRot()));
+            pending = null;
+            return;
+        }
+        if (ticks % 5 != 0) {
+            return;
+        }
+        Path request = client.gameDirectory.toPath().resolve("intercept-shot.txt");
+        if (!Files.exists(request)) {
+            return;
+        }
+        try {
+            String[] words = Files.readString(request, StandardCharsets.UTF_8).trim().split("\\s+");
+            Files.deleteIfExists(request);
+            double dx = Double.parseDouble(words[1]) - client.player.getX();
+            double dy = Double.parseDouble(words[2]) - client.player.getEyeY();
+            double dz = Double.parseDouble(words[3]) - client.player.getZ();
+            float yaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
+            float pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.hypot(dx, dz)));
+            client.player.setYRot(yaw);
+            client.player.setXRot(Math.max(-90, Math.min(90, pitch)));
+            client.player.yRotO = yaw;
+            client.player.xRotO = client.player.getXRot();
+            client.options.setCameraType(words.length > 4 && words[4].equals("third")
+                    ? CameraType.THIRD_PERSON_BACK : CameraType.FIRST_PERSON);
+            client.options.hideGui = false;
+            pending = words[0];
+            wait = 3;
+        } catch (Exception failed) {
+            LOGGER.info("PLANETCLIENT shot request unreadable: {}", failed.toString());
+        }
+    }
+}

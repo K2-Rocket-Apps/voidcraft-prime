@@ -1,174 +1,9 @@
 {
-  "parent": "block/block",
+  "parent": "builtin/entity",
+  "gui_light": "side",
   "textures": {
-    "particle": "voidcraft:block/flak_cannon_base_strategic",
-    "base": "voidcraft:block/flak_cannon_base_strategic",
-    "housing": "voidcraft:block/flak_cannon_housing_strategic",
-    "barrel": "voidcraft:block/flak_cannon_barrel_strategic",
-    "muzzle": "voidcraft:block/flak_cannon_muzzle_strategic"
+    "particle": "voidcraft:block/flak_cannon_strategic"
   },
-  "elements": [
-    {
-      "from": [
-        0,
-        0,
-        10
-      ],
-      "to": [
-        16,
-        16,
-        16
-      ],
-      "faces": {
-        "north": {
-          "texture": "#base"
-        },
-        "south": {
-          "texture": "#base"
-        },
-        "east": {
-          "texture": "#base"
-        },
-        "west": {
-          "texture": "#base"
-        },
-        "up": {
-          "texture": "#base"
-        },
-        "down": {
-          "texture": "#base"
-        }
-      }
-    },
-    {
-      "from": [
-        2,
-        2,
-        8
-      ],
-      "to": [
-        14,
-        14,
-        10
-      ],
-      "faces": {
-        "north": {
-          "texture": "#base"
-        },
-        "south": {
-          "texture": "#base"
-        },
-        "east": {
-          "texture": "#base"
-        },
-        "west": {
-          "texture": "#base"
-        },
-        "up": {
-          "texture": "#base"
-        },
-        "down": {
-          "texture": "#base"
-        }
-      }
-    },
-    {
-      "from": [
-        3,
-        3,
-        3
-      ],
-      "to": [
-        13,
-        13,
-        8
-      ],
-      "faces": {
-        "north": {
-          "texture": "#housing"
-        },
-        "south": {
-          "texture": "#housing"
-        },
-        "east": {
-          "texture": "#housing"
-        },
-        "west": {
-          "texture": "#housing"
-        },
-        "up": {
-          "texture": "#housing"
-        },
-        "down": {
-          "texture": "#housing"
-        }
-      }
-    },
-    {
-      "from": [
-        5,
-        7,
-        0
-      ],
-      "to": [
-        7,
-        9,
-        3
-      ],
-      "faces": {
-        "north": {
-          "texture": "#muzzle"
-        },
-        "south": {
-          "texture": "#barrel"
-        },
-        "east": {
-          "texture": "#barrel"
-        },
-        "west": {
-          "texture": "#barrel"
-        },
-        "up": {
-          "texture": "#barrel"
-        },
-        "down": {
-          "texture": "#barrel"
-        }
-      }
-    },
-    {
-      "from": [
-        9,
-        7,
-        0
-      ],
-      "to": [
-        11,
-        9,
-        3
-      ],
-      "faces": {
-        "north": {
-          "texture": "#muzzle"
-        },
-        "south": {
-          "texture": "#barrel"
-        },
-        "east": {
-          "texture": "#barrel"
-        },
-        "west": {
-          "texture": "#barrel"
-        },
-        "up": {
-          "texture": "#barrel"
-        },
-        "down": {
-          "texture": "#barrel"
-        }
-      }
-    }
-  ],
   "display": {
     "gui": {
       "rotation": [
@@ -178,13 +13,13 @@
       ],
       "translation": [
         0,
-        0,
+        -2,
         0
       ],
       "scale": [
-        0.625,
-        0.625,
-        0.625
+        0.36,
+        0.36,
+        0.36
       ]
     },
     "ground": {
@@ -199,9 +34,9 @@
         0
       ],
       "scale": [
-        0.25,
-        0.25,
-        0.25
+        0.18,
+        0.18,
+        0.18
       ]
     },
     "fixed": {
@@ -212,13 +47,13 @@
       ],
       "translation": [
         0,
-        0,
+        -2,
         0
       ],
       "scale": [
-        0.5,
-        0.5,
-        0.5
+        0.36,
+        0.36,
+        0.36
       ]
     },
     "thirdperson_righthand": {
@@ -233,9 +68,9 @@
         0
       ],
       "scale": [
-        0.375,
-        0.375,
-        0.375
+        0.252,
+        0.252,
+        0.252
       ]
     },
     "firstperson_righthand": {
@@ -250,9 +85,9 @@
         0
       ],
       "scale": [
-        0.4,
-        0.4,
-        0.4
+        0.252,
+        0.252,
+        0.252
       ]
     }
   }

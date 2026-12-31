@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.mixin;
 
 import dev.voidcraft.adapter.fabric.client.personal.PersonalOptics;
+import dev.voidcraft.adapter.fabric.client.warp.WarpInputGate;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
 import org.spongepowered.asm.mixin.Final;
@@ -39,8 +40,10 @@ public abstract class MouseHandlerPersonalMixin {
 
     @Inject(method = "onScroll", at = @At("HEAD"), cancellable = true)
     private void voidcraft$wheelStepsTheScope(long window, double xOffset, double yOffset, CallbackInfo callback) {
+        // Under the Warp camera's view the wheel is nobody's: the seat's wheel mixin cancels it, and the scope must not
+        // take it first.
         if (window == minecraft.getWindow().getWindow() && minecraft.screen == null && minecraft.getOverlay() == null
-                && PersonalOptics.scrolled(yOffset)) {
+                && !WarpInputGate.holds() && PersonalOptics.scrolled(yOffset)) {
             callback.cancel();
         }
     }

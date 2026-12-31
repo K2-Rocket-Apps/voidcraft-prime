@@ -1,5 +1,7 @@
 package dev.voidcraft.domain.shield;
 
+import dev.voidcraft.model.profile.ShipProbe;
+import dev.voidcraft.model.profile.TickWork;
 import dev.voidcraft.domain.component.BoundedCausalJournal;
 import dev.voidcraft.domain.component.ComponentListener;
 import dev.voidcraft.domain.component.ComponentRegistry;
@@ -74,6 +76,12 @@ import java.util.Set;
 @CalledOn(ThreadRole.GAME)
 public final class ShieldSystem
         implements ShipLifecycleListener, ShipStructureListener, ComponentListener {
+    private ShipProbe probe = ShipProbe.OFF;
+
+    public void profile(ShipProbe observer) {
+        this.probe = observer;
+    }
+
 
     /**
      * Unpowered default capacity until Issue #21 allocates real generation. One unit, not a
@@ -845,17 +853,22 @@ public final class ShieldSystem
         Set<ShipHandle> active = directory.activeShips();
         Set<ShipKey> activeKeys = new LinkedHashSet<>();
         for (ShipHandle ship : active) {
-            activeKeys.add(ship.ship());
-            if (ensureBanks) {
-                ensureBank(ship);
+            probe.enter(ship, TickWork.SHIELDS);
+            try {
+                activeKeys.add(ship.ship());
+                if (ensureBanks) {
+                    ensureBank(ship);
+                }
+                var frame = state.frameOf(ship);
+                if (!frame.isAvailable()) {
+                    unbind(ship.ship());
+                    continue;
+                }
+                long version = bindVersions.merge(ship.ship(), 1L, Long::sum);
+                bindFrame(ship, version, frame.orElseThrow());
+            } finally {
+                probe.leave();
             }
-            var frame = state.frameOf(ship);
-            if (!frame.isAvailable()) {
-                unbind(ship.ship());
-                continue;
-            }
-            long version = bindVersions.merge(ship.ship(), 1L, Long::sum);
-            bindFrame(ship, version, frame.orElseThrow());
         }
         views.keySet().removeIf(ship -> !activeKeys.contains(ship));
         bubbleBoundsDirty = true;

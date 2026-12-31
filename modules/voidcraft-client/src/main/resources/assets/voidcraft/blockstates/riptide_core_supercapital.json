@@ -1,0 +1,79 @@
+{
+  "variants": {
+    "facing=north,phase=dormant": {
+      "model": "voidcraft:block/riptide_core_supercapital"
+    },
+    "facing=north,phase=selected": {
+      "model": "voidcraft:block/riptide_core_supercapital_selected"
+    },
+    "facing=north,phase=charging": {
+      "model": "voidcraft:block/riptide_core_supercapital_charging"
+    },
+    "facing=north,phase=engaged": {
+      "model": "voidcraft:block/riptide_core_supercapital_engaged"
+    },
+    "facing=north,phase=damaged": {
+      "model": "voidcraft:block/riptide_core_supercapital_damaged"
+    },
+    "facing=east,phase=dormant": {
+      "model": "voidcraft:block/riptide_core_supercapital",
+      "y": 90
+    },
+    "facing=east,phase=selected": {
+      "model": "voidcraft:block/riptide_core_supercapital_selected",
+      "y": 90
+    },
+    "facing=east,phase=charging": {
+      "model": "voidcraft:block/riptide_core_supercapital_charging",
+      "y": 90
+    },
+    "facing=east,phase=engaged": {
+      "model": "voidcraft:block/riptide_core_supercapital_engaged",
+      "y": 90
+    },
+    "facing=east,phase=damaged": {
+      "model": "voidcraft:block/riptide_core_supercapital_damaged",
+      "y": 90
+    },
+    "facing=south,phase=dormant": {
+      "model": "voidcraft:block/riptide_core_supercapital",
+      "y": 180
+    },
+    "facing=south,phase=selected": {
+      "model": "voidcraft:block/riptide_core_supercapital_selected",
+      "y": 180
+    },
+    "facing=south,phase=charging": {
+      "model": "voidcraft:block/riptide_core_supercapital_charging",
+      "y": 180
+    },
+    "facing=south,phase=engaged": {
+      "model": "voidcraft:block/riptide_core_supercapital_engaged",
+      "y": 180
+    },
+    "facing=south,phase=damaged": {
+      "model": "voidcraft:block/riptide_core_supercapital_damaged",
+      "y": 180
+    },
+    "facing=west,phase=dormant": {
+      "model": "voidcraft:block/riptide_core_supercapital",
+      "y": 270
+    },
+    "facing=west,phase=selected": {
+      "model": "voidcraft:block/riptide_core_supercapital_selected",
+      "y": 270
+    },
+    "facing=west,phase=charging": {
+      "model": "voidcraft:block/riptide_core_supercapital_charging",
+      "y": 270
+    },
+    "facing=west,phase=engaged": {
+      "model": "voidcraft:block/riptide_core_supercapital_engaged",
+      "y": 270
+    },
+    "facing=west,phase=damaged": {
+      "model": "voidcraft:block/riptide_core_supercapital_damaged",
+      "y": 270
+    }
+  }
+}

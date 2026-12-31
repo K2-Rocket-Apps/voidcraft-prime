@@ -5,6 +5,7 @@ import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.space.BlockCell;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashSet;
 import java.util.Set;
 
 /**
@@ -49,6 +50,10 @@ final class BastionPower {
     private BastionPower() {
     }
 
+    static BlockCell protectedBattery(BlockCell breaker) {
+        return breaker.offset(0, -1, 0);
+    }
+
     static Report route(BastionHull.Build build) {
         int n = BastionHull.NX * BastionHull.NY * BastionHull.NZ;
         byte[] state = new byte[n]; // 0 blocked, 1 structure, 2 air, 3 grid, 4 skin
@@ -75,8 +80,22 @@ final class BastionPower {
                 }
             }
         }
+        // The protected side of a breaker consists of its battery alone. Keep the normal router from building
+        // against any other face of the battery, so the closed breaker remains the only electrical path.
+        Set<BlockCell> switched = new HashSet<>();
+        for (BlockCell breaker : BastionHull.BREAKERS) {
+            BlockCell battery = protectedBattery(breaker);
+            switched.add(battery);
+            for (int[] face : FACES) {
+                BlockCell beside = battery.offset(face[0], face[1], face[2]);
+                if (BastionHull.inGrid(beside.x(), beside.y(), beside.z())) {
+                    state[BastionHull.index(beside.x(), beside.y(), beside.z())] = 0;
+                }
+            }
+        }
         // Grid seeds: every generator is a node of the network it touches; start at the first reactor's floor.
         List<BlockCell> targets = new ArrayList<>(build.powered);
+        targets.removeAll(switched);
         BlockCell centre = new BlockCell(0, 7, -72);
         targets.sort((a, b) -> Integer.compare(dist2(a, centre), dist2(b, centre)));
         boolean[] gridCell = new boolean[n];

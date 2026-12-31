@@ -31,6 +31,10 @@
 # What the real client frame proves is that its framebuffer changes around the impact on the DORSAL face and the
 # shield renderer made impact-disc draws while the ripple was live; it does not prove what the ripple looks like to
 # a player, and says nothing about the USS Cosco.
+# On 2026-12-29 (PR #1068) the CI run passed the pixel oracle (21,696 changed, 19,166 brightened) but its capture timed
+# out. The redone Plasma shield, the default, returns before Legacy's draw and draws no disc, so the Legacy-only probe
+# never counted. The probe now also counts Plasma frames whose shell showed the watched hit (see
+# verification/issue-267-shield-boundary-tnt/README.md); a Plasma frame is still not proof of what a player sees.
 #
 # CI: the `shield-boundary-tnt-live` job in .github/workflows/ci.yml runs it on the shared self-hosted runner, after the
 # dedicated-server smoke and the client/hull evidence, for internal pull requests and authorized manual dispatches,
@@ -62,6 +66,8 @@ observer_destination="modules/voidcraft-adapter-fabric-client/src/main/java/dev/
 render_probe_source="verification/issue-267-shield-boundary-tnt/ShieldBoundaryRenderProbe.java.txt"
 render_probe_destination="modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/shield/ShieldBoundaryRenderProbe.java"
 shield_renderer="modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/shield/ShieldFieldRenderer.java"
+plasma_shield="modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/shield/PlasmaShield.java"
+render_probe_installer="verification/issue-267-shield-boundary-tnt/install-render-probe.py"
 client_bootstrap="modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/VoidcraftClientBootstrap.java"
 
 target_x=8
@@ -89,17 +95,20 @@ restore() {
     rm -f "${render_probe_destination}"
     [ -f "${backup_dir}/client-bootstrap" ] && cp "${backup_dir}/client-bootstrap" "${client_bootstrap}"
     [ -f "${backup_dir}/shield-renderer" ] && cp "${backup_dir}/shield-renderer" "${shield_renderer}"
+    [ -f "${backup_dir}/plasma-shield" ] && cp "${backup_dir}/plasma-shield" "${plasma_shield}"
     rm -rf "${backup_dir}"
 }
 trap restore EXIT
 
 if [ -e "${observer_destination}" ] || [ -e "${render_probe_destination}" ] \
-    || grep -q "ShieldBoundaryObserver.register()" "${client_bootstrap}"; then
+    || grep -q "ShieldBoundaryObserver.register()" "${client_bootstrap}" \
+    || grep -q "ShieldBoundaryRenderProbe" "${shield_renderer}" "${plasma_shield}"; then
     echo "FAIL: a previous shield-boundary observer harness is still installed; restore it first" >&2
     exit 2
 fi
 cp "${client_bootstrap}" "${backup_dir}/client-bootstrap"
 cp "${shield_renderer}" "${backup_dir}/shield-renderer"
+cp "${plasma_shield}" "${backup_dir}/plasma-shield"
 cp "${observer_source}" "${observer_destination}"
 cp "${render_probe_source}" "${render_probe_destination}"
 python3 - "${client_bootstrap}" <<'PY'
@@ -116,24 +125,15 @@ grep -q "ShieldBoundaryObserver.register()" "${client_bootstrap}" || {
     echo "FAIL: could not install the client observer harness" >&2
     exit 2
 }
-python3 - "${shield_renderer}" <<'PY'
-import sys
-path = sys.argv[1]
-text = open(path, encoding="utf-8").read()
-needle = """        } finally {
-            tesselator.end();
-        }
-"""
-replacement = """        } finally {
-            tesselator.end();
-            ShieldBoundaryRenderProbe.record(vertices.size(), disc);
-        }
-"""
-if text.count(needle) != 1:
-    raise SystemExit("shield renderer draw completion was not unique")
-open(path, "w", encoding="utf-8").write(text.replace(needle, replacement, 1))
-PY
-grep -q "ShieldBoundaryRenderProbe.record" "${shield_renderer}" || {
+# Legacy draws a hit as its impact disc. Plasma, the default, has no disc: it lights the hit on its shell, and throws
+# arcs only above ground with motion and flashes allowed. So the probe counts each where it is really drawn. Every
+# anchor must match once or the installer stops the run naming it, and the trap restores both renderers.
+python3 "${render_probe_installer}" "${shield_renderer}" "${plasma_shield}" || {
+    echo "FAIL: could not install the shield renderer draw probe" >&2
+    exit 2
+}
+grep -q "ShieldBoundaryRenderProbe.record" "${shield_renderer}" \
+    && grep -q "ShieldBoundaryRenderProbe.plasmaDrawn" "${plasma_shield}" || {
     echo "FAIL: could not install the shield renderer draw probe" >&2
     exit 2
 }
@@ -408,8 +408,12 @@ PY
 )"
     observer "camera ${camera_x} ${camera_y} ${camera_z} ${twx} ${camera_target_y} ${twz}" \
         || { echo "stop"; return 0; }
-    sleep 2
-    observer "capture 01-dorsal-before-tnt" || { echo "stop"; return 0; }
+    # Taken by the observer once the ship is in the view and the client has nothing left to draw. Two seconds after the
+    # camera was placed, a slow CI client had drawn neither the ship nor most of the ground (runs 51012063687,
+    # 51904365605 and 51927788266), and the frame with the ripple was then compared with an almost empty one.
+    observer "capture-finished 01-dorsal-before-tnt ${twx} ${twy} ${twz}" || { echo "stop"; return 0; }
+    wait_for_client_line "SHIELD-BOUNDARY-OBSERVER CAPTURE 01-dorsal-before-tnt" 90 \
+        || { echo "stop"; return 0; }
 
     mark PRECHARGED
     echo "voidcraftdev inspect shield ${target}"
@@ -442,7 +446,8 @@ PY
     # a few frames, so the frame it grabs has the ripple in it at any machine speed. (A fixed delay after the TNT
     # captured a frame without it on the CI runner: 14 pixels changed, where 11,794 do locally.) The ripple lives
     # about 1.5 s on the client, so the read-back of what it decoded and drew follows the capture, not the other way.
-    observer "capture-live 02-dorsal-external-tnt" || { echo "stop"; return 0; }
+    # It counts only the hit this TNT makes: a fresh impact on the shell in its world column, the target's alone.
+    observer "capture-live 02-dorsal-external-tnt ${twx} ${twz}" || { echo "stop"; return 0; }
     echo "summon minecraft:tnt ${twx} ${moving_y} ${twz} {Fuse:80s,NoGravity:1b,Motion:[0.0d,-6.0d,0.0d]}"
     wait_for_client_line "SHIELD-BOUNDARY-OBSERVER CAPTURE 02-dorsal-external-tnt" 40 \
         || { echo "stop"; return 0; }
@@ -519,8 +524,17 @@ baseline_png="${client_dir}/screenshots/01-dorsal-before-tnt.png"
 impact_png="${client_dir}/screenshots/02-dorsal-external-tnt.png"
 test -s "${baseline_png}" || fail "the real client did not capture its DORSAL baseline"
 test -s "${impact_png}" || fail "the real client did not capture its external-TNT DORSAL frame"
-python3 scripts/shield-boundary-visual-assert.py "${baseline_png}" "${impact_png}" \
-    || fail "the DORSAL field annulus did not change in the real client framebuffer"
+# Kept before they are judged, so a run that fails on them uploads them too.
+mkdir -p "${visual_dir}"
+cp "${baseline_png}" "${visual_dir}/01-dorsal-before-tnt.png"
+cp "${impact_png}" "${visual_dir}/02-dorsal-external-tnt.png"
+grep 'SHIELD-BOUNDARY-OBSERVER' "${client_log}" > "${visual_dir}/client-observer.txt"
+# 200 px: the ripple and the blast's smoke stay inside it in every run looked at.
+python3 scripts/shield-boundary-visual-assert.py --observer-log "${visual_dir}/client-observer.txt" \
+    --still-beyond 200 "${baseline_png}" "${impact_png}" \
+    || fail "the real client DORSAL baseline or impact failed the visual check"
+grep -qE 'SHIELD-BOUNDARY-OBSERVER FINISHED-CAPTURE 01-dorsal-before-tnt .*ship=true drawn=true changed=[0-9.]+$' \
+    "${client_log}" || fail "the real client never held a finished, still view of the ship before the TNT"
 # Both facts are read from the frame that was captured: the observer logs the live ripples and the number of
 # impact-disc draws since arming in the same client tick it grabs the framebuffer. The EFFECTS and RENDERED lines
 # that follow are read a command round trip (about a second, longer on the CI runner) later, after the ripple's
@@ -532,10 +546,6 @@ grep -qE 'SHIELD-BOUNDARY-OBSERVER LIVE-CAPTURE 02-dorsal-external-tnt after [0-
     || fail "the shield renderer did not draw the localized impact disc before the frame was captured (the capture timed out)"
 grep -qE 'SHIELD-BOUNDARY-OBSERVER RENDERED .*flareDraws=[1-9]' "${client_log}" \
     || fail "the shield renderer never completed a localized impact-disc draw"
-mkdir -p "${visual_dir}"
-cp "${baseline_png}" "${visual_dir}/01-dorsal-before-tnt.png"
-cp "${impact_png}" "${visual_dir}/02-dorsal-external-tnt.png"
-grep 'SHIELD-BOUNDARY-OBSERVER' "${client_log}" > "${visual_dir}/client-observer.txt"
 
 python3 - "${log_file}" "${summary_file}" <<'PY'
 import re

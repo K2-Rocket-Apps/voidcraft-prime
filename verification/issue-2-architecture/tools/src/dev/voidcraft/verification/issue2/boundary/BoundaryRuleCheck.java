@@ -179,8 +179,7 @@ public final class BoundaryRuleCheck {
                                 || name.endsWith(".gradle")
                                 || name.endsWith(".accesswidener")
                                 || relative.contains("/META-INF/services/")
-                                || relative.contains("/src/main/resources/")
-                                        && BINARY_ENDINGS.stream().noneMatch(name::endsWith);
+                                || relative.contains("/src/main/resources/");
                     })
                     .sorted()
                     .toList();
@@ -200,6 +199,10 @@ public final class BoundaryRuleCheck {
             boolean test = isTestSource(module, relative);
             // The path itself can carry a name: a service is named by its file, and a data pack by its folder.
             analyseText(rules, module, relative, path, 1, path, test, "PATH", violations);
+            // A binary asset can still be in the wrong registry namespace. Only its contents are opaque.
+            if (BINARY_ENDINGS.stream().anyMatch(resource.getFileName().toString()::endsWith)) {
+                continue;
+            }
             // Read byte for byte: every name a rule looks for is plain ASCII, and a file in another encoding must not
             // stop the scan.
             List<String> lines = Files.readAllLines(resource, StandardCharsets.ISO_8859_1);

@@ -255,6 +255,29 @@ permit voidcraft-adapter-vs        org.valkyrienskies.core.impl.game.ships.ShipD
 # hands it out are the two classes the fix must name; VsPlayerWrapperContractTest pins each assumption against 2.4.11.
 permit voidcraft-adapter-vs        org.valkyrienskies.mod.common.util.MinecraftPlayer
 permit voidcraft-adapter-vs        org.valkyrienskies.mod.mixinducks.world.entity.PlayerDuck
+# ADR-0171 Amendment 8: a ship that has just jumped keeps her chunks with those who watched her go, for a few seconds
+# (VsDepartureWatchMixin, on ChunkManagement.tickChunkLoading's unwatch tasks; the four exact classes only: the
+# injection point is the call to VsiChunkWatchTasks.component2(), named in a string the source check cannot see).
+# VsDepartureWatchContractTest pins the method's shape against 2.4.11.
+permit voidcraft-adapter-vs        org.valkyrienskies.mod.common.world.ChunkManagement
+permit voidcraft-adapter-vs        org.valkyrienskies.core.internal.world.VsiServerShipWorld
+permit voidcraft-adapter-vs        org.valkyrienskies.core.internal.world.chunks.VsiChunkUnwatchTask
+permit voidcraft-adapter-vs        org.valkyrienskies.core.internal.world.chunks.VsiChunkWatchTasks
+# ADR-0171 Amendment 9: a ship's teleport drags nobody, and a position reported in one of her frames is never applied
+# in another. VsTeleportDragMixin names EntityDragger by string; VsShipReportFrameMixin wraps the one ship lookup
+# (VsiQueryableShipData) in VSGamePackets' PacketPlayerShipMotion and PacketEntityShipMotion handlers (a player's
+# report, and a dragged vehicle's) and reads the packet and its VsiPlayer argument. VsTeleportDragContractTest pins
+# them, and the order of the calls round them (VS's MixinMinecraft and MixinMinecraftServer, the core's
+# ShipObjectClientWorld; tests only), against 2.4.11.
+permit voidcraft-adapter-vs        org.valkyrienskies.mod.common.util.EntityDragger
+permit voidcraft-adapter-vs        org.valkyrienskies.mod.common.networking.VSGamePackets
+permit voidcraft-adapter-vs        org.valkyrienskies.mod.common.networking.PacketPlayerShipMotion
+permit voidcraft-adapter-vs        org.valkyrienskies.mod.common.networking.PacketEntityShipMotion
+permit voidcraft-adapter-vs        org.valkyrienskies.core.internal.ships.VsiQueryableShipData
+permit voidcraft-adapter-vs        org.valkyrienskies.core.internal.world.VsiPlayer
+permit-test voidcraft-adapter-vs   org.valkyrienskies.mod.mixin.client.MixinMinecraft
+permit-test voidcraft-adapter-vs   org.valkyrienskies.mod.mixin.server.MixinMinecraftServer
+permit-test voidcraft-adapter-vs   org.valkyrienskies.core.impl.game.ships.ShipObjectClientWorld
 # ADR-0148: keeping a camouflaged or cloaked ship out of an outsider's frame. Valkyrien Skies draws every ship from its
 # own per-ship render lists, and its render events are the one place a ship can be left out of a frame on both of its
 # renderers: VSGameEvents.renderShip (vanilla) and shipsStartRenderingSodium (Sodium). The listeners are typed by the
@@ -283,10 +306,12 @@ permit voidcraft-adapter-vs        org.valkyrienskies.core.impl.config.VSCoreCon
 signature-forbid * org.valkyrienskies         VS_IN_PUBLIC_SIGNATURE
 # The composition root may build on the ship engine's adapter, but only one small package of it may know which engine
 # that is. Every other class there asks dev.voidcraft.bootstrap.engine for its ships, so another engine is a second
-# binding rather than an edit to every hook. The first prefix covers the adapter's client half too. The mixin config is
-# here because the mod ships the adapter's mixins from this module's resources.
+# binding rather than an edit to every hook. The first prefix covers the adapter's client half too. The two
+# mixin configs are here because the mod ships the adapter's mixins from this module's resources. The second holds the
+# one mixin that may be missing beside another mod.
 confine voidcraft-bootstrap dev.voidcraft.adapter.vs dev.voidcraft.bootstrap.engine.vs SHIP_ENGINE_OUTSIDE_BINDING
 confine voidcraft-bootstrap dev.voidcraft.adapter.vs src/main/resources/voidcraft.mixins.json SHIP_ENGINE_OUTSIDE_BINDING
+confine voidcraft-bootstrap dev.voidcraft.adapter.vs src/main/resources/voidcraft.unload-pace.mixins.json SHIP_ENGINE_OUTSIDE_BINDING
 # Only the selector class names the binding, and the binding's own classes name each other.
 confine voidcraft-bootstrap dev.voidcraft.bootstrap.engine.vs dev.voidcraft.bootstrap.engine.ShipEngines SHIP_ENGINE_OUTSIDE_BINDING
 confine voidcraft-bootstrap dev.voidcraft.bootstrap.engine.vs dev.voidcraft.bootstrap.engine.vs SHIP_ENGINE_OUTSIDE_BINDING

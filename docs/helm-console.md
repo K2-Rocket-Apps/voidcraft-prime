@@ -206,16 +206,23 @@ it, and returns to it when sent:
 /helm cruise                    # keep going ahead, level, until told otherwise
 /helm autopilot approach [standoff]
 /helm autopilot follow [standoff]   # standoff in metres, 10 to 2000, 60 by default
-/helm orbit enter [<face> <u> <v>]  # near Earth, the Moon or Mars: be inserted into its upper orbit (Issue #41)
+/helm orbit enter [<face> <u> <v>]  # Earth, the Moon or Mars: fly the interception into its upper orbit (ADR-0181)
 /helm orbit leave                   # in a planet's upper orbit (23.2 km up on Earth): be released into space
 /helm orbit cancel                  # withdraw the request, or cancel the crossing before it moves her
 ```
 
 `/helm orbit` submits `voidcraft:nav.planet_transition` ([ADR-0170](decisions/0170-production-planet-handoff.md)).
-The server decides where she goes, and which body: the one whose surface world she is in, or in space the one whose
-drawn face she is nearest, preferring one whose rendezvous range she is in (290 km above Earth's face, 100 km for the
-Moon, 154 km for Mars; ADR-0170 A6). A warp to one of them asks for this by itself on arrival (ADR-0170 A7), and a
-console still open when a warp moves the ship keeps its operator. A refusal (out of range, wrong region, an engaged autopilot or a tractor link, a
+The server decides which body: the one whose surface world she is in, or in space the one whose capture line she is
+nearest. In space an accepted entry is not a teleport ([ADR-0181](decisions/0181-physical-planetary-approach.md)): the
+server solves an interception onto the body's predicted track from her real thrust, mass, damage and power, engages
+the autopilot in the new INTERCEPT mode, and re-solves it as the body moves. She crosses into upper orbit only when the
+body's capture line physically reaches her, where she is, with her attitude and her own velocity. The panel under the
+console (and in the flight view) shows the status (INTERCEPTING, HOLDING FOR BODY, MANUAL, CAPTURE IMMINENT, NO
+SOLUTION), the distance to the capture line, the closing rate, her speed relative to the body, the ETA and the
+acceleration counted on. A manual key takes the stick and keeps the approach; `/helm orbit enter` again hands it back;
+`/helm orbit cancel` ends it. A hull whose thrusters cannot fly it is refused as INCAPABLE, one the body has passed as
+out of range, and an approach that loses its thrust or its window ends by name. A warp to one of them asks for this
+by itself on arrival (ADR-0170 A7), and a console still open when a warp moves the ship keeps its operator. A refusal (out of range, wrong region, an engaged autopilot or a tractor link, a
 transport in flight, restyled blocks, too many aboard, another crossing in hand) is named in a panel at the top of
 the screen, which also shows each stage of the crossing and its progress, and on the loading screen while the world
 changes. Climbing past 46,528 m above a face releases her into space on its own.
@@ -261,7 +268,7 @@ one gravity straight up in the world, on top of whatever the key asks for, so:
   **In Fine Hover, in clear air, the 10 m/s rises** ([ADR-0170](decisions/0170-production-planet-handoff.md)
   Amendment 1, `ClearAirCorridor`): above the world's build height and 256 m (y 576 in the Overworld), where no block
   can stand, a held Up or Down flies `min(200, sqrt(10² + 2·B·h))` m/s at `h` metres above that floor, a braking curve
-  that brings a descending hull back to 10 m/s exactly at the floor, so a descent from an orbital insertion at 44 km
+  that brings a descending hull back to 10 m/s exactly at the floor, so a descent from the capture line at 46 km
   takes about six minutes and lands at 10 m/s. `B` is at most 1 m/s² and never more than half the lift she has to
   spare (a hull with none keeps 10 m/s). Full power ignores it, the autopilot does not fly it, and space is unchanged.
   `inspect flight` line `1a nav:` ends `climbLimit=` with the limit where she is.

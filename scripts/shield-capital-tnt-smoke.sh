@@ -19,6 +19,8 @@ observer_destination="modules/voidcraft-adapter-fabric-client/src/main/java/dev/
 render_probe_source="verification/issue-267-shield-boundary-tnt/ShieldBoundaryRenderProbe.java.txt"
 render_probe_destination="modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/shield/ShieldBoundaryRenderProbe.java"
 shield_renderer="modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/shield/ShieldFieldRenderer.java"
+plasma_shield="modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/shield/PlasmaShield.java"
+render_probe_installer="verification/issue-267-shield-boundary-tnt/install-render-probe.py"
 client_bootstrap="modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/VoidcraftClientBootstrap.java"
 player="ShieldWitness"
 display_number="${SHIELD_BOUNDARY_DISPLAY:-:98}"
@@ -37,30 +39,30 @@ restore() {
     rm -f "${observer_destination}" "${render_probe_destination}"
     [ -f "${backup_dir}/client-bootstrap" ] && cp "${backup_dir}/client-bootstrap" "${client_bootstrap}"
     [ -f "${backup_dir}/shield-renderer" ] && cp "${backup_dir}/shield-renderer" "${shield_renderer}"
+    [ -f "${backup_dir}/plasma-shield" ] && cp "${backup_dir}/plasma-shield" "${plasma_shield}"
     rm -rf "${backup_dir}"
 }
 trap restore EXIT
-if [ -e "${observer_destination}" ] || [ -e "${render_probe_destination}" ]; then
+if [ -e "${observer_destination}" ] || [ -e "${render_probe_destination}" ] \
+    || grep -q 'ShieldBoundaryRenderProbe' "${shield_renderer}" "${plasma_shield}"; then
     echo 'A shield observer is already installed' >&2
     exit 2
 fi
 cp "${client_bootstrap}" "${backup_dir}/client-bootstrap"
 cp "${shield_renderer}" "${backup_dir}/shield-renderer"
+cp "${plasma_shield}" "${backup_dir}/plasma-shield"
 cp "${observer_source}" "${observer_destination}"
 cp "${render_probe_source}" "${render_probe_destination}"
-python3 - "${client_bootstrap}" "${shield_renderer}" <<'PY'
+python3 - "${client_bootstrap}" <<'PY'
 import sys
-bootstrap, renderer = sys.argv[1:]
+bootstrap = sys.argv[1]
 text = open(bootstrap, encoding='utf-8').read()
 needle = 'public void onInitializeClient() {'
 assert text.count(needle) == 1
 open(bootstrap, 'w', encoding='utf-8').write(text.replace(needle, needle + '\n        ShieldBoundaryObserver.register();', 1))
-text = open(renderer, encoding='utf-8').read()
-needle = '        } finally {\n            tesselator.end();\n        }\n'
-assert text.count(needle) == 1
-open(renderer, 'w', encoding='utf-8').write(text.replace(needle,
-    '        } finally {\n            tesselator.end();\n            ShieldBoundaryRenderProbe.record(vertices.size(), disc);\n        }\n', 1))
 PY
+# The same probe as the shield-boundary smoke: Legacy's impact disc, and Plasma's shell lit by the watched hit.
+python3 "${render_probe_installer}" "${shield_renderer}" "${plasma_shield}"
 server_port="$(python3 - <<'PY'
 import socket
 with socket.socket() as s:
@@ -150,7 +152,7 @@ PY
     sleep 6
     observer "camera $((sx + 25)) ${camera_y} $((sz + 25)) ${sx} $((sy + 118)) ${sz}" || { echo stop; return; }
     observer 'capture 01-tempest-before-tnt' || { echo stop; return; }
-    observer 'capture-live 02-tempest-first-tnt' || { echo stop; return; }
+    observer "capture-live 02-tempest-first-tnt ${sx} ${sz}" || { echo stop; return; }
     echo 'say SHIELD-CAPITAL-FIRST'
     echo "summon minecraft:tnt ${sx} ${impact_y} ${sz} {Fuse:80s,NoGravity:1b,Motion:[0.0d,-6.0d,0.0d]}"
     wait_for_client_line 'SHIELD-BOUNDARY-OBSERVER CAPTURE 02-tempest-first-tnt' 45 || true
@@ -159,7 +161,7 @@ PY
     echo "voidcraftdev inspect shield ${ship}"
     sleep 5
     observer 'capture 03-tempest-near-blast-before' || { echo stop; return; }
-    observer 'capture-live 04-tempest-near-blast' || { echo stop; return; }
+    observer "capture-live 04-tempest-near-blast ${sx} ${sz}" || { echo stop; return; }
     echo 'say SHIELD-CAPITAL-NEAR-BLAST'
     # Above this plate the elongated ellipse slopes below its crown. The TNT
     # is outside that local shell and within four metres of it, far above hull.
@@ -207,7 +209,7 @@ PY
     observer "camera $((blast_x + 16)) ${camera_endeavour_y} $((blast_z + 16)) ${blast_x} ${blast_y} ${blast_z}" \
         || { echo stop; return; }
     observer 'capture 07-endeavour-before' || { echo stop; return; }
-    observer 'capture-live 08-endeavour-near-blast' || { echo stop; return; }
+    observer "capture-live 08-endeavour-near-blast ${blast_x} ${blast_z}" || { echo stop; return; }
     echo 'say SHIELD-ENDEAVOUR-NEAR-BLAST'
     echo "summon minecraft:tnt ${blast_x} ${blast_y} ${blast_z} {Fuse:0s,NoGravity:1b}"
     wait_for_client_line 'SHIELD-BOUNDARY-OBSERVER CAPTURE 08-endeavour-near-blast' 45 || true
@@ -215,7 +217,7 @@ PY
     observer rendered || true
     echo "voidcraftdev inspect shield ${endeavour}"
     sleep 3
-    observer 'capture-live 09-endeavour-falling-tnt' || { echo stop; return; }
+    observer "capture-live 09-endeavour-falling-tnt ${blast_x} ${blast_z}" || { echo stop; return; }
     echo 'say SHIELD-ENDEAVOUR-FALLING'
     echo "summon minecraft:tnt ${blast_x} $((blast_y + 30)) ${blast_z} {Fuse:80s,NoGravity:1b,Motion:[0.0d,-6.0d,0.0d]}"
     wait_for_client_line 'SHIELD-BOUNDARY-OBSERVER CAPTURE 09-endeavour-falling-tnt' 45 || true
@@ -233,7 +235,7 @@ PY
     sleep 25
     echo "voidcraftdev inspect shield ${endeavour}"
     observer 'capture 10-endeavour-recovered-before' || { echo stop; return; }
-    observer 'capture-live 11-endeavour-recovered-blast' || { echo stop; return; }
+    observer "capture-live 11-endeavour-recovered-blast ${blast_x} ${blast_z}" || { echo stop; return; }
     echo 'say SHIELD-ENDEAVOUR-RECOVERED-BLAST'
     echo "summon minecraft:tnt ${blast_x} ${blast_y} ${blast_z} {Fuse:0s,NoGravity:1b}"
     wait_for_client_line 'SHIELD-BOUNDARY-OBSERVER CAPTURE 11-endeavour-recovered-blast' 45 || true

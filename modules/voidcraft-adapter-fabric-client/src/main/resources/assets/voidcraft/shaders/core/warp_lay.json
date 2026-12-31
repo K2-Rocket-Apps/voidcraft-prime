@@ -1,0 +1,42 @@
+{
+    "blend": {
+        "func": "add",
+        "srcrgb": "srcalpha",
+        "dstrgb": "1-srcalpha"
+    },
+    "vertex": "voidcraft:warp_picture",
+    "fragment": "voidcraft:warp_lay",
+    "attributes": [
+        "Position"
+    ],
+    "samplers": [
+        {
+            "name": "Hull"
+        },
+        {
+            "name": "HullDepth"
+        },
+        {
+            "name": "Depth"
+        }
+    ],
+    "uniforms": [
+        {
+            "name": "Reach",
+            "type": "float",
+            "count": 2,
+            "values": [
+                0.0,
+                0.0
+            ]
+        },
+        {
+            "name": "Amount",
+            "type": "float",
+            "count": 1,
+            "values": [
+                0.0
+            ]
+        }
+    ]
+}
