@@ -128,7 +128,8 @@ if __name__=='__main__':
             if name=='client': wait(lambda:(run/'joined1').exists())
         wait(lambda:all((run/x).exists() for x in ('joined1','joined2')))
         for cmd in [
-            'gamerule doMobSpawning false','gamerule sendCommandFeedback false','time set 18000',
+            'gamerule doMobSpawning false','kill @e[type=minecraft:slime]',
+            'gamerule sendCommandFeedback false','time set 18000',
             'tp AegisPilot 0.5 -60 0.5 0 0','tp AegisLens 0.5 -60 6.5 180 6',
             'execute as AegisPilot at @s run function voidcraft:ax07_range','kill @e[type=minecraft:iron_golem]',
             'tp AegisPilot 0.5 96 0.5 0 0','tp AegisLens 0.5 96 6.5 180 6',
@@ -174,6 +175,7 @@ if __name__=='__main__':
             wait(lambda:(run/'arrow').exists())
             command('summon minecraft:arrow 0.5 97 4.5 {Motion:[0.0d,0.0d,-1.35d],damage:2.0d}')
             wait(lambda:(run/'blast').exists())
+            command('tp AegisLens 0.5 96 10.5 180 5')
             command('execute at AegisPilot run summon minecraft:tnt ~ ~ ~3 {Fuse:10s}')
         wait(lambda:all((run/x).exists() for x in ('end1','end2')))
         command('data get entity AegisPilot Health')

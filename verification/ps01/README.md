@@ -80,3 +80,23 @@ CPU wall time. The latter includes driver stalls and excludes asynchronous GPU
 completion. Network figures exclude the spectator and TCP headers. Measurements include
 the rest of the loaded game and diagnostic logging. The one-machine loopback fixture
 cannot establish R710 acceptance or wide-area latency.
+
+## Initial local measurements
+
+The [raw CSV](scale-7fa0aa10.csv) is from 7fa0aa10, before grouped impact rendering,
+the third mesh level and the revised transaction bridge. This Windows workstation
+has a Ryzen 7 8845HS and both an RTX 4070 Laptop and Radeon 780M. Other Java workloads
+were active. Each process had a 3 GiB maximum heap and four JVM processors. The table
+shows the combat windows, each at least 180 ticks. Every volley hit every holder.
+
+| Fields | Contacts | Median tick ms | p95 tick ms | Observer FPS | p95 field submission ms | Aggregate bytes/s to holders |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 6 | 7.72 | 26.69 | 75.6 | 2.47 | 816 |
+| 10 | 60 | 12.92 | 31.91 | 26.8 | 4.04 | 22,514 |
+| 25 | 150 | 18.57 | 65.01 | 10.5 | 10.39 | 117,227 |
+| 50 | 300 | 26.99 | 76.34 | 5.7 | 13.03 | 439,340 |
+
+Both 25 and 50 exceeded a 50 ms tick at p95. These short samples have no unloaded
+control and cannot isolate the cost of the projector. No R710 sign-off is implied.
+Run `python verification/ps01/distance.py` to reproduce the additional 16 m mesh
+from the approved reduced meshes. The script preserves both nearer levels verbatim.

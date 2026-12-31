@@ -2883,6 +2883,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
                             return handle.isAvailable()
                                     && nullstarDetonations.submitSplash(key, handle.orElseThrow(), cell, eu);
                         });
+        // A separate crew sweep cannot spend through a ship boundary. The ship's own wave
+        // share must resolve those shields and cells first. Recheck survivors on later sweeps.
+        nullstarWaves.useCrewExposure((dimension, from, to) ->
+                dev.voidcraft.domain.ship.ShipSegmentSweep.firstField(ships.locator(), ships.state(),
+                        shields.fieldLookup(), dimension, from, to, ignored -> true).isEmpty()
+                && dev.voidcraft.domain.ship.ShipSegmentSweep.firstContact(ships.locator(), ships.state(),
+                        ships.blocks(), dimension, from, to, ignored -> true).isEmpty());
         nullstarWaves.useEndHook(nullstarDetonations::waveEnded);
         nullstarDetonations.useWaves(nullstarWaves);
         // ADR-0151: flash / shockwave progress / end packets to nearby clients.

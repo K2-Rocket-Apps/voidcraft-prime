@@ -50,6 +50,7 @@ def string(s):
     return vi(len(data))+data
 ids={}
 bots=[]
+shutting_down=False
 class Holder:
     def __init__(self,i):
         self.name=f'PSBot{i:02d}'
@@ -98,6 +99,7 @@ class Holder:
                     self.changes+=1
                     if struct.unpack('>i',data[22:26])[0]>0: self.hits+=1
         except Exception as e:
+            if shutting_down: return
             self.failure=repr(e)
             print(self.name,self.failure,flush=True)
     def activate(self):
@@ -182,6 +184,7 @@ try:
         sample(n,False)
         sample(n,True)
 finally:
+    shutting_down=True
     if procs and procs[0].poll() is None:
         command('stop')
         try: procs[0].wait(timeout=35)

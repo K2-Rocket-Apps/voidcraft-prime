@@ -93,7 +93,7 @@ final class Aegis {
                 client.execute(() -> {
                     var old = views.get(id);
                     if (old != null && old.actor.getUUID().equals(uuid)) {
-                        old.silence();
+                        old.dispose();
                         views.remove(id);
                     }
                 });
@@ -170,7 +170,7 @@ final class Aegis {
     static Aegis view(AbstractClientPlayer p) {
         var v = views.get(p.getId());
         if (v == null || v.actor != p) {
-            if (v != null) v.silence();
+            if (v != null) v.dispose();
             v = new Aegis(p);
             views.put(p.getId(),v);
         }
@@ -178,7 +178,7 @@ final class Aegis {
     }
 
     static void clear() {
-        views.values().forEach(Aegis::silence);
+        views.values().forEach(Aegis::dispose);
         views.clear();
     }
 
@@ -235,6 +235,11 @@ final class Aegis {
         return s;
     }
 
+    void dispose() {
+        impacts.clear();
+        silence();
+    }
+
     void silence() {
         if (loop != null) Minecraft.getInstance().getSoundManager().stop(loop);
         loop = null;
@@ -257,7 +262,7 @@ final class Aegis {
             if (p.isRemoved() || p.level() != mc.level || (p != mc.player && p.isInvisibleTo(mc.player))
                     || tick - v.seen > 36
                     || !(matches(p,p.getMainHandItem()) || matches(p,p.getOffhandItem()))) {
-                v.silence();
+                v.dispose();
                 return true;
             }
             v.animate();
@@ -410,6 +415,8 @@ final class Aegis {
         if (rig==null) return;
         var pose=sample(partial);
         var consumer=buffers.getBuffer(atlas);
+        boolean distant = !full && actor.distanceToSqr(
+                Minecraft.getInstance().gameRenderer.getMainCamera().getPosition()) > 16 * 16;
         float t=tick+partial;
         float glow=.19f+.76f*pose.power+.05f*(float)Math.sin(t*.27);
         int rgb=(int)(255*glow)*0x010101;
@@ -423,7 +430,7 @@ final class Aegis {
                 stack.translate(dist*Math.cos(a),dist*Math.sin(a),.003*pose.open);
             }
             var m=stack.last();
-            var l=full?rig[i].full():rig[i].reduced();
+            var l = full ? rig[i].full() : distant ? rig[i].distant() : rig[i].reduced();
             int spill=Math.max(light & 65535,130) | (light & 0xffff0000);
             PhaserMeshRenderer.emit(consumer,m.pose(),m.normal(),l,0,l.litTriangles(),spill,
                     OverlayTexture.NO_OVERLAY,0xffffff,-1,-1);

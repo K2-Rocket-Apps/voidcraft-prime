@@ -179,7 +179,7 @@ public final class FabricEntityImpact implements EntityImpactPort {
                 continue;
             }
             Vec3 at = body.position();
-            if (at.distanceToSqr(mid) > radiusSq) {
+            if (at.distanceToSqr(mid) > radiusSq || !clear(level, mid, body.getBoundingBox().getCenter(), body)) {
                 continue;
             }
             int capacity = effect == PersonnelEffect.STUN
@@ -218,13 +218,13 @@ public final class FabricEntityImpact implements EntityImpactPort {
             if (!struckAtAll(player, Optional.empty(), provenance, attacker)) continue;
             var to = player.getBoundingBox().getCenter();
             double distance = from.distanceTo(to);
-            if (distance > radius + 1.5 || distance <= 0) continue;
+            if (distance > radius + 1.5 || distance <= 0 || !clear(world, from, to, player)) continue;
             var contact = AegisServer.contact(player, from, to);
             if (contact.isPresent()) {
                 var body = contact.get().body();
                 double entry = distance * body.entry() / radius;
                 if (entry <= 1) result.add(new BodyHit(new BodyInterception.Body(body.id(), entry,
-                        body.capacity(), body.field()), contact.get().point()));
+                        body.capacity(), body.field()), contact.get().point(), new WorldPoint(to.x, to.y, to.z)));
             }
             if (distance <= radius) {
                 int capacity = Math.max(1, lethalEnergy(player, source(world, attacker, centre, true)));
@@ -234,6 +234,24 @@ public final class FabricEntityImpact implements EntityImpactPort {
         }
         result.sort(Comparator.comparingDouble(hit -> hit.body().entry()));
         return List.copyOf(result.subList(0, Math.min(result.size(), PersonnelCombatTuning.MAX_BODIES_PER_SHOT)));
+    }
+
+    /** Clip short loaded segments only. Never bring a missed or unloaded section into memory for a blast. */
+    private static boolean clear(ServerLevel world, Vec3 from, Vec3 to, LivingEntity victim) {
+        double distance = from.distanceTo(to);
+        if (!Double.isFinite(distance) || distance > 1024) return false;
+        int pieces = Math.max(1, (int) Math.ceil(distance / 16));
+        for (int i = 0; i < pieces; i++) {
+            Vec3 a = from.lerp(to, (double) i / pieces);
+            Vec3 b = from.lerp(to, (double) (i + 1) / pieces);
+            if (!world.hasChunksAt(net.minecraft.core.BlockPos.containing(a),
+                    net.minecraft.core.BlockPos.containing(b))) return false;
+            var clip = new net.minecraft.world.level.ClipContext(a, b,
+                    net.minecraft.world.level.ClipContext.Block.COLLIDER,
+                    net.minecraft.world.level.ClipContext.Fluid.NONE, victim);
+            if (world.clip(clip).getType() != net.minecraft.world.phys.HitResult.Type.MISS) return false;
+        }
+        return true;
     }
 
     @Override
@@ -257,6 +275,15 @@ public final class FabricEntityImpact implements EntityImpactPort {
             LOG.warn("Radial body strike failed after {} EU field absorption", absorbed, failed);
         }
         return absorbed;
+    }
+
+    @Override
+    public Optional<FieldDebit> reserve(DimensionKey dimension, BodyInterception.Share share, boolean heavy) {
+        var world = level(dimension);
+        if (world == null || !(world.getEntity((int) share.body().id()) instanceof ServerPlayer player)) {
+            return Optional.empty();
+        }
+        return AegisServer.reserve(player, share, heavy);
     }
 
     @Override

@@ -40,6 +40,31 @@ public final class VanillaExplosionIngressBridge {
     private static final ThreadLocal<ShieldDetonation> SHIELD_DETONATION = new ThreadLocal<>();
     private static final ThreadLocal<WorldWarhead> WORLD_WARHEAD = new ThreadLocal<>();
 
+    /** The same source may have no entity, or its owner may be far from the detonation. */
+    public record Exposure(net.minecraft.world.damagesource.DamageSource source, WorldPoint centre,
+            float radius, Optional<ExternalExplosionIngress.BlastOverride> warhead) {}
+
+    private static final ThreadLocal<Exposure> EXPOSURE = new ThreadLocal<>();
+
+    public static Optional<Exposure> exposure(net.minecraft.world.damagesource.DamageSource source) {
+        return Optional.ofNullable(EXPOSURE.get()).filter(context -> context.source() == source);
+    }
+
+    public static boolean duringExposure(ServerLevel level, net.minecraft.world.damagesource.DamageSource source,
+            WorldPoint centre, float radius, java.util.function.BooleanSupplier hurt) {
+        var previous = EXPOSURE.get();
+        var warhead = WORLD_WARHEAD.get();
+        boolean nativeHit = warhead != null && warhead.matches(level, centre.x(), centre.y(), centre.z(), radius);
+        EXPOSURE.set(new Exposure(source, centre, radius,
+                nativeHit ? Optional.of(warhead.override()) : Optional.empty()));
+        try {
+            return hurt.getAsBoolean();
+        } finally {
+            if (previous == null) EXPOSURE.remove();
+            else EXPOSURE.set(previous);
+        }
+    }
+
     private VanillaExplosionIngressBridge() {
     }
 

@@ -27,8 +27,9 @@ with (out/'capture.csv').open('w',newline='') as file:
 def get(v,t):
     i=min(rows[v],key=lambda r:abs(r[2]-t))[0]
     return raw[v][i,::-1]
+duration = int(min(r[-1][2] for r in rows.values()))
 for t in [52,150,275,317,340,398,430,448,572,606,823,1026,1214,1355,1432,1510]:
-    if t > min(r[-1][2] for r in rows.values()): continue
+    if t > duration: continue
     for v in rows:
         Image.fromarray(get(v,t)).save(out/f'{v}-{t}.png')
 for split in [False,True]:
@@ -36,7 +37,7 @@ for split in [False,True]:
     p=subprocess.Popen([ff,'-v','error','-y','-f','rawvideo','-pixel_format','rgb24','-video_size',
         '2560x720' if split else '1280x720','-framerate','20','-i','-','-c:v','libx264','-threads','4',
         '-preset','veryfast','-crf','16','-pix_fmt','yuv420p','-movflags','+faststart',str(path)],stdin=subprocess.PIPE)
-    for t in range(int(min(r[-1][2] for r in rows.values()))):
+    for t in range(duration):
         frame=np.hstack([get(v,t) for v in rows]) if split else get(
             'observer' if 110<=t<205 or 300<=t<330 or 380<=t<419 or 480<=t<590 or 796<=t<875 or 1001<=t<1071 or 1200<=t<1240 or 1340<=t<1450 else 'client',t)
         p.stdin.write(frame.tobytes())

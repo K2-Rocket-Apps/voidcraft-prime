@@ -222,7 +222,7 @@ public final class PersonalWeaponSystem {
                     if (shot.probe()) return true;
                     boolean paid = entities.commit(dimension, share, shot.setting().effect(), from,
                             shot.provenance(), false, shot.annihilator());
-                    return paid || share.body().field().isEmpty();
+                    return paid;
                 });
         int bodiesStruck = (int) shared.shares().stream().filter(s -> s.body().field().isEmpty()).count();
         Optional<WorldPoint> first = shared.shares().stream()

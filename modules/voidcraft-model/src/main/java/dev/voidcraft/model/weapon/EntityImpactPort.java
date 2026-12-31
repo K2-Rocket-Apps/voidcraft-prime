@@ -22,9 +22,15 @@ public interface EntityImpactPort {
      *
      * @param body its identity, entry along the segment and capacity
      * @param point where the segment enters its hitbox, world space
+     * @param ownerPoint shared position for assigning radial contacts to one hull and distance band
      */
-    record BodyHit(BodyInterception.Body body, WorldPoint point) {
+    record BodyHit(BodyInterception.Body body, WorldPoint point, WorldPoint ownerPoint) {
+        public BodyHit(BodyInterception.Body body, WorldPoint point) {
+            this(body, point, point);
+        }
+
         public BodyHit {
+            Objects.requireNonNull(ownerPoint, "ownerPoint");
             Objects.requireNonNull(body, "body");
             Objects.requireNonNull(point, "point");
         }
@@ -86,6 +92,16 @@ public interface EntityImpactPort {
     default int radial(DimensionKey dimension, long id, int eu, WorldPoint origin,
             Optional<DamageProvenance> provenance) {
         return strike(dimension, id, eu, PersonnelEffect.LETHAL, origin, provenance, true) ? eu : 0;
+    }
+
+    /** A provisional debit must be reversible until the enclosing hull plan has committed. */
+    interface FieldDebit {
+        void rollback();
+        void publish();
+    }
+
+    default Optional<FieldDebit> reserve(DimensionKey dimension, BodyInterception.Share share, boolean heavy) {
+        return Optional.empty();
     }
 
     default boolean valid(DimensionKey dimension, BodyInterception.Share share) {

@@ -87,6 +87,17 @@ public final class NullstarWaveScheduler implements NullstarWaveRequest.Sink {
         void waveEnded(ProjectileKey key, TickStamp now);
     }
 
+    @FunctionalInterface
+    public interface CrewExposure {
+        boolean clear(DimensionKey dimension, WorldPoint from, WorldPoint to);
+    }
+
+    private CrewExposure exposure = (dimension, from, to) -> true;
+
+    public void useCrewExposure(CrewExposure value) {
+        exposure = Objects.requireNonNull(value, "value");
+    }
+
     private final WorldBlockImpactPort world;
     private final EntityImpactPort entities;
     private final MaterialCatalog catalog;
@@ -385,6 +396,12 @@ public final class NullstarWaveScheduler implements NullstarWaveRequest.Sink {
             }
             long id = hit.body().id();
             if (w.struck.contains(id)) {
+                continue;
+            }
+            try {
+                if (!centre.equals(hit.point()) && !exposure.clear(dim, centre, hit.point())) continue;
+            } catch (RuntimeException unavailable) {
+                countFault();
                 continue;
             }
             int eu = (int) Math.min(w.ledger.pool(), hit.body().capacity());

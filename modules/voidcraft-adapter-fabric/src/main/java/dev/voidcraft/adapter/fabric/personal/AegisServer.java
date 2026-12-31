@@ -133,18 +133,18 @@ public final class AegisServer {
     }
 
     /** Sweep ordinary arrows before the vanilla hitbox test, including slow shots and grazes. */
-    public static boolean intercept(net.minecraft.world.entity.projectile.AbstractArrow arrow) {
+    public static int intercept(net.minecraft.world.entity.projectile.AbstractArrow arrow, int paidBefore) {
         if (held.isEmpty() || arrow.isRemoved() || arrow.isNoPhysics()
                 || !(arrow.level() instanceof net.minecraft.server.level.ServerLevel level)
                 || !(arrow instanceof net.minecraft.world.entity.projectile.Arrow
-                        || arrow instanceof net.minecraft.world.entity.projectile.SpectralArrow)) return false;
+                        || arrow instanceof net.minecraft.world.entity.projectile.SpectralArrow)) return paidBefore;
         Vec3 motion = arrow.getDeltaMovement();
         double speed = motion.length();
-        if (speed < .001 || speed > 32 || !Double.isFinite(speed)) return false;
+        if (speed < .001 || speed > 32 || !Double.isFinite(speed)) return paidBefore;
         var from = arrow.position();
         var end = from.add(motion);
         if (!level.hasChunksAt(net.minecraft.core.BlockPos.containing(from),
-                net.minecraft.core.BlockPos.containing(end))) return false;
+                net.minecraft.core.BlockPos.containing(end))) return paidBefore;
         var wall = level.clip(new net.minecraft.world.level.ClipContext(from, end,
                 net.minecraft.world.level.ClipContext.Block.COLLIDER,
                 net.minecraft.world.level.ClipContext.Fluid.NONE, arrow));
@@ -162,9 +162,10 @@ public final class AegisServer {
             var body = e.getBoundingBox().inflate(.3).clip(from, stop);
             if (body.isPresent()) first = Math.min(first, from.distanceTo(body.get()) / from.distanceTo(stop));
         }
-        if (candidates.isEmpty()) return false;
-        int damage = (int) Math.ceil((float) speed * arrow.getBaseDamage());
-        if (damage <= 0) return false;
+        if (candidates.isEmpty()) return paidBefore;
+        double damage = Math.ceil((float) speed * arrow.getBaseDamage())
+                - PersonnelCombatTuning.healthFor(paidBefore);
+        if (damage <= 0 || !Double.isFinite(damage)) return paidBefore;
         var shares = BodyInterception.distribute(PersonnelCombatTuning.energyFor(damage),
                 candidates.stream().map(EntityImpactPort.BodyHit::body).toList(), first);
         int paid = 0;
@@ -173,14 +174,9 @@ public final class AegisServer {
                 paid += share.absorbed();
             }
         }
-        if (paid == 0) return false;
-        double left = damage - PersonnelCombatTuning.healthFor(paid);
-        if (left <= 0) {
-            arrow.discard();
-            return true;
-        }
-        arrow.setBaseDamage(left / (float) speed);
-        return false;
+        if (paid == 0) return paidBefore;
+        if (damage <= PersonnelCombatTuning.healthFor(paid)) arrow.discard();
+        return (int) Math.min(Integer.MAX_VALUE, (long) paidBefore + paid);
     }
 
     /** Only physical vanilla sources. Voidcraft types already went through the EU ledger. */
@@ -189,8 +185,19 @@ public final class AegisServer {
                 || p.isInvulnerable() || p.getAbilities().invulnerable || p.isSpectator()) return amount;
         if (source.getEntity() instanceof ServerPlayer attacker && !attacker.canHarmPlayer(p)) return amount;
         Vec3 from;
+        int incoming = PersonnelCombatTuning.energyFor(amount);
+        boolean nativeHit = false;
         if (source.is(DamageTypeTags.IS_EXPLOSION)) {
-            from = source.getSourcePosition();
+            var exposure = dev.voidcraft.adapter.fabric.damage.VanillaExplosionIngressBridge.exposure(source);
+            from = exposure.map(context -> new Vec3(context.centre().x(), context.centre().y(),
+                    context.centre().z())).orElseGet(source::getSourcePosition);
+            if (exposure.isPresent() && exposure.get().warhead().isPresent()) {
+                // Use vanilla's actual distance and occlusion result as a fraction of the native warhead.
+                var context = exposure.get();
+                double fraction = Math.min(1, amount / (1 + 14.0 * context.radius()));
+                incoming = (int) Math.ceil(fraction * context.warhead().orElseThrow().energy());
+                nativeHit = true;
+            }
         } else if (source.is(DamageTypeTags.IS_PROJECTILE) && source.getDirectEntity() instanceof Projectile shot) {
             if (shot instanceof net.minecraft.world.entity.projectile.Arrow
                     || shot instanceof net.minecraft.world.entity.projectile.SpectralArrow) return amount;
@@ -203,8 +210,9 @@ public final class AegisServer {
         var hit = contact(p, from, p.getBoundingBox().getCenter());
         if (hit.isEmpty()) return amount;
         var body = hit.get().body();
-        int eu = Math.min(body.capacity(), PersonnelCombatTuning.energyFor(amount));
+        int eu = Math.min(body.capacity(), incoming);
         if (eu < 1 || !apply(p, new BodyInterception.Share(body, eu), true, false)) return amount;
+        if (nativeHit) return amount * (incoming - eu) / incoming;
         return Math.max(0, amount - PersonnelCombatTuning.healthFor(eu));
     }
 
@@ -227,28 +235,54 @@ public final class AegisServer {
                 || share.body().capacity() != l.state.available()) {
             return false;
         }
-        if (commit) {
-            var point = part.point();
-            var frame = l.frame();
-            var at = frame.local(new Vec3(point.x(), point.y(), point.z()));
-            l.state = l.state.absorb(share.absorbed(), rules);
-            ProjectorItem.save(l.item, l.state);
-            if (l.state.unlockAt() > l.now() || l.state.tripped()) {
-                WearerLock.get(p).block(p, Math.max(l.state.unlockAt(),
-                        l.now() + (l.state.heat() - rules.reset() + rules.cooling() - 1) / rules.cooling()));
-            }
-            if (PersonalWeaponServer.DIAGNOSTICS) {
-                org.slf4j.LoggerFactory.getLogger("voidcraft/aegis").info(
-                        "PS01 absorbed={} remaining={} cell={} heat={} state={} at={}", share.absorbed(),
-                        l.state.field(), l.state.charge(), l.state.heat(), l.state.phase(rules), point);
-            }
-            try {
-                l.send(share.absorbed(), heavy, frame.shape().direction(at));
-            } catch (RuntimeException lost) {
-                org.slf4j.LoggerFactory.getLogger("voidcraft/aegis").warn("Lost field presentation", lost);
-            }
-        }
+        if (commit) reserve(l, share, heavy).publish();
         return true;
+    }
+
+    static Optional<EntityImpactPort.FieldDebit> reserve(ServerPlayer p, BodyInterception.Share share, boolean heavy) {
+        if (!apply(p, share, false, heavy)) return Optional.empty();
+        return Optional.of(reserve(held.get(p.getUUID()), share, heavy));
+    }
+
+    private static EntityImpactPort.FieldDebit reserve(Lease l, BodyInterception.Share share, boolean heavy) {
+        var point = share.body().field().orElseThrow().point();
+        var frame = l.frame();
+        var direction = frame.shape().direction(frame.local(new Vec3(point.x(), point.y(), point.z())));
+        var before = l.state;
+        var after = before.absorb(share.absorbed(), rules);
+        l.state = after;
+        ProjectorItem.save(l.item, after);
+        return new EntityImpactPort.FieldDebit() {
+            private boolean closed;
+
+            @Override
+            public void rollback() {
+                if (closed) return;
+                closed = true;
+                l.state = before;
+                ProjectorItem.save(l.item, before);
+            }
+
+            @Override
+            public void publish() {
+                if (closed) return;
+                closed = true;
+                if (after.unlockAt() > l.now() || after.tripped()) {
+                    WearerLock.get(l.owner).block(l.owner, Math.max(after.unlockAt(),
+                            l.now() + (after.heat() - rules.reset() + rules.cooling() - 1) / rules.cooling()));
+                }
+                if (PersonalWeaponServer.DIAGNOSTICS) {
+                    org.slf4j.LoggerFactory.getLogger("voidcraft/aegis").info(
+                            "PS01 absorbed={} remaining={} cell={} heat={} state={} at={}", share.absorbed(),
+                            after.field(), after.charge(), after.heat(), after.phase(rules), point);
+                }
+                try {
+                    if (l.valid(l.owner)) l.send(share.absorbed(), heavy, direction);
+                } catch (RuntimeException lost) {
+                    org.slf4j.LoggerFactory.getLogger("voidcraft/aegis").warn("Lost field presentation", lost);
+                }
+            }
+        };
     }
 
     private static final class Lease {

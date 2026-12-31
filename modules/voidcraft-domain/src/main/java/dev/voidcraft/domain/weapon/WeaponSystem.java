@@ -870,10 +870,10 @@ public final class WeaponSystem {
                     try {
                         boolean paid = entities.commit(dimension, share, PersonnelEffect.LETHAL, from,
                                 provenance, true, false);
-                        return paid || share.body().field().isEmpty();
+                        return paid;
                     } catch (RuntimeException failed) {
                         recordEntityFailure();
-                        return share.body().field().isEmpty();
+                        return false;
                     }
                 });
     }

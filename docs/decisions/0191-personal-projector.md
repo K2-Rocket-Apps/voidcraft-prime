@@ -23,3 +23,28 @@ Lumen has no console action here. Equipment use requires the individual player's
 
 Release requires dedicated evidence, conservation and rollback tests, observer and lifecycle
 abuse checks, scale measurements, independent review and the normal merge gates.
+
+## Transaction and exposure rules
+
+A synchronous segment offers energy in increasing entry order. A rejected contact leaves
+the full offer available to the next one. Hull plans carry the device identifier, position
+and sampled capacity. The server checks that balance again at commit and reserves each
+field debit before issuing the hull mutation. Rollback restores the stack in reverse order.
+Only a successful commit opens a wearer lock and publishes the impact. Any other pending
+plan with an outdated capacity has to sample again.
+
+Radial contacts use the wearer position for hull and shell membership. The shield entry
+and the body keep their own physical distances. The damage ingress and cause determine
+whether a separate crew sweep already owns those contacts. Presentation metadata cannot
+select this path. Vanilla exposure is measured after permission and difficulty checks
+and before armour. A terrain warhead with a native budget uses the fraction of maximum
+vanilla blast exposure for that radius to compute EU at the wearer. Any unpaid fraction
+continues through Minecraft's existing armour calculation. A vanilla-only blast uses
+the personnel HP conversion. An arrow carries partial absorption in its saved state and
+subtracts it from vanilla's final damage to avoid rounding twice.
+
+## Qualification limits
+
+The two-client range and the scale fixtures run outside the shipped mod. Validate mixed
+terrain and ship blast ownership, Nullstar occlusion, match rules, transport, reconnect,
+moving decks and thermal persistence separately before accepting this decision.

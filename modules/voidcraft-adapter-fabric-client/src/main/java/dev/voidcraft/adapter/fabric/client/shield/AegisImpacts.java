@@ -14,13 +14,15 @@ import org.joml.Vector3d;
 /** Independent ship impulse history for a projected personal field. */
 public final class AegisImpacts {
     private final ShieldImpactEffects effects = new ShieldImpactEffects();
-    private final PlasmaEvents events = new PlasmaEvents();
+    private static final PlasmaEvents events = new PlasmaEvents();
+    private static long next;
+    private final long id = ++next;
     private boolean active;
 
     public void clear() {
         if (active) {
             effects.clear();
-            events.clear();
+            events.forget(id);
             active = false;
         }
     }
@@ -49,21 +51,44 @@ public final class AegisImpacts {
         return frames.isEmpty() ? List.of() : frames.get(0).bubbles();
     }
 
-    public void draw(WorldRenderContext ctx, ShieldBubbleShape shape, Matrix4dc place, int tick) {
-        if (!active) return;
-        double now = (tick + (double)ctx.tickDelta()) / 20;
-        var specs = bubbles(tick, ctx.tickDelta());
-        boolean plasma = !GraphicsSettingsHolder.get().legacyShieldEffects() && ShieldPlasmaShaders.loaded();
-        if (plasma) events.observe(0, shape, specs, now);
-        if (specs.isEmpty() && (!plasma || events.live(0, now).isEmpty())) {
-            clear();
-            return;
+    /** One budget and postprocess for the visible group, nearest active hits first. */
+    public static final class Batch {
+        private final java.util.ArrayList<ShieldFieldRenderer.Bubble> group = new java.util.ArrayList<>();
+        private final boolean plasma;
+        private final double now;
+        private final int tick;
+        private final float delta;
+
+        public Batch(int tick, float delta) {
+            this.tick = tick;
+            this.delta = delta;
+            now = (tick + (double) delta) / 20;
+            plasma = !GraphicsSettingsHolder.get().legacyShieldEffects() && ShieldPlasmaShaders.loaded();
+            events.forgetUnseen(now);
         }
-        var eye = ctx.camera().getPosition();
-        var viewpoint = new Vector3d(eye.x,eye.y,eye.z);
-        var right = new Vector3d(ctx.camera().getLeftVector()).negate();
-        var up = new Vector3d(ctx.camera().getUpVector());
-        var bubble = new ShieldFieldRenderer.Bubble(0, specs, place, shape, 0, Double.NEGATIVE_INFINITY);
-        ShieldFieldRenderer.drawBubbles(ctx, viewpoint, right, up, List.of(bubble), plasma, events, now);
+
+        public void add(AegisImpacts track, ShieldBubbleShape shape, Matrix4dc place) {
+            if (!track.active || group.size() >= ShieldFieldRenderer.MAX_BUBBLES_PER_FRAME) return;
+            var specs = track.bubbles(tick, delta);
+            if (plasma) events.observe(track.id, shape, specs, now);
+            if (specs.isEmpty() && (!plasma || events.live(track.id, now).isEmpty())) {
+                track.clear();
+                return;
+            }
+            group.add(new ShieldFieldRenderer.Bubble(track.id, specs, place, shape, 0, Double.NEGATIVE_INFINITY));
+        }
+
+        public void draw(WorldRenderContext ctx) {
+            if (group.isEmpty()) return;
+            var eye = ctx.camera().getPosition();
+            var viewpoint = new Vector3d(eye.x, eye.y, eye.z);
+            var right = new Vector3d(ctx.camera().getLeftVector()).negate();
+            var up = new Vector3d(ctx.camera().getUpVector());
+            ShieldFieldRenderer.drawBubbles(ctx, viewpoint, right, up, group, plasma, events, now);
+        }
+    }
+
+    public boolean active() {
+        return active;
     }
 }

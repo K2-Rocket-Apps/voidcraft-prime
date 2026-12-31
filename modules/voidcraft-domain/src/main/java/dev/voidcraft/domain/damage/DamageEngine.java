@@ -697,6 +697,12 @@ public final class DamageEngine implements ShipLifecycleListener {
                         traceTopologyDeferral(admitted);
                     } else {
                         resolved.add(admitted);
+                        for (var share : admitted.personnel()) {
+                            // Metered fields recheck their exact balance at debit time.
+                            if (share.body().field().isEmpty()) {
+                                personnelDrawn.merge(share.body().reservation(), share.absorbed(), Integer::sum);
+                            }
+                        }
                         dirty.ifPresent(region -> invalidationReservations.put(ship, region));
                     }
                 } else {
@@ -788,6 +794,7 @@ public final class DamageEngine implements ShipLifecycleListener {
                 dev.voidcraft.domain.hullfield.HullFieldSystem.ImpactTransaction fieldTransaction = null;
                 Optional<DamageFault> transactionFault = Optional.empty();
                 DamageResult<DamageCommit> committed = null;
+                var debits = new ArrayList<dev.voidcraft.model.weapon.EntityImpactPort.FieldDebit>();
                 try {
                     if (value.shieldHit().isPresent()) {
                         var applied = shields.applyHitTransaction(
@@ -820,12 +827,27 @@ public final class DamageEngine implements ShipLifecycleListener {
                         }
                     }
                     if (transactionFault.isEmpty()) {
+                        boolean heavy = !PersonnelCauses.isPersonal(value.queued().request().causeRef());
+                        for (var share : value.personnel()) {
+                            if (share.body().field().isEmpty()) continue;
+                            var debit = entities.reserve(value.bound().frame().dimension(), share, heavy);
+                            if (debit.isEmpty()) {
+                                pipeline.abandon(value.plan());
+                                transactionFault = Optional.of(
+                                        DamageFault.of(DamageFaultCode.BUDGET_DEFERRED, value.bound().ship()));
+                                break;
+                            }
+                            debits.add(debit.orElseThrow());
+                        }
+                    }
+                    if (transactionFault.isEmpty()) {
                         committed = pipeline.commit(DamageOrigin.SERVER, value.plan(), tick);
                         if (!committed.isAvailable()) {
                             transactionFault = Optional.of(committed.fault().orElseThrow());
                         }
                     }
                 } catch (RuntimeException interrupted) {
+                    for (int i = debits.size() - 1; i >= 0; i--) debits.get(i).rollback();
                     rollbackFieldTransaction(fieldTransaction);
                     rollbackShieldTransactions(impactTransaction, hitTransaction, interrupted);
                     traceFault(value.queued(), DamageFaultCode.BUDGET_DEFERRED,
@@ -834,6 +856,7 @@ public final class DamageEngine implements ShipLifecycleListener {
                 }
                 if (transactionFault.isPresent()) {
                     try {
+                        for (int i = debits.size() - 1; i >= 0; i--) debits.get(i).rollback();
                         rollbackFieldTransaction(fieldTransaction);
                         rollbackShieldTransactions(impactTransaction, hitTransaction, null);
                     } catch (RuntimeException rollbackFailure) {
@@ -848,6 +871,13 @@ public final class DamageEngine implements ShipLifecycleListener {
                     }
                     traceFault(value.queued(), fault, DamageStage.MUTATION_COMMIT);
                     continue;
+                }
+                for (var debit : debits) {
+                    try {
+                        debit.publish();
+                    } catch (RuntimeException failure) {
+                        personnelFailures = saturatingAdd(personnelFailures, 1L);
+                    }
                 }
                 if (hitTransaction != null) {
                     shields.publishHitTransaction(hitTransaction);
@@ -1138,13 +1168,6 @@ public final class DamageEngine implements ShipLifecycleListener {
             return DamageResult.unavailable(planned.fault().orElseThrow());
         }
         List<BodyInterception.Share> personnel = pipeline.lastPersonnelShares();
-        for (BodyInterception.Share share : personnel) {
-            // Only bodies use speculative reservations. Fields carry their exact capacity into preflight.
-            // An earlier rollback must leave a later crossing intact even if it reserved the entire field.
-            if (share.body().field().isEmpty()) {
-                personnelDrawn.merge(share.body().reservation(), share.absorbed(), Integer::sum);
-            }
-        }
         return DamageResult.of(new Resolved(
                 queued, bound, planned.orElseThrow(), shieldHit, shieldImpact, fieldImpact, personnel));
     }
@@ -1210,13 +1233,12 @@ public final class DamageEngine implements ShipLifecycleListener {
         return inside;
     }
 
-    /** Only the named weapon's share for this hull. Vanilla and Nullstar already have separate crew ingress. */
+    /** Vanilla explosions and the Nullstar wave have independent personnel ledgers. */
     private List<BodyInterception.Body> bodiesInBlast(BoundFrame bound, DamageRequest request, WorldPoint centre) {
-        boolean weapon = switch (request.shieldSource()) {
-            case MISSILE, TORPEDO, FLAK -> true;
-            default -> false;
-        };
-        if (!weapon || request.blastShell().isPresent() || request.blastRadiusCells() <= 0
+        String cause = request.causeRef();
+        if (request.ingress() != DamageIngress.PRIMARY || request.blastRadiusCells() <= 0
+                || cause.startsWith("nullstar:") || cause.startsWith("ax07/probe/")
+                || cause.equals("minecraft:explosion")
                 || entities == dev.voidcraft.model.weapon.EntityImpactPort.none()) return List.of();
         var extent = blocks.extentOf(bound.ship());
         if (!extent.isAvailable()) return List.of();
@@ -1224,7 +1246,15 @@ public final class DamageEngine implements ShipLifecycleListener {
                 request.blastRadiusCells() * bound.frame().scale(), request.provenance());
         List<BodyInterception.Body> ordered = new ArrayList<>();
         for (var hit : contacts) {
-            if (!extent.orElseThrow().contains(bound.frame().toModel(hit.point()).containingCell())) continue;
+            // Keep both layers with the wearer, even when the field protrudes beyond the hull extent.
+            var target = bound.frame().toModel(hit.ownerPoint()).containingCell();
+            if (!extent.orElseThrow().contains(target)) continue;
+            if (request.blastShell().isPresent()) {
+                var origin = bound.frame().toModel(centre).containingCell();
+                long dx = (long) target.x() - origin.x(), dy = (long) target.y() - origin.y();
+                long dz = (long) target.z() - origin.z();
+                if (!request.blastShell().orElseThrow().contains(dx * dx + dy * dy + dz * dz)) continue;
+            }
             var body = hit.body();
             int left = body.capacity() - personnelDrawn.getOrDefault(body.reservation(), 0);
             if (left > 0) ordered.add(new BodyInterception.Body(body.id(), body.entry(), left, body.field()));
@@ -1269,6 +1299,7 @@ public final class DamageEngine implements ShipLifecycleListener {
         PersonnelEffect effect = PersonnelCauses.effectOf(request.causeRef());
         boolean shipBeam = !PersonnelCauses.isPersonal(request.causeRef());
         for (BodyInterception.Share share : value.personnel()) {
+            if (share.body().field().isPresent()) continue;
             try {
                 entities.commit(value.bound().frame().dimension(), share, effect,
                         request.origin(), request.provenance(), shipBeam, false);

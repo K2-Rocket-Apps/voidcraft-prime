@@ -378,7 +378,23 @@ class PersonalWeaponSystemTest {
         assertEquals(List.of(16), hits);
     }
 
-    private static final class Field extends Bodies {
+    @Test
+    void refusedCommitPassesTheFullEnergyToThePlate() {
+        blocks.placeSolid(new BlockCell(3, 0, 0));
+        var system = system();
+        system.useEntities(new Field(60, new ArrayList<>()) {
+            @Override
+            public boolean commit(DimensionKey dimension, BodyInterception.Share share, PersonnelEffect effect,
+                    WorldPoint origin, Optional<DamageProvenance> provenance, boolean shipBeam, boolean ax) {
+                return false;
+            }
+        });
+        system.submit(shot(PersonalWeaponFamily.RIFLE, PersonalFireSetting.MAXIMUM));
+        assertEquals(PersonalShotOutcome.End.HULL, system.resolve().get(0).end());
+        assertEquals(22, submitted.get(0).energy());
+    }
+
+    private static class Field extends Bodies {
         private final List<Integer> paid;
 
         Field(int available, List<Integer> paid) {

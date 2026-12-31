@@ -34,6 +34,23 @@ class PhaserMeshTest {
     }
 
     @Test
+    void projectorIncludesEveryArticulatedPartAtThreeDistances() throws IOException {
+        int triangles = 0;
+        for (String part : new String[]{"chassis", "jaw0", "jaw1", "jaw2", "lens", "rotor"}) {
+            try (var in = getClass().getResourceAsStream("/assets/aegis/" + part + ".vmesh")) {
+                var mesh = PhaserMesh.read(java.util.Objects.requireNonNull(in, part).readAllBytes());
+                assertTrue(mesh.full().triangles() > mesh.reduced().triangles());
+                assertTrue(mesh.reduced().triangles() > mesh.distant().triangles());
+                assertTrue(mesh.distant().litTriangles() > 0);
+                triangles += mesh.distant().triangles();
+            }
+        }
+        assertTrue(triangles > 0 && triangles < 800);
+        var prior = PhaserMesh.read(oneTriangle(2, false));
+        assertEquals(prior.reduced(), prior.distant());
+    }
+
+    @Test
     void readsPositionsNormalsUvsAndTheLitAndEmissiveSplit() throws IOException {
         PhaserMesh mesh = PhaserMesh.read(oneTriangle(2, false));
         PhaserMesh.Level level = mesh.full();

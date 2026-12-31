@@ -953,19 +953,75 @@ class DamageEngineIntegrationTest {
         assertEquals(0, port.spent);
         assertThrows(IllegalStateException.class, fixture.engine()::commitResolved);
         assertEquals(0, port.spent);
+        assertEquals(1, port.rolledBack);
+        assertEquals(0, port.published);
         assertTrue(fixture.sampleTarget().solid());
         fixture.nextTick();
         fixture.resolveAndCommit();
         assertEquals(16, port.spent);
+        assertEquals(1, port.published);
         assertFalse(fixture.sampleTarget().solid());
         assertFalse(fixture.engine().submit(DamageOrigin.SERVER, ray).isAvailable());
         fixture.resolveAndCommit();
         assertEquals(16, port.spent);
     }
 
+    @Test
+    void rejectedFieldReservationDefersDamageAndPublishesNothing() {
+        var f = fixture(ProtectionPolicy.ALLOW_ALL);
+        var port = new FieldPort();
+        port.refuse = true;
+        f.engine().useEntities(port);
+        var request = f.request(100, DamageKind.RAY, 0, 1L);
+        var heading = f.world().frameOf(f.ship()).toWorld(new ModelVector(0, -1, 0));
+        var ray = new DamageRequest(request.ship(), request.frameVersion(), request.impact(), request.origin(),
+                Optional.of(heading), request.energy(), request.attackerFrequencyDeciGhz(), request.kind(),
+                request.ingress(), 0, 1, request.causeRef(), request.sequence());
+        var before = f.totalShieldCharge();
+        f.engine().submit(DamageOrigin.SERVER, ray).orElseThrow();
+        f.resolveAndCommit();
+        assertTrue(f.sampleTarget().solid());
+        assertEquals(before, f.totalShieldCharge());
+        assertEquals(0, port.published);
+        assertEquals(0, port.spent);
+        assertEquals(1, f.engine().state().queuedCount(f.ship()));
+        port.refuse = false;
+        f.nextTick();
+        f.resolveAndCommit();
+        assertEquals(16, port.spent);
+        assertEquals(1, port.published);
+    }
+
+    @Test
+    void radialContactsBelongToTheWearerAndIgnorePresentationMetadata() {
+        for (var source : List.of(dev.voidcraft.model.shield.ShieldHitSource.OTHER,
+                dev.voidcraft.model.shield.ShieldHitSource.FLAK)) {
+            var f = fixture(ProtectionPolicy.ALLOW_ALL);
+            var port = new FieldPort();
+            f.engine().useEntities(port);
+            var blast = f.request(500, DamageKind.BLAST, 2, 1L).withShieldSource(source);
+            f.engine().submit(DamageOrigin.SERVER, blast).orElseThrow();
+            f.resolveAndCommit();
+            assertEquals(1, port.published);
+            assertEquals(16, port.spent);
+        }
+    }
+
     private static final class FieldPort implements EntityImpactPort {
+        private boolean refuse;
+
+        @Override
+        public List<BodyHit> splash(DimensionKey dimension, WorldPoint centre, double radius,
+                Optional<DamageProvenance> provenance) {
+            var point = new WorldPoint(centre.x(), centre.y() + radius, centre.z());
+            var contact = new BodyInterception.Contact(new UUID(1, 2), point);
+            return List.of(new BodyHit(new BodyInterception.Body(101, .25, 16, Optional.of(contact)), point, centre));
+        }
+
         private int queries;
         private int spent;
+        private int rolledBack;
+        private int published;
 
         @Override
         public List<BodyHit> bodiesOn(DimensionKey dimension, WorldPoint from, WorldPoint to,
@@ -981,11 +1037,19 @@ class DamageEngineIntegrationTest {
         }
 
         @Override
-        public boolean commit(DimensionKey dimension, BodyInterception.Share share, PersonnelEffect effect,
-                WorldPoint origin, Optional<DamageProvenance> provenance, boolean shipBeam, boolean ax) {
-            assertTrue(valid(dimension, share));
+        public Optional<FieldDebit> reserve(DimensionKey dimension, BodyInterception.Share share, boolean heavy) {
+            if (refuse || !valid(dimension, share)) return Optional.empty();
             spent += share.absorbed();
-            return true;
+            return Optional.of(new FieldDebit() {
+                @Override public void rollback() {
+                    spent -= share.absorbed();
+                    rolledBack++;
+                }
+
+                @Override public void publish() {
+                    published++;
+                }
+            });
         }
 
         @Override

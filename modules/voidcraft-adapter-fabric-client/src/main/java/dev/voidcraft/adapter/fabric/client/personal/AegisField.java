@@ -64,14 +64,17 @@ final class AegisField {
         snapshot();
         Matrix4f clip = new Matrix4f(ctx.projectionMatrix()).mul(ctx.matrixStack().last().pose());
         for (int i = fields.size() - 1; i >= 0; i--) render(ctx, fields.get(i), clip);
+        var batch = new AegisImpacts.Batch(Aegis.tick, ctx.tickDelta());
         for (var view : fields) {
+            if (!view.impacts.active()) continue;
             var pose = view.sample(ctx.tickDelta());
             if (pose.fall() > .35f || pose.field() < .5f) view.impacts.clear();
             else {
                 var frame = frame(view.actor, ctx.tickDelta());
-                view.impacts.draw(ctx, frame.shape(), frame.place(), Aegis.tick);
+                batch.add(view.impacts, frame.shape(), frame.place());
             }
         }
+        batch.draw(ctx);
     }
 
     static ProjectorFrame frame(AbstractClientPlayer p, float delta) {

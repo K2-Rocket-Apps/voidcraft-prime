@@ -1,6 +1,11 @@
 package dev.voidcraft.adapter.fabric.damage.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.voidcraft.adapter.fabric.damage.VanillaExplosionIngressBridge;
+import dev.voidcraft.model.space.WorldPoint;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Explosion;
 import org.spongepowered.asm.mixin.Mixin;
@@ -13,6 +18,18 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(Explosion.class)
 abstract class ExplosionFinalizeMixin {
+    @WrapOperation(method = "explode", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/entity/Entity;hurt(Lnet/minecraft/world/damagesource/DamageSource;F)Z"))
+    private boolean voidcraft$exposure(Entity entity, DamageSource source, float amount, Operation<Boolean> hurt) {
+        var access = (ExplosionAccessor) this;
+        if (entity instanceof net.minecraft.server.level.ServerPlayer player) {
+            var centre = new WorldPoint(access.voidcraft$x(), access.voidcraft$y(), access.voidcraft$z());
+            return VanillaExplosionIngressBridge.duringExposure(player.serverLevel(), source, centre,
+                    access.voidcraft$radius(), () -> hurt.call(entity, source, amount));
+        }
+        return hurt.call(entity, source, amount);
+    }
+
 
     @Inject(method = "finalizeExplosion", at = @At("HEAD"))
     private void voidcraft$interceptShipDamage(boolean spawnParticles, CallbackInfo callback) {
