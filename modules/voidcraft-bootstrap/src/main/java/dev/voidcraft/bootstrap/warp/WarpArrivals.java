@@ -8,8 +8,8 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.LongFunction;
@@ -80,8 +80,8 @@ final class WarpArrivals {
 
     Optional<Opening> opening(ShipKey ship, String lane, long ticksLeft,
             LongFunction<Optional<WorldPoint>> point, LongFunction<Optional<WorldVector>> direction) {
-        return point.apply(0).map(at -> new Opening(at,
-                direction.apply(0).orElse(new WorldVector(0, 0, 1))));
+        return point.apply(ticksLeft).map(at -> new Opening(formationPoint(ship, lane, at),
+                direction.apply(ticksLeft).orElse(new WorldVector(0, 0, 1))));
     }
 
     /**

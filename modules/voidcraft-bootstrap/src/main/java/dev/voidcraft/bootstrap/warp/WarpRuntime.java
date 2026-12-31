@@ -856,10 +856,13 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 || storms.ahead(key, timedBy(key), lastSnap(key), turbulencePlan(key))) {
             return;
         }
-        opened.put(key, record.request());
         float radius = ships.blocks().extentOf(ship).value().map(WarpRuntime::radiusOf).orElse(16f);
-        record.leg().flatMap(leg -> lanePoint(key, leg, 1000, true)).ifPresent(at -> announce(key,
-                Warp.EventKind.OPENING, at, radius, record));
+        record.leg().flatMap(leg -> arrivalPlaces.opening(key, leg.lane().toString(),
+                WarpMachine.ticksLeft(record, clock), ahead -> lanePoint(key, leg, 1000, true, ahead),
+                ahead -> direction(key, leg, ahead))).ifPresent(door -> {
+                    opened.put(key, record.request());
+                    announce(key, Warp.EventKind.OPENING, door.at(), radius, record, door.along());
+                });
     }
 
     /**
@@ -3451,11 +3454,16 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
 
     /** Tells observers near a warp event what they would see: never the bubble's own riders, who have the tunnel. */
     private void announce(ShipKey ship, Warp.EventKind kind, WorldPoint at, float radius, WarpRecord record) {
+        WorldVector heading = record.leg().flatMap(l -> direction(ship, l)).orElse(new WorldVector(0, 0, 1));
+        announce(ship, kind, at, radius, record, heading);
+    }
+
+    private void announce(ShipKey ship, Warp.EventKind kind, WorldPoint at, float radius, WarpRecord record,
+            WorldVector heading) {
         ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
         if (level == null) {
             return;
         }
-        WorldVector heading = record.leg().flatMap(l -> direction(ship, l)).orElse(new WorldVector(0, 0, 1));
         Warp.Event event = new Warp.Event(kind, at.x(), at.y(), at.z(), Math.max(1f, Math.min(512f, radius)),
                 (float) heading.x(), (float) heading.z(), record.way());
         Set<UUID> toldOfSpinUp = spinUpTold.getOrDefault(ship, Set.of());
@@ -3841,14 +3849,18 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     // -------------------------------------------------------------------------------------------------- geometry
 
     private Optional<WorldPoint> systemPoint(CelestialKey system) {
-        return sources.navigation().get().flatMap(nav -> nav.space().worldPositionOf(system, nav.tick()));
+        return systemPoint(system, 0);
+    }
+
+    private Optional<WorldPoint> systemPoint(CelestialKey system, long later) {
+        return sources.navigation().get().flatMap(nav -> nav.space().worldPositionOf(system, nav.tick() + later));
     }
 
     /**
      * The world point a leg starts from: for an in-system jump, where she left normal space, or where she is while she
      * has not left it yet, so that she turns onto the line she will fly.
      */
-    private Optional<WorldPoint> startOf(ShipKey ship, WarpLeg leg) {
+    private Optional<WorldPoint> startOf(ShipKey ship, WarpLeg leg, long delay) {
         if (leg.inSystem() && departedFrom.containsKey(ship)) {
             return Optional.of(departedFrom.get(ship));
         }
@@ -3862,16 +3874,16 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 return here;
             }
         }
-        return systemPoint(leg.from());
+        return systemPoint(leg.from(), delay);
     }
 
     /**
      * The world point a leg ends at: the far star's root for a lane, and for an in-system jump to a body, the point
      * just ahead of it on its orbit ({@link #systemArrival}); a jump back to a system's root ends at its root.
      */
-    private Optional<WorldPoint> endOf(ShipKey ship, WarpLeg leg) {
+    private Optional<WorldPoint> endOf(ShipKey ship, WarpLeg leg, long delay) {
         if (!leg.inSystem()) {
-            return systemPoint(leg.to());
+            return systemPoint(leg.to(), delay);
         }
         Optional<NavigationService> nav = sources.navigation().get();
         if (nav.isEmpty()) {
@@ -3879,11 +3891,12 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         }
         Optional<dev.voidcraft.model.navigation.Destination> body = nav.get().catalog().destination(leg.to())
                 .filter(d -> d.tier() == dev.voidcraft.model.navigation.DestinationTier.BODY);
-        Optional<WorldPoint> now = nav.get().space().worldPositionOf(leg.to(), nav.get().tick());
+        long arrivalTick = nav.get().tick() + delay;
+        Optional<WorldPoint> now = nav.get().space().worldPositionOf(leg.to(), arrivalTick);
         if (body.isEmpty() || now.isEmpty()) {
             return now;
         }
-        Optional<WorldPoint> later = nav.get().space().worldPositionOf(leg.to(), nav.get().tick() + 20);
+        Optional<WorldPoint> later = nav.get().space().worldPositionOf(leg.to(), arrivalTick + 20);
         double distance = SYSTEM_ARRIVAL_SHARE * body.get().arrivalRadiusMetres();
         java.util.OptionalDouble capture = captureRadius.apply(leg.to());
         double speed = later.map(l -> Math.hypot(l.x() - now.get().x(), l.z() - now.get().z())).orElse(0.0);
@@ -3894,14 +3907,14 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             distance = captureDropDistance(distance, capture.getAsDouble(), speed);
             if (speed > 1e-3) {
                 long ahead = Math.round(distance / speed * 20);
-                Optional<WorldPoint> onTrack = nav.get().space().worldPositionOf(leg.to(), nav.get().tick() + ahead);
+                Optional<WorldPoint> onTrack = nav.get().space().worldPositionOf(leg.to(), arrivalTick + ahead);
                 if (onTrack.isPresent()) {
                     return Optional.of(new WorldPoint(onTrack.get().x(), CORRIDOR_Y, onTrack.get().z()));
                 }
             }
         }
         return Optional.of(systemArrival(now.get(), later.orElse(now.get()),
-                startOf(ship, leg).orElse(now.get()), distance));
+                startOf(ship, leg, delay).orElse(now.get()), distance));
     }
 
     /**
@@ -3952,13 +3965,14 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     }
 
     private Optional<WorldVector> direction(ShipKey ship, WarpLeg leg) {
-        if (!leg.inSystem()) {
-            // One heading for the lane, the one a scenario turns its ships onto before they go (WarpScenario's
-            // formation): from one system's root to the other's.
-            return laneDirection(leg.from(), leg.to());
-        }
-        Optional<WorldPoint> from = startOf(ship, leg);
-        Optional<WorldPoint> to = endOf(ship, leg);
+        return direction(ship, leg, 0);
+    }
+
+    private Optional<WorldVector> direction(ShipKey ship, WarpLeg leg, long delay) {
+        return along(startOf(ship, leg, delay), endOf(ship, leg, delay));
+    }
+
+    private static Optional<WorldVector> along(Optional<WorldPoint> from, Optional<WorldPoint> to) {
         if (from.isEmpty() || to.isEmpty()) {
             return Optional.empty();
         }
@@ -3978,9 +3992,13 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      * point beside the body, with no standoff.
      */
     Optional<WorldPoint> lanePoint(ShipKey ship, WarpLeg leg, int permille, boolean arrival) {
-        Optional<WorldPoint> from = startOf(ship, leg);
-        Optional<WorldPoint> to = leg.inSystem() ? endOf(ship, leg) : systemPoint(leg.to());
-        Optional<WorldVector> dir = direction(ship, leg);
+        return lanePoint(ship, leg, permille, arrival, 0);
+    }
+
+    private Optional<WorldPoint> lanePoint(ShipKey ship, WarpLeg leg, int permille, boolean arrival, long delay) {
+        Optional<WorldPoint> from = startOf(ship, leg, delay);
+        Optional<WorldPoint> to = endOf(ship, leg, delay);
+        Optional<WorldVector> dir = along(from, to);
         if (from.isEmpty() || to.isEmpty() || dir.isEmpty()) {
             return leg.inSystem() && arrival ? to : Optional.empty();
         }
@@ -4037,15 +4055,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      * @return a level unit vector; empty when either cannot be placed
      */
     public Optional<WorldVector> laneDirection(CelestialKey from, CelestialKey to) {
-        Optional<WorldPoint> start = systemPoint(from);
-        Optional<WorldPoint> end = systemPoint(to);
-        if (start.isEmpty() || end.isEmpty()) {
-            return Optional.empty();
-        }
-        double dx = end.get().x() - start.get().x();
-        double dz = end.get().z() - start.get().z();
-        double length = Math.hypot(dx, dz);
-        return length < 1 ? Optional.empty() : Optional.of(new WorldVector(dx / length, 0, dz / length));
+        return along(systemPoint(from), systemPoint(to));
     }
 
     /** @return the corridor slot's anchor */
