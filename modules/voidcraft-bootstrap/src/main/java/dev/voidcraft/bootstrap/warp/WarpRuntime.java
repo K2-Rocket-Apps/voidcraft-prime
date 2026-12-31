@@ -3141,6 +3141,23 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         // Their client forgets every warp; back aboard, they are told her drive afresh.
         carriedBy.remove(player.getUUID());
         audience.disconnected(player.getUUID());
+        UUID id = player.getUUID();
+        watches.leave(id);
+        resends.removeIf(due -> due.player().equals(id));
+        // The engine may have fenced the hull and withdrawn its frame. The feet
+        // captured immediately before that fence are still in her local grid.
+        for (Map.Entry<ShipKey, List<Rider>> entry : rosters.entrySet()) {
+            ShipKey ship = entry.getKey();
+            if (settling.containsKey(ship) || aligning.containsKey(ship)) {
+                for (Rider aboard : entry.getValue()) {
+                    if (aboard.id().equals(id)) {
+                        rememberCrew(id, ship, aboard.local());
+                        entry.setValue(without(entry.getValue(), id));
+                        return;
+                    }
+                }
+            }
+        }
         WarpPassenger rider = passenger(player);
         Optional<ShipKey> aboard = rider.owner().or(() -> ships.shipCarrying(player));
         if (aboard.isEmpty() || !records.containsKey(aboard.get())) {
@@ -3152,8 +3169,23 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             return;
         }
         ModelPoint local = rider.local(aboard.get(), frame.get(), positionOf(player), player.getEyeHeight());
-        crewRecords.put(player.getUUID(), new WarpJournal.CrewRecord(player.getUUID(), aboard.get(), local.x(),
-                local.y(), local.z(), journalOf(aboard.get()).moveGeneration()));
+        rememberCrew(id, aboard.get(), local);
+    }
+
+    private static List<Rider> without(List<Rider> riders, UUID id) {
+        List<Rider> remaining = new ArrayList<>(riders);
+        remaining.removeIf(rider -> rider.id().equals(id));
+        return remaining;
+    }
+
+    private void rememberCrew(UUID id, ShipKey ship, ModelPoint local) {
+        WarpJournal journal = journalOf(ship);
+        // Writing the intent reserves the next number. The rider has not made that move yet.
+        long placed = switch (journal.stage()) {
+            case CORRIDOR_INTENT, PLACE_INTENT -> Math.max(0, journal.moveGeneration() - 1);
+            case NONE, IN_CORRIDOR -> journal.moveGeneration();
+        };
+        crewRecords.put(id, new WarpJournal.CrewRecord(id, ship, local.x(), local.y(), local.z(), placed));
         dirty = true;
     }
 
@@ -3165,7 +3197,10 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     public void onJoin(ServerPlayer player) {
         joined.add(player.getUUID());
         WarpJournal.CrewRecord record = crewRecords.get(player.getUUID());
-        if (record != null && journalOf(record.ship()).moveGeneration() != record.moveGeneration()) {
+        // A restart reconstructs the transit roster from online riders. Rejoin that
+        // roster even when the player missed no further move after the corridor entry.
+        if (record != null && (journalOf(record.ship()).moveGeneration() != record.moveGeneration()
+                || journalOf(record.ship()).stage() != WarpJournal.Stage.NONE)) {
             placeOnJoin.put(player.getUUID(), record.ship());
         } else if (record != null) {
             crewRecords.remove(player.getUUID());
@@ -3212,7 +3247,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 continue;
             }
             if (planetOwes.test(entry.getKey()) || settling.containsKey(record.ship())
-                    || pendingMoves.containsKey(record.ship())) {
+                    || aligning.containsKey(record.ship()) || pendingMoves.containsKey(record.ship())) {
                 continue;
             }
             Optional<ShipFrame> frame = ships.directory().resolve(record.ship()).value()
