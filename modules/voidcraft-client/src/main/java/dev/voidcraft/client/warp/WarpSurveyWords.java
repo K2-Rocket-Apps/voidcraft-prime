@@ -23,6 +23,18 @@ public final class WarpSurveyWords {
     }
 
     /**
+     * The server keeps the last lane's survey until a scanner starts on this one, so while none works on a new lane it
+     * comes with the reason why. That reason is then the news, not the old survey.
+     *
+     * @param status what the server says of her scanners
+     * @param underway whether the survey is of the lane she is on now
+     * @return whether the page shows the survey rather than why nothing is read
+     */
+    public static boolean shows(SurveyAheadStatus status, boolean underway) {
+        return underway || !fault(status) && status != SurveyAheadStatus.NO_SCANNER;
+    }
+
+    /**
      * @param status what the server says of her scanners
      * @return the translation key of what the page says while there is no survey to show
      */
@@ -34,11 +46,15 @@ public final class WarpSurveyWords {
     /**
      * @param status what the server says of her scanners
      * @param underway whether she is still on her way to the place surveyed
+     * @param allRead whether every instrument has read all it can of it
      * @return the translation key of the line under the place's name; it may name where she came from
      */
-    public static String line(SurveyAheadStatus status, boolean underway) {
+    public static String line(SurveyAheadStatus status, boolean underway, boolean allRead) {
         if (!underway) {
             return PAGE + "held";
+        }
+        if (allRead) {
+            return PAGE + "line.read_all";
         }
         return status == SurveyAheadStatus.READING || status == SurveyAheadStatus.IDLE ? PAGE + "underway"
                 : PAGE + "line." + status.name().toLowerCase(Locale.ROOT);

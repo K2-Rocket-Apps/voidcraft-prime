@@ -93,7 +93,7 @@ public final class WarpSurveyScreen extends Screen {
         renderBackground(graphics);
         WarpSurveyProjection picture = WarpSurveyView.current();
         first = WarpSurveyLayout.scrolled(first, picture.finds().size());
-        Optional<Toward> survey = picture.survey();
+        Optional<Toward> survey = shown(picture);
         boolean underway = survey.map(Toward::underway).orElse(false);
         boolean fault = WarpSurveyWords.fault(picture.status()) && (underway || survey.isEmpty());
         int hue = fault ? FAULT : underway || survey.isEmpty() ? LANE : HELD;
@@ -107,6 +107,11 @@ public final class WarpSurveyScreen extends Screen {
         super.render(graphics, mouseX, mouseY, partialTick);
     }
 
+    /** The survey the page is about: none while a kept one would hide why nothing is read on this lane. */
+    private static Optional<Toward> shown(WarpSurveyProjection picture) {
+        return picture.survey().filter(toward -> WarpSurveyWords.shows(picture.status(), toward.underway()));
+    }
+
     // ---- the view down the lane ----
 
     private void view(GuiGraphics graphics, WarpSurveyProjection picture, boolean underway, int hue) {
@@ -117,7 +122,7 @@ public final class WarpSurveyScreen extends Screen {
         boolean still = AccessibilityHolder.get().motionReduced();
         double time = still ? 0.35 : System.nanoTime() / 1.0e9;
         double near = underway ? WarpClient.visuals().current().progressPermille() / 1000.0 : 0;
-        Optional<Toward> survey = picture.survey();
+        Optional<Toward> survey = shown(picture);
         List<Find> bodies = new ArrayList<>();
         List<Find> stars = new ArrayList<>();
         survey.ifPresent(toward -> sort(picture.finds(), toward.toward().key(), bodies, stars));
@@ -318,7 +323,7 @@ public final class WarpSurveyScreen extends Screen {
     // ---- what is told of it ----
 
     private void heading(GuiGraphics graphics, WarpSurveyProjection picture, boolean underway, int hue) {
-        Optional<Toward> survey = picture.survey();
+        Optional<Toward> survey = shown(picture);
         Rect at = layout.heading();
         int x = left + at.x() + 2;
         int y = top + at.y();
@@ -330,7 +335,9 @@ public final class WarpSurveyScreen extends Screen {
         Toward toward = survey.get();
         graphics.drawString(font, ConsoleChrome.fit(font, Component.literal(toward.toward().name()), at.width() - 4),
                 x, y, HoloChrome.argb(0xFF, HoloChrome.hot(hue, 0.4)), false);
-        small(graphics, Component.translatable(WarpSurveyWords.line(picture.status(), underway), toward.from().name()),
+        small(graphics, Component.translatable(WarpSurveyWords.line(picture.status(), underway,
+                !toward.instruments().isEmpty() && toward.instruments().stream()
+                        .allMatch(each -> each.donePermille() >= 1000)), toward.from().name()),
                 x, y + 11, at.width() - 4, underway ? TEXT : DIM);
     }
 
@@ -362,7 +369,7 @@ public final class WarpSurveyScreen extends Screen {
         int x = left + head.x() + 2;
         int all = picture.finds().size() + picture.omittedFinds();
         if (all == 0) {
-            if (picture.survey().isPresent()) {
+            if (shown(picture).isPresent()) {
                 small(graphics, Component.translatable("voidcraft.warp.survey.nothing"), x, top + head.y() + 3,
                         head.width() - 4, DIM);
             }

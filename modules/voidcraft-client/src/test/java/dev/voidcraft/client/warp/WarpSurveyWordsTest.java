@@ -17,6 +17,7 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 
 /** The page of the survey ahead says why nothing is read, and calls only a scanner in trouble a fault. */
@@ -35,8 +36,8 @@ class WarpSurveyWordsTest {
         JsonObject lang = lang();
         assertTrue(lang.has(WarpSurveyWords.why(status)), WarpSurveyWords.why(status));
         assertTrue(lang.get(WarpSurveyWords.why(status)).getAsString().length() <= 215);
-        assertTrue(lang.has(WarpSurveyWords.line(status, true)), WarpSurveyWords.line(status, true));
-        assertTrue(lang.get(WarpSurveyWords.line(status, true)).getAsString().length() <= 44, "one short line");
+        assertTrue(lang.has(WarpSurveyWords.line(status, true, false)), WarpSurveyWords.line(status, true, false));
+        assertTrue(lang.get(WarpSurveyWords.line(status, true, false)).getAsString().length() <= 44, "one short line");
     }
 
     @Test
@@ -66,8 +67,26 @@ class WarpSurveyWordsTest {
     @DisplayName("a survey kept after the warp says so, whatever was wrong before")
     void aKeptSurveyIsKept() {
         for (SurveyAheadStatus status : SurveyAheadStatus.values()) {
-            assertEquals("voidcraft.warp.survey.held", WarpSurveyWords.line(status, false));
+            assertEquals("voidcraft.warp.survey.held", WarpSurveyWords.line(status, false, false));
         }
-        assertEquals("voidcraft.warp.survey.underway", WarpSurveyWords.line(SurveyAheadStatus.READING, true));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"READING,underway", "IDLE,underway", "READ_ALL,line.read_all", "NO_SCANNER,line.no_scanner",
+        "UNPOWERED,line.unpowered", "DAMAGED,line.damaged", "DESTROYED,line.destroyed"})
+    void eachStateOfASurveyUnderwaySaysItsOwn(SurveyAheadStatus status, String key) {
+        assertEquals("voidcraft.warp.survey." + key, WarpSurveyWords.line(status, true, false));
+        assertEquals("voidcraft.warp.survey.line.read_all", WarpSurveyWords.line(status, true, true),
+                "with all of it read, nothing was stopped");
+    }
+
+    @Test
+    @DisplayName("on a new lane with her scanners down, the last lane's survey does not hide why nothing is read")
+    void theLastLanesSurveyStandsAside() {
+        for (SurveyAheadStatus status : SurveyAheadStatus.values()) {
+            assertTrue(WarpSurveyWords.shows(status, true), status + ": this lane's own is always shown");
+            assertEquals(status == SurveyAheadStatus.IDLE || status.working(), WarpSurveyWords.shows(status, false),
+                    status + " with a survey kept from another lane");
+        }
     }
 }
