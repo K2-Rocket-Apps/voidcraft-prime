@@ -116,7 +116,11 @@ def main() -> int:
         marker = "SHIELD-BOUNDARY-OBSERVER FINISHED-CAPTURE 01-dorsal-before-tnt "
         lines = asked.observer_log.read_text(encoding="utf-8", errors="replace").splitlines()
         captures = [line.partition(marker)[2] for line in lines if marker in line]
-        if len(captures) != 1 or not re.fullmatch(r"still for [0-9]+ ms ship=true", captures[0]):
+        # Keep these limits in sync with ShieldBoundaryObserver. A timeout also saves a screenshot.
+        finished = re.fullmatch(
+            r"still for ([0-9]+) ms, ship=true drawn=true changed=([0-9]+[.][0-9]{4})",
+            captures[0]) if len(captures) == 1 else None
+        if not finished or int(finished[1]) < 2000 or float(finished[2]) > 0.001:
             raise SystemExit("FAIL: missing, duplicate or unfinished DORSAL baseline from the observer")
     baseline = read_png(asked.baseline)
     impact = read_png(asked.impact)

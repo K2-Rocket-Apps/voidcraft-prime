@@ -5,7 +5,7 @@ import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.client.transporter.AppearanceGrid;
 import dev.voidcraft.client.transporter.GreedyFaces;
 import dev.voidcraft.client.transporter.HologramCachePolicy;
@@ -346,7 +346,7 @@ final class PhysicalHologram implements AutoCloseable {
     }
 
     private void begin(ClientLevel level) {
-        Optional<BlockRegion> box = VsClientShipTransforms.blockExtent(level, shipId);
+        Optional<BlockRegion> box = ClientShips.engine().blockExtent(level, shipId);
         if (box.isEmpty()) {
             return;
         }

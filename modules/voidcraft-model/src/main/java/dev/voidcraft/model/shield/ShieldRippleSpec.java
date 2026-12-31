@@ -8,8 +8,8 @@ import java.util.Objects;
  *
  * <p>This is the value that crosses from the engine-agnostic presentation layer
  * ({@code voidcraft-client}, which decides intensity, colour, and lifetime) to the renderer that
- * owns a real transform ({@code voidcraft-adapter-vs-client}, which decides where that is in the
- * world this frame). Keeping it a plain model value is what lets both modules name it without
+ * owns a real transform ({@code voidcraft-adapter-fabric-client}, which decides where that is in
+ * the world this frame). Keeping it a plain model value is what lets both modules name it without
  * either one depending on the other, and what keeps the whole decision path unit-testable with no
  * game running.
  *

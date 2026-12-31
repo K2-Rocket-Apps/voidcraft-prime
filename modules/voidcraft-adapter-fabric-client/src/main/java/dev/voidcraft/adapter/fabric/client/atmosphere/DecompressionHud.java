@@ -2,7 +2,7 @@ package dev.voidcraft.adapter.fabric.client.atmosphere;
 
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactClientState;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.client.atmosphere.DecompressionHudPresentation;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.bridge.AlertPalette;
@@ -75,7 +75,7 @@ public final class DecompressionHud {
         int y = graphics.guiHeight() / 2 - LINE_HEIGHT * 2;
 
         if (!state.get().sources().isEmpty()) {
-            Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(client.level, shipId);
+            Optional<Matrix4dc> transform = ClientShips.engine().renderShipToWorld(client.level, shipId);
             if (transform.isPresent()) {
                 List<DecompressionHudPresentation.Breach> breaches =
                         worldBreaches(state.get().sources(), transform.get());

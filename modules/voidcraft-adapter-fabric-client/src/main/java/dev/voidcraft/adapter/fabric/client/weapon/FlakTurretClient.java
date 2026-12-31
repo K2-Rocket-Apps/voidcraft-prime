@@ -11,8 +11,8 @@ import dev.voidcraft.adapter.fabric.client.projectile.FlakFxRenderer;
 import dev.voidcraft.adapter.fabric.client.projectile.FlakFxState;
 import dev.voidcraft.adapter.fabric.client.projectile.ProjectileClientState;
 import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactClientState;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.weapon.FlakTurretPackets;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.audio.CombatAudio;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.projectile.ProjectilePose;
@@ -150,7 +150,7 @@ public final class FlakTurretClient {
         }
         ComponentGrade grade = ComponentGrade.values()[impact.grade()];
         AccessibilityConfig config = AccessibilityHolder.get();
-        Optional<Matrix4dc> toWorld = VsClientShipTransforms.renderShipToWorld(client.level, impact.shipId());
+        Optional<Matrix4dc> toWorld = ClientShips.engine().renderShipToWorld(client.level, impact.shipId());
         if (impact.kind() == FlakTurretPackets.IMPACT_SHIELD) {
             Optional<ShieldSurfaceAnchor> rebuilt = ShieldImpactAnchors.rebuild(impact.region(), impact.x(),
                     impact.y(), impact.z(), impact.cap(), impact.halfU(), impact.halfV());

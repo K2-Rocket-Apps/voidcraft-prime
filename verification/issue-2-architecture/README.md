@@ -83,8 +83,8 @@ Comments, string literals, character literals, and text blocks are removed
 before analysis, so prose that names a forbidden package is not a violation.
 
 `fixtures/compliant` is the approved 14-module layout and must report zero
-violations. `fixtures/violating` carries **32 deliberately seeded violations**
-across 20 source files, five resources, 12 modules, and seven detection origins,
+violations. `fixtures/violating` carries **34 deliberately seeded violations**
+across 22 source files, five resources, 13 modules, and seven detection origins,
 listed by hand in `fixtures/violating/expected-violations.txt`; every declared
 rule code is fired by at least one fixture. The run fails if the detected set
 differs in either direction, so the fixture tree proves detection instead of

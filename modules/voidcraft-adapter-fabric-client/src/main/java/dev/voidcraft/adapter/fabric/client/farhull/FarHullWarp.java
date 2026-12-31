@@ -1,8 +1,8 @@
 package dev.voidcraft.adapter.fabric.client.farhull;
 
-import dev.voidcraft.adapter.vs.client.defense.VsShipHide;
-import dev.voidcraft.adapter.vs.client.farhull.VsClientNearHulls;
-import dev.voidcraft.adapter.vs.client.warp.VsWarpRenderMotion;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShipEngine;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
+import dev.voidcraft.contract.warp.WarpRenderMotion;
 import java.util.Optional;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.level.Level;
@@ -12,7 +12,7 @@ import org.joml.Vector3d;
 /**
  * A warp seen from 2 to 16 km off, where this client holds only the ship's far hull (Issue #999 with ADR-0171): the
  * seam the warp's outside picture ({@code MovieOutside}) uses for such a ship as it uses
- * {@code VsClientShipTransforms.shipAt}, {@code WarpHull.of} and {@link VsWarpRenderMotion#start} for one the engine
+ * {@code ClientShips.engine().shipAt}, {@code WarpHull.of} and {@link ClientShipEngine#startWarp} for one the engine
  * holds. The client thread and the render thread only (the same thread).
  *
  * <ul>
@@ -82,27 +82,27 @@ public final class FarHullWarp {
             warps = new FarHullWarps(FarHullClient.store(), new FarHullWarps.Engine() {
                 @Override
                 public boolean loaded(long id) {
-                    return VsClientNearHulls.loaded(Minecraft.getInstance().level, id);
+                    return ClientShips.engine().nearHullLoaded(Minecraft.getInstance().level, id);
                 }
 
                 @Override
                 public double coverage(long id) {
-                    return VsClientNearHulls.coverage(Minecraft.getInstance().level, id);
+                    return ClientShips.engine().nearHullCoverage(Minecraft.getInstance().level, id);
                 }
 
                 @Override
                 public boolean moving(long id) {
-                    return VsWarpRenderMotion.moving(id);
+                    return ClientShips.engine().warpMoving(id);
                 }
 
                 @Override
-                public boolean start(long id, VsWarpRenderMotion.Motion motion) {
-                    return VsWarpRenderMotion.start(Minecraft.getInstance().level, id, motion);
+                public boolean start(long id, WarpRenderMotion motion) {
+                    return ClientShips.engine().startWarp(Minecraft.getInstance().level, id, motion);
                 }
 
                 @Override
                 public boolean hides(long id) {
-                    return VsShipHide.hides(id);
+                    return ClientShips.engine().hides(id);
                 }
 
                 @Override
@@ -144,18 +144,18 @@ public final class FarHullWarp {
 
     /**
      * Starts (or replaces) her motion, for both the engine's copy of her and the far hull: call it in place of
-     * {@link VsWarpRenderMotion#start}. The far hull is drawn with exactly the engine's transform
-     * ({@code WarpRenderMatrix.toWorld}) and, for a motion that {@link VsWarpRenderMotion.Motion#holdsThroughJump holds
+     * {@link ClientShipEngine#startWarp}. The far hull is drawn with exactly the engine's transform
+     * ({@code ClientShips.engine().warpToWorld}) and, for a motion that {@link WarpRenderMotion#holdsThroughJump holds
      * through her jump}, is held where she was until the motion ends.
      *
      * @param level the client level
      * @param id her engine id
-     * @param motion what she does; it ends when {@link VsWarpRenderMotion.Motion#at} returns null
+     * @param motion what she does; it ends when {@link WarpRenderMotion#at} returns null
      * @return whether either can draw her now: the engine took it or a far hull of hers is held; when neither, call it
      *     again later
      */
-    public static boolean start(Level level, long id, VsWarpRenderMotion.Motion motion) {
-        boolean engineTook = VsWarpRenderMotion.start(level, id, motion);
+    public static boolean start(Level level, long id, WarpRenderMotion motion) {
+        boolean engineTook = ClientShips.engine().startWarp(level, id, motion);
         return warps().start(id, motion, engineTook, System.nanoTime());
     }
 
