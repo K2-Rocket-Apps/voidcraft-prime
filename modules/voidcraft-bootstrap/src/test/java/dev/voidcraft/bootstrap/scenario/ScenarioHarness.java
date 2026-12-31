@@ -459,11 +459,20 @@ final class ScenarioHarness {
     int physicsStepsPerTick = 1;
 
     /**
-     * Valkyrien Skies' own block masses ({@code vs_mass}): stone 2,500 kg, and 1,000 kg for a block it
-     * does not list, which every Voidcraft block is. The masses {@code EnemyHullDressingTest} uses.
+     * An approximation of Valkyrien Skies' block masses: stone 2,500 kg and 1,000 kg for everything else. The engine
+     * lists more than that (reinforced deepslate 4,000 kg, glass 2,000 kg, iron 7,850 kg) and Voidcraft lists its
+     * supercapital and strategic parts; {@link #VS_MASSES} is the engine's own table. Kept for the tests tuned
+     * against it.
      */
     static final java.util.function.ToDoubleFunction<BlockTypeId> ENGINE_MASSES =
             type -> type.equals(ScenarioHulls.STONE) ? 2_500.0 : 1_000.0;
+
+    /**
+     * Valkyrien Skies' block masses as the engine reads them, from every {@code vs_mass} file on the classpath
+     * ({@link VsMassTable}). A guided round steers at its target's centre of mass, so a fight whose torpedoes must
+     * land where the game's do weighs its hulls by this.
+     */
+    static final java.util.function.ToDoubleFunction<BlockTypeId> VS_MASSES = VsMassTable::kilograms;
 
     ScenarioHarness() {
         this(dev.voidcraft.application.damage.UnclaimedShips.PROTECTED);
@@ -584,6 +593,8 @@ final class ScenarioHarness {
         damageDriver = new DamageTickDriver(damage);
         world.lifecycle().addLifecycleListener(damage);
         damage.addCommitObserver(scenarioDamage);
+        damage.addSubmitObserver(scenarioDamage);
+        scenarioDamage.diagnoseWith(handle -> world.state().frameOf(handle).value());
 
         atmosphere = new CompartmentTopologySystem(
                 new CompartmentTopologyScheduler(java.util.List.of(CompartmentTopologyBudgets.tierS(),
@@ -1190,7 +1201,16 @@ final class ScenarioHarness {
         for (ShipHandle ship : world.directory().activeShips()) {
             time("P8 transporters.resolve", () -> transporters.resolve(ship, tick.tick()));
         }
-        time("P8 projectiles.tick", () -> projectiles.tick(FakeShipWorld.OVERWORLD, tick));
+        // Every dimension a ship is in, as production ticks every loaded level (VoidcraftBootstrap), and the
+        // overworld always.
+        java.util.Set<dev.voidcraft.model.space.DimensionKey> levels = new java.util.LinkedHashSet<>();
+        levels.add(FakeShipWorld.OVERWORLD);
+        for (ShipHandle ship : world.directory().activeShips()) {
+            levels.add(world.frameOf(ship.ship()).dimension());
+        }
+        for (dev.voidcraft.model.space.DimensionKey level : levels) {
+            time("P8 projectiles.tick", () -> projectiles.tick(level, tick));
+        }
         time("P8 nullstar.tick", () -> nullstar.tick(tick));
         for (ShipHandle ship : world.directory().activeShips()) {
             time("P8 pointDefense.engage", () -> pointDefense.engage(ship, tick));

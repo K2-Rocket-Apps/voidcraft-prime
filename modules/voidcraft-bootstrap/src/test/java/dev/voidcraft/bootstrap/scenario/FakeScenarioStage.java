@@ -517,7 +517,10 @@ final class FakeScenarioStage implements ScenarioStage {
                 plate.put(centre.offset(dx, 0, dz), STONE);
             }
         }
-        ShipFrame frame = new ShipFrame(FakeShipWorld.OVERWORLD, centre.centreInModel(),
+        // In the dimension asked for, as the engine assembles it. Every plate was the overworld's until 2026-12-31, so
+        // a hull built in voidcraft:space was flown by a Helm that carried her weight (FlightEnvironment of her frame):
+        // the ambush's Warden was asked for 29.5 MN of lift in-process and none live.
+        ShipFrame frame = new ShipFrame(dimension, centre.centreInModel(),
                 new WorldPoint(centreX + 0.5, centreY + 0.5, centreZ + 0.5), Rotation.IDENTITY, 1.0);
         // Room for a capital hull either side of the plate, as a real shipyard claim (4096 blocks
         // square, full height) has; plates are 4096 apart, so neighbouring claims never overlap.
@@ -620,8 +623,8 @@ final class FakeScenarioStage implements ScenarioStage {
             return Optional.empty();
         }
         BlockRegion claim = world.claimOf(ship);
-        return Optional.of(new ShipyardClaim(FakeShipWorld.OVERWORLD, claim.min().x() >> 4, claim.min().z() >> 4,
-                claim.max().x() >> 4, claim.max().z() >> 4));
+        return Optional.of(new ShipyardClaim(world.frameOf(ship).dimension(),
+                claim.min().x() >> 4, claim.min().z() >> 4, claim.max().x() >> 4, claim.max().z() >> 4));
     }
 
     @Override

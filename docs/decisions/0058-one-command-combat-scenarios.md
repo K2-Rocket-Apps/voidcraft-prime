@@ -4,7 +4,8 @@
   fight a whole engagement from one typed command on a real dedicated server, and in-process on
   every `./gradlew build`.
 - **Decision date:** 2026-09-26; **Amendment 1:** 2026-12-29 (the ambush in space, its turn under fire, and the
-  observer carried there)
+  observer carried there); **Amendment 2:** 2026-12-31 (the ambush's live and in-process fights made the same, and
+  ALL STOP holding the Warden)
 - **Builds on:** [Issue #171](https://github.com/CrazyMan28/voidcraft-prime/issues/171) and
   [ADR-0057](0057-first-playable-combat-scenario-and-its-live-rig.md), whose engagement this makes
   repeatable without pasted `/setblock` lines, external scripts or a claim file edited by hand.
@@ -308,3 +309,63 @@ What was not verified:
   also failed without the throttle easing, hunting 0.9 degrees off the line, and passed with it. With the belt, the
   last run eased the throttle only in `FACING_NORTH`.
 
+## Amendment 2 (2026-12-31) — The same fight live and in-process, and ALL STOP holding the Warden
+
+After Amendment 1 the live ambush won on its last salvo (salvo 6 of 6, both runs), while in-process the Warden won in
+three or four. A fight one shallow hit from failing was not finished. The weapons and the damage were the same in both:
+each torpedo arrived with 2,000 and removed 26 to 30 blocks. What differed was where they landed and how the harness
+moved the hulls.
+
+- **Diagnostics.** With `-Dvoidcraft.bridgeDiagnostics=true`, `ScenarioDamageLedger` (now also a
+  `DamageSubmitObserver`) logs on `voidcraft/scenario-damage` a `hit` line for every hit on a watched ship, in her own
+  cells and with her centre of mass and pose, and a `plan` line for what it cut. `AmbushScenario` logs an
+  `aim salvo N at B` line before each salvo is assessed: the lock solution's believed point against Raider B's true
+  centre of mass, the range, sigma and quality. Without the flag they are `DEBUG`. The harness wires them as
+  `VoidcraftBootstrap` does, so the same salvo can be compared number by number.
+- **The harness weighs hulls as the engine does.** A guided round steers at its target's centre of mass. Under the
+  harness's uniform 500 kg a block, Raider B's sat 0.04, 1.88 and 1.00 m from her first reactor core; live it sat 0.75,
+  0.51 and 1.03 m. So every in-process torpedo landed elsewhere: the first struck a shield emitter and three conduits
+  and the third took both generators, where live nothing was struck until the fourth. `ScenarioHarness.VS_MASSES`
+  reads every `vs_mass` file on the classpath (`VsMassTable`), and every ambush variation uses it.
+  `raiderBIsWeighedWhereTheEngineWeighedHer` was red under the old masses.
+- **The harness assembles a plate in the dimension asked for.** `FakeScenarioStage` built every plate in the
+  overworld, so a hull built in `voidcraft:space` was flown by a Helm that carried her weight: the Warden was asked for
+  29.5 MN of lift in-process and none live. Its shipyard claim is now in her own dimension too.
+- **The harness ticks projectiles in every dimension a ship is in**, and the overworld, as `VoidcraftBootstrap` ticks
+  every loaded level. With plates in space and projectiles ticked only in the overworld, no round landed.
+- **The ambush is flown at the live physics rate.** The fake integrates 1/60 s a physics step, and the harness's
+  default is one step a server tick, so a hull moves at a third of its live speed while the raiders fire at their live
+  rate. Under the engine's own block inertia at one step her yaw rate read 2.8 degrees a second while her pose turned
+  0.93, her 24.7 degree turn took 47 s, and return torpedoes struck her sixteen times in it. Every ambush variation now
+  flies three steps a tick, Valkyrien Skies' 60 Hz, but `ONE_PHYSICS_STEP`, which keeps the old default.
+- **Why the live fight needed six salvos: ALL STOP could not hold her.** Live (`inspect flight` every 3 s), she came
+  out of her turn drifting (+0.096, +0.023, +0.045) m/s and rolling at 0.0012 rad/s. ALL STOP asked for 206 kN against
+  the drift and a growing roll torque, and the allocator answered INFEASIBLE with nothing delivered for 30 s: every
+  nozzle she had pushed along her own z. Her spinal mount looks along her own -x, so the drift opened the range, 198.64
+  to 201.20 m over six salvos. A guided round steers at the lock's belief, which `SensorSweep.estimateOf` snaps to a
+  world grid of about 1.92 m at 200 m, and the believed point jumped a whole cell between salvos 2 and 3 and again
+  between 4 and 5: each jump began a new hole. In-process, where the fake gave her no drift, the error stayed
+  (-0.17, -0.78, 0.31) and every torpedo dug the same hole.
+- **The Helm is not wrong.** The same live sample on two hulls with thrusters on every axis (`scenario` not involved:
+  an Endeavour and a Strake spawned in space, pushed to port and rolled with the Helm's keys, let go on ALL STOP)
+  brought each to rest and level within 8 and 6 s, with what was delivered equal to what was asked. A hull that keeps
+  drifting or turning after ALL STOP is one whose thrusters cannot do it; `inspect flight` lines 2 to 4 say so.
+- **The fix is her fit.** `ScenarioHulls.PATROL_STATION_THRUSTERS`: six manoeuvring thrusters on her port trunk,
+  each beside one of its conduits. One pair pushes along her x below her centre of mass and one above, giving her pure
+  x force or a couple about her z; a third pushes up and down. Nothing about the raiders, the weapons, the damage or
+  `MAX_SALVOS_AT_B` was changed. `DRIFTING_AS_LIVE` gives her the live drift and roll once as she comes out of her
+  turn, and `allStopHoldsHerAfterHerTurn` requires her under 0.01 m/s and her pitch and roll rate under 0.0002 rad/s
+  200 ticks later (her yaw is her pilot's, who trims it before each salvo). With the old fit it was red at 0.0987 m/s
+  and 0.00121 rad/s (and `BLOCK_INERTIA` alone drifted 0.104 m/s, as the live hull did); with the new one it is
+  0.00003 m/s and 0.00015 rad/s.
+- **Two salvos to spare.** `assertDisabled` now requires at most `MAX_SALVOS_AT_B - 2` salvos. In-process every
+  variation wins in three or four. Live (`snapshots/smoke-ambush.sh`, twice) she won on salvo 4 both times, in 75.7 and
+  75.8 s against 88.3 s before; the range stayed 198.85 to 199.09 m, the aim error stayed (-0.78, -0.61, 0.79) on one
+  cell, and she was at rest within 6 s of her turn.
+
+What was not verified:
+
+- The fit was not measured part by part: whether the up and down pair is needed on its own was not tried.
+- The live runs fight in `voidcraft:space` from the server console; nobody watched them in a client.
+- `bearOn` still turns about the world's up only. She pitched about 2 degrees in her turn live and up to 5 under the
+  engine's block inertia in-process; ALL STOP levels her afterwards.
