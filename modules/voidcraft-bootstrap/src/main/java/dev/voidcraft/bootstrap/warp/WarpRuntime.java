@@ -1900,6 +1900,13 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 continue;
             }
             aligning.remove(entry.getKey());
+            // Even a cancelled spin-up can have turned the deck under an offline rider.
+            WarpJournal turn = journalOf(entry.getKey());
+            if (turn.stage() == WarpJournal.Stage.NONE) {
+                journals.put(entry.getKey(), new WarpJournal(entry.getKey(), turn.request(), turn.stage(),
+                        turn.slot(), turn.target(), turn.moveGeneration() + 1));
+                dirty = true;
+            }
             WarpRecord record = recordOf(entry.getKey());
             Optional<ShipHandle> handle = ships.directory().resolve(entry.getKey()).value();
             if (record.state() != State.ENGAGING) {
@@ -2304,6 +2311,10 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             if (player == null || !player.isAlive() || player.isRemoved() || player.level() != level) {
                 return true;
             }
+            // The live roster holds newer local feet than the pending login.
+            if (placeOnJoin.containsKey(rider.id())) {
+                cancelReturn(rider.id());
+            }
             watched.put(rider.id(), rider);
             return false;
         });
@@ -2358,6 +2369,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      */
     public void serverTeleport(ServerPlayer player) {
         UUID rider = player.getUUID();
+        if (placeOnJoin.containsKey(rider)) {
+            cancelReturn(rider);
+        }
         // A command can arrive while the hull is fenced, before there is a watch.
         // Our own placement happens after the fence has been removed.
         if (!settling.isEmpty() || !aligning.isEmpty()) {
@@ -3239,7 +3253,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         WarpJournal.CrewRecord record = crewRecords.get(player.getUUID());
         // A restart reconstructs the transit roster from online riders. Rejoin that
         // roster even when the player missed no further move after the corridor entry.
-        if (record != null && (journalOf(record.ship()).moveGeneration() != record.moveGeneration()
+        if (record != null && (aligning.containsKey(record.ship())
+                || journalOf(record.ship()).moveGeneration() != record.moveGeneration()
                 || journalOf(record.ship()).stage() != WarpJournal.Stage.NONE)) {
             placeOnJoin.put(player.getUUID(), record.ship());
         } else if (record != null) {
@@ -3261,7 +3276,10 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
 
     /** Called by a later planet transfer when it has already placed this player. */
     public void planetReturned(ServerPlayer player) {
-        UUID id = player.getUUID();
+        cancelReturn(player.getUUID());
+    }
+
+    private void cancelReturn(UUID id) {
         placeOnJoin.remove(id);
         rejoinSince.remove(id);
         joined.remove(id);
@@ -3284,6 +3302,10 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             if (player == null || record == null) {
                 placeOnJoin.remove(entry.getKey());
                 rejoinSince.remove(entry.getKey());
+                continue;
+            }
+            if (!player.isAlive() || player.isRemoved()) {
+                cancelReturn(entry.getKey());
                 continue;
             }
             if (planetOwes.test(entry.getKey()) || settling.containsKey(record.ship())
@@ -3315,6 +3337,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             ResourceLocation world = target.dimension().location();
             ModelPoint local = rejoinFeet(frame.orElseThrow(), record,
                     new DimensionKey(world.getNamespace(), world.getPath())).orElseThrow();
+            // Our own teleport synchronously reports a server move. Claim the return first.
+            placeOnJoin.remove(entry.getKey());
             crew.place(player, target, frame.orElseThrow(), local);
             crewReturned.placed(player, record.ship(), local);
             if (recordOf(record.ship()).state().inWarp()) {
@@ -3324,7 +3348,6 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 riders.add(new Rider(player.getUUID(), true, player.getGameProfile().getName(), local));
                 rosters.put(record.ship(), riders);
             }
-            placeOnJoin.remove(entry.getKey());
             crewRecords.remove(entry.getKey());
             dirty = true;
             LOGGER.info("WARP-REJOIN player={} placed aboard ship={}", player.getGameProfile().getName(),
