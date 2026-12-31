@@ -2014,6 +2014,12 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     private void fail(ShipHandle ship, WarpRecord record, String why) {
         letGo(ship, record, ships.state().frameOf(ship).value().map(ShipFrame::worldAnchor));
         cleanUp(ship.ship());
+        WarpJournal journal = journalOf(ship.ship());
+        // The hull has not moved. A reserved generation is not a completed jump.
+        if (journal.stage() == WarpJournal.Stage.CORRIDOR_INTENT || journal.stage() == WarpJournal.Stage.NONE) {
+            journals.put(ship.ship(), new WarpJournal(ship.ship(), journal.request(), WarpJournal.Stage.NONE, -1,
+                    Optional.empty(), lastPlaced(journal)));
+        }
         records.put(ship.ship(), settled(record, State.COOLDOWN, Warp.DropCause.DESTINATION_LOST));
         sources.crewMessage().accept(ship.ship(), "Warp drive failed to engage: " + why + ". The field vented.");
         dirty = true;
@@ -3213,7 +3219,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             }
         }
         WarpPassenger rider = passenger(player);
-        Optional<ShipKey> aboard = rider.owner().or(() -> ships.shipCarrying(player));
+        Optional<ShipKey> aboard = rider.owner().or(() -> ships.shipCarrying(player))
+                .or(() -> floatingAboard(player, rider));
         if (aboard.isEmpty() || !records.containsKey(aboard.get())) {
             return;
         }
@@ -3226,20 +3233,45 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         rememberCrew(id, aboard.get(), local);
     }
 
+    /** A weightless rider can be inside the bubble but above the deck detector's shorter reach. */
+    private Optional<ShipKey> floatingAboard(ServerPlayer player, WarpPassenger passenger) {
+        if (!player.isAlive() || player.level() != server.getLevel(SpaceDimension.LEVEL)) {
+            return Optional.empty();
+        }
+        for (Map.Entry<ShipKey, List<Rider>> entry : rosters.entrySet()) {
+            ShipKey ship = entry.getKey();
+            if (entry.getValue().stream().noneMatch(r -> r.id().equals(player.getUUID()))) {
+                continue;
+            }
+            Optional<ShipHandle> handle = ships.directory().resolve(ship).value();
+            Optional<ShipFrame> frame = handle.flatMap(h -> ships.state().frameOf(h).value());
+            Optional<BlockRegion> extent = handle.flatMap(h -> ships.blocks().extentOf(h).value());
+            if (frame.isPresent() && SpaceDimension.KEY.equals(frame.get().dimension()) && extent.isPresent()
+                    && inBubble(extent.get(), passenger.local(ship, frame.get(), positionOf(player),
+                            player.getEyeHeight()))) {
+                return Optional.of(ship);
+            }
+        }
+        return Optional.empty();
+    }
+
     private static List<Rider> without(List<Rider> riders, UUID id) {
         List<Rider> remaining = new ArrayList<>(riders);
         remaining.removeIf(rider -> rider.id().equals(id));
         return remaining;
     }
 
-    private void rememberCrew(UUID id, ShipKey ship, ModelPoint local) {
-        WarpJournal journal = journalOf(ship);
+    private static long lastPlaced(WarpJournal journal) {
         // Writing the intent reserves the next number. The rider has not made that move yet.
-        long placed = switch (journal.stage()) {
+        return switch (journal.stage()) {
             case CORRIDOR_INTENT, PLACE_INTENT -> Math.max(0, journal.moveGeneration() - 1);
             case NONE, IN_CORRIDOR -> journal.moveGeneration();
         };
-        crewRecords.put(id, new WarpJournal.CrewRecord(id, ship, local.x(), local.y(), local.z(), placed));
+    }
+
+    private void rememberCrew(UUID id, ShipKey ship, ModelPoint local) {
+        crewRecords.put(id, new WarpJournal.CrewRecord(id, ship, local.x(), local.y(), local.z(),
+                lastPlaced(journalOf(ship))));
         dirty = true;
     }
 
