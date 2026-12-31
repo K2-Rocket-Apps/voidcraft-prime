@@ -46,6 +46,37 @@ public record Stack(LabFeet lowest, LabHull upper, LabFeet riding, Seat seat, Op
                 Seat.find(lowest.hull(), upper, table).filter(seat -> seat.load().holds())
                         .map(seat -> seat.forLanding(lowest.hull(), upper, table))
                         .map(seat -> new Stack(lowest, upper, LabFeet.none(upper), seat,
-                                lowest.feet().isEmpty() ? Optional.of(seat.load()) : load)));
+                                lowest.feet().isEmpty() ? Optional.of(seat.load()) : load)))
+                .map(stack -> stack.balance(lower, table, speed, onHerBack));
+    }
+
+    /**
+     * When all feet together could stop the pair but the feet on one side cannot, centre them on
+     * both ships. Additional legs shift the centre again. Recheck the mass and the balanced force
+     * after every change, asking for enough extra feet to cover the remaining shortfall.
+     */
+    private Stack balance(LabHull lower, MaterialTable table, double speed, double onHerBack) {
+        if (lowest.feet().isEmpty()) {
+            return this;
+        }
+        Stack best = this;
+        double factor = LabKeel.SPARE * (1 + 0.5 * speed * speed / (LabFeet.GIVE * LabKeel.GRAVITY));
+        while (best.seat.load().support() < best.seat.load().weight() * factor) {
+            Seat.Load load = best.seat.load();
+            int count = best.lowest.feet().size();
+            int extra = (int) Math.ceil((factor * load.weight() - load.support()) / LabFeet.PUSH);
+            int minimum = best == this ? count : count + extra;
+            Optional<LabFeet> feet = LabFeet.find(lower, table, speed, onHerBack, Optional.of(load), minimum);
+            if (feet.isEmpty()) {
+                break;
+            }
+            Optional<Seat> place = seat.refit(feet.get().hull(), upper, table);
+            if (place.isEmpty() || place.get().load().support() / place.get().load().weight()
+                    <= load.support() / load.weight()) {
+                break;
+            }
+            best = new Stack(feet.get(), upper, riding, place.get(), bare);
+        }
+        return best;
     }
 }

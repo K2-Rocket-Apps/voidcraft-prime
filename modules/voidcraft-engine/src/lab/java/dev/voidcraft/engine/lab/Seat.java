@@ -96,6 +96,12 @@ public record Seat(int x, int z, int height, int cells, double share, Load load)
         }
     }
 
+    /** Recheck the same place after moving or adding feet under the lower ship. */
+    Optional<Seat> refit(LabHull lower, LabHull upper, MaterialTable table) {
+        return at(new Side(lower, table, true), new Side(lower, table, false), new Side(upper, table, false),
+                x, z, true);
+    }
+
     private static Optional<Seat> at(Side back, Side ground, Side keel, int x, int z, boolean level) {
         int height = Integer.MIN_VALUE;
         for (int[] column : keel.columns) {
