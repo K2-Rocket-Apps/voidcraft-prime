@@ -7,6 +7,7 @@ import dev.voidcraft.bootstrap.shipmove.ShipCrewCarrier;
 import dev.voidcraft.domain.combat.ShipCombatStatusSystem;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.condition.ShipConditionSystem;
+import dev.voidcraft.domain.gravity.CrewFooting;
 import dev.voidcraft.domain.helm.HelmSystem;
 import dev.voidcraft.domain.navigation.NavigationService;
 import dev.voidcraft.domain.navigation.RouteOrigin;
@@ -185,7 +186,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             Function<ShipKey, List<dev.voidcraft.model.station.StationSession>> sessions,
             BiConsumer<ShipKey, String> crewMessage,
             java.util.function.Consumer<ShipKey> overboardAlert,
-            BiConsumer<ShipKey, dev.voidcraft.model.alert.ShipAlertKind> alarm) {
+            BiConsumer<ShipKey, dev.voidcraft.model.alert.ShipAlertKind> alarm,
+            Function<ServerPlayer, Optional<CrewFooting>> footing) {
         public Sources {
             Objects.requireNonNull(registry, "registry");
             Objects.requireNonNull(allocation, "allocation");
@@ -200,6 +202,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             Objects.requireNonNull(crewMessage, "crewMessage");
             Objects.requireNonNull(overboardAlert, "overboardAlert");
             Objects.requireNonNull(alarm, "alarm");
+            Objects.requireNonNull(footing, "footing");
         }
     }
 
@@ -2107,6 +2110,10 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         logLeftBehind(handle.get(), move, aboard);
         for (Rider rider : aboard) {
             ServerPlayer player = rider.player() ? server.getPlayerList().getPlayer(rider.id()) : null;
+            if (player != null && player.isPassenger() && passenger(player).dismount()) {
+                // Seats move with their hull. A boat or a minecart goes as a separate rider.
+                player.stopRiding();
+            }
             if (player != null && !player.isPassenger()) {
                 crew.release(player);
             }
@@ -2633,9 +2640,10 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                                     entity.getZ())) / 1000));
                     continue;
                 }
-                boolean outside = !inBubble(extent.get(),
-                        frame.get().toModel(new WorldPoint(entity.getX(), entity.getY(), entity.getZ())));
-                if (!outside || entity.isPassenger()) {
+                boolean outside = entity instanceof ServerPlayer player
+                        ? !aboard(player, ship, frame.get(), extent.get())
+                        : !inBubble(extent.get(), frame.get().toModel(positionOf(entity))) && !entity.isPassenger();
+                if (!outside) {
                     if (outsideSince.remove(rider.id()) == null && driftLogged.add(rider.id())) {
                         ModelPoint now = frame.get().toModel(new WorldPoint(entity.getX(), entity.getY(),
                                 entity.getZ()));
@@ -2707,6 +2715,31 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 && local.z() >= extent.min().z() - BUBBLE_MARGIN && local.z() <= extent.max().z() + 1 + BUBBLE_MARGIN;
     }
 
+    private WarpPassenger passenger(ServerPlayer player) {
+        Optional<CrewFooting> footing = sources.footing().apply(player);
+        return new WarpPassenger(player.isAlive(), ships.shipMountedBy(player),
+                footing.flatMap(place -> ships.shipKeyForEngine(place.ship())), footing.flatMap(CrewFooting::feet));
+    }
+
+    private static WorldPoint positionOf(Entity entity) {
+        return new WorldPoint(entity.getX(), entity.getY(), entity.getZ());
+    }
+
+    private boolean aboard(ServerPlayer player, ShipKey ship, ShipFrame frame, BlockRegion extent) {
+        WarpPassenger rider = passenger(player);
+        return rider.aboard(ship, extent, rider.local(ship, frame, positionOf(player), player.getEyeHeight()));
+    }
+
+    private boolean carried(Entity entity, ShipKey ship, ShipFrame frame, BlockRegion extent) {
+        if (entity instanceof ServerPlayer || entity.isPassenger() || !entity.isAlive()
+                || !inBubble(extent, frame.toModel(positionOf(entity)))) {
+            return false;
+        }
+        boolean occupied = entity.getPassengers().stream().anyMatch(passenger -> passenger instanceof ServerPlayer p
+                && ships.shipMountedBy(p).isEmpty() && aboard(p, ship, frame, extent));
+        return WarpPassenger.carryVehicle(entity.shouldBeSaved(), occupied);
+    }
+
     private List<Rider> takeRoster(ShipHandle ship) {
         List<Rider> riders = new ArrayList<>();
         ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
@@ -2716,17 +2749,17 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             return riders;
         }
         for (ServerPlayer player : level.players()) {
-            ModelPoint local = frame.get().toModel(new WorldPoint(player.getX(), player.getY(), player.getZ()));
-            if (inBubble(extent.get(), local) && riders.size() < MAX_PLAYERS) {
+            WarpPassenger rider = passenger(player);
+            ModelPoint local = rider.local(ship.ship(), frame.get(), positionOf(player), player.getEyeHeight());
+            if (rider.aboard(ship.ship(), extent.get(), local) && riders.size() < MAX_PLAYERS) {
                 riders.add(new Rider(player.getUUID(), true, player.getGameProfile().getName(), local));
             }
         }
         AABB box = worldBox(frame.get(), extent.get());
         int others = 0;
         for (Entity entity : level.getEntities((Entity) null, box, e -> !(e instanceof ServerPlayer))) {
-            ModelPoint local = frame.get().toModel(new WorldPoint(entity.getX(), entity.getY(), entity.getZ()));
-            if (inBubble(extent.get(), local) && !entity.isPassenger() && entity.shouldBeSaved()
-                    && others < MAX_ENTITIES) {
+            if (others < MAX_ENTITIES && carried(entity, ship.ship(), frame.get(), extent.get())) {
+                ModelPoint local = frame.get().toModel(positionOf(entity));
                 // Named by its type's key, not getName(): that returns a chat Component, which the composition root
                 // may not reference (ADR-0002; checkArchitectureBytecode sees it where the source check cannot).
                 riders.add(new Rider(entity.getUUID(), false,
@@ -2747,21 +2780,14 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         int count = 0;
         if (players) {
             for (ServerPlayer player : level.players()) {
-                if (inBubble(extent.get(), frame.get().toModel(
-                        new WorldPoint(player.getX(), player.getY(), player.getZ())))) {
+                if (aboard(player, ship.ship(), frame.get(), extent.get())) {
                     count++;
                 }
             }
             return count;
         }
-        for (Entity entity : level.getEntities((Entity) null, worldBox(frame.get(), extent.get()),
-                e -> !(e instanceof ServerPlayer) && !e.isPassenger() && e.shouldBeSaved())) {
-            if (inBubble(extent.get(), frame.get().toModel(new WorldPoint(entity.getX(), entity.getY(),
-                    entity.getZ())))) {
-                count++;
-            }
-        }
-        return count;
+        return level.getEntities((Entity) null, worldBox(frame.get(), extent.get()),
+                entity -> carried(entity, ship.ship(), frame.get(), extent.get())).size();
     }
 
     private static AABB worldBox(ShipFrame frame, BlockRegion extent) {
@@ -3073,7 +3099,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         // Their client forgets every warp; back aboard, they are told her drive afresh.
         carriedBy.remove(player.getUUID());
         audience.disconnected(player.getUUID());
-        Optional<ShipKey> aboard = ships.shipCarrying(player);
+        WarpPassenger rider = passenger(player);
+        Optional<ShipKey> aboard = rider.owner().or(() -> ships.shipCarrying(player));
         if (aboard.isEmpty() || !records.containsKey(aboard.get())) {
             return;
         }
@@ -3082,8 +3109,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         if (frame.isEmpty()) {
             return;
         }
-        ModelPoint local = logoutFeet(frame.get(), new WorldPoint(player.getX(), player.getY(), player.getZ()),
-                player.getEyeHeight());
+        ModelPoint local = rider.local(aboard.get(), frame.get(), positionOf(player), player.getEyeHeight());
         crewRecords.put(player.getUUID(), new WarpJournal.CrewRecord(player.getUUID(), aboard.get(), local.x(),
                 local.y(), local.z(), journalOf(aboard.get()).moveGeneration()));
         dirty = true;
@@ -3317,7 +3343,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         Map<ShipKey, List<ServerPlayer>> boarded = new HashMap<>();
         if (clock % ASSESS_INTERVAL == 0) {
             for (ServerPlayer player : players) {
-                Optional<ShipKey> aboard = ships.shipCarrying(player);
+                Optional<ShipKey> aboard = player.isAlive()
+                        ? passenger(player).owner().or(() -> ships.shipCarrying(player)) : Optional.empty();
                 aboard.ifPresent(crewed::add);
                 ShipKey last = aboard.isPresent() ? carriedBy.put(player.getUUID(), aboard.get())
                         : carriedBy.remove(player.getUUID());
@@ -3385,7 +3412,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             riders.add(rider.id());
         }
         for (ServerPlayer player : players) {
-            if (riders.contains(player.getUUID()) || ships.shipCarrying(player).map(ship::equals).orElse(false)) {
+            if (player.isAlive() && passenger(player).owner().map(ship::equals).orElseGet(() ->
+                    riders.contains(player.getUUID()) || ships.shipCarrying(player).filter(ship::equals).isPresent())) {
                 crew.add(player);
             }
         }

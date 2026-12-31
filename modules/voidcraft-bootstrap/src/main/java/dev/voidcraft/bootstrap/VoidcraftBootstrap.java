@@ -3433,7 +3433,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                     BridgeStationBridge.simulationTick(server.getTickCount())),
                             // ADR-0171 Amendment 5: the emergency override's typed alerts, at each kind's own level.
                             (ship, kind) -> shipAlerts.raise(ship, kind, Optional.empty(), kind.defaultLevel(),
-                                    BridgeStationBridge.simulationTick(server.getTickCount()))),
+                                    BridgeStationBridge.simulationTick(server.getTickCount())),
+                            player -> {
+                                dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
+                                return gravity == null ? Optional.empty() : gravity.carrying(player);
+                            }),
                     server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT),
                     dev.voidcraft.bootstrap.warp.WarpConfig.load(
                             net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir()));

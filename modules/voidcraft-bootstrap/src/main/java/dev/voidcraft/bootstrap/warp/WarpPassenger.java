@@ -11,18 +11,26 @@ import java.util.Optional;
 record WarpPassenger(boolean alive, Optional<ShipKey> seat, Optional<ShipKey> held, Optional<ModelPoint> feet) {
 
     ModelPoint local(ShipKey ship, ShipFrame frame, WorldPoint at, double eyeHeight) {
-        return frame.toModel(at);
+        if (seat.isEmpty() && held.filter(ship::equals).isPresent() && feet.isPresent()) {
+            return feet.orElseThrow();
+        }
+        return WarpRuntime.logoutFeet(frame, at, eyeHeight);
+    }
+
+    Optional<ShipKey> owner() {
+        return seat.or(() -> held);
     }
 
     boolean aboard(ShipKey ship, BlockRegion extent, ModelPoint local) {
-        return WarpRuntime.inBubble(extent, local);
+        return alive && owner().map(ship::equals).orElseGet(() -> WarpRuntime.inBubble(extent, local));
     }
 
     boolean dismount() {
-        return false;
+        return seat.isEmpty();
     }
 
     static boolean carryVehicle(boolean saved, boolean carryingRider) {
-        return saved;
+        // Vanilla omits vehicles with player passengers from ordinary chunk saves.
+        return saved || carryingRider;
     }
 }
