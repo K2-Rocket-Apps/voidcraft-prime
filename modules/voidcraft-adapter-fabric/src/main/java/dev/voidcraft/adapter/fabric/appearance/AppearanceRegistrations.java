@@ -50,9 +50,10 @@ public final class AppearanceRegistrations {
         /**
          * Opens the panel on a block.
          *
+         * @param level where the block is stored
          * @param hit where the block was clicked
          */
-        void openFor(BlockHitResult hit);
+        void openFor(Level level, BlockHitResult hit);
 
         /** Opens the panel on the area between the marked corners, if both are marked. */
         void openArea();
@@ -60,15 +61,16 @@ public final class AppearanceRegistrations {
         /**
          * Marks a corner.
          *
+         * @param level where the block is stored
          * @param pos the block
          * @param second whether it is the second corner (sneak) rather than the first
          */
-        void markCorner(BlockPos pos, boolean second);
+        void markCorner(Level level, BlockPos pos, boolean second);
     }
 
     private static volatile ClientHooks clientHooks = new ClientHooks() {
         @Override
-        public void openFor(BlockHitResult hit) {
+        public void openFor(Level level, BlockHitResult hit) {
         }
 
         @Override
@@ -76,7 +78,7 @@ public final class AppearanceRegistrations {
         }
 
         @Override
-        public void markCorner(BlockPos pos, boolean second) {
+        public void markCorner(Level level, BlockPos pos, boolean second) {
         }
     };
 
@@ -160,7 +162,7 @@ public final class AppearanceRegistrations {
             return InteractionResult.SUCCESS;
         }
         if (level.isClientSide()) {
-            clientHooks.openFor(hit);
+            clientHooks.openFor(level, hit);
         }
         return InteractionResult.SUCCESS;
     }
@@ -170,7 +172,7 @@ public final class AppearanceRegistrations {
             return InteractionResult.PASS;
         }
         if (level.isClientSide()) {
-            clientHooks.markCorner(pos, player.isShiftKeyDown());
+            clientHooks.markCorner(level, pos, player.isShiftKeyDown());
         }
         // FAIL on both sides: no break, no swing, and nothing sent to the server for it.
         return InteractionResult.FAIL;

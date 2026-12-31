@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.seat;
 
+import dev.voidcraft.adapter.fabric.client.ship.ClientBlock;
 import dev.voidcraft.adapter.fabric.seat.VoidcraftSeatEntity;
 import dev.voidcraft.client.seat.SeatMode;
 import dev.voidcraft.contract.seat.SeatStatusProjection;
@@ -35,11 +36,16 @@ public final class SeatClientState {
 
     /** @return the chair the local player sits in, the cell its seat stands in */
     public static Optional<BlockPos> chair() {
+        return placedChair().map(ClientBlock::pos);
+    }
+
+    /** @return the seat's stored block together with the level that owns it */
+    public static Optional<ClientBlock> placedChair() {
         LocalPlayer player = Minecraft.getInstance().player;
         if (player == null || !(player.getVehicle() instanceof VoidcraftSeatEntity seat)) {
             return Optional.empty();
         }
-        return Optional.of(seat.blockPosition());
+        return Optional.of(new ClientBlock(seat.level(), seat.blockPosition()));
     }
 
     static void accept(Optional<SeatStatusProjection> received) {

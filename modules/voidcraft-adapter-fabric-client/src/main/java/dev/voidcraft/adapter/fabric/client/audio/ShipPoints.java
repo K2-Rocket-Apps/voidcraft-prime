@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.audio;
 
+import dev.voidcraft.adapter.fabric.client.ship.ClientBlock;
 import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
@@ -28,7 +29,7 @@ public final class ShipPoints {
      *     position, which is far out of anyone's earshot
      */
     public static Optional<Vector3d> ofBlock(Level level, BlockPos pos) {
-        Optional<Long> ship = ClientShips.engine().shipOwningPlacedBlock(level, pos);
+        Optional<Long> ship = new ClientBlock(level, pos).owner();
         Vector3d centre = new Vector3d(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
         return ship.isEmpty() ? Optional.of(centre) : ofShip(level, ship.get(), centre.x, centre.y, centre.z);
     }

@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fabric.client.bridge;
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.bridge.EngageAllWords;
 import dev.voidcraft.adapter.fabric.bridge.TacticalConsoleMenu;
+import dev.voidcraft.adapter.fabric.client.ship.ClientBlock;
 import dev.voidcraft.adapter.fabric.client.ship.ClientShipEngine;
 import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.client.bridge.ConsoleState;
@@ -1186,9 +1187,11 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
     private Optional<Long> radarShip() {
         if (consoleShip == null && minecraft != null && minecraft.level != null) {
             consoleShip = Optional.empty();
-            if (minecraft.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit
-                    && minecraft.level.getBlockEntity(hit.getBlockPos()) instanceof BridgeStationBlockEntity) {
-                consoleShip = ClientShips.engine().shipOwningPlacedBlock(minecraft.level, hit.getBlockPos());
+            if (minecraft.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit) {
+                ClientBlock block = ClientBlock.hit(minecraft.level, hit);
+                if (block.level().getBlockEntity(block.pos()) instanceof BridgeStationBlockEntity) {
+                    consoleShip = block.owner();
+                }
             }
         }
         if (consoleShip != null && consoleShip.isPresent()) {

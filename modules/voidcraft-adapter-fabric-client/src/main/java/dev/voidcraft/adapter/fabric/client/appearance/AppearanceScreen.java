@@ -4,7 +4,7 @@ import dev.voidcraft.adapter.fabric.client.bridge.ConsoleChrome;
 import dev.voidcraft.adapter.fabric.client.bridge.HoloButton;
 import dev.voidcraft.adapter.fabric.client.bridge.HoloChrome;
 import dev.voidcraft.adapter.fabric.client.menu.HoloTextField;
-import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
+import dev.voidcraft.adapter.fabric.client.ship.ClientBlock;
 import dev.voidcraft.contract.appearance.AppearanceRequest;
 import dev.voidcraft.model.appearance.AppearanceFilter;
 import dev.voidcraft.model.appearance.AppearanceOperation;
@@ -23,6 +23,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -58,6 +59,7 @@ public final class AppearanceScreen extends Screen {
     private static Block lastAppearance;
     private static AppearanceCatalog.Tab lastTab = AppearanceCatalog.Tab.ALL;
 
+    private final Level storage;
     private final BlockCell clicked;
     private final boolean onShip;
     private Mode mode;
@@ -86,12 +88,12 @@ public final class AppearanceScreen extends Screen {
     private int panelH;
     private int bodyY;
 
-    private AppearanceScreen(BlockCell target, Mode mode) {
+    private AppearanceScreen(ClientBlock target, Mode mode) {
         super(Component.translatable("screen.voidcraft.appearance.title"));
-        this.clicked = target;
-        var client = net.minecraft.client.Minecraft.getInstance();
-        this.onShip = client.level != null && ClientShips.engine().shipOwningPlacedBlock(client.level,
-                new BlockPos(target.x(), target.y(), target.z())).isPresent();
+        this.storage = target.level();
+        BlockPos pos = target.pos();
+        this.clicked = new BlockCell(pos.getX(), pos.getY(), pos.getZ());
+        this.onShip = target.owner().isPresent();
         this.mode = mode;
         this.extents = lastExtents;
         this.radius = lastRadius;
@@ -106,22 +108,23 @@ public final class AppearanceScreen extends Screen {
     /**
      * The panel for a block the player right-clicked.
      *
-     * @param pos the block
+     * @param block the clicked block and its level
      * @return the screen
      */
-    public static AppearanceScreen forBlock(BlockPos pos) {
-        return new AppearanceScreen(new BlockCell(pos.getX(), pos.getY(), pos.getZ()),
-                lastMode == Mode.CORNERS ? Mode.BLOCK : lastMode);
+    public static AppearanceScreen forBlock(ClientBlock block) {
+        return new AppearanceScreen(block, lastMode == Mode.CORNERS ? Mode.BLOCK : lastMode);
     }
 
     /**
      * The panel for the box between the marked corners.
      *
+     * @param level the level containing both corners
      * @param first the first corner
      * @return the screen
      */
-    public static AppearanceScreen forCorners(BlockCell first) {
-        return new AppearanceScreen(first, Mode.CORNERS);
+    public static AppearanceScreen forCorners(Level level, BlockCell first) {
+        BlockPos pos = new BlockPos(first.x(), first.y(), first.z());
+        return new AppearanceScreen(new ClientBlock(level, pos), Mode.CORNERS);
     }
 
     @Override
@@ -217,8 +220,8 @@ public final class AppearanceScreen extends Screen {
             Mode each = modes[i];
             HoloButton key = HoloButton.holo(Component.translatable("voidcraft.appearance.mode."
                             + each.name().toLowerCase(java.util.Locale.ROOT)), button -> {
-                        if (each == Mode.CORNERS && AppearanceCorners.first() == null) {
-                            AppearanceCorners.setFirst(clicked);
+                        if (each == Mode.CORNERS && corner(true) == null) {
+                            AppearanceCorners.setFirst(storage, clicked);
                         }
                         mode = each;
                         lastMode = each;
@@ -382,14 +385,14 @@ public final class AppearanceScreen extends Screen {
     private int buildCorners(int x, int y, int inner) {
         int keyW = Math.min(64, inner / 3);
         addRenderableWidget(HoloButton.holo(Component.translatable("voidcraft.appearance.corner.set_a"), button -> {
-                    AppearanceCorners.setFirst(clicked);
+                    AppearanceCorners.setFirst(storage, clicked);
                     estimateDirty = true;
                 })
                 .bounds(x + inner - keyW, y, keyW, 13)
                 .tooltip(Tooltip.create(Component.translatable("voidcraft.appearance.corner.set_a.tooltip")))
                 .build());
         addRenderableWidget(HoloButton.holo(Component.translatable("voidcraft.appearance.corner.set_b"), button -> {
-                    AppearanceCorners.setSecond(clicked);
+                    AppearanceCorners.setSecond(storage, clicked);
                     estimateDirty = true;
                 })
                 .bounds(x + inner - keyW, y + 15, keyW, 13)
@@ -409,9 +412,16 @@ public final class AppearanceScreen extends Screen {
         init();
     }
 
+    private BlockCell corner(boolean first) {
+        if (storage != AppearanceCorners.level()) {
+            return null;
+        }
+        return first ? AppearanceCorners.first() : AppearanceCorners.second();
+    }
+
     /** @return the block the selection is measured from: the clicked block, or the first corner */
     private BlockCell anchor() {
-        BlockCell first = AppearanceCorners.first();
+        BlockCell first = corner(true);
         return mode == Mode.CORNERS && first != null ? first : clicked;
     }
 
@@ -421,7 +431,7 @@ public final class AppearanceScreen extends Screen {
             return net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();
         }
         BlockCell anchor = anchor();
-        return minecraft.level.getBlockState(new BlockPos(anchor.x(), anchor.y(), anchor.z()));
+        return storage.getBlockState(new BlockPos(anchor.x(), anchor.y(), anchor.z()));
     }
 
     /** @return the selection the panel describes now, or null when it cannot be made (corners too far apart) */
@@ -432,8 +442,8 @@ public final class AppearanceScreen extends Screen {
             case BOX -> new AppearanceSelection(clicked, extents, shape);
             case RADIUS -> new AppearanceSelection(clicked, Extents.radius(radius, sides), shape);
             case CORNERS -> {
-                BlockCell first = AppearanceCorners.first();
-                BlockCell second = AppearanceCorners.second();
+                BlockCell first = corner(true);
+                BlockCell second = corner(false);
                 if (first == null || second == null) {
                     overLimitReason = "voidcraft.appearance.corner.missing";
                     yield null;
@@ -487,7 +497,7 @@ public final class AppearanceScreen extends Screen {
         estimateDirty = false;
         dirtyTicks = 0;
         AppearanceSelection selection = selection();
-        AppearanceOutline.showPanelSelection(selection);
+        AppearanceOutline.showPanelSelection(storage, selection);
         if (selection == null || minecraft == null || minecraft.level == null) {
             estimate = null;
             ClientAppearances.showPreview(null);
@@ -495,7 +505,7 @@ public final class AppearanceScreen extends Screen {
         }
         AppearanceOperation operation = appearance == null ? AppearanceOperation.RESTORE : AppearanceOperation.APPLY;
         AppearanceFilter usedFilter = mode == Mode.BLOCK ? AppearanceFilter.ANY : filter;
-        estimate = AppearancePreview.estimate(minecraft.level, selection, operation, usedFilter,
+        estimate = AppearancePreview.estimate(storage, selection, operation, usedFilter,
                 targetState().getBlock(), appearance, mode == Mode.BLOCK ? 0 : limit);
         ClientAppearances.showPreview(preview && appearance != null ? estimate.overlay() : null);
     }
@@ -503,7 +513,7 @@ public final class AppearanceScreen extends Screen {
     @Override
     public void removed() {
         ClientAppearances.showPreview(null);
-        AppearanceOutline.showPanelSelection(null);
+        AppearanceOutline.showPanelSelection(null, null);
         super.removed();
     }
 
@@ -572,8 +582,8 @@ public final class AppearanceScreen extends Screen {
                     inner, 0xFF9FDCEB);
         } else if (mode == Mode.CORNERS) {
             int keyW = Math.min(64, inner / 3);
-            BlockCell first = AppearanceCorners.first();
-            BlockCell second = AppearanceCorners.second();
+            BlockCell first = corner(true);
+            BlockCell second = corner(false);
             graphics.drawString(font, ConsoleChrome.fit(font, cornerLine("a", first), inner - keyW - 4), x,
                     bodyY + 3, HoloChrome.argb(0xFF, ACCENT), false);
             graphics.drawString(font, ConsoleChrome.fit(font, cornerLine("b", second), inner - keyW - 4), x,

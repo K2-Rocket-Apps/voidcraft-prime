@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.client.audio;
 
 import dev.voidcraft.adapter.fabric.audio.CombatSounds;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.fabric.client.ship.ClientBlock;
 import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.transporter.TransporterCondition;
 import dev.voidcraft.adapter.fabric.transporter.TransporterEquipmentBlockEntity;
@@ -66,7 +67,7 @@ public final class TransporterLoopClient {
         TransporterCondition now = state.getValue(TransporterCondition.PROPERTY);
         Optional<TransporterCondition> before = entity.swapSeen(now);
         BlockPos pos = entity.getBlockPos();
-        Optional<Long> ship = ClientShips.engine().shipOwningPlacedBlock(level, pos);
+        Optional<Long> ship = new ClientBlock(level, pos).owner();
         if (before.isPresent() && failed(before.get(), now)) {
             Vector3d at = worldOf(level, ship, pos);
             CombatAudio.personal(CombatCue.TRANSPORTER_EQUIPMENT_FAILURE, 1.0, 1.0f, AccessibilityHolder.get())

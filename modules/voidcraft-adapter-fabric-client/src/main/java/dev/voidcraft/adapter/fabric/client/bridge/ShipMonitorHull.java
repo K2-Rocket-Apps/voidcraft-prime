@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlock;
+import dev.voidcraft.adapter.fabric.client.ship.ClientBlock;
 import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.client.schematic.hologram.HullVoxels;
 import dev.voidcraft.model.space.BlockRegion;
@@ -128,7 +129,7 @@ public final class ShipMonitorHull {
             cachedLevel = level;
         }
         prune(level);
-        Optional<Long> owner = ClientShips.engine().shipOwningPlacedBlock(level, console);
+        Optional<Long> owner = new ClientBlock(level, console).owner();
         if (owner.isEmpty()) {
             Long previous = MONITOR_OWNERS.remove(console);
             if (previous != null) {

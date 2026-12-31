@@ -5,7 +5,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.voidcraft.adapter.fabric.bridge.BridgeRegistrations;
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
-import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
+import dev.voidcraft.adapter.fabric.client.ship.ClientBlock;
 import dev.voidcraft.adapter.fabric.client.transporter.TransporterClient;
 import dev.voidcraft.client.transporter.HoloOrbitCamera;
 import dev.voidcraft.model.space.BlockRegion;
@@ -27,7 +27,6 @@ import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
-import net.minecraft.core.BlockPos;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.lwjgl.opengl.GL11;
@@ -83,8 +82,8 @@ public final class TransporterProjectionRenderer implements BlockEntityRenderer<
     }
 
     /** This frame's consoles; the last pose a console is drawn with wins, so a shadow pass drawn first is replaced. */
-    private static final Map<BlockPos, Pending> PENDING = new LinkedHashMap<>();
-    private static final Map<BlockPos, HoloOrbitCamera> MIRRORS = new HashMap<>();
+    private static final Map<ClientBlock, Pending> PENDING = new LinkedHashMap<>();
+    private static final Map<ClientBlock, HoloOrbitCamera> MIRRORS = new HashMap<>();
     private static final Matrix4f IDENTITY = new Matrix4f();
     private static long lastNanos;
 
@@ -105,11 +104,11 @@ public final class TransporterProjectionRenderer implements BlockEntityRenderer<
     @Override
     public void render(BridgeStationBlockEntity console, float partialTick, PoseStack poses,
             MultiBufferSource buffers, int light, int overlay) {
-        if (console.getLevel() instanceof ClientLevel && PENDING.size() < 64) {
+        if (console.getLevel() instanceof ClientLevel level && PENDING.size() < 64) {
             Matrix4f pose = new Matrix4f(poses.last().pose());
             Vector3f at = pose.transformPosition(new Vector3f(0.5f, 0.5f, 0.5f));
-            BlockPos pos = console.getBlockPos().immutable();
-            PENDING.put(pos, new Pending(pos, pose, at.lengthSquared()));
+            ClientBlock block = new ClientBlock(level, console.getBlockPos());
+            PENDING.put(block, new Pending(block, pose, at.lengthSquared()));
         }
     }
 
@@ -131,12 +130,12 @@ public final class TransporterProjectionRenderer implements BlockEntityRenderer<
         nearest.sort(Comparator.comparingDouble(Pending::distanceSquared));
         Matrix4f projection = RenderSystem.getProjectionMatrix();
         for (Pending pending : nearest.subList(0, Math.min(MAX_DRAWN, nearest.size()))) {
-            Optional<Long> owner = ClientShips.engine().shipOwningPlacedBlock(level, pending.pos());
+            Optional<Long> owner = pending.block().owner();
             if (owner.isEmpty()) {
                 continue;
             }
-            Optional<TransporterProjectionView> told = TransporterClient.projectionAt(owner.get(), pending.pos());
-            HoloOrbitCamera camera = MIRRORS.computeIfAbsent(pending.pos(), pos -> new HoloOrbitCamera());
+            Optional<TransporterProjectionView> told = TransporterClient.projectionAt(owner.get(), pending.block().pos());
+            HoloOrbitCamera camera = MIRRORS.computeIfAbsent(pending.block(), block -> new HoloOrbitCamera());
             long drawn;
             TransporterHoloMode mode;
             Stage stage = told.map(Stage::of).orElse(Stage.CONSOLE);
@@ -161,7 +160,7 @@ public final class TransporterProjectionRenderer implements BlockEntityRenderer<
             draw(level, drawn, new Matrix4f(pending.pose()).translate(stage.dx(), stage.dy(), stage.dz()), projection,
                     camera, mode, stage);
         }
-        if (MIRRORS.size() > 32) {
+        if (!MIRRORS.isEmpty()) {
             MIRRORS.keySet().retainAll(PENDING.keySet());
         }
     }
@@ -348,6 +347,6 @@ public final class TransporterProjectionRenderer implements BlockEntityRenderer<
         }
     }
 
-    private record Pending(BlockPos pos, Matrix4f pose, double distanceSquared) {
+    private record Pending(ClientBlock block, Matrix4f pose, double distanceSquared) {
     }
 }

@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fabric.client.viewscreen;
 import dev.voidcraft.adapter.fabric.bridge.ViewscreenBlockEntity;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.sensor.TacticalPictureClientState;
+import dev.voidcraft.adapter.fabric.client.ship.ClientBlock;
 import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.client.hud.OverlayContacts;
 import dev.voidcraft.client.viewscreen.ViewerHeader;
@@ -191,7 +192,7 @@ public final class ViewscreenRenderer {
             return Optional.empty();
         }
         long viewKey = screen.viewKey();
-        Optional<Long> shipId = ClientShips.engine().shipOwningPlacedBlock(level, position);
+        Optional<Long> shipId = new ClientBlock(level, position).owner();
         if (shipId.isEmpty()) {
             return Optional.empty();
         }

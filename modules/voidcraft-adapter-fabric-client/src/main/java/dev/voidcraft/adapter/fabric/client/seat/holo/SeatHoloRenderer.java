@@ -15,6 +15,7 @@ import dev.voidcraft.adapter.fabric.client.bridge.HelmFlightView;
 import dev.voidcraft.adapter.fabric.client.seat.SeatClientState;
 import dev.voidcraft.adapter.fabric.client.seat.SeatChaseView;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
+import dev.voidcraft.adapter.fabric.client.ship.ClientBlock;
 import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.client.seat.SeatMode;
 import dev.voidcraft.adapter.fabric.client.seat.SeatHelmWords;
@@ -45,7 +46,6 @@ import dev.voidcraft.model.sensor.IffRelation;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.OptionalInt;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
@@ -113,7 +113,7 @@ public final class SeatHoloRenderer {
     private static final HoloRigLifecycle LIFECYCLE = new HoloRigLifecycle();
     private static final SeatPanelTextures TEXTURES = new SeatPanelTextures();
     private static final ShipAlertPresentation ALERTS = new ShipAlertPresentation();
-    private static BlockPos lastChair;
+    private static ClientBlock lastChair;
     private static long hullFrames;
     /** What the screen HUD draws from, folded by this frame's world pass (render thread only). */
     private static HudScene hudScene;
@@ -196,7 +196,7 @@ public final class SeatHoloRenderer {
         AccessibilityConfig accessibility = AccessibilityHolder.get();
         boolean reduced = accessibility.motionReduced();
         long now = Util.getMillis();
-        Optional<BlockPos> chair = SeatClientState.chair();
+        Optional<ClientBlock> chair = SeatClientState.placedChair();
         // The chase view stands outside her, as third person does: the rig is drawn round the chair, not as the HUD.
         // Only while this frame's camera really is the chase camera: asked for, but with her not yet rendered, the
         // camera is still the seat's, and so is the HUD.
@@ -218,14 +218,15 @@ public final class SeatHoloRenderer {
             lastSeatedInputs = null;
             return;
         }
-        BlockState state = level.getBlockState(lastChair);
+        BlockPos pos = lastChair.pos();
+        BlockState state = lastChair.level().getBlockState(pos);
         if (!(state.getBlock() instanceof CommandSeatBlock)) {
             return;
         }
         Direction facing = state.getValue(CommandSeatBlock.FACING);
-        SeatFrame frame = new SeatFrame(lastChair.getX(), lastChair.getY(), lastChair.getZ(), facing.getStepX(),
+        SeatFrame frame = new SeatFrame(pos.getX(), pos.getY(), pos.getZ(), facing.getStepX(),
                 facing.getStepZ());
-        Optional<Long> ship = ClientShips.engine().shipOwningPlacedBlock(level, lastChair);
+        Optional<Long> ship = lastChair.owner();
         Optional<Matrix4dc> renderTransform = ship.flatMap(id -> ClientShips.engine().renderShipToWorld(level, id));
         Matrix4dc shipToWorld = renderTransform.orElse(new Matrix4d());
         renderTransform.ifPresent(render -> SeatCameraFeed.prepare(level, ship, frame, render));

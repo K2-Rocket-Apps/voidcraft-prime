@@ -1,7 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.hud;
 
+import dev.voidcraft.adapter.fabric.client.ship.ClientBlock;
 import dev.voidcraft.adapter.fabric.client.ship.ClientShipEngine;
-import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.client.hud.TacticalOverlay;
 import java.util.Objects;
 import java.util.Optional;
@@ -90,7 +90,7 @@ public final class OverlayLineOfSight implements TacticalOverlay.LineOfSight {
         // A ship block comes back at its level-stored (shipyard) position, which is what the ownership
         // lookup takes; a world block is owned by no ship.
         Optional<Long> hitShip = hitBlock
-                ? ClientShips.engine().shipOwningPlacedBlock(minecraft.level, hit.getBlockPos())
+                ? ClientBlock.hit(minecraft.level, hit).owner()
                 : Optional.empty();
         return occludes(hitBlock, hitShip, observerShip);
     }

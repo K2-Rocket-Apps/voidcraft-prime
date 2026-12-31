@@ -4,7 +4,6 @@ import dev.voidcraft.model.space.BlockCell;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
 
 /**
@@ -15,7 +14,8 @@ public final class AppearanceCorners {
 
     private static BlockCell first;
     private static BlockCell second;
-    private static ResourceKey<Level> dimension;
+    private static Level host;
+    private static Level storage;
 
     private AppearanceCorners() {
     }
@@ -23,19 +23,16 @@ public final class AppearanceCorners {
     /**
      * Marks a corner, and says so above the hotbar.
      *
+     * @param level where the block is stored
      * @param pos the block
      * @param isSecond whether it is the second corner
      */
-    public static void mark(BlockPos pos, boolean isSecond) {
+    public static void mark(Level level, BlockPos pos, boolean isSecond) {
         Minecraft client = Minecraft.getInstance();
         if (client.level == null || client.player == null) {
             return;
         }
-        if (dimension != null && dimension != client.level.dimension()) {
-            first = null;
-            second = null;
-        }
-        dimension = client.level.dimension();
+        use(level);
         BlockCell cell = new BlockCell(pos.getX(), pos.getY(), pos.getZ());
         if (cell.equals(isSecond ? second : first)) {
             return;
@@ -51,26 +48,36 @@ public final class AppearanceCorners {
     }
 
     /**
+     * @param level where the block is stored
      * @param cell the new first corner, or null
      */
-    static void setFirst(BlockCell cell) {
+    static void setFirst(Level level, BlockCell cell) {
+        use(level);
         first = cell;
-        rememberDimension();
     }
 
     /**
+     * @param level where the block is stored
      * @param cell the new second corner, or null
      */
-    static void setSecond(BlockCell cell) {
+    static void setSecond(Level level, BlockCell cell) {
+        use(level);
         second = cell;
-        rememberDimension();
     }
 
-    private static void rememberDimension() {
-        Minecraft client = Minecraft.getInstance();
-        if (client.level != null) {
-            dimension = client.level.dimension();
+    /** A second hull can have the same dimension key and exactly the same cells. */
+    private static void use(Level level) {
+        Level world = Minecraft.getInstance().level;
+        if (world != host || storage != level) {
+            clear();
+            host = world;
+            storage = level;
         }
+    }
+
+    /** @return the shared level of the marked cells, or null if the host has changed */
+    static Level level() {
+        return current() ? storage : null;
     }
 
     /** @return the first corner in the player's current level, or null */
@@ -87,11 +94,12 @@ public final class AppearanceCorners {
     public static void clear() {
         first = null;
         second = null;
-        dimension = null;
+        storage = null;
+        host = null;
     }
 
     private static boolean current() {
         Minecraft client = Minecraft.getInstance();
-        return client.level != null && client.level.dimension() == dimension;
+        return host != null && host == client.level;
     }
 }

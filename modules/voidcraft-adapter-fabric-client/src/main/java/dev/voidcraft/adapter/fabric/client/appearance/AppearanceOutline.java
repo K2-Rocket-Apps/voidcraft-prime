@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fabric.client.appearance;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.voidcraft.adapter.fabric.appearance.AppearanceToolItem;
+import dev.voidcraft.adapter.fabric.client.ship.ClientBlock;
 import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.model.appearance.AppearanceSelection;
 import dev.voidcraft.model.space.BlockCell;
@@ -34,6 +35,7 @@ public final class AppearanceOutline {
     private static final int CORNER_B = 0xFFB640;
     private static final int AREA = 0xBFF4FF;
 
+    private static Level panelLevel;
     private static AppearanceSelection panelSelection;
 
     private AppearanceOutline() {
@@ -45,9 +47,11 @@ public final class AppearanceOutline {
     }
 
     /**
+     * @param level the panel's storage level
      * @param selection what the open panel would change, or null when it is closed
      */
-    static void showPanelSelection(AppearanceSelection selection) {
+    static void showPanelSelection(Level level, AppearanceSelection selection) {
+        panelLevel = level;
         panelSelection = selection;
     }
 
@@ -68,7 +72,14 @@ public final class AppearanceOutline {
         VertexConsumer lines = buffers.getBuffer(RenderType.lines());
         BlockCell first = AppearanceCorners.first();
         BlockCell second = AppearanceCorners.second();
-        Level level = context.world();
+        Level level = panel != null ? panelLevel : AppearanceCorners.level();
+        if (level == null) {
+            return;
+        }
+        if (level != AppearanceCorners.level()) {
+            first = null;
+            second = null;
+        }
         if (panel != null) {
             box(level, poses, lines, camera, panel.minX(), panel.minY(), panel.minZ(), panel.maxX(), panel.maxY(),
                     panel.maxZ(), AREA, 1.0f);
@@ -92,7 +103,7 @@ public final class AppearanceOutline {
 
     private static void box(Level level, PoseStack poses, VertexConsumer lines, Vec3 camera, int minX, int minY,
             int minZ, int maxX, int maxY, int maxZ, int rgb, float alpha) {
-        Optional<Long> ship = ClientShips.engine().shipOwningPlacedBlock(level, new BlockPos(minX, minY, minZ));
+        Optional<Long> ship = new ClientBlock(level, new BlockPos(minX, minY, minZ)).owner();
         Matrix4d toCamera = new Matrix4d().translation(-camera.x, -camera.y, -camera.z);
         if (ship.isPresent()) {
             Optional<Matrix4dc> shipToWorld = ClientShips.engine().renderShipToWorld(level, ship.get());

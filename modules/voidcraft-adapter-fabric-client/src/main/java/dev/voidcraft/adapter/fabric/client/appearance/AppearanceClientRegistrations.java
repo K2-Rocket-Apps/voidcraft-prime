@@ -1,10 +1,12 @@
 package dev.voidcraft.adapter.fabric.client.appearance;
 
 import dev.voidcraft.adapter.fabric.appearance.AppearanceRegistrations;
+import dev.voidcraft.adapter.fabric.client.ship.ClientBlock;
 import dev.voidcraft.model.space.BlockCell;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.BlockHitResult;
 
 /** Wires the appearance tool's client half: its channel, its panel, its corners and its outline. */
@@ -19,10 +21,16 @@ public final class AppearanceClientRegistrations {
         AppearanceOutline.registerAll();
         AppearanceRegistrations.installClientHooks(new AppearanceRegistrations.ClientHooks() {
             @Override
-            public void openFor(BlockHitResult hit) {
+            public void openFor(Level level, BlockHitResult hit) {
                 Minecraft client = Minecraft.getInstance();
                 // The use event fires inside the click, before the screen may change; open on the next frame.
-                client.tell(() -> client.setScreen(AppearanceScreen.forBlock(hit.getBlockPos())));
+                ClientBlock block = ClientBlock.hit(level, hit);
+                Level host = client.level;
+                client.tell(() -> {
+                    if (host != null && host == client.level) {
+                        client.setScreen(AppearanceScreen.forBlock(block));
+                    }
+                });
             }
 
             @Override
@@ -37,12 +45,18 @@ public final class AppearanceClientRegistrations {
                     }
                     return;
                 }
-                client.tell(() -> client.setScreen(AppearanceScreen.forCorners(first)));
+                Level level = AppearanceCorners.level();
+                client.tell(() -> {
+                    if (level != null && level == AppearanceCorners.level()
+                            && first.equals(AppearanceCorners.first()) && second.equals(AppearanceCorners.second())) {
+                        client.setScreen(AppearanceScreen.forCorners(level, first));
+                    }
+                });
             }
 
             @Override
-            public void markCorner(BlockPos pos, boolean second) {
-                AppearanceCorners.mark(pos, second);
+            public void markCorner(Level level, BlockPos pos, boolean second) {
+                AppearanceCorners.mark(level, pos, second);
             }
         });
     }
