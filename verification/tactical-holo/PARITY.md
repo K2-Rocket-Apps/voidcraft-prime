@@ -715,10 +715,9 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
       The demo uses a 45% threshold. The server treats zero as offline and
       does not confirm destruction from a missing cell. Check NOW HER,
       WHOLE SHIP and DESTROY IT with a delayed aim acknowledgement and
-      recharged banks. Each key requests fire only on a matching solution
-      within two seconds. Test HOLD, an intervening pick, a changed seat
-      and lock loss during this wait. A fresh Destroy order on an offline
-      selection permits one explicit salvo. PICK AGAIN only clears the aim.
+      recharged banks. These keys only change aim. PICK AGAIN clears it.
+      Confirm no new shot occurs until explicit FIRE. Check that a late
+      impact or restored lock never sends another command.
 
 - [ ] Run FireResultPacketTest and compare a mixed salvo and a delayed
       launcher hit arriving between draws. Check all the visible flashes,

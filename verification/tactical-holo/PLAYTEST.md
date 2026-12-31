@@ -22,9 +22,11 @@ If setup fails, look for `TACTICALTEST FAILED` and the preceding phase in the cl
 To exercise whole-ship Disable, set `VOIDCRAFT_TACTICAL_RANGE`,
 `VOIDCRAFT_TACTICAL_ENDURANCE` and `VOIDCRAFT_TACTICAL_DISABLE` to `1` for a
 `-Smoke` launch. The test clicks SHIP, waits for a confirmed non-destructive
-whole-ship solution, then fires for up to 9,600 ticks. During sustained fire it
-also requests torpedoes through G. It fails if the desk does not cease on a
-confirmed loss of combat capability. Check the focus and sustain lines in the
+whole-ship solution, then presses Space once. After 80 ticks the test operator
+presses Space again every 40 ticks for up to 9,600 ticks, stopping on a
+confirmed loss of combat capability. Each press requests at most one bank
+salvo. The test fails if it sees more distinct replies than presses.
+The normal client has no repeat timer. Check the focus and sustain lines in the
 log for the selected cell, actual hits and stop reason. Leave framebuffer capture
 off for this long test unless you intend to record only the first 3,600 frames.
 After the stop the tour captures MAP, GUNS, SHIELDS, CAMERA and FLEET before returning to TARGET.
@@ -110,8 +112,9 @@ is the focal length divided by the table's base focal length. Resolution
 is the longest side of the disclosed grid, or zero during projector warmup.
 Blank projection fields mean there was no measured reveal camera that frame.
 
-The POWER tour checks that fire continues up to HOLD or stops because no live
-parts remain. An expired scan now fails the tour even after confirmed hits.
+The standard POWER tour uses one Space press and checks for a real firing
+reply with no second salvo. The separate ENGAGE step checks the game's
+automatic engagement command and its HOLD control.
 
 To compare the same camera turn as the demo, set
 `$env:VOIDCRAFT_TACTICAL_ORBIT = "1"` for a POWER `-Smoke` run. Immediately

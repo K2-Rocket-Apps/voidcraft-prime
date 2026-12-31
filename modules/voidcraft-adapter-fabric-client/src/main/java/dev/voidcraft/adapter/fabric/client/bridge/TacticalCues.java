@@ -88,13 +88,11 @@ final class TacticalCues {
         boolean lock = target > 0 && frame.lock == LockState.LOCKED;
         var current = TargetDesk.aim(frame);
         if (completed && initialised && !changed && target > 0) {
-            // Aim.finish uses the demo's "done" mapping. A held volley gets only the short release.
+            // Aim.finish uses the demo's "done" mapping.
             play("disabled", .096f);
             soundingVolley = false;
         } else if (soundingVolley && (!armed || changed)) {
-            if (!changed && lock && current.equals(aim)) {
-                play("hold", .10f);
-            }
+            // A fading shot marker is not a HOLD command.
             soundingVolley = false;
         }
         boolean disabled = false;
