@@ -65,15 +65,21 @@ public final class LabDock {
                 if (end.cell.z() == front && other != null && other.cell.z() == front) {
                     double holds = Math.min(end.push, other.push);
                     if (holds > 0) {
-                        cells.add(new int[] {end.cell.x(), end.cell.y()});
-                        pushes.add(holds);
+                        // Each quarter face can carry its share. This still has a moment arm
+                        // on a one-block-thick bow. Coordinates here are half-block units.
+                        for (int dx = 0; dx < 2; dx++) {
+                            for (int dy = 0; dy < 2; dy++) {
+                                cells.add(new int[] {2 * end.cell.x() + dx, 2 * end.cell.y() + dy});
+                                pushes.add(holds / 4);
+                            }
+                        }
                     }
                 }
             }
             // A quarter block of dent, well short of losing a block. In the centre-of-mass
             // frame both copies move at half speed, so together they must pay m*v*v/4.
-            return LabKeel.around(cells, x, y)
-                    && 0.25 * LabKeel.level(cells, pushes, x, y) >= LabKeel.SPARE * mass * speed * speed / 4;
+            return LabKeel.around(cells, 2 * x, 2 * y)
+                    && 0.25 * LabKeel.level(cells, pushes, 2 * x, 2 * y) >= LabKeel.SPARE * mass * speed * speed / 4;
         }
 
         List<Strut> supports(double speed, double gearMass) {
