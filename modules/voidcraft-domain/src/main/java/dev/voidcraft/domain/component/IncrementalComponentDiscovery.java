@@ -127,10 +127,9 @@ public final class IncrementalComponentDiscovery
     }
 
     /**
-     * Names the blocks that stand in a destroyed cell without filling it (ADR-0148's breach field, and the water, lava
-     * and fire that get into a hole by themselves): a component damage destroyed at such a cell keeps its destroyed
-     * record, as it does at an open hole, rather than being taken for a block somebody built there. Composition-root
-     * wiring, before the first tick.
+     * Names blocks that identify a hole by themselves (ADR-0148's breach field). Water and fire can also
+     * occupy a cell after manual removal. Only {@link #useVacantCells} can establish a loss in that case.
+     * Composition-root wiring, before the first tick.
      *
      * @param fillers whether a block type is one
      */

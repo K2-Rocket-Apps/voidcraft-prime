@@ -1305,6 +1305,10 @@ public final class HullFieldSystem
     }
 
     private Optional<Cluster> struckField(Ship state, BlockCell home, ModelPoint point) {
+        // Neighbour lookup tolerates an impact on a block edge. It must never bridge a known gap.
+        if (state.heldOpen.contains(home)) {
+            return Optional.empty();
+        }
         Cluster best = null;
         double bestDistance = Double.POSITIVE_INFINITY;
         for (int dx = -1; dx <= 1; dx++) {
@@ -1567,7 +1571,8 @@ public final class HullFieldSystem
         List<BlockCell> retry = new ArrayList<>();
         List<BlockCell> heldOpen = new ArrayList<>();
         Iterator<BlockCell> it = state.unsealed.iterator();
-        while (it.hasNext() && retry.size() + heldOpen.size() < UNSEALED_RETRY_CELLS) {
+        int remaining = UNSEALED_RETRY_CELLS;
+        while (it.hasNext() && remaining-- > 0) {
             BlockCell cell = it.next();
             it.remove();
             if (state.owner.containsKey(cell)) {
@@ -1575,9 +1580,9 @@ public final class HullFieldSystem
             }
             ShipResult<BlockSample> sample = ports.blocks().sample(handle.orElseThrow(), cell);
             if (!sample.isAvailable()) {
-                continue;
-            }
-            if (OpenCells.isOpen(sample.orElseThrow().type())) {
+                // An unreadable section says nothing about a repair. Revisit it after the other holes.
+                heldOpen.add(cell);
+            } else if (OpenCells.isOpen(sample.orElseThrow().type())) {
                 retry.add(cell);
             } else if (!ProductionSealCatalog.closes(sample.orElseThrow())) {
                 // A chest or a fence stands in the hole and closes nothing: it waits, behind the others.
@@ -1683,7 +1688,7 @@ public final class HullFieldSystem
                 return BreachSealPlan.Neighbour.CLOSED;
             }
             ShipResult<BlockSample> sample = ports.blocks().sample(handle.orElseThrow(), cell);
-            return sample.isAvailable() && OpenCells.isOpen(sample.orElseThrow().type())
+            return sample.isAvailable() && !ProductionSealCatalog.closes(sample.orElseThrow())
                     ? BreachSealPlan.Neighbour.SPACE : BreachSealPlan.Neighbour.CLOSED;
         });
     }

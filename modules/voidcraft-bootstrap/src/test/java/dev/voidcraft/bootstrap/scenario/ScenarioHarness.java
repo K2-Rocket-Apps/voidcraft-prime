@@ -537,7 +537,7 @@ final class ScenarioHarness {
         // The live block port reads whole sections (ADR-0069); the in-process stand-in does too.
         world.sectionReads(true);
         discovery = new IncrementalComponentDiscovery(registry, rules, world.blocks(), world.lifecycle());
-        discovery.useVacantFillers(dev.voidcraft.domain.hullfield.HullFieldTypes::leavesAHole);
+        discovery.useVacantFillers(dev.voidcraft.domain.hullfield.HullFieldTypes.BREACH_FIELD_BLOCK::equals);
         components = new ComponentTickDriver(discovery, 8_192, 512);
 
         shields = new ShieldSystem(registry, Optional.of(journal), Optional.of(world.blocks()));
