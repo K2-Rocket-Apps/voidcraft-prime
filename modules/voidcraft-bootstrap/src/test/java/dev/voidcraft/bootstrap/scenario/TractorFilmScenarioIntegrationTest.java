@@ -99,8 +99,8 @@ class TractorFilmScenarioIntegrationTest {
         ScenarioHarness harness = new ScenarioHarness();
         harness.blockInertia = true;
         FakeScenarioStage stage = new FakeScenarioStage(harness.world);
-        ScenarioManager manager = new ScenarioManager(new ScenarioRegistry().register(new TractorFilmScenario(film, watch)),
-                harness.systems, stage);
+        ScenarioManager manager = new ScenarioManager(
+                new ScenarioRegistry().register(new TractorFilmScenario(film, watch)), harness.systems, stage);
         List<TractorLinkHook.Event> links = new ArrayList<>();
         List<TractorGroupEvent> groups = new ArrayList<>();
         harness.tractors.addLinkHook(links::add);

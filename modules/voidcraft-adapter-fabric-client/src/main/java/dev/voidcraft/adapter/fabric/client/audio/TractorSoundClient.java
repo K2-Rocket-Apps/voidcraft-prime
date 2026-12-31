@@ -71,7 +71,8 @@ public final class TractorSoundClient {
         play(client, CUES.due(tick, (ship, cell) -> TractorEmitterClientState.emitters()
                 .phaseOf(ship, cell, tick).beamOut(), ClientShips.engine()::hides));
         Map<Long, TractorSoundCues.Holder> held = new HashMap<>();
-        for (TractorBeamEffects.Beam beam : TractorBeamClientState.effects().beams(TractorBeamClientState.tick(), 0.0)) {
+        for (TractorBeamEffects.Beam beam
+                : TractorBeamClientState.effects().beams(TractorBeamClientState.tick(), 0.0)) {
             if (!beam.ending()) {
                 ModelPoint at = beam.sample().emitter();
                 held.putIfAbsent(beam.sample().targetId(), new TractorSoundCues.Holder(beam.sourceId(),

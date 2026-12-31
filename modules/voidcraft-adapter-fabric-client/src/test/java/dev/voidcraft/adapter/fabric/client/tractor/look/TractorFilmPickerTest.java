@@ -85,23 +85,14 @@ class TractorFilmPickerTest {
     @Test
     @DisplayName("the server's own command tree offers an operator all three films and any other player none")
     void theRealTreeOffersAllThreeToAnOperatorOnly() {
-        dev.voidcraft.adapter.fabric.devcommand.DevCommandBridge.install((dev.voidcraft.application.devcommand
-                .DevCommandGateway) java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
-                        new Class<?>[] {dev.voidcraft.application.devcommand.DevCommandGateway.class},
-                        (proxy, method, args) -> {
-                            throw new UnsupportedOperationException(method.getName());
-                        }));
-        try {
-            CommandDispatcher<net.minecraft.commands.CommandSourceStack> real = new CommandDispatcher<>();
-            dev.voidcraft.adapter.fabric.devcommand.DevCommands.register(real);
-            assertEquals(List.of(Film.values()), TractorFilmPicker.offered(sent(real.getRoot(), player(4))),
-                    "an operator is offered all three");
-            assertEquals(List.of(), TractorFilmPicker.offered(sent(real.getRoot(), player(0))),
-                    "a player who may not start them is offered none");
-            assertEquals(List.of(), TractorFilmPicker.offered(sent(real.getRoot(), player(2))));
-        } finally {
-            dev.voidcraft.adapter.fabric.devcommand.DevCommandBridge.uninstall();
-        }
+        // The tree is built with no gateway installed: who is offered a word is the tree's own rule, not the server's.
+        CommandDispatcher<net.minecraft.commands.CommandSourceStack> real = new CommandDispatcher<>();
+        dev.voidcraft.adapter.fabric.devcommand.DevCommands.register(real);
+        assertEquals(List.of(Film.values()), TractorFilmPicker.offered(sent(real.getRoot(), player(4))),
+                "an operator is offered all three");
+        assertEquals(List.of(), TractorFilmPicker.offered(sent(real.getRoot(), player(0))),
+                "a player who may not start them is offered none");
+        assertEquals(List.of(), TractorFilmPicker.offered(sent(real.getRoot(), player(2))));
     }
 
     /** The tree a server sends one player: only the nodes they may use, as Minecraft's own command packet copies it. */
