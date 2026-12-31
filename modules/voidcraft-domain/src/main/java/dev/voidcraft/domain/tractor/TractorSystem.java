@@ -52,6 +52,7 @@ import dev.voidcraft.model.tractor.TractorEmitterSwitch;
 import dev.voidcraft.model.tractor.TractorFaultCode;
 import dev.voidcraft.model.tractor.TractorGroupEventKind;
 import dev.voidcraft.model.tractor.TractorMode;
+import dev.voidcraft.model.tractor.TractorShipSettings;
 import dev.voidcraft.model.tractor.TractorPowerHeatMath;
 import dev.voidcraft.model.tractor.TractorSpringMath;
 import dev.voidcraft.model.tractor.TractorTetherMath;
@@ -107,7 +108,8 @@ import java.util.TreeMap;
  * a hold, a tow or a dock survives its ship turning the cone away from what it holds.
  */
 @CalledOn(ThreadRole.GAME)
-public final class TractorSystem implements ShipLifecycleListener, ComponentListener, DamageCommitObserver {
+public final class TractorSystem
+        implements ShipLifecycleListener, ComponentListener, DamageCommitObserver, TractorSettingsBook {
 
     private final ComponentRegistry components;
     private final TractorPowerPort power;
@@ -132,6 +134,18 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
     private final Map<GroupKey, Group> groups = new LinkedHashMap<>();
     /** Tractor v2: each ship's level; a ship not here is at {@link TractorTuning#DEFAULT_AUTO_LEVEL}. */
     private final Map<ShipKey, TractorAutoLevel> autoLevels = new LinkedHashMap<>();
+    /** Tractor v2: kept switches read from a ship's store, waiting for an emitter on that cell. */
+    private final Map<ShipKey, Map<BlockCell, TractorShipSettings.EmitterSwitches>> waitingSwitches =
+            new LinkedHashMap<>();
+    /** Tractor v2: each ship's auto catch list, the ship and the mode she is caught in. */
+    private final Map<ShipKey, Map<ShipKey, TractorMode>> catchLists = new LinkedHashMap<>();
+    /** Tractor v2: each listed ship's last auto catch try. */
+    private final Map<GroupKey, CatchTry> catchTries = new LinkedHashMap<>();
+    private TractorCatchConsent catchConsent = TractorCatchConsent.NONE;
+    /** Ships whose kept settings changed since their store last wrote them. */
+    private final Set<ShipKey> settingsDirty = new java.util.LinkedHashSet<>();
+    /** Retired ships whose store still has a file to delete. */
+    private final Set<ShipKey> settingsRetired = new java.util.LinkedHashSet<>();
     /** The tick {@link #planGroups} is planning, for the searches it makes. */
     private long simulationTick;
     private Optional<TractorLineOfFire> lineOfFire = Optional.empty();
@@ -777,6 +791,7 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
             bindOne(pinned, link.source);
             bindOne(pinned, link.target);
         }
+        bindCatches(pinned);
         for (EmitterState state : emitters.values()) {
             if (state.pending != null) {
                 bindOne(pinned, state.pending.ship);
@@ -963,6 +978,7 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
             return Optional.of(TractorFaultCode.NO_EMITTER);
         }
         ComponentRecord record = found.orElseThrow();
+        TractorShipSettings.EmitterSwitches before = keptOf(switches.get(id));
         Switches set = switches.computeIfAbsent(id, unused -> new Switches());
         switch (which) {
             case STAY_ARMED -> {
@@ -1009,6 +1025,9 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
         }
         if (!set.stayArmed && set.autoReLatch == null && !set.off) {
             switches.remove(id);
+        }
+        if (!before.equals(keptOf(switches.get(id)))) {
+            settingsDirty.add(id.ship());
         }
         return Optional.empty();
     }
@@ -1127,6 +1146,9 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
         if (origin != TractorCommandOrigin.SERVER) {
             return TractorCommandResult.refused(TractorFaultCode.UNAUTHORIZED_ORIGIN, "client origin refused");
         }
+        if (autoLevelOf(ship) != level) {
+            settingsDirty.add(ship);
+        }
         if (level == TractorTuning.DEFAULT_AUTO_LEVEL) {
             autoLevels.remove(ship);
         } else {
@@ -1165,6 +1187,273 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
         return !state.tripped && phase != TractorEmitterPhase.TRIPPED && phase != TractorEmitterPhase.NO_POWER
                 && phase != TractorEmitterPhase.OFFLINE;
     }
+
+    // -----------------------------------------------------------------
+    // Tractor v2: auto catch (plan section 3.4 step 10)
+    // -----------------------------------------------------------------
+
+    /**
+     * Installs whose ships may be caught by themselves (owner's question 5); until then nothing is.
+     *
+     * @param consent the rule
+     */
+    public void useCatchConsent(TractorCatchConsent consent) {
+        this.catchConsent = Objects.requireNonNull(consent, "consent");
+    }
+
+    /**
+     * Lists a ship for auto catch, changes her mode, or takes her off the list. Listing never catches her: the catch is
+     * made only at {@link TractorAutoLevel#AUTO_CATCH}, in reach, and with consent.
+     *
+     * @param origin who asked; only {@link TractorCommandOrigin#SERVER} is honoured
+     * @param source the catching ship
+     * @param target the listed ship
+     * @param mode the mode she is caught in, or empty to take her off
+     * @return applied, or refused by name
+     */
+    public TractorCommandResult setCatch(TractorCommandOrigin origin, ShipKey source, ShipKey target,
+            Optional<TractorMode> mode) {
+        Objects.requireNonNull(origin, "origin");
+        Objects.requireNonNull(source, "source");
+        Objects.requireNonNull(target, "target");
+        Objects.requireNonNull(mode, "mode");
+        if (origin != TractorCommandOrigin.SERVER) {
+            return TractorCommandResult.refused(TractorFaultCode.UNAUTHORIZED_ORIGIN, "client origin refused");
+        }
+        Map<ShipKey, TractorMode> list = catchLists.get(source);
+        if (mode.isEmpty()) {
+            if (list != null && list.remove(target) != null) {
+                settingsDirty.add(source);
+                catchTries.remove(new GroupKey(source, target));
+                if (list.isEmpty()) {
+                    catchLists.remove(source);
+                }
+            }
+            return TractorCommandResult.applied();
+        }
+        if (source.equals(target)) {
+            return TractorCommandResult.refused(TractorFaultCode.SELF_TARGET, "a ship cannot catch herself");
+        }
+        if (!mode.get().engages()) {
+            return TractorCommandResult.refused(TractorFaultCode.NO_DESIGNATION, "a catch is made in a holding mode");
+        }
+        if ((list == null || !list.containsKey(target))
+                && (list == null ? 0 : list.size()) >= TractorShipSettings.MAXIMUM_CATCHES) {
+            return TractorCommandResult.refused(TractorFaultCode.CATCH_LIST_FULL,
+                    TractorShipSettings.MAXIMUM_CATCHES + " ships are listed");
+        }
+        if (catchLists.computeIfAbsent(source, unused -> new LinkedHashMap<>()).put(target, mode.get())
+                != mode.get()) {
+            settingsDirty.add(source);
+        }
+        return TractorCommandResult.applied();
+    }
+
+    /**
+     * @param source the catching ship
+     * @return her auto catch list in key order, each with where its catch stands
+     */
+    public List<TractorViews.Catch> catchesOf(ShipKey source) {
+        Objects.requireNonNull(source, "source");
+        Map<ShipKey, TractorMode> list = catchLists.get(source);
+        if (list == null) {
+            return List.of();
+        }
+        boolean catching = autoLevelOf(source) == TractorAutoLevel.AUTO_CATCH;
+        List<TractorViews.Catch> out = new ArrayList<>(list.size());
+        Map<ShipKey, TractorMode> ordered = new java.util.TreeMap<>(java.util.Comparator.comparingLong(ShipKey::value));
+        ordered.putAll(list);
+        ordered.forEach((target, mode) -> {
+            GroupKey key = new GroupKey(source, target);
+            CatchTry tried = catchTries.get(key);
+            Optional<TractorFaultCode> refusal = tried == null ? Optional.empty()
+                    : Optional.ofNullable(tried.lastRefusal);
+            TractorViews.CatchState state;
+            if (heldBy(source, target)) {
+                state = TractorViews.CatchState.HELD;
+            } else if (!catching) {
+                state = TractorViews.CatchState.WAITING;
+            } else if (groups.containsKey(key)) {
+                state = TractorViews.CatchState.CATCHING;
+            } else if (tried != null && tried.noConsent) {
+                state = TractorViews.CatchState.NO_CONSENT;
+            } else if (refusal.isPresent()) {
+                state = TractorViews.CatchState.REFUSED;
+            } else {
+                state = TractorViews.CatchState.OUT_OF_REACH;
+            }
+            out.add(new TractorViews.Catch(target, mode, state, refusal));
+        });
+        return out;
+    }
+
+    private boolean heldBy(ShipKey source, ShipKey target) {
+        for (Link link : links.values()) {
+            if (link.breaking == null && link.source.ship().equals(source) && link.target.ship().equals(target)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** P3: the ships an Auto catch list names are bound beside her, so the catch can aim at them. */
+    private void bindCatches(ShipStatePort pinned) {
+        for (Map.Entry<ShipKey, Map<ShipKey, TractorMode>> entry : catchLists.entrySet()) {
+            ShipHandle source = liveHandles.get(entry.getKey());
+            if (source == null || autoLevelOf(entry.getKey()) != TractorAutoLevel.AUTO_CATCH) {
+                continue;
+            }
+            bindOne(pinned, source);
+            for (ShipKey target : entry.getValue().keySet()) {
+                ShipHandle handle = liveHandles.get(target);
+                if (handle != null) {
+                    bindOne(pinned, handle);
+                }
+            }
+        }
+    }
+
+    /**
+     * P6, after the groups: each ship at Auto catch looks at one listed ship a tick, and only every
+     * {@link TractorTuning#CATCH_RETRY_TICKS} at the same one. A listed ship she does not hold or reach for, that is
+     * loaded, in a free emitter's cone and range, and that consent allows, gets one emitter called at her; the group
+     * then carries the catch as it carries any hold. Bounded by the lists (at most eight ships each) and, on a try, the
+     * source's emitters.
+     */
+    private void autoCatch(TickStamp tick) {
+        long now = tick.tick();
+        for (Map.Entry<ShipKey, Map<ShipKey, TractorMode>> entry : catchLists.entrySet()) {
+            ShipKey source = entry.getKey();
+            if (autoLevelOf(source) != TractorAutoLevel.AUTO_CATCH || !liveHandles.containsKey(source)
+                    || !views.containsKey(source) || entry.getValue().isEmpty()) {
+                continue;
+            }
+            List<ShipKey> listed = new ArrayList<>(entry.getValue().keySet());
+            ShipKey target = listed.get((int) Math.floorMod(now, (long) listed.size()));
+            GroupKey key = new GroupKey(source, target);
+            ShipKinematics view = views.get(target);
+            if (groups.containsKey(key) || view == null || !liveHandles.containsKey(target)) {
+                continue;
+            }
+            CatchTry tried = catchTries.computeIfAbsent(key, unused -> new CatchTry());
+            if (now - tried.lastTry < TractorTuning.CATCH_RETRY_TICKS) {
+                continue;
+            }
+            tried.lastTry = now;
+            if (!catchConsent.allowed(source, target)) {
+                tried.noConsent = true;
+                tried.lastRefusal = TractorFaultCode.CATCH_CONSENT;
+                continue;
+            }
+            tried.noConsent = false;
+            if (roomAboard(source) <= 0) {
+                continue;
+            }
+            Group group = groupOf(source, target);
+            group.mode = entry.getValue().get(target);
+            group.aim = view.mass().centreOfMassInModel();
+            List<TractorGroupPlanner.Candidate> found = candidates(group);
+            if (found.isEmpty()) {
+                groups.remove(key);
+                continue;
+            }
+            tried.lastRefusal = null;
+            call(group, found.get(0), tick);
+        }
+    }
+
+    // -----------------------------------------------------------------
+    // Tractor v2: kept settings (plan section 1.4)
+    // -----------------------------------------------------------------
+
+    @Override
+    public void installSettings(ShipKey ship, TractorShipSettings settings) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(settings, "settings");
+        if (settings.level() == TractorTuning.DEFAULT_AUTO_LEVEL) {
+            autoLevels.remove(ship);
+        } else {
+            autoLevels.put(ship, settings.level());
+        }
+        if (settings.catches().isEmpty()) {
+            catchLists.remove(ship);
+        } else {
+            catchLists.put(ship, new LinkedHashMap<>(settings.catches()));
+        }
+        switches.keySet().removeIf(id -> id.ship().equals(ship));
+        waitingSwitches.remove(ship);
+        Map<BlockCell, ComponentKey> standing = new java.util.HashMap<>();
+        for (ComponentRecord record : components.byCapability(ship, TractorTypes.TRACTOR_EMITTER)) {
+            standing.put(record.placement().cell(), record.key());
+        }
+        settings.switches().forEach((cell, kept) -> {
+            ComponentKey key = standing.get(cell);
+            if (key == null) {
+                waitingSwitches.computeIfAbsent(ship, unused -> new LinkedHashMap<>()).put(cell, kept);
+            } else {
+                switches.put(new EmitterId(ship, key), switchesOf(kept));
+            }
+        });
+    }
+
+    @Override
+    public TractorShipSettings settingsOf(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        Map<BlockCell, TractorShipSettings.EmitterSwitches> kept = new LinkedHashMap<>(
+                waitingSwitches.getOrDefault(ship, Map.of()));
+        switches.forEach((id, set) -> {
+            if (id.ship().equals(ship)) {
+                cellOf(id).ifPresent(cell -> kept.put(cell, keptOf(set)));
+            }
+        });
+        return new TractorShipSettings(autoLevelOf(ship), kept, catchLists.getOrDefault(ship, Map.of()));
+    }
+
+    @Override
+    public Set<ShipKey> settingsShips() {
+        Set<ShipKey> ships = new java.util.LinkedHashSet<>(autoLevels.keySet());
+        ships.addAll(catchLists.keySet());
+        ships.addAll(waitingSwitches.keySet());
+        switches.keySet().forEach(id -> ships.add(id.ship()));
+        return ships;
+    }
+
+    @Override
+    public Set<ShipKey> dirtySettings() {
+        return Set.copyOf(settingsDirty);
+    }
+
+    @Override
+    public Set<ShipKey> retiredSettings() {
+        return Set.copyOf(settingsRetired);
+    }
+
+    @Override
+    public void acknowledgeSettings(Set<ShipKey> ships) {
+        settingsDirty.removeAll(Objects.requireNonNull(ships, "ships"));
+    }
+
+    @Override
+    public void acknowledgeRetiredSettings(Set<ShipKey> ships) {
+        settingsRetired.removeAll(Objects.requireNonNull(ships, "ships"));
+    }
+
+    private static Switches switchesOf(TractorShipSettings.EmitterSwitches kept) {
+        Switches set = new Switches();
+        set.stayArmed = kept.stayArmed();
+        set.autoReLatch = kept.autoReLatch().orElse(null);
+        set.off = kept.off();
+        return set;
+    }
+
+    private static TractorShipSettings.EmitterSwitches keptOf(Switches set) {
+        return set == null ? DEFAULT_SWITCHES
+                : new TractorShipSettings.EmitterSwitches(set.stayArmed, Optional.ofNullable(set.autoReLatch),
+                        set.off);
+    }
+
+    private static final TractorShipSettings.EmitterSwitches DEFAULT_SWITCHES =
+            new TractorShipSettings.EmitterSwitches(false, Optional.empty(), false);
 
     /** The group for a hull a ship holds or reaches for, made with the lowest free id when it has none. */
     private Group groupOf(ShipKey source, ShipKey target) {
@@ -1244,6 +1533,7 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
             }
             sync(group, tick);
         }
+        autoCatch(tick);
     }
 
     /** Whether a called emitter is still on its way: reaching for the group's hull or charging at it. */
@@ -2479,9 +2769,22 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
         groups.keySet().removeIf(group -> group.source().equals(key) || group.target().equals(key));
         ledger.forgetShip(key);
         if (transition.to() == ShipLifecycleState.RETIRED) {
+            if (settingsShips().contains(key) || settingsDirty.contains(key)) {
+                settingsRetired.add(key);
+            }
+            settingsDirty.remove(key);
             liveHandles.remove(key);
             emitters.keySet().removeIf(id -> id.ship().equals(key));
             switches.keySet().removeIf(id -> id.ship().equals(key));
+            waitingSwitches.remove(key);
+            catchLists.remove(key);
+            catchTries.keySet().removeIf(group -> group.source().equals(key) || group.target().equals(key));
+            for (Map.Entry<ShipKey, Map<ShipKey, TractorMode>> list : catchLists.entrySet()) {
+                if (list.getValue().remove(key) != null) {
+                    settingsDirty.add(list.getKey());
+                }
+            }
+            catchLists.values().removeIf(Map::isEmpty);
             autoLevels.remove(key);
             journalSequences.remove(key);
         }
@@ -2491,7 +2794,28 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
     @Override
     public void onComponentEvent(ComponentEvent event) {
         Objects.requireNonNull(event, "event");
+        if (event instanceof ComponentEvent.Registered registered
+                && TractorTypes.isEmitter(registered.record().typeId())) {
+            // A kept emitter's switches find it again by its cell (plan section 1.4).
+            Map<BlockCell, TractorShipSettings.EmitterSwitches> waiting =
+                    waitingSwitches.get(registered.record().ship());
+            TractorShipSettings.EmitterSwitches kept =
+                    waiting == null ? null : waiting.remove(registered.record().placement().cell());
+            if (kept != null) {
+                switches.put(new EmitterId(registered.record().ship(), registered.record().key()), switchesOf(kept));
+                if (waiting.isEmpty()) {
+                    waitingSwitches.remove(registered.record().ship());
+                }
+            }
+        }
         if (event instanceof ComponentEvent.Removed removed && TractorTypes.isEmitter(removed.record().typeId())) {
+            EmitterId gone = new EmitterId(removed.record().ship(), removed.record().key());
+            Switches set = switches.remove(gone);
+            if (set != null) {
+                // Kept by its cell: an emitter unloaded or rebuilt there takes them again.
+                waitingSwitches.computeIfAbsent(gone.ship(), unused -> new LinkedHashMap<>())
+                        .put(removed.record().placement().cell(), keptOf(set));
+            }
             EmitterState state = emitters.get(new EmitterId(removed.record().ship(), removed.record().key()));
             if (state != null) {
                 dropPending(state, removed.tick());
@@ -2718,11 +3042,15 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
             return new TractorEmitterSample(cell, grade, TractorEmitterPhase.OFFLINE, 0, 0, TractorMode.RELEASE, 0, 0,
                     0, TractorEmitterSample.heatOf(state == null ? extensionOf(record).heat() : state.heat));
         }
+        EmitterId id = new EmitterId(record.ship(), record.key());
+        // A switch the crew set (or a store kept) shows before the emitter has done anything since it loaded.
+        int kept = keptFlags(id);
         if (state == null) {
             TractorEmitterExtension extension = extensionOf(record);
-            return new TractorEmitterSample(cell, grade,
-                    extension.tripped() ? TractorEmitterPhase.TRIPPED : TractorEmitterPhase.COLD, 0, 0,
-                    TractorMode.RELEASE, 0, 0, 0, TractorEmitterSample.heatOf(extension.heat()));
+            TractorEmitterPhase phase = switchedOff(id) ? TractorEmitterPhase.OFFLINE
+                    : extension.tripped() ? TractorEmitterPhase.TRIPPED : TractorEmitterPhase.COLD;
+            return new TractorEmitterSample(cell, grade, phase, 0, 0, TractorMode.RELEASE, 0, kept, 0,
+                    TractorEmitterSample.heatOf(extension.heat()));
         }
         int heat = TractorEmitterSample.heatOf(state.heat);
         TractorEmitterMachine machine = state.machine;
@@ -2752,11 +3080,18 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
                     groupIdOf(state), flags, 0, heat);
         }
         if (state.tripped) {
-            return new TractorEmitterSample(cell, grade, TractorEmitterPhase.TRIPPED, 0, 0, TractorMode.RELEASE, 0, 0,
-                    0, heat);
+            return new TractorEmitterSample(cell, grade, TractorEmitterPhase.TRIPPED, 0, 0, TractorMode.RELEASE, 0,
+                    kept, 0, heat);
         }
-        return new TractorEmitterSample(cell, grade, TractorEmitterPhase.COLD, 0, 0, TractorMode.RELEASE, 0, 0, 0,
-                heat);
+        return new TractorEmitterSample(cell, grade,
+                switchedOff(id) ? TractorEmitterPhase.OFFLINE : TractorEmitterPhase.COLD, 0, 0, TractorMode.RELEASE,
+                0, kept, 0, heat);
+    }
+
+    /** The Stay armed switch, which shows on an emitter at rest too. */
+    private int keptFlags(EmitterId id) {
+        Switches set = switches.get(id);
+        return set != null && set.stayArmed ? TractorEmitterSample.STAY_ARMED : 0;
     }
 
     private int autoFlag(EmitterState state, TractorMode mode) {
@@ -2921,6 +3256,10 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
             Group group = groups.get(pending.called);
             if (group != null) {
                 group.called.remove(state.id);
+            }
+            CatchTry tried = catchTries.get(pending.called);
+            if (tried != null) {
+                tried.lastRefusal = code;
             }
             return;
         }
@@ -3245,6 +3584,13 @@ public final class TractorSystem implements ShipLifecycleListener, ComponentList
             this.key = key;
             this.id = id;
         }
+    }
+
+    /** One listed ship's auto catch: when she was last tried and what that answered. */
+    private static final class CatchTry {
+        long lastTry = Long.MIN_VALUE / 2;
+        boolean noConsent;
+        TractorFaultCode lastRefusal;
     }
 
     /** The crew's switches on one emitter; an absent entry is every switch at its default. */

@@ -649,6 +649,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.persistence.drone.DroneFleetPersister droneFleetPersister;
     private volatile dev.voidcraft.application.automation.ShipAutomationRules automationEngines;
     private volatile dev.voidcraft.persistence.automation.AutomationPersister automationPersister;
+    /** Tractor v2's kept settings (plan section 1.4): the store, and the system it reads and writes. */
+    private volatile dev.voidcraft.persistence.tractor.TractorSettingsPersister tractorSettingsPersister;
+    private volatile TractorSystem tractorSettingsBook;
     private volatile SimulationTimescaleBroadcast timescaleBroadcast;
 
     /**
@@ -2351,6 +2354,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // Tractor v2 seam: a cold emitter's 5% standby is the allocation's continuous load, gated by the tractor
         // system (switched off, tripped, browned out).
         allocation.useTractorStandby(tractors::standsBy);
+        // Tractor v2's auto catch takes only a crew's own ships (owner's question 5, ADR-0160's records).
+        tractors.useCatchConsent(dev.voidcraft.domain.tractor.TractorCatchConsent.ofOwners(
+                ship -> ownership.book().ownerOf(ship), (ship, player) -> ownership.book().role(ship, player)
+                        .isPresent()));
         // Issue #670 (C3): a held ship's contacts belong to her tug.
         protection.useTugs(tractors::tugsOf);
         tractors.useLineOfFire(new TractorLineOfFire(ships.blocks(), ships.locator(), ships.state(),
@@ -3959,6 +3966,24 @@ public final class VoidcraftBootstrap implements ModInitializer {
             }
         }
         automationPersister = automationSaves;
+        // Tractor v2 (plan section 1.4): each ship's tractor level, emitter switches and catch list.
+        Path tractorDirectory = server.getWorldPath(LevelResource.ROOT).resolve("voidcraft").resolve("tractor");
+        dev.voidcraft.persistence.tractor.TractorSettingsPersister tractorSaves =
+                new dev.voidcraft.persistence.tractor.TractorSettingsPersister(tractorDirectory,
+                        new dev.voidcraft.persistence.tractor.TractorSettingsFileCodec());
+        try {
+            int loaded = tractorSaves.loadAll(tractors, (file, failure) -> LOGGER.error(
+                    "Voidcraft tractor settings file {} in {} could not be read; it was set aside and that ship's"
+                            + " tractors start at their defaults", file, tractorDirectory, failure));
+            if (loaded > 0) {
+                LOGGER.info("Voidcraft tractor settings: {} ship(s) read from {}", loaded, tractorDirectory);
+            }
+        } catch (RuntimeException unreadableDirectory) {
+            LOGGER.error("Voidcraft tractor settings in {} could not be listed; files were left in place",
+                    tractorDirectory, unreadableDirectory);
+        }
+        tractorSettingsPersister = tractorSaves;
+        tractorSettingsBook = tractors;
         // ADR-0148 D10: each ship's hull fields, staged until she is live; a file that cannot be read is set aside and
         // that ship trusts none of its fields (they remove themselves) and seals its durable breaches again.
         Path hullFieldDirectory = server.getWorldPath(LevelResource.ROOT)
@@ -5234,6 +5259,20 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 LOGGER.error("Voidcraft automation state could not be saved; it is tried again next change", failure);
             }
         }
+        dev.voidcraft.persistence.tractor.TractorSettingsPersister tractorSaves = tractorSettingsPersister;
+        TractorSystem tractorBook = tractorSettingsBook;
+        if (tractorSaves != null && tractorBook != null && (!tractorBook.dirtySettings().isEmpty()
+                || !tractorBook.retiredSettings().isEmpty())) {
+            try {
+                var saved = tractorSaves.saveDirty(tractorBook);
+                if (!saved.failures().isEmpty()) {
+                    LOGGER.warn("Voidcraft tractor settings of {} could not be written; tried again next save",
+                            saved.failures());
+                }
+            } catch (RuntimeException failure) {
+                LOGGER.error("Voidcraft tractor settings could not be saved; tried again next change", failure);
+            }
+        }
         if (droneProjection != null && repairDrones != null) {
             droneProjection.tick(server, active.ships(), repairDrones);
         }
@@ -5387,6 +5426,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             automationBooks = null;
             automationEngines = null;
             automationPersister = null;
+            tractorSettingsPersister = null;
+            tractorSettingsBook = null;
             hullFields = null;
             hullFieldReplication = null;
             inhibitorFieldNotices = null;
@@ -5614,6 +5655,19 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 LOGGER.error("Voidcraft automation persistence did not flush during shutdown", failure);
             }
             try {
+                dev.voidcraft.persistence.tractor.TractorSettingsPersister tractorSaves = tractorSettingsPersister;
+                TractorSystem tractorBook = tractorSettingsBook;
+                if (tractorSaves != null && tractorBook != null) {
+                    var saved = tractorSaves.saveAll(tractorBook);
+                    if (!saved.failures().isEmpty()) {
+                        LOGGER.error("Voidcraft tractor settings of {} did not flush during shutdown",
+                                saved.failures());
+                    }
+                }
+            } catch (RuntimeException failure) {
+                LOGGER.error("Voidcraft tractor settings did not flush during shutdown", failure);
+            }
+            try {
                 dev.voidcraft.persistence.hullfield.HullFieldPersister hullFieldSaves = hullFieldPersister;
                 dev.voidcraft.domain.hullfield.HullFieldSystem flushedFields = hullFields;
                 if (hullFieldSaves != null && flushedFields != null) {
@@ -5700,6 +5754,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             automationBooks = null;
             automationEngines = null;
             automationPersister = null;
+            tractorSettingsPersister = null;
+            tractorSettingsBook = null;
             hullFields = null;
             hullFieldReplication = null;
             inhibitorFieldNotices = null;

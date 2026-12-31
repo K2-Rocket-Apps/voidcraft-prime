@@ -729,6 +729,9 @@ final class ScenarioHarness {
         tractors = new dev.voidcraft.domain.tractor.TractorSystem(
                 registry, dev.voidcraft.domain.tractor.TractorPowerPort.ofAllocation(allocation));
         allocation.useTractorStandby(tractors::standsBy);
+        // Every harness ship is the server's own, so the v1 rule lets them catch each other.
+        tractors.useCatchConsent(dev.voidcraft.domain.tractor.TractorCatchConsent.ofOwners(
+                ship -> java.util.Optional.empty(), (ship, player) -> false));
         tractors.useLineOfFire(new dev.voidcraft.domain.tractor.TractorLineOfFire(
                 world.blocks(), world.locator(), world.state(), shields.fieldLookup()));
         tractors.useProtection(

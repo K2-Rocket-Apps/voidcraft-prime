@@ -247,6 +247,25 @@ class TractorFaultTest {
             rig.press(TractorMode.HOLD);
             return endedWithin(rig, 120);
         });
+        scenarios.put(TractorFaultCode.CATCH_CONSENT, () -> {
+            // Tractor v2's auto catch: a listed ship of another crew is never caught by herself.
+            TractorWorld rig = new TractorWorld();
+            rig.tractors.useCatchConsent(dev.voidcraft.domain.tractor.TractorCatchConsent.NONE);
+            rig.tractors.setAutoLevel(TractorCommandOrigin.SERVER, rig.source,
+                    dev.voidcraft.model.tractor.TractorAutoLevel.AUTO_CATCH);
+            rig.tractors.setCatch(TractorCommandOrigin.SERVER, rig.source, rig.target, Optional.of(TractorMode.HOLD));
+            rig.ticks(3);
+            return rig.tractors.catchesOf(rig.source).get(0).lastRefusal().orElseThrow();
+        });
+        scenarios.put(TractorFaultCode.CATCH_LIST_FULL, () -> {
+            TractorWorld rig = new TractorWorld();
+            for (int index = 0; index < dev.voidcraft.model.tractor.TractorShipSettings.MAXIMUM_CATCHES; index++) {
+                rig.tractors.setCatch(TractorCommandOrigin.SERVER, rig.source,
+                        new dev.voidcraft.model.ship.ShipKey(500 + index), Optional.of(TractorMode.PULL));
+            }
+            return rig.tractors.setCatch(TractorCommandOrigin.SERVER, rig.source, rig.target,
+                    Optional.of(TractorMode.PULL)).refusal().orElseThrow();
+        });
         scenarios.put(TractorFaultCode.POWER_LOST, () -> {
             TractorWorld rig = latched(TractorMode.HOLD);
             rig.power.fraction = 0.1;
