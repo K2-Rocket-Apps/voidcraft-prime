@@ -27,9 +27,14 @@ final class FaceClip {
 
     /** Cuts the face to a box. Returns false when nothing is left. */
     boolean cut(double[] low, double[] high) {
+        return cut(low, high, -1, null);
+    }
+
+    /** On the swept axis the two limits widen by the given linear function of position. */
+    boolean cut(double[] low, double[] high, int swept, double[] slope) {
         for (int axis = 0; axis < 3; axis++) {
-            cut(axis, 1.0, low[axis]);
-            cut(axis, -1.0, -high[axis]);
+            cut(axis, 1.0, low[axis], axis == swept ? slope : null);
+            cut(axis, -1.0, -high[axis], axis == swept ? slope : null);
             if (count < 3) {
                 return false;
             }
@@ -38,11 +43,15 @@ final class FaceClip {
     }
 
     /** Keeps what has sign * coordinate above a limit. */
-    private void cut(int axis, double sign, double limit) {
+    private void cut(int axis, double sign, double limit, double[] slope) {
         int kept = 0;
         for (int from = count - 1, to = 0; to < count; from = to++) {
             double a = sign * points[3 * from + axis] - limit;
             double b = sign * points[3 * to + axis] - limit;
+            if (slope != null) {
+                a += offset(slope, from);
+                b += offset(slope, to);
+            }
             if (a > 0.0 != b > 0.0) {
                 double share = a / (a - b);
                 for (int k = 0; k < 3; k++) {
@@ -59,6 +68,10 @@ final class FaceClip {
         points = next;
         next = old;
         count = kept;
+    }
+
+    private double offset(double[] slope, int at) {
+        return slope[0] * points[3 * at] + slope[1] * points[3 * at + 1] + slope[2] * points[3 * at + 2];
     }
 
     private boolean measure() {

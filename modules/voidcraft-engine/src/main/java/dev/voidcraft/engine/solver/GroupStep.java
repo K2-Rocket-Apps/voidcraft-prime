@@ -768,7 +768,12 @@ final class GroupStep {
     /** The most two blocks hold each other back sideways: their grip, and never more than the softer one can bear. */
     private double hold(Patches.Patch patch, double push, double dt) {
         double grip = 0.5 * (materials.grip[patch.giver.row] + materials.grip[patch.holderRow]) * push;
-        return patch.giver.holds ? grip : Math.min(grip, patch.giver.strength.shear() * patch.area * dt);
+        double shear = patch.giver.strength.shear();
+        if (patch.owner.body != null && patch.holder.body != null
+                && !giving.holds(patch.pair, patch.holder, patch.holderX, patch.holderY, patch.holderZ)) {
+            shear = Math.min(shear, materials.shear[patch.holderRow]);
+        }
+        return patch.giver.holds ? grip : Math.min(grip, shear * patch.area * dt);
     }
 
     /** Hands the pushes to the bodies. With the patches they are the last word on this part, and are written down. */

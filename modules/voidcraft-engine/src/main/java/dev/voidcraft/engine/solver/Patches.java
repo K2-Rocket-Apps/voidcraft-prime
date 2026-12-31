@@ -121,6 +121,7 @@ final class Patches {
     final List<Giver> order = new ArrayList<>();
     final List<Patch> list = new ArrayList<>();
     private final double[] turn = new double[9];
+    private final double[] slope = new double[3];
     private final double[] low = new double[3];
     private final double[] high = new double[3];
 
@@ -207,6 +208,14 @@ final class Patches {
      */
     private void faces(Touching pair, Block block, Mover holder, int hx, int hy, int hz, int holderRow, double cx,
             double cy, double cz, double dt) {
+        // Relative spin in the axes of the block that gives.
+        double[] r = block.owner.r;
+        double sx = holder.before[3] - block.owner.before[3];
+        double sy = holder.before[4] - block.owner.before[4];
+        double sz = holder.before[5] - block.owner.before[5];
+        double wx = r[0] * sx + r[3] * sy + r[6] * sz;
+        double wy = r[1] * sx + r[4] * sy + r[7] * sz;
+        double wz = r[2] * sx + r[5] * sy + r[8] * sz;
         int open = open(holder, hx, hy, hz);
         int depth = holder.cells.section(hx >> 4, hy >> 4, hz >> 4).depth(CellSection.index(hx, hy, hz));
         double[] corner = new double[3];
@@ -247,12 +256,19 @@ final class Patches {
             double along = axis == 0 ? nx : axis == 1 ? ny : nz;
             double from = low[axis];
             double to = high[axis];
-            // Half of how far the face goes into the block in this time.
-            double way = 0.5 * dt * Math.max(0.0, closing(holder, giver, hx + 0.5, hy + 0.5, hz + 0.5, k, side))
-                    / Math.abs(along);
-            low[axis] -= way;
-            high[axis] += way;
-            if (clip.cut(low, high)) {
+            // A turning edge can reach the block before the centre does. Normal speed varies
+            // across the face by (normal cross relative spin) dotted with the arm from its centre.
+            double scale = 0.5 * dt / Math.abs(along);
+            slope[0] = scale * (ny * wz - nz * wy);
+            slope[1] = scale * (nz * wx - nx * wz);
+            slope[2] = scale * (nx * wy - ny * wx);
+            double centre = scale * closing(holder, giver, hx + 0.5, hy + 0.5, hz + 0.5, k, side);
+            boolean tilts = slope[0] != 0.0 || slope[1] != 0.0 || slope[2] != 0.0;
+            double sweep = tilts ? centre - slope[0] * cx - slope[1] * cy - slope[2] * cz : Math.max(0.0, centre);
+            low[axis] -= sweep;
+            high[axis] += sweep;
+            if (clip.cut(low, high, axis, tilts ? slope : null)) {
+                double way = Math.max(0.0, sweep + slope[0] * clip.x + slope[1] * clip.y + slope[2] * clip.z);
                 double at = axis == 0 ? clip.x : axis == 1 ? clip.y : clip.z;
                 double deep = along > 0.0 ? at - from : to - at;
                 low[axis] = from;
