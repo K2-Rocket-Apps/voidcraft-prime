@@ -38,6 +38,17 @@ class ServerBugTraceTest {
     private final ServerBugTrace trace = new ServerBugTrace();
 
     @Test
+    void anUnusedActionCannotCrossIntoTheNextRecording() {
+        assertTrue(trace.start(PILOT, true, ServerBugTrace.Scope.NORMAL, 1));
+        trace.action(PILOT, 77);
+        trace.stop(PILOT, 1);
+        trace.nextBatch(PILOT, 1);
+        trace.endTick();
+        assertTrue(trace.start(PILOT, true, ServerBugTrace.Scope.NORMAL, 2));
+        assertEquals(0, trace.beginButton(PILOT, BugTraceEvent.builder("server.button", 2)));
+    }
+
+    @Test
     void aPressIsJoinedToItsSubmitAndItsDrain() {
         assertTrue(trace.start(PILOT, true, ServerBugTrace.Scope.NORMAL, 10));
         trace.action(PILOT, 77);

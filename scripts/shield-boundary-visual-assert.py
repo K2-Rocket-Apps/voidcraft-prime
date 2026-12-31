@@ -107,6 +107,7 @@ def share_differing_beyond(baseline: tuple, impact: tuple, still_beyond: float) 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Did the DORSAL field annulus change between two captures?")
     parser.add_argument("--still-beyond", type=float, metavar="RADIUS")
+    parser.add_argument("--observer-log", type=Path, help="Require a completed baseline from the live observer")
     parser.add_argument("baseline", type=Path)
     parser.add_argument("impact", type=Path)
     asked = parser.parse_args()
