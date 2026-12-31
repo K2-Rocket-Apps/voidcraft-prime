@@ -190,7 +190,7 @@ public final class CrewLifeSupportHook {
                 boolean breathable = breath.reading.air() == CrewAir.Air.BREATHABLE
                         || (breath.reading.air() == CrewAir.Air.UNKNOWN && breath.unknownRun <= UNKNOWN_GRACE_TICKS);
                 SpaceWeightless.record(player, weightless, !breathable);
-                boolean underWater = breathable && drowning(player);
+                boolean underWater = breathable && player.isEyeInFluid(FluidTags.WATER);
                 int refilled = breathe(player, breath, breathable, underWater);
                 if (breath.reading.room().isPresent() && !underWater) {
                     // Breathing the room's air, and filling a tank from it, both take its oxygen.
@@ -245,9 +245,9 @@ public final class CrewLifeSupportHook {
         SpaceWeightless.clear();
     }
 
-    /** Whether vanilla takes this player's breath this tick: {@code LivingEntity.baseTick}'s own conditions. */
-    private static boolean drowning(ServerPlayer player) {
-        return player.isEyeInFluid(FluidTags.WATER) && !MobEffectUtil.hasWaterBreathing(player)
+    /** Whether a submerged player needs the tank under the rules in {@code LivingEntity.baseTick}. */
+    private static boolean needsAirUnderWater(ServerPlayer player) {
+        return !MobEffectUtil.hasWaterBreathing(player)
                 && !player.level().getBlockState(BlockPos.containing(player.getX(), player.getEyeY(), player.getZ()))
                         .is(Blocks.BUBBLE_COLUMN);
     }
@@ -268,11 +268,13 @@ public final class CrewLifeSupportHook {
         }
         boolean sealed = SpaceSuitRegistrations.isSealed(player);
         int before = breath.tank.tankTicks();
-        VacuumExposure.Step step = underWater ? breath.tank.underWater(sealed)
+        // Water breathing and bubbles spare the tank but cannot fill it with air from the room.
+        boolean needsTank = underWater && needsAirUnderWater(player);
+        VacuumExposure.Step step = underWater ? breath.tank.underWater(sealed && needsTank)
                 : breath.tank.breathe(breathable, sealed);
         int refilled = breathable && before != VacuumExposure.NO_TANK ? Math.max(0, step.tankTicks() - before) : 0;
         writeTo(breath.tankStack, breath.tank.dueWrite());
-        boolean onTank = sealed && breath.tank.tankTicks() > 0 && (underWater || !breathable);
+        boolean onTank = sealed && breath.tank.tankTicks() > 0 && (needsTank || !breathable);
         SpaceWeightless.recordTank(player, onTank);
         int shown = breathable && !onTank ? -1 : VacuumExposure.airSupply(
                 sealed ? breath.tank.tankTicks() : VacuumExposure.NO_TANK, player.getMaxAirSupply());

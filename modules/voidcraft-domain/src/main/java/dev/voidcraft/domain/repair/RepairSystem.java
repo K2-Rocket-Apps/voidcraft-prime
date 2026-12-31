@@ -371,9 +371,11 @@ public final class RepairSystem implements
                 || record.operatingState() != ComponentOperatingState.OPERATIONAL;
         RepairTarget target = new RepairTarget.Component(record.key(), record.revision(), record.placement().cell());
         int changed = 0;
-        if (!damaged) {
+        Optional<RepairFaultCode> fault = damaged && handle != null
+                ? componentFault(handle, record) : Optional.empty();
+        if (!damaged || fault.orElse(null) == RepairFaultCode.STALE_TARGET) {
             changed += dropComponentTasks(key, ship, RepairKind.COMPONENT);
-        } else if (handle != null && !covered(ship, record) && blockStands(handle, record.placement().cell())
+        } else if (handle != null && fault.isEmpty()
                 && !taskByTarget.containsKey(TaskFingerprint.of(ship, RepairKind.COMPONENT, target))
                 && report(handle, RepairKind.COMPONENT, target, COMPONENT_DAMAGE_CAUSE, tick).isPresent()) {
             changed++;
@@ -411,9 +413,16 @@ public final class RepairSystem implements
         return Optional.empty();
     }
 
-    private boolean blockStands(ShipHandle ship, BlockCell cell) {
-        var sampled = blocks.sample(ship, cell);
-        return sampled.isAvailable() && !vacant(sampled.orElseThrow().type());
+    /** A later hit can take the block between reporting component damage and committing the repair. */
+    private Optional<RepairFaultCode> componentFault(ShipHandle ship, ComponentRecord record) {
+        if (covered(ship.ship(), record)) {
+            return Optional.of(RepairFaultCode.STALE_TARGET);
+        }
+        var sampled = blocks.sample(ship, record.placement().cell());
+        if (!sampled.isAvailable()) {
+            return Optional.of(RepairFaultCode.SHIP_UNAVAILABLE);
+        }
+        return vacant(sampled.orElseThrow().type()) ? Optional.of(RepairFaultCode.STALE_TARGET) : Optional.empty();
     }
 
     /**
@@ -985,6 +994,18 @@ public final class RepairSystem implements
         // again mid-repair is refused at commit by the health fence (ActiveRepair#startHealth).
         if (!current.placement().cell().equals(target.cell())) {
             return Optional.of(RepairFaultCode.STALE_TARGET);
+        }
+        // Registered components can be repaired directly. A destroyed record can also be a
+        // placeholder for a lost block, and a rebuild always supersedes component work.
+        if (task.kind() == RepairKind.COMPONENT) {
+            if (current.operatingState() == ComponentOperatingState.DESTROYED) {
+                Optional<RepairFaultCode> fault = componentFault(task.ship(), current);
+                if (fault.isPresent()) {
+                    return fault;
+                }
+            } else if (covered(task.ship().ship(), current)) {
+                return Optional.of(RepairFaultCode.STALE_TARGET);
+            }
         }
         if (task.kind() == RepairKind.COOLANT_PATH) {
             return coolant.filter(port -> port.needsRepair(task.ship(), current.key())).isPresent()

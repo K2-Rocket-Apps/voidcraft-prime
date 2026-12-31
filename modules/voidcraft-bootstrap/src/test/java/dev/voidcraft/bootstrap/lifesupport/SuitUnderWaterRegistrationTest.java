@@ -142,12 +142,12 @@ class SuitUnderWaterRegistrationTest {
         gilled.effect = MobEffects.WATER_BREATHING;
         gilled.headIn(Blocks.WATER);
         gilled.live(40);
-        assertTrue(gilled.tank() >= HALF, "water breathing: " + gilled.tank());
+        assertEquals(HALF, gilled.tank(), "no refilling while breathing water");
 
         Swimmer inBubbles = Swimmer.suited(HALF);
         inBubbles.headIn(Blocks.BUBBLE_COLUMN);
         inBubbles.live(40);
-        assertTrue(inBubbles.tank() >= HALF, "a bubble column: " + inBubbles.tank());
+        assertEquals(HALF, inBubbles.tank(), "no refilling in a bubble column");
     }
 
     /** One of the ship interfaces on a server with no ship: nobody is aboard anything, and nothing touches a hull. */

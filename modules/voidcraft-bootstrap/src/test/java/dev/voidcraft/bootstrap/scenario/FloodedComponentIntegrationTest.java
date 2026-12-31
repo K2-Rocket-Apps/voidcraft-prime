@@ -15,6 +15,8 @@ import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentRecord;
+import dev.voidcraft.model.repair.RepairKind;
+import dev.voidcraft.model.repair.RepairTarget;
 import dev.voidcraft.model.damage.DamageIngress;
 import dev.voidcraft.model.damage.DamageKind;
 import dev.voidcraft.model.damage.DamageOrigin;
@@ -120,6 +122,44 @@ class FloodedComponentIntegrationTest {
         put(conduit.placement().cell(), BlockTypeId.AIR);
         steps(40);
         assertEquals(Optional.empty(), stateOf(conduit.key()));
+    }
+
+    @Test
+    void takingOutABrokenConduitUnderWaterDoesNotInventARebuild() {
+        spawn("halcyon");
+        ComponentRecord conduit = conduits().get(0);
+        assertTrue(h.registry.update(conduit.key(), ship, conduit.revision(),
+                new ComponentHealth(0, conduit.health().maximum()), ComponentOperatingState.DESTROYED,
+                conduit.extension(), ComponentCause.DAMAGE, h.tick()).isAvailable());
+        steps(5);
+        put(conduit.placement().cell(), new BlockTypeId("minecraft", "water"));
+        steps(40);
+        assertFalse(h.repairs.owesRebuild(ship, conduit.placement().cell()));
+        assertEquals(Optional.empty(), stateOf(conduit.key()));
+    }
+
+    @Test
+    void aSecondHitThatTakesTheBlockRetiresItsEarlierComponentRepair() {
+        spawn("halcyon");
+        ComponentRecord conduit = conduits().get(0);
+        BlockCell cell = conduit.placement().cell();
+        int full = conduit.health().maximum();
+        assertTrue(h.registry.update(conduit.key(), ship, conduit.revision(), new ComponentHealth(full - 1, full),
+                ComponentOperatingState.OPERATIONAL, conduit.extension(), ComponentCause.DAMAGE, h.tick())
+                .isAvailable());
+        steps(10);
+        var handle = h.world.handleOf(ship);
+        var task = h.repairs.tasks(handle).stream().filter(t -> t.kind() == RepairKind.COMPONENT
+                && t.target() instanceof RepairTarget.Component c && c.key().equals(conduit.key()))
+                .findFirst().orElseThrow();
+        blast(cell, 2_000);
+        steps(60);
+        assertTrue(h.repairs.owesRebuild(ship, cell));
+        put(cell, new BlockTypeId("minecraft", "water"));
+        steps(40);
+        assertFalse(h.repairs.retained(handle, task.id(), task.target()));
+        assertEquals(Optional.of(ComponentOperatingState.DESTROYED), stateOf(conduit.key()));
+        assertTrue(h.repairs.owesRebuild(ship, cell));
     }
 
     private void spawn(String kind) {

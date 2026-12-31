@@ -1284,8 +1284,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 discoveryCatalog,
                 ships.blocks(),
                 ships.lifecycle());
-        // A breach field (ADR-0148), water or fire in a destroyed cell: what was destroyed there stays destroyed.
-        discovery.useVacantFillers(dev.voidcraft.domain.hullfield.HullFieldTypes::leavesAHole);
+        // A breach field proves a hole. Water or fire alone cannot tell a hit from a manual removal.
+        discovery.useVacantFillers(dev.voidcraft.domain.hullfield.HullFieldTypes.BREACH_FIELD_BLOCK::equals);
         ShieldSystem shields = new ShieldSystem(
                 registry, Optional.of(discovery.journal()), Optional.of(ships.blocks()));
         // Issue #131: a placed emitter block authors a bare component through discovery; this is
