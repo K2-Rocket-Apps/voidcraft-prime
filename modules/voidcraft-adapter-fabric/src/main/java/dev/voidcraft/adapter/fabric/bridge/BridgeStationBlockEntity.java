@@ -2511,7 +2511,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             if (buttonId == tacticalCloseWindowButton(region)) {
                 return Optional.of(gateway.submit(new CommandEnvelope(session, NEXT_SEQUENCE.incrementAndGet(),
                         StationCommandKinds.SHIELD_OPEN_TRANSPORT_WINDOW, handle, host.station().orElseThrow(),
-                        CommandTarget.NONE, CommandPayload.TransportWindowPayload.close(region)), now));
+                        CommandTarget.NONE, new CommandPayload.TransportWindowReleasePayload(region)), now));
             }
         }
         if (buttonId >= BUTTON_TACTICAL_WINDOW_BASE && buttonId < BUTTON_TACTICAL_WINDOW_BASE + regions.length) {

@@ -1,5 +1,6 @@
 package dev.voidcraft.persistence.crew;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -25,6 +26,11 @@ import dev.voidcraft.model.tractor.TractorAim;
 import dev.voidcraft.model.tractor.TractorMode;
 import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.model.warp.Warp;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.RecordComponent;
 import java.lang.reflect.Type;
@@ -92,7 +98,9 @@ class CrewCodecTest {
             // names it, so this is additive and only the pin moved (aWarpFactorOrderRoundTrips).
             // ADR-0016 Amendment 1 adds the LifeSupportLockReleasePayload variant (no components), additive in the
             // same way. The v4 pin covers the targeting, warp and life support variants together.
-            "4f28c1cc56cb705f9ee97046762461b44d002aafb8662cabd34641af87b93f81";
+            // TransportWindowReleasePayload adds one named variant. Saved opens retain their two fields.
+            // See oldTransportWindowEndsAfterDurationAndReleaseHasItsOwnName.
+            "c51ca8a88af426deb286641f9bed68a895d5f0c4ca31d38a895c77d8f6862275";
 
     /**
      * The shape of {@link CrewIdentities}: two longs. Kept on its own pin and {@link CrewCodec#IDENTITIES_VERSION}
@@ -287,6 +295,32 @@ class CrewCodecTest {
 
         assertEquals(sample, codec.decode(bytes));
         assertTrue(new String(bytes, StandardCharsets.ISO_8859_1).contains("WarpFactorPayload"));
+    }
+
+    @Test
+    void oldTransportWindowEndsAfterDurationAndReleaseHasItsOwnName() throws IOException {
+        // The original v4 variant name, PORT and 100 ticks, followed by a sentinel for the next field.
+        byte[] original = HexFormat.of().parseHex(
+                "000000165472616e73706f727457696e646f775061796c6f616400000004504f5254000000645a");
+        var port = dev.voidcraft.model.shield.ShieldRegion.PORT;
+        var open = new CommandPayload.TransportWindowPayload(port, 100);
+        var release = new CommandPayload.TransportWindowReleasePayload(port);
+        try (var in = new DataInputStream(new ByteArrayInputStream(original))) {
+            assertEquals(open, RecordCodec.read(in, CommandPayload.class));
+            assertEquals(0x5a, in.readUnsignedByte());
+        }
+        var buffer = new ByteArrayOutputStream();
+        try (var out = new DataOutputStream(buffer)) {
+            RecordCodec.write(out, open, CommandPayload.class);
+            out.writeByte(0x5a);
+            assertArrayEquals(original, buffer.toByteArray());
+            RecordCodec.write(out, release, CommandPayload.class);
+        }
+        try (var in = new DataInputStream(new ByteArrayInputStream(buffer.toByteArray()))) {
+            in.skipNBytes(original.length);
+            assertEquals(release, RecordCodec.read(in, CommandPayload.class));
+            assertEquals(-1, in.read());
+        }
     }
 
     private static CrewTask legacyTractorTask(

@@ -134,14 +134,12 @@ class TacticalButtonIdTest {
     @Test
     void closingAWindowCannotBecomeAnOpenOrAnExtension() {
         for (var region : ShieldRegion.values()) {
-            var close = CommandPayload.TransportWindowPayload.close(region);
+            var close = new CommandPayload.TransportWindowReleasePayload(region);
             assertEquals(region, close.region());
-            assertTrue(close.closing());
-            assertEquals(0, close.durationTicks());
             assertThrows(IllegalArgumentException.class, () -> new CommandPayload.TransportWindowPayload(region, 0));
-            assertThrows(IllegalArgumentException.class,
-                    () -> new CommandPayload.TransportWindowPayload(region, 1, true));
+            assertThrows(IllegalArgumentException.class, () -> new CommandPayload.TransportWindowPayload(region, -1));
         }
+        assertThrows(NullPointerException.class, () -> new CommandPayload.TransportWindowReleasePayload(null));
     }
 
     @Test

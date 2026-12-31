@@ -36,17 +36,17 @@ public final class TransportWindowHandler implements StationCommandHandler {
 
     @Override
     public boolean accepts(CommandPayload payload, CommandTarget target) {
-        return target instanceof CommandTarget.None && payload instanceof CommandPayload.TransportWindowPayload;
+        return target instanceof CommandTarget.None && (payload instanceof CommandPayload.TransportWindowPayload
+                || payload instanceof CommandPayload.TransportWindowReleasePayload);
     }
 
     @Override
     public Optional<StationFault> apply(AdmittedCommand command) {
-        CommandPayload.TransportWindowPayload window =
-                (CommandPayload.TransportWindowPayload) command.envelope().payload();
-        if (window.closing()) {
-            windows.closeManual(command.envelope().ship(), window.region());
+        if (command.envelope().payload() instanceof CommandPayload.TransportWindowReleasePayload release) {
+            windows.closeManual(command.envelope().ship(), release.region());
             return Optional.empty();
         }
+        var window = (CommandPayload.TransportWindowPayload) command.envelope().payload();
         ShieldResult<Boolean> result = windows.open(command.envelope().ship(), window.region(),
                 window.durationTicks(), command.tick().tick());
         if (result.isAvailable()) {

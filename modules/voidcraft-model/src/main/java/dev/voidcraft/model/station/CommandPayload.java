@@ -490,38 +490,36 @@ public sealed interface CommandPayload {
     }
 
     /**
-     * Controls one transport window (ADR-0156, plan section 12.3). A close can only release an existing manual
-     * window. It never stands a region down, even if the open window has expired before the key arrives.
+     * Opens a transport window (ADR-0156, plan section 12.3): one shield region stood down for a friendly transport,
+     * raised again when the window closes.
      *
      * @param region the region
-     * @param durationTicks how long, 1 to 200 ticks for an open, zero for a close
-     * @param closing whether to release the manual window
+     * @param durationTicks how long, 1 to 200 ticks
      */
-    record TransportWindowPayload(dev.voidcraft.model.shield.ShieldRegion region, int durationTicks, boolean closing)
+    record TransportWindowPayload(dev.voidcraft.model.shield.ShieldRegion region, int durationTicks)
             implements CommandPayload {
 
         /** The longest window, in ticks. */
         public static final int MAX_TICKS = 200;
 
-        /** Opens a window for the given duration. */
-        public TransportWindowPayload(dev.voidcraft.model.shield.ShieldRegion region, int durationTicks) {
-            this(region, durationTicks, false);
-        }
-
-        /** @return a request to close one manual window */
-        public static TransportWindowPayload close(dev.voidcraft.model.shield.ShieldRegion region) {
-            return new TransportWindowPayload(region, 0, true);
-        }
-
         public TransportWindowPayload {
             Objects.requireNonNull(region, "region");
-            if (closing && durationTicks != 0) {
-                throw new IllegalArgumentException("a close has no duration");
-            }
-            if (!closing && (durationTicks < 1 || durationTicks > MAX_TICKS)) {
+            if (durationTicks < 1 || durationTicks > MAX_TICKS) {
                 throw new IllegalArgumentException("a transport window lasts 1.." + MAX_TICKS + " ticks, got "
                         + durationTicks);
             }
+        }
+    }
+
+    /**
+     * Releases a manual window. A delayed release can never open or extend a window.
+     * This separate variant keeps the two fields of saved open orders unchanged.
+     *
+     * @param region the shield region to release
+     */
+    record TransportWindowReleasePayload(dev.voidcraft.model.shield.ShieldRegion region) implements CommandPayload {
+        public TransportWindowReleasePayload {
+            Objects.requireNonNull(region, "region");
         }
     }
 

@@ -687,6 +687,12 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
 
 ## Current handover
 
+- [ ] Recheck the manual shield window and CrewCodecTest on CI. The
+      original open order still stores only region and duration. The
+      release key has a separate variant so it cannot read a byte of
+      the next saved field. Check a v4 open followed by another field,
+      a named release, a late release and a window held by another grant.
+
 - [ ] Verify partial Disable in TacticalVolleyTest and in the paired fight.
       Check the last hit, 1.6 s gold frame plus 0.6 s fade, cue, inset and
       follow-up keys. Repeat with a replaced contact, withdrawn row, changed
