@@ -164,6 +164,22 @@ class HeldCrewTravelTest {
     }
 
     @Test
+    void aJumpAwayFromAnInvertedDeckMovesDownInTheWorld() {
+        Quaterniond rolled = new Quaterniond().rotateZ(Math.PI);
+        assertEquals(true, HeldCrewTravel.rises(new Vec3(0, -0.42, 0), rolled));
+        assertEquals(false, HeldCrewTravel.rises(new Vec3(0, 0.42, 0), rolled));
+    }
+
+    @Test
+    void vanillaReadsTheHoneyAtTheirDeckFeetForAJump() {
+        Quaterniond attitude = lying(0);
+        world.put(IN.below(), Blocks.HONEY_BLOCK);
+        HeldCrewTravel.jump(crew, () -> crew.setDeltaMovement(0, 0.42 * crew.voidcraft$blockJumpFactor(), 0));
+        assertEquals(0.21, inHerFrame(attitude).y, 1e-6);
+        assertEquals(WORLD, crew.position());
+    }
+
+    @Test
     void aJumpGoesUpFromTheirDeckAndASprintsPushGoesAhead() {
         for (int roll : new int[] {0, 30, 75, 90, 150}) {
             Quaterniond attitude = lying(roll);

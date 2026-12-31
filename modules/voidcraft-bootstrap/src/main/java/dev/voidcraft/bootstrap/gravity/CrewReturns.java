@@ -99,6 +99,11 @@ final class CrewReturns {
      *     somebody at a point of the world like any other
      */
     Optional<CrewHoldDecision.Evaluation> judge(UUID player, long tick) {
+        return judge(player, tick, ship -> false);
+    }
+
+    Optional<CrewHoldDecision.Evaluation> judge(UUID player, long tick,
+            java.util.function.Predicate<ShipHandle> elsewhere) {
         Place place = places.get(player);
         if (place == null) {
             return Optional.empty();

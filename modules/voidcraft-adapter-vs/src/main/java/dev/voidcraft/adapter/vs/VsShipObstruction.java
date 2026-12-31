@@ -66,7 +66,7 @@ public final class VsShipObstruction {
         return false;
     }
 
-    private static boolean inTheWay(Ship ship, AABB box, Entity body) {
+    static boolean inTheWay(Ship ship, AABB box, Entity body) {
         if (body instanceof ServerPlayer player) {
             Optional<CrewFooting> hold = VsHeldCrew.holding(player).filter(by -> by.ship() == ship.getId());
             if (hold.isPresent()) {

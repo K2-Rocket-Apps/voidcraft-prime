@@ -30,6 +30,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.entity.EntityTypeTest;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4d;
 import org.joml.Quaterniond;
 import org.joml.Vector3d;
 import org.joml.primitives.AABBd;
@@ -114,6 +115,21 @@ class VsCrewAboardTest {
     @AfterEach
     void realEngine() {
         engine.close();
+    }
+
+    @Test
+    void aWallOnTheShuttleCannotBeBuiltThroughSomebodyOnARolledCapital() {
+        Crew player = player(new Vec3(1.62, -1.62, 0));
+        CrewFooting held = new CrewFooting(CAPITAL, Optional.of(new ModelPoint(0, 0, 0)));
+        VsHeldCrew.heldBy(one -> Optional.of(held), server -> { }, (one, ship, feet) -> { });
+        try {
+            AABB legs = new AABB(-0.5, -0.5, -0.5, 0.5, 0.5, 0.5);
+            AABB phantom = new AABB(1, -2, -0.5, 2, -1, 0.5);
+            assertEquals(true, VsShipObstruction.inTheWay(shuttle, legs, player));
+            assertEquals(false, VsShipObstruction.inTheWay(shuttle, phantom, player));
+        } finally {
+            VsHeldCrew.clear();
+        }
     }
 
     @Test
@@ -216,7 +232,9 @@ class VsCrewAboardTest {
                 "getScaling", new Vector3d(1, 1, 1)));
         AABBd box = new AABBd(blocks.minX, blocks.minY, blocks.minZ, blocks.maxX, blocks.maxY, blocks.maxZ);
         return StandInEngine.answering(LoadedServerShip.class, Map.of("getId", id, "getShipAABB", blocks,
-                "getTransform", transform, "getWorldAABB", box, "getChunkClaimDimension", "minecraft:overworld"));
+                "getTransform", transform, "getWorldAABB", box, "getChunkClaimDimension", "minecraft:overworld",
+                "getShipToWorld", new Matrix4d().rotateZ(id == CAPITAL ? -Math.PI / 2 : 0),
+                "getWorldToShip", new Matrix4d().rotateZ(id == CAPITAL ? Math.PI / 2 : 0)));
     }
 
     private static QueryableShipData<?> known(List<Ship> ships) {
@@ -280,6 +298,11 @@ class VsCrewAboardTest {
 
         private Crew() {
             super(null, null, null);
+        }
+
+        @Override
+        public net.minecraft.world.entity.Pose getPose() {
+            return net.minecraft.world.entity.Pose.STANDING;
         }
 
         @Override

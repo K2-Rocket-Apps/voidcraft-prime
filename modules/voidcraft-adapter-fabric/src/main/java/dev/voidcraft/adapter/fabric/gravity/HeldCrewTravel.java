@@ -106,6 +106,10 @@ public final class HeldCrewTravel {
                 player.getDeltaMovement(), player.getLookAngle(), footing.attitude())));
     }
 
+    static boolean rises(Vec3 step, Quaterniondc attitude) {
+        return step.y > 0;
+    }
+
     private static double whole(double motion, double before) {
         return motion == 0 && Math.abs(before) < ROUNDED_AWAY ? before : motion;
     }

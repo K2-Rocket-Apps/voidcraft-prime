@@ -13,6 +13,13 @@ import org.junit.jupiter.api.Test;
 class CrewGravityConnectionTest {
 
     @Test
+    void anOverhangIsStillInReachAfterBeingPushedOutAndSteppingUp() {
+        double head = 1.8;
+        double ceiling = 2.65;
+        assertEquals(true, head + CrewGravityClient.obstacleReach(0.2) >= ceiling);
+    }
+
+    @Test
     void aNewConnectionCountsTheServersMovesFromNothing() {
         CrewGravityClientNetworking.registerAll();
         CrewGravityClient.onServerPositionPacket();

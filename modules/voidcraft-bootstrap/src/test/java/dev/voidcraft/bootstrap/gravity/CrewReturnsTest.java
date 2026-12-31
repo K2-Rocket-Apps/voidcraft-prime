@@ -107,6 +107,17 @@ class CrewReturnsTest {
     }
 
     @Test
+    void theSameCoordinatesInAnotherDimensionDoNotRestoreAHold() {
+        returns.returned(PLAYER, ENGINE, FEET, 0);
+        loaded = false;
+        assertTrue(returns.judge(PLAYER, 2, handle -> true).isPresent(), "wait for an unreadable ship");
+        loaded = true;
+        assertEquals(Optional.empty(), returns.judge(PLAYER, 4, handle -> handle.equals(world.handleOf(ship))));
+        assertEquals(Optional.empty(), returns.of(PLAYER));
+        assertEquals(Optional.empty(), returns.at(PLAYER, EYE));
+    }
+
+    @Test
     void sheMayStillBeLoadingOrPoweringUp() {
         returns.returned(PLAYER, ENGINE, FEET, 0);
         loaded = false;

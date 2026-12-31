@@ -711,7 +711,7 @@ public final class CrewGravityClient {
             velocity.zero();
         }
         AABB box = box(player, feet.x(), feet.y(), feet.z());
-        ShipSpaceObstacles obstacles = CrewDeckCollision.around(player, ship, box, wanted.length() + STEP_HEIGHT);
+        ShipSpaceObstacles obstacles = CrewDeckCollision.around(player, ship, box, obstacleReach(wanted.length()));
         if (!obstacles.isEmpty()) {
             // Her flight may have carried them into a rock since the last tick: her own blocks still hold.
             Vector3d out = obstacles.pushOut(CrewDeckCollision.body(box), PUSHED_PER_TICK);
@@ -818,6 +818,10 @@ public final class CrewGravityClient {
                     box.move(stepped), level, List.of()));
         }
         return moved;
+    }
+
+    static double obstacleReach(double distance) {
+        return distance + STEP_HEIGHT;
     }
 
     private static AABB box(LocalPlayer player, double x, double y, double z) {
