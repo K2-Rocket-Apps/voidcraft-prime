@@ -23,7 +23,7 @@ class VsOccupiedBlockCountTest {
         Map<Section, Integer> blocks = bastionSections();
         var count = VsOccupiedBlockCount.read(BASTION, true, Integer.MAX_VALUE,
                 (x, y, z) -> blocks.getOrDefault(new Section(x, y, z), 0));
-        assertEquals(203_415, count.occupied());
+        assertEquals(203_379, count.occupied());
         assertTrue(count.complete());
         assertFalse(VsCapitalAerodynamics.applies(BASTION), "the old bound-only rule missed this real hull");
         var state = new VsCapitalDragState("legacy Bastion", false, 100);
@@ -45,7 +45,7 @@ class VsOccupiedBlockCountTest {
         assertFalse(state.protect(BASTION, () -> { throw new AssertionError("no known qualification yet"); }, () -> 0));
         var later = VsOccupiedBlockCount.read(BASTION, false, Integer.MAX_VALUE,
                 (x, y, z) -> z < 4 ? blocks.getOrDefault(new Section(x, y, z), 0) : -1);
-        assertTrue(later.occupied() >= 150_000 && later.occupied() < 203_415);
+        assertTrue(later.occupied() >= 150_000 && later.occupied() < 203_379);
         assertFalse(later.complete(), "the exact read is still unavailable, even though the lower bound qualifies");
         state.prepare(later.occupied());
         var controller = new VsDisabledDragQueueTest.ShapedController();

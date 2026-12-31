@@ -42,11 +42,14 @@ public final class ShieldBoundaryObserver {
     private static long highestExecuted;
     private static Path controlFile;
     private static ArmorStand camera;
-    /** A capture armed by {@code capture-live}: taken once the shield renderer has drawn the impact disc. */
+    /**
+     * A capture armed by {@code capture-live NAME X Z}: taken once the shield renderer has drawn the hit a TNT coming
+     * down world column X, Z makes (Legacy's impact disc, or Plasma's shell lit by that hit; see the render probe).
+     */
     private static String liveCapture;
     private static long liveFlareBaseline;
     private static long liveDeadlineMillis;
-    /** Frames that must have drawn the impact disc since arming: the ripple is on screen, not merely decoded. */
+    /** Frames that must have drawn the hit since arming: the ripple is on screen, not merely decoded. */
     private static final int LIVE_FRAMES = 3;
     /** The ripple lives about 1.5 s; the last frame that surely still shows it is one drawn by this age. */
     private static final long LIVE_RIPPLE_MILLIS = 1_200L;
@@ -179,6 +182,7 @@ public final class ShieldBoundaryObserver {
             liveCapture = null;
             LOGGER.info("{} LIVE-CAPTURE {} after {} impact-disc draws{}", TAG, name,
                     ShieldBoundaryRenderProbe.flareDraws() - liveFlareBaseline, drawn ? "" : " (TIMED OUT)");
+            LOGGER.info("{} LIVE-PARTS {} {}", TAG, name, ShieldBoundaryRenderProbe.parts());
             capture(client, name);
         }
     }
@@ -223,14 +227,18 @@ public final class ShieldBoundaryObserver {
                 finishedDeadlineMillis = finishedSinceMillis + FINISHED_TIMEOUT_MILLIS;
             }
             case "capture-live" -> {
+                if (parts.length != 5) {
+                    throw new IllegalArgumentException("capture-live needs name x z: the TNT's world column");
+                }
+                ShieldBoundaryRenderProbe.watch(Double.parseDouble(parts[3]), Double.parseDouble(parts[4]));
                 liveCapture = parts[2];
                 liveFlareBaseline = ShieldBoundaryRenderProbe.flareDraws();
                 liveDeadlineMillis = System.currentTimeMillis() + LIVE_TIMEOUT_MILLIS;
             }
             case "effects" -> LOGGER.info("{} EFFECTS {}", TAG, effects(client));
-            case "rendered" -> LOGGER.info("{} RENDERED dorsal={} draws={} flareDraws={}", TAG,
+            case "rendered" -> LOGGER.info("{} RENDERED dorsal={} draws={} flareDraws={} {}", TAG,
                     effects(client).contains("region=DORSAL"), ShieldBoundaryRenderProbe.draws(),
-                    ShieldBoundaryRenderProbe.flareDraws());
+                    ShieldBoundaryRenderProbe.flareDraws(), ShieldBoundaryRenderProbe.parts());
             default -> throw new IllegalArgumentException("unknown observer verb " + parts[1]);
         }
     }

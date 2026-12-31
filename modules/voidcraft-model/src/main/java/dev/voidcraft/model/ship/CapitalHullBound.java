@@ -28,7 +28,7 @@ public final class CapitalHullBound {
 
     /**
      * A known workload of this many occupied blocks also needs the capital policy. The current compact
-     * Bastion has 203,415 blocks inside 608,000 bounding cells; the largest unguarded scale probe has
+     * Bastion has 203,379 blocks inside 608,000 bounding cells; the largest unguarded scale probe has
      * 103,688 blocks. Keep the existing bound fallback for large sparse hulls (ADR-0082 Amendment 3).
      */
     public static final long WORKLOAD_BLOCKS = 150_000L;

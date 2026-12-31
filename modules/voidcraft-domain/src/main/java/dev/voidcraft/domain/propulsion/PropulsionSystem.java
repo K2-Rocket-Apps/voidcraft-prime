@@ -1,5 +1,7 @@
 package dev.voidcraft.domain.propulsion;
 
+import dev.voidcraft.model.profile.ShipProbe;
+import dev.voidcraft.model.profile.TickWork;
 import dev.voidcraft.domain.component.BoundedCausalJournal;
 import dev.voidcraft.domain.component.ComponentListener;
 import dev.voidcraft.domain.component.ComponentRegistry;
@@ -95,6 +97,13 @@ import java.util.Set;
  */
 @CalledOn(ThreadRole.GAME)
 public final class PropulsionSystem implements ShipLifecycleListener, ComponentListener {
+    private ShipProbe probe = ShipProbe.OFF;
+
+    /** Install an optional server-thread observer for existing per-vessel batches. */
+    public void profile(ShipProbe probe) {
+        this.probe = java.util.Objects.requireNonNull(probe);
+    }
+
 
     /**
      * A demand throttle is committed back to a component only when it moved at least this much,
@@ -198,12 +207,17 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
         Objects.requireNonNull(directory, "directory");
         Objects.requireNonNull(state, "state");
         for (ShipHandle ship : activeInKeyOrder(directory)) {
-            observeHandle(ship);
-            ShipResult<ShipKinematics> view = state.kinematicsOf(ship);
-            if (view.isAvailable()) {
-                views.put(ship.ship(), new BoundView(ship, view.orElseThrow()));
-            } else {
-                views.remove(ship.ship());
+            probe.enter(ship, TickWork.PROPULSION);
+            try {
+                observeHandle(ship);
+                ShipResult<ShipKinematics> view = state.kinematicsOf(ship);
+                if (view.isAvailable()) {
+                    views.put(ship.ship(), new BoundView(ship, view.orElseThrow()));
+                } else {
+                    views.remove(ship.ship());
+                }
+            } finally {
+                probe.leave();
             }
         }
     }
@@ -245,8 +259,13 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
         Objects.requireNonNull(directory, "directory");
         Objects.requireNonNull(tick, "tick");
         for (ShipHandle ship : activeInKeyOrder(directory)) {
-            observeHandle(ship);
-            solveOne(ship, tick);
+            probe.enter(ship, TickWork.PROPULSION);
+            try {
+                observeHandle(ship);
+                solveOne(ship, tick);
+            } finally {
+                probe.leave();
+            }
         }
     }
 
@@ -397,18 +416,23 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
     public void commitDemands(TickStamp tick) {
         Objects.requireNonNull(tick, "tick");
         for (PropulsionSolution solution : List.copyOf(solutions.values())) {
-            if (!solution.tick().equals(tick)) {
-                continue;
-            }
-            ShipKey key = solution.ship().ship();
-            for (ActuatorCommand command : solution.allocation().commands()) {
-                commitDemand(key, command.key(), command.throttle(), tick);
-            }
-            // An excluded actuator was commanded nothing, and its persisted demand must say so:
-            // a review found a destroyed thruster carrying its last live throttle across a
-            // restart, which is a thrust picture the ship no longer has.
-            for (ComponentKey excluded : solution.feasibility().exclusions().keySet()) {
-                commitDemand(key, excluded, 0.0, tick);
+            probe.enter(solution.ship(), TickWork.PROPULSION);
+            try {
+                if (!solution.tick().equals(tick)) {
+                    continue;
+                }
+                ShipKey key = solution.ship().ship();
+                for (ActuatorCommand command : solution.allocation().commands()) {
+                    commitDemand(key, command.key(), command.throttle(), tick);
+                }
+                // An excluded actuator was commanded nothing, and its persisted demand must say so:
+                // a review found a destroyed thruster carrying its last live throttle across a
+                // restart, which is a thrust picture the ship no longer has.
+                for (ComponentKey excluded : solution.feasibility().exclusions().keySet()) {
+                    commitDemand(key, excluded, 0.0, tick);
+                }
+            } finally {
+                probe.leave();
             }
         }
     }
@@ -457,38 +481,43 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
         Objects.requireNonNull(directory, "directory");
         Objects.requireNonNull(tick, "tick");
         for (ShipHandle ship : activeInKeyOrder(directory)) {
-            ShipKey key = ship.ship();
-            PropulsionSolution solution = solutions.get(key);
-            boolean fresh = solution != null
-                    && solution.tick().equals(tick)
-                    && solution.ship().equals(ship);
-            Wrench achieved = fresh ? solution.allocation().achieved() : Wrench.ZERO;
-            Wrench externalWrench = external.externalWrench(ship, tick)
-                    .filter(stamped -> stamped.freshFor(ship, tick))
-                    .map(ExternalWrenchSource.ExternalWrench::wrench)
-                    .orElse(Wrench.ZERO);
-            if (externalWrench.equals(Wrench.ZERO)) {
-                publishedExternal.remove(key);
-            } else {
-                publishedExternal.put(key, externalWrench);
+            probe.enter(ship, TickWork.PROPULSION);
+            try {
+                ShipKey key = ship.ship();
+                PropulsionSolution solution = solutions.get(key);
+                boolean fresh = solution != null
+                        && solution.tick().equals(tick)
+                        && solution.ship().equals(ship);
+                Wrench achieved = fresh ? solution.allocation().achieved() : Wrench.ZERO;
+                Wrench externalWrench = external.externalWrench(ship, tick)
+                        .filter(stamped -> stamped.freshFor(ship, tick))
+                        .map(ExternalWrenchSource.ExternalWrench::wrench)
+                        .orElse(Wrench.ZERO);
+                if (externalWrench.equals(Wrench.ZERO)) {
+                    publishedExternal.remove(key);
+                } else {
+                    publishedExternal.put(key, externalWrench);
+                }
+                Wrench wrench = achieved.plus(externalWrench);
+                ActuatorGeneration generation = fresh
+                        ? solution.generation()
+                        : generations.getOrDefault(key, ActuatorGeneration.INITIAL);
+                long version = frameVersions.merge(key, 1L, Long::sum);
+                Wrench impulse = impulses.externalWrench(ship, tick)
+                        .filter(stamped -> stamped.freshFor(ship, tick))
+                        .map(ExternalWrenchSource.ExternalWrench::wrench)
+                        .orElse(Wrench.ZERO);
+                ActuatorFrame frame = new ActuatorFrame(ship, version, tick, generation, wrench, impulse);
+                // Retained so the published half of the flight chain is observable. One immutable
+                // frame per active ship, replaced each tick and dropped on retirement, which is the
+                // same boundedness frameVersions already has. Without it a developer could see the
+                // achieved wrench and the physics thread's consumed wrench but had no way to tell
+                // whether P10 published what P6 solved.
+                publishedFrames.put(key, frame);
+                port.publish(frame);
+            } finally {
+                probe.leave();
             }
-            Wrench wrench = achieved.plus(externalWrench);
-            ActuatorGeneration generation = fresh
-                    ? solution.generation()
-                    : generations.getOrDefault(key, ActuatorGeneration.INITIAL);
-            long version = frameVersions.merge(key, 1L, Long::sum);
-            Wrench impulse = impulses.externalWrench(ship, tick)
-                    .filter(stamped -> stamped.freshFor(ship, tick))
-                    .map(ExternalWrenchSource.ExternalWrench::wrench)
-                    .orElse(Wrench.ZERO);
-            ActuatorFrame frame = new ActuatorFrame(ship, version, tick, generation, wrench, impulse);
-            // Retained so the published half of the flight chain is observable. One immutable
-            // frame per active ship, replaced each tick and dropped on retirement, which is the
-            // same boundedness frameVersions already has. Without it a developer could see the
-            // achieved wrench and the physics thread's consumed wrench but had no way to tell
-            // whether P10 published what P6 solved.
-            publishedFrames.put(key, frame);
-            port.publish(frame);
         }
     }
 

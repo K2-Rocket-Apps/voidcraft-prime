@@ -39,6 +39,8 @@ public final class VsShipHide {
     private static final Logger LOG = LoggerFactory.getLogger("voidcraft/hull-field");
 
     private static volatile LongPredicate hidden = engineId -> false;
+    /** Issue #999: ships the far-hull pass draws this frame, whose partial chunks the engine must not also draw. */
+    private static volatile LongPredicate drawnFar = engineId -> false;
     private static volatile java.util.function.BooleanSupplier anyHidden = () -> false;
     private static volatile String sodiumPath = "not loaded";
     private static boolean registered;
@@ -71,6 +73,17 @@ public final class VsShipHide {
         anyHidden = Objects.requireNonNull(anyHiddenNow, "anyHiddenNow");
     }
 
+    /**
+     * Installs Issue #999's rule: a ship the far-hull pass draws this frame has her chunk sections kept out of the
+     * engine's ship renderer (only those; her block entities and entities are not touched), so a hull arriving chunk
+     * by chunk is drawn whole by one renderer rather than whole by one and with holes by the other.
+     *
+     * @param farShips whether a ship (by engine id) is drawn by the far-hull pass now
+     */
+    public static void installDrawnFar(LongPredicate farShips) {
+        drawnFar = Objects.requireNonNull(farShips, "farShips");
+    }
+
     /** Registers the listeners on Valkyrien Skies' render events; once, at client start. */
     public static synchronized void registerAll() {
         if (registered) {
@@ -79,7 +92,8 @@ public final class VsShipHide {
         registered = true;
         SingleEvent<VSGameEvents.ShipRenderEvent> vanilla = VSGameEvents.INSTANCE.getRenderShip();
         vanilla.on(event -> {
-            if (hidden.test(event.getShip().getId())) {
+            long id = event.getShip().getId();
+            if (hidden.test(id) || drawnFar.test(id)) {
                 event.getChunks().clear();
             }
         });
@@ -207,7 +221,8 @@ public final class VsShipHide {
             }
             Map<?, ?> lists = (Map<?, ?>) shipRenderLists.invoke(manager);
             if (!lists.isEmpty()) {
-                lists.keySet().removeIf(ship -> ship instanceof ClientShip client && hidden.test(client.getId()));
+                lists.keySet().removeIf(ship -> ship instanceof ClientShip client
+                        && (hidden.test(client.getId()) || drawnFar.test(client.getId())));
             }
         } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
             sodiumFailed = true;

@@ -1,0 +1,319 @@
+package dev.voidcraft.adapter.fabric.client.propulsion;
+
+import com.mojang.blaze3d.platform.GlStateManager;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.Tesselator;
+import com.mojang.blaze3d.vertex.VertexBuffer;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import dev.voidcraft.adapter.fabric.client.propulsion.EngineShaders.Part;
+import dev.voidcraft.adapter.fabric.client.render.LightLayer;
+import dev.voidcraft.adapter.vs.client.propulsion.ThrusterPlumeGeometry;
+import dev.voidcraft.model.propulsion.ThrusterPlumeStyle;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import net.minecraft.client.renderer.ShaderInstance;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import org.joml.Matrix4f;
+import org.joml.Vector3d;
+import org.joml.Vector3f;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL32;
+
+/**
+ * Draws engines as fire that can be looked into: each jet is a box the shader walks the eye's way through, adding up
+ * the light of the gas it meets. Jets light from the nozzle out, show the shock diamonds of a supersonic exhaust, surge
+ * when thrust jumps, heat the throat, go dark at once when cut, cough when damaged, waver what is behind them, light
+ * the hull and the ground, and break on whatever they blow against.
+ *
+ * <p>In order: what is behind the hot gas; the light on the world; then wakes and fire into the {@link LightLayer},
+ * which lays them over the world with the shield's. Nothing is copied or drawn on a frame with no engine alight. Render
+ * thread only.
+ */
+final class EngineFireRenderer {
+
+    /** The most jets drawn in one view, the brightest and nearest first. */
+    static final int MOST_JETS = 128;
+    /** The most jets that light the world. */
+    static final int MOST_LAMPS = 16;
+
+    private static VertexBuffer box;
+    private static DynamicTexture noise;
+
+    private EngineFireRenderer() {
+    }
+
+    /**
+     * One jet as it is now.
+     *
+     * @param fire its state
+     * @param look its sort of engine
+     * @param palette its colours
+     * @param mouth the middle of its nozzle, from the camera
+     * @param along which way it blows, unit
+     * @param wall the way out of what it blows against, unit; anything when there is nothing
+     * @param clear how far off that is, metres, or {@link Double#POSITIVE_INFINITY}
+     */
+    record Jet(EngineFires.Fire fire, EngineLook look, ThrusterPlumeStyle.Palette palette, Vector3d mouth,
+            Vector3d along, Vector3d wall, double clear) {
+
+        float length() {
+            return look.lengthAt(fire.thrust());
+        }
+
+        /** How bright it is over all, for choosing which to draw and how much it lights. */
+        double strength() {
+            return fire.thrust() * Math.min(1.0, 0.25 + fire.age() * 6.0);
+        }
+
+        private double worth() {
+            return strength() * length() / (10.0 + mouth.length());
+        }
+    }
+
+    /**
+     * Draws this view's engines.
+     *
+     * @param pose the camera's pose
+     * @param look which way the camera looks, unit
+     * @param jets the jets in view
+     * @param wakes the wakes, as {@link ThrusterPlumeGeometry#buildTrail} lays them
+     * @param camera where the camera is, world
+     * @param seconds the clock of the flow, standing for a viewer who wants less motion
+     * @param calm no flicker
+     * @return whether it drew; false when the depth cannot be read or something failed, and the caller draws plain jets
+     */
+    static boolean draw(Matrix4f pose, Vector3f look, List<Jet> jets, List<ThrusterPlumeGeometry.Quad> wakes,
+            Vector3d camera, float seconds, boolean calm) {
+        LightLayer layer = LightLayer.now();
+        boolean taken = false;
+        boolean lighting = false;
+        try {
+            taken = layer.take();
+            if (!taken) {
+                return false;
+            }
+            List<Jet> drawn = jets.stream().sorted(Comparator.comparingDouble(Jet::worth).reversed())
+                    .limit(MOST_JETS).toList();
+            Matrix4f view = new Matrix4f(RenderSystem.getModelViewMatrix()).mul(pose);
+            Matrix4f projection = RenderSystem.getProjectionMatrix();
+            RenderSystem.disableDepthTest();
+            RenderSystem.depthMask(false);
+            // The far side of each box is drawn, so that it is still there with the camera inside it.
+            RenderSystem.enableCull();
+            GL11.glCullFace(GL11.GL_FRONT);
+            GL11.glEnable(GL32.GL_DEPTH_CLAMP);
+            LightLayer.blend(GlStateManager.DestFactor.ZERO);
+            ShaderInstance heat = shader(Part.HEAT, layer, look, seconds, calm);
+            for (Jet jet : drawn) {
+                if (jet.mouth().length() < 60.0) {
+                    fire(heat, jet, view, projection);
+                }
+            }
+            LightLayer.blend(GlStateManager.DestFactor.ONE);
+            GL11.glCullFace(GL11.GL_BACK);
+            light(layer, new Matrix4f(projection).mul(view).invert(), drawn, seconds, calm);
+            lighting = true;
+            layer.light(EngineShaders.get(Part.BLUR), EngineShaders.get(Part.GLOW), EngineShaders::failed);
+            RenderSystem.disableCull();
+            wakes(layer, wakes, view, projection, camera, seconds);
+            RenderSystem.enableCull();
+            GL11.glCullFace(GL11.GL_FRONT);
+            LightLayer.blend(GlStateManager.DestFactor.ONE);
+            ShaderInstance fire = shader(Part.FIRE, layer, look, seconds, calm);
+            for (Jet jet : drawn) {
+                fire(fire, jet, view, projection);
+            }
+            GL11.glCullFace(GL11.GL_BACK);
+            RenderSystem.disableCull();
+            return true;
+        } catch (RuntimeException | LinkageError failure) {
+            if (lighting) {
+                // What was half drawn into the light is not laid over; the caller draws in its place.
+                layer.drop();
+            }
+            EngineShaders.failed(failure);
+            return false;
+        } finally {
+            VertexBuffer.unbind();
+            LightLayer.done();
+            GL11.glCullFace(GL11.GL_BACK);
+            GL11.glDisable(GL32.GL_DEPTH_CLAMP);
+            RenderSystem.enableDepthTest();
+            if (taken) {
+                layer.world();
+            }
+        }
+    }
+
+    private static ShaderInstance shader(Part part, LightLayer layer, Vector3f look, float seconds, boolean calm) {
+        ShaderInstance shader = EngineShaders.get(part);
+        shader.setSampler("Scene", layer.scene());
+        shader.setSampler("Depth", layer.depth());
+        shader.setSampler("Noise", noise());
+        shader.safeGetUniform("Screen").set((float) layer.width(), (float) layer.height());
+        shader.safeGetUniform("Time").set(seconds);
+        shader.safeGetUniform("Calm").set(calm ? 1.0f : 0.0f);
+        shader.safeGetUniform("Lens").set(part == Part.HEAT ? 1.0f : 0.0f);
+        shader.safeGetUniform("Look").set(look.x, look.y, look.z);
+        return shader;
+    }
+
+    private static void fire(ShaderInstance shader, Jet jet, Matrix4f view, Matrix4f projection) {
+        EngineFires.Fire fire = jet.fire();
+        EngineLook look = jet.look();
+        float radius = look.radius();
+        float length = jet.length();
+        float wide = radius * (1.6f + 2.2f * look.spread());
+        float runs = length * 1.1f;
+        boolean blocked = jet.clear() < length;
+        if (blocked) {
+            runs = (float) jet.clear() + 0.1f;
+            wide = Math.max(4.0f * radius, (length - (float) jet.clear()) * 1.1f + 2.0f * radius);
+        }
+        vector(shader, "Mouth", jet.mouth());
+        vector(shader, "Along", jet.along());
+        shader.safeGetUniform("Size").set(radius, length, wide, runs);
+        shader.safeGetUniform("Burn").set((float) fire.thrust(), (float) fire.age(), (float) fire.heat());
+        shader.safeGetUniform("Kick").set((float) fire.since(), (float) fire.jump(),
+                fire.sample().impaired() ? 1.0f : 0.0f, fire.seed());
+        shader.safeGetUniform("Kind").set(look.spread(), look.cells(), look.torn(), look.speed());
+        Vector3d wall = blocked ? jet.wall() : new Vector3d(jet.along()).negate();
+        shader.safeGetUniform("Wall").set((float) wall.x, (float) wall.y, (float) wall.z,
+                blocked ? (float) jet.clear() : 1.0e4f);
+        boolean hurt = fire.sample().impaired();
+        colour(shader, "Core", hurt ? 0xFFB482 : jet.palette().coreColorArgb());
+        colour(shader, "Body", hurt ? 0xED4935 : jet.palette().bodyColorArgb());
+        colour(shader, "Fringe", hurt ? 0xA82E31 : jet.palette().fringeColorArgb());
+        if (box == null) {
+            box = LightLayer.triangles(corners());
+        }
+        box.bind();
+        box.drawWithShader(view, projection, shader);
+    }
+
+    /** The light of the strongest jets on whatever is near them. */
+    private static void light(LightLayer layer, Matrix4f back, List<Jet> jets, float seconds, boolean calm) {
+        List<Jet> lamps = jets.stream().filter(jet -> jet.strength() > 0.03).limit(MOST_LAMPS).toList();
+        if (lamps.isEmpty()) {
+            return;
+        }
+        ShaderInstance shader = shader(Part.LIGHT, layer, new Vector3f(), seconds, calm);
+        shader.safeGetUniform("Back").set(back);
+        shader.safeGetUniform("Count").set((float) lamps.size());
+        for (int i = 0; i < MOST_LAMPS / 2; i++) {
+            Matrix4f two = new Matrix4f().zero();
+            for (int k = 0; k < 2 && 2 * i + k < lamps.size(); k++) {
+                Jet jet = lamps.get(2 * i + k);
+                float out = (float) Math.min(jet.length() * 0.25, jet.clear() * 0.8);
+                int c = jet.fire().sample().impaired() ? 0xED4935 : jet.palette().bodyColorArgb();
+                float flicker = calm ? 1.0f : 0.9f + 0.1f * (float) Math.sin(seconds * 37.0 + 60.0 * jet.fire().seed());
+                float[] at = {(float) jet.mouth().x + (float) jet.along().x * out,
+                    (float) jet.mouth().y + (float) jet.along().y * out,
+                    (float) jet.mouth().z + (float) jet.along().z * out, jet.length() * 1.7f + 3.0f,
+                    (c >> 16 & 255) / 255.0f, (c >> 8 & 255) / 255.0f, (c & 255) / 255.0f,
+                    (float) jet.strength() * 0.8f * flicker};
+                for (int n = 0; n < 8; n++) {
+                    two.set(2 * k + n / 4, n % 4, at[n]);
+                }
+            }
+            shader.safeGetUniform("Lamp" + i).set(two);
+        }
+        LightLayer.screen(shader);
+    }
+
+    /** The wakes: ribbons that widen and come apart as they age, from the hot colour of the engine to its cold one. */
+    private static void wakes(LightLayer layer, List<ThrusterPlumeGeometry.Quad> wakes, Matrix4f view,
+            Matrix4f projection, Vector3d camera, float seconds) {
+        BufferBuilder buffer = Tesselator.getInstance().getBuilder();
+        buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+        for (ThrusterPlumeGeometry.Quad quad : wakes) {
+            if (quad.layer() == ThrusterPlumeGeometry.Layer.TRAIL_GLOW) {
+                int c = quad.impaired() ? 0xED4935 : quad.palette().bodyColorArgb();
+                edge(buffer, quad.a(), quad.d(), quad.alphaA(), 1.0f, c);
+                edge(buffer, quad.b(), quad.c(), quad.alphaB(), 1.0f, c);
+                edge(buffer, quad.c(), quad.b(), quad.alphaC(), -1.0f, c);
+                edge(buffer, quad.d(), quad.a(), quad.alphaD(), -1.0f, c);
+            }
+        }
+        BufferBuilder.RenderedBuffer made = buffer.endOrDiscardIfEmpty();
+        if (made == null) {
+            return;
+        }
+        ShaderInstance shader = shader(Part.TRAIL, layer, new Vector3f(), seconds, false);
+        // The pattern lies still in the world. Only where the camera is within one repeat of it matters.
+        shader.safeGetUniform("Camera").set((float) wrapped(camera.x), (float) wrapped(camera.y),
+                (float) wrapped(camera.z));
+        VertexBuffer mesh = DefaultVertexFormat.POSITION_TEX_COLOR.getImmediateDrawVertexBuffer();
+        mesh.bind();
+        mesh.upload(made);
+        mesh.drawWithShader(view, projection, shader);
+    }
+
+    private static void edge(BufferBuilder buffer, Vector3d at, Vector3d across, double alpha, float side, int c) {
+        // The wake is laid with its share of the light in its alpha; what is left of that says how old it is.
+        double left = Math.min(1.0, alpha / 0.22);
+        Vector3d out = new Vector3d(at).sub(across).mul(0.5);
+        Vector3d to = new Vector3d(at).add(across).mul(0.5).add(out.mul(3.0 + 11.0 * (1.0 - Math.sqrt(left))));
+        buffer.vertex(to.x, to.y, to.z).uv(side, (float) left)
+                .color((c >> 16 & 255) / 255.0f, (c >> 8 & 255) / 255.0f, (c & 255) / 255.0f, 1.0f).endVertex();
+    }
+
+    private static double wrapped(double metres) {
+        return metres - Math.floor(metres / 256.0) * 256.0;
+    }
+
+    private static float[] corners() {
+        int[][] square = {{-1, -1}, {1, -1}, {1, 1}, {-1, -1}, {1, 1}, {-1, 1}};
+        List<Float> all = new ArrayList<>();
+        for (int axis = 0; axis < 3; axis++) {
+            for (int side = -1; side <= 1; side += 2) {
+                for (int[] corner : square) {
+                    float[] at = new float[3];
+                    at[axis] = side;
+                    at[(axis + 1) % 3] = corner[0] * side;
+                    at[(axis + 2) % 3] = corner[1];
+                    all.add(at[0]);
+                    all.add(at[1]);
+                    all.add(at[2] * 0.5f + 0.5f);
+                }
+            }
+        }
+        float[] flat = new float[all.size()];
+        for (int i = 0; i < flat.length; i++) {
+            flat[i] = all.get(i);
+        }
+        return flat;
+    }
+
+    /** Even noise, the green the red of 37 across and 17 down: two layers of a solid noise in one look. */
+    private static int noise() {
+        if (noise == null) {
+            java.util.Random random = new java.util.Random(5);
+            byte[] red = new byte[256 * 256];
+            random.nextBytes(red);
+            noise = new DynamicTexture(256, 256, false);
+            for (int y = 0; y < 256; y++) {
+                for (int x = 0; x < 256; x++) {
+                    int next = red[(y - 17 & 255) * 256 + (x - 37 & 255)] & 255;
+                    noise.getPixels().setPixelRGBA(x, y, 0xFF000000 | next << 8 | red[y * 256 + x] & 255);
+                }
+            }
+            noise.upload();
+            noise.setFilter(true, false);
+            GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL11.GL_REPEAT);
+            GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL11.GL_REPEAT);
+        }
+        return noise.getId();
+    }
+
+    private static void vector(ShaderInstance shader, String name, Vector3d v) {
+        shader.safeGetUniform(name).set((float) v.x, (float) v.y, (float) v.z);
+    }
+
+    private static void colour(ShaderInstance shader, String name, int c) {
+        shader.safeGetUniform(name).set((c >> 16 & 255) / 255.0f, (c >> 8 & 255) / 255.0f, (c & 255) / 255.0f);
+    }
+}

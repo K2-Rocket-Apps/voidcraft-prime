@@ -20,6 +20,7 @@ import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.component.CapabilityId;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentEvent;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentOperatingState;
@@ -68,6 +69,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.ToIntFunction;
 
 /**
  * Authoritative P5 allocation: generation, storage, consumers, priorities, and attached loads.
@@ -76,7 +78,8 @@ import java.util.Set;
  * published view is treated as empty rather than skipped, so attached actuators cannot keep a
  * stale power fraction. Writes actuator power fractions onto thruster extensions so P6
  * feasibility sees this tick's watts. Same-tick transient reservations expire at the end of the
- * solve. Storage energy and non-default priorities persist dirty-only; derived flows do not.
+ * solve. Storage energy and non-default priorities persist dirty-only (energy at most once per
+ * {@link #ENERGY_SAVE_TICKS}); derived flows do not.
  */
 @CalledOn(ThreadRole.GAME)
 public final class PowerAllocationSystem implements ComponentListener, ShipLifecycleListener {
@@ -87,6 +90,13 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
      * {@link ThrusterTypes#demandWatts}, which returns exactly this for every standard actuator.
      */
     public static final int DEFAULT_ACTUATOR_DEMAND_WATTS = 8;
+
+    /**
+     * Ticks a ship's changed stored energy may wait before it is written. A charging or draining battery changes every
+     * tick; without this every such ship would write a file 20 times a second. Priorities, unload and shutdown write
+     * at once.
+     */
+    public static final int ENERGY_SAVE_TICKS = 100;
 
     private static final double FRACTION_EPSILON = 1.0e-6;
 
@@ -99,13 +109,28 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
     private final Map<ShipKey, Map<PowerNodeId, Integer>> transients = new LinkedHashMap<>();
     private final Map<ShipKey, PowerAllocationView> last = new LinkedHashMap<>();
     /**
+     * Ships whose last solve read no computed topology (her graph was re-admitted after a lifecycle fence, and P4 had
+     * not yet published a view of it): it served nothing because nothing was known, not because nothing was powered.
+     */
+    private final Set<ShipKey> solvedBlind = new LinkedHashSet<>();
+    /**
      * Each ship's {@link PowerAllocator.Index}, rebuilt only when its published topology changes: a
      * tick's solve then costs the ship's loads and sources, not the conduits between them (Issue #279).
      */
     private final Map<ShipKey, PowerAllocator.Index> indexes = new LinkedHashMap<>();
     private final Map<ShipKey, JournalKey> lastJournaled = new LinkedHashMap<>();
     private final Map<ShipKey, Long> journalSequences = new LinkedHashMap<>();
+    private final LifeSupportLock lifeSupportLock = new LifeSupportLock();
+    private ToIntFunction<ComponentGrade> lifeSupportRating =
+            grade -> dev.voidcraft.model.atmosphere.LifeSupportMath.wattsFor(
+                    dev.voidcraft.model.atmosphere.AtmosphereTuning.defaults(), grade);
+    private java.util.function.Function<ShipKey, dev.voidcraft.model.combat.ShipCombatStatus> combatStatus =
+            ship -> dev.voidcraft.model.combat.ShipCombatStatus.OPERATIONAL;
+    private java.util.function.Function<ShipKey, dev.voidcraft.model.bridge.AlertLevel> conditionLevel =
+            ship -> dev.voidcraft.model.bridge.AlertLevel.NOMINAL;
     private final Set<ShipKey> persistDirty = new LinkedHashSet<>();
+    /** The tick each ship's stored energy first changed since it was last written. */
+    private final Map<ShipKey, Long> energyDirtySince = new LinkedHashMap<>();
     private final Set<ShipKey> retiredShips = new LinkedHashSet<>();
     private final Map<ShipKey, PowerAllocationPersistState> pendingInstall = new LinkedHashMap<>();
     private Optional<GenerationGovernor> governor = Optional.empty();
@@ -168,14 +193,14 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         if (live == null || !live.epoch().equals(ship.epoch())) {
             return Optional.empty();
         }
-        PowerPublishedView published = topology.published(ship.ship())
-                .orElseGet(() -> PowerPublishedView.empty(ship.ship(), 0L));
+        Optional<PowerPublishedView> publishedView = topology.published(ship.ship());
+        PowerPublishedView published = publishedView.orElseGet(() -> PowerPublishedView.empty(ship.ship(), 0L));
         Map<PowerNodeId, Integer> extra = transients.getOrDefault(ship.ship(), Map.of());
         ActuatorLoads actuators = actuatorLoads(ship.ship());
-        List<PowerAttachedLoad> attached = attachedLoads(ship.ship(), actuators);
-        if (topology.emergency().mode(ship.ship()) == dev.voidcraft.model.power.EmergencyPowerMode.COMBAT) {
-            attached = combatPriorities(ship.ship(), attached);
-        }
+        List<PowerAttachedLoad> baseLoads = attachedLoads(ship.ship(), actuators);
+        List<PowerAttachedLoad> attached =
+                topology.emergency().mode(ship.ship()) == dev.voidcraft.model.power.EmergencyPowerMode.COMBAT
+                        ? combatPriorities(ship.ship(), baseLoads) : baseLoads;
         transients.remove(ship.ship());
         Map<PowerNodeId, Integer> previousStored =
                 stored.getOrDefault(ship.ship(), Map.of());
@@ -188,15 +213,75 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         Map<PowerNodeId, Integer> ceilings = governor.map(g -> g.generationCeilings(ship.ship())).orElse(Map.of());
         PowerAllocationView view = PowerAllocator.allocate(
                 published, index, previousStored, ranks, extra, attached, ceilings);
-        topology.emergency().observe(ship, tick, published, view, previousStored, ranks, extra, attached, ceilings);
+        Set<dev.voidcraft.model.power.PowerNetworkId> lock = Set.of();
+        if (view.solvable() && lifeSupportLock.hasBatteries(published)) {
+            List<PowerAttachedLoad> lockLoads = withIdleLifeSupport(ship.ship(), attached);
+            lock = lifeSupportLock.select(ship.ship(), tick.tick(), published, index, view, lockLoads,
+                    combatStatus.apply(ship.ship()), conditionLevel.apply(ship.ship()),
+                    () -> PowerAllocator.allocate(published, Map.of(), ranks, extra, attached, ceilings));
+            if (!lock.isEmpty()) {
+                view = PowerAllocator.allocate(published, index, previousStored, ranks, extra, attached, ceilings,
+                        lock);
+            }
+            Set<dev.voidcraft.model.power.PowerNetworkId> held = lock;
+            PowerAllocator.Index solved = index;
+            lifeSupportLock.measure(ship.ship(), published, view, () -> PowerAllocator.allocate(published, solved,
+                    previousStored, ranks, extra, atFullDraw(ship.ship(), lockLoads), ceilings, held));
+        } else if (view.solvable()) {
+            lifeSupportLock.forget(ship.ship());
+        }
+        topology.emergency().observe(ship, tick, published, view, previousStored, ranks, extra, attached, ceilings,
+                lock);
         stored.put(ship.ship(), new LinkedHashMap<>(view.storedEnergy()));
         last.put(ship.ship(), view);
+        if (publishedView.isPresent() && topology.computed(ship.ship())) {
+            solvedBlind.remove(ship.ship());
+        } else {
+            solvedBlind.add(ship.ship());
+        }
         if (!view.storedEnergy().equals(previousStored)) {
+            energyDirtySince.putIfAbsent(ship.ship(), tick.tick());
+        }
+        Long since = energyDirtySince.get(ship.ship());
+        if (since != null && tick.tick() - since >= ENERGY_SAVE_TICKS) {
             persistDirty.add(ship.ship());
         }
         writeActuatorFractions(ship.ship(), view, actuators.unpowerable(), tick);
         journalTransition(ship.ship(), view, tick);
         return Optional.of(view);
+    }
+
+    /**
+     * The full draw of one working life support unit of each class, which the lock's clock is timed at. A
+     * composition-root activity, given the atmosphere system's own tuning; without it the production tuning is used.
+     *
+     * @param rating watts by class
+     */
+    public void rateLifeSupport(ToIntFunction<ComponentGrade> rating) {
+        lifeSupportRating = Objects.requireNonNull(rating, "rating");
+    }
+
+    /**
+     * What the life support lock reads: the ship's committed combat status and her condition level. A composition-root
+     * activity; without it every ship is OPERATIONAL and NOMINAL.
+     *
+     * @param status the authoritative combat status (ADR-0121)
+     * @param level the committed condition level
+     */
+    public void attachLockInputs(
+            java.util.function.Function<ShipKey, dev.voidcraft.model.combat.ShipCombatStatus> status,
+            java.util.function.Function<ShipKey, dev.voidcraft.model.bridge.AlertLevel> level) {
+        combatStatus = Objects.requireNonNull(status, "status");
+        conditionLevel = Objects.requireNonNull(level, "level");
+    }
+
+    public LifeSupportLock.Status lifeSupportStatus(ShipKey ship) {
+        return lifeSupportLock.status(ship);
+    }
+
+    /** Called by the admitted Engineering or Captain station command. */
+    public boolean releaseLifeSupportLock(ShipHandle ship) {
+        return ship.equals(liveHandles.get(ship.ship())) && lifeSupportLock.release(ship.ship());
     }
 
     /**
@@ -211,6 +296,34 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
 
     public Optional<PowerAllocationView> last(ShipKey ship) {
         return Optional.ofNullable(last.get(Objects.requireNonNull(ship, "ship")));
+    }
+
+    /**
+     * Whether her last allocation says what her loads are served: a solve has run since her last lifecycle fence, and
+     * it read her published topology. A move or a reload (leaving {@code ACTIVE}) forgets her allocation, and the graph
+     * is re-admitted before it is published again; until then an unserved load is unknown, not unpowered (seen live
+     * 2026-12-28: a warp move let go of everyone her artificial gravity held, for the tick it was not known).
+     *
+     * @param ship the ship
+     * @return true when {@link #last} describes her loads
+     */
+    public boolean knows(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        return last.containsKey(ship) && !solvedBlind.contains(ship);
+    }
+
+    /**
+     * Why {@link #knows} is false for her, in words, for a log line (final review 2, finding 4).
+     *
+     * @param ship the ship
+     * @return "known", or what is waited for: a solve, or P4 ({@link PowerNetworkSystem#topologyState})
+     */
+    public String unknownBecause(ShipKey ship) {
+        if (knows(ship)) {
+            return "known";
+        }
+        return topology.computed(ship) ? "her topology is computed, and no solve has read it yet"
+                : "P4: " + topology.topologyState(ship);
     }
 
     /**
@@ -363,7 +476,13 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         Objects.requireNonNull(written, "written");
         for (PowerAllocationPersistState state : written) {
             persistDirty.remove(state.ship());
+            energyDirtySince.remove(state.ship());
         }
+    }
+
+    /** Marks every ship with unwritten stored energy dirty now, for shutdown. */
+    public void flushAll() {
+        persistDirty.addAll(energyDirtySince.keySet());
     }
 
     /** Ships whose allocation files should be deleted. */
@@ -418,7 +537,11 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         }
         if (transition.runsLifecycleFence()) {
             last.remove(key);
+            solvedBlind.remove(key);
             transients.remove(key);
+            if (energyDirtySince.containsKey(key)) {
+                persistDirty.add(key);
+            }
         }
         if (transition.to() == ShipLifecycleState.RETIRED) {
             drop(key);
@@ -463,8 +586,8 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                         || dev.voidcraft.domain.hullfield.HullFieldTypes.isEmitter(type)
                         || EwarTypes.tuningOf(type).isPresent();
             }
-            result.add(raise ? new PowerAttachedLoad(load.key(), load.cell(), load.demandWatts(), PowerPriority.HIGH)
-                    : load);
+            result.add(raise ? new PowerAttachedLoad(load.key(), load.cell(), load.demandWatts(), PowerPriority.HIGH,
+                    load.lifeSupport()) : load);
         }
         return result;
     }
@@ -545,7 +668,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                     record.key(),
                     record.placement().cell(),
                     demand,
-                    ranks.getOrDefault(node, PowerPriority.CRITICAL)));
+                    ranks.getOrDefault(node, PowerPriority.CRITICAL), true));
         }
         // Airlock pumps, same idiom, also CRITICAL. A parked lock draws nothing; Issue #129
         // reserves watts only while a cycle is actually moving gas, and a pump that is served less
@@ -726,6 +849,14 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                 extra)) {
             addReserved(loads, ranks, extra, record, PowerPriority.NORMAL);
         }
+        // ADR-0185: a Transwarp or Riptide core draws only what the warp drive reserved for the attempt in hand, and
+        // sheds with the coils it serves (NORMAL).
+        for (var capability : List.of(dev.voidcraft.domain.warp.WarpDriveCoreTypes.TRANSWARP_CAPABILITY,
+                dev.voidcraft.domain.warp.WarpDriveCoreTypes.RIPTIDE_CAPABILITY)) {
+            for (ComponentRecord record : reserving(ship, capability, extra)) {
+                addReserved(loads, ranks, extra, record, PowerPriority.NORMAL);
+            }
+        }
         // A gravity generator is a continuous load for the same reason (ADR-0079): its field is on
         // only while it is served, so a brown-out that drops it is a crew that loses the deck.
         for (ComponentRecord record
@@ -791,6 +922,41 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                     record.placement().cell(),
                     tuning.get().powerDrawWatts() + extra.getOrDefault(node, 0),
                     ranks.getOrDefault(node, PowerPriority.NORMAL)));
+        }
+        return loads;
+    }
+
+    /**
+     * The attached loads plus every working life support unit drawing nothing this tick, at 0 W, so the lock sees
+     * which networks carry air even while the rooms are full. For the lock only; the solve never sees these.
+     */
+    /** The lock's loads with every working life support unit asking at least its full draw. For the clock only. */
+    private List<PowerAttachedLoad> atFullDraw(ShipKey ship, List<PowerAttachedLoad> lockLoads) {
+        List<PowerAttachedLoad> loads = new ArrayList<>(lockLoads.size());
+        for (PowerAttachedLoad load : lockLoads) {
+            int full = load.lifeSupport() ? components.get(load.key(), ship).value()
+                    .map(record -> lifeSupportRating.applyAsInt(record.grade())).orElse(0) : 0;
+            loads.add(full > load.demandWatts() ? new PowerAttachedLoad(load.key(), load.cell(), full,
+                    load.priority(), true) : load);
+        }
+        return loads;
+    }
+
+    private List<PowerAttachedLoad> withIdleLifeSupport(ShipKey ship, List<PowerAttachedLoad> attached) {
+        Set<ComponentKey> drawing = new java.util.HashSet<>();
+        for (PowerAttachedLoad load : attached) {
+            if (load.lifeSupport()) {
+                drawing.add(load.key());
+            }
+        }
+        List<PowerAttachedLoad> loads = new ArrayList<>(attached);
+        for (ComponentRecord record : components.byCapability(ship, AtmosphereTypes.LIFE_SUPPORT_UNIT)) {
+            if (!drawing.contains(record.key())
+                    && record.operatingState() != ComponentOperatingState.INOPERATIVE
+                    && record.operatingState() != ComponentOperatingState.DESTROYED) {
+                loads.add(new PowerAttachedLoad(record.key(), record.placement().cell(), 0, PowerPriority.CRITICAL,
+                        true));
+            }
         }
         return loads;
     }
@@ -979,8 +1145,11 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         priorities.remove(ship);
         transients.remove(ship);
         last.remove(ship);
+        solvedBlind.remove(ship);
         lastJournaled.remove(ship);
         persistDirty.remove(ship);
+        energyDirtySince.remove(ship);
+        lifeSupportLock.forget(ship);
         pendingInstall.remove(ship);
         journalSequences.remove(ship);
     }
@@ -1041,7 +1210,8 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                 || dev.voidcraft.domain.hullfield.CloakingDeviceTypes.isDevice(record.typeId())
                 || dev.voidcraft.domain.weapon.personal.ArmoryRackTypes.isRack(record)
                 || dev.voidcraft.domain.transporter.TransporterTypes.isPoweredType(record.typeId())
-                || dev.voidcraft.domain.warp.WarpCoilTypes.isCoil(record);
+                || dev.voidcraft.domain.warp.WarpCoilTypes.isCoil(record)
+                || dev.voidcraft.domain.warp.WarpDriveCoreTypes.kindOf(record).isPresent();
     }
 
     private static PowerPriority defaultPriority(ComponentRecord record) {
@@ -1056,8 +1226,10 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         if (dev.voidcraft.domain.hullfield.CloakingDeviceTypes.isDevice(record.typeId())) {
             return PowerPriority.HIGH;
         }
-        if (dev.voidcraft.domain.warp.WarpCoilTypes.isCoil(record)) {
-            // ADR-0171: a warp coil sheds with the ship's ordinary systems; Engineering can raise it.
+        if (dev.voidcraft.domain.warp.WarpCoilTypes.isCoil(record)
+                || dev.voidcraft.domain.warp.WarpDriveCoreTypes.kindOf(record).isPresent()) {
+            // ADR-0171: a warp coil sheds with the ship's ordinary systems; Engineering can raise it. ADR-0185: so
+            // does a drive core.
             return PowerPriority.NORMAL;
         }
         if (dev.voidcraft.domain.transporter.TransporterTypes.isPoweredType(record.typeId())) {

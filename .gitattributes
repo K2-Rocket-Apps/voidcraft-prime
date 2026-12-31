@@ -1,4 +1,6 @@
 * text=auto
+# ObfuscationInventoryTest compares the generated LF text verbatim.
+obfuscation/compatibility-inventory.pro text eol=lf
 *.md text eol=lf
 *.yml text eol=lf
 *.yaml text eol=lf

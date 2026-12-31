@@ -37,14 +37,16 @@ class ConsoleSelectorLayoutTest {
     @Test
     @DisplayName("Engineering's selection keys sit on the right column's top row, clear of every other key")
     void engineeringKeysFit() {
-        EngineeringConsoleLayout layout = EngineeringConsoleLayout.of(REACTOR_LABELS, 20, 24, 6, 40);
-        ConsoleSelectorLayout selector = ConsoleSelectorLayout.endingAt(
-                EngineeringConsoleLayout.RIGHT_X + EngineeringConsoleLayout.RIGHT_WIDTH, 6, 16);
+        EngineeringConsoleLayout layout = EngineeringConsoleLayout.of(REACTOR_LABELS, 20, 24, 6, 40,
+                FONT.width(text("voidcraft.engineering.panel.key")), FONT.width(text("voidcraft.warp.panel.key")), 0,
+                240);
+        ConsoleSelectorLayout selector = layout.selector();
         List<EngineeringConsoleLayout.Rect> others = new ArrayList<>(layout.reactorButtons());
         layout.allocationRows().forEach(row -> {
             others.add(row.low());
             others.add(row.high());
         });
+        others.addAll(List.of(layout.powerKey(), layout.warpKey(), layout.transportersKey()));
         for (EngineeringConsoleLayout.Rect key : keys(selector)) {
             assertTrue(key.x() >= EngineeringConsoleLayout.RIGHT_X && key.right() <= layout.width()
                     - ConsoleSpacing.PANEL_PADDING, key + " leaves the right column");

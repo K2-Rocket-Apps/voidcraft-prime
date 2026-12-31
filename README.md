@@ -9,7 +9,7 @@ armour, removes hull blocks, opens a compartment to vacuum, severs a conduit, de
 thruster, changes the ship's real force and torque envelope, raises local alarms, and gives Damage Control a
 physical repair task. The bridge reports those real failures to the crew.
 
-> **Current status (`develop` at `cccf5c932`, 2026-12-23).** Phases 0–12 are checked complete in the
+> **Current status (`develop` at `cca1fa3d2`, 2026-12-30).** Phases 0–12 are checked complete in the
 > canonical [`VISION.md`](VISION.md) roadmap. Phase 13's Earth crossing, planet visuals and transfer issues (#39, #40,
 > #41) are closed; Luna and Mars (#870) are still open. `voidcraft:space` is live, with zero gravity, a per-player
 > sky, data-driven content, and moving, crewed ships. Power, propulsion, shields, weapons, sensors, atmosphere,
@@ -39,16 +39,16 @@ Local artificial-gravity rear/front F5 cameras and the local avatar now share th
 collision-shortened camera booms and gravity loss/reactivation. Remote avatars retain their existing orientation.
 [Client captures, tests and qualification limits](verification/gravity-f5/README.md) record the evidence.
 
-Counts are for `develop` at `cccf5c932` plus the ship engine decision: files from the tracked tree, commits from GitHub.
+File counts include the ship engine decision and the changes through `cca1fa3d2` on `develop`.
 
 | Measure | Count |
 |---|---|
-| Commits on `develop` | **1,947** through `cccf5c932` |
-| ADR Markdown files in `docs/decisions/` | **188**; some numbers are used twice |
-| Java files under `modules/` | **3,633 production** (`src/main`) and **1,775 test-source** (`src/test`) |
-| Blockstate JSON definitions | **208**; `ClientAssetCompletenessTest` checks registered assets |
-| Top-level directories under `verification/` | **180** |
-| Tracked files under `scripts/` | **203** |
+| Commits on `develop` | **2,213** through `cca1fa3d2` |
+| ADR Markdown files in `docs/decisions/` | **192** |
+| Java files under `modules/` | **3,810 production** (`src/main`) and **1,950 test-source** (`src/test`) |
+| Blockstate JSON definitions | **218** |
+| Top-level directories under `verification/` | **183** |
+| Tracked files under `scripts/` | **220** |
 
 | System | State | Evidence |
 |---|---|---|
@@ -56,6 +56,7 @@ Counts are for `develop` at `cccf5c932` plus the ship engine decision: files fro
 | Hull surface index for contact sampling | Implemented on demanded hulls, including Cosco: per-section occupied/exterior cells, explicit `UNKNOWN`/`STALE` results, and incremental invalidation on changes/damage. Collision witness discovery (#645) and the ground and ram crash-damage planners read it | ADR-0164, #661 (PR #721), #645 (PR #730); `HullSurfaceIndexCapitalTest` (`capitalScenarioTest`) |
 | Bug Recorder: recording, reproduction steps, bug-report ZIP, replay | Implemented (phases 1 to 3): console presses, block use, payloads and allowlisted commands recorded on the client; the server trace (submits, drains, presses, fire results) for the integrated owner or a level-4 operator, joined by action id; steps, a versioned replay file and a ZIP; a replay runner that compares outcome chains and never claims determinism. Ship-state restoration, world snapshots and multiplayer reproduction are not built | ADR-0159; `scripts/bug-recorder-smoke.sh` (26/26 on 2026-11-07) |
 | Ship identity, Ship API, VS adapter, block placement | Implemented and composed. Valkyrien Skies types are used only in the two VS adapter modules. Phase 1 of the [ship engine](#ship-engine) plan moves the last code that used those adapters' own classes behind the Ship API. A respawned player keeps one Valkyrien Skies identity, so their client's ships stay in step with the server, and every player tracking a ship is sent the same ship-data changes, so a newly built hull is drawn whole for every player. A thrust command the game thread stops replacing (a stalled server) switches to weight support and bounded spin braking after 15 physics steps, and the Helm flies on the body's latest pose and velocity even while her actuator set changes every tick (#599) | ADR-0006/0007/0008, ADR-0145, ADR-0146, ADR-0167; `scripts/dev-ship-spawn-smoke.sh`, `scripts/ship-launch-repro.sh`, `scripts/multiplayer-ship-sync-smoke.sh`, `scripts/multiplayer-ship-columns-smoke.sh` |
+| Far hulls and served distant ground | Ships in plain sight beyond Valkyrien Skies' load distance drawn from a coarse outside shape and a streamed pose, in space and on surfaces (never a cloaked hull, no chunk ticket); distant-ground pages served by the server for dedicated servers, other dimensions and flat worlds | ADR-0182, #999, #1002; [`docs/far-hulls.md`](docs/far-hulls.md); `/voidcraftdev farhull gallery` |
 | Component registry, incremental discovery, spatial index | Implemented and composed | ADR-0009/0010; 25,000-placement convergence fixture |
 | Thrusters, main engines, force/torque, control allocation | Implemented, block-placed and fixture-authored. The three Endeavours climb and sink on their full lift while holding themselves level, braking with gravity and their dorsal mains; every Helm has FINE HOVER, the steady 10 m/s hover every other hull keeps by default. Crew walk, sit, place blocks and work every console at 110 m/s vertical | ADR-0011/0014/0046, ADR-0064 Amendment 1; `scripts/block-built-flight-smoke.sh`, `scripts/moving-endeavour-smoke.py --vertical` |
 | Power conduits, generation, storage, allocation, breakers | Implemented, block-placed | ADR-0012/0016/0047; `scripts/power-block-flight-smoke.sh` |
@@ -100,7 +101,7 @@ Counts are for `develop` at `cccf5c932` plus the ship engine decision: files fro
 | Distant terrain (level of detail) | Implemented for the main view in singleplayer terrain worlds, **off by default** ([#998](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/998)): Voidcraft → Graphics → Distant Terrain draws land out to 192 chunks at most, from saved terrain where there is some and from the world generator elsewhere. Not on dedicated servers | [`docs/distant-terrain.md`](docs/distant-terrain.md) |
 | Planet and moon visuals: categories, level of detail, culling, day and night, diagnostics | **Implemented** ([#40](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/40)): nine surface categories over one renderer and shader, each composing with atmosphere, clouds, rings, a spin and tilt (retrograde, sideways, none, or locked to a planet) and a data-driven night side; a client level of detail by pixels across (`DISC`, `SIMPLE`, `FULL`, with hysteresis) and conservative off-screen and occlusion culling, both capped by Fast graphics, the viewscreen's reduced pass and `-Dvoidcraft.space.bodyDetail`; one decision (`CelestialPlan`) feeds the picture and the diagnostics (`/voidcraftsky`, `/voidcraftdev space bodies`); every turn is the server's game time alone, so two clients and a client that rejoins agree to under a thousandth of a radian. The sky stays inside its network budget (a nine-body system is 543 bytes). Live on an RTX 4070 in vanilla, Sodium, and Sodium with Iris (shaders off); no surface, city lights or storms | ADR-0168; `scripts/planet-visuals-live.py`, `scripts/planet-two-clients-live.py`, [`verification/issue-40-planets/`](verification/issue-40-planets/README.md) |
 | Navigation: destinations, charts, routes, the Helm star map | **Implemented** ([#42](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/42)): the Galaxy > Region > Star System > Planet/Moon > Orbit > Surface Target hierarchy as validated, versioned charts over the celestial registry (the shipped charts: Sol with Mercury, Venus, Earth, Luna and Mars, Alpha Centauri, Barnard's Star, Vael, five lanes); each ship's own charts, which disclose hazards, obstacles, anomalies, security and faction only as surveyed and otherwise say unknown or suspected; FASTEST and SAFEST routes planned on the server (bounded A*, p95 1.5 ms at the registry's caps) with distance in a named frame, time, warp and energy estimates; a route confirmed only by the Helm's leaseholder and stale when the charts lose a place; and the Helm's STAR MAP with a text list, which also draws the ships her sensors hold, a body's painted cube turning, overboard markers and GO THERE. Warp legs, between stars and in-system jumps to a planet, are flown by the warp drive (#43) | ADR-0169; [`docs/navigation.md`](docs/navigation.md); `/voidcraftdev nav` |
-| Warp drive: charge, confirm, engage, subspace transit, abort, resume, return, arrival, hazards | **Implemented** ([#43](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/43)): a pure state machine with named refusals; warp coils (five classes) on ship power with heat and cooldown, fitted on all five Endeavours, the Strake, the Horizon, the Bastion, the Thessaly, the Concordance and the Aeternum; transit as two fenced native moves through a subspace corridor with the destination's chunks built first; riders carried, and anyone who steps out of the bubble left at the lane point with MAN OVERBOARD and a star map marker; a journal and recovery by observation; data-driven lane hazards; in-system jumps that drop out beside a planet and go on into its orbit (ADR-0171 Amendment 4); an emergency override that skips safety procedures but never physical limits (Amendment 5); the warp panel on the Helm, Engineering and the Captain's console, `/warp`, Lumen's tools; the tunnel, stretch, flashes and sounds, and look-to-pick of stars and planets. The client snaps the hull to a new warp pose ([#791](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/791)). Still open: several real-client runs ended in a server watchdog kill shortly after an arrival. The arrival preparation was narrowed since, and no recorded run settles whether that cured it. The emergency override and the redrawn tunnel (Amendments 5 and 6) have not had their live runs | ADR-0171; [`docs/warp.md`](docs/warp.md); `verification/issue-43-warp/live/warp_live.py`, `verification/warp-visuals/capture.sh` |
+| Warp drive: charge, confirm, engage, subspace transit, abort, resume, return, arrival, hazards | **Implemented** ([#43](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/43)): a pure state machine with named refusals; warp coils (five classes) on ship power with heat and cooldown, fitted on the five Endeavours and five Resolutions, the Strake, Horizon, Bastion, Thessaly, Concordance and Aeternum; three drives, Warp on the coils alone and Transwarp and Riptide each needing its own drive core (five classes, fitted on every Endeavour and Resolution), flown at a warp factor 1 to 9 the crew choose up to their class's top (ADR-0185); transit as two fenced native moves through a subspace corridor with the destination's chunks built first; riders carried, and anyone who steps out of the bubble left at the lane point with MAN OVERBOARD and a star map marker; a journal and recovery by observation; data-driven lane hazards; in-system jumps that drop out beside a planet and go on into its orbit (ADR-0171 Amendment 4); the warp panel on the Helm, Engineering and the Captain's console, `/warp`, Lumen's tools; an emergency override that preserves physical limits (Amendment 5), and a turn onto her heading as she charges; a bow and bubble round her, warp space from her bridge, one entry and one exit sound from where each ship is, and a Warp camera (=) to watch her from outside; look-to-pick of stars and planets. The client snaps the hull to a new warp pose ([#791](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/791)). Open at the time of writing: a few real-client runs ended in a server watchdog kill shortly after an arrival (PR #759) | ADR-0171, ADR-0185; [`docs/warp.md`](docs/warp.md); `verification/issue-43-warp/live/warp_live.py`, `verification/warp-visuals/capture.sh` |
 | NPC crew, enemy AI | **Not built** (Phases 15–16, #45–#47) | `VISION.md` Phases 15–16 |
 | Cluster, realms, distributed ship/player handoff | **Proposed contracts only.** ADR-0102 is accepted for the ownership boundary and the single-server Public Alpha. ADR-0103/0104/0105 are Proposed with no composed runtime | `docs/architecture/ISSUE_GRAPH.md` |
 
@@ -108,6 +109,8 @@ Counts are for `develop` at `cccf5c932` plus the ship engine decision: files fro
 
 - `endeavour`: the USS Endeavour, with a bridge holding every console role and a main viewscreen. `endeavour2` to
   `endeavour5` are the same hull refitted with capital, standard, supercapital and strategic systems;
+- `resolution` through `resolution5` build the [USS Resolution](docs/uss-resolution.md) at five equipment grades.
+- `cosco` builds the million-block [USS Cosco](docs/uss-cosco.md).
 - `strake`: a standard escort; `horizon`: a four-deck standard cruiser; `halcyon`: a single-seat runabout;
 - `bastion` and `tempest`: capital warships; `thessaly`: a supercapital battlecruiser; `concordance`: a strategic
   flagship; `aeternum`: a strategic dreadnought that [is not release-ready yet](docs/uss-aeternum.md);
@@ -449,7 +452,7 @@ entitlement source ([`docs/NETWORKING_PLAN.md`](docs/NETWORKING_PLAN.md)):
 A lifecycle snapshot or causal event that cannot be delivered flags the observer for resync rather than
 leaving it believing nothing happened. Serialisation consumes a per-observer projection, and the wire codec
 lives in `voidcraft-contract`, which can only see `voidcraft-model` — so a codec physically cannot name a
-domain truth type. 75 named `voidcraft:` payload channels are registered today, among them: `ship_alerts`,
+domain truth type. Registered `voidcraft:` payload channels include `ship_alerts`,
 `shield_impact`, `collision_event`, `crew_jolt`, `warp_state`, `warp_event`, `planet_transition`, `nav_map`,
 `fire_result`, `tactical_readiness`, `tactical_picture`, `science_report`, `bridge_readout`, `ship_systems`,
 `weapon_fire`, `hull_impact`, `projectile_snapshot`, `projectile_event`, `thruster_v2`, `point_defense_fire`,
@@ -459,8 +462,11 @@ domain truth type. 75 named `voidcraft:` payload channels are registered today, 
 Console's pair `automation_edit` and `automation_view`, and hull defense's five: `hull_field_state`, `hull_field_event`,
 `stealth_list`, `ship_occupancy` and `defense_view`, and the transporter's nine: `transporter_view`,
 `transporter_cycle`, `transporter_camera`, `transporter_projection`, `transporter_warning`, `communicator_status`,
-`transporter_status`, `inhibitor_field` and `hull_appearance`, and crew's four: `crew_notice`, `crew_query`,
-`crew_action` and `crew_snapshot`.
+`transporter_status`, `inhibitor_field` and `hull_appearance`, crew's four: `crew_notice`, `crew_query`,
+`crew_action` and `crew_snapshot`, the Engineering power panel's pair `power_panel_view` and `power_panel_order`, the
+warp drive's three: `warp_state`, `warp_event` and `warp_group`, the far hulls' four: `far_hull_hello`,
+`far_hull_motion`, `far_hull_shape` and `far_hull_request`, and served distant ground's five: `terrain_hello`,
+`terrain_info`, `terrain_request`, `terrain_page` and `terrain_invalidate`.
 
 Persistence is versioned, checksum-verified, and refuses a future schema by name. Ship identity survives restart
 (ADR-0008); components, power, atmosphere, damage, hazards, shields, sensors, and repair state each have their

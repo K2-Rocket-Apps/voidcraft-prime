@@ -1,5 +1,7 @@
 package dev.voidcraft.adapter.fabric.defense;
 
+import dev.voidcraft.adapter.fabric.profile.ProfileCallbacks;
+import dev.voidcraft.model.profile.TickWork;
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBridge;
 import dev.voidcraft.adapter.fabric.bridge.DefenseConsoleMenu;
@@ -12,7 +14,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -65,7 +66,7 @@ public final class HullFieldNetworking {
 
     /** Registers the Defense Console report publisher; once. */
     public static void registerAll() {
-        ServerTickEvents.END_SERVER_TICK.register(HullFieldNetworking::publishViews);
+        ProfileCallbacks.end(TickWork.DEFENSE_NETWORK, HullFieldNetworking::publishViews);
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> SENT.remove(handler.getPlayer().getUUID()));
     }
 

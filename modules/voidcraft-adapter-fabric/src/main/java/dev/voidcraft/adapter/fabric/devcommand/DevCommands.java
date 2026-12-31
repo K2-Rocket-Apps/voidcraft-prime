@@ -14,10 +14,12 @@ import dev.voidcraft.application.devcommand.DevCommandGateway;
 import dev.voidcraft.application.devcommand.DevCommandGatewayException;
 import dev.voidcraft.application.devcommand.ScenarioRoleOption;
 import dev.voidcraft.application.devcommand.ScenarioShipOption;
+import dev.voidcraft.application.devcommand.ShieldShow;
 import dev.voidcraft.application.devcommand.SmokeCheckLine;
 import dev.voidcraft.application.devcommand.SmokeReport;
 import dev.voidcraft.application.devcommand.ShipLintFinding;
 import dev.voidcraft.application.devcommand.ShipLintReport;
+import dev.voidcraft.application.devcommand.WarpShortForm;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.component.ComponentKey;
@@ -31,12 +33,16 @@ import dev.voidcraft.model.space.WorldPoint;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.OptionalDouble;
 import java.util.OptionalInt;
+import java.util.UUID;
 import java.util.function.Supplier;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
@@ -97,6 +103,8 @@ public final class DevCommands {
                 .then(planetCommands())
                 .then(navCommands())
                 .then(warpCommands())
+                .then(shortScenarioCommands("transwarp"))
+                .then(shortScenarioCommands("riptide"))
                 .then(fixtureCommands())
                 .then(inspectCommands())
                 .then(lintCommands())
@@ -135,20 +143,94 @@ public final class DevCommands {
 
     /**
      * {@code warp status | <here|ship> inspect|arm|confirm|engage|abort|resume|return|emergency} (Issue #43, ADR-0171;
-     * {@code emergency} is Amendment 5's override).
+     * {@code emergency} is Amendment 5's override), and the short form (the owner, 2026-12-29): {@code warp 7},
+     * {@code warp 7 watch}, {@code warp watch [7]} and {@code warp stop} are {@code scenario warp ...} and
+     * {@code scenario stop} ({@link WarpShortForm}). A number alone is a count; a number and an order is a ship.
      */
     private static LiteralArgumentBuilder<CommandSourceStack> warpCommands() {
         return Commands.literal("warp")
                 .executes(ctx -> runReporting(ctx, () -> String.join("\n", requireGateway().warp("status"))))
-                .then(Commands.argument("request", StringArgumentType.greedyString()).executes(ctx ->
-                        runReporting(ctx, () -> {
-                            DevCommandGateway gateway = requireGateway();
-                            String[] words = StringArgumentType.getString(ctx, "request").trim().split("\\s+");
-                            if (words.length > 0 && "here".equals(words[0])) {
-                                words[0] = Long.toString(resolveHere(ctx, gateway).ship().value());
-                            }
-                            return String.join("\n", gateway.warp(String.join(" ", words)));
-                        })));
+                .then(shortFormArgument("warp"));
+    }
+
+    /**
+     * {@code transwarp|riptide [<1-7>] [watch] | stop}: {@code scenario transwarp|riptide ...} and
+     * {@code scenario stop}, as {@code warp 7} is {@code scenario warp 7}.
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> shortScenarioCommands(String verb) {
+        return Commands.literal(verb)
+                .executes(ctx -> runShortForm(ctx, verb, ""))
+                .then(shortFormArgument(verb));
+    }
+
+    private static RequiredArgumentBuilder<CommandSourceStack, String> shortFormArgument(String verb) {
+        return Commands.argument("request", StringArgumentType.greedyString())
+                .suggests((ctx, builder) -> {
+                    WarpShortForm.suggestions(verb, builder.getRemaining()).forEach(builder::suggest);
+                    return builder.buildFuture();
+                })
+                .executes(ctx -> runShortForm(ctx, verb, StringArgumentType.getString(ctx, "request")));
+    }
+
+    /** One short-form command: the scenario's own start or stop, or (for {@code warp}) the ship orders as before. */
+    private static int runShortForm(CommandContext<CommandSourceStack> ctx, String verb, String request) {
+        WarpShortForm.Reading reading = WarpShortForm.read(verb, request);
+        if (reading instanceof WarpShortForm.Start start) {
+            return runLines(ctx, () -> start.watch()
+                    ? watchScenario(ctx, start.scenario(), start.ships())
+                    : startScenarioHere(ctx, start.scenario(), start.ships(), Optional.empty()));
+        }
+        if (reading instanceof WarpShortForm.Stop) {
+            return runLines(ctx, () -> requireGateway().scenarioStop());
+        }
+        if (reading instanceof WarpShortForm.Turbulence) {
+            return runReporting(ctx, () -> {
+                DevCommandGateway gateway = requireGateway();
+                if (ctx.getSource().getPlayer() == null) {
+                    throw new DevCommandGatewayException(
+                            "From the console name the ship: /voidcraftdev warp <ship> turbulence");
+                }
+                ShipHandle aboard;
+                try {
+                    aboard = resolveHere(ctx, gateway);
+                } catch (DevCommandGatewayException notAboard) {
+                    throw new DevCommandGatewayException("You are not aboard a ship. Stand on her deck, or name her:"
+                            + " /voidcraftdev warp <ship> turbulence");
+                }
+                return String.join("\n", gateway.warp(aboard.ship().value() + " turbulence"));
+            });
+        }
+        if (reading instanceof WarpShortForm.Factor factor) {
+            return runReporting(ctx, () -> {
+                DevCommandGateway gateway = requireGateway();
+                if (ctx.getSource().getPlayer() == null) {
+                    throw new DevCommandGatewayException(
+                            "From the console name the ship: /voidcraftdev warp <ship> factor <1-9>");
+                }
+                ShipHandle aboard;
+                try {
+                    aboard = resolveHere(ctx, gateway);
+                } catch (DevCommandGatewayException notAboard) {
+                    throw new DevCommandGatewayException("You are not aboard a ship. Stand on her deck, or name her:"
+                            + " /voidcraftdev warp <ship> factor <1-9>");
+                }
+                return String.join("\n", gateway.warp((aboard.ship().value() + " factor " + factor.factor()).trim()));
+            });
+        }
+        if (reading instanceof WarpShortForm.Wrong wrong) {
+            return runLines(ctx, () -> {
+                throw new DevCommandGatewayException(wrong.message());
+            });
+        }
+        String order = ((WarpShortForm.Orders) reading).request();
+        return runReporting(ctx, () -> {
+            DevCommandGateway gateway = requireGateway();
+            String[] words = order.split("\\s+");
+            if (words.length > 0 && "here".equals(words[0])) {
+                words[0] = Long.toString(resolveHere(ctx, gateway).ship().value());
+            }
+            return String.join("\n", gateway.warp(String.join(" ", words)));
+        });
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> navCommands() {
@@ -1197,7 +1279,121 @@ public final class DevCommands {
         LiteralArgumentBuilder<CommandSourceStack> hit =
                 Commands.literal("hit").then(shipArgument("ship", xArg));
 
-        return Commands.literal("shield").then(hit);
+        return Commands.literal("shield").then(hit).then(shieldShowCommand());
+    }
+
+    /**
+     * {@code shield show [<weapon>|all] [<energy 0..1>] [<ship>]} and {@code shield show stop [<ship>]}: each
+     * weapon's hit drawn on a ship's shield, on the side facing the caller, about four seconds apart, so its look
+     * can be judged without flying a battle. A picture only: the real hits' packets to the real hits' audience,
+     * and nothing on the server changes. With no ship, the ship whose hull is nearest the caller.
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> shieldShowCommand() {
+        RequiredArgumentBuilder<CommandSourceStack, String> shipArg = Commands
+                .argument("ship", StringArgumentType.word())
+                .suggests((ctx, builder) -> {
+                    builder.suggest("here");
+                    return builder.buildFuture();
+                })
+                .executes(ctx -> runReporting(ctx, () -> shieldShow(ctx, true, true, true)));
+        RequiredArgumentBuilder<CommandSourceStack, Double> energyArg =
+                Commands.argument("energy", DoubleArgumentType.doubleArg(0.0, 1.0))
+                        .executes(ctx -> runReporting(ctx, () -> shieldShow(ctx, true, true, false)))
+                        .then(shipArg);
+        RequiredArgumentBuilder<CommandSourceStack, String> weaponArg =
+                Commands.argument("weapon", StringArgumentType.word())
+                        .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(ShieldShow.words().stream()
+                                .filter(word -> !ShieldShow.STOP.equals(word)), builder))
+                        .executes(ctx -> runReporting(ctx, () -> shieldShow(ctx, true, false, false)))
+                        .then(energyArg);
+        LiteralArgumentBuilder<CommandSourceStack> stop = Commands.literal(ShieldShow.STOP)
+                .executes(ctx -> runReporting(ctx, () -> requireGateway().shieldShowStop(Optional.empty())))
+                .then(Commands.argument("ship", StringArgumentType.word())
+                        .suggests((ctx, builder) -> {
+                            builder.suggest("here");
+                            return builder.buildFuture();
+                        })
+                        .executes(ctx -> runReporting(ctx, () -> {
+                            DevCommandGateway gateway = requireGateway();
+                            return gateway.shieldShowStop(Optional.of(resolveShipArgument(ctx, gateway, "ship")));
+                        })));
+        return Commands.literal("show")
+                .executes(ctx -> runReporting(ctx, () -> shieldShow(ctx, false, false, false)))
+                .then(stop)
+                .then(weaponArg);
+    }
+
+    private static String shieldShow(
+            CommandContext<CommandSourceStack> ctx, boolean hasWeapon, boolean hasEnergy, boolean hasShip) {
+        DevCommandGateway gateway = requireGateway();
+        List<ShieldShow.Step> steps = ShieldShow.stepsFor(hasWeapon
+                ? Optional.of(StringArgumentType.getString(ctx, "weapon")) : Optional.empty());
+        OptionalDouble energy = hasEnergy
+                ? OptionalDouble.of(DoubleArgumentType.getDouble(ctx, "energy")) : OptionalDouble.empty();
+        Optional<ShipHandle> ship = hasShip
+                ? Optional.of(resolveShipArgument(ctx, gateway, "ship")) : Optional.empty();
+        return gateway.shieldShow(ship, steps, energy, new ShowCaller(ctx.getSource()));
+    }
+
+    /**
+     * The caller of a {@code shield show}: a player is followed as she moves and told each weapon on her action
+     * bar; the console, or a command block, stays where it ran and is told in its own output.
+     */
+    private static final class ShowCaller implements ShieldShow.Caller {
+
+        private final CommandSourceStack source;
+        private final MinecraftServer server;
+        private final UUID player;
+        private DimensionKey dimension;
+        private WorldPoint position;
+
+        ShowCaller(CommandSourceStack source) {
+            this.source = source;
+            this.server = source.getServer();
+            this.player = source.getEntity() instanceof ServerPlayer caller ? caller.getUUID() : null;
+            Vec3 at = source.getPosition();
+            // A source with no level (a harness) stands where the console's filler dimension says.
+            ResourceLocation id = source.getLevel() == null ? null : source.getLevel().dimension().location();
+            this.dimension = id == null ? UNUSED_DIMENSION : new DimensionKey(id.getNamespace(), id.getPath());
+            this.position = new WorldPoint(at.x, at.y, at.z);
+        }
+
+        private ServerPlayer online() {
+            return player == null || server == null ? null : server.getPlayerList().getPlayer(player);
+        }
+
+        private void refresh() {
+            ServerPlayer now = online();
+            if (now != null) {
+                ResourceLocation id = now.level().dimension().location();
+                dimension = new DimensionKey(id.getNamespace(), id.getPath());
+                position = new WorldPoint(now.getX(), now.getY(), now.getZ());
+            }
+        }
+
+        @Override
+        public DimensionKey dimension() {
+            refresh();
+            return dimension;
+        }
+
+        @Override
+        public WorldPoint position() {
+            refresh();
+            return position;
+        }
+
+        @Override
+        public void announce(String line) {
+            if (player == null) {
+                source.sendSystemMessage(Component.literal(line));
+                return;
+            }
+            ServerPlayer now = online();
+            if (now != null) {
+                now.displayClientMessage(Component.literal(line), true);
+            }
+        }
     }
 
     private static String shieldHit(
@@ -1309,7 +1505,17 @@ public final class DevCommands {
                                 // One number alone is the scenario's size: "scenario fleet 5".
                                 .executes(ctx -> runLines(ctx, () -> startScenarioHere(ctx,
                                         OptionalInt.of(IntegerArgumentType.getInteger(ctx, "x")))))
+                                // "scenario warp 5 watch": that many ships, seen from outside.
+                                .then(Commands.literal("watch").executes(ctx -> runLines(ctx, () -> watchScenario(ctx,
+                                        OptionalInt.of(IntegerArgumentType.getInteger(ctx, "x"))))))
                                 .then(Commands.argument("y", IntegerArgumentType.integer()).then(zArg)))
+                        // "scenario warp watch [5]": the scenario's other half, seen from outside. Any number reaches
+                        // the scenario, which refuses one out of its range with a sentence of its own.
+                        .then(Commands.literal("watch")
+                                .executes(ctx -> runLines(ctx, () -> watchScenario(ctx, OptionalInt.empty())))
+                                .then(Commands.argument("count", IntegerArgumentType.integer())
+                                        .executes(ctx -> runLines(ctx, () -> watchScenario(ctx,
+                                                OptionalInt.of(IntegerArgumentType.getInteger(ctx, "count")))))))
                         // ADR-0074: "scenario sandbox ship endeavour [...]" names the ship to command and
                         // skips the picker, for scripts and for a console that has nobody to ask.
                         .then(Commands.literal("ship").then(shipArgument()))
@@ -1337,6 +1543,21 @@ public final class DevCommands {
                         () -> requireGateway().scenarioStatus())))
                 .then(Commands.literal("stop").executes(ctx -> runLines(ctx, () -> requireGateway().scenarioStop())))
                 .then(name);
+    }
+
+    private static List<String> watchScenario(CommandContext<CommandSourceStack> ctx, OptionalInt size) {
+        return watchScenario(ctx, StringArgumentType.getString(ctx, "name"), size);
+    }
+
+    private static List<String> watchScenario(CommandContext<CommandSourceStack> ctx, String scenario,
+            OptionalInt size) {
+        ServerPlayer player = ctx.getSource().getPlayer();
+        if (player == null) {
+            throw new DevCommandGatewayException("only a player can watch");
+        }
+        return requireGateway().scenarioStart(scenario + "-watch", dimensionOf(ctx),
+                new WorldPoint(player.getX(), player.getY(), player.getZ()), player.getYRot(),
+                Optional.of(player.getUUID()), size);
     }
 
     private static List<String> startScenarioAt(CommandContext<CommandSourceStack> ctx, OptionalInt size) {
@@ -1539,7 +1760,11 @@ public final class DevCommands {
      */
     private static List<String> startScenarioHere(CommandContext<CommandSourceStack> ctx, OptionalInt size,
             Optional<String> ship) {
-        String scenario = StringArgumentType.getString(ctx, "name");
+        return startScenarioHere(ctx, StringArgumentType.getString(ctx, "name"), size, ship);
+    }
+
+    private static List<String> startScenarioHere(CommandContext<CommandSourceStack> ctx, String scenario,
+            OptionalInt size, Optional<String> ship) {
         ServerPlayer player = ctx.getSource().getPlayer();
         if (player == null) {
             throw new DevCommandGatewayException("from the console, name where to stage it: "

@@ -1,5 +1,6 @@
 package dev.voidcraft.domain.weapon.personal;
 
+import dev.voidcraft.model.shield.ShieldHitSource;
 import dev.voidcraft.domain.damage.DamageEngine;
 import dev.voidcraft.domain.damage.ProductionMaterialCatalog;
 import dev.voidcraft.domain.ship.ShieldFieldLookup;
@@ -69,6 +70,7 @@ public final class PersonalWeaponSystem {
     public static final int MAX_QUEUED = 1024;
 
     private final DamageEngine damage;
+    private final AxShipStress stress;
     private final ShipStatePort shipState;
     private final ShipBlockPort blocks;
     private final ShipLocatorPort locator;
@@ -93,10 +95,16 @@ public final class PersonalWeaponSystem {
     public PersonalWeaponSystem(DamageEngine damage, ShipStatePort shipState, ShipBlockPort blocks,
             ShipLocatorPort locator, ShieldFieldLookup fields) {
         this.damage = Objects.requireNonNull(damage, "damage");
+        stress = new AxShipStress(damage);
         this.shipState = Objects.requireNonNull(shipState, "shipState");
         this.blocks = Objects.requireNonNull(blocks, "blocks");
         this.locator = Objects.requireNonNull(locator, "locator");
         this.fields = Objects.requireNonNull(fields, "fields");
+    }
+
+    public void observeAx(java.util.function.Consumer<dev.voidcraft.model.personal.AxReport> sink,
+            java.util.function.IntSupplier stride) {
+        stress.observe(sink, stride);
     }
 
     /** @param port the ordinary-world adapter, installed before the first tick */
@@ -137,6 +145,7 @@ public final class PersonalWeaponSystem {
      */
     @CalledIn(TickPhase.P7_RESOLVE_INTERACTIONS)
     public List<PersonalShotOutcome> resolve() {
+        stress.tick();
         List<PersonalShotOutcome> outcomes = new ArrayList<>();
         for (int count = 0; count < MAX_SHOTS_PER_TICK && !queue.isEmpty(); count++) {
             PersonalShotRequest shot = queue.pollFirst();
@@ -211,13 +220,18 @@ public final class PersonalWeaponSystem {
         BodyInterception.Result shared = BodyInterception.distribute(
                 energy, bodies.stream().map(EntityImpactPort.BodyHit::body).toList(), stopEntry);
         for (BodyInterception.Share share : shared.shares()) {
+            if (shot.probe()) {
+                continue;
+            }
             entities.strike(dimension, share.body().id(), share.absorbed(), shot.setting().effect(), from,
                     shot.provenance(), false);
         }
         int bodiesStruck = shared.shares().size();
+        Optional<WorldPoint> first = shared.shares().stream().findFirst()
+                .map(share -> along(from, to, share.body().entry()));
         if (shared.stopped()) {
             return new PersonalShotOutcome(shot, PersonalShotOutcome.End.PERSONNEL, along(from, to,
-                    shared.stoppedAt()), bodiesStruck, Optional.empty(), false);
+                    shared.stoppedAt()), bodiesStruck, Optional.empty(), false, first);
         }
         energy = shared.remaining();
 
@@ -225,29 +239,33 @@ public final class PersonalWeaponSystem {
             WorldBlockImpactPort.Hit hit = world.orElseThrow();
             // Terrain has no persistent integrity: one shot either defeats a fresh block of its material or stops,
             // exactly as a ship beam's does; the adapter rechecks breakability and every protection.
-            if (hit.breakable() && hit.blockType().isPresent() && PenetrationMath.strike(
+            if (!shot.probe() && hit.breakable() && hit.blockType().isPresent() && PenetrationMath.strike(
                     energy, worldMaterials.profileOf(hit.blockType().orElseThrow())).destroyed()) {
                 worldBlocks.breakBlock(dimension, hit, shot.provenance());
             }
             return new PersonalShotOutcome(shot, PersonalShotOutcome.End.TERRAIN, hit.point(), bodiesStruck,
-                    Optional.empty(), false);
+                    Optional.empty(), false, first);
         }
         if (field.isPresent()) {
             ShipSegmentSweep.FieldContact contact = field.orElseThrow();
             boolean submitted = submit(shot, contact.ship(), contact.strikePoint(from, to), energy, contact.entry());
             return new PersonalShotOutcome(shot, PersonalShotOutcome.End.SHIELD, along(from, to, contact.entry()),
-                    bodiesStruck, Optional.of(contact.ship().ship().value()), submitted);
+                    bodiesStruck, Optional.of(contact.ship().ship().value()), submitted, first);
         }
         if (hull.isPresent()) {
             ShipSegmentSweep.Contact contact = hull.orElseThrow();
             boolean submitted = submit(shot, contact.ship(), contact.point(), energy, contact.entry());
             return new PersonalShotOutcome(shot, PersonalShotOutcome.End.HULL, along(from, to, contact.entry()),
-                    bodiesStruck, Optional.of(contact.ship().ship().value()), submitted);
+                    bodiesStruck, Optional.of(contact.ship().ship().value()), submitted, first);
         }
-        return new PersonalShotOutcome(shot, PersonalShotOutcome.End.MISS, to, bodiesStruck, Optional.empty(), false);
+        return new PersonalShotOutcome(shot, PersonalShotOutcome.End.MISS, to, bodiesStruck, Optional.empty(), false,
+                first);
     }
 
     private boolean submit(PersonalShotRequest shot, ShipHandle ship, WorldPoint impact, int energy, double entry) {
+        if (shot.ax().isPresent()) {
+            return stress.contact(shot, ship, impact, energy, entry);
+        }
         Optional<Long> frameVersion = damage.boundFrameVersion(ship);
         if (frameVersion.isEmpty() || energy <= 0) {
             // A ship with no frame this tick still stopped the beam: it is physically there.
@@ -261,7 +279,8 @@ public final class PersonalWeaponSystem {
                 ship, frameVersion.orElseThrow(), impact, shot.origin(), Optional.of(shot.direction()),
                 energy, PERSONAL_FREQUENCY_DECI_GHZ, DamageKind.RAY, DamageIngress.PRIMARY, 0, travel,
                 PersonnelCauses.of(shot.setting().key(), shot.family().name().toLowerCase(java.util.Locale.ROOT)),
-                damage.mintRequestSequence(ship), shot.provenance());
+                damage.mintRequestSequence(ship), shot.provenance())
+                .withShieldSource(ShieldHitSource.PHASER);
         DamageResult<QueuedDamage> result = damage.submit(DamageOrigin.SERVER, request);
         return result.isAvailable();
     }

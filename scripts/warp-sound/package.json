@@ -1,0 +1,9 @@
+{
+  "name": "voidcraft-warp-sound",
+  "private": true,
+  "description": "Renders the bridge demo Movie's warp sound for the game, through the Movie's own Web Audio chain.",
+  "type": "module",
+  "dependencies": {
+    "node-web-audio-api": "^1.0.0"
+  }
+}

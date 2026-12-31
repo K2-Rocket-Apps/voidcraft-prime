@@ -25,7 +25,7 @@ from typing import Callable, Mapping, Sequence
 DEFAULT_PACKAGE = "dev.voidcraft.adapter.fabric.client.audit"
 DEFAULT_CLASS = "BlockRenderAudit"
 DEFAULT_IMPORT_ANCHOR = "import net.fabricmc.api.ClientModInitializer;\n"
-DEFAULT_REGISTER_ANCHOR = "        ThrusterLoopClient.registerAll();\n"
+DEFAULT_REGISTER_ANCHOR = "        EngineSoundClient.registerAll();\n"
 DEFAULT_OPTIONS = (
     "onboardAccessibility:false\npauseOnLostFocus:false\nguiScale:2\nrenderDistance:12\n"
     "simulationDistance:12\nenableVsync:false\nmaxFps:260\ngraphicsMode:1\nao:true\n"

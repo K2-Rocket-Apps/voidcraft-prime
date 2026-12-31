@@ -1,5 +1,7 @@
 package dev.voidcraft.domain.damage;
 
+import dev.voidcraft.model.profile.ShipProbe;
+import dev.voidcraft.model.profile.TickWork;
 import dev.voidcraft.domain.collision.ContactCrushView;
 import dev.voidcraft.domain.component.BoundedCausalJournal;
 import dev.voidcraft.domain.component.BoundedInvalidationQueue;
@@ -70,6 +72,13 @@ import java.util.Set;
  */
 @CalledOn(ThreadRole.GAME)
 public final class DamageEngine implements ShipLifecycleListener {
+    private ShipProbe probe = ShipProbe.OFF;
+
+    /** Install an optional server-thread observer for existing per-vessel batches. */
+    public void profile(ShipProbe probe) {
+        this.probe = java.util.Objects.requireNonNull(probe);
+    }
+
 
     private final ShipDirectory directory;
     private final ShipStatePort shipState;
@@ -564,33 +573,38 @@ public final class DamageEngine implements ShipLifecycleListener {
         frames.keySet().removeIf(ship -> !activeKeys.contains(ship));
         pipelines.keySet().removeIf(ship -> !activeKeys.contains(ship));
         for (ShipHandle ship : ordered) {
-            var frameResult = shipState.frameOf(ship);
-            Optional<Long> shieldVersion = shields.boundFrameVersion(ship);
-            if (!frameResult.isAvailable() || shieldVersion.isEmpty()) {
-                frames.remove(ship.ship());
-                pipelines.remove(ship.ship());
-                continue;
+            probe.enter(ship, TickWork.DAMAGE);
+            try {
+                var frameResult = shipState.frameOf(ship);
+                Optional<Long> shieldVersion = shields.boundFrameVersion(ship);
+                if (!frameResult.isAvailable() || shieldVersion.isEmpty()) {
+                    frames.remove(ship.ship());
+                    pipelines.remove(ship.ship());
+                    continue;
+                }
+                ShipFrame frame = frameResult.orElseThrow();
+                long version = shieldVersion.orElseThrow();
+                BoundFrame bound = new BoundFrame(ship, version, frame);
+                frames.put(ship.ship(), bound);
+                DamagePipeline pipeline = pipelines.get(ship.ship());
+                if (pipeline == null || !pipeline.hull().handle().equals(ship)) {
+                    LiveDamageHull hull = new LiveDamageHull(
+                            ship, directory, blocks, components, this::nextBlockPlanId);
+                    pipeline = new DamagePipeline(
+                            hull,
+                            materials,
+                            damageConfig,
+                            protection,
+                            serverBudget,
+                            journal,
+                            state);
+                    pipelines.put(ship.ship(), pipeline);
+                }
+                pipeline.beginTick(now);
+                pipeline.bindFrame(ship, version, frame);
+            } finally {
+                probe.leave();
             }
-            ShipFrame frame = frameResult.orElseThrow();
-            long version = shieldVersion.orElseThrow();
-            BoundFrame bound = new BoundFrame(ship, version, frame);
-            frames.put(ship.ship(), bound);
-            DamagePipeline pipeline = pipelines.get(ship.ship());
-            if (pipeline == null || !pipeline.hull().handle().equals(ship)) {
-                LiveDamageHull hull = new LiveDamageHull(
-                        ship, directory, blocks, components, this::nextBlockPlanId);
-                pipeline = new DamagePipeline(
-                        hull,
-                        materials,
-                        damageConfig,
-                        protection,
-                        serverBudget,
-                        journal,
-                        state);
-                pipelines.put(ship.ship(), pipeline);
-            }
-            pipeline.beginTick(now);
-            pipeline.bindFrame(ship, version, frame);
         }
     }
 
@@ -606,18 +620,23 @@ public final class DamageEngine implements ShipLifecycleListener {
         frames.keySet().removeIf(ship -> !activeKeys.contains(ship));
         pipelines.keySet().removeIf(ship -> !activeKeys.contains(ship));
         for (ShipHandle ship : active) {
-            DamagePipeline pipeline = pipelines.get(ship.ship());
-            var frame = shipState.frameOf(ship);
-            Optional<Long> shieldVersion = shields.boundFrameVersion(ship);
-            if (pipeline == null || !pipeline.hull().handle().equals(ship)
-                    || !frame.isAvailable() || shieldVersion.isEmpty()) {
-                frames.remove(ship.ship());
-                continue;
+            probe.enter(ship, TickWork.DAMAGE);
+            try {
+                DamagePipeline pipeline = pipelines.get(ship.ship());
+                var frame = shipState.frameOf(ship);
+                Optional<Long> shieldVersion = shields.boundFrameVersion(ship);
+                if (pipeline == null || !pipeline.hull().handle().equals(ship)
+                        || !frame.isAvailable() || shieldVersion.isEmpty()) {
+                    frames.remove(ship.ship());
+                    continue;
+                }
+                long version = shieldVersion.orElseThrow();
+                ShipFrame placement = frame.orElseThrow();
+                frames.put(ship.ship(), new BoundFrame(ship, version, placement));
+                pipeline.bindFrame(ship, version, placement);
+            } finally {
+                probe.leave();
             }
-            long version = shieldVersion.orElseThrow();
-            ShipFrame placement = frame.orElseThrow();
-            frames.put(ship.ship(), new BoundFrame(ship, version, placement));
-            pipeline.bindFrame(ship, version, placement);
         }
     }
 
@@ -665,26 +684,31 @@ public final class DamageEngine implements ShipLifecycleListener {
                 continue;
             }
             QueuedDamage attempted = state.markAttempt(ship, next.orElseThrow().id());
-            DamageResult<Resolved> result = resolveOne(attempted);
-            if (result.isAvailable()) {
-                Resolved admitted = result.orElseThrow();
-                Optional<dev.voidcraft.model.space.BlockRegion> dirty =
-                        admitted.plan().dirtyRegion();
-                if (dirty.isPresent()
-                        && !canReserveDamageRegion(ship, dirty.orElseThrow())) {
-                    pipelines.get(ship).abandon(admitted.plan());
-                    traceTopologyDeferral(admitted);
+            probe.enter(attempted.request().ship(), TickWork.DAMAGE);
+            try {
+                DamageResult<Resolved> result = resolveOne(attempted);
+                if (result.isAvailable()) {
+                    Resolved admitted = result.orElseThrow();
+                    Optional<dev.voidcraft.model.space.BlockRegion> dirty =
+                            admitted.plan().dirtyRegion();
+                    if (dirty.isPresent()
+                            && !canReserveDamageRegion(ship, dirty.orElseThrow())) {
+                        pipelines.get(ship).abandon(admitted.plan());
+                        traceTopologyDeferral(admitted);
+                    } else {
+                        resolved.add(admitted);
+                        dirty.ifPresent(region -> invalidationReservations.put(ship, region));
+                    }
                 } else {
-                    resolved.add(admitted);
-                    dirty.ifPresent(region -> invalidationReservations.put(ship, region));
+                    DamageFault fault = result.fault().orElseThrow();
+                    DamageFaultCode code = fault.code();
+                    if (!transientFault(code)) {
+                        state.discard(ship, attempted.id());
+                    }
+                    traceFault(attempted, fault, stageFor(code), priorStagesCompleted(code));
                 }
-            } else {
-                DamageFault fault = result.fault().orElseThrow();
-                DamageFaultCode code = fault.code();
-                if (!transientFault(code)) {
-                    state.discard(ship, attempted.id());
-                }
-                traceFault(attempted, fault, stageFor(code), priorStagesCompleted(code));
+            } finally {
+                probe.leave();
             }
             remaining--;
         }
@@ -725,136 +749,142 @@ public final class DamageEngine implements ShipLifecycleListener {
         List<Resolved> batch = List.copyOf(resolved);
         resolved.clear();
         for (Resolved value : batch) {
-            ShipKey ship = value.queued().request().ship().ship();
-            DamagePipeline pipeline = pipelines.get(ship);
-            if (pipeline == null) {
-                traceFault(value.queued(), DamageFaultCode.SHIP_NOT_LOADED,
-                        DamageStage.MUTATION_COMMIT);
-                continue;
-            }
-            if (pipeline.invalidated(value.plan())) {
-                traceFault(value.queued(), DamageFaultCode.BUDGET_DEFERRED,
-                        DamageStage.MUTATION_COMMIT);
-                continue;
-            }
-            Optional<DamageFault> shieldPreflight = preflightShield(value);
-            if (shieldPreflight.isPresent()) {
-                pipeline.abandon(value.plan());
-                DamageFault fault = shieldPreflight.orElseThrow();
-                if (!transientFault(fault.code())) {
-                    state.discard(ship, value.queued().id());
-                }
-                traceFault(value.queued(), fault, DamageStage.MUTATION_COMMIT);
-                continue;
-            }
-            long pipelineFailuresBefore = pipeline.publicationFailures();
-            long shieldFailuresBefore = shieldFeedbackFailureCount();
-            ShieldSystem.HitTransaction hitTransaction = null;
-            ShieldPowerSystem.ImpactTransaction impactTransaction = null;
-            dev.voidcraft.domain.hullfield.HullFieldSystem.ImpactTransaction fieldTransaction = null;
-            Optional<DamageFault> transactionFault = Optional.empty();
-            DamageResult<DamageCommit> committed = null;
+            probe.enter(value.queued().request().ship(), TickWork.DAMAGE);
             try {
-                if (value.shieldHit().isPresent()) {
-                    var applied = shields.applyHitTransaction(
-                            value.bound().ship(), value.shieldHit().orElseThrow(), tick);
-                    if (applied.isAvailable()) {
-                        hitTransaction = applied.orElseThrow();
-                    } else {
-                        transactionFault = Optional.of(mapShield(
-                                applied.fault().orElseThrow().code(), value.bound().ship()));
-                    }
+                ShipKey ship = value.queued().request().ship().ship();
+                DamagePipeline pipeline = pipelines.get(ship);
+                if (pipeline == null) {
+                    traceFault(value.queued(), DamageFaultCode.SHIP_NOT_LOADED,
+                            DamageStage.MUTATION_COMMIT);
+                    continue;
                 }
-                if (transactionFault.isEmpty() && value.shieldImpact().isPresent()) {
-                    var applied = shieldPower.applyImpactTransaction(
-                            value.shieldImpact().orElseThrow(), tick);
-                    if (applied.isAvailable()) {
-                        impactTransaction = applied.orElseThrow();
-                    } else {
-                        transactionFault = Optional.of(mapShield(
-                                applied.fault().orElseThrow().code(), value.bound().ship()));
-                    }
-                }
-                if (transactionFault.isEmpty() && value.fieldImpact().isPresent() && hullFields.isPresent()) {
-                    var applied = hullFields.orElseThrow().applyImpactTransaction(value.fieldImpact().orElseThrow());
-                    if (applied.isPresent()) {
-                        fieldTransaction = applied.orElseThrow();
-                    } else {
-                        transactionFault = Optional.of(
-                                DamageFault.of(DamageFaultCode.BUDGET_DEFERRED, value.bound().ship()));
-                    }
-                }
-                if (transactionFault.isEmpty()) {
-                    committed = pipeline.commit(DamageOrigin.SERVER, value.plan(), tick);
-                    if (!committed.isAvailable()) {
-                        transactionFault = Optional.of(committed.fault().orElseThrow());
-                    }
-                }
-            } catch (RuntimeException interrupted) {
-                rollbackFieldTransaction(fieldTransaction);
-                rollbackShieldTransactions(impactTransaction, hitTransaction, interrupted);
-                traceFault(value.queued(), DamageFaultCode.BUDGET_DEFERRED,
-                        DamageStage.MUTATION_COMMIT);
-                throw interrupted;
-            }
-            if (transactionFault.isPresent()) {
-                try {
-                    rollbackFieldTransaction(fieldTransaction);
-                    rollbackShieldTransactions(impactTransaction, hitTransaction, null);
-                } catch (RuntimeException rollbackFailure) {
+                if (pipeline.invalidated(value.plan())) {
                     traceFault(value.queued(), DamageFaultCode.BUDGET_DEFERRED,
                             DamageStage.MUTATION_COMMIT);
-                    throw rollbackFailure;
+                    continue;
                 }
-                DamageFault fault = transactionFault.orElseThrow();
-                DamageFaultCode code = fault.code();
-                if (!transientFault(code)) {
-                    state.discard(ship, value.queued().id());
+                Optional<DamageFault> shieldPreflight = preflightShield(value);
+                if (shieldPreflight.isPresent()) {
+                    pipeline.abandon(value.plan());
+                    DamageFault fault = shieldPreflight.orElseThrow();
+                    if (!transientFault(fault.code())) {
+                        state.discard(ship, value.queued().id());
+                    }
+                    traceFault(value.queued(), fault, DamageStage.MUTATION_COMMIT);
+                    continue;
                 }
-                traceFault(value.queued(), fault, DamageStage.MUTATION_COMMIT);
-                continue;
+                long pipelineFailuresBefore = pipeline.publicationFailures();
+                long shieldFailuresBefore = shieldFeedbackFailureCount();
+                ShieldSystem.HitTransaction hitTransaction = null;
+                ShieldPowerSystem.ImpactTransaction impactTransaction = null;
+                dev.voidcraft.domain.hullfield.HullFieldSystem.ImpactTransaction fieldTransaction = null;
+                Optional<DamageFault> transactionFault = Optional.empty();
+                DamageResult<DamageCommit> committed = null;
+                try {
+                    if (value.shieldHit().isPresent()) {
+                        var applied = shields.applyHitTransaction(
+                                value.bound().ship(), value.shieldHit().orElseThrow(), tick);
+                        if (applied.isAvailable()) {
+                            hitTransaction = applied.orElseThrow();
+                        } else {
+                            transactionFault = Optional.of(mapShield(
+                                    applied.fault().orElseThrow().code(), value.bound().ship()));
+                        }
+                    }
+                    if (transactionFault.isEmpty() && value.shieldImpact().isPresent()) {
+                        var applied = shieldPower.applyImpactTransaction(
+                                value.shieldImpact().orElseThrow(), tick);
+                        if (applied.isAvailable()) {
+                            impactTransaction = applied.orElseThrow();
+                        } else {
+                            transactionFault = Optional.of(mapShield(
+                                    applied.fault().orElseThrow().code(), value.bound().ship()));
+                        }
+                    }
+                    if (transactionFault.isEmpty() && value.fieldImpact().isPresent() && hullFields.isPresent()) {
+                        var applied = hullFields.orElseThrow().applyImpactTransaction(
+                                value.fieldImpact().orElseThrow());
+                        if (applied.isPresent()) {
+                            fieldTransaction = applied.orElseThrow();
+                        } else {
+                            transactionFault = Optional.of(
+                                    DamageFault.of(DamageFaultCode.BUDGET_DEFERRED, value.bound().ship()));
+                        }
+                    }
+                    if (transactionFault.isEmpty()) {
+                        committed = pipeline.commit(DamageOrigin.SERVER, value.plan(), tick);
+                        if (!committed.isAvailable()) {
+                            transactionFault = Optional.of(committed.fault().orElseThrow());
+                        }
+                    }
+                } catch (RuntimeException interrupted) {
+                    rollbackFieldTransaction(fieldTransaction);
+                    rollbackShieldTransactions(impactTransaction, hitTransaction, interrupted);
+                    traceFault(value.queued(), DamageFaultCode.BUDGET_DEFERRED,
+                            DamageStage.MUTATION_COMMIT);
+                    throw interrupted;
+                }
+                if (transactionFault.isPresent()) {
+                    try {
+                        rollbackFieldTransaction(fieldTransaction);
+                        rollbackShieldTransactions(impactTransaction, hitTransaction, null);
+                    } catch (RuntimeException rollbackFailure) {
+                        traceFault(value.queued(), DamageFaultCode.BUDGET_DEFERRED,
+                                DamageStage.MUTATION_COMMIT);
+                        throw rollbackFailure;
+                    }
+                    DamageFault fault = transactionFault.orElseThrow();
+                    DamageFaultCode code = fault.code();
+                    if (!transientFault(code)) {
+                        state.discard(ship, value.queued().id());
+                    }
+                    traceFault(value.queued(), fault, DamageStage.MUTATION_COMMIT);
+                    continue;
+                }
+                if (hitTransaction != null) {
+                    shields.publishHitTransaction(hitTransaction);
+                }
+                if (impactTransaction != null) {
+                    shieldPower.publishImpactTransaction(impactTransaction);
+                }
+                if (fieldTransaction != null) {
+                    hullFields.orElseThrow().publishImpactTransaction(fieldTransaction);
+                }
+                strikePersonnel(value);
+                long pipelineFailuresAfter = pipeline.publicationFailures();
+                if (pipelineFailuresAfter > pipelineFailuresBefore) {
+                    damagePublicationFailures = saturatingAdd(
+                            damagePublicationFailures,
+                            pipelineFailuresAfter - pipelineFailuresBefore);
+                }
+                boolean feedbackDegraded = pipelineFailuresAfter > pipelineFailuresBefore
+                        || shieldFeedbackFailureCount() > shieldFailuresBefore;
+                BoundedInvalidationQueue.OfferResult invalidation = pipeline
+                        .invalidationFor(committed.orElseThrow())
+                        .map(invalidations::offerRegion)
+                        .orElse(BoundedInvalidationQueue.OfferResult.ADDED);
+                state.committed(ship, value.queued().id());
+                int queuedSecondaries = enqueueSecondaries(
+                        value.bound(), value.queued().request().provenance(), committed.orElseThrow());
+                traceCommit(
+                        value,
+                        committed.orElseThrow(),
+                        invalidation,
+                        queuedSecondaries,
+                        feedbackDegraded);
+                // After the whole transaction succeeded and after this plan's own ledger is complete,
+                // never before. Before the transaction closed, an observer would see a plan whose
+                // shield half might still roll back and would act on cells the hull still holds;
+                // before the ledger, an observer that threw would take the secondary damage and the
+                // commit trace with it. Found by independent review.
+                // The shooter's answer, after the commit observers: it is told only what committed.
+                notifyOutcome(new DamageOutcomeObserver.DamageOutcome(
+                        value.queued(), Optional.of(value.plan()),
+                        value.shieldImpact().map(PlannedShieldImpact::outcome), Optional.empty(), tick));
+                notifyCommitObservers(value.plan(), null);
+            } finally {
+                probe.leave();
             }
-            if (hitTransaction != null) {
-                shields.publishHitTransaction(hitTransaction);
-            }
-            if (impactTransaction != null) {
-                shieldPower.publishImpactTransaction(impactTransaction);
-            }
-            if (fieldTransaction != null) {
-                hullFields.orElseThrow().publishImpactTransaction(fieldTransaction);
-            }
-            strikePersonnel(value);
-            long pipelineFailuresAfter = pipeline.publicationFailures();
-            if (pipelineFailuresAfter > pipelineFailuresBefore) {
-                damagePublicationFailures = saturatingAdd(
-                        damagePublicationFailures,
-                        pipelineFailuresAfter - pipelineFailuresBefore);
-            }
-            boolean feedbackDegraded = pipelineFailuresAfter > pipelineFailuresBefore
-                    || shieldFeedbackFailureCount() > shieldFailuresBefore;
-            BoundedInvalidationQueue.OfferResult invalidation = pipeline
-                    .invalidationFor(committed.orElseThrow())
-                    .map(invalidations::offerRegion)
-                    .orElse(BoundedInvalidationQueue.OfferResult.ADDED);
-            state.committed(ship, value.queued().id());
-            int queuedSecondaries = enqueueSecondaries(
-                    value.bound(), value.queued().request().provenance(), committed.orElseThrow());
-            traceCommit(
-                    value,
-                    committed.orElseThrow(),
-                    invalidation,
-                    queuedSecondaries,
-                    feedbackDegraded);
-            // After the whole transaction succeeded and after this plan's own ledger is complete,
-            // never before. Before the transaction closed, an observer would see a plan whose
-            // shield half might still roll back and would act on cells the hull still holds;
-            // before the ledger, an observer that threw would take the secondary damage and the
-            // commit trace with it. Found by independent review.
-            // The shooter's answer, after the commit observers: it is told only what committed.
-            notifyOutcome(new DamageOutcomeObserver.DamageOutcome(
-                    value.queued(), Optional.of(value.plan()),
-                    value.shieldImpact().map(PlannedShieldImpact::outcome), Optional.empty(), tick));
-            notifyCommitObservers(value.plan(), null);
         }
     }
 
@@ -1049,7 +1079,9 @@ public final class DamageEngine implements ShipLifecycleListener {
                     classification.region(),
                     Optional.of(classification.localImpact()),
                     queued.request().energy(),
-                    queued.request().attackerFrequencyDeciGhz());
+                    queued.request().attackerFrequencyDeciGhz(),
+                    // ADR-0063's 2026-12-28 amendment: what struck rides to presentation, deciding nothing here.
+                    queued.request().shieldSource());
             if (!planned.isAvailable()) {
                 return DamageResult.unavailable(mapShield(
                         planned.fault().orElseThrow().code(), bound.ship()));

@@ -20,7 +20,8 @@ public abstract class EntityRenderDispatcherTransportMixin {
     @Inject(method = "shouldRender", at = @At("HEAD"), cancellable = true)
     private <E extends Entity> void voidcraft$hideTransportingPassenger(E entity, Frustum frustum, double cameraX,
             double cameraY, double cameraZ, CallbackInfoReturnable<Boolean> callback) {
-        if (entity != null && TransportEffects.hides(entity.getUUID())) {
+        if (entity != null && (TransportEffects.hides(entity.getUUID())
+                || dev.voidcraft.adapter.fabric.client.warp.WarpCamera.hides(entity))) {
             callback.setReturnValue(false);
         }
     }

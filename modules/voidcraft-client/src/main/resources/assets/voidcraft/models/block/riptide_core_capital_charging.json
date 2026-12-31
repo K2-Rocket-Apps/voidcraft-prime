@@ -1,0 +1,7 @@
+{
+  "parent": "voidcraft:block/riptide_core_capital",
+  "textures": {
+    "particle": "voidcraft:block/riptide_core_capital_charging",
+    "skin": "voidcraft:block/riptide_core_capital_charging"
+  }
+}

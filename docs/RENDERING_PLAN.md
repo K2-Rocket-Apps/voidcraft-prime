@@ -69,7 +69,7 @@ ship's model space.
 
 Outside the world pipeline: four `HudRenderCallback` overlays (`ShieldImpactHud`, `ShipAlertHud`,
 `ScienceHud`, `DecompressionHud`), the conformal tactical overlay drawn from the Tactical screen,
-the console screens, and audio (`CombatAudioClient` with rate limits, `ThrusterLoopClient`). Camera
+the console screens, and audio (`CombatAudioClient` with rate limits, `EngineSoundClient`). Camera
 feedback exists only as a bounded HUD translate in `ShieldImpactHud`; there is no world-camera shake
 and no client mixin of any kind.
 
