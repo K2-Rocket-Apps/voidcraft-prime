@@ -305,7 +305,13 @@ final class Hooks {
         }
         for (Pull pull : pulls) {
             double speed = pull.work(solve);
-            pull.budget.asked += pull.wanted * speed;
+            // A tooth still travelling into the plate has no pull and hold() disables
+            // sideways traction. Leave its share for teeth that actually withdraw.
+            if (solve.closing(pull.number) >= -PushSolve.SOFT) {
+                pull.budget.asked += pull.wanted * speed;
+            } else if (solve.mostSlide[pull.number] != 0) {
+                again = true;
+            }
         }
         for (Pull pull : pulls) {
             Budget budget = pull.budget;
