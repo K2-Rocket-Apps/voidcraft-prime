@@ -80,8 +80,15 @@ class LandingTest {
         for (BodyView body : run.end().bodies().values()) {
             assertEquals(Activity.RESTING, body.activity(), () -> body.id() + " does not rest\n" + run.report().text());
             BodyMotion then = steps.get(from).poses().get(body.id());
-            WorldVector moved = body.motion().toRegion(body.mass().centre()).minus(then.toRegion(body.mass().centre()));
-            assertTrue(moved.length() <= STILL, () -> body.id() + " crept " + moved + "\n" + run.report().text());
+            var centre = body.mass().centre();
+            var start = then.toRegion(centre);
+            for (RecordedStep step : steps.subList(from, steps.size())) {
+                BodyMotion pose = step.poses().get(body.id());
+                WorldVector moved = pose.toRegion(centre).minus(start);
+                assertTrue(moved.length() <= STILL, () -> body.id() + " crept " + moved + " in step " + step.step()
+                        + "\n" + run.report().text());
+                assertEquals(then.rotation(), pose.rotation(), () -> body.id() + " turned in step " + step.step());
+            }
         }
     }
 
@@ -270,8 +277,8 @@ class LandingTest {
     @ParameterizedTest(name = "{0}, plate {1}, set down at {2} m/s, for ten minutes")
     @MethodSource("everyLanding")
     void everyShipLiesStillOnRockForTenMinutes(String name, boolean plate, double speed) {
-        setDownOnRock(name, plate, speed, 1, TEN_MINUTES);
-        setDownOnRock(name, plate, speed, 2, TEN_MINUTES);
+        setDownOnRock(name, plate, speed, 1, SETTLED + TEN_MINUTES);
+        setDownOnRock(name, plate, speed, 2, SETTLED + TEN_MINUTES);
     }
 
     /**
@@ -340,7 +347,7 @@ class LandingTest {
     @ParameterizedTest(name = "{0}, plate {1}, set down on soil at {2} m/s, for ten minutes")
     @MethodSource("everySoil")
     void everyShipLiesStillOnSoilForTenMinutes(String name, boolean plate, double speed) {
-        setDownOnSoil(name, plate, speed, TEN_MINUTES);
+        setDownOnSoil(name, plate, speed, SETTLED + TEN_MINUTES);
     }
 
     private static void setDownOnSoil(String name, boolean plate, double speed, int steps) {
