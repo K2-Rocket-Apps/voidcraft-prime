@@ -25,6 +25,7 @@ import dev.voidcraft.engine.rule.BreakRule;
 import dev.voidcraft.engine.rule.PairRule;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.WorldVector;
 import java.util.ArrayList;
 import java.util.List;
@@ -98,6 +99,48 @@ class HookTest {
         assertEquals(0.225, Small.worn(results, ONE) + Small.worn(results, TWO), 0.005);
         assertEquals(0, parting(region), 0.01);
         return region;
+    }
+
+    private static StepResult kick(EngineRegion region, double across, WorldVector first, WorldVector second) {
+        List<ForceFrame> frames = List.of(
+                new ForceFrame(ONE, 31, WorldVector.ZERO, WorldVector.ZERO, new WorldVector(-across, 0, 0), first),
+                new ForceFrame(TWO, 31, WorldVector.ZERO, WorldVector.ZERO, new WorldVector(across, 0, 0), second));
+        StepInput free = StepInput.NONE;
+        return region.step(new StepInput(frames, free.rules(), List.of(), free.nobodyNear(), free.keepAwake()));
+    }
+
+    @Test
+    void twoPlatesTurningTogetherDoNotPullOutOfEachOther() {
+        EngineRegion region = plates(StepInput.NONE);
+        double distance = apart(region);
+        // The pair turns at 6 rad/s about its centre. This needs 500 * 36 * distance N
+        // of centripetal force, less than a tenth of the grip of their square metre.
+        WorldVector twist = new WorldVector(0, 1000, 0);
+        List<StepResult> results = new ArrayList<>();
+        results.add(kick(region, 3000 * distance, twist, twist));
+        results.addAll(Small.run(region, StepInput.NONE, 119));
+        ModelPoint centre = new ModelPoint(0.5, 0.5, 0.5);
+        assertEquals(distance, region.view().body(ONE).motion().toRegion(centre)
+                .distanceTo(region.view().body(TWO).motion().toRegion(centre)), 0.005);
+        assertEquals(0, torn(results), 1);
+        closes(results, 1, 0.1);
+    }
+
+    @Test
+    void theEdgesOfHookedPlatesResistTwistEvenWhenTheirCentresStayStill() {
+        EngineRegion region = plates(StepInput.NONE);
+        // One tonne times 1/6 square metres per plate. Equal opposite twists give each
+        // plate 1 rad/s about the face normal. Their combined energy is 166.67 J.
+        WorldVector twist = new WorldVector(0, 0, 1000.0 / 6);
+        List<StepResult> results = new ArrayList<>();
+        results.add(kick(region, 0, twist, twist.scaled(-1)));
+        results.addAll(Small.run(region, StepInput.NONE, 5));
+        double one = region.view().body(ONE).motion().spin().z();
+        double other = region.view().body(TWO).motion().spin().z();
+        assertEquals(0, one + other, 1e-6);
+        assertEquals(0, one - other, 0.01);
+        assertEquals(1000.0 / 6, torn(results), 1);
+        closes(results, 1, 0.1);
     }
 
     @Test

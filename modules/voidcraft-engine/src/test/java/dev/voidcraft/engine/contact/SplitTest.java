@@ -19,6 +19,7 @@ import dev.voidcraft.engine.lab.CrashRun;
 import dev.voidcraft.engine.lab.LabHull;
 import dev.voidcraft.engine.lab.Scene;
 import dev.voidcraft.engine.lab.Turn;
+import dev.voidcraft.engine.rule.BreakRule;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.ship.InertiaTensor;
 import dev.voidcraft.model.space.BlockCell;
@@ -29,6 +30,7 @@ import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -87,6 +89,23 @@ class SplitTest {
         Rotation turn = body.motion().rotation();
         return turn.rotate(body.mass().inertia().times(turn.unrotate(body.motion().spin())))
                 .plus(centre(body).minus(WorldPoint.ORIGIN).cross(momentum(body)));
+    }
+
+    @Test
+    void aLateGlancingHitPreservesAngularMomentum() {
+        EngineRegion region = Small.region(GroundSource.space());
+        LabHull plate = Small.box(Small.PLATE, 1, 1, 1);
+        // The free path reaches the face 80% of the way through the step. Both the
+        // normal impulse and its grip act at the contact, not half a step earlier.
+        Small.add(region, Small.ONE, BodyKind.HULL, plate,
+                new BodyMotion(new WorldPoint(-0.005, 0, -1.008), Rotation.IDENTITY,
+                        new WorldVector(0.6, 0, 0.6), WorldVector.ZERO));
+        Small.add(region, Small.TWO, BodyKind.HULL, plate, BodyMotion.still(WorldPoint.ORIGIN, Rotation.IDENTITY));
+        WorldVector before = turning(region.view().body(Small.ONE)).plus(turning(region.view().body(Small.TWO)));
+        region.step(Small.rules(Map.of(Small.ONE, BreakRule.HOLDS, Small.TWO, BreakRule.HOLDS)));
+        assertTrue(region.view().body(Small.TWO).motion().velocity().z() > 0.1);
+        WorldVector after = turning(region.view().body(Small.ONE)).plus(turning(region.view().body(Small.TWO)));
+        assertEquals(0, before.minus(after).length(), 1e-6);
     }
 
     private static double energy(BodyView body) {
