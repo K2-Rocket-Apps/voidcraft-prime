@@ -82,7 +82,11 @@ public final class CrashJudge {
     private final Map<String, List<String>> ownStories = new HashMap<>();
     private final Map<BodyId, Long> finished = new HashMap<>();
     private final Map<String, Long> looked = new HashMap<>();
-    private final Set<Object> marked = new HashSet<>();
+    private record Exemption(BodyId body, BlockCell cell, Optional<BodyId> other) {
+    }
+
+    private Set<Exemption> marked = Set.of();
+    private final Map<BodyId, String> labels = new HashMap<>();
     private final Set<String> touching = new HashSet<>();
     /** Those that push or pull on each other in this step. */
     private final Set<String> joined = new HashSet<>();
@@ -202,6 +206,7 @@ public final class CrashJudge {
     private void add(BodyId id, JudgeBody body) {
         bodies.put(id, body);
         ids.put(body.label, id);
+        labels.put(id, body.label);
     }
 
     /** The name the judge uses for a body: a piece is called after the body it came off and its first cell. */
@@ -279,8 +284,7 @@ public final class CrashJudge {
             }
         }
         told.values().forEach(Collections::sort);
-        story.add(told.toString() + poses);
-        marks(result.groups());
+        story.add(told.toString() + poses + marks(result.groups()));
         balance(result, moved);
         overlaps(before);
         for (Watch watch : watches) {
@@ -599,16 +603,34 @@ public final class CrashJudge {
         worstMomentum = Math.max(worstMomentum, momentumLeft.length());
     }
 
-    private void marks(List<ContactGroup> groups) {
-        marked.clear();
-        int cells = 0;
+    /** A placed cell can be exempt against one body and still collide with another in the same step. */
+    private String marks(List<ContactGroup> groups) {
+        Set<Exemption> next = null;
+        List<String> exemptions = new ArrayList<>();
         for (ContactGroup group : groups) {
             for (MarkedOverlap mark : group.marked()) {
-                marked.add(List.of(mark.body(), mark.cell()));
-                cells++;
+                if (next == null) {
+                    next = new HashSet<>();
+                }
+                next.add(new Exemption(mark.body(), mark.cell(), mark.other()));
+                String other = mark.other().map(labels::get).orElse("the ground");
+                exemptions.add(labels.get(mark.body()) + " " + mark.cell() + " against " + other + " since "
+                        + mark.since());
             }
         }
-        mostMarked = Math.max(mostMarked, cells);
+        if (next == null) {
+            next = Set.of();
+        }
+        if (!marked.equals(next)) {
+            looked.clear();
+            marked = next;
+        }
+        mostMarked = Math.max(mostMarked, exemptions.size());
+        if (exemptions.isEmpty()) {
+            return "";
+        }
+        Collections.sort(exemptions);
+        return exemptions.toString();
     }
 
     private void overlaps(Map<BodyId, BodyMotion> before) {
@@ -642,7 +664,8 @@ public final class CrashJudge {
         Overlap.Marked skip = (x, y) -> {
             BlockCell mine = one.count <= other.count ? x : y;
             BlockCell theirs = one.count <= other.count ? y : x;
-            return marked.contains(List.of(a, mine)) || marked.contains(List.of(b, theirs));
+            return !marked.isEmpty() && (marked.contains(new Exemption(a, mine, Optional.of(b)))
+                    || marked.contains(new Exemption(b, theirs, Optional.of(a))));
         };
         judge(key, Overlap.bodies(one, one.motion, other, other.motion, OVERLAP, skip));
         int parts = (int) Math.min(12, Math.ceil(travel / 0.4));
@@ -670,7 +693,8 @@ public final class CrashJudge {
         } else {
             grounded.remove(body.label);
         }
-        Overlap.Marked skip = (x, y) -> marked.contains(List.of(id, x));
+        Overlap.Marked skip = (x, y) -> !marked.isEmpty()
+                && marked.contains(new Exemption(id, x, Optional.empty()));
         judge(key, Overlap.ground(body, body.motion, ground, OVERLAP, skip));
         int parts = (int) Math.min(12, Math.ceil(travel / 0.4));
         for (int part = 1; part < parts && !hopeless(); part++) {
