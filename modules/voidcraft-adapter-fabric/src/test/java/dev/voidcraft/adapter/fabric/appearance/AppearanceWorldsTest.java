@@ -4,6 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.contract.appearance.AppearanceRequest;
+import dev.voidcraft.contract.appearance.AppearanceRequestCodec;
+import dev.voidcraft.model.appearance.AppearanceFilter;
+import dev.voidcraft.model.appearance.AppearanceOperation;
 import dev.voidcraft.model.appearance.AppearanceSelection;
 import dev.voidcraft.model.hull.ShipBand;
 import dev.voidcraft.model.space.BlockCell;
@@ -34,6 +38,22 @@ class AppearanceWorldsTest {
         worlds.leave(player);
         assertFalse(worlds.current(player, after));
         assertTrue(worlds.capture(player, cell).isEmpty());
+    }
+
+    @Test
+    void anEditInFlightCannotBeAddressedToTheNewVisitOnReceipt() {
+        var worlds = new AppearanceWorlds();
+        var player = UUID.randomUUID();
+        var codec = new AppearanceRequestCodec();
+        var selection = AppearanceSelection.single(new BlockCell(2, 60, 3));
+        var request = new AppearanceRequest(AppearanceOperation.RESTORE, "", selection, AppearanceFilter.ANY, 0);
+        worlds.enter(player, OVERWORLD);
+        byte[] sent = codec.encode(request);
+        assertTrue(worlds.capture(player, codec.decode(sent).orElseThrow().selection().anchor()).isPresent());
+        worlds.enter(player, OTHER);
+        assertTrue(worlds.capture(player, codec.decode(sent).orElseThrow().selection().anchor()).isEmpty());
+        worlds.enter(player, OVERWORLD);
+        assertTrue(worlds.capture(player, codec.decode(sent).orElseThrow().selection().anchor()).isEmpty());
     }
 
     @Test
