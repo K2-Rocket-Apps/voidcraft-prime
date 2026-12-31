@@ -64,6 +64,7 @@ class VsCrewAboardTest {
     private final Ship capital = ship(CAPITAL, new AABBi(-20, 0, -20, 20, 10, 20));
     private final Ship shuttle = ship(SHUTTLE, new AABBi(0, 1, 0, 5, 4, 5));
     /** Who sits in a ship's seat. */
+    private boolean capitalIndexed = true;
     private final Map<Entity, Ship> seated = new java.util.IdentityHashMap<>();
     private StandInEngine engine;
     private DedicatedServer server;
@@ -95,6 +96,7 @@ class VsCrewAboardTest {
                     case "getServerShipWorld", "getShipWorld" -> world;
                     case "getDimensionId" -> "minecraft:overworld";
                     case "getShipsIntersecting" -> ships.stream()
+                            .filter(ship -> capitalIndexed || ship != capital)
                             .filter(ship -> ship.getWorldAABB().intersectsAABB((AABBd) args[1])).toList();
                     default -> null;
                 }));
@@ -112,6 +114,12 @@ class VsCrewAboardTest {
     @AfterEach
     void realEngine() {
         engine.close();
+    }
+
+    @Test
+    void theLargerShipCanCarryCrewBeforeTheSpatialIndexCatchesUp() {
+        capitalIndexed = false;
+        assertEquals(List.of(SHUTTLE_KEY, CAPITAL_KEY), adapter.shipsCarrying(player(new Vec3(6, 1, 6))));
     }
 
     @Test

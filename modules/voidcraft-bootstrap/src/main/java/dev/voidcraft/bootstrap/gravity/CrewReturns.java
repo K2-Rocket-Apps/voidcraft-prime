@@ -54,6 +54,11 @@ final class CrewReturns {
         this.ships = Objects.requireNonNull(ships, "ships");
     }
 
+    /** Whether this server move names the initial position loaded at login. */
+    boolean loginMove(UUID player, long tick, long move) {
+        return of(player).filter(place -> place.since() == tick).isPresent();
+    }
+
     /**
      * A player was loaded aboard a ship.
      *

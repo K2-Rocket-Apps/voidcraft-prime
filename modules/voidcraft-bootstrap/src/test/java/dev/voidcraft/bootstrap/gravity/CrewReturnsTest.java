@@ -141,6 +141,14 @@ class CrewReturnsTest {
     }
 
     @Test
+    void onlyTheFirstMoveOfTheJoinTickNamesTheLoginPosition() {
+        returns.returned(PLAYER, ENGINE, FEET, 5);
+        assertEquals(true, returns.loginMove(PLAYER, 5, 1));
+        assertEquals(false, returns.loginMove(PLAYER, 5, 2), "a teleport off the ship must stand");
+        assertEquals(false, returns.loginMove(PLAYER, 6, 1));
+    }
+
+    @Test
     void theServerMayPutThemElsewhereAboardMeanwhile() {
         ModelPoint lift = new ModelPoint(4.5, 11, 12);
         returns.moved(PLAYER, ENGINE, lift);

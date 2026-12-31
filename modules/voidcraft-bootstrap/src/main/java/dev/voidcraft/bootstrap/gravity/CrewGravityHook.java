@@ -378,9 +378,9 @@ public final class CrewGravityHook implements HeldCrew {
         Objects.requireNonNull(player, "player");
         reports.remove(player.getUUID());
         interactionPoses.forget(player.getUUID());
-        moves.merge(player.getUUID(), 1L, Long::sum);
+        long move = moves.merge(player.getUUID(), 1L, Long::sum);
         Optional<CrewReturns.Place> returning = returns.of(player.getUUID());
-        if (returning.isPresent() && returning.get().since() == ticks) {
+        if (returns.loginMove(player.getUUID(), ticks, move)) {
             // The join itself, naming the place they were loaded at.
             return;
         }
