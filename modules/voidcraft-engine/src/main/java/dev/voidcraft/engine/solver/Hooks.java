@@ -163,17 +163,30 @@ final class Hooks {
         BlockCell cell = hook.of(owner == pair.first());
         // The block comes off when its own work is used up, also when a crash has taken some of that.
         work = Math.min(work, (1.0 - owner.cells.wearAt(cell.x(), cell.y(), cell.z())) * materials.crush[row]);
-        double force = materials.shear[row] * hook.area;
+        // Four equal samples of a square with this area have the face's second
+        // moments when they lie at +/- side / sqrt(12). The one shear budget
+        // then resists twist as well as sliding, even at a stationary centroid.
+        int axis = Patches.front(hook.way[0], hook.way[1], hook.way[2]);
+        int u = (axis + 1) % 3;
+        int v = (axis + 2) % 3;
+        double arm = Math.sqrt(hook.area / 12.0);
+        double force = materials.shear[row] * hook.area / 4;
         double most = force * dt;
-        int number = solve.patch(driver.index, taker.index, -way[0], -way[1], -way[2], most);
-        solve.arm(solve.armOne, number, at[0] - driver.centre[0], at[1] - driver.centre[1], at[2] - driver.centre[2]);
-        solve.arm(solve.armTwo, number, at[0] - taker.centre[0], at[1] - taker.centre[1], at[2] - taker.centre[2]);
-        // PushSolve judges the end velocity using arms at mid-step. A rotating point
-        // has another half part of centripetal acceleration between those two times.
-        turning(solve, number, driver, solve.armOne, 0.5 * dt);
-        turning(solve, number, taker, solve.armTwo, -0.5 * dt);
-        pulls.add(new Pull(pair, hook, number, driver, driverTears, row, driverTears ? takerRow : driverRow,
-                most, Math.min(force * left, work)));
+        double[] r = driver.r;
+        for (int point = 0; point < 4; point++) {
+            double a = (point & 1) == 0 ? -arm : arm;
+            double b = (point & 2) == 0 ? -arm : arm;
+            double x = at[0] + a * r[u] + b * r[v];
+            double y = at[1] + a * r[3 + u] + b * r[3 + v];
+            double z = at[2] + a * r[6 + u] + b * r[6 + v];
+            int number = solve.patch(driver.index, taker.index, -way[0], -way[1], -way[2], most);
+            solve.arm(solve.armOne, number, x - driver.centre[0], y - driver.centre[1], z - driver.centre[2]);
+            solve.arm(solve.armTwo, number, x - taker.centre[0], y - taker.centre[1], z - taker.centre[2]);
+            turning(solve, number, driver, solve.armOne, 0.5 * dt);
+            turning(solve, number, taker, solve.armTwo, -0.5 * dt);
+            pulls.add(new Pull(pair, hook, number, driver, driverTears, row, driverTears ? takerRow : driverRow,
+                    most, Math.min(force * left, work / 4)));
+        }
         return true;
     }
 
