@@ -264,39 +264,50 @@ class WarpChasesTest {
                 "red if waiting for the other cut CLOSING short of 17 s");
     }
 
-    /** CATCH_TOO_LATE reckons with the approach: a catch made now is torn no sooner than 17 s from now. */
+    /**
+     * The owner's live chase of 30 Dec 2026, where a catch at 12,860 was torn at 13,100, after her arrival: the
+     * approach told is as long as the lane has time for, never under the film's floor, and never loses the catch.
+     */
     @Test
-    void aTearThatWouldComeTooNearHerArrivalIsNotStagedAndTheLastLeftOut() {
+    void theApproachIsShortenedToTheRoomTheLaneHasAndNeverBelowTheFloor() {
         WarpChases chases = chasing(ONE);
         chases.solved(ONE, at(900), 900);
         Lanes lanes = new Lanes();
-        lanes.arrival = 900 + APPROACH + SlipstreamSolve.JOIN_MIN_TICKS - 1;
-        assertEquals(List.of(), chases.plan(lanes, 900).staged());
-        assertEquals(900 + APPROACH, chases.notBefore(ONE, 900));
+        // Room for 200 ticks of approach before her last 10 s.
+        lanes.arrival = 900 + 200 + SlipstreamSolve.JOIN_MIN_TICKS;
+        WarpChases.Tear tear = chases.plan(lanes, 900).staged().get(0);
+        assertEquals(900 + 200, tear.tick(), "the approach the lane has room for");
+        assertEquals(Map.of(HER, lanes.arrival), chases.holds(900), "her own arrival: she need not wait");
 
+        WarpChases tight = chasing(ONE);
+        tight.solved(ONE, at(900), 900);
+        Lanes soon = new Lanes();
+        soon.arrival = 900 + 50;
+        WarpChases.Tear late = tight.plan(soon, 900).staged().get(0);
+        assertEquals(900 + ChaseBerths.APPROACH_FLOOR_TICKS, late.tick(), "the floor, though she arrives first");
+        assertEquals(Map.of(HER, 900L + ChaseBerths.APPROACH_FLOOR_TICKS + SlipstreamSolve.JOIN_MIN_TICKS),
+                tight.holds(900), "so her arrival waits for it: the floor and 10 s");
+    }
+
+    /** Several chasers in one tear: none is left out for want of room; her arrival waits for the last of them. */
+    @Test
+    void severalInOneTearAreAllStagedAndHerArrivalWaitsForTheLast() {
         WarpChases two = new WarpChases();
         two.pursue(ONE, HER, 1, BubbleSlots.Side.BEHIND, 0);
         two.pursue(TWO, HER, 1, BubbleSlots.Side.ABOVE, 1);
         two.solved(ONE, at(900), 900);
         two.solved(TWO, at(900), 900);
         Lanes tight = new Lanes();
-        tight.arrival = 900 + APPROACH + SlipstreamSolve.JOIN_MIN_TICKS + ChaseBerths.beat(Warp.Kind.NORMAL, 1) - 1;
+        tight.arrival = 900 + APPROACH + SlipstreamSolve.JOIN_MIN_TICKS;
         WarpChases.Tear tear = two.plan(tight, 900).staged().get(0);
-        assertEquals(List.of(ONE), tear.chasers(), "the second's own tick would be too late");
-        assertEquals(1, tear.seat(ONE).together());
-    }
-
-    @Test
-    void notBeforeIsHerOwnTickOnceStagedAndSeventeenSecondsFromHerFirstSolveBefore() {
-        WarpChases chases = chasing(ONE);
-        assertEquals(500 + APPROACH, chases.notBefore(ONE, 500), "never solved: from now");
-        chases.solved(ONE, at(900), 900);
-        assertEquals(960 + APPROACH, chases.notBefore(ONE, 960),
-                "not staged yet: CLOSING would be told from now, so 17 s from now");
-        chases.pursue(TWO, HER, 1, BubbleSlots.Side.ABOVE, 1);
-        chases.solved(TWO, at(900), 900);
-        plan(chases, 900);
-        assertEquals(900 + APPROACH + ChaseBerths.beat(Warp.Kind.NORMAL, 1), chases.notBefore(TWO, 1_000));
+        assertEquals(List.of(ONE, TWO), tear.chasers());
+        long last = tear.tickOf(TWO);
+        assertEquals(Map.of(HER, last + SlipstreamSolve.JOIN_MIN_TICKS), two.holds(900));
+        // Made: still held for the break-in's film, then let go.
+        two.plan(tight, tear.tick() - WarpChases.NOTICE_TICKS);
+        assertEquals(1, two.due(last).size());
+        assertEquals(Map.of(HER, last + SlipstreamSolve.JOIN_MIN_TICKS), two.holds(last));
+        assertEquals(Map.of(), two.holds(last + SlipstreamSolve.JOIN_MIN_TICKS));
     }
 
     /** The Movie's lost: a chase told, refused for speed for 5 s while both are in warp, is let go as GOT_AWAY. */
@@ -445,5 +456,36 @@ class WarpChasesTest {
         Lanes lanes = new Lanes();
         lanes.leaders = Map.of(follower, HER);
         assertEquals(HER, chases.plan(lanes, 900).staged().get(0).host());
+    }
+
+    /**
+     * She speeds up in the approach and her lane no longer has the room told: the tear comes sooner, to what fits
+     * before she arrives, but never under the film's floor from when it was first told, and her arrival waits for the
+     * rest.
+     */
+    @Test
+    void sheSpeedsUpInTheApproachAndTheTearComesSoonerDownToTheFloor() {
+        WarpChases chases = chasing(ONE);
+        chases.solved(ONE, at(900), 900);
+        Lanes lanes = new Lanes();
+        assertEquals(900 + APPROACH, chases.plan(lanes, 900).staged().get(0).tick(), "the whole approach");
+        // At 920 she is out at 1,300: 1,100 is what fits before her last 10 s.
+        lanes.arrival = 1_300;
+        chases.solved(ONE, at(920), 920);
+        chases.plan(lanes, 920);
+        assertEquals(1_300 - SlipstreamSolve.JOIN_MIN_TICKS, chases.staged().get(0).tick(), "sooner, to what fits");
+        // At 940 she is out at 1,000: nothing fits, so it comes as soon as the floor from 900 and the 5 s lock allow,
+        // and her arrival waits for it.
+        lanes.arrival = 1_000;
+        chases.solved(ONE, at(940), 940);
+        chases.plan(lanes, 940);
+        long floor = Math.max(900 + ChaseBerths.APPROACH_FLOOR_TICKS, 940 + WarpChases.NOTICE_TICKS + 1);
+        assertEquals(floor, chases.staged().get(0).tick(), "never under the floor");
+        assertEquals(Map.of(HER, floor + SlipstreamSolve.JOIN_MIN_TICKS), chases.holds(940));
+        // Room again: it is locked where it stood, not moved later.
+        lanes.arrival = ARRIVAL;
+        chases.solved(ONE, at(960), 960);
+        chases.plan(lanes, 960);
+        assertEquals(floor, chases.of(ONE).orElseThrow().tearTick(), "never later for room");
     }
 }

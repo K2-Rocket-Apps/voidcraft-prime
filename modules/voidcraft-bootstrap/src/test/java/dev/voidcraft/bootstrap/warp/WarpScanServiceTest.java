@@ -434,4 +434,30 @@ class WarpScanServiceTest {
         assertTrue(clash.resolveWake(OURS, 1).isPresent(), "her wake is wake 1, as THIRD's field is field 1");
         assertEquals(Optional.empty(), clash.seenOf(OURS, HERS).orElseThrow().wake());
     }
+
+    /**
+     * ADR-0187 D20: a crew that takes a chase once she is in warp (chase-fly's) orders SLIPSTREAM on what her scanner
+     * shows of her: her field while it forms, else her departed wake, and never a wake whose number a field's row also
+     * shows. A live run of 2026-12-31 found the crew asking for her field only: once she was gone it never ordered.
+     */
+    @Test
+    void aCrewChasesHerFieldOrElseHerDepartedWake() {
+        WarpWakes departed = new WarpWakes();
+        departed.left(new WarpWakes.Wake(HERS, WarpWakes.End.DEPARTED, new WorldPoint(2_000, 100, 0), LEG, 10,
+                Warp.Kind.NORMAL, 1));
+        WarpScanService gone = new WarpScanService();
+        gone.pictures(List.of(observer(ComponentGrade.SUPERCAPITAL)), List.of(), departed, (s, p) -> false, 100);
+        assertEquals(java.util.OptionalInt.empty(), gone.readNow(OURS, HERS), "no field: she is in warp");
+        int wake = gone.chaseHandle(OURS, HERS).orElseThrow();
+        assertEquals(Optional.of(HERS), gone.resolveWake(OURS, wake).map(WarpWakes.Wake::ship));
+        WarpScanService forming = new WarpScanService();
+        forming.pictures(List.of(observer(ComponentGrade.CAPITAL)), List.of(charging(HERS, 3_000, Warp.Kind.NORMAL)),
+                (s, p) -> false, 20);
+        assertEquals(forming.readNow(OURS, HERS), forming.chaseHandle(OURS, HERS), "her field first");
+        WarpScanService clash = new WarpScanService();
+        clash.pictures(List.of(observer(ComponentGrade.SUPERCAPITAL)),
+                List.of(charging(THIRD, 3_000, Warp.Kind.NORMAL)), departed, (s, p) -> false, 100);
+        assertEquals(java.util.OptionalInt.empty(), clash.chaseHandle(OURS, HERS), "wake 1 is also THIRD's field 1");
+        assertEquals(java.util.OptionalInt.empty(), gone.chaseHandle(OURS, THIRD), "never read");
+    }
 }

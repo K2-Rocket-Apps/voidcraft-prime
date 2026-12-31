@@ -792,7 +792,9 @@ public final class WarpMachine {
         }
         WarpLeg leg = record.leg().orElseThrow();
         int reached = reachedAt(record, tick);
-        if (reached >= 999) {
+        // At 999 she still has her last permille to fly: a ship chased whose arrival waits for a break-in is held
+        // there (ADR-0187 D20). At 1000 she is out.
+        if (reached >= 1000) {
             return new Step(record, Refusal.NONE, List.of());
         }
         WarpRecord.Builder b = record.edit();
@@ -801,6 +803,36 @@ public final class WarpMachine {
         b.transitStart = tick;
         b.transitTicks = endTick - tick;
         b.reached = reached;
+        return new Step(b.build(), Refusal.NONE, List.of());
+    }
+
+    /**
+     * ADR-0187 D20: a chaser holding station beside the ship she chases: her leg is rebased at {@code permille} (never
+     * behind where she is) on this tick, and the rest of her transit ends on {@code endTick}, her quarry's own end.
+     *
+     * @param record the chaser's drive
+     * @param permille where she is put
+     * @param endTick the tick her transit is to end on
+     * @param tick the server tick
+     * @return the record kept so; unchanged when she is not in transit, already is so, or the tick has gone
+     */
+    public Step keep(WarpRecord record, int permille, long endTick, long tick) {
+        if (record.state() != State.TRANSIT || endTick <= tick) {
+            return new Step(record, Refusal.NONE, List.of());
+        }
+        int reached = reachedAt(record, tick);
+        int at = Math.max(reached, Math.min(999, permille));
+        if (reached >= 1000 || record.transitStartTick() == tick && record.leg().orElseThrow().startPermille() == at
+                && record.transitTicks() == endTick - tick) {
+            return new Step(record, Refusal.NONE, List.of());
+        }
+        WarpLeg leg = record.leg().orElseThrow();
+        WarpRecord.Builder b = record.edit();
+        b.leg = Optional.of(new WarpLeg(leg.lane(), leg.from(), leg.to(), leg.routeDigest(), leg.distanceMetres(),
+                at, leg.fromName(), leg.toName()));
+        b.transitStart = tick;
+        b.transitTicks = endTick - tick;
+        b.reached = at;
         return new Step(b.build(), Refusal.NONE, List.of());
     }
 

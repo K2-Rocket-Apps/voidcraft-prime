@@ -67,6 +67,8 @@ class LumenChaseReadTest {
         assertTrue(text.contains("behind, above or below"), text);
         assertTrue(text.contains("capital warp scanner"), text);
         assertTrue(text.contains(dev.voidcraft.domain.warp.SlipstreamSolve.JOIN_MIN_TICKS / 20 + " seconds"), text);
+        assertTrue(text.contains("reach her before she reaches the end of her lane"), text);
+        assertTrue(text.contains("never arrive before her"), text);
         assertTrue(text.contains("ship_system_status"), text);
     }
 

@@ -4544,6 +4544,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                     : java.util.OptionalDouble.of(warp.secondsPerLightYear());
                         }
 
+                        @Override
+                        public boolean helmAttended(ShipKey ship) {
+                            return stationGateway.sessionsOn(ship).stream().anyMatch(session -> session.role()
+                                    .equals(dev.voidcraft.model.station.StationRoles.HELM)
+                                    && session.access() != dev.voidcraft.model.station.StationAccessMode.SERVER
+                                    && session.state() == dev.voidcraft.model.station.SessionState.OPEN);
+                        }
+
                         private dev.voidcraft.model.celestial.CelestialKey celestial(String key) {
                             int colon = key.indexOf(':');
                             return new dev.voidcraft.model.celestial.CelestialKey(key.substring(0, colon),

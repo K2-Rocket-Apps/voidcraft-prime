@@ -53,6 +53,11 @@ class ChaseScenarioTest {
         final Map<Long, Long> transitOn = new HashMap<>();
         final Map<Long, Long> abortOn = new HashMap<>();
         final Map<Long, Long> inOn = new HashMap<>();
+        /**
+         * The factor a ship's drive reports while she is in warp, 0 for her own: a kept or bubbled transit reports
+         * another than the crew set, which is no order of theirs.
+         */
+        int factorInWarp;
         /** The chasers whose scanner never reads her. */
         final Set<Long> blind = new HashSet<>();
         /** The chasers whose every solve says she arrives too soon to be broken into: they never break in. */
@@ -68,6 +73,8 @@ class ChaseScenarioTest {
         final Map<Long, Integer> factor = new HashMap<>();
         final Map<Long, Long> slowSince = new HashMap<>();
         final List<String> navigation = new ArrayList<>();
+        /** Whether he is at his Helm. */
+        boolean atHelm = true;
         long now;
 
         Chase(int chasers) {
@@ -128,7 +135,8 @@ class ChaseScenarioTest {
             return new Warp.Progress(p.request(), p.state(), p.refusal(), p.dropCause(), p.fromName(), p.toName(),
                     p.chargePermille(), p.coilHeatPermille(), (int) Math.min(1000, along.getOrDefault(ship.value(),
                             0.0)), p.etaTicks(), p.confirmed(), 0f, 0f, p.checks(), false, 0, 0, Warp.Refusal.NONE,
-                    List.of(), 0, p.kind(), f == 0 ? 3 : f, 3, 1);
+                    List.of(), 0, p.kind(), factorInWarp > 0 && p.state().inWarp() ? factorInWarp : f == 0 ? 3 : f,
+                    3, 1);
         }
 
         @Override
@@ -139,6 +147,11 @@ class ChaseScenarioTest {
         @Override
         public Optional<WorldPoint> arrival(ShipKey ship) {
             return Optional.empty();
+        }
+
+        @Override
+        public boolean helmAttended(ShipKey ship) {
+            return atHelm;
         }
 
         private boolean forming() {
@@ -635,7 +648,8 @@ class ChaseScenarioTest {
     @Test
     void heWhoLosesHerHasFailed() {
         Chase chase = new Chase(1);
-        ChaseScenario.Fly fly = fly(chase, 2, 30_000);
+        // Her own factor: never faster, so she gets away (at 2 he is the faster and catches her).
+        ChaseScenario.Fly fly = fly(chase, 1, 30_000);
         assertTrue(fly.over(), beats::toString);
         assertTrue(fly.failure().isPresent(), beats::toString);
         assertTrue(fly.failure().orElseThrow().startsWith("she got away"), fly.failure()::orElseThrow);
@@ -662,8 +676,13 @@ class ChaseScenarioTest {
             int herFactor = dev.voidcraft.domain.warp.SlipstreamSolve.chaseFactor(1, kind);
             int hisFactor = dev.voidcraft.domain.warp.SlipstreamSolve.chaseFactor(3, kind);
             dev.voidcraft.domain.warp.SlipstreamSolve.Catch solved = dev.voidcraft.domain.warp.SlipstreamSolve.solve(
-                    her, herFactor, his, hisFactor, go, go + ChaseBerths.APPROACH_TICKS);
-            assertEquals(seconds == 30.0, solved.catchable(), () -> seconds + " s a light-year: " + solved);
+                    her, herFactor, his, hisFactor, go);
+            // ADR-0187 D20: a catch before her arrival is a catch, but at 1.5 s it leaves no room for the Movie's
+            // whole approach and the time inside: her arrival would be held for them.
+            long room = solved.catchable() ? her.arrivalTick() - solved.catchTick() : -1;
+            assertEquals(seconds == 30.0, room >= ChaseBerths.APPROACH_TICKS
+                    + dev.voidcraft.domain.warp.SlipstreamSolve.JOIN_MIN_TICKS,
+                    () -> seconds + " s a light-year: " + solved + ", room " + room);
             Optional<String> refused = ChaseScenario.tooFast(kind, lane, seconds);
             assertEquals(seconds == 1.5, refused.isPresent(), () -> seconds + ": " + refused);
         }
@@ -863,7 +882,16 @@ class ChaseScenarioTest {
         run(blind, new ChaseScenario.Hunt(blind, Warp.Kind.NORMAL, false, names(3)), 30_000);
         fly(new Chase(1), 3, 30_000);
         fly(new Chase(1), 2, 30_000);
+        fly(new Chase(1), 1, 30_000);
+        coached(new Chase(1), Warp.Kind.NORMAL, false, 30_000);
         lines.addAll(beats);
+        lines.addAll(coached);
+        for (ChaseScenario.Fly.Step step : ChaseScenario.Fly.Step.values()) {
+            for (int least : List.of(0, 2, 9)) {
+                lines.add(ChaseScenario.Fly.stepWords(step, least) + " 99 s left.");
+                lines.add("One step is missing. " + ChaseScenario.Fly.stepWords(step, least));
+            }
+        }
         lines.add(aboard);
 
         int limitTitle = dev.voidcraft.contract.scenario.ScenarioCaption.TITLE_LIMIT;
@@ -963,14 +991,34 @@ class ChaseScenarioTest {
         assertEquals(1, chase.kestrel().count("abort"), "45 s after he is in, she drops out with him");
     }
 
+    /** At her own factor he is not the faster: she pulls away, and he is told which factor would have done. */
     @Test
     void heCanLoseHer() {
         Chase chase = new Chase(1);
+        ChaseScenario.Fly fly = fly(chase, 1, 30_000);
+        assertTrue(fly.over(), beats::toString);
+        assertTrue(beats.contains("She pulls away. Her warp 1. Yours 1."), beats::toString);
+        assertEquals("She got away: your warp 1 is not faster than her warp 1 in a chase; warp 2 would have been"
+                + " enough. " + ChaseScenario.OVER, beats.get(beats.size() - 1));
+        assertEquals(0, chase.kestrel().count("abort"), "she flies on");
+    }
+
+    /**
+     * The owner's chase of 30 December: "She speeds up. Her warp 2. Yours 9." then "She pulls away" was said at 2
+     * against 9. She speeds up only when he is still the faster after it, so at warp 2 against her 1 she keeps her 1,
+     * and he catches her.
+     */
+    @Test
+    void sheSpeedsUpOnlyWhileTheChaseStaysWinnable() {
+        Chase chase = new Chase(1);
         ChaseScenario.Fly fly = fly(chase, 2, 30_000);
         assertTrue(fly.over(), beats::toString);
-        assertTrue(beats.contains("She pulls away. Her warp 2. Yours 2."), beats::toString);
-        assertTrue(beats.get(beats.size() - 1).startsWith("She got away"), beats::toString);
-        assertEquals(0, chase.kestrel().count("abort"), "she flies on");
+        assertEquals(List.of("factor 1"), chase.kestrel().orders.stream().filter(o -> o.startsWith("factor"))
+                .toList(), "at 2 she would be as fast as he is: she keeps her 1");
+        assertFalse(beats.stream().anyMatch(b -> b.startsWith("She pulls away") || b.startsWith("She speeds up")),
+                beats::toString);
+        assertTrue(fly.failure().isEmpty(), beats::toString);
+        assertTrue(notes.stream().anyMatch(n -> n.contains("she keeps her factor 1")), notes::toString);
     }
 
     /** chase-fly, the master plan's section 9 step 5: in her bubble he keeps the Helm, and is told so. */
@@ -1022,5 +1070,235 @@ class ChaseScenarioTest {
         assertTrue(fly.over(), beats::toString);
         assertTrue(beats.contains("You flew out of her bubble and dropped out of warp alone."), beats::toString);
         assertEquals(0, chase.kestrel().count("abort"), "she flies on without him");
+    }
+
+    // ------------------------------------------------------------------------------------------------- the coach
+
+    /** What chase-fly's coach put on his screen, in order. */
+    private final List<String> coached = new ArrayList<>();
+    /** When chase-fly brought him to the Helm, -1 before. */
+    private long flyBoardedAt = -1;
+
+    /**
+     * chase-fly with a player who does nothing (or, {@code helm}, who only comes to the Helm): the coach's captions
+     * are gathered in {@link #coached}.
+     */
+    private ChaseScenario.Fly coached(Chase chase, Warp.Kind kind, boolean helm, long ticks) {
+        flyBoardedAt = -1;
+        chase.readsWake = true;
+        chase.readAfter = Integer.MAX_VALUE;
+        chase.atHelm = false;
+        ChaseScenario.Fly fly = new ChaseScenario.Fly(chase, kind, "Endeavour");
+        for (long now = 0; now < ticks && !fly.over(); now++) {
+            chase.tick(now);
+            fly.tick(new ShipKey(KESTREL), HIS, now, beats::add, notes::add, coached::add);
+            if (fly.readyToBoard(now) && flyBoardedAt < 0) {
+                aboard = fly.boarded(now);
+                flyBoardedAt = now;
+            }
+            if (helm && flyBoardedAt >= 0 && now == flyBoardedAt + 60) {
+                chase.atHelm = true;
+            }
+        }
+        return fly;
+    }
+
+    /**
+     * The owner, 2026-12-30: nobody loses a chase by not knowing they had to fly it. With no order 15 s after he is
+     * at the Helm, his crew takes the chase by chase's own orders and says so, and catches her.
+     */
+    @ParameterizedTest
+    @EnumSource(Warp.Kind.class)
+    void withNoOrderHisCrewTakesTheChaseAndCatchesHer(Warp.Kind kind) {
+        flyBoardedAt = -1;
+        Chase chase = new Chase(1);
+        // In warp his drive reports another factor than his crew set (kept by her, or in her bubble): no order.
+        chase.factorInWarp = 1;
+        ChaseScenario.Fly fly = coached(chase, kind, false, 30_000);
+        assertTrue(fly.over(), beats::toString);
+        assertTrue(fly.crewTook(), beats::toString);
+        assertTrue(notes.stream().noneMatch(n -> n.contains("keeps its hands off")), notes::toString);
+        assertTrue(fly.failure().isEmpty(), () -> fly.failure() + " " + beats);
+        assertTrue(beats.contains(ChaseScenario.Fly.CREW_TAKES), beats::toString);
+        assertEquals(List.of("slipstream 40 behind"), chase.slipstreams.get(HIS.value()), "chase's own order");
+        long took = notes.stream().filter(n -> n.startsWith("CHASE-COACH no order")).count();
+        assertEquals(1, took, notes::toString);
+        assertTrue(notes.stream().anyMatch(n -> n.startsWith("CHASE-COACH no order " + ChaseScenario.Fly.COACH_TICKS
+                + " ticks")), notes::toString);
+        assertTrue(beats.stream().anyMatch(b -> b.startsWith("You got in: your crew caught the Kestrel")),
+                beats::toString);
+        assertEquals("Right-click the Helm. The chase is yours to fly.", coached.get(0), coached::toString);
+    }
+
+    /** While it is his to do, the one next step stands on his screen, and changes as each is done. */
+    @Test
+    void theNextStepStandsOnHisScreenAndChangesAsEachIsDone() {
+        flyBoardedAt = -1;
+        Chase chase = new Chase(1);
+        chase.readsWake = true;
+        chase.readAfter = Integer.MAX_VALUE;
+        chase.atHelm = false;
+        ChaseScenario.Fly fly = new ChaseScenario.Fly(chase, Warp.Kind.NORMAL, "Endeavour");
+        boolean slipped = false;
+        boolean engaged = false;
+        for (long now = 0; now < 30_000 && !fly.over(); now++) {
+            chase.tick(now);
+            fly.tick(new ShipKey(KESTREL), HIS, now, beats::add, notes::add, coached::add);
+            if (fly.readyToBoard(now) && flyBoardedAt < 0) {
+                aboard = fly.boarded(now);
+                flyBoardedAt = now;
+            }
+            if (flyBoardedAt < 0) {
+                continue;
+            }
+            Warp.Progress his = chase.progress(HIS);
+            if (now == flyBoardedAt + 40) {
+                chase.atHelm = true;
+            } else if (now == flyBoardedAt + 120) {
+                chase.drive(HIS.value() + " slipstream 40 behind");
+                slipped = true;
+            } else if (slipped && !engaged && his.state() == Warp.State.READY && his.confirmed()) {
+                chase.drive(HIS.value() + " engage");
+                engaged = true;
+            }
+        }
+        assertTrue(fly.over() && fly.failure().isEmpty(), beats::toString);
+        assertFalse(fly.crewTook(), "he gave the order himself");
+        List<String> titles = coached.stream().map(c -> ChaseStaging.caption(c, 1).title()).distinct().toList();
+        assertEquals(List.of("Right-click the Helm", "Press WARP, then CHASE", "Your drive is charging"),
+                titles.subList(0, 3), coached::toString);
+        assertFalse(beats.contains(ChaseScenario.Fly.CREW_TAKES), beats::toString);
+    }
+
+    /** One half way through (a factor set, no SLIPSTREAM) is not overridden: he is reminded of the missing step. */
+    @Test
+    void oneHalfWayThroughIsRemindedNotOverridden() {
+        flyBoardedAt = -1;
+        Chase chase = new Chase(1);
+        chase.readsWake = true;
+        chase.readAfter = Integer.MAX_VALUE;
+        ChaseScenario.Fly fly = new ChaseScenario.Fly(chase, Warp.Kind.NORMAL, "Endeavour");
+        for (long now = 0; now < 30_000 && !fly.over(); now++) {
+            chase.tick(now);
+            fly.tick(new ShipKey(KESTREL), HIS, now, beats::add, notes::add, coached::add);
+            if (fly.readyToBoard(now) && flyBoardedAt < 0) {
+                aboard = fly.boarded(now);
+                flyBoardedAt = now;
+            }
+            if (flyBoardedAt >= 0 && now == flyBoardedAt + 40) {
+                chase.drive(HIS.value() + " factor 2");
+            }
+        }
+        assertFalse(fly.crewTook(), beats::toString);
+        assertFalse(chase.slipstreams.containsKey(HIS.value()), "no SLIPSTREAM given for him");
+        assertTrue(beats.contains("One step is missing. Press WARP, then CHASE. Pick her and press SLIPSTREAM."),
+                beats::toString);
+        assertEquals("She got away: no chase order was given. " + ChaseScenario.OVER, beats.get(beats.size() - 1));
+    }
+
+    /** An order he gives after his crew took the chase wins: the crew gives none after it. */
+    @Test
+    void anOrderOfHisWinsOverHisCrew() {
+        flyBoardedAt = -1;
+        Chase chase = new Chase(1);
+        chase.readsWake = true;
+        chase.readAfter = Integer.MAX_VALUE;
+        ChaseScenario.Fly fly = new ChaseScenario.Fly(chase, Warp.Kind.NORMAL, "Endeavour");
+        long his = -1;
+        int before = 0;
+        for (long now = 0; now < 30_000 && !fly.over(); now++) {
+            chase.tick(now);
+            fly.tick(new ShipKey(KESTREL), HIS, now, beats::add, notes::add, coached::add);
+            if (fly.readyToBoard(now) && flyBoardedAt < 0) {
+                aboard = fly.boarded(now);
+                flyBoardedAt = now;
+            }
+            if (his < 0 && fly.crewTook()) {
+                his = now + 1;
+            } else if (now == his) {
+                chase.drive(HIS.value() + " factor 2");
+                before = chase.drives.get(HIS.value()).orders.size();
+            }
+        }
+        assertTrue(his > 0, beats::toString);
+        assertTrue(notes.stream().anyMatch(n -> n.contains("his crew keeps its hands off")), notes::toString);
+        List<String> after = chase.drives.get(HIS.value()).orders.subList(before, chase.drives.get(HIS.value())
+                .orders.size());
+        assertTrue(after.stream().allMatch(o -> o.equals("confirm")), () -> "only his Engineering's sign-off: "
+                + after);
+    }
+
+    /** "Contact in 17 s" stood still as a title: it is the line under one, which his client counts down. */
+    @Test
+    void contactCountsDownInTheLineUnderATitle() {
+        Chase chase = new Chase(1);
+        fly(chase, 3, 30_000);
+        String contact = beats.stream().filter(b -> b.contains("Contact in")).findFirst().orElseThrow();
+        var caption = ChaseStaging.caption(contact, ChaseStaging.BEAT_HOLD_TICKS);
+        assertEquals("Closing in on her", caption.title());
+        assertTrue(caption.line().matches("Contact in \\d+ s\\."), caption::toString);
+    }
+
+    /** The end says why: the factor that would have done, or how late; and one who came out first is never told
+     * she arrived first. */
+    @Test
+    void theStepsAndTheWordsForThem() {
+        assertEquals(ChaseScenario.Fly.Step.HELM, ChaseScenario.Fly.next(false, Warp.ChaseJoin.NONE, true,
+                Warp.State.IDLE));
+        assertEquals(ChaseScenario.Fly.Step.SLIPSTREAM, ChaseScenario.Fly.next(true, Warp.ChaseJoin.NONE, true,
+                Warp.State.IDLE));
+        assertEquals(ChaseScenario.Fly.Step.SLIPSTREAM, ChaseScenario.Fly.next(true, Warp.ChaseJoin.FAILED, true,
+                Warp.State.IDLE));
+        assertEquals(ChaseScenario.Fly.Step.FACTOR, ChaseScenario.Fly.next(true, Warp.ChaseJoin.PURSUING, false,
+                Warp.State.TRANSIT));
+        assertEquals(ChaseScenario.Fly.Step.CHARGING, ChaseScenario.Fly.next(true, Warp.ChaseJoin.PURSUING, true,
+                Warp.State.CHARGING));
+        assertEquals(ChaseScenario.Fly.Step.ENGAGE, ChaseScenario.Fly.next(true, Warp.ChaseJoin.PURSUING, true,
+                Warp.State.READY));
+        assertEquals(ChaseScenario.Fly.Step.NONE, ChaseScenario.Fly.next(false, Warp.ChaseJoin.PURSUING, true,
+                Warp.State.TRANSIT), "on his way: nothing is his to do, at the Helm or not");
+        assertEquals(ChaseScenario.Fly.Step.NONE, ChaseScenario.Fly.next(false, Warp.ChaseJoin.IN_BUBBLE, true,
+                Warp.State.TRANSIT));
+        assertEquals(2, ChaseScenario.leastFaster(1, Warp.Kind.NORMAL, 9));
+        assertEquals(0, ChaseScenario.leastFaster(8, Warp.Kind.NORMAL, 9), "warp 9 is the most a chase counts");
+        assertEquals(9, ChaseScenario.leastFaster(8, Warp.Kind.TRANSWARP, 9));
+        assertTrue(ChaseScenario.faster(9, 2, Warp.Kind.NORMAL));
+        assertFalse(ChaseScenario.faster(2, 2, Warp.Kind.RIPTIDE));
+        // She at 500 permille going 1 a tick, he from the start at 5: in transit within 300 ticks, he is on her at 500,
+        // the tick she is at the end.
+        assertEquals(300.0, ChaseScenario.latestStart(500, 1.0, 5.0), 1e-9);
+        assertTrue(Double.isNaN(ChaseScenario.latestStart(500, 1.0, 1.0)));
+        assertTrue(Double.isNaN(ChaseScenario.latestStart(950, 1.0, 5.0)), "too late from the start");
+    }
+
+    /** C4: the scenario list says which runs by itself and which you fly, for every drive. */
+    @Test
+    void theListSaysWhichChasesByItselfAndWhichYouFly() {
+        for (Warp.Kind kind : Warp.Kind.values()) {
+            assertTrue(chase(ChaseScenario.Mode.CHASER, kind).summary().startsWith("it chases by itself"));
+            assertTrue(chase(ChaseScenario.Mode.QUARRY, kind).summary().startsWith("it chases by itself"));
+            assertTrue(chase(ChaseScenario.Mode.FLY, kind).summary().startsWith("you fly it yourself"));
+        }
+    }
+
+    /**
+     * B: the trip must leave a slow player time to fly it: on the owner's server (5 s a light-year) it does by Warp
+     * and Riptide. By Transwarp her whole warp there is 49 s against the 65 s he needs, so it is refused with the pace
+     * that makes room, and at 7 s it is flown; at 1.5 s no drive leaves him time, and it says what to set.
+     */
+    @ParameterizedTest
+    @EnumSource(Warp.Kind.class)
+    void aChaseYouFlyLeavesASlowPlayerTime(Warp.Kind kind) {
+        double lane = 4.37 * dev.voidcraft.domain.navigation.NavigationChartsParser.METRES_PER_LIGHT_YEAR;
+        Optional<String> owners = ChaseScenario.tooFast(ChaseScenario.Mode.FLY, kind, lane, 5.0);
+        if (kind == Warp.Kind.TRANSWARP) {
+            assertTrue(owners.isPresent() && owners.get().contains("set it to at least 6.7"), owners::toString);
+            assertEquals(Optional.empty(), ChaseScenario.tooFast(ChaseScenario.Mode.FLY, kind, lane, 7.0));
+        } else {
+            assertEquals(Optional.empty(), owners);
+        }
+        Optional<String> refused = ChaseScenario.tooFast(ChaseScenario.Mode.FLY, kind, lane, 1.5);
+        assertTrue(refused.isPresent() && refused.get().startsWith("This server's warp is too fast for a chase you"
+                + " fly"), refused::toString);
     }
 }

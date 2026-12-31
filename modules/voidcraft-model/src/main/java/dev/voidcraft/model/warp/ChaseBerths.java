@@ -13,8 +13,16 @@ public final class ChaseBerths {
 
     /** How many the Movie has room for at once. */
     public static final int MOST = 5;
-    /** How long before the first tear the picture of a chase begins, ticks: the Movie's 17 s. */
+    /** How long before the first tear the picture of a chase begins, ticks: the Movie's 17 s, when there is time. */
     public static final int APPROACH_TICKS = 340;
+    /**
+     * The shortest approach the picture is told, ticks: the film's last 6 s. Its clock runs on seconds before the
+     * tear, so an approach told at 6 s starts the film at -6: she is close astern (the Movie's 11 s of its 17),
+     * touches at 13, and leans on the wall from 4 s before her tear (the last of five 4.9 s before,
+     * {@code BreachFilm.push}); a Riptide's stream reaches out 1.7 s before. Longer than the 5 s a tear is locked
+     * ahead, so it is told before it is locked.
+     */
+    public static final int APPROACH_FLOOR_TICKS = 120;
     /** The least room between two hulls' boxes in one bubble, metres. */
     public static final double ROOM = 8;
     /**
@@ -38,6 +46,17 @@ public final class ChaseBerths {
     private static final int[][] BY_SIDE = {{0, 3, 4}, {1, 3, 4}, {2, 4, 3}};
 
     private ChaseBerths() {
+    }
+
+    /**
+     * ADR-0187 D20: how long the approach told to the films is.
+     *
+     * @param room the ticks between now and the last tick the first may tear on and still leave her arrival its
+     *     time
+     * @return {@link #APPROACH_TICKS} when the lane has them, else the room, never under {@link #APPROACH_FLOOR_TICKS}
+     */
+    public static int approach(long room) {
+        return (int) Math.max(APPROACH_FLOOR_TICKS, Math.min(APPROACH_TICKS, room));
     }
 
     /**
