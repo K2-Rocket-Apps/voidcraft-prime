@@ -203,6 +203,22 @@ class WarpSightingsTest {
         assertSame(opening, w.accept(transwarp(Warp.EventKind.ARRIVE), 2 * S));
     }
 
+    @ParameterizedTest
+    @EnumSource(value = Warp.Kind.class, names = {"TRANSWARP", "RIPTIDE"})
+    void emergencyFallbackKeepsTheSpinUpOfTheShipAtTheSamePoint(Warp.Kind drive) {
+        WarpSightings watch = new WarpSightings();
+        var spin = watch.accept(new Warp.Event(Warp.EventKind.ENGAGE, 0, 64, 0, 32f, 0f, 1f, drive), 0);
+        assertSame(spin, watch.accept(event(Warp.EventKind.DEPART, 0), 3 * S));
+    }
+
+    @Test
+    void aNormalShipDepartingNearbyCannotTakeAnotherDrivesSpinUp() {
+        WarpSightings watch = new WarpSightings();
+        var spin = watch.accept(transwarp(Warp.EventKind.ENGAGE), 0);
+        watch.accept(event(Warp.EventKind.DEPART, 3), S);
+        assertFalse(spin.departed());
+    }
+
     @Test
     void aDepartureKeepsItsOwnDriveWhenTheSpinUpsOverlap() {
         WarpSightings w = new WarpSightings();

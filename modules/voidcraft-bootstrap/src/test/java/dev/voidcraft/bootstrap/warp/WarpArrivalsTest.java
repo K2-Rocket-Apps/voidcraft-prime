@@ -200,6 +200,26 @@ class WarpArrivalsTest {
     }
 
     @Test
+    void aWreckMovesTheOpeningAndHerHullTogetherEvenIfItLeavesBeforeSheArrives() {
+        WarpArrivals places = new WarpArrivals();
+        ShipKey ship = new ShipKey(3);
+        WorldPoint clear = places.choose(ship, LANE, END, SIDE, BOX,
+                candidate -> WarpArrivals.overlap(candidate, box(END)));
+        assertTrue(clear.distanceTo(END) > 72);
+        assertEquals(clear, places.choose(ship, LANE, END, SIDE, BOX, candidate -> false));
+    }
+
+    @Test
+    void anOpeningIsNotPermissionToFlyInsideAHullThatArrivedLater() {
+        WarpArrivals places = new WarpArrivals();
+        ShipKey ship = new ShipKey(3);
+        WorldPoint clear = places.choose(ship, LANE, END, SIDE, BOX, candidate -> false);
+        WorldPoint moved = places.choose(ship, LANE, END, SIDE, BOX,
+                candidate -> WarpArrivals.overlap(candidate, box(clear)));
+        assertFalse(WarpArrivals.overlap(box(clear), box(moved)));
+    }
+
+    @Test
     void aHullStandingInHerPlaceStepsHerAsideButNeverOntoAnotherArrival() {
         WarpArrivals arrivals = new WarpArrivals();
         ShipKey first = new ShipKey(1);
