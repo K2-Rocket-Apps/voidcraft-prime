@@ -44,6 +44,36 @@ class HookMemoryTest {
     private long step;
     private LiveContact contact;
 
+    @Test
+    void mergingHooksPreservesTheDeepBitesOwnRemainingWorkAndAnchors() {
+        HookList hooks = new HookList();
+        Hook deep = new Hook();
+        deep.first = new BlockCell(0, 0, 0);
+        deep.second = new BlockCell(5, 0, 0);
+        deep.depth = 0.2;
+        deep.area = 0.5;
+        deep.firstDrives = true;
+        deep.way = new double[] {1, 0, 0};
+        deep.place = new double[] {1, 0.5, 0.5};
+        deep.deepest = new double[] {5.2, 0.5, 0.5};
+        Hook shallow = deep.copy();
+        shallow.first = new BlockCell(1, 0, 0);
+        shallow.firstDrives = false;
+        shallow.area = 0.01;
+        shallow.depth = 0.01;
+        shallow.taken = 16_000;
+        hooks.add(deep);
+        hooks.add(shallow);
+        hooks.lost(true, deep.first, hook -> shallow.first);
+        assertEquals(1, hooks.size());
+        Hook left = hooks.iterator().next();
+        assertEquals(0.2, left.depth);
+        assertEquals(0.5, left.area);
+        assertEquals(0, left.taken);
+        assertTrue(left.firstDrives);
+        assertEquals(shallow.first, left.first);
+    }
+
     private static RegionSolver solver() {
         return new RegionSolver(RegionConfig.STANDARD, TABLE, GroundSource.space());
     }

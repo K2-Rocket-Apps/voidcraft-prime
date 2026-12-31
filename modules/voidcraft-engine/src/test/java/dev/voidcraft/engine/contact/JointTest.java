@@ -48,6 +48,15 @@ class JointTest {
     }
 
     @Test
+    void aSaveAfterRemovingTheBargeDoesNotNeedHerOrHerLine() {
+        EngineRegion region = tug(0);
+        region.step(StepInput.NONE.with(List.of(line(1e6))));
+        assertTrue(region.remember(ONE).values().stream().anyMatch(value -> value.what().equals("tied by")));
+        region.remove(TWO);
+        assertTrue(region.remember(ONE).values().stream().noneMatch(value -> value.what().equals("tied by")));
+    }
+
+    @Test
     void aSlackTowDoesNotKeepAnOldImpactAlive() {
         EngineRegion region = region(GroundSource.space());
         Small.add(region, ONE, BodyKind.HULL, box(ARMOR, 1, 1, 1), at(0, 0, 0, 0));
