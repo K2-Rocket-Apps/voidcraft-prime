@@ -134,6 +134,26 @@ public final class ScenarioHulls {
             List.of(new BlockCell(2, 3, 3), new BlockCell(10, 3, 3));
 
     /**
+     * Six manoeuvring thrusters on her port trunk ({@code x = 10}, the side away from the raiders), each beside one of
+     * its conduits, that let ALL STOP hold her in space. Every other nozzle she has pushes along her own z, so nothing
+     * pushed her across her x or y or made a couple about her z: live on 2026-12-31 she came out of her turn onto
+     * Raider B drifting 0.096 m/s along her +x and rolling at 0.0012 rad/s, ALL STOP asked for 206 kN against the
+     * drift and a growing roll torque, and the allocator answered INFEASIBLE with nothing delivered for 30 s. Her
+     * spinal mount looks along her -x, so that drift is a drift in range, and the believed point her torpedoes steer
+     * at moved a cell between salvos. A pair pushes along x a little below her centre of mass and another a little
+     * above it, so between them they give her pure x force or a pure couple about z; a third pair pushes up and down.
+     * The yaw and pitch they leave her main engines and astern thrusters take out. Each is exhausting the way it
+     * names and pushes the other way (ADR-0046).
+     */
+    public static final Map<BlockCell, BlockFacing> PATROL_STATION_THRUSTERS = Map.of(
+            new BlockCell(10, 5, 1), BlockFacing.EAST,
+            new BlockCell(10, 5, 3), BlockFacing.WEST,
+            new BlockCell(10, 9, 1), BlockFacing.EAST,
+            new BlockCell(10, 9, 3), BlockFacing.WEST,
+            new BlockCell(10, 7, 1), BlockFacing.DOWN,
+            new BlockCell(10, 7, 3), BlockFacing.UP);
+
+    /**
      * Two more layers of armour outboard of her starboard skin, from her keel to Deck 6 and along her engine room. The
      * raiders lie to starboard, and a guided round steers at her centre of mass, which her main engines are level
      * with: through a skin two blocks thick their torpedoes reached all four engines inside one turn onto Raider B
@@ -146,6 +166,7 @@ public final class ScenarioHulls {
     /**
      * @return the patrol ship's blueprint, relative to the hull origin
      * @see #PATROL_ASTERN_THRUSTERS
+     * @see #PATROL_STATION_THRUSTERS
      * @see #PATROL_BELT_LOW
      */
     public static Blueprint patrolWarship() {
@@ -155,6 +176,8 @@ public final class ScenarioHulls {
             // Exhausting toward the bow, it pushes her astern (ADR-0046).
             ship.set(thruster, ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.SOUTH);
         }
+        PATROL_STATION_THRUSTERS.forEach((cell, exhaust) ->
+                ship.set(cell, ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, exhaust));
         return ship;
     }
 

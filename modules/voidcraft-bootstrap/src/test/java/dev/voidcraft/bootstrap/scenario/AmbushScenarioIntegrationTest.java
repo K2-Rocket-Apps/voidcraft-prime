@@ -25,6 +25,8 @@ import org.junit.jupiter.params.provider.EnumSource;
 /** ADR-0058: {@code scenario ambush} from one command to a disabled raider, in-process. */
 class AmbushScenarioIntegrationTest {
 
+    /** Valkyrien Skies' physics steps a server tick: 60 Hz under a 20 Hz server. */
+    static final int LIVE_PHYSICS_STEPS = 3;
     private static final UUID PLAYER = UUID.fromString("00000000-0000-0000-0000-00000000a058");
 
     /**
@@ -33,6 +35,7 @@ class AmbushScenarioIntegrationTest {
      */
     private static final Pattern A_ROUND_MET_A_CHARGED_FACE =
             Pattern.compile("(?m)^\\[AMBUSH] (Warden|Raider A|Raider B) [A-Z]+ shield struck by projectile$");
+    private static final Pattern SALVO = Pattern.compile("(?m)^\\[AMBUSH] Warden: salvo \\d+ at Raider B$");
 
     /**
      * The whole fight, asked for in the overworld: two raiders' hits on the Warden, rounds in the air together, Next
@@ -80,6 +83,10 @@ class AmbushScenarioIntegrationTest {
     private static void assertDisabled(Fight fight) {
         assertEquals(ScenarioLifecycle.COMPLETED, fight.run.lifecycle(), fight.run.failure() + "\n"
                 + fight.transcript);
+        // A fight one shallow hit from failing is not a won fight: she must have two salvos to spare.
+        long salvos = SALVO.matcher(fight.transcript).results().count();
+        assertTrue(salvos <= AmbushScenario.MAX_SALVOS_AT_B - 2, "she needed " + salvos + " of "
+                + AmbushScenario.MAX_SALVOS_AT_B + " salvos at Raider B\n" + fight.transcript);
         assertTrue(fight.run.outcome().contains("Raider B DISABLED"), fight.run.outcome());
         DogfightScenarioIntegrationTest.assertBeats(fight.stage, "spinal mount bears on Raider B",
                 "Launch - refused at the console, NO_DESIGNATION");
@@ -87,6 +94,47 @@ class AmbushScenarioIntegrationTest {
         // while the Warden's pilot is bringing her mount onto B.
         assertTrue(fight.roundsLaunchedWhileSheTurned > 0,
                 "no raider launched a round while the Warden turned onto Raider B\n" + fight.transcript);
+        fight.clear();
+    }
+
+    /**
+     * After her turn onto B, ALL STOP holds her: she comes out of it drifting and rolling as the live Warden did
+     * ({@link Variation#DRIFTING_AS_LIVE}), and ten seconds later she neither drifts nor rolls (her yaw is her
+     * pilot's, who trims it onto B before each salvo). Her spinal mount looks along her own x, so a drift along it is
+     * a drift in range, and a guided round steers at a belief her sensors snap to a grid whose size follows the range
+     * (SensorSweep.estimateOf): live, the range opened 0.6 m a salvo, the believed point jumped a whole cell between
+     * salvos 2 and 3 and again between 4 and 5, and each new aim began a new hole. Before her fit had thrusters
+     * across her x and y and a couple about her z, ALL STOP asked for all of it and the allocator answered INFEASIBLE
+     * with nothing delivered (live, 2026-12-31).
+     */
+    @Test
+    void allStopHoldsHerAfterHerTurn() {
+        Fight fight = Fight.fought(Variation.DRIFTING_AS_LIVE);
+        assertTrue(fight.speedAfterTurn <= 0.01, "she still drifts at " + fight.speedAfterTurn + " m/s "
+                + Fight.AFTER_TURN_TICKS + " ticks after her turn");
+        assertTrue(fight.tumbleAfterTurn <= 0.0002, "she still rolls or pitches at " + fight.tumbleAfterTurn + " rad/s "
+                + Fight.AFTER_TURN_TICKS + " ticks after her turn");
+        fight.clear();
+    }
+
+    /**
+     * The harness weighs Raider B where the engine did. Her torpedoes steer at her centre of mass, and on 2026-12-31
+     * the live ambush logged it (with {@code -Dvoidcraft.bridgeDiagnostics=true}, before any hit) 0.75 m, 0.51 m and
+     * 1.03 m from the cell of her first reactor core. The harness's uniform 500 kg put it 0.04, 1.88 and 1.00 from
+     * it, and every in-process torpedo landed elsewhere than the game's.
+     */
+    @Test
+    void raiderBIsWeighedWhereTheEngineWeighedHer() {
+        Fight fight = Fight.fought(Variation.AS_WRITTEN, FakeShipWorld.OVERWORLD, Fight::fighting);
+        ScenarioShip raiderB = fight.run.context().ships().stream()
+                .filter(ship -> ship.name().equals(AmbushScenario.RAIDER_B)).findFirst().orElseThrow();
+        dev.voidcraft.model.space.BlockCell core = fight.harness.world.placedBlocks(raiderB.key()).entrySet()
+                .stream().filter(block -> block.getValue().path().equals("reactor_core")).map(Map.Entry::getKey)
+                .min(java.util.Comparator.comparingInt(dev.voidcraft.model.space.BlockCell::z)).orElseThrow();
+        dev.voidcraft.model.space.ModelPoint centre = fight.harness.world.frameOf(raiderB.key()).modelAnchor();
+        assertEquals(0.75, centre.x() - core.x(), 0.01, "x from her first reactor core");
+        assertEquals(0.51, centre.y() - core.y(), 0.01, "y from her first reactor core");
+        assertEquals(1.03, centre.z() - core.z(), 0.01, "z from her first reactor core");
         fight.clear();
     }
 
@@ -154,39 +202,98 @@ class AmbushScenarioIntegrationTest {
                 new ScenarioDamageLedger.Tally(blocks, blocks, strikes, blocks, "", 0L));
     }
 
-    /** What may differ between two runs of the ambush; yaw in Minecraft's convention, 0 facing south. */
+    /**
+     * What may differ between two runs of the ambush; yaw in Minecraft's convention, 0 facing south.
+     *
+     * <p>Each is flown at the live game's rate, {@link AmbushScenarioIntegrationTest#LIVE_PHYSICS_STEPS} physics steps
+     * a server tick, but for {@link #ONE_PHYSICS_STEP}. The fake integrates 1/60 s a step, so at the harness's
+     * default of one a tick her hull moves at a third of its live speed while the raiders fire at their live rate:
+     * under {@link #BLOCK_INERTIA} at one step (2026-12-31) her yaw rate read 2.8 degrees a second while her pose
+     * turned 0.93, her 24.7 degree turn onto B took 47 s, and return torpedoes struck her sixteen times in it.
+     */
     enum Variation {
-        AS_WRITTEN(0.5, 0.5, 0f, 1, false),
-        ELSEWHERE_FACING_EAST(512.5, -384.5, -90f, 1, false),
-        FACING_NORTH(0.5, 0.5, 180f, 1, false),
-        THREE_PHYSICS_STEPS(0.5, 0.5, 0f, 3, false),
-        ENGINE_MASSES(0.5, 0.5, 0f, 1, true),
-        ALL_TOGETHER(-1_024.5, 2_048.5, 90f, 3, true);
+        AS_WRITTEN(0.5, 0.5, 0f, LIVE_PHYSICS_STEPS, false, false),
+        ELSEWHERE_FACING_EAST(512.5, -384.5, -90f, LIVE_PHYSICS_STEPS, false, false),
+        FACING_NORTH(0.5, 0.5, 180f, LIVE_PHYSICS_STEPS, false, false),
+        /** The harness's default of one physics step a tick: her hull answers at a third of its live speed. */
+        ONE_PHYSICS_STEP(0.5, 0.5, 0f, 1, false, false),
+        BLOCK_INERTIA(0.5, 0.5, 0f, LIVE_PHYSICS_STEPS, true, false),
+        /**
+         * She comes out of her turn onto B drifting and rolling, as the live game's Warden did and the fake's does
+         * not. On 2026-12-31 (`inspect flight` every 3 s under ALL STOP, after her turn) she held
+         * {@code v (+0.096, +0.023, +0.045)} m/s at heading 24.9 degrees, which is 0.096 m/s along her own +x (her
+         * spinal mount looks along -x, so straight away from B) and 0.023 m/s up, and rolled at a steady
+         * 0.0012 rad/s: her yaw is made with a net push along her own z, and the turn swings it sideways.
+         */
+        DRIFTING_AS_LIVE(0.5, 0.5, 0f, LIVE_PHYSICS_STEPS, false, true),
+        ALL_TOGETHER(-1_024.5, 2_048.5, 90f, LIVE_PHYSICS_STEPS, true, true);
 
         private final double x;
         private final double z;
         private final float yaw;
         private final int physicsSteps;
-        private final boolean engineMasses;
+        private final boolean blockInertia;
+        private final boolean drifts;
 
-        Variation(double x, double z, float yaw, int physicsSteps, boolean engineMasses) {
+        Variation(double x, double z, float yaw, int physicsSteps, boolean blockInertia, boolean drifts) {
             this.x = x;
             this.z = z;
             this.yaw = yaw;
             this.physicsSteps = physicsSteps;
-            this.engineMasses = engineMasses;
+            this.blockInertia = blockInertia;
+            this.drifts = drifts;
+        }
+
+        /** How fast the live Warden drifted along her own +x after her turn, and up, metres a second. */
+        static final double DRIFT_ACROSS = 0.096;
+        static final double DRIFT_UP = 0.023;
+        /** How fast she rolled about her own z, radians a second. */
+        static final double ROLL = 0.0012;
+
+        /**
+         * Once, as she first comes out of her turn onto B, the drift and roll the live Warden came out of it with.
+         *
+         * @return whether it was given
+         */
+        boolean drift(ScenarioHarness harness, ScenarioRun run) {
+            if (!drifts) {
+                return false;
+            }
+            ScenarioShip warden = ship(run, AmbushScenario.WARDEN);
+            dev.voidcraft.model.space.ShipFrame frame = harness.world.frameOf(warden.key());
+            var kinematics = harness.world.state()
+                    .kinematicsOf(warden.handle(harness.world.directory()).orElseThrow()).orElseThrow();
+            dev.voidcraft.model.space.WorldVector across = frame.toWorld(
+                    new dev.voidcraft.model.space.ModelVector(DRIFT_ACROSS, 0.0, 0.0));
+            dev.voidcraft.model.space.WorldVector roll = frame.toWorld(
+                    new dev.voidcraft.model.space.ModelVector(0.0, 0.0, ROLL));
+            harness.world.setVelocities(warden.key(),
+                    kinematics.linearVelocityMetresPerSecond().plus(across)
+                            .plus(new dev.voidcraft.model.space.WorldVector(0.0, DRIFT_UP, 0.0)),
+                    kinematics.angularVelocityRadiansPerSecond().plus(roll));
+            return true;
+        }
+
+        private static ScenarioShip ship(ScenarioRun run, String name) {
+            return run.context().ships().stream().filter(ship -> ship.name().equals(name)).findFirst()
+                    .orElseThrow();
         }
 
         WorldPoint feet() {
             return new WorldPoint(x, FakeScenarioStage.SURFACE_Y + 1, z);
         }
 
+        /**
+         * Every variation weighs the hulls as the engine does ({@link ScenarioHarness#VS_MASSES}): the torpedoes
+         * steer at Raider B's centre of mass, so a harness that puts it elsewhere lands them elsewhere. Under the
+         * harness's uniform 500 kg her first torpedo struck a shield emitter and three conduits and the third took
+         * both generators; the live game's struck nothing until the fourth, and the sixth took the second generator
+         * (2026-12-31).
+         */
         void apply(ScenarioHarness harness) {
             harness.physicsStepsPerTick = physicsSteps;
-            if (engineMasses) {
-                harness.blockMass = ScenarioHarness.ENGINE_MASSES;
-                harness.blockInertia = true;
-            }
+            harness.blockMass = ScenarioHarness.VS_MASSES;
+            harness.blockInertia = blockInertia;
         }
     }
 
@@ -196,7 +303,10 @@ class AmbushScenarioIntegrationTest {
      * @param roundsLaunchedWhileSheTurned raider rounds first in flight while {@code warden-bears-on-b} was the step
      */
     record Fight(ScenarioHarness harness, FakeScenarioStage stage, ScenarioManager manager, ScenarioRun run,
-            String transcript, int roundsLaunchedWhileSheTurned) {
+            String transcript, int roundsLaunchedWhileSheTurned, double speedAfterTurn, double tumbleAfterTurn) {
+
+        /** How long after she first comes out of her turn onto B her speed and her pitch and roll rate are read. */
+        static final int AFTER_TURN_TICKS = 200;
 
         static Fight fought(Variation variation) {
             return fought(variation, FakeShipWorld.OVERWORLD, run -> run.lifecycle().ended());
@@ -223,10 +333,32 @@ class AmbushScenarioIntegrationTest {
             ScenarioRun run = manager.active().orElseThrow();
             Set<ProjectileKey> seen = new HashSet<>();
             int[] whileSheTurned = {0};
+            boolean[] turned = {false, false};
+            long[] cameOut = {-1};
+            double[] afterTurn = {Double.NaN, Double.NaN};
             ScenarioReadouts read = new ScenarioReadouts(harness.systems);
             harness.runUntil(manager, 12_000, () -> {
                 boolean turning = run.currentStep().map(step -> step.label().equals("warden-bears-on-b"))
                         .orElse(false);
+                if (turning) {
+                    turned[0] = true;
+                } else if (turned[0] && !turned[1]) {
+                    turned[1] = true;
+                    cameOut[0] = run.elapsedTicks();
+                    variation.drift(harness, run);
+                }
+                if (cameOut[0] >= 0 && Double.isNaN(afterTurn[0])
+                        && run.elapsedTicks() - cameOut[0] >= AFTER_TURN_TICKS) {
+                    ScenarioShip warden = run.context().ships().stream()
+                            .filter(ship -> ship.name().equals(AmbushScenario.WARDEN)).findFirst().orElseThrow();
+                    afterTurn[0] = read.speed(warden);
+                    // Her pitch and roll rate: her pilot trims her yaw onto B before each salvo, and nobody asks
+                    // for either of these.
+                    dev.voidcraft.model.space.ModelVector spin = harness.world.frameOf(warden.key()).toModel(
+                            harness.world.state().kinematicsOf(warden.handle(harness.world.directory()).orElseThrow())
+                                    .orElseThrow().angularVelocityRadiansPerSecond());
+                    afterTurn[1] = Math.hypot(spin.x(), spin.z());
+                }
                 for (ScenarioShip ship : run.context().ships()) {
                     if (ship.name().equals(AmbushScenario.WARDEN)) {
                         continue;
@@ -241,7 +373,9 @@ class AmbushScenarioIntegrationTest {
             });
             String transcript = String.join("\n", stage.announcements());
             System.out.println("== " + variation + "\n" + transcript);
-            return new Fight(harness, stage, manager, run, transcript, whileSheTurned[0]);
+            System.out.println("== " + variation + " " + AFTER_TURN_TICKS + " ticks after her turn: "
+                    + afterTurn[0] + " m/s, pitch and roll " + afterTurn[1] + " rad/s");
+            return new Fight(harness, stage, manager, run, transcript, whileSheTurned[0], afterTurn[0], afterTurn[1]);
         }
 
         /**

@@ -143,7 +143,13 @@ The *Warden* is on patrol: the dogfight's fitted hull with two more manoeuvring 
 push her astern, and two more layers of armour outboard of her starboard skin along her engine room
 (`ScenarioHulls.patrolWarship`). Every other nozzle pushes her forward, so without the astern pair
 nothing stops a turn once her starboard engines are shot off, and without the belt the raiders'
-guided rounds, which steer at her centre of mass, reach her engines within one turn.
+guided rounds, which steer at her centre of mass, reach her engines within one turn. Six more
+manoeuvring thrusters on her port trunk push across her and up and down, and make a couple about
+her keel (`ScenarioHulls.PATROL_STATION_THRUSTERS`), so that ALL STOP holds her after each turn.
+Without them she came out of her first turn drifting 0.1 m/s away from Raider B and rolling, ALL
+STOP asked for both to be taken out and nothing she had could do it, the range opened 0.6 m a salvo,
+and her torpedoes' aim point jumped from one hole to a new one twice: live she needed all six
+salvos. With them she stops within six seconds of her turn and needs four.
 *Raider A* stands 190 m off her starboard beam with
 its spinal mount on her Deck 6; *Raider B* stands 190 m out, 28 degrees round toward her stern, where
 its guided rounds have to turn in. Her array plots both contacts. Both raiders lock her and open
@@ -186,6 +192,14 @@ a shot is counted only if the plan it caused committed; and at least two rounds 
 The run fails if either raider's hits never land. The outcome names the shield regions each
 raider struck; at 28 degrees both usually strike the Warden's STARBOARD region, and the scenario reports
 that rather than claiming otherwise.
+
+With `-Dvoidcraft.bridgeDiagnostics=true` the logger `voidcraft/scenario-damage` writes, at `INFO`
+(otherwise `DEBUG`), one `hit` line for every hit on a scenario's ship (its kind and cause, the
+impact, origin and blast in her own cells, her centre of mass and pose), one `plan` line for what it
+cut (blocks removed and their box, each component struck with its health before and after, the
+energy), and, before each salvo at Raider B is assessed, one `aim salvo N at B` line: where the
+Warden's lock believes Raider B is against her true centre of mass, the range, the solution's sigma
+and quality. It is how a live fight and an in-process one are compared hit by hit.
 
 ## Damage Control
 
