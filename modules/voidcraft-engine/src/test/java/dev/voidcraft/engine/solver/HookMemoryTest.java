@@ -1,0 +1,362 @@
+package dev.voidcraft.engine.solver;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.engine.RegionConfig;
+import dev.voidcraft.engine.body.BodyId;
+import dev.voidcraft.engine.body.BodyKind;
+import dev.voidcraft.engine.body.BodyMotion;
+import dev.voidcraft.engine.body.BodyStart;
+import dev.voidcraft.engine.body.EngineBody;
+import dev.voidcraft.engine.contact.EnergyLine;
+import dev.voidcraft.engine.contact.Joint;
+import dev.voidcraft.engine.contact.LossCause;
+import dev.voidcraft.engine.event.Change;
+import dev.voidcraft.engine.ground.GroundSource;
+import dev.voidcraft.engine.lab.LabHull;
+import dev.voidcraft.engine.lab.LabTables;
+import dev.voidcraft.engine.lab.Turn;
+import dev.voidcraft.engine.material.MaterialTable;
+import dev.voidcraft.engine.memory.MemoryReader;
+import dev.voidcraft.engine.memory.MemoryValue;
+import dev.voidcraft.engine.memory.MemoryWriter;
+import dev.voidcraft.engine.memory.Remembered;
+import dev.voidcraft.engine.rule.BreakRules;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/** Two hulls that are pulled out of each other are saved in the middle of it, and go on from what was written out. */
+class HookMemoryTest {
+
+    private static final MaterialTable TABLE = LabTables.named(LabTables.TODAY);
+    private static final BodyId ONE = new BodyId(1);
+    private static final BodyId TWO = new BodyId(2);
+
+    private RegionSolver solver;
+    private List<EngineBody> bodies;
+    private long step;
+    private LiveContact contact;
+
+    @Test
+    void mergingHooksPreservesTheDeepBitesOwnRemainingWorkAndAnchors() {
+        HookList hooks = new HookList();
+        Hook deep = new Hook();
+        deep.first = new BlockCell(0, 0, 0);
+        deep.second = new BlockCell(5, 0, 0);
+        deep.depth = 0.2;
+        deep.area = 0.5;
+        deep.firstDrives = true;
+        deep.way = new double[] {1, 0, 0};
+        deep.place = new double[] {1, 0.5, 0.5};
+        deep.deepest = new double[] {5.2, 0.5, 0.5};
+        Hook shallow = deep.copy();
+        shallow.first = new BlockCell(1, 0, 0);
+        shallow.firstDrives = false;
+        shallow.area = 0.01;
+        shallow.depth = 0.01;
+        shallow.taken = 16_000;
+        hooks.add(deep);
+        hooks.add(shallow);
+        hooks.lost(true, deep.first, hook -> shallow.first);
+        assertEquals(1, hooks.size());
+        Hook left = hooks.iterator().next();
+        assertEquals(0.2, left.depth);
+        assertEquals(0.5, left.area);
+        assertEquals(0, left.taken);
+        assertTrue(left.firstDrives);
+        assertEquals(shallow.first, left.first);
+    }
+
+    @Test
+    void aHookCannotKeepItsDepthAfterLosingOneEndAndSlidingClear() {
+        Mover first = new Mover(box(ONE, new WorldPoint(0.3, 0, -5), Rotation.IDENTITY, WorldVector.ZERO),
+                0, Outside.NONE, false);
+        Mover second = new Mover(box(TWO, WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO),
+                1, Outside.NONE, false);
+        LiveContact caught = new LiveContact(contact.id, contact.answer);
+        Hook hook = new Hook();
+        hook.first = new BlockCell(0, 0, 4);
+        hook.firstDrives = true;
+        hook.area = 1;
+        hook.depth = 0.1;
+        hook.way = new double[] {0, 0, 1};
+        hook.place = new double[] {0.5, 0.5, 5};
+        hook.deepest = new double[] {0.5, 0.5, 0};
+        caught.hooks.add(hook);
+        Hooks hooks = new Hooks(new Giving(new Materials(TABLE), new BreakRules(
+                new TreeMap<>(), new TreeMap<>(), Map.of())));
+        hooks.add(new Touching(first, second, caught), new PushSolve(new Mover[] {first, second}), RegionConfig.STEP);
+        assertTrue(caught.hooks.isEmpty());
+    }
+
+    @Test
+    void aToothMovingBackIntoTheBiteCanBrakeForTheWholeStep() {
+        Mover first = new Mover(box(ONE, new WorldPoint(0.224, 0, -5), Rotation.IDENTITY, WorldVector.ZERO),
+                0, Outside.NONE, false);
+        Mover second = new Mover(box(TWO, WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO),
+                1, Outside.NONE, false);
+        first.index = 0;
+        second.index = 1;
+        LiveContact caught = new LiveContact(contact.id, contact.answer);
+        Hook hook = new Hook();
+        hook.first = new BlockCell(0, 0, 4);
+        hook.second = new BlockCell(0, 0, 0);
+        hook.firstDrives = true;
+        hook.area = 1;
+        hook.depth = 0.225;
+        hook.way = new double[] {0, 0, 1};
+        hook.place = new double[] {0.5, 0.5, 5};
+        hook.deepest = new double[] {0.5, 0.5, 0};
+        caught.hooks.add(hook);
+        Hooks hooks = new Hooks(new Giving(new Materials(TABLE), new BreakRules(
+                new TreeMap<>(), new TreeMap<>(), Map.of())));
+        PushSolve solve = new PushSolve(new Mover[] {first, second});
+        hooks.add(new Touching(first, second, caught), solve, RegionConfig.STEP);
+        double full = solve.most[0];
+        assertTrue(full > 0);
+        // One millimetre from the rim. Heading back into the plate or across the
+        // chord, the point has at least 21 mm to go. Heading out it has just 1.
+        first.before[0] = first.after[0] = -1;
+        hooks.limit(solve);
+        assertEquals(full, solve.most[0], 1e-7);
+        first.before[0] = first.after[0] = 0;
+        first.before[1] = first.after[1] = 1;
+        hooks.limit(solve);
+        assertEquals(full, solve.most[0], 1e-7);
+        first.before[1] = first.after[1] = 0;
+        first.before[0] = first.after[0] = 1;
+        hooks.limit(solve);
+        assertEquals(full * 0.001 / RegionConfig.STEP, solve.most[0], 1e-7);
+    }
+
+    @Test
+    void aTwistCanPullTheEdgesClearOfTheBite() {
+        // Leave a gap between the faces to isolate the hooks from further crushing at the edges.
+        LabHull hull = LabHull.box("plate", LabTables.block("voidcraft:hull_plating"), 1, 1, 1);
+        EngineBody first = new EngineBody(BodyStart.hull(ONE, hull.with(TABLE),
+                new BodyMotion(new WorldPoint(0, 0, -1.01), Rotation.IDENTITY, WorldVector.ZERO,
+                        new WorldVector(0, 0, 20))), TABLE);
+        EngineBody second = new EngineBody(BodyStart.hull(TWO, hull.with(TABLE),
+                new BodyMotion(WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO,
+                        new WorldVector(0, 0, -20))), TABLE);
+        LiveContact caught = new LiveContact(contact.id, contact.answer);
+        Hook hook = new Hook();
+        hook.first = new BlockCell(0, 0, 0);
+        hook.second = hook.first;
+        hook.firstDrives = true;
+        hook.area = 1;
+        hook.depth = 0.225;
+        hook.way = new double[] {0, 0, 1};
+        hook.place = new double[] {0.5, 0.5, 1};
+        hook.deepest = new double[] {0.5, 0.5, -0.01};
+        caught.hooks.add(hook);
+        RegionSolver next = solver();
+        next.book.keep(caught);
+        List<EngineBody> after = run(next, List.of(first, second), 1, 6);
+        // The .225 m bite has run out after the samples at radius sqrt(1/6)
+        // turn through 2 asin(.225 / (2 r)). Even along the arc this takes under 42 kJ.
+        double spin = after.get(0).motion().spin().z();
+        double work = 1000.0 / 6 * (400 - spin * spin);
+        assertTrue(work > 30_000 && work < 42_000, "work against twisting " + work);
+        assertTrue(spin > 10);
+    }
+
+    @Test
+    void aSlackTowCannotPayForAnotherShipsImpact() {
+        BodyId third = new BodyId(3);
+        LabHull beam = LabHull.box("beam", LabTables.block("voidcraft:capital_armor"), 33, 1, 2);
+        LabHull post = LabHull.box("post", LabTables.block("voidcraft:hull_plating"), 1, 1, 170);
+        WorldVector speed = new WorldVector(0, 0, 80);
+        EngineBody first = new EngineBody(BodyStart.hull(ONE, beam.with(TABLE),
+                new BodyMotion(new WorldPoint(-16, 0, -2.01), Rotation.IDENTITY, speed, WorldVector.ZERO)), TABLE);
+        EngineBody second = new EngineBody(new BodyStart(TWO, BodyKind.FIXED, post.with(TABLE),
+                BodyMotion.still(WorldPoint.ORIGIN, Rotation.IDENTITY), List.of(), List.of()), TABLE);
+        EngineBody barge = new EngineBody(BodyStart.hull(third, beam.with(TABLE),
+                new BodyMotion(new WorldPoint(-16, 0, -100), Rotation.IDENTITY,
+                        speed.scaled(-1), WorldVector.ZERO)), TABLE);
+        BlockCell end = new BlockCell(0, 0, 0);
+        ModelPoint middle = new ModelPoint(0.5, 0.5, 0.5);
+        Joint slack = Joint.tow(new Joint.Anchor(ONE, end, middle), new Joint.Anchor(third, end, middle), 500, 1e6);
+        RegionSolver next = solver();
+        LiveContact past = new LiveContact(next.book.next(1, 3), contact.answer);
+        past.quiet = 1;
+        past.hit = 400e6;
+        next.book.keep(past);
+        BreakRules rules = new BreakRules(new TreeMap<>(), new TreeMap<>(), Map.of());
+        List<EngineBody> all = List.of(first, second, barge);
+        for (long tick = 1; tick <= 15; tick++) {
+            RegionSolver.Outcome after = next.step(new RegionSolver.Input(tick, all, Map.of(), Set.of(),
+                    Map.of(), Map.of(), Set.of(), Set.of(), 3, rules, false, List.of(), List.of(slack)));
+            assertEquals(-80.0, after.bodies().get(third).motion().velocity().z(), 1e-9, "step " + tick);
+            for (Change change : after.changes()) {
+                if (change instanceof Change.Split split && split.parent().equals(ONE)) {
+                    assertEquals(TWO, split.brokenBy().orElseThrow());
+                    return;
+                }
+            }
+            all = List.copyOf(after.bodies().values());
+        }
+        throw new AssertionError("the beam did not snap across the post");
+    }
+
+    @Test
+    void twoTeethShareTheLastWorkOfOnePlate() {
+        EngineBody teeth = new EngineBody(BodyStart.hull(ONE,
+                LabHull.box("teeth", LabTables.block("voidcraft:capital_armor"), 2, 1, 1).with(TABLE),
+                new BodyMotion(new WorldPoint(-0.5, 0, -1), Rotation.IDENTITY,
+                        new WorldVector(0, 0, -10), WorldVector.ZERO)), TABLE);
+        EngineBody plate = new EngineBody(BodyStart.hull(TWO,
+                LabHull.box("plate", LabTables.block("voidcraft:hull_plating"), 1, 1, 1).with(TABLE),
+                new BodyMotion(WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO, WorldVector.ZERO)), TABLE);
+        plate.damage(0, 0, 0, 0.9999, 0);
+        LiveContact caught = new LiveContact(contact.id, contact.answer);
+        for (int x = 0; x < 2; x++) {
+            Hook hook = new Hook();
+            hook.first = new BlockCell(x, 0, 0);
+            hook.second = new BlockCell(0, 0, 0);
+            hook.firstDrives = true;
+            hook.area = 0.5;
+            hook.depth = 0.2;
+            hook.way = new double[] {0, 0, 1};
+            hook.place = new double[] {0.75 + 0.5 * x, 0.5, 1};
+            hook.deepest = new double[] {0.25 + 0.5 * x, 0.5, 0};
+            caught.hooks.add(hook);
+        }
+        RegionSolver next = solver();
+        next.book.keep(caught);
+        BreakRules rules = new BreakRules(new TreeMap<>(), new TreeMap<>(), Map.of());
+        RegionSolver.Outcome after = next.step(new RegionSolver.Input(1, List.of(teeth, plate), Map.of(), Set.of(),
+                Map.of(), Map.of(), Set.of(), Set.of(), 2, rules, false, List.of(), List.of()));
+        // Both teeth pull through the same distance until the plate's last 0.01% of 4 MJ is spent.
+        assertEquals(400, after.groups().get(0).ledger().spent(EnergyLine.TEARING), 1);
+        assertEquals(1, after.bodies().size());
+    }
+
+    private static RegionSolver solver() {
+        return new RegionSolver(RegionConfig.STANDARD, TABLE, GroundSource.space());
+    }
+
+    private static EngineBody box(BodyId id, WorldPoint at, Rotation turn, WorldVector speed) {
+        LabHull hull = LabHull.box("box", LabTables.block("voidcraft:hull_plating"), 5, 5, 5);
+        return new EngineBody(BodyStart.hull(id, hull.with(TABLE), new BodyMotion(at, turn, speed,
+                WorldVector.ZERO)), TABLE);
+    }
+
+    /** Lets some steps go by and gives the bodies as they are then. */
+    private static List<EngineBody> run(RegionSolver solver, List<EngineBody> bodies, long from, int steps) {
+        BreakRules rules = new BreakRules(new TreeMap<>(), new TreeMap<>(), Map.of());
+        List<EngineBody> now = bodies;
+        for (int at = 0; at < steps; at++) {
+            now = List.copyOf(solver.step(new RegionSolver.Input(from + at, now, Map.of(), Set.of(), Map.of(),
+                    Map.of(), Set.of(), Set.of(), 2, rules, false, List.of(), List.of())).bodies().values());
+        }
+        return now;
+    }
+
+    private static LiveContact contact(RegionSolver solver, List<EngineBody> bodies) {
+        return solver.book.get(new Mover(bodies.get(0), 0, Outside.NONE, false),
+                new Mover(bodies.get(1), 1, Outside.NONE, false));
+    }
+
+    /** One flies into the other a little askew. Then the other gets away at 5 m/s, and the hooks pull on her. */
+    @BeforeEach
+    void inTheMiddleOfAPull() {
+        solver = solver();
+        bodies = run(solver, List.of(box(ONE, new WorldPoint(0.3, 0.2, -5.5), Turn.about(0, 0, 1, 7),
+                new WorldVector(0, 0, 40)), box(TWO, new WorldPoint(0, 0, 0), Rotation.IDENTITY, WorldVector.ZERO)),
+                1, 30);
+        EngineBody other = bodies.get(1).fork();
+        other.motion(new BodyMotion(other.motion().pivot(), other.motion().rotation(),
+                other.motion().velocity().plus(new WorldVector(0.5, 0, 5)), new WorldVector(0.2, 0.1, 0)));
+        bodies = run(solver, List.of(bodies.get(0), other), 31, 2);
+        step = 33;
+        contact = contact(solver, bodies);
+        assertTrue(contact.hooks.size() > 9, "there are only " + contact.hooks.size() + " hooks");
+        assertTrue(contact.hooks.stream().anyMatch(hook -> hook.taken > 0.0), "nothing pulls");
+    }
+
+    /** Everything there is of the contact but the hooks, and those only from what was written. */
+    private RegionSolver readBack(List<Remembered> written) {
+        LiveContact read = contact.copy();
+        read.hooks.clear();
+        HookMemory.read(read, written);
+        RegionSolver next = solver();
+        next.book.keep(read);
+        return next;
+    }
+
+    @Test
+    void thePullGoesOnWithTheSameBits() {
+        List<EngineBody> read = run(readBack(HookMemory.write(contact)), bodies, step, 40);
+        List<EngineBody> kept = run(solver, bodies, step, 40);
+        for (int at = 0; at < kept.size(); at++) {
+            assertEquals(kept.get(at).motion(), read.get(at).motion());
+        }
+    }
+
+    /** A place and a way of a hook belong to a ship, so they turn and move with her without being touched. */
+    @Test
+    void thePullGoesOnTurnedAndSomewhereElse() {
+        Rotation turn = Turn.about(1, 2, -1, 73);
+        WorldVector shift = new WorldVector(310, -45, 77);
+        List<EngineBody> moved = new ArrayList<>();
+        for (EngineBody body : bodies) {
+            EngineBody copy = body.fork();
+            BodyMotion motion = body.motion();
+            copy.motion(new BodyMotion(moved(motion.pivot(), turn, shift), Vec.times(turn, motion.rotation()),
+                    turned(motion.velocity(), turn), turned(motion.spin(), turn)));
+            moved.add(copy);
+        }
+        List<Remembered> written = HookMemory.write(contact);
+        assertTrue(written.stream().allMatch(value -> value.value() instanceof MemoryValue.Plain
+                || value.value() instanceof MemoryValue.InShip));
+        moved = run(readBack(written), moved, step, 40);
+        List<EngineBody> kept = run(solver, bodies, step, 40);
+        for (int at = 0; at < kept.size(); at++) {
+            assertEquals(0, moved(kept.get(at).motion().pivot(), turn, shift).minus(moved.get(at).motion().pivot())
+                    .length(), 1e-6);
+            assertEquals(0, turned(kept.get(at).motion().velocity(), turn).minus(moved.get(at).motion().velocity())
+                    .length(), 1e-6);
+        }
+    }
+
+    private static WorldPoint moved(WorldPoint point, Rotation turn, WorldVector shift) {
+        return WorldPoint.ORIGIN.plus(turned(point.minus(WorldPoint.ORIGIN), turn)).plus(shift);
+    }
+
+    private static WorldVector turned(WorldVector way, Rotation turn) {
+        return turn.rotate(new ModelVector(way.x(), way.y(), way.z()));
+    }
+
+    /** Blocks that wait to come off are written down in their order. One that is gone by then is left out. */
+    @Test
+    void blocksThatWaitAreReadBack() {
+        contact.waiting.add(new LiveContact.Waiting(true, new BlockCell(4, 4, 3), LossCause.CRUSHED, 7));
+        contact.waiting.add(new LiveContact.Waiting(false, new BlockCell(2, 4, 4), LossCause.TORN, 3));
+        contact.waiting.add(new LiveContact.Waiting(true, new BlockCell(9, 9, 9), LossCause.CRUSHED, 3));
+        contact.crowded = true;
+        MemoryWriter out = new MemoryWriter();
+        solver.write(out, bodies, step);
+        RegionSolver other = solver();
+        List<Runnable> deeds = new ArrayList<>();
+        other.read(new MemoryReader(out.values()), Map.of(ONE, bodies.get(0), TWO, bodies.get(1)), step, deeds);
+        assertTrue(other.book.pairs().isEmpty(), "reading alone changes nothing");
+        deeds.forEach(Runnable::run);
+        LiveContact read = contact(other, bodies);
+        assertEquals(contact.waiting.subList(0, 2), read.waiting);
+        assertTrue(read.crowded);
+        assertEquals(contact.hooks.size(), read.hooks.size());
+    }
+}

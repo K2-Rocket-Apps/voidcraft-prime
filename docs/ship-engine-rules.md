@@ -1,9 +1,11 @@
 # Ship engine rules
 
 The rules everyone building or using Voidcraft's own ship engine follows. The decision is
-[ADR-0183](decisions/0183-voidcraft-owns-its-ship-engine.md). **The game on `develop` still runs on
-Valkyrien Skies (VS) until Phase 8.** To change a rule, change this page and the record in the same pull request, before
-the code.
+[ADR-0183](decisions/0183-voidcraft-owns-its-ship-engine.md). **The game on `develop` runs on Valkyrien Skies (VS) until Phase 8.**
+The engine itself is being built in [`voidcraft-engine`](../modules/voidcraft-engine/README.md) (Phase 2, #1049),
+where only tests use it. That page describes the current progress. [How a contact works](ship-engine-contact.md) says how two bodies
+push each other and break. To change a rule, change this page and the record in the same
+pull request, before the code.
 
 Every number below is marked:
 

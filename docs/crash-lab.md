@@ -1,0 +1,130 @@
+# The crash lab
+
+The crash lab runs Voidcraft's own ship engine ([rules](ship-engine-rules.md),
+[ADR-0183](decisions/0183-voidcraft-owns-its-ship-engine.md)) with the real ships of the game and without the game. It
+puts bodies in a region, steps it, and judges every step. No Minecraft world, no server and no Valkyrien Skies take
+part. It is a set of tests and one print; nothing of it is in the jar a player gets.
+
+## How to run it
+
+| Command | What it does |
+|---|---|
+| `./gradlew :voidcraft-engine:test` | The unit tests of the engine, and the tests of the judge itself |
+| `./gradlew :test --tests '*crashlab*'` | **The sample.** A few small ships for every rule. It is part of `./gradlew build` and has to stay under a minute in total |
+| `./gradlew crashLabTest` | **The long runs**, tag `crashlab`, 4 GB heap: all 406 pairs, 200 angles of one pair, 10,000 steps on 2, 4 and 8 threads, ten minutes at rest for all 29 ships, and the capital ships. Not part of `build` |
+| `./gradlew crashLabTest -Pcrashlab.shard=2/8 --tests '*ShipPairCrashTest.everyPair'` | The second eighth of the 406 pairs, to split them over several runs |
+| `./gradlew crashLabPrint` | The print of every ship: weight, whether she floats and how deep she lies, keel, landing feet, the slowest hit that could snap her, depth in soil, lift in g and whether she tips over afloat. Beside it the head-on crash of two Endeavours for each version of the block table |
+| `./gradlew crashLabPrint -Pcrashlab.tables=today,B -Pcrashlab.ships=halcyon,strake` | The same for some versions and some ships |
+
+`-Pcrashlab.record=<folder>` with any of the last four writes a recording of every run that keeps one into that
+folder. Recordings of capital ships are big. Do not commit them.
+
+## What a run is
+
+- `Scene` holds everything a run starts from: the material table with its name and version, the limits of the region,
+  the bodies, the ground, the outside forces and which bodies are to meet. The same scene gives the same run.
+- `Approach` places two ships just before they touch: nose to nose, or at an angle chosen by a seed. A seed gives the
+  same start on every machine. `Landing` sets ships down on rock or on soil, alone or on the back of another one.
+- `CrashLab.run` steps the scene, records it and has it judged. `CrashLab.runBothWays` runs it a second time with the
+  ships named in the other order, which must tell the same story.
+- `CrashReport` is the verdict: when they met and how fast, how deep they drove into each other, how fast they came
+  apart, how many blocks were lost and when, and every sum that did not close.
+
+## The judge
+
+`CrashJudge` shares no code with the solver. It gets the start, and after each step the view and the list of changes.
+It keeps its own copy of every cell and does its own sums. It refuses a run when
+
+| Fault | Why |
+|---|---|
+| `WENT_THROUGH` | two blocks that are both still there were as good as in one place, also between two steps |
+| `OVERLAP` | two blocks overlap by more than a quarter of a block beyond what is visibly crushed |
+| `BOUNCED` | two bodies came apart faster than 5% of the speed they met at. Two ships are judged in every step after the first touch. A ship has come apart from the ground only while no block of hers touches it, and is measured by the speed she last hit it with, so rolling over an edge is no bounce |
+| `BROKE_TOO_LATE` | less than half of the damage came while they were closing |
+| `UNPAID_DAMAGE` | more than 5% of the damage slowed nobody |
+| `ENERGY`, `MOMENTUM` | more than 1% of what was at stake is missing or came from nowhere |
+| `CELLS_AND_WEIGHT` | the list of changes and the bodies do not say the same |
+| `ORDER` | the other order of the ships gave another crash |
+| `NOT_A_NUMBER` | a number is not finite |
+
+A ship may snap. Every part that has at least a quarter of her weight counts as her: it may not go through the other
+ship or its parts, and none of them may bounce. Two parts of one ship may fly apart as they like.
+
+Two that hang together after a crash off the middle may turn as one body. Then their middles come nearer and go away
+again, though nothing comes apart. So while two still push or pull on each other the judge works out how the two would
+move as one stiff body with all their momentum and spin (`AsOne`), and what that takes them apart is no bounce. From the
+step they let go in, all of it counts. As long as they hang together and turn fast enough to bounce if they let go, the
+lab looks on, for up to ten seconds more. The report names both numbers.
+
+`Overlap` is brute force on purpose: it tries every block of one body against the blocks around it in the other.
+
+Depth is how far both bows together have driven into each other along the line of flight: how far the two hulls reach
+past each other now, less how far they did when they first touched, with their outlines as they were at the start.
+
+## The ships
+
+`LabShips` calls the ship builders of the game, one for each of the 29 different ships, and turns each bow to +z.
+`LabShipsTest` compares them with a list another program made: blocks, weight, size and centre of mass.
+
+A ship is built on a plate of 7 x 7 stone blocks, and what the builder leaves of it is still under her today. The lab
+knows which cells those are, and `LabHull.withoutPlate()` takes off only them. Stone legs and stone ballast are blocks
+of the ship.
+
+`LabKeel` says by hand sum whether her lowest layer carries her on rock with a fifth to spare. It has to do that while
+she stays level: a keel that is strong at the bow and weak at the stern lets her tip over the stern, however much it
+holds in all (`keel` and `level` in the print). A ship that cannot is set down on `LabFeet`, and the run prints `FOR THE
+OWNER`. The legs of the feet are blocks too and weigh as much as the ship on a capital, so they are counted. `Seat`
+finds where on the back of a ship another one stands. Two Endeavours exactly above each other would tip: the blocks that
+touch are not under the upper one's centre of mass. Ten blocks further forward she stands, leaning. `Stack` says who
+stands on whom: her twin if there is a place, else a tow drone, else she stands on the drone.
+
+`LabFloat` says by hand sum how she swims, upright and with every door shut: what water cannot reach from outside
+keeps the water out. Lift in g is what her engines and thrusters that push up are rated for, divided by her weight. Both
+are printed for any version of the block table, and nobody judges them.
+
+## What lands, docks and lies still, and what does not
+
+What the long runs of `LandingTest` gave on 2026-12-26, with the block table `today`. Each landing lasts ten minutes.
+
+- **Rock, at 0.5, 1 and 2 m/s, alone and stacked, with and without the plate.** All 29 ships lie still and lose nothing,
+  but for 4 runs: a second `endeavour4` on the back of the first at 2 m/s, and a second `endeavour5` at every speed.
+  There is no place on that back where she stands level. She leans over by one or two degrees, comes down on one piece
+  of equipment, and breaks one or two blocks.
+- **64 blocks of soil, at 1 m/s, and for the small ships at 0.5 and 2 m/s as well.** All 29 stop and lie still, and the
+  small ones lose no block of their hull. A ship that ends less than a degree off level is within a block of the hand
+  sum, which knows only level ships. `tempest`, `aeternum` and `cosco` tip over their narrow keels, plough on and so go
+  deeper. `cosco` is the last to stop, after 18.2 seconds, 24 degrees off level, 47 blocks further on and 36 blocks deep
+  (by hand 17.7). `LandingTest` asks that a ship lies still after 10 seconds, so its run with `cosco` fails.
+- **Docking, nose to nose, at 0.5, 1 and 2 m/s.** 72 of 87 runs pass. `shield_bastion`, `endeavour4`, `endeavour5`,
+  `raider` and `aeternum` at 2 m/s, `tempest` at 1 and 2 and `cosco` at every speed lose 1 to 20 blocks. Nose to nose
+  they touch with 1 to 8 square metres, and a hand sum with the push of those blocks gives the same depth. `endeavour5`
+  brings 7.1 MJ at 2 m/s, and the two blocks that touch take 1.6 MJ each. `capture_corvette`, `shield_bastion` and
+  `raider` also come apart faster than 5%: they touch off the middle and turn.
+
+## What does not snap
+
+`AtRest` has everything a ship does for hours that is no crash: she stands on her keel, on legs at her two ends, lies on
+her side, carries another ship, lands and docks at 2 m/s, is towed sideways at her bow, and lies there as the wreck a
+T-bone at 60 m/s left. `ShipsStayWholeTest` does all nine with three small ships for twenty seconds in every build. Its
+long run does them with all 29: ten minutes for the small ships, and for the capital ships ten minutes towed and one
+minute of the rest. No part of a quarter of a ship may come off.
+
+The raider does break when she is set down at 1 m/s from a block above a ridge of rock, and that is a fall. Her weight
+stands on stone legs that can not carry it. They are crushed, and she comes down 7.8 blocks, at up to 10 m/s. Only then
+do two pieces come off, 14% and 11% of her. No plane of a quarter breaks. Set down right on the ridge she comes down 6.6
+blocks and stays in one piece. A test asks for both: no quarter off, and nothing of a twentieth before a real fall.
+
+## The block table of the lab
+
+The lab runs with the real table: `MaterialTables.named("today")`, `A`, `B` or `C`. They differ only in weight. Their
+rows are in `materials.csv` and `densities.csv` in the resources of `modules/voidcraft-engine`, and
+[how a contact works](ship-engine-contact.md) explains the columns.
+
+A miss on `today` fails a test. A miss on `A`, `B` or `C` is printed as `MISSED` and does not fail, because Phase 7
+picks the weights. A run in which nothing hit anything fails with every version.
+
+## Recordings
+
+`RecordingFile` writes a run as packed text (`.crash.gz`): the start, the name, version and rows of the table, and for
+each step the poses, the block changes and the events. Reading it back gives the same bits.
+`RecordingFile.fingerprint` is one short sum over all of it except the title.

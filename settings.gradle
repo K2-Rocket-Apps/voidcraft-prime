@@ -11,8 +11,8 @@ pluginManagement {
 
 rootProject.name = "voidcraft-prime"
 
-// ADR-0002 Decision D1 approves fourteen modules. Eight of them name no
-// Minecraft, Fabric, or Valkyrien Skies type, so they are ordinary Java
+// ADR-0002 Decision D1 approves fourteen modules, and ADR-0183 adds voidcraft-engine.
+// Nine of them name no Minecraft, Fabric, or Valkyrien Skies type, so they are ordinary Java
 // subprojects whose compile classpaths reproduce the approved dependency edges
 // exactly: voidcraft-domain physically cannot see voidcraft-application because
 // Gradle never puts it on the classpath.
@@ -31,7 +31,8 @@ rootProject.name = "voidcraft-prime"
     "voidcraft-persistence",
     "voidcraft-replication",
     "voidcraft-diagnostics",
-    "voidcraft-adapter-fake"
+    "voidcraft-adapter-fake",
+    "voidcraft-engine"
 ].each { moduleId ->
     include(moduleId)
     project(":${moduleId}").projectDir = file("modules/${moduleId}")

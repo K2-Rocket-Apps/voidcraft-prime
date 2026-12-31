@@ -1,0 +1,281 @@
+package dev.voidcraft.engine.solver;
+
+import java.util.Arrays;
+
+/**
+ * The part of one face of a block that lies inside another block. The face is cut by the six planes of the other
+ * block, one after the other. The result is a flat patch with an area and a middle, in the other block's axes.
+ */
+final class FaceClip {
+
+    private double[] points = new double[3 * 16];
+    private double[] next = new double[3 * 16];
+    private int count;
+    double area;
+    double x;
+    double y;
+    double z;
+
+    private final double[] face = new double[3 * 16];
+    private final double[] widest = new double[3 * 16];
+    private final double[] times = new double[34];
+    private final double[] tilt = new double[3];
+    /** Second moments per square metre, in the two axes of the holder face. */
+    double uu;
+    double uv;
+    double vv;
+
+    void moments(double[] rotation, int u, int v) {
+        // Integrate over triangles from the first vertex. One edge's signed area is
+        // proportional to the cross product of its ends in the two axes of the face.
+        double sum = 0;
+        double su = 0;
+        double sv = 0;
+        double suu = 0;
+        double suv = 0;
+        double svv = 0;
+        double a = 0;
+        double b = 0;
+        for (int index = 1; index < count; index++) {
+            double dx = points[3 * index] - points[0];
+            double dy = points[3 * index + 1] - points[1];
+            double dz = points[3 * index + 2] - points[2];
+            double c = rotation[u] * dx + rotation[u + 3] * dy + rotation[u + 6] * dz;
+            double d = rotation[v] * dx + rotation[v + 3] * dy + rotation[v + 6] * dz;
+            double weight = a * d - b * c;
+            sum += weight;
+            su += weight * (a + c);
+            sv += weight * (b + d);
+            suu += weight * (a * a + a * c + c * c);
+            suv += weight * (2 * a * b + a * d + c * b + 2 * c * d);
+            svv += weight * (b * b + b * d + d * d);
+            a = c;
+            b = d;
+        }
+        double cu = su / (3 * sum);
+        double cv = sv / (3 * sum);
+        uu = Math.max(0.0, suu / (6 * sum) - cu * cu);
+        uv = suv / (12 * sum) - cu * cv;
+        vv = Math.max(0.0, svv / (6 * sum) - cv * cv);
+    }
+
+    double enters;
+    double mean;
+    double effective;
+
+    /**
+     * Integrates the area and first moments of the face over the time it pushes. Cut the four sides once. The
+     * other two planes move with the normal speed of the face, which varies linearly across a turning face.
+     * A corner entering or leaving changes the polygon, so start a new interval at each such time.
+     */
+    boolean sweep(double[] low, double[] high, int axis, double along, double centre, double[] slope) {
+        for (int side = 0; side < 3; side++) {
+            if (side != axis) {
+                cut(side, 1.0, low[side], null);
+                cut(side, -1.0, -high[side], null);
+                if (count < 3) {
+                    return false;
+                }
+            }
+        }
+        double from = low[axis];
+        double to = high[axis];
+        double sign = Math.copySign(1.0, along);
+        double least = Double.POSITIVE_INFINITY;
+        double most = Double.NEGATIVE_INFINITY;
+        int n = 2;
+        times[0] = 0;
+        times[1] = 1;
+        for (int i = 0; i < count; i++) {
+            double at = points[3 * i + axis];
+            double half = sign * (centre + offset(slope, i));
+            least = Math.min(least, at - Math.abs(half));
+            most = Math.max(most, at + Math.abs(half));
+            if (Math.abs(half) > 1e-12) {
+                n = crossing(n, 0.5 + 0.5 * (from - at) / half);
+                n = crossing(n, 0.5 + 0.5 * (to - at) / half);
+            }
+        }
+        if (most <= from || least >= to) {
+            return false;
+        }
+        if (least >= from && most <= to) {
+            enters = 0.0;
+            mean = 0.5;
+            boolean hit = measure();
+            effective = area;
+            return hit;
+        }
+        int corners = count;
+        System.arraycopy(points, 0, face, 0, 3 * corners);
+        Arrays.sort(times, 0, n);
+        double sx = 0;
+        double sy = 0;
+        double sz = 0;
+        double time = 0;
+        double peak = 0;
+        int caught = 0;
+        effective = 0;
+        enters = 1.0;
+        for (int i = 1; i < n; i++) {
+            double half = 0.5 * (times[i] - times[i - 1]);
+            if (half <= 1e-12) {
+                continue;
+            }
+            // Two Gauss points integrate a translating polygon's cubic first moments exactly.
+            double mid = times[i - 1] + half;
+            // Neither quadrature point is a vertex crossing. Also measure the actual
+            // endpoints for the hook's footprint, without adding any time to the impulse.
+            for (int sample = 0; sample < 4; sample++) {
+                double t = switch (sample) {
+                    case 0 -> times[i - 1];
+                    case 1 -> times[i];
+                    case 2 -> mid - half / Math.sqrt(3.0);
+                    default -> mid + half / Math.sqrt(3.0);
+                };
+                count = corners;
+                System.arraycopy(face, 0, points, 0, 3 * count);
+                double scale = sign * (2 * t - 1);
+                for (int k = 0; k < 3; k++) {
+                    tilt[k] = scale * slope[k];
+                }
+                cut(axis, 1.0, from - scale * centre, tilt);
+                for (int k = 0; k < 3; k++) {
+                    tilt[k] = -tilt[k];
+                }
+                cut(axis, -1.0, scale * centre - to, tilt);
+                if (count < 3 || !measure()) {
+                    continue;
+                }
+                if (area > peak) {
+                    peak = area;
+                    caught = count;
+                    System.arraycopy(points, 0, widest, 0, 3 * count);
+                }
+                if (sample < 2) {
+                    continue;
+                }
+                enters = Math.min(enters, times[i - 1]);
+                double weight = area * half;
+                effective += weight;
+                sx += weight * x;
+                sy += weight * y;
+                sz += weight * z;
+                time += weight * t;
+            }
+        }
+        if (!(effective > 1e-12)) {
+            return false;
+        }
+        count = caught;
+        System.arraycopy(widest, 0, points, 0, 3 * count);
+        area = peak;
+        x = sx / effective;
+        y = sy / effective;
+        z = sz / effective;
+        mean = time / effective;
+        return true;
+    }
+
+    private int crossing(int n, double time) {
+        if (time > 0.0 && time < 1.0) {
+            times[n++] = time;
+        }
+        return n;
+    }
+
+    void start() {
+        count = 0;
+    }
+
+    void corner(double px, double py, double pz) {
+        points[3 * count] = px;
+        points[3 * count + 1] = py;
+        points[3 * count + 2] = pz;
+        count++;
+    }
+
+    /** Keeps what has sign * coordinate above a limit. */
+    private void cut(int axis, double sign, double limit, double[] slope) {
+        int kept = 0;
+        for (int from = count - 1, to = 0; to < count; from = to++) {
+            double a = sign * points[3 * from + axis] - limit;
+            double b = sign * points[3 * to + axis] - limit;
+            if (slope != null) {
+                a += offset(slope, from);
+                b += offset(slope, to);
+            }
+            if (a > 0.0 != b > 0.0) {
+                double share = a / (a - b);
+                for (int k = 0; k < 3; k++) {
+                    next[3 * kept + k] = points[3 * from + k] + share * (points[3 * to + k] - points[3 * from + k]);
+                }
+                kept++;
+            }
+            if (b > 0.0) {
+                System.arraycopy(points, 3 * to, next, 3 * kept, 3);
+                kept++;
+            }
+        }
+        double[] old = points;
+        points = next;
+        next = old;
+        count = kept;
+    }
+
+    private double offset(double[] slope, int at) {
+        return slope[0] * points[3 * at] + slope[1] * points[3 * at + 1] + slope[2] * points[3 * at + 2];
+    }
+
+    private boolean measure() {
+        double sx = 0.0;
+        double sy = 0.0;
+        double sz = 0.0;
+        double sum = 0.0;
+        double ox = points[0];
+        double oy = points[1];
+        double oz = points[2];
+        for (int at = 1; at + 1 < count; at++) {
+            double ux = points[3 * at] - ox;
+            double uy = points[3 * at + 1] - oy;
+            double uz = points[3 * at + 2] - oz;
+            double vx = points[3 * at + 3] - ox;
+            double vy = points[3 * at + 4] - oy;
+            double vz = points[3 * at + 5] - oz;
+            double nx = uy * vz - uz * vy;
+            double ny = uz * vx - ux * vz;
+            double nz = ux * vy - uy * vx;
+            double size = 0.5 * Math.sqrt(nx * nx + ny * ny + nz * nz);
+            sum += size;
+            sx += size * (ox + (ux + vx) / 3.0);
+            sy += size * (oy + (uy + vy) / 3.0);
+            sz += size * (oz + (uz + vz) / 3.0);
+        }
+        area = sum;
+        if (!(sum > 1e-9)) {
+            return false;
+        }
+        x = sx / sum;
+        y = sy / sum;
+        z = sz / sum;
+        return true;
+    }
+
+    /** The lowest place of the patch along an axis. */
+    double least(int axis) {
+        double least = points[axis];
+        for (int at = 1; at < count; at++) {
+            least = Math.min(least, points[3 * at + axis]);
+        }
+        return least;
+    }
+
+    /** The highest place of the patch along an axis. */
+    double most(int axis) {
+        double most = points[axis];
+        for (int at = 1; at < count; at++) {
+            most = Math.max(most, points[3 * at + axis]);
+        }
+        return most;
+    }
+}
