@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Consumer;
 
 /** Runs a scene in a region of its own, records it and has it judged. */
 public final class CrashLab {
@@ -59,6 +60,21 @@ public final class CrashLab {
      *                     judge has seen something that no later step can put right
      */
     public static CrashRun run(Scene scene, Script script, boolean stopWhenOver) {
+        return run(scene, script, stopWhenOver, step -> { });
+    }
+
+    /**
+     * Runs the same simulation, delivering each complete result in order on the calling thread. The caller
+     * can compare results from several worker counts without keeping every lot in memory.
+     *
+     * @param scene the bodies, materials and limits
+     * @param script the input for the next tick
+     * @param stopWhenOver whether to stop when contacts are quiet
+     * @param finished called exactly once for each result included in the recording
+     * @return the judged run
+     */
+    public static CrashRun run(Scene scene, Script script, boolean stopWhenOver, Consumer<StepResult> finished) {
+        Objects.requireNonNull(finished, "finished");
         Objects.requireNonNull(script, "script");
         EngineRegion region = new EngineRegion(scene.config(), scene.table(), scene.ground(), scene.outside());
         CrashRecording.Recorder recorder = new CrashRecording.Recorder(scene.title(), region);
@@ -93,6 +109,7 @@ public final class CrashLab {
                 steps++;
                 recorder.step(result);
                 judge.step(result);
+                finished.accept(result);
                 end = result.view();
                 quiet = judge.over() && result.changes().isEmpty() ? quiet + 1 : 0;
                 over = stopWhenOver && quiet >= QUIET

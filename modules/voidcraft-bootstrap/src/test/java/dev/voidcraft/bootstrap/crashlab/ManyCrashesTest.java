@@ -230,9 +230,17 @@ class ManyCrashesTest {
         int done = 0;
         for (long seed = 1; done < steps; seed++) {
             Scene lot = lot(seed);
-            CrashRun one = CrashLab.run(lot);
-            Story more = CrashLab.run(lot.withWorkers(threads)).story();
-            assertEquals(Optional.empty(), one.story().differsFrom(more));
+            var expected = new java.util.ArrayDeque<StepResult>();
+            CrashRun one = CrashLab.run(lot.withWorkers(1), CrashLab.Script.NONE, true, expected::addLast);
+            CrashRun more = CrashLab.run(lot.withWorkers(threads), CrashLab.Script.NONE, true, step -> {
+                StepResult reference = expected.pollFirst();
+                assertEquals(reference, step, () -> lot.title() + ", step " + step.step() + ", " + threads + " workers");
+            });
+            assertTrue(expected.isEmpty(), lot.title());
+            assertEquals(Optional.empty(), one.story().differsFrom(more.story()));
+            assertEquals(one.ticks(), more.ticks(), lot.title());
+            assertEquals(one.end(), more.end(), lot.title());
+            assertEquals(one.report(), more.report(), lot.title());
             alone.add(one);
             done += (int) one.report().steps();
         }
