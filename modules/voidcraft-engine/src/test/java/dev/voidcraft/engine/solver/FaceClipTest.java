@@ -47,6 +47,14 @@ class FaceClipTest {
     }
 
     @Test
+    void theGrippedAreaIncludesTheLastCornerToEnter() {
+        FaceClip face = crossing(0, 0.01, 0.005, 0);
+        assertEquals(Math.hypot(1, 0.01), face.area, 1e-9);
+        FaceClip strip = crossing(-0.004875, 0.01, 0.000125, 0);
+        assertEquals(0.025 * Math.hypot(1, 0.01), strip.area, 1e-9);
+    }
+
+    @Test
     void aRecedingFaceLeavesPartwayThroughEvenWithNegligibleSpin() {
         for (double spin : new double[] {0, 1e-14}) {
             FaceClip face = crossing(0.001, 0, -0.0025, spin);

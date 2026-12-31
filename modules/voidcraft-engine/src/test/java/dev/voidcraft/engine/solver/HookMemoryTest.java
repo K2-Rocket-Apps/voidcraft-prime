@@ -80,6 +80,28 @@ class HookMemoryTest {
     }
 
     @Test
+    void aHookCannotKeepItsDepthAfterLosingOneEndAndSlidingClear() {
+        Mover first = new Mover(box(ONE, new WorldPoint(0.3, 0, -5), Rotation.IDENTITY, WorldVector.ZERO),
+                0, Outside.NONE, false);
+        Mover second = new Mover(box(TWO, WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO),
+                1, Outside.NONE, false);
+        LiveContact caught = new LiveContact(contact.id, contact.answer);
+        Hook hook = new Hook();
+        hook.first = new BlockCell(0, 0, 4);
+        hook.firstDrives = true;
+        hook.area = 1;
+        hook.depth = 0.1;
+        hook.way = new double[] {0, 0, 1};
+        hook.place = new double[] {0.5, 0.5, 5};
+        hook.deepest = new double[] {0.5, 0.5, 0};
+        caught.hooks.add(hook);
+        Hooks hooks = new Hooks(new Giving(new Materials(TABLE), new BreakRules(
+                new TreeMap<>(), new TreeMap<>(), Map.of())));
+        hooks.add(new Touching(first, second, caught), new PushSolve(new Mover[] {first, second}), RegionConfig.STEP);
+        assertTrue(caught.hooks.isEmpty());
+    }
+
+    @Test
     void aTwistCanPullTheEdgesClearOfTheBite() {
         // Leave a gap between the faces to isolate the hooks from further crushing at the edges.
         LabHull hull = LabHull.box("plate", LabTables.block("voidcraft:hull_plating"), 1, 1, 1);
