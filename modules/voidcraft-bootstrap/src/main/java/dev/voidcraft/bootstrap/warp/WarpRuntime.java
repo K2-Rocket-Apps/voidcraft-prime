@@ -4256,8 +4256,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             release(s.ship, "corridor");
             release(s.ship, "recover");
             arrivalReleaseAt.put(s.ship, clock + ARRIVAL_HOLD_TICKS);
-            LOGGER.info("WARP-{} ship={} request={} reached={} at={}", was == State.ARRIVING ? "ARRIVE" : "DROPOUT",
-                    s.ship, s.request, record.reachedPermille(), frame.get().worldAnchor());
+            LOGGER.info("WARP-{} ship={} request={} reached={} at={} tick={}", was == State.ARRIVING ? "ARRIVE"
+                    : "DROPOUT", s.ship, s.request, record.reachedPermille(), frame.get().worldAnchor(), clock);
         }
         dirty = true;
         releaseTickets(s.tickets);
