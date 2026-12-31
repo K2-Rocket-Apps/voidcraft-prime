@@ -6527,7 +6527,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
      * Plan 8.2 (ADR-0184): every ship's survey log, restored now, and the pass over her own instruments, which reads
      * space content through the space runtime once it has booted and tells the crew aboard of an anomaly found.
      */
-    private void composeSurvey(MinecraftServer server, VsShipAdapter ships, ComponentRegistry registry,
+    private void composeSurvey(MinecraftServer server, ShipWorld ships, ComponentRegistry registry,
             SensorSuiteIndex suites,
             SensorSweep sweep, SensorPowerPort power) {
         dev.voidcraft.bootstrap.survey.SensorsConfig sensors = dev.voidcraft.bootstrap.survey.SensorsConfig.load(
