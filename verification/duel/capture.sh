@@ -10,9 +10,10 @@
 #   DUEL_TIMEOUT  seconds before the run is abandoned (default 3600)
 #   DUEL_HEAP     the client JVM's -Xmx (default 7G)
 #   DUEL_DISPLAY  the Xvfb display (default :96)
-#   DUEL_COSCO_ENGAGES=0  leave the Cosco's guns cold (shows the Endeavour's hits on her shields)
+#   DUEL_COSCO_ENGAGES=0  leave the Cosco's guns cold and her Return Fire off: the uncrewed Cosco
 #   DUEL_SIDE=bow the Endeavour 160 m dead ahead of the Cosco's bow; only the Cosco engages
 #   DUEL_FRAMES   the most fight frames to take (default 60)
+#   DUEL_SILHOUETTE_STANDOFF=off  ORBIT round the Cosco's box, as before ADR-0095 Amendment 1 (the before half)
 set -uo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -111,7 +112,8 @@ export DISPLAY="${display_number}"
 
 echo "==> launching the development client (-Xmx${heap}) with the duel tour installed on ${DISPLAY}"
 setsid ./gradlew runClient --no-daemon --console=plain -Dorg.gradle.workers.max=2 -Dvoidcraft.devCommands=true \
-    -Dvoidcraft.bridgeDiagnostics=true "-Dvoidcraft.runHeap=${heap}" > "${log}" 2>&1 &
+    -Dvoidcraft.bridgeDiagnostics=true "-Dvoidcraft.runHeap=${heap}" \
+    ${DUEL_SILHOUETTE_STANDOFF:+"-Dvoidcraft.helm.silhouetteStandoff=${DUEL_SILHOUETTE_STANDOFF}"} > "${log}" 2>&1 &
 launcher_pid=$!
 sleep 1
 process_group="$(ps -o pgid= -p "${launcher_pid}" 2>/dev/null | tr -d ' ' || echo "")"
@@ -228,6 +230,12 @@ gone = any("DUELTOUR beat endeavour-gone" in l for l in lines)
 # The last reply that says so: the `after` beat's condition line is the Cosco's own.
 hurt = [r for r in conditions if re.search(r"CRITICAL|CAUTION|destroyed|breach", r)]
 damaged = bool(hurt)
+if not cosco_engages:
+    # The uncrewed Cosco (targeting plan, ADR-0095 Amendment 1): her own alerts say the Endeavour's fire reached
+    # her hull, not only her shields.
+    breached = [l for l in lines if re.search(r"USS Cosco alert: (HULL_BREACH|HULL_DAMAGED)", l)]
+    check("the Endeavour's fire reached the Cosco's hull", bool(breached),
+          (breached or ["no hull alert from the Cosco"])[0][-120:])
 if cosco_engages:
     check("the Endeavour was destroyed, or at least damaged", gone or damaged,
           "gone: nothing left of her" if gone else ((hurt or conditions or ["no condition reply"])[-1][:140]))

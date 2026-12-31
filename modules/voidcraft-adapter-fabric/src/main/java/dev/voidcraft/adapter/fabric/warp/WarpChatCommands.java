@@ -18,7 +18,8 @@ import net.minecraft.server.level.ServerPlayer;
 
 /**
  * {@code /warp arm|confirm|engage|abort|resume|return|normal|transwarp|riptide} and {@code /warp factor <1-9>} (Issue
- * #43, ADR-0171 D4; ADR-0185): a warp order from whichever console
+ * #43, ADR-0171 D4; ADR-0185), {@code /warp intercept <handle>} (ADR-0186) and {@code /warp slipstream <handle>
+ * [behind|above|below]} or {@code /warp slipstream cancel} (ADR-0187): a warp order from whichever console
  * the player sits at. The Helm's console gives {@code warp.helm}, Engineering's {@code warp.engineering}, the Captain's
  * {@code warp.command}; the station pipeline then decides who may, and the warp runtime what the drive may do, and
  * every refusal comes back by name. The warp panel's keys send exactly this, so a typed order and a pressed key are
@@ -43,7 +44,31 @@ public final class WarpChatCommands {
                             int factor = IntegerArgumentType.getInteger(ctx, "factor");
                             return order(ctx, new CommandPayload.WarpFactorPayload(factor), "factor " + factor);
                         })));
+        // ADR-0186: INTERCEPT the field the warp scanner picture shows under this handle, which the panel's key sends.
+        warp.then(Commands.literal("intercept").then(Commands.argument("handle",
+                IntegerArgumentType.integer(1)).executes(ctx -> {
+                    int handle = IntegerArgumentType.getInteger(ctx, "handle");
+                    return order(ctx, new CommandPayload.InterceptPayload(handle), "intercept " + handle);
+                })));
+        // ADR-0187: SLIPSTREAM the field or wake shown under this handle, breaking in on a side (behind when none is
+        // named), or call the chase off; the chase page's keys send exactly this.
+        var handle = Commands.argument("handle", IntegerArgumentType.integer(1)).executes(ctx -> slipstream(ctx,
+                CommandPayload.SlipstreamPayload.BEHIND));
+        for (String side : SIDES) {
+            handle.then(Commands.literal(side).executes(ctx -> slipstream(ctx, SIDES.indexOf(side))));
+        }
+        warp.then(Commands.literal("slipstream").then(Commands.literal("cancel").executes(ctx -> order(ctx,
+                new CommandPayload.SlipstreamCancelPayload(), "slipstream cancel"))).then(handle));
         dispatcher.register(warp);
+    }
+
+    /** The sides a chaser breaks in on, in the payload's order. */
+    static final java.util.List<String> SIDES = java.util.List.of("behind", "above", "below");
+
+    private static int slipstream(CommandContext<CommandSourceStack> ctx, int side) {
+        int handle = IntegerArgumentType.getInteger(ctx, "handle");
+        return order(ctx, new CommandPayload.SlipstreamPayload(handle, side), "slipstream " + handle + " "
+                + SIDES.get(side));
     }
 
     private static int order(CommandContext<CommandSourceStack> ctx, CommandPayload payload, String word) {

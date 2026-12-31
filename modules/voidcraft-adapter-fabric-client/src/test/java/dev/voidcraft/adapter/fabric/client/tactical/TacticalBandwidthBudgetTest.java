@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.tactical;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fabric.bridge.BridgeReadoutPacket;
@@ -18,6 +19,7 @@ import dev.voidcraft.contract.sensor.ContactProjection;
 import dev.voidcraft.contract.sensor.KnowledgeProjection;
 import dev.voidcraft.contract.sensor.ScanProgressProjection;
 import dev.voidcraft.contract.sensor.ScienceProjection;
+import dev.voidcraft.contract.sensor.TacticalWirePage;
 import dev.voidcraft.contract.sensor.TargetSolutionProjection;
 import dev.voidcraft.contract.station.ControlLeaseProjection;
 import dev.voidcraft.contract.station.StationSessionProjection;
@@ -130,7 +132,8 @@ class TacticalBandwidthBudgetTest {
     }
 
     private static final List<Tier> TIERS = List.of(
-            new Tier(KnowledgeBudget.PATROL, 8 * 1024, 24 * 1024),
+            // ADR-0191: the patrol Tactical observer receives the same deep fields as Science.
+            new Tier(KnowledgeBudget.PATROL, 12 * 1024, 24 * 1024),
             new Tier(KnowledgeBudget.CAPITAL, 24 * 1024, 64 * 1024));
 
     @Test
@@ -147,6 +150,10 @@ class TacticalBandwidthBudgetTest {
             int unsequencedTick = science + widestReadout + readiness;
             // Settled: contacts only ageing, nothing else moving. Science refreshes once a second.
             int settled = science * DRIFT_SENDS_PER_SECOND;
+            // A bounded change burst can run for several seconds on a large ship. One map slice
+            // or one subsystem page, plus even a full fleet update, fits beside the refresh.
+            int map = Math.max(1837, 14 + 17 * TacticalWirePage.LIMIT);
+            assertTrue(settled + map + 163 < tier.meanPerSecond());
             // Engaged: every gate open every interval, with the realistic Tactical readout.
             int engaged = (science + tacticalReadout + readiness) * GATED_SENDS_PER_SECOND;
             int readinessMax = readiness * GATED_SENDS_PER_SECOND;
@@ -163,12 +170,34 @@ class TacticalBandwidthBudgetTest {
                     tier.knowledge().tierId() + ": worst single tick is " + worstTick + " B");
             assertTrue(settled < tier.meanPerSecond(),
                     tier.knowledge().tierId() + ": a settled seat costs " + settled + " B/s");
-            assertTrue(readinessMax < tier.meanPerSecond() / 2,
+            int readinessLimit = tier.knowledge() == KnowledgeBudget.PATROL ? 4096 : 12 * 1024;
+            assertTrue(readinessMax < readinessLimit,
                     tier.knowledge().tierId() + ": the armament channel alone costs up to " + readinessMax + " B/s");
         }
     }
 
     // ------------------------------------------------------------------------------- science
+
+    @Test
+    void wireLabelsAreBoundToTheCurrentDeepSolutionAndRevision() {
+        var contact = saturated(1, ScanTier.DEEP);
+        var fields = new ArrayList<>(contact.fields());
+        fields.removeIf(f -> f.field() == KnowledgeField.POWER_TOPOLOGY);
+        fields.add(new DisclosedField(KnowledgeField.POWER_TOPOLOGY,
+                new dev.voidcraft.model.sensor.PowerNetworkReading(3, 13, 1).encode()));
+        var updated = new ContactProjection(contact.token(), ContactState.TRACKED, ScanTier.DEEP,
+                new Confidence(1000), 0, Provenance.CREW_SHARED, TACTICAL, fields);
+        var report = new ScienceProjection(new KnowledgeProjection(1, List.of(updated)), List.of(),
+                Optional.of(new TargetSolutionProjection(contact.token(), ScanTier.DEEP, 1000, 50,
+                        OptionalInt.empty(), Optional.empty(), false)), List.of(), InterferenceBand.SEVERE,
+                Optional.empty());
+        assertEquals(8, TacticalWirePage.authorizedLabels(report, contact.token(), 13));
+        assertEquals(0, TacticalWirePage.authorizedLabels(report, contact.token(), 12));
+        assertEquals(0, TacticalWirePage.authorizedLabels(report, new ContactToken(2), 13));
+        var released = new ScienceProjection(report.knowledge(), List.of(), Optional.empty(),
+                List.of(), InterferenceBand.SEVERE, Optional.empty());
+        assertEquals(0, TacticalWirePage.authorizedLabels(released, contact.token(), 13));
+    }
 
     private static int scienceBytes(KnowledgeBudget tier) {
         List<ContactProjection> contacts = new ArrayList<>();
@@ -190,7 +219,9 @@ class TacticalBandwidthBudgetTest {
                 locks, InterferenceBand.SEVERE, Optional.of(new PointDefenseProjection(255, 255, 255)));
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
         ScienceReportPacket.write(buf, report);
-        return buf.readableBytes();
+        int length = buf.readableBytes();
+        org.junit.jupiter.api.Assertions.assertEquals(report, ScienceReportPacket.read(buf));
+        return length;
     }
 
     /** Every field a Tactical role may be disclosed at this depth, to its entry cap, at its widest. */

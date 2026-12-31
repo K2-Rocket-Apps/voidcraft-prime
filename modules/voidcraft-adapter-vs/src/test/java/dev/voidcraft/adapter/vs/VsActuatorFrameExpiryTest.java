@@ -140,4 +140,25 @@ class VsActuatorFrameExpiryTest {
         assertArrayEquals(none,
                 VsActuatorFrameExpiry.brakeSpin(new double[] {1, 0, 0}, inertia, 0.0, 10.0));
     }
+
+    @Test
+    void oneStallIsOneLineNamingEveryShip() {
+        List<VsActuatorFrameExpiry.Episode> episodes = new java.util.ArrayList<>();
+        for (int i = 0; i < 10; i++) {
+            episodes.add(new VsActuatorFrameExpiry.Episode(100 + i, 3, 20 + i, 400 + 10 * i));
+        }
+        String line = VsActuatorFrameExpiry.summary(episodes, id -> "ship#" + (id - 99), 15);
+        assertFalse(line.contains("\n"));
+        assertTrue(line.startsWith("Issue #599: the server stalled while the physics thread kept stepping 10 ships."),
+                line);
+        assertTrue(line.contains("After 15 physics steps"), line);
+        assertTrue(line.contains("ship#1 (engine ship 100, frame v3, 400 ms, 20 more steps)"), line);
+        assertTrue(line.contains("ship#8 (engine ship 107"), line);
+        assertFalse(line.contains("ship#9 ("), line);
+        assertTrue(line.contains("and 2 more"), line);
+        assertTrue(line.endsWith("Longest 490 ms."), line);
+        String one = VsActuatorFrameExpiry.summary(List.of(episodes.get(0)), id -> "ship#1", 15);
+        assertTrue(one.contains("stepping 1 ship."), one);
+        assertFalse(one.contains("more;"), one);
+    }
 }

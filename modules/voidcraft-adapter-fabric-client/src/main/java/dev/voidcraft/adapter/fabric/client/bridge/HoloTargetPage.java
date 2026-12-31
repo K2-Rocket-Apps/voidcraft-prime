@@ -12,6 +12,7 @@ import dev.voidcraft.client.tactical.holo.HoloCam;
 import dev.voidcraft.client.tactical.holo.HoloLayout;
 import dev.voidcraft.contract.sensor.ScienceProjection;
 import dev.voidcraft.model.lock.LockState;
+import java.util.List;
 import java.util.Optional;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
@@ -43,6 +44,7 @@ final class HoloTargetPage {
         HoloLayout.Box beside = f.layout.beside();
         pen.panel(hero.x(), hero.y(), hero.w(), hero.h(), null, HoloPen.CYAN);
         hologram(screen.tank, screen.targetYaw, f, hero.inset(2), true);
+        aimStrip(f, hero);
         int camHeight = Math.min(beside.h() / 2 - 10, (beside.w() - 12) * 9 / 16 + 22);
         HoloLayout.Box camera = new HoloLayout.Box(beside.x(), beside.y(), beside.w(), camHeight);
         trackCamera(screen, f, minecraft, camera);
@@ -106,6 +108,38 @@ final class HoloTargetPage {
         }
     }
 
+    /**
+     * The aim strip along the foot of the hologram (plan 3.1): the hull's centre, a system, Science's mark, a sixth of
+     * the hull, or a part this seat was told of. Every key sends a button id; the server decides what it aims at from
+     * this seat's own analysis, and the lit key is the aim it reports it solved.
+     */
+    static void aimStrip(TacticalHoloFrame f, HoloLayout.Box hero) {
+        TargetAimStrip strip = TargetAimStrip.of(f.seatDesignates(),
+                f.science.flatMap(dev.voidcraft.contract.sensor.ScienceProjection::solution));
+        int keyHeight = 15;
+        int rows = strip.rows().size();
+        int stripHeight = rows * keyHeight + (rows - 1) * 2;
+        int left = hero.x() + 8;
+        int width = hero.w() - 16;
+        int top = hero.bottom() - 8 - stripHeight;
+        Component readout = Component.translatable(strip.readoutKey(), strip.readoutArgument().orElse(""));
+        f.pen.caption(Component.translatable("voidcraft.tactical.aim.label"), left, top - 12, HoloPen.DIM,
+                HoloPen.LEFT);
+        f.pen.fitted(TacticalHoloScreen.upper(readout), left + 30, top - 13, width - 30,
+                f.seatDesignates() ? HoloPen.AMBER : HoloPen.DIM, HoloPen.LEFT);
+        for (int row = 0; row < rows; row++) {
+            List<TargetAimStrip.Key> keys = strip.rows().get(row);
+            int y = top + row * (keyHeight + 2);
+            int each = (width - (keys.size() - 1) * 2) / keys.size();
+            for (int index = 0; index < keys.size(); index++) {
+                TargetAimStrip.Key key = keys.get(index);
+                HoloLayout.Box box = new HoloLayout.Box(left + index * (each + 2), y, each, keyHeight);
+                f.command(box, Component.translatable(key.labelKey()), row == 0 ? HoloPen.AMBER : HoloPen.CYAN,
+                        key.enabled(), key.lit(), key.buttonId(), Component.translatable(key.tooltipKey()));
+            }
+        }
+    }
+
     /** A label, then its value as a short word, before a bar drawn beside it. */
     private static void line(TacticalHoloFrame f, String label, TacticalReading reading, int x, int y, int width) {
         f.pen.caption(Component.translatable(label), x, y + 1, HoloPen.DIM, HoloPen.LEFT);
@@ -131,7 +165,7 @@ final class HoloTargetPage {
      * The track camera: her chase camera turned on the designated contact, a live picture with a crosshair where the
      * contact is believed to be. With no working exterior camera, or no contact with a place, it says which.
      */
-    private static void trackCamera(TacticalHoloScreen screen, TacticalHoloFrame f, Minecraft minecraft,
+    static void trackCamera(TacticalHoloScreen screen, TacticalHoloFrame f, Minecraft minecraft,
             HoloLayout.Box box) {
         HoloPen pen = f.pen;
         pen.panel(box.x(), box.y(), box.w(), box.h(), Component.translatable("voidcraft.tactical.holo.track_cam"),
@@ -227,13 +261,27 @@ final class HoloTargetPage {
      */
     static void hologram(HoloTank tank, double dragYaw, TacticalHoloFrame f, HoloLayout.Box box, boolean big,
             boolean shells) {
+        hologram(tank, dragYaw, f, box, big, shells, null);
+    }
+
+    static void hologram(HoloTank tank, double dragYaw, TacticalHoloFrame f, HoloLayout.Box box, boolean big,
+            boolean shells, TacticalHoloScreen desk) {
         HoloPen pen = f.pen;
         boolean still = f.config.motionReduced();
         pen.clip(box.x(), box.y(), box.w(), box.h());
         pen.additive();
         pen.bloom(box.x() + box.w() / 2.0, box.y() + box.h() * 0.92, box.w() * 0.5, HoloPen.CYAN, 0.12);
         double turn = (still ? 0.6 : f.nowMs / 1000.0 * 0.28) + (big ? dragYaw : 0.0);
-        HoloCam cam = HoloCam.orbit(box.x(), box.y(), box.w(), box.h(), turn, 0.32, 5.4, 0, -0.05, 0, 0.7);
+        double approach = still ? 1.0 : Math.min(1.0, f.boot * 1.15);
+        double zoom = desk == null ? 1 : desk.targetZoom * (1 - 0.3 * Math.pow(1 - approach, 3));
+        HoloCam cam = desk == null
+                ? HoloCam.orbit(box.x(), box.y(), box.w(), box.h(), turn, 0.32, 5.4, 0, -0.05, 0, 0.7)
+                : HoloCam.orbit(box.x() + desk.panX, box.y() + desk.panY, box.w(), box.h(),
+                        dragYaw, desk.targetPitch, 5.4, 0, -0.05, 0, 0.7 / zoom);
+        if (desk != null) {
+            pen.program(f, BridgePrograms.TABLE);
+            TargetDesk.grid(pen, cam);
+        }
         Optional<ScienceProjection> report = f.science;
         Optional<HullSilhouetteClientState.Shell> shell = f.designated == null || !shells ? Optional.empty()
                 : HullSilhouetteClientState.shown(f.designated.token(), report);
@@ -269,15 +317,27 @@ final class HoloTargetPage {
             double flash = Math.max(0.0, 1.0 - (f.nowMs - tank.targetStruckAt) / 300.0);
             HoloSolids.Look look = HoloSolids.Look.holo(shell.isPresent() ? 0.2 : 0.05, strength, big ? 1.0 : 0.6)
                     .flash(flash);
-            double assembled = (f.nowMs - shapeAt) / 700.0;
+            double assembled = (f.nowMs - shapeAt) / (desk == null ? 700.0 : 1500.0);
             if (assembled < 1.0 && !still) {
                 double cut = mesh.lowest() + (mesh.highest() - mesh.lowest()) * Math.max(0.0, assembled);
                 look = look.cut(cut);
                 HoloSolids.ring(pen, cam, 0, cut, 0, 1.3, HoloPen.WHITE, 0.9, 0.9);
             }
+            if (desk != null && desk.cut < 1 && (still || desk.cut < assembled)) {
+                look = look.cut(mesh.lowest() + desk.cut * (mesh.highest() - mesh.lowest()));
+            }
+            if (desk != null && shell.isPresent()) {
+                rgb = 0x3C8FB4;
+            }
             double scale = shell.isPresent() ? 1.0 : 0.8;
             double[] rotation = shell.isPresent() ? HoloSolids.IDENTITY : HoloSolids.rotation(0, 0.3, 0.3);
+            if (desk != null) {
+                pen.program(f, BridgePrograms.HULL);
+            }
             HoloSolids.mesh(pen, cam, mesh, 0, 0, 0, scale, rotation, rgb, look);
+            if (desk != null) {
+                pen.program(f, BridgePrograms.SCAN);
+            }
             // A scan line runs down through her every few seconds.
             if (!still && !f.config.flashReduced()) {
                 double phase = (f.nowMs % 3_600) / 1_300.0;
@@ -291,11 +351,23 @@ final class HoloTargetPage {
                 double band = shield.bandCount() > 0 && shield.bandIndex().isPresent()
                         ? (shield.bandIndex().getAsInt() + 1) / (double) shield.bandCount() : 0.0;
                 // Round the hull as it is drawn, so every part of it is inside its shield.
+                if (desk != null) {
+                    pen.program(f, BridgePrograms.SHIELD);
+                }
                 double[] fit = HoloSolids.enclosing(mesh, rotation, scale, 0.12);
                 HoloSolids.shell(pen, cam, fit[0], fit[1], fit[2], fit[3], fit[4], fit[5], HoloSolids.IDENTITY,
                         HexShell.cells(big ? 2 : 1), new HoloSolids.ShellLook(HoloPen.CYAN,
                                 (0.16 + 0.5 * band) * strength, null, -1, tank.targetRipples, f.nowMs,
                                 big ? 0.7 : 0.5));
+            }
+            if (desk != null && shell.isPresent() && f.seatDesignates()) {
+                double level = still ? desk.cut : Math.min(desk.cut, assembled);
+                double high = mesh.lowest() + level * (mesh.highest() - mesh.lowest());
+                pen.program(f, BridgePrograms.PARTS);
+                f.tableMesh = mesh;
+                f.tableCamera = cam;
+                f.cutHeight = high;
+                TargetDesk.markers(desk, f, cam, box, shell.get().silhouette(), high, f.nowMs - shapeAt);
             }
             if (flash > 0 && big && !still && cam.project(0, 0, 0, A)) {
                 pen.additive();
@@ -308,7 +380,10 @@ final class HoloTargetPage {
             }
         }
         pen.unclip();
-        if (big || !caption.drawsContact()) {
+        if (desk != null) {
+            pen.program(f, BridgePrograms.GLASS);
+        }
+        if (desk == null && (big || !caption.drawsContact())) {
             Component words = Component.translatable(caption.key());
             if (big) {
                 pen.text(words, box.x() + 8, box.y() + 7, caption == TargetViewportCaption.SHAPE ? HoloPen.CYAN

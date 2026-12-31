@@ -47,8 +47,10 @@ public final class WarpCodec {
     public static final int VERSION = 1;
     /** The wire version the crew record carried for ADR-0171 Amendment 5, still read. */
     public static final int STATE_V2 = 2;
-    /** The wire version the crew record carries: version 4's, then the factor, the top factor and the drives. */
-    public static final int STATE_VERSION = 5;
+    /** The crew record of ADR-0185: version 4's, then the factor, the top factor and the drives. Still read. */
+    public static final int STATE_V5 = 5;
+    /** The wire version the crew record carries: version 5's, then what her move is waiting for. */
+    public static final int STATE_VERSION = 6;
     /** The crew record before the kind of warp was said. */
     private static final int STATE_V3 = 3;
     /** The crew record before the factor was said (ADR-0185). */
@@ -65,7 +67,7 @@ public final class WarpCodec {
             + 2 * Progress.MAX_CHECKS;
     /** The largest crew record: version 1's, then the override flag, two coil counts, the block and the overrides. */
     public static final int MAX_STATE_BYTES = MAX_STATE_V1_BYTES + 1 + 2 * 2 + 1 + 1 + Progress.MAX_OVERRIDES + 8 + 1
-            + 3;
+            + 3 + 1;
     /** The version 1 event record: version, kind, three doubles, three floats. */
     public static final int EVENT_V1_BYTES = 1 + 1 + 3 * 8 + 3 * 4;
     /** The version 2 event record: version 1's, then the kind of warp. */
@@ -113,6 +115,7 @@ public final class WarpCodec {
             out.writeByte(progress.factor());
             out.writeByte(progress.topFactor());
             out.writeByte(progress.drives());
+            out.writeByte(progress.waiting().ordinal());
         } catch (IOException impossible) {
             throw new UncheckedIOException(impossible);
         }
@@ -136,7 +139,7 @@ public final class WarpCodec {
         try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes))) {
             int version = in.readUnsignedByte();
             if (version != VERSION && version != STATE_V2 && version != STATE_V3 && version != STATE_V4
-                    && version != STATE_VERSION) {
+                    && version != STATE_V5 && version != STATE_VERSION) {
                 throw new IllegalArgumentException("unsupported warp progress version");
             }
             if (version == VERSION && bytes.length > MAX_STATE_V1_BYTES) {
@@ -183,24 +186,28 @@ public final class WarpCodec {
             }
             double legMetres = version >= STATE_V3 ? in.readDouble() : 0;
             Warp.Kind way = version >= STATE_V4 ? of(Warp.Kind.values(), in.readUnsignedByte()) : Warp.Kind.NORMAL;
-            int factor = version >= STATE_VERSION ? in.readUnsignedByte() : 0;
-            int top = version >= STATE_VERSION ? in.readUnsignedByte() : 0;
-            int drives = version >= STATE_VERSION ? in.readUnsignedByte() : 1;
+            int factor = version >= STATE_V5 ? in.readUnsignedByte() : 0;
+            int top = version >= STATE_V5 ? in.readUnsignedByte() : 0;
+            int drives = version >= STATE_V5 ? in.readUnsignedByte() : 1;
+            Warp.Waiting waiting = version >= STATE_VERSION ? of(Warp.Waiting.values(), in.readUnsignedByte())
+                    : Warp.Waiting.NONE;
             if (in.available() != 0) {
                 throw new IllegalArgumentException("trailing warp progress bytes");
             }
             return new Progress(request, state, refusal, cause, from, to, charge, heat, progress, eta, confirmed,
                     headingX, headingZ, checks, emergency, coils, functional, block, overridden, legMetres, way,
-                    factor, top, drives);
+                    factor, top, drives, waiting);
         } catch (IOException truncated) {
             throw new IllegalArgumentException("truncated warp progress", truncated);
         }
     }
 
-    /** The group record's wire version. */
-    public static final int GROUP_VERSION = 1;
-    /** One mate on the wire: her engine id, her place and her beat. */
-    private static final int MATE_BYTES = 8 + 1 + 4;
+    /** The group record's wire version: 2 adds each mate's side (ADR-0187); version 1 is still read. */
+    public static final int GROUP_VERSION = 2;
+    /** One mate on the wire in version 1: her engine id, her place and her beat. */
+    private static final int MATE_V1_BYTES = 8 + 1 + 4;
+    /** One mate on the wire: her engine id, her place, her beat and her side. */
+    private static final int MATE_BYTES = MATE_V1_BYTES + 1;
     /** The largest group record: version, the ship aboard, the count and seven mates. */
     public static final int MAX_GROUP_BYTES = 1 + 8 + 1 + Warp.Mate.PLACES * MATE_BYTES;
 
@@ -219,6 +226,7 @@ public final class WarpCodec {
                 out.writeLong(mate.ship());
                 out.writeByte(mate.place());
                 out.writeFloat((float) mate.beatSeconds());
+                out.writeByte(mate.side());
             }
         } catch (IOException impossible) {
             throw new UncheckedIOException(impossible);
@@ -238,20 +246,23 @@ public final class WarpCodec {
                     + bytes.length);
         }
         try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes))) {
-            if (in.readUnsignedByte() != GROUP_VERSION) {
+            int version = in.readUnsignedByte();
+            if (version != 1 && version != GROUP_VERSION) {
                 throw new IllegalArgumentException("unsupported warp group version");
             }
             long ship = in.readLong();
             int count = in.readUnsignedByte();
-            if (bytes.length != 10 + count * MATE_BYTES) {
-                throw new IllegalArgumentException("a warp group of " + count + " is " + (10 + count * MATE_BYTES)
+            int each = version == 1 ? MATE_V1_BYTES : MATE_BYTES;
+            if (bytes.length != 10 + count * each) {
+                throw new IllegalArgumentException("a warp group of " + count + " is " + (10 + count * each)
                         + " bytes, got " + bytes.length);
             }
             List<Warp.Mate> mates = new ArrayList<>(count);
             for (int i = 0; i < count; i++) {
                 long id = in.readLong();
                 int place = in.readUnsignedByte();
-                mates.add(new Warp.Mate(id, place, in.readFloat()));
+                float beat = in.readFloat();
+                mates.add(new Warp.Mate(id, place, beat, version == 1 ? Warp.Mate.FORMATION : in.readUnsignedByte()));
             }
             return new Warp.Group(ship, mates);
         } catch (IOException truncated) {
@@ -350,5 +361,78 @@ public final class WarpCodec {
             throw new IllegalArgumentException("text exceeds " + maxChars);
         }
         return value;
+    }
+
+    /**
+     * ADR-0187: the breach cue's wire version. Version 3 has version 2's bytes and alone may carry the stages appended
+     * after it ({@link Warp.BreachStage#HELD}, {@link Warp.BreachStage#FREE}); every other cue is still written as
+     * version 2, so a client that reads only version 2 loses only the cues it could not know.
+     */
+    public static final int BREACH_VERSION = 3;
+    /** The breach cue before a held tear and a guest let go: every stage up to {@link Warp.BreachStage#GOT_AWAY}. */
+    public static final int BREACH_V2 = 2;
+    /**
+     * A breach cue's exact size: version, stage, role, both engine ids, side, three shorts, then (version 2) her berth,
+     * her turn and how many come as bytes and the longest of them as a short.
+     */
+    public static final int BREACH_BYTES = 1 + 1 + 1 + 8 + 8 + 1 + 2 + 2 + 2 + 1 + 1 + 1 + 2;
+
+    /**
+     * @param cue one cue of a break-in
+     * @return its bytes
+     */
+    public byte[] encode(Warp.Breach cue) {
+        Objects.requireNonNull(cue, "cue");
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream(BREACH_BYTES);
+        try (DataOutputStream out = new DataOutputStream(bytes)) {
+            out.writeByte(cue.stage().compareTo(Warp.BreachStage.GOT_AWAY) > 0 ? BREACH_VERSION : BREACH_V2);
+            out.writeByte(cue.stage().ordinal());
+            out.writeByte(cue.role().ordinal());
+            out.writeLong(cue.host());
+            out.writeLong(cue.guest());
+            out.writeByte(cue.side());
+            out.writeShort(cue.tearInTicks());
+            out.writeShort(cue.shakePermille());
+            out.writeShort(cue.shakeTicks());
+            out.writeByte(cue.berth());
+            out.writeByte(cue.order());
+            out.writeByte(cue.together());
+            out.writeShort(cue.longest());
+        } catch (IOException impossible) {
+            throw new UncheckedIOException(impossible);
+        }
+        return bytes.toByteArray();
+    }
+
+    /**
+     * @param bytes a breach cue's bytes
+     * @return the cue
+     * @throws IllegalArgumentException when the bytes are not exactly one valid cue
+     */
+    public Warp.Breach decodeBreach(byte[] bytes) {
+        Objects.requireNonNull(bytes, "bytes");
+        if (bytes.length != BREACH_BYTES) {
+            throw new IllegalArgumentException("a warp breach cue is " + BREACH_BYTES + " bytes, got "
+                    + bytes.length);
+        }
+        try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes))) {
+            int version = in.readUnsignedByte();
+            if (version != BREACH_V2 && version != BREACH_VERSION) {
+                throw new IllegalArgumentException("unsupported warp breach version");
+            }
+            Warp.BreachStage stage = of(Warp.BreachStage.values(), in.readUnsignedByte());
+            if (version == BREACH_V2 && stage.compareTo(Warp.BreachStage.GOT_AWAY) > 0) {
+                throw new IllegalArgumentException("a version 2 warp breach cue has no stage " + stage);
+            }
+            Warp.BreachRole role = of(Warp.BreachRole.values(), in.readUnsignedByte());
+            long host = in.readLong();
+            long guest = in.readLong();
+            int side = in.readUnsignedByte();
+            return new Warp.Breach(stage, role, host, guest, side, in.readUnsignedShort(), in.readUnsignedShort(),
+                    in.readUnsignedShort(), in.readUnsignedByte(), in.readUnsignedByte(), in.readUnsignedByte(),
+                    in.readUnsignedShort());
+        } catch (IOException truncated) {
+            throw new IllegalArgumentException("truncated warp breach cue", truncated);
+        }
     }
 }

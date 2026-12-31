@@ -145,10 +145,12 @@ final class RiptideOutside implements WarpPainter {
     }
 
     @Override
-    public void underWayPicture(WorldRenderContext context, Vec3 camera, Long ship, WarpHull h, long now, double left,
-            boolean calm) {
+    public void underWayPicture(WorldRenderContext context, Vec3 camera, Long ship, WarpHull rest, long now,
+            double left, boolean calm) {
         RiptideMotion.Pose p = underWay(now, calm);
-        double[] o = drawn(h, p);
+        WarpMates.Placed placed = WarpMates.placed(rest, drawn(rest, p), now);
+        WarpHull h = placed.hull();
+        double[] o = placed.o();
         WarpLight.corners(1);
         WarpLight.hull(context, ship, TranswarpOutside.rolled(h, p.roll()), h.at(camera, o[0], o[1], o[2]), p.stretch(),
                 now / 1e9, WarpStorm.lit(new WarpLight.HullLight(p.visible() ? 1 : 0, WarpLight.KEY_WARP,
@@ -161,13 +163,15 @@ final class RiptideOutside implements WarpPainter {
     }
 
     @Override
-    public void underWayLights(Matrix4f pose, WarpGpu.Lights lights, Vec3 camera, Long ship, WarpHull h, long now,
+    public void underWayLights(Matrix4f pose, WarpGpu.Lights lights, Vec3 camera, Long ship, WarpHull rest, long now,
             boolean calm) {
         RiptideMotion.Pose p = underWay(now, calm);
         if (!p.visible()) {
             return;
         }
-        double[] o = drawn(h, p);
+        WarpMates.Placed placed = WarpMates.placed(rest, drawn(rest, p), now);
+        WarpHull h = placed.hull();
+        double[] o = placed.o();
         double la = h.length();
         double t = TranswarpSky.seconds(now, calm);
         RiptideMotion.Stream s = RiptideSky.stream(now);
@@ -176,7 +180,8 @@ final class RiptideOutside implements WarpPainter {
                 s.trail() * (1 - 0.72 * s.stream()) * 0.9 * 1.25, false);
         if (!WarpMates.drawing()) {
             // However many ride in it, it is one stream.
-            WarpGpu.stream(pose, middle, h, 1, t, -11, 3.6, 0.8, s.stream() * 1.15, false);
+            double alone = WarpBreachLook.stream(pose, camera, t, s.stream() * 1.15, now);
+            WarpGpu.stream(pose, middle, h, 1, t, -11, 3.6, 0.8, s.stream() * 1.15 * alone, false);
         }
         skin(pose, camera, ship, h, o, now, calm, p, 1.7 + 0.5 * s.stream(), (1.05 - 0.35 * s.stream()) * 1.15);
         MovieOutside.engines(lights, TranswarpOutside.rolled(h, p.roll()), camera, o, p.engines(), 1, ENGINE);

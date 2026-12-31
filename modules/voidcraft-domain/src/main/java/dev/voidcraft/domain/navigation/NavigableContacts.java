@@ -6,6 +6,7 @@ import dev.voidcraft.domain.sensor.KnowledgeLedger;
 import dev.voidcraft.domain.sensor.ObserverKnowledge;
 import dev.voidcraft.model.helm.AutopilotTarget;
 import dev.voidcraft.model.helm.HullBox;
+import dev.voidcraft.model.helm.HullOutline;
 import dev.voidcraft.model.helm.NavFix;
 import dev.voidcraft.model.helm.WaypointGeometry;
 import dev.voidcraft.model.sensor.ContactToken;
@@ -54,6 +55,7 @@ public final class NavigableContacts implements AutopilotTargetFixes {
     private final KnowledgeLedger knowledge;
     private final NavTargetRegistry selections;
     private HullBoxes hulls = HullBoxes.NONE;
+    private HullOutlines outlines = HullOutlines.NONE;
 
     /**
      * @param knowledge the authoritative per-seat knowledge
@@ -221,7 +223,15 @@ public final class NavigableContacts implements AutopilotTargetFixes {
             // seat that can navigate by her sees, and its position error is the estimate's own (ADR-0095).
             Optional<HullBox> hull = hulls.hullOf(contact.target()).map(box -> box.movedBy(
                     believed.minus(WaypointGeometry.shipPosition(box.axes()))));
-            return new NavFix(believed, contact.estimate().velocity(), hull);
+            // ADR-0095 Amendment 1: and the silhouette the seat was shown of her, about that box, so a circle round
+            // a big hull clears her plating rather than her box.
+            boolean shown = contact.believed().stream()
+                    .anyMatch(field -> field.field() == KnowledgeField.HULL_SILHOUETTE);
+            Optional<HullOutline> outline = hull.isEmpty() || !shown ? Optional.empty()
+                    : hulls.hullOf(contact.target()).flatMap(box -> outlines.outlineOf(target.observer(),
+                            contact.target(), box,
+                            contact.tier(), contact.lastObserved().tick(), now));
+            return new NavFix(believed, contact.estimate().velocity(), hull, outline);
         });
     }
 
@@ -239,6 +249,16 @@ public final class NavigableContacts implements AutopilotTargetFixes {
      */
     public void useHulls(HullBoxes hulls) {
         this.hulls = Objects.requireNonNull(hulls, "hulls");
+    }
+
+    /**
+     * Wires where each seat's outline of a hull comes from (ADR-0095 Amendment 1). Until this is called every circle
+     * is drawn round a box.
+     *
+     * @param outlines the outlines
+     */
+    public void useOutlines(HullOutlines outlines) {
+        this.outlines = Objects.requireNonNull(outlines, "outlines");
     }
 
     private Optional<ObserverKnowledge> seat(ObserverId observer, ShipKey ship, StationRole role) {

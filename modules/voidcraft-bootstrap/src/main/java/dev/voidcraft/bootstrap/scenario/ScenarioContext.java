@@ -60,6 +60,16 @@ public final class ScenarioContext {
     }
 
     /**
+     * Shows whoever started the run some words on the picture as well (chasestage): the words they were told in chat,
+     * for a view where chat cannot be read. A match's participants are not sent captions.
+     *
+     * @param caption the words
+     */
+    public void caption(dev.voidcraft.contract.scenario.ScenarioCaption caption) {
+        stage.caption(request.player(), Objects.requireNonNull(caption, "caption"));
+    }
+
+    /**
      * Replaces who {@link #announce} tells.
      *
      * @param audience what each announcement is handed to

@@ -8,6 +8,8 @@ import dev.voidcraft.model.crew.CrewActor;
 import dev.voidcraft.model.crew.CrewActorState;
 import dev.voidcraft.model.crew.CrewDecision;
 import dev.voidcraft.model.crew.CrewOutcome;
+import dev.voidcraft.model.crew.CrewPriority;
+import dev.voidcraft.model.crew.CrewReachability;
 import dev.voidcraft.model.crew.CrewReason;
 import dev.voidcraft.model.crew.CrewShipSnapshot;
 import dev.voidcraft.model.crew.CrewTask;
@@ -15,8 +17,13 @@ import dev.voidcraft.model.crew.CrewTaskId;
 import dev.voidcraft.model.crew.CrewTaskState;
 import dev.voidcraft.model.crew.CrewWork;
 import dev.voidcraft.model.station.CommandPayload;
+import dev.voidcraft.model.station.CommandTarget;
+import dev.voidcraft.model.station.StationCommandKinds;
 import dev.voidcraft.model.station.StationRoles;
 import java.util.List;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.OptionalLong;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -169,6 +176,62 @@ class CrewLifecycleTest {
         after.steps(2);
         assertEquals(held, after.dispatched.get(0).task(), "the restored crew takes the restored work");
         assertEquals(helm.actor(), after.dispatched.get(0).actor());
+    }
+
+    @Test
+    @DisplayName("a restart cannot turn an old observer's contact token into an order on a fresh contact")
+    void staleContactOrdersAreJournalledInsteadOfDispatched() {
+        CrewRig before = new CrewRig();
+        before.enlist(StationRoles.TACTICAL, StationRoles.SCIENCE, StationRoles.HELM);
+        CrewTaskId durable = before.post(CrewRig.throttle("order:throttle", 315, 400));
+        List<CrewWork.StationOrder> transientOrders = List.of(
+                new CrewWork.StationOrder(StationCommandKinds.TARGETING_SELECT, CommandTarget.NONE,
+                        new CommandPayload.TargetSelectionPayload(6L, OptionalInt.of(3))),
+                new CrewWork.StationOrder(StationCommandKinds.SENSOR_MARK_SUBSYSTEM, CommandTarget.NONE,
+                        new CommandPayload.SubsystemMarkPayload(6L, OptionalInt.empty())),
+                new CrewWork.StationOrder(StationCommandKinds.TARGETING_SET_TRACKS, CommandTarget.NONE,
+                        new CommandPayload.TargetTracksPayload(List.of(6L))),
+                new CrewWork.StationOrder(StationCommandKinds.NAV_SET_TARGET, CommandTarget.NONE,
+                        new CommandPayload.NavTargetPayload(OptionalLong.of(6L))));
+        var roles = List.of(StationRoles.TACTICAL, StationRoles.SCIENCE, StationRoles.TACTICAL, StationRoles.HELM);
+        for (int i = 0; i < transientOrders.size(); i++) {
+            before.post(new CrewTaskReport("contact:" + i, roles.get(i), transientOrders.get(i),
+                    CrewPriority.of(700, 500), Optional.empty(), CrewReachability.REACHABLE, 1L));
+        }
+        CrewShipSnapshot saved = before.crew.snapshotDirty(before.tick()).get(0);
+        assertEquals(5, saved.tasks().size());
+
+        CrewRig after = new CrewRig();
+        assertEquals(2, after.crew.install(saved, after.tick()), "restore the actor and the ordinary command");
+        assertEquals(List.of(durable), after.crew.snapshotDirty(after.tick()).get(0).tasks().stream()
+                .map(CrewTask::id).toList());
+        assertEquals(4, after.crew.journal(CrewRig.SHIP).stream()
+                .filter(entry -> entry.reason() == CrewReason.NOT_RESTORED && entry.detail().contains("contact token"))
+                .count());
+        after.steps(5);
+        assertEquals(1, after.dispatched.size());
+        assertEquals(durable, after.dispatched.get(0).task());
+        assertTrue(after.post(CrewRig.throttle("order:fresh", 230, 300)).value() > 5L);
+    }
+
+    @Test
+    void restartKeepsTokenFreeClears() {
+        CrewRig before = new CrewRig();
+        var tracks = new CrewWork.StationOrder(StationCommandKinds.TARGETING_SET_TRACKS, CommandTarget.NONE,
+                new CommandPayload.TargetTracksPayload(List.of()));
+        var navigation = new CrewWork.StationOrder(StationCommandKinds.NAV_SET_TARGET, CommandTarget.NONE,
+                new CommandPayload.NavTargetPayload(OptionalLong.empty()));
+        var release = new CrewWork.StationOrder(StationCommandKinds.TARGETING_RELEASE, CommandTarget.NONE,
+                new CommandPayload.TargetReleasePayload());
+        for (var order : List.of(tracks, navigation, release)) {
+            before.post(new CrewTaskReport(order.kind().toString(),
+                    order == navigation ? StationRoles.HELM : StationRoles.TACTICAL, order,
+                    CrewPriority.of(700, 500), Optional.empty(), CrewReachability.REACHABLE, 1L));
+        }
+        CrewShipSnapshot saved = before.crew.snapshotDirty(before.tick()).get(0);
+        CrewRig after = new CrewRig();
+        assertEquals(3, after.crew.install(saved, after.tick()));
+        assertEquals(saved.tasks(), after.crew.snapshotAll(after.tick()).get(0).tasks());
     }
 
     @Test

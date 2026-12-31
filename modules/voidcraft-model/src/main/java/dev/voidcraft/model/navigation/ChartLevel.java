@@ -15,7 +15,13 @@ public enum ChartLevel {
     CHARTED,
 
     /** Surveyed: what a survey can see of its hazards, obstacles, anomalies, security and faction. */
-    SURVEYED;
+    SURVEYED,
+
+    /**
+     * Resolved (ADR-0184 D5, plan open question 14): surveyed by a capital-or-larger planet scanner, which names a
+     * partly concealed feature as a survey names an open one. A hidden feature stays hidden.
+     */
+    RESOLVED;
 
     /**
      * @param other another level

@@ -1,12 +1,15 @@
 package dev.voidcraft.adapter.fake;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.domain.ship.ShieldFieldLookup;
 import dev.voidcraft.domain.tractor.TractorLineOfFire;
 import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.block.BlockMutationPlan;
+import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.block.PlanId;
 import dev.voidcraft.model.shield.ShieldFieldGeometry;
 import dev.voidcraft.model.shield.ShieldRegion;
@@ -24,6 +27,8 @@ import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * What a tractor beam's line meets, walked against real fake hulls (ADR-0072 D8, issue #275): the
@@ -63,6 +68,26 @@ class TractorLineOfFireTest {
 
         assertEquals(Optional.of(TractorFaultCode.OWN_HULL_OCCLUDED), engage(Optional.empty()).refusal());
         assertEquals(Optional.of(TractorFaultCode.OWN_HULL_OCCLUDED), recheck());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"water", "lava", "bubble_column", "fire", "soul_fire"})
+    @DisplayName("what does not fill its cell is no hull: not in the line, not a hold, and not a cell to keep one by")
+    void waterAndFireAreNoHull(String filling) {
+        BlockTypeId runsIn = new BlockTypeId("minecraft", filling);
+        BlockCell held = new BlockCell(0, 1, 2);
+
+        put(rig.target, new BlockCell(-1, 1, 2), runsIn);
+        Optional<BlockCell> latched = engage(Optional.empty()).latch().map(latch -> latch.cell());
+        put(rig.source, new BlockCell(6, 1, 2), runsIn);
+        Optional<TractorFaultCode> inHerOwnLine = recheck();
+        put(rig.target, held, runsIn);
+        boolean holds = line.attachmentSolid(rig.handle(rig.target), held);
+
+        assertAll(
+                () -> assertEquals(Optional.of(held), latched, "past what lies on the target's side, to her hull"),
+                () -> assertEquals(Optional.empty(), inHerOwnLine, "what lies on her own deck is no hull in the line"),
+                () -> assertFalse(holds, "a flooded hole holds nothing"));
     }
 
     @Test
@@ -158,8 +183,12 @@ class TractorLineOfFireTest {
     private long plan = 7_000L;
 
     private void solid(ShipKey ship, BlockCell cell) {
+        put(ship, cell, TractorWorld.STONE);
+    }
+
+    private void put(ShipKey ship, BlockCell cell, BlockTypeId type) {
         rig.world.blocks().commit(new BlockMutationPlan(rig.handle(ship), new PlanId(plan++),
-                List.of(new BlockMutation.SetBlock(cell, TractorWorld.STONE)))).orElseThrow();
+                List.of(new BlockMutation.SetBlock(cell, type)))).orElseThrow();
     }
 
     private void remove(ShipKey ship, BlockCell... cells) {

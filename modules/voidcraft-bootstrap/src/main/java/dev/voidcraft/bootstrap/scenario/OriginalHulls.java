@@ -1,16 +1,6 @@
 package dev.voidcraft.bootstrap.scenario;
 
-import dev.voidcraft.domain.atmosphere.AtmosphereDiscoveryRules;
 import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
-import dev.voidcraft.domain.ewar.EwarDiscoveryRules;
-import dev.voidcraft.domain.launcher.LauncherDiscoveryRules;
-import dev.voidcraft.domain.pointdefense.PointDefenseDiscoveryRules;
-import dev.voidcraft.domain.power.PowerDiscoveryRules;
-import dev.voidcraft.domain.propulsion.ThrusterDiscoveryRules;
-import dev.voidcraft.domain.sensor.SensorDiscoveryRules;
-import dev.voidcraft.domain.shield.ShieldDiscoveryRules;
-import dev.voidcraft.domain.tractor.TractorDiscoveryRules;
-import dev.voidcraft.domain.weapon.WeaponDiscoveryRules;
 import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.component.ComponentTypeId;
 import dev.voidcraft.model.space.BlockCell;
@@ -30,29 +20,11 @@ final class OriginalHulls {
     private OriginalHulls() {
     }
 
-    /** The production discovery rules for every component family a hull fits (as {@code VoidcraftBootstrap}). */
+    /** The production discovery rules for every component family a hull fits: {@code VoidcraftBootstrap}'s own. */
     static synchronized ComponentDiscoveryCatalog catalog() {
         if (catalog == null) {
-            ComponentDiscoveryCatalog c = new ComponentDiscoveryCatalog();
-            PowerDiscoveryRules.registerInto(c);
-            dev.voidcraft.domain.hangar.HangarConsoleDiscoveryRules.registerInto(c);
-            dev.voidcraft.domain.transit.TurboliftDiscoveryRules.registerInto(c);
-            AtmosphereDiscoveryRules.registerInto(c);
-            EwarDiscoveryRules.registerInto(c);
-            dev.voidcraft.domain.viewscreen.HullCameraDiscoveryRules.registerInto(c);
-            dev.voidcraft.domain.gravity.GravityGeneratorDiscoveryRules.registerInto(c);
-            dev.voidcraft.domain.warp.WarpCoilTypes.registerDiscoveryInto(c);
-            dev.voidcraft.domain.warp.WarpDriveCoreTypes.registerDiscoveryInto(c);
-            dev.voidcraft.domain.computer.ComputerCoreDiscoveryRules.registerInto(c);
-            dev.voidcraft.domain.hullfield.HullFieldDiscoveryRules.registerInto(c);
-            ThrusterDiscoveryRules.registerInto(c);
-            ShieldDiscoveryRules.registerInto(c);
-            SensorDiscoveryRules.registerInto(c);
-            WeaponDiscoveryRules.registerInto(c);
-            LauncherDiscoveryRules.registerInto(c);
-            PointDefenseDiscoveryRules.registerInto(c);
-            TractorDiscoveryRules.registerInto(c);
-            dev.voidcraft.domain.transporter.TransporterDiscoveryRules.registerInto(c);
+            // The server's own list: a copy kept here by hand never learned the survey instruments.
+            ComponentDiscoveryCatalog c = dev.voidcraft.bootstrap.ProductionComponents.discovery();
             catalog = c;
         }
         return catalog;

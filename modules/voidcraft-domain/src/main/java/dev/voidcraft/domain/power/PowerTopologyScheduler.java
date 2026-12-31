@@ -216,6 +216,10 @@ public final class PowerTopologyScheduler implements PowerAllocationContract {
 
     public void markOwnershipInvalid(ShipHandle handle) {
         ShipPower state = require(handle);
+        // Her published view is carried over the fence when it is whole for her graph as it stands; see
+        // markOwnershipValid. The fence still cancels what is in flight and leaves nothing solvable until it ends.
+        state.carried = state.computed && !state.engine.hasPendingWork()
+                && state.published.topologyVersion() == state.graph.version() ? state.graph.version() : -1L;
         state.engine.markOwnershipInvalid();
         state.ownershipValid = false;
         state.cancelInFlight();
@@ -227,6 +231,16 @@ public final class PowerTopologyScheduler implements PowerAllocationContract {
         ShipPower state = require(handle);
         state.engine.markOwnershipValid();
         state.ownershipValid = true;
+        boolean whole = state.carried == state.graph.version() && !state.engine.hasPendingWork();
+        state.carried = -1L;
+        if (whole) {
+            // A move that changed none of her blocks (ADR-0171 Amendment 7): her networks are what they were, so the
+            // view she had is hers again, ids and all, and nothing is built again. Her handle is still the new one.
+            state.cancelInFlight();
+            state.dirty = false;
+            state.published = withDirty(withOwnership(state.published, true), false);
+            return;
+        }
         state.dirty = true;
         state.published = withDirty(withOwnership(state.published, true), true);
         state.cancelInFlight();
@@ -496,6 +510,8 @@ public final class PowerTopologyScheduler implements PowerAllocationContract {
         private PowerTopologyJob inFlight;
         private boolean dirty;
         private boolean ownershipValid = true;
+        /** The graph version her published view was whole for when ownership was withdrawn, or -1. */
+        private long carried = -1L;
         /** Index of the budget tier this ship's graph is solved under. */
         private int tier;
 

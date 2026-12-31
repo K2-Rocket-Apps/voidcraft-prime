@@ -201,6 +201,23 @@ class SpaceSkyServiceTest {
         }
 
         @Test
+        @DisplayName("ADR-0194: the sky names the galaxy the observer stands in, as the server's lookup says")
+        void skyNamesItsGalaxy() {
+            assertEquals(Optional.empty(), service.observe(PILOT, NEAR_SOL, at(0), Optional.empty()).orElseThrow()
+                    .galaxy(), "no lookup: no galaxy named");
+            dev.voidcraft.model.celestial.CelestialKey far = new dev.voidcraft.model.celestial.CelestialKey(
+                    "voidcraft", "andromeda");
+            service.useGalaxyAt((where, tick) -> where.x() > 1_000_000 ? Optional.of(far) : Optional.empty());
+            assertEquals(Optional.of(far), service.observe(WATCHER, FAR, at(0), Optional.empty()).orElseThrow()
+                    .galaxy());
+            service.useGalaxyAt((where, tick) -> {
+                throw new IllegalStateException("charts not loaded");
+            });
+            assertEquals(Optional.empty(), service.observe(new ActorKey(3), NEAR_SOL, at(0), Optional.empty())
+                    .orElseThrow().galaxy(), "a lookup that fails names none and the sky is still sent");
+        }
+
+        @Test
         @DisplayName("an observer six sectors out is placed and told its sky is empty, not omitted")
         void farObserverSeesNothing() {
             SkyProjection sky = service.observe(WATCHER, FAR, at(0), Optional.empty()).orElseThrow();

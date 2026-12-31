@@ -1,5 +1,6 @@
 package dev.voidcraft.persistence.warp;
 
+import dev.voidcraft.domain.warp.BubbleSlots;
 import dev.voidcraft.domain.warp.WarpJournal;
 import dev.voidcraft.domain.warp.WarpLeg;
 import dev.voidcraft.domain.warp.WarpRecord;
@@ -41,9 +42,12 @@ public final class WarpSaveCodec {
      * way her crew chose to go to warp; older files are read as a normal warp. Schema 4 (ADR-0185) appends the factor
      * her crew chose (a byte, 0 for her top) and the class of the core the attempt was armed with (its
      * {@link ComponentGrade#wireCode()}, or {@value #NO_CORE} for none); older files are read at her top factor
-     * with no core, so a transit saved before cores existed is never dropped for one.
+     * with no core, so a transit saved before cores existed is never dropped for one. Schema 5 (ADR-0187) appends the
+     * bubble a guest rides to each record, and the bubble a join puts her in to each journal entry, each a flag and,
+     * when set, the host, his warp's number, the side by name, the rank and the place; older files are read as no ship
+     * a guest and no join in hand.
      */
-    public static final int SCHEMA = 4;
+    public static final int SCHEMA = 5;
     /** The byte schema 4 writes for an attempt armed with no core. */
     public static final int NO_CORE = 255;
     /** The largest file this build reads. */
@@ -170,7 +174,7 @@ public final class WarpSaveCodec {
             List<ShipEntry> entries = new ArrayList<>(ships);
             for (int i = 0; i < ships; i++) {
                 WarpRecord record = readRecord(in, schema);
-                entries.add(new ShipEntry(record, readJournal(in, record.ship())));
+                entries.add(new ShipEntry(record, readJournal(in, record.ship(), schema)));
             }
             int crewCount = bounded(in.readInt(), MAX_CREW, "crew records");
             List<WarpJournal.CrewRecord> crew = new ArrayList<>(crewCount);
@@ -210,6 +214,7 @@ public final class WarpSaveCodec {
         out.writeUTF(r.kind().name());
         out.writeByte(r.factor());
         out.writeByte(r.coreAtArm().map(ComponentGrade::wireCode).orElse(NO_CORE));
+        writeBubble(out, r.bubble());
     }
 
     private static WarpRecord readRecord(DataInputStream in, int schema) throws IOException {
@@ -241,8 +246,32 @@ public final class WarpSaveCodec {
                         .orElseThrow(() -> new IllegalArgumentException("warp.dat names core class " + code)));
             }
         }
+        Optional<WarpRecord.Bubble> bubble = schema >= 5 ? readBubble(in) : Optional.empty();
         return new WarpRecord(ship, state, request, since, leg, charge, served, spent, heat, confirmed, transitStart,
-                transitTicks, reached, cause, refusal, lowPower, interrupted, emergency, kind, factor, core);
+                transitTicks, reached, cause, refusal, lowPower, interrupted, emergency, kind, factor, core, bubble);
+    }
+
+    private static void writeBubble(DataOutputStream out, Optional<WarpRecord.Bubble> bubble) throws IOException {
+        out.writeBoolean(bubble.isPresent());
+        if (bubble.isEmpty()) {
+            return;
+        }
+        WarpRecord.Bubble b = bubble.get();
+        out.writeLong(b.host().value());
+        out.writeLong(b.hostRequest());
+        out.writeUTF(b.side().name());
+        out.writeInt(b.rank());
+        out.writeDouble(b.right());
+        out.writeDouble(b.up());
+        out.writeDouble(b.back());
+    }
+
+    private static Optional<WarpRecord.Bubble> readBubble(DataInputStream in) throws IOException {
+        if (!in.readBoolean()) {
+            return Optional.empty();
+        }
+        return Optional.of(new WarpRecord.Bubble(new ShipKey(in.readLong()), in.readLong(),
+                BubbleSlots.Side.valueOf(text(in)), in.readInt(), in.readDouble(), in.readDouble(), in.readDouble()));
     }
 
     private static void writeLeg(DataOutputStream out, Optional<WarpLeg> leg) throws IOException {
@@ -281,15 +310,18 @@ public final class WarpSaveCodec {
             out.writeDouble(p.z());
         }
         out.writeLong(journal.moveGeneration());
+        writeBubble(out, journal.joining());
     }
 
-    private static WarpJournal readJournal(DataInputStream in, ShipKey ship) throws IOException {
+    private static WarpJournal readJournal(DataInputStream in, ShipKey ship, int schema) throws IOException {
         long request = in.readLong();
         WarpJournal.Stage stage = WarpJournal.Stage.valueOf(text(in));
         int slot = in.readInt();
         Optional<WorldPoint> target = in.readBoolean()
                 ? Optional.of(new WorldPoint(in.readDouble(), in.readDouble(), in.readDouble())) : Optional.empty();
-        return new WarpJournal(ship, request, stage, slot, target, in.readLong());
+        long generation = in.readLong();
+        Optional<WarpRecord.Bubble> joining = schema >= 5 ? readBubble(in) : Optional.empty();
+        return new WarpJournal(ship, request, stage, slot, target, generation, joining);
     }
 
     private static void writeKey(DataOutputStream out, CelestialKey key) throws IOException {

@@ -47,4 +47,22 @@ class WarpRetimeTest {
         WarpRecord idle = WarpRecord.idle(new ShipKey(7));
         assertSame(idle, machine.retime(idle, 1_000, 400).record());
     }
+
+    /** ADR-0187 D20: a chaser put level with her, a whole permille on, and timed to come out with her. */
+    @Test
+    void aChaserIsPutBesideHerAndTimedToComeOutWithHer() {
+        WarpRecord record = transit(0, 200, 0);
+        WarpRecord kept = machine.keep(record, 410, 900, 80).record();
+        assertEquals(400, WarpMachine.reachedAt(record, 80));
+        assertEquals(410, WarpMachine.reachedAt(kept, 80), "put level, a little on");
+        assertEquals(900, kept.transitStartTick() + kept.transitTicks());
+        assertEquals(1000, WarpMachine.reachedAt(kept, 900));
+        assertTrue(WarpMachine.reachedAt(kept, 899) < 1000);
+        WarpRecord behind = machine.keep(record, 300, 900, 80).record();
+        assertEquals(400, WarpMachine.reachedAt(behind, 80), "never back");
+        assertSame(kept, machine.keep(kept, 410, 900, 80).record(), "already so");
+        WarpRecord idle = WarpRecord.idle(new ShipKey(7));
+        assertSame(idle, machine.keep(idle, 410, 900, 80).record());
+        assertSame(record, machine.keep(record, 410, 80, 80).record(), "a tick already gone");
+    }
 }

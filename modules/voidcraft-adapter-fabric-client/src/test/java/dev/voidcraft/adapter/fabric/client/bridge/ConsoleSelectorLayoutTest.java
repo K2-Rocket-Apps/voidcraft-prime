@@ -63,6 +63,35 @@ class ConsoleSelectorLayoutTest {
     }
 
     @Test
+    void scanFocusRowFitsEveryRegionAndAuto() {
+        int edge = ConsoleSpacing.PANEL_PADDING - 1;
+        assertTrue(ScienceConsoleLayout.contactRows(240) == 5);
+        assertTrue(ScienceConsoleLayout.contactRows(280) == 7);
+        String[] names = {"bow_lower", "bow_upper", "mid_lower", "mid_upper", "stern_lower", "stern_upper", "auto"};
+        for (int i = 0; i < names.length; i++) {
+            var box = ScienceConsoleLayout.focusButton(i, 174);
+            assertTrue(box.x() > edge);
+            assertTrue(box.right() <= ScienceConsoleLayout.WIDTH - ConsoleSpacing.PANEL_PADDING);
+            String key = "voidcraft.science.focus." + names[i];
+            assertTrue(FONT.fits(LANG.get(key).getAsString(), box.width()), key);
+            assertTrue(LANG.has(key + ".tooltip"));
+            edge = box.right();
+        }
+    }
+
+    @Test
+    @DisplayName("Science's two MARK keys share one row inside the panel, and their labels fit (plan 3.1)")
+    void scienceMarkKeysFit() {
+        EngineeringConsoleLayout.Rect next = ScienceConsoleLayout.markButton(0, 200);
+        EngineeringConsoleLayout.Rect clear = ScienceConsoleLayout.markButton(1, 200);
+        assertTrue(next.x() >= ConsoleSpacing.PANEL_PADDING);
+        assertTrue(clear.right() <= ScienceConsoleLayout.WIDTH - ConsoleSpacing.PANEL_PADDING);
+        assertTrue(next.right() < clear.x(), "the keys do not overlap");
+        assertTrue(FONT.fits("MARK FOR TACTICAL", next.width()));
+        assertTrue(FONT.fits("CLEAR MARK", clear.width()));
+    }
+
+    @Test
     @DisplayName("Science's selection keys share the mode-button row, right of the three mode buttons")
     void scienceKeysFit() {
         ConsoleSelectorLayout selector = ScienceConsoleLayout.SELECTOR;

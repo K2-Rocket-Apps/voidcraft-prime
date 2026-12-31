@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.vs;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.PrintStream;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -13,18 +14,33 @@ import net.minecraft.server.Bootstrap;
 import net.minecraft.server.level.ChunkLevel;
 import net.minecraft.server.level.FullChunkStatus;
 import net.minecraft.world.level.ChunkPos;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * Issue #473: a new ship's shipyard region was taken on in one tick, and the regions of deleted ships were lost in one
- * tick, and each stalled the server for more than a second. This holds {@link ShipBlockResidency} to steps small
- * enough that neither can, and to never letting go of what a ship needs on the way.
+ * Issue #473: the regions of deleted ships were lost in one tick, and stalled the server for more than a second. This
+ * holds {@link ShipBlockResidency} to steps small enough that it cannot, and to never letting go of what a ship needs
+ * on the way. Since ADR-0030's fifth amendment a ship's region is her own chunks and two more, held whole on the tick
+ * she is seen: there is no wider margin left to take on in steps.
  *
  * <p>{@link Engine} stands in for the game's chunk tickets: every ticket holds a square of chunks, the held chunks are
  * the union of the squares, and a ticket nobody renews lapses.
  */
 class ShipBlockResidencyTest {
+
+    @BeforeAll
+    static void bootstrapVanilla() {
+        PrintStream out = System.out;
+        PrintStream err = System.err;
+        try {
+            SharedConstants.tryDetectVersion();
+            Bootstrap.bootStrap();
+        } finally {
+            System.setOut(out);
+            System.setErr(err);
+        }
+    }
 
     /** The engine drops this many chunks a tick however late it is running, so a tick that loses fewer owes nothing. */
     private static final int ENGINE_DROPS_A_TICK = 200;
@@ -47,101 +63,68 @@ class ShipBlockResidencyTest {
     private final ShipBlockResidency<String> residency = new ShipBlockResidency<>(engine);
 
     @Test
-    @DisplayName("a new ship's own blocks are held at once, and not the whole margin with them")
-    void aNewShipsFirstTickHoldsWhatHerOwnBlocksNeed() {
+    @DisplayName("a new ship's whole region is held on the tick she is seen: 1,089 chunks for an Endeavour,"
+            + " and no more")
+    void aNewShipsWholeRegionIsHeldAtOnce() {
         Ship ship = new Ship(1, ENDEAVOUR);
 
         tick(ship);
 
-        assertTrue(engine.holdsWhole(ship, ENDEAVOUR + ShipBlockResidency.NEAR_MARGIN_CHUNKS),
-                "her own chunks and the near margin are whole on the tick she is seen");
-        int side = 2 * (ENDEAVOUR + ShipBlockResidency.NEAR_MARGIN_CHUNKS + ShipBlockResidency.RIM_CHUNKS) + 1;
-        assertTrue(engine.gained <= side * side + ENGINE_DROPS_A_TICK,
-                "chunks taken on in one tick: " + engine.gained + ", where that much needs " + side * side);
-    }
-
-    @Test
-    @DisplayName("the rest of a new ship's margin arrives in steps, within a second")
-    void theRestOfTheMarginArrivesInSteps() {
-        Ship ship = new Ship(1, ENDEAVOUR);
-        tick(ship);
-        int worst = 0;
-        int ticks = 0;
-        while (!engine.holdsWhole(ship, ENDEAVOUR + ShipBlockResidency.MARGIN_CHUNKS)) {
-            tick(ship);
-            worst = Math.max(worst, engine.gained);
-            assertEquals(0, engine.lost, "nothing is let go of while she grows");
-            assertTrue(++ticks <= 20, "the whole margin within a second");
-        }
-
-        assertTrue(ticks > 1, "the margin came in steps");
-        assertTrue(worst <= ENGINE_DROPS_A_TICK, "chunks taken on in one tick: " + worst);
+        assertTrue(engine.holdsWhole(ship, ENDEAVOUR + ShipBlockResidency.MARGIN_CHUNKS),
+                "her own chunks and the margin are whole on the tick she is seen");
+        // (2 + 2 + 12) chunks each side of her middle: 33 x 33. With the old nine-chunk margin it was 47 x 47, 2,209.
+        assertEquals(1_089, engine.held().size());
+        assertEquals(1_089, engine.gained);
         for (int i = 0; i < 300; i++) {
             tick(ship);
             assertEquals(0, engine.gained + engine.lost, "a ship at rest changes nothing");
         }
-    }
-
-    @Test
-    @DisplayName("while the server is behind, a new ship's margin gives way: a second of late ticks takes on one ring")
-    void theMarginGivesWayWhileTheServerIsBehind() {
-        Ship ship = new Ship(1, ENDEAVOUR);
-        tickBehind(ship);
-        assertTrue(engine.holdsWhole(ship, ENDEAVOUR + ShipBlockResidency.NEAR_MARGIN_CHUNKS),
-                "what she needs at once never gives way");
-        int took = 0;
-        for (int i = 0; i < 20; i++) {
-            tickBehind(ship);
-            took += engine.gained;
-        }
-        assertTrue(took <= ENGINE_DROPS_A_TICK, "chunks taken on in 20 late ticks: " + took);
-    }
-
-    @Test
-    @DisplayName("a server that is always behind still gives a new ship her whole margin in the end")
-    void anOverloadedServerStillWidens() {
-        Ship ship = new Ship(1, ENDEAVOUR);
-        int ticks = 0;
-        do {
-            tickBehind(ship);
-            assertTrue(++ticks < 400, "the whole margin within 20 seconds");
-        } while (!engine.holdsWhole(ship, ENDEAVOUR + ShipBlockResidency.MARGIN_CHUNKS));
-    }
-
-    @Test
-    @DisplayName("the margin stays out of the ticks that build a hull and discover her, and comes once they are over")
-    void theMarginStaysOutOfTheTicksThatBuildAHull() {
-        Ship ship = new Ship(1, ENDEAVOUR);
-        tick(ship);
-        int took = 0;
-        for (int i = 0; i < 12; i++) {
-            if (i < 10) {
-                // The blocks go in after the tick's regions are settled, and she is discovered in the ticks after.
-                residency.blocksChanged();
-            }
-            tick(ship);
-            took += engine.gained;
-        }
-        assertTrue(took <= ENGINE_DROPS_A_TICK, "chunks taken on in 12 ticks of building: " + took);
-        ticks(20, ship);
         assertEquals(ENDEAVOUR + ShipBlockResidency.MARGIN_CHUNKS, engine.widest(ship));
     }
 
     @Test
-    @DisplayName("ships that arrive together widen together: none waits for another to be whole")
-    void shipsThatArriveTogetherWidenTogether() {
+    @DisplayName("by the engine's own ticket levels every chunk of hers ticks entities, and the margin is whole")
+    void herChunksTickEntitiesByTheEnginesOwnRule() {
+        // A crew seat is an entity in the shipyard: at her outermost chunk it must tick. A margin of one leaves that
+        // chunk block-ticking only (level 32), a margin of none leaves it merely whole.
+        Ship ship = new Ship(1, ENDEAVOUR);
+        tick(ship);
+        int reach = ENDEAVOUR + ShipBlockResidency.MARGIN_CHUNKS;
+        for (int x = -reach; x <= reach; x++) {
+            for (int z = -reach; z <= reach; z++) {
+                FullChunkStatus status = engine.statusAt(ship.level(), ship.x() + x, ship.z() + z);
+                if (Math.max(Math.abs(x), Math.abs(z)) <= ENDEAVOUR) {
+                    assertEquals(FullChunkStatus.ENTITY_TICKING, status, "her chunk " + x + ", " + z);
+                } else {
+                    assertTrue(status.isOrAfter(FullChunkStatus.FULL), "margin chunk " + x + ", " + z);
+                }
+            }
+        }
+        assertEquals(FullChunkStatus.INACCESSIBLE, engine.statusAt(ship.level(), ship.x() + reach + 1, ship.z()),
+                "beyond the margin a chunk is only part made");
+    }
+
+    @Test
+    @DisplayName("a server that is behind still holds a new ship's whole region on the tick she is seen")
+    void aLateServerStillHoldsHerAtOnce() {
+        Ship ship = new Ship(1, ENDEAVOUR);
+        tickBehind(ship);
+        assertTrue(engine.holdsWhole(ship, ENDEAVOUR + ShipBlockResidency.MARGIN_CHUNKS));
+        for (int i = 0; i < 20; i++) {
+            tickBehind(ship);
+            assertEquals(0, engine.gained + engine.lost);
+        }
+    }
+
+    @Test
+    @DisplayName("ships that arrive together are each held whole on the tick they are seen")
+    void shipsThatArriveTogetherAreEachWhole() {
         Ship[] ships = IntStream.range(0, 4).mapToObj(i -> new Ship(i, ENDEAVOUR)).toArray(Ship[]::new);
         tick(ships);
-        for (int i = 0; i < 80; i++) {
-            tick(ships);
-            assertTrue(engine.gained <= ENGINE_DROPS_A_TICK, "chunks taken on in one tick: " + engine.gained);
-            int[] widths = IntStream.range(0, 4).map(n -> engine.widest(ships[n])).toArray();
-            assertTrue(IntStream.of(widths).max().orElseThrow() - IntStream.of(widths).min().orElseThrow() <= 1,
-                    "no ship is more than a step ahead");
-        }
         for (Ship ship : ships) {
-            assertEquals(ENDEAVOUR + ShipBlockResidency.MARGIN_CHUNKS, engine.widest(ship));
+            assertTrue(engine.holdsWhole(ship, ENDEAVOUR + ShipBlockResidency.MARGIN_CHUNKS));
         }
+        assertEquals(4 * 1_089, engine.held().size());
     }
 
     @Test
@@ -167,20 +150,11 @@ class ShipBlockResidencyTest {
     }
 
     @Test
-    @DisplayName("the budgets are what they say on average: 160 chunks a tick taken on, 40 let go of")
-    void theBudgetsAreSpentInFull() {
+    @DisplayName("the release budget is what it says on average: 40 chunks a tick let go of")
+    void theReleaseBudgetIsSpentInFull() {
         Ship[] ships = IntStream.range(0, 10).mapToObj(i -> new Ship(i, ENDEAVOUR)).toArray(Ship[]::new);
         tick(ships);
-        int narrow = engine.held().size();
-        int growing = 1;
-        while (IntStream.range(0, 10).anyMatch(n -> engine.widest(ships[n])
-                < ENDEAVOUR + ShipBlockResidency.MARGIN_CHUNKS)) {
-            tick(ships);
-            growing++;
-        }
         int wide = engine.held().size();
-        assertTrue(growing <= (wide - narrow) / ShipBlockResidency.GROW_CHUNKS_PER_TICK + 3,
-                (wide - narrow) + " chunks taken on in " + growing + " ticks");
         ticks(ShipBlockResidency.GRACE_TICKS);
         int releasing = 0;
         while (!engine.held().isEmpty()) {
@@ -285,29 +259,13 @@ class ShipBlockResidencyTest {
             ticks(gone);
             assertTrue(engine.widest(ship) < ENDEAVOUR + ShipBlockResidency.MARGIN_CHUNKS, "it was being let go of");
             tick(ship);
-            assertTrue(engine.widest(ship) >= ENDEAVOUR + ShipBlockResidency.NEAR_MARGIN_CHUNKS);
+            assertEquals(ENDEAVOUR + ShipBlockResidency.MARGIN_CHUNKS, engine.widest(ship));
             for (int i = 0; i < 20; i++) {
                 tick(ship);
                 assertEquals(0, engine.lost, "nothing more is let go of once she is back");
                 assertTrue(engine.gained <= ENGINE_DROPS_A_TICK, "chunks taken on in one tick: " + engine.gained);
             }
             assertEquals(ENDEAVOUR + ShipBlockResidency.MARGIN_CHUNKS, engine.widest(ship));
-        }
-    }
-
-    @Test
-    @DisplayName("a ship deleted while her region still grows stops growing and is let go of like any other")
-    void aShipDeletedWhileSheGrows() {
-        Ship ship = new Ship(1, ENDEAVOUR);
-        ticks(3, ship);
-        int width = engine.widest(ship);
-        assertTrue(width < ENDEAVOUR + ShipBlockResidency.MARGIN_CHUNKS, "she was still growing");
-        int ticks = 0;
-        while (!engine.held().isEmpty()) {
-            tick();
-            assertEquals(0, engine.gained, "nothing is loaded for a ship that is gone");
-            assertTrue(engine.lost <= ENGINE_DROPS_A_TICK, "chunks let go of in one tick: " + engine.lost);
-            assertTrue(++ticks < 1_000, "it is let go of in the end");
         }
     }
 
@@ -322,7 +280,7 @@ class ShipBlockResidencyTest {
             hull = new Ship("space", 1_000 + length / 2, 0, (length + 1) / 2);
             for (int i = 0; i < 2; i++) {
                 tick(hull);
-                assertTrue(engine.holdsWhole(hull, hull.own() + ShipBlockResidency.NEAR_MARGIN_CHUNKS),
+                assertTrue(engine.holdsWhole(hull, hull.own() + ShipBlockResidency.MARGIN_CHUNKS),
                         "chunk " + length + " of her");
             }
         }
@@ -354,7 +312,7 @@ class ShipBlockResidencyTest {
         int ticks = 0;
         do {
             tick(surface);
-            assertTrue(engine.holdsWhole(surface, ENDEAVOUR + ShipBlockResidency.NEAR_MARGIN_CHUNKS));
+            assertTrue(engine.holdsWhole(surface, ENDEAVOUR + ShipBlockResidency.MARGIN_CHUNKS));
             assertTrue(engine.lost <= ENGINE_DROPS_A_TICK, "chunks let go of in one tick: " + engine.lost);
             assertTrue(++ticks < 1_000, "what she left is let go of in the end");
         } while (engine.widest(space) > -ShipBlockResidency.RIM_CHUNKS - 1);
@@ -489,6 +447,20 @@ class ShipBlockResidencyTest {
         private boolean wholeAt(String level, int x, int z) {
             return created.keySet().stream().anyMatch(ticket -> ticket.level().equals(level)
                     && Math.max(Math.abs(ticket.centre().x - x), Math.abs(ticket.centre().z - z)) <= ticket.radius());
+        }
+
+        /**
+         * What the engine makes of a chunk from the region tickets held: a ticket of radius {@code r} has level
+         * {@code ChunkLevel.byStatus(FULL) - r} ({@code DistanceManager.addRegionTicket}), one more a chunk away, and
+         * the lowest level wins.
+         */
+        FullChunkStatus statusAt(String level, int x, int z) {
+            int full = ChunkLevel.byStatus(FullChunkStatus.FULL);
+            int lowest = created.keySet().stream().filter(ticket -> ticket.level().equals(level))
+                    .mapToInt(ticket -> full - ticket.radius()
+                            + Math.max(Math.abs(ticket.centre().x - x), Math.abs(ticket.centre().z - z)))
+                    .min().orElse(ChunkLevel.MAX_LEVEL + 1);
+            return ChunkLevel.fullStatus(lowest);
         }
 
         /** Whether one ticket makes every chunk within a radius of a ship's centre whole. */

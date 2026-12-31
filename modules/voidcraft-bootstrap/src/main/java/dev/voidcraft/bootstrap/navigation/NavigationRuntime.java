@@ -74,6 +74,8 @@ public final class NavigationRuntime {
     private volatile java.util.function.Function<CelestialKey, Optional<dev.voidcraft.model.celestial.BodyLook>>
             lookSource = key -> Optional.empty();
     private volatile Supplier<Optional<CelestialRegistry>> registry = Optional::empty;
+    private volatile java.util.function.Function<ShipKey, dev.voidcraft.domain.navigation.InstrumentReach> reaches =
+            ship -> dev.voidcraft.domain.navigation.InstrumentReach.NONE;
     private long registryRevision = -1L;
     private long savedVersion = -1L;
     private boolean restored;
@@ -204,6 +206,16 @@ public final class NavigationRuntime {
     }
 
     /**
+     * Where each ship's working survey instruments carry her charts (ADR-0184 D5); without it, the plain survey alone.
+     *
+     * @param byShip a ship's reach; never null for a ship
+     */
+    public void useInstrumentReach(
+            java.util.function.Function<ShipKey, dev.voidcraft.domain.navigation.InstrumentReach> byShip) {
+        this.reaches = java.util.Objects.requireNonNull(byShip, "byShip");
+    }
+
+    /**
      * One server tick.
      *
      * @param serverTick the server's tick count
@@ -219,7 +231,7 @@ public final class NavigationRuntime {
                 rebuild(service.charts());
             }
             for (ShipKey ship : activeShips) {
-                service.survey(ship);
+                service.survey(ship, reaches.apply(ship));
             }
             service.plans().revalidate(service.catalog(), service.knowledge());
             if (serverTick % SAVE_TICKS == 0) {
@@ -267,6 +279,16 @@ public final class NavigationRuntime {
     public void useOverboard(java.util.function.Function<dev.voidcraft.model.ship.ShipKey,
             java.util.List<dev.voidcraft.replication.navigation.NavMapProjector.Overboard>> source) {
         projector.useOverboard(source);
+    }
+
+    /**
+     * Gives the star map its warp layer: what each ship's own warp scanner reads (ADR-0186).
+     *
+     * @param source each ship's traces, as her crew may already be shown them
+     */
+    public void useWarpTraces(java.util.function.Function<dev.voidcraft.model.ship.ShipKey,
+            java.util.List<dev.voidcraft.replication.navigation.NavMapProjector.WarpTrace>> source) {
+        projector.useWarpTraces(source);
     }
 
     /**

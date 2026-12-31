@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.hull;
 
+import dev.voidcraft.adapter.fabric.content.VoidcraftCreativeTab;
 import java.io.IOException;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
@@ -139,7 +140,8 @@ public final class HullPreview {
                 case DONE -> { }
             }
         } catch (Exception exception) {
-            LOGGER.error("{} FAILED phase={}", TAG, phase, exception);
+            // The reason goes on the tagged line itself: capture.sh prints only HULLPREVIEW lines.
+            LOGGER.error("{} FAILED phase={} reason={}", TAG, phase, exception.toString(), exception);
             phase = Phase.DONE;
         }
     }
@@ -252,23 +254,39 @@ public final class HullPreview {
                 client.screen == null ? "null" : client.screen.getClass().getSimpleName(),
                 pages.fabric_currentPage(), targetPage, tab.getDisplayItems().size(),
                 screen.getMenu().items.size());
+        // Expected: every registered Voidcraft item but the ones the tab withholds on purpose,
+        // read from the tab's own list so the two cannot drift apart.
         Set<ResourceLocation> expected = new HashSet<>();
+        Set<ResourceLocation> registered = new HashSet<>();
         BuiltInRegistries.ITEM.forEach(item -> {
             ResourceLocation id = BuiltInRegistries.ITEM.getKey(item);
-            if (id != null && "voidcraft".equals(id.getNamespace())) {
+            registered.add(id);
+            if (VoidcraftCreativeTab.shows(id)) {
                 expected.add(id);
             }
         });
+        Set<ResourceLocation> staleWithheld = new HashSet<>(VoidcraftCreativeTab.WITHHELD);
+        staleWithheld.removeAll(registered);
+        if (!staleWithheld.isEmpty()) {
+            throw new IllegalStateException("creative tab withholds unregistered items "
+                    + staleWithheld);
+        }
         Set<ResourceLocation> actual = new HashSet<>();
         screen.getMenu().items.forEach(stack -> actual.add(
                 BuiltInRegistries.ITEM.getKey(stack.getItem())));
         if (!actual.equals(expected)) {
             Set<ResourceLocation> missing = new HashSet<>(expected);
             missing.removeAll(actual);
+            Set<ResourceLocation> unexpected = new HashSet<>(actual);
+            unexpected.removeAll(expected);
+            Set<ResourceLocation> withheldShown = new HashSet<>(unexpected);
+            withheldShown.retainAll(VoidcraftCreativeTab.WITHHELD);
             throw new IllegalStateException("creative tab mismatch missing=" + missing
+                    + " withheldShown=" + withheldShown + " unexpected=" + unexpected
                     + " expected=" + expected.size() + " actual=" + actual.size());
         }
-        LOGGER.info("{} creative tab contains all {} Voidcraft items", TAG, expected.size());
+        LOGGER.info("{} creative tab contains all {} Voidcraft items but withheld {}", TAG,
+                expected.size(), VoidcraftCreativeTab.WITHHELD);
         // Screenshot.grab on this same tick would still capture the world frame.
         phase = Phase.SHOT_TAB;
         waitTicks = 20;
@@ -293,7 +311,7 @@ public final class HullPreview {
                 writeTiming(client, timingScene, FRAME_NANOS);
                 timingScene = null;
             } catch (IOException exception) {
-                LOGGER.error("{} FAILED timing", TAG, exception);
+                LOGGER.error("{} FAILED timing reason={}", TAG, exception.toString(), exception);
                 timingScene = null;
                 phase = Phase.DONE;
             }
