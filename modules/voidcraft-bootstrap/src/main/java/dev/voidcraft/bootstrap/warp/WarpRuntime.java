@@ -3,6 +3,7 @@ package dev.voidcraft.bootstrap.warp;
 import dev.voidcraft.adapter.fabric.space.SpaceDimension;
 import dev.voidcraft.adapter.fabric.warp.WarpPackets;
 import dev.voidcraft.bootstrap.engine.ShipMoves;
+import dev.voidcraft.bootstrap.planet.PlanetRuntime;
 import dev.voidcraft.bootstrap.shipmove.ShipCrewCarrier;
 import dev.voidcraft.domain.combat.ShipCombatStatusSystem;
 import dev.voidcraft.domain.component.ComponentRegistry;
@@ -171,6 +172,13 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     public static final int CLEARANCE_CANDIDATES = 16;
     /** Metres between candidate arrival points, sideways off the lane. */
     public static final double CLEARANCE_STEP = 400;
+
+    private PlanetRuntime.CrewPlaced crewReturned = (player, ship, feet) -> { };
+
+    /** @param returned keeps a player placed aboard at login until the client has caught up */
+    public void useCrewReturn(PlanetRuntime.CrewPlaced returned) {
+        this.crewReturned = Objects.requireNonNull(returned, "returned");
+    }
 
     /** What the runtime reads from the other systems; every one is committed state. */
     public record Sources(
@@ -3142,7 +3150,11 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 : Optional.empty();
     }
 
-    private void placeRejoined() {
+    /** Called by a later planet transfer when it has already placed this player. */
+    public void planetReturned(ServerPlayer player) {
+    }
+
+    void placeRejoined() {
         ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
         for (Map.Entry<UUID, ShipKey> entry : List.copyOf(placeOnJoin.entrySet())) {
             ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
