@@ -60,7 +60,9 @@ class Server:
         self.log = LOG.open("a")
         self.proc = subprocess.Popen(
             ["./gradlew", "runServer", "--no-daemon", "--offline", "--console=plain",
-             "-Dvoidcraft.devCommands=true", *extra],
+             "-Dvoidcraft.devCommands=true",
+             "-Dvoidcraft.environment=off",  # Sol is 40 km off and burns hull and crew (ADR-0180)
+             *extra],
             cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
         threading.Thread(target=self._pump, daemon=True).start()
         return self.wait(r"For help, type", 900)
