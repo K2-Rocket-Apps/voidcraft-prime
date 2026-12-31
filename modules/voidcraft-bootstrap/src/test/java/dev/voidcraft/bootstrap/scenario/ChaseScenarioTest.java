@@ -104,8 +104,25 @@ class ChaseScenarioTest {
             return List.of("route planned");
         }
 
+        /** Every order and every pace set, in order: "<ship> <order>" and "pace <ship> <seconds>". */
+        final List<String> said = new ArrayList<>();
+        /** The pace each ship's warps go at, set by the scenario; absent for the server's. */
+        final Map<Long, Double> paces = new HashMap<>();
+
+        @Override
+        public void flyAt(ShipKey ship, java.util.OptionalDouble secondsPerLightYear) {
+            said.add("pace " + ship.value() + " " + (secondsPerLightYear.isPresent()
+                    ? secondsPerLightYear.getAsDouble() : "server"));
+            if (secondsPerLightYear.isPresent()) {
+                paces.put(ship.value(), secondsPerLightYear.getAsDouble());
+            } else {
+                paces.remove(ship.value());
+            }
+        }
+
         @Override
         public List<String> drive(String request) {
+            said.add(request);
             long ship = Long.parseLong(request.substring(0, request.indexOf(' ')));
             String order = request.substring(request.indexOf(' ') + 1);
             if (order.startsWith("slipstream")) {
@@ -147,6 +164,23 @@ class ChaseScenarioTest {
         @Override
         public Optional<WorldPoint> arrival(ShipKey ship) {
             return Optional.empty();
+        }
+
+        /** The ships that come out of warp 50 km from her, not beside her. */
+        final Set<Long> farOut = new HashSet<>();
+        /** Whether no ship's place can be read. */
+        boolean nowhere;
+
+        @Override
+        public Optional<WorldPoint> where(ShipKey ship) {
+            if (nowhere) {
+                return Optional.empty();
+            }
+            if (ship.value() == KESTREL) {
+                return Optional.of(new WorldPoint(0, 128, 0));
+            }
+            double back = farOut.contains(ship.value()) ? 50_000 : 300 + 60 * (ship.value() - 100);
+            return Optional.of(new WorldPoint(0, 128, -back));
         }
 
         @Override
@@ -304,9 +338,11 @@ class ChaseScenarioTest {
             assertFalse(found.guardsArena(), name);
             assertEquals(Optional.of(new ScenarioSize("chasers", 1, 5, 1)), found.size(), name);
         }
+        // One ship, his: the number a fly version takes is her warp's pace (the owner, 2026-12-31).
         for (String name : List.of("chase-fly", "transwarp-chase-fly", "riptide-chase-fly")) {
             ScenarioDefinition found = registry.find(name).orElseThrow(() -> new AssertionError(name));
-            assertEquals(Optional.empty(), found.size(), name + ": one ship, his");
+            int pace = name.startsWith("transwarp") ? 16 : name.startsWith("riptide") ? 7 : 5;
+            assertEquals(Optional.of(new ScenarioSize("seconds a light-year", 1, 600, pace)), found.size(), name);
         }
     }
 
@@ -1032,6 +1068,57 @@ class ChaseScenarioTest {
         assertTrue(beats.get(in + 1).contains("1,500 m"), beats.get(in + 1));
     }
 
+    /**
+     * The owner, 2026-12-31: "you come out beside her" and COMPLETED only when both are out of warp and near each
+     * other. He got in, but came out 50 km from her: it says so, and FAILED.
+     */
+    @Test
+    void heComesOutBesideHerOnlyWhenHeIsNearHer() {
+        Chase chase = new Chase(1);
+        ChaseScenario.Fly near = fly(chase, 3, 30_000);
+        assertTrue(near.over() && near.failure().isEmpty(), () -> near.failure() + " " + beats);
+        int beside = beats.indexOf("You come out of warp beside her, 300 m off.");
+        assertTrue(beside >= 0, beats::toString);
+        assertTrue(beats.get(beside + 1).startsWith("You got in: you caught the Kestrel"), beats::toString);
+        assertTrue(beats.stream().noneMatch(b -> b.contains("drops out of warp, and you come out")), beats::toString);
+
+        beats.clear();
+        Chase far = new Chase(1);
+        far.farOut.add(HIS.value());
+        ChaseScenario.Fly apart = fly(far, 3, 30_000);
+        assertTrue(apart.over(), beats::toString);
+        assertTrue(apart.failure().isPresent() && apart.failure().get().contains("50 km from her"),
+                () -> apart.failure() + " " + beats);
+        assertTrue(beats.stream().noneMatch(b -> b.contains("out of warp beside her") || b.contains("out beside her")),
+                beats::toString);
+
+        beats.clear();
+        Chase lost = new Chase(1);
+        lost.nowhere = true;
+        ChaseScenario.Fly unknown = fly(lost, 3, 30_000);
+        assertTrue(unknown.failure().isPresent() && unknown.failure().get().contains("not known"),
+                () -> unknown.failure() + " " + beats);
+    }
+
+    /** Every chaser who got in must come out beside her for COMPLETED; one who came out far off is named. */
+    @Test
+    void aChaserWhoCameOutFarFromHerIsNamedAndTheChaseFails() {
+        Chase chase = new Chase(3);
+        ChaseScenario.Hunt all = run(chase, new ChaseScenario.Hunt(chase, Warp.Kind.NORMAL, false, names(3)),
+                30_000);
+        assertTrue(all.over() && all.failure().isEmpty(), () -> all.failure() + " " + beats);
+        assertTrue(beats.get(beats.size() - 1).contains("all 3 come out beside her"), beats::toString);
+
+        beats.clear();
+        Chase far = new Chase(3);
+        far.farOut.add(101L);
+        ChaseScenario.Hunt one = run(far, new ChaseScenario.Hunt(far, Warp.Kind.NORMAL, false, names(3)), 30_000);
+        assertTrue(one.over(), beats::toString);
+        assertTrue(one.failure().isPresent() && one.failure().get().contains("Endeavour B came out of warp 50 km from"
+                + " her"), () -> one.failure() + " " + beats);
+        assertTrue(beats.get(beats.size() - 1).contains("2 of 3 come out beside her"), beats::toString);
+    }
+
     /** He flies out past her bubble's edge: he drops out alone, and the scenario says so and is over. */
     @Test
     void flyingOutOfHerBubbleHeDropsOutAloneAndItIsOver() {
@@ -1069,6 +1156,8 @@ class ChaseScenarioTest {
         assertTrue(left, beats::toString);
         assertTrue(fly.over(), beats::toString);
         assertTrue(beats.contains("You flew out of her bubble and dropped out of warp alone."), beats::toString);
+        assertTrue(fly.failure().isPresent() && fly.failure().get().contains("dropped out of warp alone"),
+                () -> "it is not COMPLETED: " + fly.failure());
         assertEquals(0, chase.kestrel().count("abort"), "she flies on without him");
     }
 
@@ -1286,19 +1375,86 @@ class ChaseScenarioTest {
      * and Riptide. By Transwarp her whole warp there is 49 s against the 65 s he needs, so it is refused with the pace
      * that makes room, and at 7 s it is flown; at 1.5 s no drive leaves him time, and it says what to set.
      */
+    /**
+     * The owner, 2026-12-31: a scenario runs when it is typed without numbers. Every chase name, typed plainly, is
+     * accepted on a server at the owner's 5 s a light-year and at the default 30: the fly versions fly at a pace of
+     * their own, with room over what a slow player needs at the drive's own charge: Transwarp 16 (13.9 needed),
+     * Riptide 7 (6.1 needed), Warp 5.
+     */
+    @Test
+    void everyChaseNameTypedPlainlyIsAccepted() {
+        double lane = 4.37 * dev.voidcraft.domain.navigation.NavigationChartsParser.METRES_PER_LIGHT_YEAR;
+        List<String> names = new ArrayList<>();
+        for (Warp.Kind kind : Warp.Kind.values()) {
+            for (ChaseScenario.Mode mode : ChaseScenario.Mode.values()) {
+                ChaseScenario chase = new ChaseScenario(mode, kind, new Chase(1));
+                names.add(chase.id());
+                int size = chase.size().map(allowed -> allowed.resolve(chase.id(), OptionalInt.empty())).orElse(0);
+                for (double server : new double[] {5.0, 30.0}) {
+                    assertEquals(Optional.empty(), ChaseScenario.refusal(mode, kind, lane, server, size),
+                            chase.id() + " typed plainly on a server at " + server + " s a light-year");
+                }
+            }
+        }
+        assertTrue(new ChaseScenario(ChaseScenario.Mode.FLY, Warp.Kind.TRANSWARP, new Chase(1)).summary()
+                .contains("seconds a light-year (16 with none)"), "the help says what its number is");
+        assertEquals(List.of("chase", "chase-quarry", "chase-fly", "transwarp-chase", "transwarp-chase-quarry",
+                "transwarp-chase-fly", "riptide-chase", "riptide-chase-quarry", "riptide-chase-fly"), names);
+        assertEquals(16, new ChaseScenario(ChaseScenario.Mode.FLY, Warp.Kind.TRANSWARP, new Chase(1)).size()
+                .orElseThrow().defaultValue());
+        assertEquals(5, new ChaseScenario(ChaseScenario.Mode.FLY, Warp.Kind.NORMAL, new Chase(1)).size()
+                .orElseThrow().defaultValue());
+        assertEquals(7, new ChaseScenario(ChaseScenario.Mode.FLY, Warp.Kind.RIPTIDE, new Chase(1)).size()
+                .orElseThrow().defaultValue());
+    }
+
+    /** A pace typed after a fly name is flown as typed, and refused in words when it is too fast. */
+    @Test
+    void aPaceTypedAfterAFlyNameIsKeptAndRefusedWhenTooFast() {
+        double lane = 4.37 * dev.voidcraft.domain.navigation.NavigationChartsParser.METRES_PER_LIGHT_YEAR;
+        ChaseScenario fly = new ChaseScenario(ChaseScenario.Mode.FLY, Warp.Kind.TRANSWARP, new Chase(1));
+        assertEquals(6, fly.size().orElseThrow().resolve(fly.id(), OptionalInt.of(6)), "as typed");
+        Optional<String> six = ChaseScenario.refusal(ChaseScenario.Mode.FLY, Warp.Kind.TRANSWARP, lane, 30.0, 6);
+        assertTrue(six.isPresent() && six.get().contains("at least 13.9")
+                && six.get().contains("transwarp-chase-fly 14") && six.get().contains("with no number"), six::toString);
+        assertEquals(Optional.empty(), ChaseScenario.refusal(ChaseScenario.Mode.FLY, Warp.Kind.TRANSWARP, lane, 5.0,
+                14), "14 is enough, whatever the server's own pace");
+        assertTrue(ChaseScenario.refusal(ChaseScenario.Mode.FLY, Warp.Kind.NORMAL, lane, 30.0, 1).isPresent());
+        // A chase you watch takes no pace: its number is its chasers, and it goes at the server's.
+        assertTrue(ChaseScenario.refusal(ChaseScenario.Mode.CHASER, Warp.Kind.TRANSWARP, lane, 1.5, 2).isPresent());
+    }
+
+    /** The run's pace is set on both ships before the Kestrel is armed, and is what her warp is reckoned at. */
+    @Test
+    void aFlownChaseSetsItsPaceOnBothShipsBeforeSheIsArmed() {
+        Chase chase = new Chase(1);
+        ChaseScenario.Fly fly = new ChaseScenario.Fly(chase, Warp.Kind.TRANSWARP, "Endeavour",
+                java.util.OptionalDouble.of(8));
+        fly.tick(new ShipKey(KESTREL), HIS, 0, beats::add, notes::add, coached::add);
+        assertEquals(Map.of(KESTREL, 8.0, HIS.value(), 8.0), chase.paces);
+        int paced = chase.said.indexOf("pace " + KESTREL + " 8.0");
+        int armed = chase.said.indexOf(KESTREL + " arm");
+        assertTrue(paced >= 0 && (armed < 0 || paced < armed), chase.said::toString);
+        assertEquals(List.of(new ShipKey(KESTREL), HIS), fly.paced());
+    }
+
     @ParameterizedTest
     @EnumSource(Warp.Kind.class)
     void aChaseYouFlyLeavesASlowPlayerTime(Warp.Kind kind) {
         double lane = 4.37 * dev.voidcraft.domain.navigation.NavigationChartsParser.METRES_PER_LIGHT_YEAR;
         Optional<String> owners = ChaseScenario.tooFast(ChaseScenario.Mode.FLY, kind, lane, 5.0);
         if (kind == Warp.Kind.TRANSWARP) {
-            assertTrue(owners.isPresent() && owners.get().contains("set it to at least 6.7"), owners::toString);
+            assertTrue(owners.isPresent() && owners.get().contains("at least 13.9 s a light-year"), owners::toString);
+            assertEquals(Optional.empty(), ChaseScenario.tooFast(ChaseScenario.Mode.FLY, kind, lane, 14.0));
+        } else if (kind == Warp.Kind.RIPTIDE) {
+            // Her drive charges twice as long as a normal one (2026-12-31: 386 ticks against 194).
+            assertTrue(owners.isPresent() && owners.get().contains("at least 6.1 s a light-year"), owners::toString);
             assertEquals(Optional.empty(), ChaseScenario.tooFast(ChaseScenario.Mode.FLY, kind, lane, 7.0));
         } else {
             assertEquals(Optional.empty(), owners);
         }
         Optional<String> refused = ChaseScenario.tooFast(ChaseScenario.Mode.FLY, kind, lane, 1.5);
-        assertTrue(refused.isPresent() && refused.get().startsWith("This server's warp is too fast for a chase you"
-                + " fly"), refused::toString);
+        assertTrue(refused.isPresent() && refused.get().startsWith("That pace is too fast for a chase you fly"),
+                refused::toString);
     }
 }
