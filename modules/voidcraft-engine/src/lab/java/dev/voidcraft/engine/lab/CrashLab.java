@@ -113,6 +113,27 @@ public final class CrashLab {
     }
 
     static CrashRun compare(CrashRun one, CrashRun other) {
-        return one.story().differsFrom(other.story()).map(one::with).orElse(one);
+        var different = one.story().differsFrom(other.story());
+        if (different.isPresent()) {
+            return one.with(different.orElseThrow());
+        }
+        CrashReport a = one.report();
+        CrashReport b = other.report();
+        // Swapping reverses meeting names and signs, even when the impact is identical.
+        // A passing forward run must still fail for any refusal in reverse.
+        if (!a.faults().stream().map(Fault::kind).toList().equals(b.faults().stream().map(Fault::kind).toList())
+                || a.steps() != b.steps() || a.marked() != b.marked() || a.groundLost() != b.groundLost()
+                || !a.lost().equals(b.lost()) || !a.lostByStep().equals(b.lostByStep())
+                || a.meetings().size() != b.meetings().size()) {
+            return one.with(new Fault(Fault.Kind.ORDER, b.steps(), "different result in reverse order: " + b.text()));
+        }
+        for (int i = 0; i < a.meetings().size(); i++) {
+            MeetingReport forward = a.meetings().get(i);
+            MeetingReport reverse = b.meetings().get(i);
+            if (!forward.meeting().swapped().equals(reverse.meeting()) || forward.touchedAt() != reverse.touchedAt()) {
+                return one.with(new Fault(Fault.Kind.ORDER, b.steps(), "different first touch: " + reverse));
+            }
+        }
+        return one;
     }
 }
