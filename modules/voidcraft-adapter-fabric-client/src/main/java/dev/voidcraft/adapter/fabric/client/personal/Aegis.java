@@ -162,6 +162,10 @@ final class Aegis {
         AegisField.register();
     }
 
+    static boolean paired(net.minecraft.world.entity.LivingEntity player) {
+        return ProjectorItem.compatible(player.getMainHandItem(), player.getOffhandItem());
+    }
+
     static boolean matches(LivingEntity p, ItemStack stack) {
         return p instanceof AbstractClientPlayer && stack.getItem() instanceof ProjectorItem
                 && ProjectorItem.compatible(p.getMainHandItem(), p.getOffhandItem());

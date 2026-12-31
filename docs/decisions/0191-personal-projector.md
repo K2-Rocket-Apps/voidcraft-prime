@@ -41,7 +41,10 @@ and before armour. A terrain warhead with a native budget uses the fraction of m
 vanilla blast exposure for that radius to compute EU at the wearer. Any unpaid fraction
 continues through Minecraft's existing armour calculation. A vanilla-only blast uses
 the personnel HP conversion. An arrow carries partial absorption in its saved state and
-subtracts it from vanilla's final damage to avoid rounding twice.
+subtracts it from vanilla's final damage to avoid rounding twice. A critical arrow
+rolls its bonus at the first encountered field and carries the same roll through
+to Minecraft's body hit. A pistol may fire from the off hand only when paired
+with a projector in the main hand. Both server and client select this same stack.
 
 ## Qualification limits
 

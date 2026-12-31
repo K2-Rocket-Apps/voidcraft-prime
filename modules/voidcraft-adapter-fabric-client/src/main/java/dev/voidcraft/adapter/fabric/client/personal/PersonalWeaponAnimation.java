@@ -75,7 +75,7 @@ public final class PersonalWeaponAnimation {
         // No hold carries over from an entity drawn earlier, nor from this one's last upright frame.
         lastPosedEntity = Integer.MIN_VALUE;
         lastPosedHold = null;
-        ItemStack stack = entity.getMainHandItem();
+        ItemStack stack = PhaserItem.weapon(entity);
         if (ageInTicks != 0 && model instanceof PlayerModel<?>) {
             Aegis.pose(model, entity, ageInTicks);
         }
@@ -90,7 +90,7 @@ public final class PersonalWeaponAnimation {
         float partial = ageInTicks - (float) Math.floor(ageInTicks);
         PersonalWeaponPose.Inputs inputs = inputs(entity, stack, limbSwing, limbSwingAmount, ageInTicks,
                 partial);
-        boolean right = entity.getMainArm() == HumanoidArm.RIGHT;
+        boolean right = PhaserItem.firingArm(entity) == HumanoidArm.RIGHT;
         double headYaw = right ? model.head.yRot : -model.head.yRot;
         PhaserHold.ThirdPerson hold = AnnihilatorRenderer.matches(stack)
                 ? PhaserHold.axThird(AxPoses.sample(entity, partial), headYaw, model.head.xRot,
@@ -103,7 +103,7 @@ public final class PersonalWeaponAnimation {
         ModelPart firing = right ? model.rightArm : model.leftArm;
         ModelPart support = right ? model.leftArm : model.rightArm;
         apply(firing, hold.right(), mirror, 1.0);
-        if (!Aegis.matches(entity, entity.getOffhandItem())) {
+        if (!Aegis.paired(entity)) {
             apply(support, hold.left(), mirror, hold.leftWeight());
         }
         if (hold.right().yScale() != 1.0 || hold.left().yScale() != 1.0) {
@@ -145,7 +145,7 @@ public final class PersonalWeaponAnimation {
      */
     public static boolean drawThirdPerson(Object model, LivingEntity entity, ItemStack stack, HumanoidArm arm,
             PoseStack poses, MultiBufferSource buffers, int light) {
-        ItemStack main = entity.getMainHandItem();
+        ItemStack main = PhaserItem.weapon(entity);
         if (model instanceof PlayerModel<?> pm && Aegis.matches(entity, stack)) {
             Aegis.third(pm, entity, arm, poses, buffers, light);
             return true;
@@ -160,7 +160,7 @@ public final class PersonalWeaponAnimation {
             // Not posed this frame (not a player, lying down, swimming, gliding): vanilla draws it.
             return false;
         }
-        if (arm != entity.getMainArm()) {
+        if (arm != PhaserItem.firingArm(entity)) {
             // The other hand is on the rifle, or cupping the aimed pistol: nothing else is held in it.
             return ax || ((PhaserItem) main.getItem()).family() == PersonalWeaponFamily.RIFLE
                     || hold.leftWeight() > 0.3;
@@ -195,7 +195,7 @@ public final class PersonalWeaponAnimation {
      * @return the hold, right-handed (mirror it for a left-handed holder), or null when not holding a phaser
      */
     static PhaserHold.ThirdPerson thirdPersonHold(LivingEntity entity, float partialTick) {
-        ItemStack stack = entity.getMainHandItem();
+        ItemStack stack = PhaserItem.weapon(entity);
         if (!(stack.getItem() instanceof PhaserItem phaser) || !(entity instanceof Player) || !holdsUpright(entity)) {
             return null;
         }
@@ -207,7 +207,7 @@ public final class PersonalWeaponAnimation {
         }
         double netHeadYaw = Math.toRadians(Mth.wrapDegrees(headYawWorld - bodyYaw));
         double headPitch = Math.toRadians(deck.isPresent() ? deck.get().pitch() : entity.getViewXRot(partialTick));
-        boolean right = entity.getMainArm() == HumanoidArm.RIGHT;
+        boolean right = PhaserItem.firingArm(entity) == HumanoidArm.RIGHT;
         float age = entity.tickCount + partialTick;
         boolean riding = entity.isPassenger();
         float walkPhase = riding ? 0.0f : entity.walkAnimation.position(partialTick);
@@ -267,7 +267,7 @@ public final class PersonalWeaponAnimation {
      * @return the hold, right-handed, or null when not holding a phaser
      */
     static PhaserHold.FirstPerson firstPersonHold(AbstractClientPlayer player, float partialTick) {
-        ItemStack stack = player.getMainHandItem();
+        ItemStack stack = PhaserItem.weapon(player);
         if (!(stack.getItem() instanceof PhaserItem) && !AnnihilatorRenderer.matches(stack)) {
             return null;
         }
@@ -281,14 +281,14 @@ public final class PersonalWeaponAnimation {
     }
 
     /**
-     * Draws the holder's phaser in first person, with their arms on it, when the stack is a phaser in the main hand.
+     * Draws the holder's phaser in first person, with their arms on it, when the stack is a phaser in the firing hand.
      *
      * @return true when it was drawn here (or deliberately not drawn) and vanilla must not draw it again
      */
     public static boolean drawFirstPerson(EntityRenderDispatcher dispatcher, AbstractClientPlayer player,
             float partialTick, InteractionHand hand, ItemStack stack, PoseStack poses, MultiBufferSource buffers,
             int light) {
-        ItemStack main = player.getMainHandItem();
+        ItemStack main = PhaserItem.weapon(player);
         boolean ax = AnnihilatorRenderer.matches(main);
         if (Aegis.matches(player, stack)) {
             Aegis.first(player, hand, partialTick, poses, buffers, light);
@@ -297,7 +297,7 @@ public final class PersonalWeaponAnimation {
         if (!(main.getItem() instanceof PhaserItem) && !ax) {
             return false;
         }
-        if (hand == InteractionHand.OFF_HAND) {
+        if (hand != PhaserItem.firingHand(player)) {
             // The off hand is on the rifle, or cupping the aimed pistol.
             return ax || ((PhaserItem) main.getItem()).family() == PersonalWeaponFamily.RIFLE
                     || PersonalWeaponClient.blends(player.getId())[0] > 0.3;
@@ -315,14 +315,14 @@ public final class PersonalWeaponAnimation {
         }
         // A left-handed holder's hold is the right-handed one's mirror image, mirrored in the maths so nothing is
         // drawn with a negative scale.
-        boolean right = player.getMainArm() == HumanoidArm.RIGHT;
+        boolean right = PhaserItem.firingArm(player) == HumanoidArm.RIGHT;
         poses.pushPose();
         EntityRenderer<? super AbstractClientPlayer> renderer = dispatcher.getRenderer(player);
         if (renderer instanceof PlayerRenderer playerRenderer && !player.isInvisible()) {
             PlayerModel<AbstractClientPlayer> model = playerRenderer.getModel();
             drawViewArm(model, player, poses, buffers, light, side(hold.right(), right), right ? HumanoidArm.RIGHT
                     : HumanoidArm.LEFT);
-            if (hold.left() != null && !Aegis.matches(player, player.getOffhandItem())) {
+            if (hold.left() != null && !Aegis.paired(player)) {
                 drawViewArm(model, player, poses, buffers, light, side(hold.left(), right), right ? HumanoidArm.LEFT
                         : HumanoidArm.RIGHT);
             }

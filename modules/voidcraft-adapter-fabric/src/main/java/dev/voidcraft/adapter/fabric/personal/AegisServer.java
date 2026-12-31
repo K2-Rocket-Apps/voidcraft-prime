@@ -82,11 +82,16 @@ public final class AegisServer {
             deck = p -> Optional.empty();
             allowed = p -> false;
         });
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
-            nextAction.remove(handler.player.getUUID());
-            Lease old = held.remove(handler.player.getUUID());
-            if (old != null) old.revoke();
-        });
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> server.execute(() -> {
+            UUID id = handler.player.getUUID();
+            Lease old = held.get(id);
+            if (old != null && old.owner != handler.player) return;
+            nextAction.remove(id);
+            if (old != null) {
+                held.remove(id);
+                old.revoke();
+            }
+        }));
         ServerPlayNetworking.registerGlobalReceiver(ACTION, (server, p, handler, buf, response) -> {
             if (buf.readableBytes() != 24 || !queued.add(p.getUUID())) return;
             UUID nonce = buf.readUUID();
@@ -126,14 +131,15 @@ public final class AegisServer {
         var main = p.getMainHandItem();
         var off = p.getOffhandItem();
         boolean a = main.getItem() instanceof ProjectorItem;
-        if (!ProjectorItem.compatible(main, off) || !p.isAlive() || p.isSpectator()
+        if (!ProjectorItem.compatible(main, off) || p.isRemoved() || !p.isAlive() || p.isSpectator()
                 || !p.level().getGameRules().getBoolean(enabled)
                 || !allowed.test(p)) return ItemStack.EMPTY;
         return a ? main : off;
     }
 
     /** Sweep ordinary arrows before the vanilla hitbox test, including slow shots and grazes. */
-    public static int intercept(net.minecraft.world.entity.projectile.AbstractArrow arrow, int paidBefore) {
+    public static int intercept(net.minecraft.world.entity.projectile.AbstractArrow arrow, int paidBefore,
+            java.util.function.IntUnaryOperator critical) {
         if (held.isEmpty() || arrow.isRemoved() || arrow.isNoPhysics()
                 || !(arrow.level() instanceof net.minecraft.server.level.ServerLevel level)
                 || !(arrow instanceof net.minecraft.world.entity.projectile.Arrow
@@ -163,14 +169,19 @@ public final class AegisServer {
             if (body.isPresent()) first = Math.min(first, from.distanceTo(body.get()) / from.distanceTo(stop));
         }
         if (candidates.isEmpty()) return paidBefore;
-        double damage = Math.ceil((float) speed * arrow.getBaseDamage())
-                - PersonnelCombatTuning.healthFor(paidBefore);
+        double cutoff = first;
+        if (candidates.stream().noneMatch(hit -> hit.body().entry() < cutoff)) return paidBefore;
+        int base = (int) Math.ceil((float) speed * arrow.getBaseDamage());
+        if (base <= 0) return paidBefore;
+        int bonus = arrow.isCritArrow() ? critical.applyAsInt(base / 2 + 2) : 0;
+        double damage = Math.min(Integer.MAX_VALUE, (long) base + bonus)
+                - (double) PersonnelCombatTuning.healthFor(paidBefore);
         if (damage <= 0 || !Double.isFinite(damage)) return paidBefore;
         var shares = BodyInterception.distribute(PersonnelCombatTuning.energyFor(damage),
                 candidates.stream().map(EntityImpactPort.BodyHit::body).toList(), first);
         int paid = 0;
         for (var share : shares.shares()) {
-            if (level.getEntity((int) share.body().id()) instanceof ServerPlayer p && apply(p,share,true,false)) {
+            if (level.getEntity((int) share.body().id()) instanceof ServerPlayer p && apply(p, share, true, false)) {
                 paid += share.absorbed();
             }
         }

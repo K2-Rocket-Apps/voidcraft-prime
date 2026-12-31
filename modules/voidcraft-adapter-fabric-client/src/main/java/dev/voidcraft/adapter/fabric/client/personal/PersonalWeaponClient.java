@@ -105,12 +105,12 @@ public final class PersonalWeaponClient {
                 InputConstants.Type.KEYSYM, InputConstants.UNKNOWN.getValue(), CATEGORY));
         PhaserItem.installSettingsOpener(hand -> {
             var client = Minecraft.getInstance();
-            if (client.player != null && client.player.getMainHandItem()
+            if (client.player != null && PhaserItem.weapon(client.player)
                     .is(PersonalCombatRegistrations.ANNIHILATOR_PLAYER)) {
                 send(PersonalWeaponPackets.Kind.CYCLE_SETTING, 0, 1, client.player);
             } else if (PersonalWeaponAnimation.axInHand()) {
                 if (client.player.hasPermissions(2)) {
-                    client.setScreen(new AxSettingsScreen(client.player.getMainHandItem()));
+                    client.setScreen(new AxSettingsScreen(PhaserItem.weapon(client.player)));
                 }
             } else {
                 client.setScreen(new PersonalWeaponScreen());
@@ -160,7 +160,7 @@ public final class PersonalWeaponClient {
         if (PersonalCombatRegistrations.stunned(player)) {
             return true;
         }
-        ItemStack stack = player.getMainHandItem();
+        ItemStack stack = PhaserItem.weapon(player);
         PhaserItem phaser = (PhaserItem) stack.getItem();
         PersonalWeaponState state = PersonalWeaponStacks.read(stack, phaser.tuning(), 0L);
         if (!AnnihilatorRenderer.matches(stack) && state.setting().sustained()) {
@@ -194,12 +194,12 @@ public final class PersonalWeaponClient {
      * Whether the holder's phaser takes over the attack key, so vanilla neither swings nor mines.
      *
      * @param client the client
-     * @return true while a phaser is in the main hand and the holder is not seated at a station (where the
+     * @return true while a phaser is in the firing hand and the holder is not seated at a station (where the
      *         chair's own keys own the attack key)
      */
     public static boolean holdsPhaser(Minecraft client) {
         return client.player != null && !SeatClientState.seated()
-                && client.player.getMainHandItem().getItem() instanceof PhaserItem;
+                && PhaserItem.weapon(client.player).getItem() instanceof PhaserItem;
     }
 
     /**
@@ -251,7 +251,7 @@ public final class PersonalWeaponClient {
             return;
         }
         updateBlends(client.level, player);
-        ItemStack held = player.getMainHandItem();
+        ItemStack held = PhaserItem.weapon(player);
         boolean holding = held.getItem() instanceof PhaserItem;
         if (holding && !(lastHeld.getItem() instanceof PhaserItem && lastHeld.getItem() == held.getItem())) {
             PersonalWeaponClientState.equipped();
@@ -502,12 +502,12 @@ public final class PersonalWeaponClient {
     static Optional<Vec3> muzzleOf(ClientLevel level, int shooterEntityId, PersonalWeaponFamily family,
             float partialTick) {
         Entity entity = level.getEntity(shooterEntityId);
-        if (!(entity instanceof LivingEntity body) || !(body.getMainHandItem().getItem() instanceof PhaserItem held)
+        if (!(entity instanceof LivingEntity body) || !(PhaserItem.weapon(body).getItem() instanceof PhaserItem held)
                 || held.family() != family) {
             return Optional.empty();
         }
         Minecraft client = Minecraft.getInstance();
-        boolean leftHanded = body.getMainArm() == HumanoidArm.LEFT;
+        boolean leftHanded = PhaserItem.firingArm(body) == HumanoidArm.LEFT;
         if (body == client.player && client.options.getCameraType().isFirstPerson()
                 && client.getCameraEntity() == body) {
             PhaserHold.FirstPerson hold = PersonalWeaponAnimation.firstPersonHold(client.player, partialTick);
@@ -515,7 +515,7 @@ public final class PersonalWeaponClient {
             if (hold == null || !camera.isInitialized()) {
                 return Optional.empty();
             }
-            PhaserHold.Vec muzzle = AnnihilatorRenderer.matches(body.getMainHandItem())
+            PhaserHold.Vec muzzle = AnnihilatorRenderer.matches(PhaserItem.weapon(body))
                     ? hold.view(AnnihilatorRenderer.tip(body, partialTick)) : hold.muzzle();
             if (leftHanded) {
                 muzzle = new PhaserHold.Vec(-muzzle.x(), muzzle.y(), muzzle.z());
@@ -524,7 +524,7 @@ public final class PersonalWeaponClient {
             // The hand pass turns the hands by a tenth of how far the view has swung ahead of them.
             double swayPitch = (self.getViewXRot(partialTick) - Mth.lerp(partialTick, self.xBobO, self.xBob)) * 0.1;
             double swayYaw = (self.getViewYRot(partialTick) - Mth.lerp(partialTick, self.yBobO, self.yBob)) * 0.1;
-            if (!AnnihilatorRenderer.matches(body.getMainHandItem())) {
+            if (!AnnihilatorRenderer.matches(PhaserItem.weapon(body))) {
                 muzzle = PhaserHold.Rot.aboutX(Math.toRadians(swayPitch))
                         .times(PhaserHold.Rot.aboutY(Math.toRadians(swayYaw))).apply(muzzle);
             }
@@ -548,7 +548,7 @@ public final class PersonalWeaponClient {
         if (hold == null) {
             return Optional.empty();
         }
-        PhaserHold.Vec model = AnnihilatorRenderer.matches(body.getMainHandItem())
+        PhaserHold.Vec model = AnnihilatorRenderer.matches(PhaserItem.weapon(body))
                 ? hold.model(AnnihilatorRenderer.tip(body, partialTick)) : hold.muzzle();
         double mx = (leftHanded ? -model.x() : model.x()) / 16.0;
         var deck = CrewGravityAvatar.pose(body, partialTick);
