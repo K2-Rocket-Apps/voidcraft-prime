@@ -474,8 +474,8 @@ public final class ConsoleTools {
                                 new CommandPayload.ShieldColourPayload(ShieldColour.valueOf(string(c, "colour")
                                         .toUpperCase(Locale.ROOT))))),
                 // --- Operations / Tactical: tractor beams ---
-                tool("tractor_designate", "Designate a contact for this station's tractor beams by its token from"
-                        + " this station's own list; a designated beam needs a guiding lock.",
+                tool("tractor_designate", "Designate a contact for the tractor beams by this station's own token; a"
+                        + " designated beam needs a lock.",
                         Set.of(CommandDomain.TRACTOR), ToolSchema.object()
                                 .integer("contact_token", "token from this station's list", 1,
                                         Long.MAX_VALUE, true).build(),
@@ -486,39 +486,33 @@ public final class ConsoleTools {
                         Set.of(CommandDomain.TRACTOR), ToolSchema.none(),
                         c -> submit(StationCommandKinds.TRACTOR_RELEASE_TARGET, CommandTarget.NONE,
                                 new CommandPayload.TargetReleasePayload())),
-                tool("tractor_mode", "Command one tractor emitter (T1 = 1): hold, pull (reel in to 12 m), push,"
-                        + " release, tow (hold at the tow length) or dock (to a hangar bay). aim designated: this"
-                        + " station's designation; boresight: the first hull on the emitter's axis. Release a held"
-                        + " beam before retargeting it. tractor_status reports what the ship decided.",
+                tool("tractor_mode", "Emitter T1 = 1, or none for the group on the designation: hold, pull (to 12 m),"
+                        + " push, release, tow, dock (to a bay); aim designated or boresight (hull on axis). Group:"
+                        + " release_all; arm, stay_armed, auto_relatch, power (on; emitter or all); manual, auto_group,"
+                        + " auto_catch; catch_<mode> (contact_token, own crew's ship); uncatch (slot).",
                         Set.of(CommandDomain.TRACTOR), ToolSchema.object()
-                                .integer("emitter", "emitter, T1 = 1", 1, 12, true)
-                                .choice("mode", "the mode", List.of("hold", "pull", "push", "release", "tow",
-                                        "dock"), true)
-                                .choice("aim", "designated or boresight", List.of("designated", "boresight"), false)
-                                .build(),
-                        c -> {
-                            TractorMode mode = TractorMode.valueOf(string(c, "mode").toUpperCase(Locale.ROOT));
-                            TractorAim aim = c.arguments().string("aim")
-                                    .map(value -> TractorAim.valueOf(value.toUpperCase(Locale.ROOT)))
-                                    .orElse(mode == TractorMode.RELEASE ? TractorAim.BORESIGHT : TractorAim.DESIGNATED);
-                            return emitter(c).<ConsoleActionTool.Plan>map(key -> submit(
-                                    StationCommandKinds.TRACTOR_SET_MODE, new CommandTarget.OnComponent(key),
-                                    new CommandPayload.TractorModePayload(mode, aim)))
-                                    .orElseGet(() -> refuse("This ship has no tractor emitter T"
-                                            + integer(c, "emitter") + "."));
-                        }),
-                tool("tractor_strength", "Set one tractor emitter's strength, 10 to 100 percent.",
+                                .integer("emitter", "omit: group", 1, 12, false)
+                                .choice("mode", "mode", List.of("hold", "pull", "push", "release",
+                                        "tow", "dock", "release_all", "arm", "stay_armed", "auto_relatch", "power",
+                                        "manual", "auto_group", "auto_catch", "catch_hold", "catch_pull",
+                                        "catch_push", "catch_tow", "catch_dock", "uncatch"), true)
+                                .choice("aim", "aim", List.of("designated", "boresight"), false)
+                                .bool("on", "on", false)
+                                .integer("contact_token", "token", 1, Long.MAX_VALUE, false)
+                                .integer("slot", "slot", 1, 8, false).build(),
+                        ConsoleTools::tractorMode),
+                tool("tractor_strength", "Set one emitter's strength, 10-100 percent.",
                         Set.of(CommandDomain.TRACTOR), ToolSchema.object()
-                                .integer("emitter", "emitter, T1 = 1", 1, 12, true)
+                                .integer("emitter", "T1 = 1", 1, 12, true)
                                 .integer("percent", "strength percent", 10, 100, true).build(),
                         c -> emitter(c).<ConsoleActionTool.Plan>map(key -> submit(
                                 StationCommandKinds.TRACTOR_SET_STRENGTH, new CommandTarget.OnComponent(key),
                                 new CommandPayload.TractorStrengthPayload(integer(c, "percent") * 10, false)))
                                 .orElseGet(() -> refuse("This ship has no tractor emitter T" + integer(c, "emitter")
                                         + "."))),
-                tool("tractor_length", "Set one tractor emitter's tow length in metres (clamped to her standoff"
-                        + " and the beam's range).", Set.of(CommandDomain.TRACTOR), ToolSchema.object()
-                                .integer("emitter", "emitter, T1 = 1", 1, 12, true)
+                tool("tractor_length", "Set one emitter's tow length, metres (clamped to standoff and range).",
+                        Set.of(CommandDomain.TRACTOR), ToolSchema.object()
+                                .integer("emitter", "T1 = 1", 1, 12, true)
                                 .number("metres", "tow length in metres", 1, 300, true).build(),
                         c -> emitter(c).<ConsoleActionTool.Plan>map(key -> submit(
                                 StationCommandKinds.TRACTOR_SET_LENGTH, new CommandTarget.OnComponent(key),
@@ -526,22 +520,6 @@ public final class ConsoleTools {
                                         false)))
                                 .orElseGet(() -> refuse("This ship has no tractor emitter T" + integer(c, "emitter")
                                         + "."))),
-                tool("tractor_group", "Tractor beams as one group (Operations group keys). engage (mode): the"
-                        + " designated hull; release: it; release_all: every hull. switch (switch, on, emitter or"
-                        + " all). level. catch_add (contact_token, mode): own crew's ships, caught in reach."
-                        + " catch_remove (slot).", Set.of(CommandDomain.TRACTOR),
-                        ToolSchema.object()
-                                .choice("action", "what", List.of("engage", "release", "release_all",
-                                        "switch", "level", "catch_add", "catch_remove"), true)
-                                .choice("mode", "mode", List.of("hold", "pull", "push", "tow", "dock"), false)
-                                .choice("switch", "which", List.of("arm", "stay_armed", "auto_relatch", "power"),
-                                        false)
-                                .bool("on", "on", false)
-                                .integer("emitter", "T1 = 1", 1, 12, false)
-                                .choice("level", "level", List.of("manual", "auto_group", "auto_catch"), false)
-                                .integer("contact_token", "token", 1, Long.MAX_VALUE, false)
-                                .integer("slot", "list slot", 1, 8, false).build(),
-                        ConsoleTools::tractorGroup),
                 // --- Engineering: power ---
                 tool("reactor_command", "Command one reactor (1, 2, ... in the Engineering console's order): scram"
                         + " (emergency shutdown), shutdown, restart, or flush_coolant.", Set.of(CommandDomain.POWER),
@@ -732,49 +710,69 @@ public final class ConsoleTools {
         return ShieldRegion.valueOf(string(c, "face").toUpperCase(Locale.ROOT));
     }
 
-    private static ConsoleActionTool.Plan tractorGroup(ConsoleActionTool.Context c) {
+    /**
+     * {@code tractor_mode}: with an emitter named, its mode keys and its own switches; with none, the Operations
+     * console's group keys (tractor v2), folded in as the survey branch folded MARK into {@code sensor_mode} so the
+     * catalog stays under its bound.
+     */
+    private static ConsoleActionTool.Plan tractorMode(ConsoleActionTool.Context c) {
         CommandTarget ship = new CommandTarget.OnShip(c.ship());
-        Optional<TractorMode> mode = c.arguments().string("mode")
-                .map(value -> TractorMode.valueOf(value.toUpperCase(Locale.ROOT)));
-        return switch (string(c, "action")) {
-            case "engage" -> mode.<ConsoleActionTool.Plan>map(engage -> submit(StationCommandKinds.TRACTOR_GROUP,
-                    ship, new CommandPayload.TractorModePayload(engage, TractorAim.DESIGNATED)))
-                    .orElseGet(() -> refuse("engage needs a mode: hold, pull, push, tow or dock."));
-            case "release" -> submit(StationCommandKinds.TRACTOR_GROUP, ship,
-                    new CommandPayload.TractorModePayload(TractorMode.RELEASE, TractorAim.DESIGNATED));
-            case "release_all" -> submit(StationCommandKinds.TRACTOR_SET_MODE_ALL, ship,
-                    new CommandPayload.TractorModePayload(TractorMode.RELEASE, TractorAim.BORESIGHT));
-            case "switch" -> {
-                Optional<String> which = c.arguments().string("switch");
-                Optional<Boolean> on = c.arguments().bool("on");
-                if (which.isEmpty() || on.isEmpty()) {
-                    yield refuse("switch needs which switch and on.");
+        String key = string(c, "mode");
+        boolean named = optionalInteger(c, "emitter").isPresent();
+        switch (key) {
+            case "hold", "pull", "push", "release", "tow", "dock" -> {
+                TractorMode mode = TractorMode.valueOf(key.toUpperCase(Locale.ROOT));
+                if (!named) {
+                    return submit(StationCommandKinds.TRACTOR_GROUP, ship,
+                            new CommandPayload.TractorModePayload(mode, TractorAim.DESIGNATED));
                 }
-                CommandPayload payload = new CommandPayload.TractorSwitchPayload(
-                        TractorEmitterSwitch.valueOf(which.get().toUpperCase(Locale.ROOT)), on.get());
-                if (optionalInteger(c, "emitter").isEmpty()) {
-                    yield submit(StationCommandKinds.TRACTOR_SET_SWITCH, ship, payload);
-                }
-                yield emitter(c).<ConsoleActionTool.Plan>map(key -> submit(StationCommandKinds.TRACTOR_SET_SWITCH,
-                        new CommandTarget.OnComponent(key), payload))
+                TractorAim aim = c.arguments().string("aim")
+                        .map(value -> TractorAim.valueOf(value.toUpperCase(Locale.ROOT)))
+                        .orElse(mode == TractorMode.RELEASE ? TractorAim.BORESIGHT : TractorAim.DESIGNATED);
+                return emitter(c).<ConsoleActionTool.Plan>map(emitter -> submit(StationCommandKinds.TRACTOR_SET_MODE,
+                        new CommandTarget.OnComponent(emitter), new CommandPayload.TractorModePayload(mode, aim)))
                         .orElseGet(() -> refuse("This ship has no tractor emitter T" + integer(c, "emitter") + "."));
             }
-            case "level" -> c.arguments().string("level").<ConsoleActionTool.Plan>map(level -> submit(
-                    StationCommandKinds.TRACTOR_SET_AUTO_LEVEL, ship, new CommandPayload.TractorAutoLevelPayload(
-                            TractorAutoLevel.valueOf(level.toUpperCase(Locale.ROOT)))))
-                    .orElseGet(() -> refuse("level needs manual, auto_group or auto_catch."));
-            case "catch_add" -> {
-                if (mode.isEmpty() || optionalLong(c, "contact_token").isEmpty()) {
-                    yield refuse("catch_add needs a contact_token and a mode.");
-                }
-                yield submit(StationCommandKinds.TRACTOR_AUTO_CATCH, ship,
-                        new CommandPayload.TractorAutoCatchPayload(longValue(c, "contact_token"), 0, mode));
+            case "release_all" -> {
+                return submit(StationCommandKinds.TRACTOR_SET_MODE_ALL, ship,
+                        new CommandPayload.TractorModePayload(TractorMode.RELEASE, TractorAim.BORESIGHT));
             }
-            default -> optionalInteger(c, "slot").<ConsoleActionTool.Plan>map(slot -> submit(
-                    StationCommandKinds.TRACTOR_AUTO_CATCH, ship,
-                    new CommandPayload.TractorAutoCatchPayload(0L, slot, Optional.empty())))
-                    .orElseGet(() -> refuse("catch_remove needs the list slot."));
-        };
+            case "arm", "stay_armed", "auto_relatch", "power" -> {
+                Optional<Boolean> on = c.arguments().bool("on");
+                if (on.isEmpty()) {
+                    return refuse(key + " needs on: true or false.");
+                }
+                CommandPayload payload = new CommandPayload.TractorSwitchPayload(
+                        TractorEmitterSwitch.valueOf(key.toUpperCase(Locale.ROOT)), on.get());
+                if (!named) {
+                    return submit(StationCommandKinds.TRACTOR_SET_SWITCH, ship, payload);
+                }
+                return emitter(c).<ConsoleActionTool.Plan>map(emitter -> submit(
+                        StationCommandKinds.TRACTOR_SET_SWITCH, new CommandTarget.OnComponent(emitter), payload))
+                        .orElseGet(() -> refuse("This ship has no tractor emitter T" + integer(c, "emitter") + "."));
+            }
+            case "manual", "auto_group", "auto_catch" -> {
+                return submit(StationCommandKinds.TRACTOR_SET_AUTO_LEVEL, ship,
+                        new CommandPayload.TractorAutoLevelPayload(TractorAutoLevel.valueOf(
+                                key.toUpperCase(Locale.ROOT))));
+            }
+            case "uncatch" -> {
+                return optionalInteger(c, "slot").<ConsoleActionTool.Plan>map(slot -> submit(
+                        StationCommandKinds.TRACTOR_AUTO_CATCH, ship,
+                        new CommandPayload.TractorAutoCatchPayload(0L, slot, Optional.empty())))
+                        .orElseGet(() -> refuse("uncatch needs the list slot."));
+            }
+            default -> {
+                // catch_hold, catch_pull, catch_push, catch_tow, catch_dock: the schema allows nothing else.
+                if (optionalLong(c, "contact_token").isEmpty()) {
+                    return refuse(key + " needs the contact_token of one of your own crew's ships.");
+                }
+                TractorMode mode = TractorMode.valueOf(key.substring("catch_".length()).toUpperCase(Locale.ROOT));
+                return submit(StationCommandKinds.TRACTOR_AUTO_CATCH, ship,
+                        new CommandPayload.TractorAutoCatchPayload(longValue(c, "contact_token"), 0,
+                                Optional.of(mode)));
+            }
+        }
     }
 
     private static Optional<ComponentKey> emitter(ConsoleActionTool.Context c) {

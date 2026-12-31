@@ -60,8 +60,11 @@ conduit run may be served less than it asks. The force it may apply scales with
 the share it is served; below 25 % for a second the beam drops (`POWER_LOST`), and with nothing served
 it goes limp at once.
 
-Heat rises with the force, as a share of the class's own maximum, and bleeds off at a fixed rate. At
-full force from cold the emitter warns at about 4.3 s, takes damage from about 5.75 s, and at 6.45 s
+Heat rises with the force, as a share of the class's own maximum, and bleeds off at a fixed rate, faster
+between the warning heat and the damage heat (the radiators: 3 a tick at 600, just under 6 at 800). A beam
+left alone on an ordinary load, under 60 % of its full force, settles below the damage heat and never wrecks
+itself; overcharged, fighting engines or holding too much it still heats, strains and trips. At
+full force from cold the emitter warns at about 4.3 s, takes damage from about 6.15 s, and at 6.9 s
 lets go (`EMITTER_OVERHEATED`); it will not engage again until it cools below the warning level. Heat,
 strength and the tow length survive a restart, and turning the block (which re-registers it) keeps them
 and any trip. Links do not.
@@ -231,7 +234,9 @@ file.
 
 **What the console is told.** Tactical readiness v6 carries each row's cycle (phase, percent through it,
 flags, group number, heat) and, to Operations seats only, the ship's level and catch list, each listed ship
-named only as that seat knows her. Lumen has the same keys in one tool, `tractor_group`.
+named only as that seat knows her. Lumen has the same keys in `tractor_mode`: with no emitter named, its `mode`
+choice is a group key (engage on the designation, `release_all`, the switches, the levels, `catch_<mode>` and
+`uncatch`), so the family stays one tool and the catalog stays under its bound.
 
 ## What stops a beam
 

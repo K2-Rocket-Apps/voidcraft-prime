@@ -37,6 +37,20 @@ class TowSettlingTest {
     }
 
     @Test
+    @DisplayName("a hull torn free at 15 m/s in space, her All Stop applied and nothing aboard her that brakes,"
+            + " drifts on: the wait is over however fast she goes")
+    void aFastCoastIsDone() {
+        TowScenario.Settling settling = new TowScenario.Settling();
+        long tick = 0;
+        boolean done = false;
+        for (; tick <= 2 * TowScenario.Settling.COAST_TICKS && !done; tick++) {
+            done = settling.done(15.15, tick, true);
+        }
+        assertTrue(done, "a coasting hull was never let go");
+        assertTrue(settling.coasting());
+    }
+
+    @Test
     @DisplayName("a hull tumbling at 0.57 to 0.85 m/s, her one engine pushing her this way and that, is done")
     void aTumbleIsDone() {
         // What the Cradle field run read every 5 s: pitch -88 deg, spinning at 0.61 rad/s, 0.57 to 0.85 m/s.
@@ -60,7 +74,7 @@ class TowSettlingTest {
     }
 
     @Test
-    @DisplayName("a hull still running fast is never taken for coasting")
+    @DisplayName("a hull still running fast, her All Stop not yet applied, is never taken for coasting")
     void fastIsNotCoasting() {
         TowScenario.Settling settling = new TowScenario.Settling();
         for (long tick = 0; tick < 3 * TowScenario.Settling.COAST_TICKS; tick++) {
