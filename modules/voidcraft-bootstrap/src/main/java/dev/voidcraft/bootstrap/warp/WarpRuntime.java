@@ -48,6 +48,7 @@ import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipKinematics;
 import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.ShipFrame;
@@ -3176,9 +3177,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         return ShipCrewCarrier.feetOf(frame, position, eyeHeight);
     }
 
-    static Optional<ModelPoint> rejoinFeet(ShipFrame frame, WarpJournal.CrewRecord record) {
-        // A later planet arrival owns the passenger. Planet coordinates are never a position in space.
-        return frame.dimension().equals(SpaceDimension.KEY)
+    static Optional<ModelPoint> rejoinFeet(ShipFrame frame, WarpJournal.CrewRecord record, DimensionKey target) {
+        // The deck may have moved to a planet. Never interpret its coordinates in another world.
+        return frame.dimension().equals(target)
                 ? Optional.of(new ModelPoint(record.localX(), record.localY(), record.localZ()))
                 : Optional.empty();
     }
@@ -3235,9 +3236,11 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             rejoinSince.remove(entry.getKey());
             // A crossing that has its own record wins above. Otherwise only the warp witnessed
             // the logout. Her saved local feet are valid on the same deck in its new world.
-            ModelPoint local = rejoinFeet(frame.orElseThrow(), record).orElseGet(() ->
-                    new ModelPoint(record.localX(), record.localY(), record.localZ()));
-            crew.place(player, destination.orElseThrow(), frame.orElseThrow(), local);
+            ServerLevel target = destination.orElseThrow();
+            ResourceLocation world = target.dimension().location();
+            ModelPoint local = rejoinFeet(frame.orElseThrow(), record,
+                    new DimensionKey(world.getNamespace(), world.getPath())).orElseThrow();
+            crew.place(player, target, frame.orElseThrow(), local);
             crewReturned.placed(player, record.ship(), local);
             if (recordOf(record.ship()).state().inWarp()) {
                 // In transit she carries them on, and they can fall out of her bubble like anyone aboard.

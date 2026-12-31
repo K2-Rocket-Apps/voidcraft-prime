@@ -79,9 +79,11 @@ class WarpCrewReturnTest {
     @Test
     void aWarpWhileOfflineCannotOverwriteAPlanetArrival() {
         var saved = new WarpJournal.CrewRecord(new UUID(0, 3), new ShipKey(8), FEET.x(), FEET.y(), FEET.z(), 1);
-        assertEquals(Optional.of(FEET), WarpRuntime.rejoinFeet(rolled(SpaceDimension.KEY), saved));
-        assertEquals(Optional.empty(),
-                WarpRuntime.rejoinFeet(rolled(new DimensionKey("minecraft", "overworld")), saved));
+        DimensionKey ground = new DimensionKey("minecraft", "overworld");
+        assertEquals(Optional.of(FEET), WarpRuntime.rejoinFeet(rolled(SpaceDimension.KEY), saved, SpaceDimension.KEY));
+        assertEquals(Optional.empty(), WarpRuntime.rejoinFeet(rolled(ground), saved, SpaceDimension.KEY));
+        assertEquals(Optional.of(FEET), WarpRuntime.rejoinFeet(rolled(ground), saved, ground));
+        assertEquals(Optional.empty(), WarpRuntime.rejoinFeet(rolled(SpaceDimension.KEY), saved, ground));
     }
 
     @Test
