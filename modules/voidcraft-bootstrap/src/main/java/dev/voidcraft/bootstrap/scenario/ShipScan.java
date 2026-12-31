@@ -2,6 +2,7 @@ package dev.voidcraft.bootstrap.scenario;
 
 import dev.voidcraft.application.scenario.ScenarioStage;
 import dev.voidcraft.application.scenario.ScenarioStageException;
+import dev.voidcraft.application.scenario.ShipLoad;
 import dev.voidcraft.model.block.BlockSample;
 import dev.voidcraft.model.block.BlockSection;
 import dev.voidcraft.model.block.BlockTypeId;
@@ -83,8 +84,8 @@ final class ShipScan {
     private final ShipKey ship;
     private ShipSnapshot snapshot = new ShipSnapshot();
     private BlockRegion extent;
-    private ScenarioBuild.ChunkLoad loading;
-    private final List<ScenarioBuild.ChunkLoad> loads = new ArrayList<>();
+    private ShipLoad loading;
+    private final List<ShipLoad> loads = new ArrayList<>();
     private int minSectionX;
     private int minSectionY;
     private int minSectionZ;
@@ -173,7 +174,7 @@ final class ShipScan {
         }
         if (loading != null) {
             try {
-                if (!loading.advance(ctx.stage(), ctx.dimension())) {
+                if (!loading.advance()) {
                     return Result.WAITING;
                 }
             } catch (ScenarioStageException refused) {
@@ -191,7 +192,7 @@ final class ShipScan {
      * @param stage the world they were forced in
      */
     void release(ScenarioStage stage) {
-        loads.forEach(load -> load.release(stage));
+        loads.forEach(ShipLoad::close);
         loads.clear();
         loading = null;
     }
@@ -225,8 +226,8 @@ final class ShipScan {
         snapshot = new ShipSnapshot();
         // Forced a strip a tick and waited for. A restart measures the extent again and forces what an edit grew it
         // into; what the first pass forced stays forced until release().
-        loading = new ScenarioBuild.ChunkLoad(measuredExtent.min().x(), measuredExtent.min().z(),
-                measuredExtent.max().x(), measuredExtent.max().z());
+        loading = ShipyardLoad.open(ctx.stage(), ctx.dimension(), ship, ShipyardLoad.Mode.STREAM,
+                measuredExtent.min().x(), measuredExtent.min().z(), measuredExtent.max().x(), measuredExtent.max().z());
         loads.add(loading);
         return null;
     }

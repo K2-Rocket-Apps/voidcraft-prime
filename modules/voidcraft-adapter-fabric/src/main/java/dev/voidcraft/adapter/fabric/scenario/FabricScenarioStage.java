@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fabric.scenario;
 import dev.voidcraft.application.scenario.ScenarioShipFactory;
 import dev.voidcraft.application.scenario.ScenarioStage;
 import dev.voidcraft.application.scenario.ScenarioStageException;
+import dev.voidcraft.application.scenario.ShipLoad;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.hull.HoldOwner;
 import dev.voidcraft.model.ship.ShipKey;
@@ -573,6 +574,11 @@ public final class FabricScenarioStage implements ScenarioStage {
     @Override
     public boolean nameShip(ShipKey ship, String name) {
         return ships.nameShip(ship, name);
+    }
+
+    @Override
+    public ShipLoad keepLoaded(ShipKey ship, ShipLoad.Box box) {
+        return ships.keepLoaded(ship, box);
     }
 
     @Override

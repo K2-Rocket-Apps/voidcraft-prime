@@ -15,6 +15,15 @@ import java.util.Optional;
 public interface ScenarioShipFactory {
 
     /**
+     * Keeps the named ship's blocks available to a build or scan.
+     *
+     * @param ship the owner of the coordinates
+     * @param box the rectangle in that ship's storage
+     * @return a load to release when the caller is done
+     */
+    ShipLoad keepLoaded(ShipKey ship, ShipLoad.Box box);
+
+    /**
      * Assembles a ship from a small plate.
      *
      * @param dimension the dimension

@@ -1,11 +1,13 @@
 package dev.voidcraft.bootstrap.engine;
 
+import dev.voidcraft.application.scenario.ShipLoad;
 import dev.voidcraft.domain.atmosphere.DecompressionEntityPort;
 import dev.voidcraft.domain.collision.CollisionBodyPort;
 import dev.voidcraft.domain.collision.CollisionGeometryPort;
 import dev.voidcraft.domain.collision.CollisionMaterialPort;
 import dev.voidcraft.domain.collision.CollisionStepRing;
 import dev.voidcraft.domain.vessel.ShipConstructionPort;
+import dev.voidcraft.model.ship.ShipKey;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 
@@ -14,6 +16,15 @@ import net.minecraft.server.level.ServerLevel;
  * each hook the smallest of these interfaces, that covers what it does.
  */
 public interface ShipWorld extends DistantShips, ProjectedShips, ShipMoves, ShipUpkeep, ShipDiagnostics {
+
+    /**
+     * Keeps the named ship's blocks available to a build or scan.
+     *
+     * @param ship the owner of the coordinates
+     * @param box the rectangle in that ship's storage
+     * @return a load to release when the caller is done
+     */
+    ShipLoad keepLoaded(ShipKey ship, ShipLoad.Box box);
 
     /** @return what lost air does to whoever and whatever stands in it */
     DecompressionEntityPort entityEffects();

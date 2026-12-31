@@ -8,6 +8,7 @@ import dev.voidcraft.adapter.vs.VsSavedTransfer;
 import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.adapter.vs.VsShipConstruction;
 import dev.voidcraft.adapter.vs.VsTestShipFixture;
+import dev.voidcraft.application.scenario.ShipLoad;
 import dev.voidcraft.bootstrap.engine.ShipPlates;
 import dev.voidcraft.bootstrap.engine.ShipWorld;
 import dev.voidcraft.domain.atmosphere.DecompressionEntityPort;
@@ -245,6 +246,11 @@ final class VsShipWorld implements ShipWorld {
     @Override
     public boolean heldStill(ShipKey ship) {
         return adapter.heldStill(ship);
+    }
+
+    @Override
+    public ShipLoad keepLoaded(ShipKey ship, ShipLoad.Box box) {
+        return box.hostChunks().get();
     }
 
     @Override

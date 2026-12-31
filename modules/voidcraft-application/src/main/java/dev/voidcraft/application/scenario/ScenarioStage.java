@@ -34,6 +34,15 @@ import java.util.UUID;
  */
 public interface ScenarioStage {
 
+    /**
+     * Keeps the named ship's blocks available to a build or scan.
+     *
+     * @param ship the owner of the coordinates
+     * @param box the rectangle in that ship's storage
+     * @return a load to release when the caller is done
+     */
+    ShipLoad keepLoaded(ShipKey ship, ShipLoad.Box box);
+
     /** Server-selected staging budget and whether a built battlefield keeps all of its chunks. */
     record BuildTuning(int mutationsPerTick, boolean keepWholeArena) {
     }

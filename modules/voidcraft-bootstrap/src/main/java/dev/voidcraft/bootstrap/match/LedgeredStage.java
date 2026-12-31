@@ -1,6 +1,7 @@
 package dev.voidcraft.bootstrap.match;
 
 import dev.voidcraft.application.scenario.ScenarioStage;
+import dev.voidcraft.application.scenario.ShipLoad;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.hull.HoldOwner;
 import dev.voidcraft.model.ship.ShipKey;
@@ -148,6 +149,11 @@ final class LedgeredStage implements ScenarioStage {
     @Override
     public boolean nameShip(ShipKey ship, String name) {
         return stage.nameShip(ship, name);
+    }
+
+    @Override
+    public ShipLoad keepLoaded(ShipKey ship, ShipLoad.Box box) {
+        return stage.keepLoaded(ship, box);
     }
 
     @Override

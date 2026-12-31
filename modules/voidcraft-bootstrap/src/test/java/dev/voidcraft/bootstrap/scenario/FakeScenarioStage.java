@@ -3,6 +3,7 @@ package dev.voidcraft.bootstrap.scenario;
 import dev.voidcraft.adapter.fake.FakeShipWorld;
 import dev.voidcraft.application.scenario.ScenarioStage;
 import dev.voidcraft.application.scenario.ScenarioStageException;
+import dev.voidcraft.application.scenario.ShipLoad;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.hull.HoldOwner;
 import dev.voidcraft.model.hull.ShipHolds;
@@ -212,6 +213,11 @@ final class FakeScenarioStage implements ScenarioStage {
     /** @return the ships the run holds still now */
     Set<ShipKey> heldStill() {
         return heldStill.ships();
+    }
+
+    @Override
+    public ShipLoad keepLoaded(ShipKey ship, ShipLoad.Box box) {
+        return box.hostChunks().get();
     }
 
     @Override

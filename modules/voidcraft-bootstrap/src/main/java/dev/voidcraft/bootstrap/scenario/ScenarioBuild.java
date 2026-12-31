@@ -2,6 +2,7 @@ package dev.voidcraft.bootstrap.scenario;
 
 import dev.voidcraft.application.scenario.ScenarioStage;
 import dev.voidcraft.application.scenario.ScenarioStageException;
+import dev.voidcraft.application.scenario.ShipLoad;
 import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.block.BlockMutationPlan;
 import dev.voidcraft.model.block.BlockProperties;
@@ -618,7 +619,7 @@ public final class ScenarioBuild {
         String key = ScenarioShip.keyOf(name);
         Holder<ScenarioStage.PlateTicket> ticket = new Holder<>();
         Holder<Integer> commits = new Holder<>();
-        Holder<ScenarioStage.ForcedChunks> shipyard = new Holder<>();
+        Holder<ShipLoad> shipyard = new Holder<>();
         StreamCursor cursor = new StreamCursor();
         Holder<ShipKey> unfinished = new Holder<>();
         List<ScenarioStep> steps = new ArrayList<>();
@@ -804,16 +805,16 @@ public final class ScenarioBuild {
 
     /** Force-loads {@value #SHIPYARD_MARGIN} blocks round a plate's centre, until the hull in it is known. */
     private static void forceShipyard(ScenarioContext ctx, String name, BlockCell centre,
-            Holder<ScenarioStage.ForcedChunks> shipyard, boolean inBackground) {
+            Holder<ShipLoad> shipyard, boolean inBackground) {
         int minX = centre.x() - SHIPYARD_MARGIN;
         int minZ = centre.z() - SHIPYARD_MARGIN;
         int maxX = centre.x() + SHIPYARD_MARGIN;
         int maxZ = centre.z() + SHIPYARD_MARGIN;
-        shipyard.value = inBackground ? ctx.stage().forceLoadInBackground(ctx.dimension(), minX, minZ, maxX, maxZ)
-                : ctx.stage().forceLoad(ctx.dimension(), minX, minZ, maxX, maxZ);
+        shipyard.value = ShipyardLoad.open(ctx.stage(), ctx.dimension(), ctx.ship(name).key(),
+                inBackground ? ShipyardLoad.Mode.BACKGROUND : ShipyardLoad.Mode.NOW, minX, minZ, maxX, maxZ);
         ctx.resources().hold(name + " shipyard force-load", () -> {
             if (shipyard.value != null) {
-                ctx.stage().release(shipyard.value);
+                shipyard.value.close();
                 shipyard.value = null;
             }
         });
@@ -824,7 +825,7 @@ public final class ScenarioBuild {
      * in (task #54, ADR-0097 D3). The margin was room to build a blueprint of any size round her plate; a corvette
      * of twenty blocks kept 49 chunks ticking for it, and every forced chunk costs every server tick.
      */
-    private static void keepOnlyHerExtent(ScenarioRun run, String name, Holder<ScenarioStage.ForcedChunks> shipyard) {
+    private static void keepOnlyHerExtent(ScenarioRun run, String name, Holder<ShipLoad> shipyard) {
         ScenarioContext ctx = run.context();
         if (shipyard.value == null || keepWholeArena(run)) {
             return;
@@ -838,12 +839,12 @@ public final class ScenarioBuild {
             return;
         }
         BlockRegion blocks = extent.orElseThrow();
-        int before = shipyard.value.chunks().size();
+        int before = shipyard.value.chunks();
         // Released first, as the arena is: a stage forces only a chunk it does not already hold.
-        ctx.stage().release(shipyard.value);
-        shipyard.value = ctx.stage().forceLoad(ctx.dimension(), blocks.min().x(), blocks.min().z(), blocks.max().x(),
-                blocks.max().z());
-        run.note(name + " shipyard narrowed from " + before + " chunks to " + shipyard.value.chunks().size());
+        shipyard.value.close();
+        shipyard.value = ShipyardLoad.open(ctx.stage(), ctx.dimension(), ctx.ship(name).key(), ShipyardLoad.Mode.NOW,
+                blocks.min().x(), blocks.min().z(), blocks.max().x(), blocks.max().z());
+        run.note(name + " shipyard narrowed from " + before + " chunks to " + shipyard.value.chunks());
     }
 
     /**
@@ -975,7 +976,7 @@ public final class ScenarioBuild {
      * loaded. Before Fault 3 every one of them read "has not become an active Voidcraft ship", which in the gallery of
      * 2026-12-28 hid a shipyard that never loaded behind a ship that was already active.
      */
-    static String assemblyWait(ScenarioStage.PlateTicket ticket, ScenarioShip ship, ChunkLoad shipyard) {
+    static String assemblyWait(ScenarioStage.PlateTicket ticket, ScenarioShip ship, ShipLoad shipyard) {
         String engine = "engine ship " + (ticket == null ? "?" : ticket.engineShipId());
         if (ship == null) {
             return engine + " has not become an active Voidcraft ship";
@@ -1047,7 +1048,7 @@ public final class ScenarioBuild {
         Holder<HullSource> source = new Holder<>();
         Holder<BlockCell> at = new Holder<>();
         StreamCursor cursor = new StreamCursor();
-        Holder<ChunkLoad> shipyard = new Holder<>();
+        Holder<ShipLoad> shipyard = new Holder<>();
         Holder<ScenarioShip> assembledShip = new Holder<>();
         List<ScenarioStep> steps = new ArrayList<>();
         steps.add(ScenarioStep.of(phase, key + "-assemble", "Valkyrien Skies to assemble " + name
@@ -1098,13 +1099,14 @@ public final class ScenarioBuild {
                         BlockRegion bounds = source.value.bounds();
                         // Her shipyard is forced a few chunks a tick and loaded in the background, and nothing is
                         // streamed into it until it has loaded (task #54: forced in one tick it stalled for 3.9 s).
-                        ChunkLoad load = new ChunkLoad(
+                        ShipLoad load = ShipyardLoad.open(ctx.stage(), ctx.dimension(), ship.key(),
+                                ShipyardLoad.Mode.STREAM,
                                 at.value.x() + bounds.min().x() - STREAMED_SHIPYARD_MARGIN,
                                 at.value.z() + bounds.min().z() - STREAMED_SHIPYARD_MARGIN,
                                 at.value.x() + bounds.max().x() + STREAMED_SHIPYARD_MARGIN,
                                 at.value.z() + bounds.max().z() + STREAMED_SHIPYARD_MARGIN);
                         shipyard.value = load;
-                        ctx.resources().hold(name + " shipyard force-load", () -> load.release(ctx.stage()));
+                        ctx.resources().hold(name + " shipyard force-load", load::close);
                         // Task #54: held still while she is streamed in. Half built, her weight is wherever her
                         // sections have arrived, and on her drydock she can tip: live she slid 22 m and dropped 8,
                         // and in the owner's world her nacelles rose past the build limit. Her script lets her go
@@ -1118,7 +1120,7 @@ public final class ScenarioBuild {
                     try {
                         // Judged by progress: each tick the shipyard forces a strip or loads more of itself starts
                         // the stall clock again, and only STREAMED_STALL_TICKS with neither fails her.
-                        if (!shipyard.value.advance(ctx.stage(), ctx.dimension())) {
+                        if (!shipyard.value.advance()) {
                             return shipyard.value.progressed() ? StepOutcome.PROGRESS : StepOutcome.CONTINUE;
                         }
                     } catch (ScenarioStageException refused) {

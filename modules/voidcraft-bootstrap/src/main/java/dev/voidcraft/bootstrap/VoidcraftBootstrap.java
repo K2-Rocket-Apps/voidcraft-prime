@@ -1,5 +1,6 @@
 package dev.voidcraft.bootstrap;
 
+import dev.voidcraft.application.scenario.ShipLoad;
 import dev.voidcraft.model.hull.HoldOwner;
 import dev.voidcraft.model.profile.TickWork;
 import dev.voidcraft.diagnostics.profile.ProfileSession;
@@ -4126,6 +4127,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
             @Override
             public boolean nameShip(ShipKey ship, String name) {
                 return ships.engineIdFor(ship).map(id -> scenarioShips.name(id, name)).orElse(false);
+            }
+
+            @Override
+            public ShipLoad keepLoaded(ShipKey ship, ShipLoad.Box box) {
+                return ships.keepLoaded(ship, box);
             }
 
             @Override
