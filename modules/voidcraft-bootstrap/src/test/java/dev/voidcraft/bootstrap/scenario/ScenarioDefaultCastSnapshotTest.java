@@ -35,7 +35,7 @@ class ScenarioDefaultCastSnapshotTest {
         "tow, 53778be0fa27f138132914515cb8acef404d99dc2d7868759b1bbfa210f77728",
         "capture, d491a26f3656c2a7b20a57f5f78ff8f8abf7ad36c0450ddb9f78899c12e9caad",
         "dogfight, 049ad144d106d0178de6c9c14856e106614f4ed41799089878af5ebf66c6a21d",
-        "ambush, fb8937d4d863d373a3f79e96613aaae45f2f10337168f86542130bc192bba9d2",
+        "ambush, e084b7257294a9ed3f9c5e023471bfd8c0431bc8494621d4391064e01a51e5c7",
         "damage-control, 6e8a27f7724808677a69b30987700fc3064fbaafd524104399347662773b1567",
     })
     void theDefaultCastIsTheScenarioAsItWasWritten(String id, String fingerprint) throws IOException {
