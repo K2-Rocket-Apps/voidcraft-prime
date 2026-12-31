@@ -8,9 +8,11 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.LongFunction;
 import java.util.function.Predicate;
 
 /**
@@ -71,6 +73,15 @@ final class WarpArrivals {
     void inGroup(ShipKey ship, String lane, WorldVector offset) {
         placed.put(Objects.requireNonNull(ship, "ship"), new Left(Objects.requireNonNull(lane, "lane"),
                 new WorldPoint(offset.x(), offset.y(), offset.z())));
+    }
+
+    /** The point and heading spectators see as the way out begins to open. */
+    record Opening(WorldPoint at, WorldVector along) { }
+
+    Optional<Opening> opening(ShipKey ship, String lane, long ticksLeft,
+            LongFunction<Optional<WorldPoint>> point, LongFunction<Optional<WorldVector>> direction) {
+        return point.apply(0).map(at -> new Opening(at,
+                direction.apply(0).orElse(new WorldVector(0, 0, 1))));
     }
 
     /**

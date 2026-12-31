@@ -14,8 +14,10 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Random;
 import java.util.function.Function;
+import java.util.function.LongFunction;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -31,6 +33,32 @@ class WarpArrivalsTest {
     private static final WorldPoint END = new WorldPoint(9_000_000.5, 128.5, 4_000_000.5);
     /** Sideways off the lane. */
     private static final WorldVector SIDE = new WorldVector(-0.6, 0, 0.8);
+
+    @Test
+    void anOpeningFollowsTheBodyUntilTheTickTheShipComesOut() {
+        WarpArrivals places = new WarpArrivals();
+        ShipKey ship = new ShipKey(8);
+        LongFunction<Optional<WorldPoint>> orbit = t -> Optional.of(END.plus(new WorldVector(25 * t, 0, 0)));
+        LongFunction<Optional<WorldVector>> heading = t -> Optional.of(
+                new WorldVector(Math.cos(t / 100.0), 0, Math.sin(t / 100.0)));
+        for (long left : new long[] {48, 25, 1}) {
+            var door = places.opening(ship, LANE, left, orbit, heading).orElseThrow();
+            assertEquals(0, door.at().distanceTo(orbit.apply(left).orElseThrow()), 0.01);
+            assertEquals(heading.apply(left).orElseThrow(), door.along());
+        }
+    }
+
+    @Test
+    void twoOpeningsKeepTheFormationAtTheFarEnd() {
+        WarpArrivals places = new WarpArrivals();
+        for (int side : new int[] {-1, 1}) {
+            ShipKey ship = new ShipKey(2 + side);
+            WorldVector offset = SIDE.scaled(side * 60);
+            places.inGroup(ship, LANE, offset);
+            var door = places.opening(ship, LANE, 48, t -> Optional.of(END), t -> Optional.of(SIDE)).orElseThrow();
+            assertEquals(END.plus(offset), door.at());
+        }
+    }
 
     /** An Endeavour's box round where she is put: 29 by 25 by 57. */
     private static WorldAabb box(WorldPoint at) {
