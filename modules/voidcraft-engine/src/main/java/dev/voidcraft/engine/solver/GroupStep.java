@@ -231,6 +231,7 @@ final class GroupStep {
         }
         look();
         settle();
+        drop();
         if (tooMany) {
             return false;
         }
@@ -434,8 +435,10 @@ final class GroupStep {
         for (Touching pair : pairs) {
             made = pair.contact == null ? made : Math.max(made, pair.contact.wrecks);
         }
-        hits();
         breakup = new Breakup(step, config, movers, made);
+        // Detached pieces carry their own motion away. Only what the remaining
+        // bodies can still lose to each other is available to tear a joint.
+        hits();
         movers.forEach(this::snap);
         changes.addAll(breakup.debris);
         for (Breakup.Loose crumb : breakup.crumbs) {
@@ -746,6 +749,7 @@ final class GroupStep {
             }
             solve.solve(all, kilograms, light);
             again = faces.limit(solve);
+            again |= hooks.limit(solve);
             push(all, solve, light, null, dt);
             for (Mover mover : all) {
                 if (!mover.still) {

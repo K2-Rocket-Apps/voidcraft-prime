@@ -36,11 +36,15 @@ final class Hooks {
         final BlockCell cell;
         final int row;
         final int otherRow;
+        /** Shear impulse over a full part and work available before it tears free. */
+        final double maximum;
+        final double available;
         /** Joules it took in this part, and whether the two stood still there but for what a hold always gives. */
         double joules;
         boolean creeps;
 
-        Pull(Touching pair, Hook hook, int number, Mover driver, boolean driverTears, int row, int otherRow) {
+        Pull(Touching pair, Hook hook, int number, Mover driver, boolean driverTears, int row, int otherRow,
+                double maximum, double available) {
             this.pair = pair;
             this.hook = hook;
             this.number = number;
@@ -50,10 +54,12 @@ final class Hooks {
             this.cell = hook.of(owner == pair.first());
             this.row = row;
             this.otherRow = otherRow;
+            this.maximum = maximum;
+            this.available = available;
         }
 
-        /** Works out what it took: its newton seconds times how fast the two came apart there on average. */
-        void work(PushSolve solve) {
+        /** Records the work and returns the mean speed out of the bite, including sideways slip. */
+        double work(PushSolve solve) {
             double[] before = solve.apart(number, driver.before, taker.before);
             double[] after = solve.apart(number, driver.after, taker.after);
             double parting = 0.0;
@@ -68,6 +74,7 @@ final class Hooks {
             joules += solve.push[number] * parting;
             sliding = Math.sqrt(Math.max(0.0, sliding - parting * parting));
             creeps = parting <= PushSolve.SOFT && sliding <= PushSolve.SOFT;
+            return parting > 0.0 ? Math.hypot(parting, sliding) : sliding;
         }
     }
 
@@ -126,29 +133,14 @@ final class Hooks {
         Mover driver = driver(pair, hook);
         Mover taker = pair.against(driver);
         double[] at = placed(driver, hook.place);
-        double[] deepest = placed(taker, hook.deepest);
         double[] way = turned(driver, hook.way);
-        double[] apart = new double[3];
-        double along = 0.0;
-        double closing = 0.0;
-        double fast = 0.0;
-        for (int axis = 0; axis < 3; axis++) {
-            double speed = speed(driver, axis, at);
-            // The bodies are looked at half way through this part, and what counts is where they are at its start.
-            apart[axis] = at[axis] - deepest[axis] - 0.5 * dt * (speed - speed(taker, axis, deepest));
-            along += apart[axis] * way[axis];
-            double against = speed - speed(taker, axis, at);
-            closing += against * way[axis];
-            fast += against * against;
-        }
-        // How fast the place moves out: all of its speed but what goes deeper in.
-        fast = Math.sqrt(Math.max(0.0, fast - (closing > 0.0 ? closing * closing : 0.0)));
-        double out = 0.0;
-        for (int axis = 0; axis < 3; axis++) {
-            double by = apart[axis] - Math.max(0.0, along) * way[axis];
-            out += by * by;
-        }
-        double left = hook.depth - Math.sqrt(out);
+        // Measure from the real start poses. Extrapolating back from the free half-step
+        // counts part of an outside acceleration even when the hook has cancelled it.
+        WorldVector apart = now(driver, hook.place).minus(now(taker, hook.deepest));
+        WorldVector ahead = driver.body.motion().rotation().rotate(
+                new ModelVector(hook.way[0], hook.way[1], hook.way[2]));
+        double along = apart.dot(ahead);
+        double left = hook.depth - apart.minus(ahead.scaled(Math.max(0.0, along))).length();
         if (left <= LOOSE) {
             return false;
         }
@@ -171,16 +163,31 @@ final class Hooks {
         BlockCell cell = hook.of(owner == pair.first());
         // The block comes off when its own work is used up, also when a crash has taken some of that.
         work = Math.min(work, (1.0 - owner.cells.wearAt(cell.x(), cell.y(), cell.z())) * materials.crush[row]);
-        double most = materials.shear[row] * hook.area * dt;
-        if (fast > 0.0) {
-            // It lets go in this part, so it pulls for a share of it only.
-            most *= Math.min(1.0, Math.min(left / (fast * dt), work / (most * fast)));
-        }
+        double force = materials.shear[row] * hook.area;
+        double most = force * dt;
         int number = solve.patch(driver.index, taker.index, -way[0], -way[1], -way[2], most);
         solve.arm(solve.armOne, number, at[0] - driver.centre[0], at[1] - driver.centre[1], at[2] - driver.centre[2]);
         solve.arm(solve.armTwo, number, at[0] - taker.centre[0], at[1] - taker.centre[1], at[2] - taker.centre[2]);
-        pulls.add(new Pull(pair, hook, number, driver, driverTears, row, driverTears ? takerRow : driverRow));
+        pulls.add(new Pull(pair, hook, number, driver, driverTears, row, driverTears ? takerRow : driverRow,
+                most, Math.min(force * left, work)));
         return true;
+    }
+
+    /**
+     * A pull can bring the two to rest before the hook runs out. Use the same mean velocity that
+     * pays for the tear. Using the entry speed alone lets them go early when the pull slows them.
+     */
+    boolean limit(PushSolve solve) {
+        boolean again = false;
+        for (Pull pull : pulls) {
+            double speed = pull.work(solve);
+            double most = speed > 0.0 ? Math.min(pull.maximum, pull.available / speed) : pull.maximum;
+            if (Math.abs(most - solve.most[pull.number]) > Faces.CLOSE * most) {
+                solve.most[pull.number] = most;
+                again = true;
+            }
+        }
+        return again;
     }
 
     /** What a hook has left holds the two back sideways, but not while they close there. */
@@ -217,10 +224,6 @@ final class Hooks {
         double[] r = mover.r;
         return new double[] {r[0] * x + r[3] * y + r[6] * z, r[1] * x + r[4] * y + r[7] * z,
             r[2] * x + r[5] * y + r[8] * z};
-    }
-
-    private static double speed(Mover mover, int axis, double[] at) {
-        return Patches.speed(mover, axis, at[0], at[1], at[2]);
     }
 
     /** Notes a patch that wore a block, by so many joules. Its two blocks are hooked from now on. */
