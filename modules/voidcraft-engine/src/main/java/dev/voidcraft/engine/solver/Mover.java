@@ -58,6 +58,7 @@ final class Mover {
     /** Where it was when the blocks last had room, and where the contacts are looked for now. */
     private BodyMotion roomy;
     private BodyMotion looked;
+    private WorldVector spinChange;
     /** Whether its last block is gone. */
     boolean gone;
     /** Its blocks that went, each with who broke it, or null when the caller took it away before the step. */
@@ -139,6 +140,7 @@ final class Mover {
             return;
         }
         looked = at;
+        spinChange = null;
         Vec.matrix(at.rotation(), r);
         pivot[0] = at.pivot().x();
         pivot[1] = at.pivot().y();
@@ -150,6 +152,26 @@ final class Mover {
         centre[0] = pivot[0] + r[0] * cx + r[1] * cy + r[2] * cz;
         centre[1] = pivot[1] + r[3] * cx + r[4] * cy + r[5] * cz;
         centre[2] = pivot[2] + r[6] * cx + r[7] * cy + r[8] * cz;
+    }
+
+    /**
+     * The solver applies free angular momentum to the inertia at the contact search pose.
+     * Material points finish the step with that momentum about the turned axes instead.
+     * Cache the difference for all samples sharing the same trial pose.
+     */
+    WorldVector remainingSpin() {
+        if (still || free == null) {
+            return WorldVector.ZERO;
+        }
+        if (spinChange == null) {
+            var mid = looked.rotation();
+            var end = free.finish().rotation();
+            var inertia = body.mass().inertia();
+            WorldVector momentum = free.freeMomentum();
+            spinChange = end.rotate(inertia.inverseTimes(end.unrotate(momentum)))
+                    .minus(mid.rotate(inertia.inverseTimes(mid.unrotate(momentum))));
+        }
+        return spinChange;
     }
 
     /** How far any point of the body can have moved since it lay like this, in metres. */

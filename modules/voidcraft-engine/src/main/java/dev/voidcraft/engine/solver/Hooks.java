@@ -329,6 +329,12 @@ final class Hooks {
         if (speed2 == 0.0) {
             return;
         }
+        // The relative velocity uses the end spin, with the same impulse arm on both sides.
+        WorldVector delta = mover.remainingSpin();
+        double sign = Math.signum(time);
+        solve.lead[at] += sign * (delta.y() * arms[at + 2] - delta.z() * arms[at + 1]);
+        solve.lead[at + 1] += sign * (delta.z() * arms[at] - delta.x() * arms[at + 2]);
+        solve.lead[at + 2] += sign * (delta.x() * arms[at + 1] - delta.y() * arms[at]);
         // The centres travel at the mean velocity. Solve the corresponding midpoint
         // rotation (I - h [spin]x) v = spin x arm for the end velocity of the arm.
         // A first-order extrapolation alone grows its length on every turn.
@@ -605,8 +611,15 @@ final class Hooks {
         if (hook.place != null) {
             Mover driver = driver(pair, hook);
             WorldVector further = now(driver, hook.place).minus(now(pair.against(driver), hook.deepest));
-            depth = Math.max(depth, hook.depth + further.dot(driver.body.motion().rotation().rotate(
-                    new ModelVector(hook.way[0], hook.way[1], hook.way[2]))));
+            WorldVector normal = driver.body.motion().rotation().rotate(
+                    new ModelVector(hook.way[0], hook.way[1], hook.way[2]));
+            double advance = further.dot(normal);
+            // Only a deeper bite can move the anchors. A smaller recontact while withdrawing
+            // cannot erase the embedded face or undo its sideways slip.
+            if (advance <= 0 && hook.area >= patch.face && hook.depth + advance >= depth) {
+                return;
+            }
+            depth = Math.max(depth, hook.depth + advance);
         }
         hook.depth = depth;
         hook.area = patch.face;
