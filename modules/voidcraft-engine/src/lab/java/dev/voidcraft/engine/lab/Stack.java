@@ -20,9 +20,7 @@ public record Stack(LabFeet lowest, LabHull upper, LabFeet riding, Seat seat, Op
      * place on her back only once she is on feet. When none finds one, she stands on the back of the last ship.
      */
     public static Stack with(LabHull she, List<LabHull> others, LabHull under, MaterialTable table, double speed) {
-        return others.stream().filter(other -> Seat.find(she, other, table).isPresent()).findFirst()
-                .flatMap(other -> of(she, other, table, speed))
-                .or(() -> others.stream().flatMap(other -> of(she, other, table, speed).stream()).findFirst())
+        return others.stream().flatMap(other -> of(she, other, table, speed).stream()).findFirst()
                 .or(() -> of(under, she, table, speed))
                 .orElseThrow(() -> new IllegalArgumentException(under.name() + " has no place for " + she.name()
                         + " on her back"));
@@ -32,8 +30,8 @@ public record Stack(LabFeet lowest, LabHull upper, LabFeet riding, Seat seat, Op
         Optional<Seat> bare = Seat.find(lower, upper, table);
         Optional<Seat.Load> load = bare.map(Seat::load);
         double onHerBack = LabKeel.onRock(upper, table).kilograms();
-        if (bare.isPresent() && !bare.get().load().holds() && LabKeel.onRock(lower, table).carries(
-                bare.get().load().weight() / LabKeel.GRAVITY)) {
+        LabKeel keel = LabKeel.onRock(lower, table);
+        if (load.filter(Seat.Load::holds).isEmpty() && keel.carries(keel.kilograms() + onHerBack)) {
             // Centred she would carry both. A bare stack moves the load over weak equipment.
             // Fit both sets before the drop and count the upper gear in the load on the lower feet.
             Optional<Stack> supported = LabDeck.fit(lower, upper, table, speed).flatMap(riding ->

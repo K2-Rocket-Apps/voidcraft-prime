@@ -97,11 +97,7 @@ final class LabDeck {
     }
 
     private static LabFeet build(LabHull ship, List<int[]> chosen, double push) {
-        LabHull.Builder with = LabHull.builder(ship.name() + " on deck feet");
-        for (int index = 0; index < ship.count(); index++) {
-            BlockCell c = ship.cell(index);
-            with.put(c.x(), c.y(), c.z(), ship.block(index));
-        }
+        LabHull.Builder with = ship.withGear(" on deck feet");
         List<Strut> feet = new ArrayList<>();
         for (int[] column : chosen) {
             int foot = column[3];

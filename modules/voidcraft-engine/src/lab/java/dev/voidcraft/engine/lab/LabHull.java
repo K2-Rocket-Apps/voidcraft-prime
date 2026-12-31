@@ -100,6 +100,20 @@ public final class LabHull {
         return box.build();
     }
 
+    /** Copy every original cell, preserving which stones belong to the construction plate. */
+    Builder withGear(String suffix) {
+        Builder with = builder(name + suffix);
+        for (int index = 0; index < count(); index++) {
+            BlockCell c = cell(index);
+            if (plate.contains(c)) {
+                with.plate(c.x(), c.y(), c.z(), block(index));
+            } else {
+                with.put(c.x(), c.y(), c.z(), block(index));
+            }
+        }
+        return with;
+    }
+
     public static Builder builder(String name) {
         return new Builder(name);
     }

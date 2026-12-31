@@ -198,11 +198,7 @@ public record LabFeet(LabHull hull, List<Strut> feet) {
         free.sort((a, b) -> a[0] != b[0] ? Integer.compare(a[0], b[0]) : Integer.compare(a[2], b[2]));
         int count = Math.max(atLeast, withSpare(sum[0] + onHerBack, speed));
         List<int[]> chosen = spread(free, count, sum[1] / sum[0], sum[2] / sum[0]);
-        LabHull.Builder with = LabHull.builder(hull.name() + " on feet");
-        for (int index = 0; index < hull.count(); index++) {
-            BlockCell cell = hull.cell(index);
-            with.put(cell.x(), cell.y(), cell.z(), hull.block(index));
-        }
+        LabHull.Builder with = hull.withGear(" on feet");
         List<Strut> feet = new ArrayList<>();
         for (int[] column : chosen) {
             int foot = lowest - below;
