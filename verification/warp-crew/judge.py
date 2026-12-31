@@ -37,11 +37,19 @@ check("the hull was spawned and the player joined", "VISUALS-WITNESS JOINED" in 
       .read() if len(sys.argv) > 2 else True)
 check("she arrived at Alpha Centauri", "WARP-ARRIVE ship=" in server)
 check("she dropped out on ABORT", re.search(r"WARP-DROPOUT ship=\S+ request=2", server) is not None)
-for line in re.findall(r"WARP-MOVE ship=\S+ request=\d+ into=lane .*", server):
+moves = list(re.finditer(r"WARP-MOVE ship=(\S+) request=(\d+) into=(corridor|lane) .*", server))
+for request, event in (("1", "ARRIVE"), ("2", "DROPOUT")):
+    end = re.search(rf"WARP-{event} ship=(\S+) request={request}\b", server)
+    path = [move.group(3) for move in moves if end and move.group(1) == end.group(1)
+            and move.group(2) == request and move.start() < end.start()]
+    check(f"request {request} carried the same ship into the corridor and back to the lane",
+          path == ["corridor", "lane"], str(path))
+for move in moves:
+    line = move.group()
     riders = re.search(r"riders=(\d+)", line)
     velocity = re.search(r"velocity=WorldVector\[x=" + NUMBER + r", y=" + NUMBER + r", z=" + NUMBER + r"\]", line)
     speed = math.dist([float(v) for v in velocity.groups()], [0, 0, 0]) if velocity else float("nan")
-    check("a crewed hull was put at her lane point at rest", riders is not None and int(riders.group(1)) > 0
+    check(f"a crewed hull was put at her {move.group(3)} point at rest", riders is not None and int(riders.group(1)) > 0
           and speed == 0.0, line.split("WARP-MOVE ")[1])
 check("the player was never killed", not re.search(r"WarpWitness (died|was slain|was killed|suffocated|fell from|fell out of the world|drowned|froze|blew up|was blown)", server))
 for label in ("sol", "arrival", "dropout"):
