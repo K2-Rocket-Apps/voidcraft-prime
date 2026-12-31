@@ -58,6 +58,29 @@ class WarpCrewReturnTest {
     }
 
     @Test
+    void aNearbyBubbleCannotTakeSomeoneStandingOnAnotherDeck() {
+        WarpPassenger free = new WarpPassenger(true, Optional.empty(), Optional.empty(), Optional.empty());
+        ModelPoint near = new ModelPoint(11.5, 10, -2);
+        assertEquals(true, free.aboard(OTHER, DECK, near));
+        WarpPassenger supported = free.supportedBy(Optional.of(SHIP));
+        assertEquals(false, supported.aboard(OTHER, DECK, near));
+        assertEquals(true, supported.aboard(SHIP, DECK, FEET));
+        WarpPassenger held = new WarpPassenger(true, Optional.empty(), Optional.of(SHIP), Optional.of(FEET));
+        assertEquals(held, held.supportedBy(Optional.of(OTHER)));
+        WarpPassenger seated = new WarpPassenger(true, Optional.of(SHIP), Optional.empty(), Optional.empty());
+        assertEquals(seated, seated.supportedBy(Optional.of(OTHER)));
+    }
+
+    @Test
+    void deathOnDeckIsNeitherARiderNorAnOutsideCameraForThatShip() {
+        WarpPassenger dead = new WarpPassenger(false, Optional.empty(), Optional.empty(), Optional.empty())
+                .supportedBy(Optional.of(SHIP));
+        assertEquals(false, dead.aboard(SHIP, DECK, FEET));
+        assertEquals(true, dead.deathOnDeck(SHIP));
+        assertEquals(false, dead.deathOnDeck(OTHER));
+    }
+
+    @Test
     void aSeatDecidesWhichShipCarriesItsRider() {
         WarpPassenger seated = new WarpPassenger(true, Optional.of(SHIP), Optional.of(OTHER), Optional.empty());
         assertEquals(false, seated.aboard(OTHER, DECK, FEET));

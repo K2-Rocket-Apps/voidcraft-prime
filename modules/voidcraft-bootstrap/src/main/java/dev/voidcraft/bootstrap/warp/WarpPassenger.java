@@ -25,6 +25,14 @@ record WarpPassenger(boolean alive, Optional<ShipKey> seat, Optional<ShipKey> he
         return alive && owner().map(ship::equals).orElseGet(() -> WarpRuntime.inBubble(extent, local));
     }
 
+    WarpPassenger supportedBy(Optional<ShipKey> carrier) {
+        return this;
+    }
+
+    boolean deathOnDeck(ShipKey ship) {
+        return false;
+    }
+
     boolean dismount() {
         return seat.isEmpty();
     }
