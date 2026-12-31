@@ -4,12 +4,19 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.domain.warp.BubbleSlots;
+import dev.voidcraft.domain.warp.SlipstreamJoin;
 import dev.voidcraft.domain.warp.WarpJournal;
+import dev.voidcraft.domain.warp.WarpLeg;
+import dev.voidcraft.domain.warp.WarpRecord;
+import dev.voidcraft.model.celestial.CelestialKey;
+import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.station.CommandDomain;
 import dev.voidcraft.model.warp.ChaseBerths;
 import dev.voidcraft.model.warp.Warp;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -93,6 +100,58 @@ class BubbleFlightTest {
             assertFalse(BubbleFlight.hostHoldsHisBubble(gone, WarpJournal.Stage.IN_CORRIDOR, false), gone.name());
             assertFalse(BubbleFlight.hostHoldsHisBubble(gone, WarpJournal.Stage.NONE, false), gone.name());
         }
+    }
+
+    private static final ShipKey GUEST = new ShipKey(12);
+    private static final ShipKey HOST = new ShipKey(9);
+    private static final WarpLeg LEG = new WarpLeg(new CelestialKey("voidcraft", "lane/a-b"),
+            new CelestialKey("voidcraft", "a"), new CelestialKey("voidcraft", "b"), 1L, 1e16, 0, "A", "B");
+
+    private static WarpRecord drive(ShipKey ship, long request, Warp.State state, int reached) {
+        return new WarpRecord(ship, state, request, 10, Optional.of(LEG), 0, 100, 100, 0, true, 100, 1000, reached,
+                Warp.DropCause.NONE, Warp.Refusal.NONE, 0, Optional.empty());
+    }
+
+    /**
+     * The call {@code WarpRuntime.fly} makes, as it makes it: her record names her host, and his record, his journal's
+     * stage and his move (never hers) decide whether his distance is her edge. The owner's chase of 30 Dec: he had
+     * arrived and was 10,537 km off; she was at 993 permille and must ride out, not drop "alone".
+     */
+    @Test
+    void theEdgeIsHisDistanceOnlyWhileTheHostHerRecordNamesHoldsHisBubble() {
+        WarpRecord mine = SlipstreamJoin.adopted(drive(GUEST, 4, Warp.State.TRANSIT, 993),
+                new WarpRecord.Bubble(HOST, 7, BubbleSlots.Side.BEHIND, 0, 0, 0, 455));
+        double[] hers = {0, 0, 0};
+        double[] near = {0, 0, 1_000};
+        double[] far = {0, 0, 10_537_485};
+        Map<ShipKey, WarpJournal.Stage> inCorridor = Map.of(GUEST, WarpJournal.Stage.IN_CORRIDOR, HOST,
+                WarpJournal.Stage.IN_CORRIDOR);
+        Map<ShipKey, WarpJournal.Stage> heLeft = Map.of(GUEST, WarpJournal.Stage.IN_CORRIDOR, HOST,
+                WarpJournal.Stage.NONE);
+        for (Warp.State gone : new Warp.State[] {Warp.State.ARRIVING, Warp.State.COOLDOWN, Warp.State.DROPPING_OUT,
+                Warp.State.IDLE}) {
+            Map<ShipKey, WarpRecord> records = Map.of(GUEST, mine, HOST, drive(HOST, 7, gone, 1000));
+            assertEquals(BubbleFlight.Edge.RIDES_OUT, BubbleFlight.edge(mine, records::get, heLeft::get,
+                    ship -> false, Map.of(GUEST, hers, HOST, far)::get), gone + ": he is out, 10,537 km off");
+            assertEquals(BubbleFlight.Edge.RIDES_OUT, BubbleFlight.edge(mine, records::get, inCorridor::get,
+                    ship -> false, Map.of(GUEST, hers, HOST, far)::get), gone + ", his journal not yet moved on");
+        }
+        Map<ShipKey, WarpRecord> riding = Map.of(GUEST, mine, HOST, drive(HOST, 7, Warp.State.TRANSIT, 990));
+        assertEquals(BubbleFlight.Edge.RIDES_OUT, BubbleFlight.edge(mine, riding::get, inCorridor::get,
+                HOST::equals, Map.of(GUEST, hers, HOST, far)::get), "his move out is in hand; hers is not");
+        assertEquals(BubbleFlight.Edge.RIDES_OUT, BubbleFlight.edge(mine, Map.of(GUEST, mine)::get,
+                inCorridor::get, ship -> false, Map.of(GUEST, hers, HOST, far)::get), "no record of his");
+        // He holds his bubble: his distance from her is her edge, and she flies past it as before.
+        assertEquals(BubbleFlight.Edge.PAST, BubbleFlight.edge(mine, riding::get, inCorridor::get, GUEST::equals,
+                Map.of(GUEST, hers, HOST, far)::get), "a move of hers is no move of his");
+        assertEquals(BubbleFlight.Edge.PAST, BubbleFlight.edge(mine, riding::get, inCorridor::get, ship -> false,
+                Map.of(GUEST, hers, HOST, new double[] {0, 0, 1_501})::get));
+        assertEquals(BubbleFlight.Edge.INSIDE, BubbleFlight.edge(mine, riding::get, inCorridor::get, ship -> false,
+                Map.of(GUEST, hers, HOST, near)::get));
+        // His record decides, not hers: she is in transit and in the corridor whatever he is.
+        Map<ShipKey, WarpRecord> heArrived = Map.of(GUEST, mine, HOST, drive(HOST, 7, Warp.State.COOLDOWN, 1000));
+        assertEquals(BubbleFlight.Edge.RIDES_OUT, BubbleFlight.edge(mine, heArrived::get, heLeft::get,
+                GUEST::equals, Map.of(GUEST, hers, HOST, far)::get));
     }
 
     private static WarpChaseRules.Hull hull(double x, double y, double z, double sx, double sy, double sz) {

@@ -98,6 +98,9 @@ class CrewCodecTest {
             // and no old file names it, so this is additive and only the pin moved (anInterceptOrderRoundTrips).
             // ADR-0187 adds SlipstreamPayload (two ints: a scan handle and the side) and SlipstreamCancelPayload (no
             // components), additive in the same way (aSlipstreamOrderRoundTrips).
+            // ADR-0187 D18 appends AutomationSwitch.WARP_FOLLOW_PURSUIT and WARP_FOLLOW_ENGAGE (carried by an
+            // automation edit's SetSwitch): written by name, and no old file names them, so this is additive and only
+            // the pin moved (aWarpFollowSwitchOrderRoundTrips). The switches' commit left the pin behind.
             "8003f89d5276d8e5e2633acd88a980bcd330dfad004922f36246989a557703ea";
 
     /**
@@ -293,6 +296,22 @@ class CrewCodecTest {
 
         assertEquals(sample, codec.decode(bytes));
         assertTrue(new String(bytes, StandardCharsets.ISO_8859_1).contains("WarpFactorPayload"));
+    }
+
+    @Test
+    @DisplayName("a warp follow switch order survives a crew snapshot round trip, its switch written by name")
+    void aWarpFollowSwitchOrderRoundTrips() {
+        CrewTask task = CrewTask.posted(new CrewTaskId(1L), CrewSamples.SHIP, StationRoles.AUTOMATION,
+                new CrewWork.StationOrder(StationCommandKinds.AUTOMATION_REQUEST_EDIT, CommandTarget.NONE,
+                        new CommandPayload.AutomationEditPayload(new dev.voidcraft.model.automation.AutomationEdit
+                                .SetSwitch(dev.voidcraft.model.automation.AutomationSwitch.WARP_FOLLOW_ENGAGE, true))),
+                CrewPriority.of(500, 500), java.util.Optional.empty(), CrewReachability.REACHABLE,
+                "order:warp-follow", 1L, 10L);
+        CrewShipSnapshot sample = new CrewShipSnapshot(CrewSamples.SHIP, 1L, 10L, List.of(), List.of(task));
+        byte[] bytes = codec.encode(sample);
+
+        assertEquals(sample, codec.decode(bytes));
+        assertTrue(new String(bytes, StandardCharsets.ISO_8859_1).contains("WARP_FOLLOW_ENGAGE"));
     }
 
     @Test
