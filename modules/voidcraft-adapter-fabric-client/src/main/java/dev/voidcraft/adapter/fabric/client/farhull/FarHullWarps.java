@@ -1,10 +1,11 @@
 package dev.voidcraft.adapter.fabric.client.farhull;
 
-import dev.voidcraft.adapter.vs.client.warp.VsWarpRenderMotion;
-import dev.voidcraft.adapter.vs.client.warp.WarpRenderMatrix;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShipEngine;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.client.farhull.FarHullOwnership;
 import dev.voidcraft.client.farhull.FarHullPose;
 import dev.voidcraft.client.farhull.FarHullStore;
+import dev.voidcraft.contract.warp.WarpRenderMotion;
 import dev.voidcraft.model.farhull.FarHullLevel;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -27,8 +28,8 @@ import org.joml.Vector3d;
  *   <li><b>Found by place.</b> A warp event names a ship by where she is, her anchor, which lies in her own extent: the
  *       far hull whose extent holds the point is hers (the nearest of those whose extent holds it). A point no extent
  *       holds is a ship whose far hull this client does not hold, never the neighbour whose radius it is within.</li>
- *   <li><b>Moved.</b> A far hull given a {@link VsWarpRenderMotion.Motion} is drawn with that motion's offsets by the
- *       transform the engine's own ships are ({@link WarpRenderMatrix#toWorld}), and by the far pass only: her
+ *   <li><b>Moved.</b> A far hull given a {@link WarpRenderMotion} is drawn with that motion's offsets by the
+ *       transform the engine's own ships are ({@link ClientShipEngine#warpToWorld}), and by the far pass only: her
  *       ordinary far drawing stands aside.</li>
  *   <li><b>Held.</b> While a motion that holds through her jump runs, she is drawn where she was even after the stream
  *       drops her, her pose jumps or the store forgets her: this keeps her pose and the hull object (her shape) itself.
@@ -76,11 +77,11 @@ final class FarHullWarps {
         /** @return the share of her chunks the engine holds, asked only of one loaded */
         double coverage(long id);
 
-        /** @return whether the engine runs a warp render motion for her ({@link VsWarpRenderMotion#moving}) */
+        /** @return whether the engine runs a warp render motion for her ({@link ClientShipEngine#warpMoving}) */
         boolean moving(long id);
 
-        /** @return whether the engine took the motion ({@link VsWarpRenderMotion#start}) */
-        boolean start(long id, VsWarpRenderMotion.Motion motion);
+        /** @return whether the engine took the motion ({@link ClientShipEngine#startWarp}) */
+        boolean start(long id, WarpRenderMotion motion);
 
         /** @return whether her stealth field keeps her out of this player's frame (ADR-0148) */
         boolean hides(long id);
@@ -92,7 +93,7 @@ final class FarHullWarps {
     /** One far hull's running motion, and where she is drawn from. */
     static final class Moving {
         private final long id;
-        private final VsWarpRenderMotion.Motion motion;
+        private final WarpRenderMotion motion;
         private final boolean holds;
         private final double startedAt;
         /** The hull object she is drawn with: the store's, kept after the store lets her go. */
@@ -107,7 +108,7 @@ final class FarHullWarps {
         private boolean lastShown = true;
         private boolean farDraws;
 
-        private Moving(long id, VsWarpRenderMotion.Motion motion, double startedAt) {
+        private Moving(long id, WarpRenderMotion motion, double startedAt) {
             this.id = id;
             this.motion = motion;
             this.holds = motion.holdsThroughJump();
@@ -300,7 +301,7 @@ final class FarHullWarps {
      * @param nanos the clock
      * @return whether either can draw her: the engine took it, or a far hull of hers is held
      */
-    boolean start(long id, VsWarpRenderMotion.Motion motion, boolean engineTook, long nanos) {
+    boolean start(long id, WarpRenderMotion motion, boolean engineTook, long nanos) {
         if (motion == null || engine.hides(id)) {
             return engineTook;
         }
@@ -367,7 +368,7 @@ final class FarHullWarps {
         FarHullPose at = live != null && live.motion().known() && finest(live) != null
                 && (live.motion().fresh(now) || m.held == null) ? live.motion().at(now) : null;
         boolean jumped = at != null && m.holds && m.held != null
-                && at.worldAnchor().distanceTo(m.held.worldAnchor()) > VsWarpRenderMotion.JUMP_METRES;
+                && at.worldAnchor().distanceTo(m.held.worldAnchor()) > WarpRenderMotion.JUMP_METRES;
         if (at != null && !jumped) {
             if (m.holds) {
                 m.held = at;
@@ -426,7 +427,7 @@ final class FarHullWarps {
                 ended(it, m, m.holds && !m.lastShown, now);
                 continue;
             }
-            m.lastShown = WarpRenderMatrix.shown(o);
+            m.lastShown = WarpRenderMotion.shown(o);
             boolean drawable = resolve(m, now);
             if (!Double.isNaN(m.lostAt) && now - m.lostAt > HOLD_SECONDS || now - m.startedAt > MOTION_SECONDS) {
                 ended(it, m, m.holds, now);
@@ -479,7 +480,7 @@ final class FarHullWarps {
                 }
                 m.offsets = o;
                 m.offsetsFrame = frame;
-                m.lastShown = WarpRenderMatrix.shown(o);
+                m.lastShown = WarpRenderMotion.shown(o);
             }
             // The far pass draws her as decided this tick, and at once when the engine has let her go meanwhile.
             boolean far = m.farDraws || !engine.loaded(m.id);
@@ -620,7 +621,7 @@ final class FarHullWarps {
     // --- geometry ----------------------------------------------------------------------------------------------------
 
     /**
-     * Her matrix this frame: the engine's ({@link WarpRenderMatrix#toWorld}) with her model anchor as the pivot and a
+     * Her matrix this frame: the engine's ({@link ClientShipEngine#warpToWorld}) with her model anchor as pivot and a
      * scale of 1, the far hull's own transform at rest.
      *
      * @param pose her pose, unmoved
@@ -630,7 +631,7 @@ final class FarHullWarps {
      */
     static Matrix4d toWorld(FarHullPose pose, double[] o, Matrix4d dest) {
         var r = pose.rotation();
-        return WarpRenderMatrix.toWorld(
+        return ClientShips.engine().warpToWorld(
                 new Vector3d(pose.worldAnchor().x(), pose.worldAnchor().y(), pose.worldAnchor().z()),
                 new Vector3d(pose.modelAnchor().x(), pose.modelAnchor().y(), pose.modelAnchor().z()),
                 new Quaterniond(r.x(), r.y(), r.z(), r.w()), ONE, o, dest);

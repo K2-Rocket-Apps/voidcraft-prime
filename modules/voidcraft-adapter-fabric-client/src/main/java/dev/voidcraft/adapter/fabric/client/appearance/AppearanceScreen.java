@@ -4,7 +4,7 @@ import dev.voidcraft.adapter.fabric.client.bridge.ConsoleChrome;
 import dev.voidcraft.adapter.fabric.client.bridge.HoloButton;
 import dev.voidcraft.adapter.fabric.client.bridge.HoloChrome;
 import dev.voidcraft.adapter.fabric.client.menu.HoloTextField;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.contract.appearance.AppearanceRequest;
 import dev.voidcraft.model.appearance.AppearanceFilter;
 import dev.voidcraft.model.appearance.AppearanceOperation;
@@ -90,7 +90,7 @@ public final class AppearanceScreen extends Screen {
         super(Component.translatable("screen.voidcraft.appearance.title"));
         this.clicked = target;
         var client = net.minecraft.client.Minecraft.getInstance();
-        this.onShip = client.level != null && VsClientShipTransforms.shipOwningPlacedBlock(client.level,
+        this.onShip = client.level != null && ClientShips.engine().shipOwningPlacedBlock(client.level,
                 new BlockPos(target.x(), target.y(), target.z())).isPresent();
         this.mode = mode;
         this.extents = lastExtents;

@@ -2,14 +2,13 @@ package dev.voidcraft.adapter.fabric.client.warp;
 
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
-import dev.voidcraft.adapter.vs.client.defense.VsShipHide;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
-import dev.voidcraft.adapter.vs.client.warp.VsWarpRenderMotion;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.client.warp.RiptideMotion;
 import dev.voidcraft.client.warp.TranswarpMotion;
 import dev.voidcraft.client.warp.WarpMotion;
 import dev.voidcraft.client.warp.WarpShots;
 import dev.voidcraft.client.warp.WarpSightings;
+import dev.voidcraft.contract.warp.WarpRenderMotion;
 import dev.voidcraft.model.warp.Warp;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -183,8 +182,8 @@ final class WarpMates {
             there.add(id);
             IN_LANE.putIfAbsent(id, new Mate(mate.place(), 0));
             // Until the lane is in the picture her going, seen from where she left, is hers.
-            if ((lane || carried != null) && (!ALONG.contains(id) || !VsWarpRenderMotion.moving(id))
-                    && VsWarpRenderMotion.start(client.level, id, new Along(id))) {
+            if ((lane || carried != null) && (!ALONG.contains(id) || !ClientShips.engine().warpMoving(id))
+                    && ClientShips.engine().startWarp(client.level, id, new Along(id))) {
                 ALONG.add(id);
             }
         }
@@ -207,7 +206,7 @@ final class WarpMates {
      */
     private static void going(Level level, List<Warp.Mate> group, long mine, long now) {
         double k = WarpCamera.on() ? WarpCamera.going(now) : Double.NaN;
-        Optional<Matrix4d> here = VsWarpRenderMotion.restShipToWorld(level, mine).map(Matrix4d::new);
+        Optional<Matrix4d> here = ClientShips.engine().restShipToWorld(level, mine).map(Matrix4d::new);
         if (Double.isNaN(k) || here.isEmpty()) {
             BESIDE.clear();
             herPlace = null;
@@ -232,7 +231,7 @@ final class WarpMates {
             for (Warp.Mate mate : group) {
                 Optional<WarpHull> hull = mate.ship() == mine ? Optional.empty()
                         : WarpHull.of(level, mate.ship(), true).filter(h -> near(h, her));
-                hull.ifPresent(h -> VsWarpRenderMotion.restShipToWorld(level, mate.ship()).ifPresent(m ->
+                hull.ifPresent(h -> ClientShips.engine().restShipToWorld(level, mate.ship()).ifPresent(m ->
                         BESIDE.put(mate.ship(), new Beside(new Matrix4d(m), h, mate.beatSeconds()))));
             }
             return;
@@ -257,7 +256,7 @@ final class WarpMates {
     /** Told by her middle: a turn alone moves the origin of her blocks by millions of metres. */
     private static boolean jumped(Matrix4d here) {
         Vector3d c = new Vector3d(herMiddle);
-        return since(here).transformPosition(new Vector3d(c)).distance(c) > VsWarpRenderMotion.JUMP_METRES;
+        return since(here).transformPosition(new Vector3d(c)).distance(c) > WarpRenderMotion.JUMP_METRES;
     }
 
     /** Draws each of those going, beside the place she went from, as it is carried along with her. */
@@ -271,7 +270,7 @@ final class WarpMates {
             Beside b = e.getValue();
             WarpPainter painter = WarpPainter.own(now);
             double clock = k + herBeat - b.beat();
-            if (clock > leaves() || VsShipHide.hides(e.getKey())) {
+            if (clock > leaves() || ClientShips.engine().hides(e.getKey())) {
                 continue;
             }
             WarpHull h = carry(b.hull());
@@ -315,7 +314,7 @@ final class WarpMates {
     }
 
     /**
-     * A hull's move, stretch and roll about its middle, in the world, as {@link VsWarpRenderMotion} gives a ship.
+     * A hull's move, stretch and roll about its middle, in the world, as {@link WarpRenderMotion} gives a ship.
      *
      * @param h the hull at rest
      * @param o {right, up, along, stretch, shown, roll}
@@ -378,7 +377,7 @@ final class WarpMates {
         Level level = Minecraft.getInstance().level;
         for (Map.Entry<Long, Mate> e : IN_LANE.entrySet()) {
             // One who has cloaked keeps her place and her clocks, and is only not drawn (ADR-0148).
-            if (VsShipHide.hides(e.getKey()) || as(e.getValue(), null, () -> out(now))[2] < 0.5) {
+            if (ClientShips.engine().hides(e.getKey()) || as(e.getValue(), null, () -> out(now))[2] < 0.5) {
                 continue;
             }
             WarpHull.of(level, e.getKey(), true).ifPresent(h -> as(e.getValue(), beside(e.getKey(), h, now), () -> {
@@ -428,7 +427,7 @@ final class WarpMates {
      *
      * @param id the ship
      * @param o {right, up, along, stretch, shown, roll}
-     * @return the same, or with {swung, raised} and her middle after them ({@code VsWarpRenderMotion.Motion})
+     * @return the same, or with {swung, raised} and her middle after them ({@code WarpRenderMotion})
      */
     static double[] turning(long id, double[] o, long now) {
         double[] by = aside(now);
@@ -436,7 +435,7 @@ final class WarpMates {
         if (by[4] == 0 && by[5] == 0) {
             return m;
         }
-        return VsClientShipTransforms.blockExtent(Minecraft.getInstance().level, id)
+        return ClientShips.engine().blockExtent(Minecraft.getInstance().level, id)
                 .map(b -> new double[] {m[0], m[1], m[2], m[3], m[4], m[5], by[4], by[5],
                     (b.min().x() + b.max().x() + 1) / 2.0, (b.min().y() + b.max().y() + 1) / 2.0,
                     (b.min().z() + b.max().z() + 1) / 2.0})
@@ -573,7 +572,7 @@ final class WarpMates {
     }
 
     /** One of the others' hull while she is in the lane. */
-    private record Along(long id) implements VsWarpRenderMotion.Motion {
+    private record Along(long id) implements WarpRenderMotion {
         @Override
         public double[] at(long nanos) {
             Mate mate = IN_LANE.get(id);

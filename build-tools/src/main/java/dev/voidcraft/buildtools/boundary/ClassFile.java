@@ -46,11 +46,14 @@ final class ClassFile {
     private final String binaryName;
     private final Set<String> referencedTypes;
     private final Set<String> exposedTypes;
+    private final Set<String> constants;
 
-    private ClassFile(String binaryName, Set<String> referencedTypes, Set<String> exposedTypes) {
+    private ClassFile(String binaryName, Set<String> referencedTypes, Set<String> exposedTypes,
+                      Set<String> constants) {
         this.binaryName = binaryName;
         this.referencedTypes = referencedTypes;
         this.exposedTypes = exposedTypes;
+        this.constants = constants;
     }
 
     /** Fully qualified binary name of the class, for example {@code a.b.C$D}. */
@@ -70,6 +73,15 @@ final class ClassFile {
      */
     Set<String> exposedTypes() {
         return exposedTypes;
+    }
+
+    /**
+     * Every text the class file holds, strings among them. This is wider than the string constants on purpose: an
+     * annotation's values, and so a mixin's targets, are stored as bare text that no string constant points at. The
+     * compiler has already joined constant pieces and laid out text blocks, so a name is in one piece here.
+     */
+    Set<String> constants() {
+        return constants;
     }
 
     static ClassFile read(InputStream rawInput) throws IOException {
@@ -117,6 +129,7 @@ final class ClassFile {
 
             Set<String> referenced = new LinkedHashSet<>();
             Set<String> exposed = new LinkedHashSet<>();
+            Set<String> constants = new LinkedHashSet<>();
 
             for (int index = 1; index < poolCount; index++) {
                 switch (tags[index]) {
@@ -137,6 +150,7 @@ final class ClassFile {
                         // suppression available. Declared members' descriptors are
                         // recorded directly below, so nothing is lost.
                         String value = utf8[index];
+                        constants.add(value);
                         int arrayDepth = 0;
                         while (arrayDepth < value.length() && value.charAt(arrayDepth) == '[') {
                             arrayDepth++;
@@ -201,7 +215,7 @@ final class ClassFile {
 
             referenced.remove(thisName);
             exposed.remove(thisName);
-            return new ClassFile(thisName, referenced, exposed);
+            return new ClassFile(thisName, referenced, exposed, constants);
         }
     }
 

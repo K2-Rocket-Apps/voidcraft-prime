@@ -3,9 +3,8 @@ package dev.voidcraft.adapter.fabric.client.audio;
 import dev.voidcraft.adapter.fabric.audio.CombatSounds;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.propulsion.ThrusterPlumeClientState;
-import dev.voidcraft.adapter.vs.client.defense.VsShipHide;
-import dev.voidcraft.adapter.vs.client.propulsion.ThrusterPlumeGeometry;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
+import dev.voidcraft.client.propulsion.ThrusterPlumeGeometry;
 import dev.voidcraft.client.audio.EngineSort;
 import dev.voidcraft.client.audio.EngineSoundController;
 import dev.voidcraft.client.audio.EngineSoundController.Engine;
@@ -138,8 +137,8 @@ public final class EngineSoundClient {
         }
         Map<Long, View> views = new HashMap<>();
         for (long id : held) {
-            Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(level, id);
-            if (transform.isEmpty() || VsShipHide.hides(id)) {
+            Optional<Matrix4dc> transform = ClientShips.engine().renderShipToWorld(level, id);
+            if (transform.isEmpty() || ClientShips.engine().hides(id)) {
                 views.put(id, View.hidden());
                 continue;
             }
@@ -221,7 +220,7 @@ public final class EngineSoundClient {
     /** Where a loop sounds: its engines' middle on the ship as she is drawn now, or where she was last placed. */
     private static Vector3d where(Minecraft client, Loop command) {
         ModelPoint at = command.at();
-        return VsClientShipTransforms.renderShipToWorld(client.level, command.shipId())
+        return ClientShips.engine().renderShipToWorld(client.level, command.shipId())
                 .map(transform -> transform.transformPosition(new Vector3d(at.x(), at.y(), at.z())))
                 .orElseGet(() -> new Vector3d(command.x(), command.y(), command.z()));
     }

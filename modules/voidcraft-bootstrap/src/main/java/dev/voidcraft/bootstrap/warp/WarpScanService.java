@@ -242,6 +242,23 @@ final class WarpScanService {
     }
 
     /**
+     * ADR-0187 D20: what a crew orders SLIPSTREAM on: her field while it forms, else her departed wake, both as read in
+     * the latest pass, and never a wake whose number a field's row also shows (SLIPSTREAM resolves a field first).
+     *
+     * @param observer the reading ship
+     * @param target the ship to chase
+     * @return the handle; empty when her scanner shows neither
+     */
+    java.util.OptionalInt chaseHandle(ShipKey observer, ShipKey target) {
+        java.util.OptionalInt field = readNow(observer, target);
+        if (field.isPresent()) {
+            return field;
+        }
+        return seenOf(observer, target).flatMap(Seen::wake).map(wake -> java.util.OptionalInt.of(wake.handle()))
+                .orElse(java.util.OptionalInt.empty());
+    }
+
+    /**
      * @param observer a reading ship
      * @return the handles she holds, by the ship each names (for inspection and tests)
      */

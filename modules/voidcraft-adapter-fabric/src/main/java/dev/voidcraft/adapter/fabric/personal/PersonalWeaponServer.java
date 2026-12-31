@@ -328,7 +328,7 @@ public final class PersonalWeaponServer {
     }
 
     private static void swapCell(ServerPlayer player, ItemStack weapon, PhaserItem phaser, long now) {
-        PersonalWeaponTuning tuning = phaser.tuning();
+        PersonalWeaponTuning tuning = phaser.tuning(weapon);
         PersonalWeaponState state = PersonalEnergyMath.advance(PersonalWeaponStacks.read(weapon, tuning, now), tuning,
                 now);
         Inventory inventory = player.getInventory();

@@ -154,6 +154,15 @@ public final class WarpScenario implements ScenarioDefinition {
         default java.util.OptionalDouble secondsPerLightYear() {
             return java.util.OptionalDouble.empty();
         }
+
+        /**
+         * @param ship a ship
+         * @return whether a player is at her Helm now (a console session of theirs open there, not a server seat):
+         *     what {@code chase-fly}'s coach reads to know whether "Right-click the Helm" is still the next step
+         */
+        default boolean helmAttended(ShipKey ship) {
+            return true;
+        }
     }
 
     static final String SHIP = "Endeavour";

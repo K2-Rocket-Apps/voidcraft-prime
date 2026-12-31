@@ -26,15 +26,19 @@ import java.util.Set;
  * book decides who breaks in together, when, in which turn and at which berth ({@link #plan}).
  *
  * <p>A chase is <em>staged</em> as soon as its catch is solved in the lane: it is told from then (CLOSING), and its
- * tear comes no sooner than {@link ChaseBerths#APPROACH_TICKS} later, the Movie's 17 s of coming up from far astern and
- * leaning on the wall, whatever the reckoning says. Chasers of one host whose catch falls within
+ * tear comes after the approach the films are told ({@link ChaseBerths#approach}): the Movie's 17 s of coming up from
+ * far astern and leaning on the wall when the lane has time for them, shorter when it has not, never under the film's
+ * last {@link ChaseBerths#APPROACH_FLOOR_TICKS}; and never before the catch, which the chaser waits for holding station
+ * beside her ({@link SlipstreamSolve#keep}). Chasers of one host whose catch falls within
  * {@link #WINDOW_TICKS} of the earliest come in that tear, at most {@link ChaseBerths#MOST}; one already under way and
  * not yet solved is waited for, no longer than the window. Those staged stay the tear's, each with her berth
  * ({@link ChaseBerths#of}), her turn, how many come and the longest of them, the same in every stage; one solved
  * later waits for the next. Each tears in on her own tick, the first's plus the Movie's beat for her turn
- * ({@link ChaseBerths#beat}), and the last of them still {@link SlipstreamSolve#JOIN_MIN_TICKS} before the host
- * arrives. {@link #NOTICE_TICKS} before the first's tick the tear is locked and its joins journalled. A chase told and
- * then outrun for {@link #AWAY_TICKS} on end while both are in warp is let go: she got away.
+ * ({@link ChaseBerths#beat}). A catch the lane allows is never lost for want of room after it (ADR-0187 D20): when the
+ * last of them would tear in less than {@link SlipstreamSolve#JOIN_MIN_TICKS} before the host arrives, her arrival
+ * waits for it ({@link #holds}), at most the floor, the beats and those 10 s. {@link #NOTICE_TICKS} before the first's
+ * tick the tear is locked and its joins journalled. A chase told and then outrun for {@link #AWAY_TICKS} on end while
+ * both are in warp is let go: she got away.
  *
  * <p>Pure; the server thread's; held in memory, so a restart ends every pursuit and the crews order it again.
  * Bounded by the ships in warp.
@@ -173,6 +177,10 @@ final class WarpChases {
     private final Map<ShipKey, Tear> seated = new HashMap<>();
     /** When each chaser's catch was first solved in the lane: her approach begins. */
     private final Map<ShipKey, Long> approach = new HashMap<>();
+    /** Each host a tear was made into, and the first tick she may come out on for it. */
+    private final Map<ShipKey, Long> made = new HashMap<>();
+    /** When each staged tear was staged: CLOSING was first told then, and its film started. */
+    private final Map<ShipKey, Long> stagedOn = new HashMap<>();
     /** Since when a chase told has been outrun on end. */
     private final Map<ShipKey, Long> outrun = new HashMap<>();
     /** Each chaser's crews told of her chase, and the tear tick each was told. */
@@ -235,6 +243,7 @@ final class WarpChases {
                 }
             }
         }
+        stagedOn.keySet().retainAll(staged.keySet());
     }
 
     /**
@@ -326,25 +335,6 @@ final class WarpChases {
     }
 
     /**
-     * The earliest tick her tear can come, for her solve's CATCH_TOO_LATE: her own tick once she is staged, else the
-     * Movie's 17 s from now, since CLOSING is first told when she is staged and runs 17 s.
-     *
-     * @param chaser the chaser
-     * @param now the tick
-     * @return that tick
-     */
-    long notBefore(ShipKey chaser, long now) {
-        for (Map<ShipKey, Tear> tears : List.of(locked, staged)) {
-            for (Tear tear : tears.values()) {
-                if (tear.chasers().contains(chaser)) {
-                    return tear.tickOf(chaser);
-                }
-            }
-        }
-        return now + ChaseBerths.APPROACH_TICKS;
-    }
-
-    /**
      * Stages each host's next tear from the pursuits solved catchable, moves a staged tear only later as its catches
      * do, and locks it {@link #NOTICE_TICKS} before its first tick: then its chasers are
      * {@link ChaseJoin#BREAKING_IN}, each on her own tick.
@@ -371,11 +361,26 @@ final class WarpChases {
             }
             if (now1.chasers().isEmpty()) {
                 staged.remove(tear.host());
+                stagedOn.remove(tear.host());
                 continue;
+            }
+            // ADR-0187 D20: she sped up and her lane no longer has the room told: the tear comes sooner, to what fits
+            // before she arrives, but never under the film's floor from when it was first told; her arrival waits for
+            // the rest (holds).
+            Long arrival = lanes.arrivalOf(tear.host());
+            if (arrival != null) {
+                long fits = arrival - SlipstreamSolve.JOIN_MIN_TICKS
+                        - ChaseBerths.beat(tear.kind(), now1.chasers().size() - 1);
+                long floor = Math.max(stagedOn.getOrDefault(tear.host(), now) + ChaseBerths.APPROACH_FLOOR_TICKS,
+                        now + NOTICE_TICKS + 1);
+                if (first > fits && first > floor) {
+                    first = Math.max(Math.max(fits, floor), catchesOf(now1));
+                }
             }
             now1 = now1.at(first);
             if (now >= now1.tick() - NOTICE_TICKS) {
                 staged.remove(tear.host());
+                stagedOn.remove(tear.host());
                 locked.put(tear.host(), now1);
                 for (ShipKey chaser : now1.chasers()) {
                     Pursuit p = pursuits.get(chaser);
@@ -387,6 +392,16 @@ final class WarpChases {
             }
         }
         return new Planned(stagedNow, lockedNow);
+    }
+
+    /** @return the latest catch of a tear's chasers: no tear comes before it */
+    private long catchesOf(Tear tear) {
+        long latest = 0;
+        for (ShipKey chaser : tear.chasers()) {
+            latest = Math.max(latest, pursuits.get(chaser).solved().filter(SlipstreamSolve.Catch::catchable)
+                    .map(SlipstreamSolve.Catch::catchTick).orElse(0L));
+        }
+        return latest;
     }
 
     private boolean inATear(ShipKey chaser) {
@@ -431,15 +446,7 @@ final class WarpChases {
                 group.remove(group.size() - 1);
             }
             Warp.Kind kind = lanes.kindOf(host);
-            long latest = arrival - SlipstreamSolve.JOIN_MIN_TICKS;
-            long first = firstOf(group, now);
-            while (!group.isEmpty() && first + ChaseBerths.beat(kind, group.size() - 1) > latest) {
-                group.remove(group.size() - 1);
-                first = firstOf(group, now);
-            }
-            if (group.isEmpty()) {
-                continue;
-            }
+            long first = firstOf(group, now, arrival, kind);
             Map<BubbleSlots.Side, Integer> ranks = new HashMap<>();
             double longest = 0;
             for (Pursuit p : group) {
@@ -456,6 +463,7 @@ final class WarpChases {
             }
             Tear tear = new Tear(host, first, kind, chasers, seats);
             staged.put(host, tear);
+            stagedOn.put(host, now);
             for (ShipKey chaser : chasers) {
                 seated.put(chaser, tear);
             }
@@ -465,16 +473,35 @@ final class WarpChases {
     }
 
     /**
-     * @return the first's tick of a group: its latest catch, never sooner than 17 s after any was solved nor 17 s
-     *     after now, when CLOSING is first told (staging that waited for another under way would cut it short)
+     * @return the first's tick of a group: its latest catch, and no sooner than the approach the films are told from
+     *     now, when CLOSING is first told: as long as the lane has time for, never under the film's floor
      */
-    private long firstOf(List<Pursuit> group, long now) {
-        long first = now + Math.max(NOTICE_TICKS, ChaseBerths.APPROACH_TICKS);
+    private static long firstOf(List<Pursuit> group, long now, long arrival, Warp.Kind kind) {
+        long room = arrival - SlipstreamSolve.JOIN_MIN_TICKS - ChaseBerths.beat(kind, group.size() - 1) - now;
+        long first = now + Math.max(NOTICE_TICKS, ChaseBerths.approach(room));
         for (Pursuit p : group) {
             first = Math.max(first, p.solved().orElseThrow().catchTick());
-            first = Math.max(first, approach.getOrDefault(p.chaser(), now) + ChaseBerths.APPROACH_TICKS);
         }
         return first;
+    }
+
+    /**
+     * ADR-0187 D20: the first tick each host may come out of warp on, for the break-ins staged, locked or made into
+     * her: the last of a tear's tears and {@link SlipstreamSolve#JOIN_MIN_TICKS} after it, so that a late catch the
+     * lane allowed is seen through before her bubble opens.
+     *
+     * @param now the tick
+     * @return each such host's first tick out; a host none needs is absent
+     */
+    Map<ShipKey, Long> holds(long now) {
+        made.values().removeIf(tick -> tick <= now);
+        Map<ShipKey, Long> out = new HashMap<>(made);
+        for (Map<ShipKey, Tear> tears : List.of(staged, locked)) {
+            for (Tear tear : tears.values()) {
+                out.merge(tear.host(), tear.last() + SlipstreamSolve.JOIN_MIN_TICKS, Math::max);
+            }
+        }
+        return out;
     }
 
     /**
@@ -583,6 +610,7 @@ final class WarpChases {
         for (Tear tear : List.copyOf(locked.values())) {
             if (tear.last() <= now) {
                 locked.remove(tear.host());
+                made.merge(tear.host(), tear.last() + SlipstreamSolve.JOIN_MIN_TICKS, Math::max);
                 due.add(tear);
             }
         }

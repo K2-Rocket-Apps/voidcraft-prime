@@ -72,7 +72,9 @@ with socket.socket() as listener:
     port = listener.getsockname()[1]
 opts[1:1] = ['-Dax.port='+str(port),'-Dax.shared='+str(run)]
 if players:
-    opts.insert(1, '-Dax.players=true')
+    opts[1:1] = ['-Dax.players=true', '-Dvoidcraft.bridgeDiagnostics=true']
+    if '--film' in sys.argv:
+        opts.insert(1, '-Dax.film=true')
 peer = [observer if arg==game else 'AXCamera' if arg=='AXObserver' else arg for arg in opts]
 peer.insert(1,'-Dax.observer=true')
 with (run/'client.log').open('w') as stream, (run/'observer.log').open('w') as second:
@@ -101,10 +103,20 @@ if players:
         assert 'AX07 '+mode+' IMPACT' in log, mode
         assert mode.lower()+'.fire' in log, mode
         assert 'AX PAID '+mode in peer_log, mode
+    hits = re.findall(r'PERSONNEL minecraft:iron_golem .*? took (\d+) EU .*?health ([.\d]+) -> ([.\d]+)', log)
+    assert [int(eu) for eu, _, _ in hits[:10]] == [30, 6, 6, 6, 6, 6, 8, 8, 8, 44], hits
+    for eu, before, after in hits[:10]:
+        assert abs(float(before)-float(after)-int(eu)*.6) < .01, (eu,before,after)
     assert log.count('AX07 SCATTER RAY') == 5
-    assert log.count('AX07 HEAVY_BEAM RAY') == 1
+    assert log.count('AX07 HEAVY_BEAM RAY') == 3
     assert 'AX07 discharge' not in log
-    print('Verified tabs, grant, non-op use and energy limits',run)
+    assert 'could not be read' not in log and 'GL ERROR' not in log
+    for weapon in ('pistol', 'rifle'):
+        for pose in ('', '-fire', '-aim', '-max'):
+            assert (game/'screenshots'/(weapon+pose+'.png')).exists()
+        assert (observer/'screenshots'/('side-'+weapon+'.png')).exists()
+        assert 'PHASER shot #' in log and weapon.upper()+' STANDARD' in log and weapon.upper()+' MAXIMUM' in log
+    print('Verified access, AX-07 hit damage and energy, both phasers and remote captures',run)
     sys.exit()
 assert 'AX RECOVERED' in log and 'AX HOT UNLIMITED' in log
 log, stress = log.split("AX STRESS BEGIN")

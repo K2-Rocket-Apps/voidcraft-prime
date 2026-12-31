@@ -12,8 +12,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The master plan's B10: the slipstream catch. Your chase factor must be higher than hers (Warp counts one higher in
- * a chase), and you must reach her place on her lane at least {@link SlipstreamSolve#JOIN_MIN_TICKS} before she
- * arrives.
+ * a chase), and you must reach her place on her lane before she arrives. Once level you hold station beside her.
  * Each ship is "at permille p at tick t, moving at v permille a tick" along the one lane, so a fresh lane, a resumed
  * one and a re-based one are all the same to it.
  */
@@ -99,22 +98,28 @@ class SlipstreamSolveTest {
     }
 
     /**
-     * Catching her as she arrives gives no time for the break-in and its save: a catch less than 10 s before her
-     * arrival is refused, and the chaser goes on to her arrival point. Exactly 10 s before is still a catch.
+     * The owner's live chase of 30 Dec 2026: a catch is a catch whenever it comes before she reaches the end of her
+     * lane. The room the break-in needs is made by her arrival waiting for it ({@code WarpChases#holds}), never by
+     * calling a catch the lane allows too late.
      */
     @Test
-    void catchInsideTheLastTenSecondsFails() {
+    void aCatchAnyTimeBeforeHerArrivalIsACatch() {
         // She is at 640 at 1.0 a tick, so she arrives at tick 360. You, at 0 and 5.0, close 4.0 a tick: on her at 160.
-        SlipstreamSolve.Catch edge = SlipstreamSolve.solve(new SlipstreamSolve.Run(0, 640, 1.0), 5,
+        SlipstreamSolve.Catch early = SlipstreamSolve.solve(new SlipstreamSolve.Run(0, 640, 1.0), 5,
                 new SlipstreamSolve.Run(0, 0, 5.0), 7, 0);
-        assertTrue(edge.catchable(), "at tick 160, she arrives at 160 + 200: exactly the least");
-        assertEquals(160, edge.catchTick());
-        assertEquals(800, edge.catchPermille());
-        SlipstreamSolve.Catch late = SlipstreamSolve.solve(new SlipstreamSolve.Run(0, 650, 1.0), 5,
+        assertTrue(early.catchable());
+        assertEquals(160, early.catchTick());
+        assertEquals(800, early.catchPermille());
+        // At 790 she arrives at tick 210; you are on her at 198: twelve ticks before, and still a catch.
+        SlipstreamSolve.Catch late = SlipstreamSolve.solve(new SlipstreamSolve.Run(0, 790, 1.0), 5,
                 new SlipstreamSolve.Run(0, 0, 5.0), 7, 0);
-        assertFalse(late.catchable(), "she would be caught 10 s minus a few ticks before she arrives");
-        assertEquals(Warp.Refusal.CATCH_TOO_LATE, late.why());
-        assertEquals(200, SlipstreamSolve.JOIN_MIN_TICKS);
+        assertTrue(late.catchable(), late.toString());
+        assertEquals(198, late.catchTick());
+        // At 800 you would be on her at 200, the tick she arrives: she reaches the end first.
+        SlipstreamSolve.Catch first = SlipstreamSolve.solve(new SlipstreamSolve.Run(0, 800, 1.0), 5,
+                new SlipstreamSolve.Run(0, 0, 5.0), 7, 0);
+        assertFalse(first.catchable());
+        assertEquals(Warp.Refusal.CATCH_TOO_LATE, first.why());
     }
 
     /** Re-solved every 20 ticks: when she raises her factor to match yours, the catch fails. */
@@ -193,21 +198,63 @@ class SlipstreamSolveTest {
         }
     }
 
-    /**
-     * The owner's order of 2026-12-29: a tear comes no sooner than the Movie's 17 s after the catch is solved, so a
-     * catch made at once is too late when that tear would fall inside her last 10 s.
-     */
+    /** Level with her, but her own drive is the faster: she draws away from you, and that is said so. */
     @Test
-    void tooLateReckonsWithTheTearsOwnEarliestTick() {
-        SlipstreamSolve.Run her = new SlipstreamSolve.Run(0, 0, 1.0);
-        SlipstreamSolve.Run yours = new SlipstreamSolve.Run(0, 0, 1.4);
-        long latest = her.arrivalTick() - SlipstreamSolve.JOIN_MIN_TICKS;
-        SlipstreamSolve.Catch fits = SlipstreamSolve.solve(her, 5, yours, 7, 0, latest);
-        assertTrue(fits.catchable(), fits.toString());
-        assertEquals(0, fits.catchTick(), "where she is level is where she is level");
-        SlipstreamSolve.Catch late = SlipstreamSolve.solve(her, 5, yours, 7, 0, latest + 1);
-        assertFalse(late.catchable());
-        assertEquals(Warp.Refusal.CATCH_TOO_LATE, late.why());
-        assertEquals(SlipstreamSolve.solve(her, 5, yours, 7, 0), SlipstreamSolve.solve(her, 5, yours, 7, 0, 0));
+    void levelButSlowerIsOutrun() {
+        SlipstreamSolve.Catch caught = SlipstreamSolve.solve(new SlipstreamSolve.Run(40, 400, 1.4), 5,
+                new SlipstreamSolve.Run(40, 400, 1.0), 7, 40);
+        assertFalse(caught.catchable());
+        assertEquals(Warp.Refusal.SHE_IS_FASTER, caught.why());
+    }
+
+    /** One that comes level holds station beside her at her pace: she never passes her, nor arrives first. */
+    @Test
+    void oneWhoComesLevelHoldsStationBesideHer() {
+        SlipstreamSolve.Run her = new SlipstreamSolve.Run(0, 300, 1.0);
+        SlipstreamSolve.Run yours = new SlipstreamSolve.Run(0, 0, 4.0);
+        // Not yet: at 99 you are at 396 against her 399, and next tick past her.
+        assertEquals(new SlipstreamSolve.Keep(false, java.util.Optional.empty()),
+                SlipstreamSolve.keep(her, yours, 4.0, false, 98));
+        SlipstreamSolve.Keep level = SlipstreamSolve.keep(her, yours, 4.0, false, 99);
+        assertTrue(level.keeping());
+        SlipstreamSolve.Pace pace = level.pace().orElseThrow();
+        assertEquals(99, pace.tick());
+        assertEquals(399, pace.permille(), "put level with her");
+        assertEquals(her.arrivalTick(), pace.end(), "and out with her");
+        SlipstreamSolve.Run kept = new SlipstreamSolve.Run(99, 399, (1000.0 - 399) / (her.arrivalTick() - 99));
+        for (long t = 99; t <= her.arrivalTick(); t++) {
+            assertTrue(kept.at(t) <= her.at(t) + 1e-9, "never past her at " + t);
+            assertTrue(her.at(t) - kept.at(t) <= 1.0, "level with her at " + t);
+        }
+        assertEquals(new SlipstreamSolve.Keep(true, java.util.Optional.empty()),
+                SlipstreamSolve.keep(her, kept, 4.0, true, 150), "already beside her: nothing to write");
+        // She speeds up to 2.0 at tick 150: you go with her, your own drive being faster still.
+        SlipstreamSolve.Run faster = new SlipstreamSolve.Run(150, her.at(150), 2.0);
+        SlipstreamSolve.Pace up = SlipstreamSolve.keep(faster, kept, 4.0, true, 150).pace().orElseThrow();
+        assertEquals(faster.arrivalTick(), up.end());
+        // She goes faster than your own drive: you fall back to it, and her solve will say she is getting away.
+        SlipstreamSolve.Run fastest = new SlipstreamSolve.Run(150, her.at(150), 5.0);
+        SlipstreamSolve.Keep back = SlipstreamSolve.keep(fastest, kept, 4.0, true, 150);
+        assertFalse(back.keeping());
+        assertEquals(150 + (long) Math.ceil((1000 - back.pace().orElseThrow().permille()) / 4.0),
+                back.pace().orElseThrow().end());
+    }
+
+    /** One slower than her never holds station: she has nothing to hold. */
+    @Test
+    void oneSlowerThanHerKeepsHerOwnPace() {
+        SlipstreamSolve.Run her = new SlipstreamSolve.Run(0, 300, 2.0);
+        SlipstreamSolve.Run yours = new SlipstreamSolve.Run(0, 300, 1.0);
+        assertEquals(new SlipstreamSolve.Keep(false, java.util.Optional.empty()),
+                SlipstreamSolve.keep(her, yours, 1.0, false, 0));
+    }
+
+    /** One already ahead of her is not slowed to her: the solve says she is ahead of her, and nothing is flown. */
+    @Test
+    void oneAheadOfHerIsNotSlowedToHer() {
+        SlipstreamSolve.Run her = new SlipstreamSolve.Run(0, 300, 1.0);
+        SlipstreamSolve.Run yours = new SlipstreamSolve.Run(0, 320, 4.0);
+        assertEquals(new SlipstreamSolve.Keep(false, java.util.Optional.empty()),
+                SlipstreamSolve.keep(her, yours, 4.0, false, 0));
     }
 }

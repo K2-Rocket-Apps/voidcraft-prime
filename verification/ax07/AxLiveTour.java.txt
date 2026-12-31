@@ -102,6 +102,12 @@ public final class AxLiveTour implements ClientModInitializer {
             phase = 3;
         } else if (players && phase == 3 && !steps.isEmpty()) {
             steps.remove().run();
+        } else if (players && phase == 3 && has("pistol") && !has("side-pistol")) {
+            snap("side-pistol.png");
+            signal("side-pistol");
+        } else if (players && phase == 3 && has("rifle") && !has("side-rifle")) {
+            snap("side-rifle.png");
+            signal("side-rifle");
         } else if (phase == 2 && has("side")) {
             mc.gui.getChat().clearMessages(false);
             if (Math.abs(mc.gameRenderer.getMainCamera().getYRot() - 90) > 1)
@@ -314,6 +320,7 @@ public final class AxLiveTour implements ClientModInitializer {
             if (!PersonalWeaponClient.onAttackPressed(mc)) throw new AssertionError("dev trigger");
         });
         step(2, () -> System.out.println("AX NONOP BEGIN"));
+        command("data merge entity @e[tag=ax07_dummy,sort=nearest,limit=1,x=0,y=96,z=8] {Health:100f}", 5);
         command("gamemode survival AXCamera", 4);
         command("tp AXCamera 0.5 96 0.5 0 0", 4);
         command("item replace entity AXCamera hotbar.0 with voidcraft:annihilator", 20);
@@ -322,6 +329,30 @@ public final class AxLiveTour implements ClientModInitializer {
                 + "{ax07_profile:[I;0,65536,50,96,20,16,0,80,115,144,250,80]}", 12);
         command("give AXCamera voidcraft:phaser_power_pack", 15);
         step(1, () -> signal("player-test"));
+        command("tp AXCamera -1.65 96 2.25 -123 9", 3);
+        command("fill -4 104 -3 4 104 6 air", 3);
+        command("time set noon", 6);
+        command("tp @s 0.5 96 0.5 0 0", 4);
+        step(3, () -> mc.gui.getChat().clearMessages(false));
+        for (String type : new String[]{"pistol", "rifle"}) {
+            command("item replace entity @s hotbar.0 with voidcraft:phaser_" + type, 47);
+            step(18, () -> {
+                recording = Boolean.getBoolean("ax.film");
+                snap(type + ".png");
+                signal(type);
+            });
+            step(3, () -> {
+                if (!PersonalWeaponClient.onAttackPressed(mc)) throw new AssertionError("phaser trigger " + type);
+            });
+            step(17, () -> snap(type + "-fire.png"));
+            step(13, () -> mc.options.keyUse.setDown(true));
+            step(7, () -> snap(type + "-aim.png"));
+            step(12, () -> mc.options.keyUse.setDown(false));
+            next();
+            step(2, () -> PersonalWeaponClient.onAttackPressed(mc));
+            step(17, () -> snap(type + "-max.png"));
+            step(1, () -> recording = false);
+        }
     }
 
     private void playerShots() {
@@ -348,7 +379,7 @@ public final class AxLiveTour implements ClientModInitializer {
             });
             step(2, () -> PersonalWeaponClient.onAttackPressed(mc));
             if (mode == AxMode.HEAVY_BEAM) step(2, () -> snap("beam.png"));
-            total -= rifle.shot(mode.setting()).orElseThrow().energyEu() * 1000L;
+            total -= mode.playerTuning().shot(mode.setting()).orElseThrow().energyEu() * 1000L;
             long expected = total;
             step(20, () -> {
                 var state = PersonalWeaponStacks.read(mc.player.getMainHandItem(), rifle, mc.level.getGameTime());
@@ -361,6 +392,7 @@ public final class AxLiveTour implements ClientModInitializer {
             var state = PersonalWeaponStacks.read(mc.player.getMainHandItem(), rifle, mc.level.getGameTime());
             if (state.cellMilli() != rifle.cellCapacityMilli()) throw new AssertionError("pack swap " + state);
             System.out.println("AX SWAP PASS");
+            mc.options.hideGui = true;
             signal("tested");
         });
     }

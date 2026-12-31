@@ -2,9 +2,9 @@ package dev.voidcraft.bootstrap.farhull;
 
 import dev.voidcraft.adapter.fabric.farhull.FabricFarHullTints;
 import dev.voidcraft.adapter.fabric.farhull.FarHullNetworking;
-import dev.voidcraft.adapter.vs.VsDormantHull;
-import dev.voidcraft.adapter.vs.VsServerSettings;
-import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.bootstrap.engine.DistantShips;
+import dev.voidcraft.bootstrap.engine.DistantShips.DormantHull;
+import dev.voidcraft.bootstrap.engine.ShipEngines;
 import dev.voidcraft.contract.farhull.FarHullBlocksWire;
 import dev.voidcraft.contract.farhull.FarHullWire;
 import dev.voidcraft.contract.farhull.HelloGate;
@@ -95,7 +95,7 @@ public final class FarHullRuntime implements FarHullNetworking.Handler {
     private static final int STEALTH_TICKS = 20;
 
     private final MinecraftServer server;
-    private final VsShipAdapter ships;
+    private final DistantShips ships;
     private final BiPredicate<ShipKey, UUID> hidden;
     private final Predicate<ShipKey> awayInWarp;
     /** ADR-0187: the ships each player is shown by an open break-in, by engine id. */
@@ -126,7 +126,7 @@ public final class FarHullRuntime implements FarHullNetworking.Handler {
     private final Map<Long, Long> retired = new HashMap<>();
     private final Map<Long, Served> served = new HashMap<>();
     private final Map<String, byte[]> encoded = new LinkedHashMap<>(16, 0.75f, true);
-    private List<VsDormantHull> dormant = List.of();
+    private List<DormantHull> dormant = List.of();
     private long dormantAt = Long.MIN_VALUE / 2;
     private long motionBytes;
     private long shapeBytes;
@@ -167,7 +167,7 @@ public final class FarHullRuntime implements FarHullNetworking.Handler {
      *     each one's tear
      * @param config the operator's settings
      */
-    public FarHullRuntime(MinecraftServer server, VsShipAdapter ships, BiPredicate<ShipKey, UUID> hidden,
+    public FarHullRuntime(MinecraftServer server, DistantShips ships, BiPredicate<ShipKey, UUID> hidden,
             Predicate<ShipKey> awayInWarp, Supplier<FarHullSight.BreachView> breaches, FarHullConfig config) {
         this.server = Objects.requireNonNull(server, "server");
         this.ships = Objects.requireNonNull(ships, "ships");
@@ -177,7 +177,7 @@ public final class FarHullRuntime implements FarHullNetworking.Handler {
         this.config = Objects.requireNonNull(config, "config");
         double load;
         try {
-            load = VsServerSettings.active().shipLoadDistance();
+            load = ShipEngines.selected().loadDistances().loadMetres();
         } catch (RuntimeException | LinkageError unavailable) {
             load = 128;
         }
@@ -356,7 +356,7 @@ public final class FarHullRuntime implements FarHullNetworking.Handler {
                 byDimension.computeIfAbsent(dimensionOf(handle), ignored -> new ArrayList<>()).add(candidate);
             }
         }
-        for (VsDormantHull hull : dormant) {
+        for (DormantHull hull : dormant) {
             if (!active.contains(hull.engineId())) {
                 Candidate candidate = dormantCandidate(hull, tick);
                 if (candidate != null) {
@@ -532,7 +532,7 @@ public final class FarHullRuntime implements FarHullNetworking.Handler {
                 hidden.test(key, NOBODY), away);
     }
 
-    private Candidate dormantCandidate(VsDormantHull hull, long tick) {
+    private Candidate dormantCandidate(DormantHull hull, long tick) {
         // A ship's epoch moves on with every lifecycle transition, so going dormant changes it: her shape is hers by
         // her key, not by the epoch it was scanned in.
         FarHullShapes.Shape shape = null;
@@ -572,7 +572,7 @@ public final class FarHullRuntime implements FarHullNetworking.Handler {
      */
     private void pickDormant(Map<String, List<WorldPoint>> eyes) {
         List<FarHullDormantPick.Near> near = new ArrayList<>();
-        for (VsDormantHull hull : dormant) {
+        for (DormantHull hull : dormant) {
             if (dormantMissing.containsKey(hull.engineId())) {
                 continue;
             }

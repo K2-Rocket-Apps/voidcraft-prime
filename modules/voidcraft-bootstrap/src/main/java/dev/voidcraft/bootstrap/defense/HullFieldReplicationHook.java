@@ -1,8 +1,8 @@
 package dev.voidcraft.bootstrap.defense;
 
 import dev.voidcraft.adapter.fabric.defense.HullFieldNetworking;
-import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.application.hullfield.ShipOccupancy;
+import dev.voidcraft.bootstrap.engine.ReplicatedShips;
 import dev.voidcraft.contract.hullfield.HullFieldEventProjection;
 import dev.voidcraft.contract.hullfield.HullFieldStateProjection;
 import dev.voidcraft.contract.hullfield.HullFieldWire;
@@ -71,7 +71,7 @@ public final class HullFieldReplicationHook {
     private static final Logger LOG = LoggerFactory.getLogger("voidcraft/hull-field");
 
     private final MinecraftServer server;
-    private final VsShipAdapter ships;
+    private final ReplicatedShips ships;
     private final HullFieldSystem fields;
     private final ShipOccupancy occupancy;
     /** The stealth list last sent to each dimension, by its {@code namespace:path}. */
@@ -94,7 +94,7 @@ public final class HullFieldReplicationHook {
      * @param fields the hull field system
      * @param occupancy who is aboard which ship
      */
-    public HullFieldReplicationHook(MinecraftServer server, VsShipAdapter ships, HullFieldSystem fields,
+    public HullFieldReplicationHook(MinecraftServer server, ReplicatedShips ships, HullFieldSystem fields,
             ShipOccupancy occupancy) {
         this.server = Objects.requireNonNull(server, "server");
         this.ships = Objects.requireNonNull(ships, "ships");

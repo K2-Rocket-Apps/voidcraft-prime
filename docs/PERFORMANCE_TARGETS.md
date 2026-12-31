@@ -8,20 +8,24 @@ ADR-0003 is authoritative**, and the machine-readable form of every number is
 [`verification/issue-3-scale-and-budgets/spec/voidcraft-budgets.txt`](../verification/issue-3-scale-and-budgets/spec/voidcraft-budgets.txt).
 This document is the surrounding rationale and the phase-by-phase gate list.
 
+**Engine note (2026-12-22).** Every number here that names Valkyrien Skies is about today's engine, 2.4.11. Its
+replacement by Voidcraft's own ship engine ([ADR-0183](decisions/0183-voidcraft-owns-its-ship-engine.md)) is approved
+but not built, so the reserve will have to be measured again.
+
 Two things must be read together with the numbers below.
 
-**They are allocations to be tested, not measurements of Voidcraft.** There is no
-Voidcraft implementation yet. A later issue asserts against these budgets; none
-of them is a claim that any code currently meets one.
+**They are allocations to be tested, not measurements of Voidcraft.** They were set
+before there was a Voidcraft implementation. A later issue asserts against these
+budgets; none of them is a claim that any code currently meets one.
 
 **Only one host may assert that a budget was met.** ADR-0003 declares five
 hardware profiles and exactly one — `ref-server` — carries `absolute-budgets yes`.
 A run on the shared CI runner may detect a change against its own recorded
 baseline and nothing else, and both the specification checker and the report
-validator refuse a run that claims otherwise. No `ref-server` is registered yet,
-so the absolute phase gates are blocked on infrastructure rather than satisfiable
-somewhere convenient. Issue #14 recorded instrument-mode power-topology
-measurements on `harness-host-a` ([ADR-0012](decisions/0012-incremental-power-network-topology.md));
+validator refuse a run that claims otherwise. `ref-server` has been registered since
+2026-10-06: the Dell R710 VM (ADR-0003 D1). No scheduled job runs on it yet (#234), so
+the phase gates can be run there by hand and are not run automatically. Issue #14
+recorded instrument-mode power-topology measurements on `harness-host-a` ([ADR-0012](decisions/0012-incremental-power-network-topology.md));
 those numbers compare algorithms on this host and are not an absolute P4/P5
 claim.
 
@@ -54,10 +58,16 @@ sustained backlog. A p50 target is not decoration — a tier whose median alread
 sits close to its p95 has no headroom left for the ordinary variance a real
 server has — and `tick-p50` carries its own regression threshold.
 
-**The reserve is the largest untested assumption in the whole plan.** Nobody has
-measured what Minecraft 1.20.1 plus Valkyrien Skies 2.4.11 costs per tick at
-these ship sizes. Issue #5 owns that measurement, and if the reserve is not there
-every Voidcraft budget below shrinks.
+**The reserve is the largest untested assumption in the whole plan.** Issue #5 measured
+Minecraft 1.20.1 plus Valkyrien Skies 2.4.11 at about 1 ms a tick on an idle server with
+no ship and no player ([ADR-0005](decisions/0005-vs-runtime-lifecycle-and-backend-support-policy.md)).
+That is not the cost at these ship sizes, and if the reserve is not there every Voidcraft
+budget below shrinks.
+
+[ADR-0183](decisions/0183-voidcraft-owns-its-ship-engine.md) moves that ship work into Voidcraft's own engine. Its
+server-thread time and its network traffic then count against Voidcraft's budgets. The totals here stay. The split
+between tick phases has no line for the engine yet and has to be made again. Targets for 400 ships are in
+[the engine rules](ship-engine-rules.md#11-server-time-and-network).
 
 ## Scale tiers
 
@@ -152,7 +162,7 @@ damage-control tasks** per tick. The entitled projection independently caps at *
 bulkheads, and 64 tasks** and reports every omission. Density and burst tests exercise 200 nearby
 entities, 80 simultaneous breaches, and 80 projection rows; they assert retained work rather than
 an absolute duration. [ADR-0035](decisions/0035-decompression-effects-and-powered-automatic-bulkheads.md)
-records why their host-local nanoseconds are instrument evidence only until `ref-server` exists.
+records why their host-local nanoseconds are instrument evidence only, and not a `ref-server` result.
 
 ## Network, save, and soak budgets
 

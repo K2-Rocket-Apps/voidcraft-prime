@@ -2,8 +2,7 @@ package dev.voidcraft.bootstrap.warp;
 
 import dev.voidcraft.adapter.fabric.space.SpaceDimension;
 import dev.voidcraft.adapter.fabric.warp.WarpPackets;
-import dev.voidcraft.adapter.vs.VsDepartureWatch;
-import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.bootstrap.engine.ShipMoves;
 import dev.voidcraft.bootstrap.shipmove.ShipCrewCarrier;
 import dev.voidcraft.domain.combat.ShipCombatStatusSystem;
 import dev.voidcraft.domain.component.ComponentRegistry;
@@ -103,7 +102,7 @@ import org.slf4j.LoggerFactory;
  * left; P10 {@link #p10} saves what changed and advances the warp clock.
  *
  * <p>The hull is moved twice, both times within {@code voidcraft:space} by one fenced native call
- * ({@link VsShipAdapter#beginWarpMove}): into her subspace-corridor slot at ENGAGE, and to her lane point at drop-out.
+ * ({@link ShipMoves#beginWarpMove}): into her subspace-corridor slot at ENGAGE, and to her lane point at drop-out.
  * Each move is entered only once the journal entry naming it is acknowledged on disk, so a crash is resolved by
  * observing where the engine holds her ({@link WarpRecovery}), never by moving her a second time blindly.
  */
@@ -271,11 +270,11 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     private final Map<ShipKey, Optional<Long>> recoveryLoads = new HashMap<>();
     /** Ticks recovery waits for a hull it has ticketed to load before it takes her for gone. */
     public static final int RECOVERY_LOAD_TICKS = 2_400;
-    private final VsShipAdapter ships;
+    private final ShipMoves ships;
     private final Sources sources;
     private final FileWarpStore store;
     private final WarpMachine machine = new WarpMachine(WarpTuning.standard());
-    private final ShipCrewCarrier crew = new ShipCrewCarrier();
+    private final ShipCrewCarrier crew;
     private final dev.voidcraft.bootstrap.presentation.WarpCoilProjection coilLooks;
     /** ADR-0185: the drive cores' {@code phase}, at most 32 writes a tick across the server. */
     private final dev.voidcraft.bootstrap.presentation.WarpCoreProjection coreLooks;
@@ -456,17 +455,21 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     private boolean dirty;
     private String loadOutcome = "not loaded";
 
-    private WarpRuntime(MinecraftServer server, VsShipAdapter ships, Sources sources, FileWarpStore store,
-            WarpConfig config, Path worldDirectory) {
+    private WarpRuntime(MinecraftServer server, ShipMoves ships,
+            dev.voidcraft.bootstrap.presentation.WarpCoilProjection coilLooks,
+            dev.voidcraft.bootstrap.presentation.WarpCoreProjection coreLooks,
+            dev.voidcraft.bootstrap.presentation.WarpScannerProjection scannerLooks, Sources sources,
+            FileWarpStore store, WarpConfig config, Path worldDirectory) {
         this.server = server;
         this.worldDirectory = worldDirectory;
         this.ships = ships;
+        this.crew = new ShipCrewCarrier(ships);
         this.sources = sources;
         this.store = store;
         this.config = config;
-        this.coilLooks = new dev.voidcraft.bootstrap.presentation.WarpCoilProjection(server, ships);
-        this.coreLooks = new dev.voidcraft.bootstrap.presentation.WarpCoreProjection(server);
-        this.scannerLooks = new dev.voidcraft.bootstrap.presentation.WarpScannerProjection(server);
+        this.coilLooks = coilLooks;
+        this.coreLooks = coreLooks;
+        this.scannerLooks = scannerLooks;
     }
 
     /**
@@ -474,17 +477,25 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      * observation before it acts again.
      *
      * @param server the server
-     * @param ships the engine adapter
+     * @param ships the ships, and the moves a warp makes with them
+     * @param coilLooks what writes the drive onto her coils
+     * @param coreLooks what writes the selected drive state onto its cores
+     * @param scannerLooks what writes onto the warp scanners whether they read
      * @param sources what the drive reads
      * @param worldDirectory the world's root directory
      * @param config the operator's switches
      * @return the runtime
      */
-    public static WarpRuntime start(MinecraftServer server, VsShipAdapter ships, Sources sources, Path worldDirectory,
-            WarpConfig config) {
+    public static WarpRuntime start(MinecraftServer server, ShipMoves ships,
+            dev.voidcraft.bootstrap.presentation.WarpCoilProjection coilLooks,
+            dev.voidcraft.bootstrap.presentation.WarpCoreProjection coreLooks,
+            dev.voidcraft.bootstrap.presentation.WarpScannerProjection scannerLooks, Sources sources,
+            Path worldDirectory, WarpConfig config) {
         FileWarpStore store = new FileWarpStore(worldDirectory.resolve("voidcraft").resolve("warp"));
         WarpRuntime runtime = new WarpRuntime(Objects.requireNonNull(server, "server"),
-                Objects.requireNonNull(ships, "ships"), Objects.requireNonNull(sources, "sources"), store,
+                Objects.requireNonNull(ships, "ships"), Objects.requireNonNull(coilLooks, "coilLooks"),
+                Objects.requireNonNull(coreLooks, "coreLooks"), Objects.requireNonNull(scannerLooks, "scannerLooks"),
+                Objects.requireNonNull(sources, "sources"), store,
                 Objects.requireNonNull(config, "config"), Objects.requireNonNull(worldDirectory, "worldDirectory"));
         runtime.hazards = WarpHazardCatalog.load(worldDirectory.resolve("voidcraft"));
         FileWarpStore.Load load = store.load();
@@ -723,14 +734,14 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
 
     /**
      * ADR-0187: the handle a ship's own warp scanner showed another under in its latest pass, for a server seat that
-     * reads its picture as a crew would (a scenario's crew).
+     * reads its picture as a crew would (a scenario's crew): her field while it forms, else (D20) her departed wake.
      *
      * @param observer the reading ship
      * @param target the ship read
      * @return the handle; empty when her scanner did not read that ship in its latest pass
      */
     public java.util.OptionalInt scanHandle(ShipKey observer, ShipKey target) {
-        return scans.readNow(observer, target);
+        return scans.chaseHandle(observer, target);
     }
 
     /**
@@ -1830,6 +1841,10 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
 
     /** The slipstream chases in hand. */
     private final WarpChases chases = new WarpChases();
+    /** ADR-0187 D20: chasers holding station beside the ship they chase, and ships chased whose arrival waits. */
+    private final ChasePacer pacer = new ChasePacer();
+    /** Chasers who came level with her since the last solve: their catch is a fact, solved on the next tick. */
+    private final Set<ShipKey> levelled = new java.util.LinkedHashSet<>();
     /** ADR-0187: each break-in as far as it has been told, for the far hulls the ships' crews are shown. */
     private final WarpBreakIns breakIns = new WarpBreakIns();
     /** Guests recovered in their host's slot, to be taken back into his group once both are known. */
@@ -2023,12 +2038,14 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         reboard();
         endRides();
         flyGuests();
-        if (clock % dev.voidcraft.domain.warp.SlipstreamSolve.RESOLVE_TICKS == 0) {
+        boolean every = clock % dev.voidcraft.domain.warp.SlipstreamSolve.RESOLVE_TICKS == 0;
+        if (every || !levelled.isEmpty()) {
             for (WarpChases.Pursuit pursuit : chases.all()) {
-                if (pursuit.join() == Warp.ChaseJoin.PURSUING) {
+                if (pursuit.join() == Warp.ChaseJoin.PURSUING && (every || levelled.contains(pursuit.chaser()))) {
                     solve(pursuit);
                 }
             }
+            levelled.clear();
             // One outrun is told she got away on the tick it was decided.
             tellChaseEndings();
         }
@@ -2051,6 +2068,51 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         }
         // A tear whose last tick has come is no longer held against the host: the next may be staged.
         chases.due(clock);
+    }
+
+    /** ADR-0187 D20: the transits the chase paces, as this tick finds them. */
+    private ChasePacer.Transits transits(TickStamp tick) {
+        return new ChasePacer.Transits() {
+            @Override
+            public Optional<dev.voidcraft.domain.warp.SlipstreamSolve.Run> run(ShipKey ship) {
+                return runOf(recordOf(ship));
+            }
+
+            @Override
+            public ShipKey hostOf(ShipKey chased) {
+                return WarpRuntime.this.hostOf(chased);
+            }
+
+            @Override
+            public boolean sameLane(ShipKey one, ShipKey other) {
+                Optional<WarpLeg> a = recordOf(one).leg();
+                Optional<WarpLeg> b = recordOf(other).leg();
+                return a.isPresent() && b.isPresent() && a.get().lane().equals(b.get().lane())
+                        && a.get().from().equals(b.get().from());
+            }
+
+            @Override
+            public boolean inBubble(ShipKey ship) {
+                return recordOf(ship).bubble().isPresent();
+            }
+
+            @Override
+            public void keep(ShipKey ship, int permille, long end) {
+                ships.directory().resolve(ship).value().ifPresent(h -> apply(h, machine.keep(recordOf(ship),
+                        permille, end, clock), tick, false));
+            }
+
+            @Override
+            public void retime(ShipKey ship, long end) {
+                ships.directory().resolve(ship).value().ifPresent(h -> apply(h, machine.retime(recordOf(ship), end,
+                        clock), tick, false));
+            }
+
+            @Override
+            public void log(String line) {
+                LOGGER.info(line);
+            }
+        };
     }
 
     /** @return a tear's chasers with their seats and ticks, for the server log */
@@ -2508,10 +2570,13 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             failChase(chaser, Refusal.NOT_AT_LEG_START);
             return;
         }
+        // ADR-0187 D20: by each ship's own drive, whatever the chase has her flying at: one beside her flies at her
+        // pace, and one whose arrival waits for a break-in flies slower than hers.
         dev.voidcraft.domain.warp.SlipstreamSolve.Catch answer = dev.voidcraft.domain.warp.SlipstreamSolve.solve(
-                her.get(), dev.voidcraft.domain.warp.SlipstreamSolve.chaseFactor(flownFactor(host, hers), hers.way()),
-                yours.get(), dev.voidcraft.domain.warp.SlipstreamSolve.chaseFactor(flownFactor(chaser, mine),
-                        mine.way()), clock, chases.notBefore(chaser, clock));
+                pacer.natural(host, her.get(), clock),
+                dev.voidcraft.domain.warp.SlipstreamSolve.chaseFactor(flownFactor(host, hers), hers.way()),
+                pacer.natural(chaser, yours.get(), clock),
+                dev.voidcraft.domain.warp.SlipstreamSolve.chaseFactor(flownFactor(chaser, mine), mine.way()), clock);
         Optional<dev.voidcraft.domain.warp.SlipstreamSolve.Catch> was = pursuit.solved();
         chases.solved(chaser, answer, clock);
         solvedLine(was, answer).ifPresent(line -> LOGGER.info("WARP-CHASE ship={} on={} {}", chaser,
@@ -2969,6 +3034,12 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 || his.isEmpty() || mine.leg().isEmpty() || recovering.containsKey(host)) {
             return;
         }
+        WarpRecord hisRecord = records.get(host);
+        if (hisRecord == null || !BubbleFlight.hostHoldsHisBubble(hisRecord.state(), journalOf(host).stage(),
+                pendingMoves.containsKey(host))) {
+            // His drop comes a beat before hers: she rides out at her place beside him, not alone at the edge.
+            return;
+        }
         WarpLeg leg = mine.leg().get();
         WorldVector forward = direction(host, leg).orElse(new WorldVector(0, 0, 1));
         WorldPoint origin = slotPoint(journalOf(host).slot());
@@ -3328,6 +3399,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             // ADR-0187: her pursuit was this warp's; whatever it still owes the crews it told is told now.
             tellOutrun(key);
             chases.cancel(key);
+            pacer.forget(key);
             restoredMidWarp.remove(key);
             tellChaseEndings();
             chaseBlocks.forget(key);
@@ -3647,7 +3719,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         for (Rider rider : rosters.getOrDefault(ship.ship(), List.of())) {
             ServerPlayer player = rider.player() ? server.getPlayerList().getPlayer(rider.id()) : null;
             if (player != null && !player.isPassenger()) {
-                ShipCrewCarrier.release(player);
+                crew.release(player);
             }
         }
         try {
@@ -3890,7 +3962,13 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     public void p8(TickStamp tick) {
         endRetired();
         recover();
+        // ADR-0187 D20: chasers fly to her and hold station beside her; one who comes level is solved at once; the ship
+        // chased waits at the end of her lane for a late break-in, and those beside her follow her new end.
+        ChasePacer.Transits transits = transits(tick);
+        levelled.addAll(pacer.keepChasers(chases, transits, clock));
         chase();
+        pacer.holdHosts(chases, transits, clock);
+        levelled.addAll(pacer.keepChasers(chases, transits, clock));
         for (Map.Entry<ShipKey, WarpEffect.MoveToLanePoint> retry : List.copyOf(laneRetry.entrySet())) {
             Optional<ShipHandle> handle = ships.directory().resolve(retry.getKey()).value();
             WarpRecord record = recordOf(retry.getKey());
@@ -4008,7 +4086,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         for (Rider rider : aboard) {
             ServerPlayer player = rider.player() ? server.getPlayerList().getPlayer(rider.id()) : null;
             if (player != null && !player.isPassenger()) {
-                ShipCrewCarrier.release(player);
+                crew.release(player);
             }
         }
         List<ChunkPos> tickets = List.of();
@@ -4030,7 +4108,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         try {
             if (move.corridor()) {
                 // Those who watch her go keep her hull until she has been seen to.
-                ships.engineIdFor(move.ship()).ifPresent(VsDepartureWatch::departing);
+                ships.watchDeparture(move.ship());
             }
             ShipHandle fenced = ships.beginWarpMove(handle.get(), target);
             settling.put(move.ship(), new Settling(move.ship(), move.request(), fenced, move.corridor(), target,
@@ -4125,7 +4203,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             groups.of(s.ship).ifPresent(g -> g.went(s.ship, clock));
             announce(s.ship, Warp.EventKind.DEPART, s.source, s.radius, record);
             // Held again from when she is told to have gone: her move may have taken a while to settle.
-            ships.engineIdFor(s.ship).ifPresent(VsDepartureWatch::departing);
+            ships.watchDeparture(s.ship);
             departedFrom.put(s.ship, s.source);
             record.leg().ifPresent(leg -> arrivalPlaces.departed(s.ship, leg.lane().toString(), s.source));
             record.leg().ifPresent(leg -> lanePoint(s.ship, leg, 1000, true)
@@ -4451,7 +4529,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         outsideSince.remove(entity.getUUID());
         if (entity instanceof ServerPlayer player) {
             putOff(player.getUUID(), player.getGameProfile().getName(), "stranded", () -> {
-                ShipCrewCarrier.release(player);
+                crew.release(player);
                 player.teleportTo(level, at.x(), at.y(), at.z(), player.getYRot(), player.getXRot());
                 player.setDeltaMovement(0, 0, 0);
                 player.resetFallDistance();
@@ -4582,7 +4660,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         WorldPoint at = point.get();
         if (entity instanceof ServerPlayer player) {
             putOff(rider.id(), rider.name(), "overboard", () -> {
-                ShipCrewCarrier.release(player);
+                crew.release(player);
                 player.teleportTo(level, at.x(), at.y(), at.z(), player.getYRot(), player.getXRot());
                 player.setDeltaMovement(0, 0, 0);
             });
@@ -4895,7 +4973,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             LOGGER.warn("WARP-RECOVER ship={} has no saved binding; she is loaded when a player comes near", ship);
             return Optional.empty();
         }
-        var saved = new dev.voidcraft.adapter.vs.VsSavedTransfer().inspect(worldDirectory, binding.get());
+        var saved = ships.savedTransfers().inspect(worldDirectory, binding.get());
         if (saved.ship().isEmpty()) {
             LOGGER.warn("WARP-RECOVER ship={} saved pose unreadable ({}: {}); she is loaded when a player comes near",
                     ship, saved.state(), saved.diagnostic());
@@ -5116,7 +5194,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             }
             WorldPoint at = lane.orElse(dev.voidcraft.bootstrap.shipmove.SpaceRelocationPlanner.DEFAULT_ARRIVAL);
             putOff(id, player.getGameProfile().getName(), "joined in an empty slot", () -> {
-                ShipCrewCarrier.release(player);
+                crew.release(player);
                 player.teleportTo(level, at.x(), at.y(), at.z(), player.getYRot(), player.getXRot());
             });
             player.setDeltaMovement(0, 0, 0);

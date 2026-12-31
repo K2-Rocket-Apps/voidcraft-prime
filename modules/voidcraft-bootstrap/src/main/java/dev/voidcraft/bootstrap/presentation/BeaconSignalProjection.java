@@ -1,7 +1,7 @@
 package dev.voidcraft.bootstrap.presentation;
 
 import dev.voidcraft.adapter.fabric.transporter.BeaconSignal;
-import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.bootstrap.engine.ProjectedShips;
 import dev.voidcraft.domain.transporter.TransportBeacons;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.space.DimensionKey;
@@ -31,13 +31,13 @@ public final class BeaconSignalProjection {
     public static final int WRITES_PER_PASS = 16;
 
     private final MinecraftServer server;
-    private final VsShipAdapter ships;
+    private final ProjectedShips ships;
 
     /**
      * @param server the server
      * @param ships the ships, for a ship beacon's frame
      */
-    public BeaconSignalProjection(MinecraftServer server, VsShipAdapter ships) {
+    public BeaconSignalProjection(MinecraftServer server, ProjectedShips ships) {
         this.server = Objects.requireNonNull(server, "server");
         this.ships = Objects.requireNonNull(ships, "ships");
     }
@@ -89,7 +89,7 @@ public final class BeaconSignalProjection {
             }
             writes++;
             if (onShip) {
-                VsShipAdapter.runProjectedStateMutation(() -> level.setBlock(pos, target, Block.UPDATE_CLIENTS));
+                ships.runProjectedStateMutation(() -> level.setBlock(pos, target, Block.UPDATE_CLIENTS));
             } else {
                 level.setBlock(pos, target, Block.UPDATE_CLIENTS);
             }

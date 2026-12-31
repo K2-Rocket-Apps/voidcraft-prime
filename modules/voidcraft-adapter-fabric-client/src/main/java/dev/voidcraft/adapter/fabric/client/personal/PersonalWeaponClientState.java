@@ -45,6 +45,10 @@ public final class PersonalWeaponClientState {
     private static int statusColour = 0xFFFFFFFF;
     private static long hitMarkerUntil;
 
+    static boolean hasBeams() {
+        return !BEAMS.isEmpty();
+    }
+
     private PersonalWeaponClientState() {
     }
 

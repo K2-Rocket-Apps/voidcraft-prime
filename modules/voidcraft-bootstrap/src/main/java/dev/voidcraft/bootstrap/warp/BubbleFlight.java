@@ -1,9 +1,11 @@
 package dev.voidcraft.bootstrap.warp;
 
+import dev.voidcraft.domain.warp.WarpJournal;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.station.CommandDomain;
 import dev.voidcraft.model.warp.ChaseBerths;
+import dev.voidcraft.model.warp.Warp;
 import java.util.Optional;
 
 /**
@@ -100,6 +102,20 @@ public final class BubbleFlight {
                     + " yours when she is through.") : Optional.empty();
             default -> Optional.empty();
         };
+    }
+
+    /**
+     * Whether her host still holds the bubble she flies in, so that its edge is his distance from her. A guest drops a
+     * beat after him ({@link WarpGroups#dropBeatTicks}): in that beat his move out is in hand, or he has gone out of
+     * the corridor, and his distance says nothing of her bubble; she rides out at her place beside him.
+     *
+     * @param his his warp's state
+     * @param hisStage his journal's move stage
+     * @param hisMovePending whether a move of his is waiting to be made
+     * @return whether her edge is judged against him now
+     */
+    static boolean hostHoldsHisBubble(Warp.State his, WarpJournal.Stage hisStage, boolean hisMovePending) {
+        return his == Warp.State.TRANSIT && hisStage == WarpJournal.Stage.IN_CORRIDOR && !hisMovePending;
     }
 
     /**
