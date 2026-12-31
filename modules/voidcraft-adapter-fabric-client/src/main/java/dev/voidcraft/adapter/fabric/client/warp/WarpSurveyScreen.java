@@ -9,6 +9,7 @@ import dev.voidcraft.adapter.fabric.client.bridge.HoloDraw;
 import dev.voidcraft.client.bridge.EngineeringConsoleLayout.Rect;
 import dev.voidcraft.client.warp.WarpPalette;
 import dev.voidcraft.client.warp.WarpSurveyLayout;
+import dev.voidcraft.client.warp.WarpSurveyWords;
 import dev.voidcraft.client.warp.WarpVisuals;
 import dev.voidcraft.contract.warp.WarpSurveyProjection;
 import dev.voidcraft.contract.warp.WarpSurveyProjection.Find;
@@ -40,6 +41,7 @@ public final class WarpSurveyScreen extends Screen {
     private static final int LANE = 0x6FB4FF;
     private static final int STAR = 0xFFD9A0;
     private static final int HELD = 0x7C8FA0;
+    private static final int FAULT = 0xFF5A48;
     /** One light for each kind of instrument, in {@code SurveyInstrument} order of the picture. */
     private static final int PLANETS = 0x5FE0BE;
     private static final int FAR_PLANETS = 0xB58CFF;
@@ -93,12 +95,13 @@ public final class WarpSurveyScreen extends Screen {
         first = WarpSurveyLayout.scrolled(first, picture.finds().size());
         Optional<Toward> survey = picture.survey();
         boolean underway = survey.map(Toward::underway).orElse(false);
-        int hue = underway || survey.isEmpty() ? LANE : HELD;
+        boolean fault = WarpSurveyWords.fault(picture.status()) && (underway || survey.isEmpty());
+        int hue = fault ? FAULT : underway || survey.isEmpty() ? LANE : HELD;
         HoloChrome.panel(graphics, left, top, WarpSurveyLayout.WIDTH, WarpSurveyLayout.HEIGHT,
                 HoloChrome.argb(0xFF, hue), true);
         HoloChrome.glowText(graphics, font, title, left + 10, top + 9, HoloChrome.argb(0xFF, HoloChrome.hot(hue, 0.4)));
         view(graphics, picture, underway, hue);
-        heading(graphics, survey, underway, hue);
+        heading(graphics, picture, underway, hue);
         survey.ifPresent(toward -> instruments(graphics, toward));
         finds(graphics, picture);
         super.render(graphics, mouseX, mouseY, partialTick);
@@ -314,21 +317,21 @@ public final class WarpSurveyScreen extends Screen {
 
     // ---- what is told of it ----
 
-    private void heading(GuiGraphics graphics, Optional<Toward> survey, boolean underway, int hue) {
+    private void heading(GuiGraphics graphics, WarpSurveyProjection picture, boolean underway, int hue) {
+        Optional<Toward> survey = picture.survey();
         Rect at = layout.heading();
         int x = left + at.x() + 2;
         int y = top + at.y();
         if (survey.isEmpty()) {
-            WarpPanelScreen.wrapped(graphics, font, Component.translatable("voidcraft.warp.survey.none"), x, y + 2,
-                    at.width() - 4, 9, TEXT);
+            WarpPanelScreen.wrapped(graphics, font, Component.translatable(WarpSurveyWords.why(picture.status())),
+                    x, y + 2, at.width() - 4, 9, TEXT);
             return;
         }
         Toward toward = survey.get();
         graphics.drawString(font, ConsoleChrome.fit(font, Component.literal(toward.toward().name()), at.width() - 4),
                 x, y, HoloChrome.argb(0xFF, HoloChrome.hot(hue, 0.4)), false);
-        small(graphics, underway ? Component.translatable("voidcraft.warp.survey.underway", toward.from().name())
-                : Component.translatable("voidcraft.warp.survey.held"), x, y + 11, at.width() - 4, underway ? TEXT
-                : DIM);
+        small(graphics, Component.translatable(WarpSurveyWords.line(picture.status(), underway), toward.from().name()),
+                x, y + 11, at.width() - 4, underway ? TEXT : DIM);
     }
 
     private void instruments(GuiGraphics graphics, Toward survey) {
