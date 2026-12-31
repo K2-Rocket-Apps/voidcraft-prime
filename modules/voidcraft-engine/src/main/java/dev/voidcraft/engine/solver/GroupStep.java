@@ -743,6 +743,7 @@ final class GroupStep {
             }
             if (round > 0) {
                 for (Patches.Patch patch : patches.list) {
+                    patches.timeArms(patch, dt);
                     solve.mostSlide[patch.number] = hold(patch, solve.push[patch.number], dt);
                 }
                 hooks.hold(solve);
@@ -848,9 +849,9 @@ final class GroupStep {
             double[] b = between.get((long) two << 32 | one);
             double move = 0.5 - patches.when(patches.list.get(patch), a, b, 0.5);
             double turn = -patches.when(patches.list.get(patch), a, b, 0.0);
-            double x = solve.push[patch] * solve.normal[3 * patch];
-            double y = solve.push[patch] * solve.normal[3 * patch + 1];
-            double z = solve.push[patch] * solve.normal[3 * patch + 2];
+            double x = solve.push[patch] * solve.normal[3 * patch] + solve.slide[3 * patch];
+            double y = solve.push[patch] * solve.normal[3 * patch + 1] + solve.slide[3 * patch + 1];
+            double z = solve.push[patch] * solve.normal[3 * patch + 2] + solve.slide[3 * patch + 2];
             add(moves[one], solve.armOne, patch, -x * move, -y * move, -z * move);
             add(moves[two], solve.armTwo, patch, x * move, y * move, z * move);
             add(turns[one], solve.armOne, patch, -x * turn, -y * turn, -z * turn);

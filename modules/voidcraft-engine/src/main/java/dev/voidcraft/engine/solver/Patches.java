@@ -382,6 +382,28 @@ final class Patches {
         list.add(patch);
     }
 
+    /**
+     * Two sliding centres are in different places when the push lands than at the
+     * midpoint. Keep the point common to both, translating it with their mean velocity.
+     * The impulse then changes orbital and spin momentum by equal and opposite amounts.
+     */
+    void timeArms(Patch patch, double dt) {
+        int number = patch.number;
+        if (patch.closing <= 0 || solve.push[number] <= 0) {
+            return;
+        }
+        double share = Math.min(1.0, solve.push[number] / solve.most[number]);
+        double time = patch.enters + 0.5 * (patch.leaves - patch.enters) * share;
+        Mover a = patch.holder;
+        Mover b = patch.owner;
+        for (int axis = 0; axis < 3; axis++) {
+            double shift = (0.5 - time) * 0.5 * dt * (a.before[axis] - b.before[axis]);
+            double at = axis == 0 ? patch.x : axis == 1 ? patch.y : patch.z;
+            solve.armOne[3 * number + axis] = at - a.centre[axis] + shift;
+            solve.armTwo[3 * number + axis] = at - b.centre[axis] - shift;
+        }
+    }
+
     /** How fast two bodies with these speeds close at a patch. */
     double closing(Patch patch, double[] holder, double[] owner) {
         int at = 3 * patch.number;
