@@ -14,7 +14,12 @@ import java.util.Objects;
  * beam weapon charges at 200 W, and a sandbox reactor core gives 450 W.
  *
  * <p><b>Heat follows the delivered force.</b> An emitter gains {@code heatPerTickAtFullForce · |F|/F_max}
- * and sheds {@code heatCoolingPerTick} every tick. Past the damage threshold it loses a health point a
+ * and sheds {@code heatCoolingPerTick} every tick, and its radiators shed more as it heats: from nothing more at its
+ * warning to as much again just under its damage heat, and nothing more past it (tractor v2, 31 December). So any load
+ * under {@code 2·cooling / heatPerTickAtFullForce} of its full force (60% at the shared behaviour) settles in the
+ * warning band however long it is held, and a heavier one climbs past the damage heat and trips as before: an
+ * ordinary tow, reel or push never wrecks its own emitter, a beam holding too much or fighting engines still does.
+ * Past the damage threshold it loses a health point a
  * tick (committed in P8, never in the P6 solve), and at its trip it lets go as
  * {@code EMITTER_OVERHEATED} and refuses to engage until it has cooled back under its warning.
  */
@@ -81,8 +86,26 @@ public final class TractorPowerHeatMath {
         double fraction = Double.isFinite(deliveredForceFraction)
                 ? Math.max(0.0, Math.min(1.0, deliveredForceFraction))
                 : 1.0;
-        double next = heat + behaviour.heatPerTickAtFullForce() * fraction - behaviour.heatCoolingPerTick();
+        double next = heat + behaviour.heatPerTickAtFullForce() * fraction - coolingPerTick(heat, behaviour);
         return Math.max(0.0, Math.min(behaviour.heatCeiling(), next));
+    }
+
+    /**
+     * What an emitter sheds in a tick at a heat: {@code heatCoolingPerTick}, plus as much again in proportion as its
+     * heat runs from its warning to its damage heat, and nothing more at or past the damage heat, where its
+     * radiators are spent.
+     *
+     * @param heat the emitter's heat
+     * @param behaviour the shared behaviour
+     * @return the heat shed this tick
+     */
+    public static double coolingPerTick(double heat, TractorBehaviour behaviour) {
+        double idle = behaviour.heatCoolingPerTick();
+        if (!(heat >= behaviour.heatWarning()) || heat >= behaviour.heatDamage()) {
+            return idle;
+        }
+        double band = behaviour.heatDamage() - behaviour.heatWarning();
+        return idle * (1.0 + (heat - behaviour.heatWarning()) / band);
     }
 
     /**

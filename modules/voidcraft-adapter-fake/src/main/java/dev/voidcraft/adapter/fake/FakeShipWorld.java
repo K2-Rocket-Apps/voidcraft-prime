@@ -148,6 +148,8 @@ public final class FakeShipWorld {
     private long nextShipKey = 1L;
     private long publishedFrameVersions;
     private boolean integrateRotation;
+    /** {@link #turnOnGround}: a grounded hull turns about the vertical under torque, braked by its friction. */
+    private boolean turnOnGround;
     private boolean integratePublishedWrenches;
     private double linearDampingPerSecond;
     private double gravityMetresPerSecondSquared;
@@ -666,6 +668,18 @@ public final class FakeShipWorld {
     }
 
     /**
+     * Under {@link #restOnGround}, lets a grounded hull turn about the world's vertical under the torque on her,
+     * braked by her ground friction, instead of holding her attitude outright. Live, a Drone pushed by one face
+     * swings slowly round on her pad (the windowless tow of 31 December, ADR-0072); the held attitude never did.
+     * Off by default.
+     *
+     * @param enabled whether grounded hulls turn about the vertical
+     */
+    public void turnOnGround(boolean enabled) {
+        this.turnOnGround = enabled;
+    }
+
+    /**
      * Opts this world into deterministic integration of published wrenches.
      *
      * <p>Off by default so every pre-existing consumer keeps the echo-only fake it was written
@@ -1095,15 +1109,16 @@ public final class FakeShipWorld {
         // effective mass uses (ADR-0072); a fixture tensor whose determinant vanishes is a defect.
         ModelVector angularDeltaInModel =
                 ship.momentOfInertia().inverseTimes(wrench.torqueNewtonMetres()).scaled(step);
+        WorldVector freeAngular = ship.angularVelocity().plus(rotation.rotate(angularDeltaInModel));
         WorldVector angular = onGround
-                ? WorldVector.ZERO
-                : ship.angularVelocity().plus(rotation.rotate(angularDeltaInModel));
+                ? (turnOnGround ? groundedYaw(ship, freeAngular, step) : WorldVector.ZERO)
+                : freeAngular;
         ShipFrame frame = ship.frame();
         ShipFrame next = new ShipFrame(
                 frame.dimension(),
                 frame.modelAnchor(),
                 frame.worldAnchor().plus(linear.scaled(step)),
-                integrateRotation ? turned(frame.rotation(), angular, step) : frame.rotation(),
+                integrateRotation || turnOnGround ? turned(frame.rotation(), angular, step) : frame.rotation(),
                 frame.scale());
         if (ground != null) {
             double below = ground.worldY() - next.toWorld(ground.point()).y();
@@ -1136,6 +1151,24 @@ public final class FakeShipWorld {
         }
         double kept = (horizontal - brake) / horizontal;
         return new WorldVector(velocity.x() * kept, vertical, velocity.z() * kept);
+    }
+
+    /**
+     * {@link #turnOnGround}: only the turn about the world's vertical is kept, and it is braked by Coulomb friction
+     * as the slide is: by at most {@code μ·g·dt / r} a step, {@code r} the hull's radius of gyration about her up
+     * axis ({@code √(I/m)}), and never reversed. A hull at rest stays square until the torque on her exceeds what
+     * her friction holds; pitch and roll stay held by the ground.
+     */
+    private WorldVector groundedYaw(FakeShip ship, WorldVector angular, double step) {
+        double mass = ship.mass().massKg();
+        double inertia = ship.momentOfInertia().times(new ModelVector(0.0, 1.0, 0.0)).y();
+        double radius = inertia > 0.0 && mass > 0.0 ? Math.sqrt(inertia / mass) : 1.0;
+        double brake = groundFrictionCoefficient * groundGravity * step / Math.max(radius, 1e-6);
+        double yaw = angular.y();
+        if (Math.abs(yaw) <= brake) {
+            return WorldVector.ZERO;
+        }
+        return new WorldVector(0.0, yaw - Math.copySign(brake, yaw), 0.0);
     }
 
     /** {@code rotation} turned by a world-axis angular velocity for one step: {@code dq · q}. */

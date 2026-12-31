@@ -201,38 +201,40 @@ class LumenSystemToolsTest {
     }
 
     @Test
-    void tractorGroupPressesTheOperationsGroupKeys() {
+    void tractorModePressesTheOperationsGroupKeysWhenNoEmitterIsNamed() {
+        // The survey branch leaves the catalog 151 characters under its bound: the group keys are choices of
+        // tractor_mode, as MARK is of sensor_mode, not a tool of their own.
+        assertTrue(ConsoleTools.all().stream().noneMatch(tool -> tool.descriptor().name().equals("tractor_group")),
+                "no tractor_group tool");
         CommandTarget ship = new CommandTarget.OnShip(SHIP);
-        ConsoleActionTool.Plan.Submit engage = submitted("tractor_group", JsonValue.object().put("action", "engage")
-                .put("mode", "tow").build(), StationCommandKinds.TRACTOR_GROUP);
-        assertEquals(ship, engage.target());
+        ConsoleActionTool.Plan.Submit engage = submitted("tractor_mode", JsonValue.object().put("mode", "tow")
+                .build(), StationCommandKinds.TRACTOR_GROUP);
+        assertEquals(ship, engage.target(), "no emitter named: the group on the designated hull");
         assertEquals(new CommandPayload.TractorModePayload(TractorMode.TOW, TractorAim.DESIGNATED), engage.payload());
         assertEquals(new CommandPayload.TractorModePayload(TractorMode.RELEASE, TractorAim.DESIGNATED), submitted(
-                "tractor_group", JsonValue.object().put("action", "release").build(),
+                "tractor_mode", JsonValue.object().put("mode", "release").build(),
                 StationCommandKinds.TRACTOR_GROUP).payload());
         assertEquals(new CommandPayload.TractorModePayload(TractorMode.RELEASE, TractorAim.BORESIGHT), submitted(
-                "tractor_group", JsonValue.object().put("action", "release_all").build(),
+                "tractor_mode", JsonValue.object().put("mode", "release_all").build(),
                 StationCommandKinds.TRACTOR_SET_MODE_ALL).payload());
-        ConsoleActionTool.Plan.Submit everyEmitter = submitted("tractor_group", JsonValue.object()
-                .put("action", "switch").put("switch", "stay_armed").put("on", true).build(),
-                StationCommandKinds.TRACTOR_SET_SWITCH);
+        ConsoleActionTool.Plan.Submit everyEmitter = submitted("tractor_mode", JsonValue.object()
+                .put("mode", "stay_armed").put("on", true).build(), StationCommandKinds.TRACTOR_SET_SWITCH);
         assertEquals(ship, everyEmitter.target(), "no emitter named: the switch on every emitter aboard");
         assertEquals(new CommandPayload.TractorSwitchPayload(TractorEmitterSwitch.STAY_ARMED, true),
                 everyEmitter.payload());
-        assertEquals(new CommandPayload.TractorAutoLevelPayload(TractorAutoLevel.MANUAL), submitted("tractor_group",
-                JsonValue.object().put("action", "level").put("level", "manual").build(),
-                StationCommandKinds.TRACTOR_SET_AUTO_LEVEL).payload());
+        assertEquals(new CommandPayload.TractorAutoLevelPayload(TractorAutoLevel.MANUAL), submitted("tractor_mode",
+                JsonValue.object().put("mode", "manual").build(), StationCommandKinds.TRACTOR_SET_AUTO_LEVEL)
+                .payload());
         assertEquals(new CommandPayload.TractorAutoCatchPayload(77L, 0, Optional.of(TractorMode.HOLD)), submitted(
-                "tractor_group", JsonValue.object().put("action", "catch_add").put("contact_token", 77)
-                        .put("mode", "hold").build(), StationCommandKinds.TRACTOR_AUTO_CATCH).payload());
-        assertEquals(new CommandPayload.TractorAutoCatchPayload(0L, 2, Optional.empty()), submitted(
-                "tractor_group", JsonValue.object().put("action", "catch_remove").put("slot", 2).build(),
+                "tractor_mode", JsonValue.object().put("mode", "catch_hold").put("contact_token", 77).build(),
                 StationCommandKinds.TRACTOR_AUTO_CATCH).payload());
-        assertTrue(refused("tractor_group", JsonValue.object().put("action", "engage").build()).contains("mode"));
-        assertTrue(refused("tractor_group", JsonValue.object().put("action", "catch_add").put("mode", "hold")
-                .build()).contains("contact_token"));
-        assertTrue(refused("tractor_group", JsonValue.object().put("action", "switch").put("switch", "arm")
-                .build()).contains("on"));
+        assertEquals(new CommandPayload.TractorAutoCatchPayload(0L, 2, Optional.empty()), submitted(
+                "tractor_mode", JsonValue.object().put("mode", "uncatch").put("slot", 2).build(),
+                StationCommandKinds.TRACTOR_AUTO_CATCH).payload());
+        assertTrue(refused("tractor_mode", JsonValue.object().put("mode", "catch_hold").build())
+                .contains("contact_token"));
+        assertTrue(refused("tractor_mode", JsonValue.object().put("mode", "arm").build()).contains("on"));
+        assertTrue(refused("tractor_mode", JsonValue.object().put("mode", "uncatch").build()).contains("slot"));
         assertTrue(tool("tractor_mode").descriptor().parameters().toJson().contains("\"maximum\":12"),
                 "twelve emitters can be named");
     }

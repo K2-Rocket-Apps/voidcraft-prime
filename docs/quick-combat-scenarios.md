@@ -253,11 +253,14 @@ exactly as a player would (`ScriptedCrew.tractor`, through `TractorPresets` and 
 
 1. **Port, at the Bastion: `REFUSED TARGET_SHIELDED`.** A beam does not reach through a holding face.
 2. **Ahead, at the Corvette:** the gunner eases the forward beam to 10 % strength, it latches, the
-   corvette's pilot runs on the main engine, and the beam **breaks `OVERSTRAINED`**; the Tug's board
+   corvette's pilot strains against it at 5 % throttle for 5 s, then opens the throttle and runs, and the beam
+   **breaks `OVERSTRAINED`** about 6 s after she first pulled; the Tug's board
    shows `TRACTOR BEAM LOST`. Why a light hold: at full strength a standard beam's force cap is the
    lighter hull's mass at the Helm stick's own 20 m/s², so it can hold anything a pilot can accelerate —
    a runner at full strength leaves by range (`OUT_OF_RANGE` at 105.6 m) before the soft spring asks
-   more than the cap. Both ships then brake and come to rest.
+   more than the cap. Both pilots then press ALL STOP and both ships come to rest; in `voidcraft:space` the Tug
+   must also be level and still (under 0.003 rad/s) before the tow, since nothing but her own thrusters stops
+   the turn the yank left her with, and there she is built with twelve more maneuvering thrusters so they can.
 3. **Astern, the tow:** HOLD latches the Drone; PULL reels it in to the 12 m standoff; the Tug's pilot
    flies a Helm burn with it held and the Drone follows; PUSH reels it out until the beam lets go
    **`PUSHED_CLEAR`** at the push range (86.4 m).
