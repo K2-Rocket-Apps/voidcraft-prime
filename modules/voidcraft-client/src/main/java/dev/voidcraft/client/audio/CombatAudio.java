@@ -615,26 +615,58 @@ public final class CombatAudio {
      * @return the latch to play, or empty when the viewer has muted audio
      */
     public static Optional<CuePlay> tractorEngage(AccessibilityConfig config) {
-        return play(CombatCue.TRACTOR_ENGAGE, 1.0, NATURAL_PITCH, config);
+        return play(CombatCue.TRACTOR_LATCH, 1.0, NATURAL_PITCH, config);
+    }
+
+    /** How long {@link CombatCue#TRACTOR_CHARGE} takes to its end at pitch 1, ticks. */
+    public static final int TRACTOR_CHARGE_TICKS = 60;
+
+    /**
+     * An emitter beginning to charge.
+     *
+     * @param ticks how long it will charge
+     * @param quick whether it is the quick start's one second
+     * @param config the viewer's accessibility settings
+     * @return the charge to play, slowed or hurried to end as the beam fires; empty when the viewer has muted audio
+     */
+    public static Optional<CuePlay> tractorCharge(int ticks, boolean quick, AccessibilityConfig config) {
+        if (quick) {
+            return play(CombatCue.TRACTOR_CHARGE_QUICK, 1.0, NATURAL_PITCH, config);
+        }
+        double pitch = Math.max(0.5, Math.min(2.0, TRACTOR_CHARGE_TICKS / (double) Math.max(1, ticks)));
+        return play(CombatCue.TRACTOR_CHARGE, 1.0, (float) pitch, config);
     }
 
     /**
      * A tractor beam ending.
      *
-     * <p>Only a beam that <em>broke</em> — overload, range, occlusion, a shield, power, heat, a
-     * destroyed emitter or target — snaps. A crew releasing its own beam, or a push carrying its
-     * target clear, is a deliberate end and is silent, for the reason a lock-lost cue is not raised
-     * for a crew's own undesignation: an alarm that also sounds for what the crew just chose to do is
-     * one they learn to ignore.
+     * <p>A beam that <em>broke</em> &mdash; overload, range, occlusion, a shield, power, heat, a destroyed emitter or
+     * target &mdash; snaps. A crew letting go, or a push that carried its target clear, has a soft sound of its own.
      *
      * @param broke whether the server ended the link on a fault, rather than on its crew's release
      *     or a completed push
      * @param config the viewer's accessibility settings
-     * @return the snap to play, or empty for a deliberate end or when the viewer has muted audio
+     * @return the snap or the release to play, or empty when the viewer has muted audio
      */
     public static Optional<CuePlay> tractorEnd(boolean broke, AccessibilityConfig config) {
         Objects.requireNonNull(config, "config");
-        return broke ? play(CombatCue.TRACTOR_BREAK, 1.0, NATURAL_PITCH, config) : Optional.empty();
+        return play(broke ? CombatCue.TRACTOR_SNAP : CombatCue.TRACTOR_RELEASE, 1.0, NATURAL_PITCH, config);
+    }
+
+    /**
+     * One of the tractor's one-shots (tractor v2): the boot, fire, latch, strain, snap, trip, power down, close or
+     * release. The charge is {@link #tractorCharge}, which is timed to end as the beam fires.
+     *
+     * @param cue a tractor one-shot
+     * @param config the viewer's accessibility settings
+     * @return the cue to play, or empty when the viewer has muted audio
+     */
+    public static Optional<CuePlay> tractorCue(CombatCue cue, AccessibilityConfig config) {
+        Objects.requireNonNull(cue, "cue");
+        if (!cue.name().startsWith("TRACTOR_") || cue.looping()) {
+            throw new IllegalArgumentException("not a tractor one-shot: " + cue);
+        }
+        return play(cue, 1.0, NATURAL_PITCH, config);
     }
 
     /**

@@ -388,10 +388,6 @@ def shell_feed(a, b, colours):
     return colours.recess if b in (0, 5) else kit.shift((196, 150, 74), 24 if b == 1 else -30 if a % 2 else 0)
 
 
-def coil_windings(a, b, colours):
-    return kit.shift((176, 104, 62), 22 if b == 0 else 0) if a % 2 == 0 else colours.recess
-
-
 def pressure_ribs(a, b, colours):
     return kit.shift(colours.mark_dark, 20) if a % 3 == 1 else kit.shift(colours.dark, 16 if a % 3 == 0 else 0)
 
@@ -810,43 +806,6 @@ def capacitor(s):
     return kit.shift(ST.steel, 0) if math.floor(s.z) % 2 else ST.recess
 
 
-def tractor_emitter(grade):
-    """A claw of light: prongs round a lens, reaching over it to pull."""
-    at = (8, 9)
-    if grade == SUPER:
-        build = cased("tractor_emitter", grade, coil_windings, bay=(3, 5, 13, 13))
-        build.box((4, 5, -1), (12, 13, 3), ring_face(at, 2, 4, SC.steel), "ring")
-        build.lamp((6, 7, -2), (10, 11, -1), SC.mark, SC.core, "lens", paint=lens(SC))
-        for i, (side, angle) in enumerate(((1, 0), (-1, 45), (-1, -45))):
-            prong(build, at, side, angle, 3.5, 6, -3, SC, f"prong {i + 1}", 1.5)
-        return build
-    build = cased("tractor_emitter", grade, coil_windings, bay=(4, 5, 12, 13), without=(*SIDE_RAILS, "rail"))
-    drum(build, at, 5, -2, 3, ring_face(at, 3, 5, ST.steel), "ring")
-    build.box((5, 6, -4), (11, 12, -2), ring_face(at, 2, 3, ST.plate), "ring")
-    build.lamp((6, 7, -5), (10, 11, -4), ST.mark, ST.core, "lens", paint=lens(ST))
-    for i, (side, angle) in enumerate(itertools.product((1, -1), (45, -45))):
-        prong(build, at, side, angle, 4, 7, -5, ST, f"prong {i + 1}", 1.25)
-    return build
-
-
-def prong(build, middle, side, angle, inner, outer, z, colours, name, half):
-    """One finger of a claw: an arm out from the ring, and a bright tip bent in over the lens. Only the arm's back, which
-    is on the block, is left out: the tip hangs clear of everything, so all six of its faces can be seen."""
-    x, y = middle
-    turn = {"turn": ("z", angle, (x, y, 0)), "cull": "north"} if angle else {}
-
-    def span(a, b):
-        return (y + a, y + b) if side > 0 else (y - b, y - a)
-
-    low, high = span(inner, outer)
-    build.box((x - half, low, z), (x + half, high, 0), metal(colours.plate, 6, bevel=22), name,
-              **{**turn, **({"skip": ("south",)} if angle else {})})
-    low, high = span(inner - 1, inner + 1)
-    return build.box((x - 0.75, low, z - 1), (x + 0.75, high, z), metal(colours.trim, 7), name, **turn)
-
-
-# ------------------------------------------------------------------------------- blocks that never turn
-
 def pod(family, grade, roof=None, body=None, brow=True, bay=None, back=None, wall=None):
     """The class's casing for a block that never turns, in fewer boxes than the shared one so that every wall can carry a
     working part: one belt a wall with the class band on it, supercapital's brow, and strategic's rails drawn flat.
@@ -1233,15 +1192,14 @@ def framed(inside):
 
 # Each family, what its working part is, and how many of them the supercapital and the strategic part have.
 DRAWN = {draw.__name__: draw for draw in (
-    beam_mount, phaser_array, launcher_mount, pointdefense_mount, nullstar_launcher, spinal_mount, tractor_emitter,
-    shield_emitter, launcher_magazine, decoy_launcher, jammer_array, hull_field_emitter, cloaking_device)}
+    beam_mount, phaser_array, launcher_mount, pointdefense_mount, nullstar_launcher, spinal_mount, shield_emitter,
+    launcher_magazine, decoy_launcher, jammer_array, hull_field_emitter, cloaking_device)}
 # What each family works with, and how many of it a supercapital and a strategic part have.
 WORKING = {
     "beam_mount": ("muzzle ring", 1, 2), "phaser_array": ("emitter strip", 2, 3), "launcher_mount": ("tube", 2, 4),
     "pointdefense_mount": ("barrel", 4, 8), "nullstar_launcher": ("clamp", 4, 8), "spinal_mount": ("rail", 2, 4),
-    "tractor_emitter": ("prong", 3, 4), "shield_emitter": ("ring", 2, 3), "launcher_magazine": ("rack", 2, 3),
-    "decoy_launcher": ("row", 2, 3), "jammer_array": ("aerial", 3, 6), "hull_field_emitter": ("crystal", 1, 2),
-    "cloaking_device": ("frame", 2, 3)}
+    "shield_emitter": ("ring", 2, 3), "launcher_magazine": ("rack", 2, 3), "decoy_launcher": ("row", 2, 3),
+    "jammer_array": ("aerial", 3, 6), "hull_field_emitter": ("crystal", 1, 2), "cloaking_device": ("frame", 2, 3)}
 
 
 def builds():

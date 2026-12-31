@@ -272,9 +272,12 @@
 -keep class dev.voidcraft.model.station.CommandPayload$TargetReleasePayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$TargetSelectionPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$TargetTracksPayload { *; }
+-keep class dev.voidcraft.model.station.CommandPayload$TractorAutoCatchPayload { *; }
+-keep class dev.voidcraft.model.station.CommandPayload$TractorAutoLevelPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$TractorLengthPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$TractorModePayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$TractorStrengthPayload { *; }
+-keep class dev.voidcraft.model.station.CommandPayload$TractorSwitchPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$TransportWindowAnswerPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$TransportWindowPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$TransportWindowPolicyPayload { *; }
@@ -314,6 +317,8 @@
 -keep class dev.voidcraft.model.targeting.HullArea { *; }
 -keep class dev.voidcraft.model.targeting.TargetSystem { *; }
 -keep class dev.voidcraft.model.tractor.TractorAim { *; }
+-keep class dev.voidcraft.model.tractor.TractorAutoLevel { *; }
+-keep class dev.voidcraft.model.tractor.TractorEmitterSwitch { *; }
 -keep class dev.voidcraft.model.tractor.TractorMode { *; }
 -keep class dev.voidcraft.model.transporter.InhibitorMode { *; }
 -keep class dev.voidcraft.model.viewscreen.ViewerRequest { *; }
@@ -375,7 +380,11 @@
 -keepclassmembernames class dev.voidcraft.contract.tactical.MagazineReadiness { <fields>; <methods>; }
 -keepclassmembernames class dev.voidcraft.contract.tactical.PointDefenseMountReadiness { <fields>; <methods>; }
 -keepclassmembernames class dev.voidcraft.contract.tactical.TacticalReadinessProjection { <fields>; <methods>; }
+-keepclassmembernames class dev.voidcraft.contract.tactical.TractorCatchReadiness { <fields>; <methods>; }
+-keepclassmembernames class dev.voidcraft.contract.tactical.TractorCycleReadiness { <fields>; <methods>; }
 -keepclassmembernames class dev.voidcraft.contract.tactical.TractorEmitterReadiness { <fields>; <methods>; }
+-keepclassmembernames class dev.voidcraft.contract.tactical.TractorGroupReadiness { <fields>; <methods>; }
+-keepclassmembernames class dev.voidcraft.contract.tactical.TractorShipReadiness { <fields>; <methods>; }
 -keepclassmembernames class dev.voidcraft.contract.tactical.WeaponMountReadiness { <fields>; <methods>; }
 -keepclassmembernames class dev.voidcraft.model.alert.ShipAlertSubject { <fields>; <methods>; }
 -keepclassmembernames class dev.voidcraft.model.bridge.BridgeAlert { <fields>; <methods>; }
@@ -429,6 +438,7 @@
 -keepnames class dev.voidcraft.adapter.fabric.client.bridge.ScienceConsoleScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.bridge.TacticalConsoleScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.bridge.TacticalHoloScreen
+-keepnames class dev.voidcraft.adapter.fabric.client.bridge.TractorHoloScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.bugreport.BugRecorderScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.computer.ComputerStationScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.computer.LumenOverlayScreen
@@ -447,6 +457,7 @@
 -keepnames class dev.voidcraft.adapter.fabric.client.scenario.DevSettingsScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.scenario.ScenarioCastScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.scenario.ScenarioPickerScreen
+-keepnames class dev.voidcraft.adapter.fabric.client.tractor.look.TractorFilmPicker
 -keepnames class dev.voidcraft.adapter.fabric.client.transit.TurboliftScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.transporter.CommunicatorScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.transporter.TransporterConsoleScreen

@@ -192,7 +192,8 @@ public final class TacticalReadinessCoordinator {
                             : TacticalReadinessProjection.unarmed();
                     return rows.rows().isEmpty() && rows.omitted() == 0
                             ? armament
-                            : armament.withTractors(rows.rows(), rows.omitted(), rows.omittedHolding());
+                            : armament.withTractors(rows.rows(), rows.omitted(), rows.omittedHolding(),
+                                    rows.strip());
                 });
                 if (report.equals(delivered.get(key))) {
                     continue;

@@ -147,7 +147,12 @@ final class ClientAssetCompletenessTest {
     // ADR-0189's engine sounds raised it to 4480 KiB: sixteen files under sounds/engine/ (four 4-second loops, the
     // ignites, the surge, the cuts, three puffs and two coughs; about 332 KiB, scripts/render-engine-sounds.py) in
     // place of the 18 KiB engine loop they replaced. The 152 files total about 4396 KiB.
-    private static final long MAX_TOTAL_SOUND_BYTES = 4480 * 1024;
+    // The tractor's own sounds raised it to 4864 KiB: fifteen files (about 365 KiB, tools/tractor/render_sounds.py) in
+    // place of the three (37 KiB) of ADR-0072, and AX-07's, which were already here. All of them total about 4782 KiB.
+    // The rest of the tractor films' effects raised it to 4992 KiB: nine more files (about 161 KiB: the seek, the lock,
+    // the alarm, a hot emitter, the second hum, the tow and a held ship's engines), so that every effect of the films
+    // is in the game. The owner asked for all of them, and sounds here are not squeezed to fit: about 4943 KiB now.
+    private static final long MAX_TOTAL_SOUND_BYTES = 4992 * 1024;
 
     // AX-07 uses local player sounds outside CombatCue. Its twenty files total 157,432 bytes.
     // Keep a separate ceiling so these files cannot consume the combat cue sets' remaining headroom.

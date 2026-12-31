@@ -189,6 +189,10 @@ class StationCommandBusTest {
         bus.register(new RecordingHandler(StationCommandKinds.SENSOR_SCAN_TARGET));
         bus.register(new RecordingHandler(StationCommandKinds.SENSOR_SET_SCAN_FOCUS));
         bus.register(new RecordingHandler(StationCommandKinds.POWER_RELEASE_LIFE_SUPPORT_LOCK));
+        bus.register(new RecordingHandler(StationCommandKinds.TRACTOR_SET_SWITCH));
+        bus.register(new RecordingHandler(StationCommandKinds.TRACTOR_SET_AUTO_LEVEL));
+        bus.register(new RecordingHandler(StationCommandKinds.TRACTOR_GROUP));
+        bus.register(new RecordingHandler(StationCommandKinds.TRACTOR_AUTO_CATCH));
         bus.register(new RecordingHandler(StationCommandKinds.NAV_INTERCEPT));
         bus.register(new RecordingHandler(StationCommandKinds.NAV_SET_ROUTE));
         bus.register(new RecordingHandler(StationCommandKinds.WEAPON_SET_ENGAGE_ALL));
@@ -531,6 +535,10 @@ class StationCommandBusTest {
             narrowBus.register(new RecordingHandler(StationCommandKinds.SENSOR_SCAN_TARGET));
             narrowBus.register(new RecordingHandler(StationCommandKinds.SENSOR_SET_SCAN_FOCUS));
             narrowBus.register(new RecordingHandler(StationCommandKinds.POWER_RELEASE_LIFE_SUPPORT_LOCK));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.TRACTOR_SET_SWITCH));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.TRACTOR_SET_AUTO_LEVEL));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.TRACTOR_GROUP));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.TRACTOR_AUTO_CATCH));
             narrowBus.register(new RecordingHandler(StationCommandKinds.NAV_INTERCEPT));
             narrowBus.register(new RecordingHandler(StationCommandKinds.NAV_SET_ROUTE));
             narrowBus.register(new RecordingHandler(StationCommandKinds.WEAPON_SET_ENGAGE_ALL));

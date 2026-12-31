@@ -75,7 +75,7 @@ FAMILIES = (
     "shield_emitter", "search_array", "survey_array", "fire_control_array",
     "structural_scanner",
     "life_support_unit", "jammer_array", "decoy_launcher",
-    "gravity_generator", "warp_coil", "tractor_emitter",
+    "gravity_generator", "warp_coil",
     "hull_field_emitter", "cloaking_device",
     "transporter_core", "pattern_buffer", "transporter_inhibitor", "holo_projector",
 )
@@ -92,8 +92,7 @@ OWN_MODELS = (
     "transporter_core", "transporter_inhibitor", "pattern_buffer", "holo_projector",
     # scripts/render-five-class-weapons.py
     "beam_mount", "phaser_array", "pointdefense_mount", "launcher_mount", "nullstar_launcher", "spinal_mount",
-    "launcher_magazine", "decoy_launcher", "jammer_array", "tractor_emitter", "shield_emitter", "hull_field_emitter",
-    "cloaking_device",
+    "launcher_magazine", "decoy_launcher", "jammer_array", "shield_emitter", "hull_field_emitter", "cloaking_device",
     # scripts/render-five-class-flak.py, turrets and all
     "flak_cannon",
 )

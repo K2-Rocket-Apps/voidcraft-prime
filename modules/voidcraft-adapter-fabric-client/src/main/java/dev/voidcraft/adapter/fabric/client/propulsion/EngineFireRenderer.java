@@ -8,6 +8,7 @@ import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.voidcraft.adapter.fabric.client.propulsion.EngineShaders.Part;
+import dev.voidcraft.adapter.fabric.client.render.EvenNoise;
 import dev.voidcraft.adapter.fabric.client.render.LightLayer;
 import dev.voidcraft.client.propulsion.ThrusterPlumeGeometry;
 import dev.voidcraft.model.propulsion.ThrusterPlumeStyle;
@@ -15,7 +16,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import net.minecraft.client.renderer.ShaderInstance;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import org.joml.Matrix4f;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
@@ -40,7 +40,6 @@ final class EngineFireRenderer {
     static final int MOST_LAMPS = 16;
 
     private static VertexBuffer box;
-    private static DynamicTexture noise;
 
     private EngineFireRenderer() {
     }
@@ -152,7 +151,7 @@ final class EngineFireRenderer {
         ShaderInstance shader = EngineShaders.get(part);
         shader.setSampler("Scene", layer.scene());
         shader.setSampler("Depth", layer.depth());
-        shader.setSampler("Noise", noise());
+        shader.setSampler("Noise", EvenNoise.id());
         shader.safeGetUniform("Screen").set((float) layer.width(), (float) layer.height());
         shader.safeGetUniform("Time").set(seconds);
         shader.safeGetUniform("Calm").set(calm ? 1.0f : 0.0f);
@@ -286,27 +285,6 @@ final class EngineFireRenderer {
             flat[i] = all.get(i);
         }
         return flat;
-    }
-
-    /** Even noise, the green the red of 37 across and 17 down: two layers of a solid noise in one look. */
-    private static int noise() {
-        if (noise == null) {
-            java.util.Random random = new java.util.Random(5);
-            byte[] red = new byte[256 * 256];
-            random.nextBytes(red);
-            noise = new DynamicTexture(256, 256, false);
-            for (int y = 0; y < 256; y++) {
-                for (int x = 0; x < 256; x++) {
-                    int next = red[(y - 17 & 255) * 256 + (x - 37 & 255)] & 255;
-                    noise.getPixels().setPixelRGBA(x, y, 0xFF000000 | next << 8 | red[y * 256 + x] & 255);
-                }
-            }
-            noise.upload();
-            noise.setFilter(true, false);
-            GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL11.GL_REPEAT);
-            GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL11.GL_REPEAT);
-        }
-        return noise.getId();
     }
 
     private static void vector(ShaderInstance shader, String name, Vector3d v) {

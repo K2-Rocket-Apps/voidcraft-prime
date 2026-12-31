@@ -259,8 +259,8 @@ STANDARD; a graded block is one more rule when component classes land.
 
 The three `CombatCue`s (`TRACTOR_ENGAGE`, `TRACTOR_LOOP`, `TRACTOR_BREAK`) are the issue's scope, but
 their receiver — the beam packet — is T5's. They are registered, captioned, budgeted and gated now,
-with `CombatAudio` already deciding that a crew's release and a completed push are silent, and are
-recorded on `CombatCue` and in `docs/combat-audio.md` as the one exception to "only cues with a
+with `CombatAudio` already deciding that a crew's release and a completed push do not snap (silent then;
+since tractor v2, 2026-12, they play `TRACTOR_RELEASE`), and are recorded on `CombatCue` and in `docs/combat-audio.md` as the one exception to "only cues with a
 committed call site are members". T5 adds only the call site — and has, in
 [ADR-0073](0073-tractor-beam-presentation.md) (issue #277), so the exception is closed.
 

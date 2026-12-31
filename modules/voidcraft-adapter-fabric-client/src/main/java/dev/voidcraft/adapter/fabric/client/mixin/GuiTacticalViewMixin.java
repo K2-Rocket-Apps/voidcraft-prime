@@ -16,7 +16,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * Issue #505 (ADR-0135 Amendment 3, B6): while the holographic Tactical console shows its View page, the view out is
  * the console's own glass, so the game's hotbar, experience bar, held item's name, crosshair and action-bar line are
  * not drawn, as for the command seat's HUD (GuiSeatMixin). The action-bar message is hidden, not cleared: it runs
- * out on its own timer as ever, and one still due when the page closes is shown. Health and air are left alone. The
+ * out on its own timer as ever, and one still due when the page closes is shown. The tractor movie is a picture of
+ * its own in the same way. Health and air are left alone. The
  * other pages cover the window.
  *
  * <p>The Warp camera's picture is a film and holds every key the hotbar shows (WarpViewInput), so it is bare the same
@@ -33,7 +34,8 @@ public abstract class GuiTacticalViewMixin {
     private int voidcraft$heldOverlayTime = -1;
 
     private static boolean voidcraft$tacticalView() {
-        return TacticalHoloScreen.showsView(Minecraft.getInstance().screen) || WarpCamera.on();
+        return TacticalHoloScreen.showsView(Minecraft.getInstance().screen) || WarpCamera.on()
+                || dev.voidcraft.adapter.fabric.client.tractor.look.TractorCamera.on();
     }
 
     @Inject(method = "render", at = @At("HEAD"))

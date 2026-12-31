@@ -92,6 +92,9 @@ class CrewCodecTest {
             // names it, so this is additive and only the pin moved (aWarpFactorOrderRoundTrips).
             // ADR-0016 Amendment 1 adds the LifeSupportLockReleasePayload variant (no components), additive in the
             // same way. Each branch moved the pin for its own variant; this is the pin of the two together.
+            // Tractor v2 adds TractorSwitchPayload and TractorAutoLevelPayload (and the TractorEmitterSwitch and
+            // TractorAutoLevel enums they name), additive in the same way, and then TractorAutoCatchPayload (a
+            // long, an int and an optional TractorMode), additive too.
             // The v4 shape (targeting, warp and life support variants) and ADR-0186/0187's variants merged: the pin of
             // both sides together.
             // ADR-0186 adds the InterceptPayload variant (one int, a warp scan handle): written by its simple name,
@@ -101,7 +104,9 @@ class CrewCodecTest {
             // ADR-0187 D18 appends AutomationSwitch.WARP_FOLLOW_PURSUIT and WARP_FOLLOW_ENGAGE (carried by an
             // automation edit's SetSwitch): written by name, and no old file names them, so this is additive and only
             // the pin moved (aWarpFollowSwitchOrderRoundTrips). The switches' commit left the pin behind.
-            "8003f89d5276d8e5e2633acd88a980bcd330dfad004922f36246989a557703ea";
+            // Tractor v2, v4 and ADR-0186/0187 were each pinned on their own branches; this is the pin of
+            // them all together (each only added variants and constants).
+            "3b136aa565ca6ab7ea173857643eb445cf50670fb005a8a6256fcc0311460a37";
 
     /**
      * The shape of {@link CrewIdentities}: two longs. Kept on its own pin and {@link CrewCodec#IDENTITIES_VERSION}

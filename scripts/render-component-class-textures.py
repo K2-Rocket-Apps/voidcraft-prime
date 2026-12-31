@@ -62,7 +62,6 @@ FAMILIES = {
     "decoy_launcher": BOTH,
     "gravity_generator": (CAPITAL,),
     "phaser_array": BOTH,
-    "tractor_emitter": BOTH,
     "fire_control_array": BOTH,
     "structural_scanner": BOTH,
 }

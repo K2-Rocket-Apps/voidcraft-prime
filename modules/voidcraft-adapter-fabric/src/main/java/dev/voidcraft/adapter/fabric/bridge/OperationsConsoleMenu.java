@@ -50,9 +50,13 @@ public final class OperationsConsoleMenu extends AbstractContainerMenu implement
         return emitterPage.get(0);
     }
 
-    /** Page starts at zero and wraps over pairs, never going beyond the reported emitters. */
+    /**
+     * Page starts at zero and wraps over pairs, never going beyond the reported emitters: all twelve an Operations
+     * report carries, so T7 to T12 can be ordered alone too (the cap was six, from before tractor v2).
+     */
     static int nextPage(int currentPage, int emitterCount) {
-        int pages = Math.max(1, (Math.min(6, Math.max(0, emitterCount)) + 1) / 2);
+        int pages = Math.max(1, (Math.min(dev.voidcraft.contract.tactical.TacticalReadinessProjection.MAXIMUM_TRACTORS,
+                Math.max(0, emitterCount)) + 1) / 2);
         return (Math.max(0, currentPage) + 1) % pages;
     }
 

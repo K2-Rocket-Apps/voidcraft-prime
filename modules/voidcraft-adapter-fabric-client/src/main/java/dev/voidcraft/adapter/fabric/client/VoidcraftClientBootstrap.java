@@ -199,6 +199,8 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         // ADR-0073's tractor beam channel: the receiver holds each ship's authoritative beams and plays
         // the latch and break cues the store reports; the renderer draws the same store.
         TractorBeamClientNetworking.registerAll();
+        // Tractor v2: every emitter's phase and progress, and the group events the cinematic cuts on.
+        dev.voidcraft.adapter.fabric.client.tractor.TractorEmitterClientState.registerAll();
         TractorBeamRenderer.registerAll();
         // Issue #26's guided-weapon channels. ProjectileBroadcast gates every send on
         // ServerPlayNetworking.canSend, which is true only once a client has declared a receiver on
@@ -245,6 +247,7 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         ShipSoundscapeClient.registerAll();
         EngineSoundClient.registerAll();
         TractorLoopClient.registerAll();
+        dev.voidcraft.adapter.fabric.client.audio.TractorSoundClient.registerAll();
         // ADR-0152 Amendment 17: a transporter core's hum, scan and charge, and a part's failure spark.
         dev.voidcraft.adapter.fabric.client.audio.TransporterLoopClient.registerAll();
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
@@ -281,6 +284,7 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
             PointDefenseClientState.advanceTick();
             ThrusterPlumeClientState.advanceTick();
             TractorBeamClientState.advanceTick();
+            dev.voidcraft.adapter.fabric.client.tractor.TractorEmitterClientState.advanceTick();
             // Issue #163's lock animation: eases displayed values towards published ones and
             // nothing else. It cannot change a lock; only a received report does.
             ScienceClientState.advanceTick();
@@ -297,6 +301,7 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
             EngineSoundClient.tick(client);
             ShipSoundscapeClient.tick(client);
             TractorLoopClient.tick(client);
+            dev.voidcraft.adapter.fabric.client.audio.TractorSoundClient.tick(client);
             // Issue #160's venting presentation: advances the particle budget's own tick clock and
             // spawns this tick's directional venting particles for every ship with known
             // decompression state, reading DecompressionClientState fresh each tick so a sealed or

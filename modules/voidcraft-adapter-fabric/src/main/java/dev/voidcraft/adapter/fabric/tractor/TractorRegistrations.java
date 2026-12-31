@@ -4,6 +4,7 @@ import dev.voidcraft.adapter.fabric.content.ComponentClassStats;
 import dev.voidcraft.model.component.ComponentGrade;
 import net.fabricmc.fabric.api.item.v1.FabricItemSettings;
 import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
+import net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -11,6 +12,7 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
 
@@ -26,15 +28,29 @@ import net.minecraft.world.level.material.MapColor;
 public final class TractorRegistrations {
 
     /** The standard tractor emitter block. */
-    public static final Block TRACTOR_EMITTER_BLOCK = emitter(3.5f, 10.0f, ComponentGrade.STANDARD);
+    public static final Block TRACTOR_EMITTER_BLOCK = new TractorEmitterBlock(
+            properties(3.5f, 10.0f), ComponentClassStats.tractorEmitter(ComponentGrade.STANDARD));
 
     /** The light tractor emitter block, softer to break like a light mount. */
-    public static final Block TRACTOR_EMITTER_LIGHT_BLOCK = emitter(2.5f, 8.0f, ComponentGrade.LIGHT);
+    public static final Block TRACTOR_EMITTER_LIGHT_BLOCK =
+            new TractorEmitterBlock(properties(2.5f, 8.0f), ComponentClassStats.tractorEmitter(ComponentGrade.LIGHT));
 
     /** The capital tractor emitter block, harder to break like a capital mount. */
-    public static final Block TRACTOR_EMITTER_CAPITAL_BLOCK = emitter(5.0f, 15.0f, ComponentGrade.CAPITAL);
-    public static final Block TRACTOR_EMITTER_SUPERCAPITAL_BLOCK = emitter(5.0f, 15.0f, ComponentGrade.SUPERCAPITAL);
-    public static final Block TRACTOR_EMITTER_STRATEGIC_BLOCK = emitter(5.0f, 15.0f, ComponentGrade.STRATEGIC);
+    public static final Block TRACTOR_EMITTER_CAPITAL_BLOCK = new TractorEmitterBlock(
+            properties(5.0f, 15.0f), ComponentClassStats.tractorEmitter(ComponentGrade.CAPITAL));
+    public static final Block TRACTOR_EMITTER_SUPERCAPITAL_BLOCK = new TractorEmitterBlock(
+            properties(5.0f, 15.0f), ComponentClassStats.tractorEmitter(ComponentGrade.SUPERCAPITAL));
+    public static final Block TRACTOR_EMITTER_STRATEGIC_BLOCK = new TractorEmitterBlock(
+            properties(5.0f, 15.0f), ComponentClassStats.tractorEmitter(ComponentGrade.STRATEGIC));
+
+    /**
+     * The one drawing-only block entity type of all five emitter classes (tractor v2, picture plan P1), registered as
+     * {@code voidcraft:tractor_emitter}.
+     */
+    public static final BlockEntityType<TractorEmitterBlockEntity> EMITTER_BLOCK_ENTITY =
+            FabricBlockEntityTypeBuilder.create(TractorEmitterBlockEntity::new,
+                    TRACTOR_EMITTER_LIGHT_BLOCK, TRACTOR_EMITTER_BLOCK, TRACTOR_EMITTER_CAPITAL_BLOCK,
+                    TRACTOR_EMITTER_SUPERCAPITAL_BLOCK, TRACTOR_EMITTER_STRATEGIC_BLOCK).build();
 
     private TractorRegistrations() {
     }
@@ -53,6 +69,8 @@ public final class TractorRegistrations {
         registerItem(TractorIds.TRACTOR_EMITTER_CAPITAL, TRACTOR_EMITTER_CAPITAL_BLOCK);
         registerItem(TractorIds.TRACTOR_EMITTER_SUPERCAPITAL, TRACTOR_EMITTER_SUPERCAPITAL_BLOCK);
         registerItem(TractorIds.TRACTOR_EMITTER_STRATEGIC, TRACTOR_EMITTER_STRATEGIC_BLOCK);
+        Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, TractorIds.TRACTOR_EMITTER, EMITTER_BLOCK_ENTITY);
+        TractorEmitterBlockEntityUpgrade.register();
         ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.REDSTONE_BLOCKS).register(entries -> {
             entries.accept(TRACTOR_EMITTER_LIGHT_BLOCK);
             entries.accept(TRACTOR_EMITTER_BLOCK);
@@ -66,11 +84,15 @@ public final class TractorRegistrations {
         Registry.register(BuiltInRegistries.ITEM, id, new BlockItem(block, new FabricItemSettings()));
     }
 
-    private static TractorEmitterBlock emitter(float strength, float resistance, ComponentGrade grade) {
-        return new TractorEmitterBlock(BlockBehaviour.Properties.of()
+    // Each field constructs its block directly, so CoscoBlockEntityBudgetTest can pair it with its id from source.
+    private static BlockBehaviour.Properties properties(float strength, float resistance) {
+        return BlockBehaviour.Properties.of()
                 .mapColor(MapColor.COLOR_LIGHT_BLUE)
                 .strength(strength, resistance)
                 .sound(SoundType.METAL)
-                .requiresCorrectToolForDrops(), ComponentClassStats.tractorEmitter(grade));
+                // Its block is a plate under what TractorLook draws, so the hull beside it has to be drawn too. Light
+                // goes into its cell for the same reason: in the dark, the hull round a narrow foot would be black.
+                .noOcclusion()
+                .requiresCorrectToolForDrops();
     }
 }

@@ -41,7 +41,14 @@ public final class BridgeClientRegistrations {
         MenuScreens.register(BridgeRegistrations.viewportMenuType(), BridgeViewportScreen::new);
         MenuScreens.register(BridgeRegistrations.viewscreenMenuType(), ViewscreenFullscreenScreen::new);
         MenuScreens.register(BridgeRegistrations.viewscreenConsoleMenuType(), ViewscreenConsoleScreen::new);
-        MenuScreens.register(BridgeRegistrations.operationsMenuType(), OperationsConsoleScreen::new);
+        // Tractor v2: the Operations console is the Tractor console. The ADR-0119 screen stays for one release, behind
+        // -Dvoidcraft.tractor.layout=classic, for anything that still clicks it by position.
+        MenuScreens.<dev.voidcraft.adapter.fabric.bridge.OperationsConsoleMenu,
+                AbstractContainerScreen<dev.voidcraft.adapter.fabric.bridge.OperationsConsoleMenu>>register(
+                BridgeRegistrations.operationsMenuType(), (menu, inventory, title) ->
+                        classicTractorConsole()
+                                ? new OperationsConsoleScreen(menu, inventory, title)
+                                : new TractorHoloScreen(menu, inventory, new TractorConsoleLink(menu)));
         BlockEntityRendererRegistry.register(
                 BridgeRegistrations.viewscreenBlockEntityType(), context -> new ViewscreenBlockEntityRenderer());
         BlockEntityRendererRegistry.register(
@@ -73,5 +80,13 @@ public final class BridgeClientRegistrations {
             OwnShipHull.release();
             ShipMonitorHull.release();
         }));
+    }
+
+    /** The system property that brings back ADR-0119's Operations screen in place of the Tractor console. */
+    static final String TRACTOR_LAYOUT_PROPERTY = "voidcraft.tractor.layout";
+
+    /** @return whether this session opens the classic Operations screen */
+    static boolean classicTractorConsole() {
+        return "classic".equalsIgnoreCase(System.getProperty(TRACTOR_LAYOUT_PROPERTY, "").trim());
     }
 }

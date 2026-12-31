@@ -684,6 +684,10 @@ final class ScenarioHarness {
         // ADR-0072, composed exactly as VoidcraftBootstrap composes it.
         tractors = new dev.voidcraft.domain.tractor.TractorSystem(
                 registry, dev.voidcraft.domain.tractor.TractorPowerPort.ofAllocation(allocation));
+        allocation.useTractorStandby(tractors::standsBy);
+        // Every harness ship is the server's own, so the v1 rule lets them catch each other.
+        tractors.useCatchConsent(dev.voidcraft.domain.tractor.TractorCatchConsent.ofOwners(
+                ship -> java.util.Optional.empty(), (ship, player) -> false));
         tractors.useLineOfFire(new dev.voidcraft.domain.tractor.TractorLineOfFire(
                 world.blocks(), world.locator(), world.state(), shields.fieldLookup()));
         tractors.useProtection(
@@ -892,8 +896,15 @@ final class ScenarioHarness {
                 registry, tractors, ObserverDirectory.ofLedger(knowledge)));
         stationBus.register(new dev.voidcraft.domain.station.TractorStrengthHandler(registry, tractors));
         stationBus.register(new dev.voidcraft.domain.station.TractorLengthHandler(registry, tractors));
+        stationBus.register(new dev.voidcraft.domain.station.TractorSwitchHandler(registry, tractors));
+        stationBus.register(new dev.voidcraft.domain.station.TractorAutoLevelHandler(tractors));
         stationBus.register(new dev.voidcraft.domain.station.TractorModeAllHandler(
                 tractors, ObserverDirectory.ofLedger(knowledge)));
+        stationBus.register(new dev.voidcraft.domain.station.TractorGroupHandler(
+                tractors, ObserverDirectory.ofLedger(knowledge)));
+        stationBus.register(new dev.voidcraft.domain.station.TractorAutoCatchHandler(
+                tractors, ObserverDirectory.ofLedger(knowledge),
+                dev.voidcraft.domain.station.TractorAutoCatchHandler.CatchTargets.ofSolutions(targetSolutions)));
         stationBus.register(new dev.voidcraft.domain.station.ViewerRequestHandler(viewerSelections));
         stationBus.register(new HelmThrottleHandler(helmCommands));
         stationBus.register(new dev.voidcraft.domain.station.HelmVerticalModeHandler(helmCommands));

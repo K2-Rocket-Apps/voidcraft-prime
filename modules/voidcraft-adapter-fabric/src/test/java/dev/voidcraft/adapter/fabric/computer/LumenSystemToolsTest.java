@@ -39,6 +39,10 @@ import dev.voidcraft.model.station.CommandTarget;
 import dev.voidcraft.model.station.StationCommandKind;
 import dev.voidcraft.model.station.StationCommandKinds;
 import dev.voidcraft.model.station.StationRoles;
+import dev.voidcraft.model.tractor.TractorAim;
+import dev.voidcraft.model.tractor.TractorAutoLevel;
+import dev.voidcraft.model.tractor.TractorEmitterSwitch;
+import dev.voidcraft.model.tractor.TractorMode;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -194,6 +198,43 @@ class LumenSystemToolsTest {
         assertEquals(new CommandPayload.TransporterStandbyPayload(5, true), submitted("transporter_standby",
                 JsonValue.object().put("standby", true).build(), StationCommandKinds.TRANSPORTER_SET_STANDBY)
                 .payload());
+    }
+
+    @Test
+    void tractorGroupPressesTheOperationsGroupKeys() {
+        CommandTarget ship = new CommandTarget.OnShip(SHIP);
+        ConsoleActionTool.Plan.Submit engage = submitted("tractor_group", JsonValue.object().put("action", "engage")
+                .put("mode", "tow").build(), StationCommandKinds.TRACTOR_GROUP);
+        assertEquals(ship, engage.target());
+        assertEquals(new CommandPayload.TractorModePayload(TractorMode.TOW, TractorAim.DESIGNATED), engage.payload());
+        assertEquals(new CommandPayload.TractorModePayload(TractorMode.RELEASE, TractorAim.DESIGNATED), submitted(
+                "tractor_group", JsonValue.object().put("action", "release").build(),
+                StationCommandKinds.TRACTOR_GROUP).payload());
+        assertEquals(new CommandPayload.TractorModePayload(TractorMode.RELEASE, TractorAim.BORESIGHT), submitted(
+                "tractor_group", JsonValue.object().put("action", "release_all").build(),
+                StationCommandKinds.TRACTOR_SET_MODE_ALL).payload());
+        ConsoleActionTool.Plan.Submit everyEmitter = submitted("tractor_group", JsonValue.object()
+                .put("action", "switch").put("switch", "stay_armed").put("on", true).build(),
+                StationCommandKinds.TRACTOR_SET_SWITCH);
+        assertEquals(ship, everyEmitter.target(), "no emitter named: the switch on every emitter aboard");
+        assertEquals(new CommandPayload.TractorSwitchPayload(TractorEmitterSwitch.STAY_ARMED, true),
+                everyEmitter.payload());
+        assertEquals(new CommandPayload.TractorAutoLevelPayload(TractorAutoLevel.MANUAL), submitted("tractor_group",
+                JsonValue.object().put("action", "level").put("level", "manual").build(),
+                StationCommandKinds.TRACTOR_SET_AUTO_LEVEL).payload());
+        assertEquals(new CommandPayload.TractorAutoCatchPayload(77L, 0, Optional.of(TractorMode.HOLD)), submitted(
+                "tractor_group", JsonValue.object().put("action", "catch_add").put("contact_token", 77)
+                        .put("mode", "hold").build(), StationCommandKinds.TRACTOR_AUTO_CATCH).payload());
+        assertEquals(new CommandPayload.TractorAutoCatchPayload(0L, 2, Optional.empty()), submitted(
+                "tractor_group", JsonValue.object().put("action", "catch_remove").put("slot", 2).build(),
+                StationCommandKinds.TRACTOR_AUTO_CATCH).payload());
+        assertTrue(refused("tractor_group", JsonValue.object().put("action", "engage").build()).contains("mode"));
+        assertTrue(refused("tractor_group", JsonValue.object().put("action", "catch_add").put("mode", "hold")
+                .build()).contains("contact_token"));
+        assertTrue(refused("tractor_group", JsonValue.object().put("action", "switch").put("switch", "arm")
+                .build()).contains("on"));
+        assertTrue(tool("tractor_mode").descriptor().parameters().toJson().contains("\"maximum\":12"),
+                "twelve emitters can be named");
     }
 
     @Test

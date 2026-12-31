@@ -32,12 +32,13 @@ public final class WarpInputGate {
     }
 
     /**
-     * Called by the camera whenever it opens or closes. Opening lets every held key go, as a screen does, and centres
-     * the fighter's stick; closing has the fighter wait for its keys to be let go before it flies on them again.
+     * Called by the Warp camera and the tractor movie whenever it opens or closes. Opening lets every held key go, as
+     * a screen does, and centres the fighter's stick; closing has the fighter wait for its keys to be let go before it
+     * flies on them again.
      *
      * @param open whether the view is open now
      */
-    static void viewChanged(boolean open) {
+    public static void viewChanged(boolean open) {
         switch (VIEW.view(open)) {
             case OPENED -> {
                 KeyMapping.releaseAll();

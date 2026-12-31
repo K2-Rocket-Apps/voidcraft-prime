@@ -61,9 +61,12 @@ class CaptureCastIntegrationTest {
                 .map(TractorLinkHook.Event::code)
                 .filter(code -> !code.equals(Optional.of(TractorFaultCode.NO_HULL_ON_LINE)))
                 .toList();
-        assertEquals(List.of(Optional.of(TractorFaultCode.OVERSTRAINED), Optional.of(TractorFaultCode.RELEASED_BY_CREW),
-                Optional.of(TractorFaultCode.RELEASED_BY_CREW), Optional.of(TractorFaultCode.TARGET_SHIELDED),
-                Optional.of(TractorFaultCode.TARGET_GONE)), ends, events.toString());
+        // Tractor v2: the light beam re-latches the corvette by itself once (auto re-latch, HOLD) and is torn off
+        // again at once, which is "can't hold her", CANT_HOLD.
+        assertEquals(List.of(Optional.of(TractorFaultCode.OVERSTRAINED), Optional.of(TractorFaultCode.CANT_HOLD),
+                Optional.of(TractorFaultCode.RELEASED_BY_CREW), Optional.of(TractorFaultCode.RELEASED_BY_CREW),
+                Optional.of(TractorFaultCode.TARGET_SHIELDED), Optional.of(TractorFaultCode.TARGET_GONE)), ends,
+                events.toString());
 
         List<CrewSeat> seats = run.context().crew().seats();
         manager.stop();

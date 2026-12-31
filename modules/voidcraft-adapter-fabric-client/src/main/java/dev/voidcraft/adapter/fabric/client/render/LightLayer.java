@@ -55,6 +55,7 @@ public final class LightLayer {
     private static final BlendMode VANILLA = new BlendMode(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA,
             GL14.GL_FUNC_ADD);
     private static final BlendMode OPAQUE = new BlendMode();
+    private static BufferBuilder corners;
     private static VertexBuffer whole;
 
     private static final ResourceLocation AFTER_SUNLIGHT = new ResourceLocation("voidcraft", "light_after_sunlight");
@@ -372,14 +373,18 @@ public final class LightLayer {
         world();
         blend(GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
         over.safeGetUniform("Mode").set(1.0f);
-        ClientLevel level = Minecraft.getInstance().level;
-        over.safeGetUniform("Day").set(level == null ? 0.0f : day(level.dimensionType().hasSkyLight(),
-                level.getSkyDarken(1.0f)));
+        over.safeGetUniform("Day").set(day());
         over.setSampler("Scene", scene());
         over.setSampler("Light", light.texture);
         over.setSampler("Near", glow[1].texture);
         over.setSampler("Wide", glow[3].texture);
         screen(over);
+    }
+
+    /** @return how light the day is where the player is: the light is laid over the world by it */
+    public static float day() {
+        ClientLevel level = Minecraft.getInstance().level;
+        return level == null ? 0.0f : day(level.dimensionType().hasSkyLight(), level.getSkyDarken(1.0f));
     }
 
     /**
@@ -413,12 +418,27 @@ public final class LightLayer {
 
     /** A mesh that stays on the card, three numbers a corner, three corners a triangle. */
     public static VertexBuffer triangles(float[] corners) {
-        BufferBuilder buffer = new BufferBuilder(corners.length * Float.BYTES);
-        buffer.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION);
+        BufferBuilder buffer = corners(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION);
         for (int i = 0; i < corners.length; i += 3) {
             buffer.vertex(corners[i], corners[i + 1], corners[i + 2]).endVertex();
         }
         return upload(buffer);
+    }
+
+    /**
+     * Where a mesh's corners are written on their way to the card, begun afresh. The game's builder never gives back
+     * the memory it takes, so there is one for all of them; it grows by itself.
+     */
+    public static BufferBuilder corners(VertexFormat.Mode mode, VertexFormat format) {
+        if (corners == null) {
+            corners = new BufferBuilder(1 << 16);
+        }
+        if (corners.building()) {
+            // What wrote the last one failed half way.
+            corners.discard();
+        }
+        corners.begin(mode, format);
+        return corners;
     }
 
     /** Puts a finished mesh on the card. */
