@@ -14,7 +14,10 @@ public final class ShipBand {
     private ShipBand() {
     }
 
+    /** Both horizontal ranges and the height range are half open. */
     public static boolean contains(int x, int y, int z) {
-        return y >= MIN_Y;
+        return y >= MIN_Y && y < MIN_Y + HEIGHT
+                && x >= ORIGIN_XZ - HALF && x < ORIGIN_XZ + HALF
+                && z >= ORIGIN_XZ - HALF && z < ORIGIN_XZ + HALF;
     }
 }
