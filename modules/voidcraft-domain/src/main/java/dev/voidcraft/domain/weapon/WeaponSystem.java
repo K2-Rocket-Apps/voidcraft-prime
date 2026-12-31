@@ -865,17 +865,17 @@ public final class WeaponSystem {
         if (hits.isEmpty()) {
             return none;
         }
-        BodyInterception.Result result = BodyInterception.distribute(
-                energy, hits.stream().map(EntityImpactPort.BodyHit::body).toList(), cutoff);
-        for (BodyInterception.Share share : result.shares()) {
-            try {
-                entities.commit(dimension, share, PersonnelEffect.LETHAL, from,
-                        provenance, true, false);
-            } catch (RuntimeException failed) {
-                recordEntityFailure();
-            }
-        }
-        return result;
+        return BodyInterception.distribute(energy, hits.stream().map(EntityImpactPort.BodyHit::body).toList(),
+                cutoff, share -> {
+                    try {
+                        boolean paid = entities.commit(dimension, share, PersonnelEffect.LETHAL, from,
+                                provenance, true, false);
+                        return paid || share.body().field().isEmpty();
+                    } catch (RuntimeException failed) {
+                        recordEntityFailure();
+                        return share.body().field().isEmpty();
+                    }
+                });
     }
 
     private void recordEntityFailure() {

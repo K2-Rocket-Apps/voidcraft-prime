@@ -669,6 +669,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        dev.voidcraft.adapter.fabric.personal.AegisServer.registerRule();
         VsShipAdapter.registerAttachments();
         initialize(net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir());
     }

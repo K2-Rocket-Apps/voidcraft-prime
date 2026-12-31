@@ -1139,7 +1139,11 @@ public final class DamageEngine implements ShipLifecycleListener {
         }
         List<BodyInterception.Share> personnel = pipeline.lastPersonnelShares();
         for (BodyInterception.Share share : personnel) {
-            personnelDrawn.merge(share.body().reservation(), share.absorbed(), Integer::sum);
+            // Only bodies use speculative reservations. Fields carry their exact capacity into preflight.
+            // An earlier rollback must leave a later crossing intact even if it reserved the entire field.
+            if (share.body().field().isEmpty()) {
+                personnelDrawn.merge(share.body().reservation(), share.absorbed(), Integer::sum);
+            }
         }
         return DamageResult.of(new Resolved(
                 queued, bound, planned.orElseThrow(), shieldHit, shieldImpact, fieldImpact, personnel));

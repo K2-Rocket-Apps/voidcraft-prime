@@ -81,6 +81,35 @@ class ProjectorTest {
         }
     }
 
+    @Test void overlappingContactsAreIndependentOfTheWearerAndQueryOrder() {
+        var point = new dev.voidcraft.model.space.WorldPoint(0, 1, 2);
+        var first = new BodyInterception.Body(3, .12, 6, java.util.Optional.of(
+                new BodyInterception.Contact(new java.util.UUID(0, 1), point)));
+        var next = new BodyInterception.Body(4, .20, 10, java.util.Optional.of(
+                new BodyInterception.Contact(new java.util.UUID(0, 2), point)));
+        var wearer = new BodyInterception.Body(3, .55, 34);
+        assertNotEquals(first.reservation(), wearer.reservation());
+        var scene = List.of(wearer, next, first);
+        var result = BodyInterception.distribute(22, scene, .6);
+        assertEquals(List.of(6, 10, 6), result.shares().stream().map(BodyInterception.Share::absorbed).toList());
+        assertEquals(6, BodyInterception.distribute(22, scene, .55).remaining());
+        assertEquals(16, BodyInterception.distribute(22, scene, .20).remaining());
+        assertEquals(22, BodyInterception.distribute(22, scene, .12).remaining());
+        var rejected = BodyInterception.distribute(22, scene, .6, share -> share.body() != first);
+        assertEquals(List.of(10, 12), rejected.shares().stream().map(BodyInterception.Share::absorbed).toList());
+    }
+
+    @Test void simultaneousHitsAndFractionalCollapse() {
+        var state = live(16);
+        for (int i = 0; i < 4; i++) state = state.absorb(4, rules);
+        assertEquals(250, state.field());
+        assertEquals(Projector.Phase.COLLAPSED, state.phase(rules));
+        var after = state.off().advance(155, rules);
+        assertFalse(after.activate(rules).enabled());
+        assertThrows(IllegalArgumentException.class, () -> after.absorb(1, rules));
+        assertEquals(250, after.advance(156, rules).activate(rules).field());
+    }
+
     @Test void invalidBalance() {
         assertThrows(IllegalArgumentException.class,()->new Projector.Rules(60,300,5,0,60,120,5,100,40,1,2));
         assertThrows(IllegalArgumentException.class,()->new Projector.Rules(60,300,5,1,60,120,5,40,40,1,2));

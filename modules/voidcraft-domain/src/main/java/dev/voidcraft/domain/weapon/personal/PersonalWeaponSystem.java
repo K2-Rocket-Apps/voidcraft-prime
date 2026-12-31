@@ -218,14 +218,12 @@ public final class PersonalWeaponSystem {
         List<EntityImpactPort.BodyHit> bodies = entities.bodiesOn(dimension, from, to, shot.setting().effect(),
                 Optional.of(shot.shooter()), shot.provenance());
         BodyInterception.Result shared = BodyInterception.distribute(
-                energy, bodies.stream().map(EntityImpactPort.BodyHit::body).toList(), stopEntry);
-        for (BodyInterception.Share share : shared.shares()) {
-            if (shot.probe()) {
-                continue;
-            }
-            entities.commit(dimension, share, shot.setting().effect(), from,
-                    shot.provenance(), false, shot.annihilator());
-        }
+                energy, bodies.stream().map(EntityImpactPort.BodyHit::body).toList(), stopEntry, share -> {
+                    if (shot.probe()) return true;
+                    boolean paid = entities.commit(dimension, share, shot.setting().effect(), from,
+                            shot.provenance(), false, shot.annihilator());
+                    return paid || share.body().field().isEmpty();
+                });
         int bodiesStruck = (int) shared.shares().stream().filter(s -> s.body().field().isEmpty()).count();
         Optional<WorldPoint> first = shared.shares().stream()
                 .filter(s -> s.body().field().isEmpty()).findFirst()

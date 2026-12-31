@@ -22,3 +22,61 @@ actual wearer HP and the recovered charge. The raw framebuffer recorder limits s
 roughly 20 Hz. The short edit uses nearest samples and has no synthetic overlay or audio.
 Recording throughput is not an uncapped FPS or MSPT benchmark. This range alone does not
 qualify moving vessels, EVA, transitions, all weapon modes or the dedicated scale matrix.
+
+## Controls and configuration
+
+The recipe makes one empty unstackable projector from four iron ingots, a gold ingot,
+two diamonds, an amethyst shard and a redstone block. In a free hand, press the rebindable
+Aegis key (keypad 5) while sneaking and switched off to draw from a phaser power pack.
+Any charge left over stays in that pack. The phaser armory also accepts the projector.
+Tap the same key while standing to activate. Tap again to switch off. A pistol fits in
+the other hand. A rifle, AX-07 or second projector prevents activation.
+
+The server's `voidcraftAegis` player rule defaults to true. Fleet participants are
+excluded pending explicit match loadouts. The following Java properties configure the
+server at startup. Prefix each with `-Dvoidcraft.aegis.`. Invalid combinations fail startup.
+
+| Property | Default | Meaning |
+| --- | ---: | --- |
+| capacity | 60 | Whole EU of field storage |
+| cell | 300 | Whole EU in the battery |
+| regen | 5 | EU transferred per second from battery to field |
+| maintenance | 1 | EU spent each second of operation |
+| activation | 5 | EU spent at the start of deployment |
+| delayTicks | 60 | Quiet period after a hit |
+| lockTicks | 120 | Minimum collapse recovery time |
+| trip | 100 | Thermal trip point |
+| reset | 40 | Restart threshold after cooling |
+| cooling | 1 | Heat removed per tick |
+| heatPerEU | 2 | Heat added for each EU stopped |
+
+Coverage is fixed at 360 degrees with one lease per wearer. The two hands have no
+priority when both hold projectors. The HUD and available absorption floor milli-EU
+to whole EU. An unfunded final fraction stays stored. The controller shuts off when
+the battery is empty. Re-equipping requires another paid deployment.
+
+## Additional runs
+
+The `--eva` and `--endeavour` arguments to capture.py run separate space checks with
+pressurized suits. The latter installs the existing operator-only moving-ship
+fixture in the disposable launcher and selects a clear deck lane once at setup.
+Check both clients' DECK records at each hit, the flight inspection and wearer HP.
+A staged teleport alone does not establish that the vessel moved or a hit landed.
+Save artifacts before launching a new run, e.g. `python verification/ps01/film.py ffmpeg deck`.
+The recorder writes RGB frames to disk. Allow 10 GB free for a ground run.
+
+Run `python verification/ps01/scale.py` separately. It launches a dedicated host and
+a 1280 × 720 spectator at 4 chunks, then connects 1, 10, 25 and 50 local Minecraft 1.20.1
+protocol clients. These have no display. Each receives a charged test stack and sends
+the ordinary activation packet with the server nonce. Each group waits for the
+owner snapshots to report full charge in every field. Six arrow volleys use vanilla
+entities at 30 tick intervals. Each idle and combat sample lasts at least 180 ticks.
+The harness checks holder integrity and counts authoritative hit messages.
+
+The last directory is recorded in `build/psscale.txt`. The CSV reports server start/end
+tick hook wall time, peak used JVM heap, aggregate holder bytes including protocol
+framing with compression disabled, and observer frame frequency and field submission
+CPU wall time. The latter includes driver stalls and excludes asynchronous GPU
+completion. Network figures exclude the spectator and TCP headers. Measurements include
+the rest of the loaded game and diagnostic logging. The one-machine loopback fixture
+cannot establish R710 acceptance or wide-area latency.

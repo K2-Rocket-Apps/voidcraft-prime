@@ -29,7 +29,7 @@ import org.joml.Quaterniond;
 import org.lwjgl.opengl.GL20;
 import org.lwjgl.opengl.GL30;
 
-/** Depth-aware ray/ellipsoid intersection, one colour/depth resolve only while the preview is lit. */
+/** Depth-aware ray/ellipsoid intersection, one scene snapshot shared by visible fields. */
 final class AegisField {
     private static ShaderInstance shader;
     private static TextureTarget scene;
@@ -54,11 +54,24 @@ final class AegisField {
         if (shader == null || RenderPass.secondary() || ctx.matrixStack()==null) return;
         var eye = ctx.camera().getPosition();
         if (Aegis.views.isEmpty()) return;
-        Aegis.views.values().stream().filter(v -> v.actor.distanceToSqr(eye) < 4096 && v.sample(0).field()>0)
+        var fields = Aegis.views.values().stream()
+                .filter(v -> v.actor.distanceToSqr(eye) < 4096 && v.sample(0).field() > 0)
                 .filter(v -> ctx.frustum() == null
                         || ctx.frustum().isVisible(v.actor.getBoundingBox().inflate(1.5)))
                 .sorted(java.util.Comparator.comparingDouble(v -> v.actor.distanceToSqr(eye)))
-                .limit(8).forEach(v -> render(ctx, v));
+                .limit(50).toList();
+        if (fields.isEmpty()) return;
+        snapshot();
+        Matrix4f clip = new Matrix4f(ctx.projectionMatrix()).mul(ctx.matrixStack().last().pose());
+        for (int i = fields.size() - 1; i >= 0; i--) render(ctx, fields.get(i), clip);
+        for (var view : fields) {
+            var pose = view.sample(ctx.tickDelta());
+            if (pose.fall() > .35f || pose.field() < .5f) view.impacts.clear();
+            else {
+                var frame = frame(view.actor, ctx.tickDelta());
+                view.impacts.draw(ctx, frame.shape(), frame.place(), Aegis.tick);
+            }
+        }
     }
 
     static ProjectorFrame frame(AbstractClientPlayer p, float delta) {
@@ -80,14 +93,7 @@ final class AegisField {
                 .rotateY(Math.toRadians(-yaw)));
     }
 
-    private static void render(WorldRenderContext ctx, Aegis view) {
-        float delta = ctx.tickDelta();
-        var pose = view.sample(delta);
-        var frame = frame(view.actor, delta);
-        var local = frame.local(ctx.camera().getPosition());
-        var camera = new Vector3d(local.x(),local.y(),local.z());
-        var rotation = frame.place().getNormalizedRotation(new Quaterniond()).invert();
-        var radii = frame.shape().radii();
+    private static void snapshot() {
         var main = Minecraft.getInstance().getMainRenderTarget();
         int w = main.width;
         int h = main.height;
@@ -100,6 +106,38 @@ final class AegisField {
         GL30.glBlitFramebuffer(0,0,w,h,0,0,w,h,
                 GL30.GL_COLOR_BUFFER_BIT | GL30.GL_DEPTH_BUFFER_BIT,GL30.GL_NEAREST);
         main.bindWrite(false);
+    }
+
+    private static void render(WorldRenderContext ctx, Aegis view, Matrix4f clip) {
+        float delta = ctx.tickDelta();
+        var pose = view.sample(delta);
+        var frame = frame(view.actor, delta);
+        var local = frame.local(ctx.camera().getPosition());
+        var camera = new Vector3d(local.x(),local.y(),local.z());
+        var rotation = frame.place().getNormalizedRotation(new Quaterniond()).invert();
+        var radii = frame.shape().radii();
+        // Project all eight corners of a conservative cube around the ellipsoid. Near-plane
+        // crossings (including the wearer's eye) need the entire viewport.
+        var p = new org.joml.Vector4f();
+        var eye = ctx.camera().getPosition();
+        float x = (float) (frame.place().m30() - eye.x);
+        float y = (float) (frame.place().m31() - eye.y);
+        float z = (float) (frame.place().m32() - eye.z);
+        float left = 1, bottom = 1, right = -1, top = -1;
+        for (int i = 0; i < 8; i++) {
+            p.set(x + ((i & 1) == 0 ? -1.5f : 1.5f), y + ((i & 2) == 0 ? -1.5f : 1.5f),
+                    z + ((i & 4) == 0 ? -1.5f : 1.5f), 1).mul(clip);
+            if (p.w <= .01f) {
+                left = bottom = -1;
+                right = top = 1;
+                break;
+            }
+            left = Math.min(left, p.x / p.w);
+            right = Math.max(right, p.x / p.w);
+            bottom = Math.min(bottom, p.y / p.w);
+            top = Math.max(top, p.y / p.w);
+        }
+        if (left >= right || bottom >= top) return;
         RenderSystem.disableDepthTest();
         RenderSystem.depthMask(false);
         RenderSystem.disableBlend();
@@ -110,7 +148,7 @@ final class AegisField {
             shader.apply();
             int program=shader.getId();
             var inv=new Matrix4f().rotation(new org.joml.Quaternionf(rotation))
-                    .mul(new Matrix4f(ctx.projectionMatrix()).mul(ctx.matrixStack().last().pose()).invert());
+                    .mul(new Matrix4f(clip).invert());
             GL20.glUniformMatrix4fv(GL20.glGetUniformLocation(program,"Inverse"),false,inv.get(new float[16]));
             GL20.glUniform4f(GL20.glGetUniformLocation(program,"Eye"),(float)camera.x,
                     (float)camera.y,(float)camera.z,0);
@@ -124,10 +162,10 @@ final class AegisField {
             var tess=Tesselator.getInstance();
             var out=tess.getBuilder();
             out.begin(VertexFormat.Mode.QUADS,DefaultVertexFormat.POSITION);
-            out.vertex(-1,-1,0).endVertex();
-            out.vertex(1,-1,0).endVertex();
-            out.vertex(1,1,0).endVertex();
-            out.vertex(-1,1,0).endVertex();
+            out.vertex(left,bottom,0).endVertex();
+            out.vertex(right,bottom,0).endVertex();
+            out.vertex(right,top,0).endVertex();
+            out.vertex(left,top,0).endVertex();
             tess.end();
         } finally {
             shader.clear();
@@ -136,7 +174,5 @@ final class AegisField {
             RenderSystem.enableBlend();
             RenderSystem.defaultBlendFunc();
         }
-        if (pose.fall()>.35f || pose.field()<.5f) view.impacts.clear();
-        else view.impacts.draw(ctx,frame.shape(),frame.place(),Aegis.tick);
     }
 }

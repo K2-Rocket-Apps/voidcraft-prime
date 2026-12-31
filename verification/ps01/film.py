@@ -28,6 +28,7 @@ def get(v,t):
     i=min(rows[v],key=lambda r:abs(r[2]-t))[0]
     return raw[v][i,::-1]
 for t in [52,150,275,317,340,398,430,448,572,606,823,1026,1214,1355,1432,1510]:
+    if t > min(r[-1][2] for r in rows.values()): continue
     for v in rows:
         Image.fromarray(get(v,t)).save(out/f'{v}-{t}.png')
 for split in [False,True]:

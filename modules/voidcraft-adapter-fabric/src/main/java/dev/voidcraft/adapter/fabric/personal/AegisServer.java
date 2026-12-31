@@ -58,9 +58,13 @@ public final class AegisServer {
         return Integer.parseInt(System.getProperty("voidcraft.aegis." + key, Integer.toString(fallback)));
     }
 
-    static void register() {
+    /** Fabric game-rule factories require the loader's transformed Minecraft classes. */
+    public static void registerRule() {
         enabled = GameRuleRegistry.register("voidcraftAegis", GameRules.Category.PLAYER,
                 GameRuleFactory.createBooleanRule(true));
+    }
+
+    static void register() {
         var item = Registry.register(BuiltInRegistries.ITEM, PersonalCombatIds.id("personal_shield_projector"),
                 new ProjectorItem());
         net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.COMBAT)
@@ -255,7 +259,8 @@ public final class AegisServer {
         final UUID id;
         final ResourceLocation dimension;
         Projector.State state;
-        long sequence, sent;
+        long sequence, sent, disclosed;
+        int visibleIntegrity = -1;
         int flashes;
         Projector.Phase last;
 
@@ -348,9 +353,14 @@ public final class AegisServer {
 
         void send(int eu, boolean heavy, dev.voidcraft.model.space.ModelVector dir) {
             if (eu > 0 && ++flashes > 4 && state.available() > 0) return;
+            // Holders see paid battery updates. Observers only need motion, changed visuals and a heartbeat.
+            boolean changed = eu > 0 || last != state.phase(rules) || visibleIntegrity != state.field();
             last = state.phase(rules);
             sent = now();
             sendTo(owner, eu, heavy, dir);
+            if (!changed && sent - disclosed < 20 && deck.apply(owner).isEmpty()) return;
+            disclosed = sent;
+            visibleIntegrity = state.field();
             for (var viewer : PlayerLookup.tracking(owner)) {
                 if (viewer != owner && eligible(viewer)) {
                     viewers.add(viewer);

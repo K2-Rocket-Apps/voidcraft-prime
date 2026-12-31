@@ -37,9 +37,9 @@ void main() {
     float a=dot(rd,rd), b=dot(ro,rd), c=dot(ro,ro)-1.;
     bool within=c<0.;
     float delta=b*b-a*c;
-    if(delta<=0.) return;
+    if(delta<=0.) discard;
     float z=(-b+(within?1.:-1.)*sqrt(delta))/a;
-    if(z<0. || z>wall) return;
+    if(z<0. || z>wall) discard;
     vec3 n=normalize(ro+rd*z);
     vec3 normal=normalize(n/radii);
     float rim=pow(1.-abs(dot(normal,ray)),2.25);

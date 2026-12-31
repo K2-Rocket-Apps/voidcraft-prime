@@ -70,9 +70,16 @@ public final class AegisTour implements ClientModInitializer {
     }
 
     static AegisTour self;
+    static final boolean bench = Boolean.getBoolean("ps.scale");
+    public static long submit;
     static final int scene = 1;
     public static boolean frame() {
         if (self!=null && self.recording) self.grab();
+        if (bench && self!=null && self.phase==2) {
+            var rt=Runtime.getRuntime();
+            System.out.println("PS_RENDER "+System.nanoTime()+" "+submit+" "+(rt.totalMemory()-rt.freeMemory()));
+            submit=0;
+        }
         return false;
     }
 
@@ -166,7 +173,17 @@ public final class AegisTour implements ClientModInitializer {
         if (!observer && t==1350) signal("arrow");
         if (!observer && t==1420) signal("blast");
         if (!observer && t==1490) KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_KP_5));
-        if (t==1530) {
+        boolean aboard = Boolean.getBoolean("ps.aboard");
+        if (aboard && t%10==0) {
+            var pose=dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClient.status();
+            System.out.println("DECK "+pose.isPresent()+" "+t+" "+mc.player.position()+" "+pose);
+            if (pose.isPresent() && t<440) {
+                var v=pose.get();
+                mc.player.turn(net.minecraft.util.Mth.wrapDegrees((observer?180:0)-v.yawDegrees())/.15,
+                        ((observer?6:0)-v.pitchDegrees())/.15);
+            }
+        }
+        if (t==((aboard || Boolean.getBoolean("ps.eva"))?620:1530)) {
             recording=false;
             signal(observer?"end2":"end1");
         }

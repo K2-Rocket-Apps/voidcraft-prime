@@ -31,6 +31,23 @@ public final class ProjectorItem extends Item {
                 || phaser.family() == dev.voidcraft.model.personal.PersonalWeaponFamily.PISTOL;
     }
 
+    /** Internal meter updates are already sent to the holder. Preserve all other equipment changes. */
+    public static boolean sameEquipment(ItemStack old, ItemStack current) {
+        if (!(old.getItem() instanceof ProjectorItem) || old.getItem() != current.getItem()
+                || old.getCount() != current.getCount()) return false;
+        var a = old.getTagElement(TAG);
+        var b = current.getTagElement(TAG);
+        if (a == null || b == null || !a.hasUUID("id") || !b.hasUUID("id")
+                || !a.getUUID("id").equals(b.getUUID("id"))) return false;
+        var before = old.getTag();
+        var after = current.getTag();
+        if (before.size() != after.size()) return false;
+        for (String key : before.getAllKeys()) {
+            if (!TAG.equals(key) && !java.util.Objects.equals(before.get(key), after.get(key))) return false;
+        }
+        return true;
+    }
+
     static UUID identity(ItemStack item) {
         var tag = item.getOrCreateTagElement(TAG);
         if (!tag.hasUUID("id")) tag.putUUID("id", UUID.randomUUID());

@@ -142,7 +142,8 @@ final class Aegis {
             if (mc.options.hideGui || mc.player == null) return;
             var v = views.get(mc.player.getId());
             if (v == null || v.readout.isEmpty()) return;
-            int bottom = gui.guiHeight() - 62;
+            // Leave the weapon panel and hotbar clear, including a pistol in the other hand.
+            int bottom = gui.guiHeight() - 96;
             int color = v.phase == Phase.CRITICAL || v.phase == Phase.OVERHEATED ? 0xffff8833 : 0xff6de6ff;
             String label = switch (v.phase) {
                 case COLLAPSED -> "FIELD COLLAPSED";
@@ -254,7 +255,7 @@ final class Aegis {
         views.values().removeIf(v -> {
             var p = v.actor;
             if (p.isRemoved() || p.level() != mc.level || (p != mc.player && p.isInvisibleTo(mc.player))
-                    || tick - v.seen > (v.stage.equals("on") ? 12 : 36)
+                    || tick - v.seen > 36
                     || !(matches(p,p.getMainHandItem()) || matches(p,p.getOffhandItem()))) {
                 v.silence();
                 return true;

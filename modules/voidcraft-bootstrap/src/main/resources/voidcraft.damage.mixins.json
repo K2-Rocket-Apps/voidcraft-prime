@@ -5,6 +5,7 @@
   "mixins": [
     "ArrowShieldMixin",
     "PlayerShieldMixin",
+    "ProjectorEquipmentMixin",
     "ExplosionAccessor",
     "ExplosionFinalizeMixin",
     "PrimedTntTickMixin"

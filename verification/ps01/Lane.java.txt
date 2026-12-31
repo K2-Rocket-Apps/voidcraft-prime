@@ -1,0 +1,32 @@
+var extent = ships.blocks().extentOf(handle).orElseThrow();
+var lo = extent.min();
+var hi = extent.max();
+var world = player.serverLevel();
+var deck = java.util.Optional.<net.minecraft.core.BlockPos>empty();
+int best = Integer.MAX_VALUE;
+int cx = (lo.x() + hi.x()) / 2;
+int cz = (lo.z() + hi.z()) / 2;
+for (int y = lo.y()+1; y < hi.y(); y++) {
+    for (int x = lo.x()+1; x < hi.x(); x++) {
+        for (int z = lo.z()+1; z < hi.z()-6; z++) {
+            int metric = Math.abs(x-cx) + Math.abs(z+3-cz);
+            if (metric >= best) continue;
+            var here = new net.minecraft.core.BlockPos(x,y,z);
+            if (!world.hasChunkAt(here) || !world.hasChunkAt(here.south(6))) continue;
+            boolean clear=true;
+            for (int j=0; j<=6 && clear; j++) {
+                var pos=here.south(j);
+                clear = world.getBlockState(pos).isAir() && world.getBlockState(pos.above()).isAir()
+                        && world.getBlockState(pos.below()).isCollisionShapeFullBlock(world, pos.below());
+            }
+            if (clear) {
+                best = metric;
+                deck = java.util.Optional.of(here);
+            }
+        }
+    }
+}
+var lane = deck.orElseThrow();
+feet = new net.minecraft.world.phys.Vec3(lane.getX()+.5,lane.getY()+.01,
+        lane.getZ()+.5+(player.getScoreboardName().equals("AegisLens") ? 6 : 0));
+ModelPoint local = new ModelPoint(feet.x, feet.y, feet.z);

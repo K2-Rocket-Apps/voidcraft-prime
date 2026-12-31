@@ -96,6 +96,13 @@ public final class BodyInterception {
      * @return the result
      */
     public static Result distribute(int energy, List<Body> bodies, double cutoff) {
+        return distribute(energy, bodies, cutoff, share -> true);
+    }
+
+    /** Pay in path order. A field which has lost its lease offers no absorption. */
+    public static Result distribute(int energy, List<Body> bodies, double cutoff,
+            java.util.function.Predicate<Share> accept) {
+        Objects.requireNonNull(accept, "accept");
         if (energy < 0) {
             throw new IllegalArgumentException("energy must not be negative");
         }
@@ -110,7 +117,9 @@ public final class BodyInterception {
                 break;
             }
             int absorbed = Math.min(remaining, body.capacity());
-            shares.add(new Share(body, absorbed));
+            Share share = new Share(body, absorbed);
+            if (!accept.test(share)) continue;
+            shares.add(share);
             remaining -= absorbed;
             if (remaining == 0) {
                 stoppedAt = body.entry();

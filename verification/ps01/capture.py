@@ -32,15 +32,56 @@ window = run / 'BackgroundWindow.java'
 shutil.copyfile(root/'verification/ax07/BackgroundWindow.java.txt', window)
 grab=run/'Grab.java'
 shutil.copyfile(Path(__file__).with_name('Grab.java.txt'),grab)
-(build/'psrun.txt').write_text(str(run))
+if '--compile-only' not in sys.argv:
+    (build/('psscale.txt' if Path(sys.argv[0]).name=='scale.py' else 'psrun.txt')).write_text(str(run))
 mod.write_text(json.dumps(data))
 tour = run/'AegisTour.java'
 shutil.copyfile(Path(__file__).with_name('AegisTour.java.txt'), tour)
+extras=[]
+if Path(sys.argv[0]).name=='scale.py':
+    path=resources/'axbench.mixins.json'
+    body=json.loads(path.read_text())
+    body['client'].append('Submit')
+    path.write_text(json.dumps(body))
+    extra=run/'Submit.java'
+    extra.write_text('''package dev.voidcraft.axbench;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import dev.voidcraft.adapter.fabric.client.personal.AegisTour;
+@Mixin(targets="dev.voidcraft.adapter.fabric.client.personal.AegisField", remap=false)
+abstract class Submit {
+    @Unique private static long before;
+    @Inject(method="draw",at=@At("HEAD"))
+    private static void enter(CallbackInfo ci){before=System.nanoTime();}
+    @Inject(method="draw",at=@At("RETURN"))
+    private static void exit(CallbackInfo ci){AegisTour.submit+=System.nanoTime()-before;}
+}
+''')
+    extras.append(extra)
+aboard='--endeavour' in sys.argv
+eva='--eva' in sys.argv
+if aboard:
+    stage=run/'MovingShipStage.java'
+    source=(root/'verification/moving-endeavour/MovingShipStage.java.txt').read_text()
+    source=source.replace('public final class MovingShipStage {',
+        'public final class MovingShipStage implements net.fabricmc.api.DedicatedServerModInitializer {'
+        ' public void onInitializeServer() {register();}')
+    # Reuse the existing operator-only helper, searching once in the test world during setup.
+    source=source.replace('ModelPoint local = new ModelPoint(feet.x, feet.y, feet.z);',
+        (Path(__file__).with_name('Lane.java.txt')).read_text())
+    stage.write_text(source)
+    extras.append(stage)
+    data['entrypoints'].setdefault('server',[]).append('dev.voidcraft.bootstrap.gravity.MovingShipStage')
+    mod.write_text(json.dumps(data))
 def args(name, tokens):
     path = run / name
     path.write_text('\n'.join('"'+str(t).replace('\\','\\\\')+'"' for t in tokens))
     return '@'+str(path)
-subprocess.run(['javac',args('compile.args',['-proc:none','-classpath',cp,'-d',classes,tour,window,grab])],check=True)
+subprocess.run(['javac',args('compile.args',['-proc:none','-classpath',cp,'-d',classes,tour,window,grab,*extras])],check=True)
+if '--compile-only' in sys.argv: sys.exit(0)
 with socket.socket() as listener:
     listener.bind(('127.0.0.1',0))
     port = listener.getsockname()[1]
@@ -49,7 +90,7 @@ server.mkdir()
 (server/'eula.txt').write_text('eula=true\n')
 (server/'server.properties').write_text(f'server-ip=127.0.0.1\nserver-port={port}\nonline-mode=false\n'
     'enforce-secure-profile=false\nlevel-type=minecraft:flat\nspawn-protection=0\nview-distance=4\n'
-    'simulation-distance=4\nmax-players=2\ndifficulty=peaceful\npvp=true\n')
+    'simulation-distance=4\nmax-players=2\ndifficulty=normal\npvp=true\n')
 procs=[]
 def launch(name,env,folder,classpath,params,flags):
     jvm=['-Xmx3G','-XX:ActiveProcessorCount=4','-Dvoidcraft.devCommands=true','-Dvoidcraft.bridgeDiagnostics=true',
@@ -70,54 +111,96 @@ def command(line):
     host.stdin.write((line+'\n').encode())
     host.stdin.flush()
     time.sleep(.25)
-try:
-    host=launch('server','server',server,(build/'ps.cp').read_text(),['nogui'],[])
-    wait(lambda:'Done (' in (run/'server.log').read_text(errors='replace'))
-    (run/'listening').touch()
-    for name,user in [('client','AegisPilot'),('observer','AegisLens')]:
-        folder=run/name
-        folder.mkdir(exist_ok=True)
-        (folder/'options.txt').write_text('guiScale:2\nonboardAccessibility:false\npauseOnLostFocus:false\n'
-            'renderDistance:4\nsimulationDistance:5\nenableVsync:false\nmaxFps:40\nnarrator:0\ntutorialStep:none\n'
-            'soundCategory_master:0.0\n')
-        launch(name,'client',folder,cp,['--gameDir',folder,'--username',user,'--width','1280','--height','720'],
-               ['-Dax.port='+str(port),'-Dax.shared='+str(run),'-Dax.observer='+str(name=='observer').lower()])
-        if name=='client': wait(lambda:(run/'joined1').exists())
-    wait(lambda:all((run/x).exists() for x in ('joined1','joined2')))
-    for cmd in [
-        'gamerule doMobSpawning false','gamerule sendCommandFeedback false','time set 18000',
-        'tp AegisPilot 0.5 -60 0.5 0 0','tp AegisLens 0.5 -60 6.5 180 6',
-        'execute as AegisPilot at @s run function voidcraft:ax07_range','kill @e[type=minecraft:iron_golem]',
-        'tp AegisPilot 0.5 96 0.5 0 0','tp AegisLens 0.5 96 6.5 180 6',
-        'gamemode survival @a','item replace entity AegisPilot weapon.mainhand with voidcraft:phaser_pistol',
-        'item replace entity AegisPilot weapon.offhand with voidcraft:personal_shield_projector',
-        'give AegisPilot voidcraft:phaser_power_pack',
-        'item replace entity AegisLens hotbar.0 with voidcraft:phaser_pistol',
-        'item replace entity AegisLens hotbar.1 with voidcraft:annihilator_player',
-        'give AegisLens voidcraft:phaser_power_pack']:
-        command(cmd)
-    time.sleep(3)
-    (run/'roll').touch()
-    wait(lambda:(run/'arrow').exists())
-    command('summon minecraft:arrow 0.5 97 4.5 {Motion:[0.0d,0.0d,-1.35d],damage:2.0d}')
-    wait(lambda:(run/'blast').exists())
-    command('summon minecraft:tnt 0.5 96 4.5 {Fuse:10s}')
-    wait(lambda:all((run/x).exists() for x in ('end1','end2')))
-    command('data get entity AegisPilot Health')
-    command('data get entity AegisPilot Inventory')
-    (run/'stop').touch()
-    time.sleep(3)
-    command('stop')
-    for p in procs: p.wait(timeout=45)
-    log=(run/'server.log').read_text(errors='replace')
-    assert log.count('PS01 absorbed=')>=3,run
-    assert re.search(r'PS01 absorbed=.*state=(?:COLLAPSED|OVERHEATED)',log),run
-    print('Confirmed field contacts and collapse',run)
-finally:
-    for p in procs:
-        if p.poll() is None:
-            if p==procs[0]:
-                command('stop')
-                try: p.wait(timeout=15)
-                except subprocess.TimeoutExpired: p.terminate()
-            else: p.terminate()
+if __name__=='__main__':
+    try:
+        host=launch('server','server',server,cp if aboard else (build/'ps.cp').read_text(),['nogui'],
+                    ['-Dfabric.dli.config='+str(run/'launch.cfg')] if aboard else [])
+        wait(lambda:'Done (' in (run/'server.log').read_text(errors='replace'))
+        (run/'listening').touch()
+        for name,user in [('client','AegisPilot'),('observer','AegisLens')]:
+            folder=run/name
+            folder.mkdir(exist_ok=True)
+            (folder/'options.txt').write_text('guiScale:2\nonboardAccessibility:false\npauseOnLostFocus:false\n'
+                'renderDistance:4\nsimulationDistance:5\nenableVsync:false\nmaxFps:40\nnarrator:0\ntutorialStep:none\n'
+                'soundCategory_master:0.0\n')
+            launch(name,'client',folder,cp,['--gameDir',folder,'--username',user,'--width','1280','--height','720'],
+                   ['-Dax.port='+str(port),'-Dax.shared='+str(run),'-Dax.observer='+str(name=='observer').lower(),'-Dps.aboard='+str(aboard).lower(),'-Dps.eva='+str(eva).lower()])
+            if name=='client': wait(lambda:(run/'joined1').exists())
+        wait(lambda:all((run/x).exists() for x in ('joined1','joined2')))
+        for cmd in [
+            'gamerule doMobSpawning false','gamerule sendCommandFeedback false','time set 18000',
+            'tp AegisPilot 0.5 -60 0.5 0 0','tp AegisLens 0.5 -60 6.5 180 6',
+            'execute as AegisPilot at @s run function voidcraft:ax07_range','kill @e[type=minecraft:iron_golem]',
+            'tp AegisPilot 0.5 96 0.5 0 0','tp AegisLens 0.5 96 6.5 180 6',
+            'gamemode survival @a','item replace entity AegisPilot weapon.mainhand with voidcraft:phaser_pistol',
+            'item replace entity AegisPilot weapon.offhand with voidcraft:personal_shield_projector',
+            'give AegisPilot voidcraft:phaser_power_pack',
+            'item replace entity AegisLens hotbar.0 with voidcraft:phaser_pistol',
+            'item replace entity AegisLens hotbar.1 with voidcraft:annihilator_player',
+            'give AegisLens voidcraft:phaser_power_pack']:
+            command(cmd)
+        if aboard or eva:
+            for slot,part in zip(['head','chest','legs','feet'],['helmet','suit{"voidcraft:air_ticks":16000}','leggings','boots']):
+                command(f'item replace entity @a armor.{slot} with voidcraft:space_{part}')
+            def serverText():
+                return (run/'server.log').read_text(errors='replace')
+            if aboard:
+                command('execute in voidcraft:space run forceload add -8064 -9120 -7936 -8880')
+                time.sleep(5)
+                command('execute in voidcraft:space run voidcraftdev ship spawn endeavour -8000 100 -9000')
+                pattern=r'spawned as ship#(\d+)'
+                wait(lambda:re.search(pattern,serverText()),900)
+                ship=re.search(pattern,serverText())[1]
+                time.sleep(20)
+                command('voidcraftdev helm '+ship+' up')
+                time.sleep(1)
+                command('voidcraftdev helm '+ship+' stop')
+                time.sleep(10)
+            for user,angle,z in [('AegisPilot','0 0',0),('AegisLens','180 6',6)]:
+                command(f'execute in voidcraft:space run tp {user} -7960 120 {-9040+z} {angle}')
+            if aboard:
+                time.sleep(6)
+                for who in ['AegisPilot','AegisLens']:
+                    command(f'execute as {who} at @s run movingtest stage {ship} 0 0 0')
+                wait(lambda:serverText().count('MOVING STAGED')>=2,60)
+                time.sleep(3)
+                command('voidcraftdev helm '+ship+' forward')
+                time.sleep(8)
+                command('voidcraftdev helm '+ship+' idle')
+                command('voidcraftdev inspect flight '+ship)
+        time.sleep(3)
+        (run/'roll').touch()
+        if not (aboard or eva):
+            wait(lambda:(run/'arrow').exists())
+            command('summon minecraft:arrow 0.5 97 4.5 {Motion:[0.0d,0.0d,-1.35d],damage:2.0d}')
+            wait(lambda:(run/'blast').exists())
+            command('execute at AegisPilot run summon minecraft:tnt ~ ~ ~3 {Fuse:10s}')
+        wait(lambda:all((run/x).exists() for x in ('end1','end2')))
+        command('data get entity AegisPilot Health')
+        command('data get entity AegisPilot Inventory')
+        (run/'stop').touch()
+        time.sleep(3)
+        command('stop')
+        for p in procs: p.wait(timeout=45)
+        log=(run/'server.log').read_text(errors='replace')
+        assert log.count('PS01 absorbed=')>=3,run
+        assert re.search(r'PS01 absorbed=.*state=(?:COLLAPSED|OVERHEATED)',log),run
+        if aboard or eva:
+            if aboard:
+                for name in ('client','observer'):
+                    assert 'DECK true' in (run/(name+'.log')).read_text(errors='replace')
+            print('Confirmed shield contacts in space',run)
+            sys.exit(0)
+        arrow = log.split("Summoned new Arrow")[-1]
+        assert "PS01 absorbed=" in arrow.split("Summoned new Primed TNT")[0], "Missing arrow contact"
+        assert "Summoned new Primed TNT" in arrow and "PS01 absorbed=" in arrow.split("Summoned new Primed TNT")[-1], "Missing TNT contact"
+        assert log.count("PS01 absorbed=8 ")>=3 and "PS01 absorbed=44 " in log, "Missing beam or torpedo"
+        print('Confirmed field contacts and collapse',run)
+    finally:
+        for p in procs:
+            if p.poll() is None:
+                if p==procs[0]:
+                    command('stop')
+                    try: p.wait(timeout=15)
+                    except subprocess.TimeoutExpired: p.terminate()
+                else: p.terminate()

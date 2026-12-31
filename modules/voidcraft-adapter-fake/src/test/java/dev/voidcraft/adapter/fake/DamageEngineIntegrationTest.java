@@ -76,6 +76,11 @@ import dev.voidcraft.model.telemetry.CausalSeverity;
 import dev.voidcraft.model.topology.InvalidationTopic;
 import dev.voidcraft.model.topology.InvalidationSource;
 import dev.voidcraft.model.topology.TopologyInvalidation;
+import dev.voidcraft.model.damage.BodyInterception;
+import dev.voidcraft.model.damage.PersonnelEffect;
+import dev.voidcraft.model.weapon.EntityImpactPort;
+import dev.voidcraft.model.space.DimensionKey;
+import java.util.UUID;
 import java.util.Optional;
 import java.util.List;
 import java.util.OptionalLong;
@@ -925,6 +930,69 @@ class DamageEngineIntegrationTest {
                 + " allocP95=" + allocated[(int) (BENCHMARK_MEASURED * 0.95)] + "B"
                 + " maxShipApiSamples=" + maximumSamples
                 + " chunkLoads=0");
+    }
+
+    @Test
+    void personalFieldDebitsOnceOnlyAfterTheEnclosingHullCommits() {
+        Fixture fixture = fixture(ProtectionPolicy.ALLOW_ALL);
+        fixture.registerTargetComponent();
+        var port = new FieldPort();
+        fixture.engine().useEntities(port);
+        AtomicBoolean first = new AtomicBoolean(true);
+        fixture.registry().addListener(event -> {
+            if (first.getAndSet(false)) throw new IllegalStateException("interrupted component");
+        });
+        var base = fixture.request(100, DamageKind.RAY, 0, 1L);
+        var heading = fixture.world().frameOf(fixture.ship()).toWorld(new ModelVector(0, -1, 0));
+        var ray = new DamageRequest(base.ship(), base.frameVersion(), base.impact(), base.origin(),
+                Optional.of(heading), base.energy(), base.attackerFrequencyDeciGhz(), base.kind(),
+                base.ingress(), 0, 1, base.causeRef(), base.sequence());
+        fixture.engine().submit(DamageOrigin.SERVER, ray).orElseThrow();
+        fixture.engine().resolveQueued();
+        assertTrue(port.queries > 0);
+        assertEquals(0, port.spent);
+        assertThrows(IllegalStateException.class, fixture.engine()::commitResolved);
+        assertEquals(0, port.spent);
+        assertTrue(fixture.sampleTarget().solid());
+        fixture.nextTick();
+        fixture.resolveAndCommit();
+        assertEquals(16, port.spent);
+        assertFalse(fixture.sampleTarget().solid());
+        assertFalse(fixture.engine().submit(DamageOrigin.SERVER, ray).isAvailable());
+        fixture.resolveAndCommit();
+        assertEquals(16, port.spent);
+    }
+
+    private static final class FieldPort implements EntityImpactPort {
+        private int queries;
+        private int spent;
+
+        @Override
+        public List<BodyHit> bodiesOn(DimensionKey dimension, WorldPoint from, WorldPoint to,
+                PersonnelEffect effect, Optional<UUID> shooter, Optional<DamageProvenance> provenance) {
+            queries++;
+            var contact = new BodyInterception.Contact(new UUID(1, 2), to);
+            return List.of(new BodyHit(new BodyInterception.Body(101, .25, 16, Optional.of(contact)), to));
+        }
+
+        @Override
+        public boolean valid(DimensionKey dimension, BodyInterception.Share share) {
+            return share.body().field().isPresent() && spent == 0;
+        }
+
+        @Override
+        public boolean commit(DimensionKey dimension, BodyInterception.Share share, PersonnelEffect effect,
+                WorldPoint origin, Optional<DamageProvenance> provenance, boolean shipBeam, boolean ax) {
+            assertTrue(valid(dimension, share));
+            spent += share.absorbed();
+            return true;
+        }
+
+        @Override
+        public boolean strike(DimensionKey dimension, long id, int energy, PersonnelEffect effect,
+                WorldPoint from, Optional<DamageProvenance> provenance, boolean shipBeam) {
+            throw new AssertionError("Unexpected body strike");
+        }
     }
 
     private static Fixture fixture(ProtectionPolicy protection) {
