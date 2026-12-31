@@ -58,6 +58,44 @@ public record Seat(int x, int z, int height, int cells, double share, Load load)
                 place[1], level))).flatMap(Optional::stream).findFirst();
     }
 
+    /**
+     * A level static load need not be level on impact. At first all touching cells can push at
+     * capacity, even the ones far from the centre of mass. Try translating the upper hull to put
+     * her centre above that resultant. Accept only a strictly stronger balanced seat on the same
+     * two hulls, checking every column, the stones and the lower keel again after each move.
+     */
+    Seat forLanding(LabHull lower, LabHull upper, MaterialTable table) {
+        Side back = new Side(lower, table, true);
+        Side ground = new Side(lower, table, false);
+        Side keel = new Side(upper, table, false);
+        Seat best = this;
+        while (true) {
+            double force = 0;
+            double xMoment = 0;
+            double zMoment = 0;
+            for (int index = 0; index < keel.columns.size(); index++) {
+                int[] column = keel.columns.get(index);
+                int under = back.at(column[0] + best.x, column[1] + best.z);
+                if (under >= 0 && back.columns.get(under)[2] + 1 - column[2] == best.height) {
+                    double push = Math.min(keel.push.get(index), back.push.get(under));
+                    force += push;
+                    xMoment += push * (column[0] + 0.5 - keel.x);
+                    zMoment += push * (column[1] + 0.5 - keel.z);
+                }
+            }
+            int dx = (int) Math.round(xMoment / force);
+            int dz = (int) Math.round(zMoment / force);
+            if (dx == 0 && dz == 0) {
+                return best;
+            }
+            Optional<Seat> next = at(back, ground, keel, best.x + dx, best.z + dz, true);
+            if (next.isEmpty() || next.get().load.deck <= best.load.deck) {
+                return best;
+            }
+            best = next.get();
+        }
+    }
+
     private static Optional<Seat> at(Side back, Side ground, Side keel, int x, int z, boolean level) {
         int height = Integer.MIN_VALUE;
         for (int[] column : keel.columns) {

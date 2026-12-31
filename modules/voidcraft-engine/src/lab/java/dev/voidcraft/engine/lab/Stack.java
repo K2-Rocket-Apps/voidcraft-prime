@@ -44,6 +44,8 @@ public record Stack(LabFeet lowest, LabHull upper, LabFeet riding, Seat seat, Op
         }
         return LabFeet.standing(lower, table, speed, onHerBack).flatMap(lowest ->
                 Seat.find(lowest.hull(), upper, table).filter(seat -> seat.load().holds())
-                        .map(seat -> new Stack(lowest, upper, LabFeet.none(upper), seat, load)));
+                        .map(seat -> seat.forLanding(lowest.hull(), upper, table))
+                        .map(seat -> new Stack(lowest, upper, LabFeet.none(upper), seat,
+                                lowest.feet().isEmpty() ? Optional.of(seat.load()) : load)));
     }
 }
