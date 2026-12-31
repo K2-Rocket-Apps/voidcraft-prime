@@ -1,7 +1,9 @@
 package dev.voidcraft.engine.solver;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.engine.RegionConfig;
 import dev.voidcraft.engine.body.BodyId;
 import dev.voidcraft.engine.body.BodyKind;
 import dev.voidcraft.engine.body.BodyMotion;
@@ -12,15 +14,24 @@ import dev.voidcraft.engine.body.Overload;
 import dev.voidcraft.engine.lab.LabHull;
 import dev.voidcraft.engine.lab.LabTables;
 import dev.voidcraft.engine.material.MaterialTable;
+import dev.voidcraft.engine.rule.BreakRule;
+import dev.voidcraft.engine.rule.BreakRules;
+import dev.voidcraft.engine.rule.ContactAnswer;
+import dev.voidcraft.engine.rule.PairRule;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.ship.InertiaTensor;
+import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
+import java.util.Set;
+import java.util.TreeMap;
 import org.junit.jupiter.api.Test;
 
 /** What the planes across a hull have to pass on is the same from the sums as from every block by itself. */
@@ -95,6 +106,37 @@ class SnappingTest {
         // Planes 3 to 7 leave a quarter of ten plates on both sides.
         assertEquals(List.of(3, 4, 5, 6, 7),
                 over.stream().filter(one -> one.axis() == 2).map(Overload::plane).toList());
+    }
+
+    @Test
+    void aDetachedEndCannotPayToSnapTheRest() {
+        // The last hit had 6 MJ before the loose ten plates left. Only 4 MJ now
+        // belongs to the twenty plates that still have a 5 MJ joint between them.
+        EngineBody row = body(LabHull.box("beam", PLATE, 1, 1, 31), List.of());
+        BlockCell gap = new BlockCell(0, 0, 20);
+        row.remove(gap);
+        row.motion(new BodyMotion(WorldPoint.ORIGIN, Rotation.IDENTITY, new WorldVector(20, 0, 0),
+                WorldVector.ZERO));
+        row.overloads(List.of(new Overload(2, 10, new ModelVector(1e6, 0, 0), ModelVector.ZERO)));
+        EngineBody post = new EngineBody(new BodyStart(new BodyId(2), BodyKind.FIXED,
+                LabHull.box("post", ARMOR, 1, 1, 1).with(TABLE),
+                BodyMotion.still(new WorldPoint(-2, 0, 0), Rotation.IDENTITY), List.of(), List.of()), TABLE);
+        Mover one = new Mover(row, 0, Outside.NONE, false);
+        Mover two = new Mover(post, 1, Outside.NONE, false);
+        one.lost.put(gap, two);
+        ContactBook book = new ContactBook();
+        LiveContact hit = new LiveContact(book.next(one, two),
+                new ContactAnswer(new PairRule(BreakRule.BREAKS, BreakRule.HOLDS, false), 1, 0));
+        hit.hit = 6e6;
+        book.keep(hit);
+        BreakRules rules = new BreakRules(new TreeMap<>(), new TreeMap<>(), Map.of());
+        RegionSolver.Input input = new RegionSolver.Input(2, List.of(row, post), Map.of(), Set.of(), Map.of(),
+                Map.of(), Set.of(), Set.of(), 2, rules, false, List.of(), List.of());
+        GroupStep group = new GroupStep(input, 1, false, RegionConfig.STANDARD.withSnapWork(5e6 / 1.6e6),
+                new Giving(new Materials(TABLE), rules), book, new Marks(), List.of(one, two), null);
+        assertTrue(group.run());
+        assertEquals(20, row.cellCount());
+        assertEquals(4e6, row.energy(), 0.01);
     }
 
     /** In no time a plane passes on nothing, so all of a blow adds up, whatever the hull looks like. */
