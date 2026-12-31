@@ -12,6 +12,10 @@ Decision D1. The machine-readable form of this row is
 [`module-rules.txt`](../../verification/issue-2-architecture/rules/module-rules.txt);
 both architecture gates read that file, not this table.
 
+**Engine note (2026-12-22).** Valkyrien Skies 2.4.11 is today's engine and players
+still need it. The owner has approved replacing it with Voidcraft's own ship engine.
+This module stays until Phase 8 of that work takes Valkyrien Skies out of the build.
+
 Populated by Issue #22's presentation half, recorded as
 [ADR-0023](../../docs/decisions/0023-client-shield-impact-presentation.md). It holds exactly what
 the row above says it does and nothing else:

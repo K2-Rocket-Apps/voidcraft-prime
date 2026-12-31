@@ -1,6 +1,8 @@
 # Architecture Plan
 
-Status: planning baseline, not an implemented API. Consequential names and contracts must be validated by the Phase 0 issues before code treats them as stable.
+Status: the rationale behind the running code. It began as a planning baseline; the modules it names are built, and the accepted decision records linked below are the contracts.
+
+> **Engine note (2026-12-22).** Valkyrien Skies 2.4.11 still moves every ship today, and players still need it installed. [ADR-0183](decisions/0183-voidcraft-owns-its-ship-engine.md) replaces it with Voidcraft's own ship engine in ten phases. Phase 1 changes no gameplay and puts the Valkyrien Skies code behind Voidcraft's own ship interface. Valkyrien Skies leaves the build only in Phase 8. Read the layers, the responsibility table and the thread rules below as a description of today's engine.
 
 The [cluster and platform architecture proposal](architecture/VOIDCRAFT_ARCHITECTURE_PROPOSAL.md) and [filed cross-repository issue graph](architecture/ISSUE_GRAPH.md) describe the staged multi-backend direction. [ADR-0102](decisions/0102-cluster-topology-and-repository-authority.md) accepts its repository/authority boundary and initial single-gateway experiment while keeping #335's single-server Public Alpha first and #333's topology comparison open. [ADR-0103](decisions/0103-universe-address-shard-fencing-and-tick-boundaries.md) through [ADR-0105](decisions/0105-cluster-ship-identity-and-conditional-handoff.md) remain Proposed. None of these records supersedes accepted single-backend contracts or proves VS cross-process ship relocation.
 
@@ -53,9 +55,12 @@ Issue #494's [ADR-0127](decisions/0127-canonical-vs-active-chunk-serialization.m
 `voidcraft-adapter-vs` mapper hook to keep VS active-column delta baselines canonical. It does not
 expose VS types to gameplay or change ship authority, coordinates, interest or block ownership.
 
-[ADR-0002 Decision D1](decisions/0002-boundaries-authority-tick-thread-model.md#decision-d1--module-boundaries-and-the-dependency-rule) names the fourteen proposed modules that realise this picture — `voidcraft-model`, `-contract`, `-domain`, `-application`, `-persistence`, `-replication`, `-diagnostics`, `-adapter-fake`, `-adapter-vs`, `-adapter-vs-client`, `-adapter-fabric`, `-adapter-fabric-client`, `-client`, and `-bootstrap` — together with the permitted dependency edges, the packages each module may name, and an executable rule that fails the build when the boundary is crossed. Five consequences are worth restating here: the tick driver, the persistence codecs, and the replication projections name no Minecraft type; the transport modules that decode client bytes cannot reach the domain at all; the composition root that can reach the domain may not touch the network layer; no module outside the two VS adapters may name a Valkyrien Skies package, and no module anywhere may expose one in a public signature; and the client presentation module cannot reach a domain, persistence, replication, or server adapter module.
+[ADR-0002 Decision D1](decisions/0002-boundaries-authority-tick-thread-model.md#decision-d1--module-boundaries-and-the-dependency-rule) names the fourteen modules that realise this picture — `voidcraft-model`, `-contract`, `-domain`, `-application`, `-persistence`, `-replication`, `-diagnostics`, `-adapter-fake`, `-adapter-vs`, `-adapter-vs-client`, `-adapter-fabric`, `-adapter-fabric-client`, `-client`, and `-bootstrap` — together with the permitted dependency edges, the packages each module may name, and an executable rule that fails the build when the boundary is crossed. Five consequences are worth restating here: the tick driver, the persistence codecs, and the replication projections name no Minecraft type; the transport modules that decode client bytes cannot reach the domain at all; the composition root that can reach the domain may not touch the network layer; no module outside the two VS adapters may name a Valkyrien Skies package, and no module anywhere may expose one in a public signature; and the client presentation module cannot reach a domain, persistence, replication, or server adapter module.
 
 ## Responsibility boundary
+
+This table describes the game until Phase 8 of [ADR-0183](decisions/0183-voidcraft-owns-its-ship-engine.md). After that
+Voidcraft's own ship engine, behind the same Ship API, owns the whole Valkyrien Skies column.
 
 | Concern | Valkyrien Skies | Voidcraft Prime |
 |---|---|---|
@@ -114,7 +119,7 @@ Thruster allocation is Voidcraft gameplay. Each actuator contributes a feasible 
 
 ## Thread and tick ownership
 
-VS physics listeners run separately from Minecraft's server thread. The planned bridge is snapshot-based:
+VS physics listeners run separately from Minecraft's server thread. The bridge is snapshot-based:
 
 1. The server thread validates player/AI commands and commits gameplay state.
 2. It publishes immutable, versioned actuator/physics command snapshots.
@@ -126,7 +131,7 @@ No mutable component, graph, world, inventory, or block entity is shared across 
 
 ## Authoritative simulation flow
 
-[ADR-0002 Decision D2](decisions/0002-boundaries-authority-tick-thread-model.md#decision-d2--server-tick-phases) specifies eleven server tick phases, each running once per tick, in order, on the server thread, from a single `END_SERVER_TICK` hook:
+[ADR-0002 Decision D2](decisions/0002-boundaries-authority-tick-thread-model.md#decision-d2--server-tick-phases) specifies eleven server tick phases, each running once per tick, in order, on the server thread, from a single `END_SERVER_TICK` hook. The build runs P0 to P3 from `START_SERVER_TICK` and P4 to P10 from `END_SERVER_TICK`:
 
 | # | Phase | Role |
 |---|---|---|
@@ -183,8 +188,9 @@ Issue #16 proposed [ADR-0016](decisions/0016-power-generation-storage-allocation
 allocation is a declared-capacity pool per published network. Generators produce
 declared watts; storage charges xor discharges watt-ticks; consumers and
 attached actuators shed by priority; a dirty or ownership-invalid view degrades.
-Heat, coolant, and overload remain Issue #17. A full reconstruction oracle exists in
-tests and is forbidden as production per-tick behaviour.
+Heat, coolant, and overload are Issue #17's
+([ADR-0017](decisions/0017-reactor-heat-coolant-overload.md)). A full reconstruction oracle
+exists in tests and is forbidden as production per-tick behaviour.
 
 ### Shields
 
@@ -204,8 +210,10 @@ base charge and commanded overcharge under exact integer identities, and heat
 plus a deterministic overcharge-stress stock drive trips, collapse, recovery,
 and bounded emitter/relay/console damage intents committed in P8. Engineering
 and Tactical command the allocation band and overcharge ceiling through the
-ADR-0018 station pipeline. Frequency bypass and weapon damage remain Issues
-#22 and #25.
+ADR-0018 station pipeline. Frequency bypass is Issue #22's
+([ADR-0022](decisions/0022-shield-frequency-warfare-and-impact-feedback.md)) and weapon
+damage Issue #25's
+([ADR-0028](decisions/0028-beam-spinal-weapon-power-heat-and-fire-resolution.md)).
 
 ### Propulsion and control allocation
 
@@ -225,8 +233,9 @@ acceleration becomes `F = m·a`, `τ = I·α`. One actuator frame per active shi
 publishes in P10, zero wrench included. Issue #13 proposed
 [ADR-0015](decisions/0015-server-authoritative-helm-assists-and-replication.md):
 validated Helm intent and assists become one `AccelerationRequest` that the
-same allocator meets; a temporary server-owned control token is the explicit
-Issue #18 placeholder; P1 ingest consumes actuator generation (R6); kinematics
+same allocator meets; control is held through a station lease
+([ADR-0018](decisions/0018-station-sessions-leases-and-the-shared-command-surface.md));
+P1 ingest consumes actuator generation (R6); kinematics
 replicate on `high-rate-presentation` and authority on `durable-delta`. Issue #16
 proposed [ADR-0016](decisions/0016-power-generation-storage-allocation.md): P5
 writes actuator power fractions from served watts before the P6 solve.
@@ -274,7 +283,8 @@ counts only cells becoming air as a cut and never reports a budget-truncated wal
 a split; `INCONCLUSIVE`, and `DISCONNECTED` without caller-held successor evidence,
 are the supported safe deferral — it does not mint a `ShipKey` and does not assume a
 Valkyrien Skies identity event. Clients never submit cells or outcomes. Repair
-remains the inverse path and is not implemented here.
+is the inverse path and has its own record
+([ADR-0038](decisions/0038-physical-repair-and-emergency-cabling.md)).
 
 Issue #24 accepted [ADR-0027](decisions/0027-authoritative-production-damage-engine.md)
 and composes that prototype into the live tick. A server-only `DamageRequest` is
@@ -297,15 +307,16 @@ content uses a bounded structural profile and only declared TNT proposes a
 secondary. Diagnostics retain all ten stages with energy, material, blocked or
 deferred result, component count, invalidation outcome, and queue state. Owner
 and ally projection remains aggregate and change-coalesced; sensor/contact
-interest is still Issue #34 rather than a damage-system discovery oracle.
-Until an authoritative claim/protection provider is registered, the live
-bootstrap refuses every hit as `PROTECTION_UNCONFIGURED`; an absent provider is
-never interpreted as permission.
+interest is Issue #34's ([ADR-0031](decisions/0031-per-observer-sensor-knowledge-and-disclosure.md))
+rather than a damage-system discovery oracle. Every hit is judged by the server's
+[claim policy](damage-protection.md): a ship no claim names is open to attributed attackers
+by default, and refused under `-Dvoidcraft.damage.unclaimed=protected`.
 
 Issue #663 adds [ADR-0177](decisions/0177-contact-damage-ingress.md). Server collision phases can offer an ordered
 B2 contact slice to the same damage pipeline. CONTACT uses its own request contract and shares admission,
 atomic block and component commit, integrity and topology fan-out. The caller owns defensive interactions and
-episode settlement. The claim runtime denies collision damage pending a collision policy.
+episode settlement. [ADR-0178](decisions/0178-collision-protection-and-ramming-attribution.md) decides which ships a
+collision may damage, by who drove the contact.
 
 P10 persistence capture is incremental: at most 256 immutable sorted records
 are copied on the game thread, generation change restarts a partial capture,
@@ -342,7 +353,8 @@ journalled, engine-neutral transfer (`PlanetTransferCoordinator` over `PlanetTra
 `bootstrap.planet.PlanetRuntime`): fence, verification digests, durable intent, one native move behind
 `ShipTransferPort` (the VS adapter's `VsShipTransfer`), a scoped save in the move's tick, an independent census of
 both worlds, crew placement, a terminal receipt; any doubt is a quarantine that keeps the world closed. The crossing is
-staged; a continuous handoff is #41's.
+staged. Issue #41 made it a request a pilot sends from the Helm
+([ADR-0170](decisions/0170-production-planet-handoff.md)).
 
 ## Persistence and lifecycle
 

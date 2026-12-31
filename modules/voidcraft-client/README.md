@@ -12,9 +12,8 @@ Decision D1. The machine-readable form of this row is
 [`module-rules.txt`](../../verification/issue-2-architecture/rules/module-rules.txt);
 both architecture gates read that file, not this table.
 
-This module is declared, not populated. Issue #4 creates the approved structure
-and its enforcement; it deliberately adds no gameplay type. Code arrives with
-the issue that needs it.
+Issue #4 created the approved structure and its enforcement, with no gameplay
+type. Later issues added the code. The notes below cover some of them, not all.
 
 Issue #19 adds `dev.voidcraft.client.bridge.AccessibilityConfig`: engine-agnostic
 motion/flash/shake/volume/color-safe-palette/text-alternative settings, loaded
