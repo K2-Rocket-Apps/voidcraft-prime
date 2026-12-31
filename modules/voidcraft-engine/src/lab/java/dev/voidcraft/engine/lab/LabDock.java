@@ -114,6 +114,39 @@ public final class LabDock {
             return level;
         }
 
+        /**
+         * If fitting the gear centred the ship on one row, try that row alone. Recompute the centre and
+         * check the quarter faces again without the mass of the unused uprights.
+         */
+        private List<Strut> oneRow(List<Strut> pads, double centre, double gearMass, double speed) {
+            List<Strut> row = pads.stream().filter(pad -> pad.cell().y() + 0.5 == centre).toList();
+            if (row.isEmpty()) {
+                return List.of();
+            }
+            List<int[]> cells = new ArrayList<>();
+            List<Double> forces = new ArrayList<>();
+            double total = mass;
+            double mx = mass * x;
+            double my = mass * y;
+            for (Strut pad : row) {
+                BlockCell cell = pad.cell();
+                double added = (cell.z() - tips.get(key(cell.x(), cell.y())).cell.z()) * gearMass;
+                total += added;
+                mx += added * (cell.x() + 0.5);
+                my += added * (cell.y() + 0.5);
+                for (int dx = 0; dx < 2; dx++) {
+                    for (int dy = 0; dy < 2; dy++) {
+                        cells.add(new int[] {2 * cell.x() + dx, 2 * cell.y() + dy});
+                        forces.add(pad.push() / 4);
+                    }
+                }
+            }
+            double needed = LabKeel.SPARE * total * speed * speed / 4;
+            return LabKeel.around(cells, 2 * mx / total, 2 * my / total)
+                    && LabFeet.GIVE * LabKeel.level(cells, forces, 2 * mx / total, 2 * my / total) >= needed
+                    ? row : List.of();
+        }
+
         List<Strut> supports(double speed, double gearMass) {
             // Pick supports from both sides of the centre of mass. Taking all of a
             // projecting upper deck before trying a lower leg can outweigh the cargo.
@@ -167,7 +200,12 @@ public final class LabDock {
                 if (LabKeel.around(cells, mx / total, my / total)) {
                     List<Strut> level = balance(pads, my / total);
                     List<Double> forces = level.stream().map(Strut::push).toList();
-                    if (LabFeet.GIVE * LabKeel.level(cells, forces, mx / total, my / total) >= needed) {
+                    if (forces.contains(0.0)) {
+                        List<Strut> row = oneRow(pads, my / total, gearMass, speed);
+                        if (!row.isEmpty()) {
+                            return row;
+                        }
+                    } else if (LabFeet.GIVE * LabKeel.level(cells, forces, mx / total, my / total) >= needed) {
                         return level;
                     }
                 }

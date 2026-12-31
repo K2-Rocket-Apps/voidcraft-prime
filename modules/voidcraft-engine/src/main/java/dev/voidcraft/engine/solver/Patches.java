@@ -315,6 +315,8 @@ final class Patches {
                 } else if (giver.owner.ground != null) {
                     // Soil packs down by quarters. A side keeps supporting it until that layer is gone.
                     gone = giver.wear >= 0.25 * quarters ? 0.25 * quarters : 0.0;
+                } else if (giver.strength.push() == 0) {
+                    gone = giver.wear > 0 ? 0.25 * quarters : 0.0;
                 } else {
                     gone = Math.min(0.25 * quarters, giver.wear * giver.strength.crush() / giver.strength.push());
                 }
@@ -445,6 +447,9 @@ final class Patches {
     double when(Patch patch, double[] holder, double[] owner, double rest) {
         double push = solve.push[patch.number];
         double most = solve.most[patch.number];
+        if (push == 0.0) {
+            return rest;
+        }
         double full = most == Double.POSITIVE_INFINITY ? 0.0 : Math.min(1.0, push / most);
         double stopping = stopping(patch, holder, owner);
         return stopping * (patch.enters + (patch.mean - patch.enters) * full) + (1.0 - stopping) * rest;
