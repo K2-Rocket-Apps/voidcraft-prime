@@ -154,10 +154,14 @@ final class Hooks {
         WorldVector ahead = driver.body.motion().rotation().rotate(
                 new ModelVector(hook.way[0], hook.way[1], hook.way[2]));
         double along = apart.dot(ahead);
-        double left = hook.depth - apart.minus(ahead.scaled(Math.max(0.0, along))).length();
-        if (left <= LOOSE) {
-            return false;
+        if (hook.span == null) {
+            anchor(hook, driver, taker);
         }
+        Hook.Span span = hook.span;
+        WorldVector du = driver.body.motion().rotation().rotate(span.u())
+                .minus(taker.body.motion().rotation().rotate(span.caughtU()));
+        WorldVector dv = driver.body.motion().rotation().rotate(span.v())
+                .minus(taker.body.motion().rotation().rotate(span.caughtV()));
         if (along > 1.0) {
             // It has gone past the block it was in and did not wear it.
             hook.of(taker == pair.first(), null);
@@ -178,22 +182,26 @@ final class Hooks {
         // The block comes off when its own work is used up, also when a crash has taken some of that.
         Budget budget = budgets.computeIfAbsent(owner, missing -> new HashMap<>()).computeIfAbsent(cell,
                 missing -> new Budget((1.0 - owner.cells.wearAt(cell.x(), cell.y(), cell.z())) * materials.crush[row]));
-        // Four equal samples of a square with this area have the face's second
-        // moments when they lie at +/- side / sqrt(12). The one shear budget
-        // then resists twist as well as sliding, even at a stationary centroid.
-        int axis = Patches.front(hook.way[0], hook.way[1], hook.way[2]);
-        int u = (axis + 1) % 3;
-        int v = (axis + 2) % 3;
-        double arm = Math.sqrt(hook.area / 12.0);
+        // Each sample pulls only until it has withdrawn, even when the centroid is stationary.
         double force = materials.shear[row] * hook.area / 4;
         double most = force * dt;
-        double[] r = driver.r;
+        double[] u = turn(driver, span.u());
+        double[] v = turn(driver, span.v());
         for (int point = 0; point < 4; point++) {
-            double a = (point & 1) == 0 ? -arm : arm;
-            double b = (point & 2) == 0 ? -arm : arm;
-            double x = at[0] + a * r[u] + b * r[v];
-            double y = at[1] + a * r[3 + u] + b * r[3 + v];
-            double z = at[2] + a * r[6 + u] + b * r[6 + v];
+            if ((hook.clear & (1 << point)) != 0) {
+                continue;
+            }
+            double a = (point & 1) == 0 ? -1 : 1;
+            double b = (point & 2) == 0 ? -1 : 1;
+            WorldVector gap = apart.plus(du.scaled(a)).plus(dv.scaled(b));
+            double left = hook.depth - gap.minus(ahead.scaled(Math.max(0.0, gap.dot(ahead)))).length();
+            if (left <= LOOSE) {
+                hook.clear |= 1 << point;
+                continue;
+            }
+            double x = at[0] + a * u[0] + b * v[0];
+            double y = at[1] + a * u[1] + b * v[1];
+            double z = at[2] + a * u[2] + b * v[2];
             int number = solve.patch(driver.index, taker.index, -way[0], -way[1], -way[2], most);
             solve.arm(solve.armOne, number, x - driver.centre[0], y - driver.centre[1], z - driver.centre[2]);
             solve.arm(solve.armTwo, number, x - taker.centre[0], y - taker.centre[1], z - taker.centre[2]);
@@ -202,7 +210,26 @@ final class Hooks {
             pulls.add(new Pull(pair, hook, number, driver, driverTears, row, driverTears ? takerRow : driverRow,
                     most, Math.min(force * left, work / 4), budget));
         }
-        return true;
+        return hook.clear != 15;
+    }
+
+    private static double[] turn(Mover driver, ModelVector arm) {
+        return turned(driver, new double[] {arm.x(), arm.y(), arm.z()});
+    }
+
+    private static ModelVector axis(int axis, double arm) {
+        return new ModelVector(axis == 0 ? arm : 0, axis == 1 ? arm : 0, axis == 2 ? arm : 0);
+    }
+
+    private static void anchor(Hook hook, Mover driver, Mover taker) {
+        int axis = Patches.front(hook.way[0], hook.way[1], hook.way[2]);
+        double arm = Math.sqrt(hook.area / 12.0);
+        ModelVector u = axis((axis + 1) % 3, arm);
+        ModelVector v = axis((axis + 2) % 3, arm);
+        hook.span = new Hook.Span(u, v,
+                taker.body.motion().rotation().unrotate(driver.body.motion().rotation().rotate(u)),
+                taker.body.motion().rotation().unrotate(driver.body.motion().rotation().rotate(v)));
+        hook.clear = 0;
     }
 
     static void turning(PushSolve solve, int number, Mover mover, double[] arms, double time) {
@@ -412,6 +439,7 @@ final class Hooks {
         BodyMotion taker = patch.giver.owner.body.motion();
         ModelVector deepest = taker.rotation().unrotate(now(patch.holder, wear.place).minus(taker.pivot()));
         hook.deepest = new double[] {deepest.x(), deepest.y(), deepest.z()};
+        anchor(hook, patch.holder, patch.giver.owner);
     }
 
     private static WorldPoint now(Mover mover, double[] place) {

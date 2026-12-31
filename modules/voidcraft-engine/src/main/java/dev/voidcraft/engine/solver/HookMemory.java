@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Writes the hooks of a contact out and reads them back. Each hook is six values that follow each other, and the hooks
+ * Writes the hooks of a contact out and reads them back. Each hook has consecutive values, and the hooks
  * keep their order. All of it is plain or in the axes of a body, so it stays as it is when a group is turned or moved.
  */
 final class HookMemory {
@@ -21,8 +21,14 @@ final class HookMemory {
     private static final String AREA = "hook area";
     private static final String DEPTH = "hook driven in";
     private static final String TAKEN = "hook taken";
-    /** The values of one hook, in their order. */
-    static final List<String> NAMES = List.of(PLACE, WAY, DEEPEST, AREA, DEPTH, TAKEN);
+    private static final String U = "hook first arm";
+    private static final String V = "hook second arm";
+    private static final String CAUGHT_U = "hook first arm in other block";
+    private static final String CAUGHT_V = "hook second arm in other block";
+    private static final String CLEAR = "hook clear";
+    /** The values of one hook, in their order. Earlier saves have only the first six. */
+    static final List<String> NAMES = List.of(PLACE, WAY, DEEPEST, AREA, DEPTH, TAKEN,
+            U, V, CAUGHT_U, CAUGHT_V, CLEAR);
 
     private HookMemory() {
     }
@@ -43,6 +49,15 @@ final class HookMemory {
             out.add(new Remembered(AREA, driver, Optional.of(taker), cell, new MemoryValue.Plain(hook.area)));
             out.add(new Remembered(DEPTH, driver, Optional.of(taker), cell, new MemoryValue.Plain(hook.depth)));
             out.add(new Remembered(TAKEN, driver, Optional.of(taker), cell, new MemoryValue.Plain(hook.taken)));
+            if (hook.span != null) {
+                out.add(new Remembered(U, driver, Optional.of(taker), cell, new MemoryValue.InShip(hook.span.u())));
+                out.add(new Remembered(V, driver, Optional.of(taker), cell, new MemoryValue.InShip(hook.span.v())));
+                out.add(new Remembered(CAUGHT_U, taker, Optional.of(driver), other,
+                        new MemoryValue.InShip(hook.span.caughtU())));
+                out.add(new Remembered(CAUGHT_V, taker, Optional.of(driver), other,
+                        new MemoryValue.InShip(hook.span.caughtV())));
+                out.add(new Remembered(CLEAR, driver, Optional.of(taker), cell, new MemoryValue.Plain(hook.clear)));
+            }
         }
         return out;
     }
@@ -51,8 +66,13 @@ final class HookMemory {
     static void read(LiveContact contact, List<Remembered> values) {
         contact.hooks.clear();
         List<Remembered> hooks = values.stream().filter(value -> NAMES.contains(value.what())).toList();
-        for (int at = 0; at + NAMES.size() <= hooks.size(); at += NAMES.size()) {
-            for (int of = 0; of < NAMES.size(); of++) {
+        for (int at = 0; at < hooks.size();) {
+            boolean arms = at + 6 < hooks.size() && hooks.get(at + 6).what().equals(U);
+            int length = arms ? NAMES.size() : 6;
+            if (at + length > hooks.size()) {
+                throw new IllegalArgumentException("incomplete hook");
+            }
+            for (int of = 0; of < length; of++) {
                 if (!hooks.get(at + of).what().equals(NAMES.get(of))) {
                     throw new IllegalArgumentException("a hook misses its value \"" + NAMES.get(of) + "\"");
                 }
@@ -67,7 +87,13 @@ final class HookMemory {
             hook.area = number(hooks.get(at + 3));
             hook.depth = number(hooks.get(at + 4));
             hook.taken = number(hooks.get(at + 5));
+            if (arms) {
+                hook.span = new Hook.Span(vector(hooks.get(at + 6)), vector(hooks.get(at + 7)),
+                        vector(hooks.get(at + 8)), vector(hooks.get(at + 9)));
+                hook.clear = (int) number(hooks.get(at + 10));
+            }
             contact.hooks.add(hook);
+            at += length;
         }
     }
 
@@ -75,8 +101,12 @@ final class HookMemory {
         return new MemoryValue.InShip(new ModelVector(value[0], value[1], value[2]));
     }
 
+    private static ModelVector vector(Remembered value) {
+        return ((MemoryValue.InShip) value.value()).value();
+    }
+
     private static double[] numbers(Remembered value) {
-        ModelVector vector = ((MemoryValue.InShip) value.value()).value();
+        ModelVector vector = vector(value);
         return new double[] {vector.x(), vector.y(), vector.z()};
     }
 

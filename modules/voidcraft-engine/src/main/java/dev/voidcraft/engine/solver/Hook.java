@@ -1,5 +1,6 @@
 package dev.voidcraft.engine.solver;
 
+import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.BlockCell;
 
 /**
@@ -18,6 +19,13 @@ final class Hook {
     double[] way;
     /** The same place in the other body when it was driven in last, in the axes of that body. */
     double[] deepest;
+    /** Two arms from the centre of the patch, remembered in both blocks at the time of the bite. */
+    record Span(ModelVector u, ModelVector v, ModelVector caughtU, ModelVector caughtV) {
+    }
+
+    Span span;
+    /** Bits of the four samples that have pulled clear since then. */
+    int clear;
     /** The size of the place in square metres, and how far it was driven in, in blocks. */
     double area;
     double depth;
@@ -41,6 +49,8 @@ final class Hook {
         place = source.place;
         way = source.way;
         deepest = source.deepest;
+        span = source.span;
+        clear = source.clear;
         area = source.area;
         depth = source.depth;
         taken = source.taken;

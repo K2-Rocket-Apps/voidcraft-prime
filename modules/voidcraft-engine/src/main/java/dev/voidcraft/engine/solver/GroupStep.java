@@ -751,14 +751,14 @@ final class GroupStep {
             solve.solve(all, kilograms, light);
             again = faces.limit(solve);
             again |= hooks.limit(solve);
-            push(all, solve, light, null, dt);
+            push(all, solve, light, null, null, dt);
             for (Mover mover : all) {
                 if (!mover.still) {
                     mover.free.weaken();
                 }
             }
         }
-        push(all, solve, light, patches, dt);
+        push(all, solve, light, patches, hooks, dt);
     }
 
     private static double[] drag(Mover mover, ModelVector drag) {
@@ -777,7 +777,8 @@ final class GroupStep {
     }
 
     /** Hands the pushes to the bodies. With the patches they are the last word on this part, and are written down. */
-    private void push(Mover[] all, PushSolve solve, double[][] light, Patches patches, double dt) {
+    private void push(Mover[] all, PushSolve solve, double[][] light, Patches patches, Hooks hooks,
+            double dt) {
         boolean note = patches != null;
         double[][] sums = new double[all.length][6];
         Map<Long, double[]> between = new LinkedHashMap<>();
@@ -801,6 +802,15 @@ final class GroupStep {
         double[][] turns = new double[all.length][6];
         if (note) {
             when(solve, patches, between, moves, turns);
+            // Hooks pull throughout the part. Their torque acts about the middle, too.
+            for (Hooks.Pull pull : hooks.pulls) {
+                int at = pull.number;
+                double x = 0.5 * (solve.push[at] * solve.normal[3 * at] + solve.slide[3 * at]);
+                double y = 0.5 * (solve.push[at] * solve.normal[3 * at + 1] + solve.slide[3 * at + 1]);
+                double z = 0.5 * (solve.push[at] * solve.normal[3 * at + 2] + solve.slide[3 * at + 2]);
+                add(turns[solve.one[at]], solve.armOne, at, x, y, z);
+                add(turns[solve.two[at]], solve.armTwo, at, -x, -y, -z);
+            }
         }
         for (Mover mover : all) {
             double[] sum = sums[mover.index];
