@@ -240,6 +240,44 @@ class HookMemoryTest {
     }
 
     @Test
+    void aSlidingToothMeasuresWithdrawalInTheFrameOfItsFace() {
+        Mover first = new Mover(box(ONE, new WorldPoint(0.2, 0, -5), Rotation.IDENTITY, WorldVector.ZERO),
+                0, Outside.NONE, false);
+        Mover second = new Mover(box(TWO, WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO),
+                1, Outside.NONE, false);
+        first.index = 0;
+        second.index = 1;
+        LiveContact caught = new LiveContact(contact.id, contact.answer);
+        Hook hook = new Hook();
+        hook.first = new BlockCell(0, 0, 4);
+        hook.second = new BlockCell(0, 0, 0);
+        hook.firstDrives = true;
+        hook.area = 1;
+        hook.depth = 0.225;
+        hook.way = new double[] {0, 0, 1};
+        hook.place = new double[] {0.5, 0.5, 5};
+        hook.deepest = new double[] {0.5, 0.5, 0};
+        caught.hooks.add(hook);
+        Hooks hooks = new Hooks(new Giving(new Materials(TABLE), new BreakRules(
+                new TreeMap<>(), new TreeMap<>(), Map.of())));
+        PushSolve solve = new PushSolve(new Mover[] {first, second});
+        hooks.add(new Touching(first, second, caught), solve, RegionConfig.STEP);
+        // The face moved 20 cm right of the caught plate. It spins around -Y.
+        // Its middle advances at 0.1 m/s, but at the old bite it withdraws at 0.1 m/s.
+        first.before[4] = -1;
+        first.before[2] = 0.1 - (0.7 - first.centre[0]);
+        double withdrawal = 0;
+        for (int n = 0; n < 4; n++) {
+            withdrawal -= solve.apart(n, first.before, second.before)[2] / 4;
+            for (int axis = 0; axis < 3; axis++) {
+                assertEquals(first.centre[axis] + solve.armOne[3 * n + axis],
+                        second.centre[axis] + solve.armTwo[3 * n + axis], 1e-12);
+            }
+        }
+        assertEquals(0.1, withdrawal, 1e-12);
+    }
+
+    @Test
     void aToothMovingBackIntoTheBiteCanBrakeForTheWholeStep() {
         Mover first = new Mover(box(ONE, new WorldPoint(0.224, 0, -5), Rotation.IDENTITY, WorldVector.ZERO),
                 0, Outside.NONE, false);
