@@ -192,9 +192,11 @@ class TractorCycleIntegrationTest {
         assertEquals(TractorEmitterPhase.OFFLINE, rig.tractors.emittersOf(rig.source).get(0).phase());
         assertTrue(rig.command(TractorMode.HOLD).refusal().filter(TractorFaultCode.EMITTER_OFFLINE::equals)
                 .isPresent(), "off, it refuses an engage");
+        assertFalse(rig.tractors.standsBy(rig.source, rig.emitter), "off, it draws not even its standby 5%");
         assertTrue(toggle(rig, TractorEmitterSwitch.POWER, true).isApplied());
         rig.tick();
         assertEquals(TractorEmitterPhase.COLD, sample(rig).phase());
+        assertTrue(rig.tractors.standsBy(rig.source, rig.emitter), "on again, cold, it stands by");
     }
 
     @Test

@@ -261,6 +261,28 @@ public final class StationCommandKinds {
             CommandDisposition.ACTION);
 
     /**
+     * The ship's tractor level (tractor v2): Manual, Auto group or Auto catch. A desired state: two presses in one tick
+     * leave the last.
+     */
+    public static final StationCommandKind TRACTOR_SET_AUTO_LEVEL = new StationCommandKind(
+            "voidcraft", "tractor.set_auto_level", CommandDomain.TRACTOR,
+            CommandDisposition.DESIRED_STATE);
+
+    /**
+     * Engage or Release for the seat's designated hull (tractor v2): her group, at Manual every emitter in position,
+     * at an automatic level one lead and the help the group calls. A desired state: two presses in one tick leave the
+     * last.
+     */
+    public static final StationCommandKind TRACTOR_GROUP = new StationCommandKind(
+            "voidcraft", "tractor.group", CommandDomain.TRACTOR, CommandDisposition.DESIRED_STATE);
+
+    /**
+     * One edit to the ship's auto catch list (tractor v2). An action: adding two ships in one tick adds both.
+     */
+    public static final StationCommandKind TRACTOR_AUTO_CATCH = new StationCommandKind(
+            "voidcraft", "tractor.auto_catch", CommandDomain.TRACTOR, CommandDisposition.ACTION);
+
+    /**
      * One press on the main viewer's controls (ADR-0078 D3): show a sector or the chase view, track,
      * zoom, reset. An action, not desired state: two zoom steps pressed in one tick are two steps, and
      * coalescing them would lose one.
@@ -727,6 +749,9 @@ public final class StationCommandKinds {
                 DRONE_CANCEL_FABRICATION,
                 DRONE_SERVICE,
                 POWER_RELEASE_LIFE_SUPPORT_LOCK,
-                TRACTOR_SET_SWITCH);
+                TRACTOR_SET_SWITCH,
+                TRACTOR_SET_AUTO_LEVEL,
+                TRACTOR_GROUP,
+                TRACTOR_AUTO_CATCH);
     }
 }

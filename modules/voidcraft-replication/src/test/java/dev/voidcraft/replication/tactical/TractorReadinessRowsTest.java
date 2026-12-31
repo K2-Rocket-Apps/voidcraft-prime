@@ -7,7 +7,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.contract.component.ObserverRelation;
 import dev.voidcraft.contract.tactical.PowerFeed;
 import dev.voidcraft.contract.tactical.TacticalReadinessProjection;
+import dev.voidcraft.contract.tactical.TractorCatchReadiness;
+import dev.voidcraft.contract.tactical.TractorCycleReadiness;
 import dev.voidcraft.contract.tactical.TractorEmitterReadiness;
+import dev.voidcraft.contract.tactical.TractorShipReadiness;
 import dev.voidcraft.domain.firecontrol.SeatContacts;
 import dev.voidcraft.domain.tractor.TractorViews;
 import dev.voidcraft.model.component.ComponentGrade;
@@ -25,6 +28,10 @@ import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.station.StationId;
 import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.model.tractor.TractorAim;
+import dev.voidcraft.model.tractor.TractorAutoLevel;
+import dev.voidcraft.model.tractor.TractorCatchState;
+import dev.voidcraft.model.tractor.TractorEmitterPhase;
+import dev.voidcraft.model.tractor.TractorEmitterSample;
 import dev.voidcraft.model.tractor.TractorFaultCode;
 import dev.voidcraft.model.tractor.TractorMode;
 import dev.voidcraft.replication.bridge.BridgeReadoutCoordinator;
@@ -37,7 +44,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * Issue #276 (tractor T4): Tactical has two rows and Operations can report six, each in slot
+ * Issue #276 (tractor T4): Tactical has two rows and Operations can report twelve (tractor v2), each in slot
  * order and quantised to what the console shows. A held hull is identified only by the seat's own
  * sighting; the coordinator gives every weapons seat its own rows and a seat without {@code WEAPONS} none.
  */
@@ -128,25 +135,70 @@ class TractorReadinessRowsTest {
     }
 
     @Test
-    void operationsCanReadSixEmittersWhileTacticalKeepsTwo() {
+    @DisplayName("tractor v2: each row carries its own emitter's cycle, found by cell; one with none reads cold")
+    void eachRowCarriesItsCycle() {
+        TractorViews.Emitter first = emitter(60L, Optional.empty(), 0, 0, ThermalAlarmLevel.NOMINAL,
+                Optional.empty(), Optional.empty());
+        TractorViews.Emitter second = new TractorViews.Emitter(new ComponentKey(61L), new BlockCell(4, 1, 3),
+                new ModelVector(0, 0, 1), ComponentOperatingState.OPERATIONAL, 1000, "standard", 557, 12.0, false,
+                ThermalAlarmLevel.NOMINAL, Optional.empty(), Optional.empty(), 0, 0, Optional.empty(),
+                Optional.empty(), 0L);
+        TractorEmitterSample charging = new TractorEmitterSample(first.cell(), 2, TractorEmitterPhase.CHARGING, 24,
+                6, TractorMode.HOLD, 3, TractorEmitterSample.LEAD | TractorEmitterSample.QUICK, 0, 410);
+        TractorReadinessRows.Rows rows = TractorReadinessRows.of(List.of(first, second),
+                ship -> SeatContacts.Sighting.UNIDENTIFIED, false, TacticalReadinessProjection.MAXIMUM_TRACTORS,
+                cell -> cell.equals(first.cell()) ? Optional.of(charging) : Optional.empty(),
+                TractorShipReadiness.NONE);
+        assertEquals(new TractorCycleReadiness(TractorEmitterPhase.CHARGING, 25,
+                TractorEmitterSample.LEAD | TractorEmitterSample.QUICK, 3, 410), rows.rows().get(0).cycle());
+        assertEquals(TractorCycleReadiness.COLD, rows.rows().get(1).cycle(), "no sample: at rest and cold");
+        assertEquals(TractorShipReadiness.NONE, rows.strip());
+    }
+
+    @Test
+    @DisplayName("tractor v2: the strip names a listed ship only as the seat knows her, slots in list order")
+    void theStripNamesListedShipsAsTheSeatKnowsThem() {
+        ShipKey known = new ShipKey(30L);
+        ShipKey unknown = new ShipKey(31L);
+        ContactToken token = new ContactToken(0x5151L);
+        TractorShipReadiness strip = TractorReadinessRows.stripOf(TractorAutoLevel.AUTO_CATCH, List.of(
+                new TractorViews.Catch(known, TractorMode.TOW, TractorCatchState.HELD, Optional.empty()),
+                new TractorViews.Catch(unknown, TractorMode.HOLD, TractorCatchState.REFUSED,
+                        Optional.of(TractorFaultCode.TARGET_SHIELDED))),
+                ship -> ship.equals(known)
+                        ? new SeatContacts.Sighting(FireTargetRelation.DESIGNATED, Optional.of(token))
+                        : SeatContacts.Sighting.UNIDENTIFIED);
+        assertEquals(TractorAutoLevel.AUTO_CATCH, strip.level());
+        assertEquals(List.of(
+                new TractorCatchReadiness(1, TractorMode.TOW, TractorCatchState.HELD,
+                        FireTargetRelation.DESIGNATED, Optional.of(token), Optional.empty()),
+                new TractorCatchReadiness(2, TractorMode.HOLD, TractorCatchState.REFUSED,
+                        FireTargetRelation.UNIDENTIFIED, Optional.empty(),
+                        Optional.of(TractorFaultCode.TARGET_SHIELDED))),
+                strip.catches(), "a ship the seat holds no contact on is never named");
+    }
+
+    @Test
+    void operationsCanReadTwelveEmittersWhileTacticalKeepsTwo() {
         List<TractorViews.Emitter> emitters = new ArrayList<>();
-        for (long key = 40L; key < 48L; key++) {
-            Optional<TractorViews.Link> held = key == 47L
+        for (long key = 40L; key < 54L; key++) {
+            Optional<TractorViews.Link> held = key == 53L
                     ? Optional.of(link(TractorMode.HOLD, 20.0, 0.0)) : Optional.empty();
             emitters.add(emitter(key, held, 0, 0, ThermalAlarmLevel.NOMINAL,
                     Optional.empty(), Optional.empty()));
         }
         TractorReadinessRows.Rows operations = TractorReadinessRows.of(emitters,
-                ship -> { throw new AssertionError("only the unreported T8 holds anything"); }, false, 6);
-        assertEquals(TacticalReadinessProjection.MAXIMUM_TRACTORS, operations.rows().size());
-        assertEquals(List.of(1, 2, 3, 4, 5, 6),
+                ship -> { throw new AssertionError("only the unreported T14 holds anything"); }, false,
+                TacticalReadinessProjection.MAXIMUM_TRACTORS);
+        assertEquals(12, operations.rows().size());
+        assertEquals(List.of(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12),
                 operations.rows().stream().map(TractorEmitterReadiness::slot).toList());
         assertEquals(2, operations.omitted());
         assertEquals(1, operations.omittedHolding());
         TractorReadinessRows.Rows tactical = TractorReadinessRows.of(emitters,
-                ship -> { throw new AssertionError("only the unreported T8 holds anything"); });
+                ship -> { throw new AssertionError("only the unreported T14 holds anything"); });
         assertEquals(TacticalReadinessProjection.MAXIMUM_TACTICAL_TRACTORS, tactical.rows().size());
-        assertEquals(6, tactical.omitted());
+        assertEquals(12, tactical.omitted());
         assertEquals(1, tactical.omittedHolding());
     }
 

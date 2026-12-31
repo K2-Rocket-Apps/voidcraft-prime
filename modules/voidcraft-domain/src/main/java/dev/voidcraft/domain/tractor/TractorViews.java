@@ -225,4 +225,22 @@ public final class TractorViews {
             Objects.requireNonNull(mode, "mode");
         }
     }
+
+    /**
+     * One ship of a crew's auto catch list.
+     *
+     * @param target the listed ship
+     * @param mode the mode she is caught in
+     * @param state where the catch stands
+     * @param lastRefusal why the last try was refused, if it was
+     */
+    public record Catch(ShipKey target, TractorMode mode, dev.voidcraft.model.tractor.TractorCatchState state,
+            Optional<TractorFaultCode> lastRefusal) {
+        public Catch {
+            Objects.requireNonNull(target, "target");
+            Objects.requireNonNull(mode, "mode");
+            Objects.requireNonNull(state, "state");
+            Objects.requireNonNull(lastRefusal, "lastRefusal");
+        }
+    }
 }

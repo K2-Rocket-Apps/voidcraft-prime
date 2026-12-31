@@ -2,7 +2,12 @@ package dev.voidcraft.bootstrap.bridge;
 
 import dev.voidcraft.domain.firecontrol.SeatContacts;
 import dev.voidcraft.domain.tractor.TractorViews;
+import dev.voidcraft.contract.tactical.TractorShipReadiness;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.tractor.TractorAutoLevel;
+import dev.voidcraft.model.tractor.TractorEmitterSample;
+import dev.voidcraft.model.tractor.TractorTuning;
 import dev.voidcraft.model.station.SessionKey;
 import dev.voidcraft.model.station.SessionState;
 import dev.voidcraft.model.station.StationId;
@@ -16,6 +21,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Function;
 
 /**
@@ -33,7 +39,9 @@ final class TractorSeatRows {
     private final Function<ShipKey, List<StationSession>> sessions;
     private final SeatContacts contacts;
     private final AimChoice aim;
+    private final ShipCycles cycles;
     private final Map<ShipKey, List<TractorViews.Emitter>> emittersByShip = new HashMap<>();
+    private final Map<ShipKey, Map<BlockCell, TractorEmitterSample>> samplesByShip = new HashMap<>();
     private final Map<ShipKey, Map<Seat, StationSession>> seatsByShip = new HashMap<>();
 
     /**
@@ -44,10 +52,24 @@ final class TractorSeatRows {
      */
     TractorSeatRows(Function<ShipKey, List<TractorViews.Emitter>> emitters,
             Function<ShipKey, List<StationSession>> sessions, SeatContacts contacts, AimChoice aim) {
+        this(emitters, sessions, contacts, aim, ShipCycles.NONE);
+    }
+
+    /**
+     * @param emitters a ship's emitters, as the tractor system reports them
+     * @param sessions a ship's station sessions
+     * @param contacts each seat's own contact identity for a ship
+     * @param aim whether a seat's engage keys would aim at its designation: the choice the key's press makes
+     * @param cycles each ship's emitter cycles, level and catch list this publish (tractor v2)
+     */
+    TractorSeatRows(Function<ShipKey, List<TractorViews.Emitter>> emitters,
+            Function<ShipKey, List<StationSession>> sessions, SeatContacts contacts, AimChoice aim,
+            ShipCycles cycles) {
         this.emitters = Objects.requireNonNull(emitters, "emitters");
         this.sessions = Objects.requireNonNull(sessions, "sessions");
         this.contacts = Objects.requireNonNull(contacts, "contacts");
         this.aim = Objects.requireNonNull(aim, "aim");
+        this.cycles = Objects.requireNonNull(cycles, "cycles");
     }
 
     /**
@@ -64,12 +86,76 @@ final class TractorSeatRows {
         }
         StationSession seat = seatsByShip.computeIfAbsent(ship, this::openSeats)
                 .get(new Seat(observer.id(), observer.station()));
-        return TractorReadinessRows.of(aboard, held -> seat == null ? SeatContacts.Sighting.UNIDENTIFIED
-                : contacts.identify(seat.key(), ship, held),
-                seat != null && aim.atDesignation(seat.key(), ship, seat.role()),
-                seat != null && seat.role().equals(StationRoles.OPERATIONS)
-                        ? TacticalReadinessProjection.MAXIMUM_TRACTORS
-                        : TacticalReadinessProjection.MAXIMUM_TACTICAL_TRACTORS);
+        Function<ShipKey, SeatContacts.Sighting> identify = held -> seat == null
+                ? SeatContacts.Sighting.UNIDENTIFIED
+                : contacts.identify(seat.key(), ship, held);
+        boolean operations = seat != null && seat.role().equals(StationRoles.OPERATIONS);
+        // Only Operations runs the group, its level and its catch list, and only its page draws each row's cycle;
+        // Tactical is shown its two rows as version 5 showed them, so its armament channel is not one byte longer
+        // (TacticalBandwidthBudgetTest holds it at ADR-0003's per-channel share). The picture reads every emitter's
+        // cycle from its own samples, not from here.
+        if (!operations) {
+            return TractorReadinessRows.of(aboard, identify,
+                    seat != null && aim.atDesignation(seat.key(), ship, seat.role()),
+                    TacticalReadinessProjection.MAXIMUM_TACTICAL_TRACTORS, cell -> Optional.empty(),
+                    TractorShipReadiness.NONE);
+        }
+        Map<BlockCell, TractorEmitterSample> samples = samplesByShip.computeIfAbsent(ship, this::samplesOf);
+        TractorShipReadiness strip =
+                TractorReadinessRows.stripOf(cycles.levelOf(ship), cycles.catchesOf(ship), identify);
+        return TractorReadinessRows.of(aboard, identify, aim.atDesignation(seat.key(), ship, seat.role()),
+                TacticalReadinessProjection.MAXIMUM_TRACTORS, cell -> Optional.ofNullable(samples.get(cell)), strip);
+    }
+
+    /**
+     * What tractor v2 adds to a ship's rows: each emitter's cycle sample, her automatic level and her auto catch
+     * list. Read once per ship per publish.
+     */
+    interface ShipCycles {
+
+        /** No cycles: every row reads cold, and the strip is empty at the default level. */
+        ShipCycles NONE = new ShipCycles() {
+            @Override
+            public List<TractorEmitterSample> samplesOf(ShipKey ship) {
+                return List.of();
+            }
+
+            @Override
+            public TractorAutoLevel levelOf(ShipKey ship) {
+                return TractorTuning.DEFAULT_AUTO_LEVEL;
+            }
+
+            @Override
+            public List<TractorViews.Catch> catchesOf(ShipKey ship) {
+                return List.of();
+            }
+        };
+
+        /**
+         * @param ship the ship
+         * @return every emitter's sample, in key order
+         */
+        List<TractorEmitterSample> samplesOf(ShipKey ship);
+
+        /**
+         * @param ship the ship
+         * @return her automatic level
+         */
+        TractorAutoLevel levelOf(ShipKey ship);
+
+        /**
+         * @param ship the ship
+         * @return her auto catch list, in list order
+         */
+        List<TractorViews.Catch> catchesOf(ShipKey ship);
+    }
+
+    private Map<BlockCell, TractorEmitterSample> samplesOf(ShipKey ship) {
+        Map<BlockCell, TractorEmitterSample> byCell = new HashMap<>();
+        for (TractorEmitterSample sample : cycles.samplesOf(ship)) {
+            byCell.put(sample.cell(), sample);
+        }
+        return byCell;
     }
 
     /**

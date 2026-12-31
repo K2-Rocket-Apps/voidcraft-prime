@@ -1022,6 +1022,50 @@ public sealed interface CommandPayload {
     }
 
     /**
+     * The commanding ship's tractor level (tractor v2): Manual, Auto group or Auto catch. The target is the ship.
+     *
+     * @param level the level
+     */
+    record TractorAutoLevelPayload(dev.voidcraft.model.tractor.TractorAutoLevel level) implements CommandPayload {
+        public TractorAutoLevelPayload {
+            java.util.Objects.requireNonNull(level, "level");
+        }
+    }
+
+    /**
+     * One edit to the ship's auto catch list (tractor v2): add the seat's own contact in a mode, or take a listed ship
+     * off by her place on the list (1 to 8), which the crew can do after they lose sight of her. The token is the
+     * seat's own and resolves only against its knowledge, so a copied token names nothing.
+     *
+     * @param contactToken the contact to add, {@link #DESIGNATED} for the seat's tractor designation, or 0 to take
+     *     one off
+     * @param slot the place on the list to take off, or 0 to add
+     * @param mode the mode she is caught in to add her, or empty to take her off
+     */
+    record TractorAutoCatchPayload(long contactToken, int slot,
+            java.util.Optional<dev.voidcraft.model.tractor.TractorMode> mode) implements CommandPayload {
+
+        /** The token that names no contact but the pressing seat's own tractor designation (the console's key). */
+        public static final long DESIGNATED = -1L;
+
+        public TractorAutoCatchPayload {
+            java.util.Objects.requireNonNull(mode, "mode");
+            if (mode.isPresent() == (contactToken == 0L) || mode.isPresent() == (slot != 0)) {
+                throw new IllegalArgumentException("a catch is added by its contact in a mode, or taken off by slot");
+            }
+            if (slot < 0 || slot > dev.voidcraft.model.tractor.TractorShipSettings.MAXIMUM_CATCHES) {
+                throw new IllegalArgumentException("slot " + slot);
+            }
+            if (contactToken < 0L && contactToken != DESIGNATED) {
+                throw new IllegalArgumentException("contact token " + contactToken);
+            }
+            if (mode.isPresent() && !mode.get().engages()) {
+                throw new IllegalArgumentException("a catch is made in a holding mode");
+            }
+        }
+    }
+
+    /**
      * One change to the ship's automation (ADR-0147 D2). The envelope names the ship; the edit names nothing outside
      * her, and every rule in it was already bounded when it was built.
      *

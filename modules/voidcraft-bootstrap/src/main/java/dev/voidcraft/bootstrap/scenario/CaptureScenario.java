@@ -30,6 +30,7 @@ import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.station.CommandAcknowledgement;
 import dev.voidcraft.model.station.CommandStatus;
+import dev.voidcraft.model.tractor.TractorAutoLevel;
 import dev.voidcraft.model.tractor.TractorBehaviour;
 import dev.voidcraft.model.tractor.TractorEmitterPhase;
 import dev.voidcraft.model.tractor.TractorEmitterSwitch;
@@ -687,10 +688,17 @@ public final class CaptureScenario implements ScenarioDefinition {
     static ScenarioStep arm(String label, CrewedShip side, CapturerFit fit) {
         ScenarioBuild.Holder<List<CrewAction>> presses = new ScenarioBuild.Holder<>();
         return ScenarioStep.of(ScenarioLifecycle.SETUP, label,
-                side + "'s gunner to arm both capital beams and see them READY", 400,
+                side + "'s gunner to set her tractors to Manual, arm both capital beams and see them READY", 400,
                 r -> {
                     ScenarioContext ctx = r.context();
                     presses.value = new ArrayList<>();
+                    // Tractor v2: this scene is played key by key. At Auto group her armed capitals would answer
+                    // the light beam's strain by themselves, and the light beam's break is the scene's first beat.
+                    CrewAction manual = ctx.crew().tractorAutoLevel(side.gunner(), TractorAutoLevel.MANUAL);
+                    if (manual.refusedLocally().isPresent()) {
+                        throw new ScenarioException(manual.describe());
+                    }
+                    presses.value.add(manual);
                     for (BlockCell cell : List.of(fit.capital(), fit.secondCapital())) {
                         CrewAction press = ctx.crew().tractorSwitch(side.gunner(), TowScenario.slotOf(ctx, side, cell),
                                 TractorEmitterSwitch.ARM, true);
@@ -717,7 +725,7 @@ public final class CaptureScenario implements ScenarioDefinition {
                             return StepOutcome.CONTINUE;
                         }
                     }
-                    r.beat(side + ": gunner arms both capital beams; they wait READY");
+                    r.beat(side + ": gunner sets her tractors to Manual and arms both capital beams; they wait READY");
                     return StepOutcome.DONE;
                 },
                 r -> presses.value == null ? "no press was made" : presses.value.stream()

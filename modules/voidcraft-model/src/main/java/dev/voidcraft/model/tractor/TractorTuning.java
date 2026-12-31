@@ -151,6 +151,13 @@ public record TractorTuning(
     public static final int ANTI_CASCADE_TICKS = 10;
     /** How often a charging emitter's line to its hull is walked again, ticks; the fire uses the last walk. */
     public static final int AIM_CHECK_TICKS = 5;
+    /** A ship's tractor level until her crew sets another (the spec's default). */
+    public static final TractorAutoLevel DEFAULT_AUTO_LEVEL = TractorAutoLevel.AUTO_GROUP;
+    /** The least time between two call-ins of one group, ticks: a call is answered before the next is made. */
+    public static final int GROUP_CALL_EVERY_TICKS = 20;
+
+    /** Auto catch tries the same listed ship again at most this often (1 s). */
+    public static final int CATCH_RETRY_TICKS = 20;
 
     /** Owner's question 1, default: a group boots a standby only when the hull can fight back (thrust on, or the
      *  beams' ask at half their cap or more). False boots one for every group. */

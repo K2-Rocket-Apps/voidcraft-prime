@@ -158,6 +158,21 @@ final class TractorWorld {
         return ship;
     }
 
+    /**
+     * Adds a ship anywhere, unturned, whose frames the tick integrates too.
+     *
+     * @param at where its model origin sits
+     * @param blocks its cells
+     * @param massKg its mass
+     * @return its key
+     */
+    ShipKey addShipAt(WorldPoint at, Map<BlockCell, BlockTypeId> blocks, double massKg) {
+        ShipKey ship = world.addShip(new ShipFrame(FakeShipWorld.OVERWORLD, ModelPoint.ORIGIN, at,
+                Rotation.IDENTITY, 1.0), new MassProperties(massKg, new ModelPoint(0.5, 0.5, 0.5)), blocks);
+        others.add(ship);
+        return ship;
+    }
+
     ShipHandle handle(ShipKey ship) {
         return world.handleOf(ship);
     }
@@ -229,6 +244,11 @@ final class TractorWorld {
         tractors.resolve(world.directory(), tick);
         tractors.commit(tick);
         propulsion.publish(physics, world.directory(), tick);
+        stepPhysics();
+    }
+
+    /** Three physics steps per ship, as one server tick has. */
+    void stepPhysics() {
         for (int step = 0; step < 3; step++) {
             world.simulatePhysicsTick(source);
             world.simulatePhysicsTick(target);
