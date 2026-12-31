@@ -54,7 +54,23 @@
       "name": "Barnard's Star", "public": "charted", "security": "lawless"},
     {"id": "voidcraft:vael", "tier": "system", "parent": "voidcraft:orion_arm/vael_reach", "name": "Vael",
       "security": "hostile", "faction": "Vael Remnant",
-      "features": [{"category": "anomaly", "label": "subspace echo", "severity": 2}]}
+      "features": [{"category": "anomaly", "label": "subspace echo", "severity": 2}]},
+
+    {"id": "voidcraft:andromeda", "tier": "galaxy", "name": "Andromeda", "centre_ly": [49, 1, 3]},
+    {"id": "voidcraft:andromeda/threshold", "tier": "region", "parent": "voidcraft:andromeda", "name": "The Threshold",
+      "centre_ly": [49.5, 1, 3]},
+    {"id": "voidcraft:ilith", "tier": "system", "parent": "voidcraft:andromeda/threshold", "name": "Ilith",
+      "security": "lawless"},
+    {"id": "voidcraft:ilith/aster", "tier": "body", "parent": "voidcraft:ilith", "name": "Aster",
+      "arrival_radius_m": 60000, "surface_radius_m": 42000,
+      "features": [{"category": "hazard", "label": "ice storms", "severity": 2, "concealment": "partial"}]},
+    {"id": "voidcraft:ilith/morrow", "tier": "body", "parent": "voidcraft:ilith", "name": "Morrow",
+      "arrival_radius_m": 90000, "surface_radius_m": 60000},
+    {"id": "voidcraft:veyra", "tier": "system", "parent": "voidcraft:andromeda/threshold", "name": "Veyra",
+      "features": [{"category": "anomaly", "label": "tidal glow", "severity": 1}]},
+    {"id": "voidcraft:veyra/sable", "tier": "body", "parent": "voidcraft:veyra", "name": "Sable",
+      "arrival_radius_m": 70000, "surface_radius_m": 50000,
+      "features": [{"category": "hazard", "label": "lava plumes", "severity": 3}]}
   ],
   "lanes": [
     {"id": "voidcraft:lane/sol-centauri", "from": "voidcraft:sol", "to": "voidcraft:centauri", "public": "surveyed",
@@ -67,6 +83,9 @@
     {"id": "voidcraft:lane/sol-vael", "from": "voidcraft:sol", "to": "voidcraft:vael", "public": "surveyed",
       "features": [{"category": "obstacle", "label": "collapsed corridor", "severity": 5, "blocking": true}]},
     {"id": "voidcraft:lane/barnard-vael", "from": "voidcraft:barnard", "to": "voidcraft:vael",
-      "features": [{"category": "hazard", "label": "minefield", "severity": 5, "concealment": "hidden"}]}
+      "features": [{"category": "hazard", "label": "minefield", "severity": 5, "concealment": "hidden"}]},
+    {"id": "voidcraft:lane/vael-ilith", "from": "voidcraft:vael", "to": "voidcraft:ilith", "requires_drive": "transwarp",
+      "features": [{"category": "anomaly", "label": "intergalactic void", "severity": 1}]},
+    {"id": "voidcraft:lane/ilith-veyra", "from": "voidcraft:ilith", "to": "voidcraft:veyra"}
   ]
 }

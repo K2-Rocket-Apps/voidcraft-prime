@@ -87,8 +87,8 @@ class DefaultChartsTest {
             assertTrue(catalog.destinations().stream().anyMatch(destination -> destination.tier() == tier),
                     "every tier is in the shipped charts: " + tier);
         }
-        assertEquals(4, catalog.systems().size());
-        assertEquals(5, catalog.lanes().size());
+        assertEquals(6, catalog.systems().size(), "Sol, Centauri, Barnard's, Vael, and Andromeda's two (ADR-0194)");
+        assertEquals(7, catalog.lanes().size());
     }
 
     @Test
