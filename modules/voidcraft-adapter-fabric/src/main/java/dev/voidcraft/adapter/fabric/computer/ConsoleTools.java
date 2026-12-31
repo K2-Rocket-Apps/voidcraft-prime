@@ -200,20 +200,18 @@ public final class ConsoleTools {
                         c -> withInstallation(c, installation -> submit(StationCommandKinds.TRANSPORTER_ABORT,
                                 CommandTarget.NONE, new CommandPayload.TransporterCorePayload(installation.core())))),
                 // Issue #43 (ADR-0171 D4): the warp drive's orders, the station commands the warp panel sends.
-                tool("warp_order", "Give the warp drive a Helm order: arm (check her systems, charge for the confirmed"
-                        + " route's warp leg), engage (go once the field is full and Engineering confirmed), abort"
-                        + " (drop out now), resume (carry on down the lane) or return (go back along it); normal,"
-                        + " transwarp or riptide (the way she goes, set before arming); factor 1 to 9; intercept, with"
-                        + " a field handle from ship_system_status scanner: route to where that lane ends and arm;"
-                        + " slipstream, with a handle from ship_system_status chase and a side (behind, above,"
-                        + " below; behind if none): chase that ship into her warp bubble, arming if at rest;"
-                        + " slipstream_cancel, before the break-in. Every refusal says what is wrong.",
+                tool("warp_order", "Helm warp orders: arm (check her systems, charge for the confirmed route's warp"
+                        + " leg); engage (once the field is full and Engineering confirmed); abort (drop out now);"
+                        + " resume (on down the lane); return (back along it); normal, transwarp, riptide (how she"
+                        + " goes, before arming); factor; intercept (arm for where a read field's lane ends);"
+                        + " slipstream (chase a ship into her bubble, arming at rest); slipstream_cancel (before the"
+                        + " break-in). Refusals say what is wrong.",
                         Set.of(CommandDomain.NAVIGATION), ToolSchema.object()
                                 .choice("order", "the order", WARP_ORDERS, true)
-                                .integer("factor", "the warp factor, for order factor", 1, 9, false)
-                                .integer("handle", "the field's or wake's handle, for order intercept or slipstream", 1,
-                                        Integer.MAX_VALUE, false)
-                                .choice("side", "the side to break in on, for order slipstream", SIDES, false)
+                                .integer("factor", "for factor", 1, 9, false)
+                                .integer("handle", "intercept: from ship_system_status scanner; slipstream: its chase",
+                                        1, Integer.MAX_VALUE, false)
+                                .choice("side", "slipstream; default behind", SIDES, false)
                                 .build(),
                         c -> switch (string(c, "order")) {
                             case "intercept" -> submit(StationCommandKinds.NAV_INTERCEPT, CommandTarget.NONE,
@@ -592,7 +590,7 @@ public final class ConsoleTools {
                         + "focused operation.", Set.of(CommandDomain.WEAPONS),
                         ToolSchema.object()
                                 .choice("mode", "the mode", List.of("passive", "active", "focused"), true)
-                                .integer("array", "one array's number, 1 first; omit for every one", 1, 64, false)
+                                .integer("array", "1 first; omit for all", 1, 64, false)
                                 .build(),
                         c -> {
                             List<Long> arrays = c.status().fireControlArrayComponentKeys(c.ship());

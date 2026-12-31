@@ -162,14 +162,12 @@ final class ReadTools {
                                 .orElseGet(() -> LumenToolResult.ok(JsonValue.object()
                                         .put("targets", JsonValue.array(List.of()))
                                         .put("explanation", "This ship has no transporter.").build()))),
-                tool("survey_log", "Read the ship's own survey log (ADR-0184): every space object her instruments"
-                        + " have read, nearest first, with what it is, how deeply it was read (detected or surveyed),"
-                        + " its bearing (0 north, 90 east) and distance from her, and for a surveyed station or"
-                        + " derelict whether it is built and shows life signs; plus how far her planet, far planet"
-                        + " and solar system scanners carry her charts and how far ahead she sees a solar flare. Only"
-                        + " what her own instruments read is here, and never a coordinate.",
+                tool("survey_log", "Read her own survey log, nearest first: each space object her instruments read,"
+                        + " what it is, detected or surveyed, bearing (0 north, 90 east), distance, and for a surveyed"
+                        + " station or derelict whether built and with life signs; her charting scanners' reach and"
+                        + " solar flare warning range. Never a coordinate.",
                         Set.of(CommandDomain.SENSORS), true,
-                        ToolSchema.object().integer("limit", "most rows to return, default 12", 1,
+                        ToolSchema.object().integer("limit", "most rows, default 12", 1,
                                 dev.voidcraft.bootstrap.survey.SurveyLumenRead.MAX_ROWS, false).build(),
                         (caller, args) -> dev.voidcraft.bootstrap.survey.SurveyLumenRead.report(ship(caller),
                                         args.number("limit").map(BigDecimal::intValue).orElse(12))
