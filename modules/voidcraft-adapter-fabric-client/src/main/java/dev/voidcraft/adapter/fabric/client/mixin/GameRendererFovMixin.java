@@ -6,7 +6,9 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.renderer.GameRenderer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Constant;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
@@ -27,9 +29,15 @@ public abstract class GameRendererFovMixin {
             return;
         }
         double decided = answer.getReturnValueD();
-        double rendered = PlayerViewFov.apply(PersonalOptics.applyFov(decided, partialTick));
+        double rendered = PlayerViewFov.apply(
+                dev.voidcraft.adapter.fabric.client.warp.WarpCamera.fov(PersonalOptics.applyFov(decided, partialTick)));
         if (rendered != decided) {
             answer.setReturnValue(rendered);
         }
+    }
+
+    @ModifyConstant(method = "getProjectionMatrix", constant = @Constant(floatValue = 0.05F))
+    private float voidcraft$beginTheWarpViewFurtherOut(float near) {
+        return dev.voidcraft.adapter.fabric.client.warp.WarpLight.near(near);
     }
 }

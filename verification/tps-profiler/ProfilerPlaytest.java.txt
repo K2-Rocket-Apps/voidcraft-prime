@@ -1,0 +1,169 @@
+package dev.voidcraft.adapter.fabric.client.profile;
+
+import dev.voidcraft.adapter.fabric.match.ServerAdminCommands;
+import dev.voidcraft.contract.profile.ProfilePage;
+import java.io.IOException;
+import java.nio.file.Files;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
+import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.util.TriState;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import org.lwjgl.glfw.GLFW;
+
+/** This entrypoint is compiled only into a separate test mod in the disposable run directory. */
+public final class ProfilerPlaytest implements ClientModInitializer {
+    private static final String WORLD = System.getProperty("voidcraft.profiler.world");
+    private int ticks, state, pictures;
+    private volatile boolean allowed, staged;
+
+    @Override
+    public void onInitializeClient() {
+        net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            String text = message.getString();
+            if (text.contains("STAGED. Nothing fires") || text.contains("STAGED:")) {
+                staged = true;
+            }
+        });
+        ServerAdminCommands.PERMISSION_CHECK.register((source, node) ->
+                node.equals("voidcraft.debug.tps") ? (allowed ? TriState.TRUE : TriState.FALSE) : TriState.DEFAULT);
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            try {
+                advance(client);
+            } catch (Exception problem) {
+                problem.printStackTrace();
+                client.stop();
+            }
+        });
+    }
+
+    private static void command(Minecraft client, String command) throws Exception {
+        ClientCommandManager.getActiveDispatcher().execute(command,
+                (FabricClientCommandSource) client.player.connection.getSuggestionsProvider());
+    }
+
+    private void shot(Minecraft client, String name) {
+        Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message ->
+                client.execute(() -> pictures++));
+        state++;
+        ticks = 0;
+        System.out.println("PROFILER_SMOKE " + state + " " + name);
+    }
+
+    private void advance(Minecraft client) throws Exception {
+        if (++ticks > (state == 4 ? 9000 : 1800)) {
+            throw new IOException("Timeout at phase " + state);
+        }
+        var game = client.gameDirectory.toPath().toAbsolutePath().normalize();
+        if (state == 0) {
+            if (!(client.screen instanceof TitleScreen)) {
+                return;
+            }
+            if (!WORLD.matches("profiler-[a-f0-9]{12}") || !game.endsWith(WORLD)
+                    || Files.exists(game.resolve("saves").resolve(WORLD))) {
+                throw new IOException("Expected disposable game directory");
+            }
+            GLFW.glfwHideWindow(client.getWindow().getWindow());
+            client.createWorldOpenFlows().createFreshLevel(WORLD,
+                    new LevelSettings(WORLD, GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                            new GameRules(), WorldDataConfiguration.DEFAULT),
+                    new WorldOptions(153L, false, false),
+                    registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                            .getOrThrow(WorldPresets.FLAT).createWorldDimensions());
+            state++;
+            ticks = 0;
+            return;
+        }
+        if (client.player == null || ticks < 45) {
+            return;
+        }
+        switch (state) {
+            case 1 -> {
+                if (client.screen == null) {
+                    command(client, "vctps graph");
+                    state++;
+                    ticks = 0;
+                }
+            }
+            case 2 -> {
+                if (ticks >= 140) {
+                    shot(client, "graph");
+                    command(client, "vctps edit");
+                }
+            }
+            case 3 -> {
+                if (client.screen instanceof ProfileScreen editor) {
+                    editor.keyPressed(GLFW.GLFW_KEY_LEFT, 0, 0);
+                    shot(client, "editor");
+                    editor.onClose();
+                    allowed = true;
+                    client.player.connection.sendCommand("voidcraftdev scenario fleet ship endeavour 3");
+                }
+            }
+            case 4 -> {
+                if (staged) {
+                    client.player.connection.sendCommand("vcprofile systems");
+                    state++;
+                    ticks = 0;
+                }
+            }
+            case 5 -> {
+                if (ready(client, ProfilePage.SYSTEMS)) {
+                    shot(client, "systems");
+                    client.player.connection.sendCommand("vcprofile ships");
+                }
+            }
+            case 6 -> {
+                if (ready(client, ProfilePage.SHIPS)) {
+                    shot(client, "ships");
+                    client.screen.mouseClicked(35, 157, 0);
+                }
+            }
+            case 7 -> {
+                if (ready(client, ProfilePage.SHIP)) {
+                    shot(client, "single-ship");
+                    client.screen.mouseClicked(35, 157, 0);
+                }
+            }
+            case 8 -> {
+                if (ready(client, ProfilePage.SYSTEM)) {
+                    shot(client, "selected-system");
+                    allowed = false;
+                }
+            }
+            case 9 -> {
+                if (ticks > 110 && client.screen instanceof ProfileScreen screen && screen.detail() == null) {
+                    shot(client, "revoked");
+                    client.player.connection.sendCommand("voidcraftdev scenario stop");
+                }
+            }
+            case 10 -> {
+                if (pictures == 7) {
+                    Files.writeString(game.resolve("tps-pass.txt"), "Captured seven frames for inspection.");
+                    client.stop();
+                }
+            }
+            default -> throw new IllegalStateException();
+        }
+    }
+
+    private boolean ready(Minecraft client, ProfilePage page) {
+        if (ticks <= 100 || !(client.screen instanceof ProfileScreen screen)) {
+            return false;
+        }
+        var detail = screen.detail();
+        return detail != null && detail.shipCount() >= 4 && detail.view() == page && !detail.rows().isEmpty()
+                && detail.rows().get(0).peakUs() > 0;
+    }
+}

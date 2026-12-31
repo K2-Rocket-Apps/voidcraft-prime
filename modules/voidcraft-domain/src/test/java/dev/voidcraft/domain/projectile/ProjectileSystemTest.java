@@ -135,6 +135,8 @@ class ProjectileSystemTest {
 
         assertEquals(1, submitted.size(), "exactly one detonation should have occurred");
         assertTrue(submitted.get(0).isAvailable(), "a well-formed request against a bound frame must queue");
+        assertEquals(dev.voidcraft.model.shield.ShieldHitSource.TORPEDO,
+                submitted.get(0).orElseThrow().request().shieldSource(), "a torpedo names itself to the shield");
         assertFalse(projectiles.get(new ProjectileKey(1L)).isAvailable(), "a detonated round is removed");
     }
 

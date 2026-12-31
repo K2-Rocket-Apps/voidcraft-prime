@@ -19,6 +19,8 @@ import dev.voidcraft.adapter.fabric.computer.ComputerIds;
 import dev.voidcraft.adapter.fabric.computer.ComputerRegistrations;
 import dev.voidcraft.adapter.fabric.defense.DefenseIds;
 import dev.voidcraft.adapter.fabric.defense.DefenseRegistrations;
+import dev.voidcraft.adapter.fabric.personal.AxEvent;
+import dev.voidcraft.adapter.fabric.personal.AxMode;
 import dev.voidcraft.adapter.fabric.personal.PersonalCombatIds;
 import dev.voidcraft.adapter.fabric.personal.PersonalCombatRegistrations;
 import dev.voidcraft.adapter.fabric.gravity.GravityIds;
@@ -64,8 +66,10 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.net.URL;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.DoubleConsumer;
 import java.util.stream.Stream;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Block;
@@ -113,7 +117,7 @@ final class ClientAssetCompletenessTest {
     private static final String BLOCK_FIELD_SUFFIX = "_BLOCK";
 
     /**
-     * The most audio {@code assets/voidcraft/sounds} may hold, in bytes.
+     * The most audio the recorded and classic combat cue sets together may hold, in bytes.
      *
      * <p>Issue #168: "audio assets must not bloat the jar unreasonably". The eight Issue #168 cues are
      * about 109 KiB and the three tractor cues (ADR-0072) another 37 KiB, so this leaves room for the
@@ -131,8 +135,23 @@ final class ClientAssetCompletenessTest {
     // venting, hull breach, explosions aboard, decompression, ship ambience loops, doors, the airlock, reactor start
     // and stop, the Nullstar in flight, phaser and beam classes), about 590 KiB. The ambience loops are several
     // seconds each because a short loop is heard repeating.
-    private static final long MAX_TOTAL_SOUND_BYTES = 1536 * 1024;
+    // The warp proof of concept raised it to 2208 KiB: the bridge demo Movie's warp sound in five pieces (about
+    // 716 KiB, scripts/warp-sound/render.mjs), rendered through the Movie's own mixing desk at 48 kHz. The owner asked
+    // for them at full quality (libvorbis quality 10) rather than squeezed to fit, for now, so the budget grew to
+    // hold them.
+    // Transwarp and Riptide raised it to 4096 KiB: the Movie's sound for each in fourteen more pieces (six for
+    // transwarp, about 977 KiB, and eight for Riptide, about 908 KiB; together about 1884 KiB, render.mjs t and m),
+    // mono at 48 kHz and libvorbis quality 10 like the normal warp's. The owner asked for the Movie's sounds at full
+    // quality and never to swap or squeeze them, so the budget grew to hold them. The 137 files total about 4082 KiB,
+    // which leaves about 14 KiB: the next cue must raise it again.
+    // ADR-0189's engine sounds raised it to 4480 KiB: sixteen files under sounds/engine/ (four 4-second loops, the
+    // ignites, the surge, the cuts, three puffs and two coughs; about 332 KiB, scripts/render-engine-sounds.py) in
+    // place of the 18 KiB engine loop they replaced. The 152 files total about 4396 KiB.
+    private static final long MAX_TOTAL_SOUND_BYTES = 4480 * 1024;
 
+    // AX-07 uses local player sounds outside CombatCue. Its twenty files total 157,432 bytes.
+    // Keep a separate ceiling so these files cannot consume the combat cue sets' remaining headroom.
+    private static final long MAX_AX_SOUND_BYTES = 160 * 1024;
     private static final int TICKS_PER_SECOND = 20;
 
     private static final Class<?>[] ID_CLASSES = {
@@ -258,9 +277,10 @@ final class ClientAssetCompletenessTest {
                 eventPaths.add(classic.getPath());
                 totalBytes += requireCueAssets(failures, sounds, lang, cue, classic, referenced, SoundSet.CLASSIC);
             }
+            requireAxSounds(failures, sounds, eventPaths, referenced);
             for (String key : sounds.keySet()) {
                 if (!eventPaths.contains(key)) {
-                    failures.add("sounds.json declares \"" + key + "\", which no CombatCue registers");
+                    failures.add("sounds.json declares \"" + key + "\", which no sound registration covers");
                 }
             }
         }
@@ -324,15 +344,52 @@ final class ClientAssetCompletenessTest {
                         + "files under sounds/classic/, and no other entry may");
             }
             referenced.add(resource);
-            URL url = ClientAssetCompletenessTest.class.getClassLoader()
-                    .getResource("assets/" + NAMESPACE + "/" + resource);
-            if (url == null) {
-                failures.add("Missing sound file assets/" + NAMESPACE + "/" + resource + " named by " + id);
-                continue;
-            }
-            bytes += requireValidOgg(failures, url, resource, cue, set);
+            bytes += requireValidOgg(failures, id, resource,
+                    seconds -> requireCueDuration(failures, resource, cue, set, seconds));
         }
         return bytes;
+    }
+
+    /**
+     * PersonalCombatRegistrations registers five player sounds per mode. AxEffects builds the event
+     * name from the mode and kind and plays the sample at unit pitch with Minecraft's default reach.
+     * ModInitializerRegistrationTest checks this inventory against the real sound registry.
+     */
+    private static void requireAxSounds(List<String> failures, JsonObject sounds, Set<String> eventPaths,
+            Set<String> referenced) {
+        long bytes = 0;
+        for (AxMode mode : AxMode.values()) {
+            for (AxEvent.Kind kind : List.of(AxEvent.Kind.CHARGE, AxEvent.Kind.FIRE, AxEvent.Kind.IMPACT,
+                    AxEvent.Kind.SWITCH, AxEvent.Kind.COOL)) {
+                String cue = kind.name().toLowerCase(Locale.ROOT);
+                ResourceLocation id = PersonalCombatIds.id("ax07." + mode.key() + "." + cue);
+                if (!NAMESPACE.equals(id.getNamespace()) || !eventPaths.add(id.getPath())) {
+                    failures.add("Duplicate or foreign AX-07 sound event " + id);
+                }
+                String path = "ax07/" + mode.key() + "_" + cue;
+                String expected = NAMESPACE + ":" + path;
+                JsonElement event = sounds.get(id.getPath());
+                JsonElement files = event != null && event.isJsonObject()
+                        ? event.getAsJsonObject().get("sounds") : null;
+                if (files == null || !files.isJsonArray() || files.getAsJsonArray().size() != 1
+                        || !files.getAsJsonArray().get(0).isJsonPrimitive()
+                        || !expected.equals(files.getAsJsonArray().get(0).getAsString())) {
+                    failures.add("The sounds.json entry for " + id + " must name exactly " + expected);
+                    continue;
+                }
+                String resource = "sounds/" + path + ".ogg";
+                referenced.add(resource);
+                bytes += requireValidOgg(failures, id, resource, seconds -> {
+                    // The longest one-shot is the super torpedo impact at 2.35 seconds.
+                    if (seconds > 2.5) {
+                        failures.add("AX-07 sound " + resource + " exceeds 2.5 seconds at unit pitch");
+                    }
+                });
+            }
+        }
+        if (bytes > MAX_AX_SOUND_BYTES) {
+            failures.add("AX-07 sounds total " + bytes + " bytes, over the " + MAX_AX_SOUND_BYTES + " byte budget");
+        }
     }
 
     /**
@@ -382,7 +439,13 @@ final class ClientAssetCompletenessTest {
      * @return the file size in bytes
      */
     private static long requireValidOgg(
-            List<String> failures, URL url, String resource, CombatCue cue, SoundSet set) {
+            List<String> failures, ResourceLocation id, String resource, DoubleConsumer checkDuration) {
+        URL url = ClientAssetCompletenessTest.class.getClassLoader()
+                .getResource("assets/" + NAMESPACE + "/" + resource);
+        if (url == null) {
+            failures.add("Missing sound file assets/" + NAMESPACE + "/" + resource + " named by " + id);
+            return 0;
+        }
         byte[] bytes;
         try (InputStream in = url.openStream()) {
             bytes = in.readAllBytes();
@@ -403,7 +466,12 @@ final class ClientAssetCompletenessTest {
             failures.add("Sound file " + resource + " decodes to no audio");
             return bytes.length;
         }
-        double seconds = (double) info.totalSamples() / info.sampleRate();
+        checkDuration.accept((double) info.totalSamples() / info.sampleRate());
+        return bytes.length;
+    }
+
+    private static void requireCueDuration(
+            List<String> failures, String resource, CombatCue cue, SoundSet set, double seconds) {
         if (!cue.looping()) {
             CombatCueProfile profile = CombatCueProfile.oneShot(cue, set);
             long ticks = (long) Math.ceil(seconds / profile.minPitch() * TICKS_PER_SECOND);
@@ -413,7 +481,6 @@ final class ClientAssetCompletenessTest {
                         + "CombatCueProfile's maxDurationTicks for " + cue + " and re-check maxConcurrent");
             }
         }
-        return bytes.length;
     }
 
     /** A {@code .ogg} in {@code sounds/} that no {@code sounds.json} entry plays is dead weight in the jar. */

@@ -223,6 +223,8 @@ final class ShipEngineBindingTest {
                 RESOURCES + "data/voidcraft/recipes/plate.json", "{\"item\": \"valkyrienskies:ship_assembler\"}\n"));
         assertEquals(List.of(NAMESPACE_CODE), codesForResource(work.resolve("capital"),
                 RESOURCES + "data/voidcraft/recipes/plate.json", "{\"mod\": \"ValkyrienSkies\"}\n"));
+        assertEquals(List.of(NAMESPACE_CODE), codesForResource(work.resolve("texture"),
+                "voidcraft-adapter-fabric/src/main/resources/assets/valkyrienskies/textures/plate.png", "pixels"));
         assertEquals(List.of(NAMESPACE_CODE), codesForResource(work.resolve("folder"),
                 "voidcraft-adapter-fabric/src/main/resources/data/valkyrienskies/vs_mass/plate.json", "[]\n"));
     }

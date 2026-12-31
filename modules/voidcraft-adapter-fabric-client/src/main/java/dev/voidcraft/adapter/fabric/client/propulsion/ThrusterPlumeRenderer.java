@@ -10,6 +10,7 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.propulsion.ThrusterPlumeBroadcast;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.fabric.client.render.LightLayer;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
 import dev.voidcraft.client.propulsion.ThrusterPlumeEffects;
 import dev.voidcraft.client.propulsion.ThrusterPlumeGeometry;
@@ -20,12 +21,17 @@ import dev.voidcraft.model.propulsion.ThrusterPlumeStyle;
 import dev.voidcraft.model.space.ModelPoint;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
-import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -35,7 +41,13 @@ import org.joml.Matrix4f;
 import org.joml.Vector3d;
 
 /**
- * Draws every ship's exhaust a client can currently see, mirroring {@code WeaponBeamRenderer}'s
+ * Draws every ship's exhaust a client can currently see.
+ *
+ * <p><b>Fire, or plain jets.</b> {@link EngineFireRenderer} draws it, with its own shaders: this class finds the ships,
+ * their nozzles and what they blow against, and keeps {@link EngineFires} told of what burns. What follows is the plain
+ * jets, which are what is drawn when an engine shader does not load or the depth cannot be read.
+ *
+ * <p>They mirror {@code WeaponBeamRenderer}'s
  * technique: bounded work, geometry resolved before any buffer begins, sorted alpha bodies followed
  * by additive hot cores, and depth writes disabled for translucent exhaust.
  *
@@ -64,7 +76,8 @@ public final class ThrusterPlumeRenderer {
 
     /** Registers the world-render hook. Called once at client start. */
     public static void registerAll() {
-        WorldRenderEvents.AFTER_TRANSLUCENT.register(ThrusterPlumeRenderer::render);
+        EngineShaders.register();
+        LightLayer.drawsLast(ThrusterPlumeRenderer::render);
     }
 
     private static void render(WorldRenderContext context) {
@@ -77,8 +90,7 @@ public final class ThrusterPlumeRenderer {
         }
         long tick = ThrusterPlumeClientState.tick();
         double partialTick = clampUnit(context.tickDelta());
-        List<ThrusterPlumeEffects.ShipExhaust> exhaust =
-                ThrusterPlumeClientState.effects().exhaust(tick, partialTick);
+        List<ThrusterPlumeEffects.ShipExhaust> exhaust = ThrusterPlumeClientState.drawn();
         Vec3 camera = context.camera().getPosition();
         Vector3d viewpoint = new Vector3d(camera.x, camera.y, camera.z);
         List<ThrusterPlumeGeometry.Quad> quads = new ArrayList<>();
@@ -86,8 +98,7 @@ public final class ThrusterPlumeRenderer {
         boolean reducedMotion = AccessibilityHolder.get().motionReduced();
         boolean steadyLight = reducedMotion
                 || AccessibilityHolder.get().flashReduced();
-        for (ThrusterPlumeEffects.ShipExhaust ship :
-                ThrusterPlumeClientState.effects().freshExhaust(tick)) {
+        for (ThrusterPlumeEffects.ShipExhaust ship : exhaust) {
             Optional<Matrix4dc> shipToWorld =
                     ClientShips.engine().renderShipToWorld(context.world(), ship.shipId());
             // ADR-0148: a ship hidden from this player leaves no wake, and the wake she left is forgotten.
@@ -114,6 +125,10 @@ public final class ThrusterPlumeRenderer {
             ThrusterPlumeClientState.trails().clear();
         } else if (!secondary) {
             ThrusterPlumeClientState.trails().advance(tick, newTrailPoints);
+        }
+        if (EngineShaders.loaded()
+                && fires(context, exhaust, tick, partialTick, secondary, reducedMotion, steadyLight)) {
+            return;
         }
         for (ThrusterPlumeEffects.ShipExhaust ship : exhaust) {
             if (ClientShips.engine().hides(ship.shipId())) {
@@ -183,6 +198,112 @@ public final class ThrusterPlumeRenderer {
             RenderSystem.disableBlend();
             poses.popPose();
         }
+    }
+
+    /** Draws the exhaust as fire; false when it cannot, and the plain jets are to be drawn. */
+    private static boolean fires(WorldRenderContext context, List<ThrusterPlumeEffects.ShipExhaust> exhaust, long tick,
+            double partialTick, boolean secondary, boolean still, boolean calm) {
+        EngineFires fires = ThrusterPlumeClientState.fires();
+        if (!secondary) {
+            double now = (tick + partialTick) / 20.0;
+            Set<Long> burning = new HashSet<>();
+            for (ThrusterPlumeEffects.ShipExhaust ship : exhaust) {
+                burning.add(ship.shipId());
+                fires.observe(ship.shipId(), ship.modelAnchor(), ship.plumes(), now);
+            }
+            fires.ships().forEach((ship, anchor) -> {
+                if (!burning.contains(ship)) {
+                    fires.observe(ship, anchor, List.of(), now);
+                }
+            });
+        }
+        Vec3 eye = context.camera().getPosition();
+        Vector3d camera = new Vector3d(eye.x, eye.y, eye.z);
+        List<EngineFireRenderer.Jet> jets = new ArrayList<>();
+        for (Map.Entry<Long, ModelPoint> ship : fires.ships().entrySet()) {
+            Optional<Matrix4dc> place = ClientShips.engine().renderShipToWorld(context.world(), ship.getKey());
+            if (place.isEmpty() || ClientShips.engine().hides(ship.getKey())) {
+                // ADR-0148: no fire on a ship hidden from this player, from the frame she is hidden.
+                continue;
+            }
+            Matrix4dc anchored = ThrusterPlumeGeometry.anchoredTransform(place.get(), ship.getValue());
+            for (EngineFires.Fire fire : fires.of(ship.getKey())) {
+                jet(context.world(), ship.getValue(), anchored, fire, camera).ifPresent(jets::add);
+            }
+        }
+        List<ThrusterPlumeGeometry.Quad> wakes = new ArrayList<>();
+        for (ThrusterTrailHistory.Trail trail : ThrusterPlumeClientState.trails().snapshot(tick)) {
+            if (ClientShips.engine().renderShipToWorld(context.world(), trail.shipId()).isPresent()
+                    && !ClientShips.engine().hides(trail.shipId())) {
+                wakes.addAll(ThrusterPlumeGeometry.buildTrail(trail, tick, camera));
+            }
+        }
+        if (jets.isEmpty() && wakes.isEmpty()) {
+            return true;
+        }
+        // The clock wraps after 50 minutes, so that the noise keeps its precision in an old world.
+        float seconds = still ? 0.0f : (float) ((context.world().getGameTime() % 60_000L + partialTick) / 20.0);
+        try {
+            return EngineFireRenderer.draw(context.matrixStack().last().pose(), context.camera().getLookVector(),
+                    jets, wakes, camera, seconds, calm);
+        } finally {
+            RenderSystem.depthMask(true);
+            RenderSystem.enableCull();
+            RenderSystem.defaultBlendFunc();
+            RenderSystem.disableBlend();
+        }
+    }
+
+    private static Optional<EngineFireRenderer.Jet> jet(ClientLevel level, ModelPoint anchor, Matrix4dc anchored,
+            EngineFires.Fire fire, Vector3d camera) {
+        ActuatorPlumeSample sample = fire.sample();
+        ResourceLocation block = blockOf(anchor, sample, level);
+        ThrusterTrailHistory.WorldPoint nozzle;
+        try {
+            nozzle = ThrusterPlumeGeometry.nozzleWorld(anchored, sample, nozzleOffsetMetres(block));
+        } catch (IllegalArgumentException collapsed) {
+            return Optional.empty();
+        }
+        Vector3d mouth = new Vector3d(nozzle.x(), nozzle.y(), nozzle.z());
+        if (mouth.distance(camera) > ThrusterPlumeBroadcast.INTEREST_RADIUS_METRES) {
+            return Optional.empty();
+        }
+        Vector3d along = anchored.transformDirection(new Vector3d(sample.exhaustDirection().x(),
+                sample.exhaustDirection().y(), sample.exhaustDirection().z())).normalize();
+        EngineLook look = EngineLook.of(block == null ? "" : block.getNamespace(), block == null ? null
+                : block.getPath(), sample.actuatorClass());
+        ThrusterPlumeStyle.Palette palette = block == null
+                ? ThrusterPlumeStyle.defaultPalette(sample.actuatorClass())
+                : ThrusterFlameMaterial.palette(block.getNamespace(), block.getPath(), sample.actuatorClass());
+        Vector3d wall = new Vector3d();
+        double clear = blockedAt(level, mouth, along, look.lengthAt(fire.thrust()), wall);
+        return Optional.of(new EngineFireRenderer.Jet(fire, look, palette, mouth.sub(camera), along, wall, clear));
+    }
+
+    /**
+     * How far along a jet the first block or water of the world stands in its way, and which way that faces. A ship's
+     * own blocks are not in the world but in the shipyard, so a jet is never stopped by its own hull here.
+     */
+    private static double blockedAt(ClientLevel level, Vector3d from, Vector3d along, double length, Vector3d wall) {
+        Vec3 start = new Vec3(from.x, from.y, from.z);
+        Vec3 end = start.add(along.x * length, along.y * length, along.z * length);
+        if (Math.max(from.y, end.y) < level.getMinBuildHeight()
+                || Math.min(from.y, end.y) > level.getMaxBuildHeight()) {
+            return Double.POSITIVE_INFINITY;
+        }
+        BlockHitResult hit = BlockGetter.traverseBlocks(start, end, level, (blocks, cell) -> {
+            var state = blocks.getBlockState(cell);
+            if (state.isAir()) {
+                return null;
+            }
+            var shape = state.getFluidState().isEmpty() ? state.getCollisionShape(blocks, cell) : Shapes.block();
+            return shape.isEmpty() ? null : shape.clip(start, end, cell);
+        }, blocks -> null);
+        if (hit == null || hit.isInside()) {
+            return Double.POSITIVE_INFINITY;
+        }
+        wall.set(hit.getDirection().getStepX(), hit.getDirection().getStepY(), hit.getDirection().getStepZ());
+        return hit.getLocation().distanceTo(start);
     }
 
     private static List<ThrusterPlumeGeometry.Emission> emissionsOf(

@@ -100,6 +100,11 @@ final class LedgeredStage implements ScenarioStage {
     }
 
     @Override
+    public boolean finishLoading(DimensionKey dimension, int minX, int minZ, int maxX, int maxZ) {
+        return stage.finishLoading(dimension, minX, minZ, maxX, maxZ);
+    }
+
+    @Override
     public OptionalInt highestSurface(DimensionKey dimension, int minX, int minZ, int maxX, int maxZ) {
         return stage.highestSurface(dimension, minX, minZ, maxX, maxZ);
     }

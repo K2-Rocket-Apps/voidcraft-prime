@@ -139,6 +139,30 @@ public record ProjectileTuning(PropulsionSpec propulsion, WarheadSpec warhead, G
     }
 
     /**
+     * Which munition a live round is, from its tuning alone: {@link ProjectileState} carries no munition kind
+     * (see {@link #nullstarGrade}). A Nullstar is recognised by its class's flight and warhead, and every other
+     * round by its fuse, which is unique to its family: a flak shell's is {@link FuseKind#TIMED}, a missile's
+     * {@link FuseKind#PROXIMITY}, and every torpedo's {@link FuseKind#CONTACT}.
+     *
+     * <p>Presentation provenance (ADR-0063's 2026-12-28 amendment: which weapon a shield hit was); nothing that
+     * decides an outcome reads it.
+     *
+     * @param tuning a live round's tuning
+     * @return its munition
+     */
+    public static MunitionKind munitionOf(ProjectileTuning tuning) {
+        Objects.requireNonNull(tuning, "tuning");
+        if (nullstarGrade(tuning).isPresent()) {
+            return MunitionKind.NULLSTAR;
+        }
+        return switch (tuning.warhead().fuseKind()) {
+            case TIMED -> MunitionKind.FLAK;
+            case PROXIMITY -> MunitionKind.MISSILE;
+            case CONTACT -> MunitionKind.TORPEDO;
+        };
+    }
+
+    /**
      * A flak shell of one class with its fuse set (Issue #716): unguided, at the class's constant
      * muzzle speed, with a {@link FuseKind#TIMED} warhead whose energy and burst radius are the
      * class's. The fuse is carried as the round's range budget: the shell bursts where it has flown

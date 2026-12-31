@@ -1,5 +1,7 @@
 package dev.voidcraft.adapter.fabric.automation;
 
+import dev.voidcraft.adapter.fabric.profile.ProfileCallbacks;
+import dev.voidcraft.model.profile.TickWork;
 import dev.voidcraft.adapter.fabric.bridge.AutomationConsoleMenu;
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBridge;
@@ -16,7 +18,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -90,7 +91,7 @@ public final class AutomationNetworking {
             // Decoded on the network thread; acted on only on the server thread.
             server.execute(() -> handle(player, edit));
         });
-        ServerTickEvents.END_SERVER_TICK.register(AutomationNetworking::publish);
+        ProfileCallbacks.end(TickWork.AUTOMATION, AutomationNetworking::publish);
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
             WINDOWS.remove(handler.getPlayer().getUUID());
             SENT.remove(handler.getPlayer().getUUID());

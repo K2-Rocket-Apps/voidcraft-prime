@@ -3,6 +3,8 @@ package dev.voidcraft.adapter.fabric.client.mixin;
 import dev.voidcraft.adapter.fabric.client.bridge.HelmFlightView;
 import dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClient;
 import dev.voidcraft.adapter.fabric.client.seat.SeatChaseView;
+import dev.voidcraft.adapter.fabric.client.warp.WarpCamera;
+import dev.voidcraft.adapter.fabric.client.warp.WarpHold;
 import dev.voidcraft.client.helm.ChaseCamera;
 import java.util.Optional;
 import net.minecraft.client.Camera;
@@ -15,6 +17,7 @@ import org.joml.Vector3f;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -66,10 +69,13 @@ public abstract class CameraGravityMixin {
         if ((Object) this != Minecraft.getInstance().gameRenderer.getMainCamera()) {
             return;
         }
-        // The Helm's flight view, or a seated pilot's chase view (ADR-0129 Amendment 2): the same camera behind her.
-        Optional<ChaseCamera.Pose> chase = HelmFlightView.camera().or(SeatChaseView::camera);
+        // The Warp camera, watching her go from outside; the Helm's flight view, or a seated pilot's chase view
+        // (ADR-0129 Amendment 2): the same camera behind her.
+        Optional<ChaseCamera.Pose> chase = WarpCamera.camera().or(HelmFlightView::camera)
+                .or(SeatChaseView::camera);
         HelmFlightView.resolvedCamera(chase);
         if (chase.isPresent()) {
+            WarpHold.elsewhere();
             ChaseCamera.Pose pose = chase.get();
             this.detached = true;
             setRotation(pose.yaw(), pose.pitch());
@@ -77,18 +83,25 @@ public abstract class CameraGravityMixin {
             setPosition(pose.x(), pose.y(), pose.z());
             return;
         }
-        CrewGravityClient.camera(entity, partialTick, detached, mirrored).ifPresent(pose -> {
-            setPosition(pose.eye().x(), pose.eye().y(), pose.eye().z());
-            xRot = pose.localPitch();
-            yRot = pose.localYaw();
-            Quaterniond world = pose.rotation();
-            rotation.set((float) world.x(), (float) world.y(), (float) world.z(), (float) world.w());
-            forwards.set(0.0f, 0.0f, 1.0f);
-            rotation.transform(forwards);
-            up.set(0.0f, 1.0f, 0.0f);
-            rotation.transform(up);
-            left.set(1.0f, 0.0f, 0.0f);
-            rotation.transform(left);
-        });
+        Optional<CrewGravityClient.CameraPose> crew = CrewGravityClient.camera(entity, partialTick, detached, mirrored);
+        crew.ifPresent(this::voidcraft$place);
+        // While a warp jump has moved them and not yet her, or her and not yet them, the view stays in her room.
+        WarpHold.frame(entity, ((Camera) (Object) this).getPosition(), yRot, xRot, new Quaterniond(rotation),
+                crew.map(CrewGravityClient.CameraPose::shipRotation)).ifPresent(this::voidcraft$place);
+    }
+
+    @Unique
+    private void voidcraft$place(CrewGravityClient.CameraPose pose) {
+        setPosition(pose.eye().x(), pose.eye().y(), pose.eye().z());
+        xRot = pose.localPitch();
+        yRot = pose.localYaw();
+        Quaterniond world = pose.rotation();
+        rotation.set((float) world.x(), (float) world.y(), (float) world.z(), (float) world.w());
+        forwards.set(0.0f, 0.0f, 1.0f);
+        rotation.transform(forwards);
+        up.set(0.0f, 1.0f, 0.0f);
+        rotation.transform(up);
+        left.set(1.0f, 0.0f, 0.0f);
+        rotation.transform(left);
     }
 }

@@ -52,13 +52,4 @@ public interface ShipUpkeep {
      * @param listener receives the ship and the cell
      */
     void onBlockReplacement(BiConsumer<ShipKey, BlockCell> listener);
-
-    /**
-     * Retires a ship Voidcraft has just deleted now, rather than after the window an unloaded ship is waited for
-     * (Issue #315).
-     *
-     * @param engineId the engine id that was deleted
-     * @return whether the ship was tracked and the engine no longer has it
-     */
-    boolean retireDeleted(long engineId);
 }

@@ -8,6 +8,7 @@ import dev.voidcraft.client.terrain.TerrainLodMesh.Vertex;
 import dev.voidcraft.client.terrain.TerrainLodPlan.Tile;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.TreeMap;
@@ -117,11 +118,96 @@ class TerrainLodTest {
     }
 
     @Test
+    void wideCoverageFitsTheDefaultDrawBudgetBeforeRefinement() {
+        for (int vanilla : new int[] {8, 11}) {
+            var plan = TerrainLodPlan.around(-34, 63, vanilla, 512, 64);
+            var roots = plan.regions().stream().map(TerrainLodPlan.Region::root).toList();
+            assertTrue(roots.size() < 256);
+            var coverage = new HashSet<>(roots);
+            assertEquals(roots, plan.requests().stream().filter(coverage::contains).toList());
+            var nearChild = plan.regions().get(0).children().get(0).root();
+            assertTrue(plan.requests().indexOf(nearChild) < plan.requests().indexOf(roots.get(roots.size() - 1)));
+            assertEquals(plan.requests().size(), new HashSet<>(plan.requests()).size());
+            var drawable = new ArrayList<Tile>();
+            var uncovered = new ArrayList<Tile>();
+            plan.selectReady(640, coverage::contains, drawable::add, uncovered::add);
+            assertEquals(roots, drawable);
+            assertTrue(uncovered.isEmpty());
+            for (int x = -34 * 16 - 8192; x <= -34 * 16 + 8192; x += 256) {
+                int at = x;
+                int z = 63 * 16;
+                assertTrue(drawable.stream().anyMatch(tile -> tile.distance(at, z) == 0));
+            }
+        }
+    }
+
+    @Test
+    void tightWideDrawCeilingAvoidsRequestsThatWouldHaveNoDrawSlot() {
+        var plan = TerrainLodPlan.around(0, 0, 8, 512, 64, true, 128);
+        assertTrue(plan.regions().size() > 128);
+        var roots = plan.regions().stream().map(TerrainLodPlan.Region::root).toList();
+        assertEquals(roots.subList(0, 128), plan.requests());
+        var drawable = new ArrayList<Tile>();
+        var uncovered = new ArrayList<Tile>();
+        plan.selectReady(128, new HashSet<>(plan.requests())::contains, drawable::add, uncovered::add);
+        assertEquals(plan.requests(), drawable);
+        assertEquals(roots.subList(128, roots.size()), uncovered);
+    }
+
+    @Test
+    void wideParentRemainsUntilEveryQuadrantIsReadyAndFits() {
+        var plan = TerrainLodPlan.around(0, 0, 8, 256, 64);
+        var center = plan.regions().get(0);
+        var children = center.children().stream().map(TerrainLodPlan.Region::root).toList();
+        var ready = new HashSet<>(plan.regions().stream().map(TerrainLodPlan.Region::root).toList());
+        var drawable = new ArrayList<Tile>();
+        var missing = new ArrayList<Tile>();
+        int coverage = plan.regions().size();
+        assertEquals(4, children.size());
+        ready.addAll(children.subList(0, 3));
+        plan.selectReady(coverage + 3, ready::contains, drawable::add, missing::add);
+        assertEquals(center.root(), drawable.get(0));
+        assertEquals(coverage, drawable.size());
+        ready.add(children.get(3));
+        drawable.clear();
+        plan.selectReady(coverage + 2, ready::contains, drawable::add, missing::add);
+        assertEquals(center.root(), drawable.get(0));
+        drawable.clear();
+        plan.selectReady(coverage + 3, ready::contains, drawable::add, missing::add);
+        assertEquals(children, drawable.subList(0, 4));
+        assertEquals(coverage + 3, drawable.size());
+        assertTrue(missing.isEmpty());
+    }
+
+    @Test
+    void wideRootAndRefinedNeighborsShareThePerimeterVertices() {
+        var surface = (TerrainLodMesh.Surface) (x, z) -> z % 256 < 128
+                ? new Sample(62, 0x555588, Material.WATER) : new Sample(90, 0x55aa55, Material.GRASS);
+        var wide = TerrainLodMesh.build(new Tile(-1024, 0, 1024, true), surface);
+        var normal = TerrainLodMesh.build(new Tile(0, 0, 512, true), surface);
+        var expected = new ArrayList<Vertex>();
+        normal.visit(vertex -> {
+            if (vertex.x() == 0) {
+                expected.add(vertex);
+            }
+        });
+        var actual = new HashSet<Vertex>();
+        wide.visit(vertex -> {
+            if (vertex.x() == 1024 && vertex.z() <= 512) {
+                actual.add(new Vertex(0, vertex.y(), vertex.z(), vertex.rgb(), vertex.materialsLow(),
+                        vertex.materialsHigh()));
+            }
+        });
+        assertEquals(new HashSet<>(expected), actual);
+        assertTrue(wide.count() < TerrainLodMesh.MAX_VERTICES);
+    }
+
+    @Test
     void settingsPersistAndEnforceResourceCeilings(@TempDir Path directory) throws Exception {
         Path file = directory.resolve("graphics.json");
         assertEquals(0, GraphicsSettings.load(file).terrainLod().chunks());
-        var budget = new TerrainLodSettings(500, 0, 900, 80, 1);
-        assertEquals(new TerrainLodSettings(192, 8, 6, 32, 128), budget);
+        var budget = new TerrainLodSettings(900, 0, 900, 80, 1);
+        assertEquals(new TerrainLodSettings(512, 8, 6, 32, 128), budget);
         var saved = GraphicsSettings.defaults().withTerrainLod(budget).withMotes(false);
         saved.save(file);
         assertEquals(saved, GraphicsSettings.load(file));

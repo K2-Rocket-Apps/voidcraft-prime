@@ -84,11 +84,14 @@ public final class ViewscreenBlockEntityRenderer implements BlockEntityRenderer<
         try {
             RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
             RenderSystem.setShaderTexture(0, picture.texture());
+            // A picture is its own light: the warp's light on the room about it leaves it as it is.
+            float[][] face = panelFace(facing, tile, picture.uMax(), picture.vMax());
+            dev.voidcraft.adapter.fabric.client.warp.WarpLight.screenAt(matrix, face[0], face[2]);
             Tesselator tesselator = Tesselator.getInstance();
             BufferBuilder buffer = tesselator.getBuilder();
             buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
             try {
-                for (float[] vertex : panelFace(facing, tile, picture.uMax(), picture.vMax())) {
+                for (float[] vertex : face) {
                     vertex(buffer, matrix, vertex[0], vertex[1], vertex[2], vertex[3], vertex[4], tint);
                 }
             } finally {

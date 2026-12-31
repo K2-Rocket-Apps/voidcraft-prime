@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fabric.client.bridge;
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.bridge.EngineeringConsoleMenu;
 import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
+import dev.voidcraft.adapter.fabric.client.power.PowerPanelScreen;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.bridge.ConsoleBar;
 import dev.voidcraft.client.bridge.AlertPalette;
@@ -68,9 +69,9 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
     private static final int GAUGE_Y = 54;
     private static final int GAUGE_RADIUS = 15;
     /** The two rings' centres, from the column's left edge, and where the power rows start beside them. */
-    private static final int HEAT_GAUGE_X = 24;
-    private static final int COOLANT_GAUGE_X = 76;
-    private static final int SIDE_X = 104;
+    private static final int HEAT_GAUGE_X = 32;
+    private static final int COOLANT_GAUGE_X = 91;
+    private static final int SIDE_X = 119;
     /** The four power rows' first row and pitch, beside the rings. */
     private static final int POWER_ROWS_Y = GAUGE_Y - 19;
     private static final int POWER_ROW_PITCH = 11;
@@ -127,10 +128,6 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
         BridgeStationBlockEntity.BUTTON_REACTOR_TARGET_AUTO,
     };
 
-    /** The reactor selection keys (Issue #272), right-aligned on the right column's top row. */
-    private static final ConsoleSelectorLayout SELECTOR = ConsoleSelectorLayout.endingAt(
-            EngineeringConsoleLayout.RIGHT_X + EngineeringConsoleLayout.RIGHT_WIDTH, 6, 16);
-
     private Button selectPrevious;
     private Button selectNext;
     private Button applyAll;
@@ -138,7 +135,8 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
     private long drawnStatus = -1;
 
     private EngineeringConsoleLayout layout = EngineeringConsoleLayout.of(
-            List.of(), 0, 0, ShieldRegion.values().length, 0);
+            List.of(), 0, 0, ShieldRegion.values().length, 0, 0, 0, 0, 240);
+    private int notesLaidOut;
 
     /**
      * @param menu the synced menu
@@ -148,7 +146,7 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
     public EngineeringConsoleScreen(EngineeringConsoleMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, Component.translatable("screen.voidcraft.engineering_console.title"));
         this.imageWidth = EngineeringConsoleLayout.WIDTH;
-        this.imageHeight = layout.height() + 44;
+        this.imageHeight = layout.height();
         this.inventoryLabelY = Integer.MIN_VALUE;
         this.titleLabelY = Integer.MIN_VALUE;
     }
@@ -161,14 +159,18 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
         for (String key : REACTOR_KEYS) {
             reactorWidths.add(font.width(Component.translatable(key)));
         }
+        // Room once made is kept, so a note that comes and goes never makes the panel jump.
+        notesLaidOut = Math.max(notesLaidOut, notes().size());
         layout = EngineeringConsoleLayout.of(reactorWidths,
                 font.width(Component.translatable("voidcraft.engineering.shield_allocation.low")),
                 font.width(Component.translatable("voidcraft.engineering.shield_allocation.high")),
                 ShieldRegion.values().length,
                 Math.max(font.width(Component.translatable("voidcraft.engineering.transporters.standby")),
-                        font.width(Component.translatable("voidcraft.engineering.transporters.on"))));
+                        font.width(Component.translatable("voidcraft.engineering.transporters.on"))),
+                font.width(Component.translatable("voidcraft.engineering.panel.key")),
+                font.width(Component.translatable("voidcraft.warp.panel.key")), notesLaidOut, height);
         this.imageWidth = layout.width();
-        this.imageHeight = layout.height() + 44;
+        this.imageHeight = layout.height();
         super.init();
         for (int i = 0; i < REACTOR_KEYS.length; i++) {
             EngineeringConsoleLayout.Rect rect = layout.reactorButtons().get(i);
@@ -180,13 +182,13 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
             addRenderableWidget(button(row.low(), "voidcraft.engineering.shield_allocation.low", lowId));
             addRenderableWidget(button(row.high(), "voidcraft.engineering.shield_allocation.high", lowId + 1));
         }
-        selectPrevious = addRenderableWidget(button(SELECTOR.previous(), "voidcraft.console.select.previous",
+        selectPrevious = addRenderableWidget(button(layout.selector().previous(), "voidcraft.console.select.previous",
                 BridgeStationBlockEntity.BUTTON_SELECT_PREVIOUS));
         selectPrevious.setTooltip(Tooltip.create(Component.translatable("voidcraft.engineering.select.tooltip")));
-        selectNext = addRenderableWidget(button(SELECTOR.next(), "voidcraft.console.select.next",
+        selectNext = addRenderableWidget(button(layout.selector().next(), "voidcraft.console.select.next",
                 BridgeStationBlockEntity.BUTTON_SELECT_NEXT));
         selectNext.setTooltip(Tooltip.create(Component.translatable("voidcraft.engineering.select.tooltip")));
-        applyAll = addRenderableWidget(button(SELECTOR.applyAll(), "voidcraft.console.apply_all.off",
+        applyAll = addRenderableWidget(button(layout.selector().applyAll(), "voidcraft.console.apply_all.off",
                 BridgeStationBlockEntity.BUTTON_APPLY_ALL));
         applyAll.setTooltip(Tooltip.create(Component.translatable("voidcraft.engineering.apply_all.tooltip")));
         // Plan section 13.5: every transporter of hers to STANDBY, or back ON when every one stands by.
@@ -208,99 +210,105 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
                                 dev.voidcraft.adapter.fabric.client.warp.WarpPanelScreen.From.ENGINEERING));
                     }
                 })
-                .bounds(leftPos + imageWidth - 48, topPos + 4, 44, 14)
+                .bounds(leftPos + layout.warpKey().x(), topPos + layout.warpKey().y(), layout.warpKey().width(),
+                        layout.warpKey().height())
                 .tooltip(Tooltip.create(Component.translatable("voidcraft.warp.panel.key.tooltip")))
                 .build());
-        String[] modes = {
-            "voidcraft.engineering.emergency.off",
-            "voidcraft.engineering.emergency.auto",
-            "voidcraft.engineering.emergency.combat",
-            "voidcraft.engineering.emergency.manual",
-        };
-        int width = (imageWidth - 24) / modes.length;
-        for (int i = 0; i < modes.length; i++) {
-            addRenderableWidget(button(new EngineeringConsoleLayout.Rect(8 + i * width, layout.height() + 24,
-                    width - 3, 15), modes[i],
-                    BridgeStationBlockEntity.BUTTON_ENGINEERING_EMERGENCY_BASE + i));
-        }
+        // ADR-0016 Amendment 1: her breakers, batteries, emergency power and the life support lock, on
+        // their own page.
+        addRenderableWidget(ConsoleButton.command(Component.translatable("voidcraft.engineering.panel.key"),
+                b -> {
+                    if (minecraft != null) {
+                        minecraft.setScreen(new PowerPanelScreen(this, menu));
+                    }
+                })
+                .bounds(leftPos + layout.powerKey().x(), topPos + layout.powerKey().y(), layout.powerKey().width(),
+                        layout.powerKey().height())
+                .tooltip(Tooltip.create(Component.translatable("voidcraft.engineering.panel.key.tooltip")))
+                .build());
         drawnStatus = TransporterStatusClient.received();
     }
 
     @Override
     protected void containerTick() {
         super.containerTick();
-        if (TransporterStatusClient.received() != drawnStatus) {
+        if (TransporterStatusClient.received() != drawnStatus || notes().size() > notesLaidOut) {
             rebuildWidgets();
         }
     }
 
-    private void emergencyReadout(GuiGraphics graphics) {
-        var modes = dev.voidcraft.model.power.EmergencyPowerMode.values();
-        var phases = dev.voidcraft.model.power.EmergencyPowerStatus.Phase.values();
-        int mode = Math.max(0, Math.min(modes.length - 1,
-                menu.status(BridgeStationBlockEntity.ENG_IDX_EMERGENCY_MODE)));
-        int phase = Math.max(0, Math.min(phases.length - 1,
-                menu.status(BridgeStationBlockEntity.ENG_IDX_EMERGENCY_PHASE)));
-        int y = topPos + layout.height() + 2;
-        ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE, Component.translatable(
-                "voidcraft.engineering.emergency.status", modes[mode].name(), phases[phase].name()),
-                leftPos + 8, y, HEADING_COLOR);
-        ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE, Component.translatable(
-                "voidcraft.engineering.emergency.counts",
-                menu.status(BridgeStationBlockEntity.ENG_IDX_EMERGENCY_STARVED),
-                menu.status(BridgeStationBlockEntity.ENG_IDX_EMERGENCY_NETWORKS),
-                menu.status(BridgeStationBlockEntity.ENG_IDX_EMERGENCY_CLOSED),
-                menu.status(BridgeStationBlockEntity.ENG_IDX_EMERGENCY_OVERRIDES)), leftPos + 8, y + 11);
-        int below = environmentReadout(graphics, y + 22);
-        damperReadout(graphics, below);
-    }
-
-    /** ADR-0180: what is outside the hull and what it is doing to her, from the server's own words. */
-    private int environmentReadout(GuiGraphics graphics, int y) {
-        int[] words = new int[dev.voidcraft.model.environment.EnvironmentReadout.WORDS];
-        for (int i = 0; i < words.length; i++) {
-            words[i] = menu.status(BridgeStationBlockEntity.ENG_IDX_ENVIRONMENT + i);
-        }
-        for (var line : dev.voidcraft.client.environment.EnvironmentConsoleLines.of(words)) {
-            int colour = switch (line.severity()) {
+    /** One line at the panel's foot, and how severe it is: 0 nothing wrong, 3 worst. */
+    private record Note(Component text, int severity) {
+        private int colour() {
+            return switch (severity) {
                 case 3 -> 0xFFFF4040;
                 case 2 -> 0xFFFF8000;
                 case 1 -> 0xFFFFB000;
                 default -> HEADING_COLOR;
             };
-            ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE,
-                    Component.translatable(line.key(), line.args().toArray()), leftPos + 8, y, colour);
-            y += 11;
         }
-        return y;
     }
 
     /**
-     * Issue #682 (D6): the ship's inertial dampers from Engineering's own readout, the weakest first: what each can
-     * still absorb of a crash pulse, its power and its health. Text, so it reads with colour turned off.
+     * What there is to say at the foot of the panel, all of it. ADR-0180: what is outside the hull and what it is
+     * doing to her, from the server's own words. Issue #682 (D6): the ship's two weakest inertial dampers: what each
+     * can still absorb of a crash pulse, its power and its health. Text, so it reads with colour turned off.
      */
-    private void damperReadout(GuiGraphics graphics, int y) {
-        if (minecraft == null || minecraft.player == null) {
-            return;
+    private List<Note> notes() {
+        List<Note> notes = new ArrayList<>();
+        int[] words = new int[dev.voidcraft.model.environment.EnvironmentReadout.WORDS];
+        for (int i = 0; i < words.length; i++) {
+            words[i] = menu.status(BridgeStationBlockEntity.ENG_IDX_ENVIRONMENT + i);
         }
-        List<dev.voidcraft.contract.bridge.DamperRowProjection> rows =
+        for (var line : dev.voidcraft.client.environment.EnvironmentConsoleLines.of(words)) {
+            notes.add(new Note(Component.translatable(line.key(), line.args().toArray()), line.severity()));
+        }
+        if (minecraft == null || minecraft.player == null) {
+            return notes;
+        }
+        List<dev.voidcraft.contract.bridge.DamperRowProjection> weakest = new ArrayList<>(
                 ClientShips.engine().shipCarrying(minecraft.player)
                         .flatMap(BridgeReadoutClientState::readout)
                         .filter(dev.voidcraft.contract.bridge.BridgeReadoutProjection::available)
                         .map(readout -> readout.engineering().dampers())
-                        .orElse(List.of());
-        if (rows.isEmpty()) {
-            return;
-        }
-        List<dev.voidcraft.contract.bridge.DamperRowProjection> weakest = new ArrayList<>(rows);
+                        .orElse(List.of()));
         weakest.sort(java.util.Comparator.comparingInt(row -> row.pulseDecis() == 0 ? -1
                 : row.headroomDecis() * 1000 / row.pulseDecis()));
-        for (int index = 0; index < Math.min(2, weakest.size()); index++) {
-            var row = weakest.get(index);
-            int colour = row.pulseDecis() == 0 || row.headroomDecis() * 4 < row.pulseDecis() ? 0xFFFF4040
-                    : row.headroomDecis() * 2 < row.pulseDecis() ? 0xFFFFB000 : HEADING_COLOR;
-            ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE, Component.literal(row.words()),
-                    leftPos + 8, y + index * 11, colour);
+        for (var row : weakest.subList(0, Math.min(2, weakest.size()))) {
+            int severity = row.pulseDecis() == 0 || row.headroomDecis() * 4 < row.pulseDecis() ? 3
+                    : row.headroomDecis() * 2 < row.pulseDecis() ? 1 : 0;
+            notes.add(new Note(Component.literal(row.words()), severity));
+        }
+        return notes;
+    }
+
+    /** The notes there is room for, the worst first to be kept, and how many more the pointer would show. */
+    private void drawNotes(GuiGraphics graphics) {
+        List<Note> notes = notes();
+        List<Integer> shown = EngineeringConsoleLayout.notesShown(notes.stream().map(Note::severity).toList(),
+                layout.noteLines());
+        int x = leftPos + EngineeringConsoleLayout.LEFT_X;
+        int wide = imageWidth - 2 * EngineeringConsoleLayout.LEFT_X;
+        for (int line = 0; line < shown.size(); line++) {
+            Note note = notes.get(shown.get(line));
+            int y = topPos + layout.notesY() + line * EngineeringConsoleLayout.NOTE_PITCH;
+            int room = wide;
+            if (line == shown.size() - 1 && shown.size() < notes.size()) {
+                Component more = Component.literal("+" + (notes.size() - shown.size()));
+                room -= font.width(more) + 6;
+                ConsoleChrome.text(graphics, font, ConsoleTypography.UNIT, more, x + room + 6, y);
+            }
+            ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE, ConsoleChrome.fit(font, note.text(), room), x,
+                    y, note.colour());
+        }
+    }
+
+    /** Every note in full where the pointer rests on them, since a small screen shows only the worst. */
+    private void drawNotesTooltip(GuiGraphics graphics, int mouseX, int mouseY) {
+        if (inside(mouseX, mouseY, leftPos + EngineeringConsoleLayout.LEFT_X, topPos + layout.notesY(),
+                imageWidth - 2 * EngineeringConsoleLayout.LEFT_X,
+                layout.noteLines() * EngineeringConsoleLayout.NOTE_PITCH)) {
+            graphics.renderComponentTooltip(font, notes().stream().map(Note::text).toList(), mouseX, mouseY);
         }
     }
 
@@ -330,9 +338,10 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
         int top = topPos + 8;
         int barWidth = EngineeringConsoleLayout.LEFT_WIDTH;
 
-        ConsoleChrome.text(graphics, font, ConsoleTypography.HEADING, title, left, top, HEADING_COLOR);
+        ConsoleChrome.text(graphics, font, ConsoleTypography.HEADING, ConsoleChrome.fit(font, title,
+                layout.titleWidth()), left, top, HEADING_COLOR);
         drawSelection(graphics, present);
-        emergencyReadout(graphics);
+        drawNotes(graphics);
         if (!present) {
             ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE,
                     Component.translatable("voidcraft.viewport.no_signal"), left, top + 20,
@@ -409,6 +418,8 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
         HoloChrome.pill(graphics, font, right, sidePillY, EngineeringConsoleLayout.RIGHT_WIDTH,
                 networkLine(overloaded, trips), stateColor(overloaded ? ConsoleState.CRITICAL : ConsoleState.NORMAL));
         HoloChrome.pill(graphics, font, right, sidePillY + PILL_PITCH, EngineeringConsoleLayout.RIGHT_WIDTH,
+                PowerPanelScreen.emergencyMode(menu), stateColor(PowerPanelScreen.emergencyState(menu)));
+        HoloChrome.pill(graphics, font, right, sidePillY + 2 * PILL_PITCH, EngineeringConsoleLayout.RIGHT_WIDTH,
                 shipConditionLine(shipAlert), AlertPalette.levelArgb(shipAlert, accessibility));
         List<TransporterShipStatus.Load> loads = TransporterStatusClient.status().map(TransporterShipStatus::loads)
                 .orElse(List.of());
@@ -518,7 +529,7 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
         graphics.pose().scale(0.8f, 0.8f, 1.0f);
         graphics.drawString(font, value, 0, 0, ConsolePalette.textArgb(ConsoleTypography.VALUE), false);
         graphics.pose().popPose();
-        Component fitted = ConsoleChrome.fit(font, label, 58);
+        Component fitted = ConsoleChrome.fit(font, label, 64);
         ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL, fitted, centreX - font.width(fitted) / 2,
                 centreY + GAUGE_RADIUS + 6);
     }
@@ -541,8 +552,8 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
                 : Component.translatable("voidcraft.engineering.selected", selected, count);
         int x = leftPos + EngineeringConsoleLayout.RIGHT_X;
         ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL,
-                ConsoleChrome.fit(font, label, SELECTOR.left() - EngineeringConsoleLayout.RIGHT_X - 4), x,
-                topPos + SELECTOR.previous().y() + 4);
+                ConsoleChrome.fit(font, label, layout.selector().left() - EngineeringConsoleLayout.RIGHT_X - 4), x,
+                topPos + layout.selector().previous().y() + 4);
     }
 
     private static String keyOf(String prefix, String constant) {
@@ -610,6 +621,7 @@ public final class EngineeringConsoleScreen extends AbstractContainerScreen<Engi
         alertStrip.draw(graphics, minecraft, leftPos, topPos, imageWidth, imageHeight);
         drawReactorTooltip(graphics, mouseX, mouseY);
         drawTransporterTooltip(graphics, mouseX, mouseY);
+        drawNotesTooltip(graphics, mouseX, mouseY);
     }
 
     /**

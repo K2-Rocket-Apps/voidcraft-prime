@@ -218,14 +218,10 @@ public final class EndeavourHull {
 
     // ------------------------------------------------------------------ engineering
 
-    /**
-     * Four cores round the conduit column: 1800 W at the 450 W cap. Two were not enough — the
-     * launcher and the point-defense mount each draw 400 W while they charge, and with 900 W the
-     * allocator had nothing left for the emitters, life support or the hull camera, so five shield
-     * faces sat empty and the main viewscreen read UNPOWERED.
-     */
+    /** Four capital cores round the conduit column, in the original four cells, rated at 16,384 W together. */
     public static final List<BlockCell> WARP_CORE = List.of(new BlockCell(-1, 2, -8), new BlockCell(1, 2, -8),
             new BlockCell(0, 2, -9), new BlockCell(0, 2, -7));
+    static final BlockTypeId CAPITAL_CORE = GradedBlocks.variant(PowerTypes.REACTOR_CORE_BLOCK, ComponentGrade.CAPITAL);
     public static final BlockCell ENGINEERING_AFT = new BlockCell(4, 2, -8);
     public static final List<BlockCell> STORAGE = List.of(new BlockCell(-5, 2, -11), new BlockCell(-6, 2, -11));
     public static final BlockCell BREAKER = new BlockCell(-3, 1, -11);
@@ -245,6 +241,13 @@ public final class EndeavourHull {
             new BlockCell(-11, 6, -11), new BlockCell(-11, 6, -10), new BlockCell(-13, 6, -11),
             new BlockCell(-13, 6, -10), new BlockCell(11, 6, -11), new BlockCell(11, 6, -10),
             new BlockCell(13, 6, -11), new BlockCell(13, 6, -10));
+
+    /**
+     * Her two drive cores (ADR-0185): Transwarp in the +x nacelle and Riptide in the -x one, each on the
+     * nacelle's centreline in place of one plating cell, touching the conduit that feeds that nacelle's coils.
+     */
+    public static final BlockCell TRANSWARP_CORE_CELL = new BlockCell(12, 6, -12),
+            RIPTIDE_CORE_CELL = new BlockCell(-12, 6, -12);
 
     /** The class of block Endeavour 1's coils are built in; Endeavour 2 and 3 refit them. */
     static final BlockTypeId WARP_COIL = dev.voidcraft.domain.component.GradedBlocks.variant(
@@ -413,6 +416,11 @@ public final class EndeavourHull {
         for (BlockCell coil : WARP_COILS) {
             ship.set(coil, WARP_COIL);
         }
+        // ADR-0185: both drive cores in her coils' class, in place of a nacelle plating cell beside the coil feed.
+        ship.set(TRANSWARP_CORE_CELL, GradedBlocks.variant(dev.voidcraft.domain.warp.WarpDriveCoreTypes
+                .TRANSWARP_CORE_BLOCK, ComponentGrade.LIGHT));
+        ship.set(RIPTIDE_CORE_CELL, GradedBlocks.variant(dev.voidcraft.domain.warp.WarpDriveCoreTypes
+                .RIPTIDE_CORE_BLOCK, ComponentGrade.LIGHT));
     }
 
     /** The main hull's half-width at a row, or -1 where the main hull does not reach. */
@@ -660,7 +668,7 @@ public final class EndeavourHull {
             ship.set(new BlockCell(0, y, -8), CONDUIT);
         }
         for (BlockCell core : WARP_CORE) {
-            ship.set(core, PowerTypes.REACTOR_CORE_BLOCK);
+            ship.set(core, CAPITAL_CORE);
             ship.set(new BlockCell(core.x(), 3, core.z()), LIGHT);
             ship.set(new BlockCell(core.x(), 4, core.z()), LIGHT);
         }
@@ -745,6 +753,8 @@ public final class EndeavourHull {
         for (int x = -6; x <= -1; x++) {
             ship.set(new BlockCell(x, 1, -11), CONDUIT);
         }
+        // Split the adjacent cross branch at the same cut. Its outboard fittings then share the battery bus.
+        ship.set(BREAKER.offset(0, 0, -1), PLATING);
         ship.set(BREAKER, PowerTypes.BREAKER_BLOCK);
         // Life support.
         branch(ship, 4, 0, 6);

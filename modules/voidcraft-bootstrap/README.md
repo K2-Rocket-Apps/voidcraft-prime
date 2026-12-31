@@ -26,9 +26,10 @@ registry namespace is refused the same way, as `SHIP_ENGINE_NAMESPACE`, outside 
 | `CrewedShips` | which ship a player is aboard, seated on or touching |
 | `EngineShipIds` | the engine's own number and name for a ship, which packets to clients still carry |
 | `ReplicatedShips` | the two above together, for the hooks that send players what happened aboard |
+| `DistantShips` | last known poses and bounds for distant ships, without loading their hulls |
 | `ProjectedShips` | block changes that show state and are not structural |
 | `CrewCarry` | how the engine carries people with a moving hull |
-| `ShipMoves` | moving a whole ship: planet transfer, warp, developer moves, holding still |
+| `ShipMoves` | planet transfers, warp departures, recovery of saved identities, developer moves and holds |
 | `ShipUpkeep` | what the server tick owes the engine |
 | `ShipDiagnostics` | readings that exist only because of how this engine works |
 | `ShipPlates` | building, naming, turning and removing scenario, match and developer ships |

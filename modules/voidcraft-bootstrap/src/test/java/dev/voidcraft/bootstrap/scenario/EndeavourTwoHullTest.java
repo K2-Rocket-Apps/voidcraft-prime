@@ -7,10 +7,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.domain.component.GradedBlocks;
 import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.pointdefense.PointDefenseTypes;
+import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.tractor.TractorTypes;
 import dev.voidcraft.domain.weapon.WeaponTypes;
+import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.component.ComponentGrade;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -45,10 +47,35 @@ class EndeavourTwoHullTest {
             // No light or standard block with a capital twin is left on her.
             assertFalse(EndeavourTwoHull.CAPITAL.containsKey(after.type()),
                     "non-capital " + after.type() + " left at " + block.getKey());
-            // Every block either became its capital twin or had none and stayed.
-            assertEquals(EndeavourTwoHull.CAPITAL.getOrDefault(block.getValue().type(), block.getValue().type()),
-                    after.type());
+            // Every block either became its capital twin or had none and stayed; her deck trunk alone became the
+            // supercapital trunk, which has no capital class (ADR-0174 D7).
+            BlockTypeId expected = EndeavourTwoHull.DECK_TRUNK.contains(block.getKey())
+                    ? EndeavourTwoHull.TRUNK
+                    : EndeavourTwoHull.CAPITAL.getOrDefault(block.getValue().type(), block.getValue().type());
+            assertEquals(expected, after.type(), "at " + block.getKey());
         }
+    }
+
+    /**
+     * ADR-0185's follow-up: her 16,384 W capital plant stood on plain conduit rated 7,520 W, so a burst of every gun
+     * while her coils charged overloaded it and tripped her breaker. The run of the deck trunk every branch hangs off,
+     * and only that, is the supercapital trunk; no cell, facing or room moves.
+     */
+    @Test
+    void herDeckTrunkIsTheSupercapitalTrunk() {
+        Blueprint original = EndeavourHull.blueprint();
+        Blueprint two = EndeavourTwoHull.blueprint();
+        assertEquals(GradedBlocks.variant(PowerTypes.CONDUIT_BLOCK, ComponentGrade.SUPERCAPITAL),
+                EndeavourTwoHull.TRUNK);
+        assertEquals(EndeavourHull.FRONT - EndeavourHull.STERN + 1, EndeavourTwoHull.DECK_TRUNK.size());
+        for (var cell : EndeavourTwoHull.DECK_TRUNK) {
+            assertEquals(0, cell.x());
+            assertEquals(1, cell.y());
+            assertEquals(PowerTypes.CONDUIT_BLOCK, original.blocks().get(cell).type(), "a conduit at " + cell);
+            assertEquals(EndeavourTwoHull.TRUNK, two.blocks().get(cell).type(), "the trunk at " + cell);
+        }
+        long trunk = two.blocks().values().stream().filter(p -> p.type().equals(EndeavourTwoHull.TRUNK)).count();
+        assertEquals(EndeavourTwoHull.DECK_TRUNK.size(), trunk, "no other conduit is graded");
     }
 
     @Test

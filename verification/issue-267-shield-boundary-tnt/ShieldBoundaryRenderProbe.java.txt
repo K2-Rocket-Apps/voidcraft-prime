@@ -1,37 +1,144 @@
 package dev.voidcraft.adapter.fabric.client.shield;
 
+import dev.voidcraft.model.shield.ShieldBubbleShape;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.joml.Matrix4dc;
+import org.joml.Matrix4f;
+import org.joml.Vector3d;
 
 /**
  * Temporary live-evidence probe copied beside {@link ShieldFieldRenderer} by Issue #267's smoke
- * script. It records after Minecraft's tessellator has completed a non-empty shield draw; the
- * script removes this source and restores the renderer in its exit trap.
+ * scripts, which install its calls with {@code install-render-probe.py} and remove this source and
+ * restore the renderers in their exit traps. Nothing of it is in a shipped class.
+ *
+ * <p>It counts frames that drew a hit. Legacy draws a hit as the localized impact disc, one tessellated
+ * mesh a frame, counted once its tessellator has ended. Plasma, the default, draws it with no disc: the
+ * hit is lit on the shell by the PLASMA skin pass (the hit's own light on the skin), and throws arcs and
+ * sparks (FLARE and SPARK) only when it is above the ground, motion is not reduced and the flash limit has
+ * one left. So a Plasma frame is counted when its skin pass carried the watched hit, whether or not it
+ * also threw arcs, and only once {@code PlasmaShield.draw} has returned true: a draw that failed lays
+ * nothing over the picture, and Legacy is drawn (and counted) in its place. One frame counts once however
+ * many parts it drew.
+ *
+ * <p>The watched hit is the one the observer armed for: an impact (not a fall, a recovery or strain) that
+ * began no earlier than a tick before the capture was armed, at a point of the shell within
+ * {@link #COLUMN_METRES} of the column the TNT came down. That column is on one ship only, so it names
+ * the ship too. Legacy's disc count is kept as it was: any non-empty disc mesh.
  */
 public final class ShieldBoundaryRenderProbe {
 
+    /** How far across from the TNT's column the struck point may be: a blast's anchor is the nearest shell point. */
+    private static final double COLUMN_METRES = 6.0;
+
     private static final AtomicInteger DRAWS = new AtomicInteger();
     private static final AtomicInteger FLARE_DRAWS = new AtomicInteger();
+    private static final AtomicInteger LEGACY_DISC_FRAMES = new AtomicInteger();
+    private static final AtomicInteger PLASMA_SHELL_FRAMES = new AtomicInteger();
+    private static final AtomicInteger PLASMA_ARC_FRAMES = new AtomicInteger();
+
+    private static volatile boolean watching;
+    private static volatile double columnX;
+    private static volatile double columnZ;
+    private static volatile long armedTick;
+    private static boolean frameShell;
+    private static boolean frameArc;
 
     private ShieldBoundaryRenderProbe() {
     }
 
-    /** Called immediately after {@code tesselator.end()} in the temporary evidence build. */
+    /** Called immediately after {@code tesselator.end()} in Legacy's draw, in the temporary evidence build. */
     public static void record(int vertices, boolean disc) {
         if (vertices > 0) {
             DRAWS.incrementAndGet();
             if (disc) {
                 FLARE_DRAWS.incrementAndGet();
+                LEGACY_DISC_FRAMES.incrementAndGet();
             }
         }
     }
 
-    /** How many non-empty shield meshes Minecraft has completed since this client connected. */
+    /**
+     * Arms the Plasma count for the hit a TNT coming down this world column is about to make.
+     *
+     * @param x the column's world x
+     * @param z the column's world z
+     */
+    public static void watch(double x, double z) {
+        columnX = x;
+        columnZ = z;
+        armedTick = ShieldImpactClientState.tick();
+        watching = true;
+    }
+
+    /** Called on entry to {@code PlasmaShield.draw}: nothing a failed earlier draw marked is carried over. */
+    static void plasmaBegin() {
+        frameShell = false;
+        frameArc = false;
+    }
+
+    /** Called after {@code skin(pass, Part.PLASMA, bubble)} has drawn: the events its uniforms carried. */
+    static void plasmaShell(Matrix4dc shipToWorld, ShieldBubbleShape shape, List<Matrix4f> hits) {
+        int count = Math.min(PlasmaEvents.MOST, hits.size());
+        for (int i = 0; i < count; i++) {
+            if (watched(shipToWorld, shape, hits.get(i))) {
+                frameShell = true;
+            }
+        }
+    }
+
+    /** Called after a hit's FLARE and SPARK meshes have drawn. */
+    static void plasmaArc(Matrix4dc shipToWorld, ShieldBubbleShape shape, Matrix4f hit) {
+        if (watched(shipToWorld, shape, hit)) {
+            frameArc = true;
+        }
+    }
+
+    /** Called just before {@code PlasmaShield.draw} returns true: the frame it marked is on screen. */
+    static void plasmaDrawn() {
+        DRAWS.incrementAndGet();
+        if (frameShell) {
+            FLARE_DRAWS.incrementAndGet();
+            PLASMA_SHELL_FRAMES.incrementAndGet();
+            if (frameArc) {
+                PLASMA_ARC_FRAMES.incrementAndGet();
+            }
+        }
+        frameShell = false;
+        frameArc = false;
+    }
+
+    private static boolean watched(Matrix4dc shipToWorld, ShieldBubbleShape shape, Matrix4f hit) {
+        if (!watching || hit.m03() != 0.0f) {
+            return false;
+        }
+        // Its age is the clock's now less its start, so it began after this tick when its age is within it.
+        double sinceArmed = (ShieldImpactClientState.tick() - armedTick + 1) / 20.0;
+        if (hit.m10() > sinceArmed) {
+            return false;
+        }
+        Vector3d struck = shipToWorld.transformPosition(new Vector3d(
+                shape.centre().x() + shape.radii().x() * hit.m00(),
+                shape.centre().y() + shape.radii().y() * hit.m01(),
+                shape.centre().z() + shape.radii().z() * hit.m02()));
+        double dx = struck.x - columnX;
+        double dz = struck.z - columnZ;
+        return dx * dx + dz * dz <= COLUMN_METRES * COLUMN_METRES;
+    }
+
+    /** How many non-empty shield draws completed since this client connected: Legacy meshes and Plasma draws. */
     public static int draws() {
         return DRAWS.get();
     }
 
-    /** How many non-empty localized impact-disc meshes Minecraft has completed. */
+    /** How many frames drew a hit: Legacy's disc meshes, and Plasma frames whose shell showed the watched hit. */
     public static int flareDraws() {
         return FLARE_DRAWS.get();
+    }
+
+    /** The parts of {@link #flareDraws()}, for the report. */
+    public static String parts() {
+        return "legacyDiscFrames=" + LEGACY_DISC_FRAMES.get() + " plasmaShellFrames=" + PLASMA_SHELL_FRAMES.get()
+                + " plasmaArcFrames=" + PLASMA_ARC_FRAMES.get();
     }
 }

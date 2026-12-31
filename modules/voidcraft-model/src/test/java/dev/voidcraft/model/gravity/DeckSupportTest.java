@@ -1,5 +1,6 @@
 package dev.voidcraft.model.gravity;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -43,5 +44,30 @@ class DeckSupportTest {
         assertTrue(DeckSupport.supports(new ModelPoint(0.5, 13.9, 0.5), CELL, BlockCollisionBox.FULL_CELL));
         assertFalse(DeckSupport.supports(new ModelPoint(0.5, 14.1, 0.5), CELL, BlockCollisionBox.FULL_CELL));
         assertFalse(DeckSupport.supports(new ModelPoint(0.5, 9, 0.5), CELL, BlockCollisionBox.FULL_CELL));
+    }
+
+    @Test
+    void theReachIsCloseOutsideAsBeforeInsideAndARealDropOnceHeld() {
+        assertEquals(DeckSupport.CATCH_REACH, DeckSupport.reach(false, true, false));
+        assertEquals(DeckSupport.CATCH_REACH, DeckSupport.reach(false, false, false));
+        assertEquals(DeckSupport.SEARCH_CELLS, DeckSupport.reach(false, true, true));
+        assertEquals(DeckSupport.SEARCH_CELLS, DeckSupport.reach(true, true, false));
+        assertEquals(DeckSupport.FALL_REACH, DeckSupport.reach(true, false, false));
+        assertEquals(DeckSupport.FALL_REACH, DeckSupport.reach(true, false, true));
+    }
+
+    @Test
+    void aCeilingIsAShapeOverTheHeadWithinThreeBlocks() {
+        ModelPoint feet = new ModelPoint(0.5, 11, 0.5);
+        assertTrue(DeckSupport.ceiling(feet, new BlockCell(0, 13, 0), BlockCollisionBox.FULL_CELL));
+        assertTrue(DeckSupport.ceiling(feet, new BlockCell(0, 15, 0), BlockCollisionBox.FULL_CELL));
+        assertFalse(DeckSupport.ceiling(feet, new BlockCell(0, 16, 0), BlockCollisionBox.FULL_CELL),
+                "more than three blocks over the head is open sky");
+        assertFalse(DeckSupport.ceiling(feet, new BlockCell(0, 12, 0), new BlockCollisionBox(0, 0, 0, 1, 0.5, 1)),
+                "a shape below the top of the head is not over it");
+        assertFalse(DeckSupport.ceiling(feet, new BlockCell(1, 13, 0), BlockCollisionBox.FULL_CELL),
+                "beside the head is not over it");
+        assertTrue(DeckSupport.ceilingRegion(feet).cellCount() <= 16);
+        assertEquals(12.5, DeckSupport.top(new BlockCell(0, 12, 0), new BlockCollisionBox(0, 0, 0, 1, 0.5, 1)));
     }
 }

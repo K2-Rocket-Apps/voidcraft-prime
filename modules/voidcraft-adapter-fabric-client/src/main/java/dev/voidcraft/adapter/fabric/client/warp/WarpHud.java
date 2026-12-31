@@ -46,10 +46,12 @@ final class WarpHud {
      * @param reducedMotion whether motion is reduced
      * @param reducedFlash whether flashes and flicker are reduced
      * @param palette {@link WarpPalette}'s colours for the frame
+     * @param movie whether the warp has the bridge demo Movie's look: the sky carries the motion, so no speed lines
+     *     and no charge reticle are drawn over it, the edges darken less and the flash is the Movie's softer one
      */
     record Frame(double tunnel, double stretch, double exit, double flash, double shudder, boolean red,
             boolean emergency, double seconds, boolean fancy, boolean reducedMotion, boolean reducedFlash,
-            int[][] palette) {
+            int[][] palette, boolean movie) {
 
         boolean active() {
             return tunnel > 0 || stretch > 0 || exit > 0 || flash > 0 || shudder > 0;
@@ -65,6 +67,9 @@ final class WarpHud {
      * @param height the GUI-scaled height
      * @param f the frame
      */
+    private static final int[] ROOM_BLUE = {41, 92, 217};
+    private static final int[] ROOM_GLOW = {150, 190, 255};
+
     static void draw(GuiGraphics graphics, int width, int height, Frame f) {
         if (!f.active()) {
             return;
@@ -105,12 +110,21 @@ final class WarpHud {
 
     /** @return whether the additive pass draws anything: a vignette's rim, the reticle, the flash or the shudder */
     private static boolean lit(Frame f) {
-        return vignette(f) > 0 || f.stretch() > 0 || f.flash() > 0 || f.shudder() > 0 && !f.reducedFlash();
+        return vignette(f) > 0 || f.stretch() > 0 || f.flash() > 0 && !lightsTheWorld(f) || f.shudder() > 0
+                && !f.reducedFlash();
+    }
+
+    /** @return whether the warp's light falls on the room itself this frame, so none is painted over the screen */
+    private static boolean lightsTheWorld(Frame f) {
+        return f.movie() && WarpLight.ready();
     }
 
     /** @return how dark the edges of the view are: closing in through the spin-up, held through the tunnel */
     static double vignette(Frame f) {
-        return Math.max(f.tunnel() * 0.6, Math.max(f.stretch() * 0.45, f.exit() * 0.4));
+        if (lightsTheWorld(f)) {
+            return 0;
+        }
+        return Math.max(f.tunnel() * (f.movie() ? 0.32 : 0.6), Math.max(f.stretch() * 0.45, f.exit() * 0.4));
     }
 
     private static void light(Pen pen, int w, int h, Frame f) {
@@ -125,7 +139,7 @@ final class WarpHud {
                     RING_SEGMENTS);
         }
         // 2. Speed lines racing out from the middle of the view.
-        if (f.tunnel() > 0 && !f.reducedMotion()) {
+        if (f.tunnel() > 0 && !f.reducedMotion() && !f.movie()) {
             int n = f.fancy() ? 90 : 40;
             for (int i = 0; i < n; i++) {
                 double angle = WarpPalette.hash(i, 51) * Math.PI * 2;
@@ -159,11 +173,18 @@ final class WarpHud {
                 pen.annulus(cx, cy, 0, 6 + 10 * k, p[0], 0.9 * k, 0, 24);
             }
         }
+        // 3b. The Movie's room light: in warp the blue of warp space fills where she stands (its "Your ship" bridge
+        // is lit [.16, .36, .85] the whole way), breathing a little with the clouds.
+        if (f.movie() && !lightsTheWorld(f) && f.tunnel() > 0 && !f.red()) {
+            double breath = 0.85 + 0.15 * Math.sin(f.seconds() * 1.3) * Math.sin(f.seconds() * 0.71 + 1);
+            pen.rect(0, 0, w, h, ROOM_BLUE, f.tunnel() * 0.075 * breath);
+            pen.annulus(cx, cy, 0, diag * 0.7, ROOM_GLOW, f.tunnel() * 0.06 * breath, 0, RING_SEGMENTS);
+        }
         // 4. The flash: the bubble forming or collapsing, and a shock ring thrown across the view.
-        if (f.flash() > 0) {
+        if (f.flash() > 0 && !lightsTheWorld(f)) {
             double t = 1 - Math.sqrt(f.flash());
             int[] c = f.red() ? RED_FLASH : f.emergency() ? EMERGENCY_FLASH : FLASH;
-            pen.rect(0, 0, w, h, c, f.flash() * 0.7);
+            pen.rect(0, 0, w, h, c, f.flash() * (f.movie() ? 0.5 : 0.7));
             pen.annulus(cx, cy, 0, diag * 0.5, WHITE, f.flash(), 0, RING_SEGMENTS);
             double r = diag * 1.1 * t;
             pen.annulus(cx, cy, Math.max(0, r - 30 * (1 - t) - 6), r, c, 0, (1 - t) * 0.7, 64);

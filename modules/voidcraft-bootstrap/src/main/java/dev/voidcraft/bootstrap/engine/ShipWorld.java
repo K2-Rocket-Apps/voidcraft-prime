@@ -13,7 +13,7 @@ import net.minecraft.server.level.ServerLevel;
  * The ships of one running server. Only the composition root holds the whole of it: it hands each system the port, and
  * each hook the smallest of these interfaces, that covers what it does.
  */
-public interface ShipWorld extends ReplicatedShips, ProjectedShips, ShipMoves, ShipUpkeep, ShipDiagnostics {
+public interface ShipWorld extends DistantShips, ProjectedShips, ShipMoves, ShipUpkeep, ShipDiagnostics {
 
     /** @return what lost air does to whoever and whatever stands in it */
     DecompressionEntityPort entityEffects();

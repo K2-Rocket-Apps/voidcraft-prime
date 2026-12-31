@@ -9,6 +9,7 @@ import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
+import dev.voidcraft.adapter.fabric.client.warp.WarpSunlight;
 import dev.voidcraft.adapter.fabric.space.SpaceDimension;
 import dev.voidcraft.client.space.SunVisibility;
 import dev.voidcraft.model.space.WorldVector;
@@ -45,13 +46,25 @@ public final class SpaceSunlightPass {
     private static final float NEAR_START = 7.0f;
     private static final float NEAR_END = 14.0f;
 
-    /** Beyond this the pass fades out. */
-    private static final float FAR_END = 640.0f;
+    /** Beyond this, in blocks, the pass does nothing; it fades out from {@link #FAR_START}. */
+    public static final float FAR_END = 640.0f;
+    /** Where the pass starts to fade out, as {@code space_sunlight.fsh} has it. */
+    public static final float FAR_START = 0.7f * FAR_END;
 
     private static RenderTarget copy;
     private static boolean failedOnce;
+    private static boolean failing;
 
     private SpaceSunlightPass() {
+    }
+
+    /** @return whether the pass will light the main view of the space dimension in this frame */
+    public static boolean lights() {
+        return !failing && SpaceVisualSettings.sunlight() && SpaceShaders.sunlight().isPresent() && sun().isPresent();
+    }
+
+    private static Optional<SunVisibility.Sunlight> sun() {
+        return SunVisibility.of(SkyProjectionClientState.current(), AccessibilityHolder.get().colorSafePalette());
     }
 
     /** Registers the pass. Called once at client start. */
@@ -68,14 +81,15 @@ public final class SpaceSunlightPass {
         if (shader.isEmpty()) {
             return;
         }
-        Optional<SunVisibility.Sunlight> sun = SunVisibility.of(SkyProjectionClientState.current(),
-                AccessibilityHolder.get().colorSafePalette());
+        Optional<SunVisibility.Sunlight> sun = sun();
         if (sun.isEmpty()) {
             return;
         }
         try {
             apply(context, shader.get(), sun.get());
+            failing = false;
         } catch (RuntimeException failure) {
+            failing = true;
             if (!failedOnce) {
                 failedOnce = true;
                 LOGGER.warn("The space sunlight pass failed; this is said once and the frame is left unlit", failure);
@@ -110,22 +124,28 @@ public final class SpaceSunlightPass {
         shader.safeGetUniform("Params").set((float) sun.visible(), NEAR_START, NEAR_END, FAR_END);
         shader.safeGetUniform("ScreenSize").set((float) main.width, (float) main.height);
 
+        WarpSunlight.set(shader, view);
+
         RenderSystem.disableDepthTest();
         RenderSystem.depthMask(false);
         RenderSystem.disableBlend();
-        RenderSystem.setShader(() -> shader);
-        RenderSystem.setShaderTexture(0, copy.getColorTextureId());
-        RenderSystem.setShaderTexture(1, copy.getDepthTextureId());
-        Tesselator tesselator = Tesselator.getInstance();
-        BufferBuilder buffer = tesselator.getBuilder();
-        buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION);
-        buffer.vertex(-1.0f, -1.0f, 0.0f).endVertex();
-        buffer.vertex(1.0f, -1.0f, 0.0f).endVertex();
-        buffer.vertex(1.0f, 1.0f, 0.0f).endVertex();
-        buffer.vertex(-1.0f, 1.0f, 0.0f).endVertex();
-        tesselator.end();
-        RenderSystem.depthMask(true);
-        RenderSystem.enableDepthTest();
-        RenderSystem.defaultBlendFunc();
+        // A failure part way must not leave depth off for the hand and whatever else is drawn after the world.
+        try {
+            RenderSystem.setShader(() -> shader);
+            RenderSystem.setShaderTexture(0, copy.getColorTextureId());
+            RenderSystem.setShaderTexture(1, copy.getDepthTextureId());
+            Tesselator tesselator = Tesselator.getInstance();
+            BufferBuilder buffer = tesselator.getBuilder();
+            buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION);
+            buffer.vertex(-1.0f, -1.0f, 0.0f).endVertex();
+            buffer.vertex(1.0f, -1.0f, 0.0f).endVertex();
+            buffer.vertex(1.0f, 1.0f, 0.0f).endVertex();
+            buffer.vertex(-1.0f, 1.0f, 0.0f).endVertex();
+            tesselator.end();
+        } finally {
+            RenderSystem.depthMask(true);
+            RenderSystem.enableDepthTest();
+            RenderSystem.defaultBlendFunc();
+        }
     }
 }

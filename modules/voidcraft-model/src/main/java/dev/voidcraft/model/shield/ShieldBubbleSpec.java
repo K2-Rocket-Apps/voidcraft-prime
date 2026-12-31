@@ -28,6 +28,13 @@ import java.util.Objects;
  *     concentrated patch far brighter than the thin field around it, lasting as long as the glow
  * @param originArgb the colour at the origin: the event's severity
  * @param fieldArgb the colour across the rest of the lit shell: the field's own
+ * @param source what struck the face: the weapon or contact behind the strongest hit this effect
+ *     stands for, the one that brought the face down for a collapse; {@link ShieldHitSource#OTHER}
+ *     for a recovery, a strain glow, or a hit nothing names
+ * @param energy how hard that hit was, {@code [0, 1]}: its absorbed energy on
+ *     {@link ShieldHitEnergyScale}'s logarithmic scale, which spreads the game's real weapons out
+ *     (a handheld phaser at 0, a class-1 beam near 0.22, a torpedo near 0.58, a supercapital spinal
+ *     near 1); 0 for a recovery or a strain glow, which no hit drives
  */
 public record ShieldBubbleSpec(
         Kind kind,
@@ -39,7 +46,9 @@ public record ShieldBubbleSpec(
         double flare,
         double hotSpot,
         int originArgb,
-        int fieldArgb) {
+        int fieldArgb,
+        ShieldHitSource source,
+        double energy) {
 
     /** What an event looks like on the shell. */
     public enum Kind {
@@ -53,8 +62,39 @@ public record ShieldBubbleSpec(
         STRAIN
     }
 
+    /**
+     * A spec with no named source: {@link ShieldHitSource#OTHER}, its energy taken from its
+     * intensity. Kept so code that predates the source and energy reads the same.
+     */
+    public ShieldBubbleSpec(
+            Kind kind,
+            ShieldRegion region,
+            ModelPoint origin,
+            double frontFraction,
+            double reachFraction,
+            double intensity,
+            double flare,
+            double hotSpot,
+            int originArgb,
+            int fieldArgb) {
+        this(
+                kind,
+                region,
+                origin,
+                frontFraction,
+                reachFraction,
+                intensity,
+                flare,
+                hotSpot,
+                originArgb,
+                fieldArgb,
+                ShieldHitSource.OTHER,
+                intensity);
+    }
+
     public ShieldBubbleSpec {
         Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(source, "source");
         Objects.requireNonNull(region, "region");
         Objects.requireNonNull(origin, "origin");
         requireUnit(frontFraction, "front");
@@ -62,6 +102,7 @@ public record ShieldBubbleSpec(
         requireUnit(intensity, "intensity");
         requireUnit(flare, "flare");
         requireUnit(hotSpot, "hot spot");
+        requireUnit(energy, "energy");
         if ((kind == Kind.IMPACT || kind == Kind.STRAIN) && reachFraction >= 1.0) {
             throw new IllegalArgumentException(kind + " lights part of the shell, never all of it");
         }

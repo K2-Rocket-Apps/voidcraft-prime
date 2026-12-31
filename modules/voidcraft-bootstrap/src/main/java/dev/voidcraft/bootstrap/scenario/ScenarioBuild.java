@@ -25,8 +25,12 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.SortedSet;
+import java.util.TreeSet;
 import java.util.function.BiFunction;
 import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * The setup steps every scenario shares: survey an arena, lay a pad, assemble a ship on it, fit it
@@ -161,7 +165,8 @@ public final class ScenarioBuild {
      * configured, every ship is built where the layout puts her, and the step only makes sure each spawn is clear.
      * Each spawn's footprint, plus {@value #SPAWN_CLEARANCE} blocks, is force-loaded in the background and, once
      * loaded, must hold no entity, no other ship and no space content that would be realized into it. Anything there
-     * fails the step by name: a fixed arena has nowhere else to go, so it never moves.
+     * fails the step by name, with how to clear it: a fixed arena has nowhere else to go, so it never moves. A scenario
+     * whose place in open space does not matter uses {@link #openSpaceArena} instead, which tries the places round it.
      *
      * <p>The chunks are held until {@link #releaseSpawns()} lets them go once every ship stands: a built ship keeps
      * the chunks her physics needs loaded by herself (ADR-0030, as amended), so nothing else of the arena stays
@@ -175,16 +180,109 @@ public final class ScenarioBuild {
      */
     public static ScenarioStep fixedArena(DimensionKey dimension, BlockCell centre, ArenaPlan plan,
             List<BlockRegion> footprints) {
+        return arenaAt(dimension, List.of(centre), centre, plan, footprints);
+    }
+
+    /** How many places {@link #openSpaceArena} tries: its own, then the eight round it. */
+    public static final int OPEN_SPACE_SPOTS = 9;
+
+    /** The order {@link #openSpaceArena} tries its places in, as steps of its spacing along x and z. */
+    private static final int[][] SPOT_ORDER = {
+        {0, 0}, {1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {-1, 1}, {1, -1}, {-1, -1},
+    };
+
+    /** Blocks added to twice a place's span between two places, so no chunk is ever shared between two of them. */
+    private static final int SPOT_MARGIN = 32;
+
+    /**
+     * {@link #fixedArena} for a scenario whose place in open space does not matter to it, only that it is clear:
+     * the configured place first and then, if anything is in the way there, each of the eight round it in a fixed
+     * order ({@link #openSpaceSpots}), and the first clear one is taken. A ship parked in the way is never moved or
+     * deleted; the place round it is. Each place is judged exactly as {@link #fixedArena} judges its one, a spawn's
+     * chunks a tick, and the chunks forced to judge a refused place are let go before the next is forced. When every
+     * place is taken the step fails, naming what is in the way of each and how to clear it.
+     *
+     * <p>The run's site is the place taken, so everything a script derives from the site (where her plate is
+     * assembled, where her pads would go, every frame read from her afterwards) follows it. A match never uses this:
+     * its arena is fixed for its ledger, its bounds and its crash sweep (ADR-0124 D1).
+     *
+     * @param dimension the arena's dimension
+     * @param centre the configured place; a ship's plate offset {@code (dx, dz)} is built at the place taken
+     *     {@code + (dx, 0, dz)}
+     * @param plan the play volume as offsets from the place
+     * @param footprints the world blocks each ship will cover when the arena is at {@code centre}
+     * @return the step
+     */
+    public static ScenarioStep openSpaceArena(DimensionKey dimension, BlockCell centre, ArenaPlan plan,
+            List<BlockRegion> footprints) {
+        return arenaAt(dimension, openSpaceSpots(centre, footprints), centre, plan, footprints);
+    }
+
+    /**
+     * The places {@link #openSpaceArena} tries, in the order it tries them: {@code centre}, then the eight round it, a
+     * spacing apart along x and z. The spacing is twice the span of the spawns' clear regions plus
+     * {@value #SPOT_MARGIN}, rounded up to a whole chunk, so between two places' clear regions there is more room than
+     * the largest ship the scenario builds (a ship that large parked in one place is not in the next), and no chunk is
+     * forced for two places.
+     *
+     * @param centre the configured place
+     * @param footprints the world blocks each ship covers at {@code centre}
+     * @return the {@value #OPEN_SPACE_SPOTS} places, {@code centre} first
+     */
+    static List<BlockCell> openSpaceSpots(BlockCell centre, List<BlockRegion> footprints) {
+        List<BlockRegion> clear = clearances(footprints);
+        int minX = Integer.MAX_VALUE;
+        int maxX = Integer.MIN_VALUE;
+        int minZ = Integer.MAX_VALUE;
+        int maxZ = Integer.MIN_VALUE;
+        for (BlockRegion region : clear) {
+            minX = Math.min(minX, region.min().x());
+            maxX = Math.max(maxX, region.max().x());
+            minZ = Math.min(minZ, region.min().z());
+            maxZ = Math.max(maxZ, region.max().z());
+        }
+        int span = clear.isEmpty() ? 0 : Math.max(maxX - minX + 1, maxZ - minZ + 1);
+        int spacing = (2 * span + SPOT_MARGIN + 15) & ~15;
+        List<BlockCell> spots = new ArrayList<>();
+        for (int[] step : SPOT_ORDER) {
+            spots.add(centre.offset(step[0] * spacing, 0, step[1] * spacing));
+        }
+        return List.copyOf(spots);
+    }
+
+    /** Each footprint and {@value #SPAWN_CLEARANCE} blocks round it. */
+    private static List<BlockRegion> clearances(List<BlockRegion> footprints) {
         List<BlockRegion> clear = new ArrayList<>();
         for (BlockRegion print : footprints) {
             clear.add(BlockRegion.between(print.min().offset(-SPAWN_CLEARANCE, -SPAWN_CLEARANCE, -SPAWN_CLEARANCE),
                     print.max().offset(SPAWN_CLEARANCE, SPAWN_CLEARANCE, SPAWN_CLEARANCE)));
         }
-        return ScenarioStep.of(ScenarioLifecycle.SETUP, "arena", "take the fixed arena and check every spawn is clear",
+        return List.copyOf(clear);
+    }
+
+    /** What is in the way of one place: the line to fail with, and the thing itself, as the stage named it. */
+    private record Refusal(String line, String what, boolean occupied) {
+    }
+
+    /**
+     * The arena step: the first of {@code spots} whose spawns are clear. With one spot it is {@link #fixedArena}, and
+     * it fails as it always has; with more it is {@link #openSpaceArena}.
+     */
+    private static ScenarioStep arenaAt(DimensionKey dimension, List<BlockCell> spots, BlockCell centre,
+            ArenaPlan plan, List<BlockRegion> footprints) {
+        List<BlockRegion> clear = clearances(footprints);
+        Holder<Integer> index = new Holder<>();
+        List<Refusal> refusals = new ArrayList<>();
+        boolean moves = spots.size() > 1;
+        return ScenarioStep.of(ScenarioLifecycle.SETUP, "arena", moves
+                ? "take the arena, or the first clear place round it, and check every spawn is clear"
+                : "take the fixed arena and check every spawn is clear",
                 SURVEY_TIMEOUT,
                 run -> {
                     ScenarioContext ctx = run.context();
-                    ctx.site(new ArenaSite(dimension, centre.x(), centre.y() - 1, centre.z(), plan));
+                    index.value = 0;
+                    refusals.clear();
+                    ctx.site(siteAt(dimension, spots.get(0), plan));
                     ctx.resources().hold("arena force-load", () -> {
                         ctx.arenaChunks().forEach(ctx.stage()::release);
                         ctx.arenaChunks(List.of());
@@ -192,11 +290,13 @@ public final class ScenarioBuild {
                 },
                 run -> {
                     ScenarioContext ctx = run.context();
+                    BlockCell spot = spots.get(index.value);
+                    List<BlockRegion> here = moved(clear, spot.x() - centre.x(), spot.z() - centre.z());
                     List<ScenarioStage.ForcedChunks> forced = new ArrayList<>(ctx.arenaChunks());
-                    if (forced.size() < clear.size()) {
+                    if (forced.size() < here.size()) {
                         // One spawn after another, and a part of it a tick: with the chunks round them they are over a
                         // thousand (Issue #473).
-                        BlockRegion region = clear.get(forced.size());
+                        BlockRegion region = here.get(forced.size());
                         if (ctx.stage().readyToForceLoad(dimension, region.min().x(), region.min().z(),
                                 region.max().x(), region.max().z())) {
                             forced.add(ctx.stage().forceLoadInBackground(dimension, region.min().x(),
@@ -205,30 +305,136 @@ public final class ScenarioBuild {
                         }
                         return StepOutcome.PROGRESS;
                     }
-                    for (BlockRegion region : clear) {
-                        if (!ctx.stage().areaLoaded(dimension, region.min().x(), region.min().z(), region.max().x(),
-                                region.max().z())) {
+                    for (BlockRegion region : here) {
+                        // Finished by this step, not left to the server's spare time: a busy server has none.
+                        if (!ctx.stage().finishLoading(dimension, region.min().x(), region.min().z(),
+                                region.max().x(), region.max().z())) {
                             return StepOutcome.CONTINUE;
                         }
                     }
-                    for (BlockRegion region : clear) {
-                        Optional<String> content = ctx.stage().reservedContent(dimension, region);
-                        if (content.isPresent()) {
-                            return StepOutcome.fail("ARENA_SPAWN_RESERVED: " + content.orElseThrow()
-                                    + " would be built into the spawn " + region);
+                    Optional<Refusal> refused = judge(ctx.stage(), dimension, here);
+                    if (refused.isPresent()) {
+                        refusals.add(refused.orElseThrow());
+                        int chunks = ctx.arenaChunks().stream().mapToInt(each -> each.chunks().size()).sum();
+                        ctx.arenaChunks().forEach(ctx.stage()::release);
+                        ctx.arenaChunks(List.of());
+                        index.value++;
+                        if (index.value >= spots.size()) {
+                            return StepOutcome.fail(refusedEverywhere(spots, refusals));
                         }
-                        Optional<String> inTheWay = ctx.stage().obstruction(dimension, region, Optional.empty());
-                        if (inTheWay.isPresent()) {
-                            return StepOutcome.fail("ARENA_SPAWN_OCCUPIED: " + inTheWay.orElseThrow()
-                                    + " is in the spawn " + region);
-                        }
+                        ctx.site(siteAt(dimension, spots.get(index.value), plan));
+                        run.note("the arena at " + place(spot) + " is not clear (" + refused.orElseThrow().line()
+                                + "); its " + chunks + " chunks let go; trying " + place(spots.get(index.value))
+                                + ", place " + (index.value + 1) + " of " + spots.size());
+                        return StepOutcome.PROGRESS;
                     }
                     int chunks = ctx.arenaChunks().stream().mapToInt(each -> each.chunks().size()).sum();
-                    run.beat("Arena: " + ctx.requireSite() + " in " + dimension + ", " + clear.size()
-                            + " spawns clear (" + chunks + " chunks loaded to check them)");
+                    String aside = index.value == 0 ? "" : ": its own place, " + place(spots.get(0))
+                            + ", is not clear (" + refusals.get(0).what()
+                            + "), so it is built at the first clear place round it, " + (index.value + 1) + " of "
+                            + spots.size() + ", and nothing in the way is touched";
+                    run.beat("Arena: " + ctx.requireSite() + " in " + dimension + aside
+                            + (aside.isEmpty() ? ", " : "; ") + here.size() + " spawns clear (" + chunks
+                            + " chunks loaded to check them)");
                     return StepOutcome.DONE;
                 },
-                run -> "the spawns' chunks have not all loaded").asStaging();
+                run -> "the spawns' chunks have not all loaded" + (moves && index.value != null
+                        ? " (place " + (index.value + 1) + " of " + spots.size() + ")" : "")).asStaging();
+    }
+
+    private static ArenaSite siteAt(DimensionKey dimension, BlockCell spot, ArenaPlan plan) {
+        return new ArenaSite(dimension, spot.x(), spot.y() - 1, spot.z(), plan);
+    }
+
+    private static List<BlockRegion> moved(List<BlockRegion> regions, int dx, int dz) {
+        if (dx == 0 && dz == 0) {
+            return regions;
+        }
+        List<BlockRegion> moved = new ArrayList<>();
+        for (BlockRegion region : regions) {
+            moved.add(BlockRegion.between(region.min().offset(dx, 0, dz), region.max().offset(dx, 0, dz)));
+        }
+        return moved;
+    }
+
+    /** The first thing in the way of one place's spawns, every chunk under them loaded. */
+    private static Optional<Refusal> judge(ScenarioStage stage, DimensionKey dimension, List<BlockRegion> spawns) {
+        for (BlockRegion region : spawns) {
+            Optional<String> content = stage.reservedContent(dimension, region);
+            if (content.isPresent()) {
+                return Optional.of(new Refusal("ARENA_SPAWN_RESERVED: " + content.orElseThrow()
+                        + " would be built into the spawn " + region, content.orElseThrow(), false));
+            }
+            Optional<String> inTheWay = stage.obstruction(dimension, region, Optional.empty());
+            if (inTheWay.isPresent()) {
+                return Optional.of(new Refusal("ARENA_SPAWN_OCCUPIED: " + inTheWay.orElseThrow()
+                        + " is in the spawn " + region, inTheWay.orElseThrow(), true));
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static String place(BlockCell spot) {
+        return "x=" + spot.x() + " z=" + spot.z();
+    }
+
+    /**
+     * Why no place would do, in words a player can act on: what is in the way of each, and how to clear it. One place
+     * (a fixed arena) fails with its own line as it always has, and is told how to clear it too.
+     */
+    private static String refusedEverywhere(List<BlockCell> spots, List<Refusal> refusals) {
+        // Space content due to be built in a place is nobody's to clear; only what stands in one is.
+        List<String> standing = refusals.stream().filter(Refusal::occupied).map(Refusal::what).toList();
+        String advice = standing.isEmpty() ? "" : " " + howToClear(standing);
+        if (spots.size() == 1) {
+            return refusals.get(0).line() + "." + advice;
+        }
+        Map<String, List<String>> where = new LinkedHashMap<>();
+        for (int i = 0; i < refusals.size(); i++) {
+            where.computeIfAbsent(refusals.get(i).what(), each -> new ArrayList<>()).add(place(spots.get(i)));
+        }
+        List<String> parts = new ArrayList<>();
+        where.forEach((thing, places) -> parts.add(thing + " at " + String.join(", ", places)));
+        boolean occupied = refusals.stream().anyMatch(Refusal::occupied);
+        return (occupied ? "ARENA_SPAWN_OCCUPIED" : "ARENA_SPAWN_RESERVED") + ": all " + spots.size()
+                + " places this scenario can be built in are taken: " + String.join("; ", parts) + "." + advice;
+    }
+
+    /** A ship {@code /voidcraftdev ship spawn} or {@code ship copy} built, by the engine name it is given. */
+    private static final Pattern SPAWNED = Pattern.compile(
+            Pattern.quote("voidcraft-" + ShipSpawnService.SCOPE) + "(\\d+)-");
+
+    /**
+     * What the player can do about what is in the way: the command that takes a spawned ship away, which names it by
+     * its number, and plain words for anything else. Nothing here removes it: a ship in the way is somebody's.
+     *
+     * @param inTheWay what the stage named in the way, one per refused place
+     * @return the advice
+     */
+    static String howToClear(List<String> inTheWay) {
+        SortedSet<Integer> spawned = new TreeSet<>();
+        boolean other = false;
+        for (String thing : inTheWay) {
+            Matcher name = SPAWNED.matcher(thing);
+            boolean found = false;
+            while (name.find()) {
+                spawned.add(Integer.parseInt(name.group(1)));
+                found = true;
+            }
+            other |= !found;
+        }
+        List<String> ways = new ArrayList<>();
+        if (!spawned.isEmpty()) {
+            List<String> commands = spawned.stream().map(number -> "/voidcraftdev ship despawn " + number).toList();
+            ways.add(spawned.size() == 1
+                    ? commands.get(0) + " takes spawned ship " + spawned.first() + " away"
+                    : String.join(", ", commands) + " take those spawned ships away (/voidcraftdev ship despawn all"
+                            + " takes every one)");
+        }
+        if (other) {
+            ways.add("fly or move " + (spawned.isEmpty() ? "what is" : "anything else") + " in the way out of it");
+        }
+        return "To clear it: " + String.join("; ", ways) + "; then start again.";
     }
 
     /**
@@ -672,6 +878,10 @@ public final class ScenarioBuild {
         private final DimensionlessBox box;
         private final List<int[]> pending = new ArrayList<>();
         private final List<ScenarioStage.ForcedChunks> forced = new ArrayList<>();
+        private final int total;
+        private boolean loaded;
+        private int loadedChunks;
+        private boolean progressed;
 
         /**
          * @param minX lowest block x
@@ -681,6 +891,7 @@ public final class ScenarioBuild {
          */
         ChunkLoad(int minX, int minZ, int maxX, int maxZ) {
             this.box = new DimensionlessBox(minX, minZ, maxX, maxZ);
+            this.total = ((maxX >> 4) - (minX >> 4) + 1) * ((maxZ >> 4) - (minZ >> 4) + 1);
             for (int cz = minZ >> 4; cz <= maxZ >> 4; cz++) {
                 for (int cx = minX >> 4; cx <= maxX >> 4; cx += CHUNKS_FORCED_PER_TICK) {
                     int toX = Math.min(maxX >> 4, cx + CHUNKS_FORCED_PER_TICK - 1);
@@ -690,7 +901,14 @@ public final class ScenarioBuild {
         }
 
         /**
-         * One tick's share: the next strip forced, or, once every strip is, whether the box has loaded.
+         * One tick's share: the next strip forced, or, once every strip is, a bounded share of this tick given to the
+         * chunk system to finish the box ({@link ScenarioStage#finishLoading}) and whether it has loaded. Left to the
+         * server's spare time, a busy server never finished one: the gallery's Tempest of 2026-12-28 waited 600 ticks
+         * with 218 of her 228 shipyard chunks half made.
+         *
+         * <p>Whether the call moved the load on (a strip forced, or more of the box loaded than ever before) is
+         * {@link #progressed()}, so a wait on it can measure ticks without progress and not ticks in all: how fast a
+         * shipyard loads depends on the machine and on everything else the server is doing.
          *
          * @param stage the world
          * @param dimension where
@@ -698,13 +916,26 @@ public final class ScenarioBuild {
          * @throws ScenarioStageException when the stage refuses a strip; the caller releases what was forced
          */
         boolean advance(ScenarioStage stage, DimensionKey dimension) {
+            progressed = false;
             if (!pending.isEmpty()) {
                 int[] strip = pending.get(0);
                 forced.add(stage.forceLoadInBackground(dimension, strip[0], strip[1], strip[2], strip[3]));
                 pending.remove(0);
+                progressed = true;
                 return false;
             }
-            return stage.areaLoaded(dimension, box.minX(), box.minZ(), box.maxX(), box.maxZ());
+            loaded = stage.finishLoading(dimension, box.minX(), box.minZ(), box.maxX(), box.maxZ());
+            int now = loaded ? total : stage.loadedChunks(dimension, box.minX(), box.minZ(), box.maxX(), box.maxZ());
+            if (now > loadedChunks) {
+                loadedChunks = now;
+                progressed = true;
+            }
+            return loaded;
+        }
+
+        /** @return whether the last {@link #advance} forced a strip or found more of the box loaded than before */
+        boolean progressed() {
+            return progressed;
         }
 
         /** @return what has been forced so far, for whoever keeps it */
@@ -730,8 +961,28 @@ public final class ScenarioBuild {
 
         @Override
         public String toString() {
-            return pending.isEmpty() ? chunks() + " chunks forced" : pending.size() + " strips still to force";
+            if (!pending.isEmpty()) {
+                return pending.size() + " strips still to force";
+            }
+            return chunks() + " chunks forced, " + loadedChunks + " of " + total + " chunks loaded";
         }
+    }
+
+    /**
+     * What a streamed ship's assembly is still waiting for, by the first of its three conditions not yet met: the
+     * engine has not made her a Voidcraft ship, her construction has not been admitted, or her shipyard has not
+     * loaded. Before Fault 3 every one of them read "has not become an active Voidcraft ship", which in the gallery of
+     * 2026-12-28 hid a shipyard that never loaded behind a ship that was already active.
+     */
+    static String assemblyWait(ScenarioStage.PlateTicket ticket, ScenarioShip ship, ChunkLoad shipyard) {
+        String engine = "engine ship " + (ticket == null ? "?" : ticket.engineShipId());
+        if (ship == null) {
+            return engine + " has not become an active Voidcraft ship";
+        }
+        if (shipyard == null) {
+            return engine + " is " + ship + ", but her construction was not admitted";
+        }
+        return engine + " is " + ship + ", but her shipyard has not loaded (" + shipyard + ")";
     }
 
     /** A block rectangle, without the dimension a {@link ChunkLoad} is told each tick. */
@@ -799,7 +1050,7 @@ public final class ScenarioBuild {
         Holder<ScenarioShip> assembledShip = new Holder<>();
         List<ScenarioStep> steps = new ArrayList<>();
         steps.add(ScenarioStep.of(phase, key + "-assemble", "Valkyrien Skies to assemble " + name
-                + "'s plate and Voidcraft to discover it", 600,
+                + "'s plate and Voidcraft to discover it", STREAMED_STALL_TICKS,
                 run -> {
                     ScenarioContext ctx = run.context();
                     BlockCell cell = plate.apply(run);
@@ -825,6 +1076,7 @@ public final class ScenarioBuild {
                             return StepOutcome.CONTINUE;
                         }
                         assembledShip.value = built.orElseThrow();
+                        return StepOutcome.PROGRESS;
                     }
                     ScenarioShip ship = assembledShip.value;
                     if (shipyard.value == null) {
@@ -859,10 +1111,13 @@ public final class ScenarioBuild {
                         ShipKey held = ship.key();
                         ctx.stage().holdStill(held, true);
                         ctx.resources().hold(name + " held still", () -> ctx.stage().holdStill(held, false));
+                        return StepOutcome.PROGRESS;
                     }
                     try {
+                        // Judged by progress: each tick the shipyard forces a strip or loads more of itself starts
+                        // the stall clock again, and only STREAMED_STALL_TICKS with neither fails her.
                         if (!shipyard.value.advance(ctx.stage(), ctx.dimension())) {
-                            return StepOutcome.CONTINUE;
+                            return shipyard.value.progressed() ? StepOutcome.PROGRESS : StepOutcome.CONTINUE;
                         }
                     } catch (ScenarioStageException refused) {
                         return StepOutcome.fail(name + "'s shipyard could not be kept loaded: " + refused.getMessage());
@@ -882,8 +1137,7 @@ public final class ScenarioBuild {
                             + source.value.sections().size() + " sections, " + chunks + " shipyard chunks forced");
                     return StepOutcome.DONE;
                 },
-                run -> "engine ship " + (ticket.value == null ? "?" : ticket.value.engineShipId())
-                        + " has not become an active Voidcraft ship").asStaging());
+                run -> assemblyWait(ticket.value, assembledShip.value, shipyard.value)).asStaging());
         steps.add(new ScenarioStep(key + "-fit", "stream " + name + "'s blocks into her shipyard", phase,
                 STREAMED_STALL_TICKS,
                 run -> cursor.startTick = run.context().now().tick(),

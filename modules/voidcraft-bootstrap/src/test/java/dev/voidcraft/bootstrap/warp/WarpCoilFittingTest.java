@@ -23,7 +23,9 @@ import org.junit.jupiter.api.Test;
  */
 class WarpCoilFittingTest {
 
-    private static final Set<String> POWER_PATHS = Set.of("power_conduit", "power_breaker");
+    /** Conduit in every trunk class (ADR-0174 D7: plain, supercapital, strategic) and breakers. */
+    private static final Set<String> POWER_PATHS = Set.of("power_conduit", "power_conduit_supercapital",
+            "power_conduit_strategic", "power_breaker");
 
     @Test
     void endeavourOneCarriesEightLightCoilsEachFedFromHerReactors() {

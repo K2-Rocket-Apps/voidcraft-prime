@@ -2,6 +2,7 @@ package dev.voidcraft.client.space;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.IntBinaryOperator;
 
 /**
  * Faint dust that hangs still in space, so motion can be seen (ADR-0126 D7).
@@ -16,8 +17,11 @@ import java.util.List;
  * {@link #MAX_MOTES} motes.
  *
  * <p><b>Cosmetic.</b> Motes are not content, collide with nothing, and are never sent. A mote within
- * {@link #NEAR_FADE_METRES} of the camera fades out and the renderer depth-tests the rest, so standing
- * inside a hull does not fill the room with dust.
+ * {@link #NEAR_FADE_METRES} of the camera fades out and the renderer depth-tests the rest.
+ *
+ * <p><b>Not snow.</b> Dust hanging in a room, or thick in front of a camera that is standing still, reads as snow. So
+ * no mote is drawn {@linkplain Indoors indoors}, and at rest they show at {@link #AT_REST} of the strength they have
+ * at {@link #FULL_SPEED} and above, which is when there is motion to show.
  */
 public final class SpaceMotes {
 
@@ -45,6 +49,15 @@ public final class SpaceMotes {
     /** The longest streak, in metres. */
     public static final double MAX_STREAK = 6.0;
 
+    /** How strongly a mote shows to a camera at rest, against one in flight. */
+    public static final double AT_REST = 0.3;
+
+    /** The camera speed, in metres a second, from which motes show in full. */
+    public static final double FULL_SPEED = 20.0;
+
+    /** How many steps a streak is checked for a roof in: at most 2 m each. */
+    private static final int ROOF_STEPS = (int) (MAX_STREAK / 2.0);
+
     /**
      * One mote to draw, camera-relative.
      *
@@ -59,7 +72,49 @@ public final class SpaceMotes {
     public record Mote(float x, float y, float z, float sx, float sy, float sz, float alpha) {
     }
 
+    /** Somewhere dust cannot be: a ship's hull, or under a roof. */
+    @FunctionalInterface
+    public interface Indoors {
+        /** @return whether any part of the line between two world points is indoors */
+        boolean covers(double ax, double ay, double az, double bx, double by, double bz);
+    }
+
     private SpaceMotes() {
+    }
+
+    /**
+     * @param roofAt the height of the top of the highest block of a world column, by its x and z
+     * @return everywhere under a block of the world itself: a station's rooms, a derelict's, a base's
+     */
+    public static Indoors underRoofs(IntBinaryOperator roofAt) {
+        return (ax, ay, az, bx, by, bz) -> {
+            for (int step = 0; step <= ROOF_STEPS; step++) {
+                double t = step / (double) ROOF_STEPS;
+                if (roofAt.applyAsInt((int) Math.floor(ax + (bx - ax) * t), (int) Math.floor(az + (bz - az) * t))
+                        > ay + (by - ay) * t) {
+                    return true;
+                }
+            }
+            return false;
+        };
+    }
+
+    /**
+     * @param motes the field, camera-relative
+     * @param cameraX the camera's world position it is relative to
+     * @param cameraY the camera's world position
+     * @param cameraZ the camera's world position
+     * @param indoors where dust cannot be
+     * @return the motes whose whole streak is outdoors
+     */
+    public static List<Mote> outdoors(List<Mote> motes, double cameraX, double cameraY, double cameraZ,
+            Indoors indoors) {
+        return motes.stream().filter(mote -> {
+            double x = cameraX + mote.x();
+            double y = cameraY + mote.y();
+            double z = cameraZ + mote.z();
+            return !indoors.covers(x, y, z, x - mote.sx(), y - mote.sy(), z - mote.sz());
+        }).toList();
     }
 
     /**
@@ -78,6 +133,8 @@ public final class SpaceMotes {
         long baseX = (long) Math.floor(cameraX / CELL);
         long baseY = (long) Math.floor(cameraY / CELL);
         long baseZ = (long) Math.floor(cameraZ / CELL);
+        double speed = Math.sqrt(velocityX * velocityX + velocityY * velocityY + velocityZ * velocityZ);
+        double shown = AT_REST + (1.0 - AT_REST) * smooth(0.0, FULL_SPEED, speed);
         double sx = 0.0;
         double sy = 0.0;
         double sz = 0.0;
@@ -110,7 +167,7 @@ public final class SpaceMotes {
                             continue;
                         }
                         motes.add(new Mote((float) mx, (float) my, (float) mz, (float) sx, (float) sy, (float) sz,
-                                (float) alpha));
+                                (float) (alpha * shown)));
                     }
                 }
             }

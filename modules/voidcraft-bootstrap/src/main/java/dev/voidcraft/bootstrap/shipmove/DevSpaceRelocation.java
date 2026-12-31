@@ -243,6 +243,16 @@ public final class DevSpaceRelocation {
         return lines;
     }
 
+    /** @return the running server, for other developer tooling composed beside this one ({@code shield show}) */
+    public MinecraftServer server() {
+        return server;
+    }
+
+    /** @return the ship adapter, for other developer tooling composed beside this one ({@code shield show}) */
+    public ShipMoves ships() {
+        return ships;
+    }
+
     /** What the last move came to, or the one in flight. */
     public List<String> status() {
         if (pending != null) {
