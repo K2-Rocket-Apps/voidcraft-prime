@@ -86,8 +86,9 @@ public final class TractorPowerHeatMath {
     }
 
     /**
-     * Whether an emitter is tripped: at or past its trip, or tripped earlier and not yet cooled below
-     * its warning — the hysteresis that stops it re-engaging a tick after it let go.
+     * Whether an emitter is tripped: at or past its trip, or tripped earlier and not yet cooled to
+     * {@link TractorTuning#TRIP_RESET_HEAT} (tractor v2's lockout, the owner's default 300): the hysteresis that
+     * stops it re-engaging a tick after it let go.
      *
      * @param heat the emitter's heat
      * @param wasTripped whether it was tripped before
@@ -95,7 +96,7 @@ public final class TractorPowerHeatMath {
      * @return whether it is tripped now
      */
     public static boolean tripped(double heat, boolean wasTripped, TractorBehaviour behaviour) {
-        return heat >= behaviour.heatTrip() || (wasTripped && heat >= behaviour.heatWarning());
+        return heat >= behaviour.heatTrip() || (wasTripped && heat > TractorTuning.TRIP_RESET_HEAT);
     }
 
     /**

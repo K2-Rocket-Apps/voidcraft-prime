@@ -99,7 +99,7 @@ BUDGETS = {
     "search_array": 100, "survey_array": 100, "fire_control_array": 100, "life_support_unit": 110,
     "structural_scanner": 110,
     "jammer_array": 110, "decoy_launcher": 110,
-    "gravity_generator": 110, "warp_coil": 110, "tractor_emitter": 110, "hull_field_emitter": 110,
+    "gravity_generator": 110, "warp_coil": 110, "hull_field_emitter": 110,
     "cloaking_device": 110, "transporter_core": 100, "pattern_buffer": 100, "transporter_inhibitor": 90,
     "holo_projector": 110,
 }
@@ -374,7 +374,7 @@ OUTSIDE_FAMILIES = {
     "beam_mount", "spinal_mount", "phaser_array", "nullstar_launcher", "launcher_mount", "pointdefense_mount",
     "flak_cannon", "thruster", "main_engine", "lift_engine", "shield_emitter", "search_array", "survey_array",
     "fire_control_array", "jammer_array",
-    "structural_scanner", "decoy_launcher", "tractor_emitter", "hull_field_emitter",
+    "structural_scanner", "decoy_launcher", "hull_field_emitter",
 }
 RULES = ("holes", "gaps", "culling", "proud", "pixels", "budget")
 

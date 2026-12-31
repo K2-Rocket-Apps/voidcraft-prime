@@ -100,8 +100,9 @@ of the set, or its ship goes unheard for `CLIENT_STALE_TICKS` = 60. A ship's pac
 four beams; at most `MAX_BEAMS_DRAWN` = 8 are drawn across every ship, the brightest kept.
 
 **Cues come from transitions this client saw**: a beam it was not drawing that now holds is ENGAGED;
-a beam it was drawing that arrives BROKEN is BROKE; RELEASED is silent, and so is an end this client
-never saw holding (a repeated cut for a late watcher). Its limitation is recorded rather than hidden:
+a beam it was drawing that arrives BROKEN is BROKE; RELEASED plays no snap (since tractor v2, 2026-12, it has a soft
+sound of its own, `TRACTOR_RELEASE`), and an end this client never saw holding (a repeated cut for a late watcher)
+is silent. Its limitation is recorded rather than hidden:
 a watcher who comes into range of a tow already in progress hears the latch once, when the keep-alive
 first reaches it, because to that client the beam is new.
 

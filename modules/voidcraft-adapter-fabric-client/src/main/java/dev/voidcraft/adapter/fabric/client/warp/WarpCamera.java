@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fabric.client.warp;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
+import dev.voidcraft.adapter.fabric.client.tractor.look.TractorCamera;
 import dev.voidcraft.client.helm.ChaseCamera;
 import dev.voidcraft.client.warp.TranswarpMotion;
 import dev.voidcraft.client.warp.WarpMotion;
@@ -100,11 +101,18 @@ public final class WarpCamera {
             off();
             return;
         }
+        if (TractorCamera.on()) {
+            TractorCamera.close();
+            return;
+        }
         Optional<Long> aboard = WarpHold.aboard(client.player);
         Optional<WarpHull> hull = aboard.flatMap(id -> WarpHull.of(client.level, id, true));
         LOGGER.info("WARP-CAMERA asked for: state={} hull={}", WarpClient.visuals().current().state(),
                 hull.isPresent());
         if (hull.isEmpty() || !WarpCameraKeeper.watchable(WarpClient.visuals().current().state())) {
+            if (TractorCamera.openIfWatchable()) {
+                return;
+            }
             client.player.displayClientMessage(Component.translatable("voidcraft.warp_camera.nothing")
                     .withStyle(ChatFormatting.GRAY), true);
             return;
@@ -134,7 +142,7 @@ public final class WarpCamera {
      */
     static void film(WarpShots.Angle wanted) {
         angle = wanted;
-        if (!on) {
+        if (!on && !TractorCamera.on()) {
             toggle();
         }
     }
@@ -160,6 +168,11 @@ public final class WarpCamera {
         }
         helm();
         if (!on) {
+            if (turn != 0 && TractorCamera.on()) {
+                TractorCamera.turn(turn);
+            }
+            TractorCamera.tick(TractorCamera.on() && WarpCameraKeeper.watchable(WarpClient.visuals().current().state())
+                    && client.player != null && WarpHold.aboard(client.player).isPresent());
             return;
         }
         if (client.player == null || client.level == null) {
@@ -527,6 +540,7 @@ public final class WarpCamera {
      * another's bubble and flies again, that she does, because this view holds the flight keys.
      */
     static void hint(GuiGraphics graphics, Minecraft client, int width, int height) {
+        TractorCamera.overlay(graphics, previous, next, toggle);
         long now = System.nanoTime();
         if (on && WarpHelmPrompt.shown(WarpChaseClient.helmFree().since(), since, now)) {
             graphics.drawCenteredString(client.font, Component.translatable("voidcraft.warp_camera.fly",

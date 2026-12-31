@@ -63,6 +63,8 @@ import java.util.Objects;
  * @param omittedTractors emitters beyond those, saturating at {@link #MAXIMUM_OMITTED_TRACTORS}
  * @param omittedTractorsHolding how many of those omitted emitters hold a hull, at most
  *     {@code omittedTractors}
+ * @param tractorShip tractor v2's ship strip for Operations: her automatic level and auto catch list
+ *     ({@link TractorShipReadiness#NONE} for a seat that is not shown it)
  */
 public record TacticalReadinessProjection(
         List<WeaponMountReadiness> weapons,
@@ -75,7 +77,8 @@ public record TacticalReadinessProjection(
         List<BankReadiness> banks,
         List<TractorEmitterReadiness> tractors,
         int omittedTractors,
-        int omittedTractorsHolding) {
+        int omittedTractorsHolding,
+        TractorShipReadiness tractorShip) {
 
     /** The most weapon rows one report carries. */
     public static final int MAXIMUM_WEAPONS = 16;
@@ -105,7 +108,7 @@ public record TacticalReadinessProjection(
     public static final int MAXIMUM_TACTICAL_TRACTORS = 2;
 
     /** Operations can carry up to T6 per report, paging over two emitters at a time. */
-    public static final int MAXIMUM_TRACTORS = 6;
+    public static final int MAXIMUM_TRACTORS = 12;
 
     /** The largest omitted tractor count: the byte it rides as. */
     public static final int MAXIMUM_OMITTED_TRACTORS = 255;
@@ -116,6 +119,7 @@ public record TacticalReadinessProjection(
         Objects.requireNonNull(pointDefense, "pointDefense");
         Objects.requireNonNull(banks, "banks");
         Objects.requireNonNull(tractors, "tractors");
+        Objects.requireNonNull(tractorShip, "tractorShip");
         weapons = List.copyOf(weapons);
         launchers = List.copyOf(launchers);
         pointDefense = List.copyOf(pointDefense);
@@ -268,8 +272,45 @@ public record TacticalReadinessProjection(
      */
     public TacticalReadinessProjection withTractors(List<TractorEmitterReadiness> rows, int omitted,
             int omittedHolding) {
+        return withTractors(rows, omitted, omittedHolding, tractorShip);
+    }
+
+    /**
+     * This report with the hull's tractor rows and ship strip (tractor v2) in place of whatever it carried.
+     *
+     * @param rows the first emitters, slots 1 up
+     * @param omitted emitters beyond them
+     * @param omittedHolding how many of those omitted emitters hold a hull
+     * @param ship her automatic level and auto catch list
+     * @return the report
+     */
+    public TacticalReadinessProjection withTractors(List<TractorEmitterReadiness> rows, int omitted,
+            int omittedHolding, TractorShipReadiness ship) {
         return new TacticalReadinessProjection(weapons, omittedWeapons, launchers, omittedLaunchers, pointDefense,
-                omittedPointDefense, targetKnown, banks, rows, omitted, omittedHolding);
+                omittedPointDefense, targetKnown, banks, rows, omitted, omittedHolding, ship);
+    }
+
+    /**
+     * A report as version 5 carried it: no ship strip.
+     *
+     * @param weapons the mounts
+     * @param omittedWeapons mounts not carried
+     * @param launchers the launchers
+     * @param omittedLaunchers launchers not carried
+     * @param pointDefense the point-defense mounts
+     * @param omittedPointDefense point-defense mounts not carried
+     * @param targetKnown whether the seat holds a target
+     * @param banks the bank rows
+     * @param tractors the tractor rows
+     * @param omittedTractors emitters not carried
+     * @param omittedTractorsHolding how many of those hold a hull
+     */
+    public TacticalReadinessProjection(List<WeaponMountReadiness> weapons, int omittedWeapons,
+            List<LauncherReadiness> launchers, int omittedLaunchers, List<PointDefenseMountReadiness> pointDefense,
+            int omittedPointDefense, boolean targetKnown, List<BankReadiness> banks,
+            List<TractorEmitterReadiness> tractors, int omittedTractors, int omittedTractorsHolding) {
+        this(weapons, omittedWeapons, launchers, omittedLaunchers, pointDefense, omittedPointDefense, targetKnown,
+                banks, tractors, omittedTractors, omittedTractorsHolding, TractorShipReadiness.NONE);
     }
 
     /**

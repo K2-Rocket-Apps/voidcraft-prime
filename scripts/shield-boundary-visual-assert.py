@@ -8,10 +8,12 @@ the temporary probe the smoke installs where the shield renderers draw a hit (Le
 Plasma's shell lit by it); together the checks distinguish a decoded packet or a generic TNT particle
 from a shield draw.
 
-``--still-beyond RADIUS`` first asks that the picture farther than RADIUS pixels from the centre, where neither the
-ripple, the blast nor the lit Plasma shell reaches, is the same in both captures. A baseline taken before the client had drawn the ship and
-the ground differs there over about 30 % of the view (CI runs 51012063687, 51904365605); a finished one over 0.02 %.
-Without this a ship drawn late counts as the field's change, or hides that there was one.
+``--still-beyond RADIUS`` first asks that the baseline shows a drawn view: at least a quarter of it unlike its sky. Run
+53005145209's baseline was nothing but sky, and sky stands still, so the next check alone could not refuse it. It then
+asks that the picture farther than RADIUS pixels from the centre, where neither the ripple, the blast nor the lit Plasma
+shell reaches, is the same in both captures. A baseline taken before the client had drawn the ship and the ground
+differs there over about 30 % of the view (CI runs 51012063687, 51904365605); a finished one over 0.02 %. Without this a
+ship drawn late counts as the field's change, or hides that there was one.
 """
 
 from __future__ import annotations
@@ -86,9 +88,42 @@ def read_png(path: Path) -> tuple[int, int, int, bytes]:
 #: The share of the still part of the view that may differ between two captures of a finished view.
 STILL_SHARE = 0.01
 
+#: The least share of the baseline unlike its sky. The observer's camera looks down on the ship from above the horizon,
+#: so the top row is sky and ground and hull fill the rest: a finished view of the fixture is about 0.45 (CI runs
+#: 52964055406 and 53005145209's impact frame), the unfinished baselines were 0.000 and 0.028. Kept in step with
+#: ShieldBoundaryObserver.DRAWN_SHARE, which reads the same samples the same way.
+DRAWN_SHARE = 0.25
+#: Both read every eighth pixel each way.
+SAMPLE_STEP = 8
+
+#: The observer's line for a finished baseline, exactly as ShieldBoundaryObserver writes it; keep the limits in step. A
+#: timeout also saves a screenshot, and writes " (TIMED OUT)" before the counts, which this refuses.
+FINISHED_LINE = re.compile(
+    r"still for (?P<still>[0-9]+) ms, ship=true shipSections=true ground=(?P<built>[0-9]+)/(?P<asked>[0-9]+) "
+    r"picture=(?P<picture>[0-9]+[.][0-9]{4}) drawn=true changed=(?P<changed>[0-9]+[.][0-9]{4}) "
+    r"chunksPresent=[0-9]+/[0-9]+ sections=[0-9]+")
+FINISHED_STILL_MILLIS = 2000
+FINISHED_CHANGED = 0.001
+
 
 def differs(before: bytes, after: bytes, index: int) -> bool:
     return sum(abs(after[index + channel] - before[index + channel]) for channel in range(3)) >= 36
+
+
+def share_unlike_sky(picture: tuple) -> float:
+    """The share of the sampled picture unlike its sky: the median of the top sampled row, channel by channel."""
+    width, height, channels, pixels = picture
+    across, down = width // SAMPLE_STEP, height // SAMPLE_STEP
+    if not across or not down:
+        raise SystemExit(f"FAIL: a {width}x{height} picture is too small to read")
+    sky = [sorted(pixels[x * SAMPLE_STEP * channels + channel] for x in range(across))[across // 2]
+           for channel in range(3)]
+    unlike = 0
+    for row in range(down):
+        for column in range(across):
+            index = (row * SAMPLE_STEP * width + column * SAMPLE_STEP) * channels
+            unlike += sum(abs(pixels[index + channel] - sky[channel]) for channel in range(3)) >= 36
+    return unlike / (across * down)
 
 
 def share_differing_beyond(baseline: tuple, impact: tuple, still_beyond: float) -> float:
@@ -116,11 +151,10 @@ def main() -> int:
         marker = "SHIELD-BOUNDARY-OBSERVER FINISHED-CAPTURE 01-dorsal-before-tnt "
         lines = asked.observer_log.read_text(encoding="utf-8", errors="replace").splitlines()
         captures = [line.partition(marker)[2] for line in lines if marker in line]
-        # Keep these limits in sync with ShieldBoundaryObserver. A timeout also saves a screenshot.
-        finished = re.fullmatch(
-            r"still for ([0-9]+) ms, ship=true drawn=true changed=([0-9]+[.][0-9]{4})",
-            captures[0]) if len(captures) == 1 else None
-        if not finished or int(finished[1]) < 2000 or float(finished[2]) > 0.001:
+        finished = FINISHED_LINE.fullmatch(captures[0]) if len(captures) == 1 else None
+        if (not finished or int(finished["still"]) < FINISHED_STILL_MILLIS
+                or int(finished["asked"]) == 0 or finished["built"] != finished["asked"]
+                or float(finished["picture"]) < DRAWN_SHARE or float(finished["changed"]) > FINISHED_CHANGED):
             raise SystemExit("FAIL: missing, duplicate or unfinished DORSAL baseline from the observer")
     baseline = read_png(asked.baseline)
     impact = read_png(asked.impact)
@@ -129,6 +163,11 @@ def main() -> int:
     width, height, channels, before = baseline
     _, _, _, after = impact
     if asked.still_beyond is not None:
+        drawn = share_unlike_sky(baseline)
+        print(f"shield-boundary visual baseline unlike its sky={drawn:.4%}")
+        if drawn < DRAWN_SHARE:
+            raise SystemExit(f"FAIL: the first picture was not finished: it shows only sky, or nearly ({drawn:.2%} "
+                             f"of it unlike its sky, at least {DRAWN_SHARE:.0%} needed)")
         share = share_differing_beyond(baseline, impact, asked.still_beyond)
         print(f"shield-boundary visual beyond {asked.still_beyond:g} px changed={share:.4%}")
         if share > STILL_SHARE:

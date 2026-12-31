@@ -56,7 +56,7 @@ class TractorEmitterClassesIntegrationTest {
         for (TractorTuning tuning : CLASSES) {
             TractorWorld rig = heavyPair();
             rig.emitter = install(rig, TractorWorld.EMITTER_CELL, tuning);
-            assertTrue(rig.command(TractorMode.HOLD).isApplied(), tuning.grade());
+            assertTrue(rig.press(TractorMode.HOLD).isApplied(), tuning.grade());
             rig.ticks(TractorBehaviour.DEFAULT.latchRampTicks() + 2);
             TractorViews.Link settled = link(rig, rig.emitter).orElseThrow(() -> new AssertionError(
                     tuning.grade() + " never latched: " + rig.events));
@@ -91,7 +91,7 @@ class TractorEmitterClassesIntegrationTest {
             rig.emitter = install(rig, TractorWorld.EMITTER_CELL, row.tuning());
             // The emitter's cell centre is at world x 4.5: the target's near face stands row.metres() from it.
             rig.world.reposition(rig.target, new WorldPoint(4.5 + row.metres(), 100, 0), Rotation.IDENTITY);
-            assertTrue(rig.command(TractorMode.HOLD).isApplied());
+            assertTrue(rig.press(TractorMode.HOLD).isApplied());
             rig.ticks(2);
             String what = row.tuning().grade() + " at " + row.metres() + " m";
             TractorViews.Emitter view = emitter(rig, rig.emitter);
@@ -120,7 +120,8 @@ class TractorEmitterClassesIntegrationTest {
                     TractorMode.HOLD, TractorAim.BORESIGHT, Optional.empty(), Optional.empty(), rig.world.tick())
                     .isApplied());
         }
-        rig.ticks(TractorBehaviour.DEFAULT.latchRampTicks() + 2);
+        // Tractor v2: each class boots and charges first; the capital one takes longest.
+        rig.ticks(TractorTuning.CAPITAL.cycle().coldStartTicks() + TractorBehaviour.DEFAULT.latchRampTicks() + 2);
         // Each beam's damping asks about 6 MN of a 3 m/s runner: past the light and standard caps, inside the
         // capital's, and not so far past the light one's that a single tick overstrains it.
         rig.world.setVelocities(rig.target, new WorldVector(3.0, 0, 0), WorldVector.ZERO);

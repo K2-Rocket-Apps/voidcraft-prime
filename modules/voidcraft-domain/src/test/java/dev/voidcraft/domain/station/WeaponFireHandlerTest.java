@@ -246,6 +246,10 @@ class WeaponFireHandlerTest {
         bus.register(StationTestSupport.unexercised(StationCommandKinds.SENSOR_SCAN_TARGET));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.SENSOR_SET_SCAN_FOCUS));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.POWER_RELEASE_LIFE_SUPPORT_LOCK));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.TRACTOR_SET_SWITCH));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.TRACTOR_SET_AUTO_LEVEL));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.TRACTOR_GROUP));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.TRACTOR_AUTO_CATCH));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.NAV_INTERCEPT));
         bus.register(new FlakBarrageHandler(components, weapons, FireCommandObserver.NONE,
                 dev.voidcraft.domain.firecontrol.SeatAim.NONE));

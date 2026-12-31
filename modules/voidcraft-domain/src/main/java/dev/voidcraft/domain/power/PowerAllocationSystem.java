@@ -136,6 +136,25 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
     private final Map<ShipKey, PowerAllocationPersistState> pendingInstall = new LinkedHashMap<>();
     private Optional<GenerationGovernor> governor = Optional.empty();
     private PowerDistributionLookup distribution = PowerDistributionLookup.BALANCED;
+    private TractorStandby tractorStandby = TractorStandby.ALWAYS;
+
+    /**
+     * Tractor v2: whether a cold tractor emitter with nothing reserved stands by on its 5% (it does unless the crew
+     * switched it off, or it is tripped or browned out). Kept in the tractor system; read here as a port.
+     */
+    @FunctionalInterface
+    public interface TractorStandby {
+        /** Every emitter stands by: the default until the tractor system is wired. */
+        TractorStandby ALWAYS = (ship, emitter) -> true;
+
+        /**
+         * @param ship the ship
+         * @param emitter the emitter
+         * @return whether it draws its standby share
+         */
+        boolean standsBy(ShipKey ship, ComponentKey emitter);
+    }
+
     /** Off only in the differential test that proves the memo changes nothing. */
     private boolean memoize = true;
     /** How many times {@link #solve} ran the allocator's main solve, for that test. */
@@ -180,6 +199,16 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
      */
     public void useDistribution(PowerDistributionLookup lookup) {
         this.distribution = Objects.requireNonNull(lookup, "lookup");
+    }
+
+    /**
+     * Tractor v2: which cold emitters stand by on their 5% (see {@link TractorStandby}). A composition-root activity,
+     * before the first tick.
+     *
+     * @param standby the tractor system's answer
+     */
+    public void useTractorStandby(TractorStandby standby) {
+        this.tractorStandby = Objects.requireNonNull(standby, "standby");
     }
 
     /**
@@ -606,7 +635,8 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         return result;
     }
 
-    private List<PowerAttachedLoad> attachedLoads(ShipKey ship, ActuatorLoads actuators) {
+    private List<PowerAttachedLoad> attachedLoads(ShipKey ship, ActuatorLoads actuators,
+            List<StandbyAnswer> asked) {
         List<PowerAttachedLoad> loads = new ArrayList<>();
         Map<PowerNodeId, PowerPriority> ranks = priorities.getOrDefault(ship, Map.of());
         Map<PowerNodeId, Integer> extra = transients.getOrDefault(ship, Map.of());
@@ -841,17 +871,32 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                     demand,
                     ranks.getOrDefault(PowerNodeId.ofComponent(record.key()), PowerPriority.NORMAL)));
         }
-        // Tractor emitters draw only what ADR-0072 reserved this tick for an engaged or engaging beam,
-        // the same same-tick transient idiom weapon mounts use: an idle emitter is not a load and does
-        // not churn generation. NORMAL by default, with shields and sensors and below the guns and
-        // thrusters; Engineering can raise it with power.set_priority, since isLoad knows the type.
-        for (ComponentRecord record : reserving(ship, TractorTypes.TRACTOR_EMITTER, extra)) {
+        // Tractor emitters draw what ADR-0072 reserved this tick for a beam or (tractor v2) a phase of the cycle, the
+        // same-tick transient idiom weapon mounts use. Tractor v2: a cold emitter with nothing reserved stands by on
+        // 5% of its draw (TractorTuning.COLD_DRAW_PERMILLE), a continuous load like a sensor's, unless its crew
+        // switched it off or it is tripped or browned out (tractorStandby). A reservation already holds the standby
+        // share, so it replaces it. NORMAL by default, with shields and sensors and below the guns and thrusters;
+        // Engineering can raise it with power.set_priority, since isLoad knows the type.
+        for (ComponentRecord record : components.byCapability(ship, TractorTypes.TRACTOR_EMITTER)) {
             if (record.operatingState() == ComponentOperatingState.INOPERATIVE
                     || record.operatingState() == ComponentOperatingState.DESTROYED) {
                 continue;
             }
             PowerNodeId node = PowerNodeId.ofComponent(record.key());
             int demand = extra.getOrDefault(node, 0);
+            if (demand <= 0) {
+                int strength = record.extension()
+                        .filter(dev.voidcraft.model.tractor.TractorEmitterExtension.class::isInstance)
+                        .map(extension -> ((dev.voidcraft.model.tractor.TractorEmitterExtension) extension)
+                                .strengthPermille())
+                        .orElse(dev.voidcraft.model.tractor.TractorEmitterExtension.MAX_STRENGTH_PERMILLE);
+                boolean standing = tractorStandby.standsBy(ship, record.key());
+                asked.add(new StandbyAnswer(record.key(), standing));
+                demand = standing
+                        ? TractorTypes.tuningOf(record).map(tuning -> tuning.phaseDrawWatts(
+                                dev.voidcraft.model.tractor.TractorEmitterPhase.COLD, strength)).orElse(0)
+                        : 0;
+            }
             if (demand == 0) {
                 continue;
             }
@@ -1201,10 +1246,14 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
 
     /**
      * The ship's actuator split and attached loads, or the ones built last tick when nothing they are built from has
-     * changed. {@link #actuatorLoads} and {@link #attachedLoads} read only her component records (every write of
-     * which moves her registry's change stamp), this tick's reservations, her manual priorities and the Helm's engine
-     * share; the type rules they apply are functions of a record. So the same stamp and the same three inputs give
-     * equal loads, in the same order.
+     * changed. {@link #actuatorLoads} and {@link #attachedLoads} read her component records (every write of which
+     * moves her registry's change stamp), this tick's reservations, her manual priorities, the Helm's engine share
+     * and, for each cold tractor emitter with nothing reserved, the tractor system's standby answer
+     * ({@link TractorStandby}), which no record holds: the crew's switch, a trip or a brownout changes it with no
+     * write. The type rules they apply are functions of a record. So the same stamp, the same three inputs and the
+     * same standby answers give equal loads, in the same order. Which emitters are asked is itself a function of the
+     * records and reservations, so the same emitters are asked again, in the order they were; a ship with no emitter
+     * asks nothing and pays nothing for it.
      */
     private Loads loadsOf(ShipKey ship, Map<PowerNodeId, Integer> extra) {
         long stamp = components.changeStamp(ship);
@@ -1212,23 +1261,38 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         double engines = distribution.distributionOf(ship).factor(PowerFamily.ENGINES);
         Loads last = memoize ? loadsMemo.get(ship) : null;
         if (last != null && last.stamp() == stamp && Double.compare(last.engines(), engines) == 0
-                && same(last.extra(), extra) && same(last.ranks(), ranks)) {
+                && same(last.extra(), extra) && same(last.ranks(), ranks) && standingAsBefore(ship, last.standby())) {
             return last;
         }
         loadBuilds++;
         ActuatorLoads actuators = actuatorLoads(ship);
-        Loads built = new Loads(stamp, frozen(extra), frozen(ranks), engines,
+        List<StandbyAnswer> asked = new ArrayList<>();
+        List<PowerAttachedLoad> attached = List.copyOf(attachedLoads(ship, actuators, asked));
+        Loads built = new Loads(stamp, frozen(extra), frozen(ranks), engines, List.copyOf(asked),
                 new ActuatorLoads(List.copyOf(actuators.drawing()), List.copyOf(actuators.unpowerable())),
-                List.copyOf(attachedLoads(ship, actuators)));
+                attached);
         if (memoize) {
             loadsMemo.put(ship, built);
         }
         return built;
     }
 
+    private boolean standingAsBefore(ShipKey ship, List<StandbyAnswer> answers) {
+        for (StandbyAnswer answer : answers) {
+            if (tractorStandby.standsBy(ship, answer.emitter()) != answer.standing()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private record Loads(long stamp, List<Map.Entry<PowerNodeId, Integer>> extra,
-            List<Map.Entry<PowerNodeId, PowerPriority>> ranks, double engines, ActuatorLoads actuators,
-            List<PowerAttachedLoad> attached) {
+            List<Map.Entry<PowerNodeId, PowerPriority>> ranks, double engines, List<StandbyAnswer> standby,
+            ActuatorLoads actuators, List<PowerAttachedLoad> attached) {
+    }
+
+    /** What {@link TractorStandby} answered for one emitter when the loads were built. */
+    private record StandbyAnswer(ComponentKey emitter, boolean standing) {
     }
 
     /**

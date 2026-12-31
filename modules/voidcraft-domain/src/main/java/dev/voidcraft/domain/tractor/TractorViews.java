@@ -9,6 +9,7 @@ import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.tractor.TractorAim;
+import dev.voidcraft.model.tractor.TractorEmitterPhase;
 import dev.voidcraft.model.tractor.TractorFaultCode;
 import dev.voidcraft.model.tractor.TractorMode;
 import java.util.Objects;
@@ -45,6 +46,8 @@ public final class TractorViews {
      * @param lastFault the last refusal or end, if any
      * @param lastFaultTick when that was, or zero
      * @param towLengthSetting the crew's tow length setting in metres, zero when none is set (ADR-0081 D2)
+     * @param phase where its cycle stands (tractor v2): COLD when it has nothing to do
+     * @param armed whether the crew armed it or set Stay armed, so it waits READY
      */
     public record Emitter(
             ComponentKey emitter,
@@ -64,8 +67,11 @@ public final class TractorViews {
             Optional<Link> link,
             Optional<TractorFaultCode> lastFault,
             long lastFaultTick,
-            double towLengthSetting) {
+            double towLengthSetting,
+            TractorEmitterPhase phase,
+            boolean armed) {
         public Emitter {
+            Objects.requireNonNull(phase, "phase");
             Objects.requireNonNull(emitter, "emitter");
             Objects.requireNonNull(cell, "cell");
             Objects.requireNonNull(forward, "forward");
@@ -105,7 +111,8 @@ public final class TractorViews {
                 int demandWatts, int servedWatts, Optional<Link> link, Optional<TractorFaultCode> lastFault,
                 long lastFaultTick) {
             this(emitter, cell, forward, state, healthPermille, grade, strengthPermille, heat, tripped, alarm,
-                    pendingMode, pendingAim, demandWatts, servedWatts, link, lastFault, lastFaultTick, 0.0);
+                    pendingMode, pendingAim, demandWatts, servedWatts, link, lastFault, lastFaultTick, 0.0,
+                    link.isPresent() ? TractorEmitterPhase.HOLDING : TractorEmitterPhase.COLD, false);
         }
     }
 
@@ -216,6 +223,45 @@ public final class TractorViews {
     public record Held(TractorMode mode, double strainFraction) {
         public Held {
             Objects.requireNonNull(mode, "mode");
+        }
+    }
+
+    /**
+     * One ship of a crew's auto catch list.
+     *
+     * @param target the listed ship
+     * @param mode the mode she is caught in
+     * @param state where the catch stands
+     * @param lastRefusal why the last try was refused, if it was
+     */
+    public record Catch(ShipKey target, TractorMode mode, dev.voidcraft.model.tractor.TractorCatchState state,
+            Optional<TractorFaultCode> lastRefusal) {
+        public Catch {
+            Objects.requireNonNull(target, "target");
+            Objects.requireNonNull(mode, "mode");
+            Objects.requireNonNull(state, "state");
+            Objects.requireNonNull(lastRefusal, "lastRefusal");
+        }
+    }
+
+    /**
+     * One of a ship's groups as the Operations page's group row needs it (tractor v2, plan 6.2).
+     *
+     * @param id its number aboard, the number its emitters' cycles carry
+     * @param target the hull it holds or is about to
+     * @param mode what it does with her
+     * @param forceNewtons what its latched beams can pull, their caps once the latch ramp is over; 0 with none
+     * @param needNewtons what holding her took on the last solve
+     * @param syncTicks ticks until called beams fire together; 0 when no sync is open
+     */
+    public record Group(int id, ShipKey target, TractorMode mode, double forceNewtons, double needNewtons,
+            int syncTicks) {
+        public Group {
+            Objects.requireNonNull(target, "target");
+            Objects.requireNonNull(mode, "mode");
+            if (syncTicks < 0) {
+                throw new IllegalArgumentException("syncTicks must be non-negative, got " + syncTicks);
+            }
         }
     }
 }

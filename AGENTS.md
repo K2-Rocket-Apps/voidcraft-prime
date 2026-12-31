@@ -339,6 +339,9 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `verification/tow-tour/capture.sh` films the same scenario from a real client whose camera follows
   each beat, and asserts the reel-in, tow and push from where the client draws the hulls. It passed
   live on 2026-09-28 (21/21).
+  Tractor v2's emitter cycle, groups, levels, kept settings and auto catch are in
+  [`docs/tractor-beams.md`](docs/tractor-beams.md) ("The emitter cycle, groups and automatic levels");
+  `/voidcraftdev scenario towline|pushoff|bringin` are its movie scenarios (`TractorFilmScenarioIntegrationTest`).
   Issue #289 ([ADR-0081](docs/decisions/0081-tractor-classes-tow-and-dock.md)) adds light and capital
   emitters, TOW (a one-sided tether at the crew's tow length) and DOCK (to a hangar bay's dock cell,
   which `HangarService` names), and `/voidcraftdev scenario capture`. In it the Endeavour's capital beam

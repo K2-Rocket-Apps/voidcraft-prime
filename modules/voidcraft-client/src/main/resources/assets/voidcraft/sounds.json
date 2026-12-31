@@ -307,30 +307,219 @@
       }
     ]
   },
-  "combat.tractor_engage": {
-    "subtitle": "subtitles.voidcraft.combat.tractor_engage",
+  "combat.tractor_boot": {
+    "subtitle": "subtitles.voidcraft.combat.tractor_boot",
     "sounds": [
       {
-        "name": "voidcraft:combat/tractor_engage",
+        "name": "voidcraft:combat/tractor_boot",
         "attenuation_distance": 48
       }
     ]
   },
-  "combat.tractor_loop": {
-    "subtitle": "subtitles.voidcraft.combat.tractor_loop",
+  "combat.tractor_charge": {
+    "subtitle": "subtitles.voidcraft.combat.tractor_charge",
     "sounds": [
       {
-        "name": "voidcraft:combat/tractor_loop",
+        "name": "voidcraft:combat/tractor_charge",
         "attenuation_distance": 48
       }
     ]
   },
-  "combat.tractor_break": {
-    "subtitle": "subtitles.voidcraft.combat.tractor_break",
+  "combat.tractor_charge_quick": {
+    "subtitle": "subtitles.voidcraft.combat.tractor_charge_quick",
     "sounds": [
       {
-        "name": "voidcraft:combat/tractor_break",
-        "attenuation_distance": 64
+        "name": "voidcraft:combat/tractor_charge_quick",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.tractor_fire": {
+    "subtitle": "subtitles.voidcraft.combat.tractor_fire",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/tractor_fire",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.tractor_latch": {
+    "subtitle": "subtitles.voidcraft.combat.tractor_latch",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/tractor_latch",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.tractor_hum": {
+    "subtitle": "subtitles.voidcraft.combat.tractor_hum",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/tractor_hum",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.tractor_strain": {
+    "subtitle": "subtitles.voidcraft.combat.tractor_strain",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/tractor_strain",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.tractor_snap": {
+    "subtitle": "subtitles.voidcraft.combat.tractor_snap",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/tractor_snap",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.tractor_trip": {
+    "subtitle": "subtitles.voidcraft.combat.tractor_trip",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/tractor_trip",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.tractor_power_down": {
+    "subtitle": "subtitles.voidcraft.combat.tractor_power_down",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/tractor_power_down",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.tractor_close": {
+    "subtitle": "subtitles.voidcraft.combat.tractor_close",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/tractor_close",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.tractor_release": {
+    "subtitle": "subtitles.voidcraft.combat.tractor_release",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/tractor_release",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.tractor_push": {
+    "subtitle": "subtitles.voidcraft.combat.tractor_push",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/tractor_push",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.tractor_reel": {
+    "subtitle": "subtitles.voidcraft.combat.tractor_reel",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/tractor_reel",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.tractor_dock_clamp": {
+    "subtitle": "subtitles.voidcraft.combat.tractor_dock_clamp",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/tractor_dock_clamp",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.tractor_seek": {
+    "subtitle": "subtitles.voidcraft.combat.tractor_seek",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/tractor_seek",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.tractor_lock": {
+    "subtitle": "subtitles.voidcraft.combat.tractor_lock",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/tractor_lock",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.tractor_hot": {
+    "subtitle": "subtitles.voidcraft.combat.tractor_hot",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/tractor_hot",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.tractor_alarm": {
+    "subtitle": "subtitles.voidcraft.combat.tractor_alarm",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/tractor_alarm",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.tractor_cough": {
+    "subtitle": "subtitles.voidcraft.combat.tractor_cough",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/tractor_cough",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.tractor_surge": {
+    "subtitle": "subtitles.voidcraft.combat.tractor_surge",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/tractor_surge",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.tractor_lamps": {
+    "subtitle": "subtitles.voidcraft.combat.tractor_lamps",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/tractor_lamps",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.tractor_hum_second": {
+    "subtitle": "subtitles.voidcraft.combat.tractor_hum_second",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/tractor_hum_second",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "combat.tractor_tow": {
+    "subtitle": "subtitles.voidcraft.combat.tractor_tow",
+    "sounds": [
+      {
+        "name": "voidcraft:combat/tractor_tow",
+        "attenuation_distance": 48
       }
     ]
   },

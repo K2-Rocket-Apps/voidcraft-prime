@@ -4,6 +4,7 @@ import dev.voidcraft.adapter.fabric.audio.CombatSounds;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.client.tractor.TractorBeamClientState;
+import dev.voidcraft.adapter.fabric.client.tractor.TractorEmitterClientState;
 import dev.voidcraft.client.audio.CombatAudio;
 import dev.voidcraft.client.audio.TractorLoopController;
 import dev.voidcraft.client.audio.TractorLoopController.Command;
@@ -12,6 +13,7 @@ import dev.voidcraft.client.audio.TractorLoopController.Key;
 import dev.voidcraft.client.tractor.TractorBeamEffects;
 import dev.voidcraft.client.tractor.TractorBeamGeometry;
 import dev.voidcraft.model.audio.CombatCue;
+import dev.voidcraft.model.space.BlockCell;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -38,12 +40,19 @@ public final class TractorLoopClient {
 
     private static final TractorLoopController CONTROLLER = new TractorLoopController();
     private static final Map<Key, ThrusterLoopSoundInstance> LOOPS = new HashMap<>();
+    /** The hulls the server said are docked, by (holding ship, docked ship), while a beam still holds them. */
+    private static final java.util.Set<List<Long>> DOCKED = new java.util.HashSet<>();
 
     private TractorLoopClient() {
     }
 
     /** Registers the connection-lifetime resets. Called once at start. */
     public static void registerAll() {
+        TractorEmitterClientState.cues().subscribe(heard -> {
+            if (heard.cue().kind() == dev.voidcraft.model.tractor.TractorGroupEventKind.DOCKED) {
+                DOCKED.add(List.of(heard.cue().sourceId(), heard.cue().targetId()));
+            }
+        });
         ClientPlayConnectionEvents.JOIN.register(
                 (handler, sender, client) -> client.execute(() -> reset(client)));
         ClientPlayConnectionEvents.DISCONNECT.register(
@@ -66,11 +75,24 @@ public final class TractorLoopClient {
                 TractorBeamClientState.effects().beams(TractorBeamClientState.tick(), 0.0);
         Map<Key, Hum> hums = new HashMap<>();
         Map<Key, Vector3d> points = new HashMap<>();
-        for (Map.Entry<Key, Hum> entry : TractorLoopController.humsOf(beams).entrySet()) {
-            // ADR-0148: a beam from a ship hidden from this player hums for nobody.
-            boolean hidden = ClientShips.engine().hides(entry.getKey().sourceId());
-            Optional<Vector3d> at = hidden ? Optional.empty() : pointOf(client, entry.getKey(), beams, listener);
-            if (at.isEmpty() || !CombatAudio.audible(CombatCue.TRACTOR_LOOP, at.get().distanceSquared(listener))) {
+        // Tractor v2: one hum a group, and its reel, push or tow beside it.
+        TractorLoopController.GroupOf groups = (ship, emitter) -> TractorEmitterClientState.emitters()
+                .find(ship, new BlockCell((int) Math.floor(emitter.x()), (int) Math.floor(emitter.y()),
+                        (int) Math.floor(emitter.z())))
+                .map(view -> view.sample().groupId()).orElse(0);
+        // A docked hull stays docked while a beam of that ship holds her; she is not reeled in any more.
+        DOCKED.removeIf(pair -> beams.stream().noneMatch(beam -> !beam.ending() && beam.sourceId() == pair.get(0)
+                && beam.sample().targetId() == pair.get(1)));
+        TractorLoopController.Docked docked = (source, target) -> DOCKED.contains(List.of(source, target));
+        Map<Key, List<TractorBeamEffects.Beam>> members = TractorLoopController.groupsOf(beams, groups, docked);
+        for (Map.Entry<Key, Hum> entry : TractorLoopController.loopsOf(beams, groups, docked).entrySet()) {
+            // ADR-0148: a beam from or to a ship hidden from this player sounds for nobody.
+            Key key = entry.getKey();
+            boolean hidden = ClientShips.engine().hides(key.sourceId()) || members.getOrDefault(key, List.of()).stream()
+                    .anyMatch(beam -> ClientShips.engine().hides(beam.sample().targetId()));
+            Optional<Vector3d> at = hidden ? Optional.empty()
+                    : pointOf(client, key, members.getOrDefault(key, List.of()), listener);
+            if (at.isEmpty() || !CombatAudio.audible(key.cue(), at.get().distanceSquared(listener))) {
                 // Out of earshot or unplaceable: it must not hold one of the few hum slots against a
                 // beam the viewer can hear, so it is treated like a beam the server stopped reporting.
                 continue;
@@ -85,24 +107,28 @@ public final class TractorLoopClient {
     static void reset(Minecraft client) {
         apply(client, CONTROLLER.stopAll(), Map.of());
         LOOPS.clear();
+        DOCKED.clear();
     }
 
+    /** The point of the group's beams nearest the listener; a tow is heard at the towing ship's emitter. */
     private static Optional<Vector3d> pointOf(
             Minecraft client, Key key, List<TractorBeamEffects.Beam> beams, Vector3d listener) {
+        Vector3d best = null;
         for (TractorBeamEffects.Beam beam : beams) {
-            if (beam.ending() || beam.sourceId() != key.sourceId() || !beam.sample().emitter().equals(key.emitter())) {
-                continue;
-            }
             Optional<Matrix4dc> source = ClientShips.engine().renderShipToWorld(client.level, beam.sourceId());
             Optional<Matrix4dc> target =
                     ClientShips.engine().renderShipToWorld(client.level, beam.sample().targetId());
             if (source.isEmpty() || target.isEmpty()) {
-                return Optional.empty();
+                continue;
             }
             Vector3d[] ends = TractorBeamGeometry.worldEnds(source.get(), target.get(), beam.sample());
-            return Optional.of(TractorBeamGeometry.nearestPointOnBeam(ends[0], ends[1], listener));
+            Vector3d at = key.cue() == CombatCue.TRACTOR_TOW ? ends[0]
+                    : TractorBeamGeometry.nearestPointOnBeam(ends[0], ends[1], listener);
+            if (best == null || at.distanceSquared(listener) < best.distanceSquared(listener)) {
+                best = at;
+            }
         }
-        return Optional.empty();
+        return Optional.ofNullable(best);
     }
 
     private static void apply(Minecraft client, List<Command> commands, Map<Key, Vector3d> points) {
@@ -114,7 +140,7 @@ public final class TractorLoopClient {
                     if (loop == null) {
                         if (at != null) {
                             ThrusterLoopSoundInstance started =
-                                    new ThrusterLoopSoundInstance(CombatSounds.event(CombatCue.TRACTOR_LOOP));
+                                    new ThrusterLoopSoundInstance(CombatSounds.event(command.key().cue()));
                             started.follow(at.x, at.y, at.z, command.volume(), command.pitch());
                             LOOPS.put(command.key(), started);
                             client.getSoundManager().play(started);

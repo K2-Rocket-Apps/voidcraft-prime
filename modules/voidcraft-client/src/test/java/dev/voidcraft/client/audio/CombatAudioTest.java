@@ -270,13 +270,28 @@ class CombatAudioTest {
     }
 
     @Test
-    @DisplayName("a tractor beam that broke snaps; one its crew released, or that pushed clear, is silent")
+    @DisplayName("a tractor beam that broke snaps; one its crew released, or that pushed clear, lets go softly")
     void onlyABrokenTractorBeamSnaps() {
-        assertEquals(CombatCue.TRACTOR_BREAK, CombatAudio.tractorEnd(true, FULL).orElseThrow().cue());
-        assertTrue(CombatAudio.tractorEnd(false, FULL).isEmpty());
-        assertEquals(CombatCue.TRACTOR_ENGAGE, CombatAudio.tractorEngage(FULL).orElseThrow().cue());
+        assertEquals(CombatCue.TRACTOR_SNAP, CombatAudio.tractorEnd(true, FULL).orElseThrow().cue());
+        assertEquals(CombatCue.TRACTOR_RELEASE, CombatAudio.tractorEnd(false, FULL).orElseThrow().cue());
+        assertEquals(CombatCue.TRACTOR_LATCH, CombatAudio.tractorEngage(FULL).orElseThrow().cue());
         assertTrue(CombatAudio.tractorEnd(true, volume(0.0)).isEmpty());
         assertTrue(CombatAudio.tractorEngage(volume(0.0)).isEmpty());
+    }
+
+    @Test
+    @DisplayName("a charge's sound ends as its beam fires, whatever its class, and a quick one has its own")
+    void aTractorChargeEndsAsItFires() {
+        for (int ticks : new int[] {40, 60, 80, 100, 120}) {
+            CuePlay play = CombatAudio.tractorCharge(ticks, false, FULL).orElseThrow();
+            assertEquals(CombatCue.TRACTOR_CHARGE, play.cue());
+            assertEquals(ticks, CombatAudio.TRACTOR_CHARGE_TICKS / play.pitch(), 0.01);
+        }
+        CuePlay quick = CombatAudio.tractorCharge(20, true, FULL).orElseThrow();
+        assertEquals(CombatCue.TRACTOR_CHARGE_QUICK, quick.cue());
+        assertEquals(1.0, quick.pitch(), 1e-6);
+        assertEquals(0.5, CombatAudio.tractorCharge(4000, false, FULL).orElseThrow().pitch(), 1e-6);
+        assertTrue(CombatAudio.tractorCharge(60, false, volume(0.0)).isEmpty());
     }
 
     @Test

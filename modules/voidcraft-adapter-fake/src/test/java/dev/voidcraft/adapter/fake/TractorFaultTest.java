@@ -145,21 +145,22 @@ class TractorFaultTest {
             return designated(rig, (observer, source, tick) -> TractorDesignations.Resolution.of(rig.target, emitter));
         });
         scenarios.put(TractorFaultCode.LINK_CAP, () -> {
-            // Eight links per ship: the ninth emitter pointing at the same hull is refused.
+            // Twelve links per ship (tractor v2; eight before): the thirteenth emitter at the same hull is refused.
             TractorWorld rig = new TractorWorld(ShieldFieldLookup.none(), false);
+            rig.tractors.setAutoLevel(TractorCommandOrigin.SERVER, rig.source,
+                    dev.voidcraft.model.tractor.TractorAutoLevel.MANUAL);
             List<ComponentKey> emitters = new ArrayList<>();
-            for (int y = 0; y <= 1 && emitters.size() < 9; y++) {
-                for (int z = 0; z <= 4 && emitters.size() < 9; z++) {
-                    emitters.add(rig.installEmitter(rig.source, new BlockCell(4, y, z), TractorWorld.PLUS_X));
-                }
+            for (BlockCell cell : capCells(13)) {
+                emitters.add(rig.installEmitter(rig.source, cell, TractorWorld.PLUS_X));
             }
             for (ComponentKey emitter : emitters) {
                 assertTrue(rig.tractors.requestMode(TractorCommandOrigin.SERVER, rig.handle(rig.source), emitter,
                         TractorMode.HOLD, TractorAim.BORESIGHT, Optional.empty(), Optional.empty(), rig.world.tick())
                         .isApplied());
             }
-            rig.ticks(3);
-            assertEquals(8, rig.tractors.linkCount(), "eight latched");
+            // Tractor v2: eight acquire and charge (a charging emitter counts against the cap), then latch.
+            rig.ticks(70);
+            assertEquals(12, rig.tractors.linkCount(), "twelve latched");
             return lastRefusal(rig);
         });
         scenarios.put(TractorFaultCode.OUT_OF_RANGE, () -> {
@@ -210,6 +211,60 @@ class TractorFaultTest {
                 rig.tick();
             }
             return ended(rig).orElseThrow();
+        });
+        scenarios.put(TractorFaultCode.CANT_HOLD, () -> {
+            // Tractor v2: torn off, the warm beam re-latches the same hull by itself (HOLD), and is torn off again
+            // within the window: the second break is "can't hold her".
+            TractorWorld rig = latched(TractorMode.HOLD);
+            ShipFrame start = rig.world.frameOf(rig.target);
+            ShipFrame home = rig.world.frameOf(rig.source);
+            long ends = 0;
+            for (int tick = 0; tick < 200 && ends < 2; tick++) {
+                boolean held = rig.tractors.linkCount() > 0;
+                if (!held) {
+                    // Torn free, both hulls are put back where they were, the hull in the warm beam's reach.
+                    rig.world.reposition(rig.target, start.worldAnchor(), start.rotation());
+                    rig.world.reposition(rig.source, home.worldAnchor(), home.rotation());
+                    rig.world.setVelocities(rig.source, WorldVector.ZERO, WorldVector.ZERO);
+                }
+                rig.world.setVelocities(rig.target, held ? new WorldVector(40.0, 0, 0) : WorldVector.ZERO,
+                        WorldVector.ZERO);
+                rig.tick();
+                ends = rig.events.stream().filter(event -> event.kind() == TractorLinkHook.Kind.ENDED).count();
+            }
+            assertEquals(2, ends, rig.events.toString());
+            return ended(rig).orElseThrow();
+        });
+        scenarios.put(TractorFaultCode.HANDOVER, () -> {
+            // Tractor v2's heat rotation: a beam past 600 with a free emitter beside it hands over and lets go.
+            TractorWorld rig = new TractorWorld();
+            rig.installEmitter(rig.source, new BlockCell(4, 0, 1), TractorWorld.PLUS_X);
+            ComponentRecord record = rig.registry.get(rig.emitter, rig.source).orElseThrow();
+            TractorEmitterExtension hot =
+                    ((TractorEmitterExtension) record.extension().orElseThrow()).withHeat(700, false);
+            rig.registry.update(record.key(), rig.source, record.revision(), record.health(), record.operatingState(),
+                    Optional.of(hot), ComponentCause.EXPLICIT_MUTATION, rig.world.tick()).orElseThrow();
+            rig.press(TractorMode.HOLD);
+            return endedWithin(rig, 120);
+        });
+        scenarios.put(TractorFaultCode.CATCH_CONSENT, () -> {
+            // Tractor v2's auto catch: a listed ship of another crew is never caught by herself.
+            TractorWorld rig = new TractorWorld();
+            rig.tractors.useCatchConsent(dev.voidcraft.domain.tractor.TractorCatchConsent.NONE);
+            rig.tractors.setAutoLevel(TractorCommandOrigin.SERVER, rig.source,
+                    dev.voidcraft.model.tractor.TractorAutoLevel.AUTO_CATCH);
+            rig.tractors.setCatch(TractorCommandOrigin.SERVER, rig.source, rig.target, Optional.of(TractorMode.HOLD));
+            rig.ticks(3);
+            return rig.tractors.catchesOf(rig.source).get(0).lastRefusal().orElseThrow();
+        });
+        scenarios.put(TractorFaultCode.CATCH_LIST_FULL, () -> {
+            TractorWorld rig = new TractorWorld();
+            for (int index = 0; index < dev.voidcraft.model.tractor.TractorShipSettings.MAXIMUM_CATCHES; index++) {
+                rig.tractors.setCatch(TractorCommandOrigin.SERVER, rig.source,
+                        new dev.voidcraft.model.ship.ShipKey(500 + index), Optional.of(TractorMode.PULL));
+            }
+            return rig.tractors.setCatch(TractorCommandOrigin.SERVER, rig.source, rig.target,
+                    Optional.of(TractorMode.PULL)).refusal().orElseThrow();
         });
         scenarios.put(TractorFaultCode.POWER_LOST, () -> {
             TractorWorld rig = latched(TractorMode.HOLD);
@@ -294,9 +349,25 @@ class TractorFaultTest {
     // ------------------------------------------------------------------ scenario helpers
 
     /** A rig whose fixture emitter has latched the target in boresight, in the given mode. */
+    /**
+     * Cells on the source with a clear line along +X to the hull 30 m off: the deck column x = 4 (y 0 and 1), then
+     * x = 3 above the deck.
+     */
+    static List<BlockCell> capCells(int count) {
+        List<BlockCell> cells = new ArrayList<>();
+        for (int x = 4; x >= 3 && cells.size() < count; x--) {
+            for (int y = x == 4 ? 0 : 1; y <= 1 && cells.size() < count; y++) {
+                for (int z = 0; z <= 4 && cells.size() < count; z++) {
+                    cells.add(new BlockCell(x, y, z));
+                }
+            }
+        }
+        return cells;
+    }
+
     private static TractorWorld latched(TractorMode mode) {
         TractorWorld rig = new TractorWorld();
-        assertTrue(rig.command(mode).isApplied());
+        assertTrue(rig.press(mode).isApplied());
         rig.tick();
         link(rig);
         return rig;

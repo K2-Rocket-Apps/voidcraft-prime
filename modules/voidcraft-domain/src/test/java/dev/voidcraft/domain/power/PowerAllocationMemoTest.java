@@ -1,6 +1,7 @@
 package dev.voidcraft.domain.power;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
@@ -9,6 +10,7 @@ import dev.voidcraft.domain.component.ComponentTypeCatalog;
 import dev.voidcraft.domain.propulsion.ThrusterExtension;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
+import dev.voidcraft.domain.tractor.TractorTypes;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentEvent;
 import dev.voidcraft.model.component.ComponentHealth;
@@ -31,6 +33,7 @@ import dev.voidcraft.model.ship.ShipLifecycleTransition;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.time.TickStamp;
+import dev.voidcraft.model.tractor.TractorEmitterExtension;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -105,6 +108,48 @@ class PowerAllocationMemoTest {
             assertEquals(2 * 1_500, solving.allocation.loadBuilds(), "seed " + seed);
             assertTrue(remembering.allocation.loadBuilds() < 1_500, "seed " + seed + ": the loads were built "
                     + remembering.allocation.loadBuilds() + " times in 3,000 solves");
+        }
+    }
+
+    @Test
+    @DisplayName("tractor v2: an emitter's standby answer that changes while nothing else does changes the loads, "
+            + "and a ship with no emitter is never asked")
+    void aStandbyAnswerIsPartOfTheLoads() {
+        for (boolean memo : new boolean[] {true, false}) {
+            World world = new World(memo);
+            java.util.concurrent.atomic.AtomicBoolean standing = new java.util.concurrent.atomic.AtomicBoolean(true);
+            java.util.concurrent.atomic.AtomicInteger asked = new java.util.concurrent.atomic.AtomicInteger();
+            world.allocation.useTractorStandby((ship, emitter) -> {
+                asked.incrementAndGet();
+                return standing.get();
+            });
+            world.registry.register(SHIP, PowerTypes.GENERATOR, new ComponentPlacement(new BlockCell(0, 5, 0), UP),
+                    new ComponentHealth(100, 100), ComponentOperatingState.OPERATIONAL,
+                    Optional.of(new PowerLinkExtension(PowerTypes.GENERATOR, 64, 16, true)),
+                    ComponentCause.FIXTURE, world.stamp());
+            world.topology.pumpTopology();
+            world.solve();
+            world.solve();
+            assertEquals(0, asked.get(), "memo " + memo + ": a ship with no tractor emitter is never asked");
+
+            ComponentRecord emitter = world.registry.register(SHIP, TractorTypes.EMITTER,
+                    new ComponentPlacement(new BlockCell(1, 5, 0), UP), new ComponentHealth(100, 100),
+                    ComponentOperatingState.OPERATIONAL,
+                    Optional.of(TractorEmitterExtension.initial(TractorTypes.EMITTER)),
+                    ComponentCause.FIXTURE, world.stamp()).orElseThrow();
+            world.topology.pumpTopology();
+            assertTrue(world.solve().orElseThrow().attached().containsKey(emitter.key()),
+                    "memo " + memo + ": a cold emitter stands by");
+            assertTrue(world.solve().orElseThrow().attached().containsKey(emitter.key()),
+                    "memo " + memo + ": and goes on standing by");
+
+            standing.set(false);
+            assertFalse(world.solve().orElseThrow().attached().containsKey(emitter.key()),
+                    "memo " + memo + ": switched off, tripped or browned out, it draws nothing, though no record, "
+                            + "reservation, rank or pip changed");
+            standing.set(true);
+            assertTrue(world.solve().orElseThrow().attached().containsKey(emitter.key()),
+                    "memo " + memo + ": switched on again, it stands by again");
         }
     }
 
@@ -306,6 +351,7 @@ class PowerAllocationMemoTest {
             PowerTypes.registerInto(catalog);
             AtmosphereTypes.registerInto(catalog);
             ThrusterTypes.registerInto(catalog);
+            TractorTypes.registerInto(catalog);
             registry = new ComponentRegistry(catalog);
             topology = new PowerNetworkSystem(registry,
                     new PowerTopologyScheduler(PowerTopologyBudgets.tierS(), SpanningForestEngine::new));

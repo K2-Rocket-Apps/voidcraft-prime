@@ -60,8 +60,11 @@ class TowCastIntegrationTest {
                 .filter(event -> event.kind() == TractorLinkHook.Kind.ENDED
                         || event.kind() == TractorLinkHook.Kind.REFUSED)
                 .map(TractorLinkHook.Event::code).toList();
+        // Tractor v2: the snapped beam re-latches by itself (auto re-latch is on for HOLD), the corvette tears it
+        // off again at once, and that second strain-out is "Can't hold her", which nothing re-latches.
         assertEquals(List.of(Optional.of(TractorFaultCode.TARGET_SHIELDED), Optional.of(TractorFaultCode.OVERSTRAINED),
-                Optional.of(TractorFaultCode.PUSHED_CLEAR)), ends, events.toString());
+                Optional.of(TractorFaultCode.CANT_HOLD), Optional.of(TractorFaultCode.PUSHED_CLEAR)), ends,
+                events.toString());
 
         List<CrewSeat> seats = run.context().crew().seats();
         manager.stop();
