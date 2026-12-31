@@ -39,6 +39,8 @@ class WarpBreachTest implements WarpBreach.Sight {
     private boolean second;
     /** The second is told of no more, though the first keeps her place beside where she was. */
     private boolean alone;
+    /** Whether she is still watched jumping, from outside. */
+    private boolean leaving;
 
     @BeforeEach
     void begin() {
@@ -67,6 +69,31 @@ class WarpBreachTest implements WarpBreach.Sight {
         WarpBreach.Film f = WarpBreach.lead(now);
         WarpShots.Shot s = WarpBreach.shot(angle, now);
         return new double[][] {s.eye(), s.at(), f.holeAt(), f.guestAt(), {s.zoom() * 10, s.roll() * 10, 0}};
+    }
+
+    /**
+     * A chase can be told in the very tick she is in the lane, while the camera outside still shows her go: until she
+     * is gone from that picture nobody she is after is in it, and the chase then begins where its clock stands.
+     */
+    @Test
+    void nobodyIsDrawnIntoHerOwnJump() {
+        WarpBreach.clear();
+        aboard = GUEST;
+        told = Warp.BreachStage.CLOSING;
+        hulls.put(HOST, at(SHIP, 100, 200, 300));
+        hulls.put(GUEST, at(SHIP, 100, 200, 0));
+        tearAt = now + 17_000_000_000L;
+        leaving = true;
+        for (int i = 0; i < 60; i++) {
+            assertTrue(WarpBreach.films(now).isEmpty(), "nobody at frame " + i);
+            assertNull(WarpBreach.shot(WarpShots.Angle.MOVIE, now), "nor does it take the camera");
+            step();
+        }
+        leaving = false;
+        now += 2_000_000;
+        assertEquals(1, WarpBreach.films(now).size());
+        assertEquals((now - tearAt) / 1e9, WarpBreach.lead(now).q(now), 1e-6, "its clock has gone on");
+        assertNotNull(WarpBreach.shot(WarpShots.Angle.MOVIE, now));
     }
 
     /** The chaser's size comes late, the way it does over the wire: that frame is a frame like the one before it. */
@@ -316,6 +343,11 @@ class WarpBreachTest implements WarpBreach.Sight {
     @Override
     public boolean transit() {
         return true;
+    }
+
+    @Override
+    public boolean leaving(long at) {
+        return leaving;
     }
 
     @Override

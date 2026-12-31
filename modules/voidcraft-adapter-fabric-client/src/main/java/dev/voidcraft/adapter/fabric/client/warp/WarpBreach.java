@@ -76,6 +76,9 @@ final class WarpBreach {
         /** @return whether the viewer is in the lane, in a world */
         boolean transit();
 
+        /** @return whether the camera outside still shows her go, though she is in the lane */
+        boolean leaving(long now);
+
         Warp.Kind way();
 
         /** @return the ship the viewer is aboard, by her engine id; -1 for none */
@@ -339,7 +342,8 @@ final class WarpBreach {
             wall = null;
             return;
         }
-        if (!sight.transit()) {
+        if (!sight.transit() || sight.leaving(now)) {
+            // In the picture of her own jump she is alone: whoever she is after comes when it is over.
             FILMS.clear();
             SEEN.clear();
             own = null;

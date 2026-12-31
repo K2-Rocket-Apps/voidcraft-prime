@@ -262,6 +262,12 @@ public final class WarpCamera {
         return k < SPACE_AFTER + longer ? k : Double.NaN;
     }
 
+    /** @return whether she is still watched going, though she is in the lane */
+    static boolean leaving(long now) {
+        return on && WarpClient.visuals().current().state() == Warp.State.TRANSIT
+                && !Double.isNaN(goingInTransit(now));
+    }
+
     /** @return whether she is in warp space as seen from outside: past her going, before her coming */
     static boolean transit(long now) {
         WarpVisuals v = WarpClient.visuals();

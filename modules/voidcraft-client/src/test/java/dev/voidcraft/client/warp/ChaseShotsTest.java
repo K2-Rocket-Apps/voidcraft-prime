@@ -42,7 +42,7 @@ class ChaseShotsTest {
         for (Warp.Kind way : new Warp.Kind[] {Warp.Kind.NORMAL, Warp.Kind.RIPTIDE}) {
             MovieChase.Chase chase = MovieChase.chase(way, 0);
             for (double t = 0; t < ChaseRoad.END; t += 0.1) {
-                if (ChaseShots.from(way, t) == ChaseShots.From.CHASER) {
+                if (ChaseShots.from(way, true, t) == ChaseShots.From.CHASER) {
                     WarpShots.Shot s = ChaseShots.shot(WarpShots.Angle.MOVIE, chase.scene(t), true, t);
                     double lean = Math.asin(chase.roads().get(0).pose(t, false).axes()[0][1]) * 0.6;
                     assertEquals(lean, s.roll(), 1e-9, way + " at " + t);
@@ -52,6 +52,49 @@ class ChaseShotsTest {
             }
         }
         assertTrue(most > 0.1, "she banks as she comes: " + most);
+    }
+
+    /**
+     * Who flies the chase is shown her own ship first, whenever it begins, and never looks out of the ship she is
+     * after: the Movie's own cuts for a chase one flies ({@code flyNow}, {@code JC}).
+     */
+    @Test
+    void whoChasesIsShownHerOwnShipFirst() {
+        for (Warp.Kind way : Warp.Kind.values()) {
+            assertEquals(ChaseShots.From.CHASER, ChaseShots.from(way, true, 0), way + " begins aboard her");
+            assertEquals(ChaseShots.From.CHASER, ChaseShots.from(way, true, 5.1), way + "");
+            assertEquals(ChaseShots.From.OUTSIDE, ChaseShots.from(way, true, 6), way + " then both are seen");
+            assertEquals(ChaseShots.From.CHASER, ChaseShots.from(way, true, 11), way + " and she closes in");
+            assertEquals(ChaseShots.From.OUTSIDE, ChaseShots.from(way, true, ChaseRoad.END - 1), way + "");
+            for (double t = 0; t < ChaseRoad.END; t += 0.05) {
+                assertFalse(ChaseShots.from(way, true, t) == ChaseShots.From.CHASED, way + " at " + t);
+                assertFalse(ChaseShots.aboardHer(WarpShots.Angle.MOVIE, way, true, t), way + " at " + t);
+            }
+            assertEquals(ChaseShots.From.OUTSIDE, ChaseShots.from(way, false, 0), way + ": the chased as before");
+        }
+    }
+
+    /** Wherever the approach is cut short to, the first thing in her picture is her own ship. */
+    @Test
+    void herOwnShipIsInTheFirstPictureHoweverLateItBegins() {
+        double side = Math.toDegrees(Math.atan(0.47 * 16 / 9));
+        for (int cast = 0; cast < MovieChase.casts(); cast++) {
+            MovieChase.Chase chase = MovieChase.chase(Warp.Kind.NORMAL, cast);
+            for (double t = 0; t < 13; t += 0.1) {
+                ChaseShots.Scene scene = chase.scene(t);
+                WarpShots.Shot s = ChaseShots.shot(WarpShots.Angle.MOVIE, scene, true, t);
+                ChaseShots.Seen own = scene.first();
+                double[] bow = new double[3];
+                for (int a = 0; a < 3; a++) {
+                    bow[a] = own.at()[a] + own.tan()[a] * own.size()[2] * 0.5;
+                }
+                double off = off(s, bow);
+                assertTrue(off < side, "cast " + cast + " at " + t + ": " + off);
+                double far = Math.sqrt(Math.pow(s.eye()[0] - own.at()[0], 2) + Math.pow(s.eye()[1] - own.at()[1], 2)
+                        + Math.pow(s.eye()[2] - own.at()[2], 2)) / chase.stage().longest();
+                assertTrue(far < 9, "cast " + cast + " at " + t + ": she is a speck, " + far + " lengths off");
+            }
+        }
     }
 
     /** However big the chased ship is, whoever looks back from her sees who is after them. */

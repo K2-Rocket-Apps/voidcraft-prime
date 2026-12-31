@@ -24,6 +24,11 @@ final class WarpBreachSight implements WarpBreach.Sight {
     }
 
     @Override
+    public boolean leaving(long now) {
+        return WarpCamera.leaving(now);
+    }
+
+    @Override
     public Warp.Kind way() {
         return WarpClient.visuals().way();
     }
