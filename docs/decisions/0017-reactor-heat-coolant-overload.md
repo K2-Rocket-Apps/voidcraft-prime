@@ -57,6 +57,27 @@ deterministic merit-order fill (node-id order) of the network's utilized
 generation (`generation - unused`), replayed from the flow totals rather
 than carried through the allocator.
 
+**Amendment 1 (PR #1065): every core is filled to its coolable line first.** The fill now runs in two passes in
+node-id order: each generator first takes load up to `min(its ceiling, its coolable line)`, and only what none can take
+within its line is filled above, again in node-id order (`ReactorMath.meritOrderUtilized(ceilings, coolable, total)`).
+The line is the one its cooling holds that tick, `ReactorMath.coolableWatts(state, profile)`: what `tick` will remove
+(damaged cooling and exhausted coolant lower it) less its idle and decay heat, so a core with half its cooling gone is
+not filled to the line of an intact one while an intact one idles. It equals the profile's `coolableWatts()` for an
+intact core with coolant and no decay heat. The hull's shared heat is not counted in it. A plain node-id fill put a whole plant's load on its
+first core: a Strake staged on a slow server ran core 1 at 960 W against a 528 W line while its other cores idled,
+and scrammed it on heat before her `-cores` step capped her; each first core of the Aeternum's four buses gathered
+about 4.5 million units of heat before her cap, which a core held at exactly its line never sheds. The total each network uses
+is unchanged, so the allocator, the conservation identity and every flow are untouched; only which core makes the
+watts moves. `ReactorMathTest.meritOrderFillsEveryCoreToItsCoolableLineFirst`,
+`ReactorMathTest.coolableLineFollowsTheCoolingTheCoreStillHas`,
+`ReactorThermalSystemTest.damagedCoolingLowersTheLineTheFillStopsAt`, `MatchStagingPaceIntegrationTest` and
+`AeternumSpawnTest` hold it. What heat a core still gathers is ramp-up spill: while some of a network's cores still
+ramp from their 2,048 W idle headroom at 1,024 W a tick, a load step larger than they can take goes above the lines of
+the cores that have ramped, in node-id order. Spawned alone, the Aeternum's 18-core bus put 2,048 W over the lines of
+its lowest five cores for one tick and 1,364 W over the first for one more (1,024 + 682 = 1,706 units on core 1), and
+a second step three ticks long left 5,632 on three others, before her cap set every core's target to its line. That is
+under 0.12% of the strategic warning heat; a core held exactly at its line keeps it.
+
 ## Decision D3 — Heat is an exact integer stock per reactor
 
 Each tick, per reactor:

@@ -241,6 +241,7 @@ class WeaponFireHandlerTest {
         bus.register(StationTestSupport.unexercised(StationCommandKinds.DRONE_FABRICATE));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.DRONE_CANCEL_FABRICATION));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.DRONE_SERVICE));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.POWER_RELEASE_LIFE_SUPPORT_LOCK));
         bus.register(new FlakBarrageHandler(components, weapons, FireCommandObserver.NONE,
                 dev.voidcraft.domain.firecontrol.SeatAim.NONE));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.WEAPON_SET_ENGAGE_ALL));

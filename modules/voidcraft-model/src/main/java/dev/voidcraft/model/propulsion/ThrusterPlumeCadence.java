@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * When a ship's exhaust is worth a packet, and how a plume dies when the burn stops.
+ * When a ship's exhaust is worth a packet, and how long the client still hears a burn that stopped.
  *
  * <p>Per-actuator state changes far more slowly than the tick rate: a ship holds a burn for
  * seconds and trims it in steps a viewer cannot resolve. So this channel is <b>change-driven,
@@ -17,7 +17,9 @@ import java.util.Objects;
  * <p>Three rules, in the order they are applied:
  *
  * <ol>
- *   <li>Never more often than {@link #MIN_PUBLISH_INTERVAL_TICKS}, whatever changed.</li>
+ *   <li>Never more often than {@link #MIN_PUBLISH_INTERVAL_TICKS} on average, whatever changed. The one
+ *       thing not held back is an engine going out: it is told on its tick, and paid for out of the same
+ *       interval.</li>
  *   <li>Publish when the set {@linkplain #differsMaterially differs materially} from the last one
  *       delivered — a plume gained, lost, or moved, or a magnitude that moved by at least
  *       {@link #MAGNITUDE_EPSILON}.</li>
@@ -32,8 +34,11 @@ public final class ThrusterPlumeCadence {
      *
      * <p>Five ticks is four updates a second: fast enough that a hard burn reads as arriving with
      * the throttle, slow enough that a ship trimming attitude every tick cannot turn its own
-     * thruster bank into a packet storm. It is also the number the per-observer bandwidth
-     * measurement multiplies by, so raising it is a budget change, not a tuning change.
+     * thruster bank into a packet storm. A cut is sent on the tick it happens even inside the
+     * interval, but every packet, a cut too, is paid for out of it, so the average holds: one
+     * packet an interval per ship, with a burst of at most one set of cuts. It is also the number
+     * the per-observer bandwidth measurement multiplies by, so raising it is a budget change, not a
+     * tuning change.
      */
     public static final int MIN_PUBLISH_INTERVAL_TICKS = 5;
 
@@ -69,7 +74,8 @@ public final class ThrusterPlumeCadence {
      * range — stops burning rather than hanging in the dark. It is also the backstop for the one
      * case a heartbeat cannot cover: a client that was inside the interest radius when a ship was
      * burning, left it before the ship cut thrust, and came back. {@link #STOP_REPEATS} narrows
-     * that window; this closes it.
+     * that window; this closes it. A ship that leaves the active set, changes incarnation or is
+     * retired is not left to it: the server tells her dark on that tick.
      */
     public static final int CLIENT_STALE_TICKS = 60;
 
@@ -86,11 +92,12 @@ public final class ThrusterPlumeCadence {
     public static final int STOP_REPEATS = 2;
 
     /**
-     * How long a plume takes to die once its actuator stops firing, in client ticks.
+     * How long the client's store keeps fading a plume once its actuator stops firing, in client
+     * ticks.
      *
-     * <p>Six ticks. The issue's requirement is a clean cutoff with a short bounded decay, and this
-     * is the bound: a plume that vanished from the authoritative set fades over this window and is
-     * then not drawn at all, rather than lingering or snapping out.
+     * <p>Six ticks, and only the engine sound reads it: a sound cut dead clicks. Nothing is drawn
+     * from the fade. Since 2026-12-29 the picture is the fresh set alone, by the owner's word: the
+     * frame after an engine is cut there is no flame, no hot throat, no light and no wake of it.
      */
     public static final int CLIENT_DECAY_TICKS = 6;
 

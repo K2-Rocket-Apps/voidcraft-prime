@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.client.navigation;
 
 import dev.voidcraft.adapter.fabric.client.bridge.ConsoleButton;
 import dev.voidcraft.adapter.fabric.client.bridge.HoloChrome;
+import dev.voidcraft.adapter.fabric.client.warp.WarpClient;
 import dev.voidcraft.client.navigation.NavMapLayout;
 import dev.voidcraft.client.navigation.NavText;
 import dev.voidcraft.contract.navigation.NavMapRequest;
@@ -16,12 +17,14 @@ import dev.voidcraft.model.navigation.LegMode;
 import dev.voidcraft.model.navigation.PlanStatus;
 import dev.voidcraft.model.navigation.RoutePreference;
 import dev.voidcraft.model.station.CommandPayload;
+import dev.voidcraft.model.warp.Warp;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
@@ -50,6 +53,8 @@ public final class HelmNavigationMapScreen extends Screen {
     private static final int TOP = 48;
     private static final int BOTTOM = 18;
     private static final int KEEPALIVE_TICKS = 30;
+    /** The light of each drive, in {@code Warp.Kind} order, as on the warp drive's own panel. */
+    private static final int[] DRIVE_HUES = {0x8FC8FF, 0xFF47D9, 0x3FA9FF};
 
     private final Screen console;
     private Optional<CelestialKey> focus = Optional.empty();
@@ -92,6 +97,9 @@ public final class HelmNavigationMapScreen extends Screen {
     private Optional<CelestialKey> sceneSelection = Optional.empty();
     /** The model panel's turn added by a drag, radians. */
     private float modelDrag;
+    /** Whether the list of drives over GO THERE is open, and what her drives were when the keys were laid out. */
+    private boolean drivesOpen;
+    private int drawnDrives = -1;
     private int modelX;
     private int modelY;
     private int modelSize;
@@ -114,6 +122,7 @@ public final class HelmNavigationMapScreen extends Screen {
 
     @Override
     protected void init() {
+        drawnDrives = drivesNow();
         sideX = width - SIDE - 8;
         mapX = 8;
         mapY = TOP;
@@ -333,6 +342,15 @@ public final class HelmNavigationMapScreen extends Screen {
             });
             rebuildWidgets();
         }
+        if (drivesNow() != drawnDrives) {
+            rebuildWidgets();
+        }
+    }
+
+    /** What the drive list shows, in one number: the drive she goes by, those she can choose, and whether she may. */
+    private static int drivesNow() {
+        Warp.Progress p = WarpClient.visuals().current();
+        return p.kind().ordinal() | p.drives() << 4 | (p.state().busy() ? 1 << 12 : 0);
     }
 
     @Override
@@ -567,7 +585,8 @@ public final class HelmNavigationMapScreen extends Screen {
         String right = String.format(Locale.ROOT, "x%.2f  %s", shownZoom, tilt < 1 ? "3D" : "2D");
         graphics.drawString(font, right, mapX + mapWidth - font.width(right) - 6, mapY + 5, 0xFF5FB8D0);
         double rx = mapX + mapWidth - 18;
-        double ry = mapY + mapHeight - 20;
+        // Under the readout: the corner below is GO THERE's.
+        double ry = mapY + 36;
         double squash = Math.max(tilt, 0.55);
         StarMapGfx.ellipse(graphics, rx, ry, 9, squash, 1.0, 0, 2 * Math.PI, CYAN, 0.6);
         StarMapGfx.triangle(graphics, rx, ry - 9 * squash - 4, rx - 3, ry - 9 * squash + 2, rx + 3,
@@ -891,7 +910,7 @@ public final class HelmNavigationMapScreen extends Screen {
      */
     private void goThere(NavMapView view, List<NavMapView.RouteOption> options) {
         if (NavMapLayout.offersOrbitHere(view)) {
-            goKey(view, "screen.voidcraft.nav_map.go_orbit", () -> {
+            goKey(view, Component.translatable("screen.voidcraft.nav_map.go_orbit"), List.of(), () -> {
                 if (minecraft != null && minecraft.player != null) {
                     minecraft.player.connection.sendCommand("helm orbit enter");
                 }
@@ -913,10 +932,12 @@ public final class HelmNavigationMapScreen extends Screen {
         LegMode first = option.legs().isEmpty() ? LegMode.SUBLIGHT : option.legs().get(0).mode();
         Optional<String> planet = first == LegMode.ORBIT_INSERTION ? Optional.of("helm orbit enter")
                 : first == LegMode.ASCENT ? Optional.of("helm orbit leave") : Optional.empty();
-        String label = warp ? "screen.voidcraft.nav_map.go_warp" : first == LegMode.ORBIT_INSERTION
+        String label = first == LegMode.ORBIT_INSERTION
                 ? "screen.voidcraft.nav_map.go_orbit" : first == LegMode.ASCENT ? "screen.voidcraft.nav_map.go_leave"
                 : "screen.voidcraft.nav_map.go";
-        goKey(view, label, () -> {
+        Component words = warp ? Component.translatable("screen.voidcraft.nav_map.go_drive",
+                driveName(WarpClient.visuals().current().kind())) : Component.translatable(label);
+        goKey(view, words, warp ? drives() : List.of(), () -> {
                     NavMapClient.order(new CommandPayload.RoutePayload(Optional.of(destination), option.preference(),
                             revision, option.digest()));
                     if (minecraft != null && minecraft.player != null) {
@@ -929,13 +950,59 @@ public final class HelmNavigationMapScreen extends Screen {
                 });
     }
 
-    private void goKey(NavMapView view, String label, Runnable press) {
+    private static Component driveName(Warp.Kind drive) {
+        return Component.translatable("voidcraft.warp.panel.way." + drive.word());
+    }
+
+    /** The drives she can choose now: those with a working core, and none while her field is being made for one. */
+    private static List<Warp.Kind> drives() {
+        Warp.Progress p = WarpClient.visuals().current();
+        return p.state().busy() ? List.of()
+                : java.util.Arrays.stream(Warp.Kind.values()).filter(p::offers).toList();
+    }
+
+    /**
+     * The one big key of the map and, when she has more than one drive or has lost the one she chose, a small key
+     * beside it that opens the list of them above it. Picking one sends {@code /warp <drive>}, as the warp drive's own
+     * panel does.
+     */
+    private void goKey(NavMapView view, Component label, List<Warp.Kind> drives, Runnable press) {
         boolean full = scene3d(view);
-        int w = full ? 150 : 90;
-        int keyX = full ? (sideX - 4) / 2 - w / 2 : mapX + mapWidth - w - 8;
+        int high = full ? 20 : 16;
+        Warp.Kind chosen = WarpClient.visuals().current().kind();
+        // One drive needs no list, unless the one she has chosen is not it: its core is gone.
+        int more = drives.size() > 1 || !drives.isEmpty() && !drives.contains(chosen) ? high + 2 : 0;
+        // Never wider than the map it is on: a small window, or a big GUI scale.
+        int room = (full ? sideX - 12 : mapWidth - 16) - more;
+        int wide = Math.max(60, Math.min(room, Math.max(full ? 150 : 90, font.width(label) + 16)));
+        int keyX = full ? Math.max(4, (sideX - 4) / 2 - (wide + more) / 2)
+                : Math.max(mapX + 4, mapX + mapWidth - wide - more - 8);
         int keyY = full ? height - 34 : mapY + mapHeight - 22;
-        addRenderableWidget(ConsoleButton.command(Component.translatable(label), b -> press.run()).accent(GREEN)
-                .bounds(keyX, keyY, w, full ? 20 : 16).build());
+        addRenderableWidget(ConsoleButton.command(label, b -> press.run()).accent(GREEN)
+                .bounds(keyX, keyY, wide, high).build());
+        if (more == 0) {
+            drivesOpen = false;
+            return;
+        }
+        addRenderableWidget(ConsoleButton.command(Component.literal(drivesOpen ? "▼" : "▲"), b -> {
+            drivesOpen = !drivesOpen;
+            rebuildWidgets();
+        }).accent(DRIVE_HUES[chosen.ordinal()]).bounds(keyX + wide + 2, keyY, high, high)
+                .tooltip(Tooltip.create(Component.translatable("screen.voidcraft.nav_map.drives"))).build());
+        for (int i = 0; drivesOpen && i < drives.size(); i++) {
+            Warp.Kind drive = drives.get(i);
+            Component name = drive == chosen ? Component.literal("✔ ").append(driveName(drive)) : driveName(drive);
+            addRenderableWidget(ConsoleButton.command(name, b -> {
+                if (minecraft != null && minecraft.player != null) {
+                    minecraft.player.connection.sendCommand("warp " + drive.word());
+                }
+                drivesOpen = false;
+                rebuildWidgets();
+            }).accent(DRIVE_HUES[drive.ordinal()])
+                    .bounds(keyX, keyY - (drives.size() - i) * (high + 2), wide + more, high)
+                    .tooltip(Tooltip.create(Component.translatable("voidcraft.warp.panel.way." + drive.word()
+                            + ".tooltip"))).build());
+        }
     }
 
     /**
@@ -1401,6 +1468,12 @@ public final class HelmNavigationMapScreen extends Screen {
             return true;
         }
         if (super.mouseClicked(mouseX, mouseY, button)) {
+            return true;
+        }
+        if (drivesOpen) {
+            // A click anywhere else only puts the list away.
+            drivesOpen = false;
+            rebuildWidgets();
             return true;
         }
         if (button == 0 && !list && frameView != null && scene3d(frameView)) {

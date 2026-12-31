@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.domain.component.GradedBlocks;
 import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.pointdefense.PointDefenseTypes;
-import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.tractor.TractorTypes;
@@ -21,7 +20,7 @@ import org.junit.jupiter.api.Test;
 class EndeavourThreeHullTest {
 
     @Test
-    void identicalHullAndFacingsButEveryAvailableGradeIsStandard() {
+    void identicalHullAndFacingsWithStandardEquipmentAndCapitalCores() {
         Blueprint original = EndeavourHull.blueprint();
         Blueprint three = EndeavourThreeHull.blueprint();
         assertEquals(original.size(), three.size());
@@ -30,6 +29,10 @@ class EndeavourThreeHullTest {
         for (Map.Entry<BlockCell, Blueprint.Placement> block : original.blocks().entrySet()) {
             Blueprint.Placement after = three.blocks().get(block.getKey());
             assertEquals(block.getValue().facing(), after.facing(), "facing at " + block.getKey());
+            if (EndeavourHull.WARP_CORE.contains(block.getKey())) {
+                assertEquals(EndeavourHull.CAPITAL_CORE, after.type());
+                continue;
+            }
             assertEquals(EndeavourThreeHull.standard(block.getValue().type()), after.type(),
                     "standard refit at " + block.getKey());
             assertFalse(EndeavourThreeHull.STANDARD.containsKey(after.type()),
@@ -38,7 +41,7 @@ class EndeavourThreeHullTest {
     }
 
     @Test
-    void weaponsPropulsionShieldPowerAndTransporterAreStandard() {
+    void weaponsPropulsionShieldsAndTransporterAreStandard() {
         Blueprint three = EndeavourThreeHull.blueprint();
         assertEquals(WeaponTypes.PHASER_ARRAY_BLOCK, three.blocks().get(EndeavourHull.PORT_PHASER).type());
         assertEquals(WeaponTypes.PHASER_ARRAY_BLOCK, three.blocks().get(EndeavourHull.STARBOARD_PHASER).type());
@@ -51,7 +54,7 @@ class EndeavourThreeHullTest {
         assertEquals(ThrusterTypes.MAIN_ENGINE_BLOCK, three.blocks().get(EndeavourHull.MAIN_ENGINES.get(0)).type());
         assertEquals(ThrusterTypes.LIFT_ENGINE_BLOCK, three.blocks().get(EndeavourHull.LIFT_ENGINES.get(0)).type());
         assertEquals(ShieldEmitterTypes.EMITTER_BLOCK, three.blocks().get(EndeavourHull.FORWARD_EMITTER).type());
-        assertEquals(PowerTypes.REACTOR_CORE_BLOCK, three.blocks().get(EndeavourHull.WARP_CORE.get(0)).type());
+        assertEquals(EndeavourHull.CAPITAL_CORE, three.blocks().get(EndeavourHull.WARP_CORE.get(0)).type());
         assertEquals(TransporterTypes.CORE_BLOCK, three.blocks().get(EndeavourHull.TRANSPORTER_CORE).type());
         assertEquals(TransporterTypes.BUFFER_BLOCK, three.blocks().get(EndeavourHull.PATTERN_BUFFER).type());
         assertEquals(EndeavourHull.HULL_PLATE,

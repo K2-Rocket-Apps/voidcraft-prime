@@ -73,17 +73,17 @@ class ScenarioConstructionPreparationTest {
         harness.runUntil(manager, 1_000, () -> !workloads.isEmpty() || run.lifecycle().ended());
         assertTrue(!workloads.isEmpty(), () -> run.failure() + "\n" + stage.announcements());
         for (int i = 0; i < 8; i++) { harness.step(manager); }
-        assertEquals(1, generated.get(), "a refused advisory must not regenerate 203415 blocks each tick");
+        assertEquals(1, generated.get(), "a refused advisory must not regenerate 203379 blocks each tick");
         assertEquals(1, origins.get(), "the materialized hull keeps the same origin during retries");
         assertEquals(0, commits.get());
         assertTrue(workloads.size() >= 8);
-        assertTrue(workloads.stream().allMatch(count -> count == 203_415L));
+        assertTrue(workloads.stream().allMatch(count -> count == 203_379L));
         admitted.set(true);
         harness.runUntil(manager, 1_000, () -> commits.get() > 0 || run.lifecycle().ended());
         assertTrue(commits.get() > 0, () -> run.failure() + "\n" + stage.announcements());
         assertEquals(1, generated.get());
         assertEquals(1, origins.get());
-        assertTrue(workloads.stream().allMatch(count -> count == 203_415L));
+        assertTrue(workloads.stream().allMatch(count -> count == 203_379L));
         manager.stop();
     }
 

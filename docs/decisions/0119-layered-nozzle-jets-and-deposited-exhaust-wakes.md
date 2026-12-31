@@ -4,6 +4,7 @@
 - Date: 2026-10-12; owner-requested visual redo 2026-10-14
 - Owner scope: explicit visual extension to Issue #426, coordinated with Issue #431
 - Existing contracts: ADR-0042 and ADR-0114
+- Its attached jet is the fallback since [ADR-0190](0190-engine-fire-and-the-shared-light-layer.md); its wakes and history stand
 - Thruster-only develop integration: [#497](https://github.com/K2-Rocket-Apps/voidcraft-prime/pull/497)
 
 The owner requested visible flowing exhaust from the original nozzle models, plus a fading
@@ -28,7 +29,8 @@ of actual nozzle positions. The current render transform and retained publicatio
 the nozzle into explicitly named world coordinates. These deposited double-precision points
 stay fixed when the hull subsequently turns. Geometry subtracts the current camera before
 converting to float. Displacement per elapsed client tick controls wake intensity; velocity
-never creates a burn. A non-burning interval breaks continuity while old genuine spans fade.
+never creates a burn. Spans fade by age behind a
+burning engine; an engine that is cut takes its spans with it (since 2026-12-29, by the owner's word).
 
 History holds at most eight tracks of 64 points, samples every two client ticks, ages out after
 120 client ticks, and breaks at a 40-metre discontinuity between observed positions. Curved

@@ -24,6 +24,9 @@ public final class ShieldImpactClientState {
 
     private static final ShieldImpactEffects EFFECTS = new ShieldImpactEffects();
 
+    /** What the Plasma shield is in the middle of showing of those effects. */
+    private static final PlasmaEvents PLASMA = new PlasmaEvents();
+
     /**
      * How long a ship with live effects may be missing from the client before its effects are
      * dropped: two seconds, well past a load or an impact packet that beat its ship, well short of
@@ -82,6 +85,11 @@ public final class ShieldImpactClientState {
      */
     public static ShieldImpactEffects effects() {
         return EFFECTS;
+    }
+
+    /** @return what the Plasma shield is in the middle of showing */
+    static PlasmaEvents plasma() {
+        return PLASMA;
     }
 
     /**
@@ -165,6 +173,7 @@ public final class ShieldImpactClientState {
      */
     public static void reset() {
         EFFECTS.clear();
+        PLASMA.clear();
         SPARK_BUDGET.reset();
         aboardKnown = false;
         aboardResolvedAtTick = Long.MIN_VALUE;

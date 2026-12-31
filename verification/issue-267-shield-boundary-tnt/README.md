@@ -4,9 +4,14 @@
 source set only for its execution. The observer connects one real development client to the
 dedicated server, films the actual block-built target from above its DORSAL face, captures a
 baseline and a moving external-TNT contact frame with Minecraft's own screenshot API, and logs
-the real decoded `ShieldImpactClientState` ripple. The script also installs a temporary probe immediately after
-the shield renderer's tessellator completion and asserts it emitted a localized impact-disc draw
-while the DORSAL ripple was live.
+the real decoded `ShieldImpactClientState` ripple. The script also installs a temporary probe
+(`install-render-probe.py`, which refuses to run when any of its anchors does not match exactly once) and asserts
+the hit was drawn in the frames before the capture. Legacy draws a hit as its localized impact disc, counted after
+its tessellator has ended. Plasma, the default, draws no disc. It lights the hit on its shell in the PLASMA skin
+pass, and throws arcs and sparks only above ground, with motion and flashes allowed. So a Plasma frame counts when
+its skin pass carried the watched hit: an impact begun after the capture was armed, at a shell point within 6 m of
+the TNT's world column, which is on the target alone. It counts only once `PlasmaShield.draw` has returned true,
+and once a frame however many parts it drew. `shield-capital-tnt-smoke.sh` installs the same probe.
 Its PNG oracle checks changed, brightened pixels in the field annulus around the centered impact,
 excluding the TNT flash at the centre. The observer, probe, and renderer edit are restored by the
 script's exit trap.

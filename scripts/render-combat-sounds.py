@@ -8,6 +8,9 @@ PATH. Regenerate the committed files with `python3 scripts/render-combat-sounds.
 result with `python3 scripts/render-combat-sounds.py --verify`, which decodes every file and prints
 duration, level, spectral centroid and band split, and (for the loop) the wrap-around seam.
 
+A ship's engine sounds, the burn loop that used to be here among them, are rendered by
+scripts/render-engine-sounds.py (ADR-0189).
+
 Output: mono, 44.1 kHz Ogg Vorbis under assets/voidcraft/sounds/combat/. Mono because Minecraft only
 attenuates and positions mono sounds in 3D. The hard duration ceilings below are pinned by the
 combat-audio gate (it reads each file's Ogg granule position), so change them together:
@@ -50,32 +53,22 @@ combat-audio gate (it reads each file's Ogg granule position), so change them to
                                  decay), a fireball roar and a low-passed rumble whose low-pass
                                  sweeps down, a 120-800 Hz mid body, and decaying low-passed delay
                                  taps for a reverberant, open-space tail (about 2 s to -30 dB).
-  thruster_loop        = 2.000 s exactly 88200 samples, and it must loop seamlessly. The noise is
-                                 synthesised in the frequency domain (random phases on a shaped
-                                 spectrum, so the IFFT is exactly periodic over the buffer); the
-                                 55 Hz-ish hum and its harmonics have an integer number of cycles
-                                 in 2 s; the slow 0.5/1.5/2.5 Hz wobble and a faint 11 Hz flutter
-                                 have whole cycles too. Everything is either periodic or a
-                                 memoryless function of periodic signals, so the wrap is continuous.
-                                 The level is held constant (no fades). Measured on the decoded
-                                 Ogg (--verify), the wrap step |first - last| is a fraction of the
-                                 typical sample-to-sample step and the codec error at the edges
-                                 matches the middle, so no click. Steady, but not flat: the
-                                 wobble and the noise itself move 100 ms RMS by about 2 dB.
   tractor_engage      <= 0.80 s  a tractor beam latching on (ADR-0072). A rising charge (a tone
                                  with its 2nd/3rd harmonics climbing 140 Hz to 620 Hz over 0.3 s
                                  under a swelling 1.5-5 kHz shimmer that flutters at 9 Hz), then
                                  the clamp at 0.3 s: a click, a 95-to-60 Hz thunk, a 1.3/2.0 kHz
                                  ping, and a held fifth (311 + 466 Hz, slow vibrato) that decays.
                                  Tonal and rising, so it is nothing like a discharge or a hit.
-  tractor_loop         = 2.000 s exactly 88200 samples and seamless, built like thruster_loop:
-                                 every component has a whole number of cycles in 2 s. An 80 Hz
+  tractor_loop         = 2.000 s exactly 88200 samples and seamless. The noise is synthesised in
+                                 the frequency domain (random phases on a shaped spectrum, so the
+                                 IFFT is exactly periodic over the buffer), and every other
+                                 component has a whole number of cycles in 2 s. An 80 Hz
                                  electric hum (with 160/240/400 Hz and a 81.5 Hz beating partner),
                                  a periodic 1.5-5 kHz shimmer synthesised in the frequency domain,
                                  and a 4 Hz throb plus a 6 Hz shimmer tremolo. Higher and more
-                                 tonal than the engine roar (centroid well above it), level held
+                                 tonal than an engine's roar (centroid well above it), level held
                                  constant at about -14 dBFS RMS. Its shimmer makes every step
-                                 larger than the engine's, so --verify's seam ratio reads ~1.5;
+                                 larger than a plain roar's, so --verify's seam ratio reads ~1.5;
                                  measured on the decoded Ogg, the wrap step is an ordinary step
                                  (86th percentile of the loop's own steps, half its 99th).
   tractor_break       <= 1.00 s  the beam snapping. A 3 ms crack, a descending whine (1.4 kHz down
@@ -133,7 +126,6 @@ CEILING = {
     "torpedo_launch": 1.40,
     "projectile_impact": 0.60,
     "explosion": 2.40,
-    "thruster_loop": None,
     "phaser_fire": 0.70,
     "tractor_engage": 0.80,
     "tractor_loop": None,
@@ -160,7 +152,6 @@ VORBIS_QUALITY = {
     "torpedo_launch": 1,
     "projectile_impact": 2,
     "explosion": 1,
-    "thruster_loop": 1,
     "phaser_fire": 2,
     "tractor_engage": 2,
     "tractor_loop": 1,
@@ -456,40 +447,6 @@ def explosion():
     return finish(mix, PEAK_DBFS["explosion"], 3.0, 400.0, limit=2.0)
 
 
-def thruster_loop():
-    """Exactly periodic over LOOP_SAMPLES (2.000 s): see the module docstring."""
-    rng = np.random.default_rng(7168)
-    n = LOOP_SAMPLES
-    t = times(n)
-    freqs = np.fft.rfftfreq(n, 1.0 / SR)  # 0.5 Hz bins, so 55 Hz is exactly bin 110
-    f = np.maximum(freqs, 1.0)
-    roar = (1.0 / np.sqrt(1.0 + (90.0 / f) ** 4)) / np.sqrt(1.0 + (f / 1000.0) ** 4) \
-        * (f / 200.0) ** -0.5
-    hiss = 0.06 * (1.0 / np.sqrt(1.0 + (1500.0 / f) ** 2)) / np.sqrt(1.0 + (f / 4500.0) ** 4)
-    mag = roar + hiss
-    spectrum = (rng.standard_normal(len(f)) + 1j * rng.standard_normal(len(f))) * mag
-    spectrum[0] = 0.0
-    spectrum[-1] = spectrum[-1].real
-    noise = np.fft.irfft(spectrum, n)
-    noise /= np.std(noise)
-    # Hum: integer cycles in 2 s (55 Hz = 110, 56.5 Hz = 113 -> a 1.5 Hz beat, 3 whole cycles).
-    tau = 2.0 * np.pi * t
-    hum = (np.sin(tau * 55.0) + 0.6 * np.sin(tau * 56.5 + 1.1) + 0.5 * np.sin(tau * 110.0 + 0.4)
-           + 0.25 * np.sin(tau * 165.0 + 2.0))
-    hum = np.tanh(0.9 * hum) / 1.2
-    wobble = (1.0 + 0.04 * np.sin(tau * 0.5 + 0.3) + 0.03 * np.sin(tau * 1.5 + 1.7)
-              + 0.025 * np.sin(tau * 2.5 + 4.1) + 0.02 * np.sin(tau * 11.0 + 2.6))
-    body = (0.85 * noise + 0.55 * hum) * wobble
-    # Memoryless soft limiter (periodic in, periodic out), then set the level.
-    body = np.tanh(0.55 * body) / 0.55
-    body *= 10.0 ** (-11.0 / 20.0) / np.sqrt(np.mean(body ** 2))
-    peak = np.max(np.abs(body))
-    ceiling = 10.0 ** (-3.5 / 20.0)
-    if peak > ceiling:
-        body *= ceiling / peak
-    return body
-
-
 def phaser_fire():
     """A phaser array's discharge (Issue #272): a sustained, warbling beam rather than a zap.
 
@@ -543,7 +500,7 @@ def tractor_engage():
 
 
 def tractor_loop():
-    """Exactly periodic over LOOP_SAMPLES (2.000 s), by the same construction as thruster_loop."""
+    """Exactly periodic over LOOP_SAMPLES (2.000 s): see the module docstring."""
     rng = np.random.default_rng(9168)
     n = LOOP_SAMPLES
     t = times(n)
@@ -612,7 +569,6 @@ def build_cues():
         "torpedo_launch": torpedo_launch(),
         "projectile_impact": projectile_impact(),
         "explosion": explosion(),
-        "thruster_loop": thruster_loop(),
         "phaser_fire": phaser_fire(),
         "tractor_engage": tractor_engage(),
         "tractor_loop": tractor_loop(),

@@ -11,8 +11,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
-/** Client-owned world-space exhaust history; only fresh server-published burns may add a point. */
+/**
+ * Client-owned world-space exhaust history; only fresh server-published burns may add a point, and a burn that ends
+ * takes its history with it: a cut engine leaves no light behind.
+ */
 public final class ThrusterTrailHistory {
 
     public static final int MAX_TRACKS = 8;
@@ -40,13 +44,14 @@ public final class ThrusterTrailHistory {
         long previousAdvance = lastAdvanceTick;
         lastAdvanceTick = tick;
         prune(tick);
+        // Every one that burns, not only those that may add a point: past the cap an engine is dimmer, not cut.
+        trails.keySet().retainAll(active.stream().map(Key::of).collect(Collectors.toSet()));
         int considered = 0;
         for (Source source : active) {
             if (considered++ >= MAX_TRACKS) {
                 break;
             }
-            Key key = new Key(source.shipId(), source.modelAnchor(), source.sample().position(),
-                    source.sample().thrustDirection(), source.sample().actuatorClass());
+            Key key = Key.of(source);
             MutableTrail trail = trails.get(key);
             if (trail == null) {
                 if (trails.size() >= MAX_TRACKS) {
@@ -129,6 +134,10 @@ public final class ThrusterTrailHistory {
 
     private record Key(long shipId, ModelPoint modelAnchor, ModelPoint position,
             ModelVector direction, ActuatorClass actuatorClass) {
+        private static Key of(Source source) {
+            return new Key(source.shipId(), source.modelAnchor(), source.sample().position(),
+                    source.sample().thrustDirection(), source.sample().actuatorClass());
+        }
     }
 
     private static final class MutableTrail {

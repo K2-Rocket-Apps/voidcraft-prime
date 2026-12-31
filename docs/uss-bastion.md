@@ -14,7 +14,7 @@ tubes, 48 PD); 48 capital magazines (2 per tube, 288 rounds); 48 shield emitters
 emitters; 8 cloaks; 6 tractors; 32 reactors; 192 mains, 136 lift engines, 256 manoeuvring thrusters; 2 escape-pod
 bays; a walled transporter room with a four-pad CAPITAL transporter (ADR-0157); 51 consoles and its Transporter Operations console.
 
-The completed hull has 203,415 blocks, including the 48 magazines loaded after the tubes come online. The aft
+The completed hull has 203,379 blocks, including the 48 magazines loaded after the tubes come online. The aft
 maintenance hall serves six Capital repair drones. Its overhead life-support unit draws power from the existing
 conduit at (0, 34, -91) and supplies the hall while the six upper shafts cycle independently.
 

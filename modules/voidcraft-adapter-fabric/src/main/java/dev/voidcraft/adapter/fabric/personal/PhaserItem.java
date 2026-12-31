@@ -57,6 +57,12 @@ public final class PhaserItem extends Item implements FabricItem {
         return family;
     }
 
+    /** Read recharge and thermal state with the same values as the firing mode. */
+    public PersonalWeaponTuning tuning(ItemStack stack) {
+        return stack.is(PersonalCombatRegistrations.ANNIHILATOR_PLAYER)
+                ? AxMode.of(stack).playerTuning() : tuning();
+    }
+
     /** @return the family's tuning */
     public PersonalWeaponTuning tuning() {
         return PersonalWeaponTuning.forFamily(family);
@@ -104,12 +110,12 @@ public final class PhaserItem extends Item implements FabricItem {
 
     @Override
     public boolean isBarVisible(ItemStack stack) {
-        return true;
+        return !stack.is(PersonalCombatRegistrations.ANNIHILATOR);
     }
 
     @Override
     public int getBarWidth(ItemStack stack) {
-        PersonalWeaponTuning tuning = tuning();
+        PersonalWeaponTuning tuning = tuning(stack);
         PersonalWeaponState state = PersonalWeaponStacks.read(stack, tuning, 0L);
         double share = (double) (state.cellMilli() + state.capacitorMilli())
                 / (tuning.cellCapacityMilli() + tuning.capacitorCapacityMilli());
@@ -118,22 +124,30 @@ public final class PhaserItem extends Item implements FabricItem {
 
     @Override
     public int getBarColor(ItemStack stack) {
-        return 0xFFC23A;
+        return PersonalCombatRegistrations.isAnnihilator(stack) ? AxMode.of(stack).rgb() : 0xFFC23A;
     }
 
     @Override
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> lines, TooltipFlag flag) {
-        PersonalWeaponTuning tuning = tuning();
+        PersonalWeaponTuning tuning = tuning(stack);
         long now = level == null ? 0L : level.getGameTime();
         PersonalWeaponState state = PersonalEnergyMath.advance(PersonalWeaponStacks.read(stack, tuning, now), tuning,
                 now);
-        lines.add(Component.translatable("voidcraft.phaser.setting." + state.setting().key())
-                .withStyle(ChatFormatting.GOLD));
+        boolean ax = PersonalCombatRegistrations.isAnnihilator(stack);
+        lines.add(ax ? Component.translatable("voidcraft.ax07.mode." + AxMode.of(stack).key())
+                .withStyle(style -> style.withColor(AxMode.of(stack).rgb()))
+                : Component.translatable("voidcraft.phaser.setting." + state.setting().key())
+                        .withStyle(ChatFormatting.GOLD));
+        if (stack.is(PersonalCombatRegistrations.ANNIHILATOR)) {
+            lines.add(Component.translatable("voidcraft.ax07.controls").withStyle(ChatFormatting.GRAY));
+            return;
+        }
         lines.add(Component.translatable(state.cellInstalled() ? "voidcraft.phaser.tooltip.cell"
                 : "voidcraft.phaser.tooltip.no_cell", state.cellEu(), tuning.cellCapacityEu())
                 .withStyle(ChatFormatting.GRAY));
         lines.add(Component.translatable("voidcraft.phaser.tooltip.capacitor", state.capacitorEu(),
                 tuning.capacitorCapacityEu()).withStyle(ChatFormatting.GRAY));
-        lines.add(Component.translatable("voidcraft.phaser.tooltip.controls").withStyle(ChatFormatting.DARK_GRAY));
+        lines.add(Component.translatable(ax ? "voidcraft.ax07.player_controls" : "voidcraft.phaser.tooltip.controls")
+                .withStyle(ChatFormatting.DARK_GRAY));
     }
 }

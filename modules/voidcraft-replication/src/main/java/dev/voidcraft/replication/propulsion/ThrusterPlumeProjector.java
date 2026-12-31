@@ -7,6 +7,7 @@ import dev.voidcraft.model.propulsion.ActuatorPlumeSample;
 import dev.voidcraft.model.propulsion.FeasibleActuator;
 import dev.voidcraft.model.propulsion.PropulsionSolution;
 import dev.voidcraft.model.propulsion.ThrusterPlumeStyle;
+import dev.voidcraft.model.space.ModelPoint;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -141,33 +142,85 @@ public final class ThrusterPlumeProjector {
                 // in the publish phase of a live tick, where refusing to draw beats throwing.
                 continue;
             }
-            ActuatorDescriptor descriptor = actuator.descriptor();
-            double applied = command.forceNewtons().length();
-            if (!Double.isFinite(applied)) {
-                continue;
+            ActuatorPlumeSample sample = sampleOf(actuator, command, modelAnchor);
+            if (sample != null) {
+                candidates.add(new Candidate(actuator.descriptor().key(), sample));
             }
-            double magnitude = ActuatorPlumeSample.quantize(
-                    applied / descriptor.maxThrustNewtons());
-            if (magnitude < ActuatorPlumeSample.MIN_VISIBLE_MAGNITUDE) {
-                continue;
-            }
-            var position = dev.voidcraft.model.propulsion.ThrusterPlumeOrigin.relative(
-                    descriptor.applicationInModel(), modelAnchor);
-            if (!ActuatorPlumeSample.withinWireRange(position)) {
-                // Only the displacement from the transmitted origin is wire-bounded. Real shipyard
-                // coordinates are large; an actuator beyond the relative wire span is still refused.
-                continue;
-            }
-            candidates.add(new Candidate(
-                    descriptor.key(),
-                    ActuatorPlumeSample.of(
-                            position,
-                            descriptor.thrustDirection(),
-                            descriptor.actuatorClass(),
-                            magnitude,
-                            impaired(actuator))));
         }
         return select(candidates, previouslyPublished);
+    }
+
+    /**
+     * Which of a published set's plumes are still visibly firing in a committed solution, each as it burns now.
+     *
+     * <p>The coordinator's question on every tick inside its interval, so it is the cheap one: it neither builds every
+     * actuator's sample nor sorts, and it ignores the cap. A published plume the cap would now give to a brighter
+     * engine is still burning; one whose engine is throttled below sight, excluded, broken off or gone is not.
+     *
+     * @param solution the tick's committed propulsion answer for one ship
+     * @param published the set last delivered for it, at most the per-ship cap
+     * @param modelAnchor the anchor {@code published} was projected against
+     * @return those of {@code published} still firing, in the order given
+     */
+    public List<ActuatorPlumeSample> stillBurning(PropulsionSolution solution,
+            List<ActuatorPlumeSample> published, dev.voidcraft.model.space.ModelPoint modelAnchor) {
+        Objects.requireNonNull(solution, "solution");
+        Objects.requireNonNull(published, "published");
+        Objects.requireNonNull(modelAnchor, "modelAnchor");
+        if (published.isEmpty() || !dev.voidcraft.model.propulsion.ThrusterPlumeOrigin.validAnchor(modelAnchor)) {
+            return List.of();
+        }
+        // Published positions are offsets from the anchor, quantized; compare like with like.
+        Map<ComponentKey, FeasibleActuator> drawn = new LinkedHashMap<>();
+        for (FeasibleActuator actuator : solution.feasibility().feasible()) {
+            ActuatorDescriptor descriptor = actuator.descriptor();
+            ModelPoint offset = dev.voidcraft.model.propulsion.ThrusterPlumeOrigin.relative(
+                    descriptor.applicationInModel(), modelAnchor);
+            if (!ActuatorPlumeSample.withinWireRange(offset)) {
+                continue;
+            }
+            ModelPoint position = ActuatorPlumeSample.quantizePosition(offset);
+            for (ActuatorPlumeSample was : published) {
+                if (was.position().equals(position) && was.actuatorClass() == descriptor.actuatorClass()) {
+                    drawn.put(descriptor.key(), actuator);
+                    break;
+                }
+            }
+        }
+        List<ActuatorPlumeSample> burning = new ArrayList<>(drawn.size());
+        if (!drawn.isEmpty()) {
+            for (ActuatorCommand command : solution.allocation().commands()) {
+                FeasibleActuator actuator = drawn.get(command.key());
+                ActuatorPlumeSample sample = actuator == null ? null : sampleOf(actuator, command, modelAnchor);
+                if (sample != null) {
+                    burning.add(sample);
+                }
+            }
+        }
+        return ThrusterPlumeCoordinator.survivors(published, burning);
+    }
+
+    /** One commanded actuator as the wire would carry it, or null when it is not visibly firing or cannot be placed. */
+    private static ActuatorPlumeSample sampleOf(
+            FeasibleActuator actuator, ActuatorCommand command, ModelPoint modelAnchor) {
+        ActuatorDescriptor descriptor = actuator.descriptor();
+        double applied = command.forceNewtons().length();
+        if (!Double.isFinite(applied)) {
+            return null;
+        }
+        double magnitude = ActuatorPlumeSample.quantize(applied / descriptor.maxThrustNewtons());
+        if (magnitude < ActuatorPlumeSample.MIN_VISIBLE_MAGNITUDE) {
+            return null;
+        }
+        var position = dev.voidcraft.model.propulsion.ThrusterPlumeOrigin.relative(
+                descriptor.applicationInModel(), modelAnchor);
+        if (!ActuatorPlumeSample.withinWireRange(position)) {
+            // Only the displacement from the transmitted origin is wire-bounded. Real shipyard
+            // coordinates are large; an actuator beyond the relative wire span is still refused.
+            return null;
+        }
+        return ActuatorPlumeSample.of(
+                position, descriptor.thrustDirection(), descriptor.actuatorClass(), magnitude, impaired(actuator));
     }
 
     private List<ActuatorPlumeSample> select(

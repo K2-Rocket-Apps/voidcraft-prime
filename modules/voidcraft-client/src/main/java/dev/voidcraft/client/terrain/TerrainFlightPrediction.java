@@ -80,17 +80,22 @@ public final class TerrainFlightPrediction {
      * Narrow the lateral search to the forward corridor unless altitude alone expands the view.
      */
     public static List<Tile> prefetch(Point eye, Point lead, int radius, int arrivalRadius, Set<Tile> current) {
+        return prefetch(eye, lead, radius, arrivalRadius, current, false);
+    }
+
+    public static List<Tile> prefetch(Point eye, Point lead, int radius, int arrivalRadius, Set<Tile> current,
+            boolean wide) {
         if (!eye.valid() || !lead.valid() || lead.length() < 8
                 || (lead.horizontal() < 8 && arrivalRadius <= radius)) {
             return List.of();
         }
         double x = eye.x + lead.x;
         double z = eye.z + lead.z;
-        int size = TerrainLodPlan.ROOT;
-        int minX = root(Math.max(-MAX_WORLD_COORD, Math.min(eye.x - radius, x - arrivalRadius)));
-        int maxX = root(Math.min(MAX_WORLD_COORD, Math.max(eye.x + radius, x + arrivalRadius)));
-        int minZ = root(Math.max(-MAX_WORLD_COORD, Math.min(eye.z - radius, z - arrivalRadius)));
-        int maxZ = root(Math.min(MAX_WORLD_COORD, Math.max(eye.z + radius, z + arrivalRadius)));
+        int size = wide ? TerrainLodPlan.WIDE_ROOT : TerrainLodPlan.ROOT;
+        int minX = root(Math.max(-MAX_WORLD_COORD, Math.min(eye.x - radius, x - arrivalRadius)), size);
+        int maxX = root(Math.min(MAX_WORLD_COORD, Math.max(eye.x + radius, x + arrivalRadius)), size);
+        int minZ = root(Math.max(-MAX_WORLD_COORD, Math.min(eye.z - radius, z - arrivalRadius)), size);
+        int maxZ = root(Math.min(MAX_WORLD_COORD, Math.max(eye.z + radius, z + arrivalRadius)), size);
         double horizontal = lead.horizontal();
         List<Arrival> candidates = new ArrayList<>();
         for (int i = minX; i <= maxX; i += size) {
@@ -128,8 +133,8 @@ public final class TerrainFlightPrediction {
         return Double.POSITIVE_INFINITY;
     }
 
-    private static int root(double coordinate) {
-        return Math.floorDiv((int) Math.floor(coordinate), TerrainLodPlan.ROOT) * TerrainLodPlan.ROOT;
+    private static int root(double coordinate, int size) {
+        return Math.floorDiv((int) Math.floor(coordinate), size) * size;
     }
 
     private record Arrival(Tile tile, double priority) { }

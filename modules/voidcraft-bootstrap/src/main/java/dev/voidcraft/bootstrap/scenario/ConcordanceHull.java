@@ -359,7 +359,7 @@ public final class ConcordanceHull {
             }
         }
         for (int k = -2; k <= 2; k++) {
-            b.equip(emitter, null, 2 * k, FLOORS[5], 3, "shield emitter (dorsal)");
+            b.fit(new BlockCell(0, 49 + 4 * (k + 2), 1), emitter, null, "shield emitter (dorsal)", true);
             b.equip(emitter, null, 2 * k, FLOORS[0], 3, "shield emitter (ventral)");
         }
         BlockTypeId field = v(HullFieldTypes.EMITTER_BLOCK, GRADE);

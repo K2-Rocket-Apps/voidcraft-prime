@@ -12,6 +12,7 @@ import dev.voidcraft.model.propulsion.ActuatorClass;
 import dev.voidcraft.model.propulsion.ActuatorCommand;
 import dev.voidcraft.model.propulsion.ActuatorDescriptor;
 import dev.voidcraft.model.propulsion.ActuatorFeasibility;
+import dev.voidcraft.model.propulsion.ActuatorPlumeSample;
 import dev.voidcraft.model.propulsion.AllocationOutcome;
 import dev.voidcraft.model.propulsion.AllocationResult;
 import dev.voidcraft.model.propulsion.FeasibleActuator;
@@ -149,6 +150,7 @@ class ThrusterPlumeBandwidthTest {
         assertTrue(
                 measured.publications() <= ceiling,
                 "published " + measured.publications() + " times against a ceiling of " + ceiling);
+        assertEquals(0, measured.cuts(), "a plume the cap gives to a brighter engine is not an engine gone out");
     }
 
     @Test
@@ -171,15 +173,66 @@ class ThrusterPlumeBandwidthTest {
                         + measured.meanKibPerSecond() + " against " + worstKibPerSecond);
     }
 
+    @Test
+    @DisplayName("a tier trimming its attitude every tick, each cut told on its tick, stays inside its share")
+    void aTrimmingTierStaysInsideItsStreamClassShare() {
+        Measurement measured = measure(L_CAPITAL_SHIPS, Fixture.TRIMMING);
+
+        double allowed = L_CAPITAL_MEAN_KIB_S * HIGH_RATE_PRESENTATION_SHARE * CLASS_SHARE_ALLOWED;
+        assertTrue(measured.meanKibPerSecond() <= allowed,
+                "trimming ships measured " + measured.meanKibPerSecond() + " KiB/s against " + allowed);
+        assertTrue(measured.peakSecondKibPerSecond()
+                <= L_CAPITAL_P95_KIB_S * HIGH_RATE_PRESENTATION_SHARE * CLASS_SHARE_ALLOWED,
+                "peak second was " + measured.peakSecondKibPerSecond() + " KiB/s");
+        assertTrue(measured.cuts() > L_CAPITAL_SHIPS * MEASURED_SECONDS,
+                "the fixture is supposed to cut its thrusters again and again: " + measured.cuts());
+    }
+
+    @Test
+    @DisplayName("telling every cut on its tick leaves the arithmetic worst case where the interval put it")
+    void cutsOnTheirTickDoNotRaiseTheWorstCase() {
+        double publicationsPerSecond =
+                TICKS_PER_SECOND / (double) ThrusterPlumeCadence.MIN_PUBLISH_INTERVAL_TICKS;
+        int fullSet = ThrusterPlumePacket.wireBytes(ThrusterPlumeStyle.MAX_PLUMES_PER_SHIP);
+        double worstKibPerSecond = L_CAPITAL_SHIPS * fullSet * publicationsPerSecond / 1024.0;
+        // The cuts after an ordinary publication may run one set ahead of the account, once in a window.
+        double burstKibPerSecond = L_CAPITAL_SHIPS * (2 + ThrusterPlumeStyle.MAX_PLUMES_PER_SHIP) * fullSet
+                / (double) MEASURED_SECONDS / 1024.0;
+
+        for (Fixture fixture : List.of(Fixture.TRIMMING, Fixture.CUTTING)) {
+            Measurement measured = measure(L_CAPITAL_SHIPS, fixture);
+            assertTrue(measured.meanKibPerSecond() <= worstKibPerSecond + burstKibPerSecond,
+                    fixture + " measured " + measured.meanKibPerSecond() + " KiB/s against a worst case of "
+                            + worstKibPerSecond);
+            int ceiling = L_CAPITAL_SHIPS * ((TICKS_PER_SECOND * MEASURED_SECONDS)
+                    / ThrusterPlumeCadence.MIN_PUBLISH_INTERVAL_TICKS + 2 + ThrusterPlumeStyle.MAX_PLUMES_PER_SHIP);
+            assertTrue(measured.publications() <= ceiling,
+                    fixture + " published " + measured.publications() + " times against " + ceiling);
+            assertTrue(measured.cuts() > 0, fixture + " told its cuts");
+        }
+    }
+
     private static Measurement measureManoeuvre(int shipCount) {
-        return measure(shipCount, true);
+        return measure(shipCount, Fixture.MANOEUVRE);
     }
 
     private static Measurement measureSteadyBurn(int shipCount) {
-        return measure(shipCount, false);
+        return measure(shipCount, Fixture.STEADY);
     }
 
-    private static Measurement measure(int shipCount, boolean manoeuvring) {
+    /** What the ships of a run are doing. */
+    private enum Fixture {
+        /** The whole bank firing at fixed throttles. */
+        STEADY,
+        /** The whole bank firing, every throttle moving every tick. */
+        MANOEUVRE,
+        /** Six mains holding a burn while the attitude thrusters flick, half of them on each tick. */
+        TRIMMING,
+        /** A full set of engines lit, one more going out every tick until none burns, then all lit again. */
+        CUTTING
+    }
+
+    private static Measurement measure(int shipCount, Fixture fixture) {
         ThrusterPlumeProjector projector = new ThrusterPlumeProjector();
         ThrusterPlumeCoordinator coordinator = new ThrusterPlumeCoordinator();
         Set<ShipKey> ships = new LinkedHashSet<>();
@@ -190,20 +243,38 @@ class ThrusterPlumeBandwidthTest {
         int[] publications = new int[1];
         int[] peakPlumes = new int[1];
         int[] peakPacketBytes = new int[1];
+        int[] cuts = new int[1];
+        java.util.Map<ShipKey, Integer> lastSent = new java.util.HashMap<>();
         for (int tick = 0; tick < TICKS_PER_SECOND * MEASURED_SECONDS; tick++) {
             int second = tick / TICKS_PER_SECOND;
             int currentTick = tick;
+            // The hook's own source: the whole projection past the interval, the cheap cut check inside it.
+            ThrusterPlumeCoordinator.PlumeSource source = new ThrusterPlumeCoordinator.PlumeSource() {
+                @Override
+                public List<ActuatorPlumeSample> plumesOf(ShipKey ship, List<ActuatorPlumeSample> previous) {
+                    return projector.project(solution(fixture, currentTick), previous);
+                }
+
+                @Override
+                public List<ActuatorPlumeSample> stillBurning(ShipKey ship, List<ActuatorPlumeSample> published) {
+                    return projector.stillBurning(solution(fixture, currentTick), published, ModelPoint.ORIGIN);
+                }
+            };
             coordinator.publish(
                     ships,
                     tick,
-                    (ship, previous) -> projector.project(
-                            solution(ship, manoeuvring ? currentTick : 0), previous),
-                    (ship, published) -> {
+                    source,
+                    (ship, published, previous) -> {
                         int bytes = ThrusterPlumePacket.wireBytes(published.size());
                         bytesPerSecond[second] += bytes;
                         publications[0]++;
                         peakPlumes[0] = Math.max(peakPlumes[0], published.size());
                         peakPacketBytes[0] = Math.max(peakPacketBytes[0], bytes);
+                        // Only a cut goes out inside the interval.
+                        Integer last = lastSent.put(ship, currentTick);
+                        if (last != null && currentTick - last < ThrusterPlumeCadence.MIN_PUBLISH_INTERVAL_TICKS) {
+                            cuts[0]++;
+                        }
                         return true;
                     });
         }
@@ -218,11 +289,46 @@ class ThrusterPlumeBandwidthTest {
                 peakSecond / 1024.0,
                 publications[0],
                 peakPlumes[0],
-                peakPacketBytes[0]);
+                peakPacketBytes[0],
+                cuts[0]);
     }
 
-    /** A capital ship's whole bank firing, with every throttle moving on its own phase. */
-    private static PropulsionSolution solution(ShipKey ship, int tick) {
+    private static PropulsionSolution solution(Fixture fixture, int tick) {
+        return switch (fixture) {
+            case STEADY -> solution(0, index -> 1.0);
+            case MANOEUVRE -> solution(tick, index -> 1.0);
+            case TRIMMING -> solution(0, index -> index % 8 == 0 || (index + tick) % 2 == 0 ? 1.0 : 0.0);
+            case CUTTING -> cutting(tick);
+        };
+    }
+
+    /** Twelve engines, of which one more is dark each tick of a thirteen-tick cycle. */
+    private static PropulsionSolution cutting(int tick) {
+        List<FeasibleActuator> feasible = new ArrayList<>();
+        List<ActuatorCommand> commands = new ArrayList<>();
+        int dark = tick % (ThrusterPlumeStyle.MAX_PLUMES_PER_SHIP + 1);
+        for (int index = 0; index < ThrusterPlumeStyle.MAX_PLUMES_PER_SHIP; index++) {
+            ComponentKey key = new ComponentKey(index + 1L);
+            ModelVector direction = new ModelVector(0.0, 0.0, 1.0);
+            feasible.add(FeasibleActuator.of(ActuatorDescriptor.of(key, ActuatorClass.MAIN_ENGINE,
+                    new ModelPoint(index, 0.0, -24.0), direction, RATED_NEWTONS, Optional.empty()), 1.0, 1.0));
+            double throttle = index < dark ? 0.0 : 0.6;
+            commands.add(new ActuatorCommand(key, throttle, direction.scaled(RATED_NEWTONS * throttle), Wrench.ZERO));
+        }
+        return new PropulsionSolution(new ShipHandle(new ShipKey(1L), ShipEpoch.INITIAL), new TickStamp(tick + 1L),
+                AccelerationRequest.ZERO, Wrench.ZERO, new ActuatorFeasibility(feasible, Map.of()),
+                new AllocationResult(Wrench.ZERO, Wrench.ZERO, Wrench.ZERO, commands, 1, AllocationOutcome.ACHIEVED),
+                new ActuatorGeneration(1L));
+    }
+
+    /**
+     * A capital ship's whole bank, with every throttle moving on its own phase.
+     *
+     * @param tick the tick whose phase the throttles take
+     * @param scale how much of its throttle each actuator applies, by index: zero leaves it dark
+     */
+    private static PropulsionSolution solution(int tick, java.util.function.IntToDoubleFunction scale) {
+        ShipKey ship = new ShipKey(1L);
         List<FeasibleActuator> feasible = new ArrayList<>(ACTUATORS);
         List<ActuatorCommand> commands = new ArrayList<>(ACTUATORS);
         for (int index = 0; index < ACTUATORS; index++) {
@@ -238,7 +344,7 @@ class ThrusterPlumeBandwidthTest {
                     Optional.empty());
             feasible.add(FeasibleActuator.of(descriptor, 1.0, 1.0));
             double throttle = 0.5 + 0.5 * Math.sin((tick + index * 3) / 5.0);
-            double clamped = Math.max(0.05, Math.min(1.0, throttle));
+            double clamped = Math.max(0.05, Math.min(1.0, throttle)) * scale.applyAsDouble(index);
             commands.add(new ActuatorCommand(
                     key,
                     clamped,
@@ -263,6 +369,7 @@ class ThrusterPlumeBandwidthTest {
             double peakSecondKibPerSecond,
             int publications,
             int peakPlumes,
-            int peakPacketBytes) {
+            int peakPacketBytes,
+            int cuts) {
     }
 }

@@ -122,6 +122,50 @@ bounded topology-summary projection Issue #15 already used. Unauthorized
 observers still receive an omitted projection. Members, cells, and routes stay
 off the wire.
 
+## Amendment 1 — Battery sizes, limits, the reserve and the life support lock (PR #1065)
+
+- **Sizes and limits.** A battery holds 100 ticks of its class's reactor core: 38,400, 102,400, 409,600,
+  1,638,400 and 6,553,600 watt-ticks from light to strategic (`PowerBlockRatings`). It discharges at most that
+  core's watts a tick and charges at a thousandth of its size a tick, so charging a bank never trips a breaker
+  (`EndeavourBatteryScenarioTest`). A battery saved at an old size is read at the new size with its energy kept.
+- **Reserve.** A fifth of every stock battery is held back for attached life support; no other load may draw it.
+  With the plant dead and the lock off, her other loads run down to the reserve in the time usable energy over
+  measured load predicts, within a second.
+- **Lock.** Per network, once a ship is out of the fight, a network's plant is dead, or she is CRITICAL and short of
+  air, that network's stored energy feeds only life support (`LifeSupportLock`). Only a network with both storage
+  and life support is locked. It lifts by itself after `RECOVERY_TICKS` on generation alone, or by an Engineering or
+  Captain order (`power.release_life_support_lock`, Lumen's `breaker_order` `life_support_lock_off`), which holds
+  until power returns. Alert `LIFE_SUPPORT_LOCK`; the Engineering panel shows cause and seconds left.
+- **Seconds left.** The clock is timed at life support's full draw, not at what it drew this tick: an idle unit asks
+  for nothing, so a measured clock read 0:00 with full batteries. The lock solves the tick once more with every
+  working life-support unit at its rated watts (`PowerAllocationSystem.rateLifeSupport`, the atmosphere's own
+  tuning) and divides each locked network's energy by the discharge that solve takes, the plant's share and the
+  battery discharge limit included; the shortest network wins. When no battery would be drawn on, the clock is
+  `Status.UNTIMED` (the panel shows `--:--`). It reads 0 only with the lock off or the batteries empty. A unit that
+  starts asking under the lock is fed from the batteries
+  (`aUnitThatStartsAskingUnderTheLockIsFedFromTheBatteries`).
+- **Restart.** The lock, an off order and a recovery timer are not saved: after a restart the lock is judged again
+  from scratch within a tick. Who last moved a breaker (`BreakerMover`) is not saved either; every breaker reads
+  as built after a restart.
+- **Write bound.** Stored energy is saved at most once every 100 ticks per ship while it changes, and flushed at
+  shutdown (`PowerAllocationSystem.ENERGY_SAVE_TICKS`). The earlier "1% change" rule was dropped: it could not meet
+  the bound on a discharging bank. Writes go to a unique temporary file, an atomic move and a directory force that
+  Windows refuses and is tolerated (`FilePowerAllocationStoreWindowsTest`).
+- **Auto.** Auto judges a tie against generation alone, so a draining or full battery neither blocks nor undoes a
+  tie it closed (`theAeternumUnderAutoKeepsATieClosedForADeadBusWithFullBatteries`). A breaker the crew moved by
+  hand is theirs; Auto does not use it until Engineering switches Auto off and on again.
+- **Engineering panel.** Its own pair of channels (`voidcraft:power_panel_view`, `voidcraft:power_panel_order`):
+  a report (version 2, which adds the life-support reserve the ship goes dark at) of at most 32 breakers and
+  4,096 bytes every 10 ticks to the console's open screen, and a 27-byte order (version 2) that becomes the same
+  station command a key sends. A breaker order carries the breaker's number
+  and its cell; the server ignores it when that number now names another cell, because numbers shift when a breaker
+  is lost. The panel sends one order a breaker at a time and none from a report older than 1.5 s. Breaker and lock
+  changes also send `ship_cue` sounds, at most 8 breaker cues a ship a tick. A breaker is named after the nearest
+  room mark in its own or a neighbouring compartment, a tie going to the lower cell (x, then y, then z), so the name
+  does not depend on the order the marks were registered in (`PowerPanelLabelTest`). The emergency keys (OFF, AUTO,
+  COMBAT, MANUAL) are on the panel's POWER page and send the console's existing menu buttons
+  (`BUTTON_ENGINEERING_EMERGENCY_BASE` + mode).
+
 ## Rejected options
 
 | Option | Reason rejected |

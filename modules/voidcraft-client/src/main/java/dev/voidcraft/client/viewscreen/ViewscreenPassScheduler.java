@@ -28,6 +28,10 @@ import java.util.Arrays;
  *       it is stretched no two consecutive frames carry a pass. ADR-0083 halved the rate whenever the p95
  *       was over 4 ms instead, whatever the rate already was, so every pass dearer than 4 ms — the nested
  *       render of a capital hull's surroundings on an ordinary GPU — sat at 2 pictures a second.</li>
+ *   <li><b>Every frame while the view itself is the show.</b> Under {@link #setLive live} (a warp) the rate caps are
+ *       lifted, for near and distant panels alike and for both pictures in one frame: warp space streaming past at
+ *       20 pictures a second reads as a stutter next to windows that move every frame. The share still holds, at
+ *       {@value #LIVE_SHARE_FACTOR} times its size, so a dear pass slows the picture rather than the game.</li>
  * </ul>
  *
  * <p>The panel itself is still drawn every frame at the ship's current pose; only the picture on it
@@ -57,6 +61,9 @@ public final class ViewscreenPassScheduler {
     /** The most of the client's time the passes of every leased picture may take together, per cent. */
     public static final int SHARE_PERCENT = 10;
 
+    /** How many times its usual share of the time the pass may take while live. */
+    public static final int LIVE_SHARE_FACTOR = 5;
+
     /** How many passes an adjustment looks at, at most. */
     public static final int WINDOW = 20;
 
@@ -81,6 +88,7 @@ public final class ViewscreenPassScheduler {
     private long costInterval;
     private int leasedSlots = 1;
     private int sharePercent = SHARE_PERCENT;
+    private boolean live;
     private long lastMeanNanos;
     private int lastSlot = NONE;
     private long lastPassFrame = Long.MIN_VALUE;
@@ -108,6 +116,10 @@ public final class ViewscreenPassScheduler {
      * @return nanoseconds
      */
     public long interval(double distanceMetres) {
+        if (live) {
+            return Math.min(FLOOR_INTERVAL_NANOS,
+                    lastMeanNanos * leasedSlots * 100L / (sharePercent * LIVE_SHARE_FACTOR));
+        }
         long base = distanceMetres <= ViewscreenRenderPlan.FULL_RATE_DISTANCE_METRES
                 ? NEAR_INTERVAL_NANOS
                 : DISTANT_INTERVAL_NANOS;
@@ -127,6 +139,9 @@ public final class ViewscreenPassScheduler {
         long last = lastPass[slot];
         if (last == NEVER) {
             return true;
+        }
+        if (live) {
+            return nowNanos > last && nowNanos - last >= interval(distanceMetres);
         }
         if (distanceMetres > ViewscreenRenderPlan.FULL_RATE_DISTANCE_METRES
                 && Math.floorMod(frame, ViewscreenRenderPlan.DISTANT_FRAME_INTERVAL) != 0L) {
@@ -163,7 +178,7 @@ public final class ViewscreenPassScheduler {
             }
             return fresh0 ? 0 : 1;
         }
-        if (throttled() && frame - lastPassFrame < 2L) {
+        if (!live && throttled() && frame - lastPassFrame < 2L) {
             // Throttled: no two consecutive frames carry a pass.
             return NONE;
         }
@@ -217,7 +232,21 @@ public final class ViewscreenPassScheduler {
         // Each leased picture refreshes once an interval, so the passes take mean * slots / interval of
         // the time: the interval that holds that to the share, and no longer.
         updateCostInterval();
-        return interval(0.0) != before;
+        return !live && interval(0.0) != before;
+    }
+
+    /**
+     * Lifts the rate caps, or puts them back: the picture is drawn every frame its cost allows.
+     *
+     * @param live whether what the picture shows moves every frame and is what the crew are watching
+     */
+    public void setLive(boolean live) {
+        this.live = live;
+    }
+
+    /** @return whether the rate caps are lifted */
+    public boolean live() {
+        return live;
     }
 
     /** Sets the adaptive target; the two-per-second floor can exceed it for very costly passes. */
@@ -245,6 +274,7 @@ public final class ViewscreenPassScheduler {
         windowSize = 0;
         costInterval = 0L;
         leasedSlots = 1;
+        live = false;
         lastMeanMs = 0.0;
         lastMeanNanos = 0L;
         lastSlot = NONE;
@@ -255,7 +285,7 @@ public final class ViewscreenPassScheduler {
 
     /** @return whether the pass's cost has stretched the near picture's interval past the full rate's */
     public boolean throttled() {
-        return costInterval > NEAR_INTERVAL_NANOS;
+        return !live && costInterval > NEAR_INTERVAL_NANOS;
     }
 
     /** @return the near rate now, pictures a second */

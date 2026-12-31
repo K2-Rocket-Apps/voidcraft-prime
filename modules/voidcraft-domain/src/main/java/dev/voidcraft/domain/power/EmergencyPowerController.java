@@ -108,7 +108,7 @@ public final class EmergencyPowerController {
     void observe(ShipHandle handle, TickStamp tick, PowerPublishedView view, PowerAllocationView baseline,
             Map<PowerNodeId, Integer> stored, Map<PowerNodeId, PowerPriority> ranks,
             Map<PowerNodeId, Integer> extra, List<PowerAttachedLoad> attached,
-            Map<PowerNodeId, Integer> ceilings) {
+            Map<PowerNodeId, Integer> ceilings, Set<PowerNetworkId> locks) {
         collect();
         State s = ships.get(handle.ship());
         if (s == null || !s.mode.automatic()) {
@@ -180,7 +180,8 @@ public final class EmergencyPowerController {
         s.retryAfter = now + 600;
         Input input = new Input(handle, s.revision, view, baseline, graph.orElseThrow().snapshot(),
                 Map.copyOf(stored), Map.copyOf(ranks), Map.copyOf(extra), List.copyOf(attached),
-                Map.copyOf(ceilings), Set.copyOf(s.manual), Set.copyOf(s.autoClosed), s.starved == 0);
+                Map.copyOf(ceilings), Set.copyOf(s.manual), Set.copyOf(s.autoClosed), s.starved == 0,
+                lockedStorage(view, locks));
         s.phase = Phase.EVALUATING;
         inFlight = input;
         worker = CompletableFuture.supplyAsync(() -> evaluate(input));
@@ -305,39 +306,82 @@ public final class EmergencyPowerController {
         }
         Map<Pair, List<RatedTie>> pairs = new HashMap<>();
         for (var entry : incident.entrySet()) {
-            PowerNodeId breaker = entry.getKey();
-            Set<PowerNetworkId> ends = new HashSet<>();
-            int rating = Integer.MAX_VALUE;
-            boolean valid = true;
-            for (PowerEdge edge : entry.getValue()) {
-                PowerNode peer = nodes.get(edge.other(breaker));
-                if (edge.enabled() || peer == null || peer.role() == PowerNodeRole.BREAKER) {
-                    valid = false;
-                    break;
-                }
-                if (edge.damaged() || edge.capacity() == 0 || !peer.conducting()) {
-                    continue;
-                }
-                PowerNetworkId network = view.networkOf().get(peer.id());
-                if (network != null) {
-                    ends.add(network);
-                    rating = Math.min(rating, edge.capacity());
-                }
-            }
-            if (!valid || ends.size() != 2) {
-                continue;
-            }
-            List<PowerNetworkId> sorted = ends.stream().sorted(Comparator.comparingLong(PowerNetworkId::value))
-                    .toList();
-            Pair pair = new Pair(sorted.get(0), sorted.get(1));
-            pairs.computeIfAbsent(pair, key -> new ArrayList<>()).add(
-                    new RatedTie(new EmergencyPowerPlanner.Tie(breaker, pair.a(), pair.b()), rating));
+            rate(entry.getKey(), entry.getValue(), nodes::get, view).ifPresent(tie -> pairs.computeIfAbsent(
+                    new Pair(tie.tie().a(), tie.tie().b()), key -> new ArrayList<>()).add(tie));
         }
         return pairs.values().stream().flatMap(list -> list.stream()
                 .sorted(Comparator.comparingInt(RatedTie::rating).reversed()
                         .thenComparingLong(tie -> tie.tie().breaker().value())).limit(2))
                 .sorted(Comparator.comparingLong(tie -> tie.tie().breaker().value()))
                 .limit(MAX_CANDIDATES).map(RatedTie::tie).toList();
+    }
+
+    /**
+     * One open breaker as Auto's candidate search judges it: a tie only when every incident edge is open, no peer is a
+     * breaker, and its live peers sit in exactly two networks.
+     */
+    private static Optional<RatedTie> rate(PowerNodeId breaker, List<PowerEdge> incident,
+            java.util.function.Function<PowerNodeId, PowerNode> nodes, PowerPublishedView view) {
+        Set<PowerNetworkId> ends = new HashSet<>();
+        int rating = Integer.MAX_VALUE;
+        for (PowerEdge edge : incident) {
+            PowerNode peer = nodes.apply(edge.other(breaker));
+            if (edge.enabled() || peer == null || peer.role() == PowerNodeRole.BREAKER) {
+                return Optional.empty();
+            }
+            if (edge.damaged() || edge.capacity() == 0 || !peer.conducting()) {
+                continue;
+            }
+            PowerNetworkId network = view.networkOf().get(peer.id());
+            if (network != null) {
+                ends.add(network);
+                rating = Math.min(rating, edge.capacity());
+            }
+        }
+        if (ends.size() != 2) {
+            return Optional.empty();
+        }
+        List<PowerNetworkId> sorted = ends.stream().sorted(Comparator.comparingLong(PowerNetworkId::value)).toList();
+        return Optional.of(new RatedTie(new EmergencyPowerPlanner.Tie(breaker, sorted.get(0), sorted.get(1)), rating));
+    }
+
+    /**
+     * Whether Auto would count this breaker as a tie between two networks now, or closed it as one.
+     *
+     * @param graph the ship's live graph
+     * @param view its published view
+     * @param breaker the breaker's node
+     * @return true for a tie
+     */
+    boolean isTie(PowerGraph graph, PowerPublishedView view, PowerNodeId breaker) {
+        if (autoClosed(graph.ship(), breaker)) {
+            return true;
+        }
+        var node = graph.node(breaker);
+        if (node.isEmpty() || node.get().role() != PowerNodeRole.BREAKER || !node.get().conducting()) {
+            return false;
+        }
+        return rate(breaker, graph.incidentEdges(breaker), id -> graph.node(id).orElse(null), view).isPresent();
+    }
+
+    /**
+     * @param ship a ship
+     * @param breaker a breaker's node
+     * @return whether a crew order or a trip moved it, so Auto leaves it alone
+     */
+    public boolean handFlipped(ShipKey ship, PowerNodeId breaker) {
+        State s = ships.get(ship);
+        return s != null && s.manual.contains(breaker);
+    }
+
+    /**
+     * @param ship a ship
+     * @param breaker a breaker's node
+     * @return whether Auto closed it and has not opened it again
+     */
+    public boolean autoClosed(ShipKey ship, PowerNodeId breaker) {
+        State s = ships.get(ship);
+        return s != null && s.autoClosed.contains(breaker);
     }
 
     /** Rebuild a private counterfactual graph with production metered-link semantics. */
@@ -378,8 +422,46 @@ public final class EmergencyPowerController {
         if (System.nanoTime() >= deadline || view.dirty() || !view.ownershipValid()) {
             return Optional.empty();
         }
-        return Optional.of(PowerAllocator.allocate(view, input.stored(), input.ranks(), input.extra(),
-                input.attached(), input.ceilings()));
+        var availableStorage = close ? input.stored() : Map.<PowerNodeId, Integer>of();
+        // A locked battery stays locked in the counterfactual: a tie must not look better only by dropping the lock.
+        Set<PowerNetworkId> locks = new HashSet<>();
+        for (PowerNodeId battery : input.lockedStorage()) {
+            PowerNetworkId grid = view.networkOf().get(battery);
+            if (grid != null) {
+                locks.add(grid);
+            }
+        }
+        return Optional.of(PowerAllocator.allocate(view, PowerAllocator.index(view), availableStorage, input.ranks(),
+                input.extra(), input.attached(), input.ceilings(), locks));
+    }
+
+    /** The batteries on locked networks: network ids do not survive a counterfactual merge, nodes do. */
+    private static Set<PowerNodeId> lockedStorage(PowerPublishedView view, Set<PowerNetworkId> locks) {
+        if (locks.isEmpty()) {
+            return Set.of();
+        }
+        Set<PowerNodeId> batteries = new HashSet<>();
+        view.contributions().forEach((node, contribution) -> {
+            if (contribution.role() == PowerNodeRole.STORAGE && locks.contains(view.networkOf().get(node))) {
+                batteries.add(node);
+            }
+        });
+        return Set.copyOf(batteries);
+    }
+
+    /** Tests: waits, bounded, for an evaluation in flight so a tick loop needs no sleeps. */
+    void awaitEvaluation() {
+        CompletableFuture<Answer> running = worker;
+        if (running == null) {
+            return;
+        }
+        try {
+            running.get(5, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException ignored) {
+            // collect() reports a failed evaluation; a slow one is retried by the next tick.
+        }
     }
 
     private static int deficits(PowerAllocationView view) {
@@ -402,8 +484,7 @@ public final class EmergencyPowerController {
         return before.flows().entrySet().stream().allMatch(entry -> {
             var flow = after.flows().get(entry.getKey());
             return flow != null && flow.generation() >= entry.getValue().generation();
-        }) && before.storedEnergy().entrySet().stream()
-                .allMatch(entry -> after.storedEnergy().getOrDefault(entry.getKey(), 0) >= entry.getValue());
+        });
     }
 
     private static boolean preservesAll(PowerAllocationView before, PowerAllocationView after) {
@@ -428,7 +509,7 @@ public final class EmergencyPowerController {
     private record Input(ShipHandle handle, long revision, PowerPublishedView view, PowerAllocationView baseline,
             PowerGraphSnapshot snapshot, Map<PowerNodeId, Integer> stored, Map<PowerNodeId, PowerPriority> ranks,
             Map<PowerNodeId, Integer> extra, List<PowerAttachedLoad> attached, Map<PowerNodeId, Integer> ceilings,
-            Set<PowerNodeId> manual, Set<PowerNodeId> autoClosed, boolean recover) {
+            Set<PowerNodeId> manual, Set<PowerNodeId> autoClosed, boolean recover, Set<PowerNodeId> lockedStorage) {
     }
 
     private record Answer(PowerNodeId breaker, boolean close, int candidates, Phase phase) {

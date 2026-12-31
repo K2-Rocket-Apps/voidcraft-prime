@@ -150,7 +150,7 @@ enableVsync:false
 maxFps:260
 tutorialStep:none
 OPTIONS
-python3 - "${lod}" <<'PY'
+python3 - "${lod}" "${TERRAIN_TARGET_FPS:-0}" <<'PY'
 import json
 from pathlib import Path
 import sys
@@ -159,7 +159,7 @@ Path("run/config/voidcraft-graphics.json").write_text(json.dumps({
     "profile": {"viewscreenWidth": 1280, "viewscreenHeight": 720,
                 "motes": True, "sunlight": True, "workSharePercent": 7},
     "terrainLod": {"chunks": int(sys.argv[1]), "gpuMiB": 32, "uploadsPerFrame": 2,
-                   "pendingMeshes": 16, "drawsPerFrame": 640},
+                   "pendingMeshes": 16, "drawsPerFrame": 640, "targetFps": int(sys.argv[2])},
 }))
 PY
 export ASCENT_MODE=view

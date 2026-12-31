@@ -17,10 +17,21 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(GameRenderer.class)
 public abstract class GameRendererFlakKickMixin {
 
+    @com.llamalad7.mixinextras.injector.v2.WrapWithCondition(method = "renderItemInHand",
+            at = @At(value = "INVOKE",
+                    target = "Lnet/minecraft/client/renderer/GameRenderer;bobView"
+                            + "(Lcom/mojang/blaze3d/vertex/PoseStack;F)V"))
+    private boolean voidcraft$axHandBob(GameRenderer renderer, PoseStack poses, float delta) {
+        return !dev.voidcraft.adapter.fabric.client.personal.PersonalWeaponAnimation.axInHand();
+    }
+
     @Inject(method = "bobHurt", at = @At("TAIL"))
     private void voidcraft$flakKick(PoseStack pose, float partialTick, CallbackInfo info) {
+        dev.voidcraft.adapter.fabric.client.personal.AxEffects.shake(pose, partialTick);
         FlakTurretClient.applyCameraKick(pose, partialTick);
         // Issue #684 (E2): a crash's shake, from what this player felt after the dampers.
         CollisionAudioClient.applyShake(pose, partialTick);
+        // The warp's shake: the bow drawn, the snap, the sway under warp and the catch at the drop-out.
+        dev.voidcraft.adapter.fabric.client.warp.WarpClient.applyShake(pose, partialTick);
     }
 }

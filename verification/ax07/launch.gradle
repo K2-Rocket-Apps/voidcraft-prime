@@ -1,0 +1,11 @@
+// Resolve exactly the development classpath used by runClient, including its project jars.
+gradle.projectsEvaluated {
+    def root = gradle.rootProject
+    def client = root.tasks.getByName("runClient")
+    root.tasks.register("axClasspath") {
+        dependsOn client.taskDependencies.getDependencies(client)
+        doLast {
+            root.file("build/ax.cp").text = client.classpath.asPath
+        }
+    }
+}

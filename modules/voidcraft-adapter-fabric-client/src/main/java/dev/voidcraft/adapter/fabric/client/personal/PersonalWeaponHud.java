@@ -5,7 +5,6 @@ import dev.voidcraft.adapter.fabric.personal.PersonalCombatRegistrations;
 import dev.voidcraft.adapter.fabric.personal.PersonalWeaponStacks;
 import dev.voidcraft.adapter.fabric.personal.PhaserItem;
 import dev.voidcraft.model.personal.PersonalEnergyMath;
-import dev.voidcraft.model.personal.PersonalWeaponFamily;
 import dev.voidcraft.model.personal.PersonalWeaponState;
 import dev.voidcraft.model.personal.PersonalWeaponTuning;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
@@ -53,7 +52,7 @@ public final class PersonalWeaponHud {
             return;
         }
         Font font = client.font;
-        PersonalWeaponTuning tuning = phaser.tuning();
+        PersonalWeaponTuning tuning = phaser.tuning(stack);
         long now = client.level.getGameTime();
         PersonalWeaponState state = PersonalEnergyMath.advance(PersonalWeaponStacks.read(stack, tuning, now), tuning,
                 now);
@@ -68,14 +67,33 @@ public final class PersonalWeaponHud {
         }
         int accent = state.setting() == dev.voidcraft.model.personal.PersonalFireSetting.STUN ? 0x4FD8FF
                 : state.setting() == dev.voidcraft.model.personal.PersonalFireSetting.MAXIMUM ? 0xFF6A2A : 0xFFC23A;
+        var mode = AnnihilatorRenderer.matches(stack)
+                ? dev.voidcraft.adapter.fabric.personal.AxMode.of(stack) : null;
+        if (mode != null) {
+            accent = mode.rgb();
+        }
         HoloChrome.panel(graphics, x, y, WIDTH, HEIGHT, HoloChrome.argb(0xFF, accent));
-        Component name = Component.translatable(phaser.family() == PersonalWeaponFamily.RIFLE
-                ? "item.voidcraft.phaser_rifle" : "item.voidcraft.phaser_pistol");
-        graphics.drawString(font, name, x + 6, y + 4, 0xFFD8E8F0, false);
-        HoloChrome.pill(graphics, font, x + 6, y + 15, WIDTH - 12,
-                Component.translatable("voidcraft.phaser.setting." + state.setting().key()),
-                HoloChrome.argb(0xFF, accent));
+        Component name = stack.getHoverName();
+        graphics.drawString(font, name, x + 6, y + (mode == null ? 4 : 3), 0xFFD8E8F0, false);
+        if (mode == null) {
+            HoloChrome.pill(graphics, font, x + 6, y + 15, WIDTH - 12,
+                    Component.translatable("voidcraft.phaser.setting." + state.setting().key()),
+                    HoloChrome.argb(0xFF, accent));
+        } else {
+            graphics.drawString(font, Component.translatable("voidcraft.ax07.mode." + mode.key()),
+                    x + 6, y + 11, HoloChrome.argb(0xFF, accent), false);
+        }
         int barWidth = WIDTH - 40;
+        if (stack.is(PersonalCombatRegistrations.ANNIHILATOR)) {
+            var profile = dev.voidcraft.adapter.fabric.personal.AxSettings.of(stack);
+            label(graphics, font, "DEV   /   UNLIMITED", x + 6, y + 27);
+            label(graphics, font, "HULL   x" + profile.multiplier(), x + 6, y + 36);
+            label(graphics, font, "HEAT", x + 6, y + 46);
+            double thermal = Math.min(1, state.heat() / (double) tuning.tripHeat());
+            HoloChrome.bar(graphics, x + 32, y + 47, barWidth, 4, (int) Math.round(barWidth * thermal),
+                    HoloChrome.argb(0xFF, thermal > .85 ? 0xff642d : accent));
+            return;
+        }
         int capFill = (int) Math.round(barWidth * (double) state.capacitorMilli() / tuning.capacitorCapacityMilli());
         int cellFill = state.cellInstalled()
                 ? (int) Math.round(barWidth * (double) state.cellMilli() / tuning.cellCapacityMilli()) : 0;

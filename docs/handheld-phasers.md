@@ -24,6 +24,16 @@ and run it with Blender's Python module (`pip install bpy==5.2.3` into a Python 
 `--preview` renders studio shots. `PhaserMeshTest` checks the shipped meshes read, keep their glowing parts at both
 levels of detail, and stay within 32,000 triangles.
 
+The animated receiver assemblies build separately with Blender 5.3. Run
+`blender --background --factory-startup --python scripts/blender/phaser_refit.py` from the repository root.
+Each phaser has four additional meshes with full and reduced detail. The static housing, reciprocating
+slide, six-sector rotor and cooling fins all use the shared `textures/phaser/field_kit.png` coating atlas.
+The body, hand anchors, sight and muzzle stay fixed during the mechanism cycle. Shot impulses use the
+server's discharge event. The vents open with the shot and the weapon's actual heat. The shared light
+pass admits up to four nearby phaser discharges within its existing sixteen-effect budget.
+The ordinary pistol and rifle use their existing balance. The [player AX-07](../verification/ax07/README.md)
+has a separate burst cost and capacitor recharge rate.
+
 ## Using one
 
 | Control | Default | What it does |

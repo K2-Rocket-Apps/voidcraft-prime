@@ -8,6 +8,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.client.warp.WarpVisuals;
 import dev.voidcraft.model.warp.Warp;
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -27,7 +28,7 @@ import org.joml.Matrix4f;
 final class WarpEventEffects {
 
     static final int MAX_EFFECTS = 16;
-    static final long LIFETIME_NANOS = 2_000_000_000L;
+    static final long LIFETIME_NANOS = WarpClient.MOVIE ? 3_400_000_000L : 2_000_000_000L;
     private static final double STREAK_METRES = 900;
 
     private record Effect(Warp.Event event, long start) { }
@@ -38,6 +39,19 @@ final class WarpEventEffects {
     }
 
     static void add(Warp.Event event, long now) {
+        if (WarpClient.MOVIE) {
+            MovieOutside.accept(event, now);
+            return;
+        }
+        if (event.kind() == Warp.EventKind.DEPART || event.kind() == Warp.EventKind.DROP_OUT) {
+            // Her spin-up ends where she goes.
+            EFFECTS.stream().filter(e -> e.event().kind() == Warp.EventKind.ENGAGE && near(e.event(), event))
+                    .min(java.util.Comparator.comparingDouble(e -> apart(e.event(), event)))
+                    .ifPresent(EFFECTS::remove);
+        }
+        if (event.kind() == Warp.EventKind.ENGAGE || event.kind() == Warp.EventKind.CANCEL) {
+            return;
+        }
         if (EFFECTS.size() >= MAX_EFFECTS) {
             EFFECTS.remove(0);
         }
@@ -46,13 +60,43 @@ final class WarpEventEffects {
 
     static void clear() {
         EFFECTS.clear();
+        MovieOutside.clear();
+    }
+
+    private static boolean near(Warp.Event a, Warp.Event b) {
+        double r = Math.max(a.radius(), b.radius()) * 2 + 8;
+        return apart(a, b) <= r * r;
+    }
+
+    private static double apart(Warp.Event a, Warp.Event b) {
+        double dx = a.x() - b.x();
+        double dy = a.y() - b.y();
+        double dz = a.z() - b.z();
+        return dx * dx + dy * dy + dz * dz;
+    }
+
+    /** How long an effect is drawn: a spin-up until the snap it leads to, the rest their lifetime. */
+    private static long lifetime(Warp.Event e) {
+        return e.kind() == Warp.EventKind.ENGAGE ? (long) ((WarpVisuals.BOW_SECONDS + 0.4) * 1e9) : LIFETIME_NANOS;
     }
 
     static void render(WorldRenderContext context) {
-        if (EFFECTS.isEmpty() || context.matrixStack() == null || context.camera() == null) {
+        if (context.matrixStack() == null || context.camera() == null) {
             return;
         }
         long now = System.nanoTime();
+        if (WarpClient.MOVIE) {
+            // The bridge demo Movie's look, with the warp's own shaders.
+            java.util.Optional<double[]> crew = WarpClient.visuals().bubble(now);
+            if (crew.isPresent() || WarpPainter.own(now) != null || MovieOutside.busy(now)) {
+                MovieOutside.render(context, now, crew);
+            }
+            return;
+        }
+        java.util.Optional<double[]> crew = java.util.Optional.empty();
+        if (EFFECTS.isEmpty()) {
+            return;
+        }
         boolean reducedFlash = AccessibilityHolder.get().flashReduced();
         Vec3 camera = context.camera().getPosition();
         PoseStack poses = context.matrixStack();
@@ -68,13 +112,28 @@ final class WarpEventEffects {
         try {
             for (Iterator<Effect> it = EFFECTS.iterator(); it.hasNext(); ) {
                 Effect effect = it.next();
-                double age = (now - effect.start()) / (double) LIFETIME_NANOS;
+                double age = (now - effect.start()) / (double) lifetime(effect.event());
                 if (age >= 1) {
                     it.remove();
                     continue;
                 }
+                double seconds = (now - effect.start()) / 1e9;
+                if (WarpClient.MOVIE && effect.event().kind() == Warp.EventKind.ENGAGE) {
+                    spinUp(buffer, pose, effect.event(), seconds, camera);
+                    continue;
+                }
                 draw(buffer, pose, effect.event(), age, camera, reducedFlash);
+                if (WarpClient.MOVIE && effect.event().kind() == Warp.EventKind.ARRIVE) {
+                    // The bubble she arrived in fades as it swells (the Movie's arrival).
+                    double q = seconds;
+                    hullAt(effect.event(), camera, 1 + 0.4 * (1 - Math.exp(-q * 3))).ifPresent(h -> MovieWarp.bubble(
+                            buffer, pose, h[0], new double[][] {h[1], h[2], h[3]}, Math.exp(-q * 1.9), 1, now / 1e9,
+                            false));
+                }
             }
+            // Her own crew's bubble, round the hull they ride, wherever they stand aboard.
+            crew.ifPresent(b -> crewHull(camera, b[2]).ifPresent(h -> MovieWarp.bubble(buffer, pose, h[0],
+                    new double[][] {h[1], h[2], h[3]}, b[0], b[1], now / 1e9, true)));
         } finally {
             tesselator.end();
             RenderSystem.enableCull();
@@ -100,6 +159,18 @@ final class WarpEventEffects {
         }
         billboard(buffer, pose, cx, cy, cz, r * (1.2 + age * 2), core, (float) (flash * 0.9), camera);
         billboard(buffer, pose, cx, cy, cz, r * (3 + age * 6), line, (float) (flash * 0.35), camera);
+        if (WarpClient.MOVIE && !red) {
+            // The bridge demo Movie's normal warp, seen from outside: the bow snapping and her trail as she goes,
+            // the net catching her as she comes.
+            double seconds = age * LIFETIME_NANOS / 1e9;
+            boolean calm = AccessibilityHolder.get().motionReduced();
+            if (e.kind() == Warp.EventKind.DEPART) {
+                MovieWarp.departure(buffer, pose, cx, cy, cz, r, e.headingX(), e.headingZ(), seconds, calm);
+            } else {
+                MovieWarp.arrival(buffer, pose, cx, cy, cz, r, e.headingX(), e.headingZ(), seconds, calm);
+            }
+            return;
+        }
         // The streak: a departure leaves down the lane, an arrival comes in from up it.
         double hx = e.headingX();
         double hz = e.headingZ();
@@ -112,6 +183,76 @@ final class WarpEventEffects {
         beam(buffer, pose, sx, cy, sz, ex, cy, ez, r * 0.25 * (1 - age * 0.7), line, (float) (fade * 0.8));
         // The shock ring, spreading flat round the point where the bubble formed or burst.
         ring(buffer, pose, cx, cy, cz, r * (1 + age * 8), r * 0.2, line, (float) (fade * 0.5));
+    }
+
+    /**
+     * A spin-up seen from outside (the Movie's normal warp, before the snap): her bubble sweeps on from her bow,
+     * the strings gather round her bow and tighten, and her engines brighten.
+     */
+    private static void spinUp(BufferBuilder buffer, Matrix4f pose, Warp.Event e, double seconds, Vec3 camera) {
+        double x = seconds - WarpVisuals.BOW_SECONDS;
+        boolean calm = AccessibilityHolder.get().motionReduced();
+        java.util.Optional<double[][]> hull = hullAt(e, camera, 1);
+        double[] bow = hull.map(h -> level(h[3])).orElse(new double[] {e.headingX(), e.headingZ()});
+        double[] centre = hull.map(h -> h[0]).orElse(new double[] {e.x() - camera.x, e.y() - camera.y,
+            e.z() - camera.z});
+        MovieWarp.spinUp(buffer, pose, centre, e.radius(), bow[0], bow[1], Math.min(0, x), calm);
+        hull.ifPresent(h -> MovieWarp.bubble(buffer, pose, h[0], new double[][] {h[1], h[2], h[3]},
+                WarpVisuals.ease(-3, -1.3, x), WarpVisuals.ease(-3.1, -1.2, x), seconds, false));
+    }
+
+    private static double[] level(double[] v) {
+        double l = Math.hypot(v[0], v[2]);
+        return l < 1e-6 ? new double[] {0, 1} : new double[] {v[0] / l, v[2] / l};
+    }
+
+    /** The bubble round the hull a warp event names by where it happened: {centre, across, up, along}. */
+    private static java.util.Optional<double[][]> hullAt(Warp.Event e, Vec3 camera, double swell) {
+        net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
+        return dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms.shipAt(client.level, e.x(), e.y(), e.z())
+                .flatMap(id -> hull(client.level, id, camera, swell));
+    }
+
+    /** The bubble round the hull the player rides. */
+    private static java.util.Optional<double[][]> crewHull(Vec3 camera, double swell) {
+        net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
+        return WarpHold.aboard(client.player)
+                .flatMap(id -> hull(client.level, id, camera, swell));
+    }
+
+    /**
+     * A hull's bubble from her render transform and block extent: its middle, camera-relative, and her three axes,
+     * each the Movie's bubble radius on it ({@link MovieWarp#bubbleRadii}) times the swell.
+     */
+    private static java.util.Optional<double[][]> hull(net.minecraft.world.level.Level level, long id, Vec3 camera,
+            double swell) {
+        var toWorld = dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms.renderShipToWorld(level, id);
+        var extent = dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms.blockExtent(level, id);
+        if (toWorld.isEmpty() || extent.isEmpty()) {
+            return java.util.Optional.empty();
+        }
+        var min = extent.get().min();
+        var max = extent.get().max();
+        double sx = max.x() - min.x() + 1;
+        double sy = max.y() - min.y() + 1;
+        double sz = max.z() - min.z() + 1;
+        double[] r = MovieWarp.bubbleRadii(sx, sy, sz);
+        org.joml.Vector3d c = toWorld.get().transformPosition(new org.joml.Vector3d(min.x() + sx / 2,
+                min.y() + sy / 2, min.z() + sz / 2));
+        double[][] out = new double[4][];
+        out[0] = new double[] {c.x - camera.x, c.y - camera.y, c.z - camera.z};
+        double[][] unit = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+        for (int a = 0; a < 3; a++) {
+            org.joml.Vector3d d = toWorld.get().transformDirection(new org.joml.Vector3d(unit[a][0], unit[a][1],
+                    unit[a][2]));
+            double l = d.length();
+            if (l < 1e-9) {
+                return java.util.Optional.empty();
+            }
+            double k = r[a] * swell / l;
+            out[a + 1] = new double[] {d.x * k, d.y * k, d.z * k};
+        }
+        return java.util.Optional.of(out);
     }
 
     private static void billboard(BufferBuilder buffer, Matrix4f pose, double x, double y, double z, double size,

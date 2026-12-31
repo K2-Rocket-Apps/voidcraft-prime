@@ -209,14 +209,16 @@ class ComponentClassTuningTest {
     }
 
     @Test
-    @DisplayName("reactor cores declare 384 / 1024 / 4096 W, storage 16 / 32 / 1024 W-ticks")
+    @DisplayName("reactors declare watts by class and batteries store five seconds of the same class")
     void powerBlockClasses() {
         assertEquals(384, PowerBlockRatings.reactorCoreWatts(ComponentGrade.LIGHT));
         assertEquals(1024, PowerBlockRatings.reactorCoreWatts(ComponentGrade.STANDARD));
         assertEquals(4096, PowerBlockRatings.reactorCoreWatts(ComponentGrade.CAPITAL));
-        assertEquals(16, PowerBlockRatings.storageWattTicks(ComponentGrade.LIGHT));
-        assertEquals(32, PowerBlockRatings.storageWattTicks(ComponentGrade.STANDARD));
-        assertEquals(1024, PowerBlockRatings.storageWattTicks(ComponentGrade.CAPITAL));
+        assertEquals(38_400, PowerBlockRatings.storageWattTicks(ComponentGrade.LIGHT));
+        assertEquals(102_400, PowerBlockRatings.storageWattTicks(ComponentGrade.STANDARD));
+        assertEquals(409_600, PowerBlockRatings.storageWattTicks(ComponentGrade.CAPITAL));
+        assertEquals(1_638_400, PowerBlockRatings.storageWattTicks(ComponentGrade.SUPERCAPITAL));
+        assertEquals(6_553_600, PowerBlockRatings.storageWattTicks(ComponentGrade.STRATEGIC));
     }
 
     @Test
