@@ -61,7 +61,9 @@ final class LumenManual {
                 + " RADIATION and SOLAR FLARE warnings can trigger automation rules.");
         TOPICS.put("shields", "Shields have six faces: forward, aft, port, starboard, dorsal, ventral. Each face"
                 + " has charge drawn from power; a hit drains the face it lands on and a face at zero collapses and"
-                + " lets damage through to the hull until it recharges. A face can be boosted (overcharged to 130%)"
+                + " lets damage through to the hull until it recharges. A torpedo or missile goes off on a face that"
+                + " is up; if it breaks that face, what it has left strikes the hull where its path meets it, and if"
+                + " the face holds, nothing reaches the hull. A face can be boosted (overcharged to 130%)"
                 + " at a cost in power and heat. Shield frequency matters: matching an attacker's weapon frequency"
                 + " blunts its fire. Shields can be raised or lowered from Tactical, and Engineering sets each face's"
                 + " power priority.");

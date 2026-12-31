@@ -24,10 +24,10 @@ import org.junit.jupiter.params.provider.CsvSource;
  *
  * <p>The raider is the dogfight's and the ambush's ({@link DogfightScenario#raider}); the shooter is the ambush's
  * Warden ({@link ScenarioHulls#patrolWarship}). The raider fires nothing. Each count is printed as
- * {@code TORPEDOES-TO-DISABLE}. Measured on 2026-12-31 before the rule change: seven torpedoes at the tube's rate at both
- * bearings (the second, fourth and sixth each broke her face and spent what was left at its skin), and none of four
- * torpedoes each at a full face broke it (her port face holds 3,000 against a torpedo's 2,000). After it: four at a
- * bearing of 0 degrees and five at 28, because every torpedo that breaks her face now sends what is left to her hull;
+ * {@code TORPEDOES-TO-DISABLE}. Measured on 2026-12-31 before the rule change: seven torpedoes at the tube's rate at
+ * both bearings (the second, fourth and sixth each broke her face and spent what was left at its skin), and none of
+ * four torpedoes each at a full face broke it (her port face holds 3,000 against a torpedo's 2,000). After it: four at
+ * a bearing of 0 degrees and five at 28, because every torpedo that breaks her face now sends what is left to her hull;
  * a full face still stops a lone torpedo.
  */
 class TorpedoesAgainstAFullFaceTest {

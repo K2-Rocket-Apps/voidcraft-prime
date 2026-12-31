@@ -162,7 +162,10 @@ the same way as the dogfight's, plus the ambush's own proof.
 Each salvo at Raider B is a beam then a torpedo, as in the dogfight. A torpedo stops at a charged
 face's bubble ([ADR-0108](decisions/0108-shield-contact-and-world-block-impacts.md)), and B's port
 face would come back up on the very tick every second round from the tube arrived. The beam knocks
-the face down and the torpedo goes through to her hull. The Warden's spinal mount looks along her starboard beam, at
+the face down and the torpedo goes through to her hull. Since 31 December a torpedo that breaks a face itself also
+sends what it has left to her hull where its path meets it ([ADR-0108](decisions/0108-shield-contact-and-world-block-impacts.md)
+Amendment 2, a rule change), so the Warden's torpedoes do more and she wins sooner: in process every fight now ends in
+three salvos, where before five of the eight ended in three and three in four (`AmbushScenarioIntegrationTest`). The Warden's spinal mount looks along her starboard beam, at
 Raider A, so before each salvo her pilot turns her onto B, about 26 degrees the first time. The pilot uses the
 Helm's YAW LEFT, YAW RIGHT and ALL STOP keys, so she turns on her own thrusters; she is never placed.
 The pilot flies her on her turn rate as the engine reports it. When she swings back and forth across

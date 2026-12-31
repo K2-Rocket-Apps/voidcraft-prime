@@ -540,6 +540,14 @@ the last line of the read-out at the bottom left, just above the View's one row 
 | `L1 LAUNCHED Tgt 7` → `L1 HIT SHIELD Tgt 7 ...` | a round in flight, then how it ended |
 | `L1 DUD`, `L1 INTERCEPTED`, `L1 MISSED (out of range)` | how a round ended without detonating on anything (since 2026-11-21 a dud means only an unloaded chunk; a round no longer duds on another ship at close range) |
 
+A torpedo or missile goes off on the first face it meets that is up. If it breaks that face, what it has left
+strikes the hull where its own path meets it, in the same hit: when that blast costs her a block, a cell or a
+system the press is answered once, `HIT HULL` through that face, and when it costs her nothing (her polarization
+took it all, say) it is `HIT SHIELD ... DOWN`. If the face holds, it is `HIT SHIELD ... held` and nothing reached
+the hull.
+This is a rule change of 31 December 2026 ([ADR-0108](decisions/0108-shield-contact-and-world-block-impacts.md)
+Amendment 2): before it, what was left went off at the bubble and mostly reached nothing.
+
 A struck ship is named only by this seat's own contact token (the number the target section and lock
 indicator show), and only when the seat holds a contact on it. The face's remaining charge is not
 shown: it is Science's knowledge (ADR-0031), not the gunner's. Press-time refusals that used to go to

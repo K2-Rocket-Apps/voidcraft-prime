@@ -30,6 +30,8 @@ rule easy to forget when adding a weapon.
 3. Beams, torpedoes, projectiles, explosions, and future primary damage sources use
    `DamageIngress.PRIMARY`; they differ only in their physical origin, impact, energy, and damage
    shape. `LEGACY_EXTERNAL` is retained only to replay persisted pre-boundary requests safely.
+   (Since [ADR-0108](0108-shield-contact-and-world-block-impacts.md) Amendment 2, a torpedo or missile that
+   collapses the face it struck spends its residual at the hull cell its path meets, not at the field entry.)
 4. Minecraft explosion integration occurs before `Explosion.finalizeExplosion` mutates blocks. It
    removes ship-owned entries from the engine's mutable affected-block list, groups the list by
    ship, and submits at most one bounded `BLAST` request per affected ship through the shared

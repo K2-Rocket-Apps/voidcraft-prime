@@ -87,3 +87,62 @@ Overworld [-64, 320) and space [-384, 640), crossings in both directions, missin
 and bedrock. Domain flight tests independently cover the existing munition tunings and ship contact above the
 terrain ceiling. Verification and the distinction from the owner's unrecorded live incident are recorded in
 [`verification/issue-794-weapon-flight/README.md`](../../verification/issue-794-weapon-flight/README.md).
+
+## Amendment 2: a torpedo or missile carries through a face it collapses (rule change, 2026-12-31)
+
+**This is a change to a game rule**, asked for by the owner on 2026-12-31. The question put to them was: "Torpedoes:
+if one breaks a shield with power left over, should the rest hit the hull?" Their answer was yes.
+
+**Before.** Decisions 4 and 5 stop a torpedo or a missile at the first holding face on its path, and the round goes off
+there, on the bubble's skin. What the face did not absorb stayed a blast of the round's own radius around that skin
+point (a torpedo: 2,000 energy, radius 4). A bubble stands 1.5 to 6 m off a small hull and a few hundred metres off the
+Cosco's at its tips, so when a torpedo broke a face, what was left over mostly reached nothing.
+
+**Now.** When a torpedo or a missile makes the face it struck collapse and energy is left over, the remainder strikes
+the hull where the round's own path would have met it, as one blast with only that energy:
+
+1. **Once.** It is the same damage request, with one shield plan and one hull plan in one commit. The energy ledger
+   still reads `incoming == shield absorbed + field absorbed + residual` (what a matched frequency lets past the face
+   is counted as `bypassed` and is part of `residual`), and the fire result, match ledger, alerts and
+   damage claim each see one hit. Hull polarization and breach fields take their share at the hull point. Armour costs
+   cells as for any blast. A blast draws on no crew's body, as before.
+2. **Only through a face this round collapses.** A face that holds still stops the round, as before. A face already down
+   was never met (Decision 4 meets only holding faces), so a round goes straight on to the hull, as before. A round that
+   met a holding face which another hit collapsed before this one resolved finds the face down at resolve and is not
+   carried: what it carries past the face goes off at the skin, as before.
+3. **Only where the path meets her hull.** When the round goes off on the face, `ProjectileSystem` walks the struck
+   ship's own cells along its path, from the strike point to where the path leaves the bubble, and never more than
+   1,024 m (`MAX_CARRY_METRES`, at most `SegmentCellWalk.cellCapFor(1024)` cells). It names the centre of the first solid
+   cell (`DamageRequest.carryCentre`). It walks nothing on a tick without such a hit, and nothing for a round that meets
+   a hull with no face in the way. A path that leaves the bubble without meeting her (a near miss through the bubble, a
+   sparse hull) carries nothing, and what is left is spent at the skin, as before. `DamageEngine.submit` keeps the point
+   in her own cells (`QueuedDamage.localCarryCentre`), so a hull that moves or turns before the resolve is struck in the
+   same cell of hers. A queued carry survives a restart: damage schema 9 writes it, and only a queue holding one is
+   written at 9.
+4. **Only torpedoes and missiles.** Beams, phasers and spinal shots are rays and are not changed. Flak bursts and
+   Nullstars leave `tryDetonate` before the request is made. Vanilla explosions and rams build their own requests. None
+   of them carries a point, and a damage request refuses a carry on anything but a primary blast without a shell or
+   centre of its own (`DamageRequestCarryCentreTest`).
+5. **Not a frequency-matched round that leaves the face up.** A matched round still meets a holding face on the bubble,
+   because contact asks only whether the face is up and holds charge. Its matched frequency lets about half of it slip
+   past, but if the face stays up, the slipped energy still goes off at the skin, as before: against the cascade hull's
+   heavy, full starboard face it opens the outer armour cell and not the plating behind it (`CascadeVariantsTest`).
+   Whether such a round should carry too is left for the owner to decide.
+
+**Presentation.** The shield flash is drawn from the committed shield impact's anchor, at the bubble; the round's own
+impact event (`ProjectileImpactEvent`, the client's explosion) is at the strike point on the bubble. Both are unchanged.
+The hull-hit sparks are drawn from the committed plan's first destroyed or damaged cell (`HullImpactProjector`), so they
+appear at the hull with no new field. No packet, shader or renderer changed.
+
+**Verification.** `TorpedoCarryThroughTest` (the round's search and its bounds, including a 260 m bubble),
+`DamageEngineIntegrationTest` (collapse carries; a holding face stops; no hull on the path stays at the skin; a hull that
+moved is struck in her own cell; a matched round that leaves the face up is not carried),
+`HullDefenseIntegrationTest.aTorpedoThatCollapsesHerFaceIsTakenByHerPolarizationAtTheHull` (a Strake's polarized
+section takes the carried remainder at her plating, and took nothing of it at the skin), `DamagePersistenceTest`
+(schema 9), and `CascadeHarness`, which now builds its `ProjectileSystem` with the game's own field lookup. With that
+lookup and without the carry, 33 cascade tests were red on 2026-12-29. With the carry, every cascade class passes, and
+the canonical torpedo collapses the starboard face and still breaches the flank, cuts the conduit and vents Deck 6.
+`TorpedoesAgainstAFullFaceTest` measures the scenarios' raider (`DogfightScenario.raider`) under the ambush Warden's
+torpedoes alone: seven at the tube's rate before, four (bearing 0 degrees) or five (28 degrees) after. A full face (3,000)
+still stops a lone torpedo (2,000). The ambush's eight in-process fights end in three salvos each; before, five ended in
+three and three in four, against a cap of six.
