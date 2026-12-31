@@ -7,7 +7,7 @@ Phase 8: the game still runs on VS, and those files are still what makes it work
 | List | What is in it | Rows |
 |---|---|---|
 | [`vs-patches.tsv`](ship-engine-inventory/vs-patches.tsv) | Every change VS 2.4.11 makes to Minecraft or to another mod | 342 |
-| [`voidcraft-mixins.tsv`](ship-engine-inventory/voidcraft-mixins.tsv) | Every change Voidcraft itself makes, and whether VS is the reason | 103 |
+| [`voidcraft-mixins.tsv`](ship-engine-inventory/voidcraft-mixins.tsv) | Every change Voidcraft itself makes, and whether VS is the reason | 106 |
 | [`collision-sources.tsv`](ship-engine-inventory/collision-sources.tsv) | Every crash source file on `develop` and on pull request #996, and the files that use them | 182 |
 
 The files are tab-separated, with one header line, and open in any spreadsheet. The totals on this page were counted
@@ -80,8 +80,8 @@ Five more mixin classes in VS's source are in neither list, so they never run an
 |---|---|---|---|
 | Yes | 23 | 1 | 22 |
 | Partly | 20 | 20 | 0 |
-| No | 60 | 60 | 0 |
-| Total | 103 | 81 | 22 |
+| No | 63 | 63 | 0 |
+| Total | 106 | 84 | 22 |
 
 - The 22 that go repair or watch VS: its packets and threads, what it sends about a ship, its player identity, its
   particle pass, its mounted camera, its assembler, its move between worlds, and the clean-up of a deleted ship's

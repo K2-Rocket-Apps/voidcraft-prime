@@ -9,7 +9,7 @@ modes = sys.argv[2:] or ['range','eva','endeavour']
 failed = []
 for mode in modes:
     assert mode in ('range','eva','endeavour')
-    if shutil.disk_usage(build).free < (6_500_000_000 if mode=='range' else 4_000_000_000):
+    if shutil.disk_usage(build).free < (3_200_000_000 if mode=='range' else 2_200_000_000):
         raise OSError('Insufficient raw capture space')
     cmd = [sys.executable,'verification/ps01/capture.py']
     if mode!='range': cmd.append('--'+mode)
@@ -24,7 +24,7 @@ for mode in modes:
     subprocess.run([sys.executable,'verification/ps01/film.py',ffmpeg,mode],cwd=root,check=True)
     # film.py has decoded both outputs to completion. Only discard this run's own raw scratch buffers.
     for view in ('client','observer'):
-        path = folder/view/'capture.rgb'
+        path = folder/view/'capture.zrgb'
         assert path.resolve().parent == folder/view
         path.unlink()
     print('Encoded',mode,folder,flush=True)

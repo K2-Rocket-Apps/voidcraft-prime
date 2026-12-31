@@ -124,6 +124,43 @@ class ModInitializerRegistrationTest {
     }
 
     @Test
+    void projectorUsesOneServedArmorySlotAndPreservesItemHistory() {
+        assertInitialized();
+        var id = new ResourceLocation("voidcraft", "personal_shield_projector");
+        var item = new net.minecraft.world.item.ItemStack(BuiltInRegistries.ITEM.get(id));
+        assertTrue(item.getItem() instanceof dev.voidcraft.adapter.fabric.personal.ProjectorItem);
+        assertEquals(1, item.getMaxStackSize());
+        var tag = item.getOrCreateTagElement("voidcraft_aegis");
+        tag.putUUID("id", new java.util.UUID(23, 71));
+        tag.putLong("lock", 200);
+        tag.putInt("field", 3500);
+        var before = item.copy();
+        var rack = new dev.voidcraft.adapter.fabric.personal.ArmoryRackBlockEntity(
+                net.minecraft.core.BlockPos.ZERO, BuiltInRegistries.BLOCK.get(
+                        new ResourceLocation("voidcraft", "phaser_armory")).defaultBlockState());
+        assertTrue(rack.canPlaceItem(0, item));
+        rack.setItem(0, item);
+        rack.setItem(1, new net.minecraft.world.item.ItemStack(item.getItem()));
+        assertEquals(2, rack.demandWatts(10));
+        rack.deliver(0, 10);
+        assertEquals(0, tag.getInt("charge"));
+        rack.deliver(1, 11);
+        assertEquals(500, tag.getInt("charge"));
+        assertEquals(3500, tag.getInt("field"));
+        assertEquals(200, tag.getLong("lock"));
+        assertTrue(dev.voidcraft.adapter.fabric.personal.ProjectorItem.sameEquipment(before, item));
+        assertTrue(rack.getItem(1).getTagElement("voidcraft_aegis") == null);
+        tag.putInt("charge", 299900);
+        rack.deliver(1, 12);
+        assertEquals(300000, tag.getInt("charge"));
+        assertEquals(1, rack.demandWatts(13));
+        var restored = net.minecraft.world.item.ItemStack.of(item.save(new net.minecraft.nbt.CompoundTag()));
+        assertTrue(dev.voidcraft.adapter.fabric.personal.ProjectorItem.sameEquipment(item, restored));
+        restored.getOrCreateTagElement("voidcraft_aegis").putUUID("id", new java.util.UUID(42, 171));
+        assertTrue(!dev.voidcraft.adapter.fabric.personal.ProjectorItem.sameEquipment(item, restored));
+    }
+
+    @Test
     @DisplayName("the AX-07 sound registry and sounds.json contain exactly the same events")
     void everyAxSoundIsRegistered() {
         assertInitialized();

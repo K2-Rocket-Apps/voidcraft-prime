@@ -63,7 +63,7 @@ fixture in the disposable launcher and selects a clear deck lane once at setup.
 Check both clients' DECK records at each hit, the flight inspection and wearer HP.
 A staged teleport alone does not establish that the vessel moved or a hit landed.
 Save artifacts before launching a new run, e.g. `python verification/ps01/film.py ffmpeg deck`.
-The recorder writes RGB frames to disk. Allow 10 GB free for a ground run.
+The recorder stores lossless, individually compressed RGB frames. Allow 4 GB free for a ground run.
 
 Run `python verification/ps01/scale.py` separately. It launches a dedicated host and
 a 1280 × 720 spectator at 4 chunks, then connects 1, 10, 25 and 50 local Minecraft 1.20.1
@@ -100,3 +100,8 @@ Both 25 and 50 exceeded a 50 ms tick at p95. These short samples have no unloade
 control and cannot isolate the cost of the projector. No R710 sign-off is implied.
 Run `python verification/ps01/distance.py` to reproduce the additional 16 m mesh
 from the approved reduced meshes. The script preserves both nearer levels verbatim.
+
+For a sequential run of all three scenes, use
+`python verification/ps01/qualify.py ffmpeg range eva endeavour`. Each camera writes
+one independently compressed RGB stream. The runner decodes both MP4s before deleting
+its own temporary buffers. Evidence from unsuccessful scenes stays in the run directory.

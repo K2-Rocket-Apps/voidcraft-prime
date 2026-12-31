@@ -46,6 +46,8 @@ public final class AegisTour implements ClientModInitializer {
     private double last = -1;
     private ByteBuffer pixels;
     private FileChannel stream;
+    private ByteBuffer packed;
+    private final java.util.zip.Deflater deflate = new java.util.zip.Deflater(1);
     private boolean recording;
     private final boolean observer = Boolean.getBoolean("ax.observer");
     private final int port = Integer.getInteger("ax.port");
@@ -65,6 +67,7 @@ public final class AegisTour implements ClientModInitializer {
         recording = false;
         try { if (stream != null) stream.close(); } catch (Exception e) { throw new IllegalStateException(e); }
         if (pixels != null) MemoryUtil.memFree(pixels);
+        deflate.end();
         System.out.println("PS DONE " + frames);
         mc.stop();
     }
@@ -98,14 +101,26 @@ public final class AegisTour implements ClientModInitializer {
             last = stamp;
             var target = mc.getMainRenderTarget();
             if (stream == null) {
-                stream = FileChannel.open(Path.of("capture.rgb"), StandardOpenOption.CREATE_NEW,
+                stream = FileChannel.open(Path.of("capture.zrgb"), StandardOpenOption.CREATE_NEW,
                         StandardOpenOption.WRITE);
                 pixels = MemoryUtil.memAlloc(target.width * target.height * 3);
+                packed = ByteBuffer.allocateDirect(pixels.capacity() + 8192);
                 System.out.println("FILM SIZE " + target.width + " " + target.height);
             }
             pixels.clear();
             GL11.glReadPixels(0, 0, target.width, target.height, GL11.GL_RGB, GL11.GL_UNSIGNED_BYTE, pixels);
-            while (pixels.hasRemaining()) stream.write(pixels);
+            // Lossless, independently addressable frames. A single pair of raw streams can exceed 8 GiB.
+            deflate.reset();
+            deflate.setInput(pixels);
+            deflate.finish();
+            packed.clear().position(4);
+            while (!deflate.finished()) {
+                if (!packed.hasRemaining()) throw new IllegalStateException("Frame overflow");
+                deflate.deflate(packed);
+            }
+            packed.putInt(0,packed.position()-4);
+            packed.flip();
+            while (packed.hasRemaining()) stream.write(packed);
             frames++;
             if (frames%6==0) System.out.println("POSE "+scene+" "+stamp+" "+mc.player.position()+" "+
                     mc.player.isSprinting()+" "+mc.player.onGround()+" "+mc.player.isCrouching()+" "+mc.player.getYRot());
