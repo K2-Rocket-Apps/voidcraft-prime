@@ -822,5 +822,6 @@ Use `weapons_designate` with the operating seat's own `contact_token`. The extra
 `defense`, `support` and `ewar` select scanned groups. `disable_ship` starts with generation and
 `spread_ship` distributes shots within that priority. Both are disable orders. Firing is a separate action.
 Use `sensor_mode` with `mode=focus`, the Science seat's contact token and a region from 0 through 5.
-Omitting the region returns focus to automatic selection. The [playtest guide](../verification/tactical-holo/PLAYTEST.md)
+Omitting the region returns focus to automatic selection. Science's MARK FOR TACTICAL is `sensor_mode` with
+`mode=mark`, the contact token and the disclosed part's `subsystem_index`; without the index it clears the mark. The [playtest guide](../verification/tactical-holo/PLAYTEST.md)
 lists the operator-only commands for comparing the server's observations with the console.

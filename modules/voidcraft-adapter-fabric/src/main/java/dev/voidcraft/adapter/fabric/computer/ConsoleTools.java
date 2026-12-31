@@ -92,6 +92,21 @@ public final class ConsoleTools {
         Optional<Integer> array = optionalInteger(c, "array");
         OptionalLong token = optionalLong(c, "contact_token");
         Optional<Integer> region = optionalInteger(c, "region");
+        Optional<Integer> part = optionalInteger(c, "subsystem_index");
+        if (mode.equals("mark")) {
+            if (token.isEmpty() || token.getAsLong() <= 0) {
+                return refuse("A mark needs this Science seat's contact_token.");
+            }
+            if (array.isPresent() || region.isPresent()) {
+                return refuse("A mark takes a contact_token and subsystem_index, no array or region.");
+            }
+            return submit(StationCommandKinds.SENSOR_MARK_SUBSYSTEM, CommandTarget.NONE,
+                    new CommandPayload.SubsystemMarkPayload(token.getAsLong(),
+                            part.map(OptionalInt::of).orElse(OptionalInt.empty())));
+        }
+        if (part.isPresent()) {
+            return refuse("Only a mark takes a subsystem_index.");
+        }
         if (mode.equals("focus")) {
             if (token.isEmpty() || token.getAsLong() <= 0 || array.isPresent()) {
                 return refuse("Focus needs this Science seat's contact_token and no array number.");
@@ -556,24 +571,18 @@ public final class ConsoleTools {
                                 new CommandPayload.ShieldAllocationPayload(PowerPriority.valueOf(string(c, "priority")
                                         .toUpperCase(Locale.ROOT))))),
                 // --- Science: sensors ---
-                tool("sensor_mode", "Set array mode or focus analysis on a contact region. Omit region for auto.",
+                // Plan 3.1's MARK is a choice here, as focus is (ADR-0192 D8): Science's sensor keys are one tool.
+                tool("sensor_mode", "Set array mode, focus analysis on a contact region (omit region for auto), or"
+                        + " mark a disclosed part for Tactical (omit subsystem_index to clear).",
                         Set.of(CommandDomain.SENSORS), ToolSchema.object()
                                 .integer("array", "1-based array", 1, 64, false)
-                                .choice("mode", "array or analysis",
-                                        List.of("passive", "active", "focused", "focus"), true)
-                                .integer("contact_token", "focus only", 1, Long.MAX_VALUE, false)
-                                .integer("region", "bow 0/1, mid 2/3, stern 4/5 (lower/upper)", 0, 5, false).build(),
+                                .choice("mode", "array, analysis or mark",
+                                        List.of("passive", "active", "focused", "focus", "mark"), true)
+                                .integer("contact_token", "focus or mark: this station's own token", 1, Long.MAX_VALUE,
+                                        false)
+                                .integer("region", "bow 0/1, mid 2/3, stern 4/5 (lower/upper)", 0, 5, false)
+                                .integer("subsystem_index", "mark only: disclosed part index", 0, 255, false).build(),
                         ConsoleTools::sensorMode),
-                tool("sensors_mark", "Mark a disclosed part for Tactical. Omit subsystem_index to clear.",
-                        Set.of(CommandDomain.SENSORS), ToolSchema.object()
-                                .integer("contact_token", "the contact's token from this station's own list", 1,
-                                        Long.MAX_VALUE, true)
-                                .integer("subsystem_index", "disclosed part index", 0,
-                                        255, false).build(),
-                        c -> submit(StationCommandKinds.SENSOR_MARK_SUBSYSTEM, CommandTarget.NONE,
-                                new CommandPayload.SubsystemMarkPayload(longValue(c, "contact_token"),
-                                        optionalInteger(c, "subsystem_index").map(OptionalInt::of)
-                                                .orElse(OptionalInt.empty())))),
                 // --- Tactical: survey loan and fire-control arrays (ADR-0192) ---
                 tool("scan_target", "Focus one survey array on your designation until release.",
                         Set.of(CommandDomain.WEAPONS), ToolSchema.object().build(),

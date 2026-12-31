@@ -121,15 +121,29 @@ class LumenSystemToolsTest {
                 .put("contact_token", 5).put("aim", "engines").put("subsystem_index", 2).build()));
     }
 
-    /** Plan 3.1: Science's MARK FOR TACTICAL and CLEAR MARK keys. */
+    /**
+     * Plan 3.1: Science's MARK FOR TACTICAL and CLEAR MARK keys, a choice on Science's one sensor tool (as focus is,
+     * ADR-0192 D8) rather than a tool of their own, so the family costs the catalog one tool.
+     */
     @Test
-    void sensorsMarkMarksOrClearsAPartForTactical() {
-        assertEquals(new CommandPayload.SubsystemMarkPayload(7L, OptionalInt.of(3)), submitted("sensors_mark",
-                JsonValue.object().put("contact_token", 7).put("subsystem_index", 3).build(),
+    void sensorModeMarkMarksOrClearsAPartForTactical() {
+        assertEquals(new CommandPayload.SubsystemMarkPayload(7L, OptionalInt.of(3)), submitted("sensor_mode",
+                JsonValue.object().put("mode", "mark").put("contact_token", 7).put("subsystem_index", 3).build(),
                 StationCommandKinds.SENSOR_MARK_SUBSYSTEM).payload());
-        assertEquals(new CommandPayload.SubsystemMarkPayload(7L, OptionalInt.empty()), submitted("sensors_mark",
-                JsonValue.object().put("contact_token", 7).build(), StationCommandKinds.SENSOR_MARK_SUBSYSTEM)
-                .payload());
+        assertEquals(new CommandPayload.SubsystemMarkPayload(7L, OptionalInt.empty()), submitted("sensor_mode",
+                JsonValue.object().put("mode", "mark").put("contact_token", 7).build(),
+                StationCommandKinds.SENSOR_MARK_SUBSYSTEM).payload());
+        assertTrue(refused("sensor_mode", JsonValue.object().put("mode", "mark").build()).contains("contact_token"));
+        assertTrue(refused("sensor_mode", JsonValue.object().put("mode", "mark").put("contact_token", 7)
+                .put("array", 1).build()).contains("no array"));
+        assertTrue(refused("sensor_mode", JsonValue.object().put("mode", "mark").put("contact_token", 7)
+                .put("region", 2).build()).contains("no array"));
+        // A part index belongs to a mark only: focus and an array's mode refuse it rather than drop it.
+        assertTrue(refused("sensor_mode", JsonValue.object().put("mode", "focus").put("contact_token", 7)
+                .put("subsystem_index", 3).build()).contains("subsystem_index"));
+        assertTrue(refused("sensor_mode", JsonValue.object().put("mode", "active").put("array", 1)
+                .put("subsystem_index", 3).build()).contains("subsystem_index"));
+        assertTrue(ConsoleTools.all().stream().noneMatch(tool -> tool.descriptor().name().equals("sensors_mark")));
     }
 
     @Test
