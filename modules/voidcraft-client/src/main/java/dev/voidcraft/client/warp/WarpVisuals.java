@@ -20,6 +20,12 @@ import java.util.Optional;
  */
 public final class WarpVisuals {
 
+    public WarpVisuals() {
+    }
+
+    public WarpVisuals(WarpFollow follow) {
+    }
+
     /** A busy record not renewed for this long fades: the server renews it four times a second, if it keeps up. */
     public static final long STALE_NANOS = 10_000_000_000L;
     /** How long spin-up takes on screen (the server's 60 ticks). */

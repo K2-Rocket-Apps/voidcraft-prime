@@ -13,6 +13,18 @@ class WarpDepartureTest {
     private final WarpDeparture place = new WarpDeparture(forgotten::incrementAndGet);
 
     @Test
+    void anotherJumpNearbyCannotEndTheCurrentCrewsTrip() {
+        place.engaging();
+        place.see(41, hull(0));
+        assertEquals(false, place.mayRemember(41, 42));
+        assertEquals(false, place.mayRemember(-1, -1));
+        assertEquals(true, place.mayRemember(41, 41));
+        assertEquals(false, place.mayStepOff(42, false));
+        assertEquals(false, place.mayStepOff(41, true));
+        assertEquals(true, place.mayStepOff(41, false));
+    }
+
+    @Test
     void reconnectReusingAShipIdCannotDrawTheLastWorldsDeparture() {
         place.engaging();
         place.see(11, hull(0));

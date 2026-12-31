@@ -1,5 +1,6 @@
 package dev.voidcraft.client.warp;
 
+import dev.voidcraft.model.warp.Warp;
 import dev.voidcraft.model.warp.Warp.State;
 import java.util.Objects;
 
@@ -102,6 +103,13 @@ public final class WarpFollow {
     /** @return the ship followed, -1 for none */
     public long ship() {
         return ship;
+    }
+
+    public void group(Warp.Group group, WarpVisuals visuals) {
+        visuals.grouped(group);
+    }
+
+    public void accepted(WarpVisuals visuals) {
     }
 
     /** Follows none. */
