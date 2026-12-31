@@ -39,7 +39,13 @@ final class HoloPen {
     final GuiGraphics graphics;
     final Font font;
     /** One real pixel, in the console's units. */
-    final double px;
+    double px;
+    private TacticalCanvas canvas;
+
+    void canvas(TacticalCanvas canvas, double pixels) {
+        this.canvas = canvas;
+        px = 1.0 / pixels;
+    }
     /** The console's units per GUI pixel's worth of scissor: what a clip multiplies by. */
     private final double toGui;
     /** How much of everything is drawn, 0 to 1. */
@@ -252,8 +258,12 @@ final class HoloPen {
      */
     void clip(double x, double y, double w, double h) {
         flushText();
-        graphics.enableScissor((int) Math.floor(x * toGui), (int) Math.floor(y * toGui),
-                (int) Math.ceil((x + w) * toGui), (int) Math.ceil((y + h) * toGui));
+        if (canvas == null) {
+            graphics.enableScissor((int) Math.floor(x * toGui), (int) Math.floor(y * toGui),
+                    (int) Math.ceil((x + w) * toGui), (int) Math.ceil((y + h) * toGui));
+        } else {
+            canvas.clip(x, y, w, h);
+        }
         clips++;
     }
 
@@ -261,9 +271,17 @@ final class HoloPen {
     void unclip() {
         if (clips > 0) {
             flushText();
-            graphics.disableScissor();
-            clips--;
+            popClip();
         }
+    }
+
+    private void popClip() {
+        if (canvas == null) {
+            graphics.disableScissor();
+        } else {
+            canvas.unclip();
+        }
+        clips--;
     }
 
     /**
@@ -281,8 +299,7 @@ final class HoloPen {
     void reset() {
         flush();
         while (clips > 0) {
-            graphics.disableScissor();
-            clips--;
+            popClip();
         }
     }
 

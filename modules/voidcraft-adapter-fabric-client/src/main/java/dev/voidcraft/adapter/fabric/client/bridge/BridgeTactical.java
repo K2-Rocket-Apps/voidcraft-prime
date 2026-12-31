@@ -246,7 +246,10 @@ final class BridgeTactical {
         screen = host;
     }
 
+    private final TacticalCanvas canvas = new TacticalCanvas();
+
     void releaseSurfaces() {
+        canvas.release();
         targetTable.releaseSurface();
         ownTable.releaseSurface();
         chart.releaseSurface();
@@ -352,6 +355,22 @@ final class BridgeTactical {
     }
 
     void render(TacticalHoloFrame frame, Minecraft client) {
+        frame.pen.flushText();
+        boolean sampled = canvas.begin(client, frame.pen);
+        try {
+            drawDesk(frame, client);
+        } finally {
+            if (sampled) {
+                try {
+                    frame.pen.reset();
+                } finally {
+                    canvas.present(client);
+                }
+            }
+        }
+    }
+
+    private void drawDesk(TacticalHoloFrame frame, Minecraft client) {
         f = frame;
         g = new BridgeGlass(f, motion);
         fleetSources.clear();

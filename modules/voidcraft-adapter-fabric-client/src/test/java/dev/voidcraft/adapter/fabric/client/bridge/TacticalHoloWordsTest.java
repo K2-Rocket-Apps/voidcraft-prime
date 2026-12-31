@@ -33,6 +33,27 @@ import org.junit.jupiter.api.Test;
 class TacticalHoloWordsTest {
 
     @Test
+    void fractionalDeskUsesIntegerSamplesWithoutMovingTheControls() {
+        var size = TacticalCanvas.size(1600, 900);
+        assertEquals(1800, size.width());
+        assertEquals(1013, size.height());
+        assertEquals(1.125, size.scale(), 1e-8);
+        assertEquals(1, TacticalCanvas.size(1920, 1080).scale(), 1e-8);
+        assertEquals(1, TacticalCanvas.size(1280, 720).scale(), 1e-8);
+        assertEquals(1, TacticalCanvas.size(720, 1280).scale(), 1e-8);
+        assertEquals(1, TacticalCanvas.size(3840, 2160).scale(), 1e-8);
+    }
+
+    @Test
+    void nestedTableClipsUseTargetPixelsAndIntersectEvenWhenEmpty() {
+        var clip = new TacticalCanvas.Clip(3, 12, 37, 50);
+        assertEquals(new TacticalCanvas.Clip(10, 12, 37, 19),
+                clip.intersect(new TacticalCanvas.Clip(10, 0, 80, 19)));
+        assertEquals(0, clip.intersect(new TacticalCanvas.Clip(40, 0, 80, 19)).width());
+        assertEquals(0, clip.intersect(new TacticalCanvas.Clip(5, 51, 80, 65)).height());
+    }
+
+    @Test
     void hullLightComesFromTheUpperLeftEvenAsTheDisabledShipRolls() {
         var view = HoloCam.orbit(0, 0, 980, 728, 2.81, .36, 3.5, 0, 0, 0, 1);
         for (var eye : List.of(view, view.inHull(.09, .26))) {
