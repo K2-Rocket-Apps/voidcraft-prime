@@ -19,12 +19,14 @@ import dev.voidcraft.domain.warp.WarpJournal;
 import dev.voidcraft.domain.warp.WarpLeg;
 import dev.voidcraft.domain.warp.WarpRecord;
 import dev.voidcraft.model.celestial.CelestialKey;
+import dev.voidcraft.model.planet.PlanetFrames.Motion;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.warp.Warp;
 import dev.voidcraft.persistence.warp.WarpSaveCodec;
 import java.io.IOException;
@@ -79,6 +81,7 @@ class WarpRejoinTest {
     @TempDir
     private Path world;
 
+    private boolean weightless;
     private WarpRuntime current;
     private ShipKey vessel;
     private ShipFrame deck;
@@ -207,6 +210,51 @@ class WarpRejoinTest {
         assertEquals(List.of(), kept);
     }
 
+    @Test
+    void aRiderFloatingAboveTheRoofStillComesBackAtTheirLatestFeet() throws IOException {
+        checkFloatingReturn(14, 1);
+    }
+
+    @Test
+    void somebodyWhoFloatedOutsideTheBubbleHasNoReturn() throws IOException {
+        checkFloatingReturn(25, 0);
+    }
+
+    private void checkFloatingReturn(double y, int expected) throws IOException {
+        Returning player = rejoined(SPACE, false, WarpJournal.Stage.IN_CORRIDOR);
+        weightless = true;
+        kept.clear();
+        WorldPoint above = ShipCrewCarrier.standingAt(deck, new ModelPoint(8, y, 8), player.getEyeHeight());
+        Vec3 floating = new Vec3(above.x(), above.y(), above.z());
+        set(Entity.class, player, "position", floating);
+        current.onDisconnect(player);
+        set(WarpRuntime.class, current, "journals", Map.of(vessel,
+                new WarpJournal(vessel, 1, WarpJournal.Stage.NONE, -1, Optional.empty(), 3)));
+        set(Entity.class, player, "position", Vec3.ZERO);
+        current.onJoin(player);
+        current.placeRejoined();
+        assertEquals(expected, kept.size());
+        assertEquals(expected == 0 ? Vec3.ZERO : floating, player.position());
+    }
+
+    @Test
+    void refusingToDepartAfterAWorldChangeReleasesTheReservedSlotAndMoveNumber() throws Exception {
+        rejoined(GROUND);
+        var intent = new WarpJournal(vessel, 1, WarpJournal.Stage.CORRIDOR_INTENT, 4,
+                Optional.of(WorldPoint.ORIGIN), 3);
+        set(WarpRuntime.class, current, "journals", new java.util.HashMap<>(Map.of(vessel, intent)));
+        Class<?> move = Class.forName(WarpRuntime.class.getName() + "$PendingMove");
+        var make = move.getDeclaredConstructor(ShipKey.class, long.class, long.class, Motion.class,
+                boolean.class, Warp.DropCause.class);
+        make.setAccessible(true);
+        var enter = WarpRuntime.class.getDeclaredMethod("enter", move);
+        enter.setAccessible(true);
+        Motion target = new Motion(deck, WorldVector.ZERO, WorldVector.ZERO);
+        enter.invoke(current, make.newInstance(vessel, 1L, 3L, target, true, Warp.DropCause.NONE));
+        assertEquals(new WarpJournal(vessel, 1, WarpJournal.Stage.NONE, -1, Optional.empty(), 2),
+                current.journalOf(vessel));
+    }
+
     private enum WhileAway {
         NONE, COMMAND, DEATH, TURN
     }
@@ -246,7 +294,10 @@ class WarpRejoinTest {
                 new Class<?>[] {ShipMoves.class}, (self, method, args) -> switch (method.getName()) {
                     case "state" -> fleet.state();
                     case "directory" -> fleet.directory();
-                    case "shipMountedBy" -> Optional.of(ship);
+                    case "blocks" -> fleet.blocks();
+                    case "holdStill" -> true;
+                    case "shipMountedBy" -> weightless ? Optional.empty() : Optional.of(ship);
+                    case "shipCarrying" -> Optional.empty();
                     default -> null;
                 });
         WarpRuntime runtime = WarpRuntime.start(server, ships, unmade(WarpCoilProjection.class),
@@ -339,6 +390,7 @@ class WarpRejoinTest {
     private static ServerLevel level(DimensionKey dimension) {
         ServerLevel level = unmade(ServerLevel.class);
         set(Level.class, level, "dimension", key(dimension));
+        set(ServerLevel.class, level, "players", List.of());
         return level;
     }
 
