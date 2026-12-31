@@ -1,7 +1,6 @@
 package dev.voidcraft.domain.warp;
 
 import dev.voidcraft.model.space.Rotation;
-import dev.voidcraft.model.warp.WarpHeading;
 
 /**
  * Whether a hull answers the field that is turning her (ADR-0171 Amendment 7). One that a clamp or a scenario holds
@@ -16,7 +15,7 @@ public final class WarpTurnAnswer {
     /** How far she must turn for it to be an answer, degrees. */
     private static final double ANSWER_DEGREES = 1.0;
 
-    private double yaw;
+    private Rotation from;
     private long at;
 
     /**
@@ -24,16 +23,25 @@ public final class WarpTurnAnswer {
      * @param tick now
      */
     public WarpTurnAnswer(double yaw, long tick) {
-        this.yaw = yaw;
-        this.at = tick;
+        this(Rotation.ofAxisAngle(0, 1, 0, -Math.toRadians(yaw)), tick);
     }
 
     public WarpTurnAnswer(Rotation attitude, long tick) {
-        this(WarpHeading.yawDegrees(attitude), tick);
+        this.from = attitude;
+        this.at = tick;
     }
 
     public boolean silent(Rotation attitude, boolean linedUp, long tick) {
-        return silent(WarpHeading.yawDegrees(attitude), linedUp, tick);
+        // A roll can level the deck without shifting the bow. Opposite quaternion signs
+        // describe the same attitude and must never restart the clock on a clamped hull.
+        double dot = from.x() * attitude.x() + from.y() * attitude.y()
+                + from.z() * attitude.z() + from.w() * attitude.w();
+        double threshold = Math.cos(0.5 * Math.toRadians(ANSWER_DEGREES));
+        if (linedUp || Math.abs(dot) <= threshold + 2 * Math.ulp(threshold)) {
+            from = attitude;
+            at = tick;
+        }
+        return tick - at > SILENT_TICKS;
     }
 
     /**
@@ -45,10 +53,6 @@ public final class WarpTurnAnswer {
      * @return whether she has not answered for too long
      */
     public boolean silent(double now, boolean linedUp, long tick) {
-        if (linedUp || Math.abs(WarpHeading.turnDegrees(yaw, now)) >= ANSWER_DEGREES) {
-            yaw = now;
-            at = tick;
-        }
-        return tick - at > SILENT_TICKS;
+        return silent(Rotation.ofAxisAngle(0, 1, 0, -Math.toRadians(now)), linedUp, tick);
     }
 }

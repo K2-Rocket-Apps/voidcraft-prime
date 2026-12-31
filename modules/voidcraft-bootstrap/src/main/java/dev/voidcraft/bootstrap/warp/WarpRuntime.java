@@ -885,9 +885,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         private boolean stuck;
         private final dev.voidcraft.domain.warp.WarpTurnAnswer answer;
 
-        private Swing(WarpTurn turn, double yaw) {
+        private Swing(WarpTurn turn, Rotation attitude) {
             this.turn = turn;
-            this.answer = new dev.voidcraft.domain.warp.WarpTurnAnswer(yaw, turn.startTick());
+            this.answer = new dev.voidcraft.domain.warp.WarpTurnAnswer(attitude, turn.startTick());
         }
     }
 
@@ -948,7 +948,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             Rotation lies = motion.get().frame().rotation();
             swing = new Swing(WarpTurn.onto(yaw, rate, lane.get(), now,
                     swingTicks(key, record, Math.max(Math.abs(off), WarpTurn.tiltDegrees(lies))),
-                    config.turnBankDegrees()).levelling(lies), yaw);
+                    config.turnBankDegrees()).levelling(lies), lies);
             swings.put(key, swing);
             sources.helm().holdHeadingForWarp(key, true);
             LOGGER.info("WARP-TURN ship={} request={} turn={} ticks={}", key, record.request(), Math.round(off),
@@ -966,7 +966,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 swing.turn = WarpTurn.onto(from, swing.turn.rateAt(now), lane.get(), now, Math.max(swing.turn.left(now),
                         swingTicks(key, record, moved)), config.turnBankDegrees()).tilted(swing.turn.tiltAt(now));
             }
-            if (swing.answer.silent(yaw, WarpTurn.linedUp(motion.get(), lane.get()), now) && !swing.stuck) {
+            if (swing.answer.silent(motion.get().frame().rotation(), WarpTurn.linedUp(motion.get(), lane.get()), now)
+                    && !swing.stuck) {
                 swing.stuck = true;
                 LOGGER.warn("WARP-TURN ship={} does not answer the field; she is turned as she engages", key);
             }
@@ -1825,7 +1826,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                         dev.voidcraft.model.warp.WarpHeading.alongLane(d.x(), d.z()));
                 double yaw = yawOf(motion.get().frame());
                 swing.turn = WarpTurn.onto(yaw, WarpTurn.yawRate(motion.get()), lane, tick.tick(),
-                        WarpTurn.HARD_TICKS, config.turnBankDegrees());
+                        WarpTurn.HARD_TICKS, config.turnBankDegrees()).levelling(motion.get().frame().rotation());
                 LOGGER.info("WARP-TURN ship={} request={} hard turn={}", key, record.request(),
                         Math.round(dev.voidcraft.model.warp.WarpHeading.turnDegrees(yaw, lane)));
             });

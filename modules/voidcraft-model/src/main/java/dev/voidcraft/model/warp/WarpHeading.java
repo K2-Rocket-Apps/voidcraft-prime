@@ -52,6 +52,12 @@ public final class WarpHeading {
         return wrap(toYaw - fromYaw);
     }
 
+    /** How far the deck lies from upright, in degrees. */
+    public static double tiltDegrees(Rotation rotation) {
+        double up = rotation.rotate(new ModelVector(0, 1, 0)).y();
+        return Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, up))));
+    }
+
     /**
      * @param rotation her rotation
      * @param dx the lane's direction, x
@@ -59,7 +65,8 @@ public final class WarpHeading {
      * @return whether she points further off her lane than {@link #ALIGN_TOLERANCE_DEGREES}
      */
     public static boolean needsAlign(Rotation rotation, double dx, double dz) {
-        return Math.abs(turnDegrees(yawDegrees(rotation), yawDegrees(alongLane(dx, dz)))) > ALIGN_TOLERANCE_DEGREES;
+        return tiltDegrees(rotation) > ALIGN_TOLERANCE_DEGREES
+                || Math.abs(turnDegrees(yawDegrees(rotation), yawDegrees(alongLane(dx, dz)))) > ALIGN_TOLERANCE_DEGREES;
     }
 
     /** An angle wrapped into (-180, 180]. */
