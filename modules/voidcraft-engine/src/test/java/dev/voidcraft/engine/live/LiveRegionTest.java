@@ -32,12 +32,13 @@ class LiveRegionTest {
     private final EngineRegion region = new EngineRegion(RegionConfig.STANDARD, LabTables.named("today"),
             GroundSource.space(), List.of());
     private final ArrayDeque<Runnable> jobs = new ArrayDeque<>();
-    private final LiveRegion live = new LiveRegion(region, jobs::add);
+    private final LiveRegion live;
 
     LiveRegionTest() {
         LabHull plate = LabHull.box("plate", LabTables.block("voidcraft:hull_plating"), 1, 1, 1);
         region.add(BodyStart.hull(SHIP, plate.with(region.table()),
                 BodyMotion.still(WorldPoint.ORIGIN, Rotation.IDENTITY)));
+        live = new LiveRegion(region, jobs::add);
     }
 
     private static StepInput impulse(long number, double x) {
@@ -127,6 +128,17 @@ class LiveRegionTest {
         live.seal(impulse(3, 4000), true);
         live.open();
         assertEquals(7, region.view().body(SHIP).motion().velocity().x(), 1e-9);
+    }
+
+    @Test
+    void partiallyWrittenChangesCanNeitherPublishNorStartTheNextTick() {
+        live.seal(StepInput.NONE, true);
+        assertThrows(IllegalArgumentException.class, () -> live.open(tick -> {
+            assertThrows(IllegalStateException.class, live::open);
+            throw new IllegalArgumentException("world write refused");
+        }));
+        assertEquals(0, live.view().step());
+        assertThrows(IllegalStateException.class, () -> live.seal(StepInput.NONE, true));
     }
 
     @Test

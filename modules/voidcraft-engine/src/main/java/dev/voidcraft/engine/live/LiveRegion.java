@@ -22,11 +22,14 @@ public final class LiveRegion {
     private final EngineRegion region;
     private final Executor executor;
     private FutureTask<TickResult> pending;
+    private volatile RegionView published;
+    private boolean applying;
 
     /** The server owns the executor, which can serve several independent regions. */
     public LiveRegion(EngineRegion region, Executor executor) {
         this.region = Objects.requireNonNull(region, "region");
         this.executor = Objects.requireNonNull(executor, "executor");
+        this.published = region.view();
     }
 
     /** Seals immutable input. A skipped tick contributes forces but consumes no simulation time. */
@@ -45,9 +48,20 @@ public final class LiveRegion {
         pending = job;
     }
 
-    /** Collects the previous tick once. The caller can run a job still waiting in the worker queue. */
+    /** The last fully applied view. A worker may already have advanced its private copy. */
+    public RegionView view() {
+        return published;
+    }
+
+    /** Collects a tick when the caller owns no external blocks to update. */
     public Optional<TickResult> open() {
+        return open(ignored -> { });
+    }
+
+    /** Collects the previous tick once. Apply all writes on the owner thread before publishing any poses. */
+    public Optional<TickResult> open(Consumer<TickResult> apply) {
         checkOwner();
+        Objects.requireNonNull(apply, "apply");
         FutureTask<TickResult> job = pending;
         if (job == null) {
             return Optional.empty();
@@ -57,6 +71,12 @@ public final class LiveRegion {
         try {
             TickResult result = job.get();
             pending = null;
+            applying = true;
+            // A failed application leaves the region closed. Continuing would publish
+            // the next step on top of partially written blocks.
+            apply.accept(result);
+            published = region.view();
+            applying = false;
             return Optional.of(result);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
@@ -74,19 +94,12 @@ public final class LiveRegion {
         }
     }
 
-    public RegionView view() {
-        return region.view();
-    }
-
-    public Optional<TickResult> open(Consumer<TickResult> apply) {
-        Optional<TickResult> result = open();
-        result.ifPresent(apply);
-        return result;
-    }
-
     private void checkOwner() {
         if (Thread.currentThread() != owner) {
             throw new IllegalStateException("only the region owner can seal or publish a tick");
+        }
+        if (applying) {
+            throw new IllegalStateException("the last tick has not finished writing its blocks");
         }
     }
 }
