@@ -17,6 +17,8 @@ final class Touching {
     final boolean oneIsFirst;
     /** Null until the first touch. */
     LiveContact contact;
+    /** A hull face has been resolved in this step, independently of a shield. */
+    boolean hull;
     boolean touched;
     /** Whether the two were put back since the last look, to where they were not too deep in each other. */
     boolean putBack;

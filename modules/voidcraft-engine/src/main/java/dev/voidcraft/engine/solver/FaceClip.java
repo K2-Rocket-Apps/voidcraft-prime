@@ -1,5 +1,7 @@
 package dev.voidcraft.engine.solver;
 
+import java.util.Arrays;
+
 /**
  * The part of one face of a block that lies inside another block. The face is cut by the six planes of the other
  * block, one after the other. The result is a flat patch with an area and a middle, in the other block's axes.
@@ -14,33 +16,117 @@ final class FaceClip {
     double y;
     double z;
 
+    private final double[] face = new double[3 * 16];
+    private final double[] times = new double[34];
+    private final double[] tilt = new double[3];
     double enters;
-    double leaves;
     double mean;
     double effective;
 
-    /** Cuts a moving face and measures the area and centre of its push over a whole part. */
+    /**
+     * Integrates the area and first moments of the face over the time it pushes. Cut the four sides once. The
+     * other two planes move with the normal speed of the face, which varies linearly across a turning face.
+     * A corner entering or leaving changes the polygon, so start a new interval at each such time.
+     */
     boolean sweep(double[] low, double[] high, int axis, double along, double centre, double[] slope) {
+        for (int side = 0; side < 3; side++) {
+            if (side != axis) {
+                cut(side, 1.0, low[side], null);
+                cut(side, -1.0, -high[side], null);
+                if (count < 3) {
+                    return false;
+                }
+            }
+        }
         double from = low[axis];
         double to = high[axis];
-        boolean tilts = slope[0] != 0.0 || slope[1] != 0.0 || slope[2] != 0.0;
-        double sweep = tilts ? centre : Math.max(0.0, centre);
-        low[axis] -= sweep;
-        high[axis] += sweep;
-        boolean hit = cut(low, high, axis, tilts ? slope : null);
-        low[axis] = from;
-        high[axis] = to;
-        if (!hit) {
+        double sign = Math.copySign(1.0, along);
+        double least = Double.POSITIVE_INFINITY;
+        double most = Double.NEGATIVE_INFINITY;
+        int n = 2;
+        times[0] = 0;
+        times[1] = 1;
+        for (int i = 0; i < count; i++) {
+            double at = points[3 * i + axis];
+            double half = sign * (centre + offset(slope, i));
+            least = Math.min(least, at - Math.abs(half));
+            most = Math.max(most, at + Math.abs(half));
+            if (Math.abs(half) > 1e-12) {
+                n = crossing(n, 0.5 + 0.5 * (from - at) / half);
+                n = crossing(n, 0.5 + 0.5 * (to - at) / half);
+            }
+        }
+        if (most <= from || least >= to) {
             return false;
         }
-        double way = Math.max(0.0, sweep + slope[0] * x + slope[1] * y + slope[2] * z);
-        double at = axis == 0 ? x : axis == 1 ? y : z;
-        double deep = along > 0.0 ? at - from : to - at;
-        enters = way < 1e-9 ? deep >= 0.0 ? 0.0 : 1.0 : Math.max(0.0, 0.5 - deep / (2.0 * way));
-        leaves = way < 1e-9 ? 1.0 : Math.min(1.0, 0.5 + (to - from - deep) / (2.0 * way));
-        mean = 0.5 * (enters + leaves);
-        effective = area * (leaves - enters);
-        return leaves > enters;
+        if (least >= from && most <= to) {
+            enters = 0.0;
+            mean = 0.5;
+            boolean hit = measure();
+            effective = area;
+            return hit;
+        }
+        int corners = count;
+        System.arraycopy(points, 0, face, 0, 3 * corners);
+        Arrays.sort(times, 0, n);
+        double sx = 0;
+        double sy = 0;
+        double sz = 0;
+        double time = 0;
+        double peak = 0;
+        effective = 0;
+        enters = 1.0;
+        for (int i = 1; i < n; i++) {
+            double half = 0.5 * (times[i] - times[i - 1]);
+            if (half <= 1e-12) {
+                continue;
+            }
+            // Two Gauss points integrate a translating polygon's cubic first moments exactly.
+            double mid = times[i - 1] + half;
+            for (int sample = -1; sample <= 1; sample += 2) {
+                double t = mid + sample * half / Math.sqrt(3.0);
+                count = corners;
+                System.arraycopy(face, 0, points, 0, 3 * count);
+                double scale = sign * (2 * t - 1);
+                for (int k = 0; k < 3; k++) {
+                    tilt[k] = scale * slope[k];
+                }
+                cut(axis, 1.0, from - scale * centre, tilt);
+                for (int k = 0; k < 3; k++) {
+                    tilt[k] = -tilt[k];
+                }
+                cut(axis, -1.0, scale * centre - to, tilt);
+                if (count < 3 || !measure()) {
+                    continue;
+                }
+                enters = Math.min(enters, times[i - 1]);
+                peak = Math.max(peak, area);
+                double weight = area * half;
+                effective += weight;
+                sx += weight * x;
+                sy += weight * y;
+                sz += weight * z;
+                time += weight * t;
+            }
+        }
+        if (!(effective > 1e-12)) {
+            return false;
+        }
+        count = corners;
+        System.arraycopy(face, 0, points, 0, 3 * count);
+        area = peak;
+        x = sx / effective;
+        y = sy / effective;
+        z = sz / effective;
+        mean = time / effective;
+        return true;
+    }
+
+    private int crossing(int n, double time) {
+        if (time > 0.0 && time < 1.0) {
+            times[n++] = time;
+        }
+        return n;
     }
 
     void start() {
@@ -52,23 +138,6 @@ final class FaceClip {
         points[3 * count + 1] = py;
         points[3 * count + 2] = pz;
         count++;
-    }
-
-    /** Cuts the face to a box. Returns false when nothing is left. */
-    boolean cut(double[] low, double[] high) {
-        return cut(low, high, -1, null);
-    }
-
-    /** On the swept axis the two limits widen by the given linear function of position. */
-    boolean cut(double[] low, double[] high, int swept, double[] slope) {
-        for (int axis = 0; axis < 3; axis++) {
-            cut(axis, 1.0, low[axis], axis == swept ? slope : null);
-            cut(axis, -1.0, -high[axis], axis == swept ? slope : null);
-            if (count < 3) {
-                return false;
-            }
-        }
-        return measure();
     }
 
     /** Keeps what has sign * coordinate above a limit. */

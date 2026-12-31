@@ -108,9 +108,8 @@ final class Patches {
         double push;
         /** How fast the two close here at the start. */
         double closing;
-        /** The shares of this time at which the face comes into the block and leaves it. */
+        /** The shares of this time at which the face enters the block and the mean push acts. */
         double enters;
-        double leaves;
         double mean;
         int number;
     }
@@ -264,7 +263,7 @@ final class Patches {
             double centre = scale * closing(holder, giver, hx + 0.5, hy + 0.5, hz + 0.5, k, side);
             double sweep = centre - slope[0] * cx - slope[1] * cy - slope[2] * cz;
             if (clip.sweep(low, high, axis, along, sweep, slope)) {
-                patch(pair, giver, holder, hx, hy, hz, holderRow, nx, ny, nz, clip.enters, clip.leaves, dt);
+                patch(pair, giver, holder, hx, hy, hz, holderRow, nx, ny, nz, clip.enters, dt);
             }
         }
     }
@@ -306,8 +305,15 @@ final class Patches {
             boolean front = Math.abs(axis == 0 ? nx : axis == 1 ? ny : nz) >= 0.5;
             if (giver.depth != 0 && Boxes.AXIS[giver.depth >> 3] == axis) {
                 int quarters = giver.depth & 7;
-                double gone = front ? 0.25 * Math.max(0, quarters - 1)
-                        : Math.min(0.25 * quarters, giver.wear * giver.strength.crush() / giver.strength.push());
+                double gone;
+                if (front) {
+                    gone = 0.25 * Math.max(0, quarters - 1);
+                } else if (giver.owner.ground != null) {
+                    // Soil packs down by quarters. A side keeps supporting it until that layer is gone.
+                    gone = giver.wear >= 0.25 * quarters ? 0.25 * quarters : 0.0;
+                } else {
+                    gone = Math.min(0.25 * quarters, giver.wear * giver.strength.crush() / giver.strength.push());
+                }
                 if (Boxes.SIDE[giver.depth >> 3] > 0) {
                     high[axis] -= gone;
                 } else {
@@ -335,7 +341,7 @@ final class Patches {
     }
 
     private void patch(Touching pair, Giver giver, Mover holder, int hx, int hy, int hz, int holderRow, double nx,
-            double ny, double nz, double enters, double leaves, double dt) {
+            double ny, double nz, double enters, double dt) {
         double caught = caught(giver, nx, ny, nz);
         if (caught <= 0.0) {
             return;
@@ -354,7 +360,6 @@ final class Patches {
         patch.area = clip.effective * caught;
         patch.mean = clip.mean;
         patch.enters = enters;
-        patch.leaves = leaves;
         double[] r = owner.r;
         double x = giver.x + 0.5 + clip.x;
         double y = giver.y + 0.5 + clip.y;
