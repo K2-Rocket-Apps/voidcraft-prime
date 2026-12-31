@@ -420,6 +420,17 @@ public final class EngineRegion {
     }
 
     /** Takes the force frames that are newer. A push that was not given yet is given with the next one. */
+    /**
+     * Accepts the actuators of a skipped simulation tick without advancing the world.
+     * Frame numbers, unread impulses and expiration belong to the region, including
+     * while the ship is saved. Only actual steps can consume them.
+     *
+     * @param frames the newly published forces
+     */
+    public void deferForces(List<ForceFrame> frames) {
+        take(frames);
+    }
+
     private void take(List<ForceFrame> newer) {
         for (ForceFrame frame : newer) {
             HeldFrame held = frames.get(frame.body());

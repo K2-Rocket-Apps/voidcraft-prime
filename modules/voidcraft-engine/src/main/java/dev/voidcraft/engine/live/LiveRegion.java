@@ -3,24 +3,78 @@ package dev.voidcraft.engine.live;
 import dev.voidcraft.engine.EngineRegion;
 import dev.voidcraft.engine.StepInput;
 import dev.voidcraft.engine.TickResult;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
+import java.util.concurrent.FutureTask;
 
-/** The lab's synchronous tick, as a baseline for the running game's tick boundary. */
+/**
+ * One region between server ticks. Only the owning thread can seal or collect a tick.
+ * Between those calls only the job may change the region. Its ground source and
+ * outside forces must already be snapshots, with no calls back into the game.
+ */
 public final class LiveRegion {
 
+    private final Thread owner = Thread.currentThread();
     private final EngineRegion region;
-    private TickResult done;
+    private final Executor executor;
+    private FutureTask<TickResult> pending;
 
+    /** The server owns the executor, which can serve several independent regions. */
     public LiveRegion(EngineRegion region, Executor executor) {
-        this.region = region;
+        this.region = Objects.requireNonNull(region, "region");
+        this.executor = Objects.requireNonNull(executor, "executor");
     }
 
+    /** Seals immutable input. A skipped tick contributes forces but consumes no simulation time. */
     public void seal(StepInput input, boolean advance) {
-        done = advance ? region.tick(input) : null;
+        checkOwner();
+        if (pending != null) {
+            throw new IllegalStateException("collect the previous tick before sealing another");
+        }
+        Objects.requireNonNull(input, "input");
+        if (!advance) {
+            region.deferForces(input.forces());
+            return;
+        }
+        FutureTask<TickResult> job = new FutureTask<>(() -> region.tick(input));
+        executor.execute(job);
+        pending = job;
     }
 
+    /** Collects the previous tick once. The caller can run a job still waiting in the worker queue. */
     public Optional<TickResult> open() {
-        return Optional.ofNullable(done);
+        checkOwner();
+        FutureTask<TickResult> job = pending;
+        if (job == null) {
+            return Optional.empty();
+        }
+        // FutureTask allows only one runner, even if the worker starts in this call.
+        job.run();
+        try {
+            TickResult result = job.get();
+            pending = null;
+            return Optional.of(result);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("interrupted joining the ship solver", interrupted);
+        } catch (ExecutionException failure) {
+            pending = null;
+            Throwable cause = failure.getCause();
+            if (cause instanceof RuntimeException exception) {
+                throw exception;
+            }
+            if (cause instanceof Error error) {
+                throw error;
+            }
+            throw new IllegalStateException("ship solver failed", cause);
+        }
+    }
+
+    private void checkOwner() {
+        if (Thread.currentThread() != owner) {
+            throw new IllegalStateException("only the region owner can seal or publish a tick");
+        }
     }
 }
