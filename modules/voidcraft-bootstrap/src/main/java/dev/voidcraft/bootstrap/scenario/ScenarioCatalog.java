@@ -24,6 +24,9 @@ public final class ScenarioCatalog {
                 .register(new TractorFilmScenario(TractorFilmScenario.Film.TOWLINE))
                 .register(new TractorFilmScenario(TractorFilmScenario.Film.PUSHOFF))
                 .register(new TractorFilmScenario(TractorFilmScenario.Film.BRINGIN))
+                .register(new TractorFilmScenario(TractorFilmScenario.Film.TOWLINE, true))
+                .register(new TractorFilmScenario(TractorFilmScenario.Film.PUSHOFF, true))
+                .register(new TractorFilmScenario(TractorFilmScenario.Film.BRINGIN, true))
                 .register(new SoloScenario())
                 .register(new HalcyonFlightScenario())
                 .register(new HalcyonFlightScenario(2));

@@ -109,17 +109,28 @@ public final class TractorFilmScenario implements ScenarioDefinition {
     private static final TractorBehaviour BEHAVIOUR = TractorBehaviour.DEFAULT;
 
     private final Film film;
+    private final boolean watch;
 
     /**
      * @param film which film this is
      */
     public TractorFilmScenario(Film film) {
+        this(film, false);
+    }
+
+    /**
+     * @param film which film this is
+     * @param watch whether whoever starts it is put above the Tug to watch, her emitters still cold ({@code
+     *     scenario tractor <film> watch}, the film picker's start)
+     */
+    public TractorFilmScenario(Film film, boolean watch) {
         this.film = java.util.Objects.requireNonNull(film, "film");
+        this.watch = watch;
     }
 
     @Override
     public String id() {
-        return film.id();
+        return film.id() + (watch ? "-watch" : "");
     }
 
     @Override
@@ -167,6 +178,11 @@ public final class TractorFilmScenario implements ScenarioDefinition {
                     EnumSet.of(CombatSteps.Station.HELM)));
         }
         steps.add(CombatSteps.claims(ScenarioLifecycle.SETUP, "claims", List.of(ahead), List.of(tug)));
+        if (watch) {
+            // Whoever started it is put above the Tug's port quarter, every emitter still cold, to see them wake.
+            steps.add(ScenarioBuild.watch("watch", r -> TowScenario.watchFrom(anchorOf(r, tug)),
+                    r -> anchorOf(r, tug)));
+        }
         steps.add(level("auto-group", tug));
         TowScenario.Tally tally = new TowScenario.Tally();
         switch (film) {
@@ -226,6 +242,11 @@ public final class TractorFilmScenario implements ScenarioDefinition {
     }
 
     // ------------------------------------------------------------------ steps
+
+    private static dev.voidcraft.model.space.WorldPoint anchorOf(ScenarioRun run, CrewedShip ship) {
+        return new ScenarioReadouts(run.context().systems()).frame(ship.ship(run.context()))
+                .map(frame -> frame.worldAnchor()).orElse(dev.voidcraft.model.space.WorldPoint.ORIGIN);
+    }
 
     /** The gunner sets the ship's tractor level and the step waits for the ship to carry it. */
     static ScenarioStep level(String label, CrewedShip tug) {

@@ -74,24 +74,46 @@ class TractorFilmScenarioIntegrationTest {
         });
     }
 
-    private record Run(FakeScenarioStage stage, List<TractorLinkHook.Event> links, List<TractorGroupEvent> groups) {
+    @Test
+    @DisplayName("the film picker's start: whoever started it watches from above the Tug, and the film plays the same")
+    void theWatchingStartPutsItsStarterAboveTheTug() {
+        Run run = run(TractorFilmScenario.Film.PUSHOFF, true);
+        assertTrue(run.watched, "the starter was put where they can watch");
+        DogfightScenarioIntegrationTest.assertBeats(run.stage, new String[] {
+            "E1 beam LATCHED Drone",
+            "E1 beam LET GO PUSHED_CLEAR",
+        });
+        assertTrue(!run(TractorFilmScenario.Film.PUSHOFF).watched,
+                "the plain start leaves its starter where they stand");
+    }
+
+    private record Run(FakeScenarioStage stage, List<TractorLinkHook.Event> links, List<TractorGroupEvent> groups,
+            boolean watched) {
     }
 
     private static Run run(TractorFilmScenario.Film film) {
+        return run(film, false);
+    }
+
+    private static Run run(TractorFilmScenario.Film film, boolean watch) {
         ScenarioHarness harness = new ScenarioHarness();
         harness.blockInertia = true;
         FakeScenarioStage stage = new FakeScenarioStage(harness.world);
-        ScenarioManager manager = new ScenarioManager(new ScenarioRegistry().register(new TractorFilmScenario(film)),
+        ScenarioManager manager = new ScenarioManager(new ScenarioRegistry().register(new TractorFilmScenario(film, watch)),
                 harness.systems, stage);
         List<TractorLinkHook.Event> links = new ArrayList<>();
         List<TractorGroupEvent> groups = new ArrayList<>();
         harness.tractors.addLinkHook(links::add);
         harness.tractors.addGroupHook(groups::add);
         harness.step(null);
-        manager.start(film.id(), new ScenarioStartRequest(FakeShipWorld.OVERWORLD,
+        manager.start(film.id() + (watch ? "-watch" : ""), new ScenarioStartRequest(FakeShipWorld.OVERWORLD,
                 new WorldPoint(0.5, FakeScenarioStage.SURFACE_Y + 1, 0.5), 0f, Optional.of(PLAYER)));
         ScenarioRun run = manager.active().orElseThrow();
-        harness.runUntil(manager, 12_000, () -> run.lifecycle().ended());
+        boolean[] watched = {false};
+        harness.runUntil(manager, 12_000, () -> {
+            watched[0] |= stage.observerMoved(PLAYER);
+            return run.lifecycle().ended();
+        });
         String transcript = String.join("\n", stage.announcements());
         System.out.println(transcript);
         links.stream().filter(event -> event.kind() == TractorLinkHook.Kind.ENDED)
@@ -101,6 +123,6 @@ class TractorFilmScenarioIntegrationTest {
         assertTrue(run.outcome().startsWith(film.id().toUpperCase(java.util.Locale.ROOT) + " COMPLETE"),
                 run.outcome());
         assertEquals(0, harness.tractors.linkCount(), "nothing is left held");
-        return new Run(stage, links, groups);
+        return new Run(stage, links, groups, watched[0]);
     }
 }

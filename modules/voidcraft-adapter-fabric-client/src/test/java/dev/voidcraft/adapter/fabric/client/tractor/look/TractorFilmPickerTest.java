@@ -82,6 +82,58 @@ class TractorFilmPickerTest {
         assertEquals(Optional.empty(), TractorFilmPicker.numbered(0, List.of(Film.TOWLINE)));
     }
 
+    @Test
+    @DisplayName("the server's own command tree offers an operator all three films and any other player none")
+    void theRealTreeOffersAllThreeToAnOperatorOnly() {
+        dev.voidcraft.adapter.fabric.devcommand.DevCommandBridge.install((dev.voidcraft.application.devcommand
+                .DevCommandGateway) java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
+                        new Class<?>[] {dev.voidcraft.application.devcommand.DevCommandGateway.class},
+                        (proxy, method, args) -> {
+                            throw new UnsupportedOperationException(method.getName());
+                        }));
+        try {
+            CommandDispatcher<net.minecraft.commands.CommandSourceStack> real = new CommandDispatcher<>();
+            dev.voidcraft.adapter.fabric.devcommand.DevCommands.register(real);
+            assertEquals(List.of(Film.values()), TractorFilmPicker.offered(sent(real.getRoot(), player(4))),
+                    "an operator is offered all three");
+            assertEquals(List.of(), TractorFilmPicker.offered(sent(real.getRoot(), player(0))),
+                    "a player who may not start them is offered none");
+            assertEquals(List.of(), TractorFilmPicker.offered(sent(real.getRoot(), player(2))));
+        } finally {
+            dev.voidcraft.adapter.fabric.devcommand.DevCommandBridge.uninstall();
+        }
+    }
+
+    /** The tree a server sends one player: only the nodes they may use, as Minecraft's own command packet copies it. */
+    private static <S> com.mojang.brigadier.tree.CommandNode<Object> sent(
+            com.mojang.brigadier.tree.CommandNode<S> root, S source) {
+        CommandDispatcher<Object> copy = new CommandDispatcher<>();
+        copyChildren(root, copy.getRoot(), source);
+        return copy.getRoot();
+    }
+
+    private static <S> void copyChildren(com.mojang.brigadier.tree.CommandNode<S> from,
+            com.mojang.brigadier.tree.CommandNode<Object> to, S source) {
+        for (com.mojang.brigadier.tree.CommandNode<S> child : from.getChildren()) {
+            if (!child.canUse(source)) {
+                continue;
+            }
+            com.mojang.brigadier.tree.CommandNode<Object> made = child
+                    instanceof com.mojang.brigadier.tree.LiteralCommandNode<S>
+                    ? word(child.getName()).build()
+                    : RequiredArgumentBuilder.<Object, String>argument(child.getName(), StringArgumentType.word())
+                            .build();
+            to.addChild(made);
+            copyChildren(child, to.getChild(child.getName()), source);
+        }
+    }
+
+    private static net.minecraft.commands.CommandSourceStack player(int level) {
+        return new net.minecraft.commands.CommandSourceStack(net.minecraft.commands.CommandSource.NULL,
+                net.minecraft.world.phys.Vec3.ZERO, net.minecraft.world.phys.Vec2.ZERO, null, level, "player",
+                net.minecraft.network.chat.Component.literal("player"), null, null);
+    }
+
     private static LiteralArgumentBuilder<Object> word(String word) {
         return LiteralArgumentBuilder.literal(word);
     }
