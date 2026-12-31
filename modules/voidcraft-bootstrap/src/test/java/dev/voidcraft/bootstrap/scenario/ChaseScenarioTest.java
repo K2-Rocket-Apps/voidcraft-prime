@@ -341,8 +341,8 @@ class ChaseScenarioTest {
         // One ship, his: the number a fly version takes is her warp's pace (the owner, 2026-12-31).
         for (String name : List.of("chase-fly", "transwarp-chase-fly", "riptide-chase-fly")) {
             ScenarioDefinition found = registry.find(name).orElseThrow(() -> new AssertionError(name));
-            assertEquals(Optional.of(new ScenarioSize("seconds a light-year", 1, 600,
-                    name.startsWith("transwarp") ? 8 : 5)), found.size(), name);
+            int pace = name.startsWith("transwarp") ? 16 : name.startsWith("riptide") ? 7 : 5;
+            assertEquals(Optional.of(new ScenarioSize("seconds a light-year", 1, 600, pace)), found.size(), name);
         }
     }
 
@@ -1378,7 +1378,8 @@ class ChaseScenarioTest {
     /**
      * The owner, 2026-12-31: a scenario runs when it is typed without numbers. Every chase name, typed plainly, is
      * accepted on a server at the owner's 5 s a light-year and at the default 30: the fly versions fly at a pace of
-     * their own, the Transwarp one at 8 (6.7 needed, and room), the others at the 5 they were proved at.
+     * their own, with room over what a slow player needs at the drive's own charge: Transwarp 16 (13.9 needed),
+     * Riptide 7 (6.1 needed), Warp 5.
      */
     @Test
     void everyChaseNameTypedPlainlyIsAccepted() {
@@ -1396,14 +1397,14 @@ class ChaseScenarioTest {
             }
         }
         assertTrue(new ChaseScenario(ChaseScenario.Mode.FLY, Warp.Kind.TRANSWARP, new Chase(1)).summary()
-                .contains("seconds a light-year (8 with none)"), "the help says what its number is");
+                .contains("seconds a light-year (16 with none)"), "the help says what its number is");
         assertEquals(List.of("chase", "chase-quarry", "chase-fly", "transwarp-chase", "transwarp-chase-quarry",
                 "transwarp-chase-fly", "riptide-chase", "riptide-chase-quarry", "riptide-chase-fly"), names);
-        assertEquals(8, new ChaseScenario(ChaseScenario.Mode.FLY, Warp.Kind.TRANSWARP, new Chase(1)).size()
+        assertEquals(16, new ChaseScenario(ChaseScenario.Mode.FLY, Warp.Kind.TRANSWARP, new Chase(1)).size()
                 .orElseThrow().defaultValue());
         assertEquals(5, new ChaseScenario(ChaseScenario.Mode.FLY, Warp.Kind.NORMAL, new Chase(1)).size()
                 .orElseThrow().defaultValue());
-        assertEquals(5, new ChaseScenario(ChaseScenario.Mode.FLY, Warp.Kind.RIPTIDE, new Chase(1)).size()
+        assertEquals(7, new ChaseScenario(ChaseScenario.Mode.FLY, Warp.Kind.RIPTIDE, new Chase(1)).size()
                 .orElseThrow().defaultValue());
     }
 
@@ -1414,10 +1415,10 @@ class ChaseScenarioTest {
         ChaseScenario fly = new ChaseScenario(ChaseScenario.Mode.FLY, Warp.Kind.TRANSWARP, new Chase(1));
         assertEquals(6, fly.size().orElseThrow().resolve(fly.id(), OptionalInt.of(6)), "as typed");
         Optional<String> six = ChaseScenario.refusal(ChaseScenario.Mode.FLY, Warp.Kind.TRANSWARP, lane, 30.0, 6);
-        assertTrue(six.isPresent() && six.get().contains("at least 6.7") && six.get().contains("transwarp-chase-fly 7")
-                && six.get().contains("with no number"), six::toString);
+        assertTrue(six.isPresent() && six.get().contains("at least 13.9")
+                && six.get().contains("transwarp-chase-fly 14") && six.get().contains("with no number"), six::toString);
         assertEquals(Optional.empty(), ChaseScenario.refusal(ChaseScenario.Mode.FLY, Warp.Kind.TRANSWARP, lane, 5.0,
-                7), "7 is enough, whatever the server's own pace");
+                14), "14 is enough, whatever the server's own pace");
         assertTrue(ChaseScenario.refusal(ChaseScenario.Mode.FLY, Warp.Kind.NORMAL, lane, 30.0, 1).isPresent());
         // A chase you watch takes no pace: its number is its chasers, and it goes at the server's.
         assertTrue(ChaseScenario.refusal(ChaseScenario.Mode.CHASER, Warp.Kind.TRANSWARP, lane, 1.5, 2).isPresent());
@@ -1443,7 +1444,11 @@ class ChaseScenarioTest {
         double lane = 4.37 * dev.voidcraft.domain.navigation.NavigationChartsParser.METRES_PER_LIGHT_YEAR;
         Optional<String> owners = ChaseScenario.tooFast(ChaseScenario.Mode.FLY, kind, lane, 5.0);
         if (kind == Warp.Kind.TRANSWARP) {
-            assertTrue(owners.isPresent() && owners.get().contains("at least 6.7 s a light-year"), owners::toString);
+            assertTrue(owners.isPresent() && owners.get().contains("at least 13.9 s a light-year"), owners::toString);
+            assertEquals(Optional.empty(), ChaseScenario.tooFast(ChaseScenario.Mode.FLY, kind, lane, 14.0));
+        } else if (kind == Warp.Kind.RIPTIDE) {
+            // Her drive charges twice as long as a normal one (2026-12-31: 386 ticks against 194).
+            assertTrue(owners.isPresent() && owners.get().contains("at least 6.1 s a light-year"), owners::toString);
             assertEquals(Optional.empty(), ChaseScenario.tooFast(ChaseScenario.Mode.FLY, kind, lane, 7.0));
         } else {
             assertEquals(Optional.empty(), owners);

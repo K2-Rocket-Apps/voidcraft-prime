@@ -190,14 +190,21 @@ public final class ChaseScenario implements ScenarioDefinition {
 
     /**
      * The pace a fly version flies its two ships at when it is typed with no number, seconds a light-year (the owner,
-     * 2026-12-31: a scenario runs when it is typed without numbers). By Transwarp 8: a slow player needs 6.7 there,
-     * and 8 leaves room. By Warp and Riptide 5, the pace the owner plays at and these were proved at.
+     * 2026-12-31: a scenario runs when it is typed without numbers), with room over what a slow player needs at the
+     * drive's own charge ({@link Fly#chargeTicks}): by Transwarp 16 (13.9 needed), by Riptide 7 (6.1 needed), by Warp
+     * 5, the pace the owner plays at. A live flight of 2026-12-31 at Transwarp's earlier 8 was lost: her crew's
+     * Transwarp drive charged 769 ticks, not the 400 reckoned, and she was at Alpha Centauri 22 s before he could
+     * reach her.
      *
      * @param kind how both ships go
      * @return its pace
      */
     static int flyPace(Warp.Kind kind) {
-        return kind == Warp.Kind.TRANSWARP ? 8 : 5;
+        return switch (kind) {
+            case TRANSWARP -> 16;
+            case RIPTIDE -> 7;
+            case NORMAL -> 5;
+        };
     }
 
     /**
@@ -583,7 +590,7 @@ public final class ChaseScenario implements ScenarioDefinition {
         if (!(his > hers)) {
             return Long.MAX_VALUE;
         }
-        long go = Fly.BOARD_AFTER_TRANSIT_TICKS + Fly.COACH_TICKS + Fly.CHARGE_TICKS
+        long go = Fly.BOARD_AFTER_TRANSIT_TICKS + Fly.COACH_TICKS + Fly.chargeTicks(kind)
                 + WarpTuning.standard().spinUpTicks(kind);
         return (long) Math.ceil(go * his / (his - hers) - 1e-9) + ChaseBerths.APPROACH_FLOOR_TICKS
                 + SlipstreamSolve.JOIN_MIN_TICKS + 2L * SlipstreamSolve.RESOLVE_TICKS;
@@ -1303,6 +1310,19 @@ public final class ChaseScenario implements ScenarioDefinition {
         static final int COACH_TICKS = 300;
         /** How long his drive takes to charge once armed, ticks, while it does not say: the owner's 20 s. */
         static final int CHARGE_TICKS = 400;
+
+        /**
+         * How long his drive of that kind takes to charge, ticks: the owner's 20 s was a normal drive's, and a drive
+         * charges for as long as its rating says against a normal one's (a live flight of 2026-12-31 charged the
+         * Endeavour's normal, Riptide and Transwarp drives in 194, 386 and 769 ticks: 1, 2 and 4 times).
+         *
+         * @param kind his drive
+         * @return those ticks
+         */
+        static long chargeTicks(Warp.Kind kind) {
+            return Math.round(CHARGE_TICKS * dev.voidcraft.model.warp.WarpDriveRatings.of(kind).chargeTime()
+                    / dev.voidcraft.model.warp.WarpDriveRatings.of(Warp.Kind.NORMAL).chargeTime());
+        }
         /** What his crew says when it takes the chase. */
         static final String CREW_TAKES = "You gave no order, so your crew is taking the chase.";
         /** How long a step's caption stands; it is told again before it goes while the step is still his. */
@@ -1771,7 +1791,7 @@ public final class ChaseScenario implements ScenarioDefinition {
         /** @return the last tick SLIPSTREAM may be ordered on, his drive charged after, and still catch her */
         private java.util.OptionalLong orderBy(Warp.Progress hers, Warp.Progress mine, long now) {
             java.util.OptionalLong by = engageBy(hers, mine, now);
-            return by.isEmpty() ? by : java.util.OptionalLong.of(by.getAsLong() - CHARGE_TICKS);
+            return by.isEmpty() ? by : java.util.OptionalLong.of(by.getAsLong() - chargeTicks(kind));
         }
 
         /** @return the seconds left for a step before it is too late; empty when it cannot be said */

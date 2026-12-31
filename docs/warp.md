@@ -293,8 +293,8 @@ too short a warp to be broken into (under 2.9 for Warp and Riptide, 4.3 for Tran
 ship being chased, and `chase-fly` (`transwarp-chase-fly`, `riptide-chase-fly`) gives the player the chaser's Helm to
 catch, or lose, a Kestrel already in warp, who goes one factor faster once he is half way, while he can still catch
 her. Its screen shows the one next step, and his crew takes the chase when he gives no order in 15 s (ADR-0187 D20).
-The number after a fly version's name is the pace its two ships fly at, seconds a light-year: with none 8 by
-Transwarp and 5 by Warp and Riptide, whatever the server's `seconds_per_light_year`; one too fast is refused with the
+The number after a fly version's name is the pace its two ships fly at, seconds a light-year: with none 16 by
+Transwarp, 7 by Riptide (their drives charge longer) and 5 by Warp, whatever the server's `seconds_per_light_year`; one too fast is refused with the
 least that fits.
 Each is in the cast picker.
 `scenario warp [1-7]` is the group warp, and says so (see [`dev-commands.md`](dev-commands.md), "Warp").
