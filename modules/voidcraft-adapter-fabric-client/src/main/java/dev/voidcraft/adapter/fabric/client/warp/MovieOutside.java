@@ -10,12 +10,11 @@ import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.farhull.FarHullPass;
 import dev.voidcraft.adapter.fabric.client.farhull.FarHullWarp;
 import dev.voidcraft.adapter.fabric.client.farhull.FarHullWarpLook;
-import dev.voidcraft.adapter.vs.client.defense.VsShipHide;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
-import dev.voidcraft.adapter.vs.client.warp.VsWarpRenderMotion;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.client.warp.WarpMotion;
 import dev.voidcraft.client.warp.WarpSightings;
 import dev.voidcraft.client.warp.WarpVisuals;
+import dev.voidcraft.contract.warp.WarpRenderMotion;
 import dev.voidcraft.model.warp.Warp;
 import java.util.Optional;
 import java.util.OptionalDouble;
@@ -37,7 +36,7 @@ import org.joml.Matrix4f;
  * flung off in a wake, a long trail of light down her lane and a flash far off where she went. Coming in, she arrives
  * stretched down her lane, the net ahead of her bow catches her and throws her on and back, and her bubble fades as it
  * swells. Her hull itself moves, through a render-only offset of her Valkyrien Skies render transform
- * ({@link VsWarpRenderMotion}, {@link WarpMotion}); her physics never.
+ * ({@link WarpRenderMotion}, {@link WarpMotion}); her physics never.
  *
  * <p><b>Her crew</b> see the bubble from inside: its wall round their hull, faint, its inside glowing. Warp space and
  * the bow are in the sky ({@link WarpClient#drawSky}).
@@ -121,12 +120,12 @@ final class MovieOutside {
         SIGHTINGS.clear();
         WarpWindows.clear();
         WarpMates.clear();
-        VsWarpRenderMotion.clear(Minecraft.getInstance().level);
+        ClientShips.engine().clearWarpMotions(Minecraft.getInstance().level);
     }
 
     /** Once a client tick: ships whose motion has ended get their own render transform back. */
     static void tick(Level level) {
-        VsWarpRenderMotion.tidy(level);
+        ClientShips.engine().tidyWarpMotions(level);
         WarpHullModel.tick(level);
     }
 
@@ -303,7 +302,7 @@ final class MovieOutside {
 
     /** Her id for what is read from her blocks: null when this client holds only her far hull. */
     private static Long held(Level level, Seen seen) {
-        return seen.ship != null && VsClientShipTransforms.blockExtent(level, seen.ship).isPresent() ? seen.ship : null;
+        return seen.ship != null && ClientShips.engine().blockExtent(level, seen.ship).isPresent() ? seen.ship : null;
     }
 
     // ---- past the end of the view ----
@@ -510,7 +509,7 @@ final class MovieOutside {
                 return;
             }
             // Kilometres off this client holds no ship, only her far hull.
-            Optional<Long> found = VsClientShipTransforms.shipAt(level, e.x(), e.y(), e.z())
+            Optional<Long> found = ClientShips.engine().shipAt(level, e.x(), e.y(), e.z())
                     .or(() -> FarHullWarp.find(e.x(), e.y(), e.z(), s.arriving()).map(FarHullWarp.Hull::id));
             Minecraft client = Minecraft.getInstance();
             Optional<Long> mine = client.player == null ? Optional.empty()
@@ -528,7 +527,7 @@ final class MovieOutside {
         boolean rested = s.arriving() || s.departureClock(now) < 0 || seen.rest == null;
         if (rested) {
             WarpHull.of(level, id, true).or(() -> FarHullWarp.hull(id).map(WarpHull::of)).ifPresent(h -> {
-                if (seen.rest == null || distance(seen.rest.centre(), h.centre()) < VsWarpRenderMotion.JUMP_METRES) {
+                if (seen.rest == null || distance(seen.rest.centre(), h.centre()) < WarpRenderMotion.JUMP_METRES) {
                     seen.rest = h;
                 }
             });
@@ -545,7 +544,7 @@ final class MovieOutside {
                     seen.back = painter.drawn(by, s.departureClock(now), true, now, calm);
                 }
                 double[] behind = seen.back;
-                seen.moving = FarHullWarp.start(level, id, new VsWarpRenderMotion.Motion() {
+                seen.moving = FarHullWarp.start(level, id, new WarpRenderMotion() {
                     @Override
                     public double[] at(long nanos) {
                         double q = in ? s.departureClock(nanos) : s.arrivalClock(nanos);
@@ -567,7 +566,7 @@ final class MovieOutside {
                         calm);
             }
             double[] back = seen.back;
-            VsWarpRenderMotion.Motion motion = s.arriving() ? new VsWarpRenderMotion.Motion() {
+            WarpRenderMotion motion = s.arriving() ? new WarpRenderMotion() {
                 @Override
                 public double[] at(long nanos) {
                     double q = s.arrivalClock(nanos);
@@ -579,7 +578,7 @@ final class MovieOutside {
                 public boolean holdsThroughJump() {
                     return false;
                 }
-            } : new VsWarpRenderMotion.Motion() {
+            } : new WarpRenderMotion() {
                 @Override
                 public double[] at(long nanos) {
                     double k = s.departureClock(nanos);
@@ -606,7 +605,7 @@ final class MovieOutside {
 
     /** Whether she is kept out of this client's frame (ADR-0148): her warp would show where she is. */
     private static boolean hidden(Seen seen) {
-        return seen.ship != null && VsShipHide.hides(seen.ship);
+        return seen.ship != null && ClientShips.engine().hides(seen.ship);
     }
 
     /** @return how a ship going by the ordinary warp is drawn, {@code k} seconds from her snap */

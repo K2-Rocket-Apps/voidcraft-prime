@@ -1,7 +1,7 @@
 package dev.voidcraft.bootstrap.atmosphere;
 
 import dev.voidcraft.adapter.fabric.atmosphere.DecompressionStateSend;
-import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.bootstrap.engine.EngineShipIds;
 import dev.voidcraft.contract.atmosphere.DecompressionShipProjection;
 import dev.voidcraft.domain.atmosphere.DecompressionViewSource;
 import dev.voidcraft.domain.hazard.HazardViewSource;
@@ -32,7 +32,7 @@ import net.minecraft.server.level.ServerPlayer;
 public final class DecompressionReplicationHook {
 
     private final MinecraftServer server;
-    private final VsShipAdapter ships;
+    private final EngineShipIds ships;
     private final StationProtocol stations;
     private final DecompressionViewSource decompression;
     private final HazardViewSource hazards;
@@ -44,7 +44,7 @@ public final class DecompressionReplicationHook {
 
     public DecompressionReplicationHook(
             MinecraftServer server,
-            VsShipAdapter ships,
+            EngineShipIds ships,
             StationProtocol stations,
             DecompressionViewSource decompression,
             HazardViewSource hazards) {
@@ -53,7 +53,7 @@ public final class DecompressionReplicationHook {
 
     public DecompressionReplicationHook(
             MinecraftServer server,
-            VsShipAdapter ships,
+            EngineShipIds ships,
             StationProtocol stations,
             DecompressionViewSource decompression,
             HazardViewSource hazards,

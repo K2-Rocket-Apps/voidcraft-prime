@@ -2,8 +2,8 @@ package dev.voidcraft.adapter.fabric.client.propulsion;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import dev.voidcraft.adapter.vs.client.propulsion.ThrusterPlumeGeometry;
-import dev.voidcraft.adapter.vs.client.propulsion.ThrusterTrailHistory;
+import dev.voidcraft.client.propulsion.ThrusterPlumeGeometry;
+import dev.voidcraft.client.propulsion.ThrusterTrailHistory;
 import dev.voidcraft.client.propulsion.ThrusterPlumeEffects;
 import dev.voidcraft.model.propulsion.ActuatorClass;
 import dev.voidcraft.model.propulsion.ActuatorPlumeSample;

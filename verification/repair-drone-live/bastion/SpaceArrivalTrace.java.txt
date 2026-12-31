@@ -1,6 +1,6 @@
 package dev.voidcraft.evidence.drone.mixin;
 
-import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.bootstrap.engine.ShipMoves;
 import dev.voidcraft.bootstrap.shipmove.DevSpaceRelocation;
 import dev.voidcraft.bootstrap.shipmove.SpaceRelocationPlanner;
 import dev.voidcraft.evidence.drone.WitnessSelection;
@@ -21,7 +21,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** Records the real arrived hull box before relocation releases its temporary chunk tickets. */
 @Mixin(value = DevSpaceRelocation.class, remap = false)
 abstract class SpaceArrivalTrace {
-    @Shadow @Final private VsShipAdapter ships;
+    @Shadow @Final private ShipMoves ships;
     @Unique private BufferedWriter arrivalEvidence;
 
     @Inject(method = "finish", at = @At("HEAD"))

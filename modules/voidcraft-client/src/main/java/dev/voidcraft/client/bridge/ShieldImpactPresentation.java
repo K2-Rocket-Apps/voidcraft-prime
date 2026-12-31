@@ -18,9 +18,9 @@ import java.util.Objects;
  * {@link #statusKey}) live here so one severity value drives both, matching the issue's
  * requirement that exterior and interior feedback show the same authoritative outcome. Which
  * engine hook actually renders a ripple mesh, a console flash, or an alarm sample is left to the
- * adapters that own one: {@code ShieldBubbleGeometry} in {@code voidcraft-adapter-vs-client} owns
- * the transform and {@code ShieldFieldRenderer} in {@code voidcraft-adapter-fabric-client} owns
- * the buffer, and neither re-decides an intensity or a damping that is decided here.
+ * classes that own one: {@code ShieldBubbleGeometry} in this module owns the mesh under a ship's
+ * transform and {@code ShieldFieldRenderer} in {@code voidcraft-adapter-fabric-client} owns the
+ * buffer, and neither re-decides an intensity or a damping that is decided here.
  *
  * <p>Issue #150 layered the exterior effect — a bright core at the anchor, the expanding band, and a
  * residual glow that outlives it — and every one of those layers is sized and timed here from the

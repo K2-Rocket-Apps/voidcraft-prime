@@ -4,7 +4,7 @@ import dev.voidcraft.adapter.fabric.shield.ShieldImpactBroadcast;
 import dev.voidcraft.adapter.fabric.shield.ShieldImpactPacket;
 import dev.voidcraft.adapter.fabric.weapon.FlakTurretBroadcast;
 import dev.voidcraft.adapter.fabric.weapon.FlakTurretPackets;
-import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.bootstrap.engine.ReplicatedShips;
 import dev.voidcraft.application.devcommand.DevCommandGatewayException;
 import dev.voidcraft.application.devcommand.ShieldShow;
 import dev.voidcraft.application.devcommand.ShieldShow.Cue;
@@ -79,13 +79,13 @@ public final class ShieldShowRunner {
     private static volatile ShieldShowRunner live;
 
     private final MinecraftServer server;
-    private final VsShipAdapter ships;
+    private final ReplicatedShips ships;
     private final ShieldSystem shields;
     private final ShieldFeedbackTuning tuning = ShieldFeedbackTuning.defaults();
     private final Map<ShipKey, Show> shows = new LinkedHashMap<>();
     private long pepperSeed;
 
-    private ShieldShowRunner(MinecraftServer server, VsShipAdapter ships, ShieldSystem shields) {
+    private ShieldShowRunner(MinecraftServer server, ReplicatedShips ships, ShieldSystem shields) {
         this.server = Objects.requireNonNull(server, "server");
         this.ships = Objects.requireNonNull(ships, "ships");
         this.shields = Objects.requireNonNull(shields, "shields");
@@ -99,7 +99,7 @@ public final class ShieldShowRunner {
      * @param shields the committed shield banks, read only
      * @return its runner
      */
-    public static ShieldShowRunner of(MinecraftServer server, VsShipAdapter ships, ShieldSystem shields) {
+    public static ShieldShowRunner of(MinecraftServer server, ReplicatedShips ships, ShieldSystem shields) {
         hookOnce();
         ShieldShowRunner current = live;
         if (current == null || current.server != server) {

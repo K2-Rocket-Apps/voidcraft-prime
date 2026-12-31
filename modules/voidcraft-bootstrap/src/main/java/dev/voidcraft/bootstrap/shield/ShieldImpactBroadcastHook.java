@@ -2,7 +2,7 @@ package dev.voidcraft.bootstrap.shield;
 
 import dev.voidcraft.adapter.fabric.shield.ShieldImpactBroadcast;
 import dev.voidcraft.adapter.fabric.shield.ShieldImpactPacket;
-import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.bootstrap.engine.ReplicatedShips;
 import dev.voidcraft.domain.shield.ShieldFailureEffectHook;
 import dev.voidcraft.domain.shield.ShieldFailureEvent;
 import dev.voidcraft.domain.shield.ShieldImpactEvent;
@@ -51,7 +51,7 @@ public final class ShieldImpactBroadcastHook implements ShieldFailureEffectHook 
     static final int REMEMBERED_SHIPS = 256;
 
     private final MinecraftServer server;
-    private final VsShipAdapter ships;
+    private final ReplicatedShips ships;
     private final ShieldSystem shields;
     private final ShieldFeedbackTuning tuning;
 
@@ -66,7 +66,7 @@ public final class ShieldImpactBroadcastHook implements ShieldFailureEffectHook 
      */
     public ShieldImpactBroadcastHook(
             MinecraftServer server,
-            VsShipAdapter ships,
+            ReplicatedShips ships,
             ShieldSystem shields,
             ShieldFeedbackTuning tuning) {
         this.server = Objects.requireNonNull(server, "server");

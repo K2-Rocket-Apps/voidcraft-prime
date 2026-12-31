@@ -2,7 +2,7 @@ package dev.voidcraft.bootstrap.damage;
 
 import dev.voidcraft.adapter.fabric.damage.HullImpactBroadcast;
 import dev.voidcraft.adapter.fabric.damage.HullImpactPacket;
-import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.bootstrap.engine.ReplicatedShips;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.damage.DamageEngine;
 import dev.voidcraft.domain.damage.DamagePipeline;
@@ -61,7 +61,7 @@ import net.minecraft.server.level.ServerPlayer;
 public final class HullImpactBroadcastHook implements ShipLifecycleListener {
 
     private final MinecraftServer server;
-    private final VsShipAdapter ships;
+    private final ReplicatedShips ships;
     private final DamageEngine damage;
     private final ComponentRegistry components;
     private final StationProtocol stations;
@@ -81,7 +81,7 @@ public final class HullImpactBroadcastHook implements ShipLifecycleListener {
      */
     public HullImpactBroadcastHook(
             MinecraftServer server,
-            VsShipAdapter ships,
+            ReplicatedShips ships,
             DamageEngine damage,
             ComponentRegistry components,
             StationProtocol stations,

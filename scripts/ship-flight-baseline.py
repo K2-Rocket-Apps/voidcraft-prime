@@ -681,7 +681,7 @@ def recordings(out, scatter=None):
         found = flight.read_raw(path)
         flown.setdefault(found.ship, []).append((path, found))
     made = [flight.recording(ship, [found for _, found in flights], [
-        {"raw": str(path.relative_to(out)), "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+        {"raw": path.relative_to(out).as_posix(), "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
          "modules": found.modules,
          "ticks_a_second": flight.ticks_a_second(found), "flown_again": list(found.again),
          "set_level_for": list(found.levelled)} for path, found in flights], least=1)

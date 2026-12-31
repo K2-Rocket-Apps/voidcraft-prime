@@ -80,7 +80,7 @@ there is one function to change.
 Minecraft out of every inward module. `VsBlockFacings` is the one place the two meet, and
 `VsBlockFacingParityTest` proves the mapping against Minecraft's own `getStepX/Y/Z` and
 `getOpposite` rather than against a hand-written table — the same oracle discipline
-`VsTestShipPlanDirectionParityTest` already applies to the yaw snap, and for the same reason: a
+`ShipPlatePlanDirectionParityTest` already applies to the yaw snap, and for the same reason: a
 table asserted against the belief it was copied from passes while the whole fleet flies backwards.
 
 **A thruster block's `FACING` is where the exhaust goes, and the force on the hull is the

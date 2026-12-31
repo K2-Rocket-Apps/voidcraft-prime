@@ -15,13 +15,13 @@ import dev.voidcraft.adapter.fabric.client.bridge.HelmFlightView;
 import dev.voidcraft.adapter.fabric.client.seat.SeatClientState;
 import dev.voidcraft.adapter.fabric.client.seat.SeatChaseView;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.client.seat.SeatMode;
 import dev.voidcraft.adapter.fabric.client.seat.SeatHelmWords;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
 import dev.voidcraft.adapter.fabric.client.systems.ShipSystemsClientState;
 import dev.voidcraft.adapter.fabric.client.tactical.TacticalReadinessClientState;
 import dev.voidcraft.adapter.fabric.seat.CommandSeatBlock;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.alert.ShipAlertPresentation;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.hud.OverlayContact;
@@ -225,8 +225,8 @@ public final class SeatHoloRenderer {
         Direction facing = state.getValue(CommandSeatBlock.FACING);
         SeatFrame frame = new SeatFrame(lastChair.getX(), lastChair.getY(), lastChair.getZ(), facing.getStepX(),
                 facing.getStepZ());
-        Optional<Long> ship = VsClientShipTransforms.shipOwningPlacedBlock(level, lastChair);
-        Optional<Matrix4dc> renderTransform = ship.flatMap(id -> VsClientShipTransforms.renderShipToWorld(level, id));
+        Optional<Long> ship = ClientShips.engine().shipOwningPlacedBlock(level, lastChair);
+        Optional<Matrix4dc> renderTransform = ship.flatMap(id -> ClientShips.engine().renderShipToWorld(level, id));
         Matrix4dc shipToWorld = renderTransform.orElse(new Matrix4d());
         renderTransform.ifPresent(render -> SeatCameraFeed.prepare(level, ship, frame, render));
         Vec3 camera = context.camera().getPosition();

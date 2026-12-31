@@ -1,7 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.warp;
 
 import dev.voidcraft.adapter.fabric.audio.CombatSounds;
-import dev.voidcraft.adapter.vs.client.defense.VsShipHide;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.client.warp.WarpEars;
 import dev.voidcraft.client.warp.WarpTrack;
 import dev.voidcraft.model.audio.CombatCue;
@@ -138,7 +138,7 @@ final class MovieWarpAudio {
         if (level == null) {
             return;
         }
-        for (SoundInstance playing : EARS.silence(e -> VsShipHide.hidesPoint(level, e.x(), e.y(), e.z()))) {
+        for (SoundInstance playing : EARS.silence(e -> ClientShips.engine().hidesPoint(level, e.x(), e.y(), e.z()))) {
             Minecraft.getInstance().getSoundManager().stop(playing);
             LOGGER.info("WARP-SOUND stopped at ({}, {}, {}): she is hidden from this player since",
                     (int) playing.getX(), (int) playing.getY(), (int) playing.getZ());
