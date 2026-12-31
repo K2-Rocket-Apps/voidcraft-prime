@@ -378,6 +378,15 @@ final class HoloPen {
         HoloDraw.quad(batch(), pose, x0, y0, x1, y1, colour(rgb, strength));
     }
 
+    /** One band of a plate. The two horizontal edges carry independent colour and coverage. */
+    void band(double x0, double x1, double y, int top, double x2, double x3, double bottomY, int bottom) {
+        BufferBuilder b = batch();
+        HoloDraw.vertex(b, pose, x0, y, top);
+        HoloDraw.vertex(b, pose, x1, y, top);
+        HoloDraw.vertex(b, pose, x3, bottomY, bottom);
+        HoloDraw.vertex(b, pose, x2, bottomY, bottom);
+    }
+
     /** A filled quadrilateral, corners in order. */
     void quad(double ax, double ay, double bx, double by, double cx, double cy, double dx, double dy, int rgb,
             double strength) {

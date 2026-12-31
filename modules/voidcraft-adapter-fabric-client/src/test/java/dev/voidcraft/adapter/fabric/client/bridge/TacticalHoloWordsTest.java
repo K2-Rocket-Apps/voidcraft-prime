@@ -33,6 +33,22 @@ import org.junit.jupiter.api.Test;
 class TacticalHoloWordsTest {
 
     @Test
+    void desktopRailUsesOneBaselineAndOneFirstRowForAllSixPages() {
+        var rail = BridgeGlass.Rail.place(800, 450, 4. / 3, 0);
+        assertEquals(992, rail.panel().x() * 2, 1e-8);
+        assertEquals(224 * 3, rail.panel().w() * 2.25, 1e-8);
+        assertEquals(96, rail.titleCentre(1.5) * 2.25 - 3.5 * 4.5, 1e-8);
+        assertEquals(136.5, rail.hintCentre() * 2.25 - 3.5 * 3, 1e-8);
+        assertEquals(168, rail.controls() * 2.25, 1e-8);
+        assertEquals(rail.x(), rail.targetTab(0).x(), 1e-8);
+        var last = rail.targetTab(4);
+        assertEquals(rail.x() + rail.width(), last.x() + last.w(), 1e-8);
+        assertEquals(2 * rail.k(), rail.targetTab(1).x() - rail.x() - rail.targetTab(0).w(), 1e-8);
+        assertEquals(233, BridgeGlass.Rail.place(640, 360, 1, 0).panel().w(), 1e-8);
+        assertEquals(290, BridgeGlass.Rail.place(960, 540, 1, 0).panel().w(), 1e-8);
+    }
+
+    @Test
     void tabPaintingKeepsTheFractionalCentreWhileHitBoundsMeetAtTheSamePixel() {
         double k = 4. / 3;
         var key = new BridgeGlass.KeyRect(262 * k, 3 * k, 54 * k, 16 * k);

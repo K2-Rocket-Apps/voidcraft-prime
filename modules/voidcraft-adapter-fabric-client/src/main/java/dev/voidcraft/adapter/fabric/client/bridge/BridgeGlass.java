@@ -26,6 +26,7 @@ final class BridgeGlass {
     final HoloPen p;
     final int w, h;
     final Box table, rail;
+    final Rail side;
     final double k;
     final double time;
     double entering;
@@ -158,14 +159,48 @@ final class BridgeGlass {
         double whole = Math.floor(possible + .02);
         k = w <= h * 1.12 || possible < 1.34 ? Math.min(w / 600.0, h / 325.0)
                 : (possible / whole > 1.32 ? possible : whole) / px;
-        int top = u(22), gap = u(4);
-        int panel = Math.max(u(224), Math.min(u(290), (int) (w * .365)));
-        int split = w - panel - gap;
-        table = new Box(0, top, split - gap, h - top - u(h >= u(330) ? 44 : 30));
         time = f.config.motionReduced() ? 0 : f.displayMs * .001;
         f.boot = f.config.motionReduced() ? 1 : Math.min(1, time / 1.15);
-        int slide = u(44 * (1 - out((f.boot - .35) / .55)));
-        rail = new Box(split + slide, top + gap, panel, table.h() - 2 * gap);
+        double slide = 44 * k * (1 - out((f.boot - .35) / .55));
+        side = Rail.place(w, h, k, slide);
+        rail = side.panel().bounds();
+        int top = u(22);
+        table = new Box(0, top, (int) Math.round(side.panel().x() - slide - 4 * k),
+                h - top - u(h >= u(330) ? 44 : 30));
+    }
+
+    /** Desk.place, Deck.say and Tac.keys share the same logical panel origin. */
+    record Rail(KeyRect panel, double k) {
+        static Rail place(double width, double height, double k, double slide) {
+            double w = Math.max(224, Math.min(290, Math.floor(width / k * .365))) * k;
+            double footer = height / k >= 330 ? 44 : 30;
+            return new Rail(new KeyRect(width - w - 4 * k + slide, 26 * k, w, height - (30 + footer) * k), k);
+        }
+
+        double x() {
+            return panel.x() + 4 * k;
+        }
+
+        double width() {
+            return panel.w() - 8 * k;
+        }
+
+        double titleCentre(double size) {
+            return panel.y() + (7 + (size > 1 ? -1 : 1) + size * 3.5) * k;
+        }
+
+        double hintCentre() {
+            return panel.y() + 23 * k;
+        }
+
+        double controls() {
+            return panel.y() + 30 * k;
+        }
+
+        KeyRect targetTab(int i) {
+            double width = (width() - 8 * k) / 5;
+            return new KeyRect(x() + i * (width + 2 * k), controls(), width, 21 * k);
+        }
     }
 
     static double out(double t) {
@@ -380,17 +415,23 @@ final class BridgeGlass {
 
     void paint(double x, double y, double w, double h, double corner, int edge, int top, int bottom,
             double opacity, double strength, double width) {
-        double r = x + w;
         double c = Math.min(k * corner, Math.min(w, h) / 2);
-        p.normal();
-        int steps = Math.max(9, Math.min(40, (int) h));
-        for (int i = 0; i < steps; i++) {
-            double ay = i * h / steps, by = (i + 1) * h / steps;
-            p.quad(x + Math.max(0, c - ay), y + ay, r - Math.max(0, ay + c - h), y + ay,
-                    r - Math.max(0, by + c - h), y + by, x + Math.max(0, c - by), y + by,
-                    blend(top, bottom, (i + .5) / steps), opacity);
-        }
+        plate(x, y, w, h, c, top, opacity, bottom, opacity);
         rim(x, y, w, h, c, edge, strength, k * width);
+    }
+
+    private void plate(double x, double y, double w, double h, double cut, int top, double start,
+            int bottom, double end) {
+        p.normal();
+        if (w <= 0 || h <= 0) {
+            return;
+        }
+        double t = cut / h;
+        int upper = p.colour(blend(top, bottom, t), start + (end - start) * t);
+        int lower = p.colour(blend(top, bottom, 1 - t), end + (start - end) * t);
+        p.band(x + cut, x + w, y, p.colour(top, start), x, x + w, y + cut, upper);
+        p.band(x, x + w, y + cut, upper, x, x + w, y + h - cut, lower);
+        p.band(x, x + w, y + h - cut, lower, x, x + w - cut, y + h, p.colour(bottom, end));
     }
 
     private void rim(double x, double y, double w, double h, double c, int colour, double opacity, double width) {
@@ -521,15 +562,20 @@ final class BridgeGlass {
     }
 
     void panel(Box b, int edge) {
-        surface(b, edge, 0x0b2230, 0x050d15, .93, .42, true);
-        double cut = u(5), span = Math.min(u(9), b.h() / 3.0);
+        panel(new KeyRect(b.x(), b.y(), b.w(), b.h()), edge);
+    }
+
+    void panel(KeyRect b, int edge) {
+        double cut = Math.min(5 * k, Math.min(b.w(), b.h()) * .5), span = Math.min(9 * k, b.h() / 3);
+        plate(b.x(), b.y(), b.w(), b.h(), cut, 0x0b2230, .90, 0x050d15, .94);
+        rim(b.x(), b.y(), b.w(), b.h(), cut, edge, .42, .7 * k);
         for (int i = 0; i < 2; i++) {
-            double x = i == 0 ? b.x() + .5 : b.right() - .5;
-            double y = i == 0 ? b.y() + .5 : b.bottom() - .5;
-            double k = i == 0 ? 1 : -1;
-            p.line(x + cut * k, y, x + (cut + span) * k, y, edge, 1, 1.2);
-            p.line(x, y + cut * k, x, y + (cut + span) * k, edge, 1, 1.2);
-            p.line(x, y + cut * k, x + cut * k, y, edge, 1, 1.2);
+            double x = i == 0 ? b.x() : b.x() + b.w();
+            double y = i == 0 ? b.y() : b.y() + b.h();
+            double sign = i == 0 ? 1 : -1, inset = .5 * k * sign;
+            stroke(x + cut * sign, y + inset, x + (cut + span) * sign, y + inset, 1.2 * k, edge, 1);
+            stroke(x + inset, y + cut * sign, x + inset, y + (cut + span) * sign, 1.2 * k, edge, 1);
+            stroke(x + cut * sign, y + .8 * inset, x + .8 * inset, y + cut * sign, 1.2 * k, edge, 1);
         }
     }
 
@@ -589,6 +635,15 @@ final class BridgeGlass {
         print(name, stacked ? x : x + u(7), stacked ? y + u(7) : y, at.w() - u(stacked ? 2 : 17), 1,
                 action == null ? DIM : selected ? WHITE : blend(INK, tint, .12), 1);
         hit(at, action, null);
+    }
+
+    void targetTab(int index, String name, boolean selected, Runnable action) {
+        KeyRect tab = side.targetTab(index);
+        Box box = tab.bounds();
+        button(box, tab.x(), tab.y(), tab.w(), tab.h(), CYAN, selected, action != null);
+        print(name, tab.x() + tab.w() * .5 + k, tab.y() + tab.h() * .5, tab.w(), 1,
+                action == null ? DIM : selected ? WHITE : blend(INK, CYAN, .12), 1);
+        hit(box, action, null);
     }
 
     void key(Box b, String name, int rgb, boolean selected, Runnable action) {

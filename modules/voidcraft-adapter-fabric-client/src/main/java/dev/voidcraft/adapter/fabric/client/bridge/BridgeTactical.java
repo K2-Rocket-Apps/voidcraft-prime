@@ -496,7 +496,8 @@ final class BridgeTactical {
             foot(box);
             if (!full) {
                 g.fill(box.right(), 0, g.w - box.right(), g.h, 0x030a11, 1);
-                g.panel(g.rail, CYAN);
+                g.p.shade(box.right() - 8 * g.k, box.y(), box.right(), box.bottom(), 0x03080e, 0, .8, .8, 0);
+                g.panel(g.side.panel(), CYAN);
                 try {
                     switch (page) {
                         case TARGET -> target();
@@ -814,12 +815,14 @@ final class BridgeTactical {
         }
         double remaining = f.config.motionReduced() ? 0 : Math.exp(-.009 * (f.nowMs - promptedAt[slot]));
         double alpha = g.p.alpha;
-        double size = length(title) * 1.5 * g.k < b.w() - 2 * g.k ? 1.5 : 1;
+        var rail = g.side;
+        double size = (length(title) - 1) * 1.5 * g.k < rail.width() - 2 * g.k ? 1.5 : 1;
         g.p.alpha *= 1 - .75 * remaining;
-        g.print(title, b.x() + 8 * remaining * g.k, b.y() + g.u(7), b.w() - 8 * remaining * g.k, size, tint, 0);
+        g.print(title, rail.x() + 8 * remaining * g.k, rail.titleCentre(size), rail.width(), size, tint, 0);
+        g.p.alpha = .95 * alpha;
+        g.text(sub, rail.x(), rail.hintCentre(), rail.width(), INK);
         g.p.alpha = alpha;
-        g.text(sub, b.x(), b.y() + g.u(20), b.w(), INK);
-        return b.y() + g.u(28);
+        return (int) Math.round(rail.controls());
     }
 
     private void metric(Box r, int y, String name, String value, int rgb) {
@@ -1721,15 +1724,15 @@ final class BridgeTactical {
         // While the projector is empty the seat may still describe the previous contact.
         // Do not present its gauges or leave an actionable order under the new name.
         if (table.warming) {
-            int top = heading(t("scanning_her"), t("looking_inside_her_hull"), CYAN) - g.u(2);
+            int top = heading(t("scanning_her"), t("looking_inside_her_hull"), CYAN);
             g.row(0);
             for (int i = 0; i < TABS.length; i++) {
-                g.key(cell(b, i, 5, top, g.u(21)), upper(word(TABS[i])), CYAN, screen.tab == i, null);
+                g.targetTab(i, upper(word(TABS[i])), screen.tab == i, null);
             }
             g.row(1);
             if (screen.tab == 0) {
                 for (var group : TargetGroup.values()) {
-                    systemTile(group, cell(b, group.ordinal(), 4, top + g.u(25), g.u(25)), 0, false);
+                    systemTile(group, cell(b, group.ordinal(), 4, top + g.u(24), g.u(25)), 0, false);
                 }
             }
             g.endRow();
@@ -1801,7 +1804,7 @@ final class BridgeTactical {
         boolean out = live && outOfFight();
         boolean disabled = !volley.active() && !engaged() && !confirm
                 && (selection == null ? out : TacticalVolley.disableComplete(selection, out));
-        int y = (disabled ? heading(t("cant_fight_now"), t("out_of_fight"), GREEN) : heading(title, sub)) - g.u(2);
+        int y = disabled ? heading(t("cant_fight_now"), t("out_of_fight"), GREEN) : heading(title, sub);
         if (live && parts.isEmpty()) {
             int start = b.right() - g.u(50);
             g.fill(start, b.y() + g.u(5), g.u(50), g.u(4), CYAN, .17);
@@ -1814,7 +1817,7 @@ final class BridgeTactical {
         g.row(0);
         for (int i = 0; i < TABS.length; i++) {
             int index = i;
-            g.key(cell(b, i, 5, y, g.u(21)), upper(word(TABS[i])), CYAN, screen.tab == i, () -> {
+            g.targetTab(i, upper(word(TABS[i])), screen.tab == i, () -> {
                 screen.tab = index;
                 if (index != 2) {
                     screen.boxMode = false;
@@ -1827,7 +1830,7 @@ final class BridgeTactical {
                 }
             });
         }
-        y += g.u(25);
+        y += g.u(24);
         g.row(1);
         if (screen.tab == 1) {
             var buses = networks(contact(f));
