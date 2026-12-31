@@ -1,6 +1,7 @@
 package dev.voidcraft.engine.solver;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.engine.RegionConfig;
@@ -406,6 +407,59 @@ class HookMemoryTest {
         }
         assertEquals(4, in);
         assertEquals(400, left, 1);
+    }
+
+    @Test
+    void aSlippingCornerStopsPullingAtTheTransitionIntoClosure() {
+        EngineBody plate = new EngineBody(new BodyStart(TWO, BodyKind.FIXED,
+                LabHull.box("wall", LabTables.block("voidcraft:hull_plating"), 5, 5, 5).with(TABLE),
+                BodyMotion.still(WorldPoint.ORIGIN, Rotation.IDENTITY), List.of(), List.of()), TABLE);
+        Mover a = new Mover(box(ONE, new WorldPoint(0, 0, -5), Rotation.IDENTITY, WorldVector.ZERO),
+                0, Outside.NONE, false);
+        Mover b = new Mover(plate, 1, Outside.NONE, false);
+        a.index = 0;
+        b.index = 1;
+        Mover[] movers = {a, b};
+        LiveContact caught = new LiveContact(contact.id, contact.answer);
+        Hook hook = new Hook();
+        hook.first = new BlockCell(2, 2, 4);
+        hook.second = new BlockCell(2, 2, 0);
+        hook.firstDrives = true;
+        hook.area = 1;
+        hook.depth = 0.25;
+        hook.way = new double[] {0, 0, 1};
+        hook.place = new double[] {2.5, 2.5, 5};
+        hook.deepest = new double[] {2.5, 2.5, 0};
+        hook.clear = 14;
+        hook.span = new Hook.Span(ModelVector.ZERO, ModelVector.ZERO, ModelVector.ZERO, ModelVector.ZERO);
+        caught.hooks.add(hook);
+        Hooks hooks = new Hooks(new Giving(new Materials(TABLE), new BreakRules(
+                new TreeMap<>(), new TreeMap<>(), Map.of())));
+        PushSolve solve = new PushSolve(movers);
+        hooks.add(new Touching(a, b, caught), solve, RegionConfig.STEP);
+        assertEquals(1, hooks.pulls.size());
+        // Isolate one sample at the corner of a 1000 kg cube. One N s sideways turns it
+        // back in by 0.0015 m/s. The full 750 N s would take it past zero to -0.1875 m/s.
+        solve.arm(solve.armOne, 0, 0.5, 0, 0.5);
+        a.before[0] = 6;
+        a.before[2] = -0.9375;
+        double moment = 1000.0 / 6;
+        double[] inertia = {moment, 0, 0, 0, moment, 0, 0, 0, moment};
+        double[] inverse = {0.006, 0, 0, 0, 0.006, 0, 0, 0, 0.006};
+        for (int round = 0; round < 17; round++) {
+            solve.body(0, 1000, inertia, a.before, new double[9], new double[9], round == 0 ? a.before : a.after);
+            if (round > 0) {
+                hooks.hold(solve);
+            }
+            solve.solve(movers, new double[] {1000, 0}, new double[][] {inverse, null});
+            boolean changed = hooks.limit(solve);
+            if (round >= 15) {
+                assertEquals(0, solve.closing(0), PushSolve.SOFT);
+                assertEquals(625, solve.slide[0], 0.1);
+                assertEquals(0, solve.push[0], 0.1);
+                assertFalse(changed);
+            }
+        }
     }
 
     @Test
