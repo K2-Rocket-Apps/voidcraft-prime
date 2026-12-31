@@ -156,21 +156,36 @@ final class Reach {
 
     /** Omitting shields measures the hulls in the same two body frames, even in a rotated region. */
     static double travel(Mover one, Mover other, double seconds, boolean first, boolean shields) {
+        return sweep(one, other, seconds, first, shields, false).total();
+    }
+
+    /** Bound on all travel and on motion across a contact face, in metres. */
+    record Sweep(double total, double across) {
+        static final Sweep NONE = new Sweep(0.0, 0.0);
+    }
+
+    static Sweep sweep(Mover one, Mover other, double seconds, boolean first, boolean shields, boolean edges) {
         Reach a = of(one.body, shields && other.body != null ? one.shields : List.of(), one.outside, seconds, first);
         if (other.body == null) {
-            return a.near(other.ground) ? seconds * a.fastest(null, NO_TURN, new double[3], a.low, a.high) : 0.0;
+            double way = a.near(other.ground)
+                    ? seconds * a.fastest(null, NO_TURN, new double[3], a.low, a.high, false).total() : 0.0;
+            return new Sweep(way, way);
         }
         Reach b = of(other.body, shields ? other.shields : List.of(), other.outside, seconds, first);
         if (!a.meets(b)) {
-            return 0.0;
+            return Sweep.NONE;
         }
         // Both are bounds for the place where the two can touch. When only the boxes in the region's axes meet, they
         // stay apart, and any small number says so.
-        return seconds * Math.max(Double.MIN_NORMAL, Math.min(a.fastest(b), b.fastest(a)));
+        Sweep oneWay = a.fastest(b, edges);
+        Sweep otherWay = b.fastest(a, edges);
+        double speed = Math.max(Double.MIN_NORMAL, Math.min(oneWay.total(), otherWay.total()));
+        double across = Math.min(speed, Math.max(oneWay.across(), otherWay.across()));
+        return new Sweep(seconds * speed, seconds * across);
     }
 
     /** The fastest the two move against each other in the part of this body's own box where the other one can be. */
-    private double fastest(Reach other) {
+    private Sweep fastest(Reach other, boolean edges) {
         double[] turn = new double[9];
         Vec.transposedTimes(r, other.r, turn);
         double[] low = new double[3];
@@ -187,17 +202,22 @@ final class Reach {
             low[axis] = Math.max(-half[axis], at + Math.min(0.0, moved) - size);
             high[axis] = Math.min(half[axis], at + Math.max(0.0, moved) + size);
             if (low[axis] > high[axis]) {
-                return 0.0;
+                return Sweep.NONE;
             }
         }
-        return fastest(other, r, middle, low, high);
+        return fastest(other, r, middle, low, high, edges);
     }
 
     /** The fastest of the eight corners of a box against another body, or against what stands still. */
-    private double fastest(Reach other, double[] turn, double[] from, double[] low, double[] high) {
+    private Sweep fastest(Reach other, double[] turn, double[] from, double[] low, double[] high,
+            boolean edges) {
         double most = 0.0;
+        double[] across = edges ? new double[3] : null;
+        double[] relative = new double[3];
+        double[] at = new double[3];
+        double[] local = new double[3];
         for (int corner = 0; corner < 8; corner++) {
-            double[] at = from.clone();
+            System.arraycopy(from, 0, at, 0, 3);
             for (int k = 0; k < 3; k++) {
                 double along = (corner >> k & 1) == 0 ? low[k] : high[k];
                 for (int axis = 0; axis < 3; axis++) {
@@ -207,11 +227,24 @@ final class Reach {
             double squared = 0.0;
             for (int axis = 0; axis < 3; axis++) {
                 double speed = speedAt(at, axis) - (other == null ? 0.0 : other.speedAt(at, axis));
+                relative[axis] = speed;
                 squared += speed * speed;
+            }
+            if (edges) {
+                // FaceClip integrates travel along a face normal. For each choice of normal,
+                // bound the remaining motion over the whole box before picking the best axis.
+                for (int k = 0; k < 3; k++) {
+                    double along = turn[k] * relative[0] + turn[3 + k] * relative[1] + turn[6 + k] * relative[2];
+                    local[k] = along * along;
+                }
+                for (int k = 0; k < 3; k++) {
+                    across[k] = Math.max(across[k], local[(k + 1) % 3] + local[(k + 2) % 3]);
+                }
             }
             most = Math.max(most, squared);
         }
-        return Math.sqrt(most);
+        double speed = Math.sqrt(most);
+        return new Sweep(speed, edges ? Math.sqrt(Math.min(across[0], Math.min(across[1], across[2]))) : speed);
     }
 
     private double speedAt(double[] at, int axis) {

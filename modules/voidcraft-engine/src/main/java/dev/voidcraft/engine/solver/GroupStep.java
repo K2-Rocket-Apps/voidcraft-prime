@@ -19,6 +19,7 @@ import dev.voidcraft.engine.contact.PatchSum;
 import dev.voidcraft.engine.contact.StepLedger;
 import dev.voidcraft.engine.event.Change;
 import dev.voidcraft.engine.ground.GroundWork;
+import dev.voidcraft.engine.rule.BreakRule;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.WorldPoint;
@@ -575,16 +576,20 @@ final class GroupStep {
         double seconds = left * RegionConfig.STEP;
         double least = left;
         for (Touching pair : pairs) {
-            double travel = Reach.travel(pair.one, pair.other, seconds, first);
-            if (travel > 0.0) {
+            // Once both sides are crushing, a straight stroke is integrated along the normal.
+            // New contacts and a rigid backing need the full bound even on the first face.
+            boolean biting = pair.other.body != null && pair.contact != null
+                    && pair.contact.answer.rule().first() == BreakRule.BREAKS
+                    && pair.contact.answer.rule().second() == BreakRule.BREAKS
+                    && (pair.hull || pair.contact.quiet == 0 && pair.contact.hooked());
+            boolean bare = pair.one.shields.isEmpty() && pair.other.shields.isEmpty();
+            Reach.Sweep sweep = Reach.sweep(pair.one, pair.other, seconds, first, true, biting && bare);
+            if (sweep.total() > 0.0) {
                 double most = careful ? CAREFUL_TRAVEL : hard(pair) ? HARD_TRAVEL : TRAVEL;
-                // As a hull folds, each new edge can start another hit. A hook on one pair
-                // of blocks says nothing about how quickly a corner elsewhere may catch.
-                double parts = travel / most;
+                double parts = sweep.total() / most;
                 if (pair.other.body != null) {
-                    double hull = pair.one.shields.isEmpty() && pair.other.shields.isEmpty() ? travel
-                            : Reach.travel(pair.one, pair.other, seconds, first, false);
-                    parts = Math.max(parts, hull / Patches.SCRATCH);
+                    Reach.Sweep hull = bare ? sweep : Reach.sweep(pair.one, pair.other, seconds, first, false, biting);
+                    parts = Math.max(parts, hull.across() / Patches.SCRATCH);
                 }
                 // Two that close at 60 m/s go just four times as far in a step: rounding must not say how many parts.
                 least = Math.min(least, left / Math.max(1.0, Math.ceil(parts - 1e-9)));
@@ -681,6 +686,7 @@ final class GroupStep {
             int from = patches.list.size();
             patches.add(pair, dt);
             if (patches.list.size() > from) {
+                pair.hull = true;
                 pair.touched = true;
                 if (pair.contact == null) {
                     begin(pair, patches.begin(pair, patches.list.subList(from, patches.list.size())));
