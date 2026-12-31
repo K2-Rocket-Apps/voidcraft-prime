@@ -61,7 +61,7 @@ final class WarpAudio {
             MovieWarpAudio.onEvent(event);
             return;
         }
-        if (event.kind() == Warp.EventKind.ENGAGE || event.kind() == Warp.EventKind.CANCEL) {
+        if (!WarpCues.classicOutside(event.kind())) {
             return;
         }
         CombatCue cue = event.kind() == Warp.EventKind.DEPART ? CombatCue.WARP_JUMP : CombatCue.WARP_DROP_OUT;

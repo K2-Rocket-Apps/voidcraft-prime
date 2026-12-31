@@ -17,6 +17,11 @@ public final class WarpCues {
     private WarpCues() {
     }
 
+    /** Whether a nearby observer gets the classic flash and its sound for this event. */
+    public static boolean classicOutside(Warp.EventKind kind) {
+        return kind != Warp.EventKind.ENGAGE && kind != Warp.EventKind.CANCEL;
+    }
+
     /**
      * @param before the record the crew held
      * @param after the record just received
