@@ -1442,6 +1442,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
 
     /** Ships that go to warp together, as one (the owner's order of 2026-12-29). */
     private final WarpGroups groups = new WarpGroups();
+    /** ADR-0194: a developer's shortened trips, for looking only; not saved. */
+    private final WarpTripScale trips = new WarpTripScale();
     /** What each grouped ship's crew were last told of her group, so leaving it is told once. */
     private final Map<ShipKey, Warp.Group> groupTold = new HashMap<>();
     /** How often a group is told to its crews, ticks. */
@@ -3007,6 +3009,20 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             case LEFT_OUT, LOST -> {
             }
         }
+    }
+
+    /**
+     * ADR-0194: {@code voidcraftdev warp <ship> trip <percent>}, her charge and transit shortened for looking only.
+     *
+     * @param ship the ship
+     * @param percent how much of the real length she is flown, 1 to 100
+     * @return what the developer is told
+     * @throws IllegalArgumentException outside 1 to 100
+     */
+    public String shortenTrip(ShipKey ship, int percent) {
+        String answer = trips.set(ship, percent);
+        LOGGER.info("WARP-TRIP ship={} percent={}", ship, trips.percent(ship));
+        return answer;
     }
 
     /**
@@ -4596,6 +4612,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                     && forgetIdle(record.kind(), ships.savedEngineIdOf(ship), ships.engineIds())) {
                 records.remove(ship);
                 coreLooks.forget(ship);
+                trips.forget(ship);
                 journals.remove(ship);
                 lastSent.remove(ship);
                 lastFacts.remove(ship);
@@ -5648,16 +5665,17 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         double remaining = leg.map(WarpLeg::remainingMetres).orElse(0.0);
         boolean inSystem = leg.map(WarpLeg::inSystem).orElse(false);
         // ADR-0185: her factor, and her drive's speed read from the whole lane's length (Transwarp's perk).
-        long transit = leg.isPresent() ? drive.transitTicks(remaining, leg.get().distanceMetres()) : 0;
+        long transit = leg.isPresent() ? trips.transit(key, drive.transitTicks(remaining,
+                leg.get().distanceMetres())) : 0;
         if (inSystem) {
             // However short the jump, the tunnel lasts long enough to be seen and the arrival to be prepared.
             transit = Math.max(transit, SYSTEM_TRANSIT_TICKS);
         }
         WarpFacts.DriveFacts driveFacts = new WarpFacts.DriveFacts(drive.coils(), drive.damaged(),
                 drive.chargeWatts(), drive.sustainWatts(), served, drive.coolingMicroPerTick(core.coolingFailed()),
-                drive.heatMicroAtRated(!record.state().inWarp()), leg.isPresent() ? drive.requiredWattTicks(remaining)
-                        : 0, transit, Math.min(coils.topFactor(Warp.Kind.NORMAL, Optional.empty()),
-                                besides.orElse(WarpFactors.MAX)));
+                drive.heatMicroAtRated(!record.state().inWarp()),
+                leg.isPresent() ? trips.charge(key, drive.requiredWattTicks(remaining)) : 0, transit,
+                Math.min(coils.topFactor(Warp.Kind.NORMAL, Optional.empty()), besides.orElse(WarpFactors.MAX)));
         // A gravity well holds an interstellar departure; an in-system jump is how a ship leaves one body for another,
         // so it may start inside a body's approach (the owner's 2026-11-23 request).
         boolean inWell = !inSystem && nav.flatMap(n -> n.originOf(key)).map(origin -> origin

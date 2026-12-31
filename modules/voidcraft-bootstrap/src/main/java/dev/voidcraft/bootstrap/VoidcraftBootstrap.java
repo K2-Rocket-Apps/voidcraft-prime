@@ -4506,6 +4506,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
                             dev.voidcraft.model.warp.Warp.Kind.RIPTIDE, warpOrders))
                     .register(new dev.voidcraft.bootstrap.scenario.WarpScenario(true,
                             dev.voidcraft.model.warp.Warp.Kind.RIPTIDE, warpOrders))
+                    // ADR-0194: across the void to Andromeda by Transwarp, shortened for looking, and in full.
+                    .register(new dev.voidcraft.bootstrap.scenario.WarpScenario(false,
+                            dev.voidcraft.model.warp.Warp.Kind.TRANSWARP, warpOrders,
+                            dev.voidcraft.bootstrap.scenario.WarpScenario.Course.ANDROMEDA))
+                    .register(new dev.voidcraft.bootstrap.scenario.WarpScenario(false,
+                            dev.voidcraft.model.warp.Warp.Kind.TRANSWARP, warpOrders,
+                            dev.voidcraft.bootstrap.scenario.WarpScenario.Course.ANDROMEDA_FULL))
                     // ADR-0187: the chase, from a chaser's bridge, from the quarry's, and flown by the player, by each
                     // drive.
                     .register(new dev.voidcraft.bootstrap.scenario.ChaseScenario(
