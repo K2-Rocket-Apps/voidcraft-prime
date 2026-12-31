@@ -38,7 +38,7 @@ final class TacticalContactSheet {
     }
 
     static int area(double along, double up) {
-        return HullArea.of(along < -1. / 3 ? 0 : along > 1. / 3 ? 2 : 1, up >= 0).ordinal();
+        return HullArea.of(along < -1. / 3 ? 0 : along < 1. / 3 ? 1 : 2, up >= 0).ordinal();
     }
 
     /** Only claim sightings in regions containing currently disclosed positions. */
@@ -47,7 +47,7 @@ final class TacticalContactSheet {
             return 0;
         }
         int mask = 0;
-        boolean across = hull.sizeX() > hull.sizeZ();
+        boolean across = hull.sizeX() >= hull.sizeZ();
         double scale = (double) hull.resolution() / Math.max(hull.sizeX(), hull.sizeZ());
         for (var part : parts) {
             var point = part.detail();

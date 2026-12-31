@@ -66,6 +66,61 @@ final class TacticalReveal {
                 && held >= 0 && held <= 40 && age >= 0 && age <= 40 - held;
     }
 
+    /**
+     * Show where a DEEP report just added coverage. This is a one-shot highlight of the
+     * received cells. It never predicts the next region or changes the scan reading.
+     */
+    static final class Discovery {
+        // Sense.step uses the unfocused first-look rate for each newly found third.
+        private static final double THIRD_MS = 1000 / (.34 * 3);
+        private long contact;
+        private int known, pending, third = -1;
+        private double started;
+
+        void clear() {
+            contact = 0;
+            known = pending = 0;
+            third = -1;
+        }
+
+        boolean following(long token) {
+            return token > 0 && token == contact;
+        }
+
+        private void start(double at) {
+            // Each third has two bits, one per vertical half.
+            third = pending == 0 ? -1 : (31 - Integer.numberOfLeadingZeros(pending)) / 2;
+            started = at;
+        }
+
+        void observe(long token, int regions, long now) {
+            if (token <= 0 || token != contact) {
+                clear();
+                contact = token;
+                known = regions;
+                return;
+            }
+            position(now);
+            pending = (pending | (regions & ~known)) & regions;
+            known = regions;
+            if (third < 0 || (pending & (3 << (2 * third))) == 0) {
+                start(now);
+            }
+        }
+
+        double position(long now) {
+            while (third >= 0 && now >= started) {
+                double phase = (now - started) / THIRD_MS;
+                if (phase < 1) {
+                    return (2 * third - 1 - 2 * phase) / 3;
+                }
+                pending &= ~(3 << (2 * third));
+                start(started + THIRD_MS);
+            }
+            return Double.NaN;
+        }
+    }
+
     /** Tac.scanline travels from the bow to the centre at BASIC, then to the stern at BETTER. */
     static double scanPlane(long wanted, ContactProjection report, List<ScanProgressProjection> progress, int held) {
         if (report == null || !current(wanted, report.token().value(), report.state(), report.ageTicks(), held)) {

@@ -694,11 +694,20 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
       on lost disclosure and never changes the reported face charge.
 - [ ] Capture a BETTER scan through DEEP. The sheet now tracks the
       matching seat report, with depth-tested edges and four inner rays.
-      Check the client packet cadence for visible stepping. There is no
-      zone progress in ScanProgressProjection, so the separate DEEP zone
-      sweep still needs a real source. Do not infer it from absent parts.
+      Check the client packet cadence for visible stepping.
       Source calculations matched 192 hull dimensions and 24,024 plane
       positions. Java and paired in-game verification are pending.
+- [ ] Compare the DEEP light with Tac.scanline and Sense.step on first
+      discovery, multiple batches and retraction. The seat receives a
+      set of confirmed subsystem cells and no continuous per-zone clock.
+      The thin outline highlights newly covered thirds once, at the
+      demo's unfocused first-look rate. It makes no claim about scan
+      completion, future cells or unseen zones. The display follows the
+      server's longer horizontal axis, including X on a tie. Check the
+      change in direction on a wide ship and the handoff to the next
+      third in a recording. The timing calculation matched all 4,096
+      coverage changes across 213,031 sampled positions. Java execution
+      and comparison with the demo are pending.
 
 - [ ] Verify the Tactical lock and tags in motion. Compare the first 340 ms
       of corner rotation, the 300–620 ms rim, the 350 ms line from the last

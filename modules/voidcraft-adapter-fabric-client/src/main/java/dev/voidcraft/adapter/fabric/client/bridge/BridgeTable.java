@@ -13,6 +13,7 @@ import dev.voidcraft.client.tactical.holo.WeaponFamily;
 import dev.voidcraft.contract.sensor.ContactProjection;
 import dev.voidcraft.contract.sensor.HullSilhouetteProjection;
 import dev.voidcraft.model.firecontrol.FireOutcome;
+import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.targeting.AimSpec;
 import dev.voidcraft.model.targeting.TargetGroup;
 import java.util.IdentityHashMap;
@@ -25,6 +26,7 @@ final class BridgeTable {
     private final double[] a = new double[4], b = new double[4], c = new double[4], d = new double[4];
     private long token = -1, born;
     final TacticalReveal reveal = new TacticalReveal();
+    private final TacticalReveal.Discovery discovery = new TacticalReveal.Discovery();
     boolean warming;
     private BridgeGlass g;
     private HoloCam camera;
@@ -125,6 +127,7 @@ final class BridgeTable {
         if (token > 0 && (!frame.seatDesignates() || frame.designated.token().value() != token
                 || HullSilhouetteClientState.shown(frame.designated.token(), frame.science).isEmpty())) {
             token = -1;
+            discovery.clear();
             releaseSurface();
             impacts.reset();
         }
@@ -711,6 +714,7 @@ final class BridgeTable {
         }
         boolean changed = next != token;
         if (changed) {
+            discovery.clear();
             surveyPulse.observe(-1, 0, f.displayMs);
             token = next;
             born = last = f.displayMs - reveal.lead(next, f.nowMs, f.config.motionReduced());
@@ -886,13 +890,6 @@ final class BridgeTable {
                 }
                 components.draw(g, camera, centreX, centreY, surface.unit, .65);
             }
-            if (!own && !f.foreignTarget && f.science.isPresent()) {
-                double plane = TacticalReveal.scanPlane(token, TargetDesk.contact(f),
-                        f.science.get().progress(), f.reportHeldTicks);
-                if (Double.isFinite(plane)) {
-                    scanSheet(depth, surface.bound[2] * plane, scale);
-                }
-            }
             // The voxel shader lights only the exposed cut edge. The shield stays at its full radius.
             double[] bank = own ? HoloDefensePage.charges(f) : null;
             if (bank != null) {
@@ -907,6 +904,11 @@ final class BridgeTable {
                 var report = TargetDesk.contact(f);
                 boolean fresh = report != null && !f.foreignTarget && TacticalReveal.current(token,
                         report.token().value(), report.state(), report.ageTicks(), f.reportHeldTicks);
+                if (fresh && target != null) {
+                    scan(f, report, target.silhouette(), inventory != previous, depth, scale);
+                } else {
+                    discovery.clear();
+                }
                 Presence presence = fresh ? f.target.readings().shield().presence() : Presence.UNKNOWN;
                 charged = presence == Presence.RAISED;
                 bubble = targetGlow(presence, aimed || screen.tab == 1 || screen.tab == 3, bubble, dt,
@@ -956,29 +958,48 @@ final class BridgeTable {
         return reset ? goal : previous + (goal - previous) * (1 - Math.exp(-5 * dt));
     }
 
-    private void scanSheet(boolean depth, double z, double scale) {
-        double x = surface.bound[0] + .06, y = surface.bound[1] + .06;
+    private void scan(TacticalHoloFrame f, ContactProjection report, HullSilhouetteProjection hull,
+            boolean updated, boolean depth, double scale) {
+        boolean deep = report.tier() == ScanTier.DEEP;
+        if (deep && (f.config.motionReduced() || f.config.flashReduced())) {
+            discovery.clear();
+            return;
+        }
+        if (!deep || updated || !discovery.following(token)) {
+            discovery.observe(token, deep ? TacticalContactSheet.regions(hull, inventory) : 0, f.displayMs);
+        }
+        double plane = deep ? discovery.position(f.displayMs)
+                : TacticalReveal.scanPlane(token, report, f.science.orElseThrow().progress(), f.reportHeldTicks);
+        if (!Double.isFinite(plane)) {
+            return;
+        }
+        boolean across = deep && hull.sizeX() >= hull.sizeZ();
+        double at = surface.bound[across ? 0 : 2] * plane;
         // Use the same depth-tested rays as the projector. Keep a flat pass during a shader reload.
         var program = BridgePrograms.RISE.shader();
         if (program == null || program.getUniform("Pose") == null) {
             g.pass(BridgePrograms.SCAN);
-            scanLines(null, x, y, z, scale);
+            scanLines(null, across, at, deep, scale);
         } else {
-            lights(depth, buffer -> scanLines(buffer, x, y, z, scale));
+            lights(depth, buffer -> scanLines(buffer, across, at, deep, scale));
         }
     }
 
-    private void scanLines(BufferBuilder buffer, double x, double y, double z, double scale) {
-        for (int i = 0; i < 8; i++) {
+    private void scanLines(BufferBuilder buffer, boolean across, double at, boolean deep, double scale) {
+        double x = surface.bound[across ? 2 : 0] + .06, y = surface.bound[1] + .06;
+        int colour = deep ? 0x7ff0ff : CYAN;
+        for (int i = 0; i < (deep ? 4 : 8); i++) {
             boolean edge = i < 4;
             double ax = i == 1 || i == 2 ? x : -x, bx = i == 2 || i == 3 ? -x : x;
             double ay = edge ? (i < 2 ? -y : y) : y * ((i - 3) * .4 - 1);
             double by = i == 1 || i == 3 ? -ay : ay;
-            double alpha = edge ? .9 : .36;
+            double alpha = deep ? .3 : edge ? .9 : .36;
+            double x0 = across ? at : ax, x1 = across ? at : bx;
+            double z0 = across ? ax : at, z1 = across ? bx : at;
             if (buffer == null) {
-                line(ax, ay, z, bx, by, z, CYAN, alpha, edge ? 1.35 : .52);
+                line(x0, ay, z0, x1, by, z1, colour, alpha, edge ? 1.35 : .52);
             } else {
-                light(buffer, ax, ay, z, bx, by, z, (edge ? .012 : .004) / scale, CYAN, alpha);
+                light(buffer, x0, ay, z0, x1, by, z1, (edge ? .012 : .004) / scale, colour, alpha);
             }
         }
     }

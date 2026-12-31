@@ -71,6 +71,51 @@ class TacticalSegmentTest {
     }
 
     @Test
+    void deepRevealCrossesOnlyNewlyDisclosedThirdsAndNeverLoops() {
+        var light = new TacticalReveal.Discovery();
+        light.observe(5, 3, 100);
+        assertTrue(Double.isNaN(light.position(200)));
+        light.observe(5, 3 | 4 | 16 | 32, 300);
+        assertEquals(1, light.position(300), 1e-8);
+        assertEquals(.66, light.position(800), 1e-8);
+        light.observe(5, 3 | 4 | 16 | 32, 810);
+        assertEquals(.32, light.position(1300), 1e-8);
+        assertTrue(Double.isNaN(light.position(2300)));
+        light.observe(5, 3 | 4 | 16 | 32, 2400);
+        assertTrue(Double.isNaN(light.position(2400)));
+    }
+
+    @Test
+    void aSecondBatchDoesNotRestartTheCurrentThird() {
+        var light = new TacticalReveal.Discovery();
+        light.observe(5, 0, 0);
+        light.observe(5, 4, 100);
+        light.observe(5, 4 | 32, 450);
+        assertEquals(-.0066666667, light.position(600), 1e-8);
+        assertEquals(.9866666667, light.position(1100), 1e-8);
+        assertTrue(Double.isNaN(light.position(2100)));
+    }
+
+    @Test
+    void deepRevealCancelsOnWithdrawalOrTargetChange() {
+        var light = new TacticalReveal.Discovery();
+        light.observe(5, 0, 100);
+        light.observe(5, 1, 120);
+        assertEquals(-1. / 3, light.position(120), 1e-8);
+        light.observe(5, 0, 140);
+        assertTrue(Double.isNaN(light.position(140)));
+        light.observe(5, 2, 160);
+        light.observe(6, 2, 180);
+        assertTrue(Double.isNaN(light.position(180)));
+        light.observe(6, 6, 200);
+        assertEquals(1. / 3, light.position(200), 1e-8);
+        light.clear();
+        assertTrue(Double.isNaN(light.position(220)));
+        light.observe(6, 6, 240);
+        assertTrue(Double.isNaN(light.position(240)));
+    }
+
+    @Test
     void aConfirmedLoweringFadesButUnknownShieldsAndNewTargetsDoNotCarryAfterglow() {
         assertEquals(.3, BridgeTable.targetGlow(Presence.RAISED, false, 0, .1, true), 1e-9);
         assertEquals(.1, BridgeTable.targetGlow(Presence.RAISED, true, 0, .1, true), 1e-9);
@@ -199,6 +244,11 @@ class TacticalSegmentTest {
         var another = new TargetDesk.Part(0, SubsystemClass.POWER_PLANT, -1,
                 new DisclosedValue.Vector(11, 20, 19, 1));
         assertEquals(2, TacticalContactSheet.regions(hull, java.util.List.of(observed)));
+        var square = new HullSilhouetteProjection(new ContactToken(4), 16, 5, 16, new java.util.BitSet(),
+                List.of(marker));
+        assertEquals(2, TacticalContactSheet.regions(square, List.of(observed)));
+        assertEquals(2, TacticalContactSheet.area(-1. / 3, -.1));
+        assertEquals(4, TacticalContactSheet.area(1. / 3, -.1));
         assertEquals(0, TacticalContactSheet.regions(hull, java.util.List.of(another)));
         assertEquals(0, TacticalContactSheet.regions(null, java.util.List.of(observed)));
         assertEquals(0, TacticalContactSheet.regions(hull, java.util.List.of()));
