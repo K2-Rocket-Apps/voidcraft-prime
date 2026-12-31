@@ -3,7 +3,7 @@ package dev.voidcraft.bootstrap.bridge;
 import dev.voidcraft.adapter.fabric.bridge.BridgeReadoutSend;
 import dev.voidcraft.adapter.fabric.systems.ShipSystemsSend;
 import dev.voidcraft.adapter.fabric.tactical.TacticalReadinessSend;
-import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.bootstrap.engine.EngineShipIds;
 import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
 import dev.voidcraft.contract.bridge.TowState;
 import dev.voidcraft.contract.systems.ShipSystemsProjection;
@@ -92,7 +92,7 @@ import net.minecraft.server.level.ServerPlayer;
 public final class BridgeReadoutReplicationHook {
 
     private final MinecraftServer server;
-    private final VsShipAdapter ships;
+    private final EngineShipIds ships;
     private final StationProtocol stations;
     private final BridgeReadoutSources sources;
     private final BridgeReadoutCoordinator coordinator = new BridgeReadoutCoordinator();
@@ -138,7 +138,7 @@ public final class BridgeReadoutReplicationHook {
      */
     public BridgeReadoutReplicationHook(
             MinecraftServer server,
-            VsShipAdapter ships,
+            EngineShipIds ships,
             StationProtocol stations,
             BridgeAlertSystem alerts,
             HelmSystem helm,

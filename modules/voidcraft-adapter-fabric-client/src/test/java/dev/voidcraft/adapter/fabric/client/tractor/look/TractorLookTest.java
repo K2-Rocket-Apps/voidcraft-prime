@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voidcraft.adapter.vs.client.defense.VsShipHide;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.client.tractor.TractorBeamEffects.Beam;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.tractor.TractorBeamPhase;
@@ -26,13 +26,13 @@ class TractorLookTest {
 
     @AfterEach
     void nothingHidden() {
-        VsShipHide.install(ship -> false, () -> false);
+        ClientShips.engine().hideShips(ship -> false, () -> false);
         TractorLook.begin("none", 0.0, List.of());
     }
 
     @Test
     void aBeamFromOrToAShipHiddenFromThisPlayerIsKnownToNoOneHere() {
-        VsShipHide.install(ship -> ship == 7L);
+        ClientShips.engine().hideShips(ship -> ship == 7L, () -> true);
         TractorLook.begin(WORLD, 10.0, List.of(beam(7L, 1L), beam(2L, 7L), beam(3L, 4L)));
         assertEquals(List.of(3L), TractorLook.lives().stream().map(BeamLives.Life::source).toList());
     }
@@ -44,9 +44,9 @@ class TractorLookTest {
         TractorLook.begin(WORLD, 10.0, List.of(beam(7L, 1L)));
         film.follow(TractorCameraKeeper.pair(TractorLook.lives(), 7L, 1L));
         assertFalse(film.hidden());
-        VsShipHide.install(ship -> ship == 1L);
+        ClientShips.engine().hideShips(ship -> ship == 1L, () -> true);
         assertTrue(film.hidden());
-        VsShipHide.install(ship -> ship == 7L);
+        ClientShips.engine().hideShips(ship -> ship == 7L, () -> true);
         assertTrue(film.hidden());
     }
 

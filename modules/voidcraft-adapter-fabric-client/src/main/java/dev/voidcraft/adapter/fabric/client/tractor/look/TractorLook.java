@@ -1,12 +1,11 @@
 package dev.voidcraft.adapter.fabric.client.tractor.look;
 
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.client.space.SkyProjectionClientState;
 import dev.voidcraft.adapter.fabric.space.SpaceDimension;
-import dev.voidcraft.adapter.vs.client.defense.VsShipHide;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
-import dev.voidcraft.adapter.vs.client.tractor.TractorBeamGeometry;
 import dev.voidcraft.client.space.SunVisibility;
 import dev.voidcraft.client.tractor.TractorBeamEffects;
+import dev.voidcraft.client.tractor.TractorBeamGeometry;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.tractor.TractorBeamStyle;
@@ -60,8 +59,8 @@ public final class TractorLook {
         List<EmitterSparks.Sprite> sprites = new ArrayList<>();
         for (BeamLives.Life life : shown) {
             long target = life.sample().targetId();
-            Optional<Matrix4dc> source = VsClientShipTransforms.renderShipToWorld(level, life.source());
-            Optional<Matrix4dc> held = VsClientShipTransforms.renderShipToWorld(level, target);
+            Optional<Matrix4dc> source = ClientShips.engine().renderShipToWorld(level, life.source());
+            Optional<Matrix4dc> held = ClientShips.engine().renderShipToWorld(level, target);
             if (source.isEmpty() || held.isEmpty()) {
                 // A ship is gone for one frame while the client loads it.
                 continue;
@@ -100,7 +99,7 @@ public final class TractorLook {
             sprites.addAll(sparks.sprites());
             for (BeamSparks.Shine shine : sparks.shines()) {
                 BeamPainter.Hull hull = shine.grip() == null ? null
-                        : VsClientShipTransforms.blockExtent(level, target).map(extent -> hull(held.get(), camera,
+                        : ClientShips.engine().blockExtent(level, target).map(extent -> hull(held.get(), camera,
                                 life.sample().attachment(), extent)).orElse(null);
                 lights.add(new BeamPainter.Lit(shine, hull));
             }
@@ -155,8 +154,8 @@ public final class TractorLook {
         }
         EmitterViews.begin(seconds);
         // ADR-0148: nothing here knows of a beam from or to a ship hidden from this player.
-        shown = LIVES.now(seconds, beams).stream().filter(life -> !VsShipHide.hides(life.source())
-                && !VsShipHide.hides(life.sample().targetId())).toList();
+        shown = LIVES.now(seconds, beams).stream().filter(life -> !ClientShips.engine().hides(life.source())
+                && !ClientShips.engine().hides(life.sample().targetId())).toList();
     }
 
     /** Draws the metal of the emitters the game's pass over block entities came by. */
@@ -188,7 +187,7 @@ public final class TractorLook {
 
     /** How wide a ship is: the middle of her three measures, so neither her mast nor her length counts. */
     private static double wide(ClientLevel level, long ship) {
-        Optional<BlockRegion> extent = VsClientShipTransforms.blockExtent(level, ship);
+        Optional<BlockRegion> extent = ClientShips.engine().blockExtent(level, ship);
         return extent.map(region -> middle(region.max().x() - region.min().x() + 1.0,
                 region.max().y() - region.min().y() + 1.0, region.max().z() - region.min().z() + 1.0)).orElse(16.0);
     }

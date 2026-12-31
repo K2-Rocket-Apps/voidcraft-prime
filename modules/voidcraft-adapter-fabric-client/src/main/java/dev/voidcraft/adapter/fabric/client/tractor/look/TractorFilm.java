@@ -1,11 +1,10 @@
 package dev.voidcraft.adapter.fabric.client.tractor.look;
 
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.client.tractor.look.BeamLives.Life;
 import dev.voidcraft.adapter.fabric.client.tractor.look.TractorCameraKeeper.Pair;
 import dev.voidcraft.adapter.fabric.client.tractor.look.TractorShots.Angle;
 import dev.voidcraft.adapter.fabric.client.tractor.look.TractorShots.Shot;
-import dev.voidcraft.adapter.vs.client.defense.VsShipHide;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.ModelPoint;
 import java.util.List;
@@ -126,7 +125,8 @@ final class TractorFilm {
 
     /** @return whether it is about a ship this player may not know of (ADR-0148) */
     boolean hidden() {
-        return track != null && (VsShipHide.hides(track.source()) || VsShipHide.hides(track.target()));
+        return track != null && (ClientShips.engine().hides(track.source())
+                || ClientShips.engine().hides(track.target()));
     }
 
     /** @return whether both ships can be found now */
@@ -210,10 +210,10 @@ final class TractorFilm {
 
     /** The two ships where this frame draws them; nothing while either cannot be found. */
     private static Optional<TractorShots.Scene> scene(ClientLevel level, Track of) {
-        Optional<Matrix4dc> source = VsClientShipTransforms.renderShipToWorld(level, of.source());
-        Optional<Matrix4dc> target = VsClientShipTransforms.renderShipToWorld(level, of.target());
-        Optional<BlockRegion> holder = VsClientShipTransforms.blockExtent(level, of.source());
-        Optional<BlockRegion> held = VsClientShipTransforms.blockExtent(level, of.target());
+        Optional<Matrix4dc> source = ClientShips.engine().renderShipToWorld(level, of.source());
+        Optional<Matrix4dc> target = ClientShips.engine().renderShipToWorld(level, of.target());
+        Optional<BlockRegion> holder = ClientShips.engine().blockExtent(level, of.source());
+        Optional<BlockRegion> held = ClientShips.engine().blockExtent(level, of.target());
         if (source.isEmpty() || target.isEmpty() || holder.isEmpty() || held.isEmpty()) {
             return Optional.empty();
         }

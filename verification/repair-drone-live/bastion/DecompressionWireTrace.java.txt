@@ -1,8 +1,9 @@
 package dev.voidcraft.evidence.drone.mixin;
 
 import dev.voidcraft.adapter.fabric.atmosphere.DecompressionStatePacket;
-import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.bootstrap.atmosphere.DecompressionReplicationHook;
+import dev.voidcraft.bootstrap.engine.EngineShipIds;
+import dev.voidcraft.bootstrap.engine.ShipApi;
 import dev.voidcraft.contract.component.ObserverRelation;
 import dev.voidcraft.evidence.drone.WitnessSelection;
 import dev.voidcraft.model.atmosphere.DecompressionShipView;
@@ -28,7 +29,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** Encodes the real carrier's Damage Control projection even on a headless test server. */
 @Mixin(value = DecompressionReplicationHook.class, remap = false)
 abstract class DecompressionWireTrace {
-    @Shadow @Final private VsShipAdapter ships;
+    @Shadow @Final private EngineShipIds ships;
     @Shadow protected abstract Optional<DecompressionShipView> mergedView(ShipKey ship);
     @Unique private final DecompressionProjector witnessProjector = new DecompressionProjector();
     @Unique private BufferedWriter wireEvidence;
@@ -36,7 +37,7 @@ abstract class DecompressionWireTrace {
     @Inject(method = "publish", at = @At("RETURN"))
     private void witness(Iterable<ShipHandle> activeShips, CallbackInfo ci) {
         ShipKey ship = WitnessSelection.active;
-        long tick = ships.tick().tick();
+        long tick = ((ShipApi) ships).tick().tick();
         if (ship == null || tick % 20 != 0 || ships.engineIdFor(ship).isEmpty()) {
             return;
         }

@@ -9,16 +9,16 @@ import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.render.LightLayer;
-import dev.voidcraft.adapter.fabric.tractor.TractorRegistrations;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.client.tractor.look.EmitterTold;
 import dev.voidcraft.adapter.fabric.client.tractor.look.TractorBeats;
 import dev.voidcraft.adapter.fabric.client.tractor.look.TractorLive;
 import dev.voidcraft.adapter.fabric.client.tractor.look.TractorLook;
 import dev.voidcraft.adapter.fabric.client.tractor.look.TractorShaders;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
-import dev.voidcraft.adapter.vs.client.tractor.TractorBeamGeometry;
+import dev.voidcraft.adapter.fabric.tractor.TractorRegistrations;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.tractor.TractorBeamEffects;
+import dev.voidcraft.client.tractor.TractorBeamGeometry;
 import dev.voidcraft.model.tractor.TractorBeamStyle;
 import java.util.ArrayList;
 import java.util.List;
@@ -115,13 +115,13 @@ public final class TractorBeamRenderer {
         Vector3d viewpoint = new Vector3d(camera.x, camera.y, camera.z);
         List<TractorBeamGeometry.Quad> quads = new ArrayList<>(TractorBeamStyle.MAX_QUADS_PER_FRAME);
         for (TractorBeamEffects.Beam beam : beams) {
-            if (dev.voidcraft.adapter.vs.client.defense.VsShipHide.hides(beam.sourceId())) {
+            if (ClientShips.engine().hides(beam.sourceId())) {
                 // ADR-0148: a beam from a ship hidden from this player is not drawn.
                 continue;
             }
-            Optional<Matrix4dc> source = VsClientShipTransforms.renderShipToWorld(context.world(), beam.sourceId());
+            Optional<Matrix4dc> source = ClientShips.engine().renderShipToWorld(context.world(), beam.sourceId());
             Optional<Matrix4dc> target =
-                    VsClientShipTransforms.renderShipToWorld(context.world(), beam.sample().targetId());
+                    ClientShips.engine().renderShipToWorld(context.world(), beam.sample().targetId());
             if (source.isEmpty() || target.isEmpty()) {
                 continue;
             }

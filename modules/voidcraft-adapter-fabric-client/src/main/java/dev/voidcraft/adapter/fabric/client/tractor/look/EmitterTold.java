@@ -1,7 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.tractor.look;
 
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.client.tractor.TractorEmitterClientState;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.tractor.TractorEmitterStates;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.tractor.TractorEmitterPhase;
@@ -33,7 +33,7 @@ public final class EmitterTold {
         }
         BlockPos pos = emitter.getBlockPos();
         // On a ship the block entity stands in the shipyard, so its position is the cell the server names.
-        Optional<Long> ship = VsClientShipTransforms.shipOwningPlacedBlock(emitter.getLevel(), pos);
+        Optional<Long> ship = ClientShips.engine().shipOwningPlacedBlock(emitter.getLevel(), pos);
         if (ship.isEmpty()) {
             return COLD;
         }

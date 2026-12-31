@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.vs.client.warp;
 
+import dev.voidcraft.contract.warp.WarpRenderMotion;
 import org.joml.Matrix4d;
 import org.joml.Quaterniond;
 import org.joml.Quaterniondc;
@@ -7,13 +8,13 @@ import org.joml.Vector3d;
 import org.joml.Vector3dc;
 
 /**
- * The one transform a warp render motion gives a hull ({@link VsWarpRenderMotion.Motion#at}'s six numbers), in plain
+ * The one transform a warp render motion gives a hull ({@link WarpRenderMotion#at}'s six numbers), in plain
  * JOML: shared by the engine's own ships ({@link VsWarpRenderMotion}, through Valkyrien Skies' transform) and by the
  * far hulls of Issue #999, so the two draw a warping ship the same way.
  *
  * <p>A body placed at {@code position}, turned by {@code rotation} and scaled by {@code scaling} about its model point
  * {@code pivot} ({@code T(position) R S T(-pivot)}, the engine's ship-to-world) is drawn, under offsets
- * {@code o = {right, up, along, stretch, shown, roll}}, with
+ * {@code o = {port, up, bow, stretch, shown, roll}}, with
  * <pre>T(position + R (S o)) R Rz(roll) S' Sz(stretch) T(-pivot)</pre>
  * where {@code S'} is {@code S}, or {@code S} shrunk to a ten-thousandth when she is hidden, and {@code Sz} stretches
  * along her model {@code z} (her bow) about the pivot, only while she is shown and the stretch differs from 1. The
@@ -29,7 +30,7 @@ public final class WarpRenderMatrix {
 
     /** @return whether the offsets draw her: {@code o[4] > 0.5}, or no such entry */
     public static boolean shown(double[] o) {
-        return o.length <= 4 || o[4] > 0.5;
+        return WarpRenderMotion.shown(o);
     }
 
     /** @return her stretch along her bow, at least 0.05 */

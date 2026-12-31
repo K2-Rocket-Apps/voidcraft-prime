@@ -4,12 +4,9 @@ import dev.voidcraft.adapter.fabric.tractor.TractorBeamBroadcast;
 import dev.voidcraft.adapter.fabric.tractor.TractorBeamPacket;
 import dev.voidcraft.adapter.fabric.tractor.TractorEmitterBroadcast;
 import dev.voidcraft.adapter.fabric.tractor.TractorEmitterStatePacket;
+import dev.voidcraft.bootstrap.engine.ReplicatedShips;
 import dev.voidcraft.domain.tractor.TractorGroupEvent;
 import dev.voidcraft.domain.tractor.TractorGroupHook;
-import dev.voidcraft.model.tractor.TractorEmitterSample;
-import dev.voidcraft.model.tractor.TractorGroupCue;
-import dev.voidcraft.replication.tractor.TractorEmitterPublisher;
-import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.domain.tractor.TractorLinkHook;
 import dev.voidcraft.domain.tractor.TractorSystem;
 import dev.voidcraft.model.fault.ShipResult;
@@ -19,9 +16,12 @@ import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.model.tractor.TractorBeamSample;
+import dev.voidcraft.model.tractor.TractorEmitterSample;
+import dev.voidcraft.model.tractor.TractorGroupCue;
 import dev.voidcraft.replication.tractor.TractorBeamCoordinator;
 import dev.voidcraft.replication.tractor.TractorBeamProjector;
 import dev.voidcraft.replication.tractor.TractorBeamVisual;
+import dev.voidcraft.replication.tractor.TractorEmitterPublisher;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -43,7 +43,7 @@ import net.minecraft.server.MinecraftServer;
 public final class TractorBeamBroadcastHook implements TractorLinkHook, TractorGroupHook {
 
     private final MinecraftServer server;
-    private final VsShipAdapter ships;
+    private final ReplicatedShips ships;
     private final TractorSystem tractors;
     private final TractorBeamCoordinator coordinator = new TractorBeamCoordinator();
     private final TractorEmitterPublisher emitterPublisher = new TractorEmitterPublisher();
@@ -56,7 +56,7 @@ public final class TractorBeamBroadcastHook implements TractorLinkHook, TractorG
      * @param ships the adapter that owns the {@code ShipKey}-to-engine-id mapping and frames
      * @param tractors the authoritative tractor system
      */
-    public TractorBeamBroadcastHook(MinecraftServer server, VsShipAdapter ships, TractorSystem tractors) {
+    public TractorBeamBroadcastHook(MinecraftServer server, ReplicatedShips ships, TractorSystem tractors) {
         this.server = Objects.requireNonNull(server, "server");
         this.ships = Objects.requireNonNull(ships, "ships");
         this.tractors = Objects.requireNonNull(tractors, "tractors");

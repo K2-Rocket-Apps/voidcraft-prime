@@ -1,7 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlock;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.client.schematic.hologram.HullVoxels;
 import dev.voidcraft.model.space.BlockRegion;
 import java.util.ArrayList;
@@ -100,7 +100,7 @@ public final class ShipMonitorHull {
         pruneTick = tick;
         MONITOR_OWNERS.entrySet().removeIf(owner -> !monitorStillPresent(level, owner.getKey()));
         ENTRIES.entrySet().removeIf(entry -> !MONITOR_OWNERS.containsValue(entry.getKey())
-                || VsClientShipTransforms.blockExtent(level, entry.getKey())
+                || ClientShips.engine().blockExtent(level, entry.getKey())
                         .filter(entry.getValue().extent::equals).isEmpty());
         MONITOR_OWNERS.values().removeIf(shipId -> !ENTRIES.containsKey(shipId));
     }
@@ -128,7 +128,7 @@ public final class ShipMonitorHull {
             cachedLevel = level;
         }
         prune(level);
-        Optional<Long> owner = VsClientShipTransforms.shipOwningPlacedBlock(level, console);
+        Optional<Long> owner = ClientShips.engine().shipOwningPlacedBlock(level, console);
         if (owner.isEmpty()) {
             Long previous = MONITOR_OWNERS.remove(console);
             if (previous != null) {
@@ -144,7 +144,7 @@ public final class ShipMonitorHull {
         if (MONITOR_OWNERS.size() > MAX_TRACKED_MONITORS) {
             MONITOR_OWNERS.remove(MONITOR_OWNERS.keySet().iterator().next());
         }
-        Optional<BlockRegion> extent = VsClientShipTransforms.blockExtent(level, shipId);
+        Optional<BlockRegion> extent = ClientShips.engine().blockExtent(level, shipId);
         if (extent.isEmpty()) {
             ENTRIES.remove(shipId);
             return new Snapshot(shipId, 0, Status.LOADING, List.of(), 0, 0, 0, 0);

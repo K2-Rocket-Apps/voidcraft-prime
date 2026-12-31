@@ -1,7 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.tractor;
 
 import dev.voidcraft.adapter.fabric.tractor.TractorBeamPacket;
-import dev.voidcraft.client.tractor.TractorBeamEffects;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;

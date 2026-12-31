@@ -1,15 +1,14 @@
 package dev.voidcraft.adapter.fabric.client.audio;
 
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.client.tractor.TractorBeamClientState;
 import dev.voidcraft.adapter.fabric.client.tractor.TractorEmitterClientState;
-import dev.voidcraft.adapter.vs.client.defense.VsShipHide;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
-import dev.voidcraft.adapter.vs.client.tractor.TractorBeamGeometry;
 import dev.voidcraft.client.audio.CombatAudio;
 import dev.voidcraft.client.audio.CuePlay;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.tractor.TractorBeamEffects;
+import dev.voidcraft.client.tractor.TractorBeamGeometry;
 import dev.voidcraft.client.tractor.TractorSoundCues;
 import dev.voidcraft.client.tractor.TractorSoundCues.Sound;
 import dev.voidcraft.model.space.BlockCell;
@@ -41,7 +40,7 @@ public final class TractorSoundClient {
         TractorEmitterClientState.onEmitters(TractorSoundClient::emitters);
         TractorEmitterClientState.cues().subscribe(heard -> {
             Minecraft client = Minecraft.getInstance();
-            play(client, CUES.cue(heard.cue(), VsShipHide::hides, TractorEmitterClientState.tick()));
+            play(client, CUES.cue(heard.cue(), ClientShips.engine()::hides, TractorEmitterClientState.tick()));
         });
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> client.execute(CUES::reset));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(CUES::reset));
@@ -49,7 +48,7 @@ public final class TractorSoundClient {
 
     private static void emitters(long ship, Map<BlockCell, TractorEmitterSample> before,
             List<TractorEmitterSample> now) {
-        play(Minecraft.getInstance(), CUES.emitters(ship, before, now, VsShipHide.hides(ship),
+        play(Minecraft.getInstance(), CUES.emitters(ship, before, now, ClientShips.engine().hides(ship),
                 TractorEmitterClientState.tick()));
     }
 
@@ -59,7 +58,7 @@ public final class TractorSoundClient {
             return;
         }
         play(client, CUES.due(TractorEmitterClientState.tick(), (ship, cell) -> TractorEmitterClientState.emitters()
-                .phaseOf(ship, cell, TractorEmitterClientState.tick()).beamOut(), VsShipHide::hides));
+                .phaseOf(ship, cell, TractorEmitterClientState.tick()).beamOut(), ClientShips.engine()::hides));
     }
 
     private static void play(Minecraft client, List<Sound> sounds) {
@@ -84,7 +83,7 @@ public final class TractorSoundClient {
     }
 
     private static Optional<Vector3d> where(Minecraft client, Sound sound, Vector3d listener) {
-        Optional<Matrix4dc> source = VsClientShipTransforms.renderShipToWorld(client.level, sound.sourceId());
+        Optional<Matrix4dc> source = ClientShips.engine().renderShipToWorld(client.level, sound.sourceId());
         if (source.isEmpty()) {
             return Optional.empty();
         }
@@ -98,7 +97,7 @@ public final class TractorSoundClient {
             if (beam.sourceId() != sound.sourceId() || !beam.sample().emitter().equals(emitter)) {
                 continue;
             }
-            Optional<Matrix4dc> target = VsClientShipTransforms.renderShipToWorld(client.level,
+            Optional<Matrix4dc> target = ClientShips.engine().renderShipToWorld(client.level,
                     beam.sample().targetId());
             if (target.isEmpty()) {
                 break;

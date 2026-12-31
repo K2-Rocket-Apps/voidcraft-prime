@@ -185,12 +185,6 @@ class WarpLifetimeTest {
     }
 
     @Test
-    void theServerAndTheClientTakeTheSameDistanceForATeleport() {
-        assertEquals(dev.voidcraft.adapter.vs.client.drag.VsClientDragGuard.TELEPORT_METRES,
-                dev.voidcraft.adapter.vs.VsEntityDragging.TELEPORT_METRES);
-    }
-
-    @Test
     void insideHerHullIsNoDistanceOutsideIt() {
         assertEquals(0, WarpRuntime.outside(HULL, new ModelPoint(5, 5, 5)), 1e-9);
         assertEquals(0, WarpRuntime.outside(HULL, new ModelPoint(20, 10, 60)), 1e-9, "her far faces");

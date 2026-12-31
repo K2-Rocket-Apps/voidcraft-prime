@@ -1,7 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.tractor.look;
 
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.client.tractor.TractorEmitterClientState;
-import dev.voidcraft.adapter.vs.client.defense.VsShipHide;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.tractor.TractorFaultCode;
@@ -37,7 +37,7 @@ public final class TractorBeats {
         if (unsubscribe != null) {
             return;
         }
-        unsubscribe = TractorEmitterClientState.cues().subscribe(heard -> of(heard.cue(), VsShipHide::hides)
+        unsubscribe = TractorEmitterClientState.cues().subscribe(heard -> of(heard.cue(), ClientShips.engine()::hides)
                 .ifPresent(told -> TractorCamera.beat(told.beat(), told.source(), told.lead(), told.target())));
     }
 

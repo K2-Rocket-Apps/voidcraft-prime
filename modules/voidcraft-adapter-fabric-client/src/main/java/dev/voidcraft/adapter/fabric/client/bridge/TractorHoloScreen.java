@@ -6,8 +6,8 @@ import dev.voidcraft.adapter.fabric.bridge.OperationsConsoleMenu;
 import dev.voidcraft.adapter.fabric.client.alert.ShipAlertClientState;
 import dev.voidcraft.adapter.fabric.client.alert.ShipAlertDrawing;
 import dev.voidcraft.adapter.fabric.client.bridge.TractorHoloPage.Hit;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.client.tractor.look.TractorLive;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.alert.ShipAlertPresentation;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.tactical.holo.HoloLayout;
@@ -20,7 +20,6 @@ import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
-import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import org.lwjgl.glfw.GLFW;
 
@@ -110,7 +109,7 @@ final class TractorHoloScreen extends AbstractContainerScreen<OperationsConsoleM
     }
 
     private ShipAlertPresentation.Row newestAlert(AccessibilityConfig config) {
-        return minecraft.player == null ? null : VsClientShipTransforms.shipCarrying(minecraft.player)
+        return minecraft.player == null ? null : ClientShips.engine().shipCarrying(minecraft.player)
                 .flatMap(ship -> ShipAlertClientState.display(ship, 1))
                 .map(shown -> alerts.frame(shown, config, ShipAlertClientState.tick()).rows())
                 .filter(rows -> !rows.isEmpty()).map(rows -> rows.get(0)).orElse(null);

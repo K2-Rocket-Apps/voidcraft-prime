@@ -2,13 +2,14 @@ package dev.voidcraft.adapter.fabric.client.warp;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.client.tractor.look.TractorCamera;
-import dev.voidcraft.adapter.vs.client.warp.VsWarpRenderMotion;
 import dev.voidcraft.client.helm.ChaseCamera;
 import dev.voidcraft.client.warp.TranswarpMotion;
 import dev.voidcraft.client.warp.WarpMotion;
 import dev.voidcraft.client.warp.WarpShots;
 import dev.voidcraft.client.warp.WarpVisuals;
+import dev.voidcraft.contract.warp.WarpRenderMotion;
 import dev.voidcraft.model.warp.Warp;
 import java.util.Optional;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -105,7 +106,8 @@ public final class WarpCamera {
             return;
         }
         Optional<Long> aboard = WarpHold.aboard(client.player);
-        Optional<WarpHull> hull = aboard.flatMap(id -> WarpHull.of(client.level, id, VsWarpRenderMotion.moving(id)));
+        Optional<WarpHull> hull = aboard.flatMap(id ->
+                WarpHull.of(client.level, id, ClientShips.engine().warpMoving(id)));
         LOGGER.info("WARP-CAMERA asked for: state={} hull={}", WarpClient.visuals().current().state(),
                 hull.isPresent());
         if (hull.isEmpty() || !WarpCameraKeeper.watchable(WarpClient.visuals().current().state())) {
@@ -202,15 +204,15 @@ public final class WarpCamera {
         if (turn != 0) {
             angle = angle.next(turn);
         }
-        if (moves(now) && !(ship == mine && VsWarpRenderMotion.moving(ship))) {
-            if (VsWarpRenderMotion.start(client.level, mine, new Own(mine))) {
+        if (moves(now) && !(ship == mine && ClientShips.engine().warpMoving(ship))) {
+            if (ClientShips.engine().startWarp(client.level, mine, new Own(mine))) {
                 ship = mine;
             }
         }
     }
 
     /** Her own hull's motion while she is watched from outside: over as soon as she is not. */
-    private record Own(long id) implements VsWarpRenderMotion.Motion {
+    private record Own(long id) implements WarpRenderMotion {
         @Override
         public double[] at(long nanos) {
             if (!on || !moves(nanos)) {
@@ -330,7 +332,7 @@ public final class WarpCamera {
         // drawn otherwise, so that she turns smoothly. For the frames her jump leaves this client with her nowhere the
         // view stays on her as she was: it never blinks to the player's own eyes.
         long id = KEEPER.ship();
-        return KEEPER.frame(WarpHull.of(client.level, id, VsWarpRenderMotion.moving(id)));
+        return KEEPER.frame(WarpHull.of(client.level, id, ClientShips.engine().warpMoving(id)));
     }
 
     /** @return her own hull at rest while she is watched from outside */

@@ -22,7 +22,7 @@ import java.util.Map;
  */
 final class EngineFires {
 
-    /** How long a ship with every engine off is remembered, seconds: her next burn is one that lights, not one found. */
+    /** How long a ship with every engine off is remembered, seconds: her next burn lights, and is not one found lit. */
     static final double DARK_SECONDS = 600.0;
     /** The most engines kept for one ship. */
     static final int MOST = 32;
