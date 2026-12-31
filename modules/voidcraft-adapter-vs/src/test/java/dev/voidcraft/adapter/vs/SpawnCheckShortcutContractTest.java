@@ -1,23 +1,17 @@
 package dev.voidcraft.adapter.vs;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeSet;
 import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodInsnNode;
@@ -53,7 +47,7 @@ class SpawnCheckShortcutContractTest {
             + "the list")
     void valkyrienSkiesChangesOnlyTheYesOrNo() throws IOException {
         TreeSet<String> touching = new TreeSet<>();
-        for (String config : List.of("valkyrienskies-common.mixins.json", "valkyrienskies-fabric.mixins.json")) {
+        for (String config : ChunkMapMixinsOnClasspath.VALKYRIEN_SKIES) {
             JsonObject json = json(config);
             String pkg = json.get("package").getAsString();
             for (String key : List.of("mixins", "server", "client")) {
@@ -80,45 +74,11 @@ class SpawnCheckShortcutContractTest {
     @DisplayName("with Valkyrien Skies' mixins on ChunkMap and the shortcut's own, the guard finds no other handler, "
             + "so the shortcut answers")
     void valkyrienSkiesAndTheShortcutLeaveNoOtherHandler() throws IOException {
-        List<SpawnCheckShortcut.MixinSource> onChunkMap = new ArrayList<>();
-        for (String config : List.of("valkyrienskies-common.mixins.json", "valkyrienskies-fabric.mixins.json",
-                "voidcraft.spawn-check.mixins.json")) {
-            JsonObject json = json(config);
-            String pkg = json.get("package").getAsString();
-            for (String key : List.of("mixins", "server", "client")) {
-                JsonArray names = json.has(key) ? json.getAsJsonArray(key) : new JsonArray();
-                for (JsonElement name : names) {
-                    String className = pkg + "." + name.getAsString();
-                    ClassNode mixin = read(className.replace('.', '/'));
-                    if (targetsChunkMap(mixin)) {
-                        onChunkMap.add(new SpawnCheckShortcut.MixinSource(className, mixin,
-                                java.util.function.UnaryOperator.identity()));
-                    }
-                }
-            }
-        }
+        List<SpawnCheckShortcut.MixinSource> onChunkMap = new ArrayList<>(
+                ChunkMapMixinsOnClasspath.targetingChunkMap(ChunkMapMixinsOnClasspath.VALKYRIEN_SKIES));
+        onChunkMap.addAll(ChunkMapMixinsOnClasspath.targetingChunkMap(List.of(ChunkMapMixinsOnClasspath.SHORTCUT)));
         assertEquals(true, onChunkMap.size() >= 4, "mixins found on ChunkMap: " + onChunkMap.size());
         assertEquals(List.of(), SpawnCheckShortcut.otherHandlers(onChunkMap));
-    }
-
-    private static boolean targetsChunkMap(ClassNode mixin) {
-        List<AnnotationNode> all = new ArrayList<>();
-        if (mixin.visibleAnnotations != null) {
-            all.addAll(mixin.visibleAnnotations);
-        }
-        if (mixin.invisibleAnnotations != null) {
-            all.addAll(mixin.invisibleAnnotations);
-        }
-        for (AnnotationNode annotation : all) {
-            if (annotation.desc.equals("Lorg/spongepowered/asm/mixin/Mixin;") && annotation.values != null) {
-                String values = annotation.values.toString();
-                if (values.contains("net/minecraft/server/level/ChunkMap;")
-                        || values.contains("net/minecraft/class_3898;")) {
-                    return true;
-                }
-            }
-        }
-        return false;
     }
 
     @Test
@@ -176,18 +136,10 @@ class SpawnCheckShortcutContractTest {
     }
 
     private static JsonObject json(String resource) throws IOException {
-        try (InputStream input = SpawnCheckShortcutContractTest.class.getResourceAsStream("/" + resource)) {
-            assertNotNull(input, resource);
-            return JsonParser.parseReader(new InputStreamReader(input, StandardCharsets.UTF_8)).getAsJsonObject();
-        }
+        return ChunkMapMixinsOnClasspath.json(resource);
     }
 
     private static ClassNode read(String name) throws IOException {
-        try (InputStream input = SpawnCheckShortcutContractTest.class.getResourceAsStream("/" + name + ".class")) {
-            assertNotNull(input, name);
-            ClassNode type = new ClassNode();
-            new ClassReader(input).accept(type, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
-            return type;
-        }
+        return ChunkMapMixinsOnClasspath.read(name);
     }
 }
