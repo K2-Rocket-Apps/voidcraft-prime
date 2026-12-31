@@ -428,7 +428,7 @@ final class Hooks {
 
     /**
      * Hooks the blocks that were worn in this part, now that the bodies have moved. Two blocks that are hooked already
-     * are so again, deeper. A tooth whose other end broke can take its hook into the next plate.
+     * are so again, deeper. An unbacked tooth has to make a fresh bite.
      */
     void hook() {
         worn.forEach((pair, wears) -> {
@@ -448,6 +448,12 @@ final class Hooks {
                     if (hook == null) {
                         hook = new Hook();
                         pair.contact.hooks.add(hook);
+                    } else {
+                        // A continuous backing plate already received its bite in lost().
+                        // This tooth crossed a gap. Its old depth and the work booked against
+                        // the missing plate do not belong to the contact it has just made.
+                        hook.place = null;
+                        hook.taken = 0;
                     }
                     hook.first = blocks.first();
                     hook.second = blocks.second();
