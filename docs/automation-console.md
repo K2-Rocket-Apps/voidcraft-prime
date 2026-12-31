@@ -3,7 +3,7 @@
 `voidcraft:automation_console` ([ADR-0147](decisions/0147-ship-automation-console.md), Issue #546) is where a crew sees
 every automation on their ship, switches the ones that can be switched, and writes their own rules. It is fitted on all
 five Endeavours (starboard bridge wall, opposite the Computer Station), the Strake (starboard bridge wall, behind
-Operations), the Horizon, the Bastion, the Thessaly, the Concordance and the Aeternum, and can be placed on any ship
+Operations), the five Resolutions, the Horizon, the Bastion, the Thessaly, the Concordance and the Aeternum, and can be placed on any ship
 like any other console.
 
 Right-click it to sit down. Its four pages are chosen by their tabs or the keys **1** to **4**.
