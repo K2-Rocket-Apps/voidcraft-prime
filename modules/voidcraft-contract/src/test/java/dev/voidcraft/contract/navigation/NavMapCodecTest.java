@@ -49,7 +49,8 @@ class NavMapCodecTest {
         }
         List<NavMapView.MapLane> lanes = new ArrayList<>();
         for (int i = 0; i < NavMapView.MAX_LANES; i++) {
-            lanes.add(new NavMapView.MapLane(i % 39, i % 39 + 1, ChartLevel.CHARTED, i % 2 == 0));
+            lanes.add(new NavMapView.MapLane(i % 39, i % 39 + 1, ChartLevel.CHARTED, i % 2 == 0,
+                    i % 3 == 0 ? Optional.of(dev.voidcraft.model.warp.Warp.Kind.TRANSWARP) : Optional.empty()));
         }
         List<NavMapView.Leg> legs = new ArrayList<>();
         for (int i = 0; i < 8; i++) {
@@ -109,9 +110,20 @@ class NavMapCodecTest {
     }
 
     @Test
-    @DisplayName("the warp layer crosses the wire at version 3; a trace's age and lane are bounded")
+    @DisplayName("ADR-0194: version 4 carries the drive a lane needs; a lane that needs Warp is refused")
+    void laneDriveRoundTrips() {
+        assertEquals(4, NavMapCodec.WIRE_VERSION);
+        NavMapView view = full();
+        assertEquals(view.lanes(), NavMapCodec.decodeView(NavMapCodec.encodeView(view)).lanes());
+        assertTrue(view.lanes().stream().anyMatch(lane -> lane.requiredDrive().isPresent()));
+        assertEquals(Optional.empty(), new NavMapView.MapLane(0, 1, ChartLevel.CHARTED, false).requiredDrive());
+        assertThrows(IllegalArgumentException.class, () -> new NavMapView.MapLane(0, 1, ChartLevel.CHARTED, false,
+                Optional.of(dev.voidcraft.model.warp.Warp.Kind.NORMAL)));
+    }
+
+    @Test
+    @DisplayName("the warp layer crosses the wire; a trace's age and lane are bounded")
     void warpTracesRoundTripAndAreBounded() {
-        assertEquals(3, NavMapCodec.WIRE_VERSION);
         NavMapView view = full();
         assertEquals(NavMapView.MAX_WARP, NavMapCodec.decodeView(NavMapCodec.encodeView(view)).warp().size());
         assertThrows(IllegalArgumentException.class, () -> new NavMapView.MapWarpTrace(new NavMapView.MapPoint(0, 0),

@@ -163,7 +163,8 @@ public final class NavText {
         for (NavMapView.MapLane lane : view.lanes()) {
             lines.add("lane: " + view.children().get(lane.from()).place().name() + " to "
                     + view.children().get(lane.to()).place().name() + ", " + level(lane.level())
-                    + (lane.blocked() ? ", blocked" : ""));
+                    + (lane.blocked() ? ", blocked" : "")
+                    + (lane.requiredDrive().isPresent() ? ", " + laneDrive(lane) : ""));
         }
         view.selection().ifPresent(selection -> selection(lines, selection));
         view.confirmed().ifPresent(confirmed -> {
@@ -175,6 +176,17 @@ public final class NavText {
             confirmed.legs().forEach(leg -> lines.add("  " + leg(leg)));
         });
         return lines;
+    }
+
+    /**
+     * ADR-0194: the drive a lane needs, as the map says it.
+     *
+     * @param lane a lane on the map
+     * @return {@code "Transwarp only"} for a lane only Transwarp flies; empty for a lane any drive flies
+     */
+    public static String laneDrive(NavMapView.MapLane lane) {
+        return lane.requiredDrive().map(kind -> kind.name().charAt(0)
+                + kind.name().substring(1).toLowerCase(Locale.ROOT) + " only").orElse("");
     }
 
     private static void selection(List<String> lines, NavMapView.Selection selection) {

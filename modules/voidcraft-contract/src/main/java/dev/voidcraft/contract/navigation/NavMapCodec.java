@@ -38,8 +38,8 @@ import java.util.OptionalDouble;
  */
 public final class NavMapCodec {
 
-    /** The format this build writes, and the only one it reads. */
-    public static final int WIRE_VERSION = 3;
+    /** The format this build writes, and the only one it reads: 4 since ADR-0194's drive a lane needs. */
+    public static final int WIRE_VERSION = 4;
     /** The largest request a client may send. */
     public static final int MAX_REQUEST_BYTES = 512;
     /**
@@ -48,7 +48,7 @@ public final class NavMapCodec {
      */
     public static final int MAX_VIEW_BYTES = 14_336 + 1 + NavMapView.MAX_CONTACTS * 17 + 1
             + NavMapView.MAX_MARKERS * (16 + 2 + 3 * NavMapView.MAX_MARKER_LABEL) + 1
-            + NavMapView.MAX_WARP * (16 + 1 + 4 + 1 + 2 + 2);
+            + NavMapView.MAX_WARP * (16 + 1 + 4 + 1 + 2 + 2) + NavMapView.MAX_LANES;
 
     private NavMapCodec() {
     }
@@ -167,6 +167,7 @@ public final class NavMapCodec {
                 out.writeByte(lane.to());
                 out.writeByte(lane.level().ordinal());
                 out.writeBoolean(lane.blocked());
+                writeOptionalEnum(out, lane.requiredDrive());
             }
             out.writeBoolean(view.selection().isPresent());
             if (view.selection().isPresent()) {
@@ -251,7 +252,8 @@ public final class NavMapCodec {
             List<NavMapView.MapLane> lanes = new ArrayList<>(laneCount);
             for (int i = 0; i < laneCount; i++) {
                 lanes.add(new NavMapView.MapLane(in.readUnsignedByte(), in.readUnsignedByte(),
-                        readEnum(in, ChartLevel.class), in.readBoolean()));
+                        readEnum(in, ChartLevel.class), in.readBoolean(),
+                        readOptionalEnum(in, dev.voidcraft.model.warp.Warp.Kind.class)));
             }
             Optional<NavMapView.Selection> selection = in.readBoolean() ? Optional.of(readSelection(in))
                     : Optional.empty();

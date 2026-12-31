@@ -157,6 +157,83 @@ class SecondGalaxyChartsTest {
     }
 
     @Test
+    @DisplayName("the star map's Known Space level: both galaxies once both are charted, and the lane between them")
+    void knownSpace() throws Exception {
+        NavigationCatalog catalog = catalog();
+        var projector = new dev.voidcraft.replication.navigation.NavMapProjector(service);
+        service.knowledge().raise(SHIP, key("vael"), ChartLevel.CHARTED);
+        WorldPoint vael = space.worldPositionOf(key("vael"), 0L).orElseThrow();
+        where.put(SHIP, RouteOrigin.inSpace(catalog, space, vael, 0L).orElseThrow());
+        dev.voidcraft.contract.navigation.NavMapRequest knownSpace = dev.voidcraft.contract.navigation.NavMapRequest
+                .knownSpace();
+        assertEquals(dev.voidcraft.contract.navigation.NavMapRequest.KNOWN_SPACE, knownSpace.focus().orElseThrow());
+
+        // One galaxy charted: no level above it, and asking for one is answered as if not asked.
+        dev.voidcraft.contract.navigation.NavMapView home = projector.project(SHIP, knownSpace);
+        assertEquals(key("vael"), home.focus().key());
+        assertTrue(home.breadcrumb().stream().noneMatch(place -> place.key().equals(
+                dev.voidcraft.contract.navigation.NavMapRequest.KNOWN_SPACE)));
+
+        service.survey(SHIP);
+        dev.voidcraft.contract.navigation.NavMapView galaxy = projector.project(SHIP,
+                new dev.voidcraft.contract.navigation.NavMapRequest(Optional.of(key("milky_way")), Optional.empty(),
+                        0));
+        assertEquals(dev.voidcraft.contract.navigation.NavMapRequest.KNOWN_SPACE, galaxy.breadcrumb().get(0).key(),
+                "with two galaxies charted the breadcrumb starts at Known Space");
+        dev.voidcraft.contract.navigation.NavMapView both = projector.project(SHIP, knownSpace);
+        assertEquals(dev.voidcraft.contract.navigation.NavMapRequest.KNOWN_SPACE, both.focus().key());
+        assertEquals(dev.voidcraft.contract.navigation.NavMapView.Frame.CELESTIAL, both.frame());
+        assertEquals(List.of(), both.breadcrumb());
+        assertEquals(List.of("milky_way", "andromeda"), both.children().stream()
+                .map(node -> node.place().key().path()).toList());
+        assertTrue(both.children().stream().allMatch(node -> node.browsable()));
+        var andromeda = both.children().get(1);
+        assertEquals(49 * LIGHT_YEAR, andromeda.at().x(), LIGHT_YEAR * 1e-6, "placed at its centre, in metres");
+        assertEquals(1, both.lanes().size(), "the one charted lane between the galaxies, once");
+        var lane = both.lanes().get(0);
+        assertEquals(java.util.Set.of(0, 1), java.util.Set.of(lane.from(), lane.to()));
+        assertEquals(Optional.of(dev.voidcraft.model.warp.Warp.Kind.TRANSWARP), lane.requiredDrive());
+        assertEquals(ChartLevel.CHARTED, lane.level());
+        byte[] bytes = dev.voidcraft.contract.navigation.NavMapCodec.encodeView(both);
+        assertEquals(both, dev.voidcraft.contract.navigation.NavMapCodec.decodeView(bytes));
+        String text = new String(bytes, java.nio.charset.StandardCharsets.ISO_8859_1);
+        for (String hidden : List.of("Veyra", "veyra", "Aster", "Sable")) {
+            assertFalse(text.contains(hidden), "Known Space never names what she has not charted: " + hidden);
+        }
+
+        // The Vael Reach map, where the lane leaves: its far end is in another galaxy and is not on that page.
+        dev.voidcraft.contract.navigation.NavMapView ilith = projector.project(SHIP,
+                new dev.voidcraft.contract.navigation.NavMapRequest(Optional.of(key("andromeda")), Optional.empty(),
+                        0));
+        assertEquals(List.of(dev.voidcraft.contract.navigation.NavMapRequest.KNOWN_SPACE, key("andromeda")),
+                java.util.stream.Stream.concat(ilith.breadcrumb().stream().map(place -> place.key()),
+                        java.util.stream.Stream.of(ilith.focus().key())).toList());
+    }
+
+    @Test
+    @DisplayName("the galaxy a point is in: the chart root of the nearest system, for the sky and stars")
+    void galaxyOfAPoint() throws Exception {
+        catalog();
+        CelestialKey milkyWay = key("milky_way");
+        CelestialKey andromeda = key("andromeda");
+        for (String path : List.of("sol", "vael", "barnard")) {
+            WorldPoint root = space.worldPositionOf(key(path), 0L).orElseThrow();
+            assertEquals(Optional.of(milkyWay), service.galaxyAt(new WorldPoint(root.x() + 600, 64, root.z() + 40_000),
+                    0L), path);
+        }
+        for (String path : SYSTEMS) {
+            WorldPoint root = space.worldPositionOf(key(path), 0L).orElseThrow();
+            assertEquals(Optional.of(andromeda), service.galaxyAt(root, 0L), path);
+        }
+        WorldPoint vael = space.worldPositionOf(key("vael"), 0L).orElseThrow();
+        WorldPoint ilith = space.worldPositionOf(key("ilith"), 0L).orElseThrow();
+        WorldPoint nearIlith = new WorldPoint(vael.x() + (ilith.x() - vael.x()) * 0.7, 128,
+                vael.z() + (ilith.z() - vael.z()) * 0.7);
+        assertEquals(Optional.of(andromeda), service.galaxyAt(nearIlith, 0L),
+                "dropped out 70% of the way across: the nearer galaxy's sky");
+    }
+
+    @Test
     @DisplayName("Andromeda's systems are in sectors of their own, and every lane point is in the envelope")
     void placedInSpace() throws Exception {
         catalog();
