@@ -362,6 +362,11 @@ final class CascadeCombat {
         bus.register(new dev.voidcraft.domain.station.TractorAutoLevelHandler(tractors));
         bus.register(new dev.voidcraft.domain.station.TractorModeAllHandler(
                 tractors, ObserverDirectory.ofLedger(harness.knowledge)));
+        bus.register(new dev.voidcraft.domain.station.TractorGroupHandler(
+                tractors, ObserverDirectory.ofLedger(harness.knowledge)));
+        bus.register(new dev.voidcraft.domain.station.TractorAutoCatchHandler(
+                tractors, ObserverDirectory.ofLedger(harness.knowledge),
+                dev.voidcraft.domain.station.TractorAutoCatchHandler.CatchTargets.NONE));
         bus.register(new dev.voidcraft.domain.station.ViewerRequestHandler(
                 new dev.voidcraft.domain.viewscreen.ViewerSelectionBook()));
         // Issue #283's Helm kinds: real handlers, though this engagement never flies by autopilot.

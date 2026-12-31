@@ -2977,6 +2977,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
         stationBus.register(new TractorAutoLevelHandler(tractors));
         // ADR-0119 Amendment 1: the Operations console's master keys, one order for every emitter in position.
         stationBus.register(new TractorModeAllHandler(tractors, ObserverDirectory.ofLedger(knowledge)));
+        // Tractor v2's group order and auto catch list (plan section 6.1).
+        stationBus.register(new dev.voidcraft.domain.station.TractorGroupHandler(tractors,
+                ObserverDirectory.ofLedger(knowledge)));
+        stationBus.register(new dev.voidcraft.domain.station.TractorAutoCatchHandler(tractors,
+                ObserverDirectory.ofLedger(knowledge),
+                dev.voidcraft.domain.station.TractorAutoCatchHandler.CatchTargets.ofSolutions(targetSolutions)));
         // The main viewer's one selection per ship (ADR-0078): written by a seated officer's press
         // through this pipeline, read by every screen and console, forgotten when the ship retires.
         ViewerSelectionBook viewerSelections = new ViewerSelectionBook();

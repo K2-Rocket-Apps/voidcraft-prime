@@ -25,6 +25,7 @@ import dev.voidcraft.domain.shield.ShieldSystem;
 import dev.voidcraft.domain.station.StationProtocol;
 import dev.voidcraft.domain.station.StationRegistry;
 import dev.voidcraft.domain.tractor.TractorSystem;
+import dev.voidcraft.domain.tractor.TractorViews;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.ship.ShipHandle;
@@ -33,6 +34,8 @@ import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.station.SessionState;
 import dev.voidcraft.model.station.StationSession;
 import dev.voidcraft.model.time.TickStamp;
+import dev.voidcraft.model.tractor.TractorAutoLevel;
+import dev.voidcraft.model.tractor.TractorEmitterSample;
 import dev.voidcraft.replication.bridge.BridgeReadoutCoordinator;
 import dev.voidcraft.replication.bridge.BridgeReadoutEntitlements;
 import dev.voidcraft.replication.bridge.BridgeReadoutSources;
@@ -211,7 +214,8 @@ public final class BridgeReadoutReplicationHook {
         int published = coordinator.publish(sources, frame, tick, new FabricSink(sentReadout), sentScience::contains);
         // The tractor rows read each ship's emitters and open seats once for this whole publish.
         TractorSeatRows tractorRows = tractors == null ? null
-                : new TractorSeatRows(tractors::emittersOf, stations::sessionsOf, seatContacts, tractorAim);
+                : new TractorSeatRows(tractors::emittersOf, stations::sessionsOf, seatContacts, tractorAim,
+                        cyclesOf(tractors, tick));
         published += readiness.publish(components, allocation::last, frame, tick, new ReadinessSink(),
                 sentScience::contains, (ship, observer) -> targetOf(ship, observer, tick),
                 (ship, observer) -> tractorRows == null
@@ -354,6 +358,25 @@ public final class BridgeReadoutReplicationHook {
      * One seat's own target: the open session this observer holds at this station on this ship, and
      * {@link SeatAim}'s answer for it. Called only for a pair the readiness interval gate admitted.
      */
+    private static TractorSeatRows.ShipCycles cyclesOf(TractorSystem tractors, TickStamp tick) {
+        return new TractorSeatRows.ShipCycles() {
+            @Override
+            public List<TractorEmitterSample> samplesOf(ShipKey ship) {
+                return tractors.emitterSamples(ship, tick);
+            }
+
+            @Override
+            public TractorAutoLevel levelOf(ShipKey ship) {
+                return tractors.autoLevelOf(ship);
+            }
+
+            @Override
+            public List<TractorViews.Catch> catchesOf(ShipKey ship) {
+                return tractors.catchesOf(ship);
+            }
+        };
+    }
+
     private Optional<ModelPoint> targetOf(ShipKey ship, BridgeReadoutCoordinator.Observer observer, TickStamp tick) {
         ShipHandle handle = handles.get(ship);
         if (handle == null) {

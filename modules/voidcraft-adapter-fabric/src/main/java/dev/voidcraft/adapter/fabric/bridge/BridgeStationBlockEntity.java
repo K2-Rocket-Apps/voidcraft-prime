@@ -2325,13 +2325,19 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         }
         Optional<TacticalFirePresets.Press> master =
                 OperationsMasterButtons.pressFor(buttonId, source, session, ship, role);
+        if (master.isEmpty()) {
+            // Tractor v2: the group, the level, the crew's switches and the auto catch list.
+            master = OperationsGroupButtons.pressFor(buttonId, source, session, ship, role, tractorSlotOffset);
+        }
         if (master.isPresent()) {
             // ADR-0119 Amendment 1: one order for every emitter aboard; the server picks those in position.
             if (master.get() instanceof TacticalFirePresets.Refused refused) {
                 BridgeStationDiagnostics.reportLocalRefusal(role, serverLevel, worldPosition, refused.reason());
                 if (player instanceof ServerPlayer seated) {
-                    seated.displayClientMessage(
-                            Component.translatable("message.voidcraft.console.tractor.no_emitter"), true);
+                    seated.displayClientMessage(Component.translatable(
+                            TractorPresets.NO_TRACTOR_DESIGNATION.equals(refused.reason())
+                                    ? "message.voidcraft.console.tractor.no_designation"
+                                    : "message.voidcraft.console.tractor.no_emitter"), true);
                 }
                 return Optional.empty();
             }

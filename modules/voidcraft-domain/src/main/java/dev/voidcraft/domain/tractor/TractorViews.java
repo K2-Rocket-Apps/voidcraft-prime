@@ -226,22 +226,6 @@ public final class TractorViews {
         }
     }
 
-    /** Where one listed ship of an auto catch list stands (tractor v2, plan section 3.4 step 10). */
-    public enum CatchState {
-        /** The ship is not at Auto catch: the list waits. */
-        WAITING,
-        /** Not loaded, or no free emitter of hers bears on the listed ship in range. */
-        OUT_OF_REACH,
-        /** An emitter was called and is charging at her. */
-        CATCHING,
-        /** A beam holds her. */
-        HELD,
-        /** Not her own crew's ship: never caught by herself. */
-        NO_CONSENT,
-        /** The last call was refused by name (a shield, protection, the line); tried again later. */
-        REFUSED
-    }
-
     /**
      * One ship of a crew's auto catch list.
      *
@@ -250,7 +234,8 @@ public final class TractorViews {
      * @param state where the catch stands
      * @param lastRefusal why the last try was refused, if it was
      */
-    public record Catch(ShipKey target, TractorMode mode, CatchState state, Optional<TractorFaultCode> lastRefusal) {
+    public record Catch(ShipKey target, TractorMode mode, dev.voidcraft.model.tractor.TractorCatchState state,
+            Optional<TractorFaultCode> lastRefusal) {
         public Catch {
             Objects.requireNonNull(target, "target");
             Objects.requireNonNull(mode, "mode");

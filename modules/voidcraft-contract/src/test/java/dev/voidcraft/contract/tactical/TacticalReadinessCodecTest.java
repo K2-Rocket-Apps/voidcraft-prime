@@ -10,8 +10,14 @@ import dev.voidcraft.model.firecontrol.BankSector;
 import dev.voidcraft.model.firecontrol.FireTargetRelation;
 import dev.voidcraft.model.firecontrol.WeaponBank;
 import dev.voidcraft.model.power.ThermalAlarmLevel;
+import dev.voidcraft.model.sensor.ContactToken;
+import dev.voidcraft.model.tractor.TractorAutoLevel;
+import dev.voidcraft.model.tractor.TractorCatchState;
+import dev.voidcraft.model.tractor.TractorEmitterPhase;
+import dev.voidcraft.model.tractor.TractorEmitterSample;
 import dev.voidcraft.model.tractor.TractorFaultCode;
 import dev.voidcraft.model.tractor.TractorMode;
+import dev.voidcraft.model.tractor.TractorShipSettings;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.List;
@@ -153,8 +159,9 @@ class TacticalReadinessCodecTest {
     void bankRowLayout() {
         byte[] encoded = codec.encode(oneBank());
         // Version 3 follows the bank rows with the tractor count, the omitted count and how many of those
-        // hold a hull: three more bytes.
-        assertEquals(FIRST_BANK_ROW + TacticalReadinessCodec.BANK_ROW_BYTES + 3, encoded.length);
+        // hold a hull: three more bytes; version 6 ends with the ship strip, two more with nothing listed.
+        assertEquals(FIRST_BANK_ROW + TacticalReadinessCodec.BANK_ROW_BYTES + 3
+                + TacticalReadinessCodec.TRACTOR_STRIP_BYTES, encoded.length);
         assertEquals(oneBank(), codec.decode(encoded));
         assertEquals(new WeaponBank(BankFamily.LAUNCHER, BankSector.DORSAL).index(), encoded[FIRST_BANK_ROW]);
         assertEquals(350 / TacticalReadinessProjection.DISPLAY_STEP_PERMILLE, encoded[FIRST_BANK_ROW + 6]);
@@ -222,9 +229,10 @@ class TacticalReadinessCodecTest {
         assertEquals(2, encoded[FIRST_TRACTOR_ROW - 3], "the row count");
         assertEquals(5, encoded[FIRST_TRACTOR_ROW - 2], "the omitted count");
         assertEquals(2, encoded[FIRST_TRACTOR_ROW - 1], "how many of the omitted hold a hull");
-        assertEquals(FIRST_TRACTOR_ROW + expected.length, encoded.length);
+        assertEquals(FIRST_TRACTOR_ROW + expected.length + 2 * TacticalReadinessCodec.TRACTOR_CYCLE_BYTES
+                + TacticalReadinessCodec.TRACTOR_STRIP_BYTES, encoded.length);
         assertEquals(java.util.HexFormat.of().formatHex(expected), java.util.HexFormat.of().formatHex(
-                Arrays.copyOfRange(encoded, FIRST_TRACTOR_ROW, encoded.length)));
+                Arrays.copyOfRange(encoded, FIRST_TRACTOR_ROW, FIRST_TRACTOR_ROW + expected.length)));
         assertEquals(2 * TacticalReadinessCodec.TRACTOR_ROW_BYTES + Long.BYTES, expected.length);
 
         byte[] overHolding = encoded.clone();
@@ -239,8 +247,9 @@ class TacticalReadinessCodecTest {
         TacticalReadinessProjection report = TacticalReadinessProjection.unarmed().withTractors(List.of(
                 TacticalReadinessFixtures.pulling(1, FireTargetRelation.UNIDENTIFIED, 0L)), 0);
         byte[] encoded = codec.encode(report);
-        assertEquals(FIRST_TRACTOR_ROW + TacticalReadinessCodec.TRACTOR_ROW_BYTES, encoded.length,
-                "no token for a hull the seat holds no contact on");
+        assertEquals(FIRST_TRACTOR_ROW + TacticalReadinessCodec.TRACTOR_ROW_BYTES
+                + TacticalReadinessCodec.TRACTOR_CYCLE_BYTES + TacticalReadinessCodec.TRACTOR_STRIP_BYTES,
+                encoded.length, "no token for a hull the seat holds no contact on");
         assertEquals(report, codec.decode(encoded));
 
         byte[] stateBits = encoded.clone();
@@ -322,8 +331,89 @@ class TacticalReadinessCodecTest {
             (byte) ((TractorFaultCode.DOCK_UNFIT.ordinal() + 1) | 1 << 5 | 1 << 6), 0, 1,
         };
         assertEquals(java.util.HexFormat.of().formatHex(expected), java.util.HexFormat.of().formatHex(
-                Arrays.copyOfRange(encoded, FIRST_TRACTOR_ROW, encoded.length)));
+                Arrays.copyOfRange(encoded, FIRST_TRACTOR_ROW, FIRST_TRACTOR_ROW + expected.length)));
         assertTrue(TractorFaultCode.values().length < 32, "a fault code rides in five bits");
+    }
+
+    @Test
+    @DisplayName("version 6: twelve Operations rows, each with its cycle, and the ship's level and catch list")
+    void twelveRowsTheirCyclesAndTheStripRoundTrip() {
+        List<TractorEmitterReadiness> rows = new java.util.ArrayList<>();
+        for (int slot = 1; slot <= TacticalReadinessProjection.MAXIMUM_TRACTORS; slot++) {
+            rows.add(TacticalReadinessFixtures.idleTractor(slot).withCycle(new TractorCycleReadiness(
+                    TractorEmitterPhase.values()[slot % TractorEmitterPhase.values().length], slot * 8, slot * 20,
+                    slot, slot * 80)));
+        }
+        assertEquals(12, TacticalReadinessProjection.MAXIMUM_TRACTORS);
+        List<TractorCatchReadiness> catches = new java.util.ArrayList<>();
+        for (int slot = 1; slot <= TractorShipSettings.MAXIMUM_CATCHES; slot++) {
+            boolean named = slot % 2 == 0;
+            catches.add(new TractorCatchReadiness(slot, TractorMode.DOCK,
+                    TractorCatchState.values()[slot % TractorCatchState.values().length],
+                    named ? FireTargetRelation.OTHER_CONTACT : FireTargetRelation.UNIDENTIFIED,
+                    named ? Optional.of(new ContactToken(1000L + slot)) : Optional.empty(),
+                    slot == 3 ? Optional.of(TractorFaultCode.CATCH_LIST_FULL) : Optional.empty()));
+        }
+        TacticalReadinessProjection report = TacticalReadinessProjection.unarmed().withTractors(rows, 3, 1,
+                new TractorShipReadiness(TractorAutoLevel.AUTO_CATCH, catches));
+        assertEquals(report, codec.decode(codec.encode(report)));
+        assertEquals(TractorShipReadiness.NONE, TacticalReadinessProjection.unarmed().tractorShip());
+    }
+
+    @Test
+    @DisplayName("version 6: the cycle section is six bytes a row after the rows, then the strip, every byte checked")
+    void cycleAndStripLayout() {
+        TractorEmitterReadiness row = TacticalReadinessFixtures.idleTractor(1).withCycle(new TractorCycleReadiness(
+                TractorEmitterPhase.CHARGING, 62, TractorEmitterSample.QUICK | TractorEmitterSample.CALLED, 3, 0x123));
+        TractorCatchReadiness listed = new TractorCatchReadiness(1, TractorMode.PULL, TractorCatchState.NO_CONSENT,
+                FireTargetRelation.OTHER_CONTACT, Optional.of(new ContactToken(0x0102030405060708L)),
+                Optional.of(TractorFaultCode.CATCH_CONSENT));
+        TacticalReadinessProjection report = TacticalReadinessProjection.unarmed().withTractors(List.of(row), 0, 0,
+                new TractorShipReadiness(TractorAutoLevel.MANUAL, List.of(listed)));
+        byte[] encoded = codec.encode(report);
+        assertEquals(report, codec.decode(encoded));
+        int cycle = FIRST_TRACTOR_ROW + TacticalReadinessCodec.TRACTOR_ROW_BYTES;
+        byte[] expected = {
+            // the cycle: phase, percent, flags, group, heat (short)
+            (byte) TractorEmitterPhase.CHARGING.ordinal(), 62, (byte) (1 | 1 << 6), 3, 0x01, 0x23,
+            // the strip: level, one catch: mode, state, relation, fault + 1, token
+            (byte) TractorAutoLevel.MANUAL.ordinal(), 1, (byte) TractorMode.PULL.ordinal(),
+            (byte) TractorCatchState.NO_CONSENT.ordinal(), (byte) FireTargetRelation.OTHER_CONTACT.ordinal(),
+            (byte) (TractorFaultCode.CATCH_CONSENT.ordinal() + 1), 1, 2, 3, 4, 5, 6, 7, 8,
+        };
+        assertEquals(java.util.HexFormat.of().formatHex(expected),
+                java.util.HexFormat.of().formatHex(Arrays.copyOfRange(encoded, cycle, encoded.length)));
+
+        byte[] phase = encoded.clone();
+        phase[cycle] = (byte) TractorEmitterPhase.values().length;
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(phase), "no such phase");
+        byte[] percent = encoded.clone();
+        percent[cycle + 1] = 101;
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(percent), "past 100%");
+        byte[] heat = encoded.clone();
+        heat[cycle + 4] = 0x7F;
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(heat), "past the hottest");
+        byte[] level = encoded.clone();
+        level[cycle + 6] = 3;
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(level), "no such level");
+        byte[] count = encoded.clone();
+        count[cycle + 7] = (byte) (TractorShipSettings.MAXIMUM_CATCHES + 1);
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(count), "past eight catches");
+        byte[] release = encoded.clone();
+        release[cycle + 8] = (byte) TractorMode.RELEASE.ordinal();
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(release), "a catch holds");
+        byte[] unnamed = encoded.clone();
+        unnamed[cycle + 10] = (byte) FireTargetRelation.NONE.ordinal();
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(unnamed),
+                "a listed ship is known or unidentified, never none");
+    }
+
+    @Test
+    @DisplayName("version 5 is refused rather than read without its cycle section")
+    void versionFiveRefused() {
+        byte[] encoded = codec.encode(TacticalReadinessProjection.unarmed());
+        ByteBuffer.wrap(encoded).putInt(0, 5);
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(encoded));
     }
 
     @Test

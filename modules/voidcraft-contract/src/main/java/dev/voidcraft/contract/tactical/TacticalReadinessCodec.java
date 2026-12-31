@@ -9,8 +9,12 @@ import dev.voidcraft.model.pointdefense.PointDefenseMode;
 import dev.voidcraft.model.power.ThermalAlarmLevel;
 import dev.voidcraft.model.projectile.MunitionKind;
 import dev.voidcraft.model.sensor.ContactToken;
+import dev.voidcraft.model.tractor.TractorAutoLevel;
+import dev.voidcraft.model.tractor.TractorCatchState;
+import dev.voidcraft.model.tractor.TractorEmitterPhase;
 import dev.voidcraft.model.tractor.TractorFaultCode;
 import dev.voidcraft.model.tractor.TractorMode;
+import dev.voidcraft.model.tractor.TractorShipSettings;
 import dev.voidcraft.model.weapon.WeaponFaultCode;
 import dev.voidcraft.model.weapon.WeaponKind;
 import java.io.ByteArrayInputStream;
@@ -49,8 +53,21 @@ public final class TacticalReadinessCodec {
      * designation. Version 5 (ADR-0174) widens the class to three bits for the two classes above capital: a
      * mount row's packed byte carries class 0-2, sector 3-5 and bearing 6; a bank's packed byte class 0-2 and
      * its hold 3-5; and a tractor row gains a seventh byte, its class, leaving bits 0-1 of its first byte zero.
+     * Version 6 (tractor v2) is version 5 with up to twelve tractor rows and, after them, each row's cycle
+     * ({@value #TRACTOR_CYCLE_BYTES} bytes: phase, percent, flags, group, heat as a short) in row order, then the
+     * ship strip: her level, a count, and per listed ship its mode, state, how the seat knows her, its last refusal
+     * plus one (zero for none) and, when the seat holds a contact on her, its token. A v5 row's bytes are unchanged.
      */
-    public static final int VERSION = 5;
+    public static final int VERSION = 6;
+
+    /** Bytes one tractor row's cycle takes in version 6's cycle section. */
+    public static final int TRACTOR_CYCLE_BYTES = 6;
+
+    /** Bytes the ship strip takes with nothing listed: the level and the count. */
+    public static final int TRACTOR_STRIP_BYTES = 2;
+
+    /** Bytes one listed ship takes in the strip before its optional token. */
+    public static final int TRACTOR_CATCH_BYTES = 4;
 
     /** Bytes one bank row takes on the wire, fixed. */
     public static final int BANK_ROW_BYTES = 9;
@@ -137,6 +154,26 @@ public final class TacticalReadinessCodec {
             out.writeByte(report.omittedTractorsHolding());
             for (TractorEmitterReadiness row : report.tractors()) {
                 writeTractor(out, row);
+            }
+            for (TractorEmitterReadiness row : report.tractors()) {
+                TractorCycleReadiness cycle = row.cycle();
+                out.writeByte(cycle.phase().ordinal());
+                out.writeByte(cycle.progressPercent());
+                out.writeByte(cycle.flags());
+                out.writeByte(cycle.groupId());
+                out.writeShort(cycle.heat());
+            }
+            TractorShipReadiness strip = report.tractorShip();
+            out.writeByte(strip.level().ordinal());
+            out.writeByte(strip.catches().size());
+            for (TractorCatchReadiness listed : strip.catches()) {
+                out.writeByte(listed.mode().ordinal());
+                out.writeByte(listed.state().ordinal());
+                out.writeByte(listed.relation().ordinal());
+                out.writeByte(listed.lastRefusal().map(code -> code.ordinal() + 1).orElse(0));
+                if (listed.contact().isPresent()) {
+                    out.writeLong(listed.contact().get().value());
+                }
             }
         } catch (IOException cannotHappen) {
             throw new UncheckedIOException(cannotHappen);
@@ -242,12 +279,36 @@ public final class TacticalReadinessCodec {
             for (int index = 0; index < tractorCount; index++) {
                 tractors.add(readTractor(in, index + 1));
             }
+            for (int index = 0; index < tractorCount; index++) {
+                TractorEmitterPhase phase = constant(TractorEmitterPhase.values(), in.readUnsignedByte());
+                int percent = in.readUnsignedByte();
+                int flags = in.readUnsignedByte();
+                int group = in.readUnsignedByte();
+                int heat = in.readUnsignedShort();
+                tractors.set(index, tractors.get(index).withCycle(
+                        new TractorCycleReadiness(phase, percent, flags, group, heat)));
+            }
+            TractorAutoLevel level = constant(TractorAutoLevel.values(), in.readUnsignedByte());
+            int listedCount = requireCount(in.readUnsignedByte(), TractorShipSettings.MAXIMUM_CATCHES);
+            List<TractorCatchReadiness> catches = new ArrayList<>(listedCount);
+            for (int index = 0; index < listedCount; index++) {
+                TractorMode mode = constant(TractorMode.values(), in.readUnsignedByte());
+                TractorCatchState state = constant(TractorCatchState.values(), in.readUnsignedByte());
+                FireTargetRelation relation = constant(FireTargetRelation.values(), in.readUnsignedByte());
+                Optional<TractorFaultCode> refusal =
+                        optionalConstant(TractorFaultCode.values(), in.readUnsignedByte());
+                boolean named = relation == FireTargetRelation.DESIGNATED
+                        || relation == FireTargetRelation.OTHER_CONTACT;
+                Optional<ContactToken> contact = named ? Optional.of(new ContactToken(in.readLong()))
+                        : Optional.empty();
+                catches.add(new TractorCatchReadiness(index + 1, mode, state, relation, contact, refusal));
+            }
             if (in.read() != -1) {
                 throw new IllegalArgumentException("payload carries trailing bytes");
             }
             return new TacticalReadinessProjection(weapons, omittedWeapons, launchers, omittedLaunchers,
                     pointDefense, omittedPointDefense, targetKnown, banks, tractors, omittedTractors,
-                    omittedTractorsHolding);
+                    omittedTractorsHolding, new TractorShipReadiness(level, catches));
         } catch (IOException | IllegalArgumentException failure) {
             throw new MalformedTacticalReadinessException("tactical readiness is not decodable", failure);
         }

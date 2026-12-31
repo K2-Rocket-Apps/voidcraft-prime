@@ -920,6 +920,163 @@ public final class TractorSystem
     }
 
     /**
+     * Tractor v2's {@code tractor.group} (plan section 6.1): Engage or Release for the hull the seat designated.
+     *
+     * <ul>
+     *   <li>Release lets go of every beam, charge and engage this ship has on that hull, and of no other;
+     *   <li>an engage on a hull she already holds changes the mode of each beam on it;
+     *   <li>otherwise, at {@link TractorAutoLevel#MANUAL}, it is the master order aimed at that hull
+     *       ({@link #requestModeAll} with {@link TractorAim#DESIGNATED}); at an automatic level one lead goes (warm on
+     *       the hull first, then READY, then booting, then cold; cooler first, then key order) and the group calls
+     *       help as the hull fights it.
+     * </ul>
+     *
+     * @param origin who asked; only {@link TractorCommandOrigin#SERVER} is honoured
+     * @param ship the incarnation the command was admitted for
+     * @param mode the mode, or {@link TractorMode#RELEASE}
+     * @param observer the submitting seat's observer, whose designation names the hull
+     * @param principal the attacking principal the station handler minted, for the protection policy
+     * @param tick the ingesting tick
+     * @return applied, or refused by name
+     */
+    @CalledIn(TickPhase.P3_INGEST_COMMANDS)
+    public TractorCommandResult requestGroup(TractorCommandOrigin origin, ShipHandle ship, TractorMode mode,
+            Optional<ObserverId> observer, Optional<DamageProvenance> principal, TickStamp tick) {
+        Objects.requireNonNull(origin, "origin");
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(mode, "mode");
+        Objects.requireNonNull(observer, "observer");
+        Objects.requireNonNull(principal, "principal");
+        Objects.requireNonNull(tick, "tick");
+        if (origin != TractorCommandOrigin.SERVER) {
+            return TractorCommandResult.refused(TractorFaultCode.UNAUTHORIZED_ORIGIN, "client origin refused");
+        }
+        if (principal.isPresent() && !principal.get().sourceShip().filter(ship.ship()::equals).isPresent()) {
+            return TractorCommandResult.refused(TractorFaultCode.NO_EMITTER, "principal is aboard another ship");
+        }
+        observeHandle(ship);
+        if (!ship.equals(liveHandles.get(ship.ship()))) {
+            return TractorCommandResult.refused(TractorFaultCode.SOURCE_LIFECYCLE, "not the live incarnation");
+        }
+        if (observer.isEmpty()) {
+            return TractorCommandResult.refused(TractorFaultCode.NO_DESIGNATION, "the seat holds no knowledge");
+        }
+        TractorDesignations.Resolution resolution = designations.resolve(observer.get(), ship, tick);
+        if (resolution.refusal().isPresent() || resolution.target().isEmpty()) {
+            return TractorCommandResult.refused(resolution.refusal().orElse(TractorFaultCode.NO_DESIGNATION),
+                    "designation");
+        }
+        ShipKey target = resolution.target().get();
+        List<EmitterState> aboard = new ArrayList<>();
+        for (EmitterState state : emitters.values()) {
+            if (state.id.ship().equals(ship.ship())) {
+                aboard.add(state);
+            }
+        }
+        if (mode == TractorMode.RELEASE) {
+            for (EmitterState state : aboard) {
+                Link held = state.linkId == null ? null : links.get(state.linkId);
+                if (held != null && held.target.ship().equals(target)) {
+                    endNow(held, TractorFaultCode.RELEASED_BY_CREW, tick);
+                }
+                Pending pending = state.pending;
+                if (pending != null && (pending.aim == TractorAim.DESIGNATED || target.equals(pending.join)
+                        || (pending.called != null && pending.called.target().equals(target)))) {
+                    dropPending(state, tick);
+                }
+                if (state.locked != null && state.locked.target.ship().equals(target)) {
+                    cancelCycle(state, tick);
+                }
+            }
+            Group group = groups.get(new GroupKey(ship.ship(), target));
+            if (group != null) {
+                group.called.clear();
+                endGroup(group, tick.tick());
+            }
+            return TractorCommandResult.applied();
+        }
+        int changed = 0;
+        Optional<TractorFaultCode> first = Optional.empty();
+        for (EmitterState state : aboard) {
+            Link held = state.linkId == null ? null : links.get(state.linkId);
+            if (held == null || held.breaking != null || !held.target.ship().equals(target)) {
+                continue;
+            }
+            if (held.mode != mode) {
+                Optional<TractorFaultCode> refused = changeMode(held, mode, state, tick);
+                if (refused.isPresent()) {
+                    first = first.or(() -> refused);
+                    continue;
+                }
+                events.add(event(TractorLinkHook.Kind.MODE_CHANGED, held, Optional.empty(), tick));
+            }
+            changed++;
+        }
+        if (changed > 0) {
+            return TractorCommandResult.applied();
+        }
+        if (first.isPresent()) {
+            return TractorCommandResult.refused(first.get(), "mode change");
+        }
+        if (!autoLevelOf(ship.ship()).groups()) {
+            return requestModeAll(origin, ship, mode, TractorAim.DESIGNATED, observer, principal, tick);
+        }
+        EmitterState lead = null;
+        int leadRank = Integer.MAX_VALUE;
+        Optional<TractorFaultCode> why = Optional.empty();
+        List<ComponentRecord> records = new ArrayList<>(components.byCapability(ship.ship(),
+                TractorTypes.TRACTOR_EMITTER));
+        records.sort((a, b) -> Long.compare(a.key().value(), b.key().value()));
+        for (ComponentRecord record : records) {
+            Optional<TractorFaultCode> unusable = unusable(record.key(), ship.ship());
+            if (unusable.isPresent()) {
+                why = why.or(() -> unusable);
+                continue;
+            }
+            EmitterState state = stateOf(new EmitterId(ship.ship(), record.key()));
+            if (state.pending != null || state.locked != null || state.linkId != null) {
+                continue;
+            }
+            if (state.tripped) {
+                why = why.or(() -> Optional.of(TractorFaultCode.EMITTER_OVERHEATED));
+                continue;
+            }
+            Optional<TractorFaultCode> cycle = cycleRefusal(state, tick);
+            if (cycle.isPresent()) {
+                why = why.or(() -> cycle);
+                continue;
+            }
+            int rank = leadRank(state, target);
+            if (rank < leadRank) {
+                lead = state;
+                leadRank = rank;
+            }
+        }
+        if (lead == null) {
+            return TractorCommandResult.refused(why.orElse(TractorFaultCode.NO_EMITTER), "no emitter is free");
+        }
+        lead.pending = new Pending(mode, TractorAim.DESIGNATED, observer, principal, ship, tick);
+        return TractorCommandResult.applied();
+    }
+
+    /** A lead's order (lower first): warm on the hull, READY, booting, cold; then cooler; key order breaks ties. */
+    private static int leadRank(EmitterState state, ShipKey target) {
+        TractorEmitterMachine machine = state.machine;
+        TractorEmitterPhase phase = machine == null ? TractorEmitterPhase.COLD : machine.phase();
+        int band;
+        if (phase == TractorEmitterPhase.WARM && machine.warmTarget().filter(target::equals).isPresent()) {
+            band = 0;
+        } else if (phase == TractorEmitterPhase.READY) {
+            band = 1;
+        } else if (phase == TractorEmitterPhase.BOOTING) {
+            band = 2;
+        } else {
+            band = 3;
+        }
+        return band * 10_000 + (int) Math.min(9_999, Math.max(0, Math.round(state.heat)));
+    }
+
+    /**
      * Sets one of the crew's switches (tractor v2) on one emitter, or on every emitter aboard: Arm opens it to wait
      * READY, Stay armed keeps it READY after a charge or a warm window ends, Auto re-latch overrides the mode's
      * default, and Power off takes it OFFLINE, ending any beam it holds as {@code EMITTER_OFFLINE}.
@@ -1250,6 +1407,22 @@ public final class TractorSystem
     }
 
     /**
+     * The hull one seat's tractor designation names now, as an engage at that seat would take it: the Operations
+     * console's "catch the designated hull" key adds this ship to the auto catch list.
+     *
+     * @param observer the seat
+     * @param ship the seat's ship
+     * @param tick now
+     * @return the designated hull, empty when the seat designates nothing it can still see
+     */
+    public Optional<ShipKey> designatedHull(ObserverId observer, ShipHandle ship, TickStamp tick) {
+        Objects.requireNonNull(observer, "observer");
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(tick, "tick");
+        return designations.resolve(observer, ship, tick).target();
+    }
+
+    /**
      * @param source the catching ship
      * @return her auto catch list in key order, each with where its catch stands
      */
@@ -1268,19 +1441,19 @@ public final class TractorSystem
             CatchTry tried = catchTries.get(key);
             Optional<TractorFaultCode> refusal = tried == null ? Optional.empty()
                     : Optional.ofNullable(tried.lastRefusal);
-            TractorViews.CatchState state;
+            dev.voidcraft.model.tractor.TractorCatchState state;
             if (heldBy(source, target)) {
-                state = TractorViews.CatchState.HELD;
+                state = dev.voidcraft.model.tractor.TractorCatchState.HELD;
             } else if (!catching) {
-                state = TractorViews.CatchState.WAITING;
+                state = dev.voidcraft.model.tractor.TractorCatchState.WAITING;
             } else if (groups.containsKey(key)) {
-                state = TractorViews.CatchState.CATCHING;
+                state = dev.voidcraft.model.tractor.TractorCatchState.CATCHING;
             } else if (tried != null && tried.noConsent) {
-                state = TractorViews.CatchState.NO_CONSENT;
+                state = dev.voidcraft.model.tractor.TractorCatchState.NO_CONSENT;
             } else if (refusal.isPresent()) {
-                state = TractorViews.CatchState.REFUSED;
+                state = dev.voidcraft.model.tractor.TractorCatchState.REFUSED;
             } else {
-                state = TractorViews.CatchState.OUT_OF_REACH;
+                state = dev.voidcraft.model.tractor.TractorCatchState.OUT_OF_REACH;
             }
             out.add(new TractorViews.Catch(target, mode, state, refusal));
         });

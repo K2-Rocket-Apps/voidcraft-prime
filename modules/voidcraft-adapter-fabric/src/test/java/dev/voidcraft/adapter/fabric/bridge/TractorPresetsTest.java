@@ -26,7 +26,7 @@ import org.junit.jupiter.api.Test;
  */
 class TractorPresetsTest {
 
-    private static final ShipKey SHIP = new ShipKey(11L);
+    static final ShipKey SHIP = new ShipKey(11L);
     private static final ShipKey ENEMY = new ShipKey(12L);
     private static final SessionKey SESSION = new SessionKey(31L, 1L);
     private static final StationRole TACTICAL = StationRoles.TACTICAL;
@@ -170,7 +170,7 @@ class TractorPresetsTest {
                 TractorPresets.modeAll(new Stub(), SESSION, SHIP, StationRoles.OPERATIONS, TractorMode.PULL));
     }
 
-    private static final class Stub implements BridgeStatusSource {
+    static final class Stub implements BridgeStatusSource {
 
         List<Long> emitters = List.of();
         Optional<ShipKey> designated = Optional.empty();

@@ -1640,6 +1640,7 @@
   "voidcraft.viewscreen.fabulous": "Exterior view unavailable under Fabulous graphics",
   "message.voidcraft.console.no_designation_candidate": "NO TARGET: this seat holds no classified contact to designate",
   "message.voidcraft.console.tractor.no_emitter": "NO EMITTER: this ship has no tractor emitter in that slot",
+  "message.voidcraft.console.tractor.no_designation": "NO TARGET: designate a hull for the tractor beams first",
   "message.voidcraft.helm.no_waypoint": "NO WAYPOINT: enter X, Y and Z inside the world (or MARK HERE) before GO TO",
   "message.voidcraft.helm.no_nav_target_candidate": "NO CONTACT: this seat knows the position of no contact to navigate by",
   "message.voidcraft.helm.no_position": "The ship's position is not known yet",

@@ -5,9 +5,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.domain.tractor.TractorCatchConsent;
 import dev.voidcraft.domain.tractor.TractorCommandOrigin;
+import dev.voidcraft.domain.tractor.TractorDesignations;
 import dev.voidcraft.domain.tractor.TractorViews;
+import dev.voidcraft.model.sensor.ObserverId;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.tractor.TractorAutoLevel;
+import dev.voidcraft.model.tractor.TractorCatchState;
 import dev.voidcraft.model.tractor.TractorFaultCode;
 import dev.voidcraft.model.tractor.TractorMode;
 import dev.voidcraft.model.tractor.TractorShipSettings;
@@ -60,7 +64,23 @@ class TractorAutoCatchIntegrationTest {
         int held = untilHeld(rig, TractorWorld.START_LIMIT_TICKS);
         assertTrue(held > 0, "caught: " + rig.tractors.catchesOf(rig.source));
         assertEquals(TractorMode.PULL, heldLink(rig).orElseThrow().mode());
-        assertEquals(TractorViews.CatchState.HELD, only(rig).state());
+        assertEquals(TractorCatchState.HELD, only(rig).state());
+    }
+
+    @Test
+    @DisplayName("the console's catch key takes the hull the seat's own designation names, and only that")
+    void theDesignatedHullIsWhatTheKeyLists() {
+        TractorWorld rig = rig((a, b) -> true, TractorAutoLevel.AUTO_CATCH);
+        ObserverId seat = new ObserverId(9L);
+        assertEquals(Optional.empty(), rig.tractors.designatedHull(seat, rig.handle(rig.source), rig.world.tick()),
+                "a seat that designated nothing names nobody");
+        rig.useDesignations((observer, source, tick) -> observer.equals(seat)
+                ? TractorDesignations.Resolution.of(rig.target, new WorldPoint(30.5, 101.0, 2.5))
+                : TractorDesignations.Resolution.refused(TractorFaultCode.NO_DESIGNATION));
+        assertEquals(Optional.of(rig.target), rig.tractors.designatedHull(seat, rig.handle(rig.source),
+                rig.world.tick()));
+        assertEquals(Optional.empty(), rig.tractors.designatedHull(new ObserverId(10L), rig.handle(rig.source),
+                rig.world.tick()), "another seat's designation is its own");
     }
 
     @Test
@@ -70,7 +90,7 @@ class TractorAutoCatchIntegrationTest {
         assertTrue(group.tractors.setCatch(TractorCommandOrigin.SERVER, group.source, group.target,
                 Optional.of(TractorMode.HOLD)).isApplied());
         assertEquals(-1, untilHeld(group, TractorWorld.START_LIMIT_TICKS));
-        assertEquals(TractorViews.CatchState.WAITING, only(group).state());
+        assertEquals(TractorCatchState.WAITING, only(group).state());
 
         TractorWorld unlisted = rig((a, b) -> true, TractorAutoLevel.AUTO_CATCH);
         assertEquals(-1, untilHeld(unlisted, TractorWorld.START_LIMIT_TICKS));
@@ -85,7 +105,7 @@ class TractorAutoCatchIntegrationTest {
                 Optional.of(TractorMode.HOLD)).isApplied());
         assertEquals(-1, untilHeld(rig, TractorWorld.START_LIMIT_TICKS));
         TractorViews.Catch listed = only(rig);
-        assertEquals(TractorViews.CatchState.NO_CONSENT, listed.state());
+        assertEquals(TractorCatchState.NO_CONSENT, listed.state());
         assertEquals(Optional.of(TractorFaultCode.CATCH_CONSENT), listed.lastRefusal());
     }
 
