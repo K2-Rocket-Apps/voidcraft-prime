@@ -137,11 +137,15 @@ class TractorCameraKeyTest {
     /** An emitter that still charges has no beam to pick: what the server says of it is all there is to open on. */
     @Test
     void whoStandsBesideTheShipsCanWatchAnEmitterCharge() {
-        assertTrue(TractorCameraKeeper.follows(true, 9000.0, false), "their own ship's, however large she is");
-        assertTrue(TractorCameraKeeper.follows(false, 60.0, false), "one nearby, with nothing of their own going on");
-        assertFalse(TractorCameraKeeper.follows(false, 60.0, true), "another's never takes the film from their own");
-        assertFalse(TractorCameraKeeper.follows(false, 600.0, false), "too far off to be watched");
-        assertFalse(TractorCameraKeeper.follows(false, Double.NaN, false), "a ship that cannot be found");
+        double never = Double.POSITIVE_INFINITY;
+        assertTrue(TractorCameraKeeper.follows(true, 9000.0, false, 1.0), "their own ship's, however large she is");
+        assertTrue(TractorCameraKeeper.follows(false, 60.0, false, never), "one nearby, with nothing else going on");
+        assertTrue(TractorCameraKeeper.follows(false, 60.0, true, 1.0), "the next beat of the one followed");
+        assertFalse(TractorCameraKeeper.follows(false, 60.0, false, 1.0),
+                "another tow never takes the film from the one followed, their own or not");
+        assertTrue(TractorCameraKeeper.follows(false, 60.0, false, 11.0), "the one followed is long over");
+        assertFalse(TractorCameraKeeper.follows(false, 600.0, true, never), "too far off to be watched");
+        assertFalse(TractorCameraKeeper.follows(false, Double.NaN, true, never), "a ship that cannot be found");
     }
 
     @Test

@@ -24,6 +24,8 @@ final class TractorCameraKeeper {
     private static final double LOST = 5.0;
     /** How far off a beam between other ships may be and still be watched. */
     private static final double NEARBY = 512.0;
+    /** How long what was told of a beam is still news, seconds. */
+    static final double FRESH = 10.0;
 
     private boolean open;
     private double held;
@@ -94,11 +96,12 @@ final class TractorCameraKeeper {
     /**
      * @param own whether the viewer's own ship is one of the two
      * @param away how far off the emitter is, metres
-     * @param busy whether something of the viewer's own ship was told only just now
+     * @param same whether it is about the two ships the film already follows
+     * @param since how long ago the film was last told something, seconds
      * @return whether what the server says of an emitter is something this viewer may open the movie on
      */
-    static boolean follows(boolean own, double away, boolean busy) {
-        return own || !busy && away <= NEARBY;
+    static boolean follows(boolean own, double away, boolean same, double since) {
+        return own || away <= NEARBY && (same || since >= FRESH);
     }
 
     /** @return the beams of one ship on another, nothing when there are none */

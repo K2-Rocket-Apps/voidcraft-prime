@@ -34,7 +34,7 @@ public final class TractorCamera {
     private static final TractorCameraKeeper KEEPER = new TractorCameraKeeper();
     private static final double HINTS = 8.0;
     /** How long what a server said is still worth opening the movie for, seconds. */
-    private static final double FRESH = 10.0;
+    private static final double FRESH = TractorCameraKeeper.FRESH;
     /** How long a view's name shows after it was picked, seconds. */
     private static final double ANGLE = 1.8;
     /** How long after the movie was left it has its title again, seconds. */
@@ -80,11 +80,9 @@ public final class TractorCamera {
         }
         if (!on()) {
             long aboard = aboard().orElse(-1L);
-            TractorFilm.Track last = FILM.track();
-            boolean busy = last != null && now - FILM.told() < FRESH && aboard >= 0
-                    && (last.source() == aboard || last.target() == aboard);
+            double since = FILM.track() == null ? Double.POSITIVE_INFINITY : now - FILM.told();
             if (!TractorCameraKeeper.follows(aboard >= 0 && (aboard == source || aboard == target),
-                    away(source, lead), busy)) {
+                    away(source, lead), same, since)) {
                 return;
             }
             if (!same || now - FILM.told() > FRESH) {

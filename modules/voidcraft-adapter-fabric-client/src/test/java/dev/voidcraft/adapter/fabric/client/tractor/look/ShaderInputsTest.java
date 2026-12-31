@@ -49,4 +49,37 @@ class ShaderInputsTest {
         assertTrue(all[0] > 20, "the painters set their inputs somewhere else now: " + all[0]);
         assertEquals(List.of(), whole);
     }
+
+    /** Without it a shader keeps its default, night: by day the beam then burns white. */
+    @Test
+    void everyPainterTellsItsShadersHowBrightTheDayIs() throws IOException {
+        for (Class<?> painter : List.of(BeamPainter.class, EmitterPainter.class)) {
+            List<String> told = new ArrayList<>();
+            try (InputStream in = painter.getResourceAsStream(painter.getSimpleName() + ".class")) {
+                new ClassReader(in).accept(new ClassVisitor(Opcodes.ASM9) {
+                    @Override
+                    public MethodVisitor visitMethod(int access, String method, String type, String signature,
+                            String[] exceptions) {
+                        return new MethodVisitor(Opcodes.ASM9) {
+                            private Object named;
+
+                            @Override
+                            public void visitLdcInsn(Object value) {
+                                named = value;
+                            }
+
+                            @Override
+                            public void visitMethodInsn(int opcode, String owner, String called, String takes,
+                                    boolean onInterface) {
+                                if (owner.endsWith("/LightLayer") && called.equals("day") && "Day".equals(named)) {
+                                    told.add(method);
+                                }
+                            }
+                        };
+                    }
+                }, 0);
+            }
+            assertEquals(1, told.size(), painter.getSimpleName() + " sets Day in " + told);
+        }
+    }
 }
