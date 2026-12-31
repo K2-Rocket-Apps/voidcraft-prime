@@ -1,0 +1,69 @@
+#version 150
+
+// The hull round a burst: lit by its fire, swept by its wave, and left glowing where the plating is torn. Works on
+// whatever the picture's depth says is there, so it lies on every broken edge.
+uniform sampler2D Scene;
+uniform sampler2D Depth;
+uniform sampler2D Noise;
+uniform mat4 ProjMat;
+uniform vec2 Screen;
+uniform vec3 Look;
+uniform vec3 Hull;
+uniform vec3 Way;
+uniform vec3 Across;
+uniform vec4 Burst;
+uniform vec4 Flight;
+// How light the day is: the fire lights a sunlit hull less.
+uniform float Day;
+
+in vec3 ray;
+
+out vec4 fragColor;
+
+float metres(float depth) {
+    return ProjMat[3][2] / (depth * 2.0 - 1.0 + ProjMat[2][2]);
+}
+
+float lump(vec3 p) {
+    vec3 i = floor(p);
+    vec3 f = p - i;
+    f = f * f * (3.0 - 2.0 * f);
+    vec2 at = (i.xy + vec2(37.0, 17.0) * i.z + f.xy + 0.5) / 256.0;
+    vec2 two = textureLod(Noise, at, 0.0).yx;
+    return mix(two.x, two.y, f.z);
+}
+
+void main() {
+    vec2 uv = gl_FragCoord.xy / Screen;
+    float raw = texture(Depth, uv).r;
+    if (raw >= 1.0) {
+        discard;
+    }
+    vec3 way = normalize(ray);
+    vec3 p = way * metres(raw) / max(dot(way, Look), 1e-3) - Hull;
+    float reach = Burst.y;
+    float far = length(p) / reach;
+    if (far > 4.0) {
+        discard;
+    }
+    float age = Burst.x - Flight.x;
+    vec3 local = vec3(dot(p, Across), dot(p, cross(Way, Across)), dot(p, Way));
+    vec3 plate = texture(Scene, uv).rgb;
+    float edge = smoothstep(4.0, 2.2, far);
+    // The fire's light on her.
+    float glare = exp(-3.4 * age) * (1.0 + 2.0 * (1.0 - Flight.w) * exp(-14.0 * age));
+    vec3 light = (plate + 0.035) * vec3(1.0, 0.50, 0.20) * mix(2.6, 0.9, Day) * glare / (0.35 + far * far) * edge;
+    // One wave over the plating.
+    float front = 3.6 * (1.0 - exp(-4.2 * age));
+    float ring = exp(-pow((far - front) / 0.11, 2.0)) * exp(-5.0 * age) * step(0.0, age);
+    light += (plate + 0.10) * vec3(1.0, 0.72, 0.45) * ring * 1.5 * edge * (1.0 - Flight.z) * (1.0 - 0.6 * Flight.w);
+    // Hot metal: cracks that run out from where it is torn, and cool from their ends.
+    float grain = lump(local * 1.7 + Burst.w * 31.0);
+    float vein = 1.0 - abs(lump(local * 2.9 + 5.3 + Burst.w * 31.0) * 2.0 - 1.0);
+    float cool = exp(-0.75 * max(age, 0.0));
+    float torn = smoothstep(1.15 * (0.55 + 0.45 * cool), 0.25, far + (grain - 0.5) * 0.55);
+    float heat = torn * cool * (0.45 + 0.75 * smoothstep(0.55, 0.95, vein));
+    vec3 hot = mix(vec3(0.62, 0.045, 0.008), vec3(1.0, 0.42, 0.10), smoothstep(0.25, 0.85, heat));
+    light += hot * heat * heat * 1.9 * smoothstep(0.0, 0.08, age) * (0.6 + 0.4 * Burst.z);
+    fragColor = vec4(light * smoothstep(4.0, 3.2, Burst.x), 1.0);
+}

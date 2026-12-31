@@ -24,6 +24,7 @@ import dev.voidcraft.adapter.fabric.client.projectile.ImpactRenderer;
 import dev.voidcraft.adapter.fabric.client.projectile.ProjectileClientNetworking;
 import dev.voidcraft.adapter.fabric.client.projectile.ProjectileClientState;
 import dev.voidcraft.adapter.fabric.client.projectile.ProjectileRenderer;
+import dev.voidcraft.adapter.fabric.client.projectile.PunchThroughRenderer;
 import dev.voidcraft.adapter.fabric.client.projectile.TorpedoTrailRenderer;
 import dev.voidcraft.adapter.fabric.client.propulsion.ThrusterPlumeClientNetworking;
 import dev.voidcraft.adapter.fabric.client.propulsion.ThrusterPlumeClientState;
@@ -219,6 +220,7 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         // ProjectileClientState's impact-effect store on every IMPACT/MISS causal event, so this is
         // only the draw side, exactly like the trail renderer above it.
         ImpactRenderer.registerAll();
+        PunchThroughRenderer.registerAll();
         // ADR-0151: Nullstar flash, shockwave ring and sampled break particles.
         dev.voidcraft.adapter.fabric.client.projectile.NullstarClientNetworking.registerAll();
         dev.voidcraft.adapter.fabric.client.projectile.NullstarRenderer.registerAll();
