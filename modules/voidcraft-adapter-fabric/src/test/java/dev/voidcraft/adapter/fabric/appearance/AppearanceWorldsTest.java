@@ -64,6 +64,27 @@ class AppearanceWorldsTest {
     }
 
     @Test
+    void theHitIsCheckedBeforeEitherSingleBlockShortcut() throws java.io.IOException {
+        String name = "dev/voidcraft/adapter/fabric/appearance/AppearanceRegistrations";
+        var node = new org.objectweb.asm.tree.ClassNode();
+        try (var in = getClass().getClassLoader().getResourceAsStream(name + ".class")) {
+            new org.objectweb.asm.ClassReader(java.util.Objects.requireNonNull(in)).accept(node, 0);
+        }
+        var use = node.methods.stream().filter(method -> method.name.equals("use")).findFirst().orElseThrow();
+        var calls = new java.util.ArrayList<String>();
+        for (var instruction : use.instructions) {
+            if (instruction instanceof org.objectweb.asm.tree.MethodInsnNode call) {
+                calls.add(call.name);
+            }
+        }
+        assertTrue(calls.contains("storage"), "resolve the level of the hit first");
+        assertTrue(calls.indexOf("storage") < calls.indexOf("displayClientMessage"));
+        for (String action : java.util.List.of("isShiftKeyDown", "getOffhandItem", "openFor")) {
+            assertTrue(calls.indexOf("displayClientMessage") < calls.indexOf(action), action);
+        }
+    }
+
+    @Test
     void anUnaddressedHullSelectionCannotTouchTheHostEvenAcrossTheBoundary() {
         int origin = ShipBand.ORIGIN_XZ;
         BlockCell aboard = new BlockCell(origin, ShipBand.MIN_Y, origin);
