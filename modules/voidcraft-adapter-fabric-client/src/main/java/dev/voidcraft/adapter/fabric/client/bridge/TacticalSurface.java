@@ -128,9 +128,10 @@ final class TacticalSurface {
         unit = Math.max(.0001, pitch);
         rows = 2 * bound[1] / unit;
         folds = new TacticalFolds(mesh, unit, bound);
-        for (int axis = 0; axis < 3; axis++) {
-            radius[axis] = Math.max(bound[axis], axis == 1 ? .32 : .01) + Math.min(.17, 1.5 * unit);
-        }
+        // Pol.bubble fits in block coordinates. The normalised mesh spans two units.
+        radius[0] = bound[0] + 1.5 * unit;
+        radius[1] = Math.max(bound[1], .32) + 1.5 * unit;
+        radius[2] = bound[2] + 1.5 * unit;
         double far = .81;
         for (int i = 0; i < count; i++) {
             double x = cell(i, 0), y = cell(i, 1), z = cell(i, 2);

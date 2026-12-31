@@ -1,11 +1,12 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
 import dev.voidcraft.contract.sensor.ContactProjection;
+import dev.voidcraft.contract.sensor.ScanProgressProjection;
 import dev.voidcraft.model.sensor.ContactState;
 import dev.voidcraft.model.sensor.ScanTier;
 import java.util.List;
 
-/** Local timing only. A request cannot initiate a reveal or supply a silhouette. */
+/** Coordinates the display with the seat's report. A request cannot supply a silhouette or scan depth. */
 final class TacticalReveal {
     private static final long REQUEST_MS = 1000;
     private static final long PROJECTOR_MS = 250;
@@ -63,6 +64,27 @@ final class TacticalReveal {
     static boolean current(long wanted, long token, ContactState state, int age, int held) {
         return wanted > 0 && wanted == token && state == ContactState.TRACKED
                 && held >= 0 && held <= 40 && age >= 0 && age <= 40 - held;
+    }
+
+    /** Tac.scanline travels from the bow to the centre at BASIC, then to the stern at BETTER. */
+    static double scanPlane(long wanted, ContactProjection report, List<ScanProgressProjection> progress, int held) {
+        if (report == null || !current(wanted, report.token().value(), report.state(), report.ageTicks(), held)) {
+            return Double.NaN;
+        }
+        for (var scan : progress) {
+            if (!scan.contact().equals(report.token()) || scan.tier() != report.tier()) {
+                continue;
+            }
+            double fraction = scan.progressPermille() * .001;
+            if (scan.tier() == ScanTier.BASIC && (scan.deepestReachable() == ScanTier.BETTER
+                    || scan.deepestReachable() == ScanTier.DEEP)) {
+                return 1 - fraction;
+            }
+            if (scan.tier() == ScanTier.BETTER && scan.deepestReachable() == ScanTier.DEEP) {
+                return -fraction;
+            }
+        }
+        return Double.NaN;
     }
 
     static ScanTier previewTier(long wanted, List<ContactProjection> reports, int held) {

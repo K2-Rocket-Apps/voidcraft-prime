@@ -687,6 +687,19 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
 
 ## Current handover
 
+- [ ] Compare the new table scale from selection through the last shield
+      ripple. Check a tall hull and the original escort on TARGET, GUNS and
+      SHIELDS. Confirm the ring and hull agree as the new contact arrives.
+      Verify the shield fades on a confirmed collapse, drops immediately
+      on lost disclosure and never changes the reported face charge.
+- [ ] Capture a BETTER scan through DEEP. The sheet now tracks the
+      matching seat report, with depth-tested edges and four inner rays.
+      Check the client packet cadence for visible stepping. There is no
+      zone progress in ScanProgressProjection, so the separate DEEP zone
+      sweep still needs a real source. Do not infer it from absent parts.
+      Source calculations matched 192 hull dimensions and 24,024 plane
+      positions. Java and paired in-game verification are pending.
+
 - [ ] Verify the Tactical lock and tags in motion. Compare the first 340 ms
       of corner rotation, the 300–620 ms rim, the 350 ms line from the last
       visible position and the group labels against Tac.marks and Tags.draw.

@@ -5,6 +5,7 @@ import static dev.voidcraft.adapter.fabric.client.bridge.BridgeGlass.*;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import dev.voidcraft.adapter.fabric.client.sensor.HullSilhouetteClientState;
+import dev.voidcraft.client.tactical.TargetPageModel.Shield.Presence;
 import dev.voidcraft.client.tactical.holo.BoxMesh;
 import dev.voidcraft.client.tactical.holo.HoloCam;
 import dev.voidcraft.client.tactical.holo.HoloLayout.Box;
@@ -559,7 +560,7 @@ final class BridgeTable {
                 double q = rnd(i * 5 + 2) * 6.283 + g.time * .05;
                 double r = (.15 + .85 * rnd(i * 5 + 3)) * radius;
                 double h = moteHeight(i, g.time);
-                double alpha = .55 * Math.sin(h * Math.PI) * g.p.alpha;
+                double alpha = .55 * Math.sin(h * 3.1416) * g.p.alpha;
                 if (alpha >= .004 && project(Math.cos(q) * r, floor + h * 1.05 * radius, Math.sin(q) * r, starts)) {
                     double w = .014 * radius * starts[3];
                     // A negative depth tags a round light in the same batch as the rays.
@@ -575,6 +576,17 @@ final class BridgeTable {
 
     static double moteHeight(int i, double seconds) {
         return (rnd(i * 5 + 1) + seconds * (.03 + .05 * rnd(i * 5 + 4))) % 1;
+    }
+
+    // BoxMesh normalises the longest dimension to two units. The shield never scales the hull.
+    static double hullScale(boolean own) {
+        return own ? .95 : .975;
+    }
+
+    static double lift(boolean own, double halfHeight, double time, boolean down) {
+        double bottom = -.62 + halfHeight * hullScale(own) + (own ? .18 : .16);
+        return Math.max(bottom, own ? -.04 : -.06) + .012 * Math.sin(time * (own ? .7 : .8))
+                - (down ? .05 : 0);
     }
 
     record RiseRing(double rx, double rz, double halfHeight) {
@@ -594,7 +606,7 @@ final class BridgeTable {
                 || TacticalReveal.previewTier(wanted, contacts, held) == null) {
             return null;
         }
-        double unit = .975 / shell.resolution();
+        double unit = hullScale(false) / shell.resolution();
         return RiseRing.of(shell.sizeX() * unit, shell.sizeY() * unit, shell.sizeZ() * unit);
     }
 
@@ -612,7 +624,7 @@ final class BridgeTable {
             double x = Math.cos(q) * r * rx * .8, z = Math.sin(q) * r * rz * .8;
             double y = floor + (height - floor) * u * u;
             light(buffer, x, y, z, x, Math.min(height, y + (.05 + .10 * u) * radius), z,
-                    .007 * radius, CYAN, (1 - progress) * .9 * Math.sin(u * Math.PI));
+                    .007 * radius, CYAN, (1 - progress) * .9 * Math.sin(u * 3.1416));
         }
     }
 
@@ -665,8 +677,7 @@ final class BridgeTable {
                     .map(HullSilhouetteClientState.Shell::silhouette).orElse(null);
             ring = previewRing(wanted, shell, f.science.get().knowledge().contacts(), f.reportHeldTicks);
         }
-        double base = ring == null ? -.06 : Math.max(-.46 + ring.halfHeight(), -.06)
-                + .012 * Math.sin(g.time * .8);
+        double base = ring == null ? -.06 : lift(false, ring.halfHeight() / hullScale(false), g.time, false);
         double oldYaw = yaw, oldPitch = pitch;
         yaw = 2.35 - 1.9 * Math.exp(-2.6 * age);
         pitch = .36 + .59 * Math.exp(-2.6 * age);
@@ -756,8 +767,6 @@ final class BridgeTable {
         boolean aimed = !own && !(TargetDesk.aim(f) instanceof AimSpec.Centre);
         boolean paused = still || fixed || !own && (aimed || firing || sheetOpen || screen.boxMode);
         spin += orbit.advance(f.displayMs, dt, screen.dragging, !own && screen.slicing, paused);
-        double strength = own ? shields ? .85 : .16 : aimed || screen.tab == 1 || screen.tab == 3 ? .1 : .30;
-        bubble += (strength - bubble) * (still || changed ? 1 : 1 - Math.exp(-(own ? 6 : 5) * dt));
         double h = area.h() - (own ? 0 : g.u(8));
         double base = Math.min(area.w() * 1.68, h * 1.62);
         boolean slow = orbit.entering(f.displayMs);
@@ -775,10 +784,8 @@ final class BridgeTable {
         double seeThrough = own ? shields ? 0 : .72 : aimed || screen.tab == 1 || screen.tab == 3 ? 1 : 0;
         glass += (seeThrough - glass) * (still || changed && own ? 1 : 1 - Math.exp(-7 * dt));
         slice += ((own ? 1 : screen.cut) - slice) * (still ? 1 : 1 - Math.exp(-18 * dt));
-        // Tall ships, unlike the flat blade escort, need headroom above the emitter.
-        double scale = Math.min(own ? .95 : .975, .56 / Math.max(.1, surface.radius[1]));
-        lift = Math.max(-.62 + surface.bound[1] * scale + (own ? .18 : .16), own ? -.04 : -.06)
-                + .012 * Math.sin(g.time * (own ? .7 : .8)) - (outOfFight ? .05 : 0);
+        double scale = hullScale(own);
+        lift = lift(own, surface.bound[1], g.time, !own && outOfFight);
         double focal = base * zoom;
         orbit.pan(own ? 0 : screen.panX, own ? 0 : screen.panY, k);
         camera = HoloCam.orbit(area.x() + orbit.x,
@@ -879,18 +886,11 @@ final class BridgeTable {
                 }
                 components.draw(g, camera, centreX, centreY, surface.unit, .65);
             }
-            if (!own && parts.isEmpty()) {
-                g.pass(BridgePrograms.SCAN);
-                double x = surface.bound[0] + .06, y = surface.bound[1] + .06;
-                double sweep = still ? .5 : age * .55 % 1;
-                double z = surface.bound[2] * (1 - 2 * sweep);
-                line(-x, -y, z, x, -y, z, CYAN, .9, 1.35);
-                line(x, -y, z, x, y, z, CYAN, .9, 1.35);
-                line(x, y, z, -x, y, z, CYAN, .9, 1.35);
-                line(-x, y, z, -x, -y, z, CYAN, .9, 1.35);
-                for (int j = 1; j < 5; j++) {
-                    double at = y * (j * .4 - 1);
-                    line(-x, at, z, x, at, z, CYAN, .36, .52);
+            if (!own && !f.foreignTarget && f.science.isPresent()) {
+                double plane = TacticalReveal.scanPlane(token, TargetDesk.contact(f),
+                        f.science.get().progress(), f.reportHeldTicks);
+                if (Double.isFinite(plane)) {
+                    scanSheet(depth, surface.bound[2] * plane, scale);
                 }
             }
             // The voxel shader lights only the exposed cut edge. The shield stays at its full radius.
@@ -898,9 +898,29 @@ final class BridgeTable {
             if (bank != null) {
                 System.arraycopy(bank, 0, charge, 0, 6);
             }
-            boolean charged = own ? bank != null : f.target.readings().shield().drawsShell();
-            if (charged && age > 1.8) {
-                shell(surface.radius, shields, Math.min(1, (age - 1.8) / .7), aimed, calm ? 10 : since, depth);
+            boolean charged;
+            boolean fading = false;
+            if (own) {
+                charged = bank != null;
+                bubble += ((shields ? .85 : .16) - bubble) * (still || changed ? 1 : 1 - Math.exp(-6 * dt));
+            } else {
+                var report = TargetDesk.contact(f);
+                boolean fresh = report != null && !f.foreignTarget && TacticalReveal.current(token,
+                        report.token().value(), report.state(), report.ageTicks(), f.reportHeldTicks);
+                Presence presence = fresh ? f.target.readings().shield().presence() : Presence.UNKNOWN;
+                charged = presence == Presence.RAISED;
+                bubble = targetGlow(presence, aimed || screen.tab == 1 || screen.tab == 3, bubble, dt,
+                        still || changed || age <= 1.8);
+                if (presence == Presence.UNKNOWN) {
+                    targetWaves.clear();
+                } else if (!charged) {
+                    fading = bubble >= .02 || !calm && !targetWaves.isEmpty()
+                            && f.nowMs - targetWaves.get(targetWaves.size() - 1).atMs() < 2000;
+                }
+            }
+            if ((charged || fading) && age > 1.8) {
+                shell(surface.radius, shields, Math.min(1, (age - 1.8) / .7), aimed, calm ? 10 : since,
+                        depth, charged);
             }
             if (own) {
                 ownSignals(f, shields, calm, lift, scale);
@@ -924,6 +944,41 @@ final class BridgeTable {
         } finally {
             if (depth) {
                 TacticalSurface.clearDepth();
+            }
+        }
+    }
+
+    static double targetGlow(Presence presence, boolean dim, double previous, double dt, boolean reset) {
+        if (presence == Presence.UNKNOWN) {
+            return 0;
+        }
+        double goal = presence == Presence.RAISED ? (dim ? .1 : .30) : 0;
+        return reset ? goal : previous + (goal - previous) * (1 - Math.exp(-5 * dt));
+    }
+
+    private void scanSheet(boolean depth, double z, double scale) {
+        double x = surface.bound[0] + .06, y = surface.bound[1] + .06;
+        // Use the same depth-tested rays as the projector. Keep a flat pass during a shader reload.
+        var program = BridgePrograms.RISE.shader();
+        if (program == null || program.getUniform("Pose") == null) {
+            g.pass(BridgePrograms.SCAN);
+            scanLines(null, x, y, z, scale);
+        } else {
+            lights(depth, buffer -> scanLines(buffer, x, y, z, scale));
+        }
+    }
+
+    private void scanLines(BufferBuilder buffer, double x, double y, double z, double scale) {
+        for (int i = 0; i < 8; i++) {
+            boolean edge = i < 4;
+            double ax = i == 1 || i == 2 ? x : -x, bx = i == 2 || i == 3 ? -x : x;
+            double ay = edge ? (i < 2 ? -y : y) : y * ((i - 3) * .4 - 1);
+            double by = i == 1 || i == 3 ? -ay : ay;
+            double alpha = edge ? .9 : .36;
+            if (buffer == null) {
+                line(ax, ay, z, bx, by, z, CYAN, alpha, edge ? 1.35 : .52);
+            } else {
+                light(buffer, ax, ay, z, bx, by, z, (edge ? .012 : .004) / scale, CYAN, alpha);
             }
         }
     }
@@ -1310,7 +1365,8 @@ final class BridgeTable {
         };
     }
 
-    private void shell(double[] half, boolean strong, double grow, boolean dim, double since, boolean depth) {
+    private void shell(double[] half, boolean strong, double grow, boolean dim, double since, boolean depth,
+            boolean charged) {
         g.pass(BridgePrograms.SHIELD);
         var shader = BridgePrograms.SHIELD.shader();
         if (shader != null && shader.getUniform("Radii") != null) {
@@ -1320,7 +1376,7 @@ final class BridgeTable {
                     && g.f.nowMs - waves.get(waves.size() - 1).atMs() < lifetime;
             double intensity = bubble + (hit ? .25 : 0);
             intensity *= grow;
-            if (!g.f.config.flashReduced()) {
+            if (charged && !g.f.config.flashReduced()) {
                 intensity += .7 * Math.sin(grow * Math.PI);
             }
             shader.safeGetUniform("Eye").set((float) camera.eyeX(), (float) camera.eyeY(), (float) camera.eyeZ(),
@@ -1328,8 +1384,14 @@ final class BridgeTable {
             BridgePrograms.axes(shader, camera);
             shader.safeGetUniform("Viewport").set((float) centreX, (float) centreY, (float) g.h, 0f);
             shader.safeGetUniform("Radii").set((float) half[0], (float) half[1], (float) half[2], (float) intensity);
-            shader.safeGetUniform("Faces").set(level(0), level(1), level(2), level(3));
-            shader.safeGetUniform("Poles").set(level(4), level(5), strong ? (float) selectedFace : -1f, 0f);
+            if (charged) {
+                shader.safeGetUniform("Faces").set(level(0), level(1), level(2), level(3));
+                shader.safeGetUniform("Poles").set(level(4), level(5), strong ? (float) selectedFace : -1f, 0f);
+            } else {
+                // Empty faces are visual only. Never replace the observer's unknown readings with zero.
+                shader.safeGetUniform("Faces").set(0f, 0f, 0f, 0f);
+                shader.safeGetUniform("Poles").set(0f, 0f, -1f, 0f);
+            }
             for (int i = 0; i < IMPACTS.length; i++) {
                 var uniform = shader.safeGetUniform(IMPACTS[i]);
                 int index = waves.size() - 1 - i;
@@ -1390,9 +1452,9 @@ final class BridgeTable {
                     double wave = (arc - since * 1.8) * 8;
                     pulse = Math.exp(-2 * since) * (Math.exp(-wave * wave) + Math.exp(-arc * arc * 4));
                 }
-                double close = g.f.config.flashReduced() ? 0 : .17 * Math.sin(grow * Math.PI);
+                double close = !charged || g.f.config.flashReduced() ? 0 : .17 * Math.sin(grow * Math.PI);
                 double opacity = (dim ? .35 : 1) * (strong ? .19 : .097) + .51 * rim * rim;
-                quad(0x7ac8f9, Math.min(.88, opacity * grow + close + .62 * pulse));
+                quad(0x7ac8f9, Math.min(.88, opacity * grow * (charged ? 1 : bubble) + close + .62 * pulse));
             }
         }
     }

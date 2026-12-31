@@ -4,10 +4,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voidcraft.client.tactical.holo.HoloLayout.Box;
+import dev.voidcraft.client.tactical.TargetPageModel.Shield.Presence;
+import dev.voidcraft.client.tactical.holo.BoxMesh;
 import dev.voidcraft.client.tactical.holo.HoloCam;
+import dev.voidcraft.client.tactical.holo.HoloLayout.Box;
 import dev.voidcraft.contract.sensor.ContactProjection;
 import dev.voidcraft.contract.sensor.HullSilhouetteProjection;
+import dev.voidcraft.contract.sensor.ScanProgressProjection;
 import dev.voidcraft.model.sensor.Confidence;
 import dev.voidcraft.model.sensor.ContactState;
 import dev.voidcraft.model.sensor.ContactToken;
@@ -37,6 +40,70 @@ class TacticalSegmentTest {
         assertTrue(BridgeTable.previewRing(0, shell, current, 0) == null);
         assertTrue(BridgeTable.previewRing(2, shell, current, 0) == null);
         assertTrue(BridgeTable.previewRing(5, null, current, 0) == null);
+    }
+
+    @Test
+    void scanSheetFollowsLiveSeatProgressAndStopsAtTheTierLimit() {
+        var token = new ContactToken(5);
+        var other = new ContactToken(6);
+        var report = new ContactProjection(token, ContactState.TRACKED, ScanTier.BETTER, Confidence.FULL,
+                35, Provenance.OWN_SENSORS, Set.of(CommandDomain.WEAPONS), List.of());
+        var first = new ScanProgressProjection(other, ScanTier.BETTER, ScanTier.DEEP, 880, 1, 5);
+        var second = new ScanProgressProjection(token, ScanTier.BETTER, ScanTier.DEEP, 370, 1, 5);
+        var full = new ScanProgressProjection(token, ScanTier.BETTER, ScanTier.BETTER, 1000, 1, 5);
+        var old = new ScanProgressProjection(token, ScanTier.BASIC, ScanTier.DEEP, 730, 1, 5);
+        var progress = List.of(first, second);
+        assertEquals(-.37, TacticalReveal.scanPlane(5, report, progress, 5), 1e-9);
+        assertTrue(Double.isNaN(TacticalReveal.scanPlane(6, report, progress, 5)));
+        assertTrue(Double.isNaN(TacticalReveal.scanPlane(5, report, progress, 6)));
+        assertTrue(Double.isNaN(TacticalReveal.scanPlane(5, report, List.of(first), 0)));
+        assertTrue(Double.isNaN(TacticalReveal.scanPlane(5, report, List.of(full), 0)));
+        assertTrue(Double.isNaN(TacticalReveal.scanPlane(5, report, List.of(old), 0)));
+        assertTrue(Double.isNaN(TacticalReveal.scanPlane(5, report, List.of(), 0)));
+        assertTrue(Double.isNaN(TacticalReveal.scanPlane(5, null, progress, 0)));
+        var basic = new ContactProjection(token, ContactState.TRACKED, ScanTier.BASIC, Confidence.FULL,
+                0, Provenance.OWN_SENSORS, Set.of(CommandDomain.WEAPONS), List.of());
+        assertEquals(.27, TacticalReveal.scanPlane(5, basic, List.of(old), 0), 1e-9);
+        var deep = new ContactProjection(token, ContactState.TRACKED, ScanTier.DEEP, Confidence.FULL,
+                0, Provenance.OWN_SENSORS, Set.of(CommandDomain.WEAPONS), List.of());
+        var done = new ScanProgressProjection(token, ScanTier.DEEP, ScanTier.DEEP, 1000, 1, 5);
+        assertTrue(Double.isNaN(TacticalReveal.scanPlane(5, deep, List.of(done), 0)));
+    }
+
+    @Test
+    void aConfirmedLoweringFadesButUnknownShieldsAndNewTargetsDoNotCarryAfterglow() {
+        assertEquals(.3, BridgeTable.targetGlow(Presence.RAISED, false, 0, .1, true), 1e-9);
+        assertEquals(.1, BridgeTable.targetGlow(Presence.RAISED, true, 0, .1, true), 1e-9);
+        assertEquals(.3 * Math.exp(-.5),
+                BridgeTable.targetGlow(Presence.NONE_DETECTED, false, .3, .1, false), 1e-9);
+        assertEquals(0, BridgeTable.targetGlow(Presence.NONE_DETECTED, false, .3, .1, true));
+        assertEquals(0, BridgeTable.targetGlow(Presence.UNKNOWN, false, .3, .1, false));
+    }
+
+    @Test
+    void fittedShellUsesTheSameCellPaddingAtBothScanResolutions() {
+        for (int size : new int[] {16, 32}) {
+            var mesh = BoxMesh.closeUp(6, 2, size, (x, y, z) -> true);
+            var surface = new TacticalSurface(mesh, null);
+            double rx = 3 + 1.5, ry = size * .16 + 1.5, rz = size * .5 + 1.5;
+            double far = Math.sqrt(Math.pow(2.5 / rx, 2) + Math.pow(.5 / ry, 2) + Math.pow((size * .5 - .5) / rz, 2));
+            double factor = (Math.max(.9, far) * 1.06 + .02) * 2 / size;
+            assertEquals(rx * factor, surface.radius[0], 1e-6);
+            assertEquals(ry * factor, surface.radius[1], 1e-6);
+            assertEquals(rz * factor, surface.radius[2], 1e-6);
+        }
+    }
+
+    @Test
+    void tallHullsLiftOffTheTableWithoutChangingTheEntranceScale() {
+        var ring = BridgeTable.RiseRing.of(.5, 1, .8);
+        double lift = BridgeTable.lift(false, ring.halfHeight(), 0, false);
+        assertEquals(.16, lift + .62 - BridgeTable.hullScale(false), 1e-9);
+        assertEquals(.18, BridgeTable.lift(true, 1, 0, false) + .62 - BridgeTable.hullScale(true), 1e-9);
+        assertEquals(.975, BridgeTable.hullScale(false), 1e-9);
+        assertEquals(.95, BridgeTable.hullScale(true), 1e-9);
+        assertEquals(-.06, BridgeTable.lift(false, .1, 0, false), 1e-9);
+        assertEquals(-.11, BridgeTable.lift(false, .1, 0, true), 1e-9);
     }
 
     @Test
