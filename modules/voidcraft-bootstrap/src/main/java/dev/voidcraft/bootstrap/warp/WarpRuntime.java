@@ -3097,11 +3097,14 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     }
 
     static ModelPoint logoutFeet(ShipFrame frame, WorldPoint position, double eyeHeight) {
-        return frame.toModel(position);
+        return ShipCrewCarrier.feetOf(frame, position, eyeHeight);
     }
 
     static Optional<ModelPoint> rejoinFeet(ShipFrame frame, WarpJournal.CrewRecord record) {
-        return Optional.of(new ModelPoint(record.localX(), record.localY(), record.localZ()));
+        // A later planet arrival owns the passenger. Planet coordinates are never a position in space.
+        return frame.dimension().equals(SpaceDimension.KEY)
+                ? Optional.of(new ModelPoint(record.localX(), record.localY(), record.localZ()))
+                : Optional.empty();
     }
 
     private void placeRejoined() {
@@ -3134,7 +3137,14 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 continue;
             }
             rejoinSince.remove(entry.getKey());
-            ModelPoint local = rejoinFeet(frame.get(), record).orElseThrow();
+            Optional<ModelPoint> feet = rejoinFeet(frame.get(), record);
+            if (feet.isEmpty()) {
+                placeOnJoin.remove(entry.getKey());
+                crewRecords.remove(entry.getKey());
+                dirty = true;
+                continue;
+            }
+            ModelPoint local = feet.orElseThrow();
             crew.place(player, level, frame.get(), local);
             if (recordOf(record.ship()).state().inWarp()) {
                 // In transit she carries them on, and they can fall out of her bubble like anyone aboard.

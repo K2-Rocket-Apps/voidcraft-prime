@@ -1131,12 +1131,22 @@ public final class VsShipAdapter {
      * @return the ship's key, empty when the player is aboard no active ship
      */
     public Optional<ShipKey> shipCarrying(ServerPlayer player) {
+        return aboard(player, null);
+    }
+
+    /** Find the closest carrier and, when requested, collect every match during the same scan. */
+    private Optional<ShipKey> aboard(ServerPlayer player, Map<ShipKey, Double> volumes) {
         Objects.requireNonNull(player, "player");
+        ShipKey mounted = null;
         WorldPoint position = new WorldPoint(player.getX(), player.getY(), player.getZ());
         for (Ship certain : new Ship[] {ValkyrienSkies.api().getShipMountedTo(player),
                 ValkyrienSkies.getShipManagingEntity(player)}) {
             if (certain != null && aboardVolume(certain, position) >= 0.0) {
-                return Optional.of(byEngineId.get(certain.getId()).handle().ship());
+                mounted = byEngineId.get(certain.getId()).handle().ship();
+                if (volumes == null) {
+                    return Optional.of(mounted);
+                }
+                break;
             }
         }
         Ship tightest = null;
@@ -1145,6 +1155,9 @@ public final class VsShipAdapter {
         for (Ship intersecting : ValkyrienSkies.getShipsIntersecting(player.level(),
                 new AABBd(body.minX, body.minY, body.minZ, body.maxX, body.maxY, body.maxZ))) {
             double volume = aboardVolume(intersecting, position);
+            if (volumes != null && volume >= 0.0) {
+                volumes.put(byEngineId.get(intersecting.getId()).handle().ship(), volume);
+            }
             if (volume >= 0.0 && volume < smallest) {
                 smallest = volume;
                 tightest = intersecting;
@@ -1152,7 +1165,10 @@ public final class VsShipAdapter {
         }
         // Always compare the transform fallback: a just-created shuttle the spatial index missed
         // must still beat a neighbouring capital whose inflated world box already hit.
-        Ship byTransform = aboardByTransform(player.serverLevel(), position);
+        Ship byTransform = aboardByTransform(player.serverLevel(), position, volumes);
+        if (mounted != null) {
+            return Optional.of(mounted);
+        }
         if (byTransform != null) {
             double transformVolume = aboardVolume(byTransform, position);
             if (AboardCandidate.tighter(smallest, tightest != null, transformVolume)) {
@@ -1171,19 +1187,10 @@ public final class VsShipAdapter {
      * @return the ships' keys, the smallest voxel bound first
      */
     public List<ShipKey> shipsCarrying(ServerPlayer player) {
-        Optional<ShipKey> closest = shipCarrying(player);
+        Map<ShipKey, Double> volumes = new LinkedHashMap<>();
+        Optional<ShipKey> closest = aboard(player, volumes);
         if (closest.isEmpty()) {
             return List.of();
-        }
-        WorldPoint position = new WorldPoint(player.getX(), player.getY(), player.getZ());
-        net.minecraft.world.phys.AABB body = player.getBoundingBox().inflate(ABOARD_MARGIN_METRES);
-        Map<ShipKey, Double> volumes = new HashMap<>();
-        for (Ship intersecting : ValkyrienSkies.getShipsIntersecting(player.level(),
-                new AABBd(body.minX, body.minY, body.minZ, body.maxX, body.maxY, body.maxZ))) {
-            double volume = aboardVolume(intersecting, position);
-            if (volume >= 0.0) {
-                volumes.put(byEngineId.get(intersecting.getId()).handle().ship(), volume);
-            }
         }
         volumes.remove(closest.get());
         List<ShipKey> all = new ArrayList<>();
@@ -1197,9 +1204,10 @@ public final class VsShipAdapter {
      *
      * @param level the player's level
      * @param position the player's feet
+     * @param volumes all carriers to date, or null when only the closest matters
      * @return the tightest such ship, or null
      */
-    private Ship aboardByTransform(ServerLevel level, WorldPoint position) {
+    private Ship aboardByTransform(ServerLevel level, WorldPoint position, Map<ShipKey, Double> volumes) {
         ServerShipWorld shipWorld = serverShipWorld();
         if (shipWorld == null) {
             return null;
@@ -1212,6 +1220,9 @@ public final class VsShipAdapter {
                 continue;
             }
             double volume = aboardVolume(ship, position);
+            if (volumes != null && volume >= 0.0) {
+                volumes.put(byEngineId.get(ship.getId()).handle().ship(), volume);
+            }
             if (volume >= 0.0 && volume < smallest) {
                 smallest = volume;
                 tightest = ship;
