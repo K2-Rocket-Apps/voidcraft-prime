@@ -38,12 +38,16 @@ check("the hull was spawned and the player joined", "VISUALS-WITNESS JOINED" in 
 check("she arrived at Alpha Centauri", "WARP-ARRIVE ship=" in server)
 check("she dropped out on ABORT", re.search(r"WARP-DROPOUT ship=\S+ request=2", server) is not None)
 moves = list(re.finditer(r"WARP-MOVE ship=(\S+) request=(\d+) into=(corridor|lane) .*", server))
+ships = []
 for request, event in (("1", "ARRIVE"), ("2", "DROPOUT")):
     end = re.search(rf"WARP-{event} ship=(\S+) request={request}\b", server)
+    if end:
+        ships.append(end.group(1))
     path = [move.group(3) for move in moves if end and move.group(1) == end.group(1)
             and move.group(2) == request and move.start() < end.start()]
     check(f"request {request} carried the same ship into the corridor and back to the lane",
           path == ["corridor", "lane"], str(path))
+check("both jumps used the same hull", len(ships) == 2 and ships[0] == ships[1], str(ships))
 for move in moves:
     line = move.group()
     riders = re.search(r"riders=(\d+)", line)
@@ -60,7 +64,9 @@ for label in ("sol", "arrival", "dropout"):
               f"{d:.1f} m from her anchor; player ({p[0]:.1f}, {p[1]:.1f}, {p[2]:.1f})"
               f" hull ({h[0]:.1f}, {h[1]:.1f}, {h[2]:.1f})")
     if 1 in got and 15 in got:
-        drift = abs(got[15][2] - got[1][2])
+        # The bridge is stationary during each set of readings. Equal radii can hide a jump across it.
+        offsets = [tuple(a - b for a, b in zip(got[t][0], got[t][1])) for t in (1, 5, 15) if t in got]
+        drift = max(math.dist(offsets[0], offset) for offset in offsets[1:])
         check(f"{label}: the player stays with her over 14 s", drift <= DRIFT_METRES, f"moved {drift:.2f} m against"
               " her hull")
 print(f"{'ALL PASS' if failed == 0 else f'{failed} FAILED'}")
