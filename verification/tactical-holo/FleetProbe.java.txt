@@ -30,6 +30,28 @@ public final class FleetProbe {
         return "host".equals(role);
     }
 
+    /** Verify the live DEEP page in the client, including its translated tooltip. */
+    public static boolean checkSurveyUnits() {
+        var report = ScienceClientState.current().orElseThrow();
+        var token = report.solution().orElseThrow().contact();
+        var rows = dev.voidcraft.adapter.fabric.client.sensor.TacticalMapClient.parts(report, token.value());
+        if (rows.isEmpty()) {
+            return false;
+        }
+        int slot = 16;
+        for (var row : rows) {
+            var m = row.marker();
+            var part = new TargetDesk.Part(slot++, row.type(), row.health(),
+                    new dev.voidcraft.model.sensor.DisclosedValue.Vector(m.cellX(), m.cellY(), m.cellZ(), 1),
+                    m, row.function(), row.network(), row.networkVersion());
+            var label = TargetDesk.tooltip(part).getString();
+            if (!label.contains(row.health() + "%")) {
+                throw new IllegalStateException("Survey percentage shown as raw health points in " + label);
+            }
+        }
+        return true;
+    }
+
     public boolean wing() {
         return "wing".equals(role);
     }

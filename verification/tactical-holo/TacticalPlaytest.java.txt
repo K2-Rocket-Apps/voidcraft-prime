@@ -555,6 +555,12 @@ public final class TacticalPlaytest implements ClientModInitializer {
                 if (RANGE) {
                     logShells("lock");
                 }
+                if (SMOKE && RANGE && "1".equals(System.getenv("VOIDCRAFT_TACTICAL_UNITS"))) {
+                    if (!FleetProbe.checkSurveyUnits()) {
+                        return;
+                    }
+                    LOG.info("TACTICALTEST survey percentage labels verified");
+                }
                 grab(client, "02-locked");
                 if (!SMOKE && RANGE && "1".equals(System.getenv("VOIDCRAFT_TACTICAL_INFO"))) {
                     clickAt(client, 61. / 1600, 384. / 900);

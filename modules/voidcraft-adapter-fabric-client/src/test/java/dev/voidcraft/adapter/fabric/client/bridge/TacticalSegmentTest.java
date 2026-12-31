@@ -303,6 +303,15 @@ class TacticalSegmentTest {
     }
 
     @Test
+    void reactorCountUsesTheSameZeroReadingAsTheSeatAndNeverTheSimulatorCutoff() {
+        var rows = java.util.stream.LongStream.of(0, 1, 44, 45, 46, 800)
+                .mapToObj(hp -> new TargetDesk.Part(0, SubsystemClass.POWER_PLANT, hp,
+                        new DisclosedValue.Vector(11, 20, 15, 1)))
+                .toList();
+        assertEquals(new TacticalContactSheet.Plants(5, 6, true), TacticalContactSheet.Plants.read(rows));
+    }
+
+    @Test
     void infoRegionsRequireAMatchingCellAndNeverRememberWithdrawnReports() {
         var marker = new HullSilhouetteProjection.Marker(11, 20, 15, -.77f, .2f, .29f);
         var hull = new HullSilhouetteProjection(new ContactToken(4), 16, 5, 8, new java.util.BitSet(),
