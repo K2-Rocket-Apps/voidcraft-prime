@@ -96,6 +96,30 @@ class PlacementBoardingTest {
     }
 
     @Test
+    void correctingAStaleTransformCannotHoldSomeoneForever() {
+        placed();
+        for (int tick = 0; tick < 600; tick++) {
+            if (tick % 10 == 0) {
+                pending.onTeleport();
+                placed();
+            }
+            switch (tick % 3) {
+                case 0 -> assertEquals(true, pending.waitForShip(HERS));
+                case 1 -> assertEquals(Step.WAIT, pending.tick(JUMPED));
+                default -> {
+                    assertEquals(Step.BOARD, pending.tick(THERE));
+                    assertEquals(true, pending.waitForDeck(HERS, false));
+                }
+            }
+        }
+        pending.onTeleport();
+        placed();
+        assertEquals(Step.GIVE_UP, pending.tick(JUMPED));
+        assertEquals(Optional.empty(), pending.carried(HERS));
+        assertEquals(Optional.empty(), pending.on(HERS));
+    }
+
+    @Test
     void aMoveOrAReleaseForgetsIt() {
         placed();
         waitFor(3);

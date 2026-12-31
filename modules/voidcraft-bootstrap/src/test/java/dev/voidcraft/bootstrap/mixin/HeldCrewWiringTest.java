@@ -87,16 +87,20 @@ class HeldCrewWiringTest {
     void whatTheyShootIsHandedOverBeforeItsFirstTickOnTheServer() {
         String hook = "voidcraft$launchFromTheShip";
         ServerPlayer archer = MixinStage.unmade(ServerPlayer.class);
-        for (boolean[] when : new boolean[][] {{true, false}, {false, false}, {true, true}}) {
+        // firstTick starts over when an in-flight projectile is loaded. Vanilla saves hasBeenShot.
+        for (boolean[] when : new boolean[][] {
+                {true, false, false}, {false, false, false}, {true, true, false}, {true, false, true}}) {
             StandIns.CALLS.clear();
             Level level = MixinStage.unmade(Level.class);
             MixinStage.set(level, "isClientSide", when[1]);
             MixinStage stage = stage(VS + "mixin.ProjectileHeldCrewMixin", Projectile.class)
-                    .with("firstTick", when[0]).with("level", level).with("cachedOwner", archer);
+                    .with("firstTick", when[0]).with("hasBeenShot", when[2])
+                    .with("level", level).with("cachedOwner", archer);
             assertEquals("Projectile.tick HEAD", stage.placed(hook, VS_CONFIG));
             stage.run(hook, stage.callback(hook));
-            assertEquals(when[0] && !when[1] ? List.of(List.of("launched", archer, stage.self())) : List.of(),
-                    StandIns.CALLS, "first tick " + when[0] + ", on a client " + when[1]);
+            assertEquals(when[0] && !when[1] && !when[2]
+                    ? List.of(List.of("launched", archer, stage.self())) : List.of(), StandIns.CALLS,
+                    "first tick " + when[0] + ", on a client " + when[1] + ", already shot " + when[2]);
         }
     }
 

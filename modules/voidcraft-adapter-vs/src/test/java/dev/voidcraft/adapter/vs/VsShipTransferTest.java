@@ -181,6 +181,20 @@ class VsShipTransferTest {
         rig.port.release(ID);
     }
 
+    @Test
+    void aListenerFailureAfterFencingCannotBeRetriedWithTheOldHandle() {
+        Rig rig = new Rig(50, 1);
+        rig.inspectAll();
+        ShipHandle before = rig.record.handle();
+        rig.failPublication = true;
+        IllegalStateException failure = assertThrows(IllegalStateException.class,
+                () -> rig.port.fence(ID, before, before.epoch(), false, TICK));
+        assertEquals("listener failed after fencing", failure.getMessage());
+        assertTrue(rig.held);
+        assertTrue(rig.record.handle().supersedes(before));
+        assertThrows(IllegalStateException.class, () -> rig.port.release(ID));
+    }
+
     /** Her blocks are counted on both sides of the move, so nobody else may change them in between. */
     @Test
     void herBlocksAreHeldStillFromHerFenceUntilSheIsHandedBack() {
@@ -300,7 +314,13 @@ class VsShipTransferTest {
             int index = at.x() + columns * 16 * (at.z() + 8 * at.y());
             return index < count ? cellState : "";
         }
-        @Override public void publish(ShipLifecycleTransition transition) { transitions.add(transition); }
+        boolean failPublication;
+        @Override public void publish(ShipLifecycleTransition transition) {
+            if (failPublication) {
+                throw new IllegalStateException("listener failed after fencing");
+            }
+            transitions.add(transition);
+        }
         @Override public boolean indexesReady(ShipHandle handle) { return indexes; }
         @Override public void release(VsShipRecord ignored) { }
         @Override public void hold(VsShipRecord ignored, boolean still) { held = still; }
