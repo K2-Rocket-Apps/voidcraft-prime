@@ -1,0 +1,98 @@
+package dev.voidcraft.engine.live;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.engine.EngineRegion;
+import dev.voidcraft.engine.RegionConfig;
+import dev.voidcraft.engine.StepInput;
+import dev.voidcraft.engine.body.BodyId;
+import dev.voidcraft.engine.body.BodyMotion;
+import dev.voidcraft.engine.body.BodyStart;
+import dev.voidcraft.engine.force.ForceFrame;
+import dev.voidcraft.engine.ground.GroundSource;
+import dev.voidcraft.engine.lab.LabHull;
+import dev.voidcraft.engine.lab.LabTables;
+import dev.voidcraft.engine.rule.BreakRules;
+import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
+import java.util.ArrayDeque;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Test;
+
+class LiveRegionTest {
+
+    private static final BodyId SHIP = new BodyId(1);
+    private final EngineRegion region = new EngineRegion(RegionConfig.STANDARD, LabTables.named("today"),
+            GroundSource.space(), List.of());
+    private final ArrayDeque<Runnable> jobs = new ArrayDeque<>();
+    private final LiveRegion live = new LiveRegion(region, jobs::add);
+
+    LiveRegionTest() {
+        LabHull plate = LabHull.box("plate", LabTables.block("voidcraft:hull_plating"), 1, 1, 1);
+        region.add(BodyStart.hull(SHIP, plate.with(region.table()),
+                BodyMotion.still(WorldPoint.ORIGIN, Rotation.IDENTITY)));
+    }
+
+    private static StepInput impulse(long number, double x) {
+        ForceFrame frame = new ForceFrame(SHIP, number, WorldVector.ZERO, WorldVector.ZERO,
+                new WorldVector(x, 0, 0), WorldVector.ZERO);
+        return new StepInput(List.of(frame), BreakRules.ALL_BREAK, List.of(), Set.of(), new TreeMap<>());
+    }
+
+    @Test
+    void aWorkerFinishesThreeStepsAndOneOpeningConsumesThemOnce() throws Exception {
+        var executor = Executors.newSingleThreadExecutor();
+        try {
+            assertTrue(live.open().isEmpty());
+            live.seal(impulse(1, 1000), true);
+            assertEquals(0, region.view().step(), "sealing must only enqueue the solve");
+            executor.submit(jobs.remove()).get(15, TimeUnit.SECONDS);
+            assertEquals(3, region.view().step());
+            assertEquals(3, live.open().orElseThrow().steps().size());
+            assertTrue(live.open().isEmpty());
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void whenTheWorkerIsLateTheOpeningThreadCanTakeTheJobOnce() {
+        live.seal(impulse(1, 1000), true);
+        assertEquals(1, jobs.size());
+        assertEquals(3, live.open().orElseThrow().steps().size());
+        jobs.remove().run();
+        assertEquals(3, region.view().step());
+    }
+
+    @Test
+    void aSkippedTickKeepsUnreadPushesButDoesNotAgeOrRepeatThem() {
+        live.seal(impulse(1, 1000), false);
+        assertTrue(live.open().isEmpty());
+        live.seal(impulse(1, 1000), false);
+        assertTrue(live.open().isEmpty());
+        live.seal(impulse(2, 2000), false);
+        assertTrue(live.open().isEmpty());
+        assertEquals(0, jobs.size());
+        assertEquals(0, region.view().step());
+        live.seal(impulse(3, 4000), true);
+        assertEquals(3, live.open().orElseThrow().steps().size());
+        assertEquals(7, region.view().body(SHIP).motion().velocity().x(), 1e-9);
+        live.seal(impulse(3, 4000), true);
+        live.open();
+        assertEquals(7, region.view().body(SHIP).motion().velocity().x(), 1e-9);
+    }
+
+    @Test
+    void aSecondSealCannotOverwriteAnUnpublishedTick() {
+        live.seal(StepInput.NONE, true);
+        assertThrows(IllegalStateException.class, () -> live.seal(StepInput.NONE, true));
+        assertThrows(IllegalStateException.class, () -> live.seal(StepInput.NONE, false));
+    }
+}
