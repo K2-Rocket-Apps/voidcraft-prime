@@ -275,7 +275,7 @@ poll, on the inference (not measured then) that a busy server had no spare time 
 one step short, and the owner's run of 2026-12-28 on the Overworld failed as before. Its tests modelled a queue that
 was always full, which is why they passed.
 
-## Amendment 2 (2026-12-29) — a streamed hull's own shipyard is narrowed too
+## Amendment 2 (2026-12-29): a streamed hull's own shipyard is narrowed too
 
 D3's `keepOnlyHerExtent` ran only for the arena's ground. A streamed hull's shipyard stayed force-loaded at the box her
 build was planned in plus 16 blocks, as large as the plan allowed, long after she was built. Now the step that discovers

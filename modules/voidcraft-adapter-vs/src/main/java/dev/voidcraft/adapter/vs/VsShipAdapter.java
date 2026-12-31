@@ -1504,14 +1504,12 @@ public final class VsShipAdapter {
         if (flightRecorder != null) {
             flightRecorder.drain(lines -> lines.forEach(FLIGHT_TRACE_LOGGER::info));
         }
-        for (VsActuatorFrameExpiry.Episode episode : frameExpiry.drainEnded()) {
-            VsShipRecord stalled = byEngineId.get(episode.engineId());
-            LOGGER.warn("Issue #599: actuator frame v{} for {} (engine ship {}) was not replaced for {} ms: the server"
-                            + " stalled while the physics thread kept stepping her. After {} physics steps it held"
-                            + " her weight and braked her spin, for {} more steps; the maneuver it carried was not"
-                            + " applied.",
-                    episode.frameVersion(), stalled == null ? "an unknown ship" : stalled.key(), episode.engineId(),
-                    episode.heldMillis(), frameExpiry.limitSteps(), episode.expiredSteps());
+        List<VsActuatorFrameExpiry.Episode> stalls = frameExpiry.drainEnded();
+        if (!stalls.isEmpty()) {
+            LOGGER.warn(VsActuatorFrameExpiry.summary(stalls, engineId -> {
+                VsShipRecord stalled = byEngineId.get(engineId);
+                return stalled == null ? "an unknown ship" : String.valueOf(stalled.key());
+            }, frameExpiry.limitSteps()));
         }
     }
 

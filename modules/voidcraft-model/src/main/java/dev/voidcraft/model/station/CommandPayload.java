@@ -841,6 +841,48 @@ public sealed interface CommandPayload {
     }
 
     /**
+     * INTERCEPT (ADR-0186): the field her crew's warp scanner reads under this handle, the one their own picture
+     * shows. A handle is the reading ship's own, never another ship's key: the server resolves it against the scan it
+     * last sent this ship, so nothing here can name a ship the crew were not shown.
+     *
+     * @param handle the field's handle, at least 1
+     */
+    record InterceptPayload(int handle) implements CommandPayload {
+        public InterceptPayload {
+            if (handle < 1) {
+                throw new IllegalArgumentException("a warp scan handle is at least 1, not " + handle);
+            }
+        }
+    }
+
+    /**
+     * SLIPSTREAM (ADR-0187): pursue the field or wake her crew's warp scanner reads under this handle, and break into
+     * its bubble on this side. The handle is the reading ship's own, as INTERCEPT's is.
+     *
+     * @param handle the field's or wake's handle, at least 1
+     * @param side where she breaks in: 0 behind, 1 above, 2 below (the bubble's own order of its sides)
+     */
+    record SlipstreamPayload(int handle, int side) implements CommandPayload {
+        /** The sides, by number. */
+        public static final int BEHIND = 0;
+        public static final int ABOVE = 1;
+        public static final int BELOW = 2;
+
+        public SlipstreamPayload {
+            if (handle < 1) {
+                throw new IllegalArgumentException("a warp scan handle is at least 1, not " + handle);
+            }
+            if (side < BEHIND || side > BELOW) {
+                throw new IllegalArgumentException("a side is 0 behind, 1 above or 2 below, not " + side);
+            }
+        }
+    }
+
+    /** SLIPSTREAM called off (ADR-0187), before the break-in. */
+    record SlipstreamCancelPayload() implements CommandPayload {
+    }
+
+    /**
      * A planet transition the Helm asks for (Issue #41, ADR-0170): enter a body's orbit from its rendezvous range,
      * leave it from upper orbit, or cancel. The body is named by its stable key and an optional chart target; the
      * server resolves every coordinate and dimension itself, so nothing here can choose where the hull goes.

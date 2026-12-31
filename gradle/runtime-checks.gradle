@@ -57,6 +57,12 @@ tasks.matching { it.name == "runServer" || it.name == "runClient" }.configureEac
         if (Boolean.getBoolean("voidcraft.warp.film")) {
             it.jvmArgs("-Dvoidcraft.warp.film=true")
         }
+        // ADR-0171 Amendment 14: the placement settle guard's switch (PlacementSettle), forwarded by name, for the
+        // before half of snapshots' cosco-hang drag2 run.
+        String placementSettle = System.getProperty("voidcraft.placementSettle", "").trim()
+        if (!placementSettle.isEmpty()) {
+            it.jvmArgs("-Dvoidcraft.placementSettle=" + placementSettle)
+        }
         // ADR-0180: the environmental engine's kill switch, forwarded by name, so a rig that builds hulls beside Sol to
         // measure flight or gravity rather than heat can turn it off.
         String environment = System.getProperty("voidcraft.environment", "").trim()

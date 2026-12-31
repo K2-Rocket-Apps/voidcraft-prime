@@ -90,10 +90,11 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      */
     public static final int HELM_STATUS_SIZE = 56;
     /**
-     * Tactical's status array size: presence, the ship's alert, and ENGAGE ALL's state (ADR-0087). The
-     * rest of this console's readout is per observer, not per hull, and travels its own channels.
+     * Tactical's status array size: presence, the ship's alert, ENGAGE ALL's state (ADR-0087), the automatic Nullstar
+     * switch and the follow through warp (ADR-0187 D18). The rest of this console's readout is per observer, not per
+     * hull, and travels its own channels.
      */
-    public static final int TACTICAL_STATUS_SIZE = 3 + EngageAllWords.WORDS;
+    public static final int TACTICAL_STATUS_SIZE = 4 + EngageAllWords.WORDS + WarpFollowWords.WORDS;
     /**
      * The width of the one status array every console's menu syncs: the widest role's words, then the
      * main viewer's ({@link #VIEWER_IDX}).
@@ -309,6 +310,8 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     public static final int TAC_IDX_ENGAGE = 2;
     /** Automatic Nullstar opt-in status, synchronized with all Tactical consoles. */
     public static final int TAC_IDX_NULLSTAR_AUTO = TAC_IDX_ENGAGE + EngageAllWords.WORDS;
+    /** Where a PURSUE or ENGAGE ALL follow through warp starts on the Tactical console ({@link WarpFollowWords}). */
+    public static final int TAC_IDX_WARP_FOLLOW = TAC_IDX_NULLSTAR_AUTO + 1;
 
     /** {@code voidcraft:reactor.scram} through button id 1. */
     public static final int BUTTON_REACTOR_SCRAM = 1;
@@ -872,6 +875,11 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             target.set(TAC_IDX_ENGAGE + index, engage[index]);
         }
         target.set(TAC_IDX_NULLSTAR_AUTO, source.engageNullstarEnabled(shipKey) ? 1 : 0);
+        int[] follow = new int[WarpFollowWords.WORDS];
+        WarpFollowWords.write(source.warpFollow(shipKey), follow, 0);
+        for (int index = 0; index < WarpFollowWords.WORDS; index++) {
+            target.set(TAC_IDX_WARP_FOLLOW + index, follow[index]);
+        }
         for (int index = TACTICAL_STATUS_SIZE; index < HELM_STATUS_SIZE; index++) {
             target.set(index, 0);
         }
@@ -1766,16 +1774,35 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * seat's role, claims and lease, exactly as a key press.
      *
      * @param player the seated operator
-     * @param payload the order: a {@code WarpPayload}, or (ADR-0185) a {@code WarpFactorPayload}
+     * @param payload the order: a {@code WarpPayload}, (ADR-0185) a {@code WarpFactorPayload}, or (ADR-0186) an
+     *     {@code InterceptPayload}, sent as {@code nav.intercept} from the Helm or the Captain's chair, or (ADR-0187)
+     *     a {@code SlipstreamPayload} or {@code SlipstreamCancelPayload}, sent as {@code nav.slipstream} from the same
      * @return the submission's answer, empty when this console gives no warp orders or the player holds no session here
      */
     public Optional<CommandAcknowledgement> submitWarp(Player player, CommandPayload payload) {
         if (!(payload instanceof CommandPayload.WarpPayload)
-                && !(payload instanceof CommandPayload.WarpFactorPayload)) {
+                && !(payload instanceof CommandPayload.WarpFactorPayload)
+                && !(payload instanceof CommandPayload.InterceptPayload)
+                && !(payload instanceof CommandPayload.SlipstreamPayload)
+                && !(payload instanceof CommandPayload.SlipstreamCancelPayload)) {
             throw new IllegalArgumentException("not a warp order: " + payload);
         }
         StationCommandKind kind;
-        if (role.equals(StationRoles.HELM)) {
+        if (payload instanceof CommandPayload.InterceptPayload) {
+            // ADR-0186: INTERCEPT is the Helm's navigation order; the Captain's chair sends it too, and the pipeline
+            // decides it against the Captain's claim on the Helm (ADR-0132), as a key press.
+            if (!role.equals(StationRoles.HELM) && !role.equals(StationRoles.CAPTAIN)) {
+                return Optional.empty();
+            }
+            kind = dev.voidcraft.model.station.StationCommandKinds.NAV_INTERCEPT;
+        } else if (payload instanceof CommandPayload.SlipstreamPayload
+                || payload instanceof CommandPayload.SlipstreamCancelPayload) {
+            // ADR-0187: SLIPSTREAM is the Helm's navigation order, from the Captain's chair too, as INTERCEPT is.
+            if (!role.equals(StationRoles.HELM) && !role.equals(StationRoles.CAPTAIN)) {
+                return Optional.empty();
+            }
+            kind = dev.voidcraft.model.station.StationCommandKinds.NAV_SLIPSTREAM;
+        } else if (role.equals(StationRoles.HELM)) {
             kind = dev.voidcraft.model.station.StationCommandKinds.WARP_HELM;
         } else if (role.equals(StationRoles.ENGINEERING)) {
             kind = dev.voidcraft.model.station.StationCommandKinds.WARP_ENGINEERING;

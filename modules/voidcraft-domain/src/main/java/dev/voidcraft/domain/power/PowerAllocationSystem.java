@@ -786,6 +786,22 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                     tuning.get().powerDrawWatts() + extra.getOrDefault(node, 0),
                     ranks.getOrDefault(node, PowerPriority.NORMAL)));
         }
+        // ADR-0186: a warp scanner listens all the time, so it draws continuously as an array does, its class's draw,
+        // and a brown-out blinds it.
+        for (ComponentRecord record
+                : components.byCapability(ship, dev.voidcraft.domain.sensor.WarpScannerTypes.CAPABILITY)) {
+            if (record.operatingState() == ComponentOperatingState.INOPERATIVE
+                    || record.operatingState() == ComponentOperatingState.DESTROYED) {
+                continue;
+            }
+            PowerNodeId node = PowerNodeId.ofComponent(record.key());
+            loads.add(new PowerAttachedLoad(
+                    record.key(),
+                    record.placement().cell(),
+                    dev.voidcraft.model.warp.WarpScannerClasses.drawWatts(record.grade())
+                            + extra.getOrDefault(node, 0),
+                    ranks.getOrDefault(node, PowerPriority.NORMAL)));
+        }
         // A hull camera is a continuous presentation instrument like a sensor array: it must be
         // served on the authority that selected it, not inferred from what this client can see.
         // Keeping it an attached load means the camera shares topology with the installed power
@@ -1340,7 +1356,8 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                 || dev.voidcraft.domain.weapon.personal.ArmoryRackTypes.isRack(record)
                 || dev.voidcraft.domain.transporter.TransporterTypes.isPoweredType(record.typeId())
                 || dev.voidcraft.domain.warp.WarpCoilTypes.isCoil(record)
-                || dev.voidcraft.domain.warp.WarpDriveCoreTypes.kindOf(record).isPresent();
+                || dev.voidcraft.domain.warp.WarpDriveCoreTypes.kindOf(record).isPresent()
+                || dev.voidcraft.domain.sensor.WarpScannerTypes.isScanner(record);
     }
 
     private static PowerPriority defaultPriority(ComponentRecord record) {

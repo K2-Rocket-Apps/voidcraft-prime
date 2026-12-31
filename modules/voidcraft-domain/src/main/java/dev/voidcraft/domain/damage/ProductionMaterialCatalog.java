@@ -261,6 +261,11 @@ public final class ProductionMaterialCatalog {
                 catalog.register(new BlockTypeId("voidcraft", core + suffix), system);
             }
         }
+        // ADR-0186: a warp scanner is ship equipment in all five classes, priced like every other sensor; a hit that
+        // takes it out leaves her blind to forming warp fields.
+        for (String suffix : List.of("_light", "", "_capital", "_supercapital", "_strategic")) {
+            catalog.register(new BlockTypeId("voidcraft", "warp_scanner" + suffix), system);
+        }
         // ADR-0076: a hangar console is a bridge fitting like any other console.
         catalog.register(new BlockTypeId("voidcraft", "hangar_console"), system);
         // ADR-0136: a computer core carries a 100-point health record, like the hull camera, so a hit can leave it

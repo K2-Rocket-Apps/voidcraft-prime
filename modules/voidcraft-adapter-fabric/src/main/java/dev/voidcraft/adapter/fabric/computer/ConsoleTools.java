@@ -55,7 +55,9 @@ public final class ConsoleTools {
      * 2026-12-28; ADR-0185): each is the {@code warp.helm} command its key sends.
      */
     static final List<String> WARP_ORDERS = List.of("arm", "engage", "abort", "resume", "return", "normal",
-            "transwarp", "riptide", "factor");
+            "transwarp", "riptide", "factor", "intercept", "slipstream", "slipstream_cancel");
+    /** ADR-0187: the sides a chaser breaks into a bubble on, the chase page's side keys, in the payload's order. */
+    static final List<String> SIDES = List.of("behind", "above", "below");
 
     private ConsoleTools() {
     }
@@ -124,16 +126,31 @@ public final class ConsoleTools {
                         c -> withInstallation(c, installation -> submit(StationCommandKinds.TRANSPORTER_ABORT,
                                 CommandTarget.NONE, new CommandPayload.TransporterCorePayload(installation.core())))),
                 // Issue #43 (ADR-0171 D4): the warp drive's orders, the station commands the warp panel sends.
-                tool("warp_order", "Give the warp drive an order as the Helm: arm (check her systems and charge the"
-                        + " field for the confirmed route's warp leg), engage (go to warp once the field is full and"
-                        + " Engineering has confirmed, or an emergency warp is authorised), abort (drop out now),"
-                        + " resume (carry on down the lane after dropping out) or return (go back along it); set the"
-                        + " way she goes before she arms, normal, transwarp or riptide (each needs its own core); or"
-                        + " factor, with factor 1 to 9, her warp factor. Every refusal says what is wrong.",
+                tool("warp_order", "Give the warp drive a Helm order: arm (check her systems, charge for the confirmed"
+                        + " route's warp leg), engage (go once the field is full and Engineering confirmed), abort"
+                        + " (drop out now), resume (carry on down the lane) or return (go back along it); normal,"
+                        + " transwarp or riptide (the way she goes, set before arming); factor 1 to 9; intercept, with"
+                        + " a field handle from ship_system_status scanner: route to where that lane ends and arm;"
+                        + " slipstream, with a handle from ship_system_status chase and a side (behind, above,"
+                        + " below; behind if none): chase that ship into her warp bubble, arming if at rest;"
+                        + " slipstream_cancel, before the break-in. Every refusal says what is wrong.",
                         Set.of(CommandDomain.NAVIGATION), ToolSchema.object()
                                 .choice("order", "the order", WARP_ORDERS, true)
-                                .integer("factor", "the warp factor, for order factor", 1, 9, false).build(),
-                        c -> submit(StationCommandKinds.WARP_HELM, CommandTarget.NONE, warpPayload(c))),
+                                .integer("factor", "the warp factor, for order factor", 1, 9, false)
+                                .integer("handle", "the field's or wake's handle, for order intercept or slipstream", 1,
+                                        Integer.MAX_VALUE, false)
+                                .choice("side", "the side to break in on, for order slipstream", SIDES, false)
+                                .build(),
+                        c -> switch (string(c, "order")) {
+                            case "intercept" -> submit(StationCommandKinds.NAV_INTERCEPT, CommandTarget.NONE,
+                                    new CommandPayload.InterceptPayload(integer(c, "handle")));
+                            case "slipstream" -> submit(StationCommandKinds.NAV_SLIPSTREAM, CommandTarget.NONE,
+                                    new CommandPayload.SlipstreamPayload(integer(c, "handle"), SIDES.indexOf(
+                                            c.arguments().string("side").orElse("behind"))));
+                            case "slipstream_cancel" -> submit(StationCommandKinds.NAV_SLIPSTREAM, CommandTarget.NONE,
+                                    new CommandPayload.SlipstreamCancelPayload());
+                            default -> submit(StationCommandKinds.WARP_HELM, CommandTarget.NONE, warpPayload(c));
+                        }),
                 tool("warp_confirm", "Engineering confirms the armed warp drive, which the Helm needs before it"
                         + " engages.", Set.of(CommandDomain.POWER), ToolSchema.none(),
                         c -> submit(StationCommandKinds.WARP_ENGINEERING, CommandTarget.NONE,

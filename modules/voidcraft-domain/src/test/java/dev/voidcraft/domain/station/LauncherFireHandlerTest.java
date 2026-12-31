@@ -249,6 +249,7 @@ class LauncherFireHandlerTest {
         bus.register(StationTestSupport.unexercised(StationCommandKinds.DRONE_CANCEL_FABRICATION));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.DRONE_SERVICE));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.POWER_RELEASE_LIFE_SUPPORT_LOCK));
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.NAV_INTERCEPT));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.NAV_SET_ROUTE));
         bus.register(StationTestSupport.unexercised(StationCommandKinds.WEAPON_SET_ENGAGE_ALL));
         bus.register(new ViewerRequestHandler(new dev.voidcraft.domain.viewscreen.ViewerSelectionBook()));
@@ -266,6 +267,8 @@ class LauncherFireHandlerTest {
         bus.register(StationTestSupport.unexercised(StationCommandKinds.TRACTOR_RELEASE_TARGET));
         // #976 declares Engineering's emergency power mode; this suite submits none.
         bus.register(StationTestSupport.unexercised(StationCommandKinds.POWER_SET_EMERGENCY_MODE));
+        // ADR-0187 declares the Helm's SLIPSTREAM; this suite submits none.
+        bus.register(StationTestSupport.unexercised(StationCommandKinds.NAV_SLIPSTREAM));
         bus.start();
 
         protocol.observe(handle);

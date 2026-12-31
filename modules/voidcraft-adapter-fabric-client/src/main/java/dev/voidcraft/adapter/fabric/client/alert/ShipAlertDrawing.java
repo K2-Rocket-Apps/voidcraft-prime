@@ -67,6 +67,15 @@ public final class ShipAlertDrawing {
         return height;
     }
 
+    /** @return the box width at which no row of the frame is cut, GUI pixels */
+    static int widest(Font font, ShipAlertPresentation.Frame frame) {
+        int widest = 0;
+        for (ShipAlertPresentation.Row row : frame.rows()) {
+            widest = Math.max(widest, font.width(rowText(row)));
+        }
+        return widest + 6;
+    }
+
     /**
      * One row's text: the severity word when the text alternative is on, the alert, its count, and
      * its subject when this observer may see one.

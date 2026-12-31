@@ -551,6 +551,16 @@ public interface ScenarioStage {
     void announce(Optional<UUID> player, String line);
 
     /**
+     * The same words as data, for a view where chat cannot be read (chasestage, 2026-12-30): sent to that one player
+     * only, and only to a client that reads them. A stage with no players drops it.
+     *
+     * @param player who asked, if anybody
+     * @param caption the words on the picture
+     */
+    default void caption(Optional<UUID> player, dev.voidcraft.contract.scenario.ScenarioCaption caption) {
+    }
+
+    /**
      * How long the most recently completed server tick took, for the scenario's own measurements.
      *
      * @return nanoseconds, or empty when the server does not report it

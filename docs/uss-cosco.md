@@ -168,7 +168,9 @@ What the run does, in order:
 2. **Finds room**: an arena of 311 × 686 blocks and 175 high (her silhouette with a 24-block margin, and
    the drone's line off her bow).
 3. **Lays a keel pad and raises drydock pylons**: packed-ice columns under her saucer and keel
-   (`CoscoHull.supportColumns`), because her centre of mass is far forward of her keel.
+   (`CoscoHull.supportColumns`), because her centre of mass is far forward of her keel. In
+   `voidcraft:space`, where she has no weight, no pylons are raised: a warp's turn swings her in place
+   there, and two of them stand 108 blocks tall under her saucer (`CoscoSandbox.raisesPylons`).
 4. **Streams her in** through `ScenarioBuild.streamedShip`: her whole shipyard footprint is
    force-loaded in slices, and her 1,334 sections are committed keel-up as plans of up to 4,096
    blocks, at most 16,384 blocks and 15 ms a tick (`-Dvoidcraft.scenario.buildMutationsPerTick`,

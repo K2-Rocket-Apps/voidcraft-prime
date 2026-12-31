@@ -65,7 +65,7 @@ final class RiptideSky {
 
     /** Turns the whole sky as she rolls and wanders before and after the jump; warp space leans by itself. */
     static void turn(PoseStack poses) {
-        long now = System.nanoTime();
+        long now = WarpFrame.now();
         WarpVisuals v = WarpClient.visuals();
         if (!on(now) || !ready() || v.warpSpace(now) > 0 || WarpCamera.on() && !RenderPass.secondary()
                 || AccessibilityHolder.get().motionReduced()) {
@@ -100,7 +100,7 @@ final class RiptideSky {
     }
 
     private static boolean paint(Matrix4f pose, double[] travel, double space, Vec3 camera, boolean outside) {
-        long now = System.nanoTime();
+        long now = WarpFrame.now();
         WarpVisuals v = WarpClient.visuals();
         boolean calm = AccessibilityHolder.get().motionReduced();
         double t = TranswarpSky.seconds(now, calm);
@@ -151,7 +151,8 @@ final class RiptideSky {
                 }
                 WarpGpu.stream(pose, middle, h, 0, t, -9, 0.35, trailRadius(h, la), s.trail() * (1 - 0.72 * s.stream())
                         * 0.35 * 1.25, true);
-                WarpGpu.stream(pose, middle, h, 1, t, -11, 3.6, 0.8, s.stream() * 1.2, true);
+                double alone = WarpBreachLook.stream(pose, camera, t, s.stream() * 1.2, now);
+                WarpGpu.stream(pose, middle, h, 1, t, -11, 3.6, 0.8, s.stream() * 1.2 * alone, true);
                 rush(lights, h, middle, la, t, 1 - 0.9 * s.stream());
                 if (s.join() > 0.01) {
                     lights.dot(MovieSky.off(h, new double[] {0, 0, WarpMotion.BRIDGE_BACK - 0.6}, la),

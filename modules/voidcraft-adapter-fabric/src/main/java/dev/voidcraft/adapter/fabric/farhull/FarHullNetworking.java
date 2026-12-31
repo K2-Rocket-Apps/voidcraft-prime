@@ -14,8 +14,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Issue #999: the four far-hull channels. A client opts in with a hello; until it does, nothing is sent to it. Every
- * payload is {@link FarHullWire}'s bytes as one byte array, refused whole when malformed.
+ * Issue #999: the four far-hull channels, and ADR-0187's {@link #BREACH}. A client opts in with a hello; until it does,
+ * nothing but a break-in's is sent to it. Every payload is {@link FarHullWire}'s bytes as one byte array, refused whole
+ * when malformed.
  */
 public final class FarHullNetworking {
     private static final Logger LOG = LoggerFactory.getLogger("voidcraft/far-hull");
@@ -26,8 +27,19 @@ public final class FarHullNetworking {
     public static final ResourceLocation MOTION = new ResourceLocation("voidcraft", "far_hull_motion");
     /** Server to client: one piece of one shape level. */
     public static final ResourceLocation SHAPE = new ResourceLocation("voidcraft", "far_hull_shape");
+    /**
+     * Server to client: motions and gones of the ships a break-in shows from the corridor (ADR-0187), in
+     * {@link #MOTION}'s bytes; kept apart so the far pass never draws them. Their levels come on {@link #SHAPE}
+     * unasked. Sent whatever the player's far-hull distance, since these are no distant ships.
+     */
+    public static final ResourceLocation BREACH = new ResourceLocation("voidcraft", "far_hull_breach");
     /** Client to server: shape levels wanted. */
     public static final ResourceLocation REQUEST = new ResourceLocation("voidcraft", "far_hull_request");
+    /**
+     * ADR-0182 Amendment 2: a break-in's hull's outside blocks ({@code FarHullBlocksWire}), to the crews the break-in
+     * shows her. A client without it is never sent one, and keeps the far hull.
+     */
+    public static final ResourceLocation BLOCKS = new ResourceLocation("voidcraft", "far_hull_blocks");
 
     /** What the server does with what clients send. */
     public interface Handler {
@@ -102,8 +114,22 @@ public final class FarHullNetworking {
     }
 
     /** @return whether it was sent; false when the client does not listen */
+    public static boolean sendBreach(ServerPlayer player, byte[] bytes) {
+        return send(player, BREACH, bytes);
+    }
+
+    /** @return whether it was sent; false when the client does not listen */
     public static boolean sendShape(ServerPlayer player, byte[] bytes) {
         return send(player, SHAPE, bytes);
+    }
+
+    /**
+     * @param player who is sent it
+     * @param bytes one {@code FarHullBlocksWire} message
+     * @return false when their client does not listen on the channel, and nothing was sent
+     */
+    public static boolean sendBlocks(ServerPlayer player, byte[] bytes) {
+        return send(player, BLOCKS, bytes);
     }
 
     private static boolean send(ServerPlayer player, ResourceLocation channel, byte[] bytes) {

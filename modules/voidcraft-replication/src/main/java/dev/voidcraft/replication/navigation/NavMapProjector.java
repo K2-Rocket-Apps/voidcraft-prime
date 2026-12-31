@@ -154,13 +154,14 @@ public final class NavMapProjector {
                 .map(ancestor -> place(ancestor, knowledge.levelOf(ship, ancestor)))
                 .limit(NavMapView.MAX_BREADCRUMB).toList();
 
+        Optional<NavMapView.MapPoint> shipAt = origin.flatMap(where -> frame.ship(where, tick));
         return new NavMapView(catalog.revision(), knowledge.revision(ship),
                 place(focus, knowledge.levelOf(ship, focus).max(ChartLevel.CHARTED)), frame.kind, frame.worldScale,
-                breadcrumb, children, page, pages, origin.flatMap(where -> frame.ship(where, tick)),
+                breadcrumb, children, page, pages, shipAt,
                 shipPlace.map(key -> place(catalog.destination(key).orElseThrow(),
                         knowledge.levelOf(ship, catalog.destination(key).orElseThrow()))),
                 lanes, selection.map(key -> selection(ship, key)), confirmed(ship), contacts(ship, frame),
-                markers(ship, children));
+                markers(ship, children), warp(ship, frame, children, lanes, shipAt.isPresent()));
     }
 
     /**
@@ -243,6 +244,105 @@ public final class NavMapProjector {
             });
         }
         return markers;
+    }
+
+    /** How far along its lane, from the end it is at, a warp trace is drawn among the stars. */
+    public static final double ON_LANE = 0.04;
+
+    /**
+     * One thing a ship's own warp scanner reads, as her crew were already shown it (ADR-0186): never whose it is,
+     * never her route or orders.
+     *
+     * @param kind a field, or which end of a warp
+     * @param at where, from the rounded bearing and range her crew were shown
+     * @param lane the lane, where the scanner's class reads it
+     * @param towards the end of that lane the warp goes to, with the lane
+     * @param ageTicks how long ago it was read
+     * @param sensor the class of the scanner that read it
+     * @param drive which drive, where the class reads it
+     */
+    public record WarpTrace(NavMapView.WarpTraceKind kind, WorldPoint at, Optional<CelestialKey> lane,
+            Optional<CelestialKey> towards, int ageTicks, dev.voidcraft.model.component.ComponentGrade sensor,
+            Optional<dev.voidcraft.model.warp.Warp.Kind> drive) {
+        public WarpTrace {
+            Objects.requireNonNull(kind, "kind");
+            Objects.requireNonNull(at, "at");
+            Objects.requireNonNull(lane, "lane");
+            Objects.requireNonNull(towards, "towards");
+            Objects.requireNonNull(sensor, "sensor");
+            Objects.requireNonNull(drive, "drive");
+            if (lane.isPresent() != towards.isPresent()) {
+                throw new IllegalArgumentException("a lane is read with the end it goes to");
+            }
+        }
+    }
+
+    private volatile java.util.function.Function<ShipKey, List<WarpTrace>> traces = ship -> List.of();
+
+    /**
+     * Gives the map the warp layer: what each ship's own warp scanner reads (ADR-0186, the master plan's section
+     * 8). In her own system each trace is drawn where it was read; among the stars, on its lane near the end it is
+     * at, when both ends are on the page; at most {@link NavMapView#MAX_WARP}, youngest first.
+     *
+     * @param source each ship's traces, as her crew may already be shown them
+     */
+    public void useWarpTraces(java.util.function.Function<ShipKey, List<WarpTrace>> source) {
+        this.traces = Objects.requireNonNull(source, "source");
+    }
+
+    private List<NavMapView.MapWarpTrace> warp(ShipKey ship, Frame frame, List<NavMapView.MapNode> children,
+            List<NavMapView.MapLane> lanes, boolean sheIsHere) {
+        List<WarpTrace> read = traces.apply(ship);
+        if (read.isEmpty()) {
+            return List.of();
+        }
+        List<WarpTrace> youngest = read.stream()
+                .sorted(java.util.Comparator.comparingInt(WarpTrace::ageTicks)).toList();
+        List<NavMapView.MapWarpTrace> out = new ArrayList<>();
+        NavigationCatalog catalog = navigation.catalog();
+        for (WarpTrace trace : youngest) {
+            if (out.size() == NavMapView.MAX_WARP) {
+                break;
+            }
+            int age = Math.max(0, Math.min(NavMapView.MAX_TRACE_AGE_TICKS, trace.ageTicks()));
+            if (frame.kind == NavMapView.Frame.SPACE && frame.centre.isPresent() && sheIsHere) {
+                WorldPoint centre = frame.centre.get();
+                out.add(new NavMapView.MapWarpTrace(new NavMapView.MapPoint(trace.at().x() - centre.x(),
+                        trace.at().z() - centre.z()), trace.kind(), age, trace.sensor(), trace.drive(), -1));
+            } else if (frame.kind == NavMapView.Frame.CELESTIAL && trace.lane().isPresent()) {
+                Optional<Lane> lane = catalog.lane(trace.lane().get());
+                if (lane.isEmpty()) {
+                    continue;
+                }
+                CelestialKey towards = trace.towards().orElseThrow();
+                CelestialKey other = lane.get().from().equals(towards) ? lane.get().to() : lane.get().from();
+                // A wake where she arrived lies at the end she went to; a field or a wake she left, at the other.
+                CelestialKey here = trace.kind() == NavMapView.WarpTraceKind.ARRIVED ? towards : other;
+                CelestialKey there = here.equals(towards) ? other : towards;
+                Optional<NavMapView.MapPoint> a = pointOf(children, here);
+                Optional<NavMapView.MapPoint> b = pointOf(children, there);
+                if (a.isEmpty() || b.isEmpty()) {
+                    continue;
+                }
+                out.add(new NavMapView.MapWarpTrace(new NavMapView.MapPoint(
+                        a.get().x() + (b.get().x() - a.get().x()) * ON_LANE,
+                        a.get().z() + (b.get().z() - a.get().z()) * ON_LANE), trace.kind(), age, trace.sensor(),
+                        trace.drive(), laneIndex(children, lanes, here, there)));
+            }
+        }
+        return out;
+    }
+
+    private static int laneIndex(List<NavMapView.MapNode> children, List<NavMapView.MapLane> lanes,
+            CelestialKey one, CelestialKey other) {
+        for (int i = 0; i < lanes.size(); i++) {
+            CelestialKey from = children.get(lanes.get(i).from()).place().key();
+            CelestialKey to = children.get(lanes.get(i).to()).place().key();
+            if ((from.equals(one) && to.equals(other)) || (from.equals(other) && to.equals(one))) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     private static Optional<NavMapView.MapPoint> pointOf(List<NavMapView.MapNode> children, CelestialKey key) {

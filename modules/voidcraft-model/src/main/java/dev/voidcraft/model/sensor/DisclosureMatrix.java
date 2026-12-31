@@ -251,6 +251,10 @@ public final class DisclosureMatrix {
         // gate of one entry; the console view's own cap holds the tracks (TransporterConsoleView.MAX_TRACKS, 16).
         put(rows, KnowledgeField.PERSONNEL_TRACKS, absent(), absent(), exact(), transporter(), 1,
                 0, 0, 2);
+        // ADR-0186: a forming warp field is read by a warp scanner, by its class, on voidcraft:warp_scan; no scan tier
+        // earns it and no truth contributor fills it, so the row is a gate one entry wide that no contact carries.
+        put(rows, KnowledgeField.WARP_FIELD, absent(), absent(), existence(), none(), 1,
+                0, 0, 0);
         return new DisclosureMatrix(rows);
     }
 

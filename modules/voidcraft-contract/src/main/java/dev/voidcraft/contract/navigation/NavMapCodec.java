@@ -39,7 +39,7 @@ import java.util.OptionalDouble;
 public final class NavMapCodec {
 
     /** The format this build writes, and the only one it reads. */
-    public static final int WIRE_VERSION = 2;
+    public static final int WIRE_VERSION = 3;
     /** The largest request a client may send. */
     public static final int MAX_REQUEST_BYTES = 512;
     /**
@@ -47,7 +47,8 @@ public final class NavMapCodec {
      * the frame around it. A view that does not fit is sent {@link NavMapView#withoutLegs()} instead.
      */
     public static final int MAX_VIEW_BYTES = 14_336 + 1 + NavMapView.MAX_CONTACTS * 17 + 1
-            + NavMapView.MAX_MARKERS * (16 + 2 + 3 * NavMapView.MAX_MARKER_LABEL);
+            + NavMapView.MAX_MARKERS * (16 + 2 + 3 * NavMapView.MAX_MARKER_LABEL) + 1
+            + NavMapView.MAX_WARP * (16 + 1 + 4 + 1 + 2 + 2);
 
     private NavMapCodec() {
     }
@@ -192,6 +193,15 @@ public final class NavMapCodec {
                 writePoint(out, marker.at());
                 out.writeUTF(marker.label());
             }
+            out.writeByte(view.warp().size());
+            for (NavMapView.MapWarpTrace trace : view.warp()) {
+                writePoint(out, trace.at());
+                out.writeByte(trace.kind().ordinal());
+                out.writeInt(trace.ageTicks());
+                out.writeByte(trace.sensor().ordinal());
+                writeOptionalEnum(out, trace.drive());
+                out.writeShort(trace.lane());
+            }
             out.flush();
             return bounded(bytes.toByteArray(), MAX_VIEW_BYTES, "view");
         } catch (IOException impossible) {
@@ -271,8 +281,15 @@ public final class NavMapCodec {
                 }
                 markers.add(new NavMapView.MapMarker(at, label));
             }
+            int traceCount = count(in.readUnsignedByte(), NavMapView.MAX_WARP, "warp traces");
+            List<NavMapView.MapWarpTrace> warp = new ArrayList<>(traceCount);
+            for (int i = 0; i < traceCount; i++) {
+                warp.add(new NavMapView.MapWarpTrace(readPoint(in), readEnum(in, NavMapView.WarpTraceKind.class),
+                        in.readInt(), readEnum(in, dev.voidcraft.model.component.ComponentGrade.class),
+                        readOptionalEnum(in, dev.voidcraft.model.warp.Warp.Kind.class), in.readShort()));
+            }
             return new NavMapView(catalogRevision, chartsRevision, focus, frame, worldScale, breadcrumb, children,
-                    page, pages, shipAt, shipPlace, lanes, selection, confirmed, contacts, markers);
+                    page, pages, shipAt, shipPlace, lanes, selection, confirmed, contacts, markers, warp);
         });
     }
 

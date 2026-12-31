@@ -145,6 +145,45 @@ public final class VsClientShipTransforms {
     }
 
     /**
+     * The ships this client holds near a place, nearest first, but for those hidden from it.
+     *
+     * @param level the client level
+     * @param x the place
+     * @param y the place
+     * @param z the place
+     * @param within how far off the nearest point of a ship's box may be, metres
+     * @return their ids
+     */
+    public static java.util.List<Long> shipsNear(Level level, double x, double y, double z, double within) {
+        var ships = ValkyrienSkies.api().getClientShipWorld(net.minecraft.client.Minecraft.getInstance());
+        if (level == null || ships == null) {
+            return java.util.List.of();
+        }
+        String dimension = ValkyrienSkies.api().getDimensionId(level);
+        record Near(double off, long id) {
+        }
+        java.util.List<Near> near = new java.util.ArrayList<>();
+        Vector3d here = new Vector3d();
+        for (var ship : ships.getLoadedShips()) {
+            var box = ship.getShipAABB();
+            if (box == null || !ship.getChunkClaimDimension().equals(dimension)
+                    || dev.voidcraft.adapter.vs.client.defense.VsShipHide.hides(ship.getId())) {
+                continue;
+            }
+            ship.getRenderTransform().getWorldToShip().transformPosition(here.set(x, y, z));
+            double off = Math.hypot(Math.hypot(
+                    Math.max(0, Math.max(box.minX() - here.x, here.x - box.maxX())),
+                    Math.max(0, Math.max(box.minY() - here.y, here.y - box.maxY()))),
+                    Math.max(0, Math.max(box.minZ() - here.z, here.z - box.maxZ())));
+            if (off <= within) {
+                near.add(new Near(off, ship.getId()));
+            }
+        }
+        near.sort(java.util.Comparator.comparingDouble(Near::off));
+        return near.stream().map(Near::id).toList();
+    }
+
+    /**
      * Whether a ship with this id is currently loaded on the client.
      *
      * @param level the client level

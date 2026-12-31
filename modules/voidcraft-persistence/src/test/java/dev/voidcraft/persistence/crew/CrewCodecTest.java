@@ -90,7 +90,14 @@ class CrewCodecTest {
             // names it, so this is additive and only the pin moved (aWarpFactorOrderRoundTrips).
             // ADR-0016 Amendment 1 adds the LifeSupportLockReleasePayload variant (no components), additive in the
             // same way. Each branch moved the pin for its own variant; this is the pin of the two together.
-            "7bf6a5c5c2e2a1be6c50235fb096c4ca3c5d27c67671e3ea72fefc446a7e6b20";
+            // ADR-0186 adds the InterceptPayload variant (one int, a warp scan handle): written by its simple name,
+            // and no old file names it, so this is additive and only the pin moved (anInterceptOrderRoundTrips).
+            // ADR-0187 adds SlipstreamPayload (two ints: a scan handle and the side) and SlipstreamCancelPayload (no
+            // components), additive in the same way (aSlipstreamOrderRoundTrips).
+            // ADR-0187 D18 appends AutomationSwitch.WARP_FOLLOW_PURSUIT and WARP_FOLLOW_ENGAGE (carried by an
+            // automation edit's SetSwitch): written by name, and no old file names them, so this is additive and only
+            // the pin moved (aWarpFollowSwitchOrderRoundTrips). The switches' commit left the pin behind.
+            "245ce155d67ac285e002edda831ceb158083114f1a3a2ad01ead5bbbde56e64f";
 
     /**
      * The shape of {@link CrewIdentities}: two longs. Kept on its own pin and {@link CrewCodec#IDENTITIES_VERSION}
@@ -281,6 +288,59 @@ class CrewCodecTest {
 
         assertEquals(sample, codec.decode(bytes));
         assertTrue(new String(bytes, StandardCharsets.ISO_8859_1).contains("WarpFactorPayload"));
+    }
+
+    @Test
+    @DisplayName("a warp follow switch order survives a crew snapshot round trip, its switch written by name")
+    void aWarpFollowSwitchOrderRoundTrips() {
+        CrewTask task = CrewTask.posted(new CrewTaskId(1L), CrewSamples.SHIP, StationRoles.AUTOMATION,
+                new CrewWork.StationOrder(StationCommandKinds.AUTOMATION_REQUEST_EDIT, CommandTarget.NONE,
+                        new CommandPayload.AutomationEditPayload(new dev.voidcraft.model.automation.AutomationEdit
+                                .SetSwitch(dev.voidcraft.model.automation.AutomationSwitch.WARP_FOLLOW_ENGAGE, true))),
+                CrewPriority.of(500, 500), java.util.Optional.empty(), CrewReachability.REACHABLE,
+                "order:warp-follow", 1L, 10L);
+        CrewShipSnapshot sample = new CrewShipSnapshot(CrewSamples.SHIP, 1L, 10L, List.of(), List.of(task));
+        byte[] bytes = codec.encode(sample);
+
+        assertEquals(sample, codec.decode(bytes));
+        assertTrue(new String(bytes, StandardCharsets.ISO_8859_1).contains("WARP_FOLLOW_ENGAGE"));
+    }
+
+    @Test
+    @DisplayName("an INTERCEPT order survives a crew snapshot round trip, written by its variant's name")
+    void anInterceptOrderRoundTrips() {
+        CrewTask task = CrewTask.posted(new CrewTaskId(1L), CrewSamples.SHIP, StationRoles.HELM,
+                new CrewWork.StationOrder(StationCommandKinds.NAV_INTERCEPT, CommandTarget.NONE,
+                        new CommandPayload.InterceptPayload(3)),
+                CrewPriority.of(500, 500), java.util.Optional.empty(), CrewReachability.REACHABLE,
+                "order:intercept", 1L, 10L);
+        CrewShipSnapshot sample = new CrewShipSnapshot(CrewSamples.SHIP, 1L, 10L, List.of(), List.of(task));
+        byte[] bytes = codec.encode(sample);
+
+        assertEquals(sample, codec.decode(bytes));
+        assertTrue(new String(bytes, StandardCharsets.ISO_8859_1).contains("InterceptPayload"));
+    }
+
+    @Test
+    @DisplayName("a SLIPSTREAM order and its cancel survive a crew snapshot round trip, by their variants' names")
+    void aSlipstreamOrderRoundTrips() {
+        CrewTask chase = CrewTask.posted(new CrewTaskId(1L), CrewSamples.SHIP, StationRoles.HELM,
+                new CrewWork.StationOrder(StationCommandKinds.NAV_SLIPSTREAM, CommandTarget.NONE,
+                        new CommandPayload.SlipstreamPayload(3, 2)),
+                CrewPriority.of(500, 500), java.util.Optional.empty(), CrewReachability.REACHABLE,
+                "order:slipstream", 1L, 10L);
+        CrewTask cancel = CrewTask.posted(new CrewTaskId(2L), CrewSamples.SHIP, StationRoles.HELM,
+                new CrewWork.StationOrder(StationCommandKinds.NAV_SLIPSTREAM, CommandTarget.NONE,
+                        new CommandPayload.SlipstreamCancelPayload()),
+                CrewPriority.of(500, 500), java.util.Optional.empty(), CrewReachability.REACHABLE,
+                "order:slipstream-cancel", 1L, 10L);
+        CrewShipSnapshot sample = new CrewShipSnapshot(CrewSamples.SHIP, 1L, 10L, List.of(), List.of(chase, cancel));
+        byte[] bytes = codec.encode(sample);
+
+        assertEquals(sample, codec.decode(bytes));
+        String text = new String(bytes, StandardCharsets.ISO_8859_1);
+        assertTrue(text.contains("SlipstreamPayload"));
+        assertTrue(text.contains("SlipstreamCancelPayload"));
     }
 
     private static CrewTask legacyTractorTask(

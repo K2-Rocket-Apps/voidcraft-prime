@@ -189,6 +189,10 @@ public final class AutomationConsoleScreen extends AbstractContainerScreen<Autom
             switch (name) {
                 case "RETURN FIRE" -> switchKeys(view, AutomationSwitch.RETURN_FIRE, right, keyY, locked);
                 case "COURSE KEEPER" -> switchKeys(view, AutomationSwitch.COURSE_KEEPER, right, keyY, false);
+                case "PURSUE WARP FOLLOW" ->
+                        switchKeys(view, AutomationSwitch.WARP_FOLLOW_PURSUIT, right, keyY, locked);
+                case "ENGAGE ALL WARP FOLLOW" ->
+                        switchKeys(view, AutomationSwitch.WARP_FOLLOW_ENGAGE, right, keyY, locked);
                 case "CUSTOM RULES" -> switchKeys(view, AutomationSwitch.CUSTOM_RULES, right, keyY, false);
                 case "ENGAGE ALL" -> actionKeys(right, keyY, locked,
                         new String[] {"ENGAGE", "STOP"},
@@ -207,7 +211,7 @@ public final class AutomationConsoleScreen extends AbstractContainerScreen<Autom
 
     private void switchKeys(AutomationConsoleView view, AutomationSwitch which, int right, int y, boolean locked) {
         boolean on = view.switches().stream().filter(row -> row.which() == which)
-                .map(AutomationConsoleView.SwitchRow::on).findFirst().orElse(true);
+                .map(AutomationConsoleView.SwitchRow::on).findFirst().orElse(which.defaultOn());
         HoloButton off = key(right - 32, y, 32, "OFF", () -> send(new AutomationEdit.SetSwitch(which, false)));
         off.selected(!on);
         off.active = !locked;

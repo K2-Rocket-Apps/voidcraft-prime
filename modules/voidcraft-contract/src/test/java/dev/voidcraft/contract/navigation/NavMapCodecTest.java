@@ -72,7 +72,20 @@ class NavMapCodecTest {
                 Optional.of(new NavMapView.MapPoint(5, 6)), Optional.of(place("sol/earth", 5)), lanes,
                 Optional.of(selection), Optional.of(new NavMapView.Confirmed(place("sol/selected", 24),
                         RoutePreference.SAFEST, PlanStatus.STALE, StaleReason.LANE_MISSING, legs, 2600, 78L)),
-                contacts(), markers());
+                contacts(), markers(), warpTraces());
+    }
+
+    /** The star map's warp layer: a full view's traces, every kind, at the cap. */
+    private static java.util.List<NavMapView.MapWarpTrace> warpTraces() {
+        java.util.List<NavMapView.MapWarpTrace> traces = new java.util.ArrayList<>();
+        for (int i = 0; i < NavMapView.MAX_WARP; i++) {
+            traces.add(new NavMapView.MapWarpTrace(new NavMapView.MapPoint(2e9 - i, -i),
+                    NavMapView.WarpTraceKind.values()[i % NavMapView.WarpTraceKind.values().length], i * 600,
+                    dev.voidcraft.model.component.ComponentGrade.values()[i % 5],
+                    i % 4 == 0 ? Optional.empty() : Optional.of(dev.voidcraft.model.warp.Warp.Kind.values()[i % 3]),
+                    i % 3 == 0 ? -1 : i % NavMapView.MAX_LANES));
+        }
+        return traces;
     }
 
     /** Issue #43: a full view's overboard markers, at the cap, with the longest labels. */
@@ -93,6 +106,20 @@ class NavMapCodecTest {
                     NavMapView.ContactRelation.values()[i % NavMapView.ContactRelation.values().length]));
         }
         return contacts;
+    }
+
+    @Test
+    @DisplayName("the warp layer crosses the wire at version 3; a trace's age and lane are bounded")
+    void warpTracesRoundTripAndAreBounded() {
+        assertEquals(3, NavMapCodec.WIRE_VERSION);
+        NavMapView view = full();
+        assertEquals(NavMapView.MAX_WARP, NavMapCodec.decodeView(NavMapCodec.encodeView(view)).warp().size());
+        assertThrows(IllegalArgumentException.class, () -> new NavMapView.MapWarpTrace(new NavMapView.MapPoint(0, 0),
+                NavMapView.WarpTraceKind.FIELD, -1, dev.voidcraft.model.component.ComponentGrade.LIGHT,
+                Optional.empty(), -1));
+        assertThrows(IllegalArgumentException.class, () -> new NavMapView.MapWarpTrace(new NavMapView.MapPoint(0, 0),
+                NavMapView.WarpTraceKind.FIELD, 0, dev.voidcraft.model.component.ComponentGrade.LIGHT,
+                Optional.empty(), NavMapView.MAX_LANES));
     }
 
     @Test

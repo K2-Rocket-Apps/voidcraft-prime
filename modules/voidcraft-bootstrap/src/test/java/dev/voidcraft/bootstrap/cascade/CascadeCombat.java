@@ -295,6 +295,8 @@ final class CascadeCombat {
         bus = new StationCommandBus(protocol, StationCommandKinds.registered());
         bus.register(new dev.voidcraft.domain.station.PlanetTransitionHandler(java.util.Optional::empty));
         dev.voidcraft.domain.station.WarpCommandHandler.all(java.util.Optional::empty).forEach(bus::register);
+        bus.register(new dev.voidcraft.domain.station.InterceptCommandHandler(java.util.Optional::empty));
+        bus.register(new dev.voidcraft.domain.station.SlipstreamCommandHandler(java.util.Optional::empty));
         // This harness fits no repair drones, so every DRONES tab order meets an unknown drone.
         dev.voidcraft.domain.station.DroneCommandHandler.all((ship, order) -> java.util.Optional.of(
                 dev.voidcraft.model.drone.DroneFaultCode.UNKNOWN_DRONE)).forEach(bus::register);

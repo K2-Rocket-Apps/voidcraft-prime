@@ -481,6 +481,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private RuntimeState runtime;
     /** Keeps a store's I/O failure in P10 out of the server tick (the 2026-12-12 Windows crash). */
     private final PersistenceGuard persistenceGuard = new PersistenceGuard(LOGGER);
+    /** chasestage: the stores written on threads of their own, flushed at each world save and closed at stop. */
+    private final WriteBehindStores writeBehind = new WriteBehindStores(LOGGER);
     private volatile DevCommandContext devContext;
     private dev.voidcraft.bootstrap.collision.CollisionRange collisionRange;
     /** Issue #745: {@code /voidcraftdev ship space}; composed only with the developer commands. */
@@ -1183,6 +1185,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.domain.gravity.GravityGeneratorTypes.registerInto(componentTypes);
         dev.voidcraft.domain.warp.WarpCoilTypes.registerInto(componentTypes);
         dev.voidcraft.domain.warp.WarpDriveCoreTypes.registerInto(componentTypes);
+        dev.voidcraft.domain.sensor.WarpScannerTypes.registerInto(componentTypes);
         dev.voidcraft.domain.computer.ComputerCoreTypes.registerInto(componentTypes);
         dev.voidcraft.domain.transporter.TransporterTypes.registerInto(componentTypes);
         dev.voidcraft.domain.weapon.personal.ArmoryRackTypes.registerInto(componentTypes);
@@ -1259,6 +1262,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.domain.gravity.GravityGeneratorDiscoveryRules.registerInto(discoveryCatalog);
         dev.voidcraft.domain.warp.WarpCoilTypes.registerDiscoveryInto(discoveryCatalog);
         dev.voidcraft.domain.warp.WarpDriveCoreTypes.registerDiscoveryInto(discoveryCatalog);
+        dev.voidcraft.domain.sensor.WarpScannerTypes.registerDiscoveryInto(discoveryCatalog);
         dev.voidcraft.domain.computer.ComputerCoreDiscoveryRules.registerInto(discoveryCatalog);
         dev.voidcraft.domain.weapon.personal.ArmoryRackTypes.registerDiscovery(discoveryCatalog);
         dev.voidcraft.domain.hangar.HangarConsoleDiscoveryRules.registerInto(discoveryCatalog);
@@ -2436,9 +2440,19 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     tow.get().wrench().plus(swing.get().wrench())));
         });
         // Issue #672 (C5): a kinetic shield's one-time impulse rides the same frame, applied on its first step only.
+        // The master plan's section 9: a guest flying in a warp bubble is pushed out of another hull the same way.
         propulsion.useExternalImpulses((ship, tick) -> {
             dev.voidcraft.domain.collision.KineticShieldBarrier barrier = kineticShields;
-            return barrier == null ? Optional.empty() : barrier.externalWrench(ship, tick);
+            Optional<dev.voidcraft.domain.propulsion.ExternalWrenchSource.ExternalWrench> shield = barrier == null
+                    ? Optional.empty() : barrier.externalWrench(ship, tick);
+            dev.voidcraft.bootstrap.warp.WarpRuntime flying = warp;
+            Optional<dev.voidcraft.domain.propulsion.ExternalWrenchSource.ExternalWrench> keep = flying == null
+                    ? Optional.empty() : flying.keepOutImpulse(ship, tick);
+            if (shield.isEmpty() || keep.isEmpty()) {
+                return shield.or(() -> keep);
+            }
+            return Optional.of(new dev.voidcraft.domain.propulsion.ExternalWrenchSource.ExternalWrench(ship, tick,
+                    shield.get().wrench().plus(keep.get().wrench())));
         });
         registry.addListener(tractors);
         ships.lifecycle().addLifecycleListener(tractors);
@@ -2491,6 +2505,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // ADR-0148: a polarized hull is louder, and so is a ship that just fired.
         ShipEmissionSource emissions = new ShipEmissionSource(registry, shieldSnapshots);
         emissions.useStealthSignature(hullFieldSystem);
+        // ADR-0186: a forming warp field is louder the fuller it is. The drive is built later, so it is read through
+        // the field it is published in; before it is, no field forms.
+        emissions.useWarpSignature(ship -> {
+            dev.voidcraft.bootstrap.warp.WarpRuntime drive = warp;
+            return drive == null ? 0 : drive.fieldPermille(ship);
+        });
         SensorWorldView sensorWorld = new ShipDirectorySensorWorldView(
                         ships.directory(),
                         ships.state(),
@@ -3090,11 +3110,19 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 .all(() -> Optional.ofNullable(warp))) {
             stationBus.register(handler);
         }
-        // Issue #43, ADR-0171 D3: a ship in warp takes no flight, weapons, tractor or transporter command. Read when a
-        // command is dispatched, so the runtime composed later in start-up is the one asked.
+        // ADR-0186: the Helm's INTERCEPT, judged by the same runtime.
+        stationBus.register(new dev.voidcraft.domain.station.InterceptCommandHandler(() -> Optional.ofNullable(warp)));
+        stationBus.register(new dev.voidcraft.domain.station.SlipstreamCommandHandler(() -> Optional.ofNullable(warp)));
+        // Issue #43, ADR-0171 D3: a ship in warp takes no flight, weapons, tractor or transporter command, but bubble
+        // mates shoot and a guest past her break-in flies (the master plan's section 9); a tractor or a transport is
+        // refused to her crew in words. Read when a command is dispatched, so the runtime composed later is asked.
         stationBus.useDomainHold((ship, domain) -> {
             dev.voidcraft.bootstrap.warp.WarpRuntime running = warp;
-            return running != null && running.holds(ship, domain);
+            boolean held = running != null && running.holds(ship, domain);
+            if (held) {
+                running.tellHeld(ship, domain);
+            }
+            return held;
         });
         stationBus.start();
         // Observers are reconciled against open station sessions every tick, and retiring one has
@@ -3121,7 +3149,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         new dev.voidcraft.application.automation.EngageAllAutomation.Ports(
                                 stationGateway, stations, ships.directory(), ships.state(), knowledge, lockRegistry,
                                 targetDesignations, navigableContacts, helm, weaponBanks, registry, engagementOrders,
-                                fireResultLedger, matchSides));
+                                fireResultLedger, matchSides,
+                                // ADR-0187 D18: PURSUE and ENGAGE ALL follow a target through warp by her own
+                                // scanner and drive, under her crew's switches; nothing while no warp runtime runs.
+                                new dev.voidcraft.bootstrap.warp.WarpFollowPort(() -> warp, automationBook)));
         // ADR-0091: a course a pilot set keeps flying when they stand up; the keeper's seat yields it back
         // to the crew, and to ENGAGE ALL's own seat, with the course still flying.
         dev.voidcraft.application.automation.CourseKeeper courseKeeper =
@@ -3386,6 +3417,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             warp = dev.voidcraft.bootstrap.warp.WarpRuntime.start(server, ships,
                     new dev.voidcraft.bootstrap.presentation.WarpCoilProjection(server, ships),
                     new dev.voidcraft.bootstrap.presentation.WarpCoreProjection(server, ships),
+                    new dev.voidcraft.bootstrap.presentation.WarpScannerProjection(server, ships),
                     new dev.voidcraft.bootstrap.warp.WarpRuntime.Sources(registry, allocation, reactors,
                             shipConditions, combatStatus, () -> {
                                 dev.voidcraft.bootstrap.navigation.NavigationRuntime running = navigation;
@@ -3449,6 +3481,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         .map(fallen -> new dev.voidcraft.replication.navigation.NavMapProjector.Overboard(
                                 fallen.lane(), fallen.from(), fallen.permille(), fallen.name()))
                         .toList());
+                // The master plan's section 8: the map's warp layer is what her own warp scanner reads.
+                navigating.useWarpTraces(composedWarp::warpTraces);
             }
         } catch (RuntimeException failure) {
             warp = null;
@@ -3560,8 +3594,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
         if (warpDrives != null) {
             warpDrives.hiddenFrom(hiddenFromPlayer);
         }
+        // ADR-0187: the one exception to the corridor's blindness, the ships of a break-in shown to each other's crews.
+        java.util.function.Supplier<dev.voidcraft.domain.farhull.FarHullSight.BreachView> breachHulls = () -> {
+            dev.voidcraft.bootstrap.warp.WarpRuntime drives = warp;
+            return drives == null ? dev.voidcraft.domain.farhull.FarHullSight.BreachView.NONE : drives.breachHulls();
+        };
         farHulls = new dev.voidcraft.bootstrap.farhull.FarHullRuntime(server, ships, hiddenFromPlayer, awayInWarp,
-                dev.voidcraft.bootstrap.farhull.FarHullConfig.load(
+                breachHulls, dev.voidcraft.bootstrap.farhull.FarHullConfig.load(
                         net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir()));
         // Issue #1002: distant terrain for players on this server (and on an integrated one opened to LAN).
         dev.voidcraft.adapter.fabric.terrain.RemoteTerrainService.install(
@@ -3770,7 +3809,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 .start(server, lumenConfig, ships, stationGateway, stationProtocol.permissions(), matchSides,
                         registry, allocation, helm, engageAll, consoleClaims,
                         ship -> Optional.ofNullable(warp).map(drive -> drive.assess(ship)),
-                        ship -> Optional.ofNullable(planet).flatMap(planets -> planets.latestProgress(ship)));
+                        ship -> Optional.ofNullable(planet).flatMap(planets -> planets.latestProgress(ship)),
+                        ship -> Optional.ofNullable(warp).flatMap(drive -> drive.scanOf(ship)),
+                        ship -> Optional.ofNullable(warp).map(drive -> drive.chasePageOf(ship)));
         lumen = lumenRuntime;
         bridgeReadouts.useLumen(lumenRuntime.seats());
         // ADR-0141 D5: each ship computer's own seat reads what its consoles would show, to the computer's tap only.
@@ -3833,8 +3874,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
         Path shieldDirectory = server.getWorldPath(LevelResource.ROOT)
                 .resolve("voidcraft")
                 .resolve("shields");
-        ShieldPersister shieldPersister = new ShieldPersister(
-                new FileShieldStore(shieldDirectory, new ShieldCodec()));
+        // chasestage: written on a thread of their own; the playtest's server thread waited 854 ms in one force.
+        dev.voidcraft.persistence.shield.WriteBehindShieldStore shieldFiles =
+                new dev.voidcraft.persistence.shield.WriteBehindShieldStore(
+                        new FileShieldStore(shieldDirectory, new ShieldCodec()), LOGGER::error);
+        writeBehind.add(shieldFiles);
+        ShieldPersister shieldPersister = new ShieldPersister(shieldFiles);
         try {
             shieldPersister.loadAll(shields);
         } catch (RuntimeException corruptOrUnsupported) {
@@ -3874,8 +3919,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
         Path allocationDirectory = server.getWorldPath(LevelResource.ROOT)
                 .resolve("voidcraft")
                 .resolve("power-alloc");
-        PowerAllocationPersister allocationPersister = new PowerAllocationPersister(
-                new FilePowerAllocationStore(allocationDirectory, new PowerAllocationFrameCodec()));
+        dev.voidcraft.persistence.power.WriteBehindPowerAllocationStore allocationFiles =
+                new dev.voidcraft.persistence.power.WriteBehindPowerAllocationStore(
+                        new FilePowerAllocationStore(allocationDirectory, new PowerAllocationFrameCodec()),
+                        LOGGER::error);
+        writeBehind.add(allocationFiles);
+        PowerAllocationPersister allocationPersister = new PowerAllocationPersister(allocationFiles);
         try {
             allocationPersister.loadAll(allocation);
         } catch (RuntimeException corruptOrUnsupported) {
@@ -3887,8 +3936,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         Path reactorDirectory = server.getWorldPath(LevelResource.ROOT)
                 .resolve("voidcraft")
                 .resolve("reactor");
-        ReactorPersister reactorPersister = new ReactorPersister(
-                new FileReactorStore(reactorDirectory, new ReactorFrameCodec()));
+        dev.voidcraft.persistence.power.WriteBehindReactorStore reactorFiles =
+                new dev.voidcraft.persistence.power.WriteBehindReactorStore(
+                        new FileReactorStore(reactorDirectory, new ReactorFrameCodec()), LOGGER::error);
+        writeBehind.add(reactorFiles);
+        ReactorPersister reactorPersister = new ReactorPersister(reactorFiles);
         try {
             reactorPersister.loadAll(reactors);
         } catch (RuntimeException corruptOrUnsupported) {
@@ -4467,6 +4519,65 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                     celestial(to));
                         }
 
+                        @Override
+                        public java.util.OptionalInt scanHandle(ShipKey observer, ShipKey target) {
+                            return warp == null ? java.util.OptionalInt.empty() : warp.scanHandle(observer, target);
+                        }
+
+                        @Override
+                        public dev.voidcraft.model.warp.Warp.ChaseJoin chase(ShipKey chaser) {
+                            return warp == null ? dev.voidcraft.model.warp.Warp.ChaseJoin.NONE
+                                    : warp.chaseOf(chaser);
+                        }
+
+                        @Override
+                        public dev.voidcraft.model.warp.Warp.Refusal chaseWhy(ShipKey chaser) {
+                            return warp == null ? dev.voidcraft.model.warp.Warp.Refusal.NONE : warp.chaseWhy(chaser);
+                        }
+
+                        @Override
+                        public java.util.OptionalInt tearIn(ShipKey chaser) {
+                            return warp == null ? java.util.OptionalInt.empty() : warp.chaseTearIn(chaser);
+                        }
+
+                        @Override
+                        public dev.voidcraft.model.warp.Warp.Refusal chaseOutrun(ShipKey chaser) {
+                            return warp == null ? dev.voidcraft.model.warp.Warp.Refusal.NONE
+                                    : warp.chaseOutrun(chaser);
+                        }
+
+                        @Override
+                        public java.util.OptionalDouble laneMetres(String from, String to) {
+                            return warp == null ? java.util.OptionalDouble.empty()
+                                    : warp.laneMetres(celestial(from), celestial(to));
+                        }
+
+                        @Override
+                        public java.util.OptionalDouble secondsPerLightYear() {
+                            return warp == null ? java.util.OptionalDouble.empty()
+                                    : java.util.OptionalDouble.of(warp.secondsPerLightYear());
+                        }
+
+                        @Override
+                        public Optional<dev.voidcraft.model.space.WorldPoint> where(ShipKey ship) {
+                            return warp == null ? Optional.empty() : warp.whereIs(ship);
+                        }
+
+                        @Override
+                        public void flyAt(ShipKey ship, java.util.OptionalDouble secondsPerLightYear) {
+                            if (warp != null) {
+                                warp.flyAt(ship, secondsPerLightYear);
+                            }
+                        }
+
+                        @Override
+                        public boolean helmAttended(ShipKey ship) {
+                            return stationGateway.sessionsOn(ship).stream().anyMatch(session -> session.role()
+                                    .equals(dev.voidcraft.model.station.StationRoles.HELM)
+                                    && session.access() != dev.voidcraft.model.station.StationAccessMode.SERVER
+                                    && session.state() == dev.voidcraft.model.station.SessionState.OPEN);
+                        }
+
                         private dev.voidcraft.model.celestial.CelestialKey celestial(String key) {
                             int colon = key.indexOf(':');
                             return new dev.voidcraft.model.celestial.CelestialKey(key.substring(0, colon),
@@ -4485,6 +4596,35 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     .register(new dev.voidcraft.bootstrap.scenario.WarpScenario(false,
                             dev.voidcraft.model.warp.Warp.Kind.RIPTIDE, warpOrders))
                     .register(new dev.voidcraft.bootstrap.scenario.WarpScenario(true,
+                            dev.voidcraft.model.warp.Warp.Kind.RIPTIDE, warpOrders))
+                    // ADR-0187: the chase, from a chaser's bridge, from the quarry's, and flown by the player, by each
+                    // drive.
+                    .register(new dev.voidcraft.bootstrap.scenario.ChaseScenario(
+                            dev.voidcraft.bootstrap.scenario.ChaseScenario.Mode.CHASER,
+                            dev.voidcraft.model.warp.Warp.Kind.NORMAL, warpOrders))
+                    .register(new dev.voidcraft.bootstrap.scenario.ChaseScenario(
+                            dev.voidcraft.bootstrap.scenario.ChaseScenario.Mode.QUARRY,
+                            dev.voidcraft.model.warp.Warp.Kind.NORMAL, warpOrders))
+                    .register(new dev.voidcraft.bootstrap.scenario.ChaseScenario(
+                            dev.voidcraft.bootstrap.scenario.ChaseScenario.Mode.FLY,
+                            dev.voidcraft.model.warp.Warp.Kind.NORMAL, warpOrders))
+                    .register(new dev.voidcraft.bootstrap.scenario.ChaseScenario(
+                            dev.voidcraft.bootstrap.scenario.ChaseScenario.Mode.CHASER,
+                            dev.voidcraft.model.warp.Warp.Kind.TRANSWARP, warpOrders))
+                    .register(new dev.voidcraft.bootstrap.scenario.ChaseScenario(
+                            dev.voidcraft.bootstrap.scenario.ChaseScenario.Mode.QUARRY,
+                            dev.voidcraft.model.warp.Warp.Kind.TRANSWARP, warpOrders))
+                    .register(new dev.voidcraft.bootstrap.scenario.ChaseScenario(
+                            dev.voidcraft.bootstrap.scenario.ChaseScenario.Mode.FLY,
+                            dev.voidcraft.model.warp.Warp.Kind.TRANSWARP, warpOrders))
+                    .register(new dev.voidcraft.bootstrap.scenario.ChaseScenario(
+                            dev.voidcraft.bootstrap.scenario.ChaseScenario.Mode.CHASER,
+                            dev.voidcraft.model.warp.Warp.Kind.RIPTIDE, warpOrders))
+                    .register(new dev.voidcraft.bootstrap.scenario.ChaseScenario(
+                            dev.voidcraft.bootstrap.scenario.ChaseScenario.Mode.QUARRY,
+                            dev.voidcraft.model.warp.Warp.Kind.RIPTIDE, warpOrders))
+                    .register(new dev.voidcraft.bootstrap.scenario.ChaseScenario(
+                            dev.voidcraft.bootstrap.scenario.ChaseScenario.Mode.FLY,
                             dev.voidcraft.model.warp.Warp.Kind.RIPTIDE, warpOrders)),
                     scenarioSystems, scenarioStage);
             scenarioManager = scenarios;
@@ -6045,6 +6185,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             } catch (RuntimeException failure) {
                 LOGGER.error("Voidcraft drone fleet persistence did not flush during shutdown", failure);
             }
+            // chasestage: after every flush above has handed its last states over, the threads write them and stop.
+            writeBehind.closeAll();
             try {
                 dev.voidcraft.application.crew.CrewTickDriver crew = crews;
                 dev.voidcraft.persistence.crew.CrewPersister crewSaves = crewPersister;

@@ -81,6 +81,7 @@ final class WarpFilm {
             fly(client);
             hop(client);
             client.options.hideGui = !Files.exists(client.gameDirectory.toPath().resolve("warp-gui.txt"));
+            open(client);
             still(client);
             client.options.fovEffectScale().set(0.0);
             client.options.bobView().set(false);
@@ -111,6 +112,50 @@ final class WarpFilm {
         if (wanted || hopping) {
             client.options.keyJump.setDown(wanted);
             hopping = wanted;
+        }
+    }
+
+    /**
+     * Filming only: {@code warp-screen.txt} opens a screen for a picture of it. {@code use} presses the use key at what
+     * is looked at, as a player opens the Helm; {@code map}, {@code scan} and {@code chase} open that screen over the
+     * one that is open; {@code look R D} turns the eyes R degrees right and D down, {@code what} only
+     * says what is open, and {@code close} closes them all.
+     */
+    private static void open(Minecraft client) {
+        Path cue = client.gameDirectory.toPath().resolve("warp-screen.txt");
+        if (!Files.exists(cue)) {
+            return;
+        }
+        try {
+            String wanted = Files.readString(cue).trim();
+            Files.delete(cue);
+            net.minecraft.client.gui.screens.Screen over = client.screen;
+            if (wanted.startsWith("look ") && client.player != null) {
+                // Turned as the mouse turns him: aboard a ship the gravity hold keeps his view and undoes setXRot.
+                String[] by = wanted.substring(5).split(" ");
+                client.player.turn(Float.parseFloat(by[0]) / 0.15, Float.parseFloat(by[1]) / 0.15);
+                LOGGER.info("WARP-FILM screen {}: done", wanted);
+                return;
+            }
+            switch (wanted) {
+                case "what" -> { }
+                case "use" -> net.minecraft.client.KeyMapping.click(net.fabricmc.fabric.api.client.keybinding.v1
+                        .KeyBindingHelper.getBoundKeyOf(client.options.keyUse));
+                case "map" -> {
+                    // The server shows the map to whoever is seated at a Helm, and that console is under it.
+                    if (over != null) {
+                        client.setScreen(new dev.voidcraft.adapter.fabric.client.navigation
+                                .HelmNavigationMapScreen(over));
+                    }
+                }
+                case "scan" -> client.setScreen(new WarpScannerScreen(over, true));
+                case "chase" -> client.setScreen(new WarpChaseScreen(over, WarpChaseClient::chase, true, order -> { }));
+                default -> client.setScreen(null);
+            }
+            LOGGER.info("WARP-FILM screen {}: {}", wanted, client.screen == null ? "none"
+                    : client.screen.getClass().getSimpleName());
+        } catch (IOException busy) {
+            LOGGER.warn("WARP-FILM could not open a screen", busy);
         }
     }
 

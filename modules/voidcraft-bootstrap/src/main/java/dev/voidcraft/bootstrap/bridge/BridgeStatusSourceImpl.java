@@ -359,6 +359,12 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
     }
 
     @Override
+    public dev.voidcraft.model.automation.WarpFollowReport warpFollow(ShipKey ship) {
+        return engagements == null ? dev.voidcraft.model.automation.WarpFollowReport.NONE
+                : engagements.followReport(ship);
+    }
+
+    @Override
     public dev.voidcraft.adapter.fabric.bridge.EngageAllWords.Status engageStatus(ShipKey ship) {
         if (engagements == null) {
             return dev.voidcraft.adapter.fabric.bridge.EngageAllWords.Status.NEVER;

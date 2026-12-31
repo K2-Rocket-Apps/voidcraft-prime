@@ -967,6 +967,29 @@ public final class FakeShipWorld {
         ships.put(a, movedSecond);
     }
 
+    /**
+     * Begins a fenced move, as the warp's corridor move and its turn on the spot do (ADR-0171): the ship is fenced
+     * into RECONCILING, and stays there until {@link #settleFencedMove}.
+     *
+     * @param key the ship
+     */
+    public void beginFencedMove(ShipKey key) {
+        transition(require(key), ShipLifecycleState.RECONCILING, LifecycleReason.DIMENSION_CHANGED);
+    }
+
+    /**
+     * Ends a fenced move where it put the ship: ACTIVE again, under a new handle.
+     *
+     * @param key the ship
+     * @param at where the move put her
+     */
+    public void settleFencedMove(ShipKey key, WorldPoint at) {
+        FakeShip ship = require(key);
+        ship.frame(new ShipFrame(ship.frame().dimension(), ship.frame().modelAnchor(), at, ship.frame().rotation(),
+                ship.frame().scale()));
+        transition(ship, ShipLifecycleState.ACTIVE, LifecycleReason.INDEX_BUILD_PUBLISHED);
+    }
+
     /** Moves a ship to another dimension the way ADR-0002 requires: through RECONCILING. */
     public void moveToDimension(ShipKey key, DimensionKey dimension, WorldPoint at) {
         FakeShip ship = require(key);

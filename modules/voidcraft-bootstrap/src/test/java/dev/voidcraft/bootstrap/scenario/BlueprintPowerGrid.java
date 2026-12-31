@@ -176,6 +176,7 @@ final class BlueprintPowerGrid {
         dev.voidcraft.domain.computer.ComputerCoreTypes.registerInto(types);
         dev.voidcraft.domain.warp.WarpCoilTypes.registerInto(types);
         dev.voidcraft.domain.warp.WarpDriveCoreTypes.registerInto(types);
+        dev.voidcraft.domain.sensor.WarpScannerTypes.registerInto(types);
         dev.voidcraft.domain.transporter.TransporterTypes.registerInto(types);
         dev.voidcraft.domain.hangar.HangarConsoleTypes.registerInto(types);
         dev.voidcraft.domain.hullfield.HullFieldTypes.registerInto(types);

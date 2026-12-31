@@ -119,8 +119,8 @@ class WarpScenarioConvoyTest {
         }
         assertTrue(convoy.over());
         // One set of lines for the group.
-        assertEquals(List.of("All " + count + " ships are READY for " + WarpScenario.Leg.FAR + ": they go together"
-                + " in a few seconds.", "All " + count + " ships are out of warp at " + WarpScenario.Leg.FAR
+        assertEquals(List.of("All " + count + " ships are READY for " + WarpScenario.Leg.FAR + ": a GROUP WARP,"
+                + " together, in a few seconds.", "All " + count + " ships are out of warp at " + WarpScenario.Leg.FAR
                 + ". They are yours now, and they will not go again by themselves. " + WarpScenario.AGAIN_ALL),
                 beats);
     }
@@ -160,7 +160,8 @@ class WarpScenarioConvoyTest {
         assertEquals(3, beats.size(), beats::toString);
         assertTrue(beats.get(0).startsWith(name + " stays behind: her drive would not take her to warp after "
                 + WarpAutopilot.MAX_TRIES + " tries (REFUSED: the reactor is cooling)."), beats::toString);
-        assertEquals("3 of 4 ships are READY for " + WarpScenario.Leg.FAR + ": they go together in a few seconds.",
+        assertEquals("3 of 4 ships are READY for " + WarpScenario.Leg.FAR + ": a GROUP WARP, together,"
+                + " in a few seconds.",
                 beats.get(1));
         assertTrue(beats.get(2).startsWith("3 of 4 ships are out of warp at " + WarpScenario.Leg.FAR + "; " + name
                 + " stayed behind."), beats::toString);

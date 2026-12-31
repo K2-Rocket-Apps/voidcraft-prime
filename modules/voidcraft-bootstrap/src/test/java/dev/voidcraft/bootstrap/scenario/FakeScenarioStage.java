@@ -844,6 +844,14 @@ final class FakeScenarioStage implements ScenarioStage {
         announcedTo.add(player);
     }
 
+    /** Every caption the run put on the picture, in order. */
+    final List<dev.voidcraft.contract.scenario.ScenarioCaption> captions = new ArrayList<>();
+
+    @Override
+    public void caption(Optional<UUID> player, dev.voidcraft.contract.scenario.ScenarioCaption caption) {
+        captions.add(caption);
+    }
+
     /** @return who each announcement was addressed to, in order, empty for the log alone */
     List<Optional<UUID>> announcedTo() {
         return List.copyOf(announcedTo);

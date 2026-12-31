@@ -14,7 +14,8 @@ import java.util.Optional;
  * What the crew's client shows of her warp drive (Issue #43, ADR-0171 D9), derived only from the server's progress
  * records: the HUD strip's lines and the sky's warp layer, every amount a pure function of the last record and the
  * clock. Nothing here predicts the drive: a phase begins on screen when its record arrives, and a busy record not
- * renewed for {@link #STALE_NANOS} fades out rather than holding a tunnel the server has stopped confirming.
+ * renewed for {@link #STALE_NANOS} fades out rather than holding a tunnel the server has stopped confirming; a spin-up
+ * fades only when nothing at all has been heard from the server for that long ({@link #heard}).
  *
  * <p>Not thread safe; the client thread owns it.
  */
@@ -89,6 +90,7 @@ public final class WarpVisuals {
         }
         current = progress;
         receivedAt = now;
+        givenUp = false;
         return true;
     }
 
@@ -134,6 +136,8 @@ public final class WarpVisuals {
         transitAt = Long.MIN_VALUE;
         unwindAt = Long.MIN_VALUE;
         warnedAt = Long.MIN_VALUE;
+        heardAt = Long.MIN_VALUE;
+        givenUp = false;
         group = List.of();
         // The way of a trip that is over for them: kept, it would time the next one's spin-up (review, 2026-12-28).
         way = Kind.NORMAL;
@@ -147,6 +151,21 @@ public final class WarpVisuals {
     public static final double BOW_SECONDS = SPIN_UP_NANOS / 1e9;
     /** How far short of the snap a drawn bow waits for it. */
     static final double HELD_SECONDS = 1e-3;
+    /** How long a hull held at the snap for a late server takes to stop shaking, seconds. */
+    private static final double SETTLES_SECONDS = 0.5;
+
+    /**
+     * The snap clock of a ship nobody has said is gone yet: it runs to {@link #HELD_SECONDS} short of the snap, waits
+     * there, and in the next half second creeps through what is left without ever reaching it. The hull's shake goes
+     * by that last bit ({@link WarpMotion#departure}): whole when the word comes on time, gone when it is late.
+     *
+     * @param run seconds past the end of her spin-up, negative before it
+     * @return the clock, always under 0
+     */
+    static double heldClock(double run) {
+        return run < -HELD_SECONDS ? run : -HELD_SECONDS * (1 - 0.999 * WarpMotion.ease(0, SETTLES_SECONDS, run));
+    }
+
     /** How long after the snap the strings still whip. */
     public static final double SNAP_SECONDS = 2.2;
     /** How long the net goes on catching her after she drops out. */
@@ -211,7 +230,7 @@ public final class WarpVisuals {
         double k;
         if (current.state() == State.ENGAGING) {
             // Drawn and held until the server says she has gone: 0 is the snap itself, and nothing may flash before it.
-            k = Math.min(-HELD_SECONDS, (now - engageAt) / 1e9 - spinUpSeconds(way));
+            k = heldClock((now - engageAt) / 1e9 - spinUpSeconds(way));
         } else if (transitAt != Long.MIN_VALUE && transitAt >= engageAt
                 && (current.state() == State.TRANSIT || collapseAt >= transitAt)) {
             k = (now - transitAt) / 1e9;
@@ -348,13 +367,15 @@ public final class WarpVisuals {
         }
         double k = snapClock(now);
         double q = catchClock(now);
+        // Held at the snap for a late server, she trembles; the spin-up's shake would otherwise stay at its peak.
+        double held = 1 - 0.88 * WarpMotion.ease(0, 2, overdue(now));
         if (way == Kind.TRANSWARP) {
             double left = secondsToDropOut(now);
-            return TranswarpMotion.shake(k, Double.isNaN(left) ? q : -left, warpSpace(now) > 0)
+            return TranswarpMotion.shake(k, Double.isNaN(left) ? q : -left, warpSpace(now) > 0) * held
                     + shudder(now, false) * 0.8;
         }
         if (way == Kind.RIPTIDE) {
-            return RiptideMotion.shake(k, q) + shudder(now, false) * 0.8;
+            return RiptideMotion.shake(k, q) * held + shudder(now, false) * 0.8;
         }
         double s = 0;
         if (!Double.isNaN(k)) {
@@ -363,7 +384,7 @@ public final class WarpVisuals {
         if (!Double.isNaN(q)) {
             s += bump(q, -0.3, 0, 0.2, 1.1) * 0.7 + 1.7 * WarpMotion.rattle(q, 0, 1);
         }
-        return s + shudder(now, false) * 0.8;
+        return s * held + shudder(now, false) * 0.8;
     }
 
     /**
@@ -428,7 +449,45 @@ public final class WarpVisuals {
     }
 
     private boolean fresh(long now) {
-        return current.state() == State.IDLE || now - receivedAt <= STALE_NANOS;
+        return current.state() == State.IDLE || now - receivedAt <= STALE_NANOS
+                || current.state() == State.ENGAGING && !givenUp && heardAt != Long.MIN_VALUE
+                && now - heardAt <= STALE_NANOS;
+    }
+
+    /** When anything at all was last heard from the server, or {@link Long#MIN_VALUE}. */
+    private long heardAt = Long.MIN_VALUE;
+    /** Her spin-up was let go for a silence: only a record of hers takes it up again, not any packet that comes. */
+    private boolean givenUp;
+
+    /**
+     * Anything at all was heard from the server: a packet of any kind, however late its warp record is. The Cosco hang
+     * of 2026-12-29: her server's tick stood still for 8 s right after ENGAGE while her client went on hearing it (the
+     * engine's packets, 22 a second), and at {@link #STALE_NANOS} her spin-up would have been let go, her warp light
+     * put out and her hull leapt back to rest. So a spin-up is held drawn while the server is heard from at all, and
+     * let go only when it has said nothing whatever for {@link #STALE_NANOS}: a server that is really gone. Only the
+     * spin-up is held so: a tunnel or a charge the server stops confirming still fades on its own record's age.
+     *
+     * @param now the client's monotonic clock when it was heard, nanoseconds
+     */
+    public void heard(long now) {
+        if (current.state() == State.ENGAGING && now - Math.max(heardAt, receivedAt) > STALE_NANOS) {
+            givenUp = true;
+        }
+        if (heardAt == Long.MIN_VALUE || now > heardAt) {
+            heardAt = now;
+        }
+    }
+
+    /**
+     * @param now the clock
+     * @return seconds the spin-up has run past its own length while the server has not yet said she has gone; 0 when
+     *     she is not spinning up, the spin-up is not yet over, or she has been let go
+     */
+    public double overdue(long now) {
+        if (current.state() != State.ENGAGING || engageAt == Long.MIN_VALUE || !fresh(now)) {
+            return 0;
+        }
+        return Math.max(0, (now - engageAt) / 1e9 - spinUpSeconds(way));
     }
 
     /**
@@ -596,20 +655,26 @@ public final class WarpVisuals {
         return current.state() != State.IDLE || current.refusal() != Warp.Refusal.NONE && now - stateSince < 8e9;
     }
 
-    /** @return the strip's headline */
+    /** @return the strip's headline, by the name of the drive she goes by */
     public String headline() {
         Progress p = current;
+        String drive = switch (p.kind()) {
+            case NORMAL -> "WARP";
+            case TRANSWARP -> "TRANSWARP";
+            case RIPTIDE -> "RIPTIDE";
+        };
+        String how = p.emergency() ? "EMERGENCY " + drive : drive;
         return switch (p.state()) {
             case IDLE -> p.refusal() == Warp.Refusal.NONE ? "WARP DRIVE IDLE" : "WARP DRIVE STOOD DOWN";
-            case VALIDATING -> (p.emergency() ? "EMERGENCY WARP AUTHORIZED  " : "WARP DRIVE ARMED  ") + arrow(p);
-            case CHARGING -> (p.emergency() ? p.refusal() == Warp.Refusal.NONE ? "EMERGENCY WARP FIELD CHARGING  "
-                    : "EMERGENCY WARP HOLDING  " : p.refusal() == Warp.Refusal.NONE ? "CHARGING WARP FIELD  "
-                    : "WARP FIELD HOLDING  ") + arrow(p);
-            case READY -> (p.emergency() ? "EMERGENCY WARP READY  " : "WARP FIELD READY  ") + arrow(p);
-            case ENGAGING -> (p.emergency() ? "ENGAGING EMERGENCY WARP  " : "ENGAGING  ") + arrow(p);
-            case TRANSIT -> (p.emergency() ? "EMERGENCY WARP  " : "WARP  ") + arrow(p);
+            case VALIDATING -> how + (p.emergency() ? " AUTHORIZED  " : " DRIVE ARMED  ") + arrow(p);
+            case CHARGING -> (p.refusal() != Warp.Refusal.NONE ? how + (p.emergency() ? " HOLDING  "
+                    : " FIELD HOLDING  ") : p.emergency() ? how + " FIELD CHARGING  "
+                    : "CHARGING " + drive + " FIELD  ") + arrow(p);
+            case READY -> how + (p.emergency() ? " READY  " : " FIELD READY  ") + arrow(p);
+            case ENGAGING -> (p.emergency() ? "ENGAGING " + how : "ENGAGING") + "  " + arrow(p);
+            case TRANSIT -> how + "  " + arrow(p);
             case DROPPING_OUT -> "EMERGENCY DROP OUT";
-            case ARRIVING -> "DROPPING OUT OF WARP";
+            case ARRIVING -> "DROPPING OUT OF " + drive;
             case COOLDOWN -> "WARP COILS VENTING";
             case RECOVERING -> "WARP DRIVE RECOVERING";
             case QUARANTINED -> "WARP DRIVE HELD FOR THE OPERATOR";
@@ -621,6 +686,10 @@ public final class WarpVisuals {
         Progress p = current;
         if (p.refusal() != Warp.Refusal.NONE && (p.state() == State.IDLE || p.state() == State.CHARGING)) {
             return p.refusal().text() + (p.refusal().fix().isEmpty() ? "" : ": " + p.refusal().fix());
+        }
+        if (p.waiting() != Warp.Waiting.NONE) {
+            // Longer than anybody should wait without a word: why, in place of the times that no longer run.
+            return p.waiting().text();
         }
         return switch (p.state()) {
             case VALIDATING -> p.emergency() ? String.format(Locale.ROOT, "checking what she has left: %d of %d coils"
@@ -668,6 +737,8 @@ public final class WarpVisuals {
             case RECOVERY -> "the drive was restarted";
             case DESTINATION_LOST -> "the destination could not take us";
             case DRIVE_CORE_LOST -> "the drive core was lost";
+            case HOST_DROPPED -> "the bubble we rode collapsed";
+            case LEFT_BUBBLE -> "we flew out of the bubble we rode";
         };
     }
 

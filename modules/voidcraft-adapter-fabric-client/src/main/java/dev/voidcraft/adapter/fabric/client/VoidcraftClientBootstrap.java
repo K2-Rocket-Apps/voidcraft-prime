@@ -123,6 +123,7 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         dev.voidcraft.adapter.fabric.client.collision.CollisionEffectsClient.registerAll();
         dev.voidcraft.adapter.fabric.client.audio.CollisionAudioClient.registerAll();
         dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClientNetworking.registerAll();
+        dev.voidcraft.adapter.fabric.client.scenario.ScenarioCaptionClient.registerAll();
         // ADR-0136: Lumen, the ship computer: its channel, the Computer Station screen, the overlay and push-to-talk.
         dev.voidcraft.adapter.fabric.client.computer.LumenClientRegistrations.registerAll();
         // Issue #526: the Voidcraft key on the title screen and the pause menu, which opens the Voidcraft menu: Lumen's
@@ -172,6 +173,8 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         dev.voidcraft.adapter.fabric.client.planet.PlanetTransitionClient.registerAll();
         // Issue #43, ADR-0171 D9: the warp drive's HUD strip, the sky's tunnel and the outside flashes.
         dev.voidcraft.adapter.fabric.client.warp.WarpClient.registerAll();
+        // ADR-0187: the slipstream chase's cues and the Helm's chase page, stored for the look to read.
+        dev.voidcraft.adapter.fabric.client.warp.WarpChaseClient.registerAll();
         // Issue #43: look at a star or planet and press N to sight it for the Helm's star map.
         dev.voidcraft.adapter.fabric.client.navigation.CelestialSighting.registerAll();
         // The whole-ship systems display (ADR-0061): a Captain seat's own hull, stored here and

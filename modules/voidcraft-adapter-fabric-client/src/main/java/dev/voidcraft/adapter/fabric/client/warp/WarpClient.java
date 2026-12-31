@@ -1,9 +1,11 @@
 package dev.voidcraft.adapter.fabric.client.warp;
 
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.fabric.client.farhull.BreachHulls;
 import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClient;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
+import dev.voidcraft.adapter.fabric.client.scenario.ScenarioCaptionClient;
 import dev.voidcraft.adapter.fabric.warp.WarpPackets;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.warp.WarpMotion;
@@ -13,6 +15,7 @@ import dev.voidcraft.model.warp.Warp;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import dev.voidcraft.client.warp.WarpFollow;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -22,6 +25,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.client.GraphicsStatus;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
 import org.joml.Matrix4f;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -55,6 +59,8 @@ public final class WarpClient {
     private static final int RED = 0xFF5A5A;
 
     private static long lastSecondarySkyLog;
+    /** The last warp group logged, so an unchanged re-send is not logged again. Client thread. */
+    private static Warp.Group lastGroup;
 
     private WarpClient() {
     }
@@ -92,7 +98,11 @@ public final class WarpClient {
                 if (client.getConnection() != handler) {
                     return;
                 }
-                LOGGER.info("WARP-CLIENT group ship={} mates={}", group.ship(), group.mates());
+                if (!group.equals(lastGroup)) {
+                    // Logged when it changed; the server re-sends an unchanged group now and then for late boarders.
+                    LOGGER.info("WARP-CLIENT group ship={} mates={}", group.ship(), group.mates());
+                    lastGroup = group;
+                }
                 VISUALS.grouped(group);
             });
         });
@@ -125,12 +135,38 @@ public final class WarpClient {
                 }
             });
         });
+        // ADR-0186: the crew's warp scanner picture, for the Helm's scanner view (WarpScanView).
+        ClientPlayNetworking.registerGlobalReceiver(WarpPackets.SCAN, (client, handler, buffer, sender) -> {
+            dev.voidcraft.contract.warp.WarpScanProjection picture;
+            try {
+                picture = WarpPackets.readScan(buffer);
+            } catch (RuntimeException malformed) {
+                LOGGER.warn("Rejected a malformed warp scan picture", malformed);
+                return;
+            }
+            client.execute(() -> {
+                if (client.getConnection() != handler) {
+                    return;
+                }
+                if (DIAGNOSTICS) {
+                    LOGGER.info("WARP-CLIENT scan status={} grade={} fields={} wakes={} intercept={}",
+                            picture.status(), picture.grade().orElse(null), picture.rows().size(),
+                            picture.wakes().size(), picture.intercept().map(i -> i.refusal()).orElse(null));
+                }
+                WarpScanView.received(picture);
+            });
+        });
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> client.execute(WarpClient::disconnected));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(WarpClient::disconnected));
         // A player placed aboard a hull before her new transform reached this client forgets her drag state here, so
         // the jump does not carry them a second time when it comes (VsClientDragGuard). Whoever the transform reaches
         // first is kept from being dragged by it at the dragger itself (VsTeleportDragMixin, "VS-DRAG side=client").
         ClientTickEvents.START_CLIENT_TICK.register(client -> {
+            long heard = ServerHeard.last();
+            if (heard != Long.MIN_VALUE && client.getConnection() != null) {
+                // A spin-up is held while the server is heard from at all (the Cosco hang, 2026-12-29).
+                VISUALS.heard(heard);
+            }
             if (client.player != null) {
                 ClientShips.engine().releaseFromTeleportedShip(client.player).ifPresent(ship -> LOGGER.info(
                         "WARP-CLIENT drag guard: forgot ship {} (placed away from her, or she teleported)", ship));
@@ -147,17 +183,23 @@ public final class WarpClient {
             }
         });
         WorldRenderEvents.AFTER_SETUP.register(context -> {
-            if (MOVIE && !RenderPass.secondary() && MovieOutside.cuts(System.nanoTime())) {
+            if (MOVIE && !RenderPass.secondary() && MovieOutside.cuts(WarpFrame.now())) {
                 WarpLight.keepSky();
             }
         });
         WorldRenderEvents.AFTER_TRANSLUCENT.register(WarpEventEffects::render);
         dev.voidcraft.adapter.fabric.client.farhull.FarHullPass.look(MovieOutside.BEYOND);
-        // Her hull is made ready while she charges, so that it is there from the Warp camera's first look at her.
+        // Hulls near are made ready ahead of any warp and kept; one that charges here is brought up to date soon.
         WorldRenderEvents.AFTER_TRANSLUCENT.register(context -> {
             Minecraft client = Minecraft.getInstance();
-            if (MOVIE && client.player != null && !RenderPass.secondary() && VISUALS.current().state().busy()) {
-                WarpHold.aboard(client.player).ifPresent(ship -> WarpHullModel.prepare(client.level, ship));
+            if (MOVIE && client.player != null && !RenderPass.secondary()) {
+                java.util.Optional<Long> aboard = WarpHold.aboard(client.player);
+                if (aboard.isPresent() && VISUALS.current().state().busy()) {
+                    WarpHullModel.prepare(client.level, aboard.get());
+                } else {
+                    WarpHullModel.ahead(client.level, aboard.orElse(null), client.player.position());
+                }
+                WarpHullModel.drain();
             }
         });
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents.CHUNK_LOAD.register(
@@ -168,6 +210,25 @@ public final class WarpClient {
         WarpFilm.register();
         WarpCamera.register();
         WarpWindows.register();
+        // Until the engine holds the other ship of a break-in, she is drawn from her far hull.
+        ClientShips.engine().warpClock(WarpFrame::now);
+        WarpBreach.standIn(new WarpBreach.StandIn() {
+            @Override
+            public Optional<double[]> size(long id) {
+                return BreachHulls.size(id);
+            }
+
+            @Override
+            public boolean engineHas(long id) {
+                return BreachHulls.engineHas(id);
+            }
+
+            @Override
+            public boolean draw(net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext context, long id,
+                    double[] centre, double[][] axes, double roll, double[] lamp, float[] light) {
+                return BreachHulls.draw(context, id, centre, axes, roll, lamp, light);
+            }
+        });
         // The Movie's look: its shaders, and the render-only motion of hulls seen going and coming.
         WarpShaders.register();
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
@@ -359,7 +420,7 @@ public final class WarpClient {
         if (!VISUALS_ON || !MOVIE || AccessibilityHolder.get().motionReduced()) {
             return;
         }
-        long now = System.nanoTime();
+        long now = WarpFrame.now();
         double t = now / 1e9;
         Minecraft client = Minecraft.getInstance();
         double yaw = 0;
@@ -445,8 +506,11 @@ public final class WarpClient {
         overShip = -1;
         FOLLOW.forget();
         steppedOff = false;
+        lastGroup = null;
         DEPARTURE.disconnected();
         MovieWarpAudio.forgetTrip();
+        WarpScanView.forget();
+        WarpHullModel.clear();
         forget();
     }
 
@@ -466,9 +530,14 @@ public final class WarpClient {
         FOLLOW.serverSecond();
     }
 
-    /** A block changed on this client: a hull made ready with it is made again. */
+    /** A block changed on this client: the part it is in, of a hull made ready, is made again. */
     public static void blockChanged(net.minecraft.core.BlockPos at) {
         WarpHullModel.changed(at);
+    }
+
+    /** A section is drawn otherwise though no block in it changed: the part it is in, of a hull made ready, is too. */
+    public static void sectionChanged(long section) {
+        WarpHullModel.sectionChanged(section);
     }
 
     /** @return the visuals, read only by the sky pass and the harnesses */
@@ -523,7 +592,7 @@ public final class WarpClient {
         if (!VISUALS_ON || !TUNNEL_ON) {
             return 0;
         }
-        long now = System.nanoTime();
+        long now = WarpFrame.now();
         AccessibilityConfig access = AccessibilityHolder.get();
         if (MOVIE) {
             // The Movie looks out along her bow: aboard, the bow is drawn ahead of her and warp space streams back
@@ -587,11 +656,10 @@ public final class WarpClient {
 
     private static void renderHud(GuiGraphics graphics, float partialTick) {
         Minecraft minecraft = Minecraft.getInstance();
-        // The warp panel shows the same record in full: the strip would only repeat it above the panel.
-        if (!VISUALS_ON || minecraft.options.hideGui || minecraft.screen instanceof WarpPanelScreen) {
+        if (!hudShown(minecraft)) {
             return;
         }
-        long now = System.nanoTime();
+        long now = WarpFrame.now();
         int width = minecraft.getWindow().getGuiScaledWidth();
         int height = minecraft.getWindow().getGuiScaledHeight();
         WarpCamera.hint(graphics, minecraft, width, height);
@@ -607,10 +675,30 @@ public final class WarpClient {
                     now / 1e9, fancy, access.motionReduced(), access.flashReduced(),
                     WarpPalette.of(VISUALS.emergency(), access.colorSafePalette(), shudder), MOVIE));
         }
+        long told = System.nanoTime();
+        int head = WarpCamera.on() ? 0 : WarpCaption.head(VISUALS.strip(now), VISUALS.sensors(now).isPresent(),
+                (int) VISUALS.current().checks().stream().filter(check -> !check.passes()).count());
+        var words = ScenarioCaptionClient.captions().current(told);
+        words.ifPresent(w -> WarpCaption.draw(graphics, minecraft.font, w.caption().title(), w.caption().line(),
+                w.caption().warning(), w.ageSeconds(), w.leftSeconds(), head, access.motionReduced()));
+        WarpCaption.closing(WarpChaseClient.cues().alert(told), words.isPresent()).ifPresent(alert -> WarpCaption.draw(
+                graphics, minecraft.font, Component.translatable(alert.translationKey(), alert.args()).getString(), "",
+                true, WarpCaption.age(alert), WarpCaption.left(alert), head, access.motionReduced()));
         if (!VISUALS.strip(now)) {
             return;
         }
         strip(graphics, minecraft, width / 2, 6);
+    }
+
+    /** The warp panel shows the same record in full: the strip would only repeat it above the panel. */
+    private static boolean hudShown(Minecraft minecraft) {
+        return VISUALS_ON && !minecraft.options.hideGui && !(minecraft.screen instanceof WarpPanelScreen)
+                && !(minecraft.screen instanceof WarpScannerScreen);
+    }
+
+    /** @return whether the warp strip is at the middle of the screen's top edge now */
+    public static boolean stripShown() {
+        return hudShown(Minecraft.getInstance()) && VISUALS.strip(WarpFrame.now());
     }
 
     private static void strip(GuiGraphics graphics, Minecraft minecraft, int centreX, int y) {
@@ -632,7 +720,7 @@ public final class WarpClient {
             graphics.drawCenteredString(minecraft.font, detail, centreX, y + line + 2, 0xFFD8E8F0);
         }
         // Her sensors in transit: the speed and the distance going by, moving every frame.
-        java.util.Optional<String> sensors = VISUALS.sensors(System.nanoTime());
+        java.util.Optional<String> sensors = VISUALS.sensors(WarpFrame.now());
         if (sensors.isPresent()) {
             int sensorY = y + line * 2 + 14;
             int sensorWidth = minecraft.font.width(sensors.get());
@@ -650,8 +738,8 @@ public final class WarpClient {
             }
         }
         int row = bottom + 3;
-        for (Warp.Check check : failing.subList(0, Math.min(4, failing.size()))) {
-            graphics.drawCenteredString(minecraft.font, "âœ• " + check.check().text(), centreX, row, 0xFFFF9A8A);
+        for (Warp.Check check : failing.subList(0, Math.min(WarpCaption.MOST_CHECKS, failing.size()))) {
+            graphics.drawCenteredString(minecraft.font, "✕ " + check.check().text(), centreX, row, 0xFFFF9A8A);
             row += line + 1;
         }
     }
