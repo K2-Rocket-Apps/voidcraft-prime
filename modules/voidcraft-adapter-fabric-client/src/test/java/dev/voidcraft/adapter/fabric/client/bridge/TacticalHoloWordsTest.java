@@ -271,6 +271,12 @@ class TacticalHoloWordsTest {
                 assertTrue(fragment.contains("uniform vec3 Sun;"));
                 assertTrue(program.getAsJsonArray("uniforms").asList().stream().map(e -> e.getAsJsonObject())
                         .anyMatch(u -> u.get("name").getAsString().equals("Sun") && u.get("count").getAsInt() == 3));
+                for (int i = 0; i < 8; i++) {
+                    String glow = "Glow" + i;
+                    assertTrue(vertex.contains("uniform vec4 " + glow + ";"));
+                    assertTrue(program.getAsJsonArray("uniforms").asList().stream().map(e -> e.getAsJsonObject())
+                            .anyMatch(u -> u.get("name").getAsString().equals(glow) && u.get("count").getAsInt() == 4));
+                }
             }
             if (List.of("voxels", "edges", "parts", "parts_back", "shield").contains(pass)) {
                 for (String axis : List.of("ViewLeft", "ViewUp")) {
@@ -461,11 +467,31 @@ class TacticalHoloWordsTest {
     }
 
     @Test
+    void cutTrackPaintAndInputUseTheSameFractionalTableBounds() {
+        double k = 4. / 3;
+        var bar = BridgeGlass.CutTrack.place(368 * k, 450, k);
+        assertEquals(349 * k, bar.x(), 1e-8);
+        assertEquals(78 * k, bar.y(), 1e-8);
+        assertEquals(450 - 136 * k, bar.h(), 1e-8);
+        assertEquals(450 - 58 * k, bar.knob(0), 1e-8);
+        assertEquals(.58, bar.read(bar.knob(.58)), 1e-8);
+        assertEquals(.08, bar.read(bar.knob(0)), 1e-8);
+        assertEquals(1, bar.read(bar.knob(.961)), 1e-8);
+        assertTrue(bar.holds(bar.x() - 5 * k, 66 * k));
+        assertFalse(bar.holds(bar.x() + 15 * k, bar.y()));
+        assertFalse(bar.holds(349 * k, bar.knob(0) + 6.1 * k));
+        assertEquals(178, BridgeGlass.CutTrack.place(368, 300, 1).h(), 1e-8);
+        assertFalse(BridgeGlass.CutTrack.place(368, 162, 1).visible());
+    }
+
+    @Test
     void buildStartsAfterTheCameraAndStaggersNeighboursWithinOneLayer() {
-        assertTrue(TacticalSurface.build(.12) == 0);
+        assertEquals(.001, TacticalSurface.build(0), 1e-8);
+        assertEquals(.001, TacticalSurface.build(.12), 1e-8);
         assertTrue(Math.abs(TacticalSurface.build(.945) - .5) < .000001);
         assertTrue(TacticalSurface.build(1.78) == 1);
         for (int rows : new int[] {1, 8, 32, 96}) {
+            assertTrue(TacticalSurface.front(TacticalSurface.build(.12), rows, 0) < .5);
             assertTrue(TacticalSurface.front(0, rows, 0) < .5);
             assertTrue(TacticalSurface.front(1, rows, 1) > rows - .5);
             assertTrue(TacticalSurface.front(.5, rows, .1) > rows * .5);

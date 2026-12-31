@@ -1179,40 +1179,40 @@ final class BridgeTactical {
         }
     }
 
-    private Box cutTrack() {
+    private CutTrack cutTrack() {
         Box bounds = tableBounds();
-        return new Box(bounds.right() - g.u(19), bounds.y() + g.u(56), g.u(11),
-                Math.max(1, bounds.h() - g.u(70)));
+        return CutTrack.place(full ? bounds.right() : bounds.x() + g.tableWidth, g.h, g.k);
     }
 
     boolean overCut(double x, double y) {
-        Box bar = cutTrack();
-        return table.assembled() && x >= bar.x() - g.u(5) && x < bar.x() + g.u(15)
-                && y >= bar.y() - g.u(12) && y < bar.bottom() + g.u(6);
+        return !sheetOpen && !table.warming && table.assembled() && cutTrack().holds(x, y);
     }
 
     double cutAt(double y) {
-        Box bar = cutTrack();
-        double q = (bar.bottom() - y) / bar.h();
-        double next = q > .96 ? 1 : Math.max(.08, q);
+        CutTrack bar = cutTrack();
+        double next = bar.visible() ? bar.read(y) : screen.cut;
         cues.slice(screen.cut, next, f.nowMs);
         return next;
     }
 
     private void slider() {
-        Box bar = cutTrack();
+        CutTrack bar = cutTrack();
+        if (!bar.visible()) {
+            return;
+        }
         double x = bar.x(), dx = g.k;
         int colour = screen.cut < 1 ? GOLD : CYAN;
-        g.print(t("cut"), x + 5.5 * dx, bar.y() - g.u(7), g.u(20), 1, screen.cut < 1 ? GOLD : INK, 1);
+        g.print(t("cut"), x + 6 * dx, bar.y() - 6.5 * dx, 20 * dx, 1, screen.cut < 1 ? GOLD : INK, 1);
         g.fill(x + 4 * dx, bar.y(), 2.4 * dx, bar.h(), colour, .25);
         for (int i = 0; i <= 8; i++) {
             boolean wide = i % 4 == 0;
             g.fill(x + (wide ? 1.5 : 3) * dx, bar.y() + bar.h() * i / 8. - .4 * dx,
                     (wide ? 7.4 : 4.4) * dx, .8 * dx, colour, .4);
         }
-        double y = bar.y() + bar.h() * (1 - table.slice());
-        g.fill(x + 4 * dx, y, 2.4 * dx, bar.bottom() - y, colour, .9);
-        g.plate(new Box((int) (x - .5 * dx), (int) (y - 4.5 * dx), g.u(11.4), g.u(9)), colour, .5, true);
+        double y = bar.knob(table.slice());
+        g.fill(x + 4 * dx, y, 2.4 * dx, bar.y() + bar.h() - y, colour, .9);
+        g.paint(x - .5 * dx, y - 4.5 * dx, 11.4 * dx, 9 * dx, 3, colour,
+                blend(0x143a4c, colour, .5), 0x0a1c26, 1, 1, 1);
         g.fill(x + 2.5 * dx, y - 1.2 * dx, 5.4 * dx, .8 * dx, WHITE, .9);
         g.fill(x + 2.5 * dx, y + .6 * dx, 5.4 * dx, .8 * dx, WHITE, .9);
     }

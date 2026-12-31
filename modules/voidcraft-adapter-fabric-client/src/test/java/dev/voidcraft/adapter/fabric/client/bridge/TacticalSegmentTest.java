@@ -419,20 +419,34 @@ class TacticalSegmentTest {
     }
 
     @Test
-    void buffersFollowTheExactDisclosedFaceColoursIncludingRemovedMarks() {
+    void onlyChangedMaterialAssignmentsInvalidateTheHullBuffer() {
         var snapshot = new TacticalSurface.Upload();
         int[] material = {0, 1, 0};
-        int[] palette = {0x10001234, 0x48111222};
-        assertTrue(snapshot.changed(material, palette));
-        snapshot.remember(material, palette);
-        assertFalse(snapshot.changed(material, palette));
-        palette[1] += 1 << 24;
-        assertTrue(snapshot.changed(material, palette));
-        snapshot.remember(material, palette);
+        assertTrue(snapshot.changed(material));
+        snapshot.remember(material);
+        assertFalse(snapshot.changed(material));
+        material[1] += 9;
+        assertTrue(snapshot.changed(material));
+        snapshot.remember(material);
         material[1] = 0;
-        assertTrue(snapshot.changed(material, palette));
-        snapshot.remember(material, palette);
-        assertFalse(snapshot.changed(material.clone(), palette.clone()));
+        assertTrue(snapshot.changed(material));
+        snapshot.remember(material);
+        assertFalse(snapshot.changed(material.clone()));
+    }
+
+    @Test
+    void allSwatchesRoundTripWithEverySystemAndSurfaceNormal() {
+        for (int dye = 0; dye < TacticalPigment.COUNT; dye++) {
+            for (int system = 0; system <= 8; system++) {
+                for (int normal = 0; normal < 6; normal++) {
+                    int argb = TacticalSurface.vertexMaterial(9 * dye + system, normal);
+                    int code = Math.round((argb >>> 24) / 255f * 255f);
+                    assertEquals(normal, code % 6);
+                    assertEquals(system, code / 6);
+                    assertEquals(TacticalPigment.brightness(dye), TacticalPigment.light(argb & 0xffffff), 1e-9);
+                }
+            }
+        }
     }
 
     @Test

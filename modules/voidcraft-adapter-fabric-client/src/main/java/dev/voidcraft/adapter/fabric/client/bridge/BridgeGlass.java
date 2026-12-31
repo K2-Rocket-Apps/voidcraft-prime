@@ -601,7 +601,31 @@ final class BridgeGlass {
         f.keys.add(new TacticalHoloFrame.Key(b, action, hint));
     }
 
-    /** Keep fractional desk coordinates for the paint. Round only the two limits of the hit area. */
+    /** Tac.over places the knob and drag limits from the same unrounded desk coordinates. */
+    record CutTrack(double x, double y, double h, double k) {
+        static CutTrack place(double right, double height, double k) {
+            double footer = height / k >= 330 ? 44 : 30;
+            return new CutTrack(right - 19 * k, 78 * k, height - (92 + footer) * k, k);
+        }
+
+        boolean visible() {
+            return h > 40 * k;
+        }
+
+        boolean holds(double mx, double my) {
+            return visible() && mx >= x - 5 * k && mx < x + 15 * k && my >= y - 12 * k && my < y + h + 6 * k;
+        }
+
+        double knob(double cut) {
+            return y + h * (1 - cut);
+        }
+
+        double read(double my) {
+            double q = 1 - (my - y) / h;
+            return q > .96 ? 1 : Math.max(.08, q);
+        }
+    }
+
     /** Tac.head measures the arrow keys and title from the desk, before rounding for hit testing. */
     record ContactStrip(KeyRect previous, KeyRect name, KeyRect next, double capabilitiesY) {
         static ContactStrip place(double x, double width, double k) {

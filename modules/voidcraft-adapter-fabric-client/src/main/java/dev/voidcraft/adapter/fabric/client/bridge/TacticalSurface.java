@@ -27,8 +27,10 @@ final class TacticalSurface {
     private final double[] row, random, position;
     // holo2.js uses a different, slightly cooler palette on the hull than on internal marks.
     private static final int[] SLOT = {0xff4458, 0x40d0ff, 0xffd040, 0xff9a3c, 0xb080ff, 0xb6f06c, 0xff9fd0, 0x60e090};
+    private static final String[] GLOW = {"Glow0", "Glow1", "Glow2", "Glow3", "Glow4", "Glow5", "Glow6", "Glow7"};
     private final double[] emission = new double[8];
     private final int[] material;
+    private boolean materialDirty = true;
     private TacticalFaceIndex byBlock;
     private double powered = 1;
     private final int[] packed;
@@ -84,9 +86,8 @@ final class TacticalSurface {
         return 0;
     }
 
-    // Six normals and 42 opacity steps share one byte. A depth-only pass reuses the same palette.
-    private void palette(int tint, double glass, boolean own) {
-        double base = .8 * (own ? show : 1 - .26 * glass);
+    // Software fallback for resource reloads. The live shader mixes the unrounded brightness and opacity.
+    private void palette(int tint, double base) {
         for (int i = used.nextSetBit(0); i >= 0; i = used.nextSetBit(i + 1)) {
             // Contacts use only the plating tone and disclosed marks in the first nine slots.
             int id = i % 9;
@@ -98,8 +99,8 @@ final class TacticalSurface {
                 double v = (tint >> shift & 255) * light * (1 - e) + (colour >> shift & 255) * e;
                 rgb |= Math.min(255, (int) Math.round(v)) << shift;
             }
-            int alpha = (int) Math.round(41 * (base + (.98 - base) * e));
-            packed[i] = (alpha * 6 << 24) | rgb;
+            int alpha = (int) Math.round(255 * (base + (.98 - base) * e));
+            packed[i] = (alpha << 24) | rgb;
         }
     }
     private final long[] sorted;
@@ -158,6 +159,7 @@ final class TacticalSurface {
         int index = 9 * pigment + system;
         used.set(index);
         byBlock.paint(material, x, y, z, index);
+        materialDirty = true;
     }
 
     private void indexFaces() {
@@ -189,6 +191,7 @@ final class TacticalSurface {
             }
         }
         powered = plants == 0 ? 1 : (double) online / plants;
+        materialDirty = true;
     }
 
     static ModelVector sun(HoloCam eye) {
@@ -197,7 +200,7 @@ final class TacticalSurface {
 
     static double build(double age) {
         double t = Math.min(1, Math.max(0, (age - .12) / 1.65));
-        return t * t * (3 - 2 * t);
+        return Math.max(.001, t * t * (3 - 2 * t));
     }
 
     static double front(double progress, double rows, double jitter) {
@@ -209,21 +212,24 @@ final class TacticalSurface {
         return (int) Math.min(255, 127.5 * (base * light + (.5 + .5 * base) * rim + (base + .35) * glow + fire));
     }
 
-    /** Each surface owns one immutable mesh. Only the face assignments and palette can change. */
-    static final class Upload {
-        private int[] faces, colours;
+    /** The RGB bytes are the plating swatch. The remaining byte identifies one of nine slots and six normals. */
+    static int vertexMaterial(int material, int normal) {
+        return ((material % 9 * 6 + normal) << 24) | TacticalPigment.swatch(material / 9);
+    }
 
-        boolean changed(int[] material, int[] packed) {
-            return !Arrays.equals(colours, packed) || !Arrays.equals(faces, material);
+    /** Lighting is per draw. The buffer follows changes to block assignments, including withdrawn disclosures. */
+    static final class Upload {
+        private int[] faces;
+
+        boolean changed(int[] material) {
+            return !Arrays.equals(faces, material);
         }
 
-        void remember(int[] material, int[] packed) {
+        void remember(int[] material) {
             if (faces == null) {
                 faces = material.clone();
-                colours = packed.clone();
             } else {
                 System.arraycopy(material, 0, faces, 0, material.length);
-                System.arraycopy(packed, 0, colours, 0, packed.length);
             }
         }
     }
@@ -245,18 +251,20 @@ final class TacticalSurface {
             vertices = new VertexBuffer(VertexBuffer.Usage.DYNAMIC);
         }
         vertices.bind();
-        if (!fresh && !uploaded.changed(material, packed)) {
+        if (!fresh && (!materialDirty || !uploaded.changed(material))) {
+            materialDirty = false;
             return;
         }
         var buffer = HoloDraw.begin();
         for (int i = 0; i < mesh.faces(); i++) {
-            int vertexColour = packed[material[i]] + (mesh.normal(i) << 24);
+            int vertexColour = vertexMaterial(material[i], mesh.normal(i));
             for (int j = 0; j < 4; j++) {
                 HoloDraw.vertex(buffer, mesh.at(i, j, 0), mesh.at(i, j, 1), mesh.at(i, j, 2), vertexColour);
             }
         }
         vertices.upload(buffer.end());
-        uploaded.remember(material, packed);
+        uploaded.remember(material);
+        materialDirty = false;
     }
 
     static void clearDepth() {
@@ -268,10 +276,12 @@ final class TacticalSurface {
     /** The table scissor limits both clears. Only the nearest surviving fragment supplies colour. */
     boolean render(BridgeGlass g, HoloCam eye, double build, double cut, double glass, double wave, double impact,
             double cx, double cy, int tint, boolean own, double dim, double light) {
-        palette(tint, glass, own);
+        double opacity = .8 * (own ? show : 1 - .26 * glass);
         var program = BridgePrograms.VOXELS.shader();
-        if (program == null || program.getUniform("Pose") == null || program.getUniform("Style") == null) {
-            draw(g, eye, build, cut, glass, wave, impact);
+        if (program == null || program.getUniform("Pose") == null || program.getUniform("Style") == null
+                || program.getUniform(GLOW[0]) == null) {
+            palette(tint, opacity);
+            draw(g, eye, build, cut, wave, impact);
             return false;
         }
         g.p.flushText();
@@ -289,7 +299,12 @@ final class TacticalSurface {
         BridgePrograms.axes(program, eye);
         var sun = sun(eye);
         program.safeGetUniform("Sun").set((float) sun.x(), (float) sun.y(), (float) sun.z());
-        program.safeGetUniform("Lens").set((float) cx, (float) cy, (float) eye.focal(), (float) glass);
+        program.safeGetUniform("Lens").set((float) cx, (float) cy, (float) eye.focal(), (float) opacity);
+        for (int i = 0; i < SLOT.length; i++) {
+            int colour = SLOT[i];
+            program.safeGetUniform(GLOW[i]).set((colour >> 16 & 255) / 255f, (colour >> 8 & 255) / 255f,
+                    (colour & 255) / 255f, (float) emission[i]);
+        }
         program.safeGetUniform("Pose").set(g.p.graphics.pose().last().pose());
         program.safeGetUniform("Size").set((float) (2 * bound[0] / unit), (float) rows,
                 (float) (2 * bound[2] / unit), (float) cells);
@@ -334,7 +349,7 @@ final class TacticalSurface {
         }
     }
 
-    private void draw(BridgeGlass g, HoloCam eye, double build, double cut, double glass, double wave, double impact) {
+    private void draw(BridgeGlass g, HoloCam eye, double build, double cut, double wave, double impact) {
         int faces = 0;
         for (int i = 0; i < mesh.faces(); i++) {
             if (row[i] - .5 > (cut + bound[1]) / unit || build < 1 && row[i] > front(build, rows, random[i])) {
@@ -367,7 +382,7 @@ final class TacticalSurface {
             double nx = BoxMesh.normalComponent(n, 0), ny = BoxMesh.normalComponent(n, 1);
             double nz = BoxMesh.normalComponent(n, 2);
             double facing = (dx * nx + dy * ny + dz * nz) / Math.sqrt(dx * dx + dy * dy + dz * dz);
-            double rim = Math.pow(Math.max(0, 1 - facing), 2.5) * (1 - .30 * glass);
+            double rim = Math.pow(Math.max(0, 1 - facing), 2.5);
             double incidence = sun.x() * nx + sun.y() * ny + sun.z() * nz;
             double light = (.30 + .70 * Math.max(0, incidence)) * (.85 + random[i] * .3);
             double band = (row[i] - (-1 + (g.time * .2 % 1) * (rows + 2))) / Math.max(1.4, rows * .02);
@@ -385,7 +400,7 @@ final class TacticalSurface {
             int rgb = channel((base >> 16 & 255) / 255.0, light, rim, glow, heat) << 16
                     | channel((base >> 8 & 255) / 255.0, light, rim, glow, heat * .62) << 8
                     | channel((base & 255) / 255.0, light, rim, glow, heat * .22);
-            double alpha = Math.min(1, Math.max((packed[material[i]] >>> 24) / 246., glow * .9));
+            double alpha = Math.min(1, Math.max((packed[material[i]] >>> 24) / 255., glow * .9));
             g.p.quad(vertex[0][0], vertex[0][1], vertex[1][0], vertex[1][1], vertex[2][0], vertex[2][1],
                     vertex[3][0], vertex[3][1], rgb, alpha);
         }

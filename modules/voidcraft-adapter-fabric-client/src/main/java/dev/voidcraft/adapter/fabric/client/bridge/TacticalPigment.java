@@ -32,6 +32,10 @@ final class TacticalPigment {
         return light(RGB[pigment]);
     }
 
+    static int swatch(int pigment) {
+        return RGB[pigment];
+    }
+
     static int rgb(String namespace, String path) {
         return RGB[index(namespace, path)];
     }

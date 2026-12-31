@@ -687,6 +687,23 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
 
 ## Current handover
 
+- [ ] Run TacticalSegmentTest and TacticalHoloWordsTest. Verify the
+      voxel shader in Minecraft at the first reveal, during a sweep
+      and after a disclosure is removed. Compare how long each frame
+      takes when lighting systems, changing tabs and moving CUT.
+      The mesh now holds plating RGB, face normal and system slot.
+      Brightness and opacity follow per-draw values in the vertex
+      shader. Changing the lighting alone no longer uploads the mesh.
+      The hull rim stays at full strength while the folds fade.
+- [x] Cross-checked all 22 voxel uniforms with the shader declarations.
+      A separate calculation round-tripped 7,236 combinations of
+      swatch, normal and slot. Across 32,562 channel samples, the
+      largest difference from the demo blend was below 0.00000012.
+- [ ] Check the CUT handle in live footage at 58%, fully raised and
+      while the contact sheet covers the table. Paint and input now use
+      the same unrounded desk coordinates. Across 3,368 calculated
+      layouts and eight cut positions each, the maximum position
+      discrepancy from Tac.over was under 0.000001 pixels.
 - [ ] Run TacticalMixTest, TacticalRevealTest and ClientAssetCompletenessTest.
       Check a direct pick, NEXT, a repeated pick, a tab switch and a
       rejected designation in game. The selection sound now waits

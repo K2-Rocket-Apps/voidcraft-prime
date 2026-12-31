@@ -3,7 +3,6 @@ uniform vec4 Desk;
 uniform vec4 Style;
 uniform vec4 Eye;
 uniform vec3 Sun;
-uniform vec4 Lens;
 uniform vec4 Size;
 uniform vec4 Reveal;
 uniform vec4 Effects;
@@ -31,7 +30,7 @@ void main() {
     float a = material.a;
     vec3 k;
     if (facing >= 0.) {
-        float rim = pow(1. - abs(facing), 2.5) * (1. - .30 * Lens.w);
+        float rim = pow(max(0., 1. - abs(facing)), 2.5);
         float lit = .3 + .7 * max(dot(N, Sun), 0.);
         vec3 gap = abs(fract(cell - .5) - .5) / max(fw, vec3(.0001)) + abs(N) * 1e6;
         float line = 1. - clamp(min(gap.x, min(gap.y, gap.z)), 0., 1.);
