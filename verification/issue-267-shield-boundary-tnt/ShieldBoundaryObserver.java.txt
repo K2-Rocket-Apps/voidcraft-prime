@@ -119,7 +119,7 @@ public final class ShieldBoundaryObserver {
      * Takes the armed capture once the view is finished: the ship is under the aim point, the renderer has no section
      * left to build, and the picture has not changed for {@link #FINISHED_STILL_MILLIS}. A fixed two seconds after
      * the camera was placed photographed a slow CI client before it had drawn the ship and most of the ground. A view
-     * never finished is captured at the deadline anyway and said so, and the pixel oracle then refuses it.
+     * never finished is captured at the deadline anyway and said so, and the visual check rejects the timeout.
      */
     private static void pollFinishedCapture(Minecraft client) {
         if (finishedCapture == null) {

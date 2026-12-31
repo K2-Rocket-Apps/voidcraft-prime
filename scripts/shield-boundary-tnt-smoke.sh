@@ -530,8 +530,9 @@ cp "${baseline_png}" "${visual_dir}/01-dorsal-before-tnt.png"
 cp "${impact_png}" "${visual_dir}/02-dorsal-external-tnt.png"
 grep 'SHIELD-BOUNDARY-OBSERVER' "${client_log}" > "${visual_dir}/client-observer.txt"
 # 200 px: the ripple and the blast's smoke stay inside it in every run looked at.
-python3 scripts/shield-boundary-visual-assert.py --still-beyond 200 "${baseline_png}" "${impact_png}" \
-    || fail "the DORSAL field annulus did not change in the real client framebuffer"
+python3 scripts/shield-boundary-visual-assert.py --observer-log "${visual_dir}/client-observer.txt" \
+    --still-beyond 200 "${baseline_png}" "${impact_png}" \
+    || fail "the real client DORSAL baseline or impact failed the visual check"
 # Both facts are read from the frame that was captured: the observer logs the live ripples and the number of
 # impact-disc draws since arming in the same client tick it grabs the framebuffer. The EFFECTS and RENDERED lines
 # that follow are read a command round trip (about a second, longer on the CI runner) later, after the ripple's

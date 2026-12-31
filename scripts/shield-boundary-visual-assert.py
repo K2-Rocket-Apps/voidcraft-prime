@@ -17,6 +17,7 @@ Without this a ship drawn late counts as the field's change, or hides that there
 from __future__ import annotations
 
 import argparse
+import re
 import struct
 import zlib
 from pathlib import Path
@@ -111,6 +112,12 @@ def main() -> int:
     parser.add_argument("baseline", type=Path)
     parser.add_argument("impact", type=Path)
     asked = parser.parse_args()
+    if asked.observer_log is not None:
+        marker = "SHIELD-BOUNDARY-OBSERVER FINISHED-CAPTURE 01-dorsal-before-tnt "
+        lines = asked.observer_log.read_text(encoding="utf-8", errors="replace").splitlines()
+        captures = [line.partition(marker)[2] for line in lines if marker in line]
+        if len(captures) != 1 or not re.fullmatch(r"still for [0-9]+ ms ship=true", captures[0]):
+            raise SystemExit("FAIL: missing, duplicate or unfinished DORSAL baseline from the observer")
     baseline = read_png(asked.baseline)
     impact = read_png(asked.impact)
     if baseline[:3] != impact[:3]:
