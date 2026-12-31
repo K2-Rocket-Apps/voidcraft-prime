@@ -4545,6 +4545,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         }
 
                         @Override
+                        public Optional<dev.voidcraft.model.space.WorldPoint> where(ShipKey ship) {
+                            return warp == null ? Optional.empty() : warp.whereIs(ship);
+                        }
+
+                        @Override
                         public void flyAt(ShipKey ship, java.util.OptionalDouble secondsPerLightYear) {
                             if (warp != null) {
                                 warp.flyAt(ship, secondsPerLightYear);

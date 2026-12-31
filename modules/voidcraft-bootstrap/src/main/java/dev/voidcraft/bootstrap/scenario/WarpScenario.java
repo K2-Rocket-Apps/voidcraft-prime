@@ -156,6 +156,14 @@ public final class WarpScenario implements ScenarioDefinition {
         }
 
         /**
+         * @param ship a ship
+         * @return where she is now, in the world; empty when her place cannot be read
+         */
+        default Optional<WorldPoint> where(ShipKey ship) {
+            return Optional.empty();
+        }
+
+        /**
          * A scenario's own pace for one of its ships: her warps are reckoned at it until it is put back, and no other
          * ship's are. Not saved: a restart flies her at the server's.
          *

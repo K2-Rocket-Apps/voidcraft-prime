@@ -509,6 +509,12 @@ cannot be flown there. Now:
 - A chase in which nobody breaks in tells each chaser not yet told why, the player's own ship first ("Endeavour's chase
   came to nothing: ..."), then "Nobody broke into the Kestrel's bubble: ...", and the run ends FAILED with each reason,
   not COMPLETED. One the player flies and loses (`chase-fly`) fails the same way.
+- "You come out beside her" is said, and the run is COMPLETED, only when both ships are out of warp and within
+  `ChaseScenario.BESIDE_METRES` (2,000 m) of each other, read from the server's own places (`WarpScenario.Orders.where`,
+  `WarpRuntime.whereIs`). A chaser who got in but came out farther off is named with the distance ("Endeavour B came
+  out of warp 50 km from her"), or as at a place not known, and the run ends FAILED; one who flew out of her bubble
+  ("dropped out of warp alone") fails too. Before, a break-in with both ships out of warp was COMPLETED wherever they
+  were, and the fly version said "you come out beside her" when she dropped out, before he had (the owner, 2026-12-31).
 - A cast that names `chaser_2` (as a live test's `cast chaser_1=endeavour chaser_2=resolution` from the console did) flies
   two chasers though one is the default: a chaser named is a chaser flown.
 

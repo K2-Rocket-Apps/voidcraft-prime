@@ -166,6 +166,23 @@ class ChaseScenarioTest {
             return Optional.empty();
         }
 
+        /** The ships that come out of warp 50 km from her, not beside her. */
+        final Set<Long> farOut = new HashSet<>();
+        /** Whether no ship's place can be read. */
+        boolean nowhere;
+
+        @Override
+        public Optional<WorldPoint> where(ShipKey ship) {
+            if (nowhere) {
+                return Optional.empty();
+            }
+            if (ship.value() == KESTREL) {
+                return Optional.of(new WorldPoint(0, 128, 0));
+            }
+            double back = farOut.contains(ship.value()) ? 50_000 : 300 + 60 * (ship.value() - 100);
+            return Optional.of(new WorldPoint(0, 128, -back));
+        }
+
         @Override
         public boolean helmAttended(ShipKey ship) {
             return atHelm;
@@ -1051,6 +1068,57 @@ class ChaseScenarioTest {
         assertTrue(beats.get(in + 1).contains("1,500 m"), beats.get(in + 1));
     }
 
+    /**
+     * The owner, 2026-12-31: "you come out beside her" and COMPLETED only when both are out of warp and near each
+     * other. He got in, but came out 50 km from her: it says so, and FAILED.
+     */
+    @Test
+    void heComesOutBesideHerOnlyWhenHeIsNearHer() {
+        Chase chase = new Chase(1);
+        ChaseScenario.Fly near = fly(chase, 3, 30_000);
+        assertTrue(near.over() && near.failure().isEmpty(), () -> near.failure() + " " + beats);
+        int beside = beats.indexOf("You come out of warp beside her, 300 m off.");
+        assertTrue(beside >= 0, beats::toString);
+        assertTrue(beats.get(beside + 1).startsWith("You got in: you caught the Kestrel"), beats::toString);
+        assertTrue(beats.stream().noneMatch(b -> b.contains("drops out of warp, and you come out")), beats::toString);
+
+        beats.clear();
+        Chase far = new Chase(1);
+        far.farOut.add(HIS.value());
+        ChaseScenario.Fly apart = fly(far, 3, 30_000);
+        assertTrue(apart.over(), beats::toString);
+        assertTrue(apart.failure().isPresent() && apart.failure().get().contains("50 km from her"),
+                () -> apart.failure() + " " + beats);
+        assertTrue(beats.stream().noneMatch(b -> b.contains("out of warp beside her") || b.contains("out beside her")),
+                beats::toString);
+
+        beats.clear();
+        Chase lost = new Chase(1);
+        lost.nowhere = true;
+        ChaseScenario.Fly unknown = fly(lost, 3, 30_000);
+        assertTrue(unknown.failure().isPresent() && unknown.failure().get().contains("not known"),
+                () -> unknown.failure() + " " + beats);
+    }
+
+    /** Every chaser who got in must come out beside her for COMPLETED; one who came out far off is named. */
+    @Test
+    void aChaserWhoCameOutFarFromHerIsNamedAndTheChaseFails() {
+        Chase chase = new Chase(3);
+        ChaseScenario.Hunt all = run(chase, new ChaseScenario.Hunt(chase, Warp.Kind.NORMAL, false, names(3)),
+                30_000);
+        assertTrue(all.over() && all.failure().isEmpty(), () -> all.failure() + " " + beats);
+        assertTrue(beats.get(beats.size() - 1).contains("all 3 come out beside her"), beats::toString);
+
+        beats.clear();
+        Chase far = new Chase(3);
+        far.farOut.add(101L);
+        ChaseScenario.Hunt one = run(far, new ChaseScenario.Hunt(far, Warp.Kind.NORMAL, false, names(3)), 30_000);
+        assertTrue(one.over(), beats::toString);
+        assertTrue(one.failure().isPresent() && one.failure().get().contains("Endeavour B came out of warp 50 km from"
+                + " her"), () -> one.failure() + " " + beats);
+        assertTrue(beats.get(beats.size() - 1).contains("2 of 3 come out beside her"), beats::toString);
+    }
+
     /** He flies out past her bubble's edge: he drops out alone, and the scenario says so and is over. */
     @Test
     void flyingOutOfHerBubbleHeDropsOutAloneAndItIsOver() {
@@ -1088,6 +1156,8 @@ class ChaseScenarioTest {
         assertTrue(left, beats::toString);
         assertTrue(fly.over(), beats::toString);
         assertTrue(beats.contains("You flew out of her bubble and dropped out of warp alone."), beats::toString);
+        assertTrue(fly.failure().isPresent() && fly.failure().get().contains("dropped out of warp alone"),
+                () -> "it is not COMPLETED: " + fly.failure());
         assertEquals(0, chase.kestrel().count("abort"), "she flies on without him");
     }
 

@@ -5594,6 +5594,14 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         return loud.isEmpty() ? Map.of() : Map.copyOf(loud);
     }
 
+    /**
+     * @param ship a ship
+     * @return where she is now, her frame's world anchor; empty when she is not loaded
+     */
+    public Optional<WorldPoint> whereIs(ShipKey ship) {
+        return anchorOf(ship);
+    }
+
     private Optional<WorldPoint> anchorOf(ShipKey ship) {
         return ships.directory().resolve(ship).value().flatMap(handle -> ships.state().frameOf(handle).value())
                 .map(ShipFrame::worldAnchor);

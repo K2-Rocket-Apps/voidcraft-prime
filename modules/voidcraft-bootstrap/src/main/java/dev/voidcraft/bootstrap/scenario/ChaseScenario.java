@@ -163,6 +163,28 @@ public final class ChaseScenario implements ScenarioDefinition {
                 : Optional.of(SIZE);
     }
 
+    /**
+     * How near her a chaser must come out of warp to be beside her, metres (the owner, 2026-12-31: "you come out beside
+     * her" and COMPLETED only when it is so): past her bubble's 1,500 m edge, with room for her arrival spread.
+     */
+    static final double BESIDE_METRES = 2_000;
+
+    /** @return how far apart two ships are, metres; empty when either's place is not known */
+    static java.util.OptionalDouble apart(Optional<WorldPoint> one, Optional<WorldPoint> other) {
+        if (one.isEmpty() || other.isEmpty()) {
+            return java.util.OptionalDouble.empty();
+        }
+        double dx = one.get().x() - other.get().x();
+        double dy = one.get().y() - other.get().y();
+        double dz = one.get().z() - other.get().z();
+        return java.util.OptionalDouble.of(Math.sqrt(dx * dx + dy * dy + dz * dz));
+    }
+
+    /** @return a distance in plain words: metres under a kilometre, else whole kilometres */
+    static String distance(double metres) {
+        return metres < 1_000 ? Math.round(metres) + " m" : Math.round(metres / 1_000) + " km";
+    }
+
     /** The slowest pace a fly version takes, seconds a light-year: {@code seconds_per_light_year}'s own ceiling. */
     static final int MOST_PACE = 600;
 
@@ -1022,7 +1044,7 @@ public final class ChaseScenario implements ScenarioDefinition {
                 note.accept(QUARRY + ": drops out, 45 s after the last chaser is in: " + String.join(" / ",
                         orders.drive(kestrel.value() + " abort")));
             }
-            ending(hers, chasers, beat);
+            ending(kestrel, hers, chasers, beat);
         }
 
         /** Whether chaser {@code i}'s scanner has read the Kestrel; while it cannot any more, she stays behind. */
@@ -1153,7 +1175,7 @@ public final class ChaseScenario implements ScenarioDefinition {
         }
 
         /** Over once she is out of warp and every chaser in her bubble with her; or when nobody is left chasing. */
-        private void ending(Warp.Progress hers, List<ShipKey> chasers, Consumer<String> beat) {
+        private void ending(ShipKey kestrel, Warp.Progress hers, List<ShipKey> chasers, Consumer<String> beat) {
             if (went.isEmpty()) {
                 over = true;
                 failure = "nobody went after the " + QUARRY + reasons(stayed);
@@ -1176,8 +1198,19 @@ public final class ChaseScenario implements ScenarioDefinition {
                 }
             }
             over = true;
-            int count = in.size();
-            if (count == 0) {
+            // Beside her only when out of warp and near her (the owner, 2026-12-31); one far off is named.
+            Map<Integer, String> away = new LinkedHashMap<>();
+            Optional<WorldPoint> herPlace = orders.where(kestrel);
+            for (int i : in) {
+                java.util.OptionalDouble off = apart(herPlace, orders.where(chasers.get(i)));
+                if (off.isEmpty()) {
+                    away.put(i, "came out of warp at a place not known");
+                } else if (off.getAsDouble() > BESIDE_METRES) {
+                    away.put(i, "came out of warp " + distance(off.getAsDouble()) + " from her");
+                }
+            }
+            int count = in.size() - away.size();
+            if (in.isEmpty()) {
                 // Nobody broke in: each chaser not told why yet is told now, the player's own first.
                 for (int i : went) {
                     if (!failed.containsKey(i)) {
@@ -1194,7 +1227,7 @@ public final class ChaseScenario implements ScenarioDefinition {
                         + ", and nobody comes out beside her. " + OVER);
                 return;
             }
-            String who = count == 0 ? "nobody comes" : count == went.size()
+            String who = count <= 0 ? "nobody comes" : count == went.size()
                     ? (count == 1 ? (aboardQuarry ? "the chaser comes" : "you come") : "all " + count + " come")
                     : count + " of " + went.size() + " come";
             String out = dropped
@@ -1205,6 +1238,12 @@ public final class ChaseScenario implements ScenarioDefinition {
                                     + " out beside her."
                             : "The " + QUARRY + " dropped out of warp (" + hers.dropCause() + "), and " + who
                                     + " out beside her.");
+            if (!away.isEmpty()) {
+                List<String> each = new ArrayList<>();
+                away.forEach((i, why) -> each.add(names.get(i) + " " + why));
+                failure = String.join("; ", each);
+                out += " " + Character.toUpperCase(failure.charAt(0)) + failure.substring(1) + ".";
+            }
             beat.accept(out + " " + OVER);
         }
 
@@ -1430,6 +1469,7 @@ public final class ChaseScenario implements ScenarioDefinition {
             Warp.Progress mine = orders.progress(his);
             if (mine.dropCause() == Warp.DropCause.LEFT_BUBBLE) {
                 over = true;
+                failure = "you flew out of her bubble and dropped out of warp alone";
                 beat.accept("You flew out of her bubble and dropped out of warp alone.");
                 beat.accept(OVER);
                 return;
@@ -1499,7 +1539,7 @@ public final class ChaseScenario implements ScenarioDefinition {
                 dropped = true;
                 note.accept(QUARRY + ": drops out, 45 s after he is in: " + String.join(" / ",
                         orders.drive(kestrel.value() + " abort")));
-                beat.accept("The " + QUARRY + " drops out of warp, and you come out beside her.");
+                beat.accept("The " + QUARRY + " drops out of warp, 45 s after you got in.");
             }
             if (herTransitAt >= 0 && !hers.state().inWarp()) {
                 if (inAt < 0) {
@@ -1509,8 +1549,19 @@ public final class ChaseScenario implements ScenarioDefinition {
                     beat.accept(Character.toUpperCase(failure.charAt(0)) + failure.substring(1) + ". " + OVER);
                 } else if (!mine.state().inWarp()) {
                     over = true;
-                    beat.accept("You got in: " + (crewTook && !handsOff ? "your crew" : "you") + " caught the "
-                            + QUARRY + " " + caughtPermille / 10 + "% of the way. " + OVER);
+                    // Beside her, and COMPLETED, only when both are out of warp and near each other.
+                    java.util.OptionalDouble off = apart(orders.where(kestrel), orders.where(his));
+                    if (off.isPresent() && off.getAsDouble() <= BESIDE_METRES) {
+                        beat.accept("You come out of warp beside her, " + distance(off.getAsDouble()) + " off.");
+                        beat.accept("You got in: " + (crewTook && !handsOff ? "your crew" : "you") + " caught the "
+                                + QUARRY + " " + caughtPermille / 10 + "% of the way. " + OVER);
+                        return;
+                    }
+                    failure = off.isEmpty() ? "you got in, but where you and the " + QUARRY + " came out of warp is"
+                            + " not known, so nobody can say you are beside her"
+                            : "you got in, but you came out of warp " + distance(off.getAsDouble()) + " from her,"
+                                    + " not beside her";
+                    beat.accept(Character.toUpperCase(failure.charAt(0)) + failure.substring(1) + ". " + OVER);
                 }
             }
         }
