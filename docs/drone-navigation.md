@@ -86,6 +86,8 @@ drones can never swap places:
 3. the lower slot.
 
 A drone that makes room acts for the one it makes room for, so a third drone makes room for both.
+In a narrow passage it checks the priority drone's entire movement even if another drone blocks the path first.
+An unknown or deferred escape stays unresolved when the fallback search also fails.
 
 | Meeting | What the lower drone does |
 | --- | --- |
@@ -93,7 +95,7 @@ A drone that makes room acts for the one it makes room for, so a third drone mak
 | The two hold each other up, or it has stood in the way for 20 ticks | Fly to the nearest checked place clear of the whole route of every higher drone and of every bay in use; if there is none, clear of this one's route; in a passage without a side, back out along the route to the first place with one |
 | It has arrived at that place | Plan again at once; the claimed eight blocks keep it out until the other one has gone by |
 | A drone stands and will not make room: paused, out of power, holding, at work, at its bay, or a higher one without a route | After 20 ticks plan round it |
-| No way round | Keep the hold; search again when a bay opens or closes or one of those drones moves, else every 100 ticks. The ordinary 600-tick limit still ends the wait |
+| No way round | Keep the hold; search again when a bay opens or closes or one of those drones moves or is destroyed, else every 100 ticks. The ordinary 600-tick limit still ends the wait |
 
 A way round leaves out the bays in use, every standing drone that will not make room and what those have claimed, at
 most 16 reserved spaces in all, to the exact fraction of a block (`ReservedSpace`). It goes through the same budgeted

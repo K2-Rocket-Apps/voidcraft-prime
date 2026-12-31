@@ -1153,19 +1153,19 @@ public final class RepairDroneSystem
         drone.obstruction = null;
     }
 
-    private Drone trafficBlocker(Fleet fleet, Drone drone, ModelPoint goal) {
-        DroneAirframeBounds body = DroneAirframeBounds.of(drone.cls.grade(), drone.state == DroneState.DAMAGED);
+    private static Drone trafficBlocker(Fleet fleet, Drone drone, ModelPoint goal) {
         for (Drone other : fleet.drones.values()) {
-            if (other == drone || other.state == DroneState.DESTROYED) {
-                continue;
-            }
-            Motion moved = fleet.movements.getOrDefault(other.id, new Motion(other.pose, other.pose));
-            if (DroneTraffic.conflicts(drone.pose, goal, body, moved.from, moved.to,
-                    DroneAirframeBounds.of(other.cls.grade(), other.state == DroneState.DAMAGED))) {
+            if (other != drone && other.state != DroneState.DESTROYED && crosses(fleet, drone, goal, other)) {
                 return other;
             }
         }
         return null;
+    }
+
+    /** A nearer drone can hide the owner in the first-blocker search. A yielding route must clear both. */
+    private static boolean crosses(Fleet fleet, Drone drone, ModelPoint goal, Drone other) {
+        Motion moved = fleet.movements.getOrDefault(other.id, new Motion(other.pose, other.pose));
+        return DroneTraffic.conflicts(drone.pose, goal, bounds(drone), moved.from, moved.to, bounds(other));
     }
 
     private boolean reserveMovement(Fleet fleet, Drone drone, ModelPoint goal, TickStamp now) {
@@ -1368,14 +1368,18 @@ public final class RepairDroneSystem
         List<ReservedSpace> own = new ArrayList<>(bays);
         own.addAll(legs(fleet, owner, Double.MAX_VALUE));
         Hold hold = hold(fleet, drone, owner, drone.pose, every, now);
+        // A blocked fallback cannot prove that an earlier, unobserved escape was blocked too.
+        boolean proven = hold.proven;
         if (hold.at == null) {
             hold = hold(fleet, drone, owner, drone.pose, own, now);
+            proven &= hold.proven;
         }
         if (hold.at == null) {
             hold = ahead(fleet, drone, owner, own, now);
+            proven &= hold.proven;
         }
         if (hold.at == null || hold.at.equals(drone.pose)) {
-            drone.cornered |= hold.at == null && hold.proven;
+            drone.cornered |= hold.at == null && proven;
             return;
         }
         drone.yieldTo = owner.id;
@@ -1397,7 +1401,7 @@ public final class RepairDroneSystem
                 if (body == null) {
                     return new Hold(at, true);
                 }
-                if (crowded == null && body != owner) {
+                if (crowded == null && body != owner && !crosses(fleet, drone, at, owner)) {
                     crowded = at;
                 }
             }
@@ -1420,7 +1424,7 @@ public final class RepairDroneSystem
                 if (at.minus(drone.pose).length() > DroneTraffic.MAX_HOLD_DISTANCE) {
                     return new Hold(furthest, proven);
                 }
-                if (trafficBlocker(fleet, drone, at) == owner) {
+                if (crosses(fleet, drone, at, owner)) {
                     continue;
                 }
                 DroneNavigator.Clearance clear = navigator.sweep(fleet.ship, drone.pose, at,
@@ -1500,10 +1504,10 @@ public final class RepairDroneSystem
         return new Surroundings(bays, standing, bodies.stream().limit(room).toList());
     }
 
-    /** Looks again only when a bay has opened or closed or a body has moved: a plan spans several ticks. */
+    /** Keep a multi-tick search until a bay changes or a body moves or disappears. */
     private boolean lookedAgain(Fleet fleet, Drone drone, TickStamp now) {
         if (drone.round != null && drone.round.bays.equals(activeBayRegions(fleet)) && drone.round.standing.stream()
-                .allMatch(seen -> fleet.drones.get(seen.drone).pose.equals(seen.pose))) {
+                .allMatch(seen -> seen.stillPresent(fleet))) {
             return false;
         }
         cancelSearch(drone);
@@ -3570,7 +3574,12 @@ public final class RepairDroneSystem
 
     private record Motion(ModelPoint from, ModelPoint to) {}
 
-    private record Standing(DroneId drone, ModelPoint pose) {}
+    private record Standing(DroneId drone, ModelPoint pose) {
+        boolean stillPresent(Fleet fleet) {
+            Drone other = fleet.drones.get(drone);
+            return other != null && other.state != DroneState.DESTROYED && pose.equals(other.pose);
+        }
+    }
 
     private record Surroundings(List<BlockRegion> bays, List<Standing> standing, List<ReservedSpace> spaces) {}
 

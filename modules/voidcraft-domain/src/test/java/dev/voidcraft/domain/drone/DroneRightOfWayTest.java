@@ -216,7 +216,8 @@ class DroneRightOfWayTest {
     void aConvoyBacksOutOfASingleLaneTunnel() {
         Sky sky = new Sky(home(6.5, .5, -24, 0), home(2.5, .5, -16, 0), home(-1.5, .5, 16, 0));
         sky.tunnel(-6, 6);
-        sky.allHomeWithin(2_270);
+        sky.allHomeWithin(flight(40) + 4 * SIDESTEP);
+        assertEquals(0, sky.watch.timeouts());
     }
 
     @Test

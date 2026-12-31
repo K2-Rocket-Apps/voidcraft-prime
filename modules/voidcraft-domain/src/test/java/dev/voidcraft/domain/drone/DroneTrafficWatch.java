@@ -85,7 +85,7 @@ final class DroneTrafficWatch {
             timedOut = out;
             for (DroneView other : units) {
                 overlapped |= other.id().value() > unit.id().value() && other.state() != DroneState.DESTROYED
-                        && overlap(unit, other);
+                        && unit.state() != DroneState.DESTROYED && overlap(unit, other);
             }
             Object now = List.of(unit.state(), unit.task().map(RepairTaskId::value).orElse(0L));
             if (!now.equals(leg)) {
