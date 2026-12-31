@@ -60,6 +60,35 @@ class LabDockTest {
         assertTrue(fitted.hull().count() - ship.count() < ship.count() / 4);
     }
 
+    @Test
+    void levelPadsDoNotPitchAHeavyNoseOverTheLowerRow() {
+        LabHull.Builder hull = LabHull.builder("offset");
+        for (int x = -1; x <= 0; x++) {
+            for (int z = 0; z < 32; z++) {
+                hull.put(x, 0, z, PLATE);
+                if (z >= 28) {
+                    hull.put(x, 1, z, PLATE);
+                }
+            }
+        }
+        LabHull ship = hull.put(0, 1, 32, PLATE).build();
+        Scene dock = LabDock.together(ship, 2, TABLE);
+        LabBody body = dock.bodies().get(0);
+        assertTrue(body.struts().size() >= 2);
+        double cy = -body.motion().pivot().y();
+        double pitch = 0;
+        double force = 0;
+        for (Strut pad : body.struts()) {
+            pitch += pad.push() * (pad.cell().y() + 0.5 - cy);
+            force += pad.push();
+        }
+        assertTrue(force * LabFeet.GIVE >= LabKeel.SPARE * kilograms(body.hull()));
+        assertEquals(0, pitch / force, 1e-9);
+        CrashReport report = CrashLab.run(dock.lasting(1245)).report();
+        assertEquals(0, report.blocksLost(), report::text);
+        assertEquals("[]", report.faults().toString(), report::text);
+    }
+
     private static LabHull pointed() {
         LabHull.Builder hull = LabHull.builder("probe");
         for (int x = -3; x <= 3; x++) {
