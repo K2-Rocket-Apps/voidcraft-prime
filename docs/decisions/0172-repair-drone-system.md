@@ -261,3 +261,44 @@ Known equal-pressure, zero-conditioning conditions do not acquire a new uncondit
 ban. Actual gas transfer still requires the existing sealed, distinct compartments and usable
 pressure reserve, and the driven controller still decides every movement. Battery capacity,
 charging, cargo transfer limits and physical safety checks are unchanged.
+
+## Amendment 4: one fixed right of way between drones (2026-12-26)
+
+The live Bastion run usually ended after 10,540 to 16,760 ticks and once, in CI, not within 18,040. All twelve plates
+were repaired, but the first trip of all six drones had been lost: they took off, flew for 1,600 to 2,400 ticks without
+repairing anything and came home on low batteries. One drone had gone up and down on one spot for 2,000 ticks.
+
+Three faults in the free-flight rules made that possible:
+
+- A drone that gave way moved two radii and a half block aside, waited 20 ticks and planned the same shortest route
+  again, back into the drone it had given way to. Its hold could still lie in the other one's next step, so that one
+  stood too, and nothing ended it but the 600-tick limit. This happened with returning drones, with one on its way out
+  and with one at work beside its plate.
+- Two drones that stopped exactly the gap apart could block each other for ever, because the same distance summed from
+  either side differs in the last place of a double. Every move of either one then counted as a collision.
+- A drone on its way out that had stepped aside for a bay waited there for the whole pump cycle, 1,265 ticks, while a
+  returning one was already allowed to plan round it (Amendment 2).
+
+D8 now has one right of way, written out in
+[the navigation contract](../drone-navigation.md#right-of-way). A fixed order decides every meeting: a drone with proof
+that it has no way out, then the homebound, then the lower slot. The higher drone claims the next eight blocks of its
+route. The lower one leaves for a checked place clear of the whole route, or plans round a drone that stands for another
+reason. The planner takes these bodies and claims as exact reserved spaces beside the bay regions, within the same limit
+of 16. A route may start through a cell across a corner, because a hold flush with two reservations clears no nearer
+one. The overlap test allows a millionth of a block for rounding; the gap stays a tenth of a block.
+
+Planner budgets, the 600-tick limit, the 20-tick yield time, speeds, batteries, the return reserve and the pump rules
+are unchanged, and so are the bay rules of Amendment 2 apart from the outbound drone above.
+
+Rejected:
+
+- **A longer deadline, a larger battery or a random wait.** They hide the loss and end none of these cases.
+- **Planning round every drone at once.** A moving drone is somewhere else when the route is flown, and each of six
+  drones would search again for every step of the other five.
+- **Reserving whole routes instead of eight blocks.** One long route across the bay mouths would keep every other drone
+  waiting although there is time to cross.
+
+`DroneRightOfWayTest` flies the Bastion's six drones without Minecraft from 140 seeded starts taken from the failed run
+and from 60 starts at the bays, 405 meetings of two to six drones at random places, and small scenes for a pair, a ring
+of three, a crossing of four, paused, dead, damaged and walled-in drones, a passage one body wide, a dead end, a turning
+carrier and a search that uses up its budget. No drone may come back to the same blocker more than twice.

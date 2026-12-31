@@ -13,8 +13,9 @@ its skin pass carried the watched hit: an impact begun after the capture was arm
 the TNT's world column, which is on the target alone. It counts only once `PlasmaShield.draw` has returned true,
 and once a frame however many parts it drew. `shield-capital-tnt-smoke.sh` installs the same probe.
 Its PNG oracle checks changed, brightened pixels in the field annulus around the centered impact,
-excluding the TNT flash at the centre. It first refuses a baseline that was not finished: more than 200 pixels from the
-impact the two captures must look the same (`--still-beyond 200`). The observer takes the baseline
+excluding the TNT flash at the centre. It first refuses a baseline that was not finished: more than 560 pixels from the
+impact the two captures must look the same (`--still-beyond 560`). That was 200 until 2026-12-31; Plasma lights the
+whole shell, whose lit pixels end 518 px from the centre of the 1280x720 capture. The observer takes the baseline
 (`capture-finished`) once the line from the camera into the ship meets a block of hers, the renderer has nothing left to
 build and the picture has stood still for two seconds; the script fails if that never happened. Until 2026-12-26 it was taken two seconds after the camera was placed. On a slow CI runner
 that photographed an almost empty view: two such runs passed on the ship appearing, and one failed on it with a live

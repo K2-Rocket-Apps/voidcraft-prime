@@ -614,7 +614,6 @@ final class ScenarioHarness {
         world.lifecycle().addLifecycleListener(hullFields);
         damage.addCommitObserver(hullFields);
         damage.useHullFields(hullFields);
-        discovery.useVacantCells(hullFields::ownsHole);
         hullFields.forbidStealthWhere(ship -> sides.sideOf(ship).isPresent());
         transporters = dev.voidcraft.bootstrap.transporter.HarnessTransporters.of(registry, allocation,
                 world.state(), world.blocks(), Optional.of(world.directory()));
@@ -722,6 +721,8 @@ final class ScenarioHarness {
         registry.addCommitListener(repairs);
         world.blocks().addStructureListener(repairs);
         burnRepairs[0] = repairs;
+        discovery.useVacantCells((ship, cell) -> hullFields.ownsHole(ship, cell) || repairs.owesRebuild(ship, cell));
+        discovery.useLostCells(repairs::lostBlockAt);
 
         automationActors = new ServerAutomationActors(world.directory());
         world.lifecycle().addLifecycleListener(automationActors);

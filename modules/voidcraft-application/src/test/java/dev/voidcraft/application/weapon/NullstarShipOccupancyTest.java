@@ -3,6 +3,8 @@ package dev.voidcraft.application.weapon;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import dev.voidcraft.adapter.fake.FakeShipWorld;
+import dev.voidcraft.model.block.BlockMutation;
+import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelPoint;
@@ -33,6 +35,11 @@ class NullstarShipOccupancyTest {
                 worldCell(world, ship, 2, 9, 3)), "the cell above her deck");
         assertEquals(Optional.empty(), occupancy.occupying(FakeShipWorld.DEEP_SPACE,
                 worldCell(world, ship, 2, 8, 3)), "the same coordinates in another dimension");
+
+        world.authorBlockChange(ship, new BlockMutation.SetBlock(new BlockCell(8, 8, 8),
+                new BlockTypeId("minecraft", "water")));
+        assertEquals(Optional.empty(), occupancy.occupying(FakeShipWorld.OVERWORLD,
+                worldCell(world, ship, 8, 8, 8)), "water in the hatch is no block of hers");
     }
 
     @Test

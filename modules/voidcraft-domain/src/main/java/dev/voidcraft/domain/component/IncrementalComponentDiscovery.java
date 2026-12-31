@@ -97,6 +97,7 @@ public final class IncrementalComponentDiscovery
 
     private java.util.function.Predicate<dev.voidcraft.model.block.BlockTypeId> vacantFillers = type -> false;
     private java.util.function.BiPredicate<ShipKey, BlockCell> vacantCells = (ship, cell) -> false;
+    private java.util.function.BiPredicate<ShipKey, BlockCell> lostCells = (ship, cell) -> false;
 
     public IncrementalComponentDiscovery(
             ComponentRegistry registry,
@@ -126,9 +127,9 @@ public final class IncrementalComponentDiscovery
     }
 
     /**
-     * Names the blocks that stand in a destroyed cell without filling it (ADR-0148's breach field): a component
-     * damage destroyed at such a cell keeps its destroyed record, as it does at an open hole, rather than being
-     * taken for a block somebody built there. Composition-root wiring, before the first tick.
+     * Names blocks that identify a hole by themselves (ADR-0148's breach field). Water and fire can also
+     * occupy a cell after manual removal. Only {@link #useVacantCells} can establish a loss in that case.
+     * Composition-root wiring, before the first tick.
      *
      * @param fillers whether a block type is one
      */
@@ -137,9 +138,21 @@ public final class IncrementalComponentDiscovery
     }
 
     /**
-     * Names the cells that are a held hole whatever stands in them now (ADR-0148: a hole a breach field sealed, while
-     * the field is down or being taken away). A destroyed component there keeps its destroyed record when the field's
-     * own block is removed, as it does at an open hole. Composition-root wiring, before the first tick.
+     * Names the cells a hit took the block from and nobody has settled yet: a component block that stands in one now
+     * was built since. It is a new component, not the wreck of the one that was lost, so it takes none of the destroyed
+     * record's condition. Composition-root wiring, before the first tick.
+     *
+     * @param cells whether a ship's cell is one
+     */
+    public void useLostCells(java.util.function.BiPredicate<ShipKey, BlockCell> cells) {
+        this.lostCells = Objects.requireNonNull(cells, "cells");
+    }
+
+    /**
+     * Names the cells that are a hole still, whatever stands in them now: one a breach field sealed, while the field is
+     * down or being taken away (ADR-0148), and one whose lost block Damage Control still owes (ADR-0038). A destroyed
+     * component there keeps its destroyed record when what got into the hole goes away again. Composition-root wiring,
+     * before the first tick.
      *
      * @param cells whether a ship's cell is one
      */
@@ -813,9 +826,11 @@ public final class IncrementalComponentDiscovery
                 .toList();
         Optional<ComponentDiscoveryCatalog.Entry> rule = catalog.find(sample.type());
         if (rule.isEmpty()) {
-            if (vacantFillers.test(sample.type()) || vacantCells.test(job.ship(), sample.cell())) {
-                // ADR-0148: a breach field holds a destroyed block's hole shut. What damage destroyed there stays
-                // destroyed and owed a rebuild, exactly as it does while the hole is open.
+            boolean lost = managed.stream()
+                    .anyMatch(record -> record.operatingState() == ComponentOperatingState.DESTROYED);
+            if (lost && (vacantFillers.test(sample.type()) || vacantCells.test(job.ship(), sample.cell()))) {
+                // A breach field (ADR-0148), water or a fire in a destroyed block's hole is no rebuild. What damage
+                // destroyed there stays destroyed and owed, exactly as it does while the hole is empty.
                 return removeManaged(job, managed.stream()
                         .filter(record -> record.operatingState() != ComponentOperatingState.DESTROYED)
                         .toList(), tick);
@@ -845,9 +860,11 @@ public final class IncrementalComponentDiscovery
                     + discovered.typeId());
         }
         // The same-type record discovery already manages here, whatever way it points and whatever
-        // class it was built in.
+        // class it was built in. What a hit took from here with its block is not what stands here now.
         ComponentRecord displaced = managed.stream()
                 .filter(record -> record.typeId().equals(discovered.typeId()))
+                .filter(record -> record.operatingState() != ComponentOperatingState.DESTROYED
+                        || !lostCells.test(job.ship(), sample.cell()))
                 .findFirst()
                 .orElse(null);
         // Type *and* placement. A component whose authored placement no longer matches what the
