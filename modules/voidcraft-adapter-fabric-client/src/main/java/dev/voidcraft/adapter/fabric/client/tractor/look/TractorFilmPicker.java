@@ -8,7 +8,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -36,7 +35,8 @@ final class TractorFilmPicker extends Screen {
         }
     }
 
-    private static final String STARTS = "voidcraftdev scenario tractor ";
+    private static final String SCENARIO = "voidcraftdev scenario ";
+    private static final String STARTS = SCENARIO + "tractor ";
     private static final String WATCH = " watch";
     private static final int WHITE = 0xFFFFFF;
     private static final int PALE = 0xCFE0FF;
@@ -66,15 +66,51 @@ final class TractorFilmPicker extends Screen {
         return true;
     }
 
-    /** Remembers the film this player starts, from here or in the chat, for the movie's title. */
-    static void registerAll() {
-        ClientSendMessageEvents.COMMAND.register(command -> started(command).ifPresent(TractorCamera::starts));
+    /** The film this player started last, for the movie's title: it is the title of that film's own ships only. */
+    static final class Started {
+
+        /** How long after it was started a beam is still taken for it, seconds: no film runs longer. */
+        private static final double LASTS = 240.0;
+        private Film film;
+        private double at;
+        private long source;
+        private boolean bound;
+
+        /** This player has sent a command. */
+        void command(String command, double now) {
+            Optional<Film> next = started(command);
+            if (next.isPresent() || command.startsWith(SCENARIO)) {
+                film = next.orElse(null);
+                at = now;
+                bound = false;
+            }
+        }
+
+        void forget() {
+            film = null;
+        }
+
+        /**
+         * @param ship the ship whose beam the movie opens on
+         * @param age how long that beam has held, seconds
+         * @return the film it belongs to, nothing when it is some other beam
+         */
+        @Nullable Film of(long ship, double age, double now) {
+            if (film == null || now - at > LASTS || (bound ? ship != source : age > now - at)) {
+                return null;
+            }
+            bound = true;
+            source = ship;
+            return film;
+        }
     }
+
 
     /** @return the film a command starts */
     static Optional<Film> started(String command) {
         String plain = command.endsWith(WATCH) ? command.substring(0, command.length() - WATCH.length()) : command;
-        return Arrays.stream(Film.values()).filter(film -> plain.equals(STARTS + film.word())).findFirst();
+        return Arrays.stream(Film.values()).filter(film -> plain.equals(STARTS + film.word())
+                || plain.equals(SCENARIO + film.word())).findFirst();
     }
 
     /** @return the films whose command is in a tree */
@@ -191,14 +227,6 @@ final class TractorFilmPicker extends Screen {
                 0.8);
         ink.rect(end, middle - high * 0.17, end + wide * 0.13, middle + high * 0.17, HULL, 0.9);
         ink.rect(end + wide * 0.03, middle - high * 0.26, end + wide * 0.08, middle - high * 0.17, HULL, 0.9);
-    }
-
-    @Override
-    public void tick() {
-        if (TractorCamera.on()) {
-            // One has begun without it, by the chat or by somebody else.
-            onClose();
-        }
     }
 
     private double scale() {

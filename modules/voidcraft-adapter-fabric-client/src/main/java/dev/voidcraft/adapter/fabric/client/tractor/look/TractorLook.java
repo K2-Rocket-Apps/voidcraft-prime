@@ -46,7 +46,7 @@ public final class TractorLook {
 
     /** Hears which film this player starts. Called once at client start. */
     public static void registerAll() {
-        TractorFilmPicker.registerAll();
+        TractorCamera.registerAll();
     }
 
     /**

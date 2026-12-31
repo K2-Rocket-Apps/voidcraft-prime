@@ -15,6 +15,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.OptionalInt;
+import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -40,8 +42,6 @@ public final class TractorCamera {
     /** How long after the movie was left it has its title again, seconds. */
     private static final double AGAIN = 30.0;
 
-    /** How long after a film was started a beam is still taken for it, seconds: no film runs longer. */
-    private static final double PICKED = 240.0;
     private static final TractorFilm FILM = new TractorFilm();
     private static Angle angle = Angle.FILM;
     private static double opened;
@@ -49,9 +49,7 @@ public final class TractorCamera {
     private static double closed = Double.NEGATIVE_INFINITY;
     private static boolean titled;
     private static Component title = Component.empty();
-    /** The film this player started last, and when. */
-    private static TractorFilmPicker.Film picked;
-    private static double pickedAt = Double.NEGATIVE_INFINITY;
+    private static final TractorFilmPicker.Started STARTED = new TractorFilmPicker.Started();
     private static int health;
     /** The world it was opened in. */
     private static ClientLevel world;
@@ -59,10 +57,10 @@ public final class TractorCamera {
     private TractorCamera() {
     }
 
-    /** This player has started a film. */
-    static void starts(TractorFilmPicker.Film film) {
-        picked = film;
-        pickedAt = seconds();
+    /** Hears which film this player starts, from the picker or in the chat. Called once at client start. */
+    static void registerAll() {
+        ClientSendMessageEvents.COMMAND.register(command -> STARTED.command(command, seconds()));
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> STARTED.forget());
     }
 
     private static double seconds() {
@@ -149,7 +147,8 @@ public final class TractorCamera {
         KEEPER.open(now);
         world = client.level;
         titled = now - closed > AGAIN;
-        title = TractorCaptions.title(now - pickedAt < PICKED ? picked : null,
+        title = TractorCaptions.title(STARTED.of(FILM.track().source(),
+                pair.map(seen -> seen.lead().age()).orElse(0.0), now),
                 pair.map(seen -> seen.lead().sample().mode()).orElse(null));
         WarpInputGate.viewChanged(true);
         opened = now;

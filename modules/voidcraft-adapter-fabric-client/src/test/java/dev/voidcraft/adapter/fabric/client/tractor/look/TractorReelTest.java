@@ -192,4 +192,35 @@ class TractorReelTest {
         reel.beat(Beat.RELEASE, 1.4);
         assertEquals(Shot.RELEASE, reel.at(1.5, NOTHING).shot());
     }
+
+    @Test
+    void wordsAreReadAgainAfterANewOrderOrABeat() {
+        TractorReel reel = new TractorReel(true);
+        Told pull = new Told(TractorMode.PULL, 1, 0.1);
+        reel.beat(Beat.LATCH, 0.0);
+        for (double t = 0.0; t < 14.0; t += 0.1) {
+            reel.at(t, HELD);
+        }
+        assertEquals(Shot.REEL, reel.at(20.0, pull).shot());
+        assertEquals(Shot.HOLD, reel.at(27.1, pull).shot());
+        assertEquals(false, reel.saidBefore(), "shown under the hold, not since she is reeled in");
+        for (double t = 27.2; t < 60.0; t += 0.1) {
+            reel.at(t, pull);
+        }
+        assertEquals(true, reel.saidBefore());
+        reel.beat(Beat.STRAIN, 60.0);
+        assertEquals(Shot.SURGE, reel.at(60.0, pull).shot());
+        reel.at(62.6, pull);
+        assertEquals(false, reel.saidBefore(), "the first shot after a beat");
+    }
+
+    @Test
+    void aBeamLetGoIsNotCalledLatchedWhateverComesNext() {
+        TractorReel reel = new TractorReel(true);
+        reel.beat(Beat.LATCH, 0.0);
+        reel.at(0.0, HELD);
+        reel.beat(Beat.RELEASE, 0.5);
+        reel.beat(Beat.CHARGE, 0.8);
+        assertEquals(Shot.CHARGE, reel.at(1.1, NOTHING).shot());
+    }
 }
