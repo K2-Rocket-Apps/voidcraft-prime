@@ -2292,11 +2292,24 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         if (level == null) {
             return;
         }
-        List<Rider> players = rosters.getOrDefault(ship, List.of()).stream().filter(Rider::player).toList();
+        // The fence can last several ticks. A rider may die or change worlds before
+        // the new frame is published. Neither the move nor its watch may reclaim them.
+        List<Rider> aboard = new ArrayList<>(rosters.getOrDefault(ship, List.of()));
         Map<UUID, Rider> watched = new java.util.LinkedHashMap<>();
-        players.forEach(rider -> watched.put(rider.id(), rider));
+        aboard.removeIf(rider -> {
+            if (!rider.player()) {
+                return false;
+            }
+            ServerPlayer player = server.getPlayerList().getPlayer(rider.id());
+            if (player == null || !player.isAlive() || player.isRemoved() || player.level() != level) {
+                return true;
+            }
+            watched.put(rider.id(), rider);
+            return false;
+        });
+        rosters.put(ship, aboard);
         watches.begin(ship, watched, clock);
-        for (Rider rider : rosters.getOrDefault(ship, List.of())) {
+        for (Rider rider : aboard) {
             WorldPoint at = frame.toWorld(rider.local());
             if (rider.player()) {
                 ServerPlayer player = server.getPlayerList().getPlayer(rider.id());
@@ -2337,6 +2350,18 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      */
     public void serverTeleport(ServerPlayer player) {
         UUID rider = player.getUUID();
+        // A command can arrive while the hull is fenced, before there is a watch.
+        // Our own placement happens after the fence has been removed.
+        if (!settling.isEmpty() || !aligning.isEmpty()) {
+            for (Map.Entry<ShipKey, List<Rider>> entry : rosters.entrySet()) {
+                if ((settling.containsKey(entry.getKey()) || aligning.containsKey(entry.getKey()))
+                        && entry.getValue().stream().anyMatch(one -> one.id().equals(rider))) {
+                    entry.setValue(without(entry.getValue(), rider));
+                    outsideSince.remove(rider);
+                    putOff(rider, player.getGameProfile().getName(), "teleported", () -> { });
+                }
+            }
+        }
         if (watches.isEmpty() || !watches.watching(rider)) {
             return;
         }
