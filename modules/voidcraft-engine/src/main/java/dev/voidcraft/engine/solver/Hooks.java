@@ -499,7 +499,8 @@ final class Hooks {
         if (joules > most.joules) {
             most.joules = joules;
             most.patch = patch;
-            most.place = back(holder, patch.x - holder.pivot[0], patch.y - holder.pivot[1], patch.z - holder.pivot[2]);
+            most.place = back(holder, patch.biteX - holder.pivot[0], patch.biteY - holder.pivot[1],
+                    patch.biteZ - holder.pivot[2]);
             most.way = way;
         }
     }

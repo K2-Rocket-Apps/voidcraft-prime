@@ -112,6 +112,10 @@ final class Patches {
         int holderY;
         int holderZ;
         int holderRow;
+        /** World coordinates of the widest footprint. The impulse acts at the time-weighted centre instead. */
+        double biteX;
+        double biteY;
+        double biteZ;
         /** Second moments in the axes of the face for a hook that may form here. */
         double uu;
         double uv;
@@ -392,6 +396,13 @@ final class Patches {
             patch.uu = clip.uu;
             patch.uv = clip.uv;
             patch.vv = clip.vv;
+            double[] r = owner.r;
+            double x = giver.x + 0.5 + clip.biteX;
+            double y = giver.y + 0.5 + clip.biteY;
+            double z = giver.z + 0.5 + clip.biteZ;
+            patch.biteX = owner.pivot[0] + r[0] * x + r[1] * y + r[2] * z;
+            patch.biteY = owner.pivot[1] + r[3] * x + r[4] * y + r[5] * z;
+            patch.biteZ = owner.pivot[2] + r[6] * x + r[7] * y + r[8] * z;
         }
         patch.area = clip.effective * caught;
         patch.mean = clip.mean;

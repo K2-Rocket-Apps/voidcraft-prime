@@ -15,6 +15,7 @@ final class FaceClip {
     double x;
     double y;
     double z;
+    /** Centre of the widest polygon, distinct from the mean centre of pressure. */
     double biteX;
     double biteY;
     double biteZ;
@@ -153,6 +154,7 @@ final class FaceClip {
                 }
                 if (area > peak) {
                     peak = area;
+                    rememberBite();
                     caught = count;
                     System.arraycopy(points, 0, widest, 0, 3 * count);
                 }
@@ -177,7 +179,6 @@ final class FaceClip {
         x = sx / effective;
         y = sy / effective;
         z = sz / effective;
-        rememberBite();
         mean = time / effective;
         return true;
     }
