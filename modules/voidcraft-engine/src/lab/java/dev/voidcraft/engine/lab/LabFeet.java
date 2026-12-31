@@ -146,7 +146,7 @@ public record LabFeet(LabHull hull, List<Strut> feet) {
      * need feet of their own. Those under the high parts of a big ship weigh more than their feet can stop: when twice
      * as many feet as she needs without legs do not hold her with them, only her lower parts get any.
      */
-    private static Optional<LabFeet> find(LabHull hull, MaterialTable table, double speed, double onHerBack) {
+    static Optional<LabFeet> find(LabHull hull, MaterialTable table, double speed, double onHerBack) {
         int bottom = hull.cell(0).y();
         int without = withSpare(LabKeel.onRock(hull, table).kilograms() + onHerBack, speed);
         for (int high = hull.cell(hull.count() - 1).y() - bottom;; high /= 2) {
@@ -218,7 +218,7 @@ public record LabFeet(LabHull hull, List<Strut> feet) {
      * Takes places in pairs, one on each side of the centre of mass, each pair as far as it can be from the places
      * taken before. So the feet carry the same load, and they stand wide apart. There may be room for fewer.
      */
-    private static List<int[]> spread(List<int[]> free, int count, double x, double z) {
+    static List<int[]> spread(List<int[]> free, int count, double x, double z) {
         Map<Long, int[]> at = new HashMap<>();
         free.forEach(column -> at.put(key(column[0], column[2]), column));
         double[] nearest = new double[free.size()];

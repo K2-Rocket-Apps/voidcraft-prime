@@ -8,10 +8,12 @@ import java.util.Optional;
  * Two ships that are set down on rock, one on the back of the other.
  *
  * @param lowest the lower one, on lab feet when her keel does not hold both
- * @param upper  the one on her back
+ * @param upper  the original ship on her back
+ * @param riding that same hull with any supports and their mass
  * @param seat   where the upper one stands
+ * @param bare   the support under the pair before fitting any feet, when there was a place to stand
  */
-public record Stack(LabFeet lowest, LabHull upper, Seat seat) {
+public record Stack(LabFeet lowest, LabHull upper, LabFeet riding, Seat seat, Optional<Seat.Load> bare) {
 
     /**
      * The first of these others that finds a place on a ship's back. A ship that cannot stand on her own keel has a
@@ -27,7 +29,24 @@ public record Stack(LabFeet lowest, LabHull upper, Seat seat) {
     }
 
     private static Optional<Stack> of(LabHull lower, LabHull upper, MaterialTable table, double speed) {
-        return LabFeet.standing(lower, table, speed, LabKeel.onRock(upper, table).kilograms()).flatMap(lowest ->
-                Seat.find(lowest.hull(), upper, table).map(seat -> new Stack(lowest, upper, seat)));
+        Optional<Seat> bare = Seat.find(lower, upper, table);
+        Optional<Seat.Load> load = bare.map(Seat::load);
+        double onHerBack = LabKeel.onRock(upper, table).kilograms();
+        if (bare.isPresent() && !bare.get().load().holds() && LabKeel.onRock(lower, table).carries(
+                bare.get().load().weight() / LabKeel.GRAVITY)) {
+            // Centred she would carry both. A bare stack moves the load over weak equipment.
+            // Fit both sets before the drop and count the upper gear in the load on the lower feet.
+            Optional<Stack> supported = LabDeck.fit(lower, upper, table, speed).flatMap(riding ->
+                    LabFeet.find(lower, table, speed, LabKeel.onRock(riding.hull(), table).kilograms())
+                            .flatMap(lowest -> Seat.find(lowest.hull(), riding.hull(), table)
+                                    .filter(seat -> seat.x() == 0 && seat.z() == 0 && seat.load().holds())
+                                    .map(seat -> new Stack(lowest, upper, riding, seat, load))));
+            if (supported.isPresent()) {
+                return supported;
+            }
+        }
+        return LabFeet.standing(lower, table, speed, onHerBack).flatMap(lowest ->
+                Seat.find(lowest.hull(), upper, table).map(seat ->
+                        new Stack(lowest, upper, LabFeet.none(upper), seat, load)));
     }
 }

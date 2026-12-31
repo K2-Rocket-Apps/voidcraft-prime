@@ -34,12 +34,23 @@ public final class Landing {
     /** A level ship with others on her back, all coming down at one speed. Each has her place on the one before. */
     public static Scene stack(String title, LabFeet lowest, List<LabHull> others, List<Seat> seats, double speed,
             LabGround ground, MaterialTable table, int steps) {
+        return supported(title, lowest, others.stream().map(LabFeet::none).toList(), seats, speed, ground, table, steps);
+    }
+
+    /** Set down both full ships, including any feet between their hulls. */
+    public static Scene stack(String title, Stack stack, double speed, LabGround ground, MaterialTable table, int steps) {
+        return supported(title, stack.lowest(), List.of(stack.riding()), List.of(stack.seat()), speed, ground, table,
+                steps);
+    }
+
+    private static Scene supported(String title, LabFeet lowest, List<LabFeet> others, List<Seat> seats,
+            double speed, LabGround ground, MaterialTable table, int steps) {
         WorldPoint at = new WorldPoint(0, Approach.reach(lowest.hull(), table, Rotation.IDENTITY, DOWN) + GAP, 0);
         List<LabBody> bodies = new ArrayList<>(List.of(body(lowest, "", level(at, speed))));
         for (int index = 0; index < others.size(); index++) {
             Seat seat = seats.get(index);
             at = at.plus(new WorldVector(seat.x(), seat.height() + GAP, seat.z()));
-            bodies.add(body(LabFeet.none(others.get(index)), " (" + (index + 2) + ")", level(at, speed)));
+            bodies.add(body(others.get(index), " (" + (index + 2) + ")", level(at, speed)));
         }
         return onGround(title, bodies, ground, table, steps);
     }

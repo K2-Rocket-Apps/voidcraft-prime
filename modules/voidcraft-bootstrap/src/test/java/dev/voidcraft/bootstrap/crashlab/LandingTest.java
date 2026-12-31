@@ -217,6 +217,9 @@ class LandingTest {
             Stack stack = Stack.with(she, List.of(she), Crashes.ship("shuttle"), Crashes.TODAY, 2.0);
             assertEquals(she, stack.upper());
             assertFalse(stack.lowest().feet().isEmpty(), name);
+            assertFalse(stack.riding().feet().isEmpty(), name);
+            assertTrue(stack.riding().hull().count() > she.count());
+            assertTrue(stack.seat().load().support() >= LabKeel.SPARE * stack.seat().load().weight());
         }
     }
 
@@ -262,9 +265,12 @@ class LandingTest {
             Stack stack = Stack.with(she, List.of(she, Crashes.ship("tow_drone")), Crashes.ship("shuttle"),
                     Crashes.TODAY, speed);
             lowest = stack.lowest();
+            stack.bare().ifPresent(load -> System.out.printf(Locale.ROOT,
+                    "%s under %s, combined centre (%.2f, %.2f): keel holds %.2f MN, weight %.2f MN, %d feet below and %d between%n",
+                    name, stack.upper().name(), load.x(), load.z(), load.support() / 1e6, load.weight() / 1e6,
+                    stack.lowest().feet().size(), stack.riding().feet().size()));
             scene = Landing.stack(title(lowest.hull(), plate, speed) + " with " + stack.upper().name()
-                    + " on her back", lowest, List.of(stack.upper()), List.of(stack.seat()), speed, ground("rock"),
-                    Crashes.TODAY, steps);
+                    + " on her back", stack, speed, ground("rock"), Crashes.TODAY, steps);
         }
         if (!lowest.feet().isEmpty()) {
             LabKeel keel = LabKeel.onRock(she, Crashes.TODAY);

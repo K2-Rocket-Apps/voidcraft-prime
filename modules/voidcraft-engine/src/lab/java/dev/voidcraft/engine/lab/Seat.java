@@ -22,8 +22,17 @@ import java.util.stream.Stream;
  * @param height how many blocks higher
  * @param cells  how many blocks touch
  * @param share  what they hold, as a share of the upper ship's weight
+ * @param load   where the two ships together bear on the ground
  */
-public record Seat(int x, int z, int height, int cells, double share) {
+public record Seat(int x, int z, int height, int cells, double share, Load load) {
+
+    /** The force the keel can balance at the combined centre of mass, and the weight there, both in newtons. */
+    public record Load(double x, double z, double support, double weight) {
+
+        boolean holds() {
+            return support >= LabKeel.SPARE * weight;
+        }
+    }
 
     /** How far to the side a place is looked for, in blocks. */
     private static final int FAR = 24;
@@ -73,12 +82,15 @@ public record Seat(int x, int z, int height, int cells, double share) {
         double both = back.kilograms + keel.kilograms;
         double bothX = (back.x * back.kilograms + (keel.x + x) * keel.kilograms) / both;
         double bothZ = (back.z * back.kilograms + (keel.z + z) * keel.kilograms) / both;
-        boolean stands = share >= LabKeel.SPARE && LabKeel.around(touching, keel.x, keel.z)
-                && LabKeel.around(ground.lowest, bothX, bothZ)
-                && (!level || LabKeel.level(touching, pushes, keel.x, keel.z) >= LabKeel.SPARE * weight
-                        && LabKeel.level(ground.lowest, ground.lowestPush, bothX, bothZ)
-                                >= LabKeel.SPARE * both * LabKeel.GRAVITY);
-        return stands ? Optional.of(new Seat(x, z, height, touching.size(), share)) : Optional.empty();
+        if (share < LabKeel.SPARE || !LabKeel.around(touching, keel.x, keel.z)
+                || !LabKeel.around(ground.lowest, bothX, bothZ)
+                || level && LabKeel.level(touching, pushes, keel.x, keel.z) < LabKeel.SPARE * weight) {
+            return Optional.empty();
+        }
+        Load load = new Load(bothX, bothZ, LabKeel.level(ground.lowest, ground.lowestPush, bothX, bothZ),
+                both * LabKeel.GRAVITY);
+        return level && !load.holds() ? Optional.empty()
+                : Optional.of(new Seat(x, z, height, touching.size(), share, load));
     }
 
     /** The highest or the lowest block of every column of a ship that can touch something. */
