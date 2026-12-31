@@ -573,8 +573,16 @@ final class GroupStep {
             double travel = Reach.travel(pair.one, pair.other, seconds, first);
             if (travel > 0.0) {
                 double most = careful ? CAREFUL_TRAVEL : hard(pair) ? HARD_TRAVEL : TRAVEL;
+                // A coarse first sample can load two faces at once, turning the smaller body before
+                // the second face bites. Resolve the first hull contact on the scale of a catching edge.
+                double parts = travel / most;
+                if (pair.contact == null && pair.other.body != null) {
+                    double hull = pair.one.shields.isEmpty() && pair.other.shields.isEmpty() ? travel
+                            : Reach.travel(pair.one, pair.other, seconds, first, false);
+                    parts = Math.max(parts, hull / Patches.SCRATCH);
+                }
                 // Two that close at 60 m/s go just four times as far in a step: rounding must not say how many parts.
-                least = Math.min(least, left / Math.max(1.0, Math.ceil(travel / most - 1e-9)));
+                least = Math.min(least, left / Math.max(1.0, Math.ceil(parts - 1e-9)));
             }
         }
         return least;

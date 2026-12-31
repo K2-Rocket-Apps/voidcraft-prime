@@ -21,7 +21,7 @@ import java.util.Map;
 final class Patches {
 
     /** A face that catches on a block by less than this, on a side where the block lies open, slides past it. */
-    private static final double SCRATCH = 0.02;
+    static final double SCRATCH = 0.02;
 
     /** One block that gives, and how much it has left. */
     static final class Giver {

@@ -151,11 +151,16 @@ final class Reach {
      * bodies it does not depend on the axes of the region, so that a crash is the same whichever way it faces.
      */
     static double travel(Mover one, Mover other, double seconds, boolean first) {
-        Reach a = of(one.body, other.body == null ? List.of() : one.shields, one.outside, seconds, first);
+        return travel(one, other, seconds, first, true);
+    }
+
+    /** Omitting shields measures the hulls in the same two body frames, even in a rotated region. */
+    static double travel(Mover one, Mover other, double seconds, boolean first, boolean shields) {
+        Reach a = of(one.body, shields && other.body != null ? one.shields : List.of(), one.outside, seconds, first);
         if (other.body == null) {
             return a.near(other.ground) ? seconds * a.fastest(null, NO_TURN, new double[3], a.low, a.high) : 0.0;
         }
-        Reach b = of(other.body, other.shields, other.outside, seconds, first);
+        Reach b = of(other.body, shields ? other.shields : List.of(), other.outside, seconds, first);
         if (!a.meets(b)) {
             return 0.0;
         }
