@@ -40,6 +40,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -205,6 +206,18 @@ class LandingTest {
     @MethodSource("landing")
     void aShipSetDownOnRockLiesStillAndLosesNothing(String name, boolean plate, double speed) {
         setDownOnRock(name, plate, speed, 1, SHORT);
+    }
+
+    @Test
+    void anOffsetLoadNeedsFeetEvenWhenTheKeelWouldHoldBothShipsAtItsCentre() {
+        for (String name : List.of("endeavour4", "endeavour5")) {
+            LabHull she = Crashes.ship(name);
+            LabKeel keel = LabKeel.onRock(she, Crashes.TODAY);
+            assertTrue(keel.carries(2 * keel.kilograms()));
+            Stack stack = Stack.with(she, List.of(she), Crashes.ship("shuttle"), Crashes.TODAY, 2.0);
+            assertEquals(she, stack.upper());
+            assertFalse(stack.lowest().feet().isEmpty(), name);
+        }
     }
 
     static Stream<Arguments> stacks() {
