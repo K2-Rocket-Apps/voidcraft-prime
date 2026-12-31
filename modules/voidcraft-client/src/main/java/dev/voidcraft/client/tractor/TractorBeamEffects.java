@@ -141,6 +141,24 @@ public final class TractorBeamEffects {
      * @return the beams, brightest first when the cap bites, otherwise least-recently-heard ship first
      */
     public List<Beam> beams(long nowTick, double partialTick) {
+        List<Beam> beams = new ArrayList<>(live(nowTick, partialTick));
+        if (beams.size() <= TractorBeamStyle.MAX_BEAMS_DRAWN) {
+            return List.copyOf(beams);
+        }
+        beams.sort(Comparator.comparingDouble(Beam::intensity).reversed());
+        return List.copyOf(beams.subList(0, TractorBeamStyle.MAX_BEAMS_DRAWN));
+    }
+
+    /**
+     * Every beam the server names now, with its fade, and no drawing cap: what is heard and what a console shows
+     * holding is every beam, not only the ones drawn ({@link #beams} keeps the brightest
+     * {@link TractorBeamStyle#MAX_BEAMS_DRAWN}).
+     *
+     * @param nowTick the current client tick
+     * @param partialTick the fraction of the current tick already elapsed
+     * @return the beams, least-recently-heard ship first
+     */
+    public List<Beam> live(long nowTick, double partialTick) {
         ships.entrySet().removeIf(entry -> entry.getValue().finished(nowTick));
         List<Beam> beams = new ArrayList<>();
         for (Map.Entry<Long, ShipState> entry : ships.entrySet()) {
@@ -158,11 +176,7 @@ public final class TractorBeamEffects {
                 }
             }
         }
-        if (beams.size() <= TractorBeamStyle.MAX_BEAMS_DRAWN) {
-            return List.copyOf(beams);
-        }
-        beams.sort(Comparator.comparingDouble(Beam::intensity).reversed());
-        return List.copyOf(beams.subList(0, TractorBeamStyle.MAX_BEAMS_DRAWN));
+        return List.copyOf(beams);
     }
 
     /** Drops every ship, for a disconnect or on joining a world. */

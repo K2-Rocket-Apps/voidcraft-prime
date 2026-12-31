@@ -226,7 +226,7 @@ final class TractorConsoleLink implements TractorConsoleSource {
         }
 
         Map<BlockCell, Long> beams = new HashMap<>();
-        for (TractorBeamEffects.Beam beam : TractorBeamClientState.effects().beams(TractorBeamClientState.tick(),
+        for (TractorBeamEffects.Beam beam : TractorBeamClientState.effects().live(TractorBeamClientState.tick(),
                 partial)) {
             if (beam.sourceId() != ship || beam.ending()) {
                 continue;

@@ -72,7 +72,7 @@ public final class TractorLoopClient {
         Vec3 camera = client.gameRenderer.getMainCamera().getPosition();
         Vector3d listener = new Vector3d(camera.x, camera.y, camera.z);
         List<TractorBeamEffects.Beam> beams =
-                TractorBeamClientState.effects().beams(TractorBeamClientState.tick(), 0.0);
+                TractorBeamClientState.effects().live(TractorBeamClientState.tick(), 0.0);
         Map<Key, Hum> hums = new HashMap<>();
         Map<Key, Vector3d> points = new HashMap<>();
         // Tractor v2: one hum a group, and its reel, push or tow beside it.

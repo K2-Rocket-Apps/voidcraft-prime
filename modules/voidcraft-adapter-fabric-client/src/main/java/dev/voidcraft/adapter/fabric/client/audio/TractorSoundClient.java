@@ -72,7 +72,7 @@ public final class TractorSoundClient {
                 .phaseOf(ship, cell, tick).beamOut(), ClientShips.engine()::hides));
         Map<Long, TractorSoundCues.Holder> held = new HashMap<>();
         for (TractorBeamEffects.Beam beam
-                : TractorBeamClientState.effects().beams(TractorBeamClientState.tick(), 0.0)) {
+                : TractorBeamClientState.effects().live(TractorBeamClientState.tick(), 0.0)) {
             if (!beam.ending()) {
                 ModelPoint at = beam.sample().emitter();
                 held.putIfAbsent(beam.sample().targetId(), new TractorSoundCues.Holder(beam.sourceId(),
@@ -99,7 +99,7 @@ public final class TractorSoundClient {
 
     /** Whether a beam of the one ship holds the other now, as the beams drawn say. */
     private static boolean holding(long source, long target) {
-        return TractorBeamClientState.effects().beams(TractorBeamClientState.tick(), 0.0).stream()
+        return TractorBeamClientState.effects().live(TractorBeamClientState.tick(), 0.0).stream()
                 .anyMatch(beam -> !beam.ending() && beam.sourceId() == source && beam.sample().targetId() == target);
     }
 
@@ -137,7 +137,7 @@ public final class TractorSoundClient {
         if (sound.where() == TractorSoundCues.Where.EMITTER) {
             return Optional.of(atEmitter);
         }
-        for (TractorBeamEffects.Beam beam : TractorBeamClientState.effects().beams(TractorBeamClientState.tick(),
+        for (TractorBeamEffects.Beam beam : TractorBeamClientState.effects().live(TractorBeamClientState.tick(),
                 0.0)) {
             if (beam.sourceId() != sound.sourceId() || !beam.sample().emitter().equals(emitter)) {
                 continue;
