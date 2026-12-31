@@ -1,6 +1,8 @@
 package dev.voidcraft.engine.lab;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.engine.material.MaterialTable;
 import dev.voidcraft.model.block.BlockTypeId;
@@ -42,6 +44,25 @@ class StackTest {
         Stack stack = Stack.with(she, List.of(boat), cart, TABLE, 1.0);
         assertEquals("lopsided on feet, with boat on her back", stack.lowest().hull().name() + ", with "
                 + stack.upper().name() + " on her back");
+    }
+
+    @Test
+    void weakKeelAndUnevenDeckDoNotRuleOutFittingBothSetsOfFeet() {
+        LabHull.Builder hull = LabHull.builder("carrier");
+        for (int x = 0; x < 11; x++) {
+            for (int z = 0; z < 11; z++) {
+                hull.put(x, 1, z, ARMOR);
+            }
+        }
+        hull.put(5, 0, 5, LabTables.block("minecraft:stone"));
+        hull.put(5, 2, 5, LabTables.block("minecraft:glass"));
+        LabHull carrier = hull.build();
+        LabHull cargo = LabHull.box("cargo", ARMOR, 11, 3, 11);
+        Stack stack = Stack.with(carrier, List.of(cargo, boat), cart, TABLE, 1.0);
+        assertEquals(cargo, stack.upper());
+        assertFalse(stack.lowest().feet().isEmpty());
+        assertFalse(stack.riding().feet().isEmpty());
+        assertTrue(stack.seat().load().holds());
     }
 
     /** The one block at the tip of her mast does not hold a tower, with feet or without. */

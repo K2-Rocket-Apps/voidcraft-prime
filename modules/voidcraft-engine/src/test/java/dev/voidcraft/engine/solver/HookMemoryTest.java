@@ -9,6 +9,8 @@ import dev.voidcraft.engine.body.BodyKind;
 import dev.voidcraft.engine.body.BodyMotion;
 import dev.voidcraft.engine.body.BodyStart;
 import dev.voidcraft.engine.body.EngineBody;
+import dev.voidcraft.engine.contact.ContactId;
+import dev.voidcraft.engine.contact.ContactPatch;
 import dev.voidcraft.engine.contact.EnergyLine;
 import dev.voidcraft.engine.contact.Joint;
 import dev.voidcraft.engine.contact.LossCause;
@@ -32,6 +34,7 @@ import dev.voidcraft.model.space.WorldVector;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import org.junit.jupiter.api.BeforeEach;
@@ -406,6 +409,34 @@ class HookMemoryTest {
         patch.closing = 1.5;
         patch.number = solve.patch(0, 1, 0, 0, 1, 0.0);
         assertEquals(0.5, patches.when(patch, new double[6], new double[6], 0.5));
+    }
+
+    @Test
+    void aTornCellMovesEachContactsOwnWorkToTearing() {
+        Mover a = new Mover(box(ONE, WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO), 0, Outside.NONE, false);
+        Mover b = new Mover(box(TWO, WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO), 1, Outside.NONE, false);
+        BodyId three = new BodyId(3);
+        Mover c = new Mover(box(three, WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO), 2, Outside.NONE, false);
+        Touching ab = new Touching(a, b, new LiveContact(new ContactId(ONE, Optional.of(TWO), 1), contact.answer));
+        Touching bc = new Touching(b, c, new LiveContact(new ContactId(TWO, Optional.of(three), 1), contact.answer));
+        int row = b.cells.materialAt(0, 0, 0);
+        for (boolean reverse : List.of(false, true)) {
+            Notes notes = new Notes(new Materials(TABLE));
+            Notes.Spot first = notes.named(ab, b, 0, 0, 0, row, a, row);
+            Notes.Spot second = notes.named(bc, b, 0, 0, 0, row, c, row);
+            notes.crushed(reverse ? second : first, b, 0, 0, 0, reverse ? 20 : 10);
+            notes.crushed(reverse ? first : second, b, 0, 0, 0, reverse ? 10 : 20);
+            notes.torn(b, 0, 0, 0);
+            List<ContactPatch> patches = new ArrayList<>();
+            notes.patches(1, 24, patches);
+            assertEquals(2, patches.size());
+            for (ContactPatch patch : patches) {
+                assertEquals(0, patch.crushing());
+                assertEquals(patch.contact().equals(ab.contact.id) ? 10 : 20, patch.tearing());
+            }
+            assertEquals(30, notes.spent().get(EnergyLine.TEARING));
+            assertEquals(0, notes.spent().get(EnergyLine.CRUSHING));
+        }
     }
 
     private static RegionSolver solver() {
