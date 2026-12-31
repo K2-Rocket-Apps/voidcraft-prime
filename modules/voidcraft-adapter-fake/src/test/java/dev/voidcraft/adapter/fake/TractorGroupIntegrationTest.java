@@ -179,6 +179,56 @@ class TractorGroupIntegrationTest {
     }
 
     @Test
+    @DisplayName("help first called after the lead snapped is another emitter, not the lead: the armed one and the warm"
+            + " lead latch on one tick")
+    void helpCalledAfterTheSnapIsNotTheLeadItself() {
+        TractorWorld rig = new TractorWorld();
+        ComponentKey helper = rig.installEmitter(rig.source, new BlockCell(4, 0, 1), TractorWorld.PLUS_X);
+        List<TractorGroupEvent> heard = new ArrayList<>();
+        rig.tractors.addGroupHook(heard::add);
+        // The tow line film's crew: Manual, the helper armed and waiting, the lead's auto re-latch off.
+        rig.tractors.setAutoLevel(TractorCommandOrigin.SERVER, rig.source, TractorAutoLevel.MANUAL);
+        assertTrue(rig.tractors.setSwitch(TractorCommandOrigin.SERVER, rig.handle(rig.source), Optional.of(helper),
+                dev.voidcraft.model.tractor.TractorEmitterSwitch.ARM, true, rig.world.tick()).isApplied());
+        assertTrue(rig.tractors.setSwitch(TractorCommandOrigin.SERVER, rig.handle(rig.source),
+                Optional.of(rig.emitter), dev.voidcraft.model.tractor.TractorEmitterSwitch.AUTO_RELATCH, false,
+                rig.world.tick()).isApplied());
+        rig.press(TractorMode.HOLD);
+        ShipFrame start = rig.world.frameOf(rig.target);
+        ShipFrame home = rig.world.frameOf(rig.source);
+        int from = rig.events.size();
+        boolean snapped = false;
+        for (int tick = 0; tick < 300 && !snapped; tick++) {
+            rig.world.setVelocities(rig.target, new WorldVector(40.0, 0, 0), WorldVector.ZERO);
+            rig.tick();
+            snapped = rig.events.subList(from, rig.events.size()).stream()
+                    .anyMatch(event -> event.kind() == TractorLinkHook.Kind.ENDED);
+        }
+        assertTrue(snapped, "the lead was torn off");
+        assertTrue(heard.stream().noneMatch(event -> event.kind() == TractorGroupEventKind.SYNC_LATCH),
+                "nothing was called at Manual: " + heard);
+        rig.world.reposition(rig.target, start.worldAnchor(), start.rotation());
+        rig.world.reposition(rig.source, home.worldAnchor(), home.rotation());
+        // At the snap the gunner sets Auto group, then the lead's auto re-latch on.
+        rig.tractors.setAutoLevel(TractorCommandOrigin.SERVER, rig.source, TractorAutoLevel.AUTO_GROUP);
+        assertTrue(rig.tractors.setSwitch(TractorCommandOrigin.SERVER, rig.handle(rig.source),
+                Optional.of(rig.emitter), dev.voidcraft.model.tractor.TractorEmitterSwitch.AUTO_RELATCH, true,
+                rig.world.tick()).isApplied());
+        int after = rig.events.size();
+        for (int tick = 0; tick < 120 && rig.tractors.linkCount() < 2; tick++) {
+            rig.world.setVelocities(rig.source, WorldVector.ZERO, WorldVector.ZERO);
+            rig.world.setVelocities(rig.target, WorldVector.ZERO, WorldVector.ZERO);
+            rig.tick();
+        }
+        Map<Long, Long> latched = latchTicks(rig, after);
+        assertEquals(Set.of(rig.emitter.value(), helper.value()), latched.keySet(),
+                "the lead and the armed helper both came: " + rig.events.subList(after, rig.events.size()));
+        assertEquals(1, latched.values().stream().distinct().count(), "on one tick: " + latched);
+        assertTrue(heard.stream().anyMatch(event -> event.kind() == TractorGroupEventKind.SYNC_LATCH),
+                "told as a sync latch: " + heard);
+    }
+
+    @Test
     @DisplayName("a beam past 600 heat hands its share to a fresh emitter: both hold 20 ticks, then HANDOVER")
     void hotBeamHandsOver() {
         TractorWorld rig = new TractorWorld();

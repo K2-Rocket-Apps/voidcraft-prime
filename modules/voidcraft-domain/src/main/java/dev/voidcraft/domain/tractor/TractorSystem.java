@@ -793,6 +793,12 @@ public final class TractorSystem
             bindOne(pinned, link.target);
         }
         bindCatches(pinned);
+        for (GroupKey key : groups.keySet()) {
+            // A group outlives its beams by a few ticks (a snap, a warm lead waiting for help): it still has to see
+            // both hulls to call anyone in.
+            bindLive(pinned, key.source());
+            bindLive(pinned, key.target());
+        }
         for (EmitterState state : emitters.values()) {
             if (state.pending != null) {
                 bindOne(pinned, state.pending.ship);
@@ -801,6 +807,13 @@ public final class TractorSystem
                 bindOne(pinned, state.locked.source);
                 bindOne(pinned, state.locked.target);
             }
+        }
+    }
+
+    private void bindLive(ShipStatePort pinned, ShipKey ship) {
+        ShipHandle handle = liveHandles.get(ship);
+        if (handle != null) {
+            bindOne(pinned, handle);
         }
     }
 
@@ -1746,10 +1759,13 @@ public final class TractorSystem
         long now = tick.tick();
         simulationTick = now;
         Map<GroupKey, List<Link>> beams = new LinkedHashMap<>();
+        Set<GroupKey> breaking = new java.util.HashSet<>();
         for (Link link : links.values()) {
+            GroupKey key = new GroupKey(link.source.ship(), link.target.ship());
             if (link.breaking == null) {
-                beams.computeIfAbsent(new GroupKey(link.source.ship(), link.target.ship()), key -> new ArrayList<>())
-                        .add(link);
+                beams.computeIfAbsent(key, unused -> new ArrayList<>()).add(link);
+            } else {
+                breaking.add(key);
             }
         }
         Map<GroupKey, List<EmitterState>> charges = new LinkedHashMap<>();
@@ -1773,8 +1789,10 @@ public final class TractorSystem
             List<Link> held = beams.getOrDefault(group.key, List.of());
             List<EmitterState> charging = charges.getOrDefault(group.key, List.of());
             group.called.removeIf(id -> !stillCalled(id, group.key));
+            // A beam breaking this tick goes WARM only at P8: its group, with its aim and its need, outlives the tick,
+            // or help first called after the snap would find a fresh group that knows neither.
             if (held.isEmpty() && charging.isEmpty() && group.called.isEmpty() && group.waitingLead == null
-                    && !warm.contains(group.key)) {
+                    && !warm.contains(group.key) && !breaking.contains(group.key)) {
                 endGroup(group, now);
                 continue;
             }
@@ -1968,11 +1986,20 @@ public final class TractorSystem
             linkedCap += link.fullCap;
             straining |= link.strain >= behaviourOf(link).strainLimit() * TractorTuning.GROUP_CALL_STRAIN_FRACTION;
         }
+        // A lead torn off by strain will be torn off again alone, whatever the need it last measured says.
+        straining |= lead != null
+                && lead.machine.warmReason().filter(TractorFaultCode.OVERSTRAINED::equals).isPresent();
         boolean shortOf = !held.isEmpty() && group.need > TractorTuning.GROUP_HEADROOM * linkedCap;
         if (!straining && !shortOf && lead == null) {
             return;
         }
         List<TractorGroupPlanner.Candidate> ranked = candidates(group);
+        if (lead != null) {
+            // The warm lead is counted below as one of the group's own; it is not its own help. Warm on her, it would
+            // rank first and be called, and latch alone.
+            long leadKey = lead.id.emitter().value();
+            ranked = ranked.stream().filter(candidate -> candidate.key() != leadKey).toList();
+        }
         if (ranked.isEmpty()) {
             return;
         }
