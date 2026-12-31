@@ -59,6 +59,7 @@ import dev.voidcraft.model.tractor.TractorTetherMath;
 import dev.voidcraft.model.tractor.TractorTuning;
 import dev.voidcraft.model.tractor.TractorWire;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -825,10 +826,25 @@ public final class TractorSystem
     @CalledIn(TickPhase.P6_SOLVE_SYSTEMS)
     public void solve(TickStamp tick) {
         Objects.requireNonNull(tick, "tick");
+        List<Prepared> ready = new ArrayList<>();
+        Map<GroupKey, Double> groupCaps = new HashMap<>();
         for (Link link : links.values()) {
             if (link.breaking == null) {
-                solveLink(link, tick);
+                Prepared prepared = prepareLink(link, tick);
+                if (prepared != null) {
+                    ready.add(prepared);
+                    groupCaps.merge(new GroupKey(link.source.ship(), link.target.ship()), prepared.fullCap,
+                            Double::sum);
+                }
             }
+        }
+        for (Prepared prepared : ready) {
+            // Plan 3.2: a group pulls as one beam with the beams' caps together, each beam taking the share of it
+            // its own cap gives. A beam alone has the whole of it; one lost leaves its share to the others next tick.
+            double sum = groupCaps.getOrDefault(
+                    new GroupKey(prepared.link.source.ship(), prepared.link.target.ship()), 0.0);
+            double share = sum > 0.0 && prepared.fullCap > 0.0 ? Math.min(1.0, prepared.fullCap / sum) : 1.0;
+            finishLink(prepared, share, tick);
         }
         planGroups(tick);
         for (EmitterState state : new ArrayList<>(emitters.values())) {
@@ -2372,21 +2388,30 @@ public final class TractorSystem
         return used;
     }
 
-    private void solveLink(Link link, TickStamp tick) {
+    /**
+     * One link's tick up to its spring, with the caps it holds with: what {@link #finishLink} solves, once every link's
+     * share of its group is known.
+     */
+    private record Prepared(Link link, EmitterState state, TractorTuning tuning, TractorBehaviour behaviour,
+            TractorSpringMath.Body source, TractorSpringMath.Body target, double length, double cap, double resisted,
+            double fullCap, double accelerationCap) {
+    }
+
+    private Prepared prepareLink(Link link, TickStamp tick) {
         EmitterState state = emitters.get(link.emitterId);
         ComponentResult<ComponentRecord> found = components.get(link.emitterId.emitter(), link.emitterId.ship());
         if (!found.isAvailable() || !TractorTypes.isEmitter(found.orElseThrow().typeId())) {
             stageBreak(link, TractorFaultCode.EMITTER_DESTROYED);
-            return;
+            return null;
         }
         ComponentRecord record = found.orElseThrow();
         if (record.operatingState() == ComponentOperatingState.DESTROYED) {
             stageBreak(link, TractorFaultCode.EMITTER_DESTROYED);
-            return;
+            return null;
         }
         if (record.operatingState() == ComponentOperatingState.INOPERATIVE || switchedOff(link.emitterId)) {
             stageBreak(link, TractorFaultCode.EMITTER_OFFLINE);
-            return;
+            return null;
         }
         TractorTuning tuning = tuningOf(record);
         TractorBehaviour behaviour = tuning.behaviour();
@@ -2397,7 +2422,7 @@ public final class TractorSystem
             if (link.viewMissing > behaviour.viewLostTicks()) {
                 stageBreak(link, TractorFaultCode.VIEW_LOST);
             }
-            return;
+            return null;
         }
         link.viewMissing = 0;
 
@@ -2408,7 +2433,7 @@ public final class TractorSystem
             link.underPowered++;
             if (link.underPowered >= behaviour.powerLostTicks()) {
                 stageBreak(link, TractorFaultCode.POWER_LOST);
-                return;
+                return null;
             }
         } else {
             link.underPowered = 0;
@@ -2441,22 +2466,22 @@ public final class TractorSystem
         double length = beam.length();
         if (!Double.isFinite(length)) {
             stageBreak(link, TractorFaultCode.NUMERIC_FAULT);
-            return;
+            return null;
         }
         if (length > tuning.breakRangeMetres()) {
             stageBreak(link, TractorFaultCode.OUT_OF_RANGE);
-            return;
+            return null;
         }
         WorldVector axis = source.frame().toWorld(record.placement().forward());
         // ADR-0081 D2: the cone governs acquisition; only a reel along the emitter's own axis keeps it.
         if (link.mode.keepsHoldCone() && length >= TractorLineOfFire.MIN_CHECKED_LENGTH_METRES
                 && angleDegrees(axis, beam) > behaviour.holdConeDegrees()) {
             stageBreak(link, TractorFaultCode.OUT_OF_ARC);
-            return;
+            return null;
         }
         if (link.mode == TractorMode.PUSH && length >= tuning.pushReleaseMetres() - PUSH_RELEASE_TOLERANCE_METRES) {
             stageBreak(link, TractorFaultCode.PUSHED_CLEAR);
-            return;
+            return null;
         }
 
         double health = record.health().maximum() <= 0
@@ -2468,14 +2493,40 @@ public final class TractorSystem
                 : Math.max(0.0, Math.min(0.9, resistance.resistance(link.target.ship(), link.attachmentCell)));
         cap *= 1.0 - resisted;
         // Tractor v2: what the group plans with is the cap once the latch ramp is over, not the ramp's share.
-        link.fullCap = TractorSpringMath.forceCap(tuning, strength, served, health, length, Long.MAX_VALUE / 4)
-                * (1.0 - resisted);
+        double accelerationCap = TractorSpringMath.accelerationCap(
+                behaviour, source.mass().massKg(), target.mass().massKg());
+        double fullCap = Math.min(accelerationCap,
+                TractorSpringMath.forceCap(tuning, strength, served, health, length, Long.MAX_VALUE / 4)
+                        * (1.0 - resisted));
+        return new Prepared(link, state, tuning, behaviour, source, target, length, cap, resisted, fullCap,
+                accelerationCap);
+    }
+
+    /**
+     * Solves one link as its group's share of one beam (plan 3.2): the spring is solved against the group's cap, so
+     * it asks what one beam would, and this beam pulls {@code share} of that and judges its strain by it. Alone, the
+     * share is 1 and nothing changes.
+     */
+    private void finishLink(Prepared prepared, double share, TickStamp tick) {
+        Link link = prepared.link;
+        EmitterState state = prepared.state;
+        TractorTuning tuning = prepared.tuning;
+        TractorBehaviour behaviour = prepared.behaviour;
+        TractorSpringMath.Body source = prepared.source;
+        TractorSpringMath.Body target = prepared.target;
+        double length = prepared.length;
+        double cap = prepared.cap;
+        double resisted = prepared.resisted;
+        double accelerationCap = prepared.accelerationCap;
+        link.fullCap = prepared.fullCap;
+        link.share = share;
+        double groupCap = cap / share;
         TractorSpringMath.Result result;
         if (link.mode == TractorMode.TOW) {
             result = TractorTetherMath.solve(source, target, link.emitter, link.attachment, link.holdLength,
-                    link.loadIntegral, cap, behaviour);
+                    link.loadIntegral, groupCap, behaviour);
         } else if (link.mode == TractorMode.DOCK && link.dock != null) {
-            result = solveDock(link, source, target, cap, behaviour);
+            result = solveDock(link, source, target, groupCap, behaviour);
             if (link.dock.docked && !link.dock.told) {
                 // Tractor v2: the clamps' sound and the film's DOCKED shot, once a docking.
                 link.dock.told = true;
@@ -2485,7 +2536,7 @@ public final class TractorSystem
             result = TractorSpringMath.solve(
                     source, target,
                     new TractorSpringMath.Link(link.emitter, link.holdDirection, link.holdLength, link.attachment),
-                    link.loadIntegral, cap, behaviour);
+                    link.loadIntegral, groupCap, behaviour);
         }
         if (!result.finite()) {
             stageBreak(link, TractorFaultCode.NUMERIC_FAULT);
@@ -2494,27 +2545,26 @@ public final class TractorSystem
         // D13: the load the beam has taken up along its axis is carried to the next tick, so a grounded
         // hull's friction or a thrusting target's pull is met with up to the cap, not with a fixed stretch.
         link.loadIntegral = result.loadIntegral();
+        WorldVector pulled = result.force().scaled(share);
         if (resisted > 0.0) {
             // The force the hull took off this tick: what the beam would have pulled with the share restored.
             resistance.resisted(link.target.ship(), link.attachmentCell,
-                    result.force().length() * resisted / (1.0 - resisted));
+                    pulled.length() * resisted / (1.0 - resisted));
         }
-        double accelerationCap = TractorSpringMath.accelerationCap(
-                behaviour, source.mass().massKg(), target.mass().massKg());
         double effectiveCap = Math.min(cap, accelerationCap);
-        link.fullCap = Math.min(link.fullCap, accelerationCap);
         double strainBefore = link.strain;
         // The latch ramp eases the force in; it does not weaken the beam. Strain is the spring's ask past the cap the
         // beam holds with once the ramp is done, or a hull already running when the beam takes her (the tow line
-        // film's warm re-latch, live on 31 December) would tear it off in the ramp's first ticks.
-        link.strain = TractorSpringMath.strainStep(link.strain, result.overload(link.fullCap), behaviour);
+        // film's warm re-latch, live on 31 December) would tear it off in the ramp's first ticks. In a group it is
+        // the whole ask past the beams' caps together (plan 3.2): the same on every beam of it.
+        link.strain = TractorSpringMath.strainStep(link.strain, result.overload(link.fullCap / share), behaviour);
         Group group = groups.get(new GroupKey(link.source.ship(), link.target.ship()));
         if (group != null && tick.tick() < group.antiCascadeUntil) {
             // Plan 3.3 step 7: just after one of the group's beams snapped, the others do not follow it off.
             link.strain = TractorGroupPlanner.damped(
                     strainBefore, link.strain, TractorTuning.ANTI_CASCADE_STRAIN_FACTOR);
         }
-        link.ask = result.unclampedForce().length();
+        link.ask = result.unclampedForce().length() * share;
         double warning = behaviour.strainLimit() * STRAIN_WARNING_FRACTION;
         if (strainBefore < warning && link.strain >= warning && link.strain < behaviour.strainLimit()) {
             groupEvents.add(groupEvent(TractorGroupEventKind.STRAIN_WARNING, link, Optional.empty(), tick));
@@ -2524,7 +2574,7 @@ public final class TractorSystem
             return;
         }
         state.heat = TractorPowerHeatMath.heatStep(
-                state.heat, result.force().length() / tuning.maxForceNewtons(), behaviour);
+                state.heat, pulled.length() / tuning.maxForceNewtons(), behaviour);
         state.tripped = TractorPowerHeatMath.tripped(state.heat, state.tripped, behaviour);
         state.damaging = TractorPowerHeatMath.damaging(state.heat, behaviour);
         if (state.tripped) {
@@ -2534,13 +2584,18 @@ public final class TractorSystem
         link.ticksSolved++;
         link.beamLength = length;
         link.cap = effectiveCap;
-        link.force = result.force();
-        link.torque = result.torque();
-        link.onSource = result.onSource();
-        link.onTarget = result.onTarget();
+        link.force = pulled;
+        link.torque = result.torque().scaled(share);
+        link.onSource = scaled(result.onSource(), share);
+        link.onTarget = scaled(result.onTarget(), share);
         state.lastLength = length;
-        ledger.put(link.id, link.source, tick, result.onSource());
-        ledger.put(link.id, link.target, tick, result.onTarget());
+        ledger.put(link.id, link.source, tick, link.onSource);
+        ledger.put(link.id, link.target, tick, link.onTarget);
+    }
+
+    private static Wrench scaled(Wrench wrench, double share) {
+        return share == 1.0 ? wrench
+                : new Wrench(wrench.forceNewtons().scaled(share), wrench.torqueNewtonMetres().scaled(share));
     }
 
     /**
@@ -3895,6 +3950,8 @@ public final class TractorSystem
         double ask;
         /** The cap with the latch ramp over, newtons: what the group plans with. */
         double fullCap;
+        /** Plan 3.2: this beam's share of its group's pull, {@code fullCap} over the group's; 1 alone. */
+        double share = 1.0;
         /** The tick the beam latched (tractor v2: a charge's lock is taken earlier, at {@link #latchedAt}). */
         long committedAt = -1L;
         double served;

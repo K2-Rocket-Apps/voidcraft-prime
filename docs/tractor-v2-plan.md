@@ -219,7 +219,8 @@ automatic actions (picking, call-in, rotation, sync) depend on the level.
   need is 0, so only the lead goes.
 * **Linked count:** the smallest n with `need ≤ 0.8 × Σ_{top n} cap_i` (cap_i = `forceCap` with strength, served,
   health and falloff), clamped to `[1, min(eligible, 6)]`.
-* **Share:** `share_i = cap_i / Σ cap`. `TractorSpringMath.solve`, `TractorTetherMath.solve` and
+* **Share** (built 31 December 2026, ADR-0072's amendment: the link is solved against `cap_i / share_i` and pulls
+  `share_i` of the result, rather than an overload inside each solver): `share_i = cap_i / Σ cap`. `TractorSpringMath.solve`, `TractorTetherMath.solve` and
   `TractorDockMath.solve` get an overload with a `share` argument that scales the spring's ask and its load integral.
   The shares add to 1, so the group pulls like **one** beam with the combined cap. Today two beams double the
   stiffness. This is a deliberate physics change, re-proved by `TractorStabilityTest` with shares (9.1).

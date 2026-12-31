@@ -207,7 +207,13 @@ also heats it, 5 a tick.
 armed**, **Auto re-latch** (on by default for Hold, Pull, Tow and Dock, off for Push, so a push never grabs
 the hull back) and **Power**.
 
-**Groups.** Every hull a ship holds is a group: its beams share one number on the wire.
+**Groups.** Every hull a ship holds is a group: its beams share one number on the wire, and its load. The beams on
+one hull pull as one beam with their caps together: each solves the spring against the group's cap and pulls its
+share of it, its own cap over the group's (a capital beam beside a light one carries more, by what each can give),
+and each judges its strain by that share, so the strain is the same on every beam of the group. A beam alone has the
+whole share and behaves as before. When a beam goes, its share moves to the others on the next tick; beams that
+together cannot hold her still strain out and give up (`CANT_HOLD`). Before 31 December each beam judged the whole
+catch against its own cap, so two beams taking a running hull on one tick both strained out within three ticks.
 At an automatic level the group calls help when a beam's strain passes half its limit (one call a second at
 most), brings every beam back on the same tick after a snap (the **sync latch**: a warm beam waits up to a
 second, `SYNC_HOLD`, for the beam charging beside it), hands a beam over to a cooler emitter when it passes

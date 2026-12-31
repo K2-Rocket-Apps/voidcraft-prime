@@ -498,6 +498,20 @@ momentum term, the applied-force carry, the fresh start and the held-hull cap. `
 unchanged: reeled in to 13.0 m, towed 24.8 m, pushed clear at 94 m; the corvette still tears free at
 35 m.
 
+## Amendment, 31 December 2026: a group's beams share its load
+
+Tractor v2's plan (section 3.2) said the beams on one hull pull as one beam with their caps together; it was not
+built until now. `TractorSystem.solve` first prepares every link (`prepareLink`: its caps, ramped and full), then sums
+the full caps of each (source, target) pair, and finishes each link (`finishLink`) with `share = fullCap / sum`: the
+spring (or tether, or dock) is solved against `cap / share`, the group's cap, so its ask is what one beam would ask,
+and the link pulls `share` of the result (force, torque, both wrenches, the heat it makes and the force a polarized
+hull resists). Strain is `ask / (fullCap / share) - 1`, the same on every beam of the group. Alone, `share = 1` and
+nothing changes. A beam lost leaves its share to the others on the next solve. The anti-cascade grace is unchanged.
+`TractorGroupShareTest` is the proof: at 35 m/s one beam tears off and gives up as before, two that take her on one
+tick hold her (before, both strained out), two at 10 % still give up, and the one left after a beam goes pulls the
+whole load. `TractorEmitterClassesIntegrationTest` now finds light, standard and capital beams each pulling the
+same fraction of their own caps.
+
 ## Consequences and limits
 
 - Valkyrien Skies does not integrate motion with no player connected, so a headless smoke proves the
