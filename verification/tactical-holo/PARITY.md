@@ -687,6 +687,43 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
 
 ## Current handover
 
+- [x] Run 169 held DEEP quality 792 and LOCKED, made a handoff at
+      30.057 s, and stopped at 57.635 s after 19 shots and 14 hits.
+      The server confirmed Disable. Checked 1,630 frames, decoded A/V,
+      14 viewer tabs and all six pages at 1× and ¼×. The 18 chapters
+      also include earlier orders. Assembly averaged 32.5 fps. Combat
+      averaged 32.4 fps with 61.2 ms p95 and 131.8 ms maximum while
+      another multiplayer client was open. No timeout on this run.
+      All 633 selected tests passed with no skips, zero format findings
+      and no architecture violations in source or bytecode.
+- [x] Mean absolute RGB errors from 167 to 169 in tiles-169.csv
+      went from 19.94 to 2.39 for guns, 22.85 to 6.17 for shields,
+      19.52 to 1.29 for camera modes, 21.07 to 2.06 for fleet actions,
+      26.45 to 14.88 for contacts and 16.84 to 1.33 for capabilities.
+      Measurements include actual game readings. Readiness counts
+      still come from the bank report. Reserve bars use magazine
+      fractions and capacitor levels when the report is complete.
+- [ ] In 169 FIGHT ALL lettering measured three pixels left and two
+      high on GUNS. Check geometry, glow and moving arrows separately.
+      The chevron period is 0.75 s. A single frame compares phases
+      as well as positions. Compare synchronized clips on both orders.
+- [ ] Check fire audio in isolation. The game measured -32.3 dBFS
+      against -26.6 in the reference clip. Real impacts also sound
+      underneath and must not be treated as UI button cues.
+- [x] Run 168 exposed a sensor timeout during Disable. The seat held
+      its report for 21 ticks at 1234 and 41 at 1254. It stopped firing
+      with scan_expired and remained LOCKED. The next report arrived
+      at 1256. The server reported a 2,029 ms delay in this fight.
+      The cause of the delay is unknown. Retain the 20 and 40 tick
+      checks and require a fresh fire order. The recorded 969 frames
+      and audio stop before confirmation, so this is a failed fight.
+      The recording is in review-film168/minecraft.mp4.
+- [x] Tactical-capabilities-168.png shows the demo, 167 and 168 at
+      LOCK. Mean absolute RGB error for the capability strip at
+      x=0..813 and y=127..176 went from 16.84 to 1.38. The names,
+      ticks and crosses still depend on the real DEEP reading.
+- [ ] Reproduce the timeout with the new small notice and check it
+      appears once while the STOP reason remains available in the log.
 - [x] In run 167 all six panel headings moved from one pixel left and
       three high to the reference position. Mean absolute RGB errors
       from 165 to 167 fell from 23.54 to 5.63 for titles, 30.90 to 12.55
