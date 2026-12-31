@@ -59,9 +59,10 @@ public final class SkyProjectionCodec {
      * and appends the presentation after it: surface, atmosphere, ring, spin and the direction to its star, never a
      * position. A body without one costs exactly what it did in version 4. Version 6 (Issue #40) puts the night
      * side's light in the surface byte's high four bits, at no cost in bytes: a version 5 reader would take it for an
-     * unknown surface, so a version 5 sky is refused for its version.
+     * unknown surface, so a version 5 sky is refused for its version. Version 7 (ADR-0194) adds a byte after the
+     * body count saying whether the galaxy the observer stands in follows, as two key parts, before the bodies.
      */
-    public static final int VERSION = 6;
+    public static final int VERSION = 7;
 
     /**
      * One presentation's bytes, quantised to what a picture needs: the category and the night side's light (1, four
@@ -78,8 +79,11 @@ public final class SkyProjectionCodec {
     /** The longest namespace or path, in characters: {@link CelestialKey}'s replicable cap. */
     public static final int MAX_KEY_PART_CHARS = CelestialKey.MAX_REPLICABLE_PART_CHARS;
 
-    /** version, available, revision, truncated, count. */
-    public static final int HEADER_BYTES = 1 + 1 + 8 + 4 + 2;
+    /** version, available, revision, truncated, count, whether a galaxy follows. */
+    public static final int HEADER_BYTES = 1 + 1 + 8 + 4 + 2 + 1;
+
+    /** The galaxy's two key parts at their longest. */
+    public static final int MAX_GALAXY_BYTES = 2 + MAX_KEY_PART_CHARS + 2 + MAX_KEY_PART_CHARS;
 
     /** The largest a body can encode to: two capped key parts, kind, direction, angle, level, appearance. */
     public static final int MAX_BODY_BYTES = 2 + MAX_KEY_PART_CHARS + 2 + MAX_KEY_PART_CHARS + 1 + 12 + 4 + 1 + 1;
@@ -88,8 +92,8 @@ public final class SkyProjectionCodec {
     public static final int MAX_PRESENTATIONS_BYTES = BodyPresentation.MAX_PER_SKY * PRESENTATION_BYTES;
 
     /** The largest payload this codec writes or reads: the absolute body cap at the longest keys. */
-    public static final int MAX_ENCODED_BYTES = HEADER_BYTES + LodPolicy.MAX_PROJECTED_BODIES * MAX_BODY_BYTES
-            + MAX_PRESENTATIONS_BYTES;
+    public static final int MAX_ENCODED_BYTES = HEADER_BYTES + MAX_GALAXY_BYTES
+            + LodPolicy.MAX_PROJECTED_BODIES * MAX_BODY_BYTES + MAX_PRESENTATIONS_BYTES;
 
     /** How far a decoded float direction may be from unit length before it is refused. */
     private static final double DECODED_UNIT_SLACK = 1.0e-5;
@@ -116,7 +120,8 @@ public final class SkyProjectionCodec {
         if (!sky.available()) {
             return 2;
         }
-        int bytes = HEADER_BYTES;
+        int bytes = HEADER_BYTES + sky.galaxy().map(key -> 2 + key.namespace().length() + 2 + key.path().length())
+                .orElse(0);
         for (CelestialProjection body : sky.bodies()) {
             bytes += bodyBytes(body);
         }
@@ -149,6 +154,11 @@ public final class SkyProjectionCodec {
             out.writeLong(sky.revision());
             out.writeInt(sky.truncated());
             out.writeShort(sky.bodies().size());
+            out.writeBoolean(sky.galaxy().isPresent());
+            if (sky.galaxy().isPresent()) {
+                writeKeyPart(out, sky.galaxy().get().namespace());
+                writeKeyPart(out, sky.galaxy().get().path());
+            }
             for (CelestialProjection body : sky.bodies()) {
                 writeKeyPart(out, body.key().namespace());
                 writeKeyPart(out, body.key().path());
@@ -194,6 +204,12 @@ public final class SkyProjectionCodec {
             if (count > LodPolicy.MAX_PROJECTED_BODIES) {
                 throw new MalformedSkyProjectionException("sky body count is over the projection cap");
             }
+            int named = in.readUnsignedByte();
+            if (named > 1) {
+                throw new MalformedSkyProjectionException("the galaxy flag is neither 0 nor 1");
+            }
+            Optional<CelestialKey> galaxy = named == 1 ? Optional.of(new CelestialKey(readKeyPart(in),
+                    readKeyPart(in))) : Optional.empty();
             List<CelestialProjection> bodies = new ArrayList<>(count);
             int presentations = 0;
             for (int i = 0; i < count; i++) {
@@ -230,7 +246,7 @@ public final class SkyProjectionCodec {
                         APPEARANCES[appearance], presentation));
             }
             requireEnd(in);
-            return new SkyProjection(true, revision, bodies, truncated);
+            return new SkyProjection(true, revision, bodies, truncated, galaxy);
         } catch (IOException | IllegalArgumentException failure) {
             throw new MalformedSkyProjectionException("sky projection is not decodable", failure);
         }
