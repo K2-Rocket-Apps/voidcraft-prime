@@ -3366,6 +3366,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 }
             });
             composedPlanets.useCrewReturn((player, ship, feet) -> {
+                dev.voidcraft.bootstrap.warp.WarpRuntime drive = warp;
+                if (drive != null) {
+                    drive.planetReturned(player);
+                }
                 dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
                 if (gravity != null) {
                     ships.engineIdFor(ship).ifPresent(engine -> gravity.returned(player, engine, feet));
@@ -3442,6 +3446,16 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     dev.voidcraft.bootstrap.warp.WarpConfig.load(
                             net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir()));
             dev.voidcraft.bootstrap.warp.WarpRuntime composedWarp = warp;
+            composedWarp.useCrewReturn((player, ship, feet) -> {
+                dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
+                if (gravity != null) {
+                    ships.engineIdFor(ship).ifPresent(engine -> gravity.returned(player, engine, feet));
+                }
+            });
+            composedWarp.waitForPlanet(id -> {
+                dev.voidcraft.bootstrap.planet.PlanetRuntime crossing = planet;
+                return crossing != null && crossing.owesPlacement(id);
+            });
             // A ship deleted at warp ends her warp, in whatever state it is, for everyone told it began: seen live
             // (2026-12-28), a scenario stopped in transit left her crew told she was at warp until the game closed.
             ships.lifecycle().addLifecycleListener(transition -> {

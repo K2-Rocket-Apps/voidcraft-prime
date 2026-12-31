@@ -80,6 +80,9 @@ import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -173,6 +176,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     /** Metres between candidate arrival points, sideways off the lane. */
     public static final double CLEARANCE_STEP = 400;
 
+    private Predicate<UUID> planetOwes = id -> false;
     private PlanetRuntime.CrewPlaced crewReturned = (player, ship, feet) -> { };
 
     /** @param returned keeps a player placed aboard at login until the client has caught up */
@@ -3152,6 +3156,19 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
 
     /** Called by a later planet transfer when it has already placed this player. */
     public void planetReturned(ServerPlayer player) {
+        UUID id = player.getUUID();
+        placeOnJoin.remove(id);
+        rejoinSince.remove(id);
+        joined.remove(id);
+        strandedOnJoin.remove(id);
+        if (crewRecords.remove(id) != null) {
+            dirty = true;
+        }
+    }
+
+    /** @param owed whether the planet runtime has a newer deck position for the returning player */
+    public void waitForPlanet(Predicate<UUID> owed) {
+        this.planetOwes = Objects.requireNonNull(owed, "owed");
     }
 
     void placeRejoined() {
@@ -3159,17 +3176,20 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         for (Map.Entry<UUID, ShipKey> entry : List.copyOf(placeOnJoin.entrySet())) {
             ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
             WarpJournal.CrewRecord record = crewRecords.get(entry.getKey());
-            if (player == null || record == null || level == null) {
+            if (player == null || record == null) {
                 placeOnJoin.remove(entry.getKey());
                 rejoinSince.remove(entry.getKey());
                 continue;
             }
-            if (settling.containsKey(record.ship()) || pendingMoves.containsKey(record.ship())) {
+            if (planetOwes.test(entry.getKey()) || settling.containsKey(record.ship())
+                    || pendingMoves.containsKey(record.ship())) {
                 continue;
             }
             Optional<ShipFrame> frame = ships.directory().resolve(record.ship()).value()
                     .flatMap(h -> ships.state().frameOf(h).value());
-            if (frame.isEmpty()) {
+            Optional<ServerLevel> destination = frame.map(ShipFrame::dimension).map(at -> server.getLevel(
+                    ResourceKey.create(Registries.DIMENSION, new ResourceLocation(at.namespace(), at.path()))));
+            if (destination.isEmpty()) {
                 // A ship still in her warp, or in recovery, is waited for; one that never loads is not, for ever.
                 long since = rejoinSince.computeIfAbsent(entry.getKey(), ignored -> clock);
                 if (!recovering.containsKey(record.ship()) && clock - since > REJOIN_WAIT_TICKS) {
@@ -3184,15 +3204,12 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 continue;
             }
             rejoinSince.remove(entry.getKey());
-            Optional<ModelPoint> feet = rejoinFeet(frame.get(), record);
-            if (feet.isEmpty()) {
-                placeOnJoin.remove(entry.getKey());
-                crewRecords.remove(entry.getKey());
-                dirty = true;
-                continue;
-            }
-            ModelPoint local = feet.orElseThrow();
-            crew.place(player, level, frame.get(), local);
+            // A crossing that has its own record wins above. Otherwise only the warp witnessed
+            // the logout. Her saved local feet are valid on the same deck in its new world.
+            ModelPoint local = rejoinFeet(frame.orElseThrow(), record).orElseGet(() ->
+                    new ModelPoint(record.localX(), record.localY(), record.localZ()));
+            crew.place(player, destination.orElseThrow(), frame.orElseThrow(), local);
+            crewReturned.placed(player, record.ship(), local);
             if (recordOf(record.ship()).state().inWarp()) {
                 // In transit she carries them on, and they can fall out of her bubble like anyone aboard.
                 List<Rider> riders = new ArrayList<>(rosters.getOrDefault(record.ship(), List.of()));

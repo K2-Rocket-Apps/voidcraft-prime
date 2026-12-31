@@ -620,6 +620,12 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         }
     }
 
+    /** Whether a transfer still owes this player a placement at login. */
+    public boolean owesPlacement(UUID player) {
+        Arrival arrival = arrivals.get(player);
+        return arrival != null && arrival.owed();
+    }
+
     void handleJoins() {
         UUID joined;
         List<UUID> later = new ArrayList<>();
