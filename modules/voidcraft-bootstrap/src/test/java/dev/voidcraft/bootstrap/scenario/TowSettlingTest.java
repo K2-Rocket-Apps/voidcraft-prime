@@ -10,7 +10,8 @@ import org.junit.jupiter.api.Test;
 /**
  * The tow's "come to rest" wait in {@code voidcraft:space}: the Corvette has one main engine astern, so once she has
  * broken free nothing aboard her can take off the drift she is left with, and in space nothing else ever will. A
- * windowless run in the Cradle field failed there with her coasting at 0.60 m/s for a whole minute after All Stop.
+ * windowless run in the Cradle field failed there with her tumbling at 0.57 to 0.85 m/s for a whole minute after
+ * All Stop.
  */
 class TowSettlingTest {
 
@@ -23,7 +24,7 @@ class TowSettlingTest {
     }
 
     @Test
-    @DisplayName("a hull holding 0.60 m/s for five seconds coasts: the wait is over and says so")
+    @DisplayName("a hull holding 0.60 m/s for five seconds drifts on: the wait is over and says so")
     void aSteadyCoastIsDone() {
         TowScenario.Settling settling = new TowScenario.Settling();
         long tick = 100;
@@ -36,7 +37,20 @@ class TowSettlingTest {
     }
 
     @Test
-    @DisplayName("a hull still braking is waited for: her speed falling restarts the five seconds")
+    @DisplayName("a hull tumbling at 0.57 to 0.85 m/s, her one engine pushing her this way and that, is done")
+    void aTumbleIsDone() {
+        // What the Cradle field run read every 5 s: pitch -88 deg, spinning at 0.61 rad/s, 0.57 to 0.85 m/s.
+        TowScenario.Settling settling = new TowScenario.Settling();
+        boolean done = false;
+        for (long tick = 0; tick < 4 * TowScenario.Settling.COAST_TICKS && !done; tick++) {
+            done = settling.done(0.71 + 0.14 * Math.sin(2 * Math.PI * tick / 200.0), tick);
+        }
+        assertTrue(done, "a hull that no longer slows was never let go");
+        assertTrue(settling.coasting());
+    }
+
+    @Test
+    @DisplayName("a hull still braking is waited for: slowing by more than 0.1 m/s in five seconds")
     void brakingIsWaitedFor() {
         TowScenario.Settling settling = new TowScenario.Settling();
         double speed = 1.9;

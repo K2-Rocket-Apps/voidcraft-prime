@@ -591,7 +591,7 @@ public final class TowScenario implements ScenarioDefinition {
     /**
      * The ship's pilot presses All Stop and the step waits for the hull to come to rest, or, where nothing aboard
      * her can brake the drift she is left with (the Corvette has one main engine astern, and in
-     * {@code voidcraft:space} nothing else slows her), to coast steadily: then a beat says so.
+     * {@code voidcraft:space} nothing else slows her), to stop slowing: then a beat says she drifts on.
      */
     static ScenarioStep settle(String label, CrewedShip side) {
         ScenarioBuild.Holder<CrewAction> stop = new ScenarioBuild.Holder<>();
@@ -604,8 +604,8 @@ public final class TowScenario implements ScenarioDefinition {
                         return StepOutcome.CONTINUE;
                     }
                     if (settling.coasting()) {
-                        r.beat(String.format(Locale.ROOT, "%s coasts on at %.2f m/s: nothing aboard her brakes that"
-                                + " drift", side, settling.speed()));
+                        r.beat(String.format(Locale.ROOT, "%s drifts on at %.2f m/s: nothing aboard her brakes it",
+                                side, settling.speed()));
                     }
                     return StepOutcome.DONE;
                 },
@@ -616,12 +616,13 @@ public final class TowScenario implements ScenarioDefinition {
 
     /**
      * When a hull let go has done all she can to stop: under {@link #REST} m/s, or under {@link #COAST_LIMIT} m/s
-     * with her speed changing less than {@link #COAST_CHANGE} m/s for {@link #COAST_TICKS} ticks.
+     * and no slower, by more than {@link #COAST_SLOWING} m/s, than {@link #COAST_TICKS} ticks before. A hull still
+     * braking slows by more than that; one coasting or tumbling (her speed swinging as she turns) does not.
      */
     static final class Settling {
         static final double REST = 0.3;
         static final double COAST_LIMIT = 2.0;
-        static final double COAST_CHANGE = 0.05;
+        static final double COAST_SLOWING = 0.1;
         static final long COAST_TICKS = 100;
 
         private boolean coasting;
@@ -638,13 +639,21 @@ public final class TowScenario implements ScenarioDefinition {
                 since = Long.MIN_VALUE;
                 return false;
             }
-            if (since == Long.MIN_VALUE || Math.abs(speed - from) > COAST_CHANGE) {
+            if (since == Long.MIN_VALUE) {
                 since = tick;
                 from = speed;
                 return false;
             }
-            coasting = tick - since >= COAST_TICKS;
-            return coasting;
+            if (tick - since < COAST_TICKS) {
+                return false;
+            }
+            if (from - speed <= COAST_SLOWING) {
+                coasting = true;
+                return true;
+            }
+            since = tick;
+            from = speed;
+            return false;
         }
 
         boolean coasting() {
