@@ -30,10 +30,9 @@ public record Stack(LabFeet lowest, LabHull upper, LabFeet riding, Seat seat, Op
         Optional<Seat> bare = Seat.find(lower, upper, table);
         Optional<Seat.Load> load = bare.map(Seat::load);
         double onHerBack = LabKeel.onRock(upper, table).kilograms();
-        LabKeel keel = LabKeel.onRock(lower, table);
-        if (load.filter(Seat.Load::holds).isEmpty() && keel.carries(keel.kilograms() + onHerBack)) {
-            // Centred she would carry both. A bare stack moves the load over weak equipment.
-            // Fit both sets before the drop and count the upper gear in the load on the lower feet.
+        if (load.filter(Seat.Load::holds).isEmpty()) {
+            // A weak keel can need feet under both ships. Try that before choosing a smaller upper ship.
+            // Count the upper gear in the load on the lower feet.
             Optional<Stack> supported = LabDeck.fit(lower, upper, table, speed).flatMap(riding ->
                     LabFeet.find(lower, table, speed, LabKeel.onRock(riding.hull(), table).kilograms())
                             .flatMap(lowest -> Seat.find(lowest.hull(), riding.hull(), table)
