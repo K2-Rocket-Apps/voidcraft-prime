@@ -361,6 +361,7 @@
 -keepclassmembernames class dev.voidcraft.contract.tactical.TractorCatchReadiness { <fields>; <methods>; }
 -keepclassmembernames class dev.voidcraft.contract.tactical.TractorCycleReadiness { <fields>; <methods>; }
 -keepclassmembernames class dev.voidcraft.contract.tactical.TractorEmitterReadiness { <fields>; <methods>; }
+-keepclassmembernames class dev.voidcraft.contract.tactical.TractorGroupReadiness { <fields>; <methods>; }
 -keepclassmembernames class dev.voidcraft.contract.tactical.TractorShipReadiness { <fields>; <methods>; }
 -keepclassmembernames class dev.voidcraft.contract.tactical.WeaponMountReadiness { <fields>; <methods>; }
 -keepclassmembernames class dev.voidcraft.model.alert.ShipAlertSubject { <fields>; <methods>; }
