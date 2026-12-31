@@ -108,8 +108,12 @@ final class CrewReturns {
         if (place == null) {
             return Optional.empty();
         }
-        Verdict verdict = ships.apply(place.ship()).map(ship -> service.judgeAt(ship, place.feet()))
-                .orElse(Verdict.FRAME_UNAVAILABLE);
+        Optional<ShipHandle> active = ships.apply(place.ship());
+        if (active.filter(elsewhere).isPresent()) {
+            places.remove(player);
+            return Optional.empty();
+        }
+        Verdict verdict = active.map(ship -> service.judgeAt(ship, place.feet())).orElse(Verdict.FRAME_UNAVAILABLE);
         long waited = tick - place.since();
         if (waited > WAIT_TICKS || waited > POWER_TICKS && !verdict.held() && !verdict.transientUnknown()) {
             places.remove(player);

@@ -821,7 +821,8 @@ public final class CrewGravityClient {
     }
 
     static double obstacleReach(double distance) {
-        return distance + STEP_HEIGHT;
+        // One obstacle query covers the initial push out of a rock and the following step.
+        return distance + PUSHED_PER_TICK + STEP_HEIGHT;
     }
 
     private static AABB box(LocalPlayer player, double x, double y, double z) {

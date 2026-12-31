@@ -17,6 +17,7 @@ import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -285,6 +286,29 @@ class HeldCrewWiringTest {
         CallbackInfo callback = client.callback(hook);
         client.run(hook, Vec3.ZERO, callback);
         assertFalse(callback.isCancelled(), "a client's own player");
+        assertEquals(List.of(), StandIns.CALLS);
+    }
+
+    @Test
+    void leavingTheGroundOnAnInvertedDeckIsJudgedBeforeVanillaTestsWorldHeight()
+            throws ReflectiveOperationException {
+        String hook = "voidcraft$leavingTheDeck";
+        MixinStage stage = stage(FABRIC + "mixin.ServerGamePacketListenerGravityMixin",
+                Class.forName("net.minecraft.server.network.ServerGamePacketListenerImpl"));
+        assertEquals("ServerGamePacketListenerImpl.handleMovePlayer INVOKE onGround",
+                stage.placed(hook, GRAVITY_CONFIG));
+        ServerPlayer player = MixinStage.unmade(ServerPlayer.class);
+        MixinStage.set(player, "position", new Vec3(4, 20, 8));
+        Operation<Boolean> grounded = arguments -> true;
+        ServerboundMovePlayerPacket down = new ServerboundMovePlayerPacket.Pos(4, 19.5, 8, false);
+        StandIns.answer = true;
+        assertEquals(false, stage.run(hook, player, grounded, down), "the deck already judged this jump");
+        assertEquals(List.of(List.of("takeOff", player, new Vec3(0, -0.5, 0))), StandIns.CALLS);
+        StandIns.answer = false;
+        assertEquals(true, stage.run(hook, player, grounded, down), "a free player keeps vanilla's decision");
+        StandIns.CALLS.clear();
+        assertEquals(true, stage.run(hook, player, grounded, new ServerboundMovePlayerPacket.Pos(4, 20, 8, true)));
+        assertEquals(false, stage.run(hook, player, (Operation<Boolean>) arguments -> false, down));
         assertEquals(List.of(), StandIns.CALLS);
     }
 

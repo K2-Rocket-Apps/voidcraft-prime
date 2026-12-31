@@ -174,7 +174,7 @@ public final class CrewGravityHook implements HeldCrew {
                 }
                 if (poses && !before.equals(outcome.holding()) && outcome.holding().isPresent()) {
                     interactionPoses.forget(id);
-                    activeHandle(outcome.holding().get()).ifPresent(handle -> evaluated.feet()
+                    activeHere(player, outcome.holding().get()).ifPresent(handle -> evaluated.feet()
                             .ifPresent(feet -> interactionPoses.seed(id, handle, feet, ticks)));
                 }
                 if (before.isEmpty() && outcome.holding().isPresent() && returns.of(id).isPresent()
@@ -335,7 +335,7 @@ public final class CrewGravityHook implements HeldCrew {
             reports.remove(id);
             return;
         }
-        Optional<ShipHandle> handle = activeHandle(pose.shipId());
+        Optional<ShipHandle> handle = activeHere(player, pose.shipId());
         if (handle.isEmpty()) {
             ignored++;
             reports.remove(id);
@@ -389,7 +389,7 @@ public final class CrewGravityHook implements HeldCrew {
             return;
         }
         Optional<ShipKey> key = ships.shipKeyForEngine(told.get());
-        Optional<ShipHandle> handle = activeHandle(told.get());
+        Optional<ShipHandle> handle = activeHere(player, told.get());
         if (key.isEmpty() || handle.isEmpty()) {
             correctionFailed(player);
             return;
@@ -460,7 +460,7 @@ public final class CrewGravityHook implements HeldCrew {
             returns.ended(id);
         }
         if (poses && placement.held()) {
-            activeHandle(engineId.get()).ifPresent(active ->
+            activeHere(player, engineId.get()).ifPresent(active ->
                     interactionPoses.seed(id, active, feet, ticks));
         }
         // A placement that lets go is a release like any other, and is said (seen live 2026-12-28: a warp move let a
@@ -618,7 +618,7 @@ public final class CrewGravityHook implements HeldCrew {
                 if (poses && payload.held() && payload.placedAt().isEmpty()
                         && ledger.told(player.getUUID()).filter(ship -> ship == payloadShip).isEmpty()) {
                     // Give a newly held client the same server-owned baseline used for station authorization.
-                    Optional<ModelPoint> anchor = activeHandle(payload.shipId()).flatMap(handle ->
+                    Optional<ModelPoint> anchor = activeHere(player, payload.shipId()).flatMap(handle ->
                             interactionPoses.anchor(player.getUUID(), handle));
                     if (anchor.isPresent()) {
                         payload = new CrewGravityPacket.Payload(true, payload.shipId(), anchor);
@@ -681,7 +681,7 @@ public final class CrewGravityHook implements HeldCrew {
         }
         Optional<Report> report = freshReport(player);
         if (report.isPresent()) {
-            Optional<ShipHandle> handle = activeHandle(report.get().ship());
+            Optional<ShipHandle> handle = activeHere(player, report.get().ship());
             if (handle.isEmpty()) {
                 return new Evaluated(CrewHoldDecision.Evaluation.none(CrewHoldDecision.Release.SHIP_GONE),
                         Optional.of(report.get().feet()), "report");
@@ -691,13 +691,14 @@ public final class CrewGravityHook implements HeldCrew {
                     Optional.of(report.get().feet()), "report");
         }
         Optional<CrewReturns.Place> returning = returns.of(player.getUUID());
-        Optional<CrewHoldDecision.Evaluation> joining = returns.judge(player.getUUID(), ticks);
+        Optional<CrewHoldDecision.Evaluation> joining = returns.judge(player.getUUID(), ticks,
+                handle -> sameWorld(player, handle).map(here -> !here).orElse(false));
         if (joining.isPresent()) {
             return new Evaluated(joining.get(), returning.map(CrewReturns.Place::feet), "where they logged out");
         }
         Optional<Long> heldShip = poses ? ledger.told(player.getUUID()) : Optional.empty();
         if (heldShip.isPresent()) {
-            Optional<ShipHandle> handle = activeHandle(heldShip.get());
+            Optional<ShipHandle> handle = activeHere(player, heldShip.get());
             if (handle.isEmpty()) {
                 return new Evaluated(CrewHoldDecision.Evaluation.none(CrewHoldDecision.Release.SHIP_GONE),
                         Optional.empty(), "waiting for report");
@@ -785,7 +786,7 @@ public final class CrewGravityHook implements HeldCrew {
         Optional<ShipHandle> handle;
         Optional<ModelPoint> feet;
         if (report.isPresent()) {
-            handle = activeHandle(report.get().ship());
+            handle = activeHere(player, report.get().ship());
             feet = Optional.of(report.get().feet());
         } else if (returning.isPresent()) {
             handle = activeHere(player, returning.get().ship());
@@ -832,11 +833,15 @@ public final class CrewGravityHook implements HeldCrew {
 
     /** A ship, while she is active in the dimension a player is in. */
     private Optional<ShipHandle> activeHere(ServerPlayer player, long engineId) {
+        return activeHandle(engineId).filter(active -> sameWorld(player, active).orElse(false));
+    }
+
+    /** An unreadable frame may load later. A frame in another world cannot hold the player here. */
+    private Optional<Boolean> sameWorld(ServerPlayer player, ShipHandle active) {
         net.minecraft.resources.ResourceLocation level = player.level().dimension().location();
-        return activeHandle(engineId).filter(active -> ships.state().frameOf(active).value()
-                .map(frame -> frame.dimension().namespace().equals(level.getNamespace())
-                        && frame.dimension().path().equals(level.getPath()))
-                .orElse(false));
+        return ships.state().frameOf(active).value().map(frame ->
+                frame.dimension().namespace().equals(level.getNamespace())
+                        && frame.dimension().path().equals(level.getPath()));
     }
 
     /**
@@ -860,7 +865,7 @@ public final class CrewGravityHook implements HeldCrew {
         if (report != null && report.ship() == engineId && ticks - report.tick() <= POSE_FRESH_TICKS) {
             return Optional.of(report.feet());
         }
-        return activeHandle(engineId).flatMap(handle -> interactionPoses.anchor(player.getUUID(), handle));
+        return activeHere(player, engineId).flatMap(handle -> interactionPoses.anchor(player.getUUID(), handle));
     }
 
     private Optional<ShipHandle> activeHandle(long engineId) {

@@ -13,6 +13,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaterniond;
 import org.joml.Quaterniondc;
+import org.joml.Vector3d;
 
 /**
  * One tick of the server's copy of a player a ship's field holds, in place of vanilla's {@code travel}.
@@ -100,14 +101,50 @@ public final class HeldCrewTravel {
      * @param vanilla vanilla's jump
      */
     public static void jump(ServerPlayer player, Runnable vanilla) {
+        Optional<Footing> footing = footings.apply(player);
+        if (footing.isEmpty()) {
+            vanilla.run();
+            return;
+        }
+        jump(player, footing.get(), vanilla);
+    }
+
+    private static void jump(ServerPlayer player, Footing footing, Runnable vanilla) {
         Vec3 before = player.getDeltaMovement();
-        vanilla.run();
-        footings.apply(player).ifPresent(footing -> player.setDeltaMovement(HeldCrewMotion.jumped(before,
-                player.getDeltaMovement(), player.getLookAngle(), footing.attitude())));
+        AABB box = boxAt(player, footing.feet());
+        Vec3 jumped = DeckFrame.ask(player, new DeckFrame.Stance(box, before, true, Optional.empty()), () -> {
+            vanilla.run();
+            return player.getDeltaMovement();
+        });
+        player.setDeltaMovement(HeldCrewMotion.jumped(before, jumped, player.getLookAngle(), footing.attitude()));
+    }
+
+    /**
+     * A grounded player sent an airborne movement packet. Vanilla tests for rising world Y here.
+     *
+     * @param player the player leaving the ground
+     * @param step their move from the server's copy on the deck
+     * @return whether a deck supplied the jump decision
+     */
+    public static boolean takeOff(ServerPlayer player, Vec3 step) {
+        Optional<Footing> footing = footings.apply(player);
+        if (footing.isEmpty()) {
+            return false;
+        }
+        if (rises(step, footing.get().attitude())) {
+            jump(player, footing.get(), player::jumpFromGround);
+        }
+        return true;
     }
 
     static boolean rises(Vec3 step, Quaterniondc attitude) {
-        return step.y > 0;
+        return attitude.transformInverse(new Vector3d(step.x, step.y, step.z)).y > 1e-7;
+    }
+
+    private static AABB boxAt(ServerPlayer player, Vec3 feet) {
+        double half = player.getBbWidth() / 2.0;
+        return new AABB(feet.x - half, feet.y, feet.z - half, feet.x + half, feet.y + player.getBbHeight(),
+                feet.z + half);
     }
 
     private static double whole(double motion, double before) {
@@ -123,9 +160,7 @@ public final class HeldCrewTravel {
                 && player.tickCount - lastTick <= 1).map(Footing::feet)
                 .filter(was -> was.closerThan(feet, CrewTravel.LONGEST_STEP)).orElse(feet);
         Vec3 step = feet.subtract(before);
-        double half = player.getBbWidth() / 2.0;
-        AABB box = new AABB(feet.x - half, feet.y, feet.z - half, feet.x + half, feet.y + player.getBbHeight(),
-                feet.z + half);
+        AABB box = boxAt(player, feet);
         boolean grounded = player.onGround();
         boolean alight = player.level().getBlockStatesIfLoaded(box.deflate(1.0E-6))
                 .anyMatch(state -> state.getBlock() instanceof BaseFireBlock || state.is(Blocks.LAVA));

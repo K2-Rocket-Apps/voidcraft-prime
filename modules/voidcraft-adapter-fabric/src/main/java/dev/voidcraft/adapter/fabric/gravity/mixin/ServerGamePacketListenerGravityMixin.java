@@ -95,6 +95,20 @@ public abstract class ServerGamePacketListenerGravityMixin {
     }
 
     @WrapOperation(method = "handleMovePlayer", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/server/level/ServerPlayer;onGround()Z"))
+    private boolean voidcraft$leavingTheDeck(ServerPlayer moved, Operation<Boolean> onGround,
+            ServerboundMovePlayerPacket packet) {
+        boolean grounded = onGround.call(moved);
+        if (!grounded || packet.isOnGround()) {
+            return grounded;
+        }
+        Vec3 here = moved.position();
+        Vec3 to = new Vec3(packet.getX(here.x), packet.getY(here.y), packet.getZ(here.z));
+        // A held jump has already run, or the player walked off an edge. Never also jump by world Y.
+        return !HeldCrewTravel.takeOff(moved, to.subtract(here));
+    }
+
+    @WrapOperation(method = "handleMovePlayer", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/server/level/ServerPlayer;jumpFromGround()V"))
     private void voidcraft$jumpOffTheirDeck(ServerPlayer moved, Operation<Void> jump) {
         HeldCrewTravel.jump(moved, () -> jump.call(moved));

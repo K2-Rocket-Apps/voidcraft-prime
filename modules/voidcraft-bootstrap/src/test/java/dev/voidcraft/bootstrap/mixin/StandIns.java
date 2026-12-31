@@ -89,6 +89,10 @@ public final class StandIns {
             return called("travel", player);
         }
 
+        public static boolean takeOff(ServerPlayer player, net.minecraft.world.phys.Vec3 step) {
+            return called("takeOff", player, step);
+        }
+
         public static void jump(ServerPlayer player, Runnable vanilla) {
             called("jump", player);
             vanilla.run();

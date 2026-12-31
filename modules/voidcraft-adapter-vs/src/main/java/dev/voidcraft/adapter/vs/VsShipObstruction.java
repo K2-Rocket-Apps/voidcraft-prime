@@ -13,6 +13,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.joml.Intersectiond;
+import org.joml.Matrix4d;
 import org.joml.Matrix4dc;
 import org.joml.Vector3d;
 import org.valkyrienskies.core.api.ships.Ship;
@@ -68,9 +69,19 @@ public final class VsShipObstruction {
 
     static boolean inTheWay(Ship ship, AABB box, Entity body) {
         if (body instanceof ServerPlayer player) {
-            Optional<CrewFooting> hold = VsHeldCrew.holding(player).filter(by -> by.ship() == ship.getId());
+            Optional<CrewFooting> hold = VsHeldCrew.holding(player);
             if (hold.isPresent()) {
-                return box.intersects(boxAt(body, VsHeldCrew.feet(hold.get(), ship, body)).deflate(ALLOWANCE));
+                CrewFooting on = hold.orElseThrow();
+                if (on.ship() == ship.getId()) {
+                    return box.intersects(boxAt(body, VsHeldCrew.feet(on, ship, body)).deflate(ALLOWANCE));
+                }
+                // The player's upright world box is fictitious on a rolled deck. Bring the neighbouring
+                // ship's block into the frame that actually holds their feet.
+                Ship carrying = ValkyrienSkies.getShipById(player.level(), on.ship());
+                if (carrying != null && ship.getChunkClaimDimension().equals(carrying.getChunkClaimDimension())) {
+                    Matrix4d relative = new Matrix4d(carrying.getWorldToShip()).mul(ship.getShipToWorld());
+                    return overlaps(relative, box, boxAt(body, VsHeldCrew.feet(on, carrying, body)));
+                }
             }
             Optional<ModelPoint> stands = VsEntityDragging.footing(player).filter(on -> on.ship() == ship.getId())
                     .flatMap(CrewFooting::feet);
