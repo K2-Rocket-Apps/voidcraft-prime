@@ -382,7 +382,7 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   fingerprinted by `ScenarioDefaultCastSnapshotTest`; `TowCastIntegrationTest`, `CaptureCastIntegrationTest`,
   `DogfightCastIntegrationTest` and the capital `DogfightTempestCastTest` run every option, and
   `verification/scenario-cast-picker/capture.sh` is the real-client check of the picker.
-- `/voidcraftdev ship spawn <kind> [x y z]` builds a ship beside the player or at the requested point.
+- `/voidcraftdev ship spawn <kind> [x y z]` builds a ship beside the player or near the requested point.
   See [the full list of hulls](docs/dev-commands.md) for the Endeavour and Resolution refits, the Cosco and
   other choices. This leaves running scenarios and their ships alone. `ship spawned` lists them.
   `ship despawn <number|all>` takes one away with its pad and chunks. `ShipSpawnService` runs each spawn as its own run from the sandbox's own build steps; see

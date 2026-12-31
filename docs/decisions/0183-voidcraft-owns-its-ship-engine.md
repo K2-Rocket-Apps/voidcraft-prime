@@ -9,7 +9,7 @@
   [#1049](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/1049). Every later phase gets its own issue before it
   starts.
 - **Verification so far:** `ShipEngineInventoryTest`, `ShipEngineInventoryRulesTest` and `VsPatchInventoryTest`, which
-  every `./gradlew build` runs. No engine code exists yet, so nothing here is evidence that the engine works.
+  every `./gradlew build` runs. This decision documents the design. The crash lab verifies the solver separately.
 - **Read with:** [the engine rules](../ship-engine-rules.md), [the inventories](../ship-engine-inventory.md).
 
 ## Context
@@ -180,8 +180,8 @@ are used by two files. Of those listed here they are 0122, 0146, 0169 and 0179, 
 | 0179 (kinetic shield) | The law, the exemptions and the one-time push | Carried over. The shield becomes a contact inside the solver | 5 |
 | 0179 (kinetic shield) | The limit that a push is lost when a later frame replaces it unread | Superseded: a push that no step has read is added to the next one | 3 |
 
-Records 0180 to 0182 exist only on unmerged branches today. If pull request #996's 0181 and 0182 were merged, this
-record would supersede both.
+This decision would supersede the proposed collision records 0181 and 0182 in pull request #996 if they merged.
+The records with those numbers on `develop` cover planetary approach and far hulls. Both remain in effect.
 
 ### Planets, warp and several servers
 

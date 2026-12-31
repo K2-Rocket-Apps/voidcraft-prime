@@ -1,7 +1,7 @@
 # Hull defense: polarization, breach fields, camouflage and the cloak
 
 [ADR-0148](decisions/0148-hull-polarization-breach-fields-and-cloaking.md), Issue
-[#548](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/548). All five Endeavours, the Strake, the
+[#548](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/548). All five Endeavours, the five Resolutions, the Strake, the
 Bastion, the Thessaly, the Concordance and the Aeternum carry all of it. The Horizon carries all but the cloaking
 device. Any ship built with the blocks below has it too.
 
