@@ -368,6 +368,10 @@ final class Patches {
                 patch.z - holder.centre[2]);
         solve.arm(solve.armTwo, patch.number, patch.x - owner.centre[0], patch.y - owner.centre[1],
                 patch.z - owner.centre[2]);
+        if (pair.contact != null && pair.contact.hooked()) {
+            Hooks.turning(solve, patch.number, holder, solve.armOne, 0.5 * dt);
+            Hooks.turning(solve, patch.number, owner, solve.armTwo, -0.5 * dt);
+        }
         patch.closing = closing(patch, holder.before, owner.before);
         giver.planned += patch.push * Math.max(0.0, patch.closing);
         if (patch.closing > 0.0) {

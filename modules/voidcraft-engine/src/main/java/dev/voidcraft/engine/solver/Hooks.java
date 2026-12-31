@@ -168,9 +168,39 @@ final class Hooks {
         int number = solve.patch(driver.index, taker.index, -way[0], -way[1], -way[2], most);
         solve.arm(solve.armOne, number, at[0] - driver.centre[0], at[1] - driver.centre[1], at[2] - driver.centre[2]);
         solve.arm(solve.armTwo, number, at[0] - taker.centre[0], at[1] - taker.centre[1], at[2] - taker.centre[2]);
+        // PushSolve judges the end velocity using arms at mid-step. A rotating point
+        // has another half part of centripetal acceleration between those two times.
+        turning(solve, number, driver, solve.armOne, 0.5 * dt);
+        turning(solve, number, taker, solve.armTwo, -0.5 * dt);
         pulls.add(new Pull(pair, hook, number, driver, driverTears, row, driverTears ? takerRow : driverRow,
                 most, Math.min(force * left, work)));
         return true;
+    }
+
+    static void turning(PushSolve solve, int number, Mover mover, double[] arms, double time) {
+        int at = 3 * number;
+        double dot = 0.0;
+        double speed2 = 0.0;
+        for (int axis = 0; axis < 3; axis++) {
+            double spin = mover.before[3 + axis];
+            dot += spin * arms[at + axis];
+            speed2 += spin * spin;
+        }
+        if (speed2 == 0.0) {
+            return;
+        }
+        // The centres travel at the mean velocity. Solve the corresponding midpoint
+        // rotation (I - h [spin]x) v = spin x arm for the end velocity of the arm.
+        // A first-order extrapolation alone grows its length on every turn.
+        double half = Math.abs(time);
+        double weight = time / (1.0 + half * half * speed2);
+        for (int axis = 0; axis < 3; axis++) {
+            int j = (axis + 1) % 3;
+            int k = (axis + 2) % 3;
+            double sideways = mover.before[3 + j] * arms[at + k] - mover.before[3 + k] * arms[at + j];
+            double inward = mover.before[3 + axis] * dot - arms[at + axis] * speed2;
+            solve.lead[at + axis] += weight * (inward - half * speed2 * sideways);
+        }
     }
 
     /**
