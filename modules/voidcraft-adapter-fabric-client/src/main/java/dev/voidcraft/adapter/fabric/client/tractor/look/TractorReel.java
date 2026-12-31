@@ -74,6 +74,8 @@ final class TractorReel {
     private int beams;
     private int turn;
     private boolean follows;
+    /** Whether this shot was already shown for what the beam does now. */
+    private boolean said;
 
     /** @param whole the whole movie, which always shows something; otherwise only the beats */
     TractorReel(boolean whole) {
@@ -124,6 +126,11 @@ final class TractorReel {
         return new Now(shot, now - since);
     }
 
+    /** @return whether the shot has come round again while nothing new happened: its words have been read */
+    boolean saidBefore() {
+        return said;
+    }
+
     private double length(Told told) {
         if (beat == Beat.CHARGE) {
             return CHARGES;
@@ -135,6 +142,7 @@ final class TractorReel {
     }
 
     private void cut(Shot next, double now) {
+        said = false;
         shot = next;
         since = now;
         shown[next.ordinal()] = now;
@@ -171,7 +179,10 @@ final class TractorReel {
         mode = told.mode();
         beams = told.beams();
         List<Shot> shots = shots(mode, beams > 1);
-        cut(shots.get(turn % shots.size()), now);
+        Shot next = shots.get(turn % shots.size());
+        boolean before = turn > 0 && !Double.isInfinite(shown[next.ordinal()]);
+        cut(next, now);
+        said = before;
     }
 
     private static List<Shot> shots(TractorMode mode, boolean two) {

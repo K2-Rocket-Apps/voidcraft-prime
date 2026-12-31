@@ -44,6 +44,11 @@ public final class TractorLook {
     private TractorLook() {
     }
 
+    /** Hears which film this player starts. Called once at client start. */
+    public static void registerAll() {
+        TractorFilmPicker.registerAll();
+    }
+
     /**
      * @param context the view
      * @param seconds the clock beams live by

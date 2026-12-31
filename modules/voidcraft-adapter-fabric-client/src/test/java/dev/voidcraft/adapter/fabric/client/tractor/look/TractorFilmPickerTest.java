@@ -155,4 +155,16 @@ class TractorFilmPickerTest {
     private static double run(Film film) {
         return TractorFilmPicker.pulse(film, 0.3) - TractorFilmPicker.pulse(film, 0.2);
     }
+
+    @Test
+    void aStartedFilmIsKnownFromItsCommand() {
+        for (TractorFilmPicker.Film film : TractorFilmPicker.Film.values()) {
+            assertEquals(java.util.Optional.of(film), TractorFilmPicker.started(film.command()));
+        }
+        assertEquals(java.util.Optional.of(TractorFilmPicker.Film.PUSHOFF),
+                TractorFilmPicker.started("voidcraftdev scenario tractor pushoff"));
+        assertEquals(java.util.Optional.empty(), TractorFilmPicker.started("voidcraftdev scenario tow"));
+        assertEquals(java.util.Optional.empty(),
+                TractorFilmPicker.started("say " + TractorFilmPicker.Film.PUSHOFF.command()));
+    }
 }

@@ -56,6 +56,7 @@ public final class TractorBeamRenderer {
     public static void registerAll() {
         TractorShaders.register();
         TractorLive.registerAll();
+        TractorLook.registerAll();
         // The Graviton model of every emitter, moved by what the server says of it (cold when it said nothing).
         BlockEntityRendererRegistry.register(TractorRegistrations.EMITTER_BLOCK_ENTITY,
                 context -> TractorLook.renderer(EmitterTold.watch()));

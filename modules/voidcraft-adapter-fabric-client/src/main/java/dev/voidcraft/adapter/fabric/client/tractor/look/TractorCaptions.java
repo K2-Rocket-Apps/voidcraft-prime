@@ -47,8 +47,18 @@ final class TractorCaptions {
         return Math.min(ease(0.1, 0.5, age), 1.0 - ease(until - 0.4, until, age));
     }
 
-    static Component title(@Nullable TractorMode mode) {
-        return say(mode == TractorMode.PUSH ? "title.push" : mode == TractorMode.DOCK ? "title.dock" : "title.tow");
+    /**
+     * @param film the film the viewer started, when it is one
+     * @param mode what the beam does as the movie opens; a hold may become anything
+     */
+    static Component title(@Nullable TractorFilmPicker.Film film, @Nullable TractorMode mode) {
+        if (film != null) {
+            return say("picker." + film.word());
+        }
+        if (mode == TractorMode.PUSH || mode == TractorMode.DOCK || mode == TractorMode.TOW) {
+            return say("title." + mode.name().toLowerCase(Locale.ROOT));
+        }
+        return say("title.under");
     }
 
     /** @return how strongly the title shows, 0 to 1, that long into the movie */

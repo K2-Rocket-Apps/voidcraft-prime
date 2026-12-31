@@ -11,6 +11,7 @@ import dev.voidcraft.adapter.fabric.client.tractor.look.TractorMovieCard.Emitter
 import dev.voidcraft.adapter.fabric.client.tractor.look.TractorMovieCard.Read;
 import dev.voidcraft.adapter.fabric.client.tractor.look.TractorMovieCard.View;
 import dev.voidcraft.adapter.fabric.client.tractor.look.TractorShots.Shot;
+import dev.voidcraft.model.tractor.TractorMode;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalInt;
@@ -90,7 +91,7 @@ class TractorMovieCardTest {
 
     private static View view(Shot shot, double title, Read read, Charge charge, boolean alarm) {
         TractorCaptions.Line line = TractorCaptions.of(shot, 12, 105.0);
-        return new View(TractorCaptions.title(null), title, line, 1.0, read, charge, alarm,
+        return new View(TractorCaptions.title(null, TractorMode.TOW), title, line, 1.0, read, charge, alarm,
                 Component.translatable("voidcraft.tractor_movie.view.second_emitter"), 1.0,
                 Component.translatable("voidcraft.tractor_movie.hint", "0", "-", "="), 1.0);
     }

@@ -89,6 +89,11 @@ final class TractorFilm {
         return metres;
     }
 
+    /** @return whether this shot's words were already read */
+    boolean saidBefore() {
+        return reel.saidBefore();
+    }
+
     /** Starts over, with nothing seen yet. */
     void restart() {
         reel = new TractorReel(true);

@@ -4,9 +4,11 @@ import com.mojang.brigadier.tree.CommandNode;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.tractor.look.TractorMovieCard.Slate;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -25,15 +27,17 @@ final class TractorFilmPicker extends Screen {
     enum Film {
         TOWLINE, PUSHOFF, BRINGIN;
 
-        private String word() {
+        String word() {
             return name().toLowerCase(Locale.ROOT);
         }
 
         String command() {
-            return "voidcraftdev scenario tractor " + word() + " watch";
+            return STARTS + word() + WATCH;
         }
     }
 
+    private static final String STARTS = "voidcraftdev scenario tractor ";
+    private static final String WATCH = " watch";
     private static final int WHITE = 0xFFFFFF;
     private static final int PALE = 0xCFE0FF;
     private static final int GREY = 0x9FB0D0;
@@ -60,6 +64,17 @@ final class TractorFilmPicker extends Screen {
         }
         client.setScreen(new TractorFilmPicker(films));
         return true;
+    }
+
+    /** Remembers the film this player starts, from here or in the chat, for the movie's title. */
+    static void registerAll() {
+        ClientSendMessageEvents.COMMAND.register(command -> started(command).ifPresent(TractorCamera::starts));
+    }
+
+    /** @return the film a command starts */
+    static Optional<Film> started(String command) {
+        String plain = command.endsWith(WATCH) ? command.substring(0, command.length() - WATCH.length()) : command;
+        return Arrays.stream(Film.values()).filter(film -> plain.equals(STARTS + film.word())).findFirst();
     }
 
     /** @return the films whose command is in a tree */
@@ -176,6 +191,14 @@ final class TractorFilmPicker extends Screen {
                 0.8);
         ink.rect(end, middle - high * 0.17, end + wide * 0.13, middle + high * 0.17, HULL, 0.9);
         ink.rect(end + wide * 0.03, middle - high * 0.26, end + wide * 0.08, middle - high * 0.17, HULL, 0.9);
+    }
+
+    @Override
+    public void tick() {
+        if (TractorCamera.on()) {
+            // One has begun without it, by the chat or by somebody else.
+            onClose();
+        }
     }
 
     private double scale() {

@@ -113,7 +113,8 @@ final class TractorMovieCard {
             double y = h * 0.2 + bar * 0.4;
             centred(ink, Component.literal("V O I D C R A F T"), middle, y, 15 * s, PALE, view.titled(), w);
             centred(ink, view.title(), middle, y + 70 * s, 64 * s, WHITE, view.titled(), w);
-            centred(ink, TractorCaptions.say("title.under"), middle, y + 104 * s, 17 * s, PALE, 0.8 * view.titled(),
+            centred(ink, view.title().equals(TractorCaptions.say("title.under")) ? Component.empty()
+                    : TractorCaptions.say("title.under"), middle, y + 104 * s, 17 * s, PALE, 0.8 * view.titled(),
                     w);
         }
         caption(ink, w, h, s, bar, view);

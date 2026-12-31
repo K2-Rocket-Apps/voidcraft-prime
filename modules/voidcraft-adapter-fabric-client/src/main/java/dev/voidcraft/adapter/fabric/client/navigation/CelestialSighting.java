@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fabric.client.navigation;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.voidcraft.adapter.fabric.client.sensor.ContactPlotPaging;
 import dev.voidcraft.adapter.fabric.client.space.SkyProjectionClientState;
+import dev.voidcraft.adapter.fabric.client.tractor.look.TractorCamera;
 import dev.voidcraft.adapter.fabric.client.warp.WarpClient;
 import dev.voidcraft.contract.navigation.NavMapView;
 import dev.voidcraft.model.celestial.CelestialKey;
@@ -178,7 +179,8 @@ public final class CelestialSighting {
 
     private static void render(GuiGraphics graphics, float partialTick) {
         Minecraft client = Minecraft.getInstance();
-        if (client.player == null || client.screen != null || client.options.hideGui) {
+        if (client.player == null || client.screen != null || client.options.hideGui
+                || TractorCamera.on()) {
             return;
         }
         Camera camera = client.gameRenderer.getMainCamera();
