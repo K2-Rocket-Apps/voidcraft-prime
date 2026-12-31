@@ -49,6 +49,8 @@ final class Hooks {
         /** Shear impulse over a full part and work available before it tears free. */
         final double maximum;
         final double available;
+        final WorldVector gap;
+        final double force;
         final Budget budget;
         double wanted;
         /** Joules it took in this part, and whether the two stood still there but for what a hold always gives. */
@@ -56,7 +58,7 @@ final class Hooks {
         boolean creeps;
 
         Pull(Touching pair, Hook hook, int number, Mover driver, boolean driverTears, int row, int otherRow,
-                double maximum, double available, Budget budget) {
+                double maximum, double available, WorldVector gap, double force, Budget budget) {
             this.pair = pair;
             this.hook = hook;
             this.number = number;
@@ -68,6 +70,8 @@ final class Hooks {
             this.otherRow = otherRow;
             this.maximum = maximum;
             this.available = available;
+            this.gap = gap;
+            this.force = force;
             this.budget = budget;
         }
 
@@ -87,7 +91,25 @@ final class Hooks {
             joules += solve.push[number] * parting;
             sliding = Math.sqrt(Math.max(0.0, sliding - parting * parting));
             creeps = parting <= PushSolve.SOFT && sliding <= PushSolve.SOFT;
-            return parting > 0.0 ? Math.hypot(parting, sliding) : sliding;
+            double speed = parting > 0.0 ? Math.hypot(parting, sliding) : sliding;
+            wanted = maximum;
+            if (speed > 0) {
+                // Solve |gap + distance * direction| = depth for the exit ahead.
+                // A point near the rim can still travel a full chord on its way back in.
+                double inward = Math.min(0.0, parting);
+                double projected = 0;
+                for (int axis = 0; axis < 3; axis++) {
+                    double mean = 0.5 * (before[axis] + after[axis]);
+                    double slip = mean - inward * solve.normal[3 * number + axis];
+                    double offset = axis == 0 ? gap.x() : axis == 1 ? gap.y() : gap.z();
+                    projected += slip * offset;
+                }
+                double along = projected / speed;
+                double left = Math.max(0, hook.depth * hook.depth - gap.dot(gap));
+                double distance = Math.sqrt(along * along + left) - along;
+                wanted = Math.min(maximum, Math.min(available, force * distance) / speed);
+            }
+            return speed;
         }
     }
 
@@ -168,7 +190,7 @@ final class Hooks {
         }
         // An orphaned tooth may meet the next plate. Retain only the parts that
         // have not withdrawn while the missing end was moving freely.
-        double[] remaining = new double[4];
+        WorldVector[] offsets = new WorldVector[4];
         for (int point = 0; point < 4; point++) {
             if ((hook.clear & (1 << point)) != 0) {
                 continue;
@@ -176,8 +198,8 @@ final class Hooks {
             double a = (point & 1) == 0 ? -1 : 1;
             double b = (point & 2) == 0 ? -1 : 1;
             WorldVector gap = apart.plus(du.scaled(a)).plus(dv.scaled(b));
-            remaining[point] = hook.depth - gap.minus(ahead.scaled(Math.max(0.0, gap.dot(ahead)))).length();
-            if (remaining[point] <= LOOSE) {
+            offsets[point] = gap.minus(ahead.scaled(Math.max(0.0, gap.dot(ahead))));
+            if (hook.depth - offsets[point].length() <= LOOSE) {
                 hook.clear |= 1 << point;
             }
         }
@@ -217,7 +239,7 @@ final class Hooks {
             turning(solve, number, driver, solve.armOne, 0.5 * dt);
             turning(solve, number, taker, solve.armTwo, -0.5 * dt);
             pulls.add(new Pull(pair, hook, number, driver, driverTears, row, driverTears ? takerRow : driverRow,
-                    most, Math.min(force * remaining[point], work / 4), budget));
+                    most, work / 4, offsets[point], force, budget));
         }
         return hook.clear != 15;
     }
@@ -283,7 +305,6 @@ final class Hooks {
         }
         for (Pull pull : pulls) {
             double speed = pull.work(solve);
-            pull.wanted = speed > 0.0 ? Math.min(pull.maximum, pull.available / speed) : pull.maximum;
             pull.budget.asked += pull.wanted * speed;
         }
         for (Pull pull : pulls) {
