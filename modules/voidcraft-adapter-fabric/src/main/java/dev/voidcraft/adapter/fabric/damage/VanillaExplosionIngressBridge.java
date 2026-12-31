@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.damage;
 
+import dev.voidcraft.adapter.fabric.space.PlacedBlocks;
 import dev.voidcraft.application.damage.ExternalExplosionIngress;
 import dev.voidcraft.model.damage.DamageProvenance;
 import dev.voidcraft.model.space.BlockCell;
@@ -159,7 +160,7 @@ public final class VanillaExplosionIngressBridge {
         boolean isWorldWarhead = source == null && warhead != null
                 && warhead.matches(level, x, y, z, radius);
         ExternalExplosionIngress.IngressResult result = active.ingress().intercept(
-                dimensionKeyOf(level), new WorldPoint(x, y, z), radius, translated,
+                PlacedBlocks.at(level, BlockPos.containing(x, y, z)), new WorldPoint(x, y, z), radius, translated,
                 source instanceof PrimedTnt
                         ? ExternalExplosionIngress.SourceKind.PRIMED_TNT
                         : isWorldWarhead ? ExternalExplosionIngress.SourceKind.WORLD_WARHEAD

@@ -1,14 +1,14 @@
 package dev.voidcraft.bootstrap.atmosphere;
 
 import dev.voidcraft.adapter.fabric.atmosphere.AtmosphereDoorBlock;
+import dev.voidcraft.adapter.fabric.space.PlacedBlocks;
 import dev.voidcraft.bootstrap.engine.CrewedShips;
 import dev.voidcraft.domain.atmosphere.CrewDoorSystem;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
-import dev.voidcraft.model.space.BlockCell;
-import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.PlacedBlock;
 import dev.voidcraft.model.space.ShipBlockSite;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
@@ -23,7 +23,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -52,7 +51,7 @@ public final class CrewDoorHook {
     /** Uses queued at once, across every player: a hand is one a tick per player, so this is ample. */
     static final int MAX_PENDING_USES = 256;
 
-    private record PendingUse(ServerPlayer player, DimensionKey dimension, BlockCell placement, boolean sneaking) {
+    private record PendingUse(ServerPlayer player, PlacedBlock block, boolean sneaking) {
     }
 
     private final CrewedShips ships;
@@ -92,10 +91,7 @@ public final class CrewDoorHook {
         if (pending.size() >= MAX_PENDING_USES && !pending.containsKey(player.getUUID())) {
             return;
         }
-        ResourceLocation location = level.dimension().location();
-        pending.put(player.getUUID(), new PendingUse(player,
-                new DimensionKey(location.getNamespace(), location.getPath()),
-                new BlockCell(pos.getX(), pos.getY(), pos.getZ()), sneaking));
+        pending.put(player.getUUID(), new PendingUse(player, PlacedBlocks.at(level, pos), sneaking));
     }
 
     /**
@@ -150,7 +146,7 @@ public final class CrewDoorHook {
         if (player.isRemoved() || player.isSpectator()) {
             return;
         }
-        Optional<ShipBlockSite> site = ships.locator().shipOwningPlacedBlock(use.dimension(), use.placement());
+        Optional<ShipBlockSite> site = ships.locator().shipOwningPlacedBlock(use.block());
         if (site.isEmpty()) {
             tell(player, new CrewDoorSystem.Notice(player.getUUID(), CrewDoorSystem.NoticeKind.UNAVAILABLE, 0.0));
             return;

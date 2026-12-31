@@ -22,6 +22,7 @@ import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.PlacedBlock;
 import dev.voidcraft.model.space.ShipBlockSite;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
@@ -236,7 +237,21 @@ public final class ExternalExplosionIngress {
             SourceKind source,
             Optional<ShipKey> alreadyCharged,
             Optional<BlastOverride> blastOverride) {
-        Objects.requireNonNull(dimension, "dimension");
+        BlockCell cell = new BlockCell((int) Math.floor(sourceOrigin.x()), (int) Math.floor(sourceOrigin.y()),
+                (int) Math.floor(sourceOrigin.z()));
+        return intercept(PlacedBlock.host(dimension, cell), sourceOrigin, radius, affectedStoredBlocks, source,
+                alreadyCharged, blastOverride);
+    }
+
+    public IngressResult intercept(
+            PlacedBlock centre,
+            WorldPoint sourceOrigin,
+            float radius,
+            List<BlockCell> affectedStoredBlocks,
+            SourceKind source,
+            Optional<ShipKey> alreadyCharged,
+            Optional<BlastOverride> blastOverride) {
+        DimensionKey dimension = centre.world();
         Objects.requireNonNull(sourceOrigin, "origin");
         Objects.requireNonNull(affectedStoredBlocks, "affectedStoredBlocks");
         Objects.requireNonNull(source, "source");
@@ -245,7 +260,7 @@ public final class ExternalExplosionIngress {
         if ((source == SourceKind.WORLD_WARHEAD) != blastOverride.isPresent()) {
             throw new IllegalArgumentException("a world warhead carries exactly one blast override");
         }
-        WorldPoint origin = worldOriginOf(dimension, sourceOrigin);
+        WorldPoint origin = worldOriginOf(centre, sourceOrigin);
 
         // One pass. The list is the source engine's, and a large explosion's can hold every cell of a
         // capital hull's skin it reached: removing entries one at a time from the middle of an
@@ -256,7 +271,7 @@ public final class ExternalExplosionIngress {
         Map<ShipKey, ShipTargets> targets = new java.util.TreeMap<>(SHIP_ORDER);
         int listed = affectedStoredBlocks.size();
         affectedStoredBlocks.removeIf(placement -> {
-            Optional<ShipBlockSite> owned = locator.shipOwningPlacedBlock(dimension, placement);
+            Optional<ShipBlockSite> owned = locator.shipOwningPlacedBlock(centre.at(placement));
             if (owned.isEmpty()) {
                 return false;
             }
@@ -420,10 +435,8 @@ public final class ExternalExplosionIngress {
      * ship's space is converted through that ship's frame. A world point is never in a ship's
      * space, so an ordinary explosion passes through unchanged.
      */
-    private WorldPoint worldOriginOf(DimensionKey dimension, WorldPoint origin) {
-        BlockCell cell = new BlockCell(
-                (int) Math.floor(origin.x()), (int) Math.floor(origin.y()), (int) Math.floor(origin.z()));
-        Optional<ShipBlockSite> owned = locator.shipOwningPlacedBlock(dimension, cell);
+    private WorldPoint worldOriginOf(PlacedBlock centre, WorldPoint origin) {
+        Optional<ShipBlockSite> owned = locator.shipOwningPlacedBlock(centre);
         if (owned.isEmpty()) {
             return origin;
         }

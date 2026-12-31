@@ -3,8 +3,7 @@ package dev.voidcraft.bootstrap.match;
 import dev.voidcraft.adapter.fabric.match.MatchBlockGuard;
 import dev.voidcraft.domain.match.MatchSides;
 import dev.voidcraft.domain.ship.ShipLocatorPort;
-import dev.voidcraft.model.space.BlockCell;
-import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.PlacedBlock;
 import java.util.Objects;
 import java.util.function.Supplier;
 
@@ -41,15 +40,15 @@ public final class MatchBlockRule implements MatchBlockGuard.Rule {
     }
 
     @Override
-    public boolean guards(DimensionKey dimension, BlockCell cell) {
+    public boolean guards(PlacedBlock block) {
         MatchRuntime match = runtime.get();
         if (match == null || match.state() == MatchState.IDLE) {
             return false;
         }
-        if (match.guardsArena(dimension, cell)) {
+        if (block.ship().isEmpty() && match.guardsArena(block.world(), block.cell())) {
             return true;
         }
-        return locator.shipOwningPlacedBlock(dimension, cell)
+        return locator.shipOwningPlacedBlock(block)
                 .map(site -> sides.owns(site.ship().ship()))
                 .orElse(false);
     }

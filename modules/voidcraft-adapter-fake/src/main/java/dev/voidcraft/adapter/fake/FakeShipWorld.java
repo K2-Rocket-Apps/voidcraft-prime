@@ -46,6 +46,7 @@ import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.PlacedBlock;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.ShipBlockSite;
 import dev.voidcraft.model.space.ShipFrame;
@@ -1285,12 +1286,13 @@ public final class FakeShipWorld {
         }
 
         @Override
-        public Optional<ShipBlockSite> shipOwningPlacedBlock(DimensionKey dimension, BlockCell placement) {
-            Objects.requireNonNull(dimension, "dimension");
-            Objects.requireNonNull(placement, "placement");
+        public Optional<ShipBlockSite> shipOwningPlacedBlock(PlacedBlock block) {
+            DimensionKey dimension = block.world();
+            BlockCell placement = block.cell();
             for (FakeShip ship : ships.values()) {
                 if (ship.state() != ShipLifecycleState.ACTIVE
-                        || !ship.frame().dimension().equals(dimension)) {
+                        || !ship.frame().dimension().equals(dimension)
+                        || block.ship().isPresent() && !block.ship().orElseThrow().equals(ship.handle())) {
                     continue;
                 }
                 // Claim membership alone, deliberately, and unlike claimContains below. The live

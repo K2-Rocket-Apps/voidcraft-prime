@@ -60,6 +60,7 @@ import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.PlacedBlock;
 import dev.voidcraft.model.space.ShipBlockSite;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldAabb;
@@ -239,7 +240,7 @@ final class TacticalArmamentFixture {
         }
 
         @Override
-        public Optional<ShipBlockSite> shipOwningPlacedBlock(DimensionKey dimension, BlockCell placement) {
+        public Optional<ShipBlockSite> shipOwningPlacedBlock(PlacedBlock block) {
             throw new UnsupportedOperationException("not exercised by a readiness request");
         }
 

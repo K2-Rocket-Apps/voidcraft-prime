@@ -172,6 +172,7 @@ import dev.voidcraft.model.shield.ShieldTuning;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.PlacedBlock;
 import dev.voidcraft.model.station.CommandAcknowledgement;
 import dev.voidcraft.model.station.ControlSharing;
 import dev.voidcraft.model.station.StationCommandKinds;
@@ -1318,7 +1319,7 @@ final class ScenarioHarness {
             for (BlockCell cell : consoles) {
                 StationRole role = CONSOLES.get(world.placedBlocks(ship.ship()).get(cell));
                 stationGateway.bindPlacedStation(
-                        world.frameOf(ship.ship()).dimension(), cell, role, SHARING.get(role), world.tick());
+                        PlacedBlock.host(world.frameOf(ship.ship()).dimension(), cell), role, SHARING.get(role), world.tick());
             }
         }
     }

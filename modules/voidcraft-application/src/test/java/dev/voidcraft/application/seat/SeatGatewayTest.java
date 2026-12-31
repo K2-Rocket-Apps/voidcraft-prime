@@ -23,6 +23,7 @@ import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.PlacedBlock;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.ShipBlockSite;
 import dev.voidcraft.model.space.ShipFrame;
@@ -52,7 +53,7 @@ class SeatGatewayTest {
     @Test
     @DisplayName("a clear deck puts the player in front of the chair, through her live frame")
     void standsInFront() {
-        SeatStand stand = gateway(true).standFrom(SPACE, CHAIR, 0, 1).orElseThrow();
+        SeatStand stand = gateway(true).standFrom(PlacedBlock.host(SPACE, CHAIR), 0, 1).orElseThrow();
         assertEquals(new ModelPoint(100.5, 64 + SeatGateway.ARRIVAL_CLEARANCE, 201.5), stand.shipFeet());
         assertEquals(new WorldPoint(1100.5, 144 + SeatGateway.ARRIVAL_CLEARANCE, 151.5), stand.feet());
         assertEquals(SHIP.ship(), stand.ship());
@@ -63,11 +64,11 @@ class SeatGatewayTest {
     @DisplayName("a console in front sends the player to the chair's left, then right, then behind")
     void triesEachSideInTurn() {
         solid.add(new BlockCell(100, 64, 201));
-        assertEquals(new BlockCell(101, 64, 200), cellOf(gateway(true).standFrom(SPACE, CHAIR, 0, 1).orElseThrow()));
+        assertEquals(new BlockCell(101, 64, 200), cellOf(gateway(true).standFrom(PlacedBlock.host(SPACE, CHAIR), 0, 1).orElseThrow()));
         solid.add(new BlockCell(101, 64, 200));
-        assertEquals(new BlockCell(99, 64, 200), cellOf(gateway(true).standFrom(SPACE, CHAIR, 0, 1).orElseThrow()));
+        assertEquals(new BlockCell(99, 64, 200), cellOf(gateway(true).standFrom(PlacedBlock.host(SPACE, CHAIR), 0, 1).orElseThrow()));
         solid.add(new BlockCell(99, 65, 200));
-        assertEquals(new BlockCell(100, 64, 199), cellOf(gateway(true).standFrom(SPACE, CHAIR, 0, 1).orElseThrow()),
+        assertEquals(new BlockCell(100, 64, 199), cellOf(gateway(true).standFrom(PlacedBlock.host(SPACE, CHAIR), 0, 1).orElseThrow()),
                 "a low ceiling over a side cell leaves no headroom there");
     }
 
@@ -77,7 +78,7 @@ class SeatGatewayTest {
         for (BlockCell cell : SeatGateway.candidates(CHAIR, 1, 0)) {
             solid.add(cell);
         }
-        SeatStand stand = gateway(true).standFrom(SPACE, CHAIR, 1, 0).orElseThrow();
+        SeatStand stand = gateway(true).standFrom(PlacedBlock.host(SPACE, CHAIR), 1, 0).orElseThrow();
         assertEquals(new BlockCell(100, 66, 200), cellOf(stand));
         assertFalse(stand.clear(), "the placement says it found no clear cell");
     }
@@ -85,14 +86,14 @@ class SeatGatewayTest {
     @Test
     @DisplayName("a chair no longer aboard a live ship has no placement: the platform leaves the player be")
     void shipGone() {
-        assertTrue(gateway(false).standFrom(SPACE, CHAIR, 0, 1).isEmpty());
+        assertTrue(gateway(false).standFrom(PlacedBlock.host(SPACE, CHAIR), 0, 1).isEmpty());
     }
 
     @Test
     @DisplayName("a chair faces one horizontal axis")
     void facingIsValidated() {
-        assertThrows(IllegalArgumentException.class, () -> gateway(true).standFrom(SPACE, CHAIR, 1, 1));
-        assertThrows(IllegalArgumentException.class, () -> gateway(true).standFrom(SPACE, CHAIR, 0, 0));
+        assertThrows(IllegalArgumentException.class, () -> gateway(true).standFrom(PlacedBlock.host(SPACE, CHAIR), 1, 1));
+        assertThrows(IllegalArgumentException.class, () -> gateway(true).standFrom(PlacedBlock.host(SPACE, CHAIR), 0, 0));
     }
 
     private static BlockCell cellOf(SeatStand stand) {
@@ -108,7 +109,9 @@ class SeatGatewayTest {
             }
 
             @Override
-            public Optional<ShipBlockSite> shipOwningPlacedBlock(DimensionKey dimension, BlockCell placement) {
+            public Optional<ShipBlockSite> shipOwningPlacedBlock(PlacedBlock block) {
+                DimensionKey dimension = block.world();
+                BlockCell placement = block.cell();
                 return live ? Optional.of(new ShipBlockSite(SHIP, placement)) : Optional.empty();
             }
 

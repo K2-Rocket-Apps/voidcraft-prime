@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.bridge;
 
 import dev.voidcraft.adapter.fabric.repair.RepairInteractionBridge;
 import dev.voidcraft.adapter.fabric.repair.RepairToolItem;
+import dev.voidcraft.adapter.fabric.space.PlacedBlocks;
 import dev.voidcraft.model.station.ControlSharing;
 import dev.voidcraft.model.station.StationRole;
 import java.util.Objects;
@@ -151,8 +152,10 @@ public final class BridgeStationBlock extends BaseEntityBlock {
             // the console opens as it would with an empty hand (a queued use would swallow the click).
             Direction face = hit.getDirection();
             if (repairTool.isPresent()
-                    && RepairInteractionBridge.hasTaskAt(serverPlayer, pos, face, repairTool.orElseThrow())
-                    && RepairInteractionBridge.submit(serverPlayer, pos, face, repairTool.orElseThrow())) {
+                    && RepairInteractionBridge.hasTaskAt(serverPlayer,
+                        PlacedBlocks.at(level, pos), face, repairTool.orElseThrow())
+                    && RepairInteractionBridge.submit(serverPlayer,
+                        PlacedBlocks.at(level, pos), face, repairTool.orElseThrow())) {
                 return InteractionResult.CONSUME;
             }
         }

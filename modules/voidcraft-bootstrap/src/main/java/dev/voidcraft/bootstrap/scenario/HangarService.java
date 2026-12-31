@@ -50,6 +50,7 @@ import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.PlacedBlock;
 import dev.voidcraft.model.space.ShipBlockSite;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldAabb;
@@ -499,8 +500,8 @@ public final class HangarService implements HangarControl, DevHangarControl, Tra
     }
 
     @Override
-    public Result<HangarPanel> panel(UUID player, DimensionKey dimension, BlockCell placement) {
-        Result<Console> console = console(player, dimension, placement);
+    public Result<HangarPanel> panel(UUID player, PlacedBlock block) {
+        Result<Console> console = console(player, block);
         if (console.fault().isPresent()) {
             return Result.refused(console.fault().orElseThrow(), console.detail());
         }
@@ -508,9 +509,9 @@ public final class HangarService implements HangarControl, DevHangarControl, Tra
     }
 
     @Override
-    public HangarResponse request(UUID player, DimensionKey dimension, BlockCell placement, HangarAction action) {
+    public HangarResponse request(UUID player, PlacedBlock block, HangarAction action) {
         Objects.requireNonNull(action, "action");
-        Result<Console> console = console(player, dimension, placement);
+        Result<Console> console = console(player, block);
         if (console.fault().isPresent()) {
             return log(null, action, new HangarResponse.Refused(console.fault().orElseThrow(), console.detail()));
         }
@@ -519,18 +520,18 @@ public final class HangarService implements HangarControl, DevHangarControl, Tra
     }
 
     @Override
-    public Optional<HangarBayState> stateAt(DimensionKey dimension, BlockCell placement) {
-        return locate(dimension, placement).value().map(console -> console.bay().state);
+    public Optional<HangarBayState> stateAt(PlacedBlock block) {
+        return locate(block).value().map(console -> console.bay().state);
     }
 
     @Override
-    public boolean atConsole(UUID player, DimensionKey dimension, BlockCell placement) {
-        return locate(dimension, placement).value()
+    public boolean atConsole(UUID player, PlacedBlock block) {
+        return locate(block).value()
                 .map(console -> within(player, console.ship(), console.cell(), CONSOLE_REACH))
                 .orElse(false);
     }
 
-    private Result<Console> console(UUID player, DimensionKey dimension, BlockCell placement) {
+    private Result<Console> console(UUID player, PlacedBlock block) {
         Objects.requireNonNull(player, "player");
         if (!devTools.getAsBoolean()) {
             return Result.refused(HangarFault.DEV_TOOLS_DISABLED, "");
@@ -538,7 +539,7 @@ public final class HangarService implements HangarControl, DevHangarControl, Tra
         if (!permitted.test(player)) {
             return Result.refused(HangarFault.NOT_PERMITTED, "");
         }
-        Result<Console> located = locate(dimension, placement);
+        Result<Console> located = locate(block);
         if (located.fault().isPresent()) {
             return located;
         }
@@ -549,9 +550,8 @@ public final class HangarService implements HangarControl, DevHangarControl, Tra
         return located;
     }
 
-    private Result<Console> locate(DimensionKey dimension, BlockCell placement) {
-        Optional<ShipBlockSite> site = locator.shipOwningPlacedBlock(
-                Objects.requireNonNull(dimension, "dimension"), Objects.requireNonNull(placement, "placement"));
+    private Result<Console> locate(PlacedBlock block) {
+        Optional<ShipBlockSite> site = locator.shipOwningPlacedBlock(block);
         if (site.isEmpty()) {
             return Result.refused(HangarFault.NOT_A_CONSOLE, "it is not aboard an active ship");
         }

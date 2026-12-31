@@ -1,7 +1,6 @@
 package dev.voidcraft.adapter.fabric.bridge;
 
-import dev.voidcraft.model.space.BlockCell;
-import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.adapter.fabric.space.PlacedBlocks;
 import dev.voidcraft.model.space.ShipBlockSite;
 import dev.voidcraft.model.ship.ShipKey;
 import java.util.Optional;
@@ -60,10 +59,7 @@ public final class BridgeViewportBlockEntity extends BlockEntity implements Menu
             return;
         }
         BridgeStationBridge.gateway().ifPresent(gateway -> {
-            var dimensionKey = serverLevel.dimension().location();
-            Optional<ShipBlockSite> site = gateway.siteOfPlacedBlock(
-                    new DimensionKey(dimensionKey.getNamespace(), dimensionKey.getPath()),
-                    new BlockCell(pos.getX(), pos.getY(), pos.getZ()));
+            Optional<ShipBlockSite> site = gateway.siteOfPlacedBlock(PlacedBlocks.at(serverLevel, pos));
             ship = site.map(found -> found.ship().ship());
         });
         ship.ifPresentOrElse(

@@ -6,12 +6,11 @@ import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.repair.RepairActionKey;
 import dev.voidcraft.model.repair.RepairRequest;
 import dev.voidcraft.model.repair.RepairResult;
-import dev.voidcraft.model.repair.RepairStatus;
 import dev.voidcraft.model.repair.RepairTask;
 import dev.voidcraft.model.repair.RepairToolId;
 import dev.voidcraft.model.repair.RepairTools;
 import dev.voidcraft.model.space.BlockCell;
-import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.PlacedBlock;
 import dev.voidcraft.model.space.ShipBlockSite;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.ArrayDeque;
@@ -21,10 +20,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -46,7 +43,7 @@ public final class FabricRepairGateway implements RepairInteractionGateway {
     }
 
     @Override
-    public boolean submit(ServerPlayer player, BlockPos clicked, Direction face, RepairToolId tool) {
+    public boolean submit(ServerPlayer player, PlacedBlock clicked, Direction face, RepairToolId tool) {
         Objects.requireNonNull(player, "player");
         Objects.requireNonNull(clicked, "clicked");
         Objects.requireNonNull(face, "face");
@@ -59,18 +56,16 @@ public final class FabricRepairGateway implements RepairInteractionGateway {
         long sequence = sequences.merge(actor, 1L, Math::addExact);
         pending.addLast(new Intent(
                 new RepairActionKey(actor, sequence),
-                dimensionOf(player),
-                cellOf(clicked),
+                clicked,
                 face,
                 tool));
         return true;
     }
 
     @Override
-    public boolean hasTaskAt(ServerPlayer player, BlockPos clicked, Direction face, RepairToolId tool) {
-        DimensionKey dimension = dimensionOf(player);
-        for (BlockCell cell : List.of(cellOf(clicked), offset(cellOf(clicked), face))) {
-            Optional<ShipBlockSite> site = site(dimension, cell);
+    public boolean hasTaskAt(ServerPlayer player, PlacedBlock clicked, Direction face, RepairToolId tool) {
+        for (BlockCell cell : List.of(clicked.cell(), offset(clicked.cell(), face))) {
+            Optional<ShipBlockSite> site = repairs.siteOfPlacedBlock(clicked.at(cell));
             if (site.isPresent() && repairs.taskAt(site.orElseThrow().ship(), site.orElseThrow().cell(), tool)
                     .isPresent()) {
                 return true;
@@ -101,9 +96,10 @@ public final class FabricRepairGateway implements RepairInteractionGateway {
     }
 
     private Optional<RepairResult> start(Intent intent, TickStamp tick) {
+        PlacedBlock clicked = intent.clicked();
         List<Optional<ShipBlockSite>> candidates = List.of(
-                site(intent.dimension(), intent.clicked()),
-                site(intent.dimension(), offset(intent.clicked(), intent.face())));
+                repairs.siteOfPlacedBlock(clicked),
+                repairs.siteOfPlacedBlock(clicked.at(offset(clicked.cell(), intent.face()))));
         for (Optional<ShipBlockSite> candidate : candidates) {
             if (candidate.isEmpty()) {
                 continue;
@@ -132,10 +128,6 @@ public final class FabricRepairGateway implements RepairInteractionGateway {
             }
         }
         return Optional.empty();
-    }
-
-    private Optional<ShipBlockSite> site(DimensionKey dimension, BlockCell placement) {
-        return repairs.siteOfPlacedBlock(dimension, placement);
     }
 
     private void feedback(ActorKey actor, RepairResult result, Optional<RepairTask> task) {
@@ -175,15 +167,6 @@ public final class FabricRepairGateway implements RepairInteractionGateway {
         };
     }
 
-    private static DimensionKey dimensionOf(ServerPlayer player) {
-        ResourceLocation id = player.serverLevel().dimension().location();
-        return new DimensionKey(id.getNamespace(), id.getPath());
-    }
-
-    private static BlockCell cellOf(BlockPos pos) {
-        return new BlockCell(pos.getX(), pos.getY(), pos.getZ());
-    }
-
     private static BlockCell offset(BlockCell cell, Direction direction) {
         return new BlockCell(
                 cell.x() + direction.getStepX(),
@@ -192,11 +175,10 @@ public final class FabricRepairGateway implements RepairInteractionGateway {
     }
 
     private record Intent(
-            RepairActionKey action, DimensionKey dimension, BlockCell clicked, Direction face, RepairToolId tool) {
+            RepairActionKey action, PlacedBlock clicked, Direction face, RepairToolId tool) {
 
         private Intent {
             Objects.requireNonNull(action, "action");
-            Objects.requireNonNull(dimension, "dimension");
             Objects.requireNonNull(clicked, "clicked");
             Objects.requireNonNull(face, "face");
             Objects.requireNonNull(tool, "tool");

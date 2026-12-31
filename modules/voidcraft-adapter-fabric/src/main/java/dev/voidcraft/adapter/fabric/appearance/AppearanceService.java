@@ -2,17 +2,16 @@ package dev.voidcraft.adapter.fabric.appearance;
 
 import dev.voidcraft.adapter.fabric.match.MatchBlockGuard;
 import dev.voidcraft.adapter.fabric.orientation.OrientationRegistrations.PlacedBlockLocator;
+import dev.voidcraft.adapter.fabric.space.PlacedBlocks;
 import dev.voidcraft.contract.appearance.AppearanceChunkCodec;
 import dev.voidcraft.contract.appearance.AppearanceChunkPayload;
 import dev.voidcraft.contract.appearance.AppearanceRequest;
 import dev.voidcraft.model.appearance.AppearanceFilter;
 import dev.voidcraft.model.appearance.AppearanceOperation;
-import dev.voidcraft.model.appearance.AppearanceSelection;
 import dev.voidcraft.model.appearance.AppearanceSweep;
 import dev.voidcraft.model.appearance.AppearanceSweepScheduler;
 import dev.voidcraft.model.appearance.CellOutcome;
 import dev.voidcraft.model.space.BlockCell;
-import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.WorldPoint;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
@@ -83,7 +82,7 @@ public final class AppearanceService {
     public static final AttachmentType<ChunkAppearances> ATTACHMENT =
             AttachmentRegistry.createPersistent(AppearanceChannels.CHUNK_ATTACHMENT, ChunkAppearances.CODEC);
 
-    private static volatile PlacedBlockLocator locator = (dimension, placement) -> Optional.empty();
+    private static volatile PlacedBlockLocator locator = block -> Optional.empty();
 
     private static final AppearanceSweepScheduler<UUID> SWEEPS = new AppearanceSweepScheduler<>();
     private static final Map<UUID, Job> JOBS = new HashMap<>();
@@ -241,9 +240,7 @@ public final class AppearanceService {
     }
 
     private static Optional<WorldPoint> shipCentre(ServerLevel level, BlockPos pos) {
-        var dimension = new DimensionKey(level.dimension().location().getNamespace(),
-                level.dimension().location().getPath());
-        return locator.worldCentreOfShipBlock(dimension, new BlockCell(pos.getX(), pos.getY(), pos.getZ()));
+        return locator.worldCentreOfShipBlock(PlacedBlocks.at(level, pos));
     }
 
     /**

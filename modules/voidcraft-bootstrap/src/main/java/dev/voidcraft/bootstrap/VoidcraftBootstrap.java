@@ -1,5 +1,6 @@
 package dev.voidcraft.bootstrap;
 
+import dev.voidcraft.adapter.fabric.space.PlacedBlocks;
 import dev.voidcraft.application.scenario.ShipLoad;
 import dev.voidcraft.model.hull.HoldOwner;
 import dev.voidcraft.model.profile.TickWork;
@@ -289,6 +290,7 @@ import dev.voidcraft.bootstrap.config.ServerLocations;
 import dev.voidcraft.bootstrap.devcommand.DevInspections;
 import dev.voidcraft.bootstrap.match.MatchAdminService;
 import dev.voidcraft.model.ship.ShipLifecycleState;
+import dev.voidcraft.model.space.ShipBlockSite;
 import dev.voidcraft.replication.lock.LockProjector;
 import dev.voidcraft.replication.sensor.ContactProjector;
 import dev.voidcraft.replication.sensor.ScienceProjector;
@@ -319,7 +321,6 @@ import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.station.StationCommandKinds;
 import dev.voidcraft.model.station.StationPermissions;
 import dev.voidcraft.model.station.StationPolicy;
-import dev.voidcraft.model.station.StationRoles;
 import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.persistence.atmosphere.AtmosphereCodec;
 import dev.voidcraft.persistence.atmosphere.AtmospherePersister;
@@ -1731,8 +1732,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             if (fields == null) {
                 return dev.voidcraft.adapter.fabric.defense.BreachFieldAuthority.Verdict.UNKNOWN;
             }
-            Optional<dev.voidcraft.model.space.ShipBlockSite> site = ships.locator().shipOwningPlacedBlock(
-                    dimensionKeyOf(level), new dev.voidcraft.model.space.BlockCell(pos.getX(), pos.getY(), pos.getZ()));
+            Optional<ShipBlockSite> site = ships.locator().shipOwningPlacedBlock(PlacedBlocks.at(level, pos));
             if (site.isEmpty()) {
                 return ships.inShipyard(level, pos)
                         ? dev.voidcraft.adapter.fabric.defense.BreachFieldAuthority.Verdict.UNKNOWN
@@ -2384,9 +2384,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             net.minecraft.core.BlockPos pos = rack.getBlockPos();
             dev.voidcraft.model.space.WorldPoint at = new dev.voidcraft.model.space.WorldPoint(
                     pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
-            Optional<dev.voidcraft.model.space.ShipBlockSite> site = ships.locator().shipOwningPlacedBlock(
-                    dimensionKeyOf(rackLevel), new dev.voidcraft.model.space.BlockCell(
-                            pos.getX(), pos.getY(), pos.getZ()));
+            Optional<ShipBlockSite> site = ships.locator().shipOwningPlacedBlock(PlacedBlocks.at(rackLevel, pos));
             if (site.isPresent()) {
                 var frame = ships.state().frameOf(site.orElseThrow().ship());
                 if (!frame.isAvailable()) {
@@ -2651,7 +2649,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         dev.voidcraft.model.space.BlockCell cell =
                                 new dev.voidcraft.model.space.BlockCell(pos.getX(), pos.getY(), pos.getZ());
                         Optional<dev.voidcraft.model.space.ShipBlockSite> site =
-                                ships.locator().shipOwningPlacedBlock(dimension, cell);
+                                ships.locator().shipOwningPlacedBlock(PlacedBlocks.at(level, pos));
                         if (site.isPresent()) {
                             beaconRegistry.placedOnShip(site.get().ship().ship(), site.get().cell(), milli);
                             return;
@@ -2688,7 +2686,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         dev.voidcraft.model.space.BlockCell cell =
                                 new dev.voidcraft.model.space.BlockCell(pos.getX(), pos.getY(), pos.getZ());
                         Optional<dev.voidcraft.model.space.ShipBlockSite> site =
-                                ships.locator().shipOwningPlacedBlock(dimension, cell);
+                                ships.locator().shipOwningPlacedBlock(PlacedBlocks.at(level, pos));
                         return site.isPresent() ? beaconRegistry.shipCellAt(site.get().ship().ship(), site.get().cell())
                                 : beaconRegistry.removeWorld(dimension, cell);
                     }
@@ -2701,8 +2699,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             if (cages == null) {
                 return dev.voidcraft.adapter.fabric.transporter.BrigFieldAuthority.Verdict.UNKNOWN;
             }
-            Optional<dev.voidcraft.model.space.ShipBlockSite> site = ships.locator().shipOwningPlacedBlock(
-                    dimensionKeyOf(level), new dev.voidcraft.model.space.BlockCell(pos.getX(), pos.getY(), pos.getZ()));
+            Optional<ShipBlockSite> site = ships.locator().shipOwningPlacedBlock(PlacedBlocks.at(level, pos));
             if (site.isEmpty()) {
                 return ships.inShipyard(level, pos)
                         ? dev.voidcraft.adapter.fabric.transporter.BrigFieldAuthority.Verdict.UNKNOWN
@@ -3255,7 +3252,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // The orientation dialog measures reach to where a ship's block is now, through her live frame,
         // not to where the player stood when it opened: she may have flown a kilometre since.
         dev.voidcraft.adapter.fabric.orientation.OrientationRegistrations.PlacedBlockLocator placedBlocks =
-                (dimension, placement) -> stationGateway.siteOfPlacedBlock(dimension, placement)
+                block -> stationGateway.siteOfPlacedBlock(block)
                         .flatMap(site -> {
                             var frame = ships.state().frameOf(site.ship());
                             return frame.isAvailable()

@@ -1,7 +1,7 @@
 package dev.voidcraft.adapter.fabric.transit;
 
+import dev.voidcraft.adapter.fabric.space.PlacedBlocks;
 import dev.voidcraft.application.transit.TurboliftCar;
-import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.transit.TurboliftFault;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
@@ -71,7 +71,7 @@ public final class TurboliftPadBlock extends BaseEntityBlock {
             return InteractionResult.PASS;
         }
         Optional<TurboliftCar> car = TurboliftRegistrations.gateway().flatMap(gateway -> gateway.carAt(
-                TurboliftRegistrations.dimensionOf(server), new BlockCell(pos.getX(), pos.getY(), pos.getZ())));
+                PlacedBlocks.at(server, pos)));
         if (car.isEmpty()) {
             rider.displayClientMessage(Component.translatable("voidcraft.turbolift.not_aboard"), true);
             return InteractionResult.CONSUME;
@@ -83,13 +83,12 @@ public final class TurboliftPadBlock extends BaseEntityBlock {
         // Stand on it, use it: a car opened from beside the pad, behind a wall or on the hull over it
         // would list the ship's decks to someone who is not in it (ADR-0075).
         boolean standing = TurboliftRegistrations.gateway().map(gateway -> gateway.standingOn(
-                TurboliftRegistrations.riderOf(rider), TurboliftRegistrations.dimensionOf(server),
-                new BlockCell(pos.getX(), pos.getY(), pos.getZ()))).orElse(false);
+                TurboliftRegistrations.riderOf(rider), PlacedBlocks.at(server, pos))).orElse(false);
         if (!standing) {
             rider.displayClientMessage(Component.translatable(TurboliftFault.OUT_OF_REACH.translationKey()), true);
             return InteractionResult.CONSUME;
         }
-        rider.openMenu(TurboliftMenu.factory(pos.immutable(), car.orElseThrow()));
+        rider.openMenu(TurboliftMenu.factory(server, pos.immutable(), car.orElseThrow()));
         return InteractionResult.CONSUME;
     }
 }

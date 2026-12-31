@@ -2,8 +2,8 @@ package dev.voidcraft.adapter.fabric.orientation;
 
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBridge;
 import dev.voidcraft.adapter.fabric.devcommand.DevUiSettings;
-import dev.voidcraft.model.space.BlockCell;
-import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.adapter.fabric.space.PlacedBlocks;
+import dev.voidcraft.model.space.PlacedBlock;
 import dev.voidcraft.model.space.WorldPoint;
 import java.util.Objects;
 import java.util.Optional;
@@ -51,15 +51,14 @@ public final class OrientationRegistrations {
     public interface PlacedBlockLocator {
 
         /**
-         * @param dimension the level's dimension
-         * @param placement the level-stored (shipyard) block position
+         * @param block the stored position and its level
          * @return the block centre's current world position, empty when it is not a loaded ship's block
          */
-        Optional<WorldPoint> worldCentreOfShipBlock(DimensionKey dimension, BlockCell placement);
+        Optional<WorldPoint> worldCentreOfShipBlock(PlacedBlock block);
     }
 
     private static MenuType<OrientationMenu> menuType;
-    private static volatile PlacedBlockLocator locator = (dimension, placement) -> Optional.empty();
+    private static volatile PlacedBlockLocator locator = block -> Optional.empty();
 
     private OrientationRegistrations() {
     }
@@ -92,7 +91,7 @@ public final class OrientationRegistrations {
         if (!onShip) {
             return Optional.of(new WorldPoint(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5));
         }
-        return locator.worldCentreOfShipBlock(dimensionOf(level), new BlockCell(pos.getX(), pos.getY(), pos.getZ()));
+        return locator.worldCentreOfShipBlock(PlacedBlocks.at(level, pos));
     }
 
     /** @return the orientation menu type */
@@ -153,16 +152,9 @@ public final class OrientationRegistrations {
         return InteractionResult.SUCCESS;
     }
 
-    private static DimensionKey dimensionOf(ServerLevel level) {
-        var location = level.dimension().location();
-        return new DimensionKey(location.getNamespace(), location.getPath());
-    }
-
     static boolean onShip(ServerLevel level, BlockPos pos) {
-        DimensionKey dimension = dimensionOf(level);
-        BlockCell cell = new BlockCell(pos.getX(), pos.getY(), pos.getZ());
         return BridgeStationBridge.gateway()
-                .flatMap(gateway -> gateway.siteOfPlacedBlock(dimension, cell))
+                .flatMap(gateway -> gateway.siteOfPlacedBlock(PlacedBlocks.at(level, pos)))
                 .isPresent();
     }
 }

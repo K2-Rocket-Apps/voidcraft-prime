@@ -1,5 +1,6 @@
 package dev.voidcraft.bootstrap.ownership;
 
+import dev.voidcraft.adapter.fabric.space.PlacedBlocks;
 import dev.voidcraft.application.ownership.CrewCommandPort;
 import dev.voidcraft.application.ownership.CrewDesk;
 import dev.voidcraft.application.ownership.CrewInviteView;
@@ -286,10 +287,8 @@ public final class SurvivalOwnershipHost implements CrewCommandPort {
      */
     public boolean refusesHull(ServerPlayer player,
             net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos pos) {
-        var location = level.dimension().location();
-        Optional<dev.voidcraft.model.space.ShipBlockSite> site = ships.locator().shipOwningPlacedBlock(
-                new dev.voidcraft.model.space.DimensionKey(location.getNamespace(), location.getPath()),
-                new dev.voidcraft.model.space.BlockCell(pos.getX(), pos.getY(), pos.getZ()));
+        Optional<dev.voidcraft.model.space.ShipBlockSite> site =
+                ships.locator().shipOwningPlacedBlock(PlacedBlocks.at(level, pos));
         if (site.isEmpty()) {
             return false;
         }
@@ -350,10 +349,8 @@ public final class SurvivalOwnershipHost implements CrewCommandPort {
 
     private boolean denies(UUID player, net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos pos,
             ShipPermission permission) {
-        var location = level.dimension().location();
-        Optional<dev.voidcraft.model.space.ShipBlockSite> site = ships.locator().shipOwningPlacedBlock(
-                new dev.voidcraft.model.space.DimensionKey(location.getNamespace(), location.getPath()),
-                new dev.voidcraft.model.space.BlockCell(pos.getX(), pos.getY(), pos.getZ()));
+        Optional<dev.voidcraft.model.space.ShipBlockSite> site =
+                ships.locator().shipOwningPlacedBlock(PlacedBlocks.at(level, pos));
         if (site.isEmpty()) {
             return false;
         }

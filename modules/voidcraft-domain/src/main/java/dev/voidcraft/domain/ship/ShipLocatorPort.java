@@ -2,8 +2,8 @@ package dev.voidcraft.domain.ship;
 
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.ship.ShipHandle;
-import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.PlacedBlock;
 import dev.voidcraft.model.space.ShipBlockSite;
 import dev.voidcraft.model.space.WorldAabb;
 import dev.voidcraft.model.space.WorldPoint;
@@ -89,11 +89,10 @@ public interface ShipLocatorPort {
      * <p>As with {@link #shipManagingChunkAt}, <b>only {@code ACTIVE} ships are returned</b>, and
      * returning empty is the ordinary answer for a block of the ordinary world rather than a fault.
      *
-     * @param dimension the dimension the level belongs to
-     * @param placement the position the level stores the block at
+     * @param block the stored position, with the supplying level and any ship incarnation
      * @return the owning ship and the block's ship-local cell, or empty
      */
-    Optional<ShipBlockSite> shipOwningPlacedBlock(DimensionKey dimension, BlockCell placement);
+    Optional<ShipBlockSite> shipOwningPlacedBlock(PlacedBlock block);
 
     /**
      * Every ship intersecting a world-space box.

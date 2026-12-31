@@ -47,6 +47,7 @@ import dev.voidcraft.model.shield.ShieldTuning;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.PlacedBlock;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.ShipBlockSite;
 import dev.voidcraft.model.space.ShipFrame;
@@ -311,7 +312,7 @@ class PersonalWeaponSystemTest {
         }
 
         @Override
-        public Optional<ShipBlockSite> shipOwningPlacedBlock(DimensionKey dimension, BlockCell placement) {
+        public Optional<ShipBlockSite> shipOwningPlacedBlock(PlacedBlock block) {
             return Optional.empty();
         }
 

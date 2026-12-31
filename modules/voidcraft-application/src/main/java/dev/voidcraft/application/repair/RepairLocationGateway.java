@@ -11,7 +11,7 @@ import dev.voidcraft.model.repair.RepairFaultCode;
 import dev.voidcraft.model.repair.RepairTarget;
 import dev.voidcraft.model.repair.RepairTask;
 import dev.voidcraft.model.space.BlockCell;
-import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.PlacedBlock;
 import dev.voidcraft.model.space.ShipBlockSite;
 import dev.voidcraft.model.space.ShipFrame;
 import java.util.Objects;
@@ -35,10 +35,8 @@ public final class RepairLocationGateway {
     }
 
     /** Resolves the ship that owns a level-stored physical block and its ship-local cell. */
-    public Optional<ShipBlockSite> siteOfPlacedBlock(DimensionKey dimension, BlockCell placement) {
-        return locator.shipOwningPlacedBlock(
-                Objects.requireNonNull(dimension, "dimension"),
-                Objects.requireNonNull(placement, "placement"));
+    public Optional<ShipBlockSite> siteOfPlacedBlock(PlacedBlock block) {
+        return locator.shipOwningPlacedBlock(Objects.requireNonNull(block, "block"));
     }
 
     /** Applies the authoritative Ship API proximity verdict to one server-issued task. */

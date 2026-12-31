@@ -39,6 +39,7 @@ import dev.voidcraft.model.space.BlockFacing;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.PlacedBlock;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
@@ -134,7 +135,7 @@ class HangarServiceTest {
         }
 
         HangarResponse press(UUID player, BlockCell console, HangarAction action) {
-            return hangars.request(player, FakeShipWorld.OVERWORLD, carrier().local(console), action);
+            return hangars.request(player, PlacedBlock.host(FakeShipWorld.OVERWORLD, carrier().local(console)), action);
         }
 
         void runUntil(int ticks, BooleanSupplier done) {
@@ -413,8 +414,8 @@ class HangarServiceTest {
         assertEquals(HangarBayState.DOCKED, rig.state(rig.podBay), "a refusal changes nothing");
 
         // The panel says the same things the refusals do.
-        HangarPanel panel = rig.hangars.panel(PLAYER, FakeShipWorld.OVERWORLD,
-                rig.carrier().local(TenderHull.POD_CONSOLE)).value().orElseThrow();
+        HangarPanel panel = rig.hangars.panel(PLAYER, PlacedBlock.host(FakeShipWorld.OVERWORLD,
+                rig.carrier().local(TenderHull.POD_CONSOLE))).value().orElseThrow();
         assertEquals("Pod Bay", panel.bay());
         assertEquals(List.of(HangarAction.LAUNCH_POD), panel.actions());
         assertTrue(panel.lines().contains("Exterior door: CLOSED (2 of 2 leaves)"), panel.lines().toString());
@@ -446,8 +447,8 @@ class HangarServiceTest {
         assertEquals("1 of 1 are out", ((HangarResponse.Refused) full).detail());
         assertEquals(HangarBayState.DOCKED, rig.state(rig.podBay), "a refusal changes nothing");
         assertEquals(ships, rig.stage.liveShips(), "no pod was built");
-        HangarPanel panel = rig.hangars.panel(PLAYER, FakeShipWorld.OVERWORLD,
-                rig.carrier().local(TenderHull.POD_CONSOLE)).value().orElseThrow();
+        HangarPanel panel = rig.hangars.panel(PLAYER, PlacedBlock.host(FakeShipWorld.OVERWORLD,
+                rig.carrier().local(TenderHull.POD_CONSOLE))).value().orElseThrow();
         assertTrue(panel.lines().contains("Craft out on this server: 1 of 1"), panel.lines().toString());
         assertTrue(rig.hangars.status().get(0).contains("(1 of 1 craft out on this server)"),
                 rig.hangars.status().toString());

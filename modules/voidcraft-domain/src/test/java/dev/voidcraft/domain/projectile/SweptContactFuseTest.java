@@ -57,6 +57,7 @@ import dev.voidcraft.model.ship.ShipLifecycleTransition;
 import dev.voidcraft.model.ship.LifecycleReason;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.PlacedBlock;
 import dev.voidcraft.model.space.ShipBlockSite;
 import dev.voidcraft.model.space.WorldAabb;
 import dev.voidcraft.model.space.ModelVector;
@@ -390,8 +391,8 @@ class SweptContactFuseTest {
             }
 
             @Override
-            public Optional<ShipBlockSite> shipOwningPlacedBlock(DimensionKey dimension, BlockCell placement) {
-                return world.shipOwningPlacedBlock(dimension, placement);
+            public Optional<ShipBlockSite> shipOwningPlacedBlock(PlacedBlock block) {
+                return world.shipOwningPlacedBlock(block);
             }
 
             @Override

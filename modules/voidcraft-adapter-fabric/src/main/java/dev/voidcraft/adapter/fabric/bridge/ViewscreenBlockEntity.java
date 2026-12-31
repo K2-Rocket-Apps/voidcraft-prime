@@ -1,8 +1,8 @@
 package dev.voidcraft.adapter.fabric.bridge;
 
+import dev.voidcraft.adapter.fabric.space.PlacedBlocks;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockFacing;
-import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ShipBlockSite;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.viewscreen.ViewerSelection;
@@ -98,10 +98,7 @@ public final class ViewscreenBlockEntity extends BlockEntity implements MenuProv
             return;
         }
         Optional<ShipBlockSite> site = BridgeStationBridge.gateway().flatMap(gateway -> {
-            var dimension = serverLevel.dimension().location();
-            return gateway.siteOfPlacedBlock(
-                    new DimensionKey(dimension.getNamespace(), dimension.getPath()),
-                    new BlockCell(pos.getX(), pos.getY(), pos.getZ()));
+            return gateway.siteOfPlacedBlock(PlacedBlocks.at(serverLevel, pos));
         });
         ship = site.map(found -> found.ship().ship());
         if (site.isEmpty()) {

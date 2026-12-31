@@ -1,7 +1,6 @@
 package dev.voidcraft.adapter.fabric.power;
 
-import dev.voidcraft.model.space.BlockCell;
-import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.adapter.fabric.space.PlacedBlocks;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -58,7 +57,7 @@ public final class PowerBreakerBlockEntity extends BlockEntity {
             return;
         }
         Optional<Boolean> closed = PowerBlockBridge.gateway()
-                .flatMap(gateway -> gateway.siteOfPlacedBlock(dimensionOf(serverLevel), cellOf(pos)))
+                .flatMap(gateway -> gateway.siteOfPlacedBlock(PlacedBlocks.at(serverLevel, pos)))
                 .flatMap(site -> PowerBlockBridge.statusSource()
                         .flatMap(source -> source.breakerClosed(site.ship().ship(), site.cell())));
         if (closed.isEmpty() || closed.equals(lastPresentedClosed)) {
@@ -69,14 +68,5 @@ public final class PowerBreakerBlockEntity extends BlockEntity {
         if (state.hasProperty(PowerBreakerBlock.OPEN)) {
             serverLevel.setBlock(pos, state.setValue(PowerBreakerBlock.OPEN, !closed.get()), 3);
         }
-    }
-
-    private static BlockCell cellOf(BlockPos pos) {
-        return new BlockCell(pos.getX(), pos.getY(), pos.getZ());
-    }
-
-    private static DimensionKey dimensionOf(Level level) {
-        var key = level.dimension().location();
-        return new DimensionKey(key.getNamespace(), key.getPath());
     }
 }

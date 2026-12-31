@@ -1,7 +1,7 @@
 package dev.voidcraft.adapter.fabric.match;
 
-import dev.voidcraft.model.space.BlockCell;
-import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.adapter.fabric.space.PlacedBlocks;
+import dev.voidcraft.model.space.PlacedBlock;
 import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
@@ -9,7 +9,6 @@ import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
@@ -52,11 +51,10 @@ public final class MatchBlockGuard {
     public interface Rule {
 
         /**
-         * @param dimension the block's dimension
-         * @param cell the block
+         * @param block the block and its level
          * @return true when no player may break it or place a block into it
          */
-        boolean guards(DimensionKey dimension, BlockCell cell);
+        boolean guards(PlacedBlock block);
 
         /** @return whether a match holds anything at all: false lets every check pass without asking per block */
         default boolean holding() {
@@ -110,12 +108,11 @@ public final class MatchBlockGuard {
      * is given in.
      *
      * @param rule the installed rule, or null
-     * @param dimension the block's dimension
-     * @param cell the block
+     * @param block the block and its level
      * @return true when a rule is installed, holds something, and guards it
      */
-    static boolean guards(Rule rule, DimensionKey dimension, BlockCell cell) {
-        return rule != null && rule.holding() && rule.guards(dimension, cell);
+    static boolean guards(Rule rule, PlacedBlock block) {
+        return rule != null && rule.holding() && rule.guards(block);
     }
 
     /**
@@ -156,9 +153,7 @@ public final class MatchBlockGuard {
         if (current == null || !current.holding() || level.isClientSide() || !(level instanceof ServerLevel)) {
             return false;
         }
-        ResourceLocation location = level.dimension().location();
-        return guards(current, new DimensionKey(location.getNamespace(), location.getPath()),
-                new BlockCell(pos.getX(), pos.getY(), pos.getZ()));
+        return guards(current, PlacedBlocks.at(level, pos));
     }
 
     /**

@@ -1,9 +1,9 @@
 package dev.voidcraft.adapter.fabric.repair;
 
 import dev.voidcraft.model.repair.RepairToolId;
+import dev.voidcraft.model.space.PlacedBlock;
 import java.util.Objects;
 import java.util.Optional;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -30,14 +30,14 @@ public final class RepairInteractionBridge {
      *
      * @return false with no server runtime installed
      */
-    public static boolean hasTaskAt(ServerPlayer player, BlockPos clicked, Direction face, RepairToolId tool) {
+    public static boolean hasTaskAt(ServerPlayer player, PlacedBlock clicked, Direction face, RepairToolId tool) {
         return Optional.ofNullable(gateway)
                 .map(active -> active.hasTaskAt(player, clicked, face, tool))
                 .orElse(false);
     }
 
     /** Offers a physical interaction to the running server, if any. */
-    public static boolean submit(ServerPlayer player, BlockPos clicked, Direction face, RepairToolId tool) {
+    public static boolean submit(ServerPlayer player, PlacedBlock clicked, Direction face, RepairToolId tool) {
         return Optional.ofNullable(gateway)
                 .map(active -> active.submit(
                         Objects.requireNonNull(player, "player"),

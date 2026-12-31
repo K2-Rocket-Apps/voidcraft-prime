@@ -27,6 +27,7 @@ import dev.voidcraft.model.ship.MassProperties;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.PlacedBlock;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
@@ -121,7 +122,7 @@ class TurboliftGatewayTest {
     }
 
     private TurboliftCar carAtBridge() {
-        return gateway.carAt(FakeShipWorld.OVERWORLD, BRIDGE).orElseThrow();
+        return gateway.carAt(PlacedBlock.host(FakeShipWorld.OVERWORLD, BRIDGE)).orElseThrow();
     }
 
     private TurboliftStop stop(TurboliftCar car, BlockCell cell) {
@@ -129,7 +130,7 @@ class TurboliftGatewayTest {
     }
 
     private TurboliftRide rideTo(BlockCell from, long padKey) {
-        return gateway.ride(rider(), FakeShipWorld.OVERWORLD, from, padKey, tick);
+        return gateway.ride(rider(), PlacedBlock.host(FakeShipWorld.OVERWORLD, from), padKey, tick);
     }
 
     @Test
@@ -172,7 +173,7 @@ class TurboliftGatewayTest {
         place(new BlockCell(8, 11, 30));
 
         assertEquals(new TurboliftRide.Refused(TurboliftFault.OUT_OF_REACH), rideTo(BRIDGE, aft));
-        assertFalse(gateway.standingOn(rider(), FakeShipWorld.OVERWORLD, BRIDGE));
+        assertFalse(gateway.standingOn(rider(), PlacedBlock.host(FakeShipWorld.OVERWORLD, BRIDGE)));
 
         world.removeActor(ship, RIDER);
         assertEquals(new TurboliftRide.Refused(TurboliftFault.OUT_OF_REACH), rideTo(BRIDGE, aft));
@@ -185,24 +186,24 @@ class TurboliftGatewayTest {
         // Two cells across her deck, the far side of a wall from the pad: within 4.5 m, not in the car.
         place(BRIDGE.offset(2, 1, 0));
         assertEquals(new TurboliftRide.Refused(TurboliftFault.OUT_OF_REACH), rideTo(BRIDGE, aft));
-        assertFalse(gateway.standingOn(rider(), FakeShipWorld.OVERWORLD, BRIDGE));
+        assertFalse(gateway.standingOn(rider(), PlacedBlock.host(FakeShipWorld.OVERWORLD, BRIDGE)));
 
         // On the hull over the pad, three cells up: a stranger on EVA, past every airlock (ADR-0049).
         place(BRIDGE.offset(0, 4, 0));
         assertEquals(new TurboliftRide.Refused(TurboliftFault.OUT_OF_REACH), rideTo(BRIDGE, aft));
 
         place(BRIDGE.offset(0, 1, 0));
-        assertTrue(gateway.standingOn(rider(), FakeShipWorld.OVERWORLD, BRIDGE));
+        assertTrue(gateway.standingOn(rider(), PlacedBlock.host(FakeShipWorld.OVERWORLD, BRIDGE)));
         assertInstanceOf(TurboliftRide.Arrived.class, rideTo(BRIDGE, aft));
     }
 
     @Test
     void oneFootOnThePadIsStandingOnItAndAStepPastItIsNot() {
         riderFeet = new ModelPoint(BRIDGE.x() + 1.0 + 0.4, BRIDGE.y() + 1.0, BRIDGE.z() + 0.5);
-        assertTrue(gateway.standingOn(rider(), FakeShipWorld.OVERWORLD, BRIDGE));
+        assertTrue(gateway.standingOn(rider(), PlacedBlock.host(FakeShipWorld.OVERWORLD, BRIDGE)));
 
         riderFeet = new ModelPoint(BRIDGE.x() + 1.0 + 0.6, BRIDGE.y() + 1.0, BRIDGE.z() + 0.5);
-        assertFalse(gateway.standingOn(rider(), FakeShipWorld.OVERWORLD, BRIDGE));
+        assertFalse(gateway.standingOn(rider(), PlacedBlock.host(FakeShipWorld.OVERWORLD, BRIDGE)));
     }
 
     @Test
@@ -215,7 +216,7 @@ class TurboliftGatewayTest {
                 upright.eye().z()));
         assertTrue(Math.abs(naive.x() - riderFeet.x()) > 0.5 + 0.5, "the roll must matter for this test");
 
-        assertTrue(gateway.standingOn(upright, FakeShipWorld.OVERWORLD, BRIDGE));
+        assertTrue(gateway.standingOn(upright, PlacedBlock.host(FakeShipWorld.OVERWORLD, BRIDGE)));
     }
 
     @Test
@@ -279,14 +280,14 @@ class TurboliftGatewayTest {
     void aBlockOfTheOrdinaryWorldIsNoCar() {
         BlockCell ordinary = new BlockCell(90_000, 64, 90_000);
 
-        assertTrue(gateway.carAt(FakeShipWorld.OVERWORLD, ordinary).isEmpty());
+        assertTrue(gateway.carAt(PlacedBlock.host(FakeShipWorld.OVERWORLD, ordinary)).isEmpty());
         assertEquals(new TurboliftRide.Refused(TurboliftFault.NOT_A_PAD),
                 rideTo(ordinary, stop(carAtBridge(), AFT).padKey()));
     }
 
     @Test
     void aShipBlockThatIsNotAPadIsNoCar() {
-        assertTrue(gateway.carAt(FakeShipWorld.OVERWORLD, new BlockCell(3, 15, 3)).isEmpty());
+        assertTrue(gateway.carAt(PlacedBlock.host(FakeShipWorld.OVERWORLD, new BlockCell(3, 15, 3))).isEmpty());
     }
 
     @Test
@@ -335,15 +336,19 @@ class TurboliftGatewayTest {
                 (bowPoint.z() - sternPoint.z()) / length * speed), new dev.voidcraft.model.space.WorldVector(0, 0, 0));
 
         riderFeet = new ModelPoint(BRIDGE.x() + 0.5, BRIDGE.y() + 1.0, BRIDGE.z() + 0.5 - 3.6);
-        assertTrue(gateway.standingOn(rider(), FakeShipWorld.OVERWORLD, BRIDGE), "trailing aft, along her travel");
+        assertTrue(gateway.standingOn(rider(),
+                PlacedBlock.host(FakeShipWorld.OVERWORLD, BRIDGE)), "trailing aft, along her travel");
 
         riderFeet = new ModelPoint(BRIDGE.x() + 0.5, BRIDGE.y() + 1.0, BRIDGE.z() + 0.5 + 3.6);
-        assertFalse(gateway.standingOn(rider(), FakeShipWorld.OVERWORLD, BRIDGE), "ahead of the pad is not a lag");
+        assertFalse(gateway.standingOn(rider(),
+                PlacedBlock.host(FakeShipWorld.OVERWORLD, BRIDGE)), "ahead of the pad is not a lag");
 
         riderFeet = new ModelPoint(BRIDGE.x() + 0.5 + 3.6, BRIDGE.y() + 1.0, BRIDGE.z() + 0.5);
-        assertFalse(gateway.standingOn(rider(), FakeShipWorld.OVERWORLD, BRIDGE), "beside it stays refused");
+        assertFalse(gateway.standingOn(rider(),
+                PlacedBlock.host(FakeShipWorld.OVERWORLD, BRIDGE)), "beside it stays refused");
 
         riderFeet = new ModelPoint(BRIDGE.x() + 0.5, BRIDGE.y() + 4.0, BRIDGE.z() + 0.5 - 3.6);
-        assertFalse(gateway.standingOn(rider(), FakeShipWorld.OVERWORLD, BRIDGE), "on the hull above stays refused");
+        assertFalse(gateway.standingOn(rider(),
+                PlacedBlock.host(FakeShipWorld.OVERWORLD, BRIDGE)), "on the hull above stays refused");
     }
 }

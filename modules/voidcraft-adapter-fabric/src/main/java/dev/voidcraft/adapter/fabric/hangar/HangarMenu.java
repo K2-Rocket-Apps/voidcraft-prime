@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.hangar;
 
+import dev.voidcraft.adapter.fabric.space.PlacedBlocks;
 import dev.voidcraft.application.hangar.HangarControl;
 import dev.voidcraft.model.hangar.HangarAction;
 import dev.voidcraft.model.hangar.HangarBayState;
@@ -7,7 +8,6 @@ import dev.voidcraft.model.hangar.HangarCraftKind;
 import dev.voidcraft.model.hangar.HangarFault;
 import dev.voidcraft.model.hangar.HangarPanel;
 import dev.voidcraft.model.hangar.HangarResponse;
-import dev.voidcraft.model.space.BlockCell;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -52,11 +52,12 @@ public final class HangarMenu extends AbstractContainerMenu {
     /**
      * What opens a console's panel for one player.
      *
+     * @param level the level supplying the console
      * @param pos where the level stores the console
      * @param panel the panel the hangar control composed
      * @return the menu factory
      */
-    static ExtendedScreenHandlerFactory factory(BlockPos pos, HangarPanel panel) {
+    static ExtendedScreenHandlerFactory factory(ServerLevel level, BlockPos pos, HangarPanel panel) {
         return new ExtendedScreenHandlerFactory() {
             @Override
             public void writeScreenOpeningData(ServerPlayer target, FriendlyByteBuf buf) {
@@ -70,7 +71,7 @@ public final class HangarMenu extends AbstractContainerMenu {
 
             @Override
             public AbstractContainerMenu createMenu(int syncId, Inventory inventory, Player opener) {
-                return new HangarMenu(syncId, pos, panel, opener.level(), liveState(opener.level(), pos, panel));
+                return new HangarMenu(syncId, pos, panel, level, liveState(level, pos, panel));
             }
         };
     }
@@ -135,8 +136,7 @@ public final class HangarMenu extends AbstractContainerMenu {
             @Override
             public int get() {
                 return HangarRegistrations.control()
-                        .flatMap(control -> control.stateAt(HangarRegistrations.dimensionOf(server),
-                                new BlockCell(pos.getX(), pos.getY(), pos.getZ())))
+                        .flatMap(control -> control.stateAt(PlacedBlocks.at(server, pos)))
                         .orElse(panel.state()).ordinal();
             }
 
@@ -184,7 +184,7 @@ public final class HangarMenu extends AbstractContainerMenu {
             return false;
         }
         HangarResponse response = control.orElseThrow().request(operator.getUUID(),
-                HangarRegistrations.dimensionOf(server), new BlockCell(pos.getX(), pos.getY(), pos.getZ()),
+                PlacedBlocks.at(server, pos),
                 panel.actions().get(id));
         if (response instanceof HangarResponse.Refused refused) {
             operator.displayClientMessage(refusal(refused.fault(), refused.detail()), true);
@@ -203,8 +203,7 @@ public final class HangarMenu extends AbstractContainerMenu {
             return true;
         }
         return HangarRegistrations.control()
-                .map(control -> control.atConsole(player.getUUID(), HangarRegistrations.dimensionOf(server),
-                        new BlockCell(pos.getX(), pos.getY(), pos.getZ())))
+                .map(control -> control.atConsole(player.getUUID(), PlacedBlocks.at(server, pos)))
                 .orElse(false);
     }
 

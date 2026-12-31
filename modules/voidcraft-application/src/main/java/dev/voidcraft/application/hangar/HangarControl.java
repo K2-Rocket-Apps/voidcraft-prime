@@ -5,8 +5,7 @@ import dev.voidcraft.model.hangar.HangarBayState;
 import dev.voidcraft.model.hangar.HangarFault;
 import dev.voidcraft.model.hangar.HangarPanel;
 import dev.voidcraft.model.hangar.HangarResponse;
-import dev.voidcraft.model.space.BlockCell;
-import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.PlacedBlock;
 import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
 import java.util.Optional;
@@ -33,41 +32,37 @@ public interface HangarControl {
      * The panel of the bay a console serves, as the player who used it may see it.
      *
      * @param player the player who used the console
-     * @param dimension the dimension the level belongs to
-     * @param placement where the level stores the console block
+     * @param block the console and the level that holds it
      * @return the panel, or the refusal when the console, the bay, the player or the flag says no
      */
-    Result<HangarPanel> panel(UUID player, DimensionKey dimension, BlockCell placement);
+    Result<HangarPanel> panel(UUID player, PlacedBlock block);
 
     /**
      * Asks for one action at a console.
      *
      * @param player the player who pressed it
-     * @param dimension the dimension the level belongs to
-     * @param placement where the level stores the console block
+     * @param block the console and the level that holds it
      * @param action the action pressed
      * @return what was started, or why not
      */
-    HangarResponse request(UUID player, DimensionKey dimension, BlockCell placement, HangarAction action);
+    HangarResponse request(UUID player, PlacedBlock block, HangarAction action);
 
     /**
      * The live state of the bay a console serves, for an open panel to redraw from.
      *
-     * @param dimension the dimension the level belongs to
-     * @param placement where the level stores the console block
+     * @param block the console and the level that holds it
      * @return the bay's state, empty when the console serves no bay
      */
-    Optional<HangarBayState> stateAt(DimensionKey dimension, BlockCell placement);
+    Optional<HangarBayState> stateAt(PlacedBlock block);
 
     /**
      * Whether a player is still at a console, by its ship's own proximity verdict.
      *
      * @param player the player
-     * @param dimension the dimension the level belongs to
-     * @param placement where the level stores the console block
+     * @param block the console and the level that holds it
      * @return true while they are within reach of it
      */
-    boolean atConsole(UUID player, DimensionKey dimension, BlockCell placement);
+    boolean atConsole(UUID player, PlacedBlock block);
 
     /**
      * A value or a refusal.

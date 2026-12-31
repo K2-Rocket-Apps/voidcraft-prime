@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.PlacedBlock;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -19,18 +20,19 @@ class MatchBlockGuardTest {
     @Test
     void refusesOnlyWhatTheRuleGuards() {
         BlockCell held = new BlockCell(1, 64, 1);
-        MatchBlockGuard.Rule rule = (dimension, cell) -> dimension.equals(OVERWORLD) && cell.equals(held);
-        assertTrue(MatchBlockGuard.guards(rule, OVERWORLD, held));
-        assertFalse(MatchBlockGuard.guards(rule, OVERWORLD, new BlockCell(2, 64, 1)));
-        assertFalse(MatchBlockGuard.guards(rule, new DimensionKey("voidcraft", "space"), held));
-        assertFalse(MatchBlockGuard.guards(null, OVERWORLD, held), "no rule installed: nothing is guarded");
+        MatchBlockGuard.Rule rule = block -> block.world().equals(OVERWORLD) && block.cell().equals(held);
+        assertTrue(MatchBlockGuard.guards(rule, PlacedBlock.host(OVERWORLD, held)));
+        assertFalse(MatchBlockGuard.guards(rule, PlacedBlock.host(OVERWORLD, new BlockCell(2, 64, 1))));
+        assertFalse(MatchBlockGuard.guards(rule, PlacedBlock.host(new DimensionKey("voidcraft", "space"), held)));
+        assertFalse(MatchBlockGuard.guards(null,
+                PlacedBlock.host(OVERWORLD, held)), "no rule installed: nothing is guarded");
     }
 
     @Test
     void aRuleThatHoldsNothingIsNeverAskedPerBlock() {
         MatchBlockGuard.Rule idle = new MatchBlockGuard.Rule() {
             @Override
-            public boolean guards(DimensionKey dimension, BlockCell cell) {
+            public boolean guards(PlacedBlock block) {
                 throw new AssertionError("asked per block while holding nothing");
             }
 
@@ -39,6 +41,6 @@ class MatchBlockGuardTest {
                 return false;
             }
         };
-        assertFalse(MatchBlockGuard.guards(idle, OVERWORLD, new BlockCell(0, 64, 0)));
+        assertFalse(MatchBlockGuard.guards(idle, PlacedBlock.host(OVERWORLD, new BlockCell(0, 64, 0))));
     }
 }

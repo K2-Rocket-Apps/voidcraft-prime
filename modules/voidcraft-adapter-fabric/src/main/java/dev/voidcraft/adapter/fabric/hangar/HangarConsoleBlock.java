@@ -1,8 +1,8 @@
 package dev.voidcraft.adapter.fabric.hangar;
 
+import dev.voidcraft.adapter.fabric.space.PlacedBlocks;
 import dev.voidcraft.application.hangar.HangarControl;
 import dev.voidcraft.model.hangar.HangarPanel;
-import dev.voidcraft.model.space.BlockCell;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -70,12 +70,12 @@ public final class HangarConsoleBlock extends Block {
             return InteractionResult.CONSUME;
         }
         HangarControl.Result<HangarPanel> panel = control.orElseThrow().panel(operator.getUUID(),
-                HangarRegistrations.dimensionOf(server), new BlockCell(pos.getX(), pos.getY(), pos.getZ()));
+                PlacedBlocks.at(server, pos));
         if (panel.fault().isPresent()) {
             operator.displayClientMessage(HangarMenu.refusal(panel.fault().orElseThrow(), panel.detail()), true);
             return InteractionResult.CONSUME;
         }
-        operator.openMenu(HangarMenu.factory(pos.immutable(), panel.value().orElseThrow()));
+        operator.openMenu(HangarMenu.factory(server, pos.immutable(), panel.value().orElseThrow()));
         return InteractionResult.CONSUME;
     }
 }

@@ -29,6 +29,7 @@ import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.PlacedBlock;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
@@ -259,8 +260,7 @@ class RepairLocationGatewayTest {
         }
 
         @Override
-        public Optional<dev.voidcraft.model.space.ShipBlockSite> shipOwningPlacedBlock(
-                DimensionKey dimension, BlockCell placement) {
+        public Optional<dev.voidcraft.model.space.ShipBlockSite> shipOwningPlacedBlock(PlacedBlock block) {
             return Optional.empty();
         }
 

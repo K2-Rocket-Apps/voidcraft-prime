@@ -10,7 +10,7 @@ import dev.voidcraft.model.repair.RepairTask;
 import dev.voidcraft.model.repair.RepairToolId;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.space.BlockCell;
-import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.PlacedBlock;
 import dev.voidcraft.model.space.ShipBlockSite;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.Objects;
@@ -28,8 +28,8 @@ public final class RepairActionGateway {
     }
 
     /** Resolves a level-stored physical interaction to its owning ship-local site. */
-    public Optional<ShipBlockSite> siteOfPlacedBlock(DimensionKey dimension, BlockCell placement) {
-        return locations.siteOfPlacedBlock(dimension, placement);
+    public Optional<ShipBlockSite> siteOfPlacedBlock(PlacedBlock block) {
+        return locations.siteOfPlacedBlock(block);
     }
 
     /** Finds a matching server-issued task at one ship-local cell. */

@@ -1,9 +1,9 @@
 package dev.voidcraft.adapter.fabric.transit;
 
+import dev.voidcraft.adapter.fabric.space.PlacedBlocks;
 import dev.voidcraft.application.transit.TurboliftCar;
 import dev.voidcraft.application.transit.TurboliftGateway;
 import dev.voidcraft.application.transit.TurboliftRide;
-import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.transit.TurboliftFault;
 import dev.voidcraft.model.transit.TurboliftStop;
@@ -73,11 +73,12 @@ public final class TurboliftMenu extends AbstractContainerMenu {
     /**
      * What opens a car's panel for one player.
      *
+     * @param level the level in which the pad was clicked
      * @param pos where the level stores the pad
      * @param car the car the gateway resolved there
      * @return the menu factory
      */
-    static ExtendedScreenHandlerFactory factory(BlockPos pos, TurboliftCar car) {
+    static ExtendedScreenHandlerFactory factory(ServerLevel level, BlockPos pos, TurboliftCar car) {
         return new ExtendedScreenHandlerFactory() {
             @Override
             public void writeScreenOpeningData(ServerPlayer target, FriendlyByteBuf buf) {
@@ -92,7 +93,7 @@ public final class TurboliftMenu extends AbstractContainerMenu {
             @Override
             public AbstractContainerMenu createMenu(int syncId, Inventory inventory, Player opener) {
                 return new TurboliftMenu(syncId, pos, car.stops().indexOf(car.here()), shownOf(car.stops()),
-                        car.stops(), opener.level());
+                        car.stops(), level);
             }
         };
     }
@@ -153,7 +154,7 @@ public final class TurboliftMenu extends AbstractContainerMenu {
             return false;
         }
         TurboliftRide ride = gateway.orElseThrow().ride(TurboliftRegistrations.riderOf(rider),
-                TurboliftRegistrations.dimensionOf(server), new BlockCell(pos.getX(), pos.getY(), pos.getZ()),
+                PlacedBlocks.at(server, pos),
                 wanted.padKey(), server.getServer().getTickCount());
         if (ride instanceof TurboliftRide.Refused refused) {
             refuse(rider, refused.fault());
@@ -192,8 +193,7 @@ public final class TurboliftMenu extends AbstractContainerMenu {
         }
         return TurboliftRegistrations.gateway()
                 .map(gateway -> gateway.standingOn(TurboliftRegistrations.riderOf(rider),
-                        TurboliftRegistrations.dimensionOf(server),
-                        new BlockCell(pos.getX(), pos.getY(), pos.getZ())))
+                        PlacedBlocks.at(server, pos)))
                 .orElse(false);
     }
 

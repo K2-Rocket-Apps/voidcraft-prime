@@ -27,6 +27,7 @@ import dev.voidcraft.model.sensor.IffRelation;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.PlacedBlock;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.station.SessionKey;
 import dev.voidcraft.model.station.StationAccessMode;
@@ -122,17 +123,17 @@ class MatchSidesIntegrationTest {
         ArenaSite site = rig.runtime.run().orElseThrow().context().site().orElseThrow();
         BlockCell pad = site.cell(0, 0, 0);
         BlockCell faraway = new BlockCell(-900_000, 70, -900_000);
-        assertTrue(rule.guards(FakeShipWorld.OVERWORLD, ours), "her own crew may not break her either");
-        assertTrue(rule.guards(FakeShipWorld.OVERWORLD, theirs));
-        assertTrue(rule.guards(site.dimension(), pad), "the arena");
-        assertFalse(rule.guards(site.dimension(), faraway));
+        assertTrue(rule.guards(PlacedBlock.host(FakeShipWorld.OVERWORLD, ours)), "her own crew may not break her either");
+        assertTrue(rule.guards(PlacedBlock.host(FakeShipWorld.OVERWORLD, theirs)));
+        assertTrue(rule.guards(PlacedBlock.host(site.dimension(), pad)), "the arena");
+        assertFalse(rule.guards(PlacedBlock.host(site.dimension(), faraway)));
 
         // The reset forgets every side and crew assignment before it deletes a ship, and lets go of every block.
         rig.runtime.abort("the test");
         rig.until(MatchState.IDLE, MatchDefinition.RESET_WATCHDOG_TICKS);
         assertEquals(0, sides.ships());
         assertEquals(0, sides.crew());
-        assertFalse(rule.guards(site.dimension(), pad));
+        assertFalse(rule.guards(PlacedBlock.host(site.dimension(), pad)));
         assertTrue(rig.runtime.lastProblems().isEmpty(), rig.runtime.lastProblems().toString());
     }
 

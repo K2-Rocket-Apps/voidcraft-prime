@@ -65,6 +65,7 @@ import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.PlacedBlock;
 import dev.voidcraft.model.space.ShipBlockSite;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldAabb;
@@ -3095,9 +3096,9 @@ public final class VsShipAdapter {
         }
 
         @Override
-        public Optional<ShipBlockSite> shipOwningPlacedBlock(DimensionKey dimension, BlockCell placement) {
-            Objects.requireNonNull(dimension, "dimension");
-            Objects.requireNonNull(placement, "placement");
+        public Optional<ShipBlockSite> shipOwningPlacedBlock(PlacedBlock block) {
+            DimensionKey dimension = block.world();
+            BlockCell placement = block.cell();
             ServerLevel level = levelOf(dimension);
             if (level == null) {
                 return Optional.empty();
@@ -3118,7 +3119,8 @@ public final class VsShipAdapter {
                 return Optional.empty();
             }
             VsShipRecord record = byEngineId.get(managed.getId());
-            if (record == null || record.state() != ShipLifecycleState.ACTIVE) {
+            if (record == null || record.state() != ShipLifecycleState.ACTIVE
+                    || block.ship().isPresent() && !block.ship().orElseThrow().equals(record.handle())) {
                 // The port promises ACTIVE ships only, exactly as shipManagingChunkAt does. A ship
                 // the adapter has discovered but not yet promoted is not one a caller may bind to.
                 return Optional.empty();

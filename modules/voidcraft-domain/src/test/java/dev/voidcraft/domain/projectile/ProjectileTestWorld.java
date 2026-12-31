@@ -23,6 +23,7 @@ import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.PlacedBlock;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.ShipBlockSite;
 import dev.voidcraft.model.space.ShipFrame;
@@ -189,7 +190,7 @@ final class ProjectileTestWorld implements ShipDirectory, ShipStatePort, ShipLoc
     }
 
     @Override
-    public Optional<ShipBlockSite> shipOwningPlacedBlock(DimensionKey dimension, BlockCell placement) {
+    public Optional<ShipBlockSite> shipOwningPlacedBlock(PlacedBlock block) {
         throw new UnsupportedOperationException("not needed by ProjectileSystemTest");
     }
 

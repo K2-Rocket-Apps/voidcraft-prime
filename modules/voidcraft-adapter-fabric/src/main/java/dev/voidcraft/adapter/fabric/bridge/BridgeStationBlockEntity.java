@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.bridge;
 
+import dev.voidcraft.adapter.fabric.space.PlacedBlocks;
 import dev.voidcraft.application.station.PhysicalStationHost;
 import dev.voidcraft.application.station.StationGateway;
 import dev.voidcraft.model.actor.ActorKey;
@@ -8,7 +9,7 @@ import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.firecontrol.FireMount;
 import dev.voidcraft.model.firecontrol.FireRefusal;
 import dev.voidcraft.model.space.BlockCell;
-import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.PlacedBlock;
 import dev.voidcraft.model.station.CommandAcknowledgement;
 import dev.voidcraft.model.station.CommandEnvelope;
 import dev.voidcraft.model.station.CommandPayload;
@@ -598,7 +599,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         leavePendingSeats(serverLevel, false);
         BridgeStationBridge.gateway().ifPresentOrElse(gateway -> {
             TickStamp now = tick(serverLevel);
-            StationBinding binding = host.bind(gateway, dimensionOf(serverLevel), cellOf(pos), now);
+            StationBinding binding = host.bind(gateway, PlacedBlocks.at(serverLevel, pos), now);
             BridgeStationDiagnostics.reportBinding(role, serverLevel, pos, binding);
             // An operator sitting at this console is the activity the lease timeout measures, so
             // this is what reports it. Without it the lease lapses five seconds after the last
@@ -606,7 +607,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             host.holdSeats(gateway, now);
             // ADR-0170 A7: a warp moves the ship and ends every session aboard; whoever still has this console open
             // (or sits in this chair) has it back once they are placed aboard.
-            host.reseatCarried(gateway, dimensionOf(serverLevel), cellOf(pos), now,
+            host.reseatCarried(gateway, PlacedBlocks.at(serverLevel, pos), now,
                     actor -> attends(serverLevel, actor)).forEach(actor -> LOGGER.info(
                             "RESEATED {} at the {} after the ship moved", actor, role.path()));
             drainSelection(gateway, serverLevel, now);
@@ -632,7 +633,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         if (queue.pending() == 0) {
             return;
         }
-        Optional<ShipHandle> handle = host.shipHandle(gateway, dimensionOf(serverLevel), cellOf(worldPosition));
+        Optional<ShipHandle> handle = host.shipHandle(gateway, PlacedBlocks.at(serverLevel, worldPosition));
         for (ConsoleSelection.Pending pending : queue.drain()) {
             if (handle.isEmpty() || host.station().isEmpty()) {
                 continue;
@@ -1054,7 +1055,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         if (gateway == null || session.isEmpty()) {
             return Optional.empty();
         }
-        Optional<ShipHandle> handle = host.shipHandle(gateway, dimensionOf(serverLevel), cellOf(worldPosition));
+        Optional<ShipHandle> handle = host.shipHandle(gateway, PlacedBlocks.at(serverLevel, worldPosition));
         if (handle.isEmpty()) {
             return Optional.empty();
         }
@@ -1092,7 +1093,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         if (level == null) {
             return Optional.empty();
         }
-        return gateway.standFrom(dimensionOf(level), cellOf(worldPosition), facingX, facingZ);
+        return gateway.standFrom(PlacedBlocks.at(level, worldPosition), facingX, facingZ);
     }
 
     /** Each page's words for a chair with somebody in it (ADR-0130 D5); nothing at all while it is empty. */
@@ -1152,8 +1153,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
                     Component.translatable("message.voidcraft.console.no_runtime"), true);
             return StationSeat.refused(dev.voidcraft.model.station.StationSeatDisposition.NOT_BOUND);
         }
-        DimensionKey dimension = dimensionOf(serverLevel);
-        BlockCell placement = cellOf(worldPosition);
+        PlacedBlock block = PlacedBlocks.at(serverLevel, worldPosition);
         TickStamp now = tick(serverLevel);
         // Bind before seating rather than trusting the last tick's outcome. A console that has been
         // working for an hour reports NO_OWNING_SHIP for the one tick its ship spends unloaded or
@@ -1161,7 +1161,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         // working console a silent no-op — the exact symptom this whole path exists to remove. The
         // seat path already re-resolves the ship for its own reasons, so this adds one binding
         // attempt to an interaction that happens when a player presses a button.
-        StationBinding binding = host.bind(gateway, dimension, placement, now);
+        StationBinding binding = host.bind(gateway, block, now);
         BridgeStationDiagnostics.reportBinding(role, serverLevel, worldPosition, binding);
 
         ActorKey actor = ActorKeys.fromUuid(player.getUUID());
@@ -1169,7 +1169,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         // to take it back. A console it does not hold that it gave up anyway (a kept course) says it stood down.
         // Only those two roles: an Engineering console of the same ship holds nothing for ENGAGE ALL to give back.
         boolean engaged = (role.equals(StationRoles.HELM) || role.equals(StationRoles.TACTICAL)) && engageActive();
-        StationSeat seat = host.seat(gateway, actor, dimension, placement, now);
+        StationSeat seat = host.seat(gateway, actor, block, now);
         BridgeStationDiagnostics.reportSeat(role, serverLevel, worldPosition, seat);
         if (seat.isSeated() && engaged && engageActive()) {
             serverPlayer.displayClientMessage(
@@ -1375,7 +1375,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             return Optional.empty();
         }
         Optional<ShipHandle> handle = host.shipHandle(
-                gateway, dimensionOf(serverLevel), cellOf(worldPosition));
+                gateway, PlacedBlocks.at(serverLevel, worldPosition));
         if (handle.isEmpty()) {
             return Optional.empty();
         }
@@ -1751,7 +1751,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         if (gateway == null || session.isEmpty()) {
             return Optional.empty();
         }
-        Optional<ShipHandle> handle = host.shipHandle(gateway, dimensionOf(serverLevel), cellOf(worldPosition));
+        Optional<ShipHandle> handle = host.shipHandle(gateway, PlacedBlocks.at(serverLevel, worldPosition));
         if (handle.isEmpty()) {
             return Optional.empty();
         }
@@ -1792,7 +1792,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         if (gateway == null || session.isEmpty()) {
             return Optional.empty();
         }
-        Optional<ShipHandle> handle = host.shipHandle(gateway, dimensionOf(serverLevel), cellOf(worldPosition));
+        Optional<ShipHandle> handle = host.shipHandle(gateway, PlacedBlocks.at(serverLevel, worldPosition));
         if (handle.isEmpty()) {
             return Optional.empty();
         }
@@ -1825,7 +1825,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         if (gateway == null || session.isEmpty()) {
             return Optional.empty();
         }
-        Optional<ShipHandle> handle = host.shipHandle(gateway, dimensionOf(serverLevel), cellOf(worldPosition));
+        Optional<ShipHandle> handle = host.shipHandle(gateway, PlacedBlocks.at(serverLevel, worldPosition));
         if (handle.isEmpty()) {
             return Optional.empty();
         }
@@ -1863,7 +1863,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         if (gateway == null || session.isEmpty()) {
             return Optional.empty();
         }
-        Optional<ShipHandle> handle = host.shipHandle(gateway, dimensionOf(serverLevel), cellOf(worldPosition));
+        Optional<ShipHandle> handle = host.shipHandle(gateway, PlacedBlocks.at(serverLevel, worldPosition));
         if (handle.isEmpty()) {
             return Optional.empty();
         }
@@ -1902,7 +1902,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         if (gateway == null || session.isEmpty()) {
             return Optional.empty();
         }
-        Optional<ShipHandle> handle = host.shipHandle(gateway, dimensionOf(serverLevel), cellOf(worldPosition));
+        Optional<ShipHandle> handle = host.shipHandle(gateway, PlacedBlocks.at(serverLevel, worldPosition));
         boolean running = engageActive();
         if (handle.isEmpty() || running == engage) {
             return Optional.empty();
@@ -1927,7 +1927,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         if (session.isEmpty() || gateway == null || !(level instanceof ServerLevel serverLevel)) {
             return false;
         }
-        return host.shipHandle(gateway, dimensionOf(serverLevel), cellOf(worldPosition))
+        return host.shipHandle(gateway, PlacedBlocks.at(serverLevel, worldPosition))
                 .filter(handle -> designatesSomething(session.get(), handle)).isPresent();
     }
 
@@ -2580,7 +2580,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         if (gateway == null || session.isEmpty()) {
             return Optional.empty();
         }
-        Optional<ShipHandle> handle = host.shipHandle(gateway, dimensionOf(serverLevel), cellOf(worldPosition));
+        Optional<ShipHandle> handle = host.shipHandle(gateway, PlacedBlocks.at(serverLevel, worldPosition));
         if (handle.isEmpty()) {
             return Optional.empty();
         }
@@ -2614,27 +2614,10 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         }
         leavePendingSeats(serverLevel, true);
         BridgeStationBridge.gateway().ifPresent(gateway -> host.unbind(
-                gateway, dimensionOf(serverLevel), cellOf(worldPosition), tick(serverLevel)));
+                gateway, PlacedBlocks.at(serverLevel, worldPosition), tick(serverLevel)));
     }
 
     private TickStamp tick(ServerLevel level) {
         return BridgeStationBridge.simulationTick(level.getServer().getTickCount());
-    }
-
-    /**
-     * This block's position as the ship-local cell the station registry indexes by.
-     *
-     * <p>No conversion, and that is the point rather than an omission: a level stores a ship's
-     * blocks in the ship's own authoring space, so a block entity aboard a ship already holds a
-     * ship-local coordinate. Whether that identity holds is the adapter's statement to make, and
-     * it makes it by answering {@code shipOwningPlacedBlock} with the cell as well as the ship.
-     */
-    private static BlockCell cellOf(BlockPos pos) {
-        return new BlockCell(pos.getX(), pos.getY(), pos.getZ());
-    }
-
-    private static DimensionKey dimensionOf(Level level) {
-        var key = level.dimension().location();
-        return new DimensionKey(key.getNamespace(), key.getPath());
     }
 }

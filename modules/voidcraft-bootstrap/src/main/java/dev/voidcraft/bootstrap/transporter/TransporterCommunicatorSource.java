@@ -1,5 +1,6 @@
 package dev.voidcraft.bootstrap.transporter;
 
+import dev.voidcraft.adapter.fabric.space.PlacedBlocks;
 import dev.voidcraft.adapter.fabric.transporter.CommunicatorItem;
 import dev.voidcraft.adapter.fabric.transporter.TransporterCommunicators;
 import dev.voidcraft.adapter.fabric.transporter.TransporterIds;
@@ -12,8 +13,6 @@ import dev.voidcraft.domain.ship.ShipLocatorPort;
 import dev.voidcraft.domain.transporter.CommunicatorRegistry;
 import dev.voidcraft.domain.transporter.TransportRecallService;
 import dev.voidcraft.model.ship.ShipKey;
-import dev.voidcraft.model.space.BlockCell;
-import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ShipBlockSite;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.transporter.TransportFaultCode;
@@ -25,7 +24,6 @@ import java.util.function.Function;
 import java.util.function.LongSupplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -96,11 +94,8 @@ public final class TransporterCommunicatorSource implements TransporterCommunica
 
     @Override
     public TransporterCommunicators.Reply pair(ServerPlayer player, ItemStack stack, ServerLevel level, BlockPos core) {
-        ResourceLocation location = level.dimension().location();
         boolean coreBlock = TransporterIds.isCore(level.getBlockState(core).getBlock());
-        Optional<ShipBlockSite> site = locator.shipOwningPlacedBlock(
-                new DimensionKey(location.getNamespace(), location.getPath()),
-                new BlockCell(core.getX(), core.getY(), core.getZ()));
+        Optional<ShipBlockSite> site = locator.shipOwningPlacedBlock(PlacedBlocks.at(level, core));
         Optional<WorldPoint> world = site.flatMap(coreWorld);
         WorldPoint eye = new WorldPoint(player.getX(), player.getEyeY(), player.getZ());
         boolean withinReach = world.isPresent() && CommunicatorReach.within(eye, world.get(),
@@ -189,10 +184,7 @@ public final class TransporterCommunicatorSource implements TransporterCommunica
     @Override
     public TransporterCommunicators.Reply recharge(ServerPlayer player, ItemStack stack, ServerLevel level,
             BlockPos console) {
-        ResourceLocation location = level.dimension().location();
-        Optional<ShipBlockSite> site = locator.shipOwningPlacedBlock(
-                new DimensionKey(location.getNamespace(), location.getPath()),
-                new BlockCell(console.getX(), console.getY(), console.getZ()));
+        Optional<ShipBlockSite> site = locator.shipOwningPlacedBlock(PlacedBlocks.at(level, console));
         if (site.isEmpty()) {
             return reply("voidcraft.transporter.communicator.console_unpowered");
         }

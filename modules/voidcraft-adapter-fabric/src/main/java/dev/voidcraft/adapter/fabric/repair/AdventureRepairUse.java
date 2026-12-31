@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.repair;
 
+import dev.voidcraft.adapter.fabric.space.PlacedBlocks;
 import java.util.Optional;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.minecraft.server.level.ServerPlayer;
@@ -36,11 +37,13 @@ public final class AdventureRepairUse {
             }
             Optional<dev.voidcraft.model.repair.RepairToolId> tool = RepairToolItem.toolOf(
                     server.getMainHandItem());
-            if (tool.isEmpty() || !RepairInteractionBridge.hasTaskAt(server, hit.getBlockPos(), hit.getDirection(),
+            if (tool.isEmpty() || !RepairInteractionBridge.hasTaskAt(server,
+                        PlacedBlocks.at(level, hit.getBlockPos()), hit.getDirection(),
                     tool.orElseThrow())) {
                 return InteractionResult.PASS;
             }
-            return RepairInteractionBridge.submit(server, hit.getBlockPos(), hit.getDirection(), tool.orElseThrow())
+            return RepairInteractionBridge.submit(server,
+                        PlacedBlocks.at(level, hit.getBlockPos()), hit.getDirection(), tool.orElseThrow())
                     ? InteractionResult.CONSUME
                     : InteractionResult.PASS;
         });

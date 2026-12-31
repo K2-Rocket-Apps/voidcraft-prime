@@ -1,6 +1,7 @@
 package dev.voidcraft.bootstrap.drone;
 
 import dev.voidcraft.adapter.fabric.drone.DroneBayControllerBlock;
+import dev.voidcraft.adapter.fabric.space.PlacedBlocks;
 import dev.voidcraft.bootstrap.ownership.SurvivalOwnershipHost;
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
 import dev.voidcraft.domain.component.ComponentRegistry;
@@ -15,7 +16,6 @@ import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.drone.DroneFleetSnapshot;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
-import dev.voidcraft.model.space.DimensionKey;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -38,9 +38,7 @@ public record SurvivalDroneBays(ShipLocatorPort locator, ShipBlockPort blocks, C
 
     private String commission(ServerPlayer crew, BlockPos pos) {
         var level = crew.serverLevel();
-        var key = level.dimension().location();
-        var source = locator.shipOwningPlacedBlock(new DimensionKey(key.getNamespace(), key.getPath()),
-                new BlockCell(pos.getX(), pos.getY(), pos.getZ())).orElse(null);
+        var source = locator.shipOwningPlacedBlock(PlacedBlocks.at(level, pos)).orElse(null);
         if (source == null) {
             return "Assemble and claim the ship before commissioning its repair bay.";
         }

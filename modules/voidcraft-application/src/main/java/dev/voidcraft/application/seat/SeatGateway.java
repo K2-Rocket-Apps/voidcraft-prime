@@ -7,8 +7,8 @@ import dev.voidcraft.model.block.BlockSample;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.space.BlockCell;
-import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.PlacedBlock;
 import dev.voidcraft.model.space.ShipBlockSite;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.thread.CalledOn;
@@ -60,19 +60,17 @@ public final class SeatGateway {
     /**
      * Where a player sitting in a chair stands up.
      *
-     * @param dimension the chair's level's dimension
-     * @param placement where the level stores the chair's lower half
+     * @param block the stored position and its owning level
      * @param facingX the chair's facing, ship-local x: -1, 0 or 1
      * @param facingZ the chair's facing, ship-local z: -1, 0 or 1
      * @return where to put them, empty when the chair is no longer aboard a live ship
      */
-    public Optional<SeatStand> standFrom(DimensionKey dimension, BlockCell placement, int facingX, int facingZ) {
-        Objects.requireNonNull(dimension, "dimension");
-        Objects.requireNonNull(placement, "placement");
+    public Optional<SeatStand> standFrom(PlacedBlock block, int facingX, int facingZ) {
+        Objects.requireNonNull(block, "block");
         if (Math.abs(facingX) + Math.abs(facingZ) != 1) {
             throw new IllegalArgumentException("a chair faces one horizontal axis");
         }
-        Optional<ShipBlockSite> site = locator.shipOwningPlacedBlock(dimension, placement);
+        Optional<ShipBlockSite> site = locator.shipOwningPlacedBlock(block);
         if (site.isEmpty()) {
             return Optional.empty();
         }

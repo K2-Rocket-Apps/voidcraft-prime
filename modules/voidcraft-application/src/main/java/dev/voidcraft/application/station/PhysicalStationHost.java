@@ -5,7 +5,7 @@ import dev.voidcraft.model.automation.EngagementRules;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
-import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.PlacedBlock;
 import dev.voidcraft.model.space.ShipBlockSite;
 import dev.voidcraft.model.station.CommandAcknowledgement;
 import dev.voidcraft.model.station.CommandEnvelope;
@@ -87,16 +87,15 @@ public final class PhysicalStationHost {
      * Re-derives this console's binding for the current tick.
      *
      * @param gateway the station gateway
-     * @param dimension the dimension the console's level belongs to
-     * @param placement the position the level stores the console block at
+     * @param block the stored position and its owning level
      * @param tick the current tick
      * @return the binding, or the named reason there is not one
      */
     public StationBinding bind(
-            StationGateway gateway, DimensionKey dimension, BlockCell placement, TickStamp tick) {
+            StationGateway gateway, PlacedBlock block, TickStamp tick) {
         Objects.requireNonNull(gateway, "gateway");
         StationBinding binding =
-                gateway.bindPlacedStation(dimension, placement, role, sharing, tick);
+                gateway.bindPlacedStation(block, role, sharing, tick);
         station = binding.station();
         return binding;
     }
@@ -128,16 +127,14 @@ public final class PhysicalStationHost {
      *
      * @param gateway the station gateway
      * @param actor the interacting operator
-     * @param dimension the dimension the console's level belongs to
-     * @param placement the position the level stores the console block at
+     * @param block the stored position and its owning level
      * @param tick the current tick
      * @return what happened, including the protocol's own refusal when it refused
      */
     public StationSeat seat(
             StationGateway gateway,
             ActorKey actor,
-            DimensionKey dimension,
-            BlockCell placement,
+            PlacedBlock block,
             TickStamp tick) {
         Objects.requireNonNull(gateway, "gateway");
         Objects.requireNonNull(actor, "actor");
@@ -146,7 +143,7 @@ public final class PhysicalStationHost {
         if (bound.isEmpty()) {
             return StationSeat.refused(StationSeatDisposition.NOT_BOUND);
         }
-        Optional<ShipBlockSite> site = gateway.siteOfPlacedBlock(dimension, placement);
+        Optional<ShipBlockSite> site = gateway.siteOfPlacedBlock(block);
         if (site.isEmpty() || !site.get().ship().ship().equals(bound.get().ship())) {
             // Either the ship went away between the last tick and this interaction, or the block
             // now belongs to a different ship than the one it is bound to. Neither is a session
@@ -358,18 +355,17 @@ public final class PhysicalStationHost {
      * else has the console by now.
      *
      * @param gateway the station gateway
-     * @param dimension the dimension the console's level belongs to
-     * @param placement the position the level stores the console block at
+     * @param block the stored position and its owning level
      * @param tick the current tick, after this tick's {@link #bind} and {@link #holdSeats}
      * @param attending whether an operator still has this console open
      * @return the operators seated again
      */
-    public List<ActorKey> reseatCarried(StationGateway gateway, DimensionKey dimension, BlockCell placement,
+    public List<ActorKey> reseatCarried(StationGateway gateway, PlacedBlock block,
             TickStamp tick, Predicate<ActorKey> attending) {
         if (sessions.isEmpty() && heldAboard.isEmpty()) {
             return List.of();
         }
-        Optional<ShipHandle> now = shipHandle(gateway, dimension, placement);
+        Optional<ShipHandle> now = shipHandle(gateway, block);
         if (now.isEmpty()) {
             return List.of();
         }
@@ -384,7 +380,7 @@ public final class PhysicalStationHost {
                 forgetAboard(actor);
                 continue;
             }
-            StationSeat again = seat(gateway, actor, dimension, placement, tick);
+            StationSeat again = seat(gateway, actor, block, tick);
             if (again.isSeated()) {
                 reseated.add(actor);
             } else if (again.refusal().filter(StationFaultCode.NO_CONTROL_LEASE::equals).isPresent()) {
@@ -418,14 +414,13 @@ public final class PhysicalStationHost {
      * The live handle of the ship this console is aboard, for a command that must name one.
      *
      * @param gateway the station gateway
-     * @param dimension the dimension the console's level belongs to
-     * @param placement the position the level stores the console block at
+     * @param block the stored position and its owning level
      * @return the handle, empty when no active ship owns this block
      */
     public Optional<ShipHandle> shipHandle(
-            StationGateway gateway, DimensionKey dimension, BlockCell placement) {
+            StationGateway gateway, PlacedBlock block) {
         Objects.requireNonNull(gateway, "gateway");
-        return gateway.siteOfPlacedBlock(dimension, placement).map(ShipBlockSite::ship);
+        return gateway.siteOfPlacedBlock(block).map(ShipBlockSite::ship);
     }
 
     /**
@@ -498,16 +493,15 @@ public final class PhysicalStationHost {
      * player response to a console that is not working — breaking it.
      *
      * @param gateway the station gateway
-     * @param dimension the dimension the console's level belongs to
-     * @param placement the position the level stored the console block at
+     * @param block the stored position and its owning level
      * @param tick the current tick
      * @return what was unbound, empty when this console's cell carried no station of its own
      */
     public Optional<StationDescriptor> unbind(
-            StationGateway gateway, DimensionKey dimension, BlockCell placement, TickStamp tick) {
+            StationGateway gateway, PlacedBlock block, TickStamp tick) {
         Objects.requireNonNull(gateway, "gateway");
         Objects.requireNonNull(tick, "tick");
-        Optional<StationDescriptor> target = resolveOwnStation(gateway, dimension, placement);
+        Optional<StationDescriptor> target = resolveOwnStation(gateway, block);
         // Release before unbinding so a seated operator's lease ends through the ordinary path
         // rather than only through StationProtocol.onStationUnbound's sweep, and so this console
         // stops answering sessionOf for a seat that no longer exists.
@@ -527,12 +521,12 @@ public final class PhysicalStationHost {
      * bound, and the registry outlives the ship's loaded state.
      */
     private Optional<StationDescriptor> resolveOwnStation(
-            StationGateway gateway, DimensionKey dimension, BlockCell placement) {
-        Optional<StationDescriptor> atCell = gateway.siteOfPlacedBlock(dimension, placement)
+            StationGateway gateway, PlacedBlock block) {
+        Optional<StationDescriptor> atCell = gateway.siteOfPlacedBlock(block)
                 .flatMap(site -> gateway.stationAt(site.ship().ship(), site.cell()));
         Optional<StationDescriptor> candidate = atCell.isPresent() ? atCell : station;
         return candidate.filter(descriptor -> descriptor.role().equals(role)
                 && descriptor.sharing() == sharing
-                && descriptor.cell().equals(placement));
+                && descriptor.cell().equals(block.cell()));
     }
 }

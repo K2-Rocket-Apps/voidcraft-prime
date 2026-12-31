@@ -15,8 +15,8 @@ import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.space.BlockCell;
-import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.PlacedBlock;
 import dev.voidcraft.model.space.ShipBlockSite;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
@@ -101,13 +101,11 @@ public final class TurboliftGateway {
     /**
      * The car at a pad a player used.
      *
-     * @param dimension the level's dimension
-     * @param placement where the level stores the used block
+     * @param block the stored position and its owning level
      * @return the car, empty when the block is not a pad of an active ship
      */
-    public Optional<TurboliftCar> carAt(DimensionKey dimension, BlockCell placement) {
-        Optional<ShipBlockSite> site = locator.shipOwningPlacedBlock(
-                Objects.requireNonNull(dimension, "dimension"), Objects.requireNonNull(placement, "placement"));
+    public Optional<TurboliftCar> carAt(PlacedBlock block) {
+        Optional<ShipBlockSite> site = locator.shipOwningPlacedBlock(block);
         if (site.isEmpty()) {
             return Optional.empty();
         }
@@ -116,7 +114,7 @@ public final class TurboliftGateway {
         if (directory.padAt(ship.ship(), cell).isEmpty()) {
             return Optional.empty();
         }
-        List<TurboliftStop> stops = directory.stops(ship.ship(), dimension, cell);
+        List<TurboliftStop> stops = directory.stops(ship.ship(), block.world(), cell);
         return stops.stream()
                 .filter(stop -> stop.cell().equals(cell))
                 .findFirst()
@@ -128,13 +126,11 @@ public final class TurboliftGateway {
      * proximity verdict, and with their feet on its top in the ship's own frame.
      *
      * @param rider the rider
-     * @param dimension the level's dimension
-     * @param placement where the level stores the pad
+     * @param block the stored position and its owning level
      * @return true when they are standing on it
      */
-    public boolean standingOn(TurboliftRider rider, DimensionKey dimension, BlockCell placement) {
-        Optional<ShipBlockSite> site = locator.shipOwningPlacedBlock(
-                Objects.requireNonNull(dimension, "dimension"), Objects.requireNonNull(placement, "placement"));
+    public boolean standingOn(TurboliftRider rider, PlacedBlock block) {
+        Optional<ShipBlockSite> site = locator.shipOwningPlacedBlock(block);
         return site.isPresent() && reachFault(Objects.requireNonNull(rider, "rider"), site.orElseThrow()).isEmpty();
     }
 
@@ -142,18 +138,16 @@ public final class TurboliftGateway {
      * Rides from one pad to a stop.
      *
      * @param rider the rider, where the server has them
-     * @param dimension the level's dimension
-     * @param placement where the level stores the pad ridden from
+     * @param block the stored position and its owning level
      * @param destinationPad the destination pad's component key, one the car listed
      * @param tick the server tick now
      * @return where the rider goes, or why not
      */
-    public TurboliftRide ride(TurboliftRider rider, DimensionKey dimension, BlockCell placement, long destinationPad,
+    public TurboliftRide ride(TurboliftRider rider, PlacedBlock block, long destinationPad,
             long tick) {
         Objects.requireNonNull(rider, "rider");
         ActorKey actor = rider.actor();
-        Optional<ShipBlockSite> found = locator.shipOwningPlacedBlock(
-                Objects.requireNonNull(dimension, "dimension"), Objects.requireNonNull(placement, "placement"));
+        Optional<ShipBlockSite> found = locator.shipOwningPlacedBlock(block);
         if (found.isEmpty()) {
             return refused(TurboliftFault.NOT_A_PAD);
         }
@@ -176,7 +170,7 @@ public final class TurboliftGateway {
         if (last != null && tick >= last && tick - last < COOLDOWN_TICKS) {
             return refused(TurboliftFault.COOLING_DOWN);
         }
-        Optional<TurboliftStop> destination = directory.stops(ship.ship(), dimension, site.cell()).stream()
+        Optional<TurboliftStop> destination = directory.stops(ship.ship(), block.world(), site.cell()).stream()
                 .filter(stop -> stop.padKey() == destinationPad)
                 .findFirst();
         if (destination.isEmpty()) {

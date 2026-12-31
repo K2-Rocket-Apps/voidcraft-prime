@@ -54,6 +54,7 @@ import dev.voidcraft.model.space.BlockFacing;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.PlacedBlock;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
@@ -360,8 +361,9 @@ class EngageAllIntegrationTest {
                         dev.voidcraft.model.station.ControlSharing.EXCLUSIVE);
         BlockCell cell = centres.get(hunter).offset(-1, 1, -3);
         harness.world.placeActor(hunter, CREW, cell);
-        console.bind(harness.stationGateway, FakeShipWorld.OVERWORLD, cell, harness.tick());
-        var watching = console.seat(harness.stationGateway, CREW, FakeShipWorld.OVERWORLD, cell, harness.tick());
+        console.bind(harness.stationGateway, PlacedBlock.host(FakeShipWorld.OVERWORLD, cell), harness.tick());
+        var watching = console.seat(harness.stationGateway, CREW,
+                PlacedBlock.host(FakeShipWorld.OVERWORLD, cell), harness.tick());
         assertTrue(watching.isSeated(), watching.toString());
         SessionKey back = watching.session().orElseThrow();
         assertTrue(harness.stationGateway.leaseOf(back).isEmpty(), "watching, not holding the controls");
@@ -821,15 +823,18 @@ class EngageAllIntegrationTest {
             this.ship = ship;
             this.station = station;
             this.host = new PhysicalStationHost(station.role(), station.sharing());
-            host.bind(harness.stationGateway, FakeShipWorld.OVERWORLD, station.cell(), harness.tick());
+            host.bind(harness.stationGateway,
+                    PlacedBlock.host(FakeShipWorld.OVERWORLD, station.cell()), harness.tick());
             consoles.add(this);
         }
 
         /** A player right-clicks the console: {@code onUse}. */
         StationSeat sit(ActorKey actor) {
             harness.world.placeActor(ship, actor, station.cell());
-            host.bind(harness.stationGateway, FakeShipWorld.OVERWORLD, station.cell(), harness.tick());
-            return host.seat(harness.stationGateway, actor, FakeShipWorld.OVERWORLD, station.cell(), harness.tick());
+            host.bind(harness.stationGateway,
+                    PlacedBlock.host(FakeShipWorld.OVERWORLD, station.cell()), harness.tick());
+            return host.seat(harness.stationGateway, actor,
+                    PlacedBlock.host(FakeShipWorld.OVERWORLD, station.cell()), harness.tick());
         }
 
         /** The player's menu closes: {@code onMenuClosed}. */

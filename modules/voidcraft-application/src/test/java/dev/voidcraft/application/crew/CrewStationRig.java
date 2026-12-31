@@ -26,6 +26,7 @@ import dev.voidcraft.model.repair.RepairToolId;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.PlacedBlock;
 import dev.voidcraft.model.station.CommandAcknowledgement;
 import dev.voidcraft.model.station.CommandPayload;
 import dev.voidcraft.model.station.CommandTarget;
@@ -132,7 +133,7 @@ final class CrewStationRig {
 
     private StationDescriptor bind(BlockCell cell, dev.voidcraft.model.station.StationRole role,
             ControlSharing sharing) {
-        return gateway.bindPlacedStation(world.frameOf(ship).dimension(), cell, role, sharing, now()).station()
+        return gateway.bindPlacedStation(PlacedBlock.host(world.frameOf(ship).dimension(), cell), role, sharing, now()).station()
                 .orElseThrow();
     }
 

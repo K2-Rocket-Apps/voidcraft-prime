@@ -29,7 +29,7 @@ import dev.voidcraft.model.ship.ShipKinematics;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.DimensionKey;
-import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.PlacedBlock;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.ShipBlockSite;
 import dev.voidcraft.model.space.ShipFrame;
@@ -214,7 +214,9 @@ class PhysicalStationBindingTest {
         }
 
         @Override
-        public Optional<ShipBlockSite> shipOwningPlacedBlock(DimensionKey dimension, BlockCell placement) {
+        public Optional<ShipBlockSite> shipOwningPlacedBlock(PlacedBlock block) {
+            DimensionKey dimension = block.world();
+            BlockCell placement = block.cell();
             if (!dimension.equals(OVERWORLD) || !CLAIM.contains(placement)) {
                 return Optional.empty();
             }
@@ -260,10 +262,10 @@ class PhysicalStationBindingTest {
         PhysicalStationHost helm =
                 new PhysicalStationHost(StationRoles.HELM, ControlSharing.EXCLUSIVE);
         worldSpaceLookups = 0;
-        helm.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp());
-        helm.seat(gateway, PILOT, OVERWORLD, CONSOLE_CELL, stamp());
+        helm.bind(gateway, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp());
+        helm.seat(gateway, PILOT, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp());
         helm.leave(gateway, PILOT, stamp());
-        helm.unbind(gateway, OVERWORLD, CONSOLE_CELL, stamp());
+        helm.unbind(gateway, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp());
 
         // This is the assertion that bites. The shipped implementation reached the world-space
         // locator for every one of those calls; a re-introduction of that path fails here even if
@@ -279,7 +281,7 @@ class PhysicalStationBindingTest {
         PhysicalStationHost helm =
                 new PhysicalStationHost(StationRoles.HELM, ControlSharing.EXCLUSIVE);
 
-        StationBinding binding = helm.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp());
+        StationBinding binding = helm.bind(gateway, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp());
         assertEquals(StationBindingDiagnosis.BOUND, binding.diagnosis());
         StationDescriptor station = binding.station().orElseThrow();
         assertEquals(StationRoles.HELM, station.role());
@@ -288,7 +290,7 @@ class PhysicalStationBindingTest {
 
         // What a right-click does. Seated means the block entity calls openMenu; everything else
         // means it returns false and opens nothing.
-        StationSeat seat = helm.seat(gateway, PILOT, OVERWORLD, CONSOLE_CELL, stamp());
+        StationSeat seat = helm.seat(gateway, PILOT, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp());
         assertEquals(StationSeatDisposition.SEATED, seat.disposition());
         assertTrue(seat.isSeated(),
                 "SEATED is the exact disposition BridgeStationBlockEntity.onUse opens the menu on;"
@@ -314,13 +316,13 @@ class PhysicalStationBindingTest {
         PhysicalStationHost engineering =
                 new PhysicalStationHost(StationRoles.ENGINEERING, ControlSharing.SHARED);
 
-        StationBinding binding = engineering.bind(gateway, OVERWORLD, ENGINEERING_CELL, stamp());
+        StationBinding binding = engineering.bind(gateway, PlacedBlock.host(OVERWORLD, ENGINEERING_CELL), stamp());
         assertEquals(StationBindingDiagnosis.BOUND, binding.diagnosis());
         StationDescriptor station = binding.station().orElseThrow();
         assertEquals(StationRoles.ENGINEERING, station.role());
         assertEquals(ENGINEERING_CELL, station.cell());
 
-        StationSeat seat = engineering.seat(gateway, PILOT, OVERWORLD, ENGINEERING_CELL, stamp());
+        StationSeat seat = engineering.seat(gateway, PILOT, PlacedBlock.host(OVERWORLD, ENGINEERING_CELL), stamp());
         assertEquals(StationSeatDisposition.SEATED, seat.disposition());
         List<ControlLease> leases = protocol.leasesAt(station.id());
         assertEquals(1, leases.size());
@@ -328,7 +330,7 @@ class PhysicalStationBindingTest {
 
         // The command surface the Engineering buttons use resolves the same live handle.
         assertEquals(Optional.of(ship),
-                engineering.shipHandle(gateway, OVERWORLD, ENGINEERING_CELL));
+                engineering.shipHandle(gateway, PlacedBlock.host(OVERWORLD, ENGINEERING_CELL)));
     }
 
     @Test
@@ -342,13 +344,13 @@ class PhysicalStationBindingTest {
         PhysicalStationHost tactical =
                 new PhysicalStationHost(StationRoles.TACTICAL, ControlSharing.SHARED);
 
-        StationBinding binding = tactical.bind(gateway, OVERWORLD, TACTICAL_CELL, stamp());
+        StationBinding binding = tactical.bind(gateway, PlacedBlock.host(OVERWORLD, TACTICAL_CELL), stamp());
         assertEquals(StationBindingDiagnosis.BOUND, binding.diagnosis());
         StationDescriptor station = binding.station().orElseThrow();
         assertEquals(StationRoles.TACTICAL, station.role());
         assertEquals(TACTICAL_CELL, station.cell());
 
-        StationSeat seat = tactical.seat(gateway, PILOT, OVERWORLD, TACTICAL_CELL, stamp());
+        StationSeat seat = tactical.seat(gateway, PILOT, PlacedBlock.host(OVERWORLD, TACTICAL_CELL), stamp());
         assertEquals(StationSeatDisposition.SEATED, seat.disposition());
         SessionKey session = seat.session().orElseThrow();
         List<ControlLease> leases = protocol.leasesAt(station.id());
@@ -356,7 +358,7 @@ class PhysicalStationBindingTest {
         assertEquals(PILOT, leases.get(0).actor());
         assertEquals(session, leases.get(0).holder());
 
-        assertEquals(Optional.of(ship), tactical.shipHandle(gateway, OVERWORLD, TACTICAL_CELL),
+        assertEquals(Optional.of(ship), tactical.shipHandle(gateway, PlacedBlock.host(OVERWORLD, TACTICAL_CELL)),
                 "the command surface a Tactical console's buttons use resolves the same live handle");
 
         assertTrue(tactical.leave(gateway, PILOT, stamp()));
@@ -368,7 +370,7 @@ class PhysicalStationBindingTest {
     void aFreshHostAdoptsTheExistingTacticalBinding() {
         PhysicalStationHost original =
                 new PhysicalStationHost(StationRoles.TACTICAL, ControlSharing.SHARED);
-        StationDescriptor first = original.bind(gateway, OVERWORLD, TACTICAL_CELL, stamp())
+        StationDescriptor first = original.bind(gateway, PlacedBlock.host(OVERWORLD, TACTICAL_CELL), stamp())
                 .station().orElseThrow();
 
         // A chunk reload constructs a brand new block entity, and with it a brand new host,
@@ -376,13 +378,13 @@ class PhysicalStationBindingTest {
         // aFreshHostAdoptsTheExistingBinding proves for Helm.
         PhysicalStationHost reloaded =
                 new PhysicalStationHost(StationRoles.TACTICAL, ControlSharing.SHARED);
-        StationBinding adopted = reloaded.bind(gateway, OVERWORLD, TACTICAL_CELL, stamp());
+        StationBinding adopted = reloaded.bind(gateway, PlacedBlock.host(OVERWORLD, TACTICAL_CELL), stamp());
 
         assertEquals(StationBindingDiagnosis.ALREADY_BOUND, adopted.diagnosis());
         assertEquals(first.id(), adopted.station().orElseThrow().id(),
                 "the same station, not a second one bound beside it");
         assertEquals(1, stations.stationsOf(SHIP_KEY).size(), "no station accumulated");
-        assertTrue(reloaded.seat(gateway, PILOT, OVERWORLD, TACTICAL_CELL, stamp()).isSeated());
+        assertTrue(reloaded.seat(gateway, PILOT, PlacedBlock.host(OVERWORLD, TACTICAL_CELL), stamp()).isSeated());
     }
 
     @Test
@@ -390,7 +392,7 @@ class PhysicalStationBindingTest {
     void bindingSurvivesMovement() {
         PhysicalStationHost helm =
                 new PhysicalStationHost(StationRoles.HELM, ControlSharing.EXCLUSIVE);
-        StationDescriptor first = helm.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp())
+        StationDescriptor first = helm.bind(gateway, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp())
                 .station().orElseThrow();
 
         WorldPoint before = world.frame.toWorld(CONSOLE_CELL.centreInModel());
@@ -400,11 +402,11 @@ class PhysicalStationBindingTest {
                 "the console really is somewhere else in the world now");
 
         worldSpaceLookups = 0;
-        StationBinding after = helm.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp());
+        StationBinding after = helm.bind(gateway, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp());
         assertEquals(StationBindingDiagnosis.ALREADY_BOUND, after.diagnosis());
         assertEquals(first.id(), after.station().orElseThrow().id(),
                 "a ship-local cell does not move when the ship does, so the station is the same one");
-        assertTrue(helm.seat(gateway, PILOT, OVERWORLD, CONSOLE_CELL, stamp()).isSeated());
+        assertTrue(helm.seat(gateway, PILOT, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp()).isSeated());
         assertEquals(0, worldSpaceLookups,
                 "and it got there without asking where in the world the ship is");
     }
@@ -414,18 +416,18 @@ class PhysicalStationBindingTest {
     void bindingRecoversAfterTheRegistryIsCleared() {
         PhysicalStationHost helm =
                 new PhysicalStationHost(StationRoles.HELM, ControlSharing.EXCLUSIVE);
-        StationDescriptor first = helm.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp())
+        StationDescriptor first = helm.bind(gateway, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp())
                 .station().orElseThrow();
 
         // What a retirement — or a restart, which starts from an empty registry — leaves behind.
         stations.unbind(first.id(), stamp());
         assertTrue(gateway.stationAt(SHIP_KEY, CONSOLE_CELL).isEmpty());
 
-        StationBinding rebound = helm.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp());
+        StationBinding rebound = helm.bind(gateway, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp());
         assertEquals(StationBindingDiagnosis.BOUND, rebound.diagnosis());
         assertNotEquals(first.id(), rebound.station().orElseThrow().id(),
                 "a fresh station id, because the old one no longer exists");
-        assertTrue(helm.seat(gateway, PILOT, OVERWORLD, CONSOLE_CELL, stamp()).isSeated(),
+        assertTrue(helm.seat(gateway, PILOT, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp()).isSeated(),
                 "and the console works again without the block being replaced");
     }
 
@@ -436,11 +438,11 @@ class PhysicalStationBindingTest {
                 new PhysicalStationHost(StationRoles.HELM, ControlSharing.EXCLUSIVE);
         BlockCell inTheOrdinaryWorld = new BlockCell(12, 65, -40);
 
-        StationBinding binding = helm.bind(gateway, OVERWORLD, inTheOrdinaryWorld, stamp());
+        StationBinding binding = helm.bind(gateway, PlacedBlock.host(OVERWORLD, inTheOrdinaryWorld), stamp());
         assertEquals(StationBindingDiagnosis.NO_OWNING_SHIP, binding.diagnosis());
         assertFalse(binding.isBound());
 
-        StationSeat seat = helm.seat(gateway, PILOT, OVERWORLD, inTheOrdinaryWorld, stamp());
+        StationSeat seat = helm.seat(gateway, PILOT, PlacedBlock.host(OVERWORLD, inTheOrdinaryWorld), stamp());
         assertEquals(StationSeatDisposition.NOT_BOUND, seat.disposition());
     }
 
@@ -451,7 +453,7 @@ class PhysicalStationBindingTest {
                 new PhysicalStationHost(StationRoles.HELM, ControlSharing.EXCLUSIVE);
         world.withholdFrame();
 
-        StationBinding binding = helm.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp());
+        StationBinding binding = helm.bind(gateway, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp());
         assertEquals(StationBindingDiagnosis.SHIP_FRAME_UNAVAILABLE, binding.diagnosis());
         assertEquals(Optional.of(ship), binding.ship(),
                 "the ship was resolved; only its placement was not");
@@ -466,7 +468,7 @@ class PhysicalStationBindingTest {
 
         PhysicalStationHost helm =
                 new PhysicalStationHost(StationRoles.HELM, ControlSharing.EXCLUSIVE);
-        StationBinding binding = helm.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp());
+        StationBinding binding = helm.bind(gateway, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp());
 
         assertEquals(StationBindingDiagnosis.STATION_CELL_CONFLICT, binding.diagnosis());
         assertFalse(binding.isBound());
@@ -478,11 +480,11 @@ class PhysicalStationBindingTest {
     void leaseRefusalIsDiagnosed() {
         PhysicalStationHost helm =
                 new PhysicalStationHost(StationRoles.HELM, ControlSharing.EXCLUSIVE);
-        helm.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp());
-        assertTrue(helm.seat(gateway, PILOT, OVERWORLD, CONSOLE_CELL, stamp()).isSeated());
+        helm.bind(gateway, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp());
+        assertTrue(helm.seat(gateway, PILOT, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp()).isSeated());
 
         ActorKey stowaway = new ActorKey(77);
-        StationSeat refused = helm.seat(gateway, stowaway, OVERWORLD, CONSOLE_CELL, stamp());
+        StationSeat refused = helm.seat(gateway, stowaway, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp());
 
         assertEquals(StationSeatDisposition.LEASE_REFUSED, refused.disposition());
         assertTrue(refused.refusal().isPresent(), "the protocol's own fault code is carried out");
@@ -494,11 +496,11 @@ class PhysicalStationBindingTest {
     void breakingTheBlockUnbinds() {
         PhysicalStationHost helm =
                 new PhysicalStationHost(StationRoles.HELM, ControlSharing.EXCLUSIVE);
-        StationDescriptor station = helm.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp())
+        StationDescriptor station = helm.bind(gateway, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp())
                 .station().orElseThrow();
-        helm.seat(gateway, PILOT, OVERWORLD, CONSOLE_CELL, stamp());
+        helm.seat(gateway, PILOT, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp());
 
-        assertEquals(Optional.of(station), helm.unbind(gateway, OVERWORLD, CONSOLE_CELL, stamp()));
+        assertEquals(Optional.of(station), helm.unbind(gateway, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp()));
         assertTrue(gateway.stationAt(SHIP_KEY, CONSOLE_CELL).isEmpty());
         assertTrue(protocol.leasesAt(station.id()).isEmpty(), "and the seated lease ended with it");
         assertTrue(helm.station().isEmpty());
@@ -509,19 +511,19 @@ class PhysicalStationBindingTest {
     void breakingWhileUnboundStillUnbinds() {
         PhysicalStationHost helm =
                 new PhysicalStationHost(StationRoles.HELM, ControlSharing.EXCLUSIVE);
-        StationDescriptor station = helm.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp())
+        StationDescriptor station = helm.bind(gateway, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp())
                 .station().orElseThrow();
-        assertTrue(helm.seat(gateway, PILOT, OVERWORLD, CONSOLE_CELL, stamp()).isSeated());
+        assertTrue(helm.seat(gateway, PILOT, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp()).isSeated());
 
         // The ship's frame goes unreadable for one tick — an unload, a quiesce — and the console
         // dutifully reports it and forgets its binding. A player whose console has stopped working
         // does the obvious thing and breaks it.
         world.withholdFrame();
         assertEquals(StationBindingDiagnosis.SHIP_FRAME_UNAVAILABLE,
-                helm.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp()).diagnosis());
+                helm.bind(gateway, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp()).diagnosis());
         assertTrue(helm.station().isEmpty(), "the console is not bound as far as it knows");
 
-        assertEquals(Optional.of(station), helm.unbind(gateway, OVERWORLD, CONSOLE_CELL, stamp()),
+        assertEquals(Optional.of(station), helm.unbind(gateway, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp()),
                 "unbind re-resolves rather than trusting the last tick, so the station still goes");
         assertTrue(gateway.stationAt(SHIP_KEY, CONSOLE_CELL).isEmpty(),
                 "otherwise the registry keeps a station at a cell whose block no longer exists,"
@@ -534,7 +536,7 @@ class PhysicalStationBindingTest {
         PhysicalStationHost engineering =
                 new PhysicalStationHost(StationRoles.ENGINEERING, ControlSharing.SHARED);
         assertEquals(StationBindingDiagnosis.BOUND,
-                engineering.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp()).diagnosis());
+                engineering.bind(gateway, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp()).diagnosis());
     }
 
     @Test
@@ -542,20 +544,20 @@ class PhysicalStationBindingTest {
     void aFreshHostAdoptsTheExistingBinding() {
         PhysicalStationHost original =
                 new PhysicalStationHost(StationRoles.HELM, ControlSharing.EXCLUSIVE);
-        StationDescriptor first = original.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp())
+        StationDescriptor first = original.bind(gateway, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp())
                 .station().orElseThrow();
 
         // A chunk reload constructs a brand new block entity, and with it a brand new host, against
         // a registry that still holds the binding. This is the steady state of the whole design.
         PhysicalStationHost reloaded =
                 new PhysicalStationHost(StationRoles.HELM, ControlSharing.EXCLUSIVE);
-        StationBinding adopted = reloaded.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp());
+        StationBinding adopted = reloaded.bind(gateway, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp());
 
         assertEquals(StationBindingDiagnosis.ALREADY_BOUND, adopted.diagnosis());
         assertEquals(first.id(), adopted.station().orElseThrow().id(),
                 "the same station, not a second one bound beside it");
         assertEquals(1, stations.stationsOf(SHIP_KEY).size(), "no station accumulated");
-        assertTrue(reloaded.seat(gateway, PILOT, OVERWORLD, CONSOLE_CELL, stamp()).isSeated());
+        assertTrue(reloaded.seat(gateway, PILOT, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp()).isSeated());
     }
 
     @Test
@@ -571,10 +573,10 @@ class PhysicalStationBindingTest {
             } else {
                 world.withholdFrame();
             }
-            helm.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp());
+            helm.bind(gateway, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp());
         }
         world.restoreFrame();
-        helm.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp());
+        helm.bind(gateway, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp());
         assertEquals(1, stations.stationsOf(SHIP_KEY).size());
     }
 
@@ -585,16 +587,16 @@ class PhysicalStationBindingTest {
                 new PhysicalStationHost(StationRoles.HELM, ControlSharing.EXCLUSIVE);
         PhysicalStationHost engineering =
                 new PhysicalStationHost(StationRoles.ENGINEERING, ControlSharing.SHARED);
-        StationDescriptor helmStation = helm.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp())
+        StationDescriptor helmStation = helm.bind(gateway, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp())
                 .station().orElseThrow();
         StationDescriptor engineeringStation =
-                engineering.bind(gateway, OVERWORLD, ENGINEERING_CELL, stamp())
+                engineering.bind(gateway, PlacedBlock.host(OVERWORLD, ENGINEERING_CELL), stamp())
                         .station().orElseThrow();
 
-        assertTrue(helm.seat(gateway, PILOT, OVERWORLD, CONSOLE_CELL, stamp()).isSeated());
+        assertTrue(helm.seat(gateway, PILOT, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp()).isSeated());
         // One session key per actor (ADR-0019 D9), so sitting at Engineering supersedes the Helm
         // session — and then Helm's menu closes, after the fact.
-        assertTrue(engineering.seat(gateway, PILOT, OVERWORLD, ENGINEERING_CELL, stamp()).isSeated());
+        assertTrue(engineering.seat(gateway, PILOT, PlacedBlock.host(OVERWORLD, ENGINEERING_CELL), stamp()).isSeated());
         helm.leave(gateway, PILOT, stamp());
 
         assertEquals(1, protocol.leasesAt(engineeringStation.id()).size(),
@@ -610,20 +612,20 @@ class PhysicalStationBindingTest {
     void actorTheProximityPortCannotResolveIsReportedNotGuessed() {
         PhysicalStationHost helm =
                 new PhysicalStationHost(StationRoles.HELM, ControlSharing.EXCLUSIVE);
-        helm.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp());
+        helm.bind(gateway, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp());
 
         // What the shipped Valkyrien Skies adapter did for every real player: read the ActorKey as
         // a Minecraft entity id, find it beyond int range, and refuse with ADAPTER_CONTRACT_BROKEN.
         // StationProtocol collapses that to WRONG_CONTEXT, so the console bound correctly and still
         // opened nothing.
         proximityRefuses = true;
-        StationSeat refused = helm.seat(gateway, PILOT, OVERWORLD, CONSOLE_CELL, stamp());
+        StationSeat refused = helm.seat(gateway, PILOT, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp());
         assertEquals(StationSeatDisposition.SESSION_REFUSED, refused.disposition());
         assertEquals(Optional.of(StationFaultCode.WRONG_CONTEXT), refused.refusal());
         assertFalse(refused.isSeated());
 
         proximityRefuses = false;
-        assertTrue(helm.seat(gateway, PILOT, OVERWORLD, CONSOLE_CELL, stamp()).isSeated());
+        assertTrue(helm.seat(gateway, PILOT, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp()).isSeated());
     }
 
     @Test
@@ -631,7 +633,7 @@ class PhysicalStationBindingTest {
     void aUuidDerivedActorSeats() {
         PhysicalStationHost helm =
                 new PhysicalStationHost(StationRoles.HELM, ControlSharing.EXCLUSIVE);
-        helm.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp());
+        helm.bind(gateway, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp());
 
         // ActorKeys.fromUuid is the only way production mints a player's key. Its values are ~2^62,
         // so anything that treats an ActorKey as a Minecraft entity id — an int — cannot resolve
@@ -641,7 +643,7 @@ class PhysicalStationBindingTest {
         assertTrue(player.value() > Integer.MAX_VALUE,
                 "a UUID-derived actor key does not fit in an entity id, and must be resolved by"
                         + " lookup rather than by cast");
-        assertTrue(helm.seat(gateway, player, OVERWORLD, CONSOLE_CELL, stamp()).isSeated());
+        assertTrue(helm.seat(gateway, player, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp()).isSeated());
     }
 
     @Test
@@ -649,10 +651,10 @@ class PhysicalStationBindingTest {
     void outOfRangeOperatorIsRefused() {
         PhysicalStationHost helm =
                 new PhysicalStationHost(StationRoles.HELM, ControlSharing.EXCLUSIVE);
-        helm.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp());
+        helm.bind(gateway, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp());
 
         proximityVerdict = ProximityVerdict.OUT_OF_RANGE;
-        StationSeat refused = helm.seat(gateway, PILOT, OVERWORLD, CONSOLE_CELL, stamp());
+        StationSeat refused = helm.seat(gateway, PILOT, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp());
         assertEquals(StationSeatDisposition.SESSION_REFUSED, refused.disposition());
         assertEquals(Optional.of(StationFaultCode.WRONG_CONTEXT), refused.refusal());
     }
@@ -661,8 +663,8 @@ class PhysicalStationBindingTest {
     @DisplayName("a console keeps its operator's lease alive for as long as it is sat at")
     void anOpenConsoleHoldsItsLease() {
         PhysicalStationHost helm = new PhysicalStationHost(StationRoles.HELM, ControlSharing.EXCLUSIVE);
-        helm.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp());
-        StationSeat seated = helm.seat(gateway, PILOT, OVERWORLD, CONSOLE_CELL, stamp());
+        helm.bind(gateway, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp());
+        StationSeat seated = helm.seat(gateway, PILOT, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp());
         assertTrue(seated.isSeated());
         SessionKey session = seated.session().orElseThrow();
         long leaseId = gateway.acquire(session, stamp()).orElseThrow().id();
@@ -674,7 +676,7 @@ class PhysicalStationBindingTest {
         for (long elapsed = 0; elapsed < timeout * 3; elapsed++) {
             TickStamp now = stamp();
             protocol.expire(now);
-            helm.bind(gateway, OVERWORLD, CONSOLE_CELL, now);
+            helm.bind(gateway, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), now);
             helm.holdSeats(gateway, now);
         }
 
@@ -693,8 +695,8 @@ class PhysicalStationBindingTest {
     @DisplayName("a console whose seat died behind its back renews nothing and forgets it")
     void anUnattendedConsoleDoesNotHoldALease() {
         PhysicalStationHost helm = new PhysicalStationHost(StationRoles.HELM, ControlSharing.EXCLUSIVE);
-        helm.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp());
-        StationSeat seated = helm.seat(gateway, PILOT, OVERWORLD, CONSOLE_CELL, stamp());
+        helm.bind(gateway, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp());
+        StationSeat seated = helm.seat(gateway, PILOT, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp());
         SessionKey session = seated.session().orElseThrow();
         gateway.acquire(session, stamp()).orElseThrow();
         // The session goes away behind the console's back — a disconnect, a sweep, another console
@@ -707,7 +709,7 @@ class PhysicalStationBindingTest {
         for (long elapsed = 0; elapsed < timeout * 2; elapsed++) {
             TickStamp now = stamp();
             protocol.expire(now);
-            helm.bind(gateway, OVERWORLD, CONSOLE_CELL, now);
+            helm.bind(gateway, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), now);
             helm.holdSeats(gateway, now);
         }
 
@@ -723,16 +725,16 @@ class PhysicalStationBindingTest {
         PhysicalStationHost helm = new PhysicalStationHost(StationRoles.HELM, ControlSharing.EXCLUSIVE);
         PhysicalStationHost engineering =
                 new PhysicalStationHost(StationRoles.ENGINEERING, ControlSharing.EXCLUSIVE);
-        helm.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp());
-        engineering.bind(gateway, OVERWORLD, ENGINEERING_CELL, stamp());
+        helm.bind(gateway, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp());
+        engineering.bind(gateway, PlacedBlock.host(OVERWORLD, ENGINEERING_CELL), stamp());
 
-        helm.seat(gateway, PILOT, OVERWORLD, CONSOLE_CELL, stamp());
+        helm.seat(gateway, PILOT, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp());
         // A physical console's session key is fixed per actor (ADR-0019 D9), so sitting down at
         // the second console supersedes the first console's session while the first console still
         // holds the same key in its own map. Renewing it there would be one console holding a
         // lease open for a seat somebody is sitting in somewhere else.
         SessionKey moved =
-                engineering.seat(gateway, PILOT, OVERWORLD, ENGINEERING_CELL, stamp())
+                engineering.seat(gateway, PILOT, PlacedBlock.host(OVERWORLD, ENGINEERING_CELL), stamp())
                         .session().orElseThrow();
         gateway.acquire(moved, stamp()).orElseThrow();
 
@@ -740,7 +742,7 @@ class PhysicalStationBindingTest {
         for (long elapsed = 0; elapsed < timeout * 2; elapsed++) {
             TickStamp now = stamp();
             protocol.expire(now);
-            helm.bind(gateway, OVERWORLD, CONSOLE_CELL, now);
+            helm.bind(gateway, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), now);
             // Only the Helm console renews. The Engineering console the operator actually moved to
             // is deliberately not ticked, so the lease can only survive if Helm wrongly renewed it.
             helm.holdSeats(gateway, now);
@@ -754,9 +756,9 @@ class PhysicalStationBindingTest {
     @DisplayName("an operator carried out of reach stops being renewed and loses the station")
     void anOperatorOutOfReachLosesTheLease() {
         PhysicalStationHost helm = new PhysicalStationHost(StationRoles.HELM, ControlSharing.EXCLUSIVE);
-        helm.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp());
+        helm.bind(gateway, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp());
         SessionKey session =
-                helm.seat(gateway, PILOT, OVERWORLD, CONSOLE_CELL, stamp()).session().orElseThrow();
+                helm.seat(gateway, PILOT, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp()).session().orElseThrow();
         gateway.acquire(session, stamp()).orElseThrow();
 
         // The five-second timeout was doing two jobs, and renewing unconditionally would have
@@ -768,7 +770,7 @@ class PhysicalStationBindingTest {
         for (long elapsed = 0; elapsed < timeout * 2; elapsed++) {
             TickStamp now = stamp();
             protocol.expire(now);
-            helm.bind(gateway, OVERWORLD, CONSOLE_CELL, now);
+            helm.bind(gateway, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), now);
             helm.holdSeats(gateway, now);
         }
 
@@ -830,7 +832,7 @@ class PhysicalStationBindingTest {
     void aMoveGivesTheHelmBackToItsHolder() {
         PhysicalStationHost helm = seatedHelm();
         gateway.release(helm.sessionOf(PILOT).orElseThrow(), stamp());
-        assertTrue(helm.seat(gateway, RELIEF, OVERWORLD, CONSOLE_CELL, stamp()).isSeated());
+        assertTrue(helm.seat(gateway, RELIEF, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp()).isSeated());
         consoleTick(helm, true);
 
         moveShip();
@@ -845,8 +847,8 @@ class PhysicalStationBindingTest {
         PhysicalStationHost helm = seatedHelm();
         consoleTick(helm, true);
         moveShip();
-        helm.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp());
-        assertTrue(helm.seat(gateway, RELIEF, OVERWORLD, CONSOLE_CELL, stamp()).isSeated());
+        helm.bind(gateway, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp());
+        assertTrue(helm.seat(gateway, RELIEF, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp()).isSeated());
 
         assertEquals(List.of(), consoleTick(helm, true));
         helm.leave(gateway, RELIEF, stamp());
@@ -855,8 +857,8 @@ class PhysicalStationBindingTest {
 
     private PhysicalStationHost seatedHelm() {
         PhysicalStationHost helm = new PhysicalStationHost(StationRoles.HELM, ControlSharing.EXCLUSIVE);
-        helm.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp());
-        assertTrue(helm.seat(gateway, PILOT, OVERWORLD, CONSOLE_CELL, stamp()).isSeated());
+        helm.bind(gateway, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp());
+        assertTrue(helm.seat(gateway, PILOT, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), stamp()).isSeated());
         return helm;
     }
 
@@ -874,9 +876,9 @@ class PhysicalStationBindingTest {
 
     private List<ActorKey> consoleTick(PhysicalStationHost console, boolean attending) {
         TickStamp now = stamp();
-        console.bind(gateway, OVERWORLD, CONSOLE_CELL, now);
+        console.bind(gateway, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), now);
         console.holdSeats(gateway, now);
-        return console.reseatCarried(gateway, OVERWORLD, CONSOLE_CELL, now, actor -> attending);
+        return console.reseatCarried(gateway, PlacedBlock.host(OVERWORLD, CONSOLE_CELL), now, actor -> attending);
     }
 
     private TickStamp stamp() {

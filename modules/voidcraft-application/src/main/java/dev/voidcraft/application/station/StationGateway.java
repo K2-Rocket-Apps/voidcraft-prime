@@ -7,14 +7,12 @@ import dev.voidcraft.domain.station.StationCommandBus;
 import dev.voidcraft.domain.station.StationProtocol;
 import dev.voidcraft.domain.station.StationRegistry;
 import dev.voidcraft.model.actor.ActorKey;
-import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
-import dev.voidcraft.model.space.DimensionKey;
+import dev.voidcraft.model.space.PlacedBlock;
 import dev.voidcraft.model.space.ShipBlockSite;
 import dev.voidcraft.model.space.ShipFrame;
-import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.station.CommandAcknowledgement;
 import dev.voidcraft.model.station.CommandEnvelope;
 import dev.voidcraft.model.station.ControlLease;
@@ -99,14 +97,11 @@ public final class StationGateway {
      * genuinely starts in world space — a projectile, a blast — belongs on
      * {@link ShipLocatorPort} through a system that owns that question, not here.
      *
-     * @param dimension the dimension the level belongs to
-     * @param placement the position the level stores the block at
+     * @param block the stored position and its owning level
      * @return the owning ship and ship-local cell, empty when the block is ordinary world
      */
-    public Optional<ShipBlockSite> siteOfPlacedBlock(DimensionKey dimension, BlockCell placement) {
-        return locator.shipOwningPlacedBlock(
-                Objects.requireNonNull(dimension, "dimension"),
-                Objects.requireNonNull(placement, "placement"));
+    public Optional<ShipBlockSite> siteOfPlacedBlock(PlacedBlock block) {
+        return locator.shipOwningPlacedBlock(block);
     }
 
     /**
@@ -132,23 +127,21 @@ public final class StationGateway {
      * {@link StationBindingDiagnosis#STATION_CELL_CONFLICT}, because silently adopting one would
      * make the block's own declared sharing mode not authoritative.
      *
-     * @param dimension the dimension the level belongs to
-     * @param placement the position the level stores the console block at
+     * @param block the stored position and its owning level
      * @param role what the console is for
      * @param sharing whether the station admits concurrent leases
      * @param tick the binding tick
      * @return the bound station, or the named reason there is not one
      */
     public StationBinding bindPlacedStation(
-            DimensionKey dimension,
-            BlockCell placement,
+            PlacedBlock block,
             StationRole role,
             ControlSharing sharing,
             TickStamp tick) {
         Objects.requireNonNull(role, "role");
         Objects.requireNonNull(sharing, "sharing");
         Objects.requireNonNull(tick, "tick");
-        Optional<ShipBlockSite> site = siteOfPlacedBlock(dimension, placement);
+        Optional<ShipBlockSite> site = siteOfPlacedBlock(block);
         if (site.isEmpty()) {
             return StationBinding.refused(StationBindingDiagnosis.NO_OWNING_SHIP);
         }

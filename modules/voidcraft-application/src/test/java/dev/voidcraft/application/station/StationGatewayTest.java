@@ -3,7 +3,6 @@ package dev.voidcraft.application.station;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voidcraft.domain.ship.ProximityQuery;
 import dev.voidcraft.domain.ship.ProximityVerdict;
 import dev.voidcraft.domain.ship.ShipLocatorPort;
 import dev.voidcraft.domain.ship.ShipProximityPort;
@@ -22,6 +21,7 @@ import dev.voidcraft.model.ship.ShipKinematics;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.PlacedBlock;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.ShipBlockSite;
 import dev.voidcraft.model.space.ShipFrame;
@@ -40,9 +40,7 @@ import dev.voidcraft.model.station.StationBindingDiagnosis;
 import dev.voidcraft.model.station.StationDescriptor;
 import dev.voidcraft.model.station.StationPermissions;
 import dev.voidcraft.model.station.StationPolicy;
-import dev.voidcraft.model.station.StationRole;
 import dev.voidcraft.model.station.StationRoles;
-import dev.voidcraft.model.thread.TickPhase;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.List;
 import java.util.Optional;
@@ -106,8 +104,9 @@ class StationGatewayTest {
             }
 
             @Override
-            public Optional<ShipBlockSite> shipOwningPlacedBlock(
-                    DimensionKey dimension, BlockCell placement) {
+            public Optional<ShipBlockSite> shipOwningPlacedBlock(PlacedBlock block) {
+                DimensionKey dimension = block.world();
+                BlockCell placement = block.cell();
                 return dimension.equals(OVERWORLD) && placement.x() >= 0 && placement.x() < 10
                         ? Optional.of(new ShipBlockSite(handle, placement))
                         : Optional.empty();
@@ -142,7 +141,7 @@ class StationGatewayTest {
     @Test
     @DisplayName("a placed block aboard the ship resolves to its ship-local cell")
     void resolvesShipAndCell() {
-        Optional<ShipBlockSite> site = gateway.siteOfPlacedBlock(OVERWORLD, new BlockCell(3, 1, 2));
+        Optional<ShipBlockSite> site = gateway.siteOfPlacedBlock(PlacedBlock.host(OVERWORLD, new BlockCell(3, 1, 2)));
         assertTrue(site.isPresent());
         assertEquals(ship, site.orElseThrow().ship());
         assertEquals(new BlockCell(3, 1, 2), site.orElseThrow().cell());
@@ -151,7 +150,7 @@ class StationGatewayTest {
     @Test
     @DisplayName("a placed block off any ship resolves to nothing")
     void offShipResolvesToNothing() {
-        assertTrue(gateway.siteOfPlacedBlock(OVERWORLD, new BlockCell(50, 1, 2)).isEmpty());
+        assertTrue(gateway.siteOfPlacedBlock(PlacedBlock.host(OVERWORLD, new BlockCell(50, 1, 2))).isEmpty());
     }
 
     @Test
@@ -177,17 +176,17 @@ class StationGatewayTest {
         BlockCell cell = new BlockCell(0, 0, 0);
         StationDescriptor bound = gateway
                 .bindPlacedStation(
-                        OVERWORLD, cell, StationRoles.ENGINEERING, ControlSharing.SHARED, stamp())
+                        PlacedBlock.host(OVERWORLD, cell), StationRoles.ENGINEERING, ControlSharing.SHARED, stamp())
                 .station()
                 .orElseThrow();
         assertEquals(Optional.of(bound), gateway.stationAt(SHIP_KEY, cell));
         assertEquals(StationBindingDiagnosis.ALREADY_BOUND, gateway
                 .bindPlacedStation(
-                        OVERWORLD, cell, StationRoles.ENGINEERING, ControlSharing.SHARED, stamp())
+                        PlacedBlock.host(OVERWORLD, cell), StationRoles.ENGINEERING, ControlSharing.SHARED, stamp())
                 .diagnosis(), "a second bind on the same cell adopts rather than duplicating");
         assertEquals(StationBindingDiagnosis.STATION_CELL_CONFLICT, gateway
                 .bindPlacedStation(
-                        OVERWORLD, cell, StationRoles.HELM, ControlSharing.EXCLUSIVE, stamp())
+                        PlacedBlock.host(OVERWORLD, cell), StationRoles.HELM, ControlSharing.EXCLUSIVE, stamp())
                 .diagnosis(), "and a different role on the same cell is refused, not adopted");
 
         SessionKey session = new SessionKey(100, 1);

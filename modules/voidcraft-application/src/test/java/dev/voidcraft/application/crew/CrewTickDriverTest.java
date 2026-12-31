@@ -23,6 +23,7 @@ import dev.voidcraft.model.sensor.DecayPolicy;
 import dev.voidcraft.model.sensor.KnowledgeBudget;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.PlacedBlock;
 import dev.voidcraft.model.station.CommandPayload;
 import dev.voidcraft.model.station.CommandTarget;
 import dev.voidcraft.model.station.ControlSharing;
@@ -128,7 +129,7 @@ class CrewTickDriverTest {
         assertTrue(bed.crew.idleReason(helm.actor()).isPresent(), "and it says why it is idle");
         assertEquals(0L, bed.appliedBy(helm.actor()));
 
-        bed.rig.gateway.bindPlacedStation(bed.rig.world.frameOf(bed.rig.ship).dimension(), new BlockCell(6, 8, 2),
+        bed.rig.gateway.bindPlacedStation(PlacedBlock.host(bed.rig.world.frameOf(bed.rig.ship).dimension(), new BlockCell(6, 8, 2)),
                 StationRoles.HELM, ControlSharing.EXCLUSIVE, bed.rig.now());
         bed.steps(3);
         assertEquals(CrewTaskState.COMPLETED, bed.ended(task).orElseThrow().state());

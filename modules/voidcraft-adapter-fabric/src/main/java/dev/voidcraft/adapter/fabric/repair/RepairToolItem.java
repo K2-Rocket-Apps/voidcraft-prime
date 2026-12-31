@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.repair;
 
+import dev.voidcraft.adapter.fabric.space.PlacedBlocks;
 import dev.voidcraft.model.repair.RepairToolId;
 import java.util.Objects;
 import java.util.Optional;
@@ -45,7 +46,8 @@ public final class RepairToolItem extends Item {
         if (!(player instanceof ServerPlayer serverPlayer)) {
             return InteractionResult.PASS;
         }
-        return RepairInteractionBridge.submit(serverPlayer, context.getClickedPos(), context.getClickedFace(), tool)
+        return RepairInteractionBridge.submit(serverPlayer,
+                        PlacedBlocks.at(context.getLevel(), context.getClickedPos()), context.getClickedFace(), tool)
                 ? InteractionResult.CONSUME
                 : InteractionResult.PASS;
     }

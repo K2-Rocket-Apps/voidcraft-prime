@@ -24,6 +24,7 @@ import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.PlacedBlock;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
@@ -313,7 +314,7 @@ class ShipComputerSeatsTest {
     }
 
     private StationDescriptor bind(ShipKey on, BlockCell cell, StationRole role, ControlSharing sharing) {
-        return gateway.bindPlacedStation(world.frameOf(on).dimension(), cell, role, sharing, now()).station()
+        return gateway.bindPlacedStation(PlacedBlock.host(world.frameOf(on).dimension(), cell), role, sharing, now()).station()
                 .orElseThrow();
     }
 
