@@ -186,7 +186,7 @@ final class EmitterPainter {
         Vector3d core = placed(one.stand(), pose.core());
         shader.safeGetUniform("Core").set((float) core.x, (float) core.y, (float) core.z, 2.4f * one.width());
         shader.safeGetUniform("Glow").set(pose.field() == null ? 0.0f : (float) (pose.lens() * 1.1 + 0.2));
-        shader.safeGetUniform("Lit").set(one.block(), one.sky());
+        shader.safeGetUniform("Lit").set((float) one.block(), (float) one.sky());
         for (GravitonPose.Part part : pose.parts()) {
             Level level = model().get(part.name())[one.level()];
             VertexBuffer mesh = lamps ? level.lamps() : level.whole();
