@@ -107,6 +107,16 @@ public final class WarpCaption {
         return told ? Optional.empty() : alert.filter(a -> a.kind() == WarpBreachAlert.Kind.CLOSING);
     }
 
+    /** @return seconds since the warning of a ship closing came up: it is told 17 s before her tear */
+    static double age(WarpBreachAlert alert) {
+        return Math.max(0, 17 - alert.contactTicks() / 20.0);
+    }
+
+    /** @return seconds it still has: until her tear, and no end in sight while that waits for its ground */
+    static double left(WarpBreachAlert alert) {
+        return alert.held() ? OUT : alert.contactTicks() / 20.0;
+    }
+
     /**
      * Draws the words.
      *

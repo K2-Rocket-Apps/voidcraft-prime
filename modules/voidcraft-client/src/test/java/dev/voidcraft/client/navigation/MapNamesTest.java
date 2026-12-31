@@ -52,6 +52,17 @@ class MapNamesTest {
     }
 
     @Test
+    void aNameOverItsMarkEndsAboveIt() {
+        // Both sides and the foot are taken by bodies: only over the mark is free.
+        List<MapNames.Disc> round = List.of(new MapNames.Disc(425, 225, 14), new MapNames.Disc(375, 225, 14),
+                new MapNames.Disc(400, 245, 10));
+        MapNames.Spot spot = new MapNames().place(List.of(new MapNames.Want("Io", 400, 225, 9, 12, 9)), round, MAP)
+                .get(0);
+        assertEquals(394, spot.x());
+        assertEquals(207, spot.y(), "9 clear of the mark, and its own 9 high");
+    }
+
+    @Test
     void aNameKeepsItsPlaceWhileItIsFree() {
         MapNames names = new MapNames();
         MapNames.Want sol = new MapNames.Want("Sol", 400, 225, 16, 18, 9);

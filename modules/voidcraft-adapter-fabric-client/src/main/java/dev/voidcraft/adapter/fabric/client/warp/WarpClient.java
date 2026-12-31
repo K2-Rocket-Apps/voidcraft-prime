@@ -697,8 +697,7 @@ public final class WarpClient {
                 w.caption().warning(), w.ageSeconds(), w.leftSeconds(), head, access.motionReduced()));
         WarpCaption.closing(WarpChaseClient.cues().alert(told), words.isPresent()).ifPresent(alert -> WarpCaption.draw(
                 graphics, minecraft.font, Component.translatable(alert.translationKey(), alert.args()).getString(), "",
-                true, Math.max(0, 17 - alert.contactTicks() / 20.0), alert.contactTicks() / 20.0, head,
-                access.motionReduced()));
+                true, WarpCaption.age(alert), WarpCaption.left(alert), head, access.motionReduced()));
         if (!VISUALS.strip(now)) {
             return;
         }
