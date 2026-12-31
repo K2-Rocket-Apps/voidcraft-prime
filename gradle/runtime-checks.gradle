@@ -160,6 +160,11 @@ tasks.matching { it.name == "runServer" || it.name == "runClient" }.configureEac
         if (worldResidency != null && worldResidency.matches("true|false")) {
             it.jvmArgs("-Dvoidcraft.vs.worldResidency=" + worldResidency)
         }
+        // The spawning check's shortcut (SpawnCheckShortcut): verify answers every chunk both ways, off leaves it out.
+        String spawnCheck = System.getProperty("voidcraft.spawnCheck")
+        if (spawnCheck != null && spawnCheck.matches("on|off|verify")) {
+            it.jvmArgs("-Dvoidcraft.spawnCheck=" + spawnCheck)
+        }
         // A G1 log of the game JVM, written where asked, so a tick over a second can be matched to a collection
         // (plan Phase 11a, scripts/solo-skirmish-measure.sh); the R710 harness passes the same flag remotely.
         String runGcLog = System.getProperty("voidcraft.runGcLog")

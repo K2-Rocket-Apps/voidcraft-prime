@@ -568,6 +568,16 @@ public interface ScenarioStage {
     OptionalLong lastServerTickNanos();
 
     /**
+     * The clock a streamed build's time budget ({@link BuildTuning#nanosPerTick}) is read from: the JVM's monotonic
+     * clock, which a test stage may replace to make a tick's time exact.
+     *
+     * @return nanoseconds from an arbitrary origin
+     */
+    default long nanoTime() {
+        return System.nanoTime();
+    }
+
+    /**
      * A dimension's vertical build range.
      *
      * @param minY lowest buildable y, inclusive

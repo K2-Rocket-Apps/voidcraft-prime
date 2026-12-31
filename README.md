@@ -39,14 +39,14 @@ Local artificial-gravity rear/front F5 cameras and the local avatar now share th
 collision-shortened camera booms and gravity loss/reactivation. Remote avatars retain their existing orientation.
 [Client captures, tests and qualification limits](verification/gravity-f5/README.md) record the evidence.
 
-File counts include the server and client ship engine boundaries the warp scanners (ADR-0186), the slipstream
+File counts include the server and client ship engine boundaries, the warp scanners (ADR-0186), the slipstream
 chase (ADR-0187) and the changes through `19a3ea9ff` on `develop`.
 
 | Measure | Count |
 |---|---|
-| Commits on `develop` | **2,317** through `19a3ea9ff` |
+| Commits on `develop` | **2,398** through `e4bda0e9a` |
 | ADR Markdown files in `docs/decisions/` | **194** |
-| Java files under `modules/` | **3,944 production** (`src/main`) and **2,076 test-source** (`src/test`) |
+| Java files under `modules/` | **3,954 production** (`src/main`) and **2,093 test-source** (`src/test`) |
 | Blockstate JSON definitions | **223** |
 | Top-level directories under `verification/` | **183** |
 | Tracked files under `scripts/` | **222** |

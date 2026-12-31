@@ -8,7 +8,7 @@
 -keep class dev.voidcraft.bootstrap.VoidcraftBootstrap { *; }
 -keep class dev.voidcraft.bootstrap.planet.PlanetPreLaunch { *; }
 
-# 2. 12 mixin configs, 108 classes: Mixin loads each by name and Loom's refmap is keyed by it.
+# 2. 14 mixin configs, 112 classes: Mixin loads each by name and Loom's refmap is keyed by it.
 -keep class dev.voidcraft.adapter.fabric.appearance.mixin.LevelChunkAppearanceMixin { *; }  # voidcraft.appearance.mixins.json
 -keep class dev.voidcraft.adapter.fabric.appearance.mixin.ServerPlayerTrackChunkMixin { *; }  # voidcraft.appearance.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.AbstractContainerMenuBugRecorderAccessor { *; }  # voidcraft.client.mixins.json
@@ -86,6 +86,8 @@
 -keep class dev.voidcraft.adapter.fabric.match.mixin.SlotMayPlaceMixin { *; }  # voidcraft.match.mixins.json
 -keep class dev.voidcraft.adapter.fabric.persist.mixin.MinecraftServerSaveMixin { *; }  # voidcraft.persist.mixins.json
 -keep class dev.voidcraft.adapter.fabric.planet.mixin.LevelStorageSourceMixin { *; }  # voidcraft.planet.mixins.json
+-keep class dev.voidcraft.adapter.fabric.profile.mixin.MinecraftServerSavePhasesMixin { *; }  # voidcraft.save-phases.mixins.json
+-keep class dev.voidcraft.adapter.fabric.profile.mixin.ServerLevelSavePhasesMixin { *; }  # voidcraft.save-phases.mixins.json
 -keep class dev.voidcraft.adapter.fabric.seat.mixin.SeatDismountMixin { *; }  # voidcraft.seat.mixins.json
 -keep class dev.voidcraft.adapter.fabric.space.mixin.LivingEntityAirSupplyMixin { *; }  # voidcraft.space.mixins.json
 -keep class dev.voidcraft.adapter.fabric.space.mixin.PlayerTravelWeightlessMixin { *; }  # voidcraft.space.mixins.json
@@ -101,6 +103,8 @@
 -keep class dev.voidcraft.adapter.vs.client.mixin.ShipTeleportInterpolationMixin { *; }  # voidcraft.vs.client.mixins.json
 -keep class dev.voidcraft.adapter.vs.client.mixin.SoundEngineHideMixin { *; }  # voidcraft.vs.client.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.AssemblerAttributionMixin { *; }  # voidcraft.mixins.json
+-keep class dev.voidcraft.adapter.vs.mixin.ChunkMapSpawnCheckInvoker { *; }  # voidcraft.spawn-check.mixins.json
+-keep class dev.voidcraft.adapter.vs.mixin.ChunkMapSpawnCheckMixin { *; }  # voidcraft.spawn-check.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.ChunkMapUnloadPaceMixin { *; }  # voidcraft.unload-pace.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.LevelBlockChangeMixin { *; }  # voidcraft.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.LevelRainHeightMixin { *; }  # voidcraft.mixins.json

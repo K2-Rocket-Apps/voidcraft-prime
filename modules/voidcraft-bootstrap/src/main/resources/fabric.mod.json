@@ -37,6 +37,8 @@
     "voidcraft.gravity.mixins.json",
     "voidcraft.unload-pace.mixins.json",
     "voidcraft.persist.mixins.json",
+    "voidcraft.spawn-check.mixins.json",
+    "voidcraft.save-phases.mixins.json",
     {
       "config": "voidcraft.client.mixins.json",
       "environment": "client"

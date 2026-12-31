@@ -44,6 +44,18 @@ class VacuumExposureTest {
         }
     }
 
+    @Test
+    @DisplayName("under water a sealed suit spends its tank, an open one keeps it, and nobody is harmed by vacuum")
+    void underWater() {
+        assertEquals(new VacuumExposure.Step(99, 0, false), VacuumExposure.underWater(true, 100));
+        assertEquals(new VacuumExposure.Step(100, 0, false), VacuumExposure.underWater(false, 100));
+        assertEquals(new VacuumExposure.Step(0, 0, false), VacuumExposure.underWater(true, 0));
+        assertEquals(new VacuumExposure.Step(VacuumExposure.NO_TANK, 0, false),
+                VacuumExposure.underWater(false, VacuumExposure.NO_TANK));
+        assertThrows(IllegalArgumentException.class,
+                () -> VacuumExposure.underWater(true, VacuumExposure.TANK_CAPACITY_TICKS + 1));
+    }
+
     @Nested
     @DisplayName("exposure")
     class Exposure {
