@@ -94,7 +94,10 @@ class CrewCodecTest {
             // and no old file names it, so this is additive and only the pin moved (anInterceptOrderRoundTrips).
             // ADR-0187 adds SlipstreamPayload (two ints: a scan handle and the side) and SlipstreamCancelPayload (no
             // components), additive in the same way (aSlipstreamOrderRoundTrips).
-            "dbaebb7766b47adbaef9a86a5c3832c4ffc0ea1d4d448f65800bcaac804c1bc6";
+            // ADR-0187 D18 appends AutomationSwitch.WARP_FOLLOW_PURSUIT and WARP_FOLLOW_ENGAGE (carried by an
+            // automation edit's SetSwitch): written by name, and no old file names them, so this is additive and only
+            // the pin moved (aWarpFollowSwitchOrderRoundTrips). The switches' commit left the pin behind.
+            "245ce155d67ac285e002edda831ceb158083114f1a3a2ad01ead5bbbde56e64f";
 
     /**
      * The shape of {@link CrewIdentities}: two longs. Kept on its own pin and {@link CrewCodec#IDENTITIES_VERSION}
@@ -285,6 +288,22 @@ class CrewCodecTest {
 
         assertEquals(sample, codec.decode(bytes));
         assertTrue(new String(bytes, StandardCharsets.ISO_8859_1).contains("WarpFactorPayload"));
+    }
+
+    @Test
+    @DisplayName("a warp follow switch order survives a crew snapshot round trip, its switch written by name")
+    void aWarpFollowSwitchOrderRoundTrips() {
+        CrewTask task = CrewTask.posted(new CrewTaskId(1L), CrewSamples.SHIP, StationRoles.AUTOMATION,
+                new CrewWork.StationOrder(StationCommandKinds.AUTOMATION_REQUEST_EDIT, CommandTarget.NONE,
+                        new CommandPayload.AutomationEditPayload(new dev.voidcraft.model.automation.AutomationEdit
+                                .SetSwitch(dev.voidcraft.model.automation.AutomationSwitch.WARP_FOLLOW_ENGAGE, true))),
+                CrewPriority.of(500, 500), java.util.Optional.empty(), CrewReachability.REACHABLE,
+                "order:warp-follow", 1L, 10L);
+        CrewShipSnapshot sample = new CrewShipSnapshot(CrewSamples.SHIP, 1L, 10L, List.of(), List.of(task));
+        byte[] bytes = codec.encode(sample);
+
+        assertEquals(sample, codec.decode(bytes));
+        assertTrue(new String(bytes, StandardCharsets.ISO_8859_1).contains("WARP_FOLLOW_ENGAGE"));
     }
 
     @Test

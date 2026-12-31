@@ -330,9 +330,16 @@ The second run found what every bubble flight since D14 had done (it is in runs 
 after her host (`WarpGroups.dropBeatTicks`). In that beat he had gone out of the corridor, so her edge check found
 him 10,537 km off and dropped her "alone" at about 993 permille, where she was in the lane, and told her crew so. Her
 edge is now judged only while he still holds his bubble: in transit, in the corridor, with no move of his in hand
-(`BubbleFlight.hostHoldsHisBubble`, `BubbleFlightTest`); after him she rides out at her place beside him. The same run
-had the coach say the player gave an order of his own at the break-in: in warp the drive reports the factor it is kept
-at, or the host's, so a factor change is now an order only while he is out of warp.
+(`BubbleFlight.hostHoldsHisBubble`); after him she rides out at her place beside him. `WarpRuntime.fly` asks one
+step, `BubbleFlight.edge`, which takes her host from her own record and his state, move and distance from his, so
+`BubbleFlightTest` turns red when the check is taken out or reads her record for his. That is not a new rule: it is
+what recovery already did for a restart in that beat (`WarpRecovery.guest` says ARRIVE once he is out, and
+`SlipstreamJoin.ending` acts only on a drop-out), and her own transit, timed at the join to his end plus her beat,
+brings her out as an ordinary arrival, as it does every formation mate (`GuestArrivalTest`, by each drive, for three
+guests and two formation mates). A host who drops out, aborts, loses his coils or is gone is unchanged: `endRides`,
+which runs before `flyGuests` each tick, drops every guest `HOST_DROPPED` where he got to. The same run had the coach
+say the player gave an order of his own at the break-in: in warp the drive reports the factor it is kept at, or the
+host's, so a factor change is now an order only while he is out of warp.
 
 `chase-fly` (D11) was fixed with it:
 
@@ -340,12 +347,23 @@ at, or the host's, so a factor change is now an order only while he is out of wa
   floor and the 10 s inside to spare; otherwise she keeps her factor, logged. "She pulls away" is said only for
   `NOT_FASTER` and `SHE_IS_FASTER`, "She is too far ahead" for `CATCH_TOO_LATE`.
 - The pace check for `chase-fly` (`ChaseScenario.flyTripTicks`) leaves a slow player time: 1 s to the Helm, up to 15 s
-  to give the order, 20 s to charge (the owner's own 14 to 21 s and 20 s), the spin-up, then the catch at warp 9, the
-  floor and the 10 s inside. At 5 s a light-year that fits by Warp and by Riptide; by Transwarp (1.5 times as fast on
-  Alpha Centauri's 4.37 ly) her whole warp is 49 s against the 65 s a slow player needs, so `transwarp-chase-fly` is
-  refused there and names the pace that makes room (6.7 s a light-year). Bringing him to the Helm while she charges,
-  so that his order and charge overlap hers, would make room at 5 s; it is not done here, because a player who
-  engaged before she went would be ahead of her in her own lane.
+  to give the order, 20 s to charge a normal drive (the owner's own 14 to 21 s and 20 s; a Riptide drive charges
+  twice as long and a Transwarp one four times, by `WarpDriveRatings`' charge time, `Fly.chargeTicks`), the spin-up, then the catch at warp 9, the
+  floor and the 10 s inside. At 5 s a light-year that fits by Warp; by Riptide it needs 6.1 s a light-year, and by
+  Transwarp (1.5 times as fast on Alpha Centauri's 4.37 ly, and the longest charge) her whole warp is 49 s against the
+  135 s a slow player needs: 13.9 s a light-year. The coach's last moment for the order (`orderBy`) takes the same
+  charge. Until 2026-12-31 every drive was reckoned at the normal 20 s: the last live flight, `transwarp-chase-fly` at
+  8, was lost because her crew's Transwarp drive charged 769 ticks (38 s), and she was at Alpha Centauri 22 s
+  before he could reach her. Since 2026-12-31 (the owner: a scenario runs when it is typed without numbers) each fly version flies
+  its two ships at a pace of its own, the number typed after its name, seconds a light-year (1 to 600): with no
+  number 16 by Transwarp (13.9 and room), 7 by Riptide (6.1 and room) and 5 by Warp, whatever the server's `seconds_per_light_year`.
+  The pace is set on both ships on the chase's first tick, before the Kestrel is armed (`WarpRuntime.flyAt`, log
+  `WARP-PACE`), reckons only their warps, is not saved, and is put back to the server's when the run ends. A number
+  typed too fast is refused with the least that fits (`transwarp-chase-fly 6` says to type 14 or none). The chases you
+  watch keep the server's pace; their number is still their chasers (`ChaseScenarioTest`,
+  `everyChaseNameTypedPlainlyIsAccepted`). Bringing him to the Helm while she charges, so that his order and charge
+  overlap hers, would make room at 5 s; it is not done, because a player who engaged before she went would be ahead
+  of her in her own lane.
 - **The coach.** While the chase is his to fly, its one next step stands on his screen as a scenario caption, with the
   seconds left before it is too late when the server's pace says so: "Right-click the Helm.", "Press WARP, then
   CHASE." (then "Pick her and press SLIPSTREAM."), "Set warp factor N or more.", "Your drive is charging.", "Press
@@ -495,6 +513,12 @@ cannot be flown there. Now:
 - A chase in which nobody breaks in tells each chaser not yet told why, the player's own ship first ("Endeavour's chase
   came to nothing: ..."), then "Nobody broke into the Kestrel's bubble: ...", and the run ends FAILED with each reason,
   not COMPLETED. One the player flies and loses (`chase-fly`) fails the same way.
+- "You come out beside her" is said, and the run is COMPLETED, only when both ships are out of warp and within
+  `ChaseScenario.BESIDE_METRES` (2,000 m) of each other, read from the server's own places (`WarpScenario.Orders.where`,
+  `WarpRuntime.whereIs`). A chaser who got in but came out farther off is named with the distance ("Endeavour B came
+  out of warp 50 km from her"), or as at a place not known, and the run ends FAILED; one who flew out of her bubble
+  ("dropped out of warp alone") fails too. Before, a break-in with both ships out of warp was COMPLETED wherever they
+  were, and the fly version said "you come out beside her" when she dropped out, before he had (the owner, 2026-12-31).
 - A cast that names `chaser_2` (as a live test's `cast chaser_1=endeavour chaser_2=resolution` from the console did) flies
   two chasers though one is the default: a chaser named is a chaser flown.
 

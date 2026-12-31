@@ -829,6 +829,40 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         return config.secondsPerLightYear();
     }
 
+    /** A scenario's own pace for one of its ships, seconds a light-year ({@link #flyAt}); not saved. */
+    private final Map<ShipKey, Double> paces = new HashMap<>();
+
+    /**
+     * A scenario's own pace for one of its ships: her warps are reckoned at it, and no other ship's are, until it is
+     * put back. Not saved: after a restart she flies at the server's pace.
+     *
+     * @param ship a ship of the scenario's
+     * @param secondsPerLightYear her pace, 1 to 600 seconds a light-year as {@code seconds_per_light_year} is; empty
+     *     to put her back to the server's
+     */
+    public void flyAt(ShipKey ship, java.util.OptionalDouble secondsPerLightYear) {
+        Objects.requireNonNull(ship, "ship");
+        if (secondsPerLightYear.isEmpty()) {
+            if (paces.remove(ship) != null) {
+                LOGGER.info("WARP-PACE ship={} back to the server's {} s a light-year", ship,
+                        config.secondsPerLightYear());
+            }
+            return;
+        }
+        double seconds = secondsPerLightYear.getAsDouble();
+        if (!(seconds >= 1.0 && seconds <= 600.0)) {
+            throw new IllegalArgumentException("a pace is 1 to 600 s a light-year, not " + seconds);
+        }
+        paces.put(ship, seconds);
+        LOGGER.info("WARP-PACE ship={} flies at {} s a light-year (the server's is {})", ship, seconds,
+                config.secondsPerLightYear());
+    }
+
+    /** @return the pace her warps are reckoned at: a scenario's for her, else the server's */
+    private double paceOf(ShipKey ship) {
+        return paces.getOrDefault(ship, config.secondsPerLightYear());
+    }
+
     /**
      * @param chaser a ship
      * @return ticks to her own tear while it is staged and her pursuit stands, as CLOSING tells her crew; empty
@@ -3036,12 +3070,6 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 || his.isEmpty() || mine.leg().isEmpty() || recovering.containsKey(host)) {
             return;
         }
-        WarpRecord hisRecord = records.get(host);
-        if (hisRecord == null || !BubbleFlight.hostHoldsHisBubble(hisRecord.state(), journalOf(host).stage(),
-                pendingMoves.containsKey(host))) {
-            // His drop comes a beat before hers: she rides out at her place beside him, not alone at the edge.
-            return;
-        }
         WarpLeg leg = mine.leg().get();
         WorldVector forward = direction(host, leg).orElse(new WorldVector(0, 0, 1));
         WorldPoint origin = slotPoint(journalOf(host).slot());
@@ -3052,6 +3080,13 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         if (hers.isEmpty() || hisHull.isEmpty() || moving.isEmpty() || him.isEmpty()) {
             return;
         }
+        Map<ShipKey, double[]> middles = Map.of(guest, hers.get().centre(), host, hisHull.get().centre());
+        BubbleFlight.Edge edge = BubbleFlight.edge(mine, records::get, ship -> journalOf(ship).stage(),
+                pendingMoves::containsKey, middles::get);
+        if (edge == BubbleFlight.Edge.RIDES_OUT) {
+            // His drop comes a beat before hers: she rides out at her place beside him, not alone at the edge.
+            return;
+        }
         if (flying.add(guest)) {
             ships.holdStill(guest, false);
             LOGGER.info("WARP-FLY ship={} host={} her break-in is over: the Helm is hers in his bubble", guest, host);
@@ -3060,7 +3095,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                     + " of her or you drop out of warp alone.");
         }
         double apart = BubbleFlight.distance(hers.get().centre(), hisHull.get().centre());
-        if (BubbleFlight.pastEdge(hers.get().centre(), hisHull.get().centre())) {
+        if (edge == BubbleFlight.Edge.PAST) {
             leaveBubble(guest, mine, handle.get(), apart);
             return;
         }
@@ -4248,8 +4283,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             release(s.ship, "corridor");
             release(s.ship, "recover");
             arrivalReleaseAt.put(s.ship, clock + ARRIVAL_HOLD_TICKS);
-            LOGGER.info("WARP-{} ship={} request={} reached={} at={}", was == State.ARRIVING ? "ARRIVE" : "DROPOUT",
-                    s.ship, s.request, record.reachedPermille(), frame.get().worldAnchor());
+            LOGGER.info("WARP-{} ship={} request={} reached={} at={} tick={}", was == State.ARRIVING ? "ARRIVE"
+                    : "DROPOUT", s.ship, s.request, record.reachedPermille(), frame.get().worldAnchor(), clock);
         }
         dirty = true;
         releaseTickets(s.tickets);
@@ -5587,6 +5622,14 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         return loud.isEmpty() ? Map.of() : Map.copyOf(loud);
     }
 
+    /**
+     * @param ship a ship
+     * @return where she is now, her frame's world anchor; empty when she is not loaded
+     */
+    public Optional<WorldPoint> whereIs(ShipKey ship) {
+        return anchorOf(ship);
+    }
+
     private Optional<WorldPoint> anchorOf(ShipKey ship) {
         return ships.directory().resolve(ship).value().flatMap(handle -> ships.state().frameOf(handle).value())
                 .map(ShipFrame::worldAnchor);
@@ -6157,7 +6200,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
 
     private WarpDriveModel driveOf(ShipKey ship, double mass) {
         return WarpDriveModel.of(sources.registry().byCapability(ship, WarpCoilTypes.COIL_CAPABILITY), mass,
-                config.secondsPerLightYear());
+                paceOf(ship));
     }
 
     /**

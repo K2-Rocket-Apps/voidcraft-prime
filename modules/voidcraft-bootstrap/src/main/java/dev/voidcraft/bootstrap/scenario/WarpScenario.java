@@ -157,6 +157,24 @@ public final class WarpScenario implements ScenarioDefinition {
 
         /**
          * @param ship a ship
+         * @return where she is now, in the world; empty when her place cannot be read
+         */
+        default Optional<WorldPoint> where(ShipKey ship) {
+            return Optional.empty();
+        }
+
+        /**
+         * A scenario's own pace for one of its ships: her warps are reckoned at it until it is put back, and no other
+         * ship's are. Not saved: a restart flies her at the server's.
+         *
+         * @param ship a ship of the scenario's
+         * @param secondsPerLightYear her pace, seconds a light-year; empty for the server's again
+         */
+        default void flyAt(ShipKey ship, java.util.OptionalDouble secondsPerLightYear) {
+        }
+
+        /**
+         * @param ship a ship
          * @return whether a player is at her Helm now (a console session of theirs open there, not a server seat):
          *     what {@code chase-fly}'s coach reads to know whether "Right-click the Helm" is still the next step
          */
