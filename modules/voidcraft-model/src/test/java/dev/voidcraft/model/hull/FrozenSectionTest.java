@@ -58,6 +58,32 @@ class FrozenSectionTest {
     }
 
     @Test
+    void theSectionAndItsDeltasAcceptExactlyTheSameLooks() throws IOException {
+        for (int value : new int[] {0, 21, 255}) {
+            byte look = (byte) value;
+            var delta = new CellChange(0, (short) 1, (byte) 0, 0, look, (byte) 0);
+            var section = new FrozenSection(0, 0, states, lights, Map.of(1, look));
+            assertEquals(delta.look(), decode(encode(section)).look(1));
+        }
+        for (int value : new int[] {22, 49, 254}) {
+            byte look = (byte) value;
+            assertThrows(IllegalArgumentException.class, () ->
+                    new CellChange(0, (short) 1, (byte) 0, 0, look, (byte) 0));
+            assertThrows(IllegalArgumentException.class, () ->
+                    new FrozenSection(0, 0, states, lights, Map.of(1, look)));
+        }
+    }
+
+    @Test
+    void reservedLooksAreRefusedOnTheWire() throws IOException {
+        byte[] data = encode(new FrozenSection(0, 0, states, lights, Map.of(7, (byte) 21)));
+        for (int value : new int[] {0, 22, 49, 254}) {
+            data[data.length - 1] = (byte) value;
+            assertThrows(IOException.class, () -> decode(data));
+        }
+    }
+
+    @Test
     void aCorruptIndexCannotReadAnotherStateOrLeaveTheSection() throws IOException {
         byte[] bytes = encode(new FrozenSection(5, 2, states, lights, Map.of()));
         bytes[0] = 64;
