@@ -327,7 +327,11 @@ class HullDefenseIntegrationTest {
         double[] span = bubble.segmentSpan(hull, new ModelPoint(hull.x() + out.x() * 1_000,
                 hull.y() + out.y() * 1_000, hull.z() + out.z() * 1_000)).orElseThrow();
         double skin = 1_000 * span[1];
-        assertTrue(skin > 2.0, "her bubble stands " + skin + " m off her plating there");
+        // Her polarization reaches IMPACT_REACH_BLOCKS from where a blast lands: a strike that close to her plating
+        // would be taken by it at the skin, and the test could not tell the carry from no carry.
+        int reach = HullFieldSystem.IMPACT_REACH_BLOCKS;
+        assertTrue(skin - 0.5 > reach + 1, "her bubble stands " + skin + " m off her plating there, beyond the "
+                + reach + " cells her polarization reaches from a strike at the skin");
         WorldPoint strike = frame.toWorld(new ModelPoint(hull.x() + out.x() * (skin - 0.5),
                 hull.y() + out.y() * (skin - 0.5), hull.z() + out.z() * (skin - 0.5)));
         WorldPoint origin = frame.toWorld(new ModelPoint(hull.x() + out.x() * (skin + 3.0),
