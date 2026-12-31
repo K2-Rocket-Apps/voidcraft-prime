@@ -101,6 +101,29 @@ class HookTest {
     }
 
     @Test
+    void aHookWithEnoughTravelToStopTwoPlatesDoesNotReleaseThem() {
+        EngineRegion region = plates(StepInput.NONE);
+        double before = apart(region);
+        // Two 1 t plates, 500 kg reduced mass. 38.75 kJ takes 0.2153 m at 180 kN,
+        // less than the 0.225 m bite. Neither plate should escape during the last part.
+        double impulse = 6225;
+        List<ForceFrame> frames = List.of(
+                new ForceFrame(ONE, 31, WorldVector.ZERO, WorldVector.ZERO,
+                        new WorldVector(0, 0, -impulse), WorldVector.ZERO),
+                new ForceFrame(TWO, 31, WorldVector.ZERO, WorldVector.ZERO,
+                        new WorldVector(0, 0, impulse), WorldVector.ZERO));
+        StepInput free = StepInput.NONE;
+        List<StepResult> results = new ArrayList<>();
+        results.add(region.step(new StepInput(frames, free.rules(), List.of(), free.nobodyNear(), free.keepAwake())));
+        results.addAll(Small.run(region, free, 5));
+        double energy = impulse * impulse / 1000;
+        assertEquals(0, parting(region), 0.01);
+        assertEquals(energy, torn(results), 10);
+        assertEquals(before + energy / HOLD, apart(region), 0.005);
+        closes(results, 1, 0.1);
+    }
+
+    @Test
     void platesPulledWithLessThanTheHoldStay() {
         EngineRegion region = plates(StepInput.NONE);
         double before = apart(region);
