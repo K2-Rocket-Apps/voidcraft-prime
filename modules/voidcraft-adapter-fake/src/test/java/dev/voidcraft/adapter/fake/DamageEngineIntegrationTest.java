@@ -529,6 +529,48 @@ class DamageEngineIntegrationTest {
                 "not the cell that stood under the old world point after she moved");
     }
 
+    /**
+     * TODAY'S BEHAVIOUR, PINNED FOR THE OWNER TO TURN ROUND (torpedoleft2 review item 2): in a salvo resolved in one
+     * tick only the round that collapses the face carries. The next round finds the face already down, its
+     * {@code collapsedThisImpact} is false, and what it has left goes off at the skin, out of reach of the plate,
+     * even though it carries a hull point.
+     *
+     * <p>To turn it round, carry also when the face was already down at the resolve: in {@code
+     * DamageEngine.resolveOne} make {@code collapsedHere} also true when {@code outcome().next().collapsed()} (about
+     * two lines), then flip the last assertion here to {@code assertFalse} and rename this test.
+     */
+    @Test
+    void aSecondRoundThroughAFaceTheFirstBrokeInTheSameTickIsNotCarriedYet() {
+        Fixture fixture = fixture(ProtectionPolicy.ALLOW_ALL);
+        fixture.raiseDorsalShield(500);
+        WorldPoint[] first = dorsalPathOnto(fixture, MIDDLE);
+        WorldPoint[] second = dorsalPathOnto(fixture, SECOND);
+        assertTrue(sampleCell(fixture, MIDDLE) && sampleCell(fixture, SECOND), "both cells are her plate to begin");
+        fixture.engine().submit(DamageOrigin.SERVER, torpedo(fixture, first, 2_000, 1L)
+                .withCarryCentre(cellPoint(fixture, MIDDLE))).orElseThrow();
+        fixture.engine().submit(DamageOrigin.SERVER, torpedo(fixture, second, 2_000, 2L)
+                .withCarryCentre(cellPoint(fixture, SECOND))).orElseThrow();
+        fixture.resolveAndCommit();
+
+        assertEquals(2, fixture.engine().traces(fixture.ship()).size(), "both rounds resolved in the one tick");
+        assertTrue(fixture.shields().snapshot(fixture.ship()).orElseThrow().region(ShieldRegion.DORSAL).collapsed(),
+                "the first round broke the face");
+        assertFalse(sampleMiddle(fixture), "the first round, which broke it, carried to the hull");
+        assertTrue(sampleCell(fixture, SECOND),
+                "the second found the face already down and was spent at the skin (today's rule; see above)");
+    }
+
+    /** A second plate cell well inside her edges, two cells from {@link #MIDDLE}, out of reach of its blast. */
+    private static final BlockCell SECOND = new BlockCell(10, 8, 7);
+
+    private static WorldPoint cellPoint(Fixture fixture, BlockCell cell) {
+        return fixture.world().frameOf(fixture.ship()).toWorld(centre(cell));
+    }
+
+    private static boolean sampleCell(Fixture fixture, BlockCell cell) {
+        return fixture.world().blocks().sample(fixture.handle(), cell).orElseThrow().solid();
+    }
+
     /** A plate cell well inside her edges, where the dorsal bubble stands metres off the plate. */
     private static final BlockCell MIDDLE = new BlockCell(7, 8, 7);
 
@@ -542,15 +584,20 @@ class DamageEngineIntegrationTest {
 
     /** A round coming straight down onto MIDDLE: its origin above the bubble and its strike half a metre inside. */
     private static WorldPoint[] dorsalPathOnto(Fixture fixture) {
+        return dorsalPathOnto(fixture, MIDDLE);
+    }
+
+    /** A round coming straight down onto a plate cell, as {@link #dorsalPathOnto(Fixture)} does onto MIDDLE. */
+    private static WorldPoint[] dorsalPathOnto(Fixture fixture, BlockCell target) {
         var geometry = fixture.shields().snapshot(fixture.ship()).orElseThrow().geometry();
         ShieldBubbleShape bubble = ShieldBubbleShape.around(geometry);
-        ModelPoint hull = centre(MIDDLE);
+        ModelPoint hull = centre(target);
         double[] span = bubble.segmentSpan(hull, new ModelPoint(hull.x(), hull.y() + 1_000.0, hull.z()))
                 .orElseThrow();
         double skin = hull.y() + 1_000.0 * span[1];
         int strikeCell = (int) Math.floor(skin - 0.5);
-        assertTrue(strikeCell - MIDDLE.y() > 1,
-                "the strike is in cell y = " + strikeCell + ", over the plate at y = " + MIDDLE.y()
+        assertTrue(strikeCell - target.y() > 1,
+                "the strike is in cell y = " + strikeCell + ", over the plate at y = " + target.y()
                         + ": a radius-1 blast there must not reach it");
         var frame = fixture.world().frameOf(fixture.ship());
         return new WorldPoint[] {
