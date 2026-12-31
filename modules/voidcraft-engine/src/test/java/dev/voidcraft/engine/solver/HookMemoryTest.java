@@ -352,6 +352,38 @@ class HookMemoryTest {
     }
 
     @Test
+    void identicalSpinOnDifferentAxesNeedsTheRestOfTheFreeTurn() {
+        // The two free angular accelerations about Y start at -0.8 and +0.6 rad/s².
+        // At a one-metre X arm that difference appears in the Z velocity.
+        double dt = RegionConfig.STEP;
+        WorldVector spin = new WorldVector(1, 0, 1);
+        Mover[] pair = new Mover[2];
+        double missing = 0;
+        for (int i = 0; i < pair.length; i++) {
+            var armor = LabTables.block("voidcraft:capital_armor");
+            var hull = i == 0 ? LabHull.box("rod", armor, 1, 1, 3) : LabHull.box("plate", armor, 4, 4, 2);
+            var motion = new BodyMotion(WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO, spin);
+            var body = new EngineBody(BodyStart.hull(i == 0 ? ONE : TWO, hull.with(TABLE), motion), TABLE);
+            Mover mover = new Mover(body, i, Outside.NONE, false);
+            mover.index = i;
+            pair[i] = mover;
+            mover.free = new FreeMotion(motion, body.mass(), dt, Outside.NONE, true);
+            Mover.put(mover.before, WorldVector.ZERO, spin);
+            BodyMotion halfway = new FreeMotion(motion, body.mass(), dt / 2, Outside.NONE, true).finish();
+            mover.look(halfway);
+            missing += (i == 0 ? 1 : -1) * (halfway.spin().y() - mover.free.finish().spin().y());
+        }
+        var solve = new PushSolve(pair);
+        int sample = solve.patch(0, 1, 0, 0, 1, 1000);
+        solve.arm(solve.armOne, sample, 1, 0, 0);
+        solve.arm(solve.armTwo, sample, 1, 0, 0);
+        Hooks.turning(solve, sample, pair[0], solve.armOne, dt / 2);
+        Hooks.turning(solve, sample, pair[1], solve.armTwo, -dt / 2);
+        assertEquals(1.4 * dt / 2, missing, 1e-5);
+        assertEquals(missing, solve.lead[2], 1e-10);
+    }
+
+    @Test
     void aTwistCanPullTheEdgesClearOfTheBite() {
         // Leave a gap between the faces to isolate the hooks from further crushing at the edges.
         LabHull hull = LabHull.box("plate", LabTables.block("voidcraft:hull_plating"), 1, 1, 1);
