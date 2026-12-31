@@ -1,5 +1,7 @@
 package dev.voidcraft.domain.helm;
 
+import dev.voidcraft.model.profile.ShipProbe;
+import dev.voidcraft.model.profile.TickWork;
 import dev.voidcraft.domain.component.BoundedCausalJournal;
 import dev.voidcraft.domain.power.PowerDistributionLookup;
 import dev.voidcraft.domain.propulsion.PropulsionCommandOrigin;
@@ -95,6 +97,13 @@ import java.util.Set;
  */
 @CalledOn(ThreadRole.GAME)
 public final class HelmSystem implements ShipLifecycleListener, PowerDistributionLookup {
+    private ShipProbe probe = ShipProbe.OFF;
+
+    /** Install an optional server-thread observer for existing per-vessel batches. */
+    public void profile(ShipProbe probe) {
+        this.probe = java.util.Objects.requireNonNull(probe);
+    }
+
 
     private final PropulsionSystem propulsion;
     private final PropulsionCommands propulsionCommands;
@@ -204,12 +213,17 @@ public final class HelmSystem implements ShipLifecycleListener, PowerDistributio
         Objects.requireNonNull(directory, "directory");
         Objects.requireNonNull(state, "state");
         for (ShipHandle ship : activeInKeyOrder(directory)) {
-            observeHandle(ship);
-            var view = state.kinematicsOf(ship);
-            if (view.isAvailable()) {
-                views.put(ship.ship(), new BoundView(ship, view.orElseThrow()));
-            } else {
-                views.remove(ship.ship());
+            probe.enter(ship, TickWork.HELM);
+            try {
+                observeHandle(ship);
+                var view = state.kinematicsOf(ship);
+                if (view.isAvailable()) {
+                    views.put(ship.ship(), new BoundView(ship, view.orElseThrow()));
+                } else {
+                    views.remove(ship.ship());
+                }
+            } finally {
+                probe.leave();
             }
         }
     }
@@ -668,6 +682,24 @@ public final class HelmSystem implements ShipLifecycleListener, PowerDistributio
     }
 
     /**
+     * Takes her heading from the Helm while her warp field charges, or gives it back. Held, no stick, assist or
+     * autopilot turns or levels her: the warp coils' field swings her onto her lane, and a Helm still pushing the other
+     * way would fight it. The pilot keeps every other axis. Given back, she keeps whatever heading she has.
+     *
+     * @param ship the ship
+     * @param held whether the warp drive has her heading
+     */
+    public void holdHeadingForWarp(ShipKey ship, boolean held) {
+        Objects.requireNonNull(ship, "ship");
+        Session session = held ? sessionOf(ship) : sessions.get(ship);
+        if (session == null || session.headingHeldForWarp == held) {
+            return;
+        }
+        session.headingHeldForWarp = held;
+        session.lockedHeading = Optional.empty();
+    }
+
+    /**
      * What a planetary interception can count on (ADR-0181): the acceleration her stick can ask along her bow at the
      * throttle, bounded by what her committed thrusters, admitted as for a burn along the bow, can push that way over
      * her mass. Damage, starved power, heat and a closed throttle all show here the tick they bite.
@@ -810,8 +842,13 @@ public final class HelmSystem implements ShipLifecycleListener, PowerDistributio
         Objects.requireNonNull(directory, "directory");
         Objects.requireNonNull(tick, "tick");
         for (ShipHandle ship : activeInKeyOrder(directory)) {
-            observeHandle(ship);
-            solveOne(ship, tick);
+            probe.enter(ship, TickWork.HELM);
+            try {
+                observeHandle(ship);
+                solveOne(ship, tick);
+            } finally {
+                probe.leave();
+            }
         }
     }
 
@@ -861,6 +898,10 @@ public final class HelmSystem implements ShipLifecycleListener, PowerDistributio
                         // flown on that law whatever the pilot's keys use (ADR-0064 Amendment 1).
                         session.autopilot.isPresent() ? HoverVertical.FINE : session.vertical,
                         liftCapacity(ship.ship(), bound.kinematics()), corridorFloor(ship.ship(), session));
+        if (session.headingHeldForWarp) {
+            demand = new AccelerationRequest(demand.linearMetresPerSecondSquared(), ModelVector.ZERO,
+                    demand.supportMetresPerSecondSquared());
+        }
         var submitted = propulsionCommands.requestAcceleration(
                 PropulsionCommandOrigin.SERVER, ship, demand);
         if (!submitted.isAvailable()) {
@@ -894,28 +935,33 @@ public final class HelmSystem implements ShipLifecycleListener, PowerDistributio
         Objects.requireNonNull(directory, "directory");
         Objects.requireNonNull(tick, "tick");
         for (ShipHandle ship : activeInKeyOrder(directory)) {
-            Session session = sessionOf(ship.ship());
-            ControlAuthoritySnapshot next = snapshotOf(ship, session, tick);
-            if (session.authority.isEmpty() || materiallyChanged(session.authority.get(), next)) {
-                session.authoritySequence++;
-                session.authority = Optional.of(new ControlAuthoritySnapshot(
-                        next.ship(),
-                        next.tick(),
-                        session.authoritySequence,
-                        next.status(),
-                        next.outcome(),
-                        next.allocatorFault(),
-                        next.requested(),
-                        next.achieved(),
-                        next.residual(),
-                        next.saturated(),
-                        next.feasibleCount(),
-                        next.excludedCount(),
-                        next.exclusions(),
-                        next.assists(),
-                        next.tokenId()));
-                session.authorityDirty = true;
-                journalTransition(ship.ship(), tick, session, "helm:authority");
+            probe.enter(ship, TickWork.HELM);
+            try {
+                Session session = sessionOf(ship.ship());
+                ControlAuthoritySnapshot next = snapshotOf(ship, session, tick);
+                if (session.authority.isEmpty() || materiallyChanged(session.authority.get(), next)) {
+                    session.authoritySequence++;
+                    session.authority = Optional.of(new ControlAuthoritySnapshot(
+                            next.ship(),
+                            next.tick(),
+                            session.authoritySequence,
+                            next.status(),
+                            next.outcome(),
+                            next.allocatorFault(),
+                            next.requested(),
+                            next.achieved(),
+                            next.residual(),
+                            next.saturated(),
+                            next.feasibleCount(),
+                            next.excludedCount(),
+                            next.exclusions(),
+                            next.assists(),
+                            next.tokenId()));
+                    session.authorityDirty = true;
+                    journalTransition(ship.ship(), tick, session, "helm:authority");
+                }
+            } finally {
+                probe.leave();
             }
         }
     }
@@ -1338,6 +1384,8 @@ public final class HelmSystem implements ShipLifecycleListener, PowerDistributio
         private int submitsThisTick;
         private static final int MAX_SUBMITS_PER_TICK = 8;
         private Optional<WorldVector> lockedHeading = Optional.empty();
+        /** The warp drive is swinging her onto her lane, so nothing the Helm asks may turn her. */
+        private boolean headingHeldForWarp;
         private AssistGains gains = AssistGains.STANDARD;
         private HelmStatus status = HelmStatus.IDLE;
         private Optional<ControlAuthoritySnapshot> authority = Optional.empty();

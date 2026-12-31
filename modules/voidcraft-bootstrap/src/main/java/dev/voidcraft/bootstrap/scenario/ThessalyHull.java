@@ -301,8 +301,8 @@ public final class ThessalyHull {
         for (int i = 0; i < 3; i++) {
             b.equip(emitter, null, -12 + 12 * i, FLOORS[0], -112, "shield emitter (aft)");
         }
-        b.equip(emitter, null, 16, FLOORS[4], -24, "shield emitter (dorsal)");
-        b.equip(emitter, null, -17, FLOORS[4], -24, "shield emitter (dorsal)");
+        b.fit(new BlockCell(7, 32, -57), emitter, null, "shield emitter (dorsal)", true);
+        b.fit(new BlockCell(-8, 32, -57), emitter, null, "shield emitter (dorsal)", true);
         b.equip(emitter, null, 0, FLOORS[0], -76, "shield emitter (ventral)");
         BlockTypeId field = v(HullFieldTypes.EMITTER_BLOCK, GRADE);
         for (int side : new int[] {1, -1}) {

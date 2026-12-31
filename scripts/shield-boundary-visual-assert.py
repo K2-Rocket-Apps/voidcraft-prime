@@ -4,8 +4,9 @@
 The observer locks its free camera on the top-face impact point, so screen centre is the shield
 anchor. This deliberately excludes the centre's TNT flash: it asks for changed pixels in the
 surrounding 12..110 pixel annulus, where the expanding shield ripple is rendered. It complements
-the temporary probe injected immediately after ShieldFieldRenderer's tessellator completion;
-together the checks distinguish a decoded packet or a generic TNT particle from a shield draw.
+the temporary probe the smoke installs where the shield renderers draw a hit (Legacy's impact disc,
+Plasma's shell lit by it); together the checks distinguish a decoded packet or a generic TNT particle
+from a shield draw.
 
 ``--still-beyond RADIUS`` first asks that the picture farther than RADIUS pixels from the centre, where neither the
 ripple nor the blast reaches, is the same in both captures. A baseline taken before the client had drawn the ship and
@@ -16,6 +17,7 @@ Without this a ship drawn late counts as the field's change, or hides that there
 from __future__ import annotations
 
 import argparse
+import re
 import struct
 import zlib
 from pathlib import Path
@@ -106,9 +108,20 @@ def share_differing_beyond(baseline: tuple, impact: tuple, still_beyond: float) 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Did the DORSAL field annulus change between two captures?")
     parser.add_argument("--still-beyond", type=float, metavar="RADIUS")
+    parser.add_argument("--observer-log", type=Path, help="Require a completed baseline from the live observer")
     parser.add_argument("baseline", type=Path)
     parser.add_argument("impact", type=Path)
     asked = parser.parse_args()
+    if asked.observer_log is not None:
+        marker = "SHIELD-BOUNDARY-OBSERVER FINISHED-CAPTURE 01-dorsal-before-tnt "
+        lines = asked.observer_log.read_text(encoding="utf-8", errors="replace").splitlines()
+        captures = [line.partition(marker)[2] for line in lines if marker in line]
+        # Keep these limits in sync with ShieldBoundaryObserver. A timeout also saves a screenshot.
+        finished = re.fullmatch(
+            r"still for ([0-9]+) ms, ship=true drawn=true changed=([0-9]+[.][0-9]{4})",
+            captures[0]) if len(captures) == 1 else None
+        if not finished or int(finished[1]) < 2000 or float(finished[2]) > 0.001:
+            raise SystemExit("FAIL: missing, duplicate or unfinished DORSAL baseline from the observer")
     baseline = read_png(asked.baseline)
     impact = read_png(asked.impact)
     if baseline[:3] != impact[:3]:

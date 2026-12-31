@@ -185,7 +185,9 @@ class ShipAlertBookTest {
                     // Issue #312's out-of-the-fight conditions.
                     ShipAlertKind.MISSION_KILLED, ShipAlertKind.SHIP_DESTROYED,
                     // ADR-0180's environment conditions.
-                    ShipAlertKind.HULL_HEAT, ShipAlertKind.RADIATION_EXPOSURE, ShipAlertKind.SOLAR_FLARE)) {
+                    ShipAlertKind.HULL_HEAT, ShipAlertKind.RADIATION_EXPOSURE, ShipAlertKind.SOLAR_FLARE,
+                    // ADR-0016 Amendment 1's life support lock, a condition that names no subject.
+                    ShipAlertKind.LIFE_SUPPORT_LOCK)) {
                 Optional<ShipAlertSubject> subject = switch (kind.subjectType()) {
                     case COMPONENT ->
                             Optional.of(ShipAlertSubject.component(new ComponentKey(5_000L + kind.ordinal())));

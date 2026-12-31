@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** ADR-0079 Amendment 6: what a player in artificial gravity shoots or throws has the ship's velocity too. */
+/** ADR-0079 Amendment 8: what a player in artificial gravity shoots or throws has the ship's velocity too. */
 @Mixin(value = Projectile.class, priority = 1100)
 abstract class ProjectileHeldCrewMixin extends Entity implements VsShotPath.Shot {
 

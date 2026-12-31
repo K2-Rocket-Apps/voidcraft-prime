@@ -9,7 +9,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 /**
- * ADR-0079 Amendment 6: somebody who logs out aboard is saved on her deck. Their connection closes on a network thread
+ * ADR-0079 Amendment 8: somebody who logs out aboard is saved on her deck. Their connection closes on a network thread
  * at any point of a server tick, and the server saves them and takes them off its list where it next looks at its
  * connections, which can be a tick later.
  */

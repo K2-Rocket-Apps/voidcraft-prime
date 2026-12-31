@@ -1,5 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.ship;
 
+import dev.voidcraft.client.space.HullBox;
+import dev.voidcraft.contract.warp.WarpRenderMotion;
 import dev.voidcraft.model.space.BlockRegion;
 import java.util.List;
 import java.util.Optional;
@@ -13,7 +15,10 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4d;
 import org.joml.Matrix4dc;
+import org.joml.Quaterniondc;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
 
@@ -248,4 +253,41 @@ public interface ClientShipEngine {
      * @return the lines, empty when there is no level
      */
     List<String> describeShips(Minecraft client);
+
+    /** Find the ship whose bounds contain a world point. */
+    Optional<Long> shipAt(Level level, double x, double y, double z);
+
+    /** Register the hulls already being drawn by the far pass. */
+    void installDrawnFar(LongPredicate drawnFar);
+
+    /** Whether a near hull is available for the render handover. */
+    boolean nearHullLoaded(Level level, long shipId);
+
+    /** Share of the near hull covered by its loaded columns. */
+    double nearHullCoverage(Level level, long shipId);
+
+    /** Snapshot visible hulls within reach for the space mote pass. */
+    List<HullBox> nearbyHulls(Level level, Vec3 at, double reach);
+
+    /** Keep the last pre-jump transform to draw a departing hull. */
+    void rememberWarpPlace(Level level, long shipId);
+
+    /** Release the saved departure point. */
+    void forgetWarpPlace();
+
+    /** Start a render motion, returning whether the engine took it. */
+    boolean startWarp(Level level, long shipId, WarpRenderMotion motion);
+
+    /** Whether the near renderer currently moves this hull. */
+    boolean warpMoving(long shipId);
+
+    /** Release completed motions and unloaded ships. */
+    void tidyWarpMotions(Level level);
+
+    /** Restore render providers while retaining the departure point for late sightings. */
+    void clearWarpMotions(Level level);
+
+    /** Apply the same transform to the far hull that the engine gives the near hull. */
+    Matrix4d warpToWorld(Vector3dc position, Vector3dc pivot, Quaterniondc rotation, Vector3dc scale,
+            double[] offsets, Matrix4d dest);
 }

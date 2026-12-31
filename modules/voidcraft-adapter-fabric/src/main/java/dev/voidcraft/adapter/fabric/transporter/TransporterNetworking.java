@@ -1,5 +1,7 @@
 package dev.voidcraft.adapter.fabric.transporter;
 
+import dev.voidcraft.adapter.fabric.profile.ProfileCallbacks;
+import dev.voidcraft.model.profile.TickWork;
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.bridge.TransporterConsoleMenu;
 import dev.voidcraft.model.ship.ShipKey;
@@ -14,7 +16,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -118,8 +119,8 @@ public final class TransporterNetworking {
 
     /** Registers the publisher; once. */
     public static void registerAll() {
-        ServerTickEvents.END_SERVER_TICK.register(TransporterNetworking::publishViews);
-        ServerTickEvents.END_SERVER_TICK.register(TransporterNetworking::publishStatus);
+        ProfileCallbacks.end(TickWork.TRANSPORTER, TransporterNetworking::publishViews);
+        ProfileCallbacks.end(TickWork.TRANSPORTER, TransporterNetworking::publishStatus);
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
             SENT.remove(handler.getPlayer().getUUID());
             APPEARANCE.remove(handler.getPlayer().getUUID());

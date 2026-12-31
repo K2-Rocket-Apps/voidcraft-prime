@@ -2,6 +2,7 @@ package dev.voidcraft.bootstrap.engine.vs;
 
 import dev.voidcraft.adapter.vs.VsCollisionBodies;
 import dev.voidcraft.adapter.vs.VsCollisionGeometry;
+import dev.voidcraft.adapter.vs.VsDepartureWatch;
 import dev.voidcraft.adapter.vs.VsEntityDragging;
 import dev.voidcraft.adapter.vs.VsSavedTransfer;
 import dev.voidcraft.adapter.vs.VsShipAdapter;
@@ -138,6 +139,32 @@ final class VsShipWorld implements ShipWorld {
     @Override
     public boolean insidePendingShip(ServerPlayer player) {
         return adapter.insidePendingShip(player);
+    }
+
+    @Override
+    public List<DormantHull> dormantHulls() {
+        return adapter.dormantHulls().stream().map(hull -> new DormantHull(hull.engineId(), hull.handle(),
+                hull.dimension(), hull.worldAnchor(), hull.modelAnchor(), hull.rotation(), hull.extent())).toList();
+    }
+
+    @Override
+    public boolean fencedForMove(ShipKey ship) {
+        return adapter.fencedForMove(ship);
+    }
+
+    @Override
+    public Optional<Long> savedEngineIdOf(ShipKey ship) {
+        return adapter.savedEngineIdOf(ship);
+    }
+
+    @Override
+    public Optional<Set<Long>> engineIds() {
+        return adapter.engineIds();
+    }
+
+    @Override
+    public void watchDeparture(ShipKey ship) {
+        adapter.engineIdFor(ship).ifPresent(VsDepartureWatch::departing);
     }
 
     @Override

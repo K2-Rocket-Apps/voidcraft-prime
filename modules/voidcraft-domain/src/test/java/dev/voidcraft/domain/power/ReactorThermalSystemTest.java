@@ -203,6 +203,31 @@ class ReactorThermalSystemTest {
     }
 
     @Test
+    @DisplayName("a core with damaged cooling is filled only to the line its cooling still holds (ADR-0017 D2 A1)")
+    void damagedCoolingLowersTheLineTheFillStopsAt() {
+        // Two auxiliary cores, nominal line (24 - 1) * 100 / 50 = 46 W each. Half the first core's cooling is gone,
+        // so it sheds 12 a tick and holds (12 - 1) * 100 / 50 = 22 W. 60 W of load fits under 22 + 46 W.
+        ShipKey ship = admit(42);
+        ComponentRecord damaged = register(ship, PowerTypes.GENERATOR, cell(0), 64, 16);
+        ComponentRecord healthy = register(ship, PowerTypes.GENERATOR, cell(1), 64, 16);
+        register(ship, PowerTypes.CONSUMER, cell(2), 60, 16);
+        drain(ship);
+        assertTrue(damaged.key().value() < healthy.key().value(), "the damaged core is first in node order");
+        thermal.injectCoolingDamage(handle(ship), damaged.key(), 500).orElseThrow();
+
+        for (int i = 0; i < 40; i++) {
+            ReactorThermalView view = tickShip(ship);
+            ReactorStatus hurt = view.reactors().get(PowerNodeId.ofComponent(damaged.key()));
+            ReactorStatus whole = view.reactors().get(PowerNodeId.ofComponent(healthy.key()));
+            assertEquals(60, hurt.utilizedWatts() + whole.utilizedWatts(), "the network's load is unchanged");
+            assertTrue(hurt.utilizedWatts() <= 22, "tick " + i + ": the damaged core runs within the line its"
+                    + " cooling holds, got " + hurt.utilizedWatts() + " W beside " + whole.utilizedWatts() + " W");
+            assertEquals(0, hurt.state().heat(), "tick " + i + ": " + hurt.state());
+            assertEquals(0, whole.state().heat(), "tick " + i + ": " + whole.state());
+        }
+    }
+
+    @Test
     @DisplayName("combat cooling damage never heals a worse existing fault and physical repair clears it")
     void combatCoolingDamageAndRepairAreMonotonicUntilRepair() {
         ShipKey ship = admit(41);

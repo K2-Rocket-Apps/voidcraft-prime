@@ -26,7 +26,7 @@ import org.valkyrienskies.mod.api.ValkyrienSkies;
 import org.valkyrienskies.mod.common.util.IEntityDraggingInformationProvider;
 
 /**
- * ADR-0079 Amendment 6: what Valkyrien Skies does for the crew it carries, done for the crew an artificial gravity
+ * ADR-0079 Amendment 8: what Valkyrien Skies does for the crew it carries, done for the crew an artificial gravity
  * field holds. Its dragger is switched off for them ({@link VsEntityDragging#forget}), so it takes them for people who
  * are aboard nothing: what they dropped, threw or left behind when they died stayed where it was while she flew on,
  * and a player who logged out aboard came back to an empty place in the sky.

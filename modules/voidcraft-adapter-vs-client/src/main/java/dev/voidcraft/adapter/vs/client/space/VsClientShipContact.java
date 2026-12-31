@@ -60,7 +60,7 @@ public final class VsClientShipContact {
 
     /**
      * Every solid box of the other loaded ships' blocks that a world box may meet, for somebody a ship's gravity holds
-     * (ADR-0079 Amendment 6).
+     * (ADR-0079 Amendment 8).
      *
      * @param level the client level
      * @param except the engine id of the ship to leave out

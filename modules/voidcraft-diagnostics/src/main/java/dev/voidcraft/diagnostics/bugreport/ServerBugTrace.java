@@ -115,6 +115,9 @@ public final class ServerBugTrace {
         if (recorder == null || recorder.stopping) {
             return;
         }
+        // The one-tick grace is for two packets in the same recording only.
+        pendingAction.remove(player);
+        taggedThisTick.remove(player);
         recorder.queue(BugTraceEvent.builder("server.stopped", tick).put("dropped", recorder.droppedTotal).build());
         recorder.stopping = true;
     }

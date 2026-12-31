@@ -141,6 +141,8 @@ class NullstarDetonationSystemTest {
                 && r.maxTravelCells() == 96 && r.energy() == 4_000 && r.causeRef().equals("nullstar:" + KEY)
                 && r.blastRadiusCells() == 0 && r.blastCentre().isEmpty() && r.incoming().isPresent()));
         assertEquals(1, engine.requestsAtTick(t(3).tick()).size());
+        assertTrue(rays.stream().allMatch(r -> r.shieldSource() == dev.voidcraft.model.shield.ShieldHitSource.NULLSTAR),
+                "every pulse names the Nullstar to the shield");
         // centre pulse: impact half a cell before contact, origin two cells further back
         assertEquals(10.0, rays.get(0).impact().x(), 1e-9);
         assertEquals(8.0, rays.get(0).origin().x(), 1e-9);

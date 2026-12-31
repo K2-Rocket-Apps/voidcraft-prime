@@ -32,11 +32,13 @@ Design and authority rules are in
 | The ship accelerates | You feel nothing; the dampers absorb it. |
 | F5 rear or front view | Your camera and your own avatar stand along the ship's up. The front view reverses your look within the deck frame. Nearby hull or world blocks shorten the normal four-block camera boom. |
 | A generator is destroyed or unpowered and no other covers you | "Artificial gravity lost" appears. You are back under the world's gravity, with the velocity you had, and slide on a tilted deck. |
-| Rock, another ship or a boat in your way | You are stopped by it and slide along it, whichever way she is turned (ADR-0079 Amendment 6). Where a tilted rock and the deck stop your fall you stand, and can jump out. |
+| Rock, another ship or a boat in your way | You are stopped by it and slide along it, whichever way she is turned (ADR-0079 Amendment 8). Where a tilted rock and the deck stop your fall you stand, and can jump out. |
 | Honey, soul sand, slime, cobwebs and other blocks that act on whoever touches them | They act on you as they do anywhere, also when she is upside down: magma, fire, berry bushes and wither roses hurt. |
 | Something hurts you | You stay where you stand on her deck, whichever way she is turned. |
 | A small ship without a generator lies beside you | It changes nothing: the ship whose field reaches you takes you up. |
 | Walking out an airlock onto open hull | While there is hull under your feet and a field reaches you, you stay on it, like magnetic boots. Step off and you fall normally. |
+| Flying in close over her outside | You are caught only within about a block of her hull (it was three). Under her own ceiling, as in an airlock, you are caught within three blocks, as before. |
+| Jumping, or stepping down onto a lower part of her | You stay held over any of her deck up to 16 blocks below, even if the jump carries your feet out of the field, so long as where you will land is in it. Flying away on purpose still lets you go past three blocks. |
 
 ## Under way
 
@@ -87,8 +89,14 @@ seat as seated.
 
 - Every release is logged on `voidcraft/gravity` with its cause: `NO_DECK`, `NO_FIELD`, `NOT_ABOARD`, `SHIP_GONE`,
   `PLAYER_STATE`, `UNREADABLE` or `OTHER_SHIP`. The line includes your feet in her frame, whether they came from
-  your client's report or your world position, your world position, and her speed. The client logs its own releases
-  on the same logger.
+  your client's report or your world position, your world position, and her speed. A placement that lets go (a
+  warp move, a turbolift) is logged the same way, from `placement`. The client logs its own releases on the same
+  logger, and a placement it gave up waiting for her transform to board
+  (`a placement on ship ... waited ... ticks for her transform and was dropped`).
+- `POWER_UNKNOWN` in `/voidcraftdev gravity`'s last judgement is her power not known yet after a warp move or a reload
+  (ADR-0079 Amendment 7): a held player is kept through it for about a second. Kept past that and let go, the release
+  is followed by `gravity released <player> from ship <id>: her power was still not known after 10 evaluations (P4:
+  ...)`, which names what P4 was doing for her.
 - `/voidcraftdev gravity` (developer commands, permission level 4) prints how many reports were believed, refused and
   ignored, how many holds the grace kept, every release by cause, and each online player's hold and last release.
 - `-Dvoidcraft.gravity.pose=off` (forwarded by `runServer`) ignores the reports, as before the fix, for a

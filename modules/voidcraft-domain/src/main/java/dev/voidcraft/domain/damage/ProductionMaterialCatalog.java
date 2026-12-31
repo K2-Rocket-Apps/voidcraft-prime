@@ -254,6 +254,13 @@ public final class ProductionMaterialCatalog {
         catalog.register(new BlockTypeId("voidcraft", "warp_coil_light"), system);
         catalog.register(new BlockTypeId("voidcraft", "warp_coil"), system);
         catalog.register(new BlockTypeId("voidcraft", "warp_coil_capital"), system);
+        // ADR-0185: a Transwarp or Riptide core is a ship system too, in all five classes; a hit that takes one out
+        // stands her chosen drive down, or drops her out of a warp it carries.
+        for (String core : List.of("transwarp_core", "riptide_core")) {
+            for (String suffix : List.of("_light", "", "_capital", "_supercapital", "_strategic")) {
+                catalog.register(new BlockTypeId("voidcraft", core + suffix), system);
+            }
+        }
         // ADR-0076: a hangar console is a bridge fitting like any other console.
         catalog.register(new BlockTypeId("voidcraft", "hangar_console"), system);
         // ADR-0136: a computer core carries a 100-point health record, like the hull camera, so a hit can leave it

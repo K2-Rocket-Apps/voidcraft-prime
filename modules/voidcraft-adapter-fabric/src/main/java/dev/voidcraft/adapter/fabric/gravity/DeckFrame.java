@@ -11,7 +11,7 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * Puts somebody a ship's field holds in her own frame, where her blocks are, for the length of one question vanilla's
- * code answers from where an entity is, and puts them back (ADR-0079 Amendment 6). The game never sees them there:
+ * code answers from where an entity is, and puts them back (ADR-0079 Amendment 8). The game never sees them there:
  * the position is set without {@code setPos}, which would file them under a shipyard chunk.
  *
  * <p>On the thread that owns the entity only.

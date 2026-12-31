@@ -44,7 +44,10 @@ and the ship's liveness, and the handler's own refusal. The rate budget and repl
 well, but they are per session, and the developer verbs open a fresh session per command, so for
 that caller they bound nothing; its real bound is one developer seat at a time — a later command
 supersedes an undrained earlier one, which the drain then reports as invalidated — and at most 64
-commands awaiting their drain.
+commands awaiting their drain. (Amended 2026-12-29: one developer seat per ship. A single reserved
+id let only the last of several ships ordered in one tick reach the drain, so `scenario warp 7`'s
+seven arms, confirms and engages were applied one ship per retry; a later command to the same ship
+still supersedes an undrained earlier one.)
 
 No transport can ask for it. The only session a client packet opens is `PhysicalStationHost`'s,
 which hardcodes `PHYSICAL`. The mode is narrower than `helm`'s developer grant, which replaces the

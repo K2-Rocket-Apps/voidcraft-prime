@@ -405,7 +405,71 @@ powered dampers cannot absorb).
   after the players by the same rules: as standing, or as seated when it rides something. The gate, the dampers, the
   tiers and the once-a-pulse ledger are the same.
 
-## Amendment 6: A held player is still in the world (2026-12-22)
+## Amendment 6: Who is caught, and who is kept (2026-12-28)
+
+- **Caught close outside.** A player the field does not hold yet is caught only within `DeckSupport.CATCH_REACH` (1
+  block) of her deck, where it was 3: the owner, flying near her hull, was caught three blocks off it and asked for
+  "pretty close to hull". Under her own ceiling (her blocks within three over the head: inside her, an airlock) the
+  reach is 3, as before, so boarding through an airlock is unchanged.
+- **Kept through a jump.** A held player who is not flying stays held over any of her deck within 16 blocks below
+  (`FALL_REACH`, as before), and now also when the jump carries their feet out of the field, so long as the deck below,
+  where they will land, is in it (`CrewGravityService.judge`). A held player flying away is let go past 3, as before.
+- The hook's three paths (a fresh report, waiting for a report, a world position) and a placement all ask `judge` with
+  whether this ship holds them and whether they are flying; the client's own boarding check is unchanged.
+- Tests: `CrewGravityReachTest` (through `FakeShipWorld`) and `DeckSupportTest`, each seen to fail with the old rule.
+  Not yet played.
+
+## Amendment 7: A warp move keeps who her field holds (2026-12-28)
+
+- **Seen live** (`bugs8.log`, the owner's "I fell off because I jumped, then she came out"): a player she held, in the
+  air in a hop on her roof as the warp moved her, was let go by the placement without a word on either side, and rose
+  off her at the jump's own 0.42 m a tick into weightlessness, beyond the 1-block catch of Amendment 6.
+- **Why.** Every warp move (into the corridor and out of it, for all three ways she goes) runs her lifecycle fence,
+  which forgets her power allocation, and her power graph is re-admitted with an empty placeholder view until P4
+  publishes it again. On the tick her crew are put back aboard, and for any P5 solve of the placeholder, every gravity
+  generator read unpowered only because nothing was known, and the placement judged `NO_FIELD`.
+- **Power not known is not power gone.** `PowerAllocationSystem.knows` is false from a fence until a solve has read a
+  view P4 computed (`PowerTopologyScheduler.computed`); `GravityPowerPort.knows` passes it on, and
+  `ArtificialGravity.awaitingPower` says a field would reach a point but for it. `CrewGravityService.judge` answers
+  `POWER_UNKNOWN` there, a transient unknown like an unreadable frame: a player held already is kept (the placement's
+  `CrewGravityHook.keepsHold`, then `CrewHoldDecision`'s grace of ten evaluations, about a second), nobody new is
+  caught by it, and power that never becomes known lets go as `UNREADABLE`. A generator that is known and unserved is
+  `NO_FIELD` at once, as before.
+- **Any transient unknown, for every placement.** `keepsHold` keeps a hold through every transient unknown, not only
+  power: an unreadable frame or deck (`FRAME_UNAVAILABLE`, `DECK_UNREADABLE`) is graced too. That holds for every caller
+  of `CrewGravityHook.placed`: a warp move, a turbolift arrival, a transporter landing, a planet crossing's crew
+  placement, and `serverMoved` on every server teleport of a held player. Before, a placement over an unreadable deck
+  let go at once; now it is graced for about a second, and the evaluations after it decide, as anywhere else.
+- **A placement that lets go is said**: `voidcraft/gravity` logs it like any release, with the source `placement`, and
+  so does a server move whose ship could not be read. A placement on another ship than the one that held them names it
+  `OTHER_SHIP`, as an evaluation does. The decision is one static, `CrewGravityHook.place`, which `placed` calls and the
+  tests call. What it reports is what it decided, also when their client could not be told: a failed send leaves the
+  ledger as it was, and only one the field keeps has their interaction poses seeded (final review 3).
+- **Power still not known after the grace is said with why** (final review 2, finding 4): `gravity released <player>
+  from ship <id>: her power was still not known after 10 evaluations (P4: ...)`, naming P4's own state for her
+  (`PowerTopologyScheduler.topologyState`: a job in flight, waiting to be computed, or over every tier's limit, with her
+  graph's size against her tier's). A hull whose power graph P4 publishes later than about a second after the fence
+  would show it there. No hull that warps is known to: the USS Tempest, the largest that could carry coils (her graph
+  30,348 nodes and edges, tier L's job), is known again 1 tick after each of five fences on the production executor
+  of one worker (`TempestPowerAfterFenceTest`, `capitalScenarioTest`), against a grace of 20. Only an overloaded P4
+  (its one worker queued, or jobs over their wall time) could take longer, so no hard cap was added.
+- **The client waits for her transform.** A placement's point in her frame (`placedAt`) reaches the client before her
+  new transform does; boarding through the old one would put the player where she was. `PlacementBoarding` holds the
+  player still while the placement and the transform she is drawn at disagree by more than 2 km, for at most 20 ticks,
+  and then gives up with `Issue #513: a placement on ship ... waited ... ticks for her transform and was dropped`. The
+  placement the client carries, and how long it has waited, is `PlacementBoarding.Pending`: a payload with a placement
+  waits afresh, a server move or a release forgets it, and a boarding uses it up.
+- Amendment 6's catch height is unchanged; someone flying off, or dug out with nothing of hers below, is let go.
+- Tests: `WarpHopGravityTest` drives discovery, the real power topology and allocation, the field, `judge`, the hook's
+  own placement (`CrewGravityHook.place`), the grace and the ledger's wire, and on the client `DeckSupport.reach` and a
+  `PlacementBoarding.Pending` fed the payload the server sent, through a hop at the jump and again at the drop-out on
+  her roof, her open deck and an inner deck, with 300 ms of lag. `CrewGravityPlacementTest` covers every release a
+  placement names, and a server move whose ship could not be read; `PlacementBoardingTest` the client's sequences (a
+  wait, a second placement, a second warp, a move, a release). The client's own `travel` (what it does on `WAIT`: zero
+  the velocity and skip vanilla travel) is Minecraft code and is not driven by these. Seen to fail with each piece put
+  back. Played in `bugs10` (the hop fix): the hopping player stays on her.
+
+## Amendment 8: A held player is still in the world (2026-12-22)
 
 A held player was simulated in her frame against her own blocks and nothing else, and vanilla's bookkeeping about them
 was left reading world positions. This amendment closes both. Nothing in it runs for a player no field holds, away

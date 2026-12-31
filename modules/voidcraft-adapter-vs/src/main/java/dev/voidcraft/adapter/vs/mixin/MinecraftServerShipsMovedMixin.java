@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * ADR-0079 Amendment 6: held crew are placed again once their ship has moved.
+ * ADR-0079 Amendment 8: held crew are placed again once their ship has moved.
  *
  * <p>Valkyrien Skies moves its ships at the end of {@code tickServer}, in a mixin of the default priority, and so does
  * Fabric's end-of-tick event run. Which comes first is the order the mods load in: Fabric's, for players. The higher

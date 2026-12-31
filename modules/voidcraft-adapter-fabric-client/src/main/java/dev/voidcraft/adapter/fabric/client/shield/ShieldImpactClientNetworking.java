@@ -10,6 +10,7 @@ import dev.voidcraft.client.shield.ShieldImpactAnchors;
 import dev.voidcraft.client.shield.ShieldImpactEffects;
 import dev.voidcraft.client.shield.ShieldPresentationKind;
 import dev.voidcraft.model.shield.ShieldColour;
+import dev.voidcraft.model.shield.ShieldHitSource;
 import dev.voidcraft.model.shield.ShieldImpactSeverity;
 import dev.voidcraft.model.shield.ShieldPresentationTransition;
 import dev.voidcraft.model.shield.ShieldSurfaceAnchor;
@@ -38,7 +39,9 @@ import org.joml.Vector3d;
  * computed — from the face basis, which is a pure function of the region, and the face half-extents
  * the payload carries — and hands it to the presentation store unchanged. The struck ship's bubble
  * colour (ADR-0063 D13) rides every payload and is handed over with it; a colour this client does
- * not know is drawn in the default rather than dropping a real impact.
+ * not know is drawn in the default rather than dropping a real impact. So, for an impact, do what struck
+ * and the energy its face absorbed (ADR-0063's 2026-12-28 amendment); a source this client does not know
+ * is drawn as {@code OTHER}.
  */
 public final class ShieldImpactClientNetworking {
 
@@ -99,7 +102,8 @@ public final class ShieldImpactClientNetworking {
                         ? Optional.empty()
                         : effects.accept(
                                 payload.shipId(), anchor.get(), severity.get(),
-                                payload.collapsed(), colour, tick, config);
+                                payload.collapsed(), colour, ShieldHitSource.fromWireId(payload.sourceWireId()),
+                                payload.absorbedEnergy(), tick, config);
             }
             case RECOVERY -> effects.acceptRecovery(payload.shipId(), anchor.get(), colour, tick, config);
             case OVERLOAD_ENGAGED ->

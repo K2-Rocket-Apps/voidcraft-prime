@@ -132,15 +132,19 @@ final class CrewHoldDecision {
             return released(told, Release.UNREADABLE);
         }
         unknownStreak.remove(player);
-        Release why = switch (verdict) {
+        return released(told, told.isPresent() && told.get() != ship ? Release.OTHER_SHIP : releaseFor(verdict));
+    }
+
+    /**
+     * @param verdict an answer that does not hold them
+     * @return the release it names
+     */
+    static Release releaseFor(CrewGravityService.Verdict verdict) {
+        return switch (Objects.requireNonNull(verdict, "verdict")) {
             case NO_FIELD -> Release.NO_FIELD;
             case NO_DECK -> Release.NO_DECK;
             default -> Release.UNREADABLE;
         };
-        if (told.isPresent() && told.get() != ship) {
-            why = Release.OTHER_SHIP;
-        }
-        return released(told, why);
     }
 
     private static Outcome released(Optional<Long> told, Release why) {

@@ -13,7 +13,6 @@ import dev.voidcraft.model.atmosphere.AirlockSide;
 import dev.voidcraft.model.atmosphere.AirlockStatus;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.firecontrol.FireMount;
-import dev.voidcraft.model.power.ReactorMode;
 import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.shield.ShieldRegionState;
 import dev.voidcraft.model.space.ModelPoint;
@@ -81,13 +80,16 @@ class SandboxScenarioIntegrationTest {
         assertEquals(2, ctx.systems().stations().stationsOf(endeavour.key(), StationRoles.ENGINEERING).size(),
                 "one Engineering console on the bridge and one by the warp core");
         // ADR-0136 (the Lumen computer fit-out): her core in engineering is fed and her Computer Station on the
-        // bridge is bound, so her computer is OPERATIONAL; the drone nobody crews carries neither.
+        // bridge is bound, so her computer is OPERATIONAL; the drone nobody crews carries neither. Fed once her plant
+        // has settled: her cores start over their caps, and for about a second and a half after they reach them her
+        // other loads' start-up takes what the computer would have had (seen 2026-12-28, once her engineer's step
+        // waited for the caps to take hold; before, this was read in the surplus of the ramp).
+        harness.runUntil(manager, 200, () -> harness.computers.statusOf(endeavour.key()).availability()
+                == dev.voidcraft.model.computer.ComputerAvailability.OPERATIONAL);
         ShipComputerFit.assertFitted(harness, endeavour.key(), "the Endeavour", 1, 1);
         ShipComputerFit.assertNone(harness, drone.key(), "the target drone");
-        read.reactors(endeavour.key()).values().forEach(status -> {
-            assertEquals(SandboxScenario.CORE_CAP_WATTS, status.state().targetWatts());
-            assertEquals(ReactorMode.RUNNING, status.state().mode());
-        });
+        // Her four capital cores run at their own target, never the standard 450 W cap (PR #1065).
+        ShipSpawnServiceTest.assertCapitalCoresUncapped(read, endeavour);
 
         // Her field comes up to full on every face, and every hull camera is fed. Both failed live with
         // two warp cores: the launcher and point defense took all 900 W.

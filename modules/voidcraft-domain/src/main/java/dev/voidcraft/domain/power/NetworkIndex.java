@@ -187,7 +187,7 @@ final class NetworkIndex {
     private static PowerNetworkAggregates aggregatesOf(
             PowerGraph graph, PowerNetworkId network, List<PowerNodeId> group) {
         int generation = 0;
-        int storage = 0;
+        long storage = 0;
         int demand = 0;
         int conduits = 0;
         int breakers = 0;
@@ -199,7 +199,7 @@ final class NetworkIndex {
             }
             switch (node.role()) {
                 case GENERATOR -> generation = Math.addExact(generation, node.declaredCapacity());
-                case STORAGE -> storage = Math.addExact(storage, node.declaredCapacity());
+                case STORAGE -> storage += node.declaredCapacity();
                 case CONSUMER -> demand = Math.addExact(demand, node.declaredCapacity());
                 case CONDUIT -> {
                     conduits++;
@@ -211,7 +211,8 @@ final class NetworkIndex {
             }
         }
         return new PowerNetworkAggregates(
-                network, generation, storage, demand, conduits, breakers, group.size(), trunkBonus);
+                network, generation, (int) Math.min(storage, Integer.MAX_VALUE), demand, conduits, breakers,
+                group.size(), trunkBonus);
     }
 
     private PowerIsolationCause isolationCause(PowerGraph graph, PowerNode node) {

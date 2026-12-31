@@ -159,7 +159,7 @@ each `component#N`.
 | `/voidcraftdev ship here` | Reports the ship under the invoking player, or refuses if not standing on one. |
 | `/voidcraftdev ship spawnfixture` | Builds a deterministic 7×7 stone plate six blocks in front of the invoking player and assembles it into a real Valkyrien Skies ship. Player-only. See below. |
 | `/voidcraftdev ship spawnfixture <x> <y> <z>` | The same, with the plate's centre block given explicitly, so it works from the server console. |
-| `/voidcraftdev ship spawn <endeavour\|endeavour2\|endeavour3\|endeavour4\|endeavour5\|drone\|strake\|halcyon\|tempest\|bastion\|horizon\|thessaly\|concordance\|aeternum>` | Builds a whole ship beside the invoking player on clear ground: the sandbox's *Endeavour* (every console, light phasers and light tractor, her starboard airlock minded as you walk up, her cores capped at 450 W), her four refits (`endeavour2` CAPITAL, `endeavour3` STANDARD, `endeavour4` SUPERCAPITAL, `endeavour5` STRATEGIC), the sandbox's shielded target drone, the *USS Strake* (STANDARD ~10k blade escort with phasers and tractor; [`uss-strake.md`](uss-strake.md)), the single-seat *Halcyon* runabout flown from one Conn seat ([`halcyon.md`](halcyon.md)), the capital *USS Tempest* (the sandbox's plan, streamed build, automatic doors and split buses, her airlocks minded; [`uss-tempest.md`](uss-tempest.md)), the capital assault warship *USS Bastion* ([`uss-bastion.md`](uss-bastion.md)), the four-deck standard cruiser *USS Horizon* ([`uss-horizon.md`](uss-horizon.md)), the supercapital *USS Thessaly* ([`uss-thessaly.md`](uss-thessaly.md)), the strategic flagship *USS Concordance* ([`uss-concordance.md`](uss-concordance.md)), or the strategic dreadnought *USS Aeternum*, which is not release-ready yet ([`uss-aeternum.md`](uss-aeternum.md)). It does **not** start, stop or touch a running scenario or any ship one holds, so it works during `scenario sandbox`, `fleet` and the rest, aboard the USS Cosco included. See "Spawning a ship beside you" below. |
+| `/voidcraftdev ship spawn <endeavour\|endeavour2\|endeavour3\|endeavour4\|endeavour5\|resolution\|resolution2\|resolution3\|resolution4\|resolution5\|drone\|strake\|halcyon\|tempest\|cosco\|bastion\|horizon\|thessaly\|concordance\|aeternum>` | Builds a whole ship beside the invoking player on clear ground: the sandbox's *Endeavour* (every console, light phasers and light tractor, her starboard airlock minded as you walk up, her cores capped at 450 W), her four refits (`endeavour2` CAPITAL, `endeavour3` STANDARD, `endeavour4` SUPERCAPITAL, `endeavour5` STRATEGIC), the five [Resolution variants](uss-resolution.md), the sandbox's shielded target drone, the *USS Strake* (STANDARD ~10k blade escort with phasers and tractor; [`uss-strake.md`](uss-strake.md)), the single-seat *Halcyon* runabout flown from one Conn seat ([`halcyon.md`](halcyon.md)), the capital *USS Tempest* (the sandbox's plan, streamed build, automatic doors and split buses, her airlocks minded; [`uss-tempest.md`](uss-tempest.md)), the million-block [USS Cosco](uss-cosco.md), the capital assault warship *USS Bastion* ([`uss-bastion.md`](uss-bastion.md)), the four-deck standard cruiser *USS Horizon* ([`uss-horizon.md`](uss-horizon.md)), the supercapital *USS Thessaly* ([`uss-thessaly.md`](uss-thessaly.md)), the strategic flagship *USS Concordance* ([`uss-concordance.md`](uss-concordance.md)), or the strategic dreadnought *USS Aeternum*, which is not release-ready yet ([`uss-aeternum.md`](uss-aeternum.md)). It does **not** start, stop or touch a running scenario or any ship one holds, so it works during `scenario sandbox`, `fleet` and the rest, aboard the USS Cosco included. See "Spawning a ship beside you" below. |
 | `/voidcraftdev ship spawn <kind> <x> <y> <z>` | The same, beside a named point, so it works from the server console. |
 | `/voidcraftdev ship spawned` | Lists the ships `ship spawn` made, numbered, with each one's ship id and whether it is built or still building. |
 | `/voidcraftdev ship despawn <number\|all>` | Takes a spawned ship away with her pad and every chunk her build force-loaded. Only ships `ship spawn` and `ship copy` made; a scenario's ships go with `scenario stop`. |
@@ -244,9 +244,14 @@ each `component#N`.
 | `/voidcraftdev reactor injectcoolingdamage <ship> <reactor> <permille 0-1000>` | The documented SERVER-only cooling-damage fault-injection surface. |
 | `/voidcraftdev damage inject <ship> <x> <y> <z> <energy>` | Queues one server-origin internal-secondary impact at a named **world-space** point for the next P7/P8 resolve and commit. It is for reproducing a local component fault behind a live shield field — e.g. a powered viewscreen camera's real `DEGRADED` state — and intentionally accepts neither component identity nor health. It carries the fixed `actor:1` developer-automation provenance, so a server owner must explicitly authorize `actor:1` for the target ship in `voidcraft/damage-claims.txt`; a missing or denied claim still refuses the hit. A current P3 damage frame must be bound, so wait one tick after spawning or structural edits if it says none is available. |
 | `/voidcraftdev shield hit <ship> <x> <y> <z> [energy] [frequency]` | Classifies a synthetic world-space impact (`ShieldHitCause.FIXTURE`), then resolves the Issue #22 energy outcome against that region's real charge — draining it, possibly collapsing it, and emitting the committed impact the client renderer draws. The reply ends `charge=<left>/<capacity> emitters=<n>`: the face as the hit left it, before a recharge a moment later can refill it. |
+| `/voidcraftdev shield show [<weapon>\|all] [<energy 0-1>] [<ship>]` | Shows each weapon's shield hit so its look can be judged without a fight: on the ship whose hull is nearest you (or the one named), on the side facing you (picked again for each weapon), about 4 s apart, `beam`, `phaser`, `spinal`, `torpedo`, `missile`, `nullstar`, `flak`, `collision`, then the shield's `fall` (collapse) and its `return` (recovery). One weapon shows only that one; `fall` is always followed by `return`. Beam, phaser and collision are held (a hit every 5 ticks for 1.4 s at one spot), flak is five pellets with their pepper. Default energies: beam .55, phaser .55, spinal .95, torpedo .8, missile .55, nullstar 1, flak .2, collision .7; a given energy replaces them all. Your action bar names the weapon shown. **A picture only**: the very packets a real hit sends, to the players it reaches, and nothing on the server changes — no damage, shield charge, power or shield state. A second show on a ship replaces the first, a ship that goes away ends hers, a server stop ends all. The schedule is `voidcraft-application`'s `ShieldShow`; the runner is `bootstrap/shield/ShieldShowRunner`. |
+| `/voidcraftdev shield show stop [<ship>]` | Ends the show on that ship, or every show; a fall already shown gets its return at once, so no shield is left drawn dark. |
 | `/voidcraftdev propulsion setpowerfraction <ship> <actuator> <fraction 0-1>` | Overrides committed actuator power availability — "the server-side override a test or admin uses to starve or restore an actuator". **The override lasts until the next P5 solve**, which is one tick: `PowerAllocationSystem` owns this field and rewrites it from the watts the actuator's network served. To starve a thruster for longer than a tick, cut its supply — `power breaker ... false` — rather than writing the field. |
 | `/voidcraftdev scenario list` | Lists the one-command combat scenarios. See [`docs/quick-combat-scenarios.md`](quick-combat-scenarios.md). |
 | `/voidcraftdev scenario <name>` | Starts one (`dogfight`, `ambush`, `damage-control`, `shield-stress`, `sandbox`, `fleet`, `solo`) beside the invoking player: surveys an empty arena, builds and fits the ships, seats scripted crews at their consoles through `StationGateway` (`StationAccessMode.SERVER`), switches the player to Creative where they stand, and fights the engagement to an outcome read from committed state. Refuses, with the reason, when no candidate arena is safe or another scenario holds the battlefield. [ADR-0058](decisions/0058-one-command-combat-scenarios.md). |
+| `/voidcraftdev scenario warp [<ships>] [watch]` | Short form: `/voidcraftdev warp 7 [watch]` ([Warp](#warp-warp-ship-jump)). Builds the Endeavour in the space dimension, confirms a route to another star and charges her warp drive. `warp` puts you on her bridge and she goes by herself; `warp watch` puts you about 100 m off her side, she goes by herself, and you are taken to where she arrives. One start is one jump: after she arrives, or the warp is called off, or her drive refuses one order ten times, she is left to you and chat says how to go again. `scenario stop` takes her away and puts you back. See [`docs/warp.md`](warp.md). A number from 1 to 7 (`scenario warp 5`, `warp watch 5` or `warp 5 watch`) is how many ships go together, yours included; no number is one, as before, and 0 or 8 and over are refused with nothing built. The others are more Endeavours (Endeavour B to G), built one after another ahead of yours in an arrowhead that opens forward, laid out along the lane so it holds once each has turned onto it: the i-th other is 90 m a rank to the side (odd left, even right), 60 m a rank ahead, 12 m up in ranks 1 and 3 and down in rank 2 (`WarpFormation`). They charge together; none engages until every one that can still go is READY, then all engage on the same tick. One whose drive gives up or is called off no longer holds the rest, and one still not ready half a minute after the first was is stood down; chat names it and why, in one set of lines for the group. A ship sent ahead by hand (her own Engineering console, `/warp engage`) is not waited for or stood down: chat says she went ahead, and the others still go together. They go as one group, in one corridor place and each on her beat, and come out in the same shape 1.7 times wider ([`docs/warp.md`](warp.md), "Several ships go as one"). With `watch` the eye stands back on the lane until every ship is in a 70 degree view, leaving and arriving. `scenario stop`, a failed build and a player leaving take every ship away. Valkyrien Skies only sends a client the ships within its `shipLoadDistance` (128 m by default), so the ranks beyond the first are not drawn from her bridge unless it is raised (the farthest of 7 is about 325 m from her). The watcher's eye stands farther off: with 7 ships the farthest is about 545 m from it as they leave and about 640 m as they arrive, so `watch 7` needs `shipLoadDistance` raised to about 640 for every ship to be drawn. |
+| `/voidcraftdev scenario transwarp [<ships>] [watch]` | The same by transwarp: a hole in space opens ahead of her and she goes through a tunnel. |
+| `/voidcraftdev scenario riptide [<ships>] [watch]` | The same by Riptide: light wraps her hull and she dives through space as if it were water. |
 | `/voidcraftdev scenario <name> <count>` | The same with the scenario's own size: `scenario fleet 3` fights three corvettes. Only a scenario that takes a size accepts one (`fleet`: 1 to 8, default 5); any other refuses the number. [ADR-0063 D11](decisions/0063-shield-balance-impact-localization-and-combat-presentation.md). |
 | `/voidcraftdev scenario <name> <x> <y> <z> [<count>]` | The same from the server console, staged beside the named position; nobody is moved. |
 | `/voidcraftdev scenario <name> ship <id> [<count> \| <x> <y> <z> [<count>]]` | Names the ship the player commands and skips the ship picker that `sandbox` and `fleet` open for a player who names none; an id the scenario does not offer is refused with the list. Scripts and harnesses use this form (`scenario sandbox ship endeavour`). [ADR-0074](decisions/0074-scenario-ship-picker.md). |
@@ -657,9 +662,9 @@ from `fixture install`'s rig:
 |---|---|---|---|
 | `voidcraft:power_conduit` | `voidcraft:power/conduit` | — | Issue #33; a conducting path segment, standard link rating |
 | `voidcraft:emergency_cable` | `voidcraft:power/conduit` | — | Issue #33; a metered, temporary conduit at a lower link rating |
-| `voidcraft:power_breaker` | `voidcraft:power/breaker` | — | starts **closed**; opening it never happens by placing or breaking the block, only through the Engineering console or `/voidcraftdev power breaker` |
+| `voidcraft:power_breaker` | `voidcraft:power/breaker` | — | starts **closed**; opening it never happens by placing or breaking the block, only through the Engineering console, `/voidcraftdev power breaker` or an overload trip (below) |
 | `voidcraft:power_generator` | `voidcraft:power/generator` | 64 W | the auxiliary reactor profile |
-| `voidcraft:power_storage` | `voidcraft:power/storage` | 32 watt-ticks | charges on surplus, discharges on deficit |
+| `voidcraft:power_storage` | `voidcraft:power/storage` | 102,400 watt-ticks | a standard core's watts for 100 ticks; feeds at most 1,024 W, charges at most 102 W, and keeps a fifth for life support |
 | `voidcraft:power_consumer` | `voidcraft:power/consumer` | 8 W | sheds by priority under `PowerPriority` |
 | `voidcraft:reactor_core` | `voidcraft:power/generator` | 1024 W | the **warp-core** reactor profile — the same component type `power_generator` authors, at a declared capacity above `ReactorTuning`'s warp-core threshold |
 
@@ -677,6 +682,42 @@ and its visible open/closed state stays whatever the network last committed, re-
 server tick from `PowerLinkExtension.closed()` through a bootstrap-supplied read callback — never a
 second way to flip the switch. `inspect power` and `inspect component` remain the authoritative
 readers; the block's own appearance is presentation only.
+
+Batteries are sized and limited by [ADR-0016 Amendment 1](decisions/0016-power-generation-storage-allocation.md):
+a battery holds its core class's watts for 100 ticks and feeds at most a hundredth of that a tick. A battery saved
+at an old size (16, 32, 1,024, 8,192 or 65,536 watt-ticks) is resized when it loads, and keeps its energy. When
+her plant is lost, the life support lock puts every battery on life support alone. The Engineering console's
+order `power.release_life_support_lock` (Lumen: `breaker_order` `life_support_lock_off`) turns the lock off
+until power returns. The lock is not saved: after a restart it is judged again from the ship's state. The
+Engineering panel reads breakers, batteries and the lock on `voidcraft:power_panel_view` and sends orders on
+`voidcraft:power_panel_order` (`PowerPanelNetwork`).
+
+The lock's clock on the panel is how long the locked batteries would keep every working life-support unit
+running at its full rated draw, after what the plant still gives, within the batteries' discharge limit; the
+shortest locked network sets it. It is timed at full draw because an idle unit asks for nothing. `--:--` means
+no battery would be drawn on (the plant carries the air); `0:00` means the lock is off or the batteries are
+empty. With the lock off and the plant dead, the batteries stop at the life-support reserve, a fifth of their
+size, and the ship goes dark there: the report carries it as `PowerPanelReport.reserve()` (watt-ticks;
+`LifeSupportLock.Status.reserve()` on the server).
+
+**Tripping a breaker by overload.** One breaker and no conduit carry 64 W (ADR-0017: 32 W a conduit, 64 W a
+breaker), and an engine always draws its rating, a supercapital main engine 256 W. Each fed tick adds
+`256 * 1000 / 64 - 1000 = 3,000` stress against a trip at 1,000, so the breaker trips on the first fed tick.
+Battery charging cannot do it: charge is capped at what the line still carries.
+
+1. `/voidcraftdev ship spawnfixture <x> <y> <z>`, then `ship list` for its id.
+2. `inspect ship <id>`: take the frame's `modelAnchor` and let `A = (floor x, floor y + 1, floor z)`, the cell
+   above the plate's centre, as `scripts/power-block-flight-smoke.sh` does. `forceload add` the chunks around it.
+3. `setblock Ax Ay Az voidcraft:reactor_core`, `setblock Ax Ay Az+1 voidcraft:power_breaker`,
+   `setblock Ax Ay Az+2 voidcraft:main_engine_supercapital[facing=north]`.
+4. Within a tick the breaker at `A + (0, 0, 1)` is open and stays open; the Engineering panel names it
+   "Tripped by overload" and a `POWER_OVERLOAD` alert and a breaker-open cue follow. `inspect reactor <id>`
+   shows `load=256W rating=64W OVERLOADED` for one tick only, so it is easy to miss; nothing closes the breaker
+   again but the crew.
+
+`OverloadTripRecipeTest` builds the same three blocks on the same plate in process and checks the rating, the
+load, the trip within two ticks and that the breaker is still open 100 ticks later. The recipe has not been run
+live.
 
 `scripts/power-block-flight-smoke.sh` drives the whole trunk against a real dedicated server: it
 builds the table above into one connected network beside a placed thruster, and asserts from
@@ -1366,6 +1407,25 @@ The in-process proof is `ShipSpawnServiceTest`. It spawns an Endeavour while `sc
 runs and shows the sandbox's run and ships untouched. It then despawns her and shows her ship, pad and
 chunks given back, a lost drone cleaned up, and a failed survey leaving nothing behind.
 
+## Far hulls and distant ground (`farhull`, `terrain`)
+
+Issues #999 and #1002, [ADR-0182](decisions/0182-far-hulls-and-served-distant-ground.md),
+[`far-hulls.md`](far-hulls.md).
+
+- `/voidcraftdev farhull` prints the server's far-hull service: on or off, the range rule, every viewer with the
+  hulls they are sent, bytes sent and refused, and one line a ship (active or dormant, revision, quads and bytes per
+  level, how many players are sent her, whether she is stealthed).
+- `/voidcraftdev farhull gallery` spawns, in front of you in this dimension, an Endeavour at 1 km, a Tempest at 3 km,
+  an Endeavour at 4 km, the Cosco at 8 km and a Tempest at 10 km, each by `ship spawn`. `farhull gallery space` does
+  so only in `voidcraft:space`. A spawn whose ground is not ready is retried every second for ten minutes. Despawn them
+  with `ship despawn all`. The Cosco and the Tempests are held on their drydock clamps until the first thrust is
+  published for them ([`far-hulls.md`](far-hulls.md), "Limits"). When every ship has stood or failed the server log
+  says `far-ship gallery: done, 5 of 5 stand`, naming any that failed.
+- `/voidcraftdev terrain` prints the distant-ground server: viewers, their dimension and radius, pages built, sent,
+  cached and refused, chunk reads and unknown columns.
+- Client side, no permission: `/voidcraftfar` (one line a hull: owner, level, levels held, bytes, age),
+  `/voidcraftfar terrain` and `/voidcraftfar distance <km>`.
+
 ## Copying a ship (`ship select`, `ship copy`)
 
 ```
@@ -1713,14 +1773,21 @@ CONFIRM), so the lease, role and every check still apply. Behind the developer f
 
 | Command | What it does |
 |---|---|
-| `warp status` | every ship with a drive record: state, request, refusal, drop cause |
+| `warp <1-7> [watch]`, `warp watch [<1-7>]` | the short form of `scenario warp ...`, through the same start: `warp 7` sends seven ships to warp, `watch` (before or after the number) watches from outside. A number alone, or with `watch`, is how many ships; a number followed by an order is a ship. 0, 8 and over are refused with one line, and a scenario already running is named with the command that stops it |
+| `transwarp [<1-7>] [watch]`, `riptide [<1-7>] [watch]` | the same for `scenario transwarp ...` and `scenario riptide ...`; bare `transwarp` or `riptide` sends one ship |
+| `warp stop`, `transwarp stop`, `riptide stop` | `scenario stop` |
+| `warp`, `warp status` | every ship with a drive record: state, request, refusal, drop cause (bare `warp` is still the status, as before) |
 | `warp <ship> inspect` | her record, leg, field, heat, transit, journal, drive facts and the arming checklist with each check's words |
 | `warp <ship> arm\|confirm\|engage\|abort\|resume\|return` | that order, as the Helm (CONFIRM as Engineering when she has one) |
+| `warp <ship> normal\|transwarp\|riptide` | the way she goes, as the Helm; Transwarp and Riptide need a working core of their own (ADR-0185) |
+| `warp factor <1-9>`, `warp <ship> factor <1-9>` | her warp factor, as the Helm, for the ship you stand aboard (or the one named; from the console, name the ship); refused above the top of her lowest coil class or her core's class. In a group she goes at the slowest ship's factor, and is refused one above it. `inspect`'s `factor:` line shows it, her top, the drive and both cores |
 | `warp <ship> emergency` | ADR-0171 Amendment 5's emergency override, as the Captain when she has a Captain's console, else as the Helm; `warp <ship> inspect` shows an `emergency:` line (authorised, coils working, what blocks it, what it overrides) |
-| `warp <ship> hazard <turbulence\|drag\|interdiction\|disclose> [magnitude]` | fires a hazard now, while she is in transit |
+| `warp <ship> hazard <turbulence\|drag\|interdiction\|disclose> [magnitude]` | fires a hazard now, while she is in transit; turbulence is warned of now and strikes 2.4 s later, as one on her lane does |
+| `warp turbulence`, `warp <ship> turbulence [magnitude]` | turbulence ahead of the ship you stand aboard (or the one named), in transit: warned of now, three blows, through 10 s later, 15% of her coils' limit in heat unless a magnitude (millionths) is named. Refused in one sentence when she is not in transit, is already in turbulence, or is too near her drop-out for it to be over 2 s before; from the console, name the ship |
 | `ship jump <here\|id> x y z` | moves a ship within its dimension by the warp's own fenced native move (no journal) |
 
-`here` is the ship you stand on. A warp needs a confirmed route whose next leg is a warp leg (`nav plan <ship> confirm
+`here` is the ship you stand on. Tab completion offers the counts, `watch`, `stop` and `turbulence`. An order the command cannot
+read is answered with the short form first, then the ship orders. A warp needs a confirmed route whose next leg is a warp leg (`nav plan <ship> confirm
 <system>`). Fast transits for testing: `seconds_per_light_year` in `config/voidcraft-warp.properties`. What each
 answer means is in [`warp.md`](warp.md).
 

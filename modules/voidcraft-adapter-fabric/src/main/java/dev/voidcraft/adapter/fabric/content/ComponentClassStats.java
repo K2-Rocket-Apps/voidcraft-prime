@@ -232,6 +232,13 @@ public final class ComponentClassStats {
                 factor((int) Math.round(tuning.speedFactor() * 1000))));
     }
 
+    /** A Transwarp or Riptide core: what it draws while its drive is in hand, and the top factor it allows. */
+    public static ComponentClassTooltip driveCore(ComponentGrade grade) {
+        return tooltip(grade, stat("tooltip.voidcraft.stat.drive_core",
+                dev.voidcraft.model.warp.WarpDriveRatings.coreWatts(grade),
+                dev.voidcraft.model.warp.WarpFactors.top(grade)));
+    }
+
     /** An artificial-gravity generator: its field's reach and its draw (ADR-0079). */
     public static ComponentClassTooltip gravityGenerator(ComponentGrade grade) {
         return tooltip(grade, stat("tooltip.voidcraft.stat.gravity_field", GravityFieldRatings.radiusBlocks(grade),

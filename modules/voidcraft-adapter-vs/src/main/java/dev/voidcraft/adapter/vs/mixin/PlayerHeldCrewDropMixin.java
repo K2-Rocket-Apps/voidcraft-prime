@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** ADR-0079 Amendment 6: what a player in artificial gravity drops, dying included, moves with the ship. */
+/** ADR-0079 Amendment 8: what a player in artificial gravity drops, dying included, moves with the ship. */
 @Mixin(value = Player.class, priority = 1100)
 abstract class PlayerHeldCrewDropMixin {
 

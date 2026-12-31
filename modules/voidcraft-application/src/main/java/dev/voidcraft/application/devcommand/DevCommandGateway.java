@@ -476,6 +476,33 @@ public interface DevCommandGateway {
             OptionalInt attackerFrequencyDeciGhz);
 
     /**
+     * Starts {@code shield show}: each step's hit drawn on a ship's shield, by sending the very packets a real hit
+     * sends to the players it would reach, and changing nothing on the server (see {@link ShieldShow}). A second
+     * show on the same ship replaces the first.
+     *
+     * @param ship the ship, or empty for the one whose hull is nearest the caller
+     * @param steps what to show, in order
+     * @param energy how hard every hit is, 0 to 1, or empty for each weapon's default
+     * @param caller who asked: the side she faces and where she is told what is shown
+     * @return what was started
+     */
+    default String shieldShow(
+            Optional<ShipHandle> ship, List<ShieldShow.Step> steps, java.util.OptionalDouble energy,
+            ShieldShow.Caller caller) {
+        throw new DevCommandGatewayException("shield show is not composed");
+    }
+
+    /**
+     * Ends {@code shield show} on one ship, or on every ship, sending the return still owed for a fall it showed.
+     *
+     * @param ship the ship, or empty for every show running
+     * @return what was stopped
+     */
+    default String shieldShowStop(Optional<ShipHandle> ship) {
+        throw new DevCommandGatewayException("shield show is not composed");
+    }
+
+    /**
      * Runs the scripted end-to-end smoke sequence against a ship, installing a fixture first if
      * one is not already present.
      *

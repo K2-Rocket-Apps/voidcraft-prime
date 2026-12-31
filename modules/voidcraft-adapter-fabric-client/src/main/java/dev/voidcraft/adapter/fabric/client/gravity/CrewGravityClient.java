@@ -6,7 +6,6 @@ import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.gravity.CrewGravityPacket;
 import dev.voidcraft.adapter.fabric.gravity.CrewGravityPosePacket;
 import com.mojang.blaze3d.systems.RenderSystem;
-import dev.voidcraft.client.gravity.PlacedFeet;
 import dev.voidcraft.client.gravity.ShipSpaceMotion;
 import dev.voidcraft.client.gravity.ShipSpaceObstacles;
 import dev.voidcraft.model.block.BlockCollisionBox;
@@ -117,7 +116,7 @@ public final class CrewGravityClient {
     private static long serverMoves;
     private static long boardings;
     /** Where the server last put the player's feet in a ship's own frame, until they board there. */
-    private static final PlacedFeet placed = new PlacedFeet();
+    private static final PlacementBoarding.Pending PLACEMENT = new PlacementBoarding.Pending();
     /** Ticks in a row her transform has been missing while a hold was wanted. */
     private static int transformMissing;
     /** Ticks in a row the shipyard chunk under the held feet has been absent from this client. */
@@ -143,10 +142,8 @@ public final class CrewGravityClient {
         if (payload.placedAt().isPresent()) {
             // A turbolift's move packet arrives before this one, so the placement is the latest word.
             dropHold();
-            placed.put(payload.shipId(), payload.placedAt().get());
-        } else if (!payload.held()) {
-            placed.forget();
         }
+        PLACEMENT.onPayload(payload.held(), payload.shipId(), payload.placedAt());
     }
 
     /**
@@ -166,8 +163,7 @@ public final class CrewGravityClient {
      */
     public static void onServerTeleport() {
         serverMoves++;
-        // A placement named before this move no longer describes where they are.
-        placed.forget();
+        PLACEMENT.onTeleport();
         dropHold();
     }
 
@@ -215,7 +211,7 @@ public final class CrewGravityClient {
         serverShip = 0L;
         active = false;
         cameraPlaced = false;
-        placed.arrived();
+        PLACEMENT.forget();
         positionPackets = 0L;
     }
 
@@ -313,14 +309,10 @@ public final class CrewGravityClient {
         Optional<Matrix4dc> transform = wanted
                 ? ClientShips.engine().tickShipToWorld(level, serverShip)
                 : Optional.empty();
-        if (wanted && !active) {
-            PlacedFeet.Step step = placed.step(serverShip, transform.isPresent(),
-                    placed.on(serverShip).map(at -> deckChunksPresent(level, vector(at))).orElse(false));
-            if (step == PlacedFeet.Step.WAIT || step == PlacedFeet.Step.CARRY) {
-                // She is on her way here. carryToPlace has them where she is.
-                player.setDeltaMovement(Vec3.ZERO);
-                return true;
-            }
+        if (wanted && !active && transform.isEmpty() && PLACEMENT.waitForShip(serverShip)) {
+            player.setDeltaMovement(Vec3.ZERO);
+            player.resetFallDistance();
+            return true;
         }
         if (transform.isEmpty()) {
             if (active && wanted && ship == serverShip && transformMissing < TRANSFORM_GRACE_TICKS) {
@@ -336,8 +328,17 @@ public final class CrewGravityClient {
         }
         transformMissing = 0;
         Matrix4dc shipToWorld = transform.get();
-        if ((!active || ship != serverShip) && !board(player, shipToWorld)) {
-            return false;
+        if (!active || ship != serverShip) {
+            Boarded boarded = board(player, shipToWorld);
+            if (boarded == Boarded.WAITING) {
+                // Placed aboard her, but her new transform is not here yet: still where the server put them.
+                player.setDeltaMovement(Vec3.ZERO);
+                player.resetFallDistance();
+                return true;
+            }
+            if (boarded == Boarded.NO) {
+                return false;
+            }
         }
         if (!deckChunksPresent(level, feet)) {
             if (chunkMissing++ < CHUNK_GRACE_TICKS) {
@@ -373,10 +374,13 @@ public final class CrewGravityClient {
         if (player == null || active || !serverHeld || !mayBeHeld(player)) {
             return;
         }
-        placed.carried(serverShip).ifPresent(at -> ClientShips.engine().tickShipToWorld(player.level(), serverShip)
+        PLACEMENT.carried(serverShip).ifPresent(at -> ClientShips.engine().tickShipToWorld(player.level(), serverShip)
                 .ifPresent(shipToWorld -> {
                     Vector3d eye = ShipSpaceMotion.eye(shipToWorld, vector(at), player.getEyeHeight());
-                    player.setPos(eye.x(), eye.y() - player.getEyeHeight(), eye.z());
+                    // The server may have moved them through a warp before the new transform arrived.
+                    if (PlacementBoarding.canCarry(eye.distance(player.getX(), player.getEyeY(), player.getZ()))) {
+                        player.setPos(eye.x(), eye.y() - player.getEyeHeight(), eye.z());
+                    }
                 }));
     }
 
@@ -527,11 +531,34 @@ public final class CrewGravityClient {
      * where they board. The world point the move carried was hers on the tick the server decided
      * it; a ship under way has since carried her deck on past it.
      */
-    private static boolean board(LocalPlayer player, Matrix4dc shipToWorld) {
-        Vector3d boarding = placed.on(serverShip).map(CrewGravityClient::vector).orElseGet(() ->
-                ShipSpaceMotion.toLocalPoint(shipToWorld, new Vector3d(player.getX(), player.getEyeY(),
-                        player.getZ())).sub(0, player.getEyeHeight(), 0));
-        placed.forget();
+    private static Boarded board(LocalPlayer player, Matrix4dc shipToWorld) {
+        Vector3d boarding;
+        Optional<ModelPoint> placedAt = PLACEMENT.on(serverShip);
+        if (placedAt.isPresent()) {
+            ModelPoint placed = placedAt.get();
+            boarding = new Vector3d(placed.x(), placed.y(), placed.z());
+            Vector3d eye = ShipSpaceMotion.eye(shipToWorld, boarding, player.getEyeHeight());
+            switch (PLACEMENT.tick(eye.distance(player.getX(), player.getEyeY(), player.getZ()))) {
+                case WAIT -> {
+                    return Boarded.WAITING;
+                }
+                case GIVE_UP -> {
+                    LOGGER.info("Issue #513: a placement on ship {} waited {} ticks for her transform and was"
+                            + " dropped", serverShip, PlacementBoarding.WAIT_TICKS);
+                    return Boarded.NO;
+                }
+                case BOARD -> {
+                    if (PLACEMENT.waitForDeck(serverShip, deckChunksPresent(player.level(), boarding))) {
+                        return Boarded.WAITING;
+                    }
+                }
+            }
+        } else {
+            Vector3d worldEye = new Vector3d(player.getX(), player.getEyeY(), player.getZ());
+            Vector3d localEye = ShipSpaceMotion.toLocalPoint(shipToWorld, worldEye);
+            boarding = new Vector3d(localEye.x(), localEye.y() - player.getEyeHeight(), localEye.z());
+        }
+        PLACEMENT.spent();
         Level level = player.level();
         for (double lift = 0; lift <= BOARDING_LIFT_LIMIT; lift += 0.125) {
             if (level.noCollision(box(player, boarding.x(), boarding.y() + lift, boarding.z()))) {
@@ -539,9 +566,10 @@ public final class CrewGravityClient {
                 break;
             }
         }
-        if (!overDeck(level, boarding)) {
+        // The server decides who is caught, and close over her; once it holds them, a drop back onto her is still hers.
+        if (!overDeck(level, boarding, DeckSupport.reach(true, player.getAbilities().flying, false))) {
             active = false;
-            return false;
+            return Boarded.NO;
         }
         ship = serverShip;
         feet.set(boarding);
@@ -558,14 +586,17 @@ public final class CrewGravityClient {
         EFFECTS.reset();
         jumpCooldown = 0;
         active = true;
-        placed.arrived();
+        PLACEMENT.forget();
         boardings++;
-        return true;
+        return Boarded.YES;
     }
 
-    private static boolean overDeck(Level level, Vector3d localFeet) {
+    /** What one boarding attempt did. */
+    private enum Boarded { YES, NO, WAITING }
+
+    private static boolean overDeck(Level level, Vector3d localFeet, double reach) {
         ModelPoint point = new ModelPoint(localFeet.x(), localFeet.y(), localFeet.z());
-        BlockRegion region = DeckSupport.searchRegion(point);
+        BlockRegion region = DeckSupport.searchRegion(point, reach);
         for (int x = region.min().x(); x <= region.max().x(); x++) {
             for (int z = region.min().z(); z <= region.max().z(); z++) {
                 if (!level.getChunkSource().hasChunk(x >> 4, z >> 4)) {
@@ -578,7 +609,7 @@ public final class CrewGravityClient {
                     for (AABB box : level.getBlockState(pos).getCollisionShape(level, pos).toAabbs()) {
                         BlockCollisionBox shape = new BlockCollisionBox(box.minX, box.minY, box.minZ,
                                 box.maxX, box.maxY, box.maxZ);
-                        if (DeckSupport.supports(point, cell, shape)) {
+                        if (DeckSupport.supports(point, cell, shape, reach)) {
                             return true;
                         }
                     }
@@ -619,7 +650,7 @@ public final class CrewGravityClient {
         // Over her deck, Valkyrien Skies goes on carrying them with her hull, so the hull's own
         // velocity is not theirs to keep as well: handing it over too would count her motion twice and
         // fling them along the deck at her speed. Only off her deck do they leave with it.
-        if (!overDeck(player.level(), feet)) {
+        if (!overDeck(player.level(), feet, DECK_SEARCH_CELLS)) {
             Optional<Vector3d> carried = ClientShips.engine().worldVelocityAt(player.level(), ship,
                     player.getX(), player.getEyeY(), player.getZ());
             carried.ifPresent(perSecond -> world.add(perSecond.x() / 20.0, perSecond.y() / 20.0,

@@ -7,11 +7,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.domain.warp.WarpMachine.Actor;
 import dev.voidcraft.domain.warp.WarpMachine.Step;
 import dev.voidcraft.model.celestial.CelestialKey;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.warp.Warp;
 import dev.voidcraft.model.warp.Warp.DropCause;
 import dev.voidcraft.model.warp.Warp.Intent;
+import dev.voidcraft.model.warp.Warp.Kind;
 import dev.voidcraft.model.warp.Warp.Refusal;
 import dev.voidcraft.model.warp.Warp.State;
+import dev.voidcraft.model.warp.WarpFactors;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.UnaryOperator;
@@ -64,12 +68,20 @@ class WarpMachineTest {
         boolean policy = false;
         boolean destination = true;
         boolean bubbleFull = false;
+        boolean linedUp = true;
+        int coilTop = 7;
+        Optional<ComponentGrade> transwarp = Optional.of(ComponentGrade.CAPITAL);
+        Optional<ComponentGrade> riptide = Optional.of(ComponentGrade.CAPITAL);
+        long coreServed = 0;
+        long coreDemand = 0;
+        long transit = TRANSIT;
 
         WarpFacts build() {
             return new WarpFacts(enabled, route, new WarpFacts.DriveFacts(coils, damaged, CHARGE_WATTS, SUSTAIN_WATTS,
-                    served, cooling, heatAtRated, REQUIRED, TRANSIT),
+                    served, cooling, heatAtRated, REQUIRED, transit, coilTop),
                     new WarpFacts.CoreFacts(producing, overheated, coolingFailed, scrammed), nav, critical, destroyed,
-                    speed, inSpace, well, blockers, policy, destination, bubbleFull);
+                    speed, inSpace, well, blockers, policy, destination, bubbleFull, false, linedUp,
+                    new WarpFacts.DriveCoreFacts(transwarp, riptide, coreServed, coreDemand));
         }
     }
 
@@ -81,7 +93,11 @@ class WarpMachineTest {
     private record At(WarpRecord record, long tick) { }
 
     private At ready() {
-        WarpRecord r = arm(WarpRecord.idle(SHIP), good(), 1).record();
+        return ready(WarpRecord.idle(SHIP));
+    }
+
+    private At ready(WarpRecord start) {
+        WarpRecord r = arm(start, good(), 1).record();
         long tick = 2;
         while (r.state() != State.READY) {
             r = machine.tick(r, good(), tick++).record();
@@ -90,6 +106,30 @@ class WarpMachineTest {
             }
         }
         return new At(r, tick);
+    }
+
+    @Test
+    void aFullFieldWaitsForHerBowToComeOntoHerLane() {
+        Builder turning = new Builder();
+        turning.linedUp = false;
+        WarpRecord r = arm(WarpRecord.idle(SHIP), turning.build(), 1).record();
+        long tick = 2;
+        while (tick < 600) {
+            r = machine.tick(r, turning.build(), tick++).record();
+        }
+        assertEquals(State.CHARGING, r.state(), "she is still coming about");
+        assertTrue(r.chargeWattTicks() >= REQUIRED, "her field is full meanwhile");
+        // The crew are told what she waits for, and not that her power or her field is short.
+        turning.served = SUSTAIN_WATTS;
+        var checks = machine.checklist(r, turning.build());
+        assertEquals(List.of(Refusal.NOT_LINED_UP, Refusal.NOT_CONFIRMED),
+                checks.stream().filter(c -> !c.passes()).map(c -> c.check()).toList());
+        assertEquals(Refusal.NOT_LINED_UP,
+                machine.command(r, Intent.ENGAGE, Actor.HELM, false, turning.build(), tick).refusal());
+        r = machine.tick(r, good(), tick++).record();
+        assertEquals(State.READY, r.state(), "she is ready the tick her bow is on her lane");
+        r = machine.tick(r, turning.build(), tick).record();
+        assertEquals(State.READY, r.state(), "a knock off it does not take READY away; ENGAGE looks again");
     }
 
     private At inTransit() {
@@ -373,6 +413,297 @@ class WarpMachineTest {
         assertEquals(State.ENGAGING, r.state(), "she stays engaging until the runtime reports the move");
         assertEquals(State.ENGAGING, machine.departed(r, r.request() + 1, 300).record().state(),
                 "a report for another warp is ignored");
+    }
+
+    @Test
+    void herCrewPicksTheWayBeforeSheArmsAndItIsKept() {
+        Step picked = machine.command(WarpRecord.idle(SHIP), Intent.TRANSWARP, Actor.HELM, false, good(), 1);
+        assertTrue(picked.accepted());
+        assertEquals(Kind.TRANSWARP, picked.record().way());
+        assertEquals(Refusal.NOT_AUTHORISED, machine.command(picked.record(), Intent.RIPTIDE, Actor.ENGINEERING,
+                false, good(), 1).refusal());
+
+        At ready = ready(picked.record());
+        assertEquals(Kind.TRANSWARP, ready.record().way(), "kept through the arm and the charge");
+        WarpRecord r = machine.command(ready.record(), Intent.CONFIRM, Actor.ENGINEERING, false, good(),
+                ready.tick()).record();
+        r = machine.command(r, Intent.ENGAGE, Actor.HELM, false, good(), ready.tick()).record();
+        assertEquals(Refusal.TOO_LATE, machine.command(r, Intent.NORMAL, Actor.HELM, false, good(),
+                ready.tick()).refusal());
+        long due = r.sinceTick() + WarpTuning.standard().spinUpTicks(Kind.TRANSWARP);
+        assertEquals(WarpTuning.standard().spinUpTicks() + 8, due - r.sinceTick());
+        assertTrue(machine.tick(r, good(), due - 1).effects().isEmpty(), "the hole is still opening");
+        assertEquals(1, machine.tick(r, good(), due).effects().size());
+
+        WarpRecord idle = machine.command(WarpRecord.idle(SHIP), Intent.RIPTIDE, Actor.CAPTAIN, false, good(), 1)
+                .record();
+        assertEquals(Kind.RIPTIDE, machine.command(idle, Intent.ARM, Actor.HELM, false, good(), 2).record().way());
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // ADR-0185: the drive cores and the factor
+
+    private Step pick(WarpRecord record, Intent drive, WarpFacts facts) {
+        return machine.command(record, drive, Actor.HELM, false, facts, 1);
+    }
+
+    private Step factor(WarpRecord record, int factor, WarpFacts facts, long tick) {
+        return machine.factor(record, factor, Actor.HELM, facts, tick);
+    }
+
+    /** A record in transit by the given drive, armed with the given core (empty: a #1067 save, schema 3). */
+    private static WarpRecord transitBy(Kind kind, Optional<ComponentGrade> coreAtArm) {
+        WarpRecord.Builder b = WarpRecord.idle(SHIP).edit().to(State.TRANSIT, 10);
+        b.request = 1;
+        b.leg = Optional.of(LEG);
+        b.transitStart = 10;
+        b.transitTicks = TRANSIT;
+        b.kind = kind;
+        b.coreAtArm = coreAtArm;
+        return b.build();
+    }
+
+    @Test
+    void anEmergencyWarpThatLosesItsCoreInTheSpinUpGoesByWarpAndIsNotDroppedInTransit() {
+        // ADR-0185 D4: an emergency warp goes by the chosen drive if its core works, else by Warp. In the spin-up she
+        // is still in ordinary space, under fire: a core shot away there must not drop her out of her escape the
+        // first tick of transit.
+        WarpRecord.Builder b = WarpRecord.idle(SHIP).edit().to(State.ENGAGING, 10);
+        b.request = 1;
+        b.leg = Optional.of(LEG);
+        b.charge = REQUIRED;
+        b.served = REQUIRED;
+        b.transitTicks = TRANSIT;
+        b.emergency = true;
+        b.kind = Kind.TRANSWARP;
+        b.coreAtArm = Optional.of(ComponentGrade.CAPITAL);
+        WarpRecord spinning = b.build();
+        Builder gone = new Builder();
+        gone.transwarp = Optional.empty();
+        Step step = machine.tick(spinning, gone.build(), 11);
+        assertEquals(State.ENGAGING, step.record().state(), () -> "she is still spinning up: " + step.record());
+        assertEquals(Kind.NORMAL, step.record().way(), "her emergency warp now goes by Warp");
+        assertEquals(Kind.TRANSWARP, step.record().kind(), "her crew's choice is kept for the next warp");
+        // The next tick's facts are Warp's: her trip is timed by the drive she now goes by, not Transwarp's.
+        gone.transit = 3 * TRANSIT;
+        WarpRecord retimed = machine.tick(step.record(), gone.build(), 12).record();
+        assertEquals(3 * TRANSIT, retimed.transitTicks(), "her transit is Warp's length");
+        WarpRecord transit = machine.departed(retimed, 1, 20).record();
+        assertEquals(State.TRANSIT, machine.tick(transit, gone.build(), 21).record().state(),
+                "the core she no longer goes by cannot drop her");
+    }
+
+    @Test
+    void transwarpIsRefusedWithoutACore() {
+        Builder none = new Builder();
+        none.transwarp = Optional.empty();
+        Step step = pick(WarpRecord.idle(SHIP), Intent.TRANSWARP, none.build());
+        assertEquals(Refusal.NO_DRIVE_CORE, step.refusal());
+        assertEquals(Kind.NORMAL, step.record().kind(), "her choice is unchanged");
+        assertTrue(pick(WarpRecord.idle(SHIP), Intent.RIPTIDE, none.build()).accepted(), "the other core is there");
+        assertTrue(pick(WarpRecord.idle(SHIP), Intent.NORMAL, none.build()).accepted(), "Warp needs no core");
+    }
+
+    @Test
+    void riptideIsAcceptedWithAWorkingCore() {
+        Builder light = new Builder();
+        light.riptide = Optional.of(ComponentGrade.LIGHT);
+        Step step = pick(WarpRecord.idle(SHIP), Intent.RIPTIDE, light.build());
+        assertTrue(step.accepted());
+        assertEquals(Kind.RIPTIDE, step.record().kind());
+    }
+
+    @Test
+    void theDriveCannotChangeOnceArmed() {
+        WarpRecord validating = arm(WarpRecord.idle(SHIP), good(), 1).record();
+        assertEquals(State.VALIDATING, validating.state());
+        assertEquals(Refusal.BUSY, pick(validating, Intent.TRANSWARP, good()).refusal());
+        WarpRecord charging = machine.tick(validating, good(), 2).record();
+        assertEquals(State.CHARGING, charging.state());
+        assertEquals(Refusal.BUSY, pick(charging, Intent.RIPTIDE, good()).refusal());
+        assertEquals(Refusal.BUSY, pick(ready().record(), Intent.TRANSWARP, good()).refusal());
+        assertTrue(pick(charging, Intent.NORMAL, good()).accepted(), "the drive she has is no change");
+
+        assertTrue(pick(WarpRecord.idle(SHIP), Intent.TRANSWARP, good()).accepted());
+        WarpRecord cooling = WarpRecord.idle(SHIP).edit().to(State.COOLDOWN, 5).build();
+        assertTrue(pick(cooling, Intent.TRANSWARP, good()).accepted(), "between warps she may change it");
+    }
+
+    @Test
+    void armRefusesAChosenDriveWhoseCoreIsGone() {
+        WarpRecord chosen = pick(WarpRecord.idle(SHIP), Intent.TRANSWARP, good()).record();
+        Builder gone = new Builder();
+        gone.transwarp = Optional.empty();
+        Step armed = arm(chosen, gone.build(), 2);
+        assertEquals(Refusal.NO_DRIVE_CORE, armed.refusal());
+        assertEquals(State.IDLE, armed.record().state());
+
+        // A #1067 save holding transwarp, read on a ship that has no core: the same answer.
+        WarpRecord older = new WarpRecord(SHIP, State.IDLE, 3, 0, Optional.empty(), 0, 0, 0, 0, false, 0, 0, 0,
+                DropCause.NONE, Refusal.NONE, 0, Optional.empty(), false, Kind.TRANSWARP);
+        assertEquals(Refusal.NO_DRIVE_CORE, arm(older, gone.build(), 2).refusal());
+        WarpRecord.Builder dropped = older.edit();
+        dropped.interrupted = Optional.of(LEG.resumedAt(500));
+        assertEquals(Refusal.NO_DRIVE_CORE, machine.command(dropped.build(), Intent.RESUME, Actor.HELM, false,
+                gone.build(), 2).refusal(), "resuming a lane by transwarp needs its core too");
+    }
+
+    @Test
+    void armCapturesTheCoreClass() {
+        WarpRecord chosen = pick(WarpRecord.idle(SHIP), Intent.TRANSWARP, good()).record();
+        assertEquals(Optional.of(ComponentGrade.CAPITAL), arm(chosen, good(), 2).record().coreAtArm());
+        assertEquals(Optional.empty(), arm(WarpRecord.idle(SHIP), good(), 2).record().coreAtArm(),
+                "Warp has no core");
+    }
+
+    @Test
+    void coreLostMidChargeStandsDown() {
+        WarpRecord r = arm(pick(WarpRecord.idle(SHIP), Intent.RIPTIDE, good()).record(), good(), 1).record();
+        for (long tick = 2; tick < 6; tick++) {
+            r = machine.tick(r, good(), tick).record();
+        }
+        assertEquals(State.CHARGING, r.state());
+        assertTrue(r.chargeWattTicks() > 0);
+        Builder gone = new Builder();
+        gone.riptide = Optional.empty();
+        WarpRecord down = machine.tick(r, gone.build(), 6).record();
+        assertEquals(State.IDLE, down.state());
+        assertEquals(Refusal.NO_DRIVE_CORE, down.refusal());
+        assertTrue(down.chargeWattTicks() <= r.chargeWattTicks(), "the field is vented, never refunded");
+    }
+
+    @Test
+    void anUnpoweredCoreHoldsTheChargeUntilItIsServed() {
+        WarpRecord r = arm(pick(WarpRecord.idle(SHIP), Intent.TRANSWARP, good()).record(), good(), 1).record();
+        r = machine.tick(r, good(), 2).record();
+        Builder dark = new Builder();
+        dark.coreDemand = 240;
+        dark.coreServed = 0;
+        Step held = machine.tick(r, dark.build(), 3);
+        assertEquals(State.CHARGING, held.record().state());
+        assertEquals(Refusal.NO_DRIVE_CORE, held.record().refusal());
+        assertFalse(held.effects().stream().anyMatch(e -> e instanceof WarpEffect.DemandPower),
+                "a soft hold draws nothing for the coils");
+        dark.coreServed = 240;
+        Step lit = machine.tick(held.record(), dark.build(), 4);
+        assertEquals(Refusal.NONE, lit.record().refusal());
+        assertTrue(lit.effects().stream().anyMatch(e -> e instanceof WarpEffect.DemandPower));
+    }
+
+    @Test
+    void coreLostMidTransitDropsOut() {
+        Builder gone = new Builder();
+        gone.transwarp = Optional.empty();
+        Step step = machine.tick(transitBy(Kind.TRANSWARP, Optional.of(ComponentGrade.CAPITAL)), gone.build(), 50);
+        assertEquals(State.DROPPING_OUT, step.record().state());
+        assertEquals(DropCause.DRIVE_CORE_LOST, step.record().dropCause());
+    }
+
+    @Test
+    void anOldSaveMidTransitIsNotDropped() {
+        Builder gone = new Builder();
+        gone.transwarp = Optional.empty();
+        Step step = machine.tick(transitBy(Kind.TRANSWARP, Optional.empty()), gone.build(), 50);
+        assertEquals(State.TRANSIT, step.record().state(), "a schema 3 transit had no core to lose");
+    }
+
+    @Test
+    void anUnpoweredCoreInTransitIsShortPower() {
+        Builder dark = new Builder();
+        dark.served = SUSTAIN_WATTS;
+        dark.coreDemand = 600;
+        dark.coreServed = 0;
+        WarpRecord r = transitBy(Kind.RIPTIDE, Optional.of(ComponentGrade.CAPITAL));
+        long tick = 11;
+        while (r.state() == State.TRANSIT && tick < 11 + WarpTuning.standard().lowPowerDropTicks() + 2) {
+            r = machine.tick(r, dark.build(), tick++).record();
+        }
+        assertEquals(State.DROPPING_OUT, r.state());
+        assertEquals(DropCause.POWER_LOST, r.dropCause());
+    }
+
+    @Test
+    void factorSetBeforeEngageAndInTransit() {
+        WarpRecord idle = factor(WarpRecord.idle(SHIP), 4, good(), 1).record();
+        assertEquals(4, idle.factor());
+        WarpRecord charging = machine.tick(arm(WarpRecord.idle(SHIP), good(), 1).record(), good(), 2).record();
+        assertTrue(factor(charging, 4, good(), 3).accepted());
+        assertEquals(4, factor(charging, 4, good(), 3).record().factor());
+        WarpRecord transit = transitBy(Kind.NORMAL, Optional.empty());
+        assertEquals(4, factor(transit, 4, good(), 20).record().factor());
+        for (State late : List.of(State.ENGAGING, State.DROPPING_OUT, State.ARRIVING)) {
+            WarpRecord r = transit.edit().to(late, 30).build();
+            assertEquals(Refusal.TOO_LATE, factor(r, 4, good(), 31).refusal(), late.name());
+        }
+        assertEquals(Refusal.NOT_AUTHORISED, machine.factor(idle, 3, Actor.ENGINEERING, good(), 1).refusal());
+        assertTrue(machine.factor(idle, 3, Actor.CAPTAIN, good(), 1).accepted());
+    }
+
+    @Test
+    void aFactorChangedInTransitRescalesOnlyTheRest() {
+        WarpRecord transit = transitBy(Kind.NORMAL, Optional.empty());
+        long halfway = 10 + TRANSIT / 2;
+        int before = WarpMachine.reachedAt(transit, halfway);
+        WarpRecord slower = factor(transit, 5, good(), halfway).record();
+        assertEquals(before, WarpMachine.reachedAt(slower, halfway), "her place on the lane is kept");
+        assertEquals(Math.round(TRANSIT / 2.0 * WarpFactors.speed(7) / WarpFactors.speed(5)), slower.transitTicks(),
+                "the rest at factor 5 instead of her top, 7");
+    }
+
+    @Test
+    void factorAboveTopIsRefused() {
+        Builder light = new Builder();
+        light.coilTop = 3;
+        assertEquals(Refusal.FACTOR_TOO_HIGH, factor(WarpRecord.idle(SHIP), 4, light.build(), 1).refusal());
+        assertTrue(factor(WarpRecord.idle(SHIP), 3, light.build(), 1).accepted());
+
+        Builder lightCore = new Builder();
+        lightCore.transwarp = Optional.of(ComponentGrade.LIGHT);
+        WarpRecord transwarp = pick(WarpRecord.idle(SHIP), Intent.TRANSWARP, lightCore.build()).record();
+        assertEquals(Refusal.FACTOR_TOO_HIGH, factor(transwarp, 4, lightCore.build(), 1).refusal(),
+                "a light core holds her to factor 3");
+    }
+
+    @Test
+    void factorZeroMeansTop() {
+        assertEquals(7, WarpMachine.effectiveFactor(WarpRecord.idle(SHIP), good()));
+        assertEquals(0, WarpRecord.idle(SHIP).factor());
+        WarpRecord.Builder b = WarpRecord.idle(SHIP).edit();
+        b.factor = 9;
+        assertEquals(7, WarpMachine.effectiveFactor(b.build(), good()), "never past her top");
+        Builder lightCore = new Builder();
+        lightCore.transwarp = Optional.of(ComponentGrade.LIGHT);
+        b.kind = Kind.TRANSWARP;
+        b.factor = 0;
+        assertEquals(3, WarpMachine.effectiveFactor(b.build(), lightCore.build()));
+    }
+
+    @Test
+    void emergencyKeepsAWorkingChosenDrive() {
+        WarpRecord chosen = pick(WarpRecord.idle(SHIP), Intent.TRANSWARP, good()).record();
+        Step emergency = machine.command(chosen, Intent.EMERGENCY, Actor.CAPTAIN, false, good(), 2);
+        assertTrue(emergency.accepted(), () -> "refused: " + emergency.refusal());
+        assertTrue(emergency.record().emergency());
+        assertEquals(Kind.TRANSWARP, emergency.record().way());
+    }
+
+    @Test
+    void emergencyFallsBackToWarpWithoutCore() {
+        WarpRecord chosen = pick(WarpRecord.idle(SHIP), Intent.TRANSWARP, good()).record();
+        Builder gone = new Builder();
+        gone.transwarp = Optional.empty();
+        Step emergency = machine.command(chosen, Intent.EMERGENCY, Actor.CAPTAIN, false, gone.build(), 2);
+        assertTrue(emergency.accepted(), () -> "refused: " + emergency.refusal());
+        assertEquals(Kind.NORMAL, emergency.record().way(), "an emergency warp goes by Warp without its core");
+        assertEquals(Kind.TRANSWARP, emergency.record().kind(), "and her crew's choice is kept for the next");
+
+        // A core lost while an emergency warp charges: she falls back to Warp rather than standing down.
+        WarpRecord armed = machine.command(chosen, Intent.EMERGENCY, Actor.CAPTAIN, false, good(), 2).record();
+        WarpRecord charging = machine.tick(armed, good(), 3).record();
+        assertEquals(Kind.TRANSWARP, charging.way());
+        WarpRecord fell = machine.tick(charging, gone.build(), 4).record();
+        assertEquals(State.CHARGING, fell.state());
+        assertEquals(Kind.NORMAL, fell.way());
     }
 
     @Test

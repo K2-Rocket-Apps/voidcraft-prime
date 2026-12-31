@@ -57,7 +57,8 @@ so on. Every transport is written to a journal under `<world>/voidcraft/transpor
 crash never moves anyone again on reboot. `scripts/transporter-crash-recovery-smoke.sh` proves it on a dedicated
 server, killed at each of the journal's five fault points (`verification/transporter-crash-recovery/`).
 
-The Endeavours (one pad, beside her life support), the Strake (two pads in her main hall), the Bastion (four pads in
+The Endeavours (one pad, beside her life support), the five Resolutions (two pads each),
+the Strake (two pads in her main hall), the Bastion (four pads in
 her D4 transporter room), the Horizon, the Thessaly, the Concordance (two transporter rooms) and the Aeternum (six) are
 built with one. A ship built earlier can be fitted with
 `/voidcraftdev transporter <ship> refit <class> <ox> <oy> <oz>` ([`dev-commands.md`](dev-commands.md)).

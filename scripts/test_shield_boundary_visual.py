@@ -59,6 +59,27 @@ class ShieldBoundaryPicturesTest(unittest.TestCase):
     def test_a_ripple_on_a_finished_picture_passes(self):
         self.assertEqual("passed", self.judge(scene(), scene(ripple=True), "--still-beyond", "200"))
 
+    def test_only_a_finished_observer_capture_with_a_ship_can_be_the_baseline(self):
+        prefix = "SHIELD-BOUNDARY-OBSERVER FINISHED-CAPTURE 01-dorsal-before-tnt still for 2000 ms, ship="
+        valid = "true drawn=true changed=0.0010"
+        with tempfile.TemporaryDirectory() as folder:
+            log = pathlib.Path(folder, "client-observer.txt")
+            for status in ("early", "duplicate", valid + " (TIMED OUT)", "false drawn=true changed=0.0000",
+                           "true drawn=false changed=0.0000", "true drawn=true changed=0.0011",
+                           "true", "false", "missing", valid):
+                with self.subTest(status=status):
+                    line = "other log line" if status == "missing" else prefix + status
+                    if status == "early":
+                        line = prefix.replace("2000 ms", "1999 ms") + valid
+                    elif status == "duplicate":
+                        line = (prefix + valid + "\n") * 2
+                    log.write_text(line + "\n")
+                    result = self.judge(scene(), scene(ripple=True), "--observer-log", str(log))
+                    if status == valid:
+                        self.assertEqual("passed", result)
+                    else:
+                        self.assertIn("unfinished DORSAL baseline", result)
+
     def test_no_ripple_fails(self):
         self.assertIn("too little non-central DORSAL field change",
                       self.judge(scene(), scene(), "--still-beyond", "200"))

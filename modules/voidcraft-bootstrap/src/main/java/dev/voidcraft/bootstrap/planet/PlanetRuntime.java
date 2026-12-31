@@ -2202,7 +2202,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
         this.crewPlaced = Objects.requireNonNull(placed, "placed");
     }
 
-    /** @param returned keeps a player placed aboard as they log in with a ship that flies on (ADR-0079 Amendment 6) */
+    /** @param returned keeps a player placed aboard as they log in with a ship that flies on (ADR-0079 Amendment 8) */
     public void useCrewReturn(CrewPlaced returned) {
         this.crewReturned = Objects.requireNonNull(returned, "returned");
     }

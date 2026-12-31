@@ -12,7 +12,6 @@ import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.space.SpaceDimension;
 import dev.voidcraft.client.space.HullBox;
 import dev.voidcraft.client.space.SpaceMotes;
-import java.util.ArrayList;
 import java.util.List;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
@@ -23,7 +22,6 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
-import org.joml.primitives.AABBd;
 
 /**
  * Draws {@link SpaceMotes}: faint dust fixed in space, streaked along the camera's own motion, so speed and
@@ -121,15 +119,8 @@ public final class SpaceMotesRenderer {
      */
     public static List<SpaceMotes.Mote> outdoors(ClientLevel level, Vec3 position, double velocityX, double velocityY,
             double velocityZ, boolean motionReduced) {
-        List<HullBox> hulls = new ArrayList<>();
-        ClientShips.engine().visitDrawnShips(level, (shipToWorld, blocks, shapes) -> {
-            HullBox hull = HullBox.drawn(shipToWorld, new AABBd(blocks.minX, blocks.minY, blocks.minZ, blocks.maxX,
-                    blocks.maxY, blocks.maxZ));
-            if (hull.near(position.x, position.y, position.z, SpaceMotes.FAR_FADE_METRES + SpaceMotes.MAX_STREAK)) {
-                hulls.add(hull);
-            }
-            return true;
-        });
+        List<HullBox> hulls = ClientShips.engine().nearbyHulls(level, position,
+                SpaceMotes.FAR_FADE_METRES + SpaceMotes.MAX_STREAK);
         SpaceMotes.Indoors roofs = SpaceMotes.underRoofs(
                 (x, z) -> level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z));
         return SpaceMotes.outdoors(

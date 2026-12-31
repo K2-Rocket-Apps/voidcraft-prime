@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * ADR-0079 Amendment 6: a player saved in artificial gravity comes back to the same place on the ship's deck, wherever
+ * ADR-0079 Amendment 8: a player saved in artificial gravity comes back to the same place on the ship's deck, wherever
  * she is by then. The priority puts both halves after Valkyrien Skies' own.
  */
 @Mixin(value = ServerPlayer.class, priority = 1100)

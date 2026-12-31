@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.valkyrienskies.core.api.ships.Ship;
 import org.valkyrienskies.core.api.ships.properties.ShipTransform;
 
-/** ADR-0079 Amendment 6: what a crew member held by one ship meets of the others. */
+/** ADR-0079 Amendment 8: what a crew member held by one ship meets of the others. */
 class VsClientShipContactTest {
 
     private static final String SPACE = "minecraft:dimension:voidcraft:space";

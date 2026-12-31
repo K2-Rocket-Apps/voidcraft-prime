@@ -7,7 +7,7 @@ Phase 8: the game still runs on VS, and those files are still what makes it work
 | List | What is in it | Rows |
 |---|---|---|
 | [`vs-patches.tsv`](ship-engine-inventory/vs-patches.tsv) | Every change VS 2.4.11 makes to Minecraft or to another mod | 342 |
-| [`voidcraft-mixins.tsv`](ship-engine-inventory/voidcraft-mixins.tsv) | Every change Voidcraft itself makes, and whether VS is the reason | 116 |
+| [`voidcraft-mixins.tsv`](ship-engine-inventory/voidcraft-mixins.tsv) | Every change Voidcraft itself makes, and whether VS is the reason | 122 |
 | [`collision-sources.tsv`](ship-engine-inventory/collision-sources.tsv) | Every crash source file on `develop` and on pull request #996, and the files that use them | 183 |
 
 The files are tab-separated, with one header line, and open in any spreadsheet. The totals on this page were counted
@@ -78,12 +78,12 @@ Five more mixin classes in VS's source are in neither list, so they never run an
 
 | Is VS the reason? | Mixins | Keep | Drop |
 |---|---|---|---|
-| Yes | 21 | 1 | 20 |
+| Yes | 25 | 1 | 24 |
 | Partly | 26 | 26 | 0 |
-| No | 69 | 69 | 0 |
-| Total | 116 | 96 | 20 |
+| No | 71 | 71 | 0 |
+| Total | 122 | 98 | 24 |
 
-- The 20 that go repair or watch VS: its packets and threads, what it sends about a ship, its player identity, its
+- The 24 that go repair or watch VS: its packets and threads, what it sends about a ship, its player identity, its
   particle pass, its mounted camera, its assembler, its move between worlds, the moment it has moved its ships, the
   ticks of a held hull's chunks, and the clean-up of a deleted ship's chunks.
 - The 26 "partly" ones keep their purpose and lose a VS half, such as how a cloaked ship's crew stay hidden.

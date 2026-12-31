@@ -7,7 +7,7 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Players whose connection has closed, by what held them (ADR-0079 Amendment 6): they are saved after everything else
+ * Players whose connection has closed, by what held them (ADR-0079 Amendment 8): they are saved after everything else
  * about them is forgotten.
  *
  * <p>The connection closes on a network thread, so a player may be noted here at any point of a server tick.

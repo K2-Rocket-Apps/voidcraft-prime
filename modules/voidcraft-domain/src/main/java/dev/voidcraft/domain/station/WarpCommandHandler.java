@@ -24,6 +24,7 @@ import java.util.function.Supplier;
  * ship. ADR-0171 Amendment 5's emergency override is one more intent on the same kinds: the Captain's
  * {@code warp.command}, or the Helm's {@code warp.helm} on a ship with nobody in the Captain's chair, decided by the
  * warp runtime after the pipeline has decided the seat, its lease and replay exactly as for every other order.
+ * ADR-0185's warp factor is its own payload on the same kinds, so it is admitted the same way.
  */
 @CalledOn(ThreadRole.GAME)
 public final class WarpCommandHandler implements StationCommandHandler {
@@ -66,7 +67,8 @@ public final class WarpCommandHandler implements StationCommandHandler {
 
     @Override
     public boolean accepts(CommandPayload payload, CommandTarget target) {
-        return payload instanceof CommandPayload.WarpPayload && target instanceof CommandTarget.None;
+        return (payload instanceof CommandPayload.WarpPayload || payload instanceof CommandPayload.WarpFactorPayload)
+                && target instanceof CommandTarget.None;
     }
 
     @Override
@@ -83,8 +85,11 @@ public final class WarpCommandHandler implements StationCommandHandler {
         if (runtime.isEmpty()) {
             return Optional.of(fault(command, StationFaultCode.COMPONENT_UNAVAILABLE));
         }
-        CommandPayload.WarpPayload payload = (CommandPayload.WarpPayload) command.envelope().payload();
-        Refusal refusal = runtime.get().command(command.envelope().ship(), payload.intent(), actor, command.tick());
+        CommandPayload payload = command.envelope().payload();
+        Refusal refusal = payload instanceof CommandPayload.WarpFactorPayload factor
+                ? runtime.get().factor(command.envelope().ship(), factor.factor(), actor, command.tick())
+                : runtime.get().command(command.envelope().ship(), ((CommandPayload.WarpPayload) payload).intent(),
+                        actor, command.tick());
         return refusal == Refusal.NONE ? Optional.empty() : Optional.of(fault(command, codeOf(refusal)));
     }
 
@@ -101,8 +106,8 @@ public final class WarpCommandHandler implements StationCommandHandler {
                     StationFaultCode.TARGET_UNAVAILABLE;
             case ROUTE_SUPERSEDED -> StationFaultCode.SUPERSEDED;
             case INSUFFICIENT_POWER, NOT_CHARGED -> StationFaultCode.INSUFFICIENT_RESOURCE;
-            case DISABLED, UNAVAILABLE, NO_DRIVE, COIL_DAMAGED, CORE_OFFLINE, NAVIGATION_LOST, NO_FUNCTIONAL_COIL ->
-                    StationFaultCode.COMPONENT_UNAVAILABLE;
+            case DISABLED, UNAVAILABLE, NO_DRIVE, COIL_DAMAGED, CORE_OFFLINE, NAVIGATION_LOST, NO_FUNCTIONAL_COIL,
+                    NO_DRIVE_CORE -> StationFaultCode.COMPONENT_UNAVAILABLE;
             default -> StationFaultCode.WRONG_CONTEXT;
         };
     }

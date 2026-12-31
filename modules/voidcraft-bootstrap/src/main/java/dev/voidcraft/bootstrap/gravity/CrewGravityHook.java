@@ -60,7 +60,7 @@ import org.slf4j.LoggerFactory;
  * payload, so both ends start from the same feet even while her world transform advances.
  *
  * <p><b>Cadence and cost.</b> Membership is re-evaluated every {@value #EVALUATE_EVERY_TICKS} server
- * ticks, one aboard lookup or one pose and one {@link CrewGravityService#judgeAt} per online player, and sent only
+ * ticks, one aboard lookup or one pose and one {@link CrewGravityService#judge} per online player, and sent only
  * on change, recorded only once it has gone out ({@link CrewGravityLedger}). Fall distance is
  * cleared every tick, for players settled on a deck only, and held players with a fresh report are placed every
  * tick (one frame read each). It runs on server ticks, not Voidcraft ticks: players move at full speed under
@@ -99,6 +99,11 @@ public final class CrewGravityHook implements HeldCrew {
     /** Where this hook last put each held player's server copy, to tell a client hitch from a client moving. */
     private final Map<UUID, WorldPoint> lastPlaced = new HashMap<>();
     private final Map<UUID, Long> lastLogged = new HashMap<>();
+    /**
+     * When each player's last release was logged at INFO: apart from their refused reports, so a report refused after
+     * a teleport does not hide the release that follows it a second later (seen live 2026-12-28, warp finding 4).
+     */
+    private final Map<UUID, Long> lastReleaseLogged = new HashMap<>();
     /** How many position packets this server has sent each player on this connection. */
     private final Map<UUID, Long> moves = new HashMap<>();
     private final LeavingCrew<ServerPlayer> leaving = new LeavingCrew<>();
@@ -207,6 +212,7 @@ public final class CrewGravityHook implements HeldCrew {
         lastPlaced.keySet().retainAll(online);
         interactionPoses.retain(online);
         lastLogged.keySet().retainAll(online);
+        lastReleaseLogged.keySet().retainAll(online);
         lastRelease.keySet().retainAll(online);
         lastJudged.keySet().retainAll(online);
         moves.keySet().retainAll(online);
@@ -398,11 +404,27 @@ public final class CrewGravityHook implements HeldCrew {
     }
 
     private void correctionFailed(ServerPlayer player) {
-        // The correction discarded the anchor. Force an actual reacquisition on frame recovery, even if the
-        // engine ship ID stays the same, so its new trusted feet also go to the client through placedAt.
         returns.ended(player.getUUID());
-        decision.forget(player.getUUID());
-        ledger.correctionFailed(player.getUUID(), wire(player));
+        correctionFailed(ledger, decision, player.getUUID(), wire(player)).ifPresent(ship -> released(player, ship,
+                CrewHoldDecision.Release.UNREADABLE, new Evaluated(CrewHoldDecision.Evaluation.none(
+                        CrewHoldDecision.Release.UNREADABLE), Optional.empty(),
+                        "a server move whose ship could not be read")));
+    }
+
+    /**
+     * A server move whose ship could not be read: the correction discarded the anchor. An actual reacquisition is
+     * forced on frame recovery, even if the engine ship ID stays the same, so its new trusted feet also go to the
+     * client through placedAt.
+     *
+     * @return the ship that held them, whose hold this lets go ({@link CrewHoldDecision.Release#UNREADABLE}); empty
+     *     when none did
+     */
+    static Optional<Long> correctionFailed(CrewGravityLedger ledger, CrewHoldDecision decision, UUID player,
+            CrewGravityLedger.Wire wire) {
+        Optional<Long> before = ledger.told(player);
+        decision.forget(player);
+        ledger.correctionFailed(player, wire);
+        return before;
     }
 
     /**
@@ -427,20 +449,95 @@ public final class CrewGravityHook implements HeldCrew {
             returns.ended(player.getUUID());
             return;
         }
+        UUID id = player.getUUID();
         ShipResult<ShipHandle> handle = ships.directory().resolve(ship);
-        boolean heldThere = mayBeHeld(player) && handle.isAvailable()
-                && service.heldAt(handle.orElseThrow(), feet);
-        if (heldThere) {
-            returns.moved(player.getUUID(), engineId.get(), feet);
+        Optional<CrewGravityService.Verdict> there = mayBeHeld(player) && handle.isAvailable()
+                ? Optional.of(judge(player, handle.orElseThrow(), feet, true)) : Optional.empty();
+        Placement placement = place(ledger, id, engineId.get(), there, handle.isAvailable(), feet, wire(player));
+        if (placement.held()) {
+            returns.moved(id, engineId.get(), feet);
         } else {
-            returns.ended(player.getUUID());
+            returns.ended(id);
         }
-        if (poses && heldThere) {
+        if (poses && placement.held()) {
             activeHandle(engineId.get()).ifPresent(active ->
-                    interactionPoses.seed(player.getUUID(), active, feet, ticks));
+                    interactionPoses.seed(id, active, feet, ticks));
         }
-        ledger.placed(player.getUUID(), engineId.get(), heldThere ? Optional.of(feet) : Optional.empty(),
-                wire(player));
+        // A placement that lets go is a release like any other, and is said (seen live 2026-12-28: a warp move let a
+        // player go and neither side wrote why).
+        placement.release().ifPresent(why -> released(player, placement.before().orElseThrow(), why,
+                new Evaluated(there.map(verdict -> CrewHoldDecision.Evaluation.judged(engineId.get(), verdict))
+                        .orElse(CrewHoldDecision.Evaluation.none(why)), Optional.of(feet), "placement")));
+    }
+
+    /**
+     * What a server placement of a player on a ship decided.
+     *
+     * @param before the ship their client was told held them before it
+     * @param held whether her field keeps them, as decided, whether or not their client could be told
+     * @param release why it let go of one a field held before it; empty when it keeps them, when nothing held them, or
+     *     when their client could not be told it let go
+     */
+    record Placement(Optional<Long> before, boolean held, Optional<CrewHoldDecision.Release> release) {
+
+        Placement {
+            Objects.requireNonNull(before, "before");
+            Objects.requireNonNull(release, "release");
+        }
+    }
+
+    /**
+     * Places a player in the ledger, as {@link #placed} does and its tests do: whom their client was told held them is
+     * read before the ledger is changed, the field keeps them as {@link #keepsHold} says, their client is told, and a
+     * placement that lets go of one a field held names why, as an evaluation would ({@link CrewHoldDecision#decide}):
+     * another ship's answer is {@link CrewHoldDecision.Release#OTHER_SHIP}.
+     *
+     * @param ledger what their client was told
+     * @param player the player
+     * @param ship the engine id of the ship they were placed on
+     * @param there her field's answer at their feet; empty when they could not be judged (their state, or her frame)
+     * @param shipReadable whether the ship could be resolved, when they could not be judged
+     * @param feet where their feet were put, in her own frame
+     * @param wire their connection
+     * @return what it decided
+     */
+    static Placement place(CrewGravityLedger ledger, UUID player, long ship,
+            Optional<CrewGravityService.Verdict> there, boolean shipReadable, ModelPoint feet,
+            CrewGravityLedger.Wire wire) {
+        Optional<Long> before = ledger.told(player);
+        boolean held = there.filter(verdict -> keepsHold(before, ship, verdict)).isPresent();
+        ledger.placed(player, ship, held ? Optional.of(feet) : Optional.empty(), wire);
+        if (before.isEmpty() || ledger.held(player)) {
+            // What it decided, not what the ledger holds: a send that failed leaves the ledger as it was, and the next
+            // evaluation tells their client and names a release (final review 3, note 1).
+            return new Placement(before, held, Optional.empty());
+        }
+        CrewHoldDecision.Release why = there.isEmpty()
+                ? shipReadable ? CrewHoldDecision.Release.PLAYER_STATE : CrewHoldDecision.Release.SHIP_GONE
+                : before.get() != ship ? CrewHoldDecision.Release.OTHER_SHIP
+                        : CrewHoldDecision.releaseFor(there.get());
+        return new Placement(before, false, Optional.of(why));
+    }
+
+    /**
+     * Whether a server placement of a player on a ship keeps her field's hold on them: where her field holds them, and,
+     * for one it held already, where it is only not known this moment whether it does ({@link
+     * CrewGravityService.Verdict#transientUnknown}). A warp move runs her lifecycle fence, so on the tick her crew are
+     * put back aboard her power is not known; letting go then dropped a player in mid-jump into weightlessness, and
+     * the field (which catches someone it does not hold only within
+     * {@link dev.voidcraft.model.gravity.DeckSupport#CATCH_REACH} of her deck) never took them again (seen live
+     * 2026-12-28). The evaluations after it grace the unknown as they do anywhere ({@link CrewHoldDecision}), and let
+     * go if it does not clear.
+     *
+     * @param told the ship their client was last told holds them
+     * @param ship the ship they were placed on
+     * @param there her field's answer at the feet they were placed at
+     * @return whether they stay held
+     */
+    static boolean keepsHold(Optional<Long> told, long ship, CrewGravityService.Verdict there) {
+        Objects.requireNonNull(told, "told");
+        Objects.requireNonNull(there, "there");
+        return there.held() || there.transientUnknown() && told.equals(Optional.of(ship));
     }
 
     /**
@@ -567,6 +664,15 @@ public final class CrewGravityHook implements HeldCrew {
     private record Evaluated(CrewHoldDecision.Evaluation evaluation, Optional<ModelPoint> feet, String source) {
     }
 
+    /**
+     * Whether her field holds them at these feet, by who they are to it ({@link CrewGravityService#judge}): caught only
+     * close over her outside and as before under her own ceiling, and a real drop (or a jump out of the field) once
+     * they are held.
+     */
+    private CrewGravityService.Verdict judge(ServerPlayer player, ShipHandle ship, ModelPoint feet, boolean held) {
+        return service.judge(ship, feet, held, player.getAbilities().flying);
+    }
+
     private Evaluated evaluate(ServerPlayer player) {
         if (!mayBeHeld(player)) {
             returns.ended(player.getUUID());
@@ -580,7 +686,7 @@ public final class CrewGravityHook implements HeldCrew {
                 return new Evaluated(CrewHoldDecision.Evaluation.none(CrewHoldDecision.Release.SHIP_GONE),
                         Optional.of(report.get().feet()), "report");
             }
-            CrewGravityService.Verdict verdict = service.judgeAt(handle.get(), report.get().feet());
+            CrewGravityService.Verdict verdict = judge(player, handle.get(), report.get().feet(), true);
             return new Evaluated(CrewHoldDecision.Evaluation.judged(report.get().ship(), verdict),
                     Optional.of(report.get().feet()), "report");
         }
@@ -603,7 +709,8 @@ public final class CrewGravityHook implements HeldCrew {
                 // existing bounded unknown-data grace, without granting stale reach;
                 // placeFromReport keeps their server copy at these feet through a real hitch (ADR-0170 A5).
                 return new Evaluated(CrewHoldDecision.Evaluation.awaitingPose(heldShip.get(),
-                        service.judgeAt(handle.get(), lastFeet.get())), lastFeet, "waiting for report");
+                        judge(player, handle.get(), lastFeet.get(), true)), lastFeet,
+                        "waiting for report");
             }
         }
         List<Evaluated> around = ships.shipsCarrying(player).stream().map(ship -> aboard(player, ship)).toList();
@@ -624,7 +731,8 @@ public final class CrewGravityHook implements HeldCrew {
         WorldPoint eye = new WorldPoint(player.getX(), player.getEyeY(), player.getZ());
         Optional<ModelPoint> feet = service.feetFromEye(handle.orElseThrow(), eye, player.getEyeHeight());
         CrewGravityService.Verdict verdict = feet.isEmpty() ? CrewGravityService.Verdict.FRAME_UNAVAILABLE
-                : service.judgeAt(handle.orElseThrow(), feet.get());
+                : judge(player, handle.orElseThrow(), feet.get(),
+                        ledger.told(player.getUUID()).filter(engineId.get()::equals).isPresent());
         return new Evaluated(CrewHoldDecision.Evaluation.judged(engineId.get(), verdict), feet, "world");
     }
 
@@ -777,19 +885,46 @@ public final class CrewGravityHook implements HeldCrew {
                 + " %.2f), her speed %s m/s", why, ticks, ship, feet, evaluated.source(), player.getX(), player.getY(),
                 player.getZ(), format(speed));
         lastRelease.put(player.getUUID(), line);
-        if (mayLog(player.getUUID())) {
+        if (mayLog(lastReleaseLogged, player.getUUID())) {
             LOGGER.info("Issue #513: gravity released {}: {}", player.getGameProfile().getName(), line);
         } else {
             LOGGER.debug("Issue #513: gravity released {}: {}", player.getGameProfile().getName(), line);
         }
+        powerPastGrace(why, evaluated.evaluation().verdict(), activeHandle(ship).map(service::powerUnknownBecause)
+                .orElse("her ship is not active")).ifPresent(text -> LOGGER.info(
+                        "Issue #513: gravity released {} from ship {}: {}", player.getGameProfile().getName(), ship,
+                        text));
+    }
+
+    /**
+     * Final review 2, finding 4: a hold the grace kept through power that was not known, and let go because it still
+     * was not, is said with why (P4's own state), so a live run shows a ship whose power took longer than the grace.
+     *
+     * @param why the release
+     * @param verdict the field's answer at the evaluation that released them
+     * @param because why her power is not known ({@link CrewGravityService#powerUnknownBecause})
+     * @return the line's text, when it is that case
+     */
+    static Optional<String> powerPastGrace(CrewHoldDecision.Release why, Optional<CrewGravityService.Verdict> verdict,
+            String because) {
+        if (why != CrewHoldDecision.Release.UNREADABLE
+                || !verdict.equals(Optional.of(CrewGravityService.Verdict.POWER_UNKNOWN))) {
+            return Optional.empty();
+        }
+        return Optional.of("her power was still not known after " + CrewHoldDecision.UNKNOWN_GRACE_EVALUATIONS
+                + " evaluations (" + because + ")");
     }
 
     private boolean mayLog(UUID player) {
-        Long last = lastLogged.get(player);
+        return mayLog(lastLogged, player);
+    }
+
+    private boolean mayLog(Map<UUID, Long> logged, UUID player) {
+        Long last = logged.get(player);
         if (last != null && ticks - last < LOG_EVERY_TICKS) {
             return false;
         }
-        lastLogged.put(player, ticks);
+        logged.put(player, ticks);
         return true;
     }
 

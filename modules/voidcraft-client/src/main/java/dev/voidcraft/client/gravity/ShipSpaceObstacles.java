@@ -7,7 +7,7 @@ import org.joml.Vector3d;
 import org.joml.Vector3dc;
 
 /**
- * What stands in the way of somebody a ship's gravity holds and is not part of her (ADR-0079 Amendment 6): rock,
+ * What stands in the way of somebody a ship's gravity holds and is not part of her (ADR-0079 Amendment 8): rock,
  * another ship, a boat. Their movement is resolved in her frame, where her own blocks are upright and these are turned
  * any way at all, so an upright box is swept against turned ones by the separating axis test.
  *

@@ -6,7 +6,7 @@ import org.joml.Vector3dc;
 
 /**
  * One step of somebody a ship's gravity holds, where her own blocks and something that is not hers may both be in
- * the way (ADR-0079 Amendment 6). Her blocks answer first, by Minecraft's own collision ({@link Deck}), then the rest
+ * the way (ADR-0079 Amendment 8). Her blocks answer first, by Minecraft's own collision ({@link Deck}), then the rest
  * of the world ({@link ShipSpaceObstacles}), in turn until neither has anything to say. Pure: no Minecraft.
  */
 public final class ShipSpaceFooting {

@@ -97,7 +97,7 @@ public final class PowerDiscoveryRules {
         register(catalog, PowerTypes.BREAKER_BLOCK, PowerTypes.BREAKER, 0);
         register(catalog, PowerTypes.GENERATOR_BLOCK, PowerTypes.GENERATOR,
                 DEFAULT_GENERATION_CAPACITY);
-        // Storage in every class (Issue #271): 16, 32 or 1,024 watt-ticks.
+        // Storage uses the same class as its reactor rating (ADR-0016).
         GradedBlocks.register(catalog, PowerTypes.STORAGE_BLOCK, PowerTypes.GRADED_BLOCK_GRADES,
                 PowerTypes.STORAGE, TOPICS,
                 (sample, grade) -> discovered(sample, PowerTypes.STORAGE,

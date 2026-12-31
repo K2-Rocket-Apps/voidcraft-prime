@@ -276,7 +276,11 @@ public enum ShipAlertKind {
 
     /** ENV-F1: a stellar flare is coming or erupting. */
     SOLAR_FLARE(AlertLevel.CAUTION, AlertLevel.WARNING, SubjectType.NONE, 0, Visibility.ANNOUNCED,
-            CommandDomain.COMMAND, CommandDomain.SHIELDS, CommandDomain.FLIGHT, CommandDomain.SENSORS);
+            CommandDomain.COMMAND, CommandDomain.SHIELDS, CommandDomain.FLIGHT, CommandDomain.SENSORS),
+
+    /** Battery output is reserved for air. */
+    LIFE_SUPPORT_LOCK(AlertLevel.WARNING, AlertLevel.WARNING, SubjectType.NONE, 0, Visibility.ANNOUNCED,
+            CommandDomain.POWER, CommandDomain.COMMAND, CommandDomain.DAMAGE_CONTROL);
 
     /** The translation key prefix every kind's display name is under. */
     public static final String TRANSLATION_PREFIX = "voidcraft.ship_alert.";

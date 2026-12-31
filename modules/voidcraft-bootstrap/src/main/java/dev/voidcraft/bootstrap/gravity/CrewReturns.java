@@ -15,7 +15,7 @@ import java.util.function.LongFunction;
 
 /**
  * Players logging in aboard a ship, from the tick they are loaded until their client says where they stand on her
- * (ADR-0079 Amendment 6).
+ * (ADR-0079 Amendment 8).
  *
  * <p>A client takes a second or more to join: until it knows the channel it cannot be told a field holds it, and until
  * her deck has reached it, it cannot stand on it. She flies on meanwhile. The server knows where on her they stood when

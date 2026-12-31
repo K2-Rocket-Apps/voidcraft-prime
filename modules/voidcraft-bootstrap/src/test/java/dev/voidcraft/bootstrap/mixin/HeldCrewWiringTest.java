@@ -37,7 +37,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * The few lines between Minecraft and what is done for the crew an artificial gravity field holds, and for a hull that
- * is crossing (ADR-0079 Amendment 6): each hook is where it has to be, passes on what it is given, and does what it is
+ * is crossing (ADR-0079 Amendment 8): each hook is where it has to be, passes on what it is given, and does what it is
  * told. The classes behind them have tests of their own, which pass without these lines.
  */
 class HeldCrewWiringTest {
