@@ -307,6 +307,28 @@ has, so every lease, consent and refusal above still decides:
   with it. Across the warp's fenced moves the automation sits down again at the same consoles, or stands down if a
   crew member took one meanwhile.
 
+## The second galaxy
+
+One lane leaves the Milky Way: `voidcraft:lane/vael-ilith`, 40 ly from Vael to Ilith in Andromeda
+([ADR-0194](decisions/0194-the-second-galaxy.md)). Only Transwarp flies it:
+
+- The planner leaves it out of every route of a ship without a working Transwarp core, both ways, and says why: "no
+  route: the way there is a Transwarp lane, and she has no working Transwarp core" (`NEEDS_TRANSWARP`). Warp and
+  Riptide ships are refused it.
+- The drive refuses ARM, RESUME, RETURN and an emergency warp on it unless she is set to Transwarp with a working
+  Transwarp core (`NEEDS_TRANSWARP`, not overridable); her checklist shows "Transwarp for this lane".
+- A core that dies on the lane drops her out where she is (`DRIVE_CORE_LOST`), as on any lane. Repair it, and RESUME
+  or RETURN take her on or home. A ship whose core dies at Ilith is repaired there and flies home the same way.
+- Transit: 600 s at a standard drive, 429 s capital, 353 s supercapital, 300 s strategic, 857 s light. Charge: 252 s
+  at the Endeavour's mass, 126 s for the lightest hull and 630 s for the heaviest.
+- Scanners read a field on this lane as on any. INTERCEPT plans through the ship's own planner, so a ship that cannot
+  fly the lane is refused it. A SLIPSTREAM guest rides her host's field and needs no Transwarp core of her own.
+- Andromeda's systems are uncharted until a ship surveys Vael (which charts the lane and Ilith) and then Ilith.
+
+`/voidcraftdev scenario galaxy-crossing` puts the player aboard an Endeavour off Vael, her route to Ilith set and her
+Transwarp field charging, with her charge and transit shortened to a tenth for looking only
+(`/voidcraftdev warp <ship> trip 10`, not saved). `galaxy-crossing-full` is the real length.
+
 ## Operators
 
 `config/voidcraft-warp.properties`:
