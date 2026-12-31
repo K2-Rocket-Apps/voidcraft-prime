@@ -9,7 +9,7 @@ Plasma's shell lit by it); together the checks distinguish a decoded packet or a
 from a shield draw.
 
 ``--still-beyond RADIUS`` first asks that the picture farther than RADIUS pixels from the centre, where neither the
-ripple nor the blast reaches, is the same in both captures. A baseline taken before the client had drawn the ship and
+ripple, the blast nor the lit Plasma shell reaches, is the same in both captures. A baseline taken before the client had drawn the ship and
 the ground differs there over about 30 % of the view (CI runs 51012063687, 51904365605); a finished one over 0.02 %.
 Without this a ship drawn late counts as the field's change, or hides that there was one.
 """
