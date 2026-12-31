@@ -1,6 +1,8 @@
 package dev.voidcraft.adapter.fabric.client.warp;
 
+import dev.voidcraft.adapter.fabric.client.alert.ShipAlertHud;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.fabric.client.sensor.ScienceHud;
 import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClient;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
@@ -8,6 +10,7 @@ import dev.voidcraft.adapter.fabric.warp.WarpPackets;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.warp.WarpMotion;
 import dev.voidcraft.client.warp.WarpPalette;
+import dev.voidcraft.client.warp.WarpStripPlace;
 import dev.voidcraft.client.warp.WarpVisuals;
 import dev.voidcraft.model.warp.Warp;
 import java.util.ArrayList;
@@ -596,7 +599,15 @@ public final class WarpClient {
         return tunnel;
     }
 
+    private static WarpStripPlace.Box stripDrawn = WarpStripPlace.Box.NOTHING;
+
+    /** The bounds of all the drive information drawn in this frame, including sensors and failed checks. */
+    public static WarpStripPlace.Box stripDrawn() {
+        return stripDrawn;
+    }
+
     private static void renderHud(GuiGraphics graphics, float partialTick) {
+        stripDrawn = WarpStripPlace.Box.NOTHING;
         Minecraft minecraft = Minecraft.getInstance();
         // The warp panel shows the same record in full: the strip would only repeat it above the panel.
         if (!VISUALS_ON || minecraft.options.hideGui || minecraft.screen instanceof WarpPanelScreen) {
@@ -621,10 +632,10 @@ public final class WarpClient {
         if (!VISUALS.strip(now)) {
             return;
         }
-        strip(graphics, minecraft, width / 2, 6);
+        strip(graphics, minecraft, width, now);
     }
 
-    private static void strip(GuiGraphics graphics, Minecraft minecraft, int centreX, int y) {
+    private static void strip(GuiGraphics graphics, Minecraft minecraft, int screen, long now) {
         String headline = VISUALS.headline();
         String detail = VISUALS.detail();
         Warp.State state = VISUALS.current().state();
@@ -633,8 +644,22 @@ public final class WarpClient {
                 : state == Warp.State.COOLDOWN || state == Warp.State.CHARGING ? AMBER : CYAN;
         int line = minecraft.font.lineHeight;
         int textWidth = Math.max(minecraft.font.width(headline), minecraft.font.width(detail));
-        int barWidth = Math.max(textWidth, 160);
-        int left = centreX - barWidth / 2;
+        java.util.Optional<String> sensors = VISUALS.sensors(now);
+        List<Warp.Check> failing = new ArrayList<>();
+        for (Warp.Check check : VISUALS.current().checks()) {
+            if (!check.passes() && failing.size() < 4) {
+                failing.add(check);
+                textWidth = Math.max(textWidth, minecraft.font.width("✕ " + check.check().text()));
+            }
+        }
+        int barWidth = Math.max(160, Math.max(textWidth, sensors.map(minecraft.font::width).orElse(0)));
+        int width = barWidth + 16;
+        int free = WarpStripPlace.left(screen, width, ScienceHud.right(), Math.min(screen, ShipAlertHud.left()));
+        int x = free == WarpStripPlace.NO_ROOM ? Math.max(0, screen - width - WarpStripPlace.GAP) : free;
+        int lower = Math.max(ShipAlertHud.bottom(), x < ScienceHud.right() ? ScienceHud.bottom() : 0);
+        int y = free == WarpStripPlace.NO_ROOM ? lower + WarpStripPlace.GAP + 4 : 6;
+        int left = x + 8;
+        int centreX = left + barWidth / 2;
         int bottom = y + line * 2 + 12;
         graphics.fill(left - 8, y - 4, left + barWidth + 8, bottom, 0xB8000A18);
         graphics.renderOutline(left - 8, y - 4, barWidth + 16, bottom - y + 4, 0xFF000000 | colour);
@@ -643,27 +668,22 @@ public final class WarpClient {
             graphics.drawCenteredString(minecraft.font, detail, centreX, y + line + 2, 0xFFD8E8F0);
         }
         // Her sensors in transit: the speed and the distance going by, moving every frame.
-        java.util.Optional<String> sensors = VISUALS.sensors(System.nanoTime());
+        int row = bottom + 3;
         if (sensors.isPresent()) {
             int sensorY = y + line * 2 + 14;
             int sensorWidth = minecraft.font.width(sensors.get());
             graphics.fill(centreX - sensorWidth / 2 - 8, sensorY - 3, centreX + sensorWidth / 2 + 8,
                     sensorY + line + 2, 0xB8000A18);
             graphics.drawCenteredString(minecraft.font, sensors.get(), centreX, sensorY, 0xFF000000 | CYAN);
+            row = sensorY + line + 4;
         }
         int barY = y + line * 2 + 6;
         graphics.fill(left, barY, left + barWidth, barY + 3, 0xFF203040);
         graphics.fill(left, barY, left + (int) (barWidth * VISUALS.bar()), barY + 3, 0xFF000000 | colour);
-        List<Warp.Check> failing = new ArrayList<>();
-        for (Warp.Check check : VISUALS.current().checks()) {
-            if (!check.passes()) {
-                failing.add(check);
-            }
-        }
-        int row = bottom + 3;
-        for (Warp.Check check : failing.subList(0, Math.min(4, failing.size()))) {
+        for (Warp.Check check : failing) {
             graphics.drawCenteredString(minecraft.font, "âœ• " + check.check().text(), centreX, row, 0xFFFF9A8A);
             row += line + 1;
         }
+        stripDrawn = new WarpStripPlace.Box(x, y - 4, x + width, row == bottom + 3 ? bottom : row);
     }
 }

@@ -168,10 +168,6 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         // Issue #716: the flak turret, laid and recoiled from the server's shots.
         dev.voidcraft.adapter.fabric.client.weapon.FlakTurretClient.registerAll();
         dev.voidcraft.adapter.fabric.client.match.MatchResultsClientNetworking.registerAll();
-        // Issue #41, ADR-0170 D7: a planet crossing's stage, work and any refusal, from the server's records.
-        dev.voidcraft.adapter.fabric.client.planet.PlanetTransitionClient.registerAll();
-        // Issue #43, ADR-0171 D9: the warp drive's HUD strip, the sky's tunnel and the outside flashes.
-        dev.voidcraft.adapter.fabric.client.warp.WarpClient.registerAll();
         // Issue #43: look at a star or planet and press N to sight it for the Helm's star map.
         dev.voidcraft.adapter.fabric.client.navigation.CelestialSighting.registerAll();
         // The whole-ship systems display (ADR-0061): a Captain seat's own hull, stored here and
@@ -229,7 +225,12 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         // ADR-0066: the bridge tactical picture a main viewscreen draws its reticle and target
         // read-out from — the Tactical seat's own picture, sent only to players near a live screen.
         TacticalPictureClientNetworking.registerAll();
+        // HUD callbacks read the occupied rectangles from earlier callbacks in this frame.
         ScienceHud.registerAll();
+        // Issue #43, ADR-0171 D9: the warp drive's HUD strip, the sky's tunnel and the outside flashes.
+        dev.voidcraft.adapter.fabric.client.warp.WarpClient.registerAll();
+        // Issue #41, ADR-0170 D7: a planet crossing's stage, work and any refusal, from the server's records.
+        dev.voidcraft.adapter.fabric.client.planet.PlanetTransitionClient.registerAll();
         // Issue #164: the key that turns the tactical plot's legend to its next page.
         ContactPlotPaging.registerAll();
         dev.voidcraft.adapter.fabric.client.sensor.HudLayout.registerAll();

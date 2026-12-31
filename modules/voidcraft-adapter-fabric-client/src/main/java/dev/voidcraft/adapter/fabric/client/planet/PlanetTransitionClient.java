@@ -1,7 +1,9 @@
 package dev.voidcraft.adapter.fabric.client.planet;
 
+import dev.voidcraft.adapter.fabric.client.warp.WarpClient;
 import dev.voidcraft.adapter.fabric.planet.PlanetTransitionPacket;
 import dev.voidcraft.client.planet.PlanetTransitionView;
+import dev.voidcraft.client.warp.WarpStripPlace;
 import dev.voidcraft.model.planet.PlanetTransition.Phase;
 import dev.voidcraft.model.planet.PlanetTransition.Progress;
 import java.util.Optional;
@@ -110,16 +112,19 @@ public final class PlanetTransitionClient {
         Optional<Progress> shown = VIEW.shown(System.nanoTime());
         if (shown.isEmpty()) { return; }
         int width = minecraft.getWindow().getGuiScaledWidth();
-        panel(graphics, minecraft, shown.orElseThrow(), width / 2, 28);
+        // Out of a warp she cools while her pilot orders the orbit entry: the warp strip is up there too.
+        panel(graphics, minecraft, shown.orElseThrow(), width / 2, 28, WarpClient.stripDrawn());
     }
 
     private static void renderLoading(GuiGraphics graphics, int width, int height) {
         Optional<Progress> shown = VIEW.shown(System.nanoTime());
         if (shown.isEmpty()) { return; }
-        panel(graphics, Minecraft.getInstance(), shown.orElseThrow(), width / 2, height / 2 + 30);
+        panel(graphics, Minecraft.getInstance(), shown.orElseThrow(), width / 2, height / 2 + 30,
+                WarpStripPlace.Box.NOTHING);
     }
 
-    private static void panel(GuiGraphics graphics, Minecraft minecraft, Progress progress, int centreX, int y) {
+    private static void panel(GuiGraphics graphics, Minecraft minecraft, Progress progress, int centreX, int wanted,
+            WarpStripPlace.Box strip) {
         String headline = PlanetTransitionView.headline(progress);
         String detail = PlanetTransitionView.detail(progress);
         // ADR-0181: an orbit entry being flown shows its numbers under the headline.
@@ -133,7 +138,10 @@ public final class PlanetTransitionClient {
         int left = centreX - barWidth / 2;
         boolean bar = progress.total() > 0;
         int extra = numbers.isEmpty() ? 0 : line + 2;
-        int bottom = y + line * 2 + 6 + extra + (bar ? 6 : 0);
+        int height = line * 2 + 6 + extra + (bar ? 6 : 0);
+        int y = WarpStripPlace.clearOf(strip,
+                new WarpStripPlace.Box(left - 6, wanted - 4, left + barWidth + 6, wanted + height)) + 4;
+        int bottom = y + height;
         graphics.fill(left - 6, y - 4, left + barWidth + 6, bottom, 0xB0000814);
         graphics.renderOutline(left - 6, y - 4, barWidth + 12, bottom - y + 4, 0xFF000000 | colour);
         graphics.drawCenteredString(minecraft.font, headline, centreX, y, 0xFF000000 | colour);

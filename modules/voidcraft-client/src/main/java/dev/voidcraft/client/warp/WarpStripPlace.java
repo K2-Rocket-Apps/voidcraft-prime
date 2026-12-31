@@ -30,7 +30,9 @@ public final class WarpStripPlace {
      * @return the panel's top edge
      */
     public static int clearOf(Box strip, Box panel) {
-        return panel.top();
+        boolean apart = strip.right() <= panel.left() || strip.left() >= panel.right()
+                || strip.bottom() <= panel.top() || strip.top() >= panel.bottom();
+        return apart ? panel.top() : strip.bottom() + GAP;
     }
 
     /**
@@ -43,6 +45,8 @@ public final class WarpStripPlace {
      * @return the left edge, or {@link #NO_ROOM}
      */
     public static int left(int screen, int width, int pictureRight, int alertsLeft) {
-        return (screen - width) / 2;
+        int least = pictureRight > 0 ? pictureRight + GAP : 0;
+        int most = (alertsLeft < screen ? alertsLeft - GAP : screen) - width;
+        return most < least ? NO_ROOM : Math.max(least, Math.min(most, (screen - width) / 2));
     }
 }
