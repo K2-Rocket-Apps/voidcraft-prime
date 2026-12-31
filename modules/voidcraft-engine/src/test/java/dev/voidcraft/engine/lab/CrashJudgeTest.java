@@ -381,6 +381,24 @@ class CrashJudgeTest {
     }
 
     @Test
+    void aReverseOrderFailureCannotDisappearBehindEqualPoses() {
+        Scene scene = Approach.noseToNose(LabHull.box("one", HandMadeRun.PLATE, 1, 1, 1),
+                LabHull.box("two", HandMadeRun.PLATE, 1, 1, 1), 1, HandMadeRun.TABLE);
+        CrashRun one = CrashLab.run(scene);
+        CrashRun other = CrashLab.run(scene.swapped());
+        assertTrue(one.report().faults().isEmpty());
+        assertFalse(CrashLab.compare(one, other).report().has(Fault.Kind.ORDER));
+        CrashRun refused = other.with(new Fault(Fault.Kind.OVERLAP, 1, "reverse overlap"));
+        assertTrue(CrashLab.compare(one, refused).report().has(Fault.Kind.ORDER));
+        CrashReport r = other.report();
+        CrashReport marked = new CrashReport(r.title(), r.table(), r.steps(), r.meetings(), r.lost(), r.lostByStep(),
+                r.groundLost(), r.worstOverlap(), 1, r.atStake(), r.damage(), r.unpaidShare(), r.debrisShare(),
+                r.energyError(), r.momentumError(), r.faults());
+        CrashRun hidden = new CrashRun(other.scene(), marked, other.recording(), other.story(), other.ticks(), other.end());
+        assertTrue(CrashLab.compare(one, hidden).report().has(Fault.Kind.ORDER));
+    }
+
+    @Test
     void anotherOrderThatGivesAnotherCrashIsRefused() {
         Story one = HandMadeRun.fair(0).judge.story();
         assertEquals(Optional.empty(), one.differsFrom(HandMadeRun.fair(0).judge.story()));

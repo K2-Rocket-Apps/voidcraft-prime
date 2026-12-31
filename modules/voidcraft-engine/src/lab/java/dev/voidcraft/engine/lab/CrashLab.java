@@ -109,6 +109,10 @@ public final class CrashLab {
     public static CrashRun runBothWays(Scene scene) {
         CrashRun one = run(scene);
         CrashRun other = run(scene.swapped());
+        return compare(one, other);
+    }
+
+    static CrashRun compare(CrashRun one, CrashRun other) {
         return one.story().differsFrom(other.story()).map(one::with).orElse(one);
     }
 }
