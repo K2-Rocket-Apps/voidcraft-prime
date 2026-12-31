@@ -1,7 +1,7 @@
 package dev.voidcraft.bootstrap.alert;
 
 import dev.voidcraft.adapter.fabric.alert.ShipAlertSend;
-import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.bootstrap.engine.ReplicatedShips;
 import dev.voidcraft.contract.alert.ShipAlertProjection;
 import dev.voidcraft.domain.alert.ShipAlertConditions;
 import dev.voidcraft.domain.alert.ShipAlertSystem;
@@ -46,7 +46,7 @@ import net.minecraft.server.level.ServerPlayer;
 public final class ShipAlertReplicationHook {
 
     private final MinecraftServer server;
-    private final VsShipAdapter ships;
+    private final ReplicatedShips ships;
     private final StationProtocol stations;
     private final ShipAlertSystem alerts;
     private final ShipAlertConditions conditions;
@@ -67,7 +67,7 @@ public final class ShipAlertReplicationHook {
      */
     public ShipAlertReplicationHook(
             MinecraftServer server,
-            VsShipAdapter ships,
+            ReplicatedShips ships,
             StationProtocol stations,
             ShipAlertSystem alerts,
             ShipAlertConditions conditions) {

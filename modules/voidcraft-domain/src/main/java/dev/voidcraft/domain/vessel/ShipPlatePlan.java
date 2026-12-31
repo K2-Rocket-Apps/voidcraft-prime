@@ -1,9 +1,10 @@
-package dev.voidcraft.adapter.vs;
+package dev.voidcraft.domain.vessel;
 
 import dev.voidcraft.model.space.WorldPoint;
 
 /**
- * Where a developer test plate is built, and how big it is.
+ * Where the plate a ship starts from is built, and how big it is. Scenarios, matches, declared vessels and the
+ * developer's own test plate all begin with one.
  *
  * <p>Pure integer geometry over world block coordinates. It names no Minecraft and no Valkyrien
  * Skies type, which is what lets the placement rule — the part most likely to be wrong, and the
@@ -34,7 +35,7 @@ import dev.voidcraft.model.space.WorldPoint;
  * camera tips past vertical is not deterministic.
  *
  * <p>That the reimplementation agrees with Minecraft is checked against the real
- * {@code Direction.fromYRot} by {@code VsTestShipPlanDirectionParityTest}, not against a table of the
+ * {@code Direction.fromYRot} by {@code ShipPlatePlanDirectionParityTest}, not against a table of the
  * same belief written twice. This class stays free of Minecraft types; that test does not have to.
  *
  * <h2>One iteration order, used by everything</h2>
@@ -46,7 +47,7 @@ import dev.voidcraft.model.space.WorldPoint;
  * blocks nobody recorded. Sharing the walk makes those disagreements unrepresentable instead of
  * merely untested.
  */
-public record VsTestShipPlan(int centreX, int centreY, int centreZ) {
+public record ShipPlatePlan(int centreX, int centreY, int centreZ) {
 
     /**
      * Half the plate's edge, in blocks, excluding the centre block.
@@ -80,19 +81,19 @@ public record VsTestShipPlan(int centreX, int centreY, int centreZ) {
      * @param yawDegrees the player's yaw, in Minecraft's convention (0 is south, increasing
      *     clockwise)
      * @return the plan
-     * @throws VsTestShipSpawnException when the yaw is not a finite number
+     * @throws ShipPlateException when the yaw is not a finite number
      */
-    public static VsTestShipPlan inFrontOf(WorldPoint origin, float yawDegrees) {
+    public static ShipPlatePlan inFrontOf(WorldPoint origin, float yawDegrees) {
         if (!Float.isFinite(yawDegrees)) {
-            throw new VsTestShipSpawnException("cannot place a test ship for a non-finite yaw " + yawDegrees);
+            throw new ShipPlateException("cannot place a test ship for a non-finite yaw " + yawDegrees);
         }
         // Minecraft's own Direction.fromYRot: round the yaw to the nearest quarter turn, then index
         // {south, west, north, east}. Reimplemented rather than called so this class stays free of
         // Minecraft types, and checked against the real Direction.fromYRot by
-        // VsTestShipPlanDirectionParityTest — which can name Minecraft where this class cannot.
+        // ShipPlatePlanDirectionParityTest — which can name Minecraft where this class cannot.
         int stepX = facingStepX(yawDegrees);
         int stepZ = facingStepZ(yawDegrees);
-        return new VsTestShipPlan(
+        return new ShipPlatePlan(
                 blockOf(origin.x(), "x") + stepX * STANDOFF_BLOCKS,
                 blockOf(origin.y(), "y"),
                 blockOf(origin.z(), "z") + stepZ * STANDOFF_BLOCKS);
@@ -112,7 +113,7 @@ public record VsTestShipPlan(int centreX, int centreY, int centreZ) {
     private static int blockOf(double coordinate, String axis) {
         double floored = Math.floor(coordinate);
         if (floored < Integer.MIN_VALUE || floored > Integer.MAX_VALUE) {
-            throw new VsTestShipSpawnException(
+            throw new ShipPlateException(
                     "the " + axis + " coordinate " + coordinate + " is outside any Minecraft world");
         }
         return (int) floored;

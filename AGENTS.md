@@ -153,6 +153,14 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
 
 ## Developer tooling
 
+- **One ship engine binding** ([`modules/voidcraft-bootstrap/README.md`](modules/voidcraft-bootstrap/README.md)): in
+  `voidcraft-bootstrap` only `dev.voidcraft.bootstrap.engine.vs` may name `dev.voidcraft.adapter.vs`, and only
+  `ShipEngines` may name that binding. Everything else takes the smallest of the engine package's interfaces
+  (`ShipApi`, `ReplicatedShips`, `ShipMoves` and the rest). The `confine` and `forbid-text` lines in
+  `module-rules.txt` enforce it in both architecture gates, in types, strings and resources
+  (`SHIP_ENGINE_OUTSIDE_BINDING`, `SHIP_ENGINE_NAMESPACE`), and `ShipEngineBindingTest` and
+  `ShipEngineBindingBytecodeTest` in `build-tools` prove they bite.
+
 - **Server tick profiler**. See [in-game controls, timing boundaries and access](docs/tps-profiler.md)
   and [the fleet benchmark and client smoke](verification/tps-profiler/README.md). Extend the
   existing P0-P10 work markers when adding a new tick subsystem.

@@ -1,7 +1,7 @@
 package dev.voidcraft.bootstrap.presentation;
 
 import dev.voidcraft.adapter.fabric.warp.WarpCorePhase;
-import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.bootstrap.engine.ProjectedShips;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
@@ -79,12 +79,17 @@ public final class WarpCoreProjection {
     }
 
     private final MinecraftServer server;
+    private final ProjectedShips ships;
     private final Budget budget = new Budget();
     private final Map<ShipKey, Map<BlockCell, WarpCorePhase>> shown = new HashMap<>();
     private final Map<ShipKey, Integer> since = new HashMap<>();
 
-    /** @param server the running server */
-    public WarpCoreProjection(MinecraftServer server) {
+    /**
+     * @param server the running server
+     * @param ships marks changes to block appearance as projections
+     */
+    public WarpCoreProjection(MinecraftServer server, ProjectedShips ships) {
+        this.ships = Objects.requireNonNull(ships, "ships");
         this.server = Objects.requireNonNull(server, "server");
     }
 
@@ -147,7 +152,7 @@ public final class WarpCoreProjection {
         if (!budget.take()) {
             return false;
         }
-        VsShipAdapter.runProjectedStateMutation(() -> level.setBlock(position, target, Block.UPDATE_CLIENTS));
+        ships.runProjectedStateMutation(() -> level.setBlock(position, target, Block.UPDATE_CLIENTS));
         return true;
     }
 

@@ -66,8 +66,8 @@ Server events (only for an authorized recorder, see below):
 
 A press is tagged before it leaves the client: the client sends `voidcraft:bug_recorder_control ACTION <id>`
 immediately before the vanilla button-click packet. Packets on one connection are handled on the server thread
-in order, so the next console press from that player takes that id, and every `StationGateway.submit` made
-while that press is handled carries it as its cause. The drain is joined to the submit by `(session,
+in order, so the next console press from that player takes that id, also when a server tick ends between the
+two, and every `StationGateway.submit` made while that press is handled carries it as its cause. The drain is joined to the submit by `(session,
 sequence)`. A fire result is joined to the press by ship and order (labelled so in the steps).
 
 ### What is never recorded

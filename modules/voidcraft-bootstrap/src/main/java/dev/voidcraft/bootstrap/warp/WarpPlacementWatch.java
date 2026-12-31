@@ -1,6 +1,6 @@
 package dev.voidcraft.bootstrap.warp;
 
-import dev.voidcraft.adapter.vs.VsEntityDragging;
+import dev.voidcraft.bootstrap.engine.ShipMoves;
 import dev.voidcraft.model.ship.ShipKey;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -45,7 +45,7 @@ final class WarpPlacementWatch<R> {
      * sprint-flying in creative covers about 220 m in the whole {@link #TICKS} watch. At 96 m (review, 2026-12-28)
      * a player flying off after the drop-out was put back aboard up to five times.
      */
-    static final double OWN_WAY_METRES = VsEntityDragging.TELEPORT_METRES;
+    static final double OWN_WAY_METRES = ShipMoves.TELEPORT_METRES;
 
     private record Watch<R>(Map<UUID, R> riders, long until, Map<UUID, long[]> tries) { }
 

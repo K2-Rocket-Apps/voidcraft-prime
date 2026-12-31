@@ -2,7 +2,7 @@ package dev.voidcraft.bootstrap.presentation;
 
 import dev.voidcraft.adapter.fabric.power.ReactorCoreBlock;
 import dev.voidcraft.adapter.fabric.repair.PowerConduitBlock;
-import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.bootstrap.engine.ProjectedShips;
 import dev.voidcraft.model.power.PowerPublishedView;
 import dev.voidcraft.model.power.ReactorThermalView;
 import dev.voidcraft.model.presentation.BlockAppearancePlan;
@@ -43,7 +43,7 @@ public final class EmissiveStateProjection {
     private static final int RECONCILE_LOOKUPS = 32;
 
     private final MinecraftServer server;
-    private final VsShipAdapter ships;
+    private final ProjectedShips ships;
     private final Map<ShipKey, Long> fingerprint = new LinkedHashMap<>();
     private final Map<ShipKey, Map<BlockCell, Integer>> presented = new LinkedHashMap<>();
     private final Map<ShipKey, Map<BlockCell, Integer>> desired = new LinkedHashMap<>();
@@ -55,7 +55,7 @@ public final class EmissiveStateProjection {
      * @param server the running server, for the shipyard level
      * @param ships frames, so a cell is addressed in ship-local block space
      */
-    public EmissiveStateProjection(MinecraftServer server, VsShipAdapter ships) {
+    public EmissiveStateProjection(MinecraftServer server, ProjectedShips ships) {
         this.server = Objects.requireNonNull(server, "server");
         this.ships = Objects.requireNonNull(ships, "ships");
     }
@@ -213,7 +213,7 @@ public final class EmissiveStateProjection {
             return CellWrite.APPLIED;
         }
         boolean[] applied = {false};
-        VsShipAdapter.runProjectedStateMutation(() -> applied[0] = level.setBlock(
+        ships.runProjectedStateMutation(() -> applied[0] = level.setBlock(
                 position, current.setValue(property, clamped), Block.UPDATE_CLIENTS));
         return applied[0] ? CellWrite.APPLIED : CellWrite.FAILED;
     }

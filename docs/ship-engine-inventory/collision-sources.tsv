@@ -65,6 +65,9 @@ modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/collision/Sens
 modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/collision/SoftContactGrants.java	164	164	crash	rework	Only docking and bay launches through a shield still need to say so; the rest softened crashes the new rule softens by itself
 modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/collision/WorldTerrainProbe.java	69	47	crash	keep	Looks for loaded ground ahead for the Helm's warning
 modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/devcommand/DevCommandGatewayImpl.java	852	852	uses	rework	Carries the crash commands; the ones that read old contact episodes go with them
+modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/engine/ShipUpkeep.java	64	-	uses	keep	Says in which worlds contacts are recorded; the new engine answers the same call
+modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/engine/ShipWorld.java	48	-	uses	rework	Hands out the crash range's bodies and the old contact records; the solver's results take their place
+modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/engine/vs/VsShipWorld.java	311	-	uses	scrap	The Valkyrien Skies half of the ship interface; goes with it in Phase 8
 modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/match/MatchRuntime.java	2257	2257	uses	keep	Only its calls that excuse ships set down for a match go; a gentle touch breaks nothing now
 modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/planet/PlanetRuntime.java	2740	2740	uses	keep	Only its call that excuses a ship arriving in another world goes
 modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/presentation/CollisionEventProjection.java	124	124	crash	keep	Sends each crash event only to players who could have seen it

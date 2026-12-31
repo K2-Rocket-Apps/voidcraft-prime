@@ -23,7 +23,7 @@ import net.minecraft.world.level.block.state.properties.Property;
  * direction added or renamed upstream is a compile error rather than a silently wrong axis; and
  * {@code VsBlockFacingParityTest} then checks every constant's {@code getStepX/Y/Z} against the
  * Voidcraft constant this returns, which is the same oracle discipline
- * {@code VsTestShipPlanDirectionParityTest} applies to the yaw snap. Asserting a hand-written
+ * {@code ShipPlatePlanDirectionParityTest} applies to the yaw snap. Asserting a hand-written
  * table against the belief it was copied from would pass while every thruster on the ship pushed
  * the wrong way.
  *
