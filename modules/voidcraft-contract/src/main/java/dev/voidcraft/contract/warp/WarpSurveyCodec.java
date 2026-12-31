@@ -34,8 +34,9 @@ public final class WarpSurveyCodec {
             + WarpSurveyProjection.MAX_INSTRUMENTS * PROGRESS_BYTES;
     private static final int FIND_BYTES = PLACE_BYTES + 1 + 1 + 1 + 8 + 1;
 
-    /** The most one picture takes. */
-    public static final int MAX_BYTES = 1 + 1 + 1 + TOWARD_BYTES + 1 + WarpSurveyProjection.MAX_FINDS * FIND_BYTES + 4 + 8;
+    /** The most one picture takes: version, status, survey flag, survey, finds, omitted count and tick. */
+    public static final int MAX_BYTES =
+            1 + 1 + 1 + TOWARD_BYTES + 1 + WarpSurveyProjection.MAX_FINDS * FIND_BYTES + 4 + 8;
 
     /**
      * @param picture a picture

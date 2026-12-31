@@ -143,3 +143,11 @@ own discovery has authored the survey instruments since plan 8.4.
 Verified in process by `ResolutionSurveyInstrumentsTest` (all five versions: the blocks are built, discovered, intact
 and served), `ResolutionPowerTest`, `SpaceSurveyServiceTest.chartingBlindness`, `WarpSurveyPassTest`,
 `WarpSurveyRuntimeTest.crewToldWhyNothingReads` and `WarpSurveyCodecTest.whyNothingReads`.
+
+Verified live on 2026-12-31 on a headless dedicated server (`scenario chase-quarry cast`, two listening client
+stand-ins, `snapshots/chase/evidence/surveyfix-after2/`). `inspect component` found one planet, far planet and solar
+system scanner aboard the Kestrel, and `inspect survey` read Centauri ahead at 18%, 24% and 24%, then done. The log
+showed `WARP-SURVEY status ship=ship#1 READING (was IDLE)`, then `found voidcraft:centauri/tessaly` and `found
+voidcraft:centauri/tessaly/orbit/low` by her planet scanner, then `READ_ALL` and, on arrival, `IDLE`; the chase
+COMPLETED. Her crew were sent version 2 pictures, status `READING` and `READ_ALL` with zero, one and then two finds,
+then `IDLE`. The quarry's crew, whose ship has no charting scanner, were sent `NO_SCANNER` and then `IDLE`.
