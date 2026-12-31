@@ -60,6 +60,7 @@ public final class AppearanceScreen extends Screen {
     private static AppearanceCatalog.Tab lastTab = AppearanceCatalog.Tab.ALL;
 
     private final Level storage;
+    private final long visit;
     private final BlockCell clicked;
     private final boolean onShip;
     private Mode mode;
@@ -91,6 +92,7 @@ public final class AppearanceScreen extends Screen {
     private AppearanceScreen(ClientBlock target, Mode mode) {
         super(Component.translatable("screen.voidcraft.appearance.title"));
         this.storage = target.level();
+        this.visit = AppearanceClientNetworking.visit();
         BlockPos pos = target.pos();
         this.clicked = new BlockCell(pos.getX(), pos.getY(), pos.getZ());
         this.onShip = target.owner().isPresent();
@@ -463,7 +465,7 @@ public final class AppearanceScreen extends Screen {
     }
 
     private void send(AppearanceOperation operation) {
-        if (minecraft == null || storage != minecraft.level) {
+        if (minecraft == null || storage != minecraft.level || !AppearanceClientNetworking.current(visit)) {
             onClose();
             return;
         }
@@ -477,7 +479,8 @@ public final class AppearanceScreen extends Screen {
         String id = operation == AppearanceOperation.APPLY ? BuiltInRegistries.BLOCK.getKey(appearance).toString() : "";
         AppearanceFilter sentFilter = mode == Mode.BLOCK ? AppearanceFilter.ANY : filter;
         int sentLimit = mode == Mode.BLOCK ? 0 : limit;
-        if (AppearanceClientNetworking.send(new AppearanceRequest(operation, id, selection, sentFilter, sentLimit))) {
+        if (AppearanceClientNetworking.send(visit, new AppearanceRequest(operation, id, selection, sentFilter,
+                sentLimit))) {
             onClose();
         } else if (minecraft != null && minecraft.player != null) {
             minecraft.player.displayClientMessage(Component.translatable("voidcraft.appearance.no_server"), true);
@@ -486,7 +489,7 @@ public final class AppearanceScreen extends Screen {
 
     @Override
     public void tick() {
-        if (minecraft == null || storage != minecraft.level) {
+        if (minecraft == null || storage != minecraft.level || !AppearanceClientNetworking.current(visit)) {
             onClose();
             return;
         }

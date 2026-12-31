@@ -115,7 +115,10 @@ facing and shape, and a door worn as another door still opens.
   `voidcraft:block_appearances`, `LevelChunkAppearanceMixin`, `ServerPlayerTrackChunkMixin`).
 - Client: `dev.voidcraft.adapter.fabric.client.appearance` and the mixins `RenderChunkRegionAppearanceMixin`,
   `RebuildTaskAppearanceMixin` and `ClientPacketListenerAppearanceMixin`.
-- Channels: `voidcraft:appearance_request` (client to server) and `voidcraft:appearance_chunk` (server to client).
+- The server sends `voidcraft:appearance_visit_v1` on join, world change and respawn. A panel echoes the visit
+  it opened in on `voidcraft:appearance_request_v2`. Both ends reject stale edits, including after a trip back to
+  the same world. The old request channel cannot carry the visit. Install matching versions to use the panel.
+- The server still sends `voidcraft:appearance_chunk` for a chunk column. Private hull edits are unavailable.
 - `voidcraft/appearance` logs each finished sweep's tally at `DEBUG`.
 
 ### Verification

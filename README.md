@@ -460,7 +460,8 @@ domain truth type. Registered `voidcraft:` payload channels include `ship_alerts
 `weapon_fire`, `hull_impact`, `projectile_snapshot`, `projectile_event`, `thruster_v2`, `point_defense_fire`,
 `tractor_beam`, `crew_gravity`, `decompression_state`, `simulation_timescale`, `sky_projection`,
 `hull_silhouette`, `match_results`, the seat pair `seat_command` and `seat_status`, the ship computer's pair
-`lumen_request` and `lumen_reply`, the appearance tool's pair `appearance_request` and `appearance_chunk`, the Automation
+`lumen_request` and `lumen_reply`, the appearance tool's `appearance_visit_v1`, `appearance_request_v2` and
+`appearance_chunk`, the Automation
 Console's pair `automation_edit` and `automation_view`, and hull defense's five: `hull_field_state`, `hull_field_event`,
 `stealth_list`, `ship_occupancy` and `defense_view`, and the transporter's nine: `transporter_view`,
 `transporter_cycle`, `transporter_camera`, `transporter_projection`, `transporter_warning`, `communicator_status`,

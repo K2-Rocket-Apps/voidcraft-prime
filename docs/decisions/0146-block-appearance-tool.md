@@ -49,8 +49,10 @@ it was not made for even when a write bypasses `setBlockState`.
 
 ### D3. The server decides every change; the client only asks
 
-The tool sends `voidcraft:appearance_request` (operation, a block registry id, the selection, a filter and a limit;
-`AppearanceRequestCodec`, strict and versioned). The server re-reads every block and, per cell, refuses what cannot be
+The server issues a visit number on join, world change and respawn. The panel sends `voidcraft:appearance_request_v2`
+with the visit from when it opened, followed by the operation, block registry id, selection, filter and limit.
+`AppearanceEdit` wraps the strict, versioned `AppearanceRequestCodec` body. The server checks the visit on receipt
+and again on the game thread. The server re-reads every block and, per cell, refuses what cannot be
 restyled (anything not drawn as a baked model: air, fluids, chests, invisible blocks), what the filter excludes, and what
 the player may not change (spawn protection, the world border, adventure mode, a match's guarded blocks). It is the only
 writer of records. One player has one request at a time.

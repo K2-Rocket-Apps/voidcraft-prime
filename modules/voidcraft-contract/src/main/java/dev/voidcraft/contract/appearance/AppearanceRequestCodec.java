@@ -15,7 +15,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * The strict, versioned wire form of {@link AppearanceRequest} on {@code voidcraft:appearance_request}.
+ * The strict, versioned wire form of {@link AppearanceRequest} inside {@link AppearanceEdit}.
  *
  * <p>Decoding never throws on hostile bytes: anything malformed, out of range, oversized or trailing is refused as
  * a whole and the request is dropped before the server reads a single block.

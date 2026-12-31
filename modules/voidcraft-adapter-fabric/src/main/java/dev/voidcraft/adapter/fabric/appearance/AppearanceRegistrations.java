@@ -2,9 +2,8 @@ package dev.voidcraft.adapter.fabric.appearance;
 
 import dev.voidcraft.adapter.fabric.profile.ProfileCallbacks;
 import dev.voidcraft.adapter.fabric.space.PlacedBlocks;
+import dev.voidcraft.contract.appearance.AppearanceEdit;
 import dev.voidcraft.model.profile.TickWork;
-import dev.voidcraft.contract.appearance.AppearanceRequest;
-import dev.voidcraft.contract.appearance.AppearanceRequestCodec;
 import dev.voidcraft.model.space.DimensionKey;
 import java.util.Objects;
 import java.util.Optional;
@@ -16,6 +15,7 @@ import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.item.v1.FabricItemSettings;
 import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
+import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.BlockPos;
@@ -34,7 +34,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Registers the appearance tool, its chunk attachment, its two channels and the interactions that drive it.
+ * Registers the appearance tool, its chunk attachment, its channels and the interactions that drive it.
  *
  * <p>The interactions run on both sides. The client opens the panel and marks corners, which are its own business;
  * the server decides every change. Both reach the same branch because both read the same held items and the same
@@ -48,7 +48,6 @@ public final class AppearanceRegistrations {
 
     private static final Logger LOG = LoggerFactory.getLogger("voidcraft/appearance");
     private static final AppearanceWorlds WORLDS = new AppearanceWorlds();
-    private static final AppearanceRequestCodec CODEC = new AppearanceRequestCodec();
 
     /** What the client does when the tool is used: installed by the client entry point, inert on a server. */
     public interface ClientHooks {
@@ -118,21 +117,24 @@ public final class AppearanceRegistrations {
                 (server, player, handler, buf, sender) -> {
                     byte[] bytes;
                     try {
-                        bytes = buf.readByteArray(AppearanceRequestCodec.MAX_BYTES);
+                        bytes = buf.readByteArray(AppearanceEdit.MAX_BYTES);
+                        if (buf.isReadable()) {
+                            return;
+                        }
                     } catch (RuntimeException oversized) {
                         bytes = null;
                     }
-                    Optional<AppearanceRequest> request = CODEC.decode(bytes);
+                    Optional<AppearanceEdit> request = AppearanceEdit.decode(bytes);
                     if (request.isEmpty()) {
                         LOG.debug("dropped a malformed appearance request from {}",
                                 player.getGameProfile().getName());
                         return;
                     }
                     java.util.UUID id = player.getUUID();
-                    WORLDS.capture(id, request.get().selection().anchor()).ifPresent(click -> server.execute(() -> {
+                    WORLDS.capture(id, request.get()).ifPresent(click -> server.execute(() -> {
                         ServerPlayer current = server.getPlayerList().getPlayer(id);
                         if (current == player && WORLDS.current(id, click)) {
-                            AppearanceService.handle(current, click.block(), request.get());
+                            AppearanceService.handle(current, click.block(), request.get().request());
                         }
                     }));
                 });
@@ -141,7 +143,10 @@ public final class AppearanceRegistrations {
     private static void entered(ServerPlayer player) {
         var world = player.serverLevel().dimension().location();
         AppearanceService.stopSweep(player.getUUID());
-        WORLDS.enter(player.getUUID(), new DimensionKey(world.getNamespace(), world.getPath()));
+        long visit = WORLDS.enter(player.getUUID(), new DimensionKey(world.getNamespace(), world.getPath()));
+        var message = PacketByteBufs.create();
+        message.writeLong(visit);
+        ServerPlayNetworking.send(player, AppearanceChannels.VISIT, message);
     }
 
     /**

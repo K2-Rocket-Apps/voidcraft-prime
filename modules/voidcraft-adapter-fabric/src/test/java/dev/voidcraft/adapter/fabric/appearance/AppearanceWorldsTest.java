@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.contract.appearance.AppearanceEdit;
 import dev.voidcraft.contract.appearance.AppearanceRequest;
 import dev.voidcraft.contract.appearance.AppearanceRequestCodec;
 import dev.voidcraft.model.appearance.AppearanceFilter;
@@ -26,34 +27,40 @@ class AppearanceWorldsTest {
         UUID player = UUID.randomUUID();
         AppearanceWorlds worlds = new AppearanceWorlds();
         BlockCell cell = new BlockCell(0, 62, -12);
-        worlds.enter(player, OVERWORLD);
-        var click = worlds.capture(player, cell).orElseThrow();
+        long first = worlds.enter(player, OVERWORLD);
+        var restore = new AppearanceRequest(AppearanceOperation.RESTORE, "",
+                AppearanceSelection.single(cell), AppearanceFilter.ANY, 0);
+        var click = worlds.capture(player, new AppearanceEdit(first, restore)).orElseThrow();
         assertEquals(PlacedBlock.host(OVERWORLD, cell), click.block());
         assertTrue(worlds.current(player, click));
         worlds.enter(player, OTHER);
         assertFalse(worlds.current(player, click));
-        worlds.enter(player, OVERWORLD);
+        long last = worlds.enter(player, OVERWORLD);
         assertFalse(worlds.current(player, click));
-        var after = worlds.capture(player, cell).orElseThrow();
+        var edit = new AppearanceEdit(last, restore);
+        var after = worlds.capture(player, edit).orElseThrow();
         worlds.leave(player);
         assertFalse(worlds.current(player, after));
-        assertTrue(worlds.capture(player, cell).isEmpty());
+        assertTrue(worlds.capture(player, edit).isEmpty());
     }
 
     @Test
     void anEditInFlightCannotBeAddressedToTheNewVisitOnReceipt() {
         var worlds = new AppearanceWorlds();
         var player = UUID.randomUUID();
-        var codec = new AppearanceRequestCodec();
         var selection = AppearanceSelection.single(new BlockCell(2, 60, 3));
         var request = new AppearanceRequest(AppearanceOperation.RESTORE, "", selection, AppearanceFilter.ANY, 0);
-        worlds.enter(player, OVERWORLD);
-        byte[] sent = codec.encode(request);
-        assertTrue(worlds.capture(player, codec.decode(sent).orElseThrow().selection().anchor()).isPresent());
+        long visit = worlds.enter(player, OVERWORLD);
+        byte[] sent = new AppearanceEdit(visit, request).encode();
+        assertEquals(request, AppearanceEdit.decode(sent).orElseThrow().request());
+        assertTrue(AppearanceEdit.decode(new AppearanceRequestCodec().encode(request)).isEmpty());
+        assertTrue(AppearanceEdit.decode(new byte[AppearanceEdit.MAX_BYTES + 1]).isEmpty());
+        assertTrue(AppearanceEdit.decode(new byte[Long.BYTES]).isEmpty());
+        assertTrue(worlds.capture(player, AppearanceEdit.decode(sent).orElseThrow()).isPresent());
         worlds.enter(player, OTHER);
-        assertTrue(worlds.capture(player, codec.decode(sent).orElseThrow().selection().anchor()).isEmpty());
+        assertTrue(worlds.capture(player, AppearanceEdit.decode(sent).orElseThrow()).isEmpty());
         worlds.enter(player, OVERWORLD);
-        assertTrue(worlds.capture(player, codec.decode(sent).orElseThrow().selection().anchor()).isEmpty());
+        assertTrue(worlds.capture(player, AppearanceEdit.decode(sent).orElseThrow()).isEmpty());
     }
 
     @Test

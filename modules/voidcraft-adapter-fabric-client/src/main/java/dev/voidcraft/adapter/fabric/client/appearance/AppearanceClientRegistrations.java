@@ -37,8 +37,10 @@ public final class AppearanceClientRegistrations {
                 // The use event fires inside the click, before the screen may change; open on the next frame.
                 ClientBlock block = ClientBlock.hit(level, hit);
                 Level host = client.level;
+                long visit = AppearanceClientNetworking.visit();
                 client.tell(() -> {
-                    if (host == client.level && block.current(host) && supported(client, block.level())) {
+                    if (AppearanceClientNetworking.current(visit) && host == client.level
+                            && block.current(host) && supported(client, block.level())) {
                         client.setScreen(AppearanceScreen.forBlock(block));
                     }
                 });
@@ -57,8 +59,10 @@ public final class AppearanceClientRegistrations {
                     return;
                 }
                 Level level = AppearanceCorners.level();
+                long visit = AppearanceClientNetworking.visit();
                 client.tell(() -> {
-                    if (level != null && level == AppearanceCorners.level() && supported(client, level)
+                    if (AppearanceClientNetworking.current(visit) && level != null
+                            && level == AppearanceCorners.level() && supported(client, level)
                             && first.equals(AppearanceCorners.first()) && second.equals(AppearanceCorners.second())) {
                         client.setScreen(AppearanceScreen.forCorners(level, first));
                     }

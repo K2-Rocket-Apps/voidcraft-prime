@@ -1,8 +1,8 @@
 package dev.voidcraft.adapter.fabric.appearance;
 
+import dev.voidcraft.contract.appearance.AppearanceEdit;
 import dev.voidcraft.model.appearance.AppearanceSelection;
 import dev.voidcraft.model.hull.ShipBand;
-import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.PlacedBlock;
 import java.util.Map;
@@ -18,14 +18,19 @@ final class AppearanceWorlds {
 
     private final Map<UUID, Visit> visits = new ConcurrentHashMap<>();
 
-    private record Visit(DimensionKey world) {
+    private long next;
+
+    private record Visit(DimensionKey world, long number) {
     }
 
     record Click(PlacedBlock block, Visit visit) {
     }
 
-    void enter(UUID player, DimensionKey world) {
-        visits.put(player, new Visit(world));
+    long enter(UUID player, DimensionKey world) {
+        // Only the server thread assigns numbers. A reconnect cannot reuse an earlier visit.
+        next = Math.incrementExact(next);
+        visits.put(player, new Visit(world, next));
+        return next;
     }
 
     void leave(UUID player) {
@@ -36,9 +41,13 @@ final class AppearanceWorlds {
         visits.clear();
     }
 
-    Optional<Click> capture(UUID player, BlockCell anchor) {
+    Optional<Click> capture(UUID player, AppearanceEdit edit) {
         Visit visit = visits.get(player);
-        return visit == null ? Optional.empty() : Optional.of(new Click(PlacedBlock.host(visit.world(), anchor), visit));
+        if (visit == null || visit.number() != edit.visit()) {
+            return Optional.empty();
+        }
+        var anchor = edit.request().selection().anchor();
+        return Optional.of(new Click(PlacedBlock.host(visit.world(), anchor), visit));
     }
 
     boolean current(UUID player, Click click) {
