@@ -77,9 +77,11 @@ class ShieldBlockRegistrationTest {
         String source = compositionRootSource();
         assertTrue(source.contains("ShieldRegistrations.registerAll()"),
                 "without this no player can place a shield emitter at all");
-        assertTrue(source.contains("ShieldDiscoveryRules.registerInto(discoveryCatalog)"),
+        // c93293e5d: the rule and type are in the one list the composition root composes from.
+        dev.voidcraft.bootstrap.ProductionWiring.assertTheRootComposesFromTheOneList(source);
+        dev.voidcraft.bootstrap.ProductionWiring.assertDiscovered(ShieldEmitterTypes.EMITTER_BLOCK, ShieldEmitterTypes.EMITTER,
                 "without this a placed emitter is a decorative cube the domain never sees");
-        assertTrue(source.contains("ShieldEmitterTypes.emitterDescriptor()"),
+        dev.voidcraft.bootstrap.ProductionWiring.assertRegistered(ShieldEmitterTypes.EMITTER,
                 "without this the registry refuses the component the rule authors");
         assertTrue(source.contains("registry.addListener(shields)"),
                 "without this ShieldSystem never learns a placed emitter appeared, so it is never "
