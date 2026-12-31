@@ -170,7 +170,53 @@ class WarpRejoinTest {
         place.invoke(current, vessel, deck, deck.rotation());
     }
 
+    @Test
+    void aCommandWhileWaitingForTheDeckSurvivesTheDelayedJoinAndNextMove() throws Exception {
+        Returning player = rejoined(SPACE, false, WarpJournal.Stage.IN_CORRIDOR, WhileAway.COMMAND);
+        finishMove();
+        assertEquals(new Vec3(9000, 120, 8000), player.position());
+        assertEquals(List.of(), kept);
+    }
+
+    @Test
+    void deathWhileWaitingForTheDeckCancelsTheDelayedReturn() throws IOException {
+        Returning player = rejoined(SPACE, false, WarpJournal.Stage.IN_CORRIDOR, WhileAway.DEATH);
+        player.died = false;
+        current.onJoin(player);
+        current.placeRejoined();
+        assertEquals(List.of(), kept);
+    }
+
+    @Test
+    void aPlayerRejoiningDuringAnInPlaceTurnWaitsForTheTurnEvenBeforeACorridorMove() throws IOException {
+        rejoined(SPACE, false, WarpJournal.Stage.NONE, WhileAway.TURN);
+        assertEquals(1, kept.size());
+    }
+
+    @Test
+    void theCurrentRosterWinsOnceOverAnOlderLoginPosition() throws Exception {
+        Returning player = rejoined(SPACE, false, WarpJournal.Stage.IN_CORRIDOR);
+        kept.clear();
+        var record = new WarpJournal.CrewRecord(WHO, vessel, 3, 4, 5, 1);
+        set(WarpRuntime.class, current, "crewRecords", new java.util.HashMap<>(Map.of(WHO, record)));
+        current.onJoin(player);
+        finishMove();
+        Vec3 latest = player.position();
+        current.placeRejoined();
+        assertEquals(latest, player.position());
+        assertEquals(List.of(), kept);
+    }
+
+    private enum WhileAway {
+        NONE, COMMAND, DEATH, TURN
+    }
+
     private Returning rejoined(DimensionKey now, boolean planet, WarpJournal.Stage stage) throws IOException {
+        return rejoined(now, planet, stage, WhileAway.NONE);
+    }
+
+    private Returning rejoined(DimensionKey now, boolean planet, WarpJournal.Stage stage, WhileAway away)
+            throws IOException {
         FakeShipWorld fleet = new FakeShipWorld();
         ShipKey ship = fleet.addPlateShip(now, new WorldPoint(150_900, 100, 4_250), 1.0);
         Path file = world.resolve("voidcraft/warp/warp.dat");
@@ -185,7 +231,7 @@ class WarpRejoinTest {
                 stage == WarpJournal.Stage.NONE ? Optional.empty() : Optional.of(WorldPoint.ORIGIN), 2);
         Files.write(file, WarpSaveCodec.encode(new WarpSaveCodec.Saved(0,
                 List.of(new WarpSaveCodec.ShipEntry(record, journal)),
-                List.of(new WarpJournal.CrewRecord(WHO, ship, FEET.x(), FEET.y(), FEET.z(), inTransit ? 2 : 0)))));
+                List.of(new WarpJournal.CrewRecord(WHO, ship, FEET.x(), FEET.y(), FEET.z(), inTransit || away == WhileAway.TURN ? 2 : 0)))));
         ServerLevel space = level(SPACE);
         Returning player = unmade(Returning.class);
         set(Entity.class, player, "uuid", WHO);
@@ -224,12 +270,26 @@ class WarpRejoinTest {
                     new WarpJournal(ship, 1, WarpJournal.Stage.NONE, -1, Optional.empty(), 2)));
         }
         set(Entity.class, player, "position", new Vec3(100, 101, 102));
+        if (away != WhileAway.NONE) {
+            set(WarpRuntime.class, runtime, "aligning", java.util.Collections.singletonMap(ship, null));
+        }
         runtime.onJoin(player);
+        if (away != WhileAway.NONE) {
+            runtime.placeRejoined();
+            assertEquals(List.of(), kept);
+            if (away == WhileAway.COMMAND) {
+                set(Entity.class, player, "position", new Vec3(9000, 120, 8000));
+                runtime.serverTeleport(player);
+            } else if (away == WhileAway.DEATH) {
+                player.died = true;
+            }
+            set(WarpRuntime.class, runtime, "aligning", Map.of());
+        }
         if (planet) {
             runtime.planetReturned(player);
         }
         runtime.placeRejoined();
-        if (planet) {
+        if (planet || away == WhileAway.COMMAND || away == WhileAway.DEATH) {
             return player;
         }
         assertEquals(now.namespace() + ":" + now.path(), player.in, "in her actual dimension");
