@@ -102,6 +102,46 @@ class HookMemoryTest {
     }
 
     @Test
+    void aToothMovingBackIntoTheBiteCanBrakeForTheWholeStep() {
+        Mover first = new Mover(box(ONE, new WorldPoint(0.224, 0, -5), Rotation.IDENTITY, WorldVector.ZERO),
+                0, Outside.NONE, false);
+        Mover second = new Mover(box(TWO, WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO),
+                1, Outside.NONE, false);
+        first.index = 0;
+        second.index = 1;
+        LiveContact caught = new LiveContact(contact.id, contact.answer);
+        Hook hook = new Hook();
+        hook.first = new BlockCell(0, 0, 4);
+        hook.second = new BlockCell(0, 0, 0);
+        hook.firstDrives = true;
+        hook.area = 1;
+        hook.depth = 0.225;
+        hook.way = new double[] {0, 0, 1};
+        hook.place = new double[] {0.5, 0.5, 5};
+        hook.deepest = new double[] {0.5, 0.5, 0};
+        caught.hooks.add(hook);
+        Hooks hooks = new Hooks(new Giving(new Materials(TABLE), new BreakRules(
+                new TreeMap<>(), new TreeMap<>(), Map.of())));
+        PushSolve solve = new PushSolve(new Mover[] {first, second});
+        hooks.add(new Touching(first, second, caught), solve, RegionConfig.STEP);
+        double full = solve.most[0];
+        assertTrue(full > 0);
+        // One millimetre from the rim. Heading back into the plate or across the
+        // chord, the point has at least 21 mm to go. Heading out it has just 1.
+        first.before[0] = first.after[0] = -1;
+        hooks.limit(solve);
+        assertEquals(full, solve.most[0], 1e-7);
+        first.before[0] = first.after[0] = 0;
+        first.before[1] = first.after[1] = 1;
+        hooks.limit(solve);
+        assertEquals(full, solve.most[0], 1e-7);
+        first.before[1] = first.after[1] = 0;
+        first.before[0] = first.after[0] = 1;
+        hooks.limit(solve);
+        assertEquals(full * 0.001 / RegionConfig.STEP, solve.most[0], 1e-7);
+    }
+
+    @Test
     void aTwistCanPullTheEdgesClearOfTheBite() {
         // Leave a gap between the faces to isolate the hooks from further crushing at the edges.
         LabHull hull = LabHull.box("plate", LabTables.block("voidcraft:hull_plating"), 1, 1, 1);
