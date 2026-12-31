@@ -132,6 +132,10 @@ final class TractorReel {
     }
 
     private double length(Told told) {
+        if ((beat == Beat.LATCH || beat == Beat.SYNC_LATCH) && waiting == Beat.RELEASE && told.mode() == null) {
+            // Let go again before its shot was over: what holds nothing is not called latched.
+            return FIRST;
+        }
         if (beat == Beat.CHARGE) {
             return CHARGES;
         }

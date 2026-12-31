@@ -182,4 +182,14 @@ class TractorReelTest {
         assertEquals(Shot.FIRE, reel.at(50.0, HELD).shot());
         assertEquals(false, reel.saidBefore(), "a second latch is news");
     }
+
+    @Test
+    void aBeamLetGoIsNoLongerCalledLatched() {
+        TractorReel reel = new TractorReel(true);
+        reel.beat(Beat.LATCH, 0.0);
+        assertEquals(Shot.FIRE, reel.at(0.0, NOTHING).shot(), "the word may come a moment before the beam");
+        assertEquals(Shot.FIRE, reel.at(0.9, HELD).shot());
+        reel.beat(Beat.RELEASE, 1.4);
+        assertEquals(Shot.RELEASE, reel.at(1.5, NOTHING).shot());
+    }
 }
