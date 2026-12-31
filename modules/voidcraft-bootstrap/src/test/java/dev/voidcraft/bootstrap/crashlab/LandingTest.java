@@ -25,6 +25,7 @@ import dev.voidcraft.engine.lab.LabHull;
 import dev.voidcraft.engine.lab.LabKeel;
 import dev.voidcraft.engine.lab.Landing;
 import dev.voidcraft.engine.lab.Scene;
+import dev.voidcraft.engine.lab.Seat;
 import dev.voidcraft.engine.lab.Stack;
 import dev.voidcraft.engine.lab.Turn;
 import dev.voidcraft.engine.record.RecordedStep;
@@ -206,6 +207,18 @@ class LandingTest {
     @MethodSource("landing")
     void aShipSetDownOnRockLiesStillAndLosesNothing(String name, boolean plate, double speed) {
         setDownOnRock(name, plate, speed, 1, SHORT);
+    }
+
+    @Test
+    void aBroadDeckTakesTheImpactWithoutLeaningOnTheFin() {
+        LabHull she = Crashes.ship("strake");
+        Seat nearest = Seat.find(she, she, Crashes.TODAY).orElseThrow();
+        Stack stack = Stack.with(she, List.of(she), Crashes.ship("shuttle"), Crashes.TODAY, 2.0);
+        assertTrue(stack.lowest().feet().isEmpty() && stack.riding().feet().isEmpty());
+        assertEquals(she, stack.upper());
+        assertTrue(stack.seat().load().deck() > nearest.load().deck(),
+                () -> "the nearest static seat leaves the bow overloaded: " + stack.seat());
+        setDownOnRock("strake", false, 2.0, 2, SHORT);
     }
 
     @Test
