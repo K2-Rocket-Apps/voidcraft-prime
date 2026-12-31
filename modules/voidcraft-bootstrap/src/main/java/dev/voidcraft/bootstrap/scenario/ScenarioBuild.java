@@ -560,6 +560,8 @@ public final class ScenarioBuild {
                         return;
                     }
                     int before = arena.stream().mapToInt(forced -> forced.chunks().size()).sum();
+                    java.util.Set<Long> held = new java.util.HashSet<>();
+                    arena.forEach(forced -> held.addAll(forced.chunks()));
                     // Released first: a stage forces only a chunk it does not already hold, so a pad's chunks
                     // would otherwise be left out of the new hold and unloaded with the arena.
                     arena.forEach(ctx.stage()::release);
@@ -567,9 +569,10 @@ public final class ScenarioBuild {
                     try {
                         Optional<BlockRegion> surveyed = ctx.site().map(ArenaSite::volume);
                         for (BlockRegion ground : ctx.ground()) {
-                            BlockRegion hold = groundHold(ground, surveyed);
-                            kept.add(ctx.stage().forceLoad(ctx.dimension(),
-                                    hold.min().x(), hold.min().z(), hold.max().x(), hold.max().z()));
+                            for (BlockRegion strip : heldRuns(groundHold(ground, surveyed), ground, held)) {
+                                kept.add(ctx.stage().forceLoad(ctx.dimension(),
+                                        strip.min().x(), strip.min().z(), strip.max().x(), strip.max().z()));
+                            }
                         }
                     } finally {
                         ctx.arenaChunks(kept);
@@ -609,6 +612,39 @@ public final class ScenarioBuild {
         }
         return BlockRegion.between(new BlockCell(minX, ground.min().y(), minZ),
                 new BlockCell(maxX, ground.max().y(), maxZ));
+    }
+
+    /**
+     * The chunks of one pad's {@link #groundHold} to force again once the arena is released: those the run held, and
+     * every chunk of the pad itself, as runs of whole chunks along x, one row of chunks at a time. What the run held
+     * need not be its surveyed arena (a spawn in open space holds only its clearance boxes), so this, and not the
+     * survey, is what makes "never more than it held" true by construction.
+     *
+     * @param hold the pad's hold, from {@link #groundHold}
+     * @param ground the pad or pylon
+     * @param held the packed chunks the run held, {@code (x & 0xffffffffL) | ((long) z << 32)}
+     * @return chunk-aligned regions, at the pad's height
+     */
+    static List<BlockRegion> heldRuns(BlockRegion hold, BlockRegion ground, java.util.Set<Long> held) {
+        List<BlockRegion> runs = new ArrayList<>();
+        int y = ground.min().y();
+        for (int cz = hold.min().z() >> 4; cz <= hold.max().z() >> 4; cz++) {
+            int start = Integer.MIN_VALUE;
+            for (int cx = hold.min().x() >> 4; cx <= (hold.max().x() >> 4) + 1; cx++) {
+                boolean keep = cx <= hold.max().x() >> 4
+                        && (held.contains((cx & 0xffffffffL) | ((long) cz << 32))
+                                || (cx >= ground.min().x() >> 4 && cx <= ground.max().x() >> 4
+                                        && cz >= ground.min().z() >> 4 && cz <= ground.max().z() >> 4));
+                if (keep && start == Integer.MIN_VALUE) {
+                    start = cx;
+                } else if (!keep && start != Integer.MIN_VALUE) {
+                    runs.add(BlockRegion.between(new BlockCell(start << 4, y, cz << 4),
+                            new BlockCell(((cx - 1) << 4) + 15, y, (cz << 4) + 15)));
+                    start = Integer.MIN_VALUE;
+                }
+            }
+        }
+        return runs;
     }
 
     /**
@@ -1292,9 +1328,10 @@ public final class ScenarioBuild {
             int perTick, boolean exactly, long nanosPerTick) {
         ScenarioContext ctx = run.context();
         int committedThisTick = 0;
-        long tickStarted = System.nanoTime();
+        ScenarioStage clock = ctx.stage();
+        long tickStarted = nanosPerTick == 0 ? 0L : clock.nanoTime();
         while (committedThisTick < perTick && cursor.hasNext()
-                && (committedThisTick == 0 || nanosPerTick == 0 || System.nanoTime() - tickStarted < nanosPerTick)) {
+                && (committedThisTick == 0 || nanosPerTick == 0 || clock.nanoTime() - tickStarted < nanosPerTick)) {
             List<BlockMutation> mutations = cursor.peekPlan(at, exactly
                     ? Math.min(STREAMED_PLAN_MUTATIONS, perTick - committedThisTick) : STREAMED_PLAN_MUTATIONS);
             long started = System.nanoTime();
@@ -1425,6 +1462,10 @@ public final class ScenarioBuild {
         private int within;
         private int planSections;
         private int planWithin;
+        /** The last section a plan generated, by index and origin, kept because the next plan starts with it. */
+        private int keptIndex = -1;
+        private BlockCell keptOrigin;
+        private List<BlockMutation> keptSection = List.of();
         private final List<Long> commitNanos = new ArrayList<>();
         long blocks;
         int plans;
@@ -1439,6 +1480,9 @@ public final class ScenarioBuild {
             within = 0;
             planSections = 0;
             planWithin = 0;
+            keptIndex = -1;
+            keptOrigin = null;
+            keptSection = List.of();
             blocks = 0;
             plans = 0;
             stalls = 0;
@@ -1456,28 +1500,16 @@ public final class ScenarioBuild {
         /**
          * The next plan's mutations: whole sections from the cursor until the plan would pass {@code limit} blocks. A
          * section that is over the limit by itself is taken in parts; at {@value #STREAMED_PLAN_MUTATIONS}, all a
-         * section can hold, none is. Not consumed until {@link #accept}.
+         * section can hold, none is. Not consumed until {@link #accept}. The last section generated is kept: a plan
+         * that stops before it, or inside it, leaves it for the next plan, which then does not generate it again.
          */
         List<BlockMutation> peekPlan(BlockCell origin, int limit) {
             List<BlockMutation> mutations = new ArrayList<>();
             int taken = 0;
             int index = next;
             while (index < sections.size()) {
-                List<BlockMutation> section = new ArrayList<>();
-                source.fillSection(sections.get(index), new HullSource.Sink() {
-                    @Override
-                    public void place(int x, int y, int z, BlockTypeId type, Optional<BlockFacing> facing) {
-                        place(x, y, z, type, facing, BlockProperties.NONE);
-                    }
-
-                    @Override
-                    public void place(int x, int y, int z, BlockTypeId type, Optional<BlockFacing> facing,
-                            BlockProperties properties) {
-                        section.add(new BlockMutation.SetBlock(
-                                new BlockCell(origin.x() + x, origin.y() + y, origin.z() + z), type, facing,
-                                properties));
-                    }
-                });
+                List<BlockMutation> section = index == keptIndex && origin.equals(keptOrigin)
+                        ? keptSection : generate(index, origin);
                 List<BlockMutation> left = index == next ? section.subList(within, section.size()) : section;
                 if (taken > 0 && mutations.size() + left.size() > limit) {
                     break;
@@ -1494,6 +1526,28 @@ public final class ScenarioBuild {
             planSections = taken;
             planWithin = 0;
             return mutations;
+        }
+
+        private List<BlockMutation> generate(int index, BlockCell origin) {
+            List<BlockMutation> section = new ArrayList<>();
+            source.fillSection(sections.get(index), new HullSource.Sink() {
+                @Override
+                public void place(int x, int y, int z, BlockTypeId type, Optional<BlockFacing> facing) {
+                    place(x, y, z, type, facing, BlockProperties.NONE);
+                }
+
+                @Override
+                public void place(int x, int y, int z, BlockTypeId type, Optional<BlockFacing> facing,
+                        BlockProperties properties) {
+                    section.add(new BlockMutation.SetBlock(
+                            new BlockCell(origin.x() + x, origin.y() + y, origin.z() + z), type, facing,
+                            properties));
+                }
+            });
+            keptIndex = index;
+            keptOrigin = origin;
+            keptSection = section;
+            return section;
         }
 
         void accept(int mutations, long nanos) {

@@ -462,7 +462,7 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
             HelmStatusWords.writeRounded(out, BridgeStationBlockEntity.HELM_IDX_VERTICAL_SPEED_CM,
                     sample.linearVelocityMetresPerSecond().y() * 100.0);
         });
-        out[BridgeStationBlockEntity.HELM_IDX_DEGRADED_COUNT] = degradedActuatorCount(ship);
+        out[BridgeStationBlockEntity.HELM_IDX_DEGRADED_COUNT] = degradedActuatorCount(components, ship);
         out[BridgeStationBlockEntity.HELM_IDX_SHIP_ALERT] = alerts.view(ship).shipLevel().ordinal();
         out[BridgeStationBlockEntity.HELM_IDX_THROTTLE_PERMILLE] = helm.throttleOf(ship).permille();
         if (helm.verticalOf(ship) == dev.voidcraft.model.helm.HoverVertical.FINE) {
@@ -801,7 +801,8 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
         return components.firstByCapability(ship, capability).map(record -> record.key().value());
     }
 
-    private int degradedActuatorCount(ShipKey ship) {
+    /** The Helm's degraded-engine count: her propulsion actuators not OPERATIONAL, or with no health left. */
+    static int degradedActuatorCount(ComponentRegistry components, ShipKey ship) {
         return components.countImpairedByCapability(ship, ThrusterTypes.PROPULSION_ACTUATOR);
     }
 

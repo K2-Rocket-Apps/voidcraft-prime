@@ -73,11 +73,18 @@ public final class ComponentRegistry {
     private final Map<ShipKey, Map<CapabilityId, LinkedHashSet<ComponentKey>>> capabilityByShip =
             new LinkedHashMap<>();
     /**
-     * Each ship's live components that are impaired: not {@link ComponentOperatingState#OPERATIONAL}, or below full
-     * health. Kept by {@link #putLive} and {@link #removeLive}, the only writers of {@link #byId}, so it always names
-     * exactly the impaired records {@link #byId} holds and {@link #countImpairedByCapability} need not read the rest.
+     * Each ship's live components that are impaired: not {@link ComponentOperatingState#OPERATIONAL}, or with no
+     * health left ({@link dev.voidcraft.model.component.ComponentHealth#isIntact}). Kept by {@link #putLive} and
+     * {@link #removeLive}, the only writers of {@link #byId}, so it always names exactly the impaired records
+     * {@link #byId} holds and {@link #countImpairedByCapability} need not read the rest.
      */
     private final Map<ShipKey, Set<ComponentKey>> impairedByShip = new HashMap<>();
+    /**
+     * The last list {@link #byCapability} built for each ship and capability, with the ship's {@link #changeStamp} it
+     * was built at. Every write of {@link #byId} moves that stamp on, so an entry whose stamp is still the ship's
+     * holds exactly the records a fresh build would, in the same order.
+     */
+    private final Map<ShipKey, Map<CapabilityId, CapabilityList>> capabilityLists = new HashMap<>();
     /** Each ship's last change, as a number that only grows: see {@link #changeStamp}. */
     private final Map<ShipKey, Long> changedAt = new HashMap<>();
     private long changes;
@@ -755,6 +762,12 @@ public final class ComponentRegistry {
         if (keys == null || keys.isEmpty()) {
             return List.of();
         }
+        long stamp = changeStamp(ship);
+        Map<CapabilityId, CapabilityList> lists = capabilityLists.computeIfAbsent(ship, ignored -> new HashMap<>());
+        CapabilityList cached = lists.get(capability);
+        if (cached != null && cached.stamp() == stamp) {
+            return cached.records();
+        }
         List<ComponentRecord> records = new ArrayList<>(keys.size());
         for (ComponentKey key : keys) {
             ComponentRecord record = byId.get(key);
@@ -762,7 +775,12 @@ public final class ComponentRegistry {
                 records.add(record);
             }
         }
-        return List.copyOf(records);
+        List<ComponentRecord> built = List.copyOf(records);
+        lists.put(capability, new CapabilityList(stamp, built));
+        return built;
+    }
+
+    private record CapabilityList(long stamp, List<ComponentRecord> records) {
     }
 
     /**
@@ -793,9 +811,9 @@ public final class ComponentRegistry {
     }
 
     /**
-     * How many of {@link #byCapability} are impaired: not {@link ComponentOperatingState#OPERATIONAL}, or below full
-     * health. It is {@link #countByCapability} with that test, but reads only the ship's impaired components, which on
-     * an undamaged hull are none: a Helm console asks for her degraded engines every tick.
+     * How many of {@link #byCapability} are impaired: not {@link ComponentOperatingState#OPERATIONAL}, or with no
+     * health left. It is {@link #countByCapability} with that test, but reads only the ship's impaired components,
+     * which on an undamaged hull are none: a Helm console asks for her degraded engines every tick.
      *
      * @param ship the ship
      * @param capability the capability
@@ -1322,6 +1340,7 @@ public final class ComponentRegistry {
         spatialByShip.clear();
         physicalSpatialByShip.clear();
         capabilityByShip.clear();
+        capabilityLists.clear();
         dirtyShips.clear();
         dirtyGeneration.clear();
         retiredShips.clear();
@@ -1494,6 +1513,7 @@ public final class ComponentRegistry {
             }
             if (byCapability.isEmpty()) {
                 capabilityByShip.remove(record.ship());
+                capabilityLists.remove(record.ship());
             }
         }
     }

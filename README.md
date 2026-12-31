@@ -45,9 +45,9 @@ and the changes through `19a3ea9ff` on `develop`.
 
 | Measure | Count |
 |---|---|
-| Commits on `develop` | **2,317** through `19a3ea9ff` |
+| Commits on `develop` | **2,398** through `e4bda0e9a` |
 | ADR Markdown files in `docs/decisions/` | **198** |
-| Java files under `modules/` | **4,061 production** (`src/main`) and **2,150 test-source** (`src/test`) |
+| Java files under `modules/` | **4,071 production** (`src/main`) and **2,168 test-source** (`src/test`) |
 | Blockstate JSON definitions | **258** |
 | Top-level directories under `verification/` | **183** |
 | Tracked files under `scripts/` | **223** |

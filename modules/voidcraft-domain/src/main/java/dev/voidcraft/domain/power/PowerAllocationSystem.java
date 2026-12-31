@@ -140,8 +140,12 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
     private boolean memoize = true;
     /** How many times {@link #solve} ran the allocator's main solve, for that test. */
     private long solves;
+    /** How many times {@link #solve} built a ship's loads from her records, for that test. */
+    private long loadBuilds;
     /** Each ship's last main solve: its every input, and its answer. */
     private final Map<ShipKey, Solved> solvedMemo = new java.util.HashMap<>();
+    /** Each ship's last loads, with everything they were built from. */
+    private final Map<ShipKey, Loads> loadsMemo = new java.util.HashMap<>();
     /** Each ship's last actuator writes, and her registry's change stamp after them. */
     private final Map<ShipKey, Written> writtenMemo = new java.util.HashMap<>();
 
@@ -205,8 +209,9 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         Optional<PowerPublishedView> publishedView = topology.published(ship.ship());
         PowerPublishedView published = publishedView.orElseGet(() -> PowerPublishedView.empty(ship.ship(), 0L));
         Map<PowerNodeId, Integer> extra = transients.getOrDefault(ship.ship(), Map.of());
-        ActuatorLoads actuators = actuatorLoads(ship.ship());
-        List<PowerAttachedLoad> baseLoads = attachedLoads(ship.ship(), actuators);
+        Loads loads = loadsOf(ship.ship(), extra);
+        ActuatorLoads actuators = loads.actuators();
+        List<PowerAttachedLoad> baseLoads = loads.attached();
         List<PowerAttachedLoad> attached =
                 topology.emergency().mode(ship.ship()) == dev.voidcraft.model.power.EmergencyPowerMode.COMBAT
                         ? combatPriorities(ship.ship(), baseLoads) : baseLoads;
@@ -1190,7 +1195,40 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
     void memoize(boolean on) {
         memoize = on;
         solvedMemo.clear();
+        loadsMemo.clear();
         writtenMemo.clear();
+    }
+
+    /**
+     * The ship's actuator split and attached loads, or the ones built last tick when nothing they are built from has
+     * changed. {@link #actuatorLoads} and {@link #attachedLoads} read only her component records (every write of
+     * which moves her registry's change stamp), this tick's reservations, her manual priorities and the Helm's engine
+     * share; the type rules they apply are functions of a record. So the same stamp and the same three inputs give
+     * equal loads, in the same order.
+     */
+    private Loads loadsOf(ShipKey ship, Map<PowerNodeId, Integer> extra) {
+        long stamp = components.changeStamp(ship);
+        Map<PowerNodeId, PowerPriority> ranks = priorities.getOrDefault(ship, Map.of());
+        double engines = distribution.distributionOf(ship).factor(PowerFamily.ENGINES);
+        Loads last = memoize ? loadsMemo.get(ship) : null;
+        if (last != null && last.stamp() == stamp && Double.compare(last.engines(), engines) == 0
+                && same(last.extra(), extra) && same(last.ranks(), ranks)) {
+            return last;
+        }
+        loadBuilds++;
+        ActuatorLoads actuators = actuatorLoads(ship);
+        Loads built = new Loads(stamp, frozen(extra), frozen(ranks), engines,
+                new ActuatorLoads(List.copyOf(actuators.drawing()), List.copyOf(actuators.unpowerable())),
+                List.copyOf(attachedLoads(ship, actuators)));
+        if (memoize) {
+            loadsMemo.put(ship, built);
+        }
+        return built;
+    }
+
+    private record Loads(long stamp, List<Map.Entry<PowerNodeId, Integer>> extra,
+            List<Map.Entry<PowerNodeId, PowerPriority>> ranks, double engines, ActuatorLoads actuators,
+            List<PowerAttachedLoad> attached) {
     }
 
     /**
@@ -1250,6 +1288,10 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         return solves;
     }
 
+    long loadBuilds() {
+        return loadBuilds;
+    }
+
     private void adopt(PowerAllocationPersistState state) {
         stored.put(state.ship(), new LinkedHashMap<>(state.storedEnergy()));
         priorities.put(state.ship(), new LinkedHashMap<>(state.priorities()));
@@ -1257,6 +1299,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
 
     private void drop(ShipKey ship) {
         solvedMemo.remove(ship);
+        loadsMemo.remove(ship);
         writtenMemo.remove(ship);
         indexes.remove(ship);
         stored.remove(ship);

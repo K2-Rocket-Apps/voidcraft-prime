@@ -867,6 +867,23 @@ final class FakeScenarioStage implements ScenarioStage {
         return OptionalLong.empty();
     }
 
+    private long clockStep;
+    private long clockNow;
+
+    /** Makes {@link #nanoTime} advance by exactly this much each time it is read, from then on. */
+    void steppedClock(long nanosPerRead) {
+        clockStep = nanosPerRead;
+    }
+
+    @Override
+    public long nanoTime() {
+        if (clockStep == 0) {
+            return System.nanoTime();
+        }
+        clockNow += clockStep;
+        return clockNow;
+    }
+
     /** @return chunks forced by the scenario, not counting the operator's own */
     int forcedChunks() {
         return (int) forced.keySet().stream().filter(chunk -> !operatorForced.contains(chunk)).count();

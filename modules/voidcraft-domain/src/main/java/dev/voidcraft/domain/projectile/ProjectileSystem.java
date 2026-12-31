@@ -45,6 +45,7 @@ import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldAabb;
 import dev.voidcraft.model.block.BlockSample;
+import dev.voidcraft.model.block.OpenCells;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
@@ -733,7 +734,7 @@ public final class ProjectileSystem implements ShipLifecycleListener {
                     } catch (IllegalArgumentException outOfBlockIndexRange) {
                         continue;
                     }
-                    if (sample.isAvailable() && sample.orElseThrow().solid()) {
+                    if (sample.isAvailable() && OpenCells.holdsBlock(sample.orElseThrow())) {
                         return true;
                     }
                 }
