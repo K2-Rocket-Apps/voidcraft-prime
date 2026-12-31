@@ -12,6 +12,7 @@ import dev.voidcraft.model.appearance.AppearanceSweep;
 import dev.voidcraft.model.appearance.AppearanceSweepScheduler;
 import dev.voidcraft.model.appearance.CellOutcome;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.PlacedBlock;
 import dev.voidcraft.model.space.WorldPoint;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
@@ -163,9 +164,10 @@ public final class AppearanceService {
      * Decides a request a player sent from the tool's panel.
      *
      * @param player who
+     * @param address the stored block at the time of receipt
      * @param request what they asked for
      */
-    public static void handle(ServerPlayer player, AppearanceRequest request) {
+    static void handle(ServerPlayer player, PlacedBlock address, AppearanceRequest request) {
         MinecraftServer server = player.getServer();
         if (server == null) {
             return;
@@ -199,6 +201,11 @@ public final class AppearanceService {
         ServerLevel level = player.serverLevel();
         BlockCell anchor = request.selection().anchor();
         BlockPos anchorPos = new BlockPos(anchor.x(), anchor.y(), anchor.z());
+        if (level instanceof PlacedBlocks.Aboard || !AppearanceWorlds.supports(request.selection())
+                || !address.equals(PlacedBlocks.at(level, anchorPos))) {
+            tell(player, Component.translatable("voidcraft.appearance.private_level"));
+            return;
+        }
         if (!level.isLoaded(anchorPos) || !withinReach(player, level, anchorPos)) {
             tell(player, Component.translatable("voidcraft.appearance.too_far"));
             return;
@@ -276,9 +283,13 @@ public final class AppearanceService {
      * @param owner the player
      */
     public static void cancel(UUID owner) {
+        stopSweep(owner);
+        LAST_REQUEST.remove(owner);
+    }
+
+    static void stopSweep(UUID owner) {
         SWEEPS.cancel(owner);
         JOBS.remove(owner);
-        LAST_REQUEST.remove(owner);
     }
 
     /** @return how many sweeps are running */
@@ -333,7 +344,7 @@ public final class AppearanceService {
      */
     static CellOutcome visit(ServerLevel level, ServerPlayer player, AppearanceOperation operation,
             AppearanceFilter filter, Block target, BlockState appearance, int x, int y, int z) {
-        if (y < level.getMinBuildHeight() || y >= level.getMaxBuildHeight()) {
+        if (level instanceof PlacedBlocks.Aboard || y < level.getMinBuildHeight() || y >= level.getMaxBuildHeight()) {
             return CellOutcome.UNSUPPORTED;
         }
         LevelChunk chunk = level.getChunkSource().getChunkNow(x >> 4, z >> 4);
@@ -452,6 +463,9 @@ public final class AppearanceService {
     }
 
     private static void markChanged(ServerLevel level, ChunkPos chunk, int key) {
+        if (level instanceof PlacedBlocks.Aboard) {
+            return;
+        }
         PENDING.computeIfAbsent(level.dimension(), k -> new Long2ObjectOpenHashMap<>())
                 .computeIfAbsent(chunk.toLong(), k -> new IntOpenHashSet())
                 .add(key);
@@ -466,6 +480,9 @@ public final class AppearanceService {
     public static void sendSnapshot(ServerPlayer player, ChunkPos chunkPos) {
         // Not gated on canSend: the mod is required on both sides, and the chunks a player is sent as they join go
         // out before their client has registered its channels, so a gate would drop exactly those snapshots.
+        if (player.serverLevel() instanceof PlacedBlocks.Aboard) {
+            return;
+        }
         LevelChunk chunk = player.serverLevel().getChunkSource().getChunkNow(chunkPos.x, chunkPos.z);
         if (chunk == null) {
             return;

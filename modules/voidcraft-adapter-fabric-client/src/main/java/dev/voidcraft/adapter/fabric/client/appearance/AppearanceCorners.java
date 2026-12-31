@@ -100,6 +100,9 @@ public final class AppearanceCorners {
 
     private static boolean current() {
         Minecraft client = Minecraft.getInstance();
-        return host != null && host == client.level;
+        if (host != client.level) {
+            clear();
+        }
+        return host != null;
     }
 }

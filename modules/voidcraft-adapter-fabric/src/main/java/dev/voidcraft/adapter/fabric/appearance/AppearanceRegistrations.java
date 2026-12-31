@@ -1,11 +1,15 @@
 package dev.voidcraft.adapter.fabric.appearance;
 
 import dev.voidcraft.adapter.fabric.profile.ProfileCallbacks;
+import dev.voidcraft.adapter.fabric.space.PlacedBlocks;
 import dev.voidcraft.model.profile.TickWork;
 import dev.voidcraft.contract.appearance.AppearanceRequest;
 import dev.voidcraft.contract.appearance.AppearanceRequestCodec;
+import dev.voidcraft.model.space.DimensionKey;
 import java.util.Objects;
 import java.util.Optional;
+import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
@@ -17,6 +21,7 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -42,6 +47,7 @@ public final class AppearanceRegistrations {
             .stacksTo(1));
 
     private static final Logger LOG = LoggerFactory.getLogger("voidcraft/appearance");
+    private static final AppearanceWorlds WORLDS = new AppearanceWorlds();
     private static final AppearanceRequestCodec CODEC = new AppearanceRequestCodec();
 
     /** What the client does when the tool is used: installed by the client entry point, inert on a server. */
@@ -97,9 +103,17 @@ public final class AppearanceRegistrations {
         PlayerBlockBreakEvents.AFTER.register((level, player, pos, state, blockEntity) ->
                 AppearanceService.onPlayerBroke(level, pos));
         ProfileCallbacks.end(TickWork.SILHOUETTES, AppearanceService::tick);
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
-                AppearanceService.cancel(handler.getPlayer().getUUID()));
-        ServerLifecycleEvents.SERVER_STOPPED.register(server -> AppearanceService.reset());
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> entered(handler.getPlayer()));
+        ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, from, to) -> entered(player));
+        ServerPlayerEvents.AFTER_RESPAWN.register((before, after, alive) -> entered(after));
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            WORLDS.leave(handler.getPlayer().getUUID());
+            AppearanceService.cancel(handler.getPlayer().getUUID());
+        });
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
+            WORLDS.clear();
+            AppearanceService.reset();
+        });
         ServerPlayNetworking.registerGlobalReceiver(AppearanceChannels.REQUEST,
                 (server, player, handler, buf, sender) -> {
                     byte[] bytes;
@@ -114,16 +128,20 @@ public final class AppearanceRegistrations {
                                 player.getGameProfile().getName());
                         return;
                     }
-                    // Decoded on the network thread; decided only on the server thread, for the player as they are
-                    // then (a respawn replaces the ServerPlayer object).
                     java.util.UUID id = player.getUUID();
-                    server.execute(() -> {
+                    WORLDS.capture(id, request.get().selection().anchor()).ifPresent(click -> server.execute(() -> {
                         ServerPlayer current = server.getPlayerList().getPlayer(id);
-                        if (current != null) {
-                            AppearanceService.handle(current, request.get());
+                        if (current == player && WORLDS.current(id, click)) {
+                            AppearanceService.handle(current, click.block(), request.get());
                         }
-                    });
+                    }));
                 });
+    }
+
+    private static void entered(ServerPlayer player) {
+        var world = player.serverLevel().dimension().location();
+        AppearanceService.stopSweep(player.getUUID());
+        WORLDS.enter(player.getUUID(), new DimensionKey(world.getNamespace(), world.getPath()));
     }
 
     /**
@@ -146,6 +164,12 @@ public final class AppearanceRegistrations {
         }
         if (hand != InteractionHand.MAIN_HAND) {
             return InteractionResult.PASS;
+        }
+        if (level instanceof PlacedBlocks.Aboard || player.level() instanceof PlacedBlocks.Aboard) {
+            if (!level.isClientSide()) {
+                player.displayClientMessage(Component.translatable("voidcraft.appearance.private_level"), true);
+            }
+            return InteractionResult.FAIL;
         }
         BlockPos pos = hit.getBlockPos();
         if (player.isShiftKeyDown()) {

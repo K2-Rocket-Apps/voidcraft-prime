@@ -2970,6 +2970,7 @@
   "voidcraft.appearance.restore.tooltip": "Give the selected blocks their own look back",
   "voidcraft.appearance.close": "Close",
   "voidcraft.appearance.narrate.stepper": "%s: %s",
+  "voidcraft.appearance.private_level": "This ship does not support block appearance changes yet",
   "voidcraft.appearance.no_server": "This server does not have the appearance tool",
   "voidcraft.appearance.applied_one": "Now looks like %s",
   "voidcraft.appearance.restored_one": "Original look restored",

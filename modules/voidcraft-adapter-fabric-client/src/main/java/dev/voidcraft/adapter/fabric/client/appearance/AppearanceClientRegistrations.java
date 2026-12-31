@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.client.appearance;
 
 import dev.voidcraft.adapter.fabric.appearance.AppearanceRegistrations;
 import dev.voidcraft.adapter.fabric.client.ship.ClientBlock;
+import dev.voidcraft.adapter.fabric.space.PlacedBlocks;
 import dev.voidcraft.model.space.BlockCell;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
@@ -13,6 +14,16 @@ import net.minecraft.world.phys.BlockHitResult;
 public final class AppearanceClientRegistrations {
 
     private AppearanceClientRegistrations() {
+    }
+
+    private static boolean supported(Minecraft client, Level level) {
+        if (!(level instanceof PlacedBlocks.Aboard)) {
+            return level == client.level;
+        }
+        if (client.player != null) {
+            client.player.displayClientMessage(Component.translatable("voidcraft.appearance.private_level"), true);
+        }
+        return false;
     }
 
     /** Registers everything, once at client initialization. */
@@ -27,7 +38,7 @@ public final class AppearanceClientRegistrations {
                 ClientBlock block = ClientBlock.hit(level, hit);
                 Level host = client.level;
                 client.tell(() -> {
-                    if (host != null && host == client.level) {
+                    if (host == client.level && block.current(host) && supported(client, block.level())) {
                         client.setScreen(AppearanceScreen.forBlock(block));
                     }
                 });
@@ -47,7 +58,7 @@ public final class AppearanceClientRegistrations {
                 }
                 Level level = AppearanceCorners.level();
                 client.tell(() -> {
-                    if (level != null && level == AppearanceCorners.level()
+                    if (level != null && level == AppearanceCorners.level() && supported(client, level)
                             && first.equals(AppearanceCorners.first()) && second.equals(AppearanceCorners.second())) {
                         client.setScreen(AppearanceScreen.forCorners(level, first));
                     }
@@ -56,7 +67,12 @@ public final class AppearanceClientRegistrations {
 
             @Override
             public void markCorner(Level level, BlockPos pos, boolean second) {
-                AppearanceCorners.mark(level, pos, second);
+                Minecraft client = Minecraft.getInstance();
+                ClientBlock block = client.hitResult instanceof BlockHitResult hit && hit.getBlockPos().equals(pos)
+                        ? ClientBlock.hit(level, hit) : new ClientBlock(level, pos);
+                if (block.current(client.level) && supported(client, block.level())) {
+                    AppearanceCorners.mark(block.level(), block.pos(), second);
+                }
             }
         });
     }

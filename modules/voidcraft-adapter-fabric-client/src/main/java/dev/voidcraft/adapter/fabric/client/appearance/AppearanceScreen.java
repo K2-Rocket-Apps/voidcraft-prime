@@ -463,6 +463,10 @@ public final class AppearanceScreen extends Screen {
     }
 
     private void send(AppearanceOperation operation) {
+        if (minecraft == null || storage != minecraft.level) {
+            onClose();
+            return;
+        }
         AppearanceSelection selection = selection();
         if (selection == null) {
             return;
@@ -482,6 +486,10 @@ public final class AppearanceScreen extends Screen {
 
     @Override
     public void tick() {
+        if (minecraft == null || storage != minecraft.level) {
+            onClose();
+            return;
+        }
         if (search != null) {
             search.tick();
         }

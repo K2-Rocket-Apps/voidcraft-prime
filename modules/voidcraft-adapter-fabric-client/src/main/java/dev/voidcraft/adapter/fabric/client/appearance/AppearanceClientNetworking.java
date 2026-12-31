@@ -58,6 +58,7 @@ public final class AppearanceClientNetworking {
 
     /** Forgets every column, from the respawn packet mixin. */
     public static void forgetAll() {
+        AppearanceCorners.clear();
         ClientAppearances.clear();
     }
 
