@@ -18,6 +18,7 @@ import java.util.OptionalLong;
 import java.util.function.BooleanSupplier;
 import java.util.function.LongPredicate;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
@@ -59,6 +60,11 @@ final class VsClientShipEngine implements ClientShipEngine {
     @Override
     public boolean isLoaded(Level level, long shipId) {
         return VsClientShipTransforms.isLoaded(level, shipId);
+    }
+
+    @Override
+    public Optional<ClientLevel> storageLevel(ClientLevel host, long shipId) {
+        return isLoaded(host, shipId) ? Optional.of(host) : Optional.empty();
     }
 
     @Override

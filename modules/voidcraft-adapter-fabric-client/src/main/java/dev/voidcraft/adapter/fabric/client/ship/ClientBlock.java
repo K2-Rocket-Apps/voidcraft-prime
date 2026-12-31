@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.ship;
 
+import dev.voidcraft.adapter.fabric.space.PlacedBlocks;
 import java.util.Objects;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
@@ -14,6 +15,29 @@ import net.minecraft.world.phys.BlockHitResult;
  * @param pos its position in that level
  */
 public record ClientBlock(Level level, BlockPos pos) {
+
+    /** A client ship level identifies its current host and stops accepting queued work when unloaded. */
+    public interface Aboard extends PlacedBlocks.Aboard {
+
+        /** @return the containing client world, whose dimension key the ship shares */
+        Level host();
+
+        /** @return whether this is still the loaded incarnation of that ship */
+        boolean current();
+    }
+
+    /** @return the containing world for rendering and budgets */
+    public Level host() {
+        return level instanceof Aboard aboard ? aboard.host() : level;
+    }
+
+    /**
+     * @param world the current host world
+     * @return whether the address can still be used in this world
+     */
+    public boolean current(Level world) {
+        return world != null && host() == world && (!(level instanceof Aboard aboard) || aboard.current());
+    }
 
     /** Take a copy even if the ray or renderer reuses a mutable cursor. */
     public ClientBlock {

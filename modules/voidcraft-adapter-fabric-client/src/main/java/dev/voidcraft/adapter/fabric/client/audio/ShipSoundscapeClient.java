@@ -4,6 +4,7 @@ import dev.voidcraft.adapter.fabric.audio.ShipAmbience;
 import dev.voidcraft.adapter.fabric.audio.ShipCuePacket;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.projectile.ProjectileClientState;
+import dev.voidcraft.adapter.fabric.client.ship.ClientBlock;
 import dev.voidcraft.adapter.fabric.client.weapon.FlakTurretClientState;
 import dev.voidcraft.client.audio.AmbientSources;
 import dev.voidcraft.client.audio.CombatAudio;
@@ -52,12 +53,12 @@ public final class ShipSoundscapeClient {
     /** The most Nullstar flight loops at once. */
     static final int MAX_FLIGHT_LOOPS = 2;
 
-    private static final AmbientSources<Long> MACHINES = new AmbientSources<>();
+    private static final AmbientSources<ClientBlock> MACHINES = new AmbientSources<>();
     private static final TurretSounds<Long> TURRETS = new TurretSounds<>();
-    private static final LoopMixer<Long> AMBIENT_MIX = new LoopMixer<>(MAX_AMBIENT_LOOPS, 0.04);
+    private static final LoopMixer<ClientBlock> AMBIENT_MIX = new LoopMixer<>(MAX_AMBIENT_LOOPS, 0.04);
     private static final LoopMixer<Long> TURRET_MIX = new LoopMixer<>(MAX_TURRET_LOOPS, 0.2);
     private static final LoopMixer<Long> FLIGHT_MIX = new LoopMixer<>(MAX_FLIGHT_LOOPS, 0.1);
-    private static final LoopPlayer<Long> AMBIENT_LOOPS = new LoopPlayer<>();
+    private static final LoopPlayer<ClientBlock> AMBIENT_LOOPS = new LoopPlayer<>();
     private static final LoopPlayer<Long> TURRET_LOOPS = new LoopPlayer<>();
     private static final LoopPlayer<Long> FLIGHT_LOOPS = new LoopPlayer<>();
     private static ClientLevel lastLevel;
@@ -85,10 +86,11 @@ public final class ShipSoundscapeClient {
     /** A machine block was shown to the client by the display tick. */
     private static void sighted(net.minecraft.world.level.Level level, BlockPos pos, AmbientKind kind, int band) {
         Minecraft client = Minecraft.getInstance();
-        if (client.level != level || !client.isSameThread()) {
+        ClientBlock block = new ClientBlock(level, pos);
+        if (!client.isSameThread() || !block.current(client.level)) {
             return;
         }
-        Optional<AmbientSources.Transition> transition = MACHINES.sighted(pos.asLong(), kind, band, tick);
+        Optional<AmbientSources.Transition> transition = MACHINES.sighted(block, kind, band, tick);
         transition.ifPresent(change -> ShipPoints.ofBlock(level, pos).ifPresent(at -> CombatAudioClient.play(
                 client.level, CombatAudio.reactor(change == AmbientSources.Transition.STARTED,
                         AccessibilityHolder.get(), SoundSetHolder.get()), at)));
@@ -154,16 +156,19 @@ public final class ShipSoundscapeClient {
 
     private static void ambience(
             Minecraft client, ClientLevel level, Vector3d listener, AccessibilityConfig config, boolean recorded) {
-        List<Candidate> candidates = new ArrayList<>();
+        List<Candidate<ClientBlock>> candidates = new ArrayList<>();
         if (recorded) {
             MACHINES.standing(tick).forEach((key, seen) -> {
-                BlockPos pos = BlockPos.of(key);
+                if (!key.current(level)) {
+                    return;
+                }
+                BlockPos pos = key.pos();
                 // A block that is no longer that machine (broken, replaced) hums no more, without waiting to expire.
-                if (ShipAmbience.kindOf(level.getBlockState(pos).getBlock()).orElse(null) != seen.kind()) {
+                if (ShipAmbience.kindOf(key.level().getBlockState(pos).getBlock()).orElse(null) != seen.kind()) {
                     return;
                 }
                 CombatCue cue = seen.kind().loop();
-                ShipPoints.ofBlock(level, pos).ifPresent(at -> offer(candidates, key, at, listener, cue,
+                ShipPoints.ofBlock(key.level(), pos).ifPresent(at -> offer(candidates, key, at, listener, cue,
                         AmbientSources.level(seen), AmbientSources.pitch(seen)));
             });
         }
@@ -172,7 +177,7 @@ public final class ShipSoundscapeClient {
 
     private static void turrets(
             Minecraft client, ClientLevel level, Vector3d listener, AccessibilityConfig config, boolean recorded) {
-        List<Candidate> candidates = new ArrayList<>();
+        List<Candidate<Long>> candidates = new ArrayList<>();
         SoundSet set = SoundSetHolder.get();
         FlakTurretClientState.forEachTurret(turret -> {
             BlockPos pos = BlockPos.of(turret.pos());
@@ -201,7 +206,7 @@ public final class ShipSoundscapeClient {
     }
 
     private static void flights(Minecraft client, Vector3d listener, AccessibilityConfig config, boolean recorded) {
-        List<Candidate> candidates = new ArrayList<>();
+        List<Candidate<Long>> candidates = new ArrayList<>();
         if (recorded) {
             int nullstar = MunitionKind.NULLSTAR.ordinal();
             long now = ProjectileClientState.tick();
@@ -218,31 +223,31 @@ public final class ShipSoundscapeClient {
         play(client, FLIGHT_MIX, FLIGHT_LOOPS, candidates, config);
     }
 
-    private record Candidate(long key, Vector3d at, double distanceSquared, LoopMixer.Source source) {
+    private record Candidate<K>(K key, Vector3d at, double distanceSquared, LoopMixer.Source source) {
     }
 
     /** Offers a source only if the viewer could hear it, so a distant one never holds a loop slot. */
-    private static void offer(
-            List<Candidate> candidates, long key, Vector3d at, Vector3d listener, CombatCue cue, double level,
+    private static <K> void offer(
+            List<Candidate<K>> candidates, K key, Vector3d at, Vector3d listener, CombatCue cue, double level,
                     float pitch) {
         double distanceSquared = at.distanceSquared(listener);
         double range = CombatCueProfile.audibleBlocks(cue);
         if (level > 0.0 && distanceSquared <= range * range) {
-            candidates.add(new Candidate(key, at, distanceSquared, new LoopMixer.Source(cue, Math.min(1.0, level),
+            candidates.add(new Candidate<>(key, at, distanceSquared, new LoopMixer.Source(cue, Math.min(1.0, level),
                     pitch)));
         }
     }
 
-    private static void play(
-            Minecraft client, LoopMixer<Long> mixer, LoopPlayer<Long> player, List<Candidate> candidates,
+    private static <K> void play(
+            Minecraft client, LoopMixer<K> mixer, LoopPlayer<K> player, List<Candidate<K>> candidates,
             AccessibilityConfig config) {
         // Nearest by how deep the viewer is inside each source's own range: a reactor ten blocks off outranks a
         // console six blocks off, because the reactor is the bigger part of what that place sounds like.
         candidates.sort(Comparator.comparingDouble(candidate -> candidate.distanceSquared()
                 / Math.pow(CombatCueProfile.audibleBlocks(candidate.source().cue()), 2)));
-        Map<Long, LoopMixer.Source> wanted = new LinkedHashMap<>();
-        Map<Long, Vector3d> points = new LinkedHashMap<>();
-        for (Candidate candidate : candidates) {
+        Map<K, LoopMixer.Source> wanted = new LinkedHashMap<>();
+        Map<K, Vector3d> points = new LinkedHashMap<>();
+        for (Candidate<K> candidate : candidates) {
             wanted.putIfAbsent(candidate.key(), candidate.source());
             points.putIfAbsent(candidate.key(), candidate.at());
         }

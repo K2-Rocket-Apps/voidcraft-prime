@@ -131,7 +131,7 @@ public final class SeatHoloRenderer {
             lastChair = null;
         }));
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            if (client.level == null && lastChair != null) {
+            if (lastChair != null && !lastChair.current(client.level)) {
                 TEXTURES.close();
                 lastChair = null;
             }
@@ -196,7 +196,7 @@ public final class SeatHoloRenderer {
         AccessibilityConfig accessibility = AccessibilityHolder.get();
         boolean reduced = accessibility.motionReduced();
         long now = Util.getMillis();
-        Optional<ClientBlock> chair = SeatClientState.placedChair();
+        Optional<ClientBlock> chair = SeatClientState.placedChair().filter(block -> block.current(level));
         // The chase view stands outside her, as third person does: the rig is drawn round the chair, not as the HUD.
         // Only while this frame's camera really is the chase camera: asked for, but with her not yet rendered, the
         // camera is still the seat's, and so is the HUD.
@@ -214,7 +214,10 @@ public final class SeatHoloRenderer {
         }
         LIFECYCLE.update(lit, now, reduced, accessibility.flashReduced());
         hudScene = null;
-        if (!LIFECYCLE.visible() || lastChair == null) {
+        if (!LIFECYCLE.visible() || lastChair == null || !lastChair.current(level)) {
+            if (chair.isEmpty()) {
+                lastChair = null;
+            }
             lastSeatedInputs = null;
             return;
         }
@@ -228,6 +231,9 @@ public final class SeatHoloRenderer {
                 facing.getStepZ());
         Optional<Long> ship = lastChair.owner();
         Optional<Matrix4dc> renderTransform = ship.flatMap(id -> ClientShips.engine().renderShipToWorld(level, id));
+        if (ship.isPresent() && renderTransform.isEmpty()) {
+            return;
+        }
         Matrix4dc shipToWorld = renderTransform.orElse(new Matrix4d());
         renderTransform.ifPresent(render -> SeatCameraFeed.prepare(level, ship, frame, render));
         Vec3 camera = context.camera().getPosition();

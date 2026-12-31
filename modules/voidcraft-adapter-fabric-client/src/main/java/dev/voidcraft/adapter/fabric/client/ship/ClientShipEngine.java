@@ -10,6 +10,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.LongPredicate;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
@@ -85,6 +86,13 @@ public interface ClientShipEngine {
      * @return true when she is
      */
     boolean isLoaded(Level level, long shipId);
+
+    /**
+     * @param host the active client world
+     * @param shipId the permanent number of the hull being read
+     * @return the loaded level containing its blocks, empty while unavailable
+     */
+    Optional<ClientLevel> storageLevel(ClientLevel host, long shipId);
 
     /**
      * The ship a block belongs to, by where the level stores the block rather than where it is drawn.

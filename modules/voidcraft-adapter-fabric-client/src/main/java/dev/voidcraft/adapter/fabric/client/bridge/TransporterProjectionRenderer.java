@@ -6,6 +6,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import dev.voidcraft.adapter.fabric.bridge.BridgeRegistrations;
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.client.ship.ClientBlock;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.client.transporter.TransporterClient;
 import dev.voidcraft.client.transporter.HoloOrbitCamera;
 import dev.voidcraft.model.space.BlockRegion;
@@ -123,6 +124,7 @@ public final class TransporterProjectionRenderer implements BlockEntityRenderer<
         lastNanos = now;
         ClientLevel level = Minecraft.getInstance().level;
         if (PENDING.isEmpty() || level == null) {
+            MIRRORS.clear();
             return;
         }
         boolean reduced = AccessibilityHolder.get().motionReduced();
@@ -130,6 +132,9 @@ public final class TransporterProjectionRenderer implements BlockEntityRenderer<
         nearest.sort(Comparator.comparingDouble(Pending::distanceSquared));
         Matrix4f projection = RenderSystem.getProjectionMatrix();
         for (Pending pending : nearest.subList(0, Math.min(MAX_DRAWN, nearest.size()))) {
+            if (!pending.block().current(level)) {
+                continue;
+            }
             Optional<Long> owner = pending.block().owner();
             if (owner.isEmpty()) {
                 continue;
@@ -157,8 +162,11 @@ public final class TransporterProjectionRenderer implements BlockEntityRenderer<
             boolean running = told.flatMap(TransporterProjectionView::stage).isPresent();
             float ringAlpha = told.isEmpty() ? 0.3f : running ? 0.95f : 0.6f;
             apertureRing(pending.pose(), fault, ringAlpha);
-            draw(level, drawn, new Matrix4f(pending.pose()).translate(stage.dx(), stage.dy(), stage.dz()), projection,
-                    camera, mode, stage);
+            Optional<ClientLevel> storage = ClientShips.engine().storageLevel(level, drawn);
+            if (storage.isPresent()) {
+                draw(storage.get(), drawn, new Matrix4f(pending.pose()).translate(stage.dx(), stage.dy(), stage.dz()),
+                        projection, camera, mode, stage);
+            }
         }
         if (!MIRRORS.isEmpty()) {
             MIRRORS.keySet().retainAll(PENDING.keySet());

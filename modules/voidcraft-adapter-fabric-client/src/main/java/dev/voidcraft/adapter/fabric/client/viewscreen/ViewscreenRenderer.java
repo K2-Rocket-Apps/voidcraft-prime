@@ -65,7 +65,10 @@ public final class ViewscreenRenderer {
     private static OverlayContacts decodedContacts = OverlayContacts.EMPTY;
     private static final double[] TARGET = new double[3];
     /** Panels already drawn this frame, by their detection key. */
-    private static final Set<Long> DRAWN = new HashSet<>();
+    private record Panel(Level storage, long key) {
+    }
+
+    private static final Set<Panel> DRAWN = new HashSet<>();
 
     private ViewscreenRenderer() {
     }
@@ -152,7 +155,7 @@ public final class ViewscreenRenderer {
         if (tile == null) {
             return TileFrame.OWN_STATUS;
         }
-        if (!DRAWN.add(detection.key())) {
+        if (!DRAWN.add(new Panel(level, detection.key()))) {
             return TileFrame.SKIP;
         }
         return new TileFrame(tile, submit(screen, level, position, screenFacing, tile.panel()));

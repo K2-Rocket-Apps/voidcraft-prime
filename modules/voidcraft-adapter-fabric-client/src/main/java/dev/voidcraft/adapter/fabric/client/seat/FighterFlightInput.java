@@ -111,11 +111,13 @@ public final class FighterFlightInput {
     /** Called on every seat tick, including menus and dismounts. */
     static void context(Minecraft client) {
         UUID next = SeatClientState.seated() ? client.player.getVehicle().getUUID() : null;
-        PilotControlStyle nextStyle = SeatClientState.chair().map(position -> client.level.getBlockState(position))
+        var chair = SeatClientState.placedChair().filter(block -> block.current(client.level))
+                .map(block -> block.level().getBlockState(block.pos()));
+        PilotControlStyle nextStyle = chair
                 .filter(state -> state.hasProperty(CommandSeatBlock.FLIGHT_STYLE))
                 .map(state -> PilotControlStyle.fromId(state.getValue(CommandSeatBlock.FLIGHT_STYLE)))
                 .orElse(PilotControlStyle.DIRECT_MOUSELOOK);
-        boolean nextComparison = SeatClientState.chair().map(position -> client.level.getBlockState(position))
+        boolean nextComparison = chair
                 .filter(state -> state.hasProperty(CommandSeatBlock.FLIGHT_COMPARISON))
                 .map(state -> state.getValue(CommandSeatBlock.FLIGHT_COMPARISON)).orElse(false);
         if (!java.util.Objects.equals(next, seat) || nextStyle != style || nextComparison != comparison) {
@@ -134,8 +136,7 @@ public final class FighterFlightInput {
             seat = next;
             clear();
             released = false;
-            fighter = next != null && SeatClientState.chair().map(position ->
-                    client.level.getBlockState(position).is(SeatRegistrations.CONN_SEAT_BLOCK)).orElse(false);
+            fighter = next != null && chair.map(block -> block.is(SeatRegistrations.CONN_SEAT_BLOCK)).orElse(false);
             if (next != null) {
                 migrateBindings(client);
                 announce(client);

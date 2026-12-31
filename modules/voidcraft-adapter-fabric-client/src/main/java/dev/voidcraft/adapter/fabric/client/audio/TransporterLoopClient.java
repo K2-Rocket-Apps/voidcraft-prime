@@ -3,7 +3,6 @@ package dev.voidcraft.adapter.fabric.client.audio;
 import dev.voidcraft.adapter.fabric.audio.CombatSounds;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.ship.ClientBlock;
-import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.transporter.TransporterCondition;
 import dev.voidcraft.adapter.fabric.transporter.TransporterEquipmentBlockEntity;
 import dev.voidcraft.adapter.fabric.transporter.TransporterIds;
@@ -27,7 +26,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Matrix4dc;
 import org.joml.Vector3d;
 
 /**
@@ -57,7 +55,11 @@ public final class TransporterLoopClient {
 
     private static void seen(TransporterEquipmentBlockEntity entity) {
         Minecraft client = Minecraft.getInstance();
-        if (!(entity.getLevel() instanceof ClientLevel level) || client.level != level) {
+        if (!(entity.getLevel() instanceof ClientLevel level)) {
+            return;
+        }
+        ClientBlock block = new ClientBlock(level, entity.getBlockPos());
+        if (!block.current(client.level)) {
             return;
         }
         BlockState state = entity.getBlockState();
@@ -66,16 +68,19 @@ public final class TransporterLoopClient {
         }
         TransporterCondition now = state.getValue(TransporterCondition.PROPERTY);
         Optional<TransporterCondition> before = entity.swapSeen(now);
-        BlockPos pos = entity.getBlockPos();
-        Optional<Long> ship = new ClientBlock(level, pos).owner();
+        BlockPos pos = block.pos();
+        Optional<Long> ship = block.owner();
+        if (level != client.level && ship.isEmpty()) {
+            return;
+        }
         if (before.isPresent() && failed(before.get(), now)) {
-            Vector3d at = worldOf(level, ship, pos);
-            CombatAudio.personal(CombatCue.TRANSPORTER_EQUIPMENT_FAILURE, 1.0, 1.0f, AccessibilityHolder.get())
-                    .ifPresent(play -> CombatAudioClient.play(level, play, at.x, at.y, at.z));
+            ShipPoints.ofBlock(level, pos).ifPresent(at ->
+                    CombatAudio.personal(CombatCue.TRANSPORTER_EQUIPMENT_FAILURE, 1.0, 1.0f, AccessibilityHolder.get())
+                            .ifPresent(play -> CombatAudioClient.play(client.level, play, at.x, at.y, at.z)));
         }
         if (isCore(state.getBlock())) {
             Key key = new Key(ship.orElse(0L), pos.getX(), pos.getY(), pos.getZ());
-            SEEN.put(key, new Seen(state, ship, pos));
+            SEEN.put(key, new Seen(state, ship, block));
         }
     }
 
@@ -106,7 +111,15 @@ public final class TransporterLoopClient {
             boolean lit = state.getValue(TransporterCondition.PROPERTY) != TransporterCondition.OFFLINE;
             TransporterLoopController.Motion motion = TransporterLoopController.Motion.named(
                     state.getValue(TransporterMotion.PROPERTY).getSerializedName());
-            Vector3d at = worldOf(level, seen.ship(), seen.pos());
+            ClientBlock block = seen.block();
+            if (!block.current(level) || !block.owner().equals(seen.ship())) {
+                continue;
+            }
+            Optional<Vector3d> position = ShipPoints.ofBlock(block.level(), block.pos());
+            if (position.isEmpty()) {
+                continue;
+            }
+            Vector3d at = position.get();
             cores.put(entry.getKey(), new Core(lit, motion, state.getValue(TransporterMachineBlock.CHARGE),
                     at.distanceSquared(camera.x, camera.y, camera.z)));
             points.put(entry.getKey(), at);
@@ -114,15 +127,6 @@ public final class TransporterLoopClient {
         // A core the client stopped ticking (unloaded, broken) is not reported again and its loop winds down.
         SEEN.clear();
         apply(client, CONTROLLER.update(cores, AccessibilityHolder.get()), points);
-    }
-
-    private static Vector3d worldOf(ClientLevel level, Optional<Long> ship, BlockPos pos) {
-        Vector3d at = new Vector3d(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
-        if (ship.isPresent()) {
-            Optional<Matrix4dc> toWorld = ClientShips.engine().renderShipToWorld(level, ship.get());
-            toWorld.ifPresent(matrix -> matrix.transformPosition(at));
-        }
-        return at;
     }
 
     private static void reset(Minecraft client) {
@@ -167,6 +171,6 @@ public final class TransporterLoopClient {
         }
     }
 
-    private record Seen(BlockState state, Optional<Long> ship, BlockPos pos) {
+    private record Seen(BlockState state, Optional<Long> ship, ClientBlock block) {
     }
 }

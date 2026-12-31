@@ -29,9 +29,13 @@ public final class ShipPoints {
      *     position, which is far out of anyone's earshot
      */
     public static Optional<Vector3d> ofBlock(Level level, BlockPos pos) {
-        Optional<Long> ship = new ClientBlock(level, pos).owner();
+        ClientBlock block = new ClientBlock(level, pos);
+        Optional<Long> ship = block.owner();
+        if (level instanceof ClientBlock.Aboard && (ship.isEmpty() || !block.current(block.host()))) {
+            return Optional.empty();
+        }
         Vector3d centre = new Vector3d(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
-        return ship.isEmpty() ? Optional.of(centre) : ofShip(level, ship.get(), centre.x, centre.y, centre.z);
+        return ship.isEmpty() ? Optional.of(centre) : ofShip(block.host(), ship.get(), centre.x, centre.y, centre.z);
     }
 
     /**

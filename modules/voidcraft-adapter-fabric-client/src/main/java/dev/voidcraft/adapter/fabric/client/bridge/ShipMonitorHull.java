@@ -58,8 +58,11 @@ public final class ShipMonitorHull {
     }
 
     private static final Snapshot NO_SHIP = new Snapshot(0, 0, Status.NO_SHIP, List.of(), 0, 0, 0, 0);
-    private static final Map<Long, Entry> ENTRIES = new LinkedHashMap<>(16, 0.75f, true);
-    private static final Map<BlockPos, Long> MONITOR_OWNERS = new LinkedHashMap<>(64, 0.75f, true);
+    private record Hull(ClientLevel storage, long number) {
+    }
+
+    private static final Map<Hull, Entry> ENTRIES = new LinkedHashMap<>(16, 0.75f, true);
+    private static final Map<ClientBlock, Hull> MONITOR_OWNERS = new LinkedHashMap<>(64, 0.75f, true);
     private static ClientLevel cachedLevel;
     private static long budgetTick = Long.MIN_VALUE;
     private static long pruneTick = Long.MIN_VALUE;
@@ -99,9 +102,10 @@ public final class ShipMonitorHull {
             return;
         }
         pruneTick = tick;
-        MONITOR_OWNERS.entrySet().removeIf(owner -> !monitorStillPresent(level, owner.getKey()));
+        MONITOR_OWNERS.entrySet().removeIf(owner -> !owner.getKey().current(level)
+                || !monitorStillPresent(owner.getValue().storage(), owner.getKey().pos()));
         ENTRIES.entrySet().removeIf(entry -> !MONITOR_OWNERS.containsValue(entry.getKey())
-                || ClientShips.engine().blockExtent(level, entry.getKey())
+                || ClientShips.engine().blockExtent(level, entry.getKey().number())
                         .filter(entry.getValue().extent::equals).isEmpty());
         MONITOR_OWNERS.values().removeIf(shipId -> !ENTRIES.containsKey(shipId));
     }
@@ -124,41 +128,47 @@ public final class ShipMonitorHull {
         if (console == null) {
             return NO_SHIP;
         }
-        if (cachedLevel != level) {
-            release();
-            cachedLevel = level;
+        ClientBlock block = new ClientBlock(level, console);
+        ClientLevel host = net.minecraft.client.Minecraft.getInstance().level;
+        if (!block.current(host)) {
+            return NO_SHIP;
         }
-        prune(level);
-        Optional<Long> owner = new ClientBlock(level, console).owner();
+        if (cachedLevel != host) {
+            release();
+            cachedLevel = host;
+        }
+        prune(host);
+        Optional<Long> owner = block.owner();
         if (owner.isEmpty()) {
-            Long previous = MONITOR_OWNERS.remove(console);
-            if (previous != null) {
+            Hull previous = MONITOR_OWNERS.remove(block);
+            if (previous != null && !MONITOR_OWNERS.containsValue(previous)) {
                 ENTRIES.remove(previous);
             }
             return NO_SHIP;
         }
         long shipId = owner.get();
-        Long previous = MONITOR_OWNERS.put(console.immutable(), shipId);
-        if (previous != null && previous != shipId) {
+        Hull hull = new Hull(level, shipId);
+        Hull previous = MONITOR_OWNERS.put(block, hull);
+        if (previous != null && !previous.equals(hull) && !MONITOR_OWNERS.containsValue(previous)) {
             ENTRIES.remove(previous);
         }
         if (MONITOR_OWNERS.size() > MAX_TRACKED_MONITORS) {
             MONITOR_OWNERS.remove(MONITOR_OWNERS.keySet().iterator().next());
         }
-        Optional<BlockRegion> extent = ClientShips.engine().blockExtent(level, shipId);
+        Optional<BlockRegion> extent = ClientShips.engine().blockExtent(host, shipId);
         if (extent.isEmpty()) {
-            ENTRIES.remove(shipId);
+            ENTRIES.remove(hull);
             return new Snapshot(shipId, 0, Status.LOADING, List.of(), 0, 0, 0, 0);
         }
-        Entry entry = ENTRIES.get(shipId);
+        Entry entry = ENTRIES.get(hull);
         if (entry == null || !entry.extent.equals(extent.get())) {
             entry = new Entry(shipId, extent.get());
-            ENTRIES.put(shipId, entry);
+            ENTRIES.put(hull, entry);
             if (ENTRIES.size() > MAX_CACHED_SHIPS) {
                 ENTRIES.remove(ENTRIES.keySet().iterator().next());
             }
         }
-        long tick = level.getGameTime();
+        long tick = host.getGameTime();
         if (budgetTick != tick) {
             budgetTick = tick;
             sectionsThisTick = 0;

@@ -150,15 +150,17 @@ public final class SeatChaseView {
     }
 
     private static Optional<ChaseCamera.Pose> forwardCamera(Minecraft client) {
-        if (client.player == null || client.level == null || SeatClientState.chair().isEmpty()) {
+        var seated = SeatClientState.placedChair().filter(block -> block.current(client.level));
+        if (client.player == null || seated.isEmpty()) {
             return Optional.empty();
         }
-        var chair = SeatClientState.chair().orElseThrow();
-        var state = client.level.getBlockState(chair);
+        var block = seated.orElseThrow();
+        var chair = block.pos();
+        var state = block.level().getBlockState(chair);
         if (!(state.getBlock() instanceof CommandSeatBlock)) {
             return Optional.empty();
         }
-        Optional<Long> ship = ClientShips.engine().shipCarrying(client.player);
+        Optional<Long> ship = block.owner();
         Optional<Matrix4dc> transform = ship.flatMap(id -> ClientShips.engine().renderShipToWorld(client.level, id));
         Optional<BlockRegion> extent = ship.flatMap(id -> ClientShips.engine().blockExtent(client.level, id));
         if (transform.isEmpty() || extent.isEmpty()) {
