@@ -20,6 +20,20 @@ class FaceClipTest {
     }
 
     @Test
+    void theCentroidOfTheBiteBelongsToItsWidestFootprint() {
+        FaceClip face = crossing(0, 0.01, 0.005, 0);
+        // The right edge pushes longer. At full width the whole face is caught.
+        assertEquals(1.0 / 6, face.x, 1e-9);
+        assertEquals(0, face.biteX, 1e-9);
+        assertEquals(0, face.biteY, 1e-9);
+        assertEquals(0, face.biteZ, 1e-9);
+        FaceClip strip = crossing(-0.004875, 0.01, 0.000125, 0);
+        assertEquals(0.4875, strip.biteX, 1e-9);
+        assertEquals(0, strip.biteY, 1e-9);
+        assertEquals(0, strip.biteZ, 1e-9);
+    }
+
+    @Test
     void theTwistOfANarrowStripDependsOnBothItsDimensions() {
         FaceClip face = new FaceClip();
         face.start();
