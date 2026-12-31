@@ -687,6 +687,21 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
 
 ## Current handover
 
+- [x] In run 167 all six panel headings moved from one pixel left and
+      three high to the reference position. Mean absolute RGB errors
+      from 165 to 167 fell from 23.54 to 5.63 for titles, 30.90 to 12.55
+      for hints and 32.26 to 18.94 for the first control row. TARGET
+      tabs went from 35.38 to 1.50. See Tactical-rails-167.png and
+      rail-fit-167.csv. The whole GUNS panel got worse, 19.58 to 21.58.
+      These crops include differences in the real readings.
+- [x] The 167 recording reached DEEP, quality 792, LOCKED. Disable
+      stopped the volley at 56.666 s after 20 shots and 15 hits.
+      Verified 1,673 source frames and decoded the saved A/V. Played
+      the six page comparisons at 1× and ¼×. The 18 chapters also use
+      earlier orders. Assembly averaged 34.3 fps, combat 34.7 fps with
+      53.6 ms p95 and 105.1 ms maximum frame time with two clients.
+      All 630 selected tests passed, no skips. Format and both
+      architecture checks passed after fixing two CRLF files.
 - [x] Build 166 reached TARGET on the primary display at 1600 by 900,
       DEEP quality 864, LOCKED on 1 of five, with no engagement or firing.
       INFO, CUT to 57% and VIEW reset passed. All 629 selected tests
@@ -710,9 +725,9 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
       11.8 to 10.1 there and from 11.5 to 7.9 on the deck.
 - [ ] Recheck the sampled canvas with only the recording client running
       and compare with the frame costs in 160.
-- [ ] The TARGET heading sits about three pixels too high. Compare the
-      panel corners, type baselines, key borders and glyph positions
-      across the six pages. Keep real telemetry and disclosure intact.
+- [ ] Compare GUNS and SHIELDS tile spacing and reserve bars, TARGET
+      capability markers, and the remaining panel key borders and
+      glyph positions. Keep real telemetry and disclosure intact.
 
 - [x] Run 164 matched the sign of the demo's left component of the
       hull light. The prior vector failed a test of the left component
