@@ -11,6 +11,7 @@ import dev.voidcraft.domain.ship.PhysicsResultConsumer;
 import dev.voidcraft.domain.ship.ShipPhysicsPort;
 import dev.voidcraft.bootstrap.scenario.cosco.CoscoHull;
 import dev.voidcraft.bootstrap.scenario.cosco.HullProfile;
+import dev.voidcraft.model.hull.HoldOwner;
 import dev.voidcraft.model.physics.Wrench;
 import dev.voidcraft.model.physics.ActuatorFrame;
 import dev.voidcraft.model.physics.ActuatorGeneration;
@@ -157,6 +158,18 @@ class DrydockClampTest {
         assertEquals(1L, beats, run.beats().toString());
         harness.runUntil(manager, 40, () -> false);
         assertFalse(stage.heldStill().contains(ship), "and she is not taken again");
+    }
+
+    @Test
+    void freeingTheDrydockCannotOverrideTheCrewWaitingForATransfer() {
+        ScenarioRun run = run(HullProfile.TEMPEST, true, Rotation.IDENTITY);
+        untilSetupIsOver(run);
+        assertTrue(stage.holdStill(ship, HoldOwner.CREW, true));
+        published.put(ship, new Wrench(new ModelVector(0, 2.5e9, 0), ModelVector.ZERO));
+        harness.runUntil(manager, 3, () -> false);
+        assertTrue(stage.heldStill().contains(ship));
+        assertTrue(stage.holdStill(ship, HoldOwner.CREW, false));
+        assertFalse(stage.heldStill().contains(ship));
     }
 
     @Test
