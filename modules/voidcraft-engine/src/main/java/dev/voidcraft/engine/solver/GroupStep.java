@@ -651,7 +651,7 @@ final class GroupStep {
                 move(mover);
             }
         }
-        hooks.hook(patches.list);
+        hooks.hook();
         contacts += patches.list.size() + hooks.pulls.size() + faces.list.size();
         List<Patches.Giver> givers = patches.order;
         if (givers.stream().filter(giver -> giver.worked > 0.0).count() > room()) {

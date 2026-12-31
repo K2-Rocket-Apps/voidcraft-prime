@@ -8,11 +8,9 @@ import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * The hooks of a group in one part of a step. Where a contact has worn a block of one of two hulls, the two are hooked
@@ -387,9 +385,9 @@ final class Hooks {
 
     /**
      * Hooks the blocks that were worn in this part, now that the bodies have moved. Two blocks that are hooked already
-     * are so again, deeper. A block that has gone on from the one it was hooked in takes its hook along.
+     * are so again, deeper. A tooth whose other end broke can take its hook into the next plate.
      */
-    void hook(List<Patches.Patch> patches) {
+    void hook() {
         worn.forEach((pair, wears) -> {
             Map<Blocks, Hook> known = new HashMap<>();
             for (Hook hook : pair.contact.hooks) {
@@ -401,7 +399,7 @@ final class Hooks {
                 Hook hook = known.get(blocks);
                 if (hook == null) {
                     if (free == null) {
-                        free = new Free(pair, patches);
+                        free = new Free(pair);
                     }
                     hook = free.take(blocks);
                     if (hook == null) {
@@ -418,22 +416,15 @@ final class Hooks {
         worn.clear();
     }
 
-    /** The hooks of two bodies whose two blocks are not pressed together any more. */
+    /** Only orphaned teeth can move to another plate. An intact bite can pull long after pressure ends. */
     private static final class Free {
 
         private final HookList.ByBlock firsts;
         private final HookList.ByBlock seconds;
 
-        Free(Touching pair, List<Patches.Patch> patches) {
-            Set<Blocks> pressed = new HashSet<>();
-            for (Patches.Patch patch : patches) {
-                if (patch.pair == pair) {
-                    pressed.add(blocks(patch));
-                }
-            }
+        Free(Touching pair) {
             HookList.number(pair.contact.hooks);
-            List<Hook> free = pair.contact.hooks.stream().filter(hook -> !pressed.contains(
-                    new Blocks(hook.of(true), hook.of(false)))).toList();
+            List<Hook> free = pair.contact.hooks.stream().filter(hook -> !hook.holds()).toList();
             firsts = new HookList.ByBlock(true, free);
             seconds = new HookList.ByBlock(false, free);
         }

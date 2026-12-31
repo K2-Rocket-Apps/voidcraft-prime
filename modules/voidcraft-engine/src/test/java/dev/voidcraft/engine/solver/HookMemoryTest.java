@@ -112,7 +112,7 @@ class HookMemoryTest {
                 ? p.holderX == 0 && p.holderY == 0 && p.giver.x == 1 && p.giver.y == 0
                 : p.giver.x == 0 && p.giver.y == 0 && p.holderX == 1 && p.holderY == 0).findFirst().orElseThrow();
         hooks.worn(onNext, solve, 100);
-        hooks.hook(patches.list);
+        hooks.hook();
         assertEquals(2, caught.hooks.size(), "two worn plates, neither torn nor withdrawn");
         assertEquals(new BlockCell(0, 0, 0), old.second);
         assertEquals(0.2, old.depth);
