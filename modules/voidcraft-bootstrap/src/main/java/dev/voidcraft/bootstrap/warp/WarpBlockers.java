@@ -37,6 +37,9 @@ public record WarpBlockers(Predicate<ShipKey> linked, Predicate<ShipKey> transpo
         if (cloaked.test(ship)) {
             blockers.add("cloak engaged");
         }
+        if (crossing.test(ship)) {
+            blockers.add("planet crossing");
+        }
         return blockers;
     }
 }

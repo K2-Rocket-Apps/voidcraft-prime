@@ -526,7 +526,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      */
     public boolean inWarp(ShipKey ship) {
         WarpRecord record = records.get(ship);
-        return record != null && (record.state().inWarp() || record.state() == State.RECOVERING
+        return pendingMoves.containsKey(ship) || settling.containsKey(ship) || recovering.containsKey(ship)
+                || record != null && (record.state().inWarp() || record.state() == State.RECOVERING
                 || record.state() == State.QUARANTINED);
     }
 
@@ -2087,6 +2088,15 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             recovering.put(move.ship(), true);
             return;
         }
+        Optional<ShipFrame> before = ships.state().frameOf(handle.get()).value();
+        // The journal and destination chunks can take several ticks. Validate both ends again
+        // before releasing anybody from the deck or handing the hull to the native engine.
+        if (move.corridor() && (recordOf(move.ship()).state() != State.ENGAGING
+                || !SpaceDimension.KEY.equals(move.target().frame().dimension())
+                || before.filter(frame -> SpaceDimension.KEY.equals(frame.dimension())).isEmpty())) {
+            fail(handle.get(), recordOf(move.ship()), "she is no longer ready to leave space");
+            return;
+        }
         // The bubble carries whoever is aboard as the move is made, where they stand now: not who stood where at
         // ENGAGE (Issue #43 review: a rider who walked aft in transit was put back on the bridge, one who stepped off
         // in the spin-up was carried into the corridor, and a restart or a rejoin left people behind).
@@ -2111,7 +2121,6 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                     dev.voidcraft.model.collision.ContactAuthorization.Cause.TELEPORTED);
             target = laneMotion(move.target(), aboard);
         }
-        Optional<ShipFrame> before = ships.state().frameOf(handle.get()).value();
         WorldPoint source = before.map(ShipFrame::worldAnchor).orElse(move.target().frame().worldAnchor());
         float radius = ships.blocks().extentOf(handle.get()).value().map(WarpRuntime::radiusOf).orElse(16f);
         double toYaw = yawOf(target.frame());

@@ -29,6 +29,9 @@ public final class PlanetCompatibility {
         }
     }
 
+    /** The participant a crossing is ended for, whatever else has been agreed with her crew. */
+    static final String WARP = "warp";
+
     private PlanetCompatibility() { }
 
     public static void register(TransferCompatibility into, Sources sources) {
@@ -55,5 +58,7 @@ public final class PlanetCompatibility {
         into.register(Participant.blocksWhile("transporter",
                 "a transport in flight holds patterns in one world", ship -> sources.transporting().test(ship)
                         ? Optional.of("a transport is in progress") : Optional.empty()));
+        into.register(Participant.blocksWhile(WARP, "the warp drive moves a whole ship too, one mover at a time",
+                ship -> sources.warping().test(ship) ? Optional.of("her warp drive is engaged") : Optional.empty()));
     }
 }
