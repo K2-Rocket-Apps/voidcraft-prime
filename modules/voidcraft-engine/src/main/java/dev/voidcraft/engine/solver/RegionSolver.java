@@ -742,7 +742,15 @@ public final class RegionSolver {
             return true;
         }
         double step = RegionConfig.STEP * (other == null ? one.share : Math.max(one.share, other.share));
-        int parts = (int) Math.min(4096, Math.ceil(Reach.travel(a, b, step, true) / GroupStep.TRAVEL));
+        double travel = Reach.travel(a, b, step, true);
+        double partsNeeded = travel / GroupStep.TRAVEL;
+        if (other != null && travel > Patches.SCRATCH) {
+            // Two corners can catch and clear again between the coarse samples. Use the same
+            // travel bound as the first hull impact, without refining a shield-only approach.
+            double hull = a.shields.isEmpty() && b.shields.isEmpty() ? travel : Reach.travel(a, b, step, true, false);
+            partsNeeded = Math.max(partsNeeded, hull / Patches.SCRATCH);
+        }
+        int parts = (int) Math.min(4096, Math.ceil(partsNeeded));
         for (int part = 0; part <= Math.max(1, parts); part++) {
             double seconds = step * part / Math.max(1, parts);
             a.look(one.at(seconds));
@@ -964,8 +972,13 @@ public final class RegionSolver {
                 if (pair.contact != null) {
                     pair.contact.quiet = pair.touched || pair.contact.hooked() ? 0
                             : pair.contact.quiet + (group.went() > 0.0 ? 1 : 0);
+                    // age() already expired the old contact. A joint or a third body can still
+                    // keep these two in the same solve, which holds its own copy of the contact.
+                    if (pair.contact.quiet > LiveContact.APART || pair.one.gone || pair.other.gone) {
+                        continue;
+                    }
                     book.keep(pair.contact);
-                    if (!pair.one.gone && !pair.other.gone && pair.other.body != null) {
+                    if (pair.other.body != null) {
                         shares.join(pair.one.body.id(), pair.other.body.id());
                     }
                 }
