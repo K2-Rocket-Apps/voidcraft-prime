@@ -9,12 +9,21 @@ import dev.voidcraft.bootstrap.engine.ShipMoves;
 import dev.voidcraft.bootstrap.presentation.WarpCoilProjection;
 import dev.voidcraft.bootstrap.presentation.WarpCoreProjection;
 import dev.voidcraft.bootstrap.shipmove.ShipCrewCarrier;
+import dev.voidcraft.domain.combat.ShipCombatStatusSystem;
+import dev.voidcraft.domain.component.ComponentRegistry;
+import dev.voidcraft.domain.condition.ShipConditionSystem;
+import dev.voidcraft.domain.helm.HelmSystem;
+import dev.voidcraft.domain.power.PowerAllocationSystem;
+import dev.voidcraft.domain.power.ReactorThermalSystem;
 import dev.voidcraft.domain.warp.WarpJournal;
+import dev.voidcraft.domain.warp.WarpLeg;
 import dev.voidcraft.domain.warp.WarpRecord;
+import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.warp.Warp;
 import dev.voidcraft.persistence.warp.WarpSaveCodec;
 import java.io.IOException;
 import java.io.PrintStream;
@@ -97,13 +106,43 @@ class WarpRejoinTest {
     }
 
     private Returning rejoined(DimensionKey now, boolean planet) throws IOException {
+        return rejoined(now, planet, WarpJournal.Stage.NONE);
+    }
+
+    @Test
+    void aLogoutWhileArrivalIsBeingWrittenStillPrecedesTheMove() throws IOException {
+        rejoined(SPACE, false, WarpJournal.Stage.PLACE_INTENT);
+        assertEquals(1, kept.size());
+    }
+
+    @Test
+    void aLogoutWhileDepartureIsBeingWrittenStillPrecedesTheMove() throws IOException {
+        rejoined(SPACE, false, WarpJournal.Stage.CORRIDOR_INTENT);
+        assertEquals(1, kept.size());
+    }
+
+    @Test
+    void afterAServerRestartTheSameCorridorMoveNeedsItsCrewBack() throws IOException {
+        rejoined(SPACE, false, WarpJournal.Stage.IN_CORRIDOR);
+        assertEquals(1, kept.size());
+    }
+
+    private Returning rejoined(DimensionKey now, boolean planet, WarpJournal.Stage stage) throws IOException {
         FakeShipWorld fleet = new FakeShipWorld();
         ShipKey ship = fleet.addPlateShip(now, new WorldPoint(150_900, 100, 4_250), 1.0);
         Path file = world.resolve("voidcraft/warp/warp.dat");
         Files.createDirectories(file.getParent());
-        Files.write(file, WarpSaveCodec.encode(new WarpSaveCodec.Saved(0, List.of(new WarpSaveCodec.ShipEntry(
-                WarpRecord.idle(ship), new WarpJournal(ship, 1, WarpJournal.Stage.NONE, -1, Optional.empty(), 2))),
-                List.of(new WarpJournal.CrewRecord(WHO, ship, FEET.x(), FEET.y(), FEET.z(), 0)))));
+        boolean inTransit = stage == WarpJournal.Stage.IN_CORRIDOR;
+        WarpLeg leg = new WarpLeg(new CelestialKey("voidcraft", "lane/test"), new CelestialKey("voidcraft", "sol"),
+                new CelestialKey("voidcraft", "centauri"), 1, 1e12, 0, "Sol", "Centauri");
+        WarpRecord record = inTransit ? new WarpRecord(ship, Warp.State.TRANSIT, 1, 0, Optional.of(leg),
+                0, 0, 0, 0, true, 0, 400, 0, Warp.DropCause.NONE, Warp.Refusal.NONE, 0,
+                Optional.empty()) : WarpRecord.idle(ship);
+        WarpJournal journal = new WarpJournal(ship, 1, stage, stage == WarpJournal.Stage.NONE ? -1 : 0,
+                stage == WarpJournal.Stage.NONE ? Optional.empty() : Optional.of(WorldPoint.ORIGIN), 2);
+        Files.write(file, WarpSaveCodec.encode(new WarpSaveCodec.Saved(0,
+                List.of(new WarpSaveCodec.ShipEntry(record, journal)),
+                List.of(new WarpJournal.CrewRecord(WHO, ship, FEET.x(), FEET.y(), FEET.z(), inTransit ? 2 : 0)))));
         ServerLevel space = level(SPACE);
         Returning player = unmade(Returning.class);
         set(Entity.class, player, "uuid", WHO);
@@ -118,13 +157,26 @@ class WarpRejoinTest {
                 new Class<?>[] {ShipMoves.class}, (self, method, args) -> switch (method.getName()) {
                     case "state" -> fleet.state();
                     case "directory" -> fleet.directory();
+                    case "shipMountedBy" -> Optional.of(ship);
                     default -> null;
                 });
         WarpRuntime runtime = WarpRuntime.start(server, ships, unmade(WarpCoilProjection.class),
-                unmade(WarpCoreProjection.class), unmade(WarpRuntime.Sources.class), world,
-                WarpConfig.defaults());
+                unmade(WarpCoreProjection.class), new WarpRuntime.Sources(unmade(ComponentRegistry.class),
+                        unmade(PowerAllocationSystem.class), unmade(ReactorThermalSystem.class),
+                        unmade(ShipConditionSystem.class), unmade(ShipCombatStatusSystem.class), Optional::empty,
+                        unmade(HelmSystem.class), key -> List.of(), key -> false, key -> List.of(),
+                        (key, message) -> { }, key -> { }, (key, alarm) -> { }, who -> Optional.empty()),
+                world, WarpConfig.defaults());
         runtime.useCrewReturn((one, aboard, feet) -> kept.add(feet + " at " + one.position()));
 
+        if (stage == WarpJournal.Stage.PLACE_INTENT || stage == WarpJournal.Stage.CORRIDOR_INTENT) {
+            WorldPoint deck = ShipCrewCarrier.standingAt(fleet.frameOf(ship), FEET, player.getEyeHeight());
+            set(Entity.class, player, "position", new Vec3(deck.x(), deck.y(), deck.z()));
+            runtime.onDisconnect(player);
+            // Settle while the player is away. The journal keeps the reserved number.
+            set(WarpRuntime.class, runtime, "journals", Map.of(ship,
+                    new WarpJournal(ship, 1, WarpJournal.Stage.NONE, -1, Optional.empty(), 2)));
+        }
         set(Entity.class, player, "position", new Vec3(100, 101, 102));
         runtime.onJoin(player);
         if (planet) {
@@ -148,6 +200,11 @@ class WarpRejoinTest {
 
         private Returning(MinecraftServer server, ServerLevel level, GameProfile profile) {
             super(server, level, profile);
+        }
+
+        @Override
+        public boolean isAlive() {
+            return true;
         }
 
         @Override
