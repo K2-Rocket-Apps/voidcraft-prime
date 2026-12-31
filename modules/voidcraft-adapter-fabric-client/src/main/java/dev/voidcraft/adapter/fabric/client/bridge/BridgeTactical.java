@@ -299,6 +299,9 @@ final class BridgeTactical {
     }
 
     private Runnable fire() {
+        if (volley.active()) {
+            return volley::hold;
+        }
         if (engaged()) {
             return send(TacticalFireControlButtons.HOLD_FIRE);
         }
@@ -306,17 +309,17 @@ final class BridgeTactical {
                 || targetTable.reveal.warming(f.designated.token().value(), f.nowMs, false) >= 0) {
             return null;
         }
-        if (volley.picksOffline() || TacticalVolley.disableComplete(selection, outOfFight())) {
-            return null;
+        if (selection != null) {
+            if (volley.picksOffline() || TacticalVolley.disableComplete(selection, outOfFight())) {
+                return null;
+            }
+            return volley.ready(f) ? () -> volley.toggle(screen, f, parts) : null;
         }
-        return f.banks.fireAllBearing().enabled() ? () -> {
-            volley.pressed(f, parts);
-            screen.send(TacticalBankButtons.FIRE_ALL_BEARING);
-        } : null;
+        return f.banks.fireAllBearing().enabled() ? send(TacticalBankButtons.FIRE_ALL_BEARING) : null;
     }
 
     private void engageKey(KeyRect box) {
-        boolean stop = engaged();
+        boolean stop = volley.active() || engaged();
         g.fire(box, t(stop ? "hold_fire" : "fight_all"), stop ? fire() : this::toggleAll, stop);
     }
 
@@ -326,6 +329,9 @@ final class BridgeTactical {
     }
 
     boolean shortcut(int key) {
+        if (key != GLFW.GLFW_KEY_SPACE) {
+            volley.cancelHandoff();
+        }
         if (key == GLFW.GLFW_KEY_ESCAPE && sheetOpen) {
             sheet.close();
             sheetOpen = false;
@@ -386,6 +392,7 @@ final class BridgeTactical {
         fleetSources.clear();
         fleetDestinations.clear();
         if (page != TacticalHoloScreen.page()) {
+            volley.cancelHandoff();
             sheet.close();
             page = TacticalHoloScreen.page();
             scienceMap = false;
@@ -419,16 +426,16 @@ final class BridgeTactical {
         if (ready != null) {
             pickNetwork(ready);
         }
-        boolean wasTracking = volley.tracking();
-        if (!screen.bound() || overlay != 0 || client.isPaused() || engaged()) {
+        boolean wasFiring = volley.active();
+        if (overlay != 0 || client.isPaused() || engaged()) {
             volley.hold();
         } else {
-            volley.update(f, parts);
+            volley.update(screen, f, parts);
         }
         table.firing = volley.active();
         table.fixed = eyes[page.ordinal()] != 0;
         targetTable.picksOffline = volley.picksOffline();
-        boolean completed = wasTracking && !volley.tracking()
+        boolean completed = wasFiring && !volley.active()
                 && (targetTable.picksOffline || "cant_fight_now".equals(volley.stoppedBy()));
         if (!screen.bound() || f.ship.orElse(-1L) != focusShip) {
             targetTable.reveal.clear();
@@ -451,6 +458,13 @@ final class BridgeTactical {
         if (completed) {
             targetTable.completedAt = f.nowMs;
             announce(t(targetTable.picksOffline ? "picks_offline" : "cant_fight_now"), GOLD, true);
+        } else if (wasFiring && !volley.active() && volley.stoppedBy() != null
+                && screen.bound() && f.seatDesignates()) {
+            if ("scan_expired".equals(volley.stoppedBy())) {
+                announce(t("scan_expired"), GOLD, false);
+            } else {
+                logEvent(t(volley.stoppedBy()), GOLD);
+            }
         }
         Box box = tableBounds();
         if (page != HoloPage.WEAPONS || overlay != 0 || !armed()) {
@@ -685,7 +699,7 @@ final class BridgeTactical {
         g.panel(commands, CYAN);
         double kw = (g.w - 37 * g.k) / 8;
         int hover = -1;
-        boolean holding = engaged();
+        boolean holding = volley.active() || engaged();
         boolean picked = !(aim(f) instanceof AimSpec.Centre);
         String[] labels = {t("t_next_ship"), t("r_let_go"), holding ? t("spc_hold") : t("spc_fire"),
                 t("g_torpedo"),
@@ -1932,7 +1946,7 @@ final class BridgeTactical {
         if (volley.active()) {
             progress(y);
             y += g.u(24);
-            g.fire(new Box(b.x(), y, b.w(), g.u(31)), t("fire"), fire(), false);
+            g.fire(new Box(b.x(), y, b.w(), g.u(31)), t("hold_fire"), fire(), true);
             enemy(b, y + g.u(39));
             return;
         }
@@ -1973,24 +1987,27 @@ final class BridgeTactical {
     private void afterPicks(int y) {
         var next = FOLLOW_UP.stream().filter(group -> count(group, true) > 0).findFirst().orElse(null);
         int slot = next == null ? TargetGroup.WEAPONS.ordinal() : next.ordinal();
-        // Let the server acknowledge the new aim before the operator can fire on it.
         g.pictured(cell(b, 0, 2, y, g.u(34)), BridgeIcon.GROUP[slot],
                 next == null ? t("no_live_parts") : t("now_her") + " " + panelName(next), SYSTEM[slot], true,
                 next == null ? null : () -> {
                     screen.tab = 0;
                     screen.boxMode = false;
-                    screen.submitSet(f.designated.token().value(), AimSpec.Salvo.panel(next, selection).argument());
+                    var order = AimSpec.Salvo.panel(next, selection);
+                    volley.follow(screen, f, parts, order,
+                            () -> screen.submitSet(f.designated.token().value(), order.argument()));
                 }, true);
         g.pictured(cell(b, 1, 2, y, g.u(34)), BridgeIcon.SHIP,
                 upper(Component.translatable("voidcraft.tactical.holo.whole_ship")), RED, true, () -> {
                     screen.tab = 4;
                     screen.boxMode = false;
-                    screen.send(TacticalAimButtons.WHOLE);
+                    volley.follow(screen, f, parts, new AimSpec.Salvo(AimSpec.Salvo.SHIP),
+                            send(TacticalAimButtons.WHOLE));
                 }, true);
         y += g.u(37);
         if (!selection.destroy()) {
+            var destroy = selection.withPolicy(selection.argument() | AimSpec.Salvo.DESTROY);
             g.pictured(cell(b, 0, 2, y, g.u(17)), BridgeIcon.FIRE, t("destroy_it"), RED, false,
-                    send(TacticalAimButtons.DESTROY), false);
+                    () -> volley.follow(screen, f, parts, destroy, send(TacticalAimButtons.DESTROY)), false);
         }
         var clear = selection.destroy() ? new Box(b.x(), y, b.w(), g.u(17)) : cell(b, 1, 2, y, g.u(17));
         g.pictured(clear, BridgeIcon.NO, t("pick_again"), CYAN, false, send(TacticalAimButtons.CENTRE), false);
@@ -3748,7 +3765,7 @@ final class BridgeTactical {
                     hull.index().isEmpty() ? 0 : (double) hull.lit() / hull.count());
             y += g.u(19);
             Box key = new Box(b.x(), y, b.w(), g.u(31));
-            boolean stop = engaged();
+            boolean stop = volley.active() || engaged();
             if (cameraFire(stop, selection, outOfFight())) {
                 g.fire(key, t(stop ? "hold_fire" : "fire"), fire(), stop);
             } else {
@@ -3815,6 +3832,7 @@ final class BridgeTactical {
     }
 
     void beginOrder(Box bounds, double x, double y) {
+        volley.cancelHandoff();
         draggingFrom = fleetSources.getOrDefault(bounds, -1L);
         dragX = x;
         dragY = y;

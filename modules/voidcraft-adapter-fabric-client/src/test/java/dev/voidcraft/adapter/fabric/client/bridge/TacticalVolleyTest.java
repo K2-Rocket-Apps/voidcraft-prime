@@ -41,6 +41,29 @@ class TacticalVolleyTest {
     }
 
     @Test
+    void followUpWaitsForExactServerAimAndReadyBanksButDoesNotSurviveAnInterveningOrder() {
+        var from = AimSpec.Salvo.panel(TargetGroup.WEAPONS, null);
+        var next = AimSpec.Salvo.panel(TargetGroup.POWER, from);
+        var plant = new TargetDesk.Part(0, SubsystemClass.POWER_PLANT, 100, new DisclosedValue.Vector(1, 2, 3, 1));
+        var picks = TacticalVolley.Picks.capture(next, List.of(plant), List.of());
+        var handoff = new TacticalVolley.Handoff(from, picks, 5000);
+        var wait = TacticalVolley.Report.WAIT;
+        var cancel = TacticalVolley.Report.EXPIRED;
+        assertEquals(wait, handoff.check(from, true, 5020));
+        assertEquals(wait, handoff.check(next, false, 5060));
+        assertEquals(cancel, handoff.acknowledged().check(from, true, 5070));
+        assertEquals(TacticalVolley.Report.CURRENT, handoff.check(next, true, 5070));
+        assertEquals(cancel, handoff.check(AimSpec.centre(), true, 5070));
+        assertEquals(cancel, handoff.check(next.withPolicy(AimSpec.Salvo.DESTROY), true, 5070));
+        assertEquals(cancel, handoff.check(next, true, 7001));
+        assertEquals(cancel, handoff.check(from, true, 4999));
+        assertEquals(true, picks.sameCells(List.of(plant), List.of()));
+        assertEquals(false, picks.sameCells(List.of(), List.of()));
+        var changed = new TargetDesk.Part(0, SubsystemClass.POWER_PLANT, 100, new DisclosedValue.Vector(2, 2, 3, 1));
+        assertEquals(false, picks.sameCells(List.of(changed), List.of()));
+    }
+
+    @Test
     void offlineRequiresTheOriginalBusRevisionAndMembership() {
         var bus = new PowerNetworkReading(2, 17, 1);
         var order = AimSpec.Salvo.network(2, 17, false, false);
@@ -56,18 +79,51 @@ class TacticalVolleyTest {
     }
 
     @Test
-    void aSinglePressOnlyAnimatesANewerSuccessfulServerReply() {
+    void onlyAnExplicitDestroyOrderCanHitAnAlreadyOfflineSet() {
+        var disable = AimSpec.Salvo.panel(TargetGroup.WEAPONS, null);
+        var destroy = new AimSpec.Salvo(disable.argument() | AimSpec.Salvo.DESTROY);
+        var whole = new AimSpec.Salvo(AimSpec.Salvo.SHIP | AimSpec.Salvo.DESTROY);
+        var offline = new TacticalVolley.Progress(2, 2, 0);
+        assertEquals(true, TacticalVolley.canFinish(destroy, offline));
+        assertEquals(false, TacticalVolley.canFinish(disable, offline));
+        assertEquals(false, TacticalVolley.canFinish(whole, offline));
+        assertEquals(false, TacticalVolley.canFinish(destroy, new TacticalVolley.Progress(0, 0, 0)));
+        assertEquals(false, TacticalVolley.canFinish(destroy, new TacticalVolley.Progress(2, 1, 0)));
+    }
+
+    @Test
+    void movingToTheNextReactorWaitsForTheClearArrayEvenWhenTheOtherSeesOwnHull() {
         var phaser = new WeaponBank(BankFamily.PHASER, BankSector.BOW);
-        var fired = SalvoResult.Bank.empty(phaser).plus(SalvoCount.FIRED);
-        var result = new SalvoResult(9, Optional.empty(), Optional.empty(), List.of(fired));
-        assertEquals(false, TacticalVolley.firedAfter(9, result));
-        assertEquals(false, TacticalVolley.firedAfter(10, result));
-        assertEquals(true, TacticalVolley.firedAfter(8, result));
-        for (var reason : List.of(SalvoCount.OWN_HULL, SalvoCount.NO_TARGET, SalvoCount.NO_POWER,
-                SalvoCount.HELD, SalvoCount.COOLING, SalvoCount.CLOAKED, SalvoCount.OUT_OF_RANGE)) {
-            var bank = SalvoResult.Bank.empty(phaser).plus(reason);
-            var blocked = new SalvoResult(9, Optional.empty(), Optional.empty(), List.of(bank));
-            assertEquals(false, TacticalVolley.firedAfter(8, blocked));
+        var beam = new WeaponBank(BankFamily.BEAM, BankSector.BOW);
+        var launcher = new WeaponBank(BankFamily.LAUNCHER, BankSector.BOW);
+        var mixed = SalvoResult.Bank.empty(phaser).plus(SalvoCount.COOLING).plus(SalvoCount.OWN_HULL);
+        var distant = SalvoResult.Bank.empty(beam).plus(SalvoCount.OUT_OF_RANGE);
+        var cycling = SalvoResult.Bank.empty(launcher).plus(SalvoCount.COOLING);
+        var result = new SalvoResult(9, Optional.empty(), Optional.empty(), List.of(mixed, distant, cycling));
+        assertEquals(true, TacticalVolley.cycling(result));
+        var volley = new TacticalVolley();
+        volley.observeBanks(result);
+        assertEquals(false, volley.canTrigger(phaser, 1));
+        assertEquals(true, volley.canTrigger(phaser, 2));
+        assertEquals(false, volley.canTrigger(beam, 1));
+        assertEquals(true, volley.canTrigger(launcher, 1));
+        assertEquals(false, volley.canTrigger(launcher, 0));
+        volley.hold();
+        assertEquals(true, volley.canTrigger(phaser, 1));
+        assertEquals(true, volley.canTrigger(beam, 1));
+    }
+
+    @Test
+    void noCoolingMountAndExplicitHoldsStillDisarm() {
+        var phaser = new WeaponBank(BankFamily.PHASER, BankSector.BOW);
+        var blocked = SalvoResult.Bank.empty(phaser).plus(SalvoCount.OWN_HULL);
+        assertEquals(false, TacticalVolley.cycling(new SalvoResult(1, Optional.empty(),
+                Optional.empty(), List.of(blocked))));
+        for (var reason : List.of(SalvoCount.CLOAKED, SalvoCount.HELD, SalvoCount.OFFLINE,
+                SalvoCount.NO_TARGET, SalvoCount.NO_POWER)) {
+            var held = blocked.plus(SalvoCount.COOLING).plus(reason);
+            assertEquals(false, TacticalVolley.cycling(new SalvoResult(1, Optional.empty(),
+                    Optional.empty(), List.of(held))));
         }
     }
 
@@ -127,10 +183,37 @@ class TacticalVolleyTest {
     }
 
     @Test
-    void aLateReadingCannotConfirmASelectedPartIsOffline() {
+    void oneLateRefreshHoldsFireAndTwoMissedReportsDisarm() {
         assertEquals(TacticalVolley.Report.CURRENT, TacticalVolley.freshness(20));
         assertEquals(TacticalVolley.Report.WAIT, TacticalVolley.freshness(21));
         assertEquals(TacticalVolley.Report.WAIT, TacticalVolley.freshness(40));
         assertEquals(TacticalVolley.Report.EXPIRED, TacticalVolley.freshness(41));
+    }
+
+    @Test
+    void cyclingIsTemporaryButOtherRefusalsEndFire() {
+        var bank = new WeaponBank(BankFamily.PHASER, BankSector.BOW);
+        var cooling = SalvoResult.Bank.empty(bank).plus(SalvoCount.COOLING);
+        var broadside = SalvoResult.Bank.empty(new WeaponBank(BankFamily.PHASER, BankSector.PORT))
+                .plus(SalvoCount.NOT_BEARING);
+        var result = new SalvoResult(1, Optional.empty(), Optional.empty(), List.of(cooling, broadside));
+        org.junit.jupiter.api.Assertions.assertTrue(TacticalVolley.cycling(result));
+        for (var reason : List.of(SalvoCount.HELD, SalvoCount.OUT_OF_RANGE, SalvoCount.NO_POWER)) {
+            var refused = new SalvoResult(2, Optional.empty(), Optional.empty(), List.of(cooling.plus(reason)));
+            org.junit.jupiter.api.Assertions.assertFalse(TacticalVolley.cycling(refused));
+        }
+    }
+
+    @Test
+    void outOfRangeCannotTriggerOrdersWhileTheOtherBankReloads() {
+        var phaser = new WeaponBank(BankFamily.PHASER, BankSector.BOW);
+        var launcher = new WeaponBank(BankFamily.LAUNCHER, BankSector.BOW);
+        var refused = SalvoResult.Bank.empty(phaser).plus(SalvoCount.OUT_OF_RANGE);
+        var fired = SalvoResult.Bank.empty(launcher).plus(SalvoCount.FIRED);
+        var volley = new SalvoResult(1, Optional.empty(), Optional.empty(), List.of(refused, fired));
+        assertEquals(1 << phaser.index(), TacticalVolley.refusedBanks(volley));
+        var mixed = new SalvoResult(2, Optional.empty(), Optional.empty(),
+                List.of(refused.plus(SalvoCount.FIRED), fired.plus(SalvoCount.HIT)));
+        assertEquals(0, TacticalVolley.refusedBanks(mixed));
     }
 }

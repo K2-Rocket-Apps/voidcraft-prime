@@ -236,7 +236,6 @@ public final class TacticalPlaytest implements ClientModInitializer {
     private final java.util.Map<Long, Integer> firedShots = new java.util.HashMap<>();
     private final java.util.Map<Long, Integer> hits = new java.util.HashMap<>();
     private long previousSalvo, bladeToken;
-    private int manualFirePresses;
     private int wait;
     private boolean staged;
     private boolean firing;
@@ -371,19 +370,11 @@ public final class TacticalPlaytest implements ClientModInitializer {
                     && client.screen instanceof TacticalHoloScreen holo) {
                 var impact = FireResultClientState.tacticalImpact(ship);
                 LOG.info("TACTICALTEST sustain={} {} {} impact={}", elapsed, holo.harnessState(), observedAim, impact);
-                boolean complete = holo.harnessState().contains("stopped=cant_fight_now")
-                        || holo.harnessState().contains("stopped=picks_offline");
-                if (complete) {
+                if (!holo.harnessState().contains("firing=true") && elapsed >= 240) {
                     // Let the four-second camera inset close before sampling the finished desk.
                     wait = Math.min(wait, DISABLE ? 105 : 40);
-                } else if (elapsed >= 80 && wait > 80) {
-                    // Test operator only. Give the first press four seconds alone to catch hidden retries.
-                    if (firedShots.size() > manualFirePresses) {
-                        throw new IllegalStateException("More bank replies than operator presses");
-                    }
-                    manualFirePresses++;
-                    LOG.info("TACTICALTEST manual FIRE press={} tick={}", manualFirePresses, elapsed);
-                    press(client, GLFW.GLFW_KEY_SPACE);
+                } else if (elapsed % 120 == 0 && elapsed >= 240 && wait > 80) {
+                    press(client, GLFW.GLFW_KEY_G);
                 }
             }
             if (DISABLE && phase == Phase.ANSWER && "1".equals(System.getenv("VOIDCRAFT_TACTICAL_CARD"))) {
@@ -638,7 +629,6 @@ public final class TacticalPlaytest implements ClientModInitializer {
             case FIRE -> {
                 grab(client, DISABLE ? "03-disable" : "03-power");
                 previousSalvo = FireResultClientState.salvo(ship).map(s -> s.sequence()).orElse(-1L);
-                manualFirePresses = 1;
                 press(client, GLFW.GLFW_KEY_SPACE);
                 LOG.info("TACTICALTEST fire {}", ((TacticalHoloScreen) client.screen).harnessState());
                 next(Phase.ANSWER, DISABLE ? 9600 : ENDURANCE ? 1600 : Capture.ON ? 235 : 8);
@@ -658,9 +648,16 @@ public final class TacticalPlaytest implements ClientModInitializer {
                     if (DISABLE && !glass.harnessState().contains("firing=false stopped=cant_fight_now")) {
                         throw new IllegalStateException("No confirmed disable. " + glass.harnessState());
                     }
-                    LOG.info("TACTICALTEST manual FIRE presses={} replies={}", manualFirePresses, firedShots.size());
-                    if (firedShots.size() > manualFirePresses) {
-                        throw new IllegalStateException("More bank replies than operator presses");
+                    if (!ENDURANCE && !glass.harnessState().contains("firing=true")
+                            && !glass.harnessState().contains("firing=false stopped=no_live_parts")) {
+                        throw new IllegalStateException("POWER stopped before HOLD. " + glass.harnessState());
+                    }
+                    if (glass.harnessState().contains("firing=true")) {
+                        press(client, GLFW.GLFW_KEY_SPACE);
+                        if (glass.harnessState().contains("firing=true")) {
+                            throw new IllegalStateException("HOLD failed to cancel the volley");
+                        }
+                        LOG.info("TACTICALTEST hold {}", glass.harnessState());
                     }
                     if (DISABLE) {
                         press(client, GLFW.GLFW_KEY_2);
@@ -675,8 +672,8 @@ public final class TacticalPlaytest implements ClientModInitializer {
                 }
             }
             case HOLD -> {
-                if (FireResultClientState.salvo(ship).filter(s -> !firedShots.containsKey(s.sequence())).isPresent()) {
-                    throw new IllegalStateException("A late reply triggered another shot without a press");
+                if (((TacticalHoloScreen) client.screen).harnessState().contains("firing=true")) {
+                    throw new IllegalStateException("A late reply restarted fire after HOLD");
                 }
                 press(client, GLFW.GLFW_KEY_2);
                 next(Phase.TOUR, Capture.ON ? 46 : 18);
