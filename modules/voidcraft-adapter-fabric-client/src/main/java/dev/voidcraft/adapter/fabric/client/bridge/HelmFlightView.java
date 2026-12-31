@@ -3,9 +3,9 @@ package dev.voidcraft.adapter.fabric.client.bridge;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.voidcraft.adapter.fabric.bridge.HelmManeuvers;
-import dev.voidcraft.adapter.vs.client.camera.CameraCollisionGeometry;
-import dev.voidcraft.adapter.vs.client.camera.VsChaseCameraCollision;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.adapter.fabric.client.camera.CameraCollisionGeometry;
+import dev.voidcraft.adapter.fabric.client.camera.ChaseCameraCollision;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.client.helm.ChaseCamera;
 import dev.voidcraft.client.helm.ChaseCameraBoom;
 import dev.voidcraft.model.space.BlockRegion;
@@ -270,12 +270,12 @@ public final class HelmFlightView {
         if (client.player == null || client.level == null) {
             return Optional.empty();
         }
-        Optional<Long> ship = VsClientShipTransforms.shipCarrying(client.player);
+        Optional<Long> ship = ClientShips.engine().shipCarrying(client.player);
         if (ship.isEmpty()) {
             return Optional.empty();
         }
-        Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(client.level, ship.get());
-        Optional<BlockRegion> extent = VsClientShipTransforms.blockExtent(client.level, ship.get());
+        Optional<Matrix4dc> transform = ClientShips.engine().renderShipToWorld(client.level, ship.get());
+        Optional<BlockRegion> extent = ClientShips.engine().blockExtent(client.level, ship.get());
         if (transform.isEmpty() || extent.isEmpty()) {
             return Optional.empty();
         }
@@ -304,7 +304,7 @@ public final class HelmFlightView {
         Vec3 anchor = pivot.lerp(eye, outside);
         double full = Math.max(1, outside + 0.25 / pivot.distanceTo(eye));
         eye = pivot.lerp(eye, full);
-        double clear = VsChaseCameraCollision.clearFraction(client.level, anchor, eye, radius);
+        double clear = ChaseCameraCollision.clearFraction(client.level, anchor, eye, radius);
         if (clear <= 0 || !Double.isFinite(clear)) {
             // Another hull can cover the anchor itself. Never install an embedded exterior eye in that case.
             return Optional.empty();

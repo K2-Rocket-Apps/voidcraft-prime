@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.warp;
 
 import dev.voidcraft.adapter.fabric.audio.CombatSounds;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.client.warp.WarpEars;
 import dev.voidcraft.client.warp.WarpTrack;
 import dev.voidcraft.model.audio.CombatCue;
@@ -11,6 +12,7 @@ import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.Level;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -123,6 +125,24 @@ final class MovieWarpAudio {
         LOGGER.info("WARP-SOUND {} at ({}, {}, {}) volume={}", cue, (int) event.x(), (int) event.y(), (int) event.z(),
                 due.volume());
         client.getSoundManager().play(sound);
+    }
+
+    /**
+     * Once a client tick: a ship heard going or coming who has been camouflaged or cloaked since, and so is hidden
+     * from this player, is heard no more (ADR-0148 D11). The game keeps a stealthed ship's sounds from starting
+     * ({@code SoundEngineHideMixin}); her warp's sound began before she was hidden and would tell where she is.
+     *
+     * @param level the client level
+     */
+    static void silenceHidden(Level level) {
+        if (level == null) {
+            return;
+        }
+        for (SoundInstance playing : EARS.silence(e -> ClientShips.engine().hidesPoint(level, e.x(), e.y(), e.z()))) {
+            Minecraft.getInstance().getSoundManager().stop(playing);
+            LOGGER.info("WARP-SOUND stopped at ({}, {}, {}): she is hidden from this player since",
+                    (int) playing.getX(), (int) playing.getY(), (int) playing.getZ());
+        }
     }
 
     /** A disconnect or a join: the trip itself is forgotten too. */

@@ -31,8 +31,9 @@ Checkpoint bytes are copied on entry and exit; lists are immutable. Passenger in
 cargo are not copied into this journal. The complete manifest is checked against a canonical
 request fingerprint, so a changed payload cannot impersonate a retry.
 
-The prototype admits one active record, at most 512 hull blocks, four occupied columns, sixteen
-passengers and thirty-two checkpoint participants. A terminal gameplay stage does not discharge
+The journal admits one active record, at most 4,096 hull blocks, 16 occupied columns, 64 passengers (16 of
+them players) and 32 checkpoint participants. The prototype's first limits were 512, four and sixteen;
+[ADR-0170](decisions/0170-production-planet-handoff.md) raised them. A terminal gameplay stage does not discharge
 its independent engine-save obligation: `storagePending` and the active record remain until
 storage evidence proves completion. The journal refuses to remove an unresolved record or change
 an intent's manifest. The later coordinator must supply that evidence; a boolean alone is not

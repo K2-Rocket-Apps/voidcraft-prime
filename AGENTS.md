@@ -26,6 +26,9 @@ follow-up work is in PR #541. The normal Method #2 choice and no-boost constrain
 
 - **Keep Valkyrien Skies behind Voidcraft's Ship API.** Gameplay code must not scatter direct VS types, lookups, transforms, attachments, or force calls across subsystems for convenience. VS-specific code belongs in the adapter/integration boundary. Exceptions require an architecture decision and targeted tests.
 - Treat Valkyrien Skies as the moving-structure and physics foundation, not as Voidcraft's gameplay architecture. Do not reimplement reliable VS behavior, and do not delegate Voidcraft's power, atmosphere, shields, damage, sensors, weapons, navigation, warp, or crew semantics to VS.
+- **Voidcraft's own ship engine replaces Valkyrien Skies in Phase 8** ([ADR-0183](docs/decisions/0183-voidcraft-owns-its-ship-engine.md)).
+  Until then the game runs on VS and the two rules above still apply. Follow [the engine rules](docs/ship-engine-rules.md)
+  for anything the engine will own, and add no new crash features to the VS path.
 - Ship-local space is explicit. Never mix world, ship, block, render, or physics coordinates without named conversion boundaries and tests.
 - Critical simulation state is server authoritative. Clients may predict, interpolate, cache, and render; they do not decide hits, damage, shield state, atmosphere, power, inventory cost, or ship-system outcomes.
 - Scale work with active or changed state. Avoid whole-ship or all-block work on every tick. Use cached topology, dirty regions, graphs, spatial indexes, event queues, bounded budgets, and measured degradation.
@@ -150,6 +153,18 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
 
 ## Developer tooling
 
+- **One ship engine binding** ([`modules/voidcraft-bootstrap/README.md`](modules/voidcraft-bootstrap/README.md)): in
+  `voidcraft-bootstrap` only `dev.voidcraft.bootstrap.engine.vs` may name `dev.voidcraft.adapter.vs`, and only
+  `ShipEngines` may name that binding. Everything else takes the smallest of the engine package's interfaces
+  (`ShipApi`, `ReplicatedShips`, `ShipMoves` and the rest). The `confine` and `forbid-text` lines in
+  `module-rules.txt` enforce it in both architecture gates, in types, strings and resources
+  (`SHIP_ENGINE_OUTSIDE_BINDING`, `SHIP_ENGINE_NAMESPACE`), and `ShipEngineBindingTest` and
+  `ShipEngineBindingBytecodeTest` in `build-tools` prove they bite.
+
+- **Server tick profiler**. See [in-game controls, timing boundaries and access](docs/tps-profiler.md)
+  and [the fleet benchmark and client smoke](verification/tps-profiler/README.md). Extend the
+  existing P0-P10 work markers when adding a new tick subsystem.
+
 - **Repair drone navigation** (#803): [the runtime contract and live matrix](docs/drone-navigation.md) describes
   bounded planning, shape/world collision, retained jobs, traffic and console diagnostics. Use
   [`verification/repair-drone-live/bastion/README.md`](verification/repair-drone-live/bastion/README.md) for the
@@ -160,6 +175,12 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   client copy. Generate normal client launch metadata first and run no Gradle work during capture. See
   [`verification/issue-626-adaptive-viewscreens/README.md`](verification/issue-626-adaptive-viewscreens/README.md);
   the owner deferred real GPU qualification to a local laptop agent, so #626 remains open for it.
+
+- **Ship engine inventories** ([`docs/ship-engine-inventory.md`](docs/ship-engine-inventory.md), ADR-0183): every VS
+  patch, Voidcraft mixin and crash source has a row that says keep, rework, drop or scrap. `ShipEngineInventoryTest` and
+  `VsPatchInventoryTest` (part of `build`) fail when a new mixin, or a source that uses the collision or contact types,
+  has none; add the row in the same change. A crash source that uses none of those types is not seen: add its row
+  yourself.
 
 - **Hull surface index** (#661/A8, [ADR-0164](docs/decisions/0164-hull-surface-index.md)): `HullSurfaceIndex` answers
   which cells of a demanded hull near a ship-local box are occupied and exterior, exact on every hull (Cosco included),
@@ -363,11 +384,10 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   fingerprinted by `ScenarioDefaultCastSnapshotTest`; `TowCastIntegrationTest`, `CaptureCastIntegrationTest`,
   `DogfightCastIntegrationTest` and the capital `DogfightTempestCastTest` run every option, and
   `verification/scenario-cast-picker/capture.sh` is the real-client check of the picker.
-- `/voidcraftdev ship spawn <endeavour|drone|strake|halcyon|tempest> [x y z]` builds a whole Endeavour, the
-  target drone, the *USS Strake* (STANDARD ~10k blade escort; [`docs/uss-strake.md`](docs/uss-strake.md)),
-  or the Tempest beside the player without starting, stopping or touching a running scenario or any
-  ship it holds; `ship spawned` lists them and `ship despawn <number|all>` takes one away with its pad
-  and chunks. `ShipSpawnService` runs each spawn as its own run from the sandbox's own build steps; see
+- `/voidcraftdev ship spawn <kind> [x y z]` builds a ship beside the player or near the requested point.
+  See [the full list of hulls](docs/dev-commands.md) for the Endeavour and Resolution refits, the Cosco and
+  other choices. This leaves running scenarios and their ships alone. `ship spawned` lists them.
+  `ship despawn <number|all>` takes one away with its pad and chunks. `ShipSpawnService` runs each spawn as its own run from the sandbox's own build steps; see
   [`docs/dev-commands.md`](docs/dev-commands.md) ("Spawning a ship beside you") and
   `ShipSpawnServiceTest`. `scripts/strake-live-smoke.sh` asserts Strake STANDARD phasers/tractor and
   Endeavour LIGHT phasers/tractor on a dedicated server. `verification/strake-tour/capture.sh` is the real-client tour of the redesigned hull (stills in
@@ -846,6 +866,12 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
 - **Distant terrain** ([terrain LOD](docs/distant-terrain.md)): `verification/terrain-lod/flight.sh` flies the
   Endeavour on the same seeded terrain at a chosen vanilla and visual distance. It needs an X11 display and optional
   FFmpeg for capture. The fixture temporarily installs a witness in the client build, so run Gradle tasks sequentially.
+- **Far hulls and served distant ground** (Issues #999, #1002, [ADR-0182](docs/decisions/0182-far-hulls-and-served-distant-ground.md)):
+  the server sends each player the outside shape and pose of every ship in plain sight beyond Valkyrien Skies' load
+  distance (never a cloaked one, no chunk ticket), and distant-ground pages on a server or in another dimension.
+  `/voidcraftdev farhull`, `farhull gallery [space]` (Cosco, Tempest, Endeavours at 1 to 10 km) and `terrain` read the
+  server; the client's `/voidcraftfar [terrain|distance <km>]` reads the client. See [`docs/far-hulls.md`](docs/far-hulls.md)
+  and [`docs/distant-terrain.md`](docs/distant-terrain.md) ("Distant ground from the server").
 - **Obfuscation inventory** (Issue #702, [ADR-0162](docs/decisions/0162-rename-only-obfuscation-of-the-distributed-jar.md),
   [`docs/obfuscation.md`](docs/obfuscation.md)): `obfuscation/voidcraft.pro` and the generated
   `obfuscation/compatibility-inventory.pro` are the ProGuard rules for the protected jar. `ObfuscationInventoryTest`

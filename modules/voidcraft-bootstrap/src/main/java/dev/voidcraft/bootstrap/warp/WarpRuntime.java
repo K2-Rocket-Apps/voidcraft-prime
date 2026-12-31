@@ -2,8 +2,7 @@ package dev.voidcraft.bootstrap.warp;
 
 import dev.voidcraft.adapter.fabric.space.SpaceDimension;
 import dev.voidcraft.adapter.fabric.warp.WarpPackets;
-import dev.voidcraft.adapter.vs.VsDepartureWatch;
-import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.bootstrap.engine.ShipMoves;
 import dev.voidcraft.bootstrap.shipmove.ShipCrewCarrier;
 import dev.voidcraft.domain.combat.ShipCombatStatusSystem;
 import dev.voidcraft.domain.component.ComponentRegistry;
@@ -99,7 +98,7 @@ import org.slf4j.LoggerFactory;
  * left; P10 {@link #p10} saves what changed and advances the warp clock.
  *
  * <p>The hull is moved twice, both times within {@code voidcraft:space} by one fenced native call
- * ({@link VsShipAdapter#beginWarpMove}): into her subspace-corridor slot at ENGAGE, and to her lane point at drop-out.
+ * ({@link ShipMoves#beginWarpMove}): into her subspace-corridor slot at ENGAGE, and to her lane point at drop-out.
  * Each move is entered only once the journal entry naming it is acknowledged on disk, so a crash is resolved by
  * observing where the engine holds her ({@link WarpRecovery}), never by moving her a second time blindly.
  */
@@ -110,15 +109,15 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             Comparator.comparingLong(ChunkPos::toLong));
 
     /** The sector whose cells are the subspace corridor (ADR-0171 D2): no content, no charts, no routes. */
-    public static final double CORRIDOR_X = 5_600_000.5;
+    public static final double CORRIDOR_X = dev.voidcraft.model.warp.WarpCorridor.X;
     /** The corridor's first slot's z. */
-    public static final double CORRIDOR_Z = 5_600_000.5;
+    public static final double CORRIDOR_Z = dev.voidcraft.model.warp.WarpCorridor.Z;
     /** The corridor's slots' height. */
-    public static final double CORRIDOR_Y = 128.5;
+    public static final double CORRIDOR_Y = dev.voidcraft.model.warp.WarpCorridor.Y;
     /** Metres between corridor slots. */
-    public static final double SLOT_SPACING = 20_000;
+    public static final double SLOT_SPACING = dev.voidcraft.model.warp.WarpCorridor.SLOT_SPACING;
     /** Slots a corridor row holds. */
-    public static final int SLOTS_PER_ROW = 40;
+    public static final int SLOTS_PER_ROW = dev.voidcraft.model.warp.WarpCorridor.SLOTS_PER_ROW;
     /** Corridor slots in all. */
     public static final int MAX_SLOTS = SLOTS_PER_ROW * SLOTS_PER_ROW;
     /** The bubble's margin round the hull's block extent, blocks. */
@@ -253,11 +252,11 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     private final Map<ShipKey, Optional<Long>> recoveryLoads = new HashMap<>();
     /** Ticks recovery waits for a hull it has ticketed to load before it takes her for gone. */
     public static final int RECOVERY_LOAD_TICKS = 2_400;
-    private final VsShipAdapter ships;
+    private final ShipMoves ships;
     private final Sources sources;
     private final FileWarpStore store;
     private final WarpMachine machine = new WarpMachine(WarpTuning.standard());
-    private final ShipCrewCarrier crew = new ShipCrewCarrier();
+    private final ShipCrewCarrier crew;
     private final dev.voidcraft.bootstrap.presentation.WarpCoilProjection coilLooks;
     /** ADR-0185: the drive cores' {@code phase}, at most 32 writes a tick across the server. */
     private final dev.voidcraft.bootstrap.presentation.WarpCoreProjection coreLooks;
@@ -366,6 +365,10 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     public static final int REJOIN_WAIT_TICKS = 1_200;
     /** Where each ship began to spin up, while she does: those watching are told there if it comes to nothing. */
     private final Map<ShipKey, Warp.Event> spinningUp = new HashMap<>();
+    /** Who was told each ship's spin-up, while she spins up: they are told how it ended, cloaked since or not. */
+    private final Map<ShipKey, Set<UUID>> spinUpTold = new HashMap<>();
+    /** Whether a ship's stealth field hides her from a player (ADR-0148 D5); nobody until the bootstrap says. */
+    private java.util.function.BiPredicate<ShipKey, UUID> hiddenFrom = (ship, player) -> false;
     /**
      * How near her corridor slot someone must be to be in it, metres: one farther away has been taken somewhere else
      * (a teleport, a scenario putting its player back), and is neither carried by her nor put out on her lane.
@@ -387,16 +390,19 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     private boolean dirty;
     private String loadOutcome = "not loaded";
 
-    private WarpRuntime(MinecraftServer server, VsShipAdapter ships, Sources sources, FileWarpStore store,
+    private WarpRuntime(MinecraftServer server, ShipMoves ships,
+            dev.voidcraft.bootstrap.presentation.WarpCoilProjection coilLooks,
+            dev.voidcraft.bootstrap.presentation.WarpCoreProjection coreLooks, Sources sources, FileWarpStore store,
             WarpConfig config, Path worldDirectory) {
         this.server = server;
         this.worldDirectory = worldDirectory;
         this.ships = ships;
+        this.crew = new ShipCrewCarrier(ships);
         this.sources = sources;
         this.store = store;
         this.config = config;
-        this.coilLooks = new dev.voidcraft.bootstrap.presentation.WarpCoilProjection(server, ships);
-        this.coreLooks = new dev.voidcraft.bootstrap.presentation.WarpCoreProjection(server);
+        this.coilLooks = coilLooks;
+        this.coreLooks = coreLooks;
     }
 
     /**
@@ -404,17 +410,23 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      * observation before it acts again.
      *
      * @param server the server
-     * @param ships the engine adapter
+     * @param ships the ships, and the moves a warp makes with them
+     * @param coilLooks what writes the drive onto her coils
+     * @param coreLooks what writes the selected drive state onto its cores
      * @param sources what the drive reads
      * @param worldDirectory the world's root directory
      * @param config the operator's switches
      * @return the runtime
      */
-    public static WarpRuntime start(MinecraftServer server, VsShipAdapter ships, Sources sources, Path worldDirectory,
+    public static WarpRuntime start(MinecraftServer server, ShipMoves ships,
+            dev.voidcraft.bootstrap.presentation.WarpCoilProjection coilLooks,
+            dev.voidcraft.bootstrap.presentation.WarpCoreProjection coreLooks, Sources sources, Path worldDirectory,
             WarpConfig config) {
         FileWarpStore store = new FileWarpStore(worldDirectory.resolve("voidcraft").resolve("warp"));
         WarpRuntime runtime = new WarpRuntime(Objects.requireNonNull(server, "server"),
-                Objects.requireNonNull(ships, "ships"), Objects.requireNonNull(sources, "sources"), store,
+                Objects.requireNonNull(ships, "ships"), Objects.requireNonNull(coilLooks, "coilLooks"),
+                Objects.requireNonNull(coreLooks, "coreLooks"),
+                Objects.requireNonNull(sources, "sources"), store,
                 Objects.requireNonNull(config, "config"), Objects.requireNonNull(worldDirectory, "worldDirectory"));
         runtime.hazards = WarpHazardCatalog.load(worldDirectory.resolve("voidcraft"));
         FileWarpStore.Load load = store.load();
@@ -1830,7 +1842,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         for (Rider rider : rosters.getOrDefault(ship.ship(), List.of())) {
             ServerPlayer player = rider.player() ? server.getPlayerList().getPlayer(rider.id()) : null;
             if (player != null && !player.isPassenger()) {
-                ShipCrewCarrier.release(player);
+                crew.release(player);
             }
         }
         try {
@@ -2086,7 +2098,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         for (Rider rider : aboard) {
             ServerPlayer player = rider.player() ? server.getPlayerList().getPlayer(rider.id()) : null;
             if (player != null && !player.isPassenger()) {
-                ShipCrewCarrier.release(player);
+                crew.release(player);
             }
         }
         List<ChunkPos> tickets = List.of();
@@ -2108,7 +2120,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         try {
             if (move.corridor()) {
                 // Those who watch her go keep her hull until she has been seen to.
-                ships.engineIdFor(move.ship()).ifPresent(VsDepartureWatch::departing);
+                ships.watchDeparture(move.ship());
             }
             ShipHandle fenced = ships.beginWarpMove(handle.get(), target);
             settling.put(move.ship(), new Settling(move.ship(), move.request(), fenced, move.corridor(), target,
@@ -2199,7 +2211,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             groups.of(s.ship).ifPresent(g -> g.went(s.ship, clock));
             announce(s.ship, Warp.EventKind.DEPART, s.source, s.radius, record);
             // Held again from when she is told to have gone: her move may have taken a while to settle.
-            ships.engineIdFor(s.ship).ifPresent(VsDepartureWatch::departing);
+            ships.watchDeparture(s.ship);
             departedFrom.put(s.ship, s.source);
             record.leg().ifPresent(leg -> arrivalPlaces.departed(s.ship, leg.lane().toString(), s.source));
             record.leg().ifPresent(leg -> lanePoint(s.ship, leg, 1000, true)
@@ -2494,6 +2506,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             announce(ship, Warp.EventKind.CANCEL, new WorldPoint(spinUp.x(), spinUp.y(), spinUp.z()),
                     spinUp.radius(), record);
         }
+        spinUpTold.remove(ship);
         LOGGER.warn("WARP-LOST ship={} {} in {} (stage={} slot={} recovering={} settling={}); her warp is ended,"
                 + " stranded={} released={}", ship, why, record.state(), journal.stage(), journal.slot(),
                 recovering.containsKey(ship), settling.containsKey(ship), stranded, releases.size());
@@ -2522,7 +2535,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         outsideSince.remove(entity.getUUID());
         if (entity instanceof ServerPlayer player) {
             putOff(player.getUUID(), player.getGameProfile().getName(), "stranded", () -> {
-                ShipCrewCarrier.release(player);
+                crew.release(player);
                 player.teleportTo(level, at.x(), at.y(), at.z(), player.getYRot(), player.getXRot());
                 player.setDeltaMovement(0, 0, 0);
                 player.resetFallDistance();
@@ -2653,7 +2666,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         WorldPoint at = point.get();
         if (entity instanceof ServerPlayer player) {
             putOff(rider.id(), rider.name(), "overboard", () -> {
-                ShipCrewCarrier.release(player);
+                crew.release(player);
                 player.teleportTo(level, at.x(), at.y(), at.z(), player.getYRot(), player.getXRot());
                 player.setDeltaMovement(0, 0, 0);
             });
@@ -2938,7 +2951,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             LOGGER.warn("WARP-RECOVER ship={} has no saved binding; she is loaded when a player comes near", ship);
             return Optional.empty();
         }
-        var saved = new dev.voidcraft.adapter.vs.VsSavedTransfer().inspect(worldDirectory, binding.get());
+        var saved = ships.savedTransfers().inspect(worldDirectory, binding.get());
         if (saved.ship().isEmpty()) {
             LOGGER.warn("WARP-RECOVER ship={} saved pose unreadable ({}: {}); she is loaded when a player comes near",
                     ship, saved.state(), saved.diagnostic());
@@ -3162,7 +3175,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             }
             WorldPoint at = lane.orElse(dev.voidcraft.bootstrap.shipmove.SpaceRelocationPlanner.DEFAULT_ARRIVAL);
             putOff(id, player.getGameProfile().getName(), "joined in an empty slot", () -> {
-                ShipCrewCarrier.release(player);
+                crew.release(player);
                 player.teleportTo(level, at.x(), at.y(), at.z(), player.getYRot(), player.getXRot());
             });
             player.setDeltaMovement(0, 0, 0);
@@ -3360,26 +3373,67 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         WorldVector heading = record.leg().flatMap(l -> direction(ship, l)).orElse(new WorldVector(0, 0, 1));
         Warp.Event event = new Warp.Event(kind, at.x(), at.y(), at.z(), Math.max(1f, Math.min(512f, radius)),
                 (float) heading.x(), (float) heading.z(), record.way());
+        Set<UUID> toldOfSpinUp = spinUpTold.getOrDefault(ship, Set.of());
         if (kind == Warp.EventKind.ENGAGE) {
             spinningUp.put(ship, event);
+            toldOfSpinUp = Set.of();
         } else {
             spinningUp.remove(ship);
+            spinUpTold.remove(ship);
         }
         Set<UUID> riders = new java.util.HashSet<>();
         for (Rider rider : rosters.getOrDefault(ship, List.of())) {
             riders.add(rider.id());
         }
-        int told = 0;
+        Set<UUID> toldNow = new java.util.HashSet<>();
+        int withheld = 0;
         for (ServerPlayer player : level.players()) {
             double dx = player.getX() - at.x();
             double dy = player.getY() - at.y();
             double dz = player.getZ() - at.z();
-            if (!riders.contains(player.getUUID()) && dx * dx + dy * dy + dz * dz <= EVENT_RANGE * EVENT_RANGE
-                    && dev.voidcraft.adapter.fabric.warp.WarpPackets.send(player, event)) {
-                told++;
+            UUID id = player.getUUID();
+            boolean hidden = hiddenFrom.test(ship, id);
+            if (tellsOfEvent(riders.contains(id), dx * dx + dy * dy + dz * dz, hidden, toldOfSpinUp.contains(id))) {
+                if (dev.voidcraft.adapter.fabric.warp.WarpPackets.send(player, event)) {
+                    toldNow.add(id);
+                }
+            } else if (hidden && !riders.contains(id)) {
+                withheld++;
             }
         }
-        LOGGER.info("WARP-EVENT ship={} kind={} at={} radius={} told={}", ship, kind, at, radius, told);
+        if (kind == Warp.EventKind.ENGAGE) {
+            spinUpTold.put(ship, Set.copyOf(toldNow));
+        }
+        LOGGER.info("WARP-EVENT ship={} kind={} at={} radius={} told={}{}", ship, kind, at, radius, toldNow.size(),
+                withheld == 0 ? "" : " withheld=" + withheld + " (her stealth hides her from them)");
+    }
+
+    /**
+     * Whether one player is told a warp event of a ship (ADR-0171 D9): the event says where she is, how large and which
+     * way she faces, and a client draws her bubble and her lit hull there, so a watcher her stealth field hides her
+     * from is not told (ADR-0148 D5). One told of her spin-up is told how it ended, whatever has changed since, so the
+     * picture they were shown is closed.
+     *
+     * @param rider whether they ride in her bubble (they have the tunnel, not the view from outside)
+     * @param distanceSquared their distance from the event, squared, metres
+     * @param hidden whether her stealth field hides her from them now
+     * @param toldOfSpinUp whether they were told of the spin-up this event ends
+     * @return whether they are told
+     */
+    static boolean tellsOfEvent(boolean rider, double distanceSquared, boolean hidden, boolean toldOfSpinUp) {
+        if (rider) {
+            return false;
+        }
+        return toldOfSpinUp || (!hidden && distanceSquared <= EVENT_RANGE * EVENT_RANGE);
+    }
+
+    /**
+     * Sets who a ship's stealth field hides her from, so her warp events are withheld from them.
+     *
+     * @param hidden whether a ship is hidden from a player (stealthed and they are not aboard)
+     */
+    public void hiddenFrom(java.util.function.BiPredicate<ShipKey, UUID> hidden) {
+        this.hiddenFrom = Objects.requireNonNull(hidden, "hidden");
     }
 
     private static float radiusOf(BlockRegion extent) {

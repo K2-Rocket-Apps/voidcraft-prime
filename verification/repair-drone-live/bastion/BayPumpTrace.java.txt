@@ -1,8 +1,8 @@
 package dev.voidcraft.evidence.drone.mixin;
 
-import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.adapter.fabric.drone.RepairDroneEntity;
 import dev.voidcraft.bootstrap.drone.PhysicalDroneBays;
+import dev.voidcraft.bootstrap.engine.ReplicatedShips;
 import dev.voidcraft.bootstrap.shipmove.SpaceRelocationPlanner;
 import dev.voidcraft.domain.atmosphere.AirlockTuning;
 import dev.voidcraft.domain.atmosphere.CompartmentAtmosphereSystem;
@@ -44,7 +44,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(value = PhysicalDroneBays.class, remap = false)
 abstract class BayPumpTrace {
     @Shadow @Final private MinecraftServer server;
-    @Shadow @Final private VsShipAdapter ships;
+    @Shadow @Final private ReplicatedShips ships;
     @Shadow @Final private CompartmentTopologySystem topology;
     @Shadow @Final private CompartmentAtmosphereSystem atmosphere;
     @Shadow @Final private ExteriorAirPort exterior;

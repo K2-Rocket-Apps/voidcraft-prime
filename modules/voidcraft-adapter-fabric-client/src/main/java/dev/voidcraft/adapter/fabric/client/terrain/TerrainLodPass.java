@@ -8,8 +8,8 @@ import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.terrain.IntegratedTerrainSnapshot;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.graphics.LodFrameBudget;
 import dev.voidcraft.client.graphics.TerrainLodSettings;
 import dev.voidcraft.client.terrain.TerrainFlightPrediction;
@@ -99,7 +99,7 @@ public final class TerrainLodPass {
     private final double[] depthRange = new double[2];
     private TerrainLodSettings settings = TerrainLodSettings.defaults();
     private ClientLevel level;
-    private LocalTerrainSource source;
+    private TerrainSource source;
     private View view;
     private TerrainLodPlan plan;
     private Set<Tile> desired = Set.of();
@@ -144,6 +144,7 @@ public final class TerrainLodPass {
                 LOGGER.warn("Distant terrain is disabled because its shader failed to load", failure);
             }
         });
+        RemoteTerrainSource.registerNetworking();
         ClientTickEvents.END_CLIENT_TICK.register(PASS::tick);
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> PASS.reset());
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
@@ -192,6 +193,59 @@ public final class TerrainLodPass {
         return PASS.budget;
     }
 
+    /**
+     * The one line the graphics page shows under the distance (Issue #1002): where the ground comes from, or the one
+     * reason it is not drawn although the setting is on.
+     */
+    public static net.minecraft.network.chat.Component status() {
+        String key = "screen.voidcraft.menu.graphics.terrain.";
+        Minecraft client = Minecraft.getInstance();
+        TerrainLodSettings wanted = GraphicsSettingsHolder.get().terrainLod();
+        if (wanted.chunks() == 0) {
+            return net.minecraft.network.chat.Component.translatable(key + "status.off");
+        }
+        if (PASS.failed) {
+            return net.minecraft.network.chat.Component.translatable(key + "status.failed");
+        }
+        if (client.level == null || client.getConnection() == null) {
+            return net.minecraft.network.chat.Component.translatable(key + "status.world");
+        }
+        if (wanted.chunks() <= client.options.getEffectiveRenderDistance() + 2) {
+            return net.minecraft.network.chat.Component.translatable(key + "status.near");
+        }
+        if (GraphicsSettingsHolder.effective().shaderFallback() || Minecraft.useShaderTransparency()) {
+            return net.minecraft.network.chat.Component.translatable(key + "status.shader");
+        }
+        TerrainSource open = PASS.source;
+        if (open instanceof LocalTerrainSource) {
+            return net.minecraft.network.chat.Component.translatable(key + "status.on",
+                    net.minecraft.network.chat.Component.translatable(key + "source.local"));
+        }
+        if (!(open instanceof RemoteTerrainSource remote)) {
+            return net.minecraft.network.chat.Component.translatable(
+                    RemoteTerrainSource.offered() ? key + "status.waiting" : key + "status.server");
+        }
+        var info = remote.info();
+        if (info == null) {
+            return net.minecraft.network.chat.Component.translatable(key + "status.waiting");
+        }
+        if (info.refusal() != dev.voidcraft.contract.terrain.TerrainPageWire.Refusal.NONE) {
+            return net.minecraft.network.chat.Component.translatable(key + "status.dimension",
+                    net.minecraft.network.chat.Component.translatable(key + "refusal."
+                            + info.refusal().name().toLowerCase(java.util.Locale.ROOT)));
+        }
+        return net.minecraft.network.chat.Component.translatable(key + "status.on",
+                net.minecraft.network.chat.Component.translatable(key + "source.remote"));
+    }
+
+    /** @return the pass's line for {@code /voidcraftfar}: which source, and its counters */
+    public static String describe() {
+        TerrainSource open = PASS.source;
+        return "distant terrain #1002: setting=" + PASS.settings.chunks() + " chunks source="
+                + (open == null ? "none" : open.getClass().getSimpleName() + " " + open.statistics())
+                + " cached=" + PASS.cache.size() + " pending=" + PASS.pending.size() + " failed=" + PASS.failed;
+    }
+
     private void tick(Minecraft client) {
         TerrainLodSettings next = GraphicsSettingsHolder.get().terrainLod();
         if (level != client.level || !next.equals(settings) || sourceShader != shader) {
@@ -211,23 +265,33 @@ public final class TerrainLodPass {
             return;
         }
         if (source == null) {
-            var snapshot = IntegratedTerrainSnapshot.forServer(client.getSingleplayerServer());
+            var snapshot = client.isLocalServer() && level.dimension() == Level.OVERWORLD
+                    ? IntegratedTerrainSnapshot.forServer(client.getSingleplayerServer()) : null;
             if (snapshot != null) {
                 source = new LocalTerrainSource(snapshot, settings.samplingDutyPercent(), client.getResourceManager());
-                sourceRevision = snapshot.live().sequence();
+            } else if (RemoteTerrainSource.offered()) {
+                // A server, another dimension, or a world whose generator the client cannot run (Issue #1002).
+                source = RemoteTerrainSource.open(level, settings.chunks());
             }
+            if (source != null) {
+                sourceRevision = source.sequence();
+            }
+        }
+        if (source != null) {
+            source.tick();
         }
     }
 
     private boolean eligible(Minecraft client) {
         return settings.chunks() > client.options.getEffectiveRenderDistance() + 2 && level != null
-                && level == client.level && level.dimension() == Level.OVERWORLD && client.isLocalServer()
+                && level == client.level
                 && !GraphicsSettingsHolder.effective().shaderFallback() && !Minecraft.useShaderTransparency();
     }
 
     private static boolean active(Camera camera) {
         Minecraft client = Minecraft.getInstance();
-        return shader != null && shader == PASS.sourceShader && PASS.source != null && !PASS.failed
+        return shader != null && shader == PASS.sourceShader && PASS.source != null && PASS.source.drawable()
+                && !PASS.failed
                 && !RenderPass.secondary() && PASS.eligible(client) && camera.isInitialized()
                 && camera.getFluidInCamera() == FogType.NONE
                 && !PASS.level.effects().isFoggyAt(camera.getBlockPosition().getX(), camera.getBlockPosition().getZ())
@@ -270,6 +334,11 @@ public final class TerrainLodPass {
         if (!active(context.camera()) || context.frustum() == null || context.matrixStack() == null) {
             return;
         }
+        Vec3 camera = context.camera().getPosition();
+        if (dev.voidcraft.adapter.fabric.client.warp.WarpCorridorView.blind(
+                context.world() == null ? null : context.world().dimension(), camera.x, camera.z)) {
+            return; // in the warp corridor: nothing of ordinary space is drawn
+        }
         var profiler = Minecraft.getInstance().getProfiler();
         profiler.push("voidcraftTerrainLod");
         try {
@@ -310,7 +379,7 @@ public final class TerrainLodPass {
         view = next;
         plan = TerrainLodPlan.around(view.x(), view.z(), view.vanillaChunks(), view.coverage(), view.minimumTile(),
                 wideCoverage(), settings.drawsPerFrame());
-        source.live().interest(view.x(), view.z(), settings.chunks() + 16);
+        source.interest(view.x(), view.z(), settings.chunks() + 16);
         desired = new HashSet<>(plan.requests());
         prefetched.removeIf(tile -> {
             if (desired.contains(tile) && !outdated.contains(tile)) {
@@ -335,12 +404,12 @@ public final class TerrainLodPass {
 
     private void updateFlight(Camera camera, Vec3 eye, double height) {
         long now = System.nanoTime();
-        boolean allowed = budget.prefetch() && source.live().prefetchAllowed()
+        boolean allowed = budget.prefetch() && source.prefetchAllowed()
                 && plan.regions().size() <= settings.drawsPerFrame();
         List<Tile> next = forecast;
         if (nextMotionSample == 0 || now - nextMotionSample >= 0) {
             nextMotionSample = now + TerrainFlightPrediction.SAMPLE_NS;
-            var hull = VsClientShipTransforms.carryingMotion(camera.getEntity()).orElse(null);
+            var hull = ClientShips.engine().carryingMotion(camera.getEntity()).orElse(null);
             Point at = hull == null ? new Point(eye.x, eye.y, eye.z) : point(hull.position());
             boolean jump = flight.sample(now, hull == null ? Long.MIN_VALUE : hull.shipId(),
                     at, hull == null ? null : point(hull.velocity()));
@@ -390,7 +459,7 @@ public final class TerrainLodPass {
     }
 
     private void updateSource() {
-        var changes = source.live().changesAfter(sourceRevision);
+        var changes = source.changesAfter(sourceRevision);
         if (sourceRevision == changes.sequence()) {
             return;
         }
@@ -430,7 +499,7 @@ public final class TerrainLodPass {
                 || (nextSavedAudit != 0 && now - nextSavedAudit < 0)) {
             return;
         }
-        LocalTerrainSource captured = source;
+        TerrainSource captured = source;
         var expected = new HashMap<Tile, Long>();
         cache.forEach((tile, gpu) -> {
             if (!outdated.contains(tile)) {
@@ -491,7 +560,7 @@ public final class TerrainLodPass {
     private Tile nextDemand() {
         while (requests.hasNext()) {
             Tile tile = requests.next();
-            if (missing(tile)) {
+            if (missing(tile) && source.ready(tile)) {
                 return tile;
             }
         }
@@ -510,7 +579,7 @@ public final class TerrainLodPass {
         }
         for (Tile tile : forecast) {
             if (!desired.contains(tile) && !forecastRefused.contains(tile) && missing(tile)
-                    && !outdated.contains(tile)) {
+                    && !outdated.contains(tile) && source.ready(tile)) {
                 return tile;
             }
         }
@@ -523,7 +592,7 @@ public final class TerrainLodPass {
     }
 
     private void submit(Tile tile, boolean speculative) {
-        LocalTerrainSource captured = source;
+        TerrainSource captured = source;
         pending.put(tile, new MeshRequest(worker.submit(() -> captured.mesh(tile, speculative)), speculative));
         peakPending = Math.max(peakPending, pending.size());
         if (speculative) {
@@ -864,10 +933,11 @@ public final class TerrainLodPass {
         gpuTimer.reset();
         frameStart = 0;
         if (source != null) {
-            source.live().clearInterest();
+            source.clearInterest();
             LOGGER.info("Terrain cache {}", source.statistics());
             LOGGER.info("Terrain streaming queued={} cancelled={} forecastHits={} peakPending={} peakVboBytes={}",
                     speculativeQueued, speculativeCancelled, forecastHits, peakPending, peakGpuBytes);
+            source.close();
         }
         if (savedAudit != null) {
             savedAudit.cancel(true);
@@ -911,7 +981,7 @@ public final class TerrainLodPass {
     private record View(int x, int z, int vanillaChunks, int coverage, int minimumTile) {
     }
 
-    private record MeshRequest(Future<LocalTerrainSource.MeshResult> future, boolean speculative) { }
+    private record MeshRequest(Future<TerrainSource.MeshResult> future, boolean speculative) { }
 
     private record GpuTile(Tile tile, AABB bounds, VertexBuffer buffer, int bytes, long savedRevision) {
     }

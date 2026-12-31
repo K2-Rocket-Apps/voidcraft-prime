@@ -106,6 +106,8 @@ final class GraphicsPage implements MenuPage {
                         screen.rebuild();
                     }));
             form.help(text("terrain.distance.help"));
+            form.liveParagraph(2, dev.voidcraft.adapter.fabric.client.terrain.TerrainLodPass::status,
+                    () -> MenuForm.NOTE);
             List<Integer> targets = List.of(0, 60, 120, 144);
             List<Component> rates = targets.stream().<Component>map(fps -> fps == 0
                     ? text("off") : Component.translatable("screen.voidcraft.menu.graphics.terrain.fps", fps)).toList();
@@ -125,6 +127,23 @@ final class GraphicsPage implements MenuPage {
                                     + budget.bottleneck().name().toLowerCase(java.util.Locale.ROOT)));
                 }, () -> MenuForm.NOTE);
             }
+        });
+        // Issue #999: how far away ships are drawn by the far-hull pass, and why they are not when they cannot be.
+        form.card(text("ships.card"), () -> {
+            var ships = dev.voidcraft.adapter.fabric.client.farhull.ShipLodSettingsStore.get();
+            int[] choices = dev.voidcraft.client.farhull.ShipLodSettings.CHOICES;
+            List<Component> labels = java.util.Arrays.stream(choices).<Component>mapToObj(km -> km == 0
+                    ? text("off") : Component.translatable("screen.voidcraft.menu.graphics.ships.km", km)).toList();
+            int selected = java.util.stream.IntStream.range(0, choices.length)
+                    .filter(i -> choices[i] == ships.distanceKm()).findFirst().orElse(0);
+            form.row(text("ships.distance"), box -> MenuPage.choice(box, labels, selected, chosen -> {
+                dev.voidcraft.adapter.fabric.client.farhull.ShipLodSettingsStore.set(
+                        new dev.voidcraft.client.farhull.ShipLodSettings(choices[chosen]));
+                screen.rebuild();
+            }));
+            form.help(text("ships.distance.help"));
+            form.liveParagraph(2, dev.voidcraft.adapter.fabric.client.farhull.FarHullClient::status,
+                    () -> MenuForm.NOTE);
         });
         form.card(text("effects.card"), () -> {
             form.row(text("shield.style"), box -> MenuPage.choice(box,

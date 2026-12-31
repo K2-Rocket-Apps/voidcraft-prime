@@ -60,6 +60,18 @@ final class RiptideOutside implements WarpPainter {
                 : WarpMotion.ease(-1.2, -0.5, clock) * (1 - WarpMotion.ease(2, RiptideMotion.ARRIVAL_SECONDS, clock));
     }
 
+    @Override
+    public double through(boolean in) {
+        return water(in);
+    }
+
+    @Override
+    public float[] shine(double clock, boolean in, boolean dim) {
+        double flash = clock > 0 ? 4 * Math.exp(-3 * clock) : 0;
+        float f = (float) (flash > 0.48 ? flash * (dim ? 0.25 : 1) : 0);
+        return new float[] {f * SPLASH[0], f * SPLASH[1], f * SPLASH[2]};
+    }
+
     private static double water(boolean in) {
         return in ? RiptideMotion.WATER_AHEAD : RiptideMotion.WATER_BEHIND;
     }
@@ -69,8 +81,9 @@ final class RiptideOutside implements WarpPainter {
             boolean in, long now, boolean calm, boolean dim) {
         double la = by.length();
         double seen = amount(clock, in);
-        WarpLight.corners(seen);
-        WarpLight.glow(seen);
+        double near = WarpLight.nearness(by.at(camera, 0, 0, 0), la);
+        WarpLight.corners(seen * near);
+        WarpLight.glow(seen * near);
         double[] water = by.at(camera, 0, 0, la * water(in));
         if (!calm) {
             WarpLight.ripple(context, water, la, WarpLook.pull(), clock);
@@ -91,11 +104,9 @@ final class RiptideOutside implements WarpPainter {
         if (cut) {
             WarpLight.cut(context, turned, centre, p.stretch(), plane, in ? 1 : -1);
         }
-        double flash = clock > 0 ? 4 * Math.exp(-3 * clock) : 0;
-        float f = (float) (flash > 0.48 ? flash * (dim ? 0.25 : 1) : 0);
         WarpLight.hull(context, ship, turned, centre, p.stretch(), now / 1e9, new WarpLight.HullLight(seen,
                 WarpLight.KEY_SPACE, WarpLight.SIDE_SPACE, WarpLight.RIM, new double[] {0, la * 0.5, plane + la * 0.2},
-                new float[] {f * SPLASH[0], f * SPLASH[1], f * SPLASH[2]}), cut ? plane : Double.NaN, in ? 1 : -1);
+                shine(clock, in, dim)), cut ? plane : Double.NaN, in ? 1 : -1);
         if (!cut && p.stretch() < 1.05) {
             WarpWindows.draw(context, Minecraft.getInstance().level, ship, seen);
         }

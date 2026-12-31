@@ -5,6 +5,7 @@ import dev.voidcraft.domain.bridge.ShipPhysicsBridge;
 import dev.voidcraft.domain.collision.CollisionStepRing;
 import dev.voidcraft.domain.atmosphere.DecompressionEntityPort;
 import dev.voidcraft.domain.atmosphere.DecompressionCandidateBatch;
+import dev.voidcraft.domain.gravity.PlayerInteractionPose;
 import dev.voidcraft.domain.ship.PhysicsDrainSummary;
 import dev.voidcraft.domain.ship.PhysicsResultConsumer;
 import dev.voidcraft.domain.ship.ProximityQuery;
@@ -450,8 +451,8 @@ public final class VsShipAdapter {
     private final Physics physics = new Physics();
     private final Lifecycle lifecycle = new Lifecycle();
     private final Proximity proximity = new Proximity();
-    private BiFunction<ServerPlayer, ShipHandle, VsPlayerInteractionPose> interactionPoses =
-            (player, ship) -> VsPlayerInteractionPose.WORLD;
+    private BiFunction<ServerPlayer, ShipHandle, PlayerInteractionPose> interactionPoses =
+            (player, ship) -> PlayerInteractionPose.WORLD;
     private final EntityEffects entityEffects = new EntityEffects();
     private final VsShipTransfer transfers = new VsShipTransfer(new TransferHost());
 
@@ -829,7 +830,7 @@ public final class VsShipAdapter {
     }
 
     /** Wires the server's local held-player authorization source; queried afresh on every reach check. */
-    public void setPlayerInteractionPoses(BiFunction<ServerPlayer, ShipHandle, VsPlayerInteractionPose> source) {
+    public void setPlayerInteractionPoses(BiFunction<ServerPlayer, ShipHandle, PlayerInteractionPose> source) {
         interactionPoses = Objects.requireNonNull(source, "source");
     }
 
@@ -852,7 +853,7 @@ public final class VsShipAdapter {
         if (record == null) {
             return ordinaryDistance.getAsDouble();
         }
-        VsPlayerInteractionPose pose = adapter.interactionPoses.apply(player, record.handle());
+        PlayerInteractionPose pose = adapter.interactionPoses.apply(player, record.handle());
         ResourceLocation dimension = level.dimension().location();
         if (pose.held() && (record.state() != ShipLifecycleState.ACTIVE
                 || !record.dimension().equals(new DimensionKey(dimension.getNamespace(), dimension.getPath())))) {
@@ -955,6 +956,38 @@ public final class VsShipAdapter {
         }
         record.markDeletedThroughEngine();
         return true;
+    }
+
+    /**
+     * Issue #999: every ship the engine holds but has not loaded, read from the transform it keeps in memory for her.
+     * Loads, tickets and changes nothing; a far hull of a dormant ship is drawn where she was left.
+     *
+     * @return the dormant ships, in no order
+     */
+    public List<VsDormantHull> dormantHulls() {
+        ServerShipWorld shipWorld = serverShipWorld();
+        if (shipWorld == null) {
+            return List.of();
+        }
+        Set<Long> loaded = new java.util.HashSet<>();
+        for (LoadedServerShip ship : shipWorld.getLoadedShips()) {
+            loaded.add(ship.getId());
+        }
+        List<VsDormantHull> hulls = new ArrayList<>();
+        for (ServerShip ship : shipWorld.getAllShips()) {
+            AABBic box = ship.getShipAABB();
+            if (loaded.contains(ship.getId()) || box == null || box.maxX() <= box.minX() || box.maxY() <= box.minY()
+                    || box.maxZ() <= box.minZ()) {
+                continue;
+            }
+            VsShipRecord record = byEngineId.get(ship.getId());
+            VsDormantHull.of(ship.getId(), record == null ? null : record.handle(),
+                    dimensionKeyOf(ship.getChunkClaimDimension()), ship.getTransform().getPosition(),
+                    ship.getTransform().getPositionInModel(), ship.getTransform().getRotation(),
+                    BlockRegion.between(new BlockCell(box.minX(), box.minY(), box.minZ()),
+                            new BlockCell(box.maxX() - 1, box.maxY() - 1, box.maxZ() - 1))).ifPresent(hulls::add);
+        }
+        return hulls;
     }
 
     /** The handle Voidcraft minted for an engine ship id, if it has one. */

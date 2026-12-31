@@ -1,6 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.warp;
 
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.client.warp.WarpMotion;
 import java.util.Optional;
 import net.minecraft.world.level.Level;
@@ -82,6 +82,11 @@ record WarpHull(double[] centre, double[] right, double[] up, double[] bow, doub
                 new double[] {r * 0.5, r * 0.35, r * 1.4});
     }
 
+    /** A far hull's, which is all this client has of a ship kilometres off. */
+    static WarpHull of(dev.voidcraft.adapter.fabric.client.farhull.FarHullWarp.Hull h) {
+        return new WarpHull(h.centre(), h.right(), h.up(), h.bow(), h.size());
+    }
+
     /** @return whether an event happened where she is: two hulls cannot share a place */
     boolean near(dev.voidcraft.model.warp.Warp.Event e) {
         double r = Math.max(8, e.radius() * 0.5);
@@ -117,7 +122,7 @@ record WarpHull(double[] centre, double[] right, double[] up, double[] bow, doub
      * @return whether her own blocks are over them, so they are in a room of hers rather than out on her hull
      */
     static boolean roofed(Level level, long id, Vec3 eye) {
-        Optional<Matrix4dc> toWorld = VsClientShipTransforms.tickShipToWorld(level, id);
+        Optional<Matrix4dc> toWorld = ClientShips.engine().tickShipToWorld(level, id);
         if (toWorld.isEmpty()) {
             return false;
         }
@@ -141,9 +146,9 @@ record WarpHull(double[] centre, double[] right, double[] up, double[] bow, doub
      * @return her hull, empty when she is not loaded or has no blocks
      */
     static Optional<WarpHull> of(Level level, long id, boolean tick) {
-        Optional<Matrix4dc> toWorld = tick ? VsClientShipTransforms.tickShipToWorld(level, id)
-                : VsClientShipTransforms.renderShipToWorld(level, id);
-        var extent = VsClientShipTransforms.blockExtent(level, id);
+        Optional<Matrix4dc> toWorld = tick ? ClientShips.engine().tickShipToWorld(level, id)
+                : ClientShips.engine().renderShipToWorld(level, id);
+        var extent = ClientShips.engine().blockExtent(level, id);
         if (toWorld.isEmpty() || extent.isEmpty()) {
             return Optional.empty();
         }

@@ -306,8 +306,9 @@ public final class ScenarioBuild {
                         return StepOutcome.PROGRESS;
                     }
                     for (BlockRegion region : here) {
-                        if (!ctx.stage().areaLoaded(dimension, region.min().x(), region.min().z(), region.max().x(),
-                                region.max().z())) {
+                        // Finished by this step, not left to the server's spare time: a busy server has none.
+                        if (!ctx.stage().finishLoading(dimension, region.min().x(), region.min().z(),
+                                region.max().x(), region.max().z())) {
                             return StepOutcome.CONTINUE;
                         }
                     }
@@ -877,6 +878,10 @@ public final class ScenarioBuild {
         private final DimensionlessBox box;
         private final List<int[]> pending = new ArrayList<>();
         private final List<ScenarioStage.ForcedChunks> forced = new ArrayList<>();
+        private final int total;
+        private boolean loaded;
+        private int loadedChunks;
+        private boolean progressed;
 
         /**
          * @param minX lowest block x
@@ -886,6 +891,7 @@ public final class ScenarioBuild {
          */
         ChunkLoad(int minX, int minZ, int maxX, int maxZ) {
             this.box = new DimensionlessBox(minX, minZ, maxX, maxZ);
+            this.total = ((maxX >> 4) - (minX >> 4) + 1) * ((maxZ >> 4) - (minZ >> 4) + 1);
             for (int cz = minZ >> 4; cz <= maxZ >> 4; cz++) {
                 for (int cx = minX >> 4; cx <= maxX >> 4; cx += CHUNKS_FORCED_PER_TICK) {
                     int toX = Math.min(maxX >> 4, cx + CHUNKS_FORCED_PER_TICK - 1);
@@ -895,7 +901,14 @@ public final class ScenarioBuild {
         }
 
         /**
-         * One tick's share: the next strip forced, or, once every strip is, whether the box has loaded.
+         * One tick's share: the next strip forced, or, once every strip is, a bounded share of this tick given to the
+         * chunk system to finish the box ({@link ScenarioStage#finishLoading}) and whether it has loaded. Left to the
+         * server's spare time, a busy server never finished one: the gallery's Tempest of 2026-12-28 waited 600 ticks
+         * with 218 of her 228 shipyard chunks half made.
+         *
+         * <p>Whether the call moved the load on (a strip forced, or more of the box loaded than ever before) is
+         * {@link #progressed()}, so a wait on it can measure ticks without progress and not ticks in all: how fast a
+         * shipyard loads depends on the machine and on everything else the server is doing.
          *
          * @param stage the world
          * @param dimension where
@@ -903,13 +916,26 @@ public final class ScenarioBuild {
          * @throws ScenarioStageException when the stage refuses a strip; the caller releases what was forced
          */
         boolean advance(ScenarioStage stage, DimensionKey dimension) {
+            progressed = false;
             if (!pending.isEmpty()) {
                 int[] strip = pending.get(0);
                 forced.add(stage.forceLoadInBackground(dimension, strip[0], strip[1], strip[2], strip[3]));
                 pending.remove(0);
+                progressed = true;
                 return false;
             }
-            return stage.areaLoaded(dimension, box.minX(), box.minZ(), box.maxX(), box.maxZ());
+            loaded = stage.finishLoading(dimension, box.minX(), box.minZ(), box.maxX(), box.maxZ());
+            int now = loaded ? total : stage.loadedChunks(dimension, box.minX(), box.minZ(), box.maxX(), box.maxZ());
+            if (now > loadedChunks) {
+                loadedChunks = now;
+                progressed = true;
+            }
+            return loaded;
+        }
+
+        /** @return whether the last {@link #advance} forced a strip or found more of the box loaded than before */
+        boolean progressed() {
+            return progressed;
         }
 
         /** @return what has been forced so far, for whoever keeps it */
@@ -935,8 +961,28 @@ public final class ScenarioBuild {
 
         @Override
         public String toString() {
-            return pending.isEmpty() ? chunks() + " chunks forced" : pending.size() + " strips still to force";
+            if (!pending.isEmpty()) {
+                return pending.size() + " strips still to force";
+            }
+            return chunks() + " chunks forced, " + loadedChunks + " of " + total + " chunks loaded";
         }
+    }
+
+    /**
+     * What a streamed ship's assembly is still waiting for, by the first of its three conditions not yet met: the
+     * engine has not made her a Voidcraft ship, her construction has not been admitted, or her shipyard has not
+     * loaded. Before Fault 3 every one of them read "has not become an active Voidcraft ship", which in the gallery of
+     * 2026-12-28 hid a shipyard that never loaded behind a ship that was already active.
+     */
+    static String assemblyWait(ScenarioStage.PlateTicket ticket, ScenarioShip ship, ChunkLoad shipyard) {
+        String engine = "engine ship " + (ticket == null ? "?" : ticket.engineShipId());
+        if (ship == null) {
+            return engine + " has not become an active Voidcraft ship";
+        }
+        if (shipyard == null) {
+            return engine + " is " + ship + ", but her construction was not admitted";
+        }
+        return engine + " is " + ship + ", but her shipyard has not loaded (" + shipyard + ")";
     }
 
     /** A block rectangle, without the dimension a {@link ChunkLoad} is told each tick. */
@@ -1004,7 +1050,7 @@ public final class ScenarioBuild {
         Holder<ScenarioShip> assembledShip = new Holder<>();
         List<ScenarioStep> steps = new ArrayList<>();
         steps.add(ScenarioStep.of(phase, key + "-assemble", "Valkyrien Skies to assemble " + name
-                + "'s plate and Voidcraft to discover it", 600,
+                + "'s plate and Voidcraft to discover it", STREAMED_STALL_TICKS,
                 run -> {
                     ScenarioContext ctx = run.context();
                     BlockCell cell = plate.apply(run);
@@ -1030,6 +1076,7 @@ public final class ScenarioBuild {
                             return StepOutcome.CONTINUE;
                         }
                         assembledShip.value = built.orElseThrow();
+                        return StepOutcome.PROGRESS;
                     }
                     ScenarioShip ship = assembledShip.value;
                     if (shipyard.value == null) {
@@ -1064,10 +1111,13 @@ public final class ScenarioBuild {
                         ShipKey held = ship.key();
                         ctx.stage().holdStill(held, true);
                         ctx.resources().hold(name + " held still", () -> ctx.stage().holdStill(held, false));
+                        return StepOutcome.PROGRESS;
                     }
                     try {
+                        // Judged by progress: each tick the shipyard forces a strip or loads more of itself starts
+                        // the stall clock again, and only STREAMED_STALL_TICKS with neither fails her.
                         if (!shipyard.value.advance(ctx.stage(), ctx.dimension())) {
-                            return StepOutcome.CONTINUE;
+                            return shipyard.value.progressed() ? StepOutcome.PROGRESS : StepOutcome.CONTINUE;
                         }
                     } catch (ScenarioStageException refused) {
                         return StepOutcome.fail(name + "'s shipyard could not be kept loaded: " + refused.getMessage());
@@ -1087,8 +1137,7 @@ public final class ScenarioBuild {
                             + source.value.sections().size() + " sections, " + chunks + " shipyard chunks forced");
                     return StepOutcome.DONE;
                 },
-                run -> "engine ship " + (ticket.value == null ? "?" : ticket.value.engineShipId())
-                        + " has not become an active Voidcraft ship").asStaging());
+                run -> assemblyWait(ticket.value, assembledShip.value, shipyard.value)).asStaging());
         steps.add(new ScenarioStep(key + "-fit", "stream " + name + "'s blocks into her shipyard", phase,
                 STREAMED_STALL_TICKS,
                 run -> cursor.startTick = run.context().now().tick(),

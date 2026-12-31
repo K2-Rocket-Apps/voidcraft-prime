@@ -617,6 +617,40 @@ final class WarpGpu {
     // ---------------------------------------------------------------------------------------------------------------
     // Trails and lights
 
+    /**
+     * How wide strings are drawn round a ship. They are as wide on the picture however far off she is, which round one
+     * that is only a few pixels long would leave nothing but strings: past a dozen of her lengths they thin with her.
+     *
+     * @param at the ship, camera-relative
+     * @param la one of her lengths, metres
+     * @return 1 the Movie's, less far off
+     */
+    static double thin(double[] at, double la) {
+        double far = Math.sqrt(at[0] * at[0] + at[1] * at[1] + at[2] * at[2]);
+        return Math.max(0.25, Math.min(1, 12 * la / Math.max(1e-3, far)));
+    }
+
+    /**
+     * Brings what is past the end of the view in to it, along the line of sight and smaller by as much, where it looks
+     * the same and is not cut off: a trail runs seventy of her lengths, and a big ship's leaves the view.
+     *
+     * @param v values with a point, camera-relative, at {@code at}
+     * @param at where in them the point begins
+     * @param reach how far the view goes, metres
+     * @return by how much it was brought in, 1 when it was not
+     */
+    static double within(double[] v, int at, double reach) {
+        double far = Math.sqrt(v[at] * v[at] + v[at + 1] * v[at + 1] + v[at + 2] * v[at + 2]);
+        if (!(reach > 0) || far <= reach) {
+            return 1;
+        }
+        double k = reach / far;
+        for (int a = 0; a < 3; a++) {
+            v[at + a] *= k;
+        }
+        return k;
+    }
+
     /** Strips of light and soft lights gathered for one frame, then drawn together. */
     static final class Lights {
         private final List<double[]> strips = new ArrayList<>();
@@ -680,13 +714,14 @@ final class WarpGpu {
             }
             Tesselator tesselator = Tesselator.getInstance();
             BufferBuilder buffer = tesselator.getBuilder();
+            double reach = 0.9 * RenderSystem.getProjectionMatrix().perspectiveFar();
             additive();
             try {
                 if (!strips.isEmpty()) {
                     RenderSystem.setShader(() -> lineShader);
                     buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR_TEX);
                     for (double[] s : strips) {
-                        strip(buffer, pose, s);
+                        strip(buffer, pose, s, reach);
                     }
                     BufferUploader.drawWithShader(buffer.end());
                 }
@@ -694,6 +729,7 @@ final class WarpGpu {
                     RenderSystem.setShader(() -> dotShader);
                     buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR_TEX);
                     for (double[] d : dots) {
+                        d[3] *= within(d, 0, reach);
                         dot(buffer, pose, d);
                     }
                     BufferUploader.drawWithShader(buffer.end());
@@ -713,7 +749,9 @@ final class WarpGpu {
             }
         }
 
-        private static void strip(BufferBuilder buffer, Matrix4f pose, double[] s) {
+        private static void strip(BufferBuilder buffer, Matrix4f pose, double[] s, double reach) {
+            double wideA = within(s, 0, reach);
+            double wideB = within(s, 3, reach);
             double ax = s[0];
             double ay = s[1];
             double az = s[2];
@@ -732,12 +770,12 @@ final class WarpGpu {
             }
             // The Movie's strip: four tenths as wide where it starts, and half as bright again as its colour.
             double w = s[6] / l;
-            wx *= w;
-            wy *= w;
-            wz *= w;
-            double nx = wx * 0.4;
-            double ny = wy * 0.4;
-            double nz = wz * 0.4;
+            double nx = wx * w * 0.4 * wideA;
+            double ny = wy * w * 0.4 * wideA;
+            double nz = wz * w * 0.4 * wideA;
+            wx *= w * wideB;
+            wy *= w * wideB;
+            wz *= w * wideB;
             int r0 = light(s[7] * s[10] * 1.5);
             int g0 = light(s[8] * s[10] * 1.5);
             int b0 = light(s[9] * s[10] * 1.5);

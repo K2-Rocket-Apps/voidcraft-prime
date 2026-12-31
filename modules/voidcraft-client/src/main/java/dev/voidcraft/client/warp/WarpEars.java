@@ -143,6 +143,25 @@ public final class WarpEars<S> {
         return null;
     }
 
+    /**
+     * Ships heard going or coming who are hidden from the listener since (ADR-0148 D11: camouflaged or cloaked, and
+     * they are not aboard her): their sounds stop, since a sound goes on telling where she is. Each is still
+     * remembered, so that she is not heard again for being told again.
+     *
+     * @param hidden whether a ship, by the server's word of her, is hidden from the listener now
+     * @return the sounds to stop, each once
+     */
+    public List<S> silence(java.util.function.Predicate<Warp.Event> hidden) {
+        List<S> stop = new ArrayList<>();
+        for (Voice<S> v : voices) {
+            if (v.sound != null && hidden.test(v.event)) {
+                stop.add(v.sound);
+                v.sound = null;
+            }
+        }
+        return stop;
+    }
+
     /** Forgets every ship. @return the sounds to stop */
     public List<S> clear() {
         List<S> playing = new ArrayList<>();

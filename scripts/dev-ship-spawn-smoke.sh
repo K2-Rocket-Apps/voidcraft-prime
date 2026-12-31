@@ -5,7 +5,7 @@
 # through the ordinary adapter lifecycle.
 #
 # This exists because the interesting claim in that command is not testable in a
-# unit test. `VsTestShipPlanTest` pins the placement arithmetic in a plain JVM,
+# unit test. `ShipPlatePlanTest` pins the placement arithmetic in a plain JVM,
 # but "driving the `valkyrienskies:ship_assembler` item through Minecraft's own
 # `Item#useOn` with a synthetic context actually assembles a ship on 2.4.11" is a
 # statement about a third-party mod's runtime behaviour, and the only honest way

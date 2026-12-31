@@ -64,6 +64,15 @@ final class FakeScenarioStage implements ScenarioStage {
     private final Map<Long, Integer> loading = new HashMap<>();
     private int backgroundLooks;
     private int forcedInBackground;
+    /** Chunks forced in the background on a server with no time to spare: only {@link #finishLoading} loads them. */
+    private final Set<Long> starved = new HashSet<>();
+    private int finishedPerCall = -1;
+    private int starvedFromChunkX = Integer.MIN_VALUE;
+    private int finishCalls;
+    private int callsPerChunk;
+    private int slowLimit = Integer.MAX_VALUE;
+    private int slowFinished;
+    private int finishCallAtLastLoad;
     private final Map<List<Object>, Integer> asks = new HashMap<>();
     private int asksUntilReady;
     private final Map<BlockRegion, String> occupants = new LinkedHashMap<>();
@@ -113,6 +122,53 @@ final class FakeScenarioStage implements ScenarioStage {
      */
     void loadsInBackgroundAfter(int looks) {
         backgroundLooks = looks;
+    }
+
+    /**
+     * A server whose ticks leave no time between them (the 2026-12-28 gallery, Fault 3): every chunk forced in the
+     * background from now on stays unloaded however often it is looked at, as Minecraft finishes such a chunk only in
+     * the server's spare time. Only {@link #finishLoading} loads them, this many chunks of its box a call.
+     *
+     * @param chunksPerCall how many chunks each {@link #finishLoading} finishes; 0 finishes none, ever
+     */
+    void noTimeToSpare(int chunksPerCall) {
+        noTimeToSpare(chunksPerCall, Integer.MIN_VALUE);
+    }
+
+    /**
+     * {@link #noTimeToSpare(int)} for chunks from one chunk x east only: a test's shipyard plates stand at
+     * x = 4,096 and beyond, its arenas round the origin.
+     *
+     * @param chunksPerCall how many chunks each {@link #finishLoading} finishes
+     * @param fromChunkX the lowest chunk x starved
+     */
+    void noTimeToSpare(int chunksPerCall, int fromChunkX) {
+        finishedPerCall = chunksPerCall;
+        starvedFromChunkX = fromChunkX;
+    }
+
+    /**
+     * {@link #noTimeToSpare(int, int)} at less than a chunk a call: each {@link #finishLoading} call that is a multiple
+     * of {@code callsPerChunk} finishes one chunk, until {@code atMost} have been finished, and then none ever again.
+     *
+     * @param callsPerChunk calls a chunk takes
+     * @param fromChunkX the lowest chunk x starved
+     * @param atMost how many chunks are ever finished
+     */
+    void slowToLoad(int callsPerChunk, int fromChunkX, int atMost) {
+        noTimeToSpare(0, fromChunkX);
+        this.callsPerChunk = callsPerChunk;
+        this.slowLimit = atMost;
+    }
+
+    /** @return the {@link #finishCalls()} count when {@link #slowToLoad} last finished a chunk */
+    int finishCallAtLastLoad() {
+        return finishCallAtLastLoad;
+    }
+
+    /** @return how many times a caller gave the chunk system a share of its tick */
+    int finishCalls() {
+        return finishCalls;
     }
 
     /** How often each rectangle has to be asked for before it is ready to be forced; none by default. */
@@ -290,7 +346,7 @@ final class FakeScenarioStage implements ScenarioStage {
         for (int cx = minX >> 4; cx <= maxX >> 4; cx++) {
             for (int cz = minZ >> 4; cz <= maxZ >> 4; cz++) {
                 long packed = pack(cx, cz);
-                if (unloaded.contains(packed) && !forced.containsKey(packed)) {
+                if (unloaded.contains(packed) && !forced.containsKey(packed) || starved.contains(packed)) {
                     return false;
                 }
                 Integer looks = loading.get(packed);
@@ -367,6 +423,10 @@ final class FakeScenarioStage implements ScenarioStage {
     public ForcedChunks forceLoadInBackground(DimensionKey dimension, int minX, int minZ, int maxX, int maxZ) {
         ForcedChunks chunks = forceLoad(dimension, minX, minZ, maxX, maxZ);
         forcedInBackground += chunks.chunks().size();
+        if (finishedPerCall >= 0) {
+            chunks.chunks().stream().filter(chunk -> (int) chunk.longValue() >= starvedFromChunkX)
+                    .forEach(starved::add);
+        }
         for (long chunk : chunks.chunks()) {
             if (unloaded.contains(chunk)) {
                 loading.put(chunk, backgroundLooks);
@@ -376,8 +436,30 @@ final class FakeScenarioStage implements ScenarioStage {
     }
 
     @Override
+    public boolean finishLoading(DimensionKey dimension, int minX, int minZ, int maxX, int maxZ) {
+        finishCalls++;
+        int left = finishedPerCall;
+        if (callsPerChunk > 0 && finishCalls % callsPerChunk == 0 && slowFinished < slowLimit) {
+            left = 1;
+        }
+        for (int cx = minX >> 4; cx <= maxX >> 4 && left > 0; cx++) {
+            for (int cz = minZ >> 4; cz <= maxZ >> 4 && left > 0; cz++) {
+                if (starved.remove(pack(cx, cz))) {
+                    left--;
+                    if (callsPerChunk > 0) {
+                        slowFinished++;
+                        finishCallAtLastLoad = finishCalls;
+                    }
+                }
+            }
+        }
+        return areaLoaded(dimension, minX, minZ, maxX, maxZ);
+    }
+
+    @Override
     public void release(ForcedChunks chunks) {
         chunks.chunks().stream().filter(chunk -> !operatorForced.contains(chunk)).forEach(forced::remove);
+        chunks.chunks().forEach(starved::remove);
     }
 
     @Override

@@ -29,7 +29,8 @@ of actual nozzle positions. The current render transform and retained publicatio
 the nozzle into explicitly named world coordinates. These deposited double-precision points
 stay fixed when the hull subsequently turns. Geometry subtracts the current camera before
 converting to float. Displacement per elapsed client tick controls wake intensity; velocity
-never creates a burn. A non-burning interval breaks continuity while old genuine spans fade.
+never creates a burn. Spans fade by age behind a
+burning engine; an engine that is cut takes its spans with it (since 2026-12-29, by the owner's word).
 
 History holds at most eight tracks of 64 points, samples every two client ticks, ages out after
 120 client ticks, and breaks at a 40-metre discontinuity between observed positions. Curved

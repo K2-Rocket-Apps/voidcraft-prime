@@ -8,7 +8,7 @@ import dev.voidcraft.adapter.fabric.bridge.HelmManeuvers;
 import dev.voidcraft.adapter.fabric.bridge.HelmNavKeys;
 import dev.voidcraft.adapter.fabric.bridge.HelmStatusWords;
 import dev.voidcraft.adapter.fabric.client.sensor.HudLayout;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.helm.HelmConsolePresentation;
 import dev.voidcraft.client.helm.HelmConsoleView;
@@ -482,7 +482,7 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
         if (minecraft == null || minecraft.player == null) {
             return Optional.empty();
         }
-        return VsClientShipTransforms.shipCarrying(minecraft.player);
+        return ClientShips.engine().shipCarrying(minecraft.player);
     }
 
     /**
@@ -497,7 +497,7 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
         if (minecraft == null || minecraft.level == null) {
             return Optional.empty();
         }
-        Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(minecraft.level, shipId);
+        Optional<Matrix4dc> transform = ClientShips.engine().renderShipToWorld(minecraft.level, shipId);
         return transform.map(ShipAttitude::fromShipToWorld);
     }
 

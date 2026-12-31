@@ -6,10 +6,10 @@ says `warp=REQUIRED`, and the warp drive flies that leg.
 
 ## Which ships have it
 
-Warp coils are blocks in five classes (`voidcraft:warp_coil_light`, `voidcraft:warp_coil`,
-`voidcraft:warp_coil_capital`, `_supercapital`, `_strategic`) fed from the ship's power network. The Endeavours 1 to 5,
-the Resolutions 1 to 5, the Bastion and the Strake are built with them; the Tempest, the Cosco and the Halcyon are not.
-Any hull with coils on a powered network can warp.
+Warp coils are blocks (`voidcraft:warp_coil_light`, `voidcraft:warp_coil`, `voidcraft:warp_coil_capital`,
+`voidcraft:warp_coil_supercapital`, `voidcraft:warp_coil_strategic`) fed from the ship's power network. The five
+Endeavours, the five Resolutions, the Strake, Horizon, Bastion, Thessaly, Concordance and Aeternum carry coils.
+The Tempest, the Cosco and the Halcyon do not. Any hull with coils on a powered network can warp.
 
 | Class | Charge | Sustain | Top factor | Speed at the top |
 |---|---|---|---|---|
@@ -254,6 +254,16 @@ watcher sees the strings, the bubble, the trail and the flash, but not her block
 
 A ship that is itself in warp sees nothing of anyone else's warp. Every ship in transit is in a corridor slot of her
 own, far from everyone, and events go only to players within 16 km.
+
+An event says where she is, how large she is and which way she faces, and a watcher's client draws her bubble and her
+lit hull there. So a ship whose stealth field hides her from a player (ADR-0148 D5) sends that player none of them: no
+spin-up, departure or arrival (`WarpRuntime.tellsOfEvent`, `WarpEventAudienceTest`; the server log's `WARP-EVENT` line
+counts them as `withheld`). A player who was told of her spin-up is still told how it ended, a departure or a call-off,
+even if she has cloaked since, so the picture already begun is closed.
+
+Ships beyond the engine's load distance are drawn by the far-hull pass instead ([`far-hulls.md`](far-hulls.md)). It
+stops drawing her the moment her drive snaps (TRANSIT) and draws her again at her arrival place once she leaves
+ARRIVING. While a warp render motion runs on her, it never takes her over. In the corridor's sector it draws nothing.
 
 ### Transwarp
 

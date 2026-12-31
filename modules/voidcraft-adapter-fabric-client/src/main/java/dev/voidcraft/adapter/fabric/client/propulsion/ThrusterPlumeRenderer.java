@@ -7,14 +7,14 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.propulsion.ThrusterPlumeBroadcast;
-import dev.voidcraft.adapter.vs.client.propulsion.ThrusterPlumeGeometry;
-import dev.voidcraft.adapter.vs.client.propulsion.ThrusterTrailHistory;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.render.LightLayer;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
 import dev.voidcraft.client.propulsion.ThrusterPlumeEffects;
+import dev.voidcraft.client.propulsion.ThrusterPlumeGeometry;
+import dev.voidcraft.client.propulsion.ThrusterTrailHistory;
 import dev.voidcraft.model.propulsion.ActuatorPlumeSample;
 import dev.voidcraft.model.propulsion.ThrusterPlumeDetail;
 import dev.voidcraft.model.propulsion.ThrusterPlumeStyle;
@@ -90,8 +90,7 @@ public final class ThrusterPlumeRenderer {
         }
         long tick = ThrusterPlumeClientState.tick();
         double partialTick = clampUnit(context.tickDelta());
-        List<ThrusterPlumeEffects.ShipExhaust> exhaust =
-                ThrusterPlumeClientState.effects().exhaust(tick, partialTick);
+        List<ThrusterPlumeEffects.ShipExhaust> exhaust = ThrusterPlumeClientState.drawn();
         Vec3 camera = context.camera().getPosition();
         Vector3d viewpoint = new Vector3d(camera.x, camera.y, camera.z);
         List<ThrusterPlumeGeometry.Quad> quads = new ArrayList<>();
@@ -99,12 +98,11 @@ public final class ThrusterPlumeRenderer {
         boolean reducedMotion = AccessibilityHolder.get().motionReduced();
         boolean steadyLight = reducedMotion
                 || AccessibilityHolder.get().flashReduced();
-        for (ThrusterPlumeEffects.ShipExhaust ship :
-                ThrusterPlumeClientState.effects().freshExhaust(tick)) {
+        for (ThrusterPlumeEffects.ShipExhaust ship : exhaust) {
             Optional<Matrix4dc> shipToWorld =
-                    VsClientShipTransforms.renderShipToWorld(context.world(), ship.shipId());
+                    ClientShips.engine().renderShipToWorld(context.world(), ship.shipId());
             // ADR-0148: a ship hidden from this player leaves no wake, and the wake she left is forgotten.
-            if (shipToWorld.isEmpty() || dev.voidcraft.adapter.vs.client.defense.VsShipHide.hides(ship.shipId())) {
+            if (shipToWorld.isEmpty() || ClientShips.engine().hides(ship.shipId())) {
                 if (!secondary) {
                     ThrusterPlumeClientState.trails().forgetShip(ship.shipId());
                 }
@@ -128,16 +126,17 @@ public final class ThrusterPlumeRenderer {
         } else if (!secondary) {
             ThrusterPlumeClientState.trails().advance(tick, newTrailPoints);
         }
-        if (EngineShaders.loaded() && fires(context, tick, partialTick, secondary, reducedMotion, steadyLight)) {
+        if (EngineShaders.loaded()
+                && fires(context, exhaust, tick, partialTick, secondary, reducedMotion, steadyLight)) {
             return;
         }
         for (ThrusterPlumeEffects.ShipExhaust ship : exhaust) {
-            if (dev.voidcraft.adapter.vs.client.defense.VsShipHide.hides(ship.shipId())) {
+            if (ClientShips.engine().hides(ship.shipId())) {
                 // ADR-0148: no plume on a ship hidden from this player, from the frame she is hidden.
                 continue;
             }
             Optional<Matrix4dc> shipToWorld =
-                    VsClientShipTransforms.renderShipToWorld(context.world(), ship.shipId());
+                    ClientShips.engine().renderShipToWorld(context.world(), ship.shipId());
             if (shipToWorld.isEmpty()) {
                 // Skipped for this frame only, matching ShieldFieldRenderer and WeaponBeamRenderer:
                 // a ship absent for one frame during a client-side load loses nothing, because the
@@ -159,8 +158,8 @@ public final class ThrusterPlumeRenderer {
                     anchored, emissions, detail, viewpoint, tick + partialTick, steadyLight));
         }
         for (ThrusterTrailHistory.Trail trail : ThrusterPlumeClientState.trails().snapshot(tick)) {
-            if (VsClientShipTransforms.renderShipToWorld(context.world(), trail.shipId()).isEmpty()
-                    || dev.voidcraft.adapter.vs.client.defense.VsShipHide.hides(trail.shipId())) {
+            if (ClientShips.engine().renderShipToWorld(context.world(), trail.shipId()).isEmpty()
+                    || ClientShips.engine().hides(trail.shipId())) {
                 if (!secondary) {
                     ThrusterPlumeClientState.trails().forgetShip(trail.shipId());
                 }
@@ -202,13 +201,13 @@ public final class ThrusterPlumeRenderer {
     }
 
     /** Draws the exhaust as fire; false when it cannot, and the plain jets are to be drawn. */
-    private static boolean fires(WorldRenderContext context, long tick, double partialTick, boolean secondary,
-            boolean still, boolean calm) {
+    private static boolean fires(WorldRenderContext context, List<ThrusterPlumeEffects.ShipExhaust> exhaust, long tick,
+            double partialTick, boolean secondary, boolean still, boolean calm) {
         EngineFires fires = ThrusterPlumeClientState.fires();
         if (!secondary) {
             double now = (tick + partialTick) / 20.0;
             Set<Long> burning = new HashSet<>();
-            for (ThrusterPlumeEffects.ShipExhaust ship : ThrusterPlumeClientState.effects().freshExhaust(tick)) {
+            for (ThrusterPlumeEffects.ShipExhaust ship : exhaust) {
                 burning.add(ship.shipId());
                 fires.observe(ship.shipId(), ship.modelAnchor(), ship.plumes(), now);
             }
@@ -222,8 +221,8 @@ public final class ThrusterPlumeRenderer {
         Vector3d camera = new Vector3d(eye.x, eye.y, eye.z);
         List<EngineFireRenderer.Jet> jets = new ArrayList<>();
         for (Map.Entry<Long, ModelPoint> ship : fires.ships().entrySet()) {
-            Optional<Matrix4dc> place = VsClientShipTransforms.renderShipToWorld(context.world(), ship.getKey());
-            if (place.isEmpty() || dev.voidcraft.adapter.vs.client.defense.VsShipHide.hides(ship.getKey())) {
+            Optional<Matrix4dc> place = ClientShips.engine().renderShipToWorld(context.world(), ship.getKey());
+            if (place.isEmpty() || ClientShips.engine().hides(ship.getKey())) {
                 // ADR-0148: no fire on a ship hidden from this player, from the frame she is hidden.
                 continue;
             }
@@ -234,8 +233,8 @@ public final class ThrusterPlumeRenderer {
         }
         List<ThrusterPlumeGeometry.Quad> wakes = new ArrayList<>();
         for (ThrusterTrailHistory.Trail trail : ThrusterPlumeClientState.trails().snapshot(tick)) {
-            if (VsClientShipTransforms.renderShipToWorld(context.world(), trail.shipId()).isPresent()
-                    && !dev.voidcraft.adapter.vs.client.defense.VsShipHide.hides(trail.shipId())) {
+            if (ClientShips.engine().renderShipToWorld(context.world(), trail.shipId()).isPresent()
+                    && !ClientShips.engine().hides(trail.shipId())) {
                 wakes.addAll(ThrusterPlumeGeometry.buildTrail(trail, tick, camera));
             }
         }
@@ -277,8 +276,7 @@ public final class ThrusterPlumeRenderer {
                 ? ThrusterPlumeStyle.defaultPalette(sample.actuatorClass())
                 : ThrusterFlameMaterial.palette(block.getNamespace(), block.getPath(), sample.actuatorClass());
         Vector3d wall = new Vector3d();
-        double clear = fire.flame() ? blockedAt(level, mouth, along, look.lengthAt(fire.thrust()), wall)
-                : Double.POSITIVE_INFINITY;
+        double clear = blockedAt(level, mouth, along, look.lengthAt(fire.thrust()), wall);
         return Optional.of(new EngineFireRenderer.Jet(fire, look, palette, mouth.sub(camera), along, wall, clear));
     }
 

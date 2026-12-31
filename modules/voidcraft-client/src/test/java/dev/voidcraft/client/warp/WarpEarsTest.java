@@ -84,6 +84,23 @@ class WarpEarsTest {
     }
 
     @Test
+    @DisplayName("a ship heard going who is hidden since is heard no more, and the others still are")
+    void hiddenSince() {
+        WarpEars<String> ears = new WarpEars<>();
+        ears.hear(event(Warp.EventKind.ENGAGE, 0), 10, Place.OUTSIDE, null);
+        ears.started("cloaked");
+        ears.hear(event(Warp.EventKind.ENGAGE, 90), 10.5, Place.OUTSIDE, null);
+        ears.started("seen");
+        assertEquals(List.of(), ears.silence(e -> false));
+        assertEquals(List.of("cloaked"), ears.silence(e -> e.x() < 45));
+        // Once is enough, and she is not heard going again for being told again.
+        assertEquals(List.of(), ears.silence(e -> e.x() < 45));
+        assertNull(ears.hear(event(Warp.EventKind.ENGAGE, 1), 11, Place.OUTSIDE, null));
+        assertNull(ears.cancelled(event(Warp.EventKind.CANCEL, 1)));
+        assertEquals(List.of("seen"), ears.clear());
+    }
+
+    @Test
     @DisplayName("a transwarp's far end is heard cracking, then she is heard coming out, once each and full")
     void crackThenBurst() {
         WarpEars<String> ears = new WarpEars<>();

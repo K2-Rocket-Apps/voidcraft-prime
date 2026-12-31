@@ -1,7 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.propulsion;
 
 import dev.voidcraft.client.propulsion.ThrusterPlumeEffects;
-import dev.voidcraft.adapter.vs.client.propulsion.ThrusterTrailHistory;
+import dev.voidcraft.client.propulsion.ThrusterTrailHistory;
 
 /**
  * The client's one live {@link ThrusterPlumeEffects} store and its own tick clock, mirroring
@@ -32,6 +32,17 @@ public final class ThrusterPlumeClientState {
      */
     public static ThrusterPlumeEffects effects() {
         return EFFECTS;
+    }
+
+    /**
+     * What the picture draws this tick: only what the server says burns now. The store's fade after a cut is the
+     * engine sound's ({@code EngineSoundClient} reads {@link ThrusterPlumeEffects#exhaust}); drawing it would leave a
+     * cut engine alight.
+     *
+     * @return every ship's fresh plumes
+     */
+    static java.util.List<ThrusterPlumeEffects.ShipExhaust> drawn() {
+        return EFFECTS.freshExhaust(clientTick);
     }
 
     public static ThrusterTrailHistory trails() {

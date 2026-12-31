@@ -85,6 +85,19 @@ public final class FabricScenarioStage implements ScenarioStage {
     private int totalForced;
 
     /**
+     * The most of one server tick {@link #finishLoading} gives the chunk system, shared by every caller in that tick
+     * (Fault 3 of the 2026-12-28 far-ship gallery). Minecraft runs a chunk's main-thread steps between ticks only while
+     * {@code MinecraftServer.haveTime()}; behind its schedule it stops at the first empty poll, and its chunk sorter
+     * delivers those steps one chunk at a time, so a lagging server made about 9 chunks a second whole. Measured live,
+     * this share ran 1,000 to 2,000 tasks a second and loaded a 240-chunk arena in 1.3 s that had taken 45 s without
+     * it. Four milliseconds is a twelfth of a tick.
+     */
+    static final long CHUNK_WORK_NANOS_PER_TICK = 4_000_000L;
+
+    private final ChunkWorkBudget chunkWork = new ChunkWorkBudget(CHUNK_WORK_NANOS_PER_TICK, System::nanoTime,
+            ChunkWorkBudget::spin);
+
+    /**
      * The stage of the most recent server, for the connection hooks. It is replaced when the next
      * server composes its own, never cleared; each hook checks it belongs to the server it fires on.
      */
@@ -365,6 +378,23 @@ public final class FabricScenarioStage implements ScenarioStage {
             }
         }
         return true;
+    }
+
+    @Override
+    public boolean finishLoading(DimensionKey dimension, int minX, int minZ, int maxX, int maxZ) {
+        if (areaLoaded(dimension, minX, minZ, maxX, maxZ)) {
+            return true;
+        }
+        ServerLevel level = level(dimension);
+        if (level == null) {
+            return false;
+        }
+        // The level's own queue of main-thread chunk work (reading chunks, making them whole, showing their entities),
+        // run as vanilla runs it between ticks and from inside any getChunk that must wait: here, within this tick's
+        // share, waiting within it for each step the chunk sorter delivers.
+        chunkWork.spend(server.getTickCount(), () -> level.getChunkSource().pollTask(),
+                () -> areaLoaded(dimension, minX, minZ, maxX, maxZ));
+        return areaLoaded(dimension, minX, minZ, maxX, maxZ);
     }
 
     @Override

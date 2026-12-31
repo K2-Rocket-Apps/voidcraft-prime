@@ -9,6 +9,7 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.client.space.SpaceVisualSettings;
 import dev.voidcraft.client.warp.RiptideMotion;
 import dev.voidcraft.client.warp.WarpMotion;
@@ -194,7 +195,8 @@ public final class WarpLight {
      */
     static void hull(WorldRenderContext context, Long ship, WarpHull hull, double[] centre, double stretch,
             double seconds, HullLight light, double cut, int gone) {
-        if (light.amount() <= 0.004 || RenderPass.secondary() || !ready()) {
+        if (light.amount() <= 0.004 || RenderPass.secondary() || !ready()
+                || ship != null && ClientShips.engine().hides(ship)) {
             return;
         }
         ShaderInstance shader = WarpShaders.hull;
@@ -353,6 +355,19 @@ public final class WarpLight {
         }
         bend = new float[] {p.x / p.w * aspect(), p.y / p.w, (float) a,
             (float) Math.min(2.2, clock * 1.9 * la * context.projectionMatrix().m11() / p.w), (float) clock, 2};
+    }
+
+    /**
+     * How much of a warp's hold on the whole picture (its corners, its glow) a ship has from where they watch: all of
+     * it near her, none for one so far off that she is a light among the stars.
+     *
+     * @param at the ship, camera-relative
+     * @param la one of her lengths, metres
+     * @return 0 to 1
+     */
+    static double nearness(double[] at, double la) {
+        double far = Math.sqrt(at[0] * at[0] + at[1] * at[1] + at[2] * at[2]);
+        return 1 - dev.voidcraft.client.warp.WarpMotion.ease(14, 40, far / Math.max(1e-3, la));
     }
 
     /** Asks for the Movie's glow over the whole picture this frame, as her crew have it. */
