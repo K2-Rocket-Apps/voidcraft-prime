@@ -223,6 +223,19 @@ class LandingTest {
         }
     }
 
+    @Test
+    void anUnevenBackDoesNotSubstituteADroneForASisterShipWithHerPlate() {
+        for (String name : List.of("endeavour4", "endeavour5")) {
+            LabHull she = Crashes.withPlate(name);
+            assertTrue(she.plate().count() > 0);
+            Stack stack = Stack.with(she, List.of(she, Crashes.ship("tow_drone")), Crashes.ship("shuttle"),
+                    Crashes.TODAY, 2.0);
+            assertEquals(she, stack.upper());
+            assertEquals(she.plate().count(), stack.riding().hull().plate().count());
+            assertEquals(she.plate().count(), stack.lowest().hull().plate().count());
+        }
+    }
+
     static Stream<Arguments> stacks() {
         return Stream.of("shuttle", "endeavour3", "endeavour2", "shield_gunboat").map(name -> Arguments.of(name, false,
                 1.0));
