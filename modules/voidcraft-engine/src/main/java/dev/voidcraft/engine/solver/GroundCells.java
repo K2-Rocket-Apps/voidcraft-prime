@@ -210,9 +210,13 @@ final class GroundCells implements CellGrid {
     }
 
     void damage(int x, int y, int z, double wear, int depth, long by) {
-        part(x >> 4, y >> 4, z >> 4).cells.damage(CellSection.index(x, y, z), wear, (byte) depth);
-        changed.put(new BlockCell(x, y, z), new Damage(false, wear, CellDepth.unpacked((byte) depth), by,
-                packed(x, y, z)));
+        CellSection cells = part(x >> 4, y >> 4, z >> 4).cells;
+        int index = CellSection.index(x, y, z);
+        cells.damage(index, wear, (byte) depth);
+        // Record exactly what the section stores. Comparing the original double to a reloaded
+        // float would report the same damage again even when a resting hull added no wear.
+        changed.put(new BlockCell(x, y, z), new Damage(false, cells.wear(index),
+                CellDepth.unpacked((byte) depth), by, packed(x, y, z)));
     }
 
     void remove(int x, int y, int z, long by) {
