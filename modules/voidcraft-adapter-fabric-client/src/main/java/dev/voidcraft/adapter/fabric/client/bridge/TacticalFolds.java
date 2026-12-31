@@ -5,6 +5,7 @@ import dev.voidcraft.client.tactical.holo.BoxMesh;
 import dev.voidcraft.client.tactical.holo.HoloCam;
 import java.util.Arrays;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL14;
 
 /** The demo's folds, merged once along each grid axis. No seams across a flat panel. */
 final class TacticalFolds {
@@ -99,6 +100,13 @@ final class TacticalFolds {
                 HoloDraw.vertex(buffer, start[0], start[1], start[2], packed);
             }
         }
-        HoloDraw.end();
+        // The edge shader uses MAX so overlapping folds never turn white. MAX ignores
+        // alpha factors. Restore the equation even when the next effects batch is empty.
+        try {
+            RenderSystem.blendEquation(GL14.GL_MAX);
+            HoloDraw.end();
+        } finally {
+            RenderSystem.blendEquation(GL14.GL_FUNC_ADD);
+        }
     }
 }
