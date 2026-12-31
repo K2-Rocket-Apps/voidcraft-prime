@@ -16,8 +16,11 @@ import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentPlacement;
 import dev.voidcraft.model.component.ComponentRecord;
+import dev.voidcraft.model.power.OverloadMath;
 import dev.voidcraft.model.power.PowerAllocationView;
 import dev.voidcraft.model.power.PowerNodeId;
+import dev.voidcraft.model.power.PowerPublishedView;
+import dev.voidcraft.model.power.ReactorTuning;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelVector;
@@ -47,11 +50,12 @@ class ResolutionPowerTest {
     void gunsAtFullChargeAndThePlannedSensorsAreCarried(ResolutionRefit refit) {
         BlueprintPowerGrid grid = new BlueprintPowerGrid(SHIP, refit.blueprint());
         List<PowerNodeId> planned = plannedLoads(grid, refit);
-        grid.settle();
+        var published = grid.settle();
         PowerAllocationView view = grid.solveAtFullDemand();
         report(refit + " closed", view);
         assertEquals(0, view.isolatedDemand(), refit + ": nothing stands off the grid");
         assertFullyServed(refit + " with the tie closed", grid, view, planned);
+        assertCarried(refit + " with the tie closed", published, view);
     }
 
     @ParameterizedTest
@@ -69,6 +73,7 @@ class ResolutionPowerTest {
         report(refit + " open", view);
         assertEquals(0, view.isolatedDemand(), refit + ": every load is on one of the two grids");
         assertFullyServed(refit + " with the tie open", grid, view, planned);
+        assertCarried(refit + " with the tie open", published, view);
     }
 
     /**
@@ -185,6 +190,23 @@ class ResolutionPowerTest {
             }
         }
         assertTrue(shortfalls.isEmpty(), what + ": short " + shortfalls);
+    }
+
+    /**
+     * Served is not carried: a network whose consumption and storage charge exceed its conduit and breaker rating
+     * stresses its breaker until it trips (ADR-0017), so each grid's trunk must carry what it serves.
+     */
+    private static void assertCarried(String what, PowerPublishedView published, PowerAllocationView view) {
+        List<String> over = new ArrayList<>();
+        for (var flow : view.flows().values()) {
+            var aggregate = published.aggregates().get(flow.network());
+            int rating = OverloadMath.networkRating(aggregate, ReactorTuning.defaults());
+            int load = flow.consumption() + flow.storageCharge();
+            if (OverloadMath.overloadEvaluated(aggregate.conduitCount(), aggregate.breakerCount()) && load > rating) {
+                over.add(flow.network() + " " + load + "/" + rating + " W");
+            }
+        }
+        assertTrue(over.isEmpty(), what + ": over its trunk's rating " + over);
     }
 
     private static void report(String what, PowerAllocationView view) {
