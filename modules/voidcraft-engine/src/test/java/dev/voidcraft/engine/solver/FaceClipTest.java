@@ -20,6 +20,23 @@ class FaceClipTest {
     }
 
     @Test
+    void theTwistOfANarrowStripDependsOnBothItsDimensions() {
+        FaceClip face = new FaceClip();
+        face.start();
+        face.corner(-0.5, -0.5, 0.2);
+        face.corner(0.5, -0.5, 0.2);
+        face.corner(0.5, 0.5, 0.2);
+        face.corner(-0.5, 0.5, 0.2);
+        assertTrue(face.sweep(new double[] {-0.5, 0.46, 0}, new double[] {0.5, 1.46, 1},
+                2, 1, 0, new double[3]));
+        face.moments(new double[] {1, 0, 0, 0, 1, 0, 0, 0, 1}, 0, 1);
+        assertEquals(0.04, face.area, 1e-12);
+        assertEquals(1.0 / 12, face.uu, 1e-12);
+        assertEquals(0.04 * 0.04 / 12, face.vv, 1e-12);
+        assertEquals(0, face.uv, 1e-12);
+    }
+
+    @Test
     void theLeadingEdgePushesLongerAndTurnsTheBlock() {
         // The right edge enters at time 0, the left at time 1. At time t a strip
         // of width t pushes at x = (1 - t) / 2. Integrate both moments over time.

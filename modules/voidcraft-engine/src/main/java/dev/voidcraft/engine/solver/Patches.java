@@ -98,6 +98,9 @@ final class Patches {
         int holderZ;
         int holderRow;
         /** The part of the face that is in the block, in square metres. */
+        double uu;
+        double uv;
+        double vv;
         double face;
         /** The same times the share of this time it is in there. */
         double area;
@@ -357,6 +360,12 @@ final class Patches {
         patch.holderZ = hz;
         patch.holderRow = holderRow;
         patch.face = clip.area * caught;
+        int axis = front(turn[0] * nx + turn[3] * ny + turn[6] * nz,
+                turn[1] * nx + turn[4] * ny + turn[7] * nz, turn[2] * nx + turn[5] * ny + turn[8] * nz);
+        clip.moments(turn, (axis + 1) % 3, (axis + 2) % 3);
+        patch.uu = clip.uu;
+        patch.uv = clip.uv;
+        patch.vv = clip.vv;
         patch.area = clip.effective * caught;
         patch.mean = clip.mean;
         patch.enters = enters;

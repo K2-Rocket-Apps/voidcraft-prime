@@ -19,6 +19,16 @@ final class FaceClip {
     private final double[] face = new double[3 * 16];
     private final double[] times = new double[34];
     private final double[] tilt = new double[3];
+    /** Second moments per square metre, in the two axes of the holder face. */
+    double uu;
+    double uv;
+    double vv;
+
+    void moments(double[] rotation, int u, int v) {
+        uu = vv = area / 12.0;
+        uv = 0;
+    }
+
     double enters;
     double mean;
     double effective;

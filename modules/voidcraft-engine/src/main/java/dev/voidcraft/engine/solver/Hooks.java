@@ -155,7 +155,7 @@ final class Hooks {
                 new ModelVector(hook.way[0], hook.way[1], hook.way[2]));
         double along = apart.dot(ahead);
         if (hook.span == null) {
-            anchor(hook, driver, taker);
+            anchor(hook, driver, taker, hook.area / 12, 0, hook.area / 12);
         }
         Hook.Span span = hook.span;
         WorldVector du = driver.body.motion().rotation().rotate(span.u())
@@ -221,11 +221,16 @@ final class Hooks {
         return new ModelVector(axis == 0 ? arm : 0, axis == 1 ? arm : 0, axis == 2 ? arm : 0);
     }
 
-    private static void anchor(Hook hook, Mover driver, Mover taker) {
+    private static void anchor(Hook hook, Mover driver, Mover taker, double uu, double uv, double vv) {
         int axis = Patches.front(hook.way[0], hook.way[1], hook.way[2]);
-        double arm = Math.sqrt(hook.area / 12.0);
-        ModelVector u = axis((axis + 1) % 3, arm);
-        ModelVector v = axis((axis + 2) % 3, arm);
+        // The columns of the symmetric square root give four equal samples (+/- u +/- v)
+        // with the measured patch's second moments, including its orientation.
+        double root = Math.sqrt(Math.max(0, uu * vv - uv * uv));
+        double scale = Math.sqrt(uu + vv + 2 * root);
+        int i = (axis + 1) % 3;
+        int j = (axis + 2) % 3;
+        ModelVector u = axis(i, (uu + root) / scale).plus(axis(j, uv / scale));
+        ModelVector v = axis(i, uv / scale).plus(axis(j, (vv + root) / scale));
         hook.span = new Hook.Span(u, v,
                 taker.body.motion().rotation().unrotate(driver.body.motion().rotation().rotate(u)),
                 taker.body.motion().rotation().unrotate(driver.body.motion().rotation().rotate(v)));
@@ -439,7 +444,7 @@ final class Hooks {
         BodyMotion taker = patch.giver.owner.body.motion();
         ModelVector deepest = taker.rotation().unrotate(now(patch.holder, wear.place).minus(taker.pivot()));
         hook.deepest = new double[] {deepest.x(), deepest.y(), deepest.z()};
-        anchor(hook, patch.holder, patch.giver.owner);
+        anchor(hook, patch.holder, patch.giver.owner, patch.uu, patch.uv, patch.vv);
     }
 
     private static WorldPoint now(Mover mover, double[] place) {
