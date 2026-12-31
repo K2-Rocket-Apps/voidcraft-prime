@@ -30,6 +30,22 @@ class LeavingCrewTest {
     }
 
     @Test
+    void aLateDisconnectCannotReplaceTheClosedVisitsFooting() throws InterruptedException {
+        Object oldVisit = new Object();
+        Object newVisit = new Object();
+        LeavingCrew<Object> visits = new LeavingCrew<>();
+        visits.left(oldVisit, ON_DECK);
+        Thread duplicate = new Thread(() -> visits.left(oldVisit, Optional.empty()));
+        duplicate.start();
+        duplicate.join();
+        assertEquals(ON_DECK, visits.of(oldVisit));
+        assertEquals(Optional.empty(), visits.of(newVisit));
+        assertEquals(List.of(newVisit), visits.here(List.of(oldVisit, newVisit)));
+        visits.here(List.of(newVisit));
+        assertEquals(Optional.empty(), visits.of(oldVisit));
+    }
+
+    @Test
     void nobodyWhoHasLeftIsJudged() {
         crew.left("held", ON_DECK);
         crew.left("loose", Optional.empty());
