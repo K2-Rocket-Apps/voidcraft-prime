@@ -706,13 +706,31 @@ the live seat and the plan. The optional automatic fire commit is on a separate 
       test failed. The rerun passed 568 tests, formatting and both architecture checks.
       Fire-result packets, the window ledger, target solutions and save migration passed
       their separate local checks.
-- [ ] Recheck the MAP tag and ship icon opacity under different live effects. Run 184
-      showed a filled icon and low contrast over the rim. Run 186 matched the reference
-      icon interior and had opaque labels. Verify CAMERA within the real orbit constraint.
-      The current six-page recording does not cover boot, CUT or a manual HOLD.
+- [x] Run 191 reproduced the MAP error from run 184. The ship icon interior and
+      edge both measured 227 in green. The miniature's MAX blend equation remained
+      active when the effects batch was empty. Run 193 restored normal blending after
+      the folds. All 22 settled MAP frames measured 127 inside and the edge measured 227.
+- [x] CAMERA failed the corner and meter checks before the correction. Runs 192 and
+      193 measured 3 px strokes in the 1600 × 900 client. The hull meter begins at
+      (1299, 269). TARGET has a 12 px gap after the cap with the live hull range.
+- [x] Run 193 recorded 959 frames in 59.06 seconds. One manual FIRE produced a bank
+      reply with two shots and two hits. The recording includes boot, acquisition,
+      CUT, restore, POWER, FIRE, HOLD and all six pages. The selected tests, formatting
+      and both architecture checks passed. Checked playback at 1× and 0.25× and
+      decoded the 23.8 second paired export with both audio tracks. Its 60 fps timeline
+      repeats captured frames. The game captured about 18 fps during assembly and
+      15 fps during the reply phase. Matching playback positions cannot establish
+      identical motion at that sampling rate.
+- [ ] Compare assembly and shield onset with uninterrupted shield disclosure. The live
+      return sometimes reads NOT READ and the bubble disappears. The demo retains
+      a shield. Keep the game result authoritative. See the decision list for the
+      limits on camera position, contact labels, readings and individual impact events.
+- [x] Run 194 reached DONE on the primary display at (480, 246) with focus and
+      a 1600 × 900 window. Ship 6 had five contacts. Contact 1 was LOCKED with
+      a DEEP scan of quality 864. No firing or engagement order was active.
 - [ ] Owner review and acceptance remain open.
 
-- [ ] Owner clarification. Compare the presentation of real events, including
+- [x] Owner clarification. Compare the presentation of real events, including
       lock and shot effects, at the moment each happens. Damage, reloads,
       target movement, battle duration and outcomes belong to the game.
       Keep firing inputs independent of rendering and the demo's timers.
