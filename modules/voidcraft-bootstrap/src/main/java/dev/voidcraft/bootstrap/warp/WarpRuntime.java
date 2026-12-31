@@ -2322,8 +2322,16 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 }
             } else {
                 Entity entity = level.getEntity(rider.id());
-                if (entity != null && !entity.isPassenger()) {
+                if (entity != null && entity.isAlive() && !entity.isPassenger()) {
                     entity.teleportTo(at.x(), at.y(), at.z());
+                    if (!before.equals(frame.rotation())) {
+                        var look = ShipCrewCarrier.carriedLook(before, frame.rotation(), entity.getYRot(),
+                                entity.getXRot());
+                        entity.setYRot(look.yaw());
+                        entity.setXRot(look.pitch());
+                        entity.setYHeadRot(look.yaw());
+                        entity.setYBodyRot(look.yaw());
+                    }
                     entity.setDeltaMovement(0, 0, 0);
                 }
             }
@@ -2788,12 +2796,19 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 footing.flatMap(place -> ships.shipKeyForEngine(place.ship())), footing.flatMap(CrewFooting::feet));
     }
 
+    private WarpPassenger supportedPassenger(ServerPlayer player) {
+        WarpPassenger rider = passenger(player);
+        // The engine can see a supporting deck even without a seat or gravity hold.
+        // Consult it before falling back to the wider four-metre warp bubble.
+        return rider.owner().isPresent() ? rider : rider.supportedBy(ships.shipCarrying(player));
+    }
+
     private static WorldPoint positionOf(Entity entity) {
         return new WorldPoint(entity.getX(), entity.getY(), entity.getZ());
     }
 
     private boolean aboard(ServerPlayer player, ShipKey ship, ShipFrame frame, BlockRegion extent) {
-        WarpPassenger rider = passenger(player);
+        WarpPassenger rider = supportedPassenger(player);
         return rider.aboard(ship, extent, rider.local(ship, frame, positionOf(player), player.getEyeHeight()));
     }
 
@@ -2816,7 +2831,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             return riders;
         }
         for (ServerPlayer player : level.players()) {
-            WarpPassenger rider = passenger(player);
+            WarpPassenger rider = supportedPassenger(player);
             ModelPoint local = rider.local(ship.ship(), frame.get(), positionOf(player), player.getEyeHeight());
             if (rider.aboard(ship.ship(), extent.get(), local) && riders.size() < MAX_PLAYERS) {
                 riders.add(new Rider(player.getUUID(), true, player.getGameProfile().getName(), local));
@@ -3574,6 +3589,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             double dy = player.getY() - at.y();
             double dz = player.getZ() - at.z();
             UUID id = player.getUUID();
+            if (!player.isAlive() && supportedPassenger(player).deathOnDeck(ship)) {
+                continue;
+            }
             boolean hidden = hiddenFrom.test(ship, id);
             if (tellsOfEvent(riders.contains(id), dx * dx + dy * dy + dz * dz, hidden, toldOfSpinUp.contains(id))) {
                 if (dev.voidcraft.adapter.fabric.warp.WarpPackets.send(player, event)) {

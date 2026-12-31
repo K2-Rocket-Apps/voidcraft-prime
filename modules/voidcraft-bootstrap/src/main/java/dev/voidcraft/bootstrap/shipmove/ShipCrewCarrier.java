@@ -73,10 +73,12 @@ public final class ShipCrewCarrier {
         player.setDeltaMovement(0, 0, 0);
     }
 
-    record Look(float yaw, float pitch) {
+    /** Facing after a move, in Minecraft degrees. */
+    public record Look(float yaw, float pitch) {
     }
 
-    static Look carriedLook(Rotation from, Rotation to, float yaw, float pitch) {
+    /** Rotate a passenger's facing by the same change of frame as the deck. */
+    public static Look carriedLook(Rotation from, Rotation to, float yaw, float pitch) {
         if (from.equals(to)) {
             return new Look(yaw, pitch);
         }

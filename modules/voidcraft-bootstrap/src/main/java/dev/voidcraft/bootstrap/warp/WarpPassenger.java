@@ -26,11 +26,14 @@ record WarpPassenger(boolean alive, Optional<ShipKey> seat, Optional<ShipKey> he
     }
 
     WarpPassenger supportedBy(Optional<ShipKey> carrier) {
-        return this;
+        if (owner().isPresent() || carrier.isEmpty()) {
+            return this;
+        }
+        return new WarpPassenger(alive, seat, carrier, Optional.empty());
     }
 
     boolean deathOnDeck(ShipKey ship) {
-        return false;
+        return !alive && owner().filter(ship::equals).isPresent();
     }
 
     boolean dismount() {
