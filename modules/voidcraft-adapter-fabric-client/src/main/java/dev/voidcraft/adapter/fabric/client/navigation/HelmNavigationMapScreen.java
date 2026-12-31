@@ -720,7 +720,7 @@ public final class HelmNavigationMapScreen extends Screen {
                 double f = ((t * 0.25 + k * 0.5) % 1.0);
                 double px = a.x() + (b.x() - a.x()) * (k == 0 ? f : 1 - f);
                 double py = a.y() + (b.y() - a.y()) * (k == 0 ? f : 1 - f);
-                StarMapGfx.glow(graphics, px, py, 5, lane.requiredDrive().isPresent() ? 0xFFD8F6 : 0xBFF4FF,
+                StarMapGfx.glow(graphics, px, py, 5, StarMapGfx.mix(colour, 0xFFFFFF, 0.7),
                         0.7 * strength);
             }
             String drive = NavText.laneDrive(lane).toUpperCase(Locale.ROOT);

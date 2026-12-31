@@ -107,6 +107,10 @@ final class SpaceTextures {
                         done.handle((pixels, failure) -> failure).join());
                 return Optional.empty();
             }
+            if (paintingSky != sky || paintingColorSafe != colorSafe) {
+                // She has gone back since it was begun: the picture held is the right one, or its own is next.
+                return backdrop == null ? Optional.empty() : Optional.of(backdrop.getId());
+            }
             if (backdrop != null) {
                 backdrop.close();
             }
