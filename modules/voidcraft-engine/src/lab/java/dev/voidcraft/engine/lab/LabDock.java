@@ -87,6 +87,33 @@ public final class LabDock {
         private record Pair(End left, End right, double push, double cost) {
         }
 
+        /**
+         * A strut gives at a fixed force. Even when the bow could support a level load, fitting every pad at
+         * full force can lever the ship off its lower row. Reduce the stronger moment about the fitted centre.
+         * Left and right already meet in mirrored pairs.
+         */
+        private static List<Strut> balance(List<Strut> pads, double centre) {
+            double above = 0;
+            double below = 0;
+            for (Strut pad : pads) {
+                double moment = pad.push() * (pad.cell().y() + 0.5 - centre);
+                above += Math.max(0, moment);
+                below -= Math.min(0, moment);
+            }
+            List<Strut> level = new ArrayList<>();
+            for (Strut pad : pads) {
+                double arm = pad.cell().y() + 0.5 - centre;
+                double share = 1;
+                if (arm > 0 && above > below) {
+                    share = below / above;
+                } else if (arm < 0 && below > above) {
+                    share = above / below;
+                }
+                level.add(new Strut(pad.cell(), pad.toward(), pad.give(), pad.push() * share, pad.returnSpeed()));
+            }
+            return level;
+        }
+
         List<Strut> supports(double speed, double gearMass) {
             // Pick supports from both sides of the centre of mass. Taking all of a
             // projecting upper deck before trying a lower leg can outweigh the cargo.
@@ -110,7 +137,6 @@ public final class LabDock {
             int nextCheck = 1;
             List<Strut> pads = new ArrayList<>();
             List<int[]> cells = new ArrayList<>();
-            List<Double> pushes = new ArrayList<>();
             double total = mass;
             double mx = mass * x;
             double my = mass * y;
@@ -128,7 +154,6 @@ public final class LabDock {
                     torque += pair.push * (c.y() + 0.5 - y);
                     thrust += pair.push;
                     cells.add(new int[] {c.x(), c.y()});
-                    pushes.add(pair.push);
                     pads.add(new Strut(new BlockCell(c.x(), c.y(), front + 1), BlockFacing.SOUTH, LabFeet.GIVE,
                             pair.push, 0.1));
                 }
@@ -139,9 +164,12 @@ public final class LabDock {
                         && (up < above.size() || down < below.size())) {
                     continue;
                 }
-                if (LabKeel.around(cells, mx / total, my / total)
-                        && LabFeet.GIVE * LabKeel.level(cells, pushes, mx / total, my / total) >= needed) {
-                    return pads;
+                if (LabKeel.around(cells, mx / total, my / total)) {
+                    List<Strut> level = balance(pads, my / total);
+                    List<Double> forces = level.stream().map(Strut::push).toList();
+                    if (LabFeet.GIVE * LabKeel.level(cells, forces, mx / total, my / total) >= needed) {
+                        return level;
+                    }
                 }
                 nextCheck = pads.size() + Math.max(1, pads.size() / 4);
             }
@@ -156,15 +184,7 @@ public final class LabDock {
             return Approach.noseToNose(ship, ship, speed, table);
         }
         List<Strut> pads = bow.supports(speed, table.row(table.number(GEAR, Place.HULL)).kilograms());
-        LabHull.Builder with = LabHull.builder(ship.name());
-        for (int n = 0; n < ship.count(); n++) {
-            BlockCell cell = ship.cell(n);
-            if (ship.plate().contains(cell)) {
-                with.plate(cell.x(), cell.y(), cell.z(), ship.block(n));
-            } else {
-                with.put(cell.x(), cell.y(), cell.z(), ship.block(n));
-            }
-        }
+        LabHull.Builder with = ship.withGear("");
         for (Strut pad : pads) {
             BlockCell cell = pad.cell();
             End behind = bow.tips.get(Bow.key(cell.x(), cell.y()));
