@@ -5676,7 +5676,11 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 // ADR-0171 Amendment 5: an ordinary warp is refused out of the fight either way; an emergency warp
                 // tells the two apart, and only ADR-0121's terminal DESTROYED holds it.
                 combat == ShipCombatStatus.MISSION_KILLED,
-                leg.isEmpty() || kinematics.isEmpty() || linedUp(key, leg.get(), kinematics.get()), cores);
+                leg.isEmpty() || kinematics.isEmpty() || linedUp(key, leg.get(), kinematics.get()), cores,
+                // ADR-0194: the drive each lane needs, read from the charts as they are now (nothing is saved).
+                nav.<WarpFacts.LaneRules>map(n -> lane -> n.catalog().lane(lane)
+                        .flatMap(dev.voidcraft.model.navigation.Lane::requiredDrive))
+                        .orElse(WarpFacts.LaneRules.NONE));
         lastFacts.put(key, facts);
         return facts;
     }

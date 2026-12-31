@@ -204,7 +204,13 @@ public final class Warp {
          * gone; when and where you would catch her is reckoned once she is in her lane. Appended.
          */
         NOT_GONE_YET("she has not gone to warp yet: the catch is reckoned when she goes",
-                "SLIPSTREAM her now and you follow her when she goes");
+                "SLIPSTREAM her now and you follow her when she goes"),
+        /**
+         * ADR-0194: the lane is one only Transwarp flies (the lane to Andromeda), and she is not set to Transwarp or
+         * has no working Transwarp core. Physical: no emergency warp overrides it. Appended.
+         */
+        NEEDS_TRANSWARP("this lane is flown only by Transwarp, with a working Transwarp core",
+                "repair or fit a Transwarp core, and choose Transwarp");
 
         /**
          * ADR-0171 Amendment 5's classification of every restriction: whether an emergency warp overrides it. An
@@ -228,7 +234,7 @@ public final class Warp {
                         NOTHING_TO_RESUME, TOO_LATE, NOT_AUTHORISED, NOTHING_ARMED, NO_FUNCTIONAL_COIL,
                         NOT_LINED_UP, NO_DRIVE_CORE, FACTOR_TOO_HIGH, NO_WARP_READING, LANE_NOT_READ, ALREADY_THERE,
                         NO_INTERCEPT_ROUTE, NOT_FASTER, CATCH_TOO_LATE, SHE_IS_FASTER, AHEAD_OF_HER,
-                        NOT_GONE_YET -> false;
+                        NOT_GONE_YET, NEEDS_TRANSWARP -> false;
             };
         }
 
