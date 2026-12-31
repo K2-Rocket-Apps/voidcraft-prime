@@ -18,6 +18,7 @@ final class TacticalVolley {
     private AimSpec order;
     private Object readiness;
     private boolean waiting;
+    private Picks armed, finished;
     private int refusedBanks;
     private final int[] obstructed = new int[WeaponBank.COUNT];
     private String stop;
@@ -38,26 +39,70 @@ final class TacticalVolley {
     record Progress(int total, int down, int left) {
     }
 
+    // A vanished row is not evidence of damage. Keep only the selected, already disclosed identities.
+    record Picks(AimSpec.Salvo salvo, List<TargetDesk.Part> rows) {
+        static Picks capture(AimSpec.Salvo salvo, List<TargetDesk.Part> parts, List<PowerNetworkReading> networks) {
+            var bus = network(salvo, networks);
+            var rows = parts.stream().filter(part -> selected(salvo, bus, part)).toList();
+            return new Picks(salvo, rows);
+        }
+
+        boolean confirmed(List<TargetDesk.Part> parts, List<PowerNetworkReading> networks) {
+            if (salvo.whole() || rows.isEmpty()) {
+                return false;
+            }
+            var bus = network(salvo, networks);
+            boolean live = false;
+            int index = 0;
+            for (var part : parts) {
+                if (!selected(salvo, bus, part)) {
+                    continue;
+                }
+                if (index >= rows.size() || part.hp() != 0) {
+                    return false;
+                }
+                var old = rows.get(index++);
+                if (old.hp() < 0 || old.cell() == null || !old.cell().equals(part.cell())
+                        || part.index() != old.index() || part.type() != old.type()
+                        || part.function() != old.function()) {
+                    return false;
+                }
+                live |= old.hp() > 0;
+            }
+            return live && index == rows.size();
+        }
+    }
+
+    boolean picksOffline() {
+        return finished != null;
+    }
+
     // Match TargetSolutionService.networkEntries on both the primary mask and the detailed survey.
-    static Progress progress(AimSpec.Salvo salvo, List<TargetDesk.Part> parts, List<PowerNetworkReading> networks) {
-        PowerNetworkReading network = null;
+    static PowerNetworkReading network(AimSpec.Salvo salvo, List<PowerNetworkReading> networks) {
         if (salvo != null && salvo.networkIndex() != 0) {
             for (var bus : networks) {
                 if (bus.index() == salvo.networkIndex() && bus.version() == salvo.networkVersion()) {
-                    network = bus;
-                    break;
+                    return bus;
                 }
             }
-            if (network == null) {
-                return new Progress(0, 0, 0);
-            }
         }
+        return null;
+    }
+
+    static boolean selected(AimSpec.Salvo salvo, PowerNetworkReading network, TargetDesk.Part part) {
+        if (salvo == null || salvo.networkIndex() == 0) {
+            return part.picked(salvo);
+        }
+        return network != null && part.on(network)
+                && (part.type() == SubsystemClass.POWER_PLANT || part.type() == SubsystemClass.POWER_STORAGE
+                || salvo.destroy() && part.type() == SubsystemClass.POWER);
+    }
+
+    static Progress progress(AimSpec.Salvo salvo, List<TargetDesk.Part> parts, List<PowerNetworkReading> networks) {
+        var network = network(salvo, networks);
         int total = 0, down = 0, left = 0;
         for (var part : parts) {
-            boolean selected = network == null ? part.picked(salvo) : part.on(network)
-                    && (part.type() == SubsystemClass.POWER_PLANT || part.type() == SubsystemClass.POWER_STORAGE
-                    || salvo.destroy() && part.type() == SubsystemClass.POWER);
-            if (selected) {
+            if (selected(salvo, network, part)) {
                 total++;
                 down += part.hp() == 0 ? 1 : 0;
                 left += part.hp() > 0 ? 1 : 0;
@@ -82,6 +127,7 @@ final class TacticalVolley {
 
     void hold() {
         order = null;
+        armed = finished = null;
         waiting = false;
         refusedBanks = 0;
         java.util.Arrays.fill(obstructed, 0);
@@ -186,16 +232,28 @@ final class TacticalVolley {
     }
 
     void update(TacticalHoloScreen screen, TacticalHoloFrame f, List<TargetDesk.Part> parts) {
+        if (finished != null && (!sameOrder(screen, f, finished.salvo()) || !freshAnalysis(f, finished.salvo())
+                || !finished.confirmed(parts, TargetDesk.networks(TargetDesk.contact(f))))) {
+            finished = null;
+        }
         if (!(order instanceof AimSpec.Salvo salvo)) {
             return;
         }
-        if (!screen.bound() || !f.seatDesignates() || f.foreignTarget || f.designated.token().value() != token
-                || f.ship.orElse(-1L) != ship || !order.equals(TargetDesk.aim(f))) {
+        if (!sameOrder(screen, f, salvo)) {
             cease("order_changed");
             return;
         }
         if (disableComplete(salvo, outOfFight(f))) {
             cease("cant_fight_now");
+            return;
+        }
+        var networks = TargetDesk.networks(TargetDesk.contact(f));
+        var progress = progress(salvo, parts, networks);
+        int left = progress.left();
+        if (left == 0 && armed != null && freshAnalysis(f, salvo) && armed.confirmed(parts, networks)) {
+            var confirmed = armed;
+            cease("picks_offline");
+            finished = confirmed;
             return;
         }
         if (f.lock != LockState.LOCKED) {
@@ -213,8 +271,14 @@ final class TacticalVolley {
         if (report == Report.WAIT) {
             return;
         }
-        int left = progress(salvo, parts, TargetDesk.networks(TargetDesk.contact(f))).left();
         if (left == 0) {
+            // A disabled component may still be a valid DESTROY target. Only an explicit
+            // FIRE may send one more salvo. Zero health cannot confirm structural removal.
+            if (armed == null && canFinish(salvo, progress) && freshAnalysis(f, salvo) && ready(f)) {
+                hold();
+                screen.send(TacticalBankButtons.FIRE_ALL_BEARING);
+                return;
+            }
             cease("no_live_parts");
             return;
         }
@@ -243,10 +307,32 @@ final class TacticalVolley {
             return;
         }
         sequence = latest(f);
+        if (armed == null && !salvo.whole()) {
+            armed = Picks.capture(salvo, parts, networks);
+        }
         readiness = f.readiness.orElse(null);
         requested = f.nowMs;
         waiting = true;
         next = requested + (salvo.whole() && !salvo.destroy() ? 170 : Math.max(70, Math.round(170 - .8 * left)));
         screen.send(TacticalBankButtons.FIRE_ALL_BEARING);
+    }
+
+    private boolean sameOrder(TacticalHoloScreen screen, TacticalHoloFrame f, AimSpec.Salvo salvo) {
+        return screen.bound() && f.seatDesignates() && !f.foreignTarget && f.designated.token().value() == token
+                && f.ship.orElse(-1L) == ship && salvo.equals(TargetDesk.aim(f));
+    }
+
+    static boolean canFinish(AimSpec.Salvo salvo, Progress progress) {
+        return !salvo.whole() && salvo.destroy() && progress.total() > 0 && progress.down() == progress.total();
+    }
+
+    private boolean freshAnalysis(TacticalHoloFrame f, AimSpec.Salvo salvo) {
+        var report = TargetDesk.contact(f);
+        return report != null && report.tier() == ScanTier.DEEP && freshness(f.reportHeldTicks) == Report.CURRENT
+                && (salvo.mapVersion() == 0 || salvo.mapVersion() == TargetDesk.version(f))
+                && f.science.flatMap(r -> r.solution()).filter(s -> s.contact().equals(f.designated.token())
+                        && s.tier() == ScanTier.DEEP).isPresent()
+                && TacticalReveal.current(token, report.token().value(), report.state(), report.ageTicks(),
+                        f.reportHeldTicks);
     }
 }

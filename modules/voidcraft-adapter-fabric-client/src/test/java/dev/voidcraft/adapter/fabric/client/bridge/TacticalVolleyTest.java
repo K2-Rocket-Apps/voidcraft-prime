@@ -7,6 +7,7 @@ import dev.voidcraft.model.firecontrol.BankSector;
 import dev.voidcraft.model.firecontrol.SalvoCount;
 import dev.voidcraft.model.firecontrol.SalvoResult;
 import dev.voidcraft.model.firecontrol.WeaponBank;
+import dev.voidcraft.model.sensor.DisclosedValue;
 import dev.voidcraft.model.sensor.PowerNetworkReading;
 import dev.voidcraft.model.sensor.SubsystemClass;
 import dev.voidcraft.model.targeting.AimSpec;
@@ -16,6 +17,57 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class TacticalVolleyTest {
+    @Test
+    void aPartialOrderOnlyFinishesOnConfirmedZeroForTheSameSelectedCells() {
+        var order = AimSpec.Salvo.panel(TargetGroup.WEAPONS, null);
+        var gun = SubsystemClass.WEAPON;
+        var a = new DisclosedValue.Vector(1, 2, 3, 1);
+        var b = new DisclosedValue.Vector(1, 2, 4, 1);
+        var one = new TargetDesk.Part(0, gun, 38, a);
+        var two = new TargetDesk.Part(1, gun, 100, b);
+        var off = new TargetDesk.Part(0, gun, 0, a);
+        var out = new TargetDesk.Part(1, gun, 0, b);
+        var picks = TacticalVolley.Picks.capture(order, List.of(one, two), List.of());
+        assertEquals(true, picks.confirmed(List.of(off, out), List.of()));
+        assertEquals(false, picks.confirmed(List.of(one, out), List.of()));
+        assertEquals(false, picks.confirmed(List.of(off), List.of()));
+        assertEquals(false, picks.confirmed(List.of(off, new TargetDesk.Part(1, gun, -1, b)), List.of()));
+        assertEquals(false, picks.confirmed(List.of(off, new TargetDesk.Part(1, gun, 0, a)), List.of()));
+        assertEquals(false, picks.confirmed(List.of(off, out, new TargetDesk.Part(2, gun, 80, a)), List.of()));
+        var empty = TacticalVolley.Picks.capture(order, List.of(off, out), List.of());
+        assertEquals(false, empty.confirmed(List.of(off, out), List.of()));
+        var whole = TacticalVolley.Picks.capture(new AimSpec.Salvo(AimSpec.Salvo.SHIP), List.of(one), List.of());
+        assertEquals(false, whole.confirmed(List.of(off), List.of()));
+    }
+
+    @Test
+    void offlineRequiresTheOriginalBusRevisionAndMembership() {
+        var bus = new PowerNetworkReading(2, 17, 1);
+        var order = AimSpec.Salvo.network(2, 17, false, false);
+        var cell = new DisclosedValue.Vector(1, 2, 3, 1);
+        var plant = SubsystemClass.POWER_PLANT;
+        var live = List.of(new TargetDesk.Part(0, plant, 1, cell));
+        var down = List.of(new TargetDesk.Part(0, plant, 0, cell));
+        var picks = TacticalVolley.Picks.capture(order, live, List.of(bus));
+        assertEquals(true, picks.confirmed(down, List.of(bus)));
+        assertEquals(false, picks.confirmed(down, List.of(new PowerNetworkReading(2, 18, 1))));
+        assertEquals(false, picks.confirmed(down, List.of(new PowerNetworkReading(2, 17, 2))));
+        assertEquals(false, picks.confirmed(down, List.of()));
+    }
+
+    @Test
+    void onlyAnExplicitDestroyOrderCanHitAnAlreadyOfflineSet() {
+        var disable = AimSpec.Salvo.panel(TargetGroup.WEAPONS, null);
+        var destroy = new AimSpec.Salvo(disable.argument() | AimSpec.Salvo.DESTROY);
+        var whole = new AimSpec.Salvo(AimSpec.Salvo.SHIP | AimSpec.Salvo.DESTROY);
+        var offline = new TacticalVolley.Progress(2, 2, 0);
+        assertEquals(true, TacticalVolley.canFinish(destroy, offline));
+        assertEquals(false, TacticalVolley.canFinish(disable, offline));
+        assertEquals(false, TacticalVolley.canFinish(whole, offline));
+        assertEquals(false, TacticalVolley.canFinish(destroy, new TacticalVolley.Progress(0, 0, 0)));
+        assertEquals(false, TacticalVolley.canFinish(destroy, new TacticalVolley.Progress(2, 1, 0)));
+    }
+
     @Test
     void movingToTheNextReactorWaitsForTheClearArrayEvenWhenTheOtherSeesOwnHull() {
         var phaser = new WeaponBank(BankFamily.PHASER, BankSector.BOW);

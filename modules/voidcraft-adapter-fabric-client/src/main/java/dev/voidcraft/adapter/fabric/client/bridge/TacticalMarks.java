@@ -266,11 +266,11 @@ final class TacticalMarks {
         }
         if (firing) {
             if (current != null) {
-                combat(current, true, -1, false);
+                combat(current, -1, Mode.FIRING);
             }
         } else {
             if (order.whole()) {
-                combat(null, false, wholeHealth(parts), false);
+                combat(null, wholeHealth(parts), Mode.WHOLE);
             } else {
                 boolean visible = track(count == 1 ? pins.get(0) : null, false);
                 if (!screen.boxMode && screen.tab < 2 && (count > 1 || visible)) {
@@ -293,14 +293,18 @@ final class TacticalMarks {
         return known == 0 ? -1 : (double) live / known;
     }
 
-    void finish(List<TargetDesk.Part> parts, double elapsed) {
+    void finish(List<TargetDesk.Part> parts, double elapsed, boolean picksOffline) {
         frame.stopFiring();
         if (pins.isEmpty()) {
             return;
         }
         double alpha = glass.p.alpha;
         glass.p.alpha *= 1 - clamp((elapsed - 1.6) / .6);
-        combat(null, false, wholeHealth(parts), true);
+        if (picksOffline) {
+            combat(pins.size() == 1 ? pins.get(0) : null, 0, Mode.PICKS_OFFLINE);
+        } else {
+            combat(null, wholeHealth(parts), Mode.DISABLED);
+        }
         glass.p.alpha = alpha;
     }
 
@@ -330,7 +334,13 @@ final class TacticalMarks {
         return true;
     }
 
-    private void combat(Pin focus, boolean firing, double ratio, boolean finished) {
+    private enum Mode {
+        WHOLE, FIRING, DISABLED, PICKS_OFFLINE
+    }
+
+    private void combat(Pin focus, double ratio, Mode mode) {
+        boolean firing = mode == Mode.FIRING;
+        boolean finished = mode == Mode.DISABLED || mode == Mode.PICKS_OFFLINE;
         if (!track(focus, firing)) {
             return;
         }
@@ -360,7 +370,15 @@ final class TacticalMarks {
         if (finished) {
             // Leave one line below the completion banner and the fading picture-in-picture.
             double below = Math.max(area.y() + area.h() * .4 + 16 * unit, area.y() + 110 * unit);
-            wholeCaption(ratio, x, Math.max(y, below + h + 8 * unit), w, h);
+            double line = Math.max(y, below + h + 8 * unit);
+            if (mode == Mode.PICKS_OFFLINE) {
+                String label = focus != null ? focus.name()
+                        : net.minecraft.network.chat.Component.translatable("voidcraft.tactical.bridge.picks_offline")
+                                .getString();
+                caption(label, ratio, x, line, w, h, GOLD, false);
+            } else {
+                wholeCaption(ratio, x, line, w, h);
+            }
             return;
         }
         if (focus != null) {

@@ -687,6 +687,16 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
 
 ## Current handover
 
+- [ ] Verify partial Disable in TacticalVolleyTest and in the paired fight.
+      Check the last hit, 1.6 s gold frame plus 0.6 s fade, cue, inset and
+      follow-up keys. Repeat with a replaced contact, withdrawn row, changed
+      power network and stale survey. Only a current DEEP report showing
+      zero health on the original selection can show PICKS OFFLINE.
+      The demo uses a 45% threshold. The server treats zero as offline and
+      does not confirm destruction from a missing cell. Follow-up choices
+      set the next aim and currently require FIRE after server acknowledgement.
+      A fresh Destroy order on an offline selection permits one explicit salvo.
+
 - [ ] Run FireResultPacketTest and compare a mixed salvo and a delayed
       launcher hit arriving between draws. Check all the visible flashes,
       the camera response, the log and each sound against the delivered

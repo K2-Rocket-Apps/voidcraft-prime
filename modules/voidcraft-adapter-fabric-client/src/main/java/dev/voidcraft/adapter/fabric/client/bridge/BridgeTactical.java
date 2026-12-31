@@ -310,7 +310,7 @@ final class BridgeTactical {
             return null;
         }
         if (selection != null) {
-            if (TacticalVolley.disableComplete(selection, outOfFight())) {
+            if (volley.picksOffline() || TacticalVolley.disableComplete(selection, outOfFight())) {
                 return null;
             }
             return volley.ready(f) ? () -> volley.toggle(screen, f, parts) : null;
@@ -430,11 +430,13 @@ final class BridgeTactical {
         }
         table.firing = volley.active();
         table.fixed = eyes[page.ordinal()] != 0;
-        boolean completed = wasFiring && !volley.active() && "cant_fight_now".equals(volley.stoppedBy());
+        targetTable.picksOffline = volley.picksOffline();
+        boolean completed = wasFiring && !volley.active()
+                && (targetTable.picksOffline || "cant_fight_now".equals(volley.stoppedBy()));
         if (!screen.bound() || f.ship.orElse(-1L) != focusShip) {
             targetTable.reveal.clear();
         }
-        updateInset(completed || wasFiring && !volley.active() && "no_live_parts".equals(volley.stoppedBy()));
+        updateInset(completed);
         if (screen.bound()) {
             cues.tick(f, selection, parts, volley.active(), completed, targetTable.reveal);
         } else {
@@ -451,7 +453,7 @@ final class BridgeTactical {
         }
         if (completed) {
             targetTable.completedAt = f.nowMs;
-            announce(t("cant_fight_now"), GOLD, true);
+            announce(t(targetTable.picksOffline ? "picks_offline" : "cant_fight_now"), GOLD, true);
         } else if (wasFiring && !volley.active() && volley.stoppedBy() != null
                 && screen.bound() && f.seatDesignates()) {
             if ("scan_expired".equals(volley.stoppedBy())) {
@@ -1867,7 +1869,9 @@ final class BridgeTactical {
         boolean out = live && outOfFight();
         boolean disabled = !volley.active() && !engaged() && !confirm
                 && (selection == null ? out : TacticalVolley.disableComplete(selection, out));
-        int y = disabled ? heading(t("cant_fight_now"), t("out_of_fight"), GREEN) : heading(title, sub);
+        boolean done = live && selection != null && !confirm && volley.picksOffline();
+        int y = disabled ? heading(t("cant_fight_now"), t("out_of_fight"), GREEN)
+                : done ? heading(t("picks_offline"), partProgress(), GREEN) : heading(title, sub);
         if (live && parts.isEmpty()) {
             int start = b.right() - g.u(50);
             g.fill(start, b.y() + g.u(5), g.u(50), g.u(4), CYAN, .17);
@@ -1942,8 +1946,12 @@ final class BridgeTactical {
             enemy(b, y + g.u(39));
             return;
         }
-        if (disabled) {
-            afterDisable(y);
+        if (disabled || done) {
+            if (disabled) {
+                afterDisable(y);
+            } else {
+                afterPicks(y);
+            }
             enemy(b, y + g.u(63));
             return;
         }
@@ -1967,6 +1975,35 @@ final class BridgeTactical {
         g.fire(new Box(b.x(), y, b.w(), g.u(31)), t(engaged() ? "hold_fire" : "fire"), fire(), engaged());
         y += g.u(39);
         enemy(b, y);
+    }
+
+    private static final List<TargetGroup> FOLLOW_UP = List.of(TargetGroup.WEAPONS, TargetGroup.PROPULSION,
+            TargetGroup.POWER, TargetGroup.SHIELDS);
+
+    private void afterPicks(int y) {
+        var next = FOLLOW_UP.stream().filter(group -> count(group, true) > 0).findFirst().orElse(null);
+        int slot = next == null ? TargetGroup.WEAPONS.ordinal() : next.ordinal();
+        // Let the server acknowledge the new aim before the operator can fire on it.
+        g.pictured(cell(b, 0, 2, y, g.u(34)), BridgeIcon.GROUP[slot],
+                next == null ? t("no_live_parts") : t("now_her") + " " + panelName(next), SYSTEM[slot], true,
+                next == null ? null : () -> {
+                    screen.tab = 0;
+                    screen.boxMode = false;
+                    screen.submitSet(f.designated.token().value(), AimSpec.Salvo.panel(next, selection).argument());
+                }, true);
+        g.pictured(cell(b, 1, 2, y, g.u(34)), BridgeIcon.SHIP,
+                upper(Component.translatable("voidcraft.tactical.holo.whole_ship")), RED, true, () -> {
+                    screen.tab = 4;
+                    screen.boxMode = false;
+                    screen.send(TacticalAimButtons.WHOLE);
+                }, true);
+        y += g.u(37);
+        if (!selection.destroy()) {
+            g.pictured(cell(b, 0, 2, y, g.u(17)), BridgeIcon.FIRE, t("destroy_it"), RED, false,
+                    send(TacticalAimButtons.DESTROY), false);
+        }
+        var clear = selection.destroy() ? new Box(b.x(), y, b.w(), g.u(17)) : cell(b, 1, 2, y, g.u(17));
+        g.pictured(clear, BridgeIcon.NO, t("pick_again"), CYAN, false, send(TacticalAimButtons.CENTRE), false);
     }
 
     private void afterDisable(int y) {

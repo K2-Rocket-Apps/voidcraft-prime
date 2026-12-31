@@ -38,6 +38,7 @@ final class BridgeTable {
     int windowMask;
     int selectedFace;
     boolean firing;
+    boolean picksOffline;
     boolean outOfFight;
     long completedAt = -1;
     private double dim;
@@ -1259,6 +1260,9 @@ final class BridgeTable {
         AimSpec.Salvo salvo = TargetDesk.aim(f) instanceof AimSpec.Salvo selected ? selected : null;
         var networks = TargetDesk.networks(TargetDesk.contact(f));
         marks.begin(g, area, screen.focusAt);
+        boolean done = picksOffline && !firing && salvo != null && !salvo.whole();
+        boolean fading = completedAt >= screen.focusAt && f.nowMs - completedAt < 2200;
+        var selectedBusReading = done ? TacticalVolley.network(salvo, networks) : null;
         boolean motion = !f.config.motionReduced();
         int focused = firing ? TargetDesk.focused(f, parts) : -1;
         for (var part : parts) {
@@ -1365,8 +1369,9 @@ final class BridgeTable {
                 }
                 cube(marker.x(), marker.y(), marker.z(), radius, rgb, alpha, kind);
             }
-            if (picked && TacticalMarks.keepPin(part.hp(), part.index(), focused,
-                    f.lock == dev.voidcraft.model.lock.LockState.LOCKED)) {
+            if (done ? fading && TacticalVolley.selected(salvo, selectedBusReading, part)
+                    : picked && TacticalMarks.keepPin(part.hp(), part.index(), focused,
+                            f.lock == dev.voidcraft.model.lock.LockState.LOCKED)) {
                 marks.add(part, x, y, pixels, stern);
             }
         }
@@ -1377,9 +1382,9 @@ final class BridgeTable {
         if (!firing && !outOfFight && salvo != null && salvo.whole() && project(0, 0, 0, a)) {
             marks.whole(a[0], a[1], a[3]);
         }
-        if (finished) {
-            if (completedAt >= screen.focusAt && f.nowMs - completedAt < 2200) {
-                marks.finish(parts, (f.nowMs - completedAt) * .001);
+        if (finished || done) {
+            if (fading) {
+                marks.finish(parts, (f.nowMs - completedAt) * .001, done);
             }
         } else {
             marks.draw(screen, salvo, firing, focused, parts);
