@@ -687,6 +687,15 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
 
 ## Current handover
 
+- [ ] Verify the Tactical lock and tags in motion. Compare the first 340 ms
+      of corner rotation, the 300–620 ms rim, the 350 ms line from the last
+      visible position and the group labels against Tac.marks and Tags.draw.
+      Check a delayed next solution, a revoked cell, a dropped lock, a cut
+      through the focus and reduced motion. The gap must show no firing
+      reticle. Check that the label stays clear of the shot inset and assessment.
+      Source math checks covered 6,318 beam samples and 474 label fits.
+      Compilation, the new regression tests and paired video are still pending.
+
 - [ ] Run TacticalSegmentTest and TacticalHoloWordsTest. Verify the
       voxel shader in Minecraft at the first reveal, during a sweep
       and after a disclosure is removed. Compare how long each frame

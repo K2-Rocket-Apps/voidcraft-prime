@@ -4,6 +4,7 @@ import static dev.voidcraft.adapter.fabric.client.bridge.BridgeGlass.*;
 
 import dev.voidcraft.client.tactical.holo.HoloLayout.Box;
 import dev.voidcraft.model.lock.LockState;
+import dev.voidcraft.model.sensor.DisclosedValue.Vector;
 import dev.voidcraft.model.targeting.AimSpec;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -16,6 +17,15 @@ final class TacticalMarks {
     private record Pin(TargetDesk.Part part, double x, double y, double pixels, double stern) {
         String name() {
             return part.name().getString().toUpperCase(Locale.ROOT);
+        }
+
+        String tagName() {
+            return switch (part.type()) {
+                case SHIELD_EMITTER -> TargetDesk.word("tag.emitter").getString().toUpperCase(Locale.ROOT);
+                case POINT_DEFENSE -> TargetDesk.word("tag.gun").getString().toUpperCase(Locale.ROOT);
+                case LIFE_SUPPORT -> TargetDesk.word("tag.air").getString().toUpperCase(Locale.ROOT);
+                default -> name();
+            };
         }
     }
 
@@ -38,9 +48,51 @@ final class TacticalMarks {
     static final class LockFrame {
         private final Spring sx = new Spring(), sy = new Spring(), sw = new Spring(), sh = new Spring();
         private boolean ready;
+        private Vector lead, source;
+        private long confirmed, jumped;
+        private double fromX, fromY;
 
         void clear() {
             ready = false;
+            stopFiring();
+        }
+
+        void stopFiring() {
+            lead = null;
+            source = null;
+        }
+
+        // Validate both ends even on frames with no projected pins.
+        void validate(List<TargetDesk.Part> parts, long now, boolean locked) {
+            if (!locked || lead != null && !canBridge(lead, parts, now - confirmed, true)) {
+                clear();
+            } else if (source != null && !canBridge(source, parts, now - jumped, true)) {
+                source = null;
+            }
+        }
+
+        void confirm(Vector cell, long now) {
+            if (ready && lead != null && !lead.equals(cell)) {
+                fromX = x();
+                fromY = y();
+                source = lead;
+                jumped = now;
+            }
+            lead = cell;
+            confirmed = now;
+        }
+
+        double fromX() {
+            return fromX;
+        }
+
+        double fromY() {
+            return fromY;
+        }
+
+        double beamAlpha(long now) {
+            long elapsed = now - jumped;
+            return source == null || elapsed < 0 || elapsed >= 350 ? 0 : .8 * (1 - elapsed / 350.);
         }
 
         void follow(double x, double y, double w, double h, double dt, boolean reduced) {
@@ -74,9 +126,8 @@ final class TacticalMarks {
     private final double[] tagYs = new double[6], tagXs = new double[6];
     private BridgeGlass glass;
     private Box area;
-    private double unit, age, dt, previousX, previousY, war;
-    private long set = -1, last, confirmed, jumped = -10000;
-    private dev.voidcraft.model.sensor.DisclosedValue.Vector lead;
+    private double unit, age, dt, war;
+    private long set = -1, last;
     private boolean reduced, fresh;
 
     void begin(BridgeGlass g, Box area, long at) {
@@ -89,13 +140,11 @@ final class TacticalMarks {
         if (fresh) {
             set = at;
             frame.clear();
-            jumped = -10000;
-            lead = null;
             java.util.Arrays.fill(tagYs, Double.NaN);
             java.util.Arrays.fill(tagXs, Double.NaN);
         }
         age = reduced ? 10 : (g.f.nowMs - set) * .001;
-        dt = Math.min(.05, Math.max(0, (g.f.nowMs - last) * .001));
+        dt = Math.min(.1, Math.max(0, (g.f.nowMs - last) * .001));
         last = g.f.nowMs;
     }
 
@@ -105,8 +154,7 @@ final class TacticalMarks {
         return health != 0 || locked && slot == focus;
     }
 
-    static boolean canBridge(dev.voidcraft.model.sensor.DisclosedValue.Vector cell,
-            List<TargetDesk.Part> parts, long elapsed, boolean locked) {
+    static boolean canBridge(Vector cell, List<TargetDesk.Part> parts, long elapsed, boolean locked) {
         if (!locked || cell == null || elapsed < 0 || elapsed >= 350) {
             return false;
         }
@@ -136,19 +184,24 @@ final class TacticalMarks {
         for (int i = -1; i <= 1; i += 2) {
             for (int j = -1; j <= 1; j += 2) {
                 double a = x + i * radius, b = y + j * radius;
-                glass.p.line(a, b - j * gap, a, b - j * cut, colour, alpha, width * unit);
-                glass.p.line(a, b - j * cut, a - i * cut, b, colour, alpha, width * unit);
-                glass.p.line(a - i * cut, b, a - i * gap, b, colour, alpha, width * unit);
+                glass.stroke(a, b - j * gap, a, b - j * cut, width * unit, colour, alpha);
+                glass.stroke(a, b - j * cut, a - i * cut, b, width * unit, colour, alpha);
+                glass.stroke(a - i * cut, b, a - i * gap, b, width * unit, colour, alpha);
             }
         }
     }
 
     private void arc(double x, double y, double r, double start, double length, int rgb, double strength, double w) {
-        int steps = Math.max(1, (int) Math.ceil(length * 16));
-        for (int i = 0; i < steps; i++) {
-            double a = start + i * length / steps, b = start + (i + 1) * length / steps;
-            glass.p.line(x + r * Math.cos(a), y + r * Math.sin(a), x + r * Math.cos(b), y + r * Math.sin(b),
-                    rgb, strength, w * unit);
+        double density = Math.max(10, Math.min(64, r / unit * 1.6));
+        int steps = Math.max(3, (int) Math.ceil(Math.abs(length) * density / 6.2831853 * 1.3));
+        double inner = r - w * unit / 2, outer = r + w * unit / 2;
+        double c = Math.cos(start), s = Math.sin(start);
+        for (int i = 1; i <= steps; i++) {
+            double angle = start + i * length / steps, u = Math.cos(angle), v = Math.sin(angle);
+            glass.p.quad(x + c * inner, y + s * inner, x + c * outer, y + s * outer,
+                    x + u * outer, y + v * outer, x + u * inner, y + v * inner, rgb, strength);
+            c = u;
+            s = v;
         }
     }
 
@@ -156,69 +209,70 @@ final class TacticalMarks {
         double r = Math.min(area.w() * .40, Math.min(area.h() * .36, 1.95 * .42 * pixels));
         corners(x, y, r * slam(age), PICK, 1, 1.1, .28);
         for (int i = 0; i < 48; i++) {
-            arc(x, y, r * 1.12, glass.time * .5 + i * Math.PI / 24, .7 * Math.PI / 24, PICK, .75, 1.1);
+            arc(x, y, r * 1.12, glass.time * .5 + i * 6.2832 / 48, .7 * 6.2832 / 48, PICK, .75, 1.1);
         }
         for (int i = 0; i < 2; i++) {
-            arc(x, y, r * 1.2, -glass.time * .7 + i * Math.PI, 1.1, PICK, .6, .7);
+            arc(x, y, r * 1.2, -glass.time * .7 + i * 3.1416, 1.1, PICK, .6, .7);
         }
         for (int i = 0; i < 4; i++) {
-            double a = (i + .5) * Math.PI * .5, u = Math.cos(a), v = Math.sin(a);
+            double a = i * 1.5708 + .7854, u = Math.cos(a), v = Math.sin(a);
             double px = x + u * r * 1.2, py = y + v * r * 1.2, z = 5.6 * unit;
-            glass.p.line(px + u * z - v * z * .8, py + v * z + u * z * .8, px, py, PICK, 1, .8 * unit);
-            glass.p.line(px, py, px + u * z + v * z * .8, py + v * z - u * z * .8, PICK, 1, .8 * unit);
+            glass.stroke(px + u * z - v * z * .8, py + v * z + u * z * .8, px, py, .8 * unit, PICK, 1);
+            glass.stroke(px, py, px + u * z + v * z * .8, py + v * z - u * z * .8, .8 * unit, PICK, 1);
         }
         double ripple = (age - .1) / .42;
         if (ripple >= 0 && ripple < 1 && !glass.f.config.flashReduced()) {
-            glass.p.ring(x, y, r * (1.4 + ripple * .5), WHITE, .9 * (1 - ripple), 1.4 * unit);
-            glass.p.ring(x, y, r * (1.4 + ripple * .9), PICK, .5 * (1 - ripple), .9 * unit);
+            arc(x, y, r * (1.4 + ripple * .5), 0, 6.2832, WHITE, .9 * (1 - ripple), 1.4);
+            arc(x, y, r * (1.4 + ripple * .9), 0, 6.2832, PICK, .5 * (1 - ripple), .9);
         }
     }
 
     void draw(TacticalHoloScreen screen, AimSpec.Salvo order, boolean firing, int index, List<TargetDesk.Part> parts) {
-        if (pins.isEmpty() || order == null) {
+        if (order == null || pins.isEmpty() && !firing) {
             frame.clear();
-            jumped = -10000;
-            lead = null;
             return;
         }
         var f = glass.f;
+        boolean locked = false;
+        if (firing) {
+            var contact = TargetDesk.contact(f);
+            locked = f.lock == LockState.LOCKED && contact != null
+                    && TacticalReveal.current(f.designated.token().value(), contact.token().value(),
+                            contact.state(), contact.ageTicks(), f.reportHeldTicks);
+            frame.validate(parts, last, locked && !reduced);
+        } else {
+            frame.stopFiring();
+        }
         Pin current = null;
         int count = pins.size();
-        double base = count > 90 ? 2.8 : count > 30 ? 3.9 : 5.6;
+        double base = count > 260 ? 2.4 : count > 90 ? 2.8 : count > 30 ? 3.9 : 5.6;
+        int stride = Math.max(1, (count + 259) / 260), ordinal = 0;
         war += ((firing ? .4 : 1) - war) * (reduced || fresh ? 1 : 1 - Math.exp(-8 * dt));
         for (Pin pin : pins) {
-            if (firing && f.lock == LockState.LOCKED && pin.part.index() == index) {
+            if (locked && pin.part.index() == index) {
                 current = pin;
                 continue;
             }
             double t = age - .32 * pin.stern;
-            if (t < 0) {
+            if (pin.part.hp() == 0 || ordinal++ % stride != 0 || t < 0) {
                 continue;
             }
             double r = Math.max(base * unit, pin.pixels * (count > 90 ? .62 : .82));
             boolean flash = t < .3 && !f.config.flashReduced();
             corners(pin.x, pin.y, r * slam(t), flash ? WHITE : PICK, (count > 90 ? .7 : .95) * war, .72, .55);
-            if (flash && t < .22) {
-                glass.p.ring(pin.x, pin.y, r * (1.2 + t * 9), WHITE, .5 * (1 - t / .22), .6 * unit);
+            if (flash && t < .22 && stride < 3) {
+                arc(pin.x, pin.y, r * (1.2 + t * 9), 0, 6.2832, WHITE, .5 * (1 - t / .22), .6);
             }
         }
         if (firing) {
             if (current != null) {
-                confirmed = last;
                 combat(current, true, -1, false);
-            } else if (!canBridge(lead, parts, last - confirmed, f.lock == LockState.LOCKED)) {
-                // No reticle is drawn during a gap, even when the previous endpoint is still known.
-                frame.clear();
-                jumped = -10000;
-                lead = null;
             }
         } else {
-            lead = null;
-            jumped = -10000;
             if (order.whole()) {
                 combat(null, false, wholeHealth(parts), false);
             } else {
-                boolean visible = track(count == 1 ? pins.get(0) : null);
+                boolean visible = track(count == 1 ? pins.get(0) : null, false);
                 if (!screen.boxMode && screen.tab < 2 && (count > 1 || visible)) {
                     labels(screen, order);
                 } else if (count == 1 && visible && !screen.boxMode) {
@@ -240,6 +294,7 @@ final class TacticalMarks {
     }
 
     void finish(List<TargetDesk.Part> parts, double elapsed) {
+        frame.stopFiring();
         if (pins.isEmpty()) {
             return;
         }
@@ -249,7 +304,7 @@ final class TacticalMarks {
         glass.p.alpha = alpha;
     }
 
-    private boolean track(Pin focus) {
+    private boolean track(Pin focus, boolean firing) {
         double x0 = Double.MAX_VALUE, y0 = Double.MAX_VALUE, x1 = -Double.MAX_VALUE, y1 = -Double.MAX_VALUE;
         for (Pin pin : pins) {
             if (focus != null && pin != focus) {
@@ -268,21 +323,17 @@ final class TacticalMarks {
         if (x1 - x0 < 12 * unit || y1 - y0 < 8 * unit) {
             return false;
         }
-        var cell = focus == null ? null : focus.part.cell();
-        if (cell != null && lead != null && !cell.equals(lead) && !reduced) {
-            previousX = frame.x();
-            previousY = frame.y();
-            jumped = last;
+        if (firing && focus != null && !reduced) {
+            frame.confirm(focus.part.cell(), last);
         }
         frame.follow((x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2, dt, reduced);
         return true;
     }
 
     private void combat(Pin focus, boolean firing, double ratio, boolean finished) {
-        if (!track(focus)) {
+        if (!track(focus, firing)) {
             return;
         }
-        lead = focus == null ? null : focus.part.cell();
         double x = frame.x(), y = frame.y(), w = frame.width(), h = frame.height();
         if (!firing && !finished) {
             wholeCaption(ratio, x, y, w, h);
@@ -297,15 +348,14 @@ final class TacticalMarks {
             int a = (i & 1) == 0 ? -1 : 1, b = (i & 2) == 0 ? -1 : 1;
             double px = x + a * (w + far) * co - b * (h + far) * si;
             double py = y + a * (w + far) * si + b * (h + far) * co;
-            glass.p.line(px, py, px - a * length * co, py - a * length * si, rgb, clamp(age / .08), 1.5 * unit);
-            glass.p.line(px, py, px + b * length * si, py - b * length * co, rgb, clamp(age / .08), 1.5 * unit);
+            glass.beam(px, py, px - a * length * co, py - a * length * si, 1.5, rgb, clamp(age / .08));
+            glass.beam(px, py, px + b * length * si, py - b * length * co, 1.5, rgb, clamp(age / .08));
         }
         if (!reduced && !glass.f.config.flashReduced() && age > .30 && age < .62) {
             double q = (age - .30) / .32;
             double l = x - w - q * 9 * unit, r = x + w + q * 9 * unit, t = y - h - q * 9 * unit;
-            double b = y + h + q * 9 * unit, cut = 5 * unit;
-            glass.p.outline(new double[] {l + cut, t, r, t, r, b - cut, r - cut, b, l, b, l, t + cut},
-                    6, WHITE, .9 * (1 - q), 1.4 * unit);
+            double b = y + h + q * 9 * unit, cut = Math.min(5 * unit, Math.min(r - l, b - t) / 2);
+            glass.rim(l, t, r - l, b - t, cut, WHITE, .9 * (1 - q), 1.4 * unit);
         }
         if (finished) {
             // Leave one line below the completion banner and the fading picture-in-picture.
@@ -315,12 +365,13 @@ final class TacticalMarks {
         }
         if (focus != null) {
             for (int i = 0; i < 2; i++) {
-                arc(x, y, Math.min(w, h) * .62, glass.time * 2 + i * Math.PI, 1.7, rgb, .9, .9);
+                arc(x, y, Math.min(w, h) * .62, glass.time * 2 + i * 3.14, 1.7, rgb, .9, .9);
             }
             glass.fill(x - .7 * unit, y - .7 * unit, 1.4 * unit, 1.4 * unit, WHITE, 1);
         }
-        if (last - jumped < 350) {
-            glass.p.line(previousX, previousY, x, y, rgb, .8 * (1 - (last - jumped) / 350.0), unit);
+        double beam = frame.beamAlpha(last);
+        if (beam > 0) {
+            glass.beam(frame.fromX(), frame.fromY(), x, y, 1, rgb, beam);
         }
         if (focus != null) {
             single(focus, x, y, w, h, rgb, true);
@@ -331,7 +382,7 @@ final class TacticalMarks {
         final java.util.BitSet members = new java.util.BitSet();
         double x, y, u, v, w;
         Pin nearest;
-        String name;
+        String name, label;
         int slot;
 
         Cluster(Pin pin) {
@@ -339,7 +390,7 @@ final class TacticalMarks {
             x = pin.x;
             y = pin.y;
             nearest = pin;
-            name = pin.name();
+            name = pin.tagName();
             u = pin.part.cell().x();
             v = pin.part.cell().y();
             w = pin.part.cell().z();
@@ -361,8 +412,24 @@ final class TacticalMarks {
         }
 
         String caption() {
-            return members.cardinality() == 1 ? name : name + " X" + members.cardinality();
+            if (label == null) {
+                label = tagText(name, members.cardinality());
+            }
+            return label;
         }
+    }
+
+    static String tagText(String name, int count) {
+        String suffix = count > 1 ? " X" + count : "";
+        int available = 84 - Math.max(0, length(suffix) - 1);
+        if (length(name) - 1 <= available) {
+            return name + suffix;
+        }
+        int end = name.length(), width = length(name) + length("...") - 1;
+        while (end > 1 && width > available) {
+            width -= BridgeGlass.advance(name.charAt(--end));
+        }
+        return name.substring(0, end).trim() + "..." + suffix;
     }
 
     private record Bin(String name, int x, int y, int z) {
@@ -438,7 +505,7 @@ final class TacticalMarks {
     }
 
     private double width(Cluster group) {
-        return Math.max(30, Math.min(93, length(group.caption()) + 9)) * unit;
+        return Math.max(30, length(group.caption()) + 8) * unit;
     }
 
     private void labels(TacticalHoloScreen screen, AimSpec.Salvo order) {
@@ -509,7 +576,7 @@ final class TacticalMarks {
                 double r = Math.max(3.4 * unit, Math.min(14 * unit, pin.pixels * .9));
                 double f = Math.max(0, 1 - r / (Math.hypot(dx, dy) + .000001)) * q;
                 glass.pass(BridgePrograms.LOCK);
-                glass.p.line(ex, ey, ex + dx * f, ey + dy * f, rgb, .95 * a, .8 * unit);
+                glass.beam(ex, ey, ex + dx * f, ey + dy * f, .8, rgb, .95 * a);
                 Box box = badge(x, y, width, name, rgb, a);
                 glass.hit(box, () -> TargetDesk.selectBits(screen, glass.f, group.members),
                         TargetDesk.tooltip(pin.part));
@@ -519,10 +586,12 @@ final class TacticalMarks {
 
     private Box badge(double x, double y, double w, String name, int tint, double fade) {
         glass.pass(BridgePrograms.GLASS);
-        Box box = new Box((int) Math.round(x), (int) Math.round(y), (int) Math.round(w), glass.u(16));
+        Box box = new Box((int) Math.round(x - 3 * unit), (int) Math.round(y - 1.5 * unit),
+                (int) Math.round(w + 6 * unit), glass.u(19));
+        int top = blend(0x0a1a24, tint, glass.held(box) ? .55 : .24);
+        glass.paint(x, y, w, 16 * unit, 4, tint, top, 0x050d14, .96, fade, 1);
         double before = glass.p.alpha;
         glass.p.alpha *= fade;
-        glass.plate(box, tint, .16, true);
         glass.text(name, x + 5 * unit, y + 8 * unit, w - 8 * unit, WHITE);
         glass.p.alpha = before;
         return box;
@@ -545,7 +614,7 @@ final class TacticalMarks {
         }
         name = name.substring(0, Math.min(name.length(), Math.max(0, (int) ((age - .22) / .018))));
         double fade = clamp((age - .22) / .12);
-        double w = Math.max(34, length(name) + 8) * unit;
+        double w = Math.max(34, length(name) + 7) * unit;
         boolean left = cx + hw + w + 14 * unit > area.right() - 18 * unit;
         double x = left ? cx - hw - w - 8 * unit : cx + hw + 8 * unit;
         double y = Math.max(area.y() + 42 * unit, cy - hh - 8 * unit);
@@ -581,10 +650,15 @@ final class TacticalMarks {
                 }
             }
         }
+        glass.pass(BridgePrograms.GLASS);
         if (!above) {
-            glass.p.line(cx + (left ? -hw : hw), cy - hh, left ? x + w : x, y + 7 * unit, tint, fade, .8 * unit);
+            glass.beam(cx + (left ? -hw : hw), cy - hh, left ? x + w : x, y + 7 * unit, .8, tint, fade);
         }
-        badge(x, y, w, name, tint, fade);
+        glass.paint(x, y, w, 16 * unit, 3, tint, 0x0a1720, 0x04090e, .92 * fade, fade, .8);
+        double before = glass.p.alpha;
+        glass.p.alpha *= fade;
+        glass.text(name, x + 4 * unit, y + 6 * unit, w - 7 * unit, WHITE);
+        glass.p.alpha = before;
         if (health >= 0) {
             double hp = clamp(health);
             glass.fill(x + 4 * unit, y + 12 * unit, w - 8 * unit, 1.8 * unit, 0, .7 * fade);

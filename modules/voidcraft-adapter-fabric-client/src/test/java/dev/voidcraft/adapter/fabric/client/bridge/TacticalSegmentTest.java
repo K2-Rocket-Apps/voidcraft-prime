@@ -360,6 +360,65 @@ class TacticalSegmentTest {
     }
 
     @Test
+    void groupTagsFitInDeskUnitsAndKeepThePartCountAtFullSize() {
+        assertEquals("EMITTER", TacticalMarks.tagText("EMITTER", 1));
+        assertEquals("GUN X3", TacticalMarks.tagText("GUN", 3));
+        String tag = TacticalMarks.tagText("STARBOARD AUXILIARY DEFENSE GUN", 125);
+        assertTrue(tag.endsWith("... X125"));
+        assertTrue(BridgeGlass.length(tag) <= 86);
+    }
+
+    @Test
+    void handoffSurvivesAnEmptyDamageFrameButExpiresFromTheLastVisibleSample() {
+        var cell = new dev.voidcraft.model.sensor.DisclosedValue.Vector(2, 3, 4, 1);
+        var next = new dev.voidcraft.model.sensor.DisclosedValue.Vector(5, 3, 4, 1);
+        var type = dev.voidcraft.model.sensor.SubsystemClass.POWER_PLANT;
+        var parts = java.util.List.of(new TargetDesk.Part(0, type, 0, cell), new TargetDesk.Part(1, type, 95, next));
+        var frame = new TacticalMarks.LockFrame();
+        frame.follow(75, 90, 8, 8, .016, false);
+        frame.confirm(cell, 1000);
+        frame.validate(parts, 1050, true);
+        frame.validate(parts, 1100, true);
+        frame.confirm(next, 1100);
+        frame.follow(200, 20, 8, 8, .016, false);
+        assertEquals(75, frame.fromX());
+        assertEquals(90, frame.fromY());
+        assertEquals(.8, frame.beamAlpha(1100), 1e-9);
+        frame.validate(parts, 1275, true);
+        frame.confirm(next, 1275);
+        assertEquals(.4, frame.beamAlpha(1275), 1e-9);
+        assertEquals(0, frame.beamAlpha(1450));
+        frame.validate(parts, 1625, true);
+        frame.confirm(cell, 1625);
+        frame.follow(20, 30, 8, 8, .016, false);
+        assertEquals(0, frame.beamAlpha(1625));
+        assertEquals(20, frame.x());
+    }
+
+    @Test
+    void aRetractedSourceOrLostLockCancelsTheBeamEvenWithALiveDestination() {
+        var a = new dev.voidcraft.model.sensor.DisclosedValue.Vector(2, 3, 4, 1);
+        var b = new dev.voidcraft.model.sensor.DisclosedValue.Vector(5, 3, 4, 1);
+        var type = dev.voidcraft.model.sensor.SubsystemClass.POWER_PLANT;
+        var target = new TargetDesk.Part(1, type, 95, b);
+        var parts = java.util.List.of(new TargetDesk.Part(0, type, 0, a), target);
+        var frame = new TacticalMarks.LockFrame();
+        frame.follow(75, 90, 8, 8, .016, false);
+        frame.confirm(a, 100);
+        frame.validate(parts, 120, true);
+        frame.confirm(b, 120);
+        assertTrue(frame.beamAlpha(120) > 0);
+        frame.validate(java.util.List.of(target), 140, true);
+        assertEquals(0, frame.beamAlpha(140));
+        frame.validate(parts, 160, false);
+        frame.confirm(a, 180);
+        assertEquals(0, frame.beamAlpha(180));
+        frame.validate(java.util.List.of(target), 200, true);
+        frame.confirm(b, 200);
+        assertEquals(0, frame.beamAlpha(200));
+    }
+
+    @Test
     void keepTheLastConfirmedAnchorWhileTheServerMovesOffADeadCell() {
         assertTrue(TacticalMarks.keepPin(0, 21, 21, true));
         assertFalse(TacticalMarks.keepPin(0, 21, 20, true));

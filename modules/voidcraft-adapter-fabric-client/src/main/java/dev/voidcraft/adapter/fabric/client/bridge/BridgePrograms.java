@@ -45,6 +45,11 @@ enum BridgePrograms {
 
     void bind(TacticalHoloFrame frame) {
         ShaderInstance program = shader;
+        // Lock intensity is already encoded in the vertices of each beam and ring.
+        if (this == LOCK && program != null) {
+            RenderSystem.setShader(() -> program);
+            return;
+        }
         if (program == null || program.getUniform("Desk") == null || program.getUniform("Style") == null) {
             RenderSystem.setShader(GameRenderer::getPositionColorShader);
             return;

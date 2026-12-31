@@ -387,6 +387,15 @@ final class HoloPen {
         HoloDraw.vertex(b, pose, x2, bottomY, bottom);
     }
 
+    /** Fade from the line segment to its parallel outer edge. */
+    void feather(double ax, double ay, double bx, double by, double dx, double dy, int inner, int outer) {
+        BufferBuilder b = batch();
+        HoloDraw.vertex(b, pose, ax, ay, inner);
+        HoloDraw.vertex(b, pose, bx, by, inner);
+        HoloDraw.vertex(b, pose, bx + dx, by + dy, outer);
+        HoloDraw.vertex(b, pose, ax + dx, ay + dy, outer);
+    }
+
     /** A filled quadrilateral, corners in order. */
     void quad(double ax, double ay, double bx, double by, double cx, double cy, double dx, double dy, int rgb,
             double strength) {

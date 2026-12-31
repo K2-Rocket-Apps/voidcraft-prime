@@ -374,10 +374,14 @@ final class BridgeGlass {
         return FONT[glyph(letter) / 9];
     }
 
+    static int advance(char c) {
+        return DOTS.charAt(glyph(c) + 8) - '0' + 1;
+    }
+
     static int length(String s) {
         int n = 0;
         for (int i = 0; i < s.length(); i++) {
-            n += DOTS.charAt(glyph(s.charAt(i)) + 8) - '0' + 1;
+            n += advance(s.charAt(i));
         }
         return n;
     }
@@ -396,12 +400,11 @@ final class BridgeGlass {
 
     private void lettering(String s, double x, double y, double unit, int colour, double alpha) {
         for (int i = 0; i < s.length(); i++) {
-            int offset = glyph(s.charAt(i));
             for (Stroke stroke : strokes(s.charAt(i))) {
                 fill(x + unit * stroke.x, y + unit * stroke.y,
                         unit * stroke.width, unit * stroke.height, colour, alpha);
             }
-            x += unit * (DOTS.charAt(offset + 8) - '0' + 1);
+            x += unit * advance(s.charAt(i));
         }
     }
 
@@ -449,7 +452,7 @@ final class BridgeGlass {
         p.band(x, x + w, y + h - cut, lower, x, x + w - cut, y + h, p.colour(bottom, end));
     }
 
-    private void rim(double x, double y, double w, double h, double c, int colour, double opacity, double width) {
+    void rim(double x, double y, double w, double h, double c, int colour, double opacity, double width) {
         if (opacity <= 0) {
             return;
         }
@@ -463,6 +466,21 @@ final class BridgeGlass {
         fill(x - i, bottom - i, w - c - i, width, colour, opacity);
         fill(x - i, y + c, width, h - c - width, colour, opacity);
         stroke(x, y + c, x + c, y, width, colour, opacity);
+    }
+
+    /** Ink.beam measures both the core and its two fading wings in desk units. */
+    void beam(double x, double y, double u, double v, double width, int tint, double alpha) {
+        double length = Math.hypot(u - x, v - y);
+        if (length < .000001 * k || alpha <= 0) {
+            return;
+        }
+        double nx = (y - v) / length, ny = (u - x) / length;
+        double radius = (width * 3.2 + 1) * k;
+        int centre = p.colour(tint, alpha * .34), edge = p.colour(tint, 0);
+        p.feather(x, y, u, v, nx * radius, ny * radius, centre, edge);
+        p.feather(x, y, u, v, -nx * radius, -ny * radius, centre, edge);
+        double a = nx * width * k / 2, b = ny * width * k / 2;
+        p.quad(x + a, y + b, u + a, v + b, u - a, v - b, x - a, y - b, tint, alpha);
     }
 
     void stroke(double x, double y, double u, double v, double width, int tint, double alpha) {
@@ -595,6 +613,10 @@ final class BridgeGlass {
             stroke(x + inset, y + cut * sign, x + inset, y + (cut + span) * sign, 1.2 * k, edge, 1);
             stroke(x + cut * sign, y + .8 * inset, x + .8 * inset, y + cut * sign, 1.2 * k, edge, 1);
         }
+    }
+
+    boolean held(Box b) {
+        return b.equals(keys.held);
     }
 
     void hit(Box b, Runnable action, Component hint) {
