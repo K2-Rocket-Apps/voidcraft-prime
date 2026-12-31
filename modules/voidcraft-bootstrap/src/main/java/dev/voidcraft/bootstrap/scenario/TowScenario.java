@@ -22,6 +22,8 @@ import dev.voidcraft.model.station.CommandStatus;
 import dev.voidcraft.model.tractor.TractorBehaviour;
 import dev.voidcraft.model.tractor.TractorFaultCode;
 import dev.voidcraft.model.tractor.TractorMode;
+import dev.voidcraft.model.helm.FlightEnvironment;
+import dev.voidcraft.model.space.DimensionKey;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -92,6 +94,16 @@ public final class TowScenario implements ScenarioDefinition {
      */
     static final int LIGHT_HOLD_PERMILLE = 100;
 
+    /**
+     * The throttle the Corvette's pilot first runs at, which the light hold holds: she strains against the beam
+     * for {@link #STRAINING_TICKS} before the pilot opens it and she tears free, so the hold lasts long enough to
+     * watch (the owner: about six seconds; at full thrust from the start a beam in space gave in two ticks).
+     */
+    static final int STRAINING_THROTTLE_PERCENT = 5;
+
+    /** How long the Corvette strains at {@link #STRAINING_THROTTLE_PERCENT} before her pilot opens the throttle. */
+    static final long STRAINING_TICKS = 100;
+
     /** How far the Helm burn carries the Tug with the Drone in tow before All Stop. */
     static final double TOW_BURN_METRES = 8.0;
 
@@ -124,7 +136,7 @@ public final class TowScenario implements ScenarioDefinition {
 
     @Override
     public ArenaPlan arena(ScenarioRun run) {
-        return Layout.of(Cast.of(run)).arena();
+        return Layout.of(Cast.of(run), run.context().dimension()).arena();
     }
 
     /** The tower: the ship whose three beams act on the others. */
@@ -149,8 +161,9 @@ public final class TowScenario implements ScenarioDefinition {
     @Override
     public List<ScenarioStep> script(ScenarioRun run) {
         Cast cast = Cast.of(run);
-        TowerFit fit = TowerFit.of(cast.tower());
-        Layout layout = Layout.of(cast);
+        TowerFit fit = TowerFit.of(cast.tower(), run.context().dimension());
+        Layout layout = Layout.of(cast, run.context().dimension());
+        boolean inSpace = FlightEnvironment.of(run.context().dimension()) == FlightEnvironment.SPACE;
         List<String> names = cast.names();
         String towerName = names.get(0);
         String towedName = names.get(1);
@@ -221,7 +234,9 @@ public final class TowScenario implements ScenarioDefinition {
                         && beat(r, towerName + ": TRACTOR BEAM LOST on the bridge board"),
                 r -> "alerts " + new ScenarioReadouts(r.context().systems()).alerts(tug.ship(r.context()).key())));
         steps.add(settle("corvette-stops", corvette));
-        steps.add(settle("tug-steadies", tug));
+        // In space nothing but her own thrusters stops the turn the Corvette's yank left her with; on the ground her
+        // weight on the pad does, and the ground run is the one the films were measured on.
+        steps.add(inSpace ? steady("tug-steadies", tug) : settle("tug-steadies", tug));
 
         // 3. The tow.
         steps.add(engage("tow-hold", tug, fit.stern(), "stern", TractorMode.HOLD, drone, Expect.latched(),
@@ -315,10 +330,15 @@ public final class TowScenario implements ScenarioDefinition {
     record TowerFit(BlockCell stern, BlockCell bow, BlockCell port, Blueprint blueprint,
             ScenarioBuild.Fitted fitted) {
 
-        static TowerFit of(CastHull tower) {
+        static TowerFit of(CastHull tower, DimensionKey dimension) {
+            boolean space = FlightEnvironment.of(dimension) == FlightEnvironment.SPACE;
             return switch (tower) {
-                case TUG -> new TowerFit(TUG_STERN_EMITTER, TUG_BOW_EMITTER, TUG_PORT_EMITTER, tug(),
-                        CastHull.TUG.fitted());
+                case TUG -> space
+                        ? new TowerFit(TUG_STERN_EMITTER, TUG_BOW_EMITTER, TUG_PORT_EMITTER, spaceTug(),
+                                CastHull.plus(CastHull.TUG.fitted(), ThrusterTypes.MANEUVERING_THRUSTER,
+                                        SPACE_TUG_EXTRA_THRUSTERS))
+                        : new TowerFit(TUG_STERN_EMITTER, TUG_BOW_EMITTER, TUG_PORT_EMITTER, tug(),
+                                CastHull.TUG.fitted());
                 case ENDEAVOUR -> new TowerFit(ENDEAVOUR_STERN_EMITTER, ENDEAVOUR_BOW_EMITTER,
                         ENDEAVOUR_PORT_EMITTER, towEndeavour(), refitted(CastHull.ENDEAVOUR));
                 default -> throw new ScenarioException(tower.shipName() + " cannot tow: it has no emitter refit");
@@ -359,8 +379,13 @@ public final class TowScenario implements ScenarioDefinition {
         /** How far the runner's lane reaches beyond its plate. */
         static final int RUN_ROOM = 86;
 
+        /** The layout on the ground, where the tower is fitted as {@link #tug()} and the others are. */
         static Layout of(Cast cast) {
-            TowerFit fit = TowerFit.of(cast.tower());
+            return of(cast, new DimensionKey("minecraft", "overworld"));
+        }
+
+        static Layout of(Cast cast, DimensionKey dimension) {
+            TowerFit fit = TowerFit.of(cast.tower(), dimension);
             BlockRegion tower = CastHull.boundsOf(fit.blueprint());
             BlockRegion towed = cast.towed().bounds();
             BlockRegion runner = cast.runner().bounds();
@@ -542,16 +567,22 @@ public final class TowScenario implements ScenarioDefinition {
     static ScenarioStep flee(String label, CrewedShip tug, BlockCell bowEmitter, CrewedShip corvette, Tally tally) {
         ScenarioBuild.Holder<CrewAction> forward = new ScenarioBuild.Holder<>();
         ScenarioBuild.Holder<Long> pressedAt = new ScenarioBuild.Holder<>();
+        ScenarioBuild.Holder<Long> appliedAt = new ScenarioBuild.Holder<>();
+        ScenarioBuild.Holder<Boolean> opened = new ScenarioBuild.Holder<>();
         return ScenarioStep.of(ScenarioLifecycle.RUNNING, label,
-                corvette + "'s pilot to run at full thrust until the " + tug + "'s beam gives", 1_200,
+                corvette + "'s pilot to run against the beam, then at full thrust until the " + tug
+                        + "'s beam gives", 1_200,
                 r -> {
                     ScenarioContext ctx = r.context();
                     pressedAt.value = ctx.systems().now().tick();
+                    opened.value = false;
+                    ctx.crew().throttle(corvette.pilot(), STRAINING_THROTTLE_PERCENT);
                     forward.value = ctx.crew().helm(corvette.pilot(), HelmManeuvers.FORWARD);
                     if (forward.value.refusedLocally().isPresent()) {
                         throw new ScenarioException(forward.value.describe());
                     }
-                    r.beat(corvette + ": pilot presses FORWARD and runs");
+                    r.beat(corvette + ": pilot presses FORWARD at " + STRAINING_THROTTLE_PERCENT
+                            + " % throttle and strains against the beam");
                 },
                 r -> {
                     ScenarioContext ctx = r.context();
@@ -562,11 +593,19 @@ public final class TowScenario implements ScenarioDefinition {
                     if (drained.orElseThrow().status() != CommandStatus.APPLIED) {
                         return StepOutcome.fail(forward.value.describe() + " -> " + drained.orElseThrow().status());
                     }
+                    if (appliedAt.value == null) {
+                        appliedAt.value = ctx.systems().now().tick();
+                    }
                     TractorViews.Emitter emitter = emitter(ctx, tug, bowEmitter).orElse(null);
                     if (emitter == null) {
                         return StepOutcome.fail(tug + "'s forward emitter is gone");
                     }
                     if (emitter.link().isPresent()) {
+                        if (!opened.value && ctx.systems().now().tick() - appliedAt.value >= STRAINING_TICKS) {
+                            opened.value = true;
+                            ctx.crew().throttle(corvette.pilot(), 100);
+                            r.beat(corvette + ": pilot opens the throttle and runs");
+                        }
                         return StepOutcome.CONTINUE;
                     }
                     Optional<TractorFaultCode> code = emitter.lastFault()
@@ -575,13 +614,17 @@ public final class TowScenario implements ScenarioDefinition {
                         return StepOutcome.CONTINUE;
                     }
                     ctx.crew().helm(corvette.pilot(), HelmManeuvers.ALL_STOP);
+                    ctx.crew().throttle(corvette.pilot(), 100);
+                    // The Tug's pilot stops her too, the moment the yank ends: in space nothing else would, and she
+                    // would drift on at the speed the Corvette dragged her to while the Corvette coasts.
+                    ctx.crew().helm(tug.pilot(), HelmManeuvers.ALL_STOP);
                     if (code.orElseThrow() != TractorFaultCode.OVERSTRAINED) {
                         return StepOutcome.fail(tug + "'s forward beam ended " + code.orElseThrow()
                                 + " where the running corvette should have overstrained it");
                     }
                     tally.brokeAtMetres = distance(r, tug, corvette);
                     r.beat(String.format(Locale.ROOT, "%s: forward beam BROKE OVERSTRAINED - %s tore free at %.0f m;"
-                            + " pilot presses ALL STOP", tug, corvette, tally.brokeAtMetres));
+                            + " both pilots press ALL STOP", tug, corvette, tally.brokeAtMetres));
                     return StepOutcome.DONE;
                 },
                 r -> describe(r.context(), tug, bowEmitter) + "; "
@@ -600,7 +643,9 @@ public final class TowScenario implements ScenarioDefinition {
                 r -> stop.value = r.context().crew().helm(side.pilot(), HelmManeuvers.ALL_STOP),
                 r -> {
                     double speed = new ScenarioReadouts(r.context().systems()).speed(side.ship(r.context()));
-                    if (!settling.done(speed, r.context().now().tick())) {
+                    boolean stopped = r.context().crew().drainOf(stop.value)
+                            .filter(ack -> ack.status() == CommandStatus.APPLIED).isPresent();
+                    if (!settling.done(speed, r.context().now().tick(), stopped)) {
                         return StepOutcome.CONTINUE;
                     }
                     if (settling.coasting()) {
@@ -615,9 +660,54 @@ public final class TowScenario implements ScenarioDefinition {
     }
 
     /**
-     * When a hull let go has done all she can to stop: under {@link #REST} m/s, or under {@link #COAST_LIMIT} m/s
-     * and no slower, by more than {@link #COAST_SLOWING} m/s, than {@link #COAST_TICKS} ticks before. A hull still
-     * braking slows by more than that; one coasting or tumbling (her speed swinging as she turns) does not.
+     * {@link #settle}, and then until she is level and no longer turning: her stern beam looks along her deck, so a
+     * Tug left pitched by the Corvette's yank points it over or under the Drone ({@code NO_HULL_ON_LINE}, the
+     * windowless run in {@code voidcraft:space} of 31 December). A hull that cannot level herself times out here,
+     * by name, instead of at the latch.
+     */
+    static ScenarioStep steady(String label, CrewedShip side) {
+        ScenarioBuild.Holder<CrewAction> stop = new ScenarioBuild.Holder<>();
+        Settling settling = new Settling();
+        return ScenarioStep.of(ScenarioLifecycle.RUNNING, label, side + " to come to rest, level and still", 1_200,
+                r -> stop.value = r.context().crew().helm(side.pilot(), HelmManeuvers.ALL_STOP),
+                r -> {
+                    ScenarioReadouts read = new ScenarioReadouts(r.context().systems());
+                    ScenarioShip ship = side.ship(r.context());
+                    boolean stopped = r.context().crew().drainOf(stop.value)
+                            .filter(ack -> ack.status() == CommandStatus.APPLIED).isPresent();
+                    if (!settling.done(read.speed(ship), r.context().now().tick(), stopped)) {
+                        return StepOutcome.CONTINUE;
+                    }
+                    boolean still = read.restReading(ship).map(reading -> reading.spin() < STEADY_SPIN).orElse(false);
+                    boolean level = read.restPose(ship).map(RestPose::isLevel).orElse(false);
+                    if (!still || !level) {
+                        return StepOutcome.CONTINUE;
+                    }
+                    if (settling.coasting()) {
+                        r.beat(String.format(Locale.ROOT, "%s drifts on at %.2f m/s: nothing aboard her brakes it",
+                                side, settling.speed()));
+                    }
+                    return StepOutcome.DONE;
+                },
+                r -> {
+                    ScenarioReadouts read = new ScenarioReadouts(r.context().systems());
+                    ScenarioShip ship = side.ship(r.context());
+                    return String.format(Locale.ROOT, "%s is at %.2f m/s, turning at %.4f rad/s, %s; %s", side,
+                            read.speed(ship), read.restReading(ship).map(RestWatch.Reading::spin).orElse(Double.NaN),
+                            read.restPose(ship).map(RestPose::toString).orElse("pose unreadable"),
+                            r.context().crew().drainReport(stop.value));
+                });
+    }
+
+    /** How slowly a hull must turn, rad/s, for {@link #steady} to call her still: a degree in about six seconds. */
+    static final double STEADY_SPIN = 0.003;
+
+    /**
+     * When a hull let go has done all she can to stop: under {@link #REST} m/s, or no slower, by more than
+     * {@link #COAST_SLOWING} m/s, than {@link #COAST_TICKS} ticks before. Under {@link #COAST_LIMIT} m/s that is
+     * enough; faster, only once her All Stop has been applied, so a hull still running is never taken for one
+     * coasting, while a Corvette torn free in space drifts on at whatever speed she had. A hull still braking
+     * slows by more than that; one coasting or tumbling (her speed swinging as she turns) does not.
      */
     static final class Settling {
         static final double REST = 0.3;
@@ -631,11 +721,15 @@ public final class TowScenario implements ScenarioDefinition {
         private long since = Long.MIN_VALUE;
 
         boolean done(double speed, long tick) {
+            return done(speed, tick, false);
+        }
+
+        boolean done(double speed, long tick, boolean stopApplied) {
             this.speed = speed;
             if (speed < REST) {
                 return true;
             }
-            if (speed >= COAST_LIMIT) {
+            if (speed >= COAST_LIMIT && !stopApplied) {
                 since = Long.MIN_VALUE;
                 return false;
             }
@@ -766,6 +860,7 @@ public final class TowScenario implements ScenarioDefinition {
      * maneuvering thrusters astern pushing her ahead and two at the bow for All Stop, and Helm, Tactical
      * and Engineering consoles on deck. Every emitter stands proud of the hull, so nothing of hers is on
      * its line.
+
      *
      * <p><b>Why main engines.</b> Weighed as Valkyrien Skies weighs her (stone 2,500 kg a block, a
      * Voidcraft block 1,000 kg) she is 326 t, and on a packed-ice pad her static friction is about
@@ -810,6 +905,42 @@ public final class TowScenario implements ScenarioDefinition {
         ship.set(new BlockCell(-2, 2, 1), ScenarioHulls.ENGINEERING_CONSOLE);
         return ship;
     }
+
+    /**
+     * The Tug as she is fitted for {@code voidcraft:space}: {@link #tug()} with thrusters on every axis. At each corner
+     * of her deck a thruster pushes up and its neighbour pushes down, and one each side of her bow and stern pushes her
+     * across, on a conduit row across her bow like the one across her stern: twelve more maneuvering thrusters.
+     *
+     * <p>Live in space (31 December) the Corvette's yank left the {@link #tug()} pitching slowly for ever, and her
+     * stern beam then found no hull on its line ({@code NO_HULL_ON_LINE} at {@code tow-hold}). All Stop asked her to
+     * stop and level (the ambush session's control runs, {@code snapshots/chase/allstop-notes.md}, bring every hull
+     * that can do it to rest and level within seconds), and every nozzle she had pushed fore or aft along her deck: so
+     * it was her fittings, not the Helm. On the ground she keeps the plain {@link #tug()}: her pad holds her attitude,
+     * and a thruster that lifts would there be asked to carry her weight (the hover's support), which scales her whole
+     * thrust down to what it can lift and halves the Helm burn with the Drone in tow.
+     *
+     * @return the blueprint, relative to the plate centre
+     */
+    public static Blueprint spaceTug() {
+        Blueprint ship = tug();
+        for (int x = -3; x <= 3; x++) {
+            ship.set(new BlockCell(x, 1, 6), PowerTypes.CONDUIT_BLOCK);
+        }
+        for (int z : new int[] {-6, 6}) {
+            for (int side : new int[] {-1, 1}) {
+                // The outer one faces down and lifts, the inner one faces up and presses down: pitch, roll, heave.
+                ship.set(new BlockCell(3 * side, 2, z), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.DOWN);
+                ship.set(new BlockCell(2 * side, 2, z), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.UP);
+            }
+            // Facing out, each pushes her the other way: sway and yaw.
+            ship.set(new BlockCell(-4, 1, z), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.WEST);
+            ship.set(new BlockCell(4, 1, z), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.EAST);
+        }
+        return ship;
+    }
+
+    /** The maneuvering thrusters {@link #spaceTug()} adds to {@link #tug()}. */
+    static final int SPACE_TUG_EXTRA_THRUSTERS = 12;
 
     /**
      * The Endeavour refitted to tow (ADR-0138): {@link EndeavourHull#blueprint()} with three tractor emitters at deck

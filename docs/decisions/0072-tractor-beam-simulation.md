@@ -138,11 +138,15 @@ with `power.set_priority` because `PowerAllocationSystem.isLoad` knows the type.
 the served share; under 25 % served for 20 ticks breaks the link (`POWER_LOST`); zero served goes
 limp at once.
 
-Heat rises 10 × |F|/F_max a tick and cools 3 a tick. Warning 600, damage 800, trip 900: past 800 the
+Heat rises 10 × |F|/F_max a tick and cools 3 a tick; between the warning and the damage heat the emitter's
+radiators cool it faster, from 3 a tick at 600 to just under 6 at 800, and back to 3 at 800 and above (amended
+31 December 2026, `TractorPowerHeatMath.coolingPerTick`, so a beam left alone on an ordinary load settles short of
+damage: anything under 60 % of full force settles below 800, a 38 % push at 653). Warning 600, damage 800, trip 900:
+past 800 the
 emitter loses one health point a tick, **committed in P8** (not in the P6 solve, which is where
 `WeaponSystem.solve` bends ADR-0002 G2), and at 900 it lets go (`EMITTER_OVERHEATED`) and refuses to
 engage until it cools below 600. Held at full force from cold it warns at 4.3 s, is damaged from
-5.75 s and trips at 6.45 s, fifteen health points later. Heat and strength persist on
+6.15 s and trips at 6.9 s, sixteen health points later (5.75 s, 6.45 s and fifteen before the radiators). Heat and strength persist on
 `TractorEmitterExtension`, heat written only per 10-unit quantum.
 
 ## Decision D6 — Every refusal and every break is named
@@ -366,7 +370,7 @@ forth across its rest point. Three things do not change:
   (no gravity feed-forward, as the owner scoped it), unless the beam itself points up.
 - **Strain** is still the spring's own ask past the cap (`Result.overload`, D2): a runner tears a
   light beam off, and a full-strength beam still lets a runner go by range (D12). A load heavier than
-  the cap is carried at the cap, and the heat of carrying it — full force trips an emitter in 6.45 s
+  the cap is carried at the cap, and the heat of carrying it — full force trips an emitter in 6.9 s
   (D5) — is what ends it, as `EMITTER_OVERHEATED`.
 - **The bare spring** is still `solve(source, target, link, cap, behaviour)`, bit for bit; the golden
   and stability tests of D2 exercise it unchanged.

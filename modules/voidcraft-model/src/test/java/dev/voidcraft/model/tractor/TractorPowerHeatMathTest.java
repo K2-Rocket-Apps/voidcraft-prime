@@ -80,11 +80,65 @@ class TractorPowerHeatMathTest {
         }
         assertTrue(0 < warnedAt && warnedAt < damagedAt && damagedAt < trippedAt,
                 warnedAt + " < " + damagedAt + " < " + trippedAt);
-        // +7 a tick: 600 at tick 86, 800 at tick 115, 900 at tick 129 — six and a half seconds.
+        // +7 a tick to 600 at tick 86; the radiators then shed up to twice their idle 3 a tick on the way to 800,
+        // reached at tick 123; past it they are spent, +7 again, and 900 trips at tick 138: under seven seconds.
         assertEquals(86, warnedAt);
-        assertEquals(115, damagedAt);
-        assertEquals(129, trippedAt);
-        assertEquals(15, damagingTicks, "a full-force hold to trip costs this many health points");
+        assertEquals(123, damagedAt);
+        assertEquals(138, trippedAt);
+        assertEquals(16, damagingTicks, "a full-force hold to trip costs this many health points");
+    }
+
+    @Test
+    @DisplayName("an ordinary load settles below the damage heat however long it is held: any force under 60% of the"
+            + " emitter's full force (the windowless tow's grounded Drone took 38%)")
+    void anOrdinaryLoadSettlesBelowTheDamageHeat() {
+        for (double fraction : new double[] {0.30, 0.38, 0.45, 0.55, 0.59}) {
+            double heat = 0.0;
+            double peak = 0.0;
+            for (int tick = 0; tick < 40_000; tick++) {
+                heat = TractorPowerHeatMath.heatStep(heat, fraction, BEHAVIOUR);
+                peak = Math.max(peak, heat);
+            }
+            assertTrue(peak <= BEHAVIOUR.heatDamage(), fraction + " of full force peaked at " + peak);
+            double settled = BEHAVIOUR.heatWarning() + (BEHAVIOUR.heatDamage() - BEHAVIOUR.heatWarning())
+                    * Math.max(0.0, fraction * BEHAVIOUR.heatPerTickAtFullForce() - BEHAVIOUR.heatCoolingPerTick())
+                    / BEHAVIOUR.heatCoolingPerTick();
+            assertEquals(fraction <= 0.3 ? 0.0 : settled, heat, 1e-6, fraction + " settles where its heat is shed");
+        }
+        assertEquals(653.3, settledHeat(0.38), 0.05, "the grounded Drone's push settles in the warning band");
+    }
+
+    @Test
+    @DisplayName("a load past 60% still climbs past the damage heat and trips: holding too much or fighting engines"
+            + " wrecks the beam as before")
+    void tooMuchLoadStillTrips() {
+        for (double fraction : new double[] {0.61, 0.65, 0.8, 1.0}) {
+            double heat = 0.0;
+            boolean tripped = false;
+            for (int tick = 0; tick < 2_000 && !tripped; tick++) {
+                heat = TractorPowerHeatMath.heatStep(heat, fraction, BEHAVIOUR);
+                tripped = TractorPowerHeatMath.tripped(heat, false, BEHAVIOUR);
+            }
+            assertTrue(tripped, fraction + " of full force never tripped: " + heat);
+        }
+    }
+
+    @Test
+    @DisplayName("between the warning and the damage heat an emitter sheds more as it heats; past the damage heat it"
+            + " sheds its idle rate again")
+    void coolingRisesFromTheWarningToTheDamageHeat() {
+        assertEquals(597.0, TractorPowerHeatMath.heatStep(600.0, 0.0, BEHAVIOUR), 1e-12);
+        assertEquals(695.5, TractorPowerHeatMath.heatStep(700.0, 0.0, BEHAVIOUR), 1e-12);
+        assertEquals(793.99015, TractorPowerHeatMath.heatStep(799.99, 0.0, BEHAVIOUR), 1e-9);
+        assertEquals(847.0, TractorPowerHeatMath.heatStep(850.0, 0.0, BEHAVIOUR), 1e-12);
+    }
+
+    private static double settledHeat(double fraction) {
+        double heat = 0.0;
+        for (int tick = 0; tick < 40_000; tick++) {
+            heat = TractorPowerHeatMath.heatStep(heat, fraction, BEHAVIOUR);
+        }
+        return heat;
     }
 
     @Test
