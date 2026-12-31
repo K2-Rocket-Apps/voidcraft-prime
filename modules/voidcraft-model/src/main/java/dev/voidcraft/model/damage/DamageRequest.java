@@ -31,6 +31,12 @@ import java.util.Optional;
  * presentation provenance only: the shield impact it causes carries it to clients so a hit can look
  * like what struck, and no damage, shield or protection rule reads it. Every overload without it means
  * {@link ShieldHitSource#OTHER}.
+ *
+ * <p>{@code carryCentre} is where a torpedo's or missile's own path meets the struck ship's hull behind the charged
+ * face it went off on (ADR-0108 Amendment 2, the owner's rule of 2026-12-31). It decides nothing by itself: the damage
+ * engine uses it as the blast centre only when that very impact collapses the face and leaves energy over, so what is
+ * left goes off at the hull instead of at the bubble's skin. Only a primary whole-ball blast that names no centre of
+ * its own may carry one. Every overload without it carries none.
  */
 public record DamageRequest(
         ShipHandle ship,
@@ -49,10 +55,12 @@ public record DamageRequest(
         Optional<DamageProvenance> provenance,
         Optional<WorldPoint> blastCentre,
         Optional<BlastShell> blastShell,
-        ShieldHitSource shieldSource) {
+        ShieldHitSource shieldSource,
+        Optional<WorldPoint> carryCentre) {
 
     public DamageRequest {
         Objects.requireNonNull(shieldSource, "shieldSource");
+        Objects.requireNonNull(carryCentre, "carryCentre");
         if (kind == DamageKind.CONTACT) {
             throw new IllegalArgumentException("CONTACT requires the server contact-plan ingress");
         }
@@ -124,6 +132,44 @@ public record DamageRequest(
         if (sequence <= 0L) {
             throw new IllegalArgumentException("request sequence must be positive");
         }
+        if (carryCentre.isPresent() && (kind != DamageKind.BLAST || ingress != DamageIngress.PRIMARY
+                || blastCentre.isPresent() || blastShell.isPresent())) {
+            throw new IllegalArgumentException(
+                    "only a round's primary whole-ball blast may carry a hull point behind the face");
+        }
+    }
+
+    /** A request that carries no hull point behind a face: every request before ADR-0108 Amendment 2. */
+    public DamageRequest(
+            ShipHandle ship, long frameVersion, WorldPoint impact, WorldPoint origin,
+            Optional<WorldVector> incoming,
+            int energy, int attackerFrequencyDeciGhz, DamageKind kind, DamageIngress ingress,
+            int blastRadiusCells, int maxTravelCells, String causeRef, long sequence,
+            Optional<DamageProvenance> provenance, Optional<WorldPoint> blastCentre,
+            Optional<BlastShell> blastShell, ShieldHitSource shieldSource) {
+        this(ship, frameVersion, impact, origin, incoming, energy, attackerFrequencyDeciGhz,
+                kind, ingress, blastRadiusCells, maxTravelCells, causeRef, sequence,
+                provenance, blastCentre, blastShell, shieldSource, Optional.empty());
+    }
+
+    /**
+     * This request, carrying where its round's path meets the hull behind the face it struck.
+     *
+     * @param centre that hull cell's centre, world space, through the struck ship's live frame
+     * @return the same request with that carry centre
+     */
+    public DamageRequest withCarryCentre(WorldPoint centre) {
+        Objects.requireNonNull(centre, "centre");
+        return new DamageRequest(ship, frameVersion, impact, origin, incoming, energy, attackerFrequencyDeciGhz,
+                kind, ingress, blastRadiusCells, maxTravelCells, causeRef, sequence, provenance, blastCentre,
+                blastShell, shieldSource, Optional.of(centre));
+    }
+
+    /** @return the same request carrying no hull point */
+    public DamageRequest withoutCarryCentre() {
+        return new DamageRequest(ship, frameVersion, impact, origin, incoming, energy, attackerFrequencyDeciGhz,
+                kind, ingress, blastRadiusCells, maxTravelCells, causeRef, sequence, provenance, blastCentre,
+                blastShell, shieldSource, Optional.empty());
     }
 
     /** A request with no named shield source: {@link ShieldHitSource#OTHER}. */
@@ -148,7 +194,7 @@ public record DamageRequest(
     public DamageRequest withShieldSource(ShieldHitSource source) {
         return new DamageRequest(ship, frameVersion, impact, origin, incoming, energy, attackerFrequencyDeciGhz,
                 kind, ingress, blastRadiusCells, maxTravelCells, causeRef, sequence, provenance, blastCentre,
-                blastShell, source);
+                blastShell, source, carryCentre);
     }
 
     /** A request over the whole of its blast's ball: every request before blast shells. */

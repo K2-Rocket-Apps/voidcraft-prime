@@ -7,6 +7,7 @@ import dev.voidcraft.domain.ship.ShipBlockPort;
 import dev.voidcraft.domain.ship.ShipDirectory;
 import dev.voidcraft.domain.ship.ShipLifecycleListener;
 import dev.voidcraft.domain.ship.ShipLocatorPort;
+import dev.voidcraft.domain.ship.SegmentCellWalk;
 import dev.voidcraft.domain.ship.ShipSegmentSweep;
 import dev.voidcraft.domain.ship.ShipStatePort;
 import dev.voidcraft.domain.ship.ShieldFieldLookup;
@@ -145,6 +146,7 @@ public final class ProjectileSystem implements ShipLifecycleListener {
     private NullstarContactHook nullstarHook = NullstarContactHook.NONE;
     private long nullstarHookFailures;
     private long flakProximitySamples;
+    private long carryCellsSampled;
     private final FlakBurstResolver flakBursts;
 
     /**
@@ -214,6 +216,14 @@ public final class ProjectileSystem implements ShipLifecycleListener {
         this.fields = Objects.requireNonNull(fields, "fields");
         this.worldBlocks = Objects.requireNonNull(worldBlocks, "worldBlocks");
         this.flakBursts = new FlakBurstResolver(shipLocator, shipState, blocks, damage, NEUTRAL_FREQUENCY_DECI_GHZ);
+    }
+
+    /**
+     * How many cells the search for the hull behind a struck face has sampled (ADR-0108 Amendment 2); for the
+     * bounded-work tests.
+     */
+    public long carryCellsSampled() {
+        return carryCellsSampled;
     }
 
     /** How many ship cells flak bursts and proximity fuses have sampled; for the bounded-work tests. */
@@ -572,10 +582,86 @@ public final class ProjectileSystem implements ShipLifecycleListener {
                 movedState.provenance())
                 // A torpedo or a missile: what struck, for the shield's presentation only (ADR-0063, 2026-12-28).
                 .withShieldSource(ShieldHitSource.of(ProjectileTuning.munitionOf(movedState.tuning())));
+        if (field.isPresent() && fieldEntry <= hullEntry) {
+            // ADR-0108 Amendment 2: where this round's own path meets her hull behind the face. The damage engine
+            // sends what is left there only if this round collapses the face; otherwise the blast stays at the skin.
+            Optional<WorldPoint> carry = hullBehindTheSkin(handle, impact, previousPosition, movedState);
+            if (carry.isPresent()) {
+                request = request.withCarryCentre(carry.orElseThrow());
+            }
+        }
         results.add(damage.submit(DamageOrigin.SERVER, request));
         projectiles.remove(movedState.key());
         notifyImpact(new ProjectileImpactEvent(movedState.key(), dimension, impact, tick));
         return true;
+    }
+
+    /**
+     * The farthest, in metres, the search for the hull behind a struck face walks (ADR-0108 Amendment 2). The
+     * Cosco's bubble stands a few hundred metres off her plating at its tips; past this a round's leftover is spent
+     * at the skin, as it was before the amendment. It bounds the walk at {@code cellCapFor(MAX_CARRY_METRES)} cells.
+     */
+    static final double MAX_CARRY_METRES = 1_024.0;
+
+    /**
+     * The centre of the first solid cell of the struck ship on the round's own path, from its strike point inside
+     * her bubble to where that path leaves the bubble again, or no further than {@link #MAX_CARRY_METRES}.
+     *
+     * <p>Only the struck ship's cells are walked, through her live frame, and only on a tick a torpedo or missile
+     * went off on a holding face, so a tick without such a hit does no work here. The point is a world point now; the
+     * damage engine keeps it in her own cells at submit, so a hull that moves before the resolve is struck in the same
+     * cell.
+     *
+     * @return empty when the path leaves the bubble without meeting her hull (a near miss, a sparse hull), or her
+     *     frame or field cannot be read
+     */
+    private Optional<WorldPoint> hullBehindTheSkin(
+            ShipHandle handle, WorldPoint strike, WorldPoint previousPosition, ProjectileState movedState) {
+        Optional<ShieldFieldLookup.Field> field = fields.fieldOf(handle.ship());
+        ShipResult<ShipFrame> frame = shipState.frameOf(handle);
+        if (field.isEmpty() || !frame.isAvailable()) {
+            return Optional.empty();
+        }
+        WorldPoint to = movedState.position();
+        double dx = to.x() - previousPosition.x();
+        double dy = to.y() - previousPosition.y();
+        double dz = to.z() - previousPosition.z();
+        double length = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (!(length > 1.0e-9)) {
+            WorldVector velocity = movedState.velocity();
+            dx = velocity.x();
+            dy = velocity.y();
+            dz = velocity.z();
+            length = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (!(length > 1.0e-9)) {
+                return Optional.empty();
+            }
+        }
+        ShipFrame live = frame.orElseThrow();
+        ShieldBubbleShape bubble = ShieldBubbleShape.around(field.orElseThrow().geometry());
+        WorldPoint far = new WorldPoint(strike.x() + dx / length * MAX_CARRY_METRES,
+                strike.y() + dy / length * MAX_CARRY_METRES, strike.z() + dz / length * MAX_CARRY_METRES);
+        ModelPoint from = live.toModel(strike);
+        ModelPoint limit = live.toModel(far);
+        Optional<double[]> span = bubble.segmentSpan(from, limit);
+        double reach = span.map(found -> found[1] * MAX_CARRY_METRES).orElse(0.0);
+        if (!(reach > 1.0e-6)) {
+            return Optional.empty();
+        }
+        double t = reach / MAX_CARRY_METRES;
+        ModelPoint until = new ModelPoint(from.x() + (limit.x() - from.x()) * t,
+                from.y() + (limit.y() - from.y()) * t, from.z() + (limit.z() - from.z()) * t);
+        Optional<SegmentCellWalk.Hit> hit;
+        try {
+            hit = SegmentCellWalk.firstSolid(from, until, cell -> {
+                carryCellsSampled++;
+                ShipResult<BlockSample> sample = blocks.sample(handle, cell);
+                return sample.isAvailable() && OpenCells.holdsBlock(sample.orElseThrow());
+            }, SegmentCellWalk.cellCapFor(reach));
+        } catch (IllegalArgumentException outOfBlockIndexRange) {
+            return Optional.empty();
+        }
+        return hit.map(found -> live.toWorld(found.cell().centreInModel()));
     }
 
     /**

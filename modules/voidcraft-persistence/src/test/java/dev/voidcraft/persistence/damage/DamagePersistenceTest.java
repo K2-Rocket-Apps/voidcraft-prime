@@ -126,6 +126,40 @@ class DamagePersistenceTest {
         }
     }
 
+    /**
+     * ADR-0108 Amendment 2: a queued torpedo keeps where its path met the hull behind the face it struck, in the
+     * world and in the ship's own space, across a restart. Only a queue that holds one is written at schema 9.
+     */
+    @Test
+    void aQueuedTorpedoKeepsItsCarryCentreAcrossARestartAtSchemaNine() {
+        DamageCodec codec = new DamageCodec();
+        DamageRequest torpedo = new DamageRequest(
+                HANDLE, 13L, new WorldPoint(12, 20, 30), new WorldPoint(0, 20, 30), Optional.empty(), 2000, 400,
+                DamageKind.BLAST, DamageIngress.PRIMARY, 4, 0, "projectile:7", 11L, Optional.empty())
+                .withShieldSource(dev.voidcraft.model.shield.ShieldHitSource.TORPEDO);
+        DamageStateSnapshot plain = new DamageStateSnapshot(DamageStateSnapshot.SCHEMA_VERSION, SHIP, 1L, 2L,
+                12L, 11L, 0L, List.of(), List.of(new QueuedDamage(1L, torpedo, new ModelPoint(12, 20, 30),
+                        new ModelPoint(0, 20, 30), Optional.empty(), Optional.empty(), 1L, 0)));
+        assertEquals(8, java.nio.ByteBuffer.wrap(codec.encode(plain)).getInt(Long.BYTES),
+                "a torpedo that carries nothing is written as before");
+
+        DamageRequest carried = torpedo.withCarryCentre(new WorldPoint(17.5, 20.5, 30.5));
+        DamageStateSnapshot queued = new DamageStateSnapshot(DamageStateSnapshot.SCHEMA_VERSION, SHIP, 1L, 2L,
+                12L, 11L, 0L, List.of(), List.of(new QueuedDamage(1L, carried, new ModelPoint(12, 20, 30),
+                        new ModelPoint(0, 20, 30), Optional.empty(), Optional.empty(), 1L, 0, Optional.empty(),
+                        Optional.of(new ModelPoint(17.5, 20.5, 30.5)))));
+        byte[] bytes = codec.encode(queued);
+        assertEquals(9, java.nio.ByteBuffer.wrap(bytes).getInt(Long.BYTES));
+        DamageStateSnapshot restored = codec.decode(bytes);
+        assertEquals(queued, restored);
+        assertEquals(Optional.of(new WorldPoint(17.5, 20.5, 30.5)), restored.queued().get(0).request().carryCentre());
+        assertEquals(Optional.of(new ModelPoint(17.5, 20.5, 30.5)), restored.queued().get(0).localCarryCentre());
+        assertArrayEquals(bytes, codec.encode(restored));
+        // The same body read as schema 8 has bytes left over: refused, never silently misread.
+        byte[] body = java.util.Arrays.copyOfRange(bytes, Long.BYTES + Integer.BYTES, bytes.length);
+        assertThrows(CorruptDamageDataException.class, () -> codec.decode(DamageCodec.frame(8, body)));
+    }
+
     private static DamageStateSnapshot readWithVersionSixGate(byte[] bytes) {
         // The previous reader rejected unsupported versions before reading any queue entries.
         int version = java.nio.ByteBuffer.wrap(bytes).getInt(Long.BYTES);
