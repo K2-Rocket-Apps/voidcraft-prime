@@ -693,9 +693,12 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
       power network and stale survey. Only a current DEEP report showing
       zero health on the original selection can show PICKS OFFLINE.
       The demo uses a 45% threshold. The server treats zero as offline and
-      does not confirm destruction from a missing cell. Follow-up choices
-      set the next aim and currently require FIRE after server acknowledgement.
-      A fresh Destroy order on an offline selection permits one explicit salvo.
+      does not confirm destruction from a missing cell. Check NOW HER,
+      WHOLE SHIP and DESTROY IT with a delayed aim acknowledgement and
+      recharged banks. Each key requests fire only on a matching solution
+      within two seconds. Test HOLD, an intervening pick, a changed seat
+      and lock loss during this wait. A fresh Destroy order on an offline
+      selection permits one explicit salvo. PICK AGAIN only clears the aim.
 
 - [ ] Run FireResultPacketTest and compare a mixed salvo and a delayed
       launcher hit arriving between draws. Check all the visible flashes,

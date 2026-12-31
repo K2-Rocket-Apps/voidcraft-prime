@@ -329,6 +329,9 @@ final class BridgeTactical {
     }
 
     boolean shortcut(int key) {
+        if (key != GLFW.GLFW_KEY_SPACE) {
+            volley.cancelHandoff();
+        }
         if (key == GLFW.GLFW_KEY_ESCAPE && sheetOpen) {
             sheet.close();
             sheetOpen = false;
@@ -389,6 +392,7 @@ final class BridgeTactical {
         fleetSources.clear();
         fleetDestinations.clear();
         if (page != TacticalHoloScreen.page()) {
+            volley.cancelHandoff();
             sheet.close();
             page = TacticalHoloScreen.page();
             scienceMap = false;
@@ -1983,24 +1987,27 @@ final class BridgeTactical {
     private void afterPicks(int y) {
         var next = FOLLOW_UP.stream().filter(group -> count(group, true) > 0).findFirst().orElse(null);
         int slot = next == null ? TargetGroup.WEAPONS.ordinal() : next.ordinal();
-        // Let the server acknowledge the new aim before the operator can fire on it.
         g.pictured(cell(b, 0, 2, y, g.u(34)), BridgeIcon.GROUP[slot],
                 next == null ? t("no_live_parts") : t("now_her") + " " + panelName(next), SYSTEM[slot], true,
                 next == null ? null : () -> {
                     screen.tab = 0;
                     screen.boxMode = false;
-                    screen.submitSet(f.designated.token().value(), AimSpec.Salvo.panel(next, selection).argument());
+                    var order = AimSpec.Salvo.panel(next, selection);
+                    volley.follow(screen, f, parts, order,
+                            () -> screen.submitSet(f.designated.token().value(), order.argument()));
                 }, true);
         g.pictured(cell(b, 1, 2, y, g.u(34)), BridgeIcon.SHIP,
                 upper(Component.translatable("voidcraft.tactical.holo.whole_ship")), RED, true, () -> {
                     screen.tab = 4;
                     screen.boxMode = false;
-                    screen.send(TacticalAimButtons.WHOLE);
+                    volley.follow(screen, f, parts, new AimSpec.Salvo(AimSpec.Salvo.SHIP),
+                            send(TacticalAimButtons.WHOLE));
                 }, true);
         y += g.u(37);
         if (!selection.destroy()) {
+            var destroy = selection.withPolicy(selection.argument() | AimSpec.Salvo.DESTROY);
             g.pictured(cell(b, 0, 2, y, g.u(17)), BridgeIcon.FIRE, t("destroy_it"), RED, false,
-                    send(TacticalAimButtons.DESTROY), false);
+                    () -> volley.follow(screen, f, parts, destroy, send(TacticalAimButtons.DESTROY)), false);
         }
         var clear = selection.destroy() ? new Box(b.x(), y, b.w(), g.u(17)) : cell(b, 1, 2, y, g.u(17));
         g.pictured(clear, BridgeIcon.NO, t("pick_again"), CYAN, false, send(TacticalAimButtons.CENTRE), false);
@@ -3820,6 +3827,7 @@ final class BridgeTactical {
     }
 
     void beginOrder(Box bounds, double x, double y) {
+        volley.cancelHandoff();
         draggingFrom = fleetSources.getOrDefault(bounds, -1L);
         dragX = x;
         dragY = y;

@@ -41,6 +41,29 @@ class TacticalVolleyTest {
     }
 
     @Test
+    void followUpWaitsForExactServerAimAndReadyBanksButDoesNotSurviveAnInterveningOrder() {
+        var from = AimSpec.Salvo.panel(TargetGroup.WEAPONS, null);
+        var next = AimSpec.Salvo.panel(TargetGroup.POWER, from);
+        var plant = new TargetDesk.Part(0, SubsystemClass.POWER_PLANT, 100, new DisclosedValue.Vector(1, 2, 3, 1));
+        var picks = TacticalVolley.Picks.capture(next, List.of(plant), List.of());
+        var handoff = new TacticalVolley.Handoff(from, picks, 5000);
+        var wait = TacticalVolley.Report.WAIT;
+        var cancel = TacticalVolley.Report.EXPIRED;
+        assertEquals(wait, handoff.check(from, true, 5020));
+        assertEquals(wait, handoff.check(next, false, 5060));
+        assertEquals(cancel, handoff.acknowledged().check(from, true, 5070));
+        assertEquals(TacticalVolley.Report.CURRENT, handoff.check(next, true, 5070));
+        assertEquals(cancel, handoff.check(AimSpec.centre(), true, 5070));
+        assertEquals(cancel, handoff.check(next.withPolicy(AimSpec.Salvo.DESTROY), true, 5070));
+        assertEquals(cancel, handoff.check(next, true, 7001));
+        assertEquals(cancel, handoff.check(from, true, 4999));
+        assertEquals(true, picks.sameCells(List.of(plant), List.of()));
+        assertEquals(false, picks.sameCells(List.of(), List.of()));
+        var changed = new TargetDesk.Part(0, SubsystemClass.POWER_PLANT, 100, new DisclosedValue.Vector(2, 2, 3, 1));
+        assertEquals(false, picks.sameCells(List.of(changed), List.of()));
+    }
+
+    @Test
     void offlineRequiresTheOriginalBusRevisionAndMembership() {
         var bus = new PowerNetworkReading(2, 17, 1);
         var order = AimSpec.Salvo.network(2, 17, false, false);

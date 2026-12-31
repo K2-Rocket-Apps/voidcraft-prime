@@ -19,6 +19,7 @@ final class TacticalVolley {
     private Object readiness;
     private boolean waiting;
     private Picks armed, finished;
+    private Handoff handoff;
     private int refusedBanks;
     private final int[] obstructed = new int[WeaponBank.COUNT];
     private String stop;
@@ -48,7 +49,15 @@ final class TacticalVolley {
         }
 
         boolean confirmed(List<TargetDesk.Part> parts, List<PowerNetworkReading> networks) {
-            if (salvo.whole() || rows.isEmpty()) {
+            return !salvo.whole() && matches(parts, networks, true);
+        }
+
+        boolean sameCells(List<TargetDesk.Part> parts, List<PowerNetworkReading> networks) {
+            return matches(parts, networks, false);
+        }
+
+        private boolean matches(List<TargetDesk.Part> parts, List<PowerNetworkReading> networks, boolean offline) {
+            if (rows.isEmpty()) {
                 return false;
             }
             var bus = network(salvo, networks);
@@ -58,7 +67,7 @@ final class TacticalVolley {
                 if (!selected(salvo, bus, part)) {
                     continue;
                 }
-                if (index >= rows.size() || part.hp() != 0) {
+                if (index >= rows.size() || part.hp() < 0 || offline && part.hp() != 0) {
                     return false;
                 }
                 var old = rows.get(index++);
@@ -69,7 +78,7 @@ final class TacticalVolley {
                 }
                 live |= old.hp() > 0;
             }
-            return live && index == rows.size();
+            return (!offline || live) && index == rows.size();
         }
     }
 
@@ -127,6 +136,7 @@ final class TacticalVolley {
 
     void hold() {
         order = null;
+        handoff = null;
         armed = finished = null;
         waiting = false;
         refusedBanks = 0;
@@ -193,6 +203,51 @@ final class TacticalVolley {
         CURRENT, WAIT, EXPIRED
     }
 
+    record Handoff(AimSpec.Salvo from, Picks expected, long sent) {
+        Handoff acknowledged() {
+            return from.equals(expected.salvo()) ? this : new Handoff(expected.salvo(), expected, sent);
+        }
+
+        Report check(AimSpec seen, boolean ready, long now) {
+            if (now < sent || now - sent > 2000) {
+                return Report.EXPIRED;
+            }
+            if (expected.salvo().equals(seen)) {
+                return ready ? Report.CURRENT : Report.WAIT;
+            }
+            return from.equals(seen) ? Report.WAIT : Report.EXPIRED;
+        }
+    }
+
+    void cancelHandoff() {
+        if (handoff != null) {
+            hold();
+        }
+    }
+
+    // The three continuation keys in Tac are fire orders. The aim travels separately,
+    // so a click cannot dispatch FIRE_ALL_BEARING against the previous solution.
+    void follow(TacticalHoloScreen screen, TacticalHoloFrame f, List<TargetDesk.Part> parts,
+            AimSpec.Salvo nextOrder, Runnable select) {
+        if (finished == null || !sameOrder(screen, f, finished.salvo()) || !freshAnalysis(f, finished.salvo())
+                || nextOrder.equals(finished.salvo()) || nextOrder.whole() && nextOrder.destroy()) {
+            return;
+        }
+        var previous = finished.salvo();
+        var networks = TargetDesk.networks(TargetDesk.contact(f));
+        if (!finished.confirmed(parts, networks)) {
+            return;
+        }
+        select.run();
+        hold();
+        if (f.lock == LockState.LOCKED) {
+            stop = null;
+            order = nextOrder;
+            started = next = f.nowMs;
+            handoff = new Handoff(previous, Picks.capture(nextOrder, parts, networks), started);
+        }
+    }
+
     // A drift-only report is published every 20 server ticks. Never fire during a gap.
     // Allow a late packet to arrive, but disarm completely after a second missed period.
     static Report freshness(int ticks) {
@@ -239,6 +294,26 @@ final class TacticalVolley {
         if (!(order instanceof AimSpec.Salvo salvo)) {
             return;
         }
+        if (handoff != null) {
+            if (!sameSeat(screen, f) || f.lock != LockState.LOCKED || !freshAnalysis(f, salvo)
+                    || !handoff.expected().sameCells(parts, TargetDesk.networks(TargetDesk.contact(f)))) {
+                cease("order_changed");
+                return;
+            }
+            AimSpec seen = TargetDesk.aim(f);
+            Report state = handoff.check(seen, ready(f), f.nowMs);
+            if (state == Report.EXPIRED) {
+                cease("order_changed");
+                return;
+            }
+            if (state == Report.WAIT) {
+                if (salvo.equals(seen)) {
+                    handoff = handoff.acknowledged();
+                }
+                return;
+            }
+            handoff = null;
+        }
         if (!sameOrder(screen, f, salvo)) {
             cease("order_changed");
             return;
@@ -273,7 +348,7 @@ final class TacticalVolley {
         }
         if (left == 0) {
             // A disabled component may still be a valid DESTROY target. Only an explicit
-            // FIRE may send one more salvo. Zero health cannot confirm structural removal.
+            // fire order may send one more salvo. Zero health cannot confirm structural removal.
             if (armed == null && canFinish(salvo, progress) && freshAnalysis(f, salvo) && ready(f)) {
                 hold();
                 screen.send(TacticalBankButtons.FIRE_ALL_BEARING);
@@ -318,8 +393,12 @@ final class TacticalVolley {
     }
 
     private boolean sameOrder(TacticalHoloScreen screen, TacticalHoloFrame f, AimSpec.Salvo salvo) {
+        return sameSeat(screen, f) && salvo.equals(TargetDesk.aim(f));
+    }
+
+    private boolean sameSeat(TacticalHoloScreen screen, TacticalHoloFrame f) {
         return screen.bound() && f.seatDesignates() && !f.foreignTarget && f.designated.token().value() == token
-                && f.ship.orElse(-1L) == ship && salvo.equals(TargetDesk.aim(f));
+                && f.ship.orElse(-1L) == ship;
     }
 
     static boolean canFinish(AimSpec.Salvo salvo, Progress progress) {
