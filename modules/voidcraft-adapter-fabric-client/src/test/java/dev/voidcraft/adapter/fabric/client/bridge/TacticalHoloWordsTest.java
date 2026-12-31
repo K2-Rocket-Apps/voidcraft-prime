@@ -8,15 +8,25 @@ import com.google.gson.JsonParser;
 import dev.voidcraft.client.tactical.holo.HoloCam;
 import dev.voidcraft.client.tactical.holo.HoloPage;
 import dev.voidcraft.client.tactical.holo.WeaponFamily;
+import dev.voidcraft.client.tactical.holo.WeaponsBoard;
+import dev.voidcraft.contract.tactical.LauncherReadiness;
+import dev.voidcraft.contract.tactical.MagazineReadiness;
+import dev.voidcraft.contract.tactical.PowerFeed;
+import dev.voidcraft.contract.tactical.WeaponMountReadiness;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.ewar.InterferenceBand;
 import dev.voidcraft.model.firecontrol.BankSector;
+import dev.voidcraft.model.power.ThermalAlarmLevel;
+import dev.voidcraft.model.projectile.MunitionKind;
 import dev.voidcraft.model.shield.ShieldRegion;
+import dev.voidcraft.model.weapon.WeaponKind;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.DisplayName;
@@ -31,6 +41,51 @@ import org.junit.jupiter.api.Test;
  * from an enum must be there for each of its constants.
  */
 class TacticalHoloWordsTest {
+
+    @Test
+    void contactRowsKeepTwoUnitsBetweenShipsAndMatchTheCameraAndFleetEdges() {
+        var rail = BridgeGlass.Rail.place(800, 450, 4. / 3, 0);
+        var last = rail.contact(4, 18);
+        assertEquals(rail.controls() + 80 * rail.k(), last.y(), 1e-8);
+        assertEquals(rail.tile(0, 4, 31).x(), last.x(), 1e-8);
+        var fleet = rail.tile(1, 2, 20);
+        assertEquals(fleet.x() + fleet.w(), last.x() + last.w(), 1e-8);
+        assertEquals(rail.controls() + 23 * rail.k(), rail.contact(1, 21).y(), 1e-8);
+    }
+
+    @Test
+    void gunTilesUseScaledGuttersAndExactRowPitch() {
+        for (double k : new double[]{1, 4. / 3, 2.25}) {
+            var rail = BridgeGlass.Rail.place(600 * k, 340 * k, k, 0);
+            for (int columns = 1; columns <= 3; columns++) {
+                var first = rail.tile(0, columns, 31);
+                var last = rail.tile(columns - 1, columns, 31);
+                assertEquals(rail.x(), first.x(), 1e-8);
+                assertEquals(rail.x() + rail.width(), last.x() + last.w(), 1e-8);
+                assertEquals(rail.controls() + 34 * k, rail.tile(columns, columns, 31).y(), 1e-8);
+                assertEquals(rail.controls() + 28 * k, rail.tile(columns, columns, 25).y(), 1e-8);
+                if (columns > 1) {
+                    assertEquals(3 * k, rail.tile(1, columns, 31).x() - first.x() - first.w(), 1e-8);
+                }
+            }
+        }
+    }
+
+    @Test
+    void gunMetersUseReportedReservesAndKeepACompleteCountForTruncatedLists() {
+        var magazine = new MagazineReadiness(MunitionKind.TORPEDO, 2, 6, 1, true);
+        var tube = new LauncherReadiness(1, MunitionKind.TORPEDO, Optional.empty(), PowerFeed.FED,
+                ThermalAlarmLevel.NOMINAL, 0, 0, Optional.of(magazine), ComponentGrade.STANDARD, BankSector.BOW, true);
+        var phaser = new WeaponMountReadiness(1, WeaponKind.PHASER_ARRAY, Optional.empty(), 750, 200, PowerFeed.FED,
+                ThermalAlarmLevel.NOMINAL, 0, 0);
+        var tubes = List.of(tube);
+        var guns = List.of(phaser);
+        var fullBank = new WeaponsBoard.Card(WeaponFamily.TUBES, 1, 1);
+        assertEquals(1. / 3, BridgeTactical.reserve(fullBank, tubes, guns), 1e-8);
+        assertEquals(.75, BridgeTactical.reserve(new WeaponsBoard.Card(WeaponFamily.PHASERS, 1, 1), tubes, guns));
+        assertEquals(.5, BridgeTactical.reserve(new WeaponsBoard.Card(WeaponFamily.PHASERS, 1, 2), tubes, guns));
+        assertEquals(.5, BridgeTactical.reserve(new WeaponsBoard.Card(WeaponFamily.TUBES, 1, 2), tubes, guns));
+    }
 
     @Test
     void desktopRailUsesOneBaselineAndOneFirstRowForAllSixPages() {

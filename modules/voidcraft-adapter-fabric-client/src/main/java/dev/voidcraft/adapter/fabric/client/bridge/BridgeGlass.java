@@ -201,6 +201,16 @@ final class BridgeGlass {
             double width = (width() - 8 * k) / 5;
             return new KeyRect(x() + i * (width + 2 * k), controls(), width, 21 * k);
         }
+
+        KeyRect tile(int i, int columns, double height) {
+            double pitch = (width() + 3 * k) / columns;
+            return new KeyRect(x() + i % columns * pitch, controls() + i / columns * (height + 3) * k,
+                    pitch - 3 * k, height * k);
+        }
+
+        KeyRect contact(int index, double height) {
+            return new KeyRect(x(), controls() + index * (height + 2) * k, width(), height * k);
+        }
     }
 
     static double out(double t) {
@@ -473,6 +483,10 @@ final class BridgeGlass {
         button(b, b.x(), b.y(), b.w(), b.h(), tint, selected, live);
     }
 
+    void button(KeyRect key, int tint, boolean selected, boolean live) {
+        button(key.bounds(), key.x(), key.y(), key.w(), key.h(), tint, selected, live);
+    }
+
     private void button(Box b, double leftEdge, double topEdge, double width, double height,
             int tint, boolean selected, boolean live) {
         var s = keys.step(b, selected, f.over(b) && live, f.config.motionReduced());
@@ -623,6 +637,20 @@ final class BridgeGlass {
         print(name, x + image * k, y, Math.max(2, (room + 1) * k), 1,
                 action == null ? DIM : selected ? WHITE : blend(INK, tint, .12), 0);
         hit(bounds, action, null);
+    }
+
+    void pair(KeyRect at, BridgeIcon icon, String name, int tint, boolean selected, Runnable action) {
+        button(at, tint, selected, action != null);
+        double width = (length(name) - 1 + 14) * k;
+        double left = at.x() + (at.w() - width) * .5, centre = at.y() + at.h() * .5;
+        int ink = action == null ? DIM : selected ? WHITE : blend(INK, tint, .12);
+        if (width > at.w() - 4 * k) {
+            print(name, at.x() + at.w() * .5 + k, centre, at.w() - 3 * k, 1, ink, 1);
+        } else {
+            icon.draw(this, left + 5.5 * k, centre, 11 * k, selected ? WHITE : tint, action == null ? .4 : 1);
+            text(name, left + 14 * k, centre, at.w(), ink);
+        }
+        hit(at.bounds(), action, null);
     }
 
     void pictured(Box at, BridgeIcon icon, String name, int tint, boolean selected, Runnable action,

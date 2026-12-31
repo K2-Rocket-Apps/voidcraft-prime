@@ -21,6 +21,9 @@ import dev.voidcraft.client.tactical.ShieldPowerControl;
 import dev.voidcraft.client.tactical.holo.HoloLayout.Box;
 import dev.voidcraft.client.tactical.holo.HoloPage;
 import dev.voidcraft.client.tactical.holo.WeaponFamily;
+import dev.voidcraft.client.tactical.holo.WeaponsBoard;
+import dev.voidcraft.contract.tactical.LauncherReadiness;
+import dev.voidcraft.contract.tactical.WeaponMountReadiness;
 import dev.voidcraft.model.firecontrol.FireResult;
 import dev.voidcraft.model.firecontrol.SalvoCount;
 import dev.voidcraft.model.sensor.IffRelation;
@@ -426,7 +429,11 @@ final class BridgeTactical {
             announce(t("cant_fight_now"), GOLD, true);
         } else if (wasFiring && !volley.active() && volley.stoppedBy() != null
                 && screen.bound() && f.seatDesignates()) {
-            logEvent(t(volley.stoppedBy()), GOLD);
+            if ("scan_expired".equals(volley.stoppedBy())) {
+                announce(t("scan_expired"), GOLD, false);
+            } else {
+                logEvent(t(volley.stoppedBy()), GOLD);
+            }
         }
         Box box = tableBounds();
         if (page != HoloPage.WEAPONS || overlay != 0 || !armed()) {
@@ -1039,11 +1046,11 @@ final class BridgeTactical {
                 f.config.motionReduced());
         g.text(label, name.x() + g.u(20), y + h * .5, name.w() * .68, WHITE);
         g.right(range(), name.right() - g.u(6), y + h * .5, name.w() * .3, DIM);
-        y += h + g.u(10);
-        double px = box.x() + g.u(5);
+        double baseline = 55.5 * g.k;
+        double px = box.x() + 5 * g.k;
         String caption = t("she_can");
-        g.text(caption, px, y, g.u(54), DIM);
-        px += g.u(length(caption) + 6);
+        g.text(caption, px, baseline, 54 * g.k, DIM);
+        px += (length(caption) + 5) * g.k;
         long token = f.designated.token().value();
         double dt = Math.min(.1, Math.max(0, f.nowMs - abilityAt) * .001);
         double step = token != abilityToken || f.config.motionReduced() ? 1 : 1 - Math.exp(-8 * dt);
@@ -1073,15 +1080,17 @@ final class BridgeTactical {
             // Intact hardware alone cannot establish a capability after a confirmed combat loss.
             known &= deep && (!works || !outOfFight());
             if (known) {
-                (works ? BridgeIcon.OK : BridgeIcon.NO).draw(g, px + g.u(4), y, g.u(8), works ? GREEN : RED, 1);
+                (works ? BridgeIcon.OK : BridgeIcon.NO).draw(g, px + 4 * g.k, baseline, 8 * g.k,
+                        works ? GREEN : RED, 1);
             }
-            double width = length(names[i]);
-            g.text(names[i], px + g.u(10), y, g.u(width + 1), !known ? DIM : works ? INK : blend(RED, WHITE, .3));
+            double width = length(names[i]) - 1;
+            g.text(names[i], px + 10 * g.k, baseline, (width + 1) * g.k,
+                     !known ? DIM : works ? INK : blend(RED, WHITE, .3));
             lostAbility[i] += ((known && !works ? 1 : 0) - lostAbility[i]) * step;
             if (known && lostAbility[i] > .02) {
-                g.fill(px + g.u(9), y - .5 * g.k, (width + 2) * g.k * lostAbility[i], g.k, RED, .95);
+                g.fill(px + 9 * g.k, baseline - .5 * g.k, (width + 2) * g.k * lostAbility[i], g.k, RED, .95);
             }
-            px += g.u(width + 16);
+            px += (width + 16) * g.k;
             i++;
         }
         if (sheetOpen) {
@@ -2643,16 +2652,16 @@ final class BridgeTactical {
         g.row(0);
         for (int i = 0; i < size; i++) {
             var ship = roster.get((compact + i) % roster.size());
-            Box line = new Box(b.x(), y, b.w(), g.u(height));
+            var line = g.side.contact(i, height);
             int colour = f.relationRgb(ship.relation().orElse(null));
             g.button(line, colour, ship.selected(), true);
-            double mid = y + line.h() * .5;
-            BridgeIcon.CONTACT.draw(g, line.x() + g.u(10.5), mid, g.u(11), colour, 1);
-            g.text(name(ship), line.x() + g.u(20), mid, b.w() - g.u(105), WHITE);
+            double mid = line.y() + line.h() * .5, right = line.x() + line.w();
+            BridgeIcon.CONTACT.draw(g, line.x() + 10.5 * g.k, mid, 11 * g.k, colour, 1);
+            g.text(name(ship), line.x() + 20 * g.k, mid, line.w() - 111 * g.k, WHITE);
             if (scienceMap) {
                 scanGrade(ship, mid);
             } else if (fightState(ship) == FightState.DISABLED) {
-                g.text(t("disabled"), b.right() - g.u(90), mid, g.u(45), GOLD);
+                g.text(t("disabled"), right - 90 * g.k, mid, 46 * g.k, GOLD);
             } else if (f.reportHeldTicks <= 40 && ship.drawable() && !ship.dashed()) {
                 long token = ship.token().value();
                 mapBand(DashGeometry.shieldBand(f.science, token), mid - 3.5 * g.k, 0x45c8ff);
@@ -2661,12 +2670,11 @@ final class BridgeTactical {
             if (ship.positioned()) {
                 double d = Math.hypot(Math.hypot(ship.positionX() - f.ownX, ship.positionZ() - f.ownZ),
                         ship.positionY() - f.ownY);
-                g.right(Math.round(d) + " M", b.right() - g.u(5), mid, g.u(40), INK);
+                g.right(Math.round(d) + " M", right - 4 * g.k, mid, 40 * g.k, INK);
             }
-            g.hit(line, () -> choose(ship), null);
-            y += g.u(height + 2);
+            g.hit(line.bounds(), () -> choose(ship), null);
         }
-        y += g.u(2);
+        y = (int) Math.round(g.side.contact(size, height).y() + 2 * g.k);
         if (roster.size() > size) {
             g.key(new Box(b.x(), y, b.w(), g.u(18)), t("more_ships"), CYAN, false,
                     () -> compact = (compact + size) % roster.size());
@@ -2699,7 +2707,7 @@ final class BridgeTactical {
             return;
         }
         var band = reading.orElseThrow();
-        double left = b.right() - 88 * g.k, width = 40 * g.k;
+        double left = g.side.x() + g.side.width() - 88 * g.k, width = 40 * g.k;
         g.fill(left, top, width, 2.6 * g.k, 0, .6);
         g.fill(left, top, width * (band.bucket() + 1) / band.count(), 2.6 * g.k, colour, 1);
     }
@@ -2757,6 +2765,29 @@ final class BridgeTactical {
         }
     }
 
+    /** Only average reserves when all mounts in the bank totals were transmitted. */
+    static double reserve(WeaponsBoard.Card card, List<LauncherReadiness> tubes, List<WeaponMountReadiness> weapons) {
+        double sum = 0;
+        int rows = 0;
+        if (card.family() == WeaponFamily.TUBES) {
+            for (var tube : tubes) {
+                var magazine = tube.magazine().orElse(null);
+                if (magazine != null) {
+                    sum += (double) magazine.rounds() / magazine.capacity();
+                }
+                rows++;
+            }
+        } else {
+            for (var mount : weapons) {
+                if (WeaponFamily.of(mount.kind()) == card.family()) {
+                    sum += mount.capacitorPermille() * .001;
+                    rows++;
+                }
+            }
+        }
+        return (rows == card.total() ? sum : card.ready()) / card.total();
+    }
+
     private void guns() {
         int y = heading(t("click_a_gun_to_shoot"), f.designated == null ? t("pick_a_ship")
                 : t("aimed_at") + " " + upper(f.designatedLabel()));
@@ -2773,7 +2804,7 @@ final class BridgeTactical {
             if (card == null) {
                 continue;
             }
-            Box at = cell(b, i++, columns, y, g.u(31));
+            var at = g.side.tile(i++, columns, 31);
             boolean locking = family == WeaponFamily.TUBES && target
                     && f.lock != dev.voidcraft.model.lock.LockState.LOCKED;
             boolean bearing = family.bank().map(bank -> f.readiness.stream().flatMap(r -> r.banks().stream())
@@ -2782,33 +2813,62 @@ final class BridgeTactical {
                     && (family != WeaponFamily.FLAK || f.banks.barrage().enabled());
             int tint = BridgeIcon.tint(family);
             g.button(at, tint, gun == family, target);
-            BridgeIcon.weapon(family).draw(g, at.x() + g.u(9), at.y() + g.u(10), g.u(11),
+            BridgeIcon.weapon(family).draw(g, at.x() + 9.5 * g.k, at.y() + 10.5 * g.k, 11 * g.k,
                     card.ready() > 0 ? tint : DIM, 1);
             String name = family == WeaponFamily.NULLSTAR && armed() ? t("tap_again")
                     : family == WeaponFamily.TUBES ? t("torpedo") : upper(Component.translatable(family.nameKey()));
-            g.text(name, at.x() + g.u(17), at.y() + g.u(9), at.w() - g.u(18), WHITE);
+            g.text(name, at.x() + 17 * g.k, at.y() + 8.5 * g.k, at.w() - 18 * g.k, WHITE);
             String state = locking ? t("locking") : card.ready() == 0 ? t("loading")
                     : target && !bearing ? t("cant_reach") : card.ready() + " " + t("of") + " " + card.total();
-            g.text(state, at.x() + g.u(17), at.y() + g.u(19), at.w() - g.u(18),
+            g.text(state, at.x() + 17 * g.k, at.y() + 18.5 * g.k, at.w() - 23 * g.k,
                     !locking && card.ready() > 0 && (!target || bearing) ? GREEN : GOLD);
-            double value = (double) card.ready() / card.total();
+            var report = f.readiness.orElseThrow();
+            double value = reserve(card, report.launchers(), report.weapons());
             int index = family.ordinal();
             loaded[index] += (value - loaded[index]) * (1 - Math.exp(-8 * dt));
-            int bar = at.w() - g.u(10);
-            g.fill(at.x() + g.u(5), at.bottom() - g.u(5), bar, g.u(2), 0x02070b, .8);
-            g.fill(at.x() + g.u(5), at.bottom() - g.u(5), bar * loaded[index], g.u(2), tint, 1);
-            g.hit(at, () -> gunPress(family, available),
+            double bar = at.w() - 10 * g.k;
+            double left = at.x() + 5 * g.k, top = at.y() + 26 * g.k;
+            g.fill(left, top, bar, 2.4 * g.k, 0x02070b, .8);
+            g.fill(left, top, bar * loaded[index], 2.4 * g.k, tint, 1);
+            g.hit(at.bounds(), () -> gunPress(family, available),
                     Component.translatable("voidcraft.tactical.bridge.shift_mounts"));
         }
-        y += Math.max(2, (i + columns - 1) / columns) * (g.u(31) + 3);
+        y = (int) Math.round(g.side.controls() + (i == 0 ? 16 : (i + columns - 1) / columns * 34) * g.k);
+        if (f.board.card(WeaponFamily.POINT_DEFENSE).isPresent()) {
+            pointDefenseRow(y);
+            y += g.u(34);
+        }
+        g.row(2);
+        boolean hasNullstar = f.board.card(WeaponFamily.NULLSTAR).isPresent();
+        g.pictured(cell(b, 0, hasNullstar ? 2 : 1, y, g.u(20)), BridgeIcon.FLY, t("chase_her"), CYAN, false,
+                f.seatDesignates() ? send(BUTTON_TACTICAL_PURSUE) : null, false);
+        if (hasNullstar) {
+            g.pictured(cell(b, 1, 2, y, g.u(20)), BridgeIcon.NULLSTAR,
+                    screen.nullstarAuto() ? t("nullstar_auto") : t("nullstar_ask"), 0xc79bff, screen.nullstarAuto(),
+                    send(BUTTON_TACTICAL_NULLSTAR_AUTO), false);
+        }
+        y += g.u(24);
+        g.endRow();
+        engageKey(new Box(b.x(), y, b.w(), g.u(31)));
+        double top = y + 37 * g.k;
+        double left = g.side.x() + g.k;
+        double width = g.side.width() - 2 * g.k;
+        if (top + 47 * g.k <= g.side.panel().y() + g.side.panel().h()) {
+            String label = t("your_shield");
+            g.text(label, left, top + 3.5 * g.k, width, DIM);
+            double start = (length(label) + 3) * g.k;
+            g.fill(left + start, top + 3 * g.k, width - start, .6 * g.k, CYAN, .25);
+            faces(top + 11 * g.k, false);
+        }
+    }
+
+    private void pointDefenseRow(int y) {
         g.row(1);
         rule(t("defense_guns"), y + g.u(5));
-        if (f.board.card(WeaponFamily.POINT_DEFENSE).isPresent()) {
-            g.hit(new Box(b.x(), y, b.w(), g.u(10)), () -> {
-                TacticalHoloScreen.family(WeaponFamily.POINT_DEFENSE);
-                overlay = 4;
-            }, null);
-        }
+        g.hit(new Box(b.x(), y, b.w(), g.u(10)), () -> {
+            TacticalHoloScreen.family(WeaponFamily.POINT_DEFENSE);
+            overlay = 4;
+        }, null);
         y += g.u(11);
         int[] modes = {TacticalBankButtons.POINT_DEFENSE_OFF_ALL, TacticalBankButtons.POINT_DEFENSE_AUTO_ALL,
                 BUTTON_TACTICAL_POINT_DEFENSE_MANUAL};
@@ -2825,22 +2885,7 @@ final class BridgeTactical {
             commands[j] = f.banks.pointDefense().enabled() ? send(modes[j]) : null;
         }
         g.selector(new Box(b.x(), y, b.w(), g.u(20)), names, selectedMode, GOLD, false, commands);
-        y += g.u(23);
-        g.row(2);
-        boolean hasNullstar = f.board.card(WeaponFamily.NULLSTAR).isPresent();
-        g.pictured(cell(b, 0, hasNullstar ? 2 : 1, y, g.u(20)), BridgeIcon.FLY, t("chase_her"), CYAN, false,
-                f.seatDesignates() ? send(BUTTON_TACTICAL_PURSUE) : null, false);
-        if (hasNullstar) {
-            g.pictured(cell(b, 1, 2, y, g.u(20)), BridgeIcon.NULLSTAR,
-                    screen.nullstarAuto() ? t("nullstar_auto") : t("nullstar_ask"), 0xc79bff, screen.nullstarAuto(),
-                    send(BUTTON_TACTICAL_NULLSTAR_AUTO), false);
-        }
-        y += g.u(24);
-        g.endRow();
-        engageKey(new Box(b.x(), y, b.w(), g.u(31)));
-        y += g.u(41);
-        rule(t("your_shield"), y);
-        faces(y + g.u(7), g.u(13), false);
+
     }
 
     private void rule(String label, int y) {
@@ -2895,37 +2940,39 @@ final class BridgeTactical {
                 .anyMatch(row -> row.region().ordinal() == index && row.overchargeTargetPermille() > 1000);
     }
 
-    private void faces(int y, int h, boolean large) {
+    private void faces(double y, boolean large) {
         int[] order = {0, 4, 2, 1, 5, 3};
         double[] charges = HoloDefensePage.charges(f);
+        double k = g.k;
+        double pitch = (g.side.width() + k) / 3;
         for (int i = 0; i < 6; i++) {
             int n = order[i];
-            Box at = cell(b, i, 3, y, h);
-            String value = charges == null ? "?" : Long.toString(Math.round(100 * charges[n]));
+            var at = large ? g.side.tile(i, 3, 25) : new KeyRect(g.side.x() + k + i % 3 * pitch,
+                    y + i / 3 * 15 * k, pitch - 3 * k, 13 * k);
+            double x = at.x(), top = at.y(), right = x + at.w();
+            double fraction = charges == null ? 0 : Math.min(1, charges[n]);
+            String value = charges == null ? "?" : Integer.toString((int) (fraction * 100 + 1e-8));
             if (large) {
                 g.button(at, table.shieldTint(), face == n, charges != null);
-                g.text(faceName(n), at.x() + g.u(5), at.y() + g.u(8), at.w() * .7, face == n ? WHITE : INK);
+                g.text(faceName(n), x + 5 * k, top + 7.5 * k, at.w() * .7, face == n ? WHITE : blend(INK, CYAN, .12));
                 if (boosted(n)) {
-                    BridgeIcon.UP.draw(g, at.right() - g.u(10), at.y() + g.u(8), g.u(9), GOLD, 1);
+                    BridgeIcon.UP.draw(g, right - 10.5 * k, top + 7.5 * k, 9 * k, GOLD, 1);
                 }
-                int width = Math.max(1, at.w() - g.u(34));
-                g.fill(at.x() + g.u(5), at.y() + g.u(16), width, g.u(4), 0x02070b, .8);
+                double width = Math.max(1, at.w() - 34 * k);
+                g.fill(x + 5 * k, top + 16 * k, width, 4 * k, 0x02070b, .8);
                 if (charges != null) {
-                    double fraction = Math.min(1, charges[n]);
-                    g.fill(at.x() + g.u(5), at.y() + g.u(16), width * fraction, g.u(4),
-                            fraction > .6 ? GREEN : fraction > .25 ? GOLD : RED, 1);
+                    g.fill(x + 5 * k, top + 16 * k, width * fraction, 4 * k,
+                            fraction > .6 ? GREEN : fraction > .3 ? GOLD : RED, 1);
                 }
-                g.right(charges == null ? value : value + "%", at.right() - g.u(4), at.y() + g.u(18),
-                        g.u(25), charges != null && charges[n] == 0 ? RED : WHITE);
+                String display = charges == null ? value : value + "%";
+                g.right(display, right - 3 * k, top + 17.5 * k, 26 * k, charges != null && fraction == 0 ? RED : WHITE);
             } else {
-                int tint = charges != null && charges[n] == 0 ? RED : 0x45c8ff;
-                g.plate(at, tint, .12, false);
-                if (charges != null) {
-                    g.fill(at.x() + 2, at.y() + 1, Math.min(1, charges[n]) * (at.w() - 4), h - 2, tint, .30);
-                }
-                g.print(faceName(n) + " " + value, at.x() + at.w() * .5, at.y() + h * .5, at.w() - 4, .93, INK, 1);
+                int tint = charges != null && fraction == 0 ? RED : 0x45c8ff;
+                g.paint(x, top, at.w(), at.h(), 3, tint, blend(0x0a1a24, tint, .12), 0x060f16, 1, .9, .7);
+                g.fill(x + k, top + k, fraction * (at.w() - 2 * k), 11 * k, tint, .30);
+                g.print(faceName(n) + " " + value, x + at.w() * .5 + k, top + 6.5 * k, at.w() - 2 * k, 1, WHITE, 1);
             }
-            g.hit(at, () -> {
+            g.hit(at.bounds(), () -> {
                 face = n;
                 show(HoloPage.DEFENSE);
             }, null);
@@ -2968,7 +3015,7 @@ final class BridgeTactical {
         int y = raise ? heading(t("shields_are_down"), t("no_shield_protection"), RED)
                 : heading(t("click_a_side_of_your_ship"), hint);
         g.row(0);
-        faces(y, g.u(25), true);
+        faces(g.side.controls(), true);
         g.row(1);
         y += g.u(57);
         boolean active = !raise && charges != null;
@@ -3469,22 +3516,23 @@ final class BridgeTactical {
         String[] labels = {t("her"), t("the_hit"), t("behind_you"), t("your_bridge")};
         g.row(0);
         for (int i = 0; i < 4; i++) {
-            Box key = cell(b, i, 4, y, g.u(31));
+            var key = g.side.tile(i, 4, 31);
             boolean selected = i == lens;
             int index = i;
             Runnable press = !ok && i < 2 ? null : () -> selectLens(index);
             g.button(key, CYAN, selected, press != null);
-            int centre = key.x() + key.w() / 2;
-            BridgeIcon.LENS[i].draw(g, centre, y + g.u(8.5), g.u(11), selected ? WHITE : CYAN, press == null ? .4 : 1);
-            int ink = press == null ? DIM : selected ? WHITE : INK;
+            double centre = key.x() + key.w() * .5;
+            BridgeIcon.LENS[i].draw(g, centre, key.y() + 8.5 * g.k, 11 * g.k, selected ? WHITE : CYAN, 1);
+            int ink = selected ? WHITE : blend(INK, CYAN, .12);
             String[] lines = labels[i].split(" ", 2);
-            if (BridgeGlass.length(labels[i]) * g.k < key.w() - g.u(3) || lines.length == 1) {
-                g.print(labels[i], centre, y + g.u(21.5), key.w() - 3, 1, ink, 1);
+            double max = key.w() - 2 * g.k;
+            if (length(labels[i]) * g.k < max || lines.length == 1) {
+                g.print(labels[i], centre + g.k, key.y() + 21.5 * g.k, max, 1, ink, 1);
             } else {
-                g.print(lines[0], centre, y + g.u(18), key.w() - 3, 1, ink, 1);
-                g.print(lines[1], centre, y + g.u(26), key.w() - 3, 1, ink, 1);
+                g.print(lines[0], centre + g.k, key.y() + 18 * g.k, max, 1, ink, 1);
+                g.print(lines[1], centre + g.k, key.y() + 26 * g.k, max, 1, ink, 1);
             }
-            g.hit(key, press, null);
+            g.hit(key.bounds(), press, null);
         }
         g.endRow();
         y += g.u(35);
@@ -3763,13 +3811,13 @@ final class BridgeTactical {
                 : view.leading() ? t("you_lead") : t("orders_at_key");
         int y = heading(size == 0 ? t("no_fleet_yet") : t("fleet_of") + " " + (size + 1), hint);
         g.row(0);
-        g.pictured(cell(b, 0, 2, y, g.u(20)), BridgeIcon.FIRE, t("fleet_fire"), CYAN, !linking,
-                () -> linking = false, false);
-        g.pictured(cell(b, 1, 2, y, g.u(20)), BridgeIcon.CONTACT, t("link_ships"), GREEN, linking,
+        g.pair(g.side.tile(0, 2, 20), BridgeIcon.FIRE, t("fleet_fire"), CYAN, !linking,
+                () -> linking = false);
+        g.pair(g.side.tile(1, 2, 20), BridgeIcon.CONTACT, t("link_ships"), 0x5cf2c4, linking,
                 () -> {
                     linking = true;
                     assign = -1;
-                }, false);
+                });
         y += g.u(24);
         g.row(1);
         if (linking) {

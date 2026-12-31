@@ -3749,7 +3749,7 @@
   "voidcraft.tactical.bridge.bank_held": "No bank fired",
   "voidcraft.tactical.bridge.no_answer": "No fire report",
   "voidcraft.tactical.bridge.no_live_parts": "No live picks",
-  "voidcraft.tactical.bridge.scan_expired": "Scan expired",
+  "voidcraft.tactical.bridge.scan_expired": "Scan expired. Fire stopped",
   "voidcraft.tactical.bridge.lock_changed": "Lock interrupted",
   "voidcraft.tactical.bridge.order_changed": "Order changed",
   "voidcraft.tactical.bridge.fleet": "FLEET",
