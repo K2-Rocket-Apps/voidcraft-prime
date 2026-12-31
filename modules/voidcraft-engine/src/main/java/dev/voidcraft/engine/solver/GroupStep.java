@@ -579,7 +579,7 @@ final class GroupStep {
                 // A coarse first sample can load two faces at once, turning the smaller body before
                 // the second face bites. Resolve the first hull contact on the scale of a catching edge.
                 double parts = travel / most;
-                if (pair.contact == null && pair.other.body != null) {
+                if (pair.other.body != null && (pair.contact == null || pair.contact.quiet > 0 && !pair.touched)) {
                     double hull = pair.one.shields.isEmpty() && pair.other.shields.isEmpty() ? travel
                             : Reach.travel(pair.one, pair.other, seconds, first, false);
                     parts = Math.max(parts, hull / Patches.SCRATCH);

@@ -22,6 +22,16 @@ import java.util.Set;
  */
 final class Hooks {
 
+    /** The last work of a block belongs to all the teeth pulling on it together. */
+    private static final class Budget {
+        final double left;
+        double asked;
+
+        Budget(double left) {
+            this.left = left;
+        }
+    }
+
     /** One hook that may pull in this part. */
     static final class Pull {
 
@@ -39,12 +49,14 @@ final class Hooks {
         /** Shear impulse over a full part and work available before it tears free. */
         final double maximum;
         final double available;
+        final Budget budget;
+        double wanted;
         /** Joules it took in this part, and whether the two stood still there but for what a hold always gives. */
         double joules;
         boolean creeps;
 
         Pull(Touching pair, Hook hook, int number, Mover driver, boolean driverTears, int row, int otherRow,
-                double maximum, double available) {
+                double maximum, double available, Budget budget) {
             this.pair = pair;
             this.hook = hook;
             this.number = number;
@@ -56,6 +68,7 @@ final class Hooks {
             this.otherRow = otherRow;
             this.maximum = maximum;
             this.available = available;
+            this.budget = budget;
         }
 
         /** Records the work and returns the mean speed out of the bite, including sideways slip. */
@@ -97,6 +110,7 @@ final class Hooks {
 
     private final Giving giving;
     private final Materials materials;
+    private final Map<Mover, Map<BlockCell, Budget>> budgets = new HashMap<>();
     final List<Pull> pulls = new ArrayList<>();
     private final Map<Touching, Map<Blocks, Worn>> worn = new LinkedHashMap<>();
 
@@ -162,7 +176,8 @@ final class Hooks {
         Mover owner = driverTears ? driver : taker;
         BlockCell cell = hook.of(owner == pair.first());
         // The block comes off when its own work is used up, also when a crash has taken some of that.
-        work = Math.min(work, (1.0 - owner.cells.wearAt(cell.x(), cell.y(), cell.z())) * materials.crush[row]);
+        Budget budget = budgets.computeIfAbsent(owner, missing -> new HashMap<>()).computeIfAbsent(cell,
+                missing -> new Budget((1.0 - owner.cells.wearAt(cell.x(), cell.y(), cell.z())) * materials.crush[row]));
         // Four equal samples of a square with this area have the face's second
         // moments when they lie at +/- side / sqrt(12). The one shear budget
         // then resists twist as well as sliding, even at a stationary centroid.
@@ -185,7 +200,7 @@ final class Hooks {
             turning(solve, number, driver, solve.armOne, 0.5 * dt);
             turning(solve, number, taker, solve.armTwo, -0.5 * dt);
             pulls.add(new Pull(pair, hook, number, driver, driverTears, row, driverTears ? takerRow : driverRow,
-                    most, Math.min(force * left, work / 4)));
+                    most, Math.min(force * left, work / 4), budget));
         }
         return true;
     }
@@ -223,8 +238,16 @@ final class Hooks {
     boolean limit(PushSolve solve) {
         boolean again = false;
         for (Pull pull : pulls) {
+            pull.budget.asked = 0.0;
+        }
+        for (Pull pull : pulls) {
             double speed = pull.work(solve);
-            double most = speed > 0.0 ? Math.min(pull.maximum, pull.available / speed) : pull.maximum;
+            pull.wanted = speed > 0.0 ? Math.min(pull.maximum, pull.available / speed) : pull.maximum;
+            pull.budget.asked += pull.wanted * speed;
+        }
+        for (Pull pull : pulls) {
+            Budget budget = pull.budget;
+            double most = budget.asked > budget.left ? pull.wanted * (budget.left / budget.asked) : pull.wanted;
             if (Math.abs(most - solve.most[pull.number]) > Faces.CLOSE * most) {
                 solve.most[pull.number] = most;
                 again = true;
