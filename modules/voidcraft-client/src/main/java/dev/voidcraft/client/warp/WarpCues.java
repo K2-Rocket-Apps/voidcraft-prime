@@ -19,7 +19,7 @@ public final class WarpCues {
 
     /** Whether a nearby observer gets the classic flash and its sound for this event. */
     public static boolean classicOutside(Warp.EventKind kind) {
-        return kind != Warp.EventKind.ENGAGE && kind != Warp.EventKind.CANCEL;
+        return kind == Warp.EventKind.DEPART || kind == Warp.EventKind.ARRIVE || kind == Warp.EventKind.DROP_OUT;
     }
 
     /**
