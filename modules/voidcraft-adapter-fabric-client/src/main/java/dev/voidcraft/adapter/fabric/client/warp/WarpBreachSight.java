@@ -24,8 +24,8 @@ final class WarpBreachSight implements WarpBreach.Sight {
     }
 
     @Override
-    public boolean leaving(long now) {
-        return WarpCamera.leaving(now);
+    public WarpCamera.Act act(long now) {
+        return WarpCamera.on() ? WarpCamera.act(now) : WarpCamera.Act.UNDER_WAY;
     }
 
     @Override

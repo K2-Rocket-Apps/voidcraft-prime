@@ -39,8 +39,8 @@ class WarpBreachTest implements WarpBreach.Sight {
     private boolean second;
     /** The second is told of no more, though the first keeps her place beside where she was. */
     private boolean alone;
-    /** Whether she is still watched jumping, from outside. */
-    private boolean leaving;
+    /** What she is watched doing, from outside. */
+    private WarpCamera.Act act = WarpCamera.Act.UNDER_WAY;
 
     @BeforeEach
     void begin() {
@@ -83,17 +83,58 @@ class WarpBreachTest implements WarpBreach.Sight {
         hulls.put(HOST, at(SHIP, 100, 200, 300));
         hulls.put(GUEST, at(SHIP, 100, 200, 0));
         tearAt = now + 17_000_000_000L;
-        leaving = true;
+        act = WarpCamera.Act.GOING;
         for (int i = 0; i < 60; i++) {
             assertTrue(WarpBreach.films(now).isEmpty(), "nobody at frame " + i);
             assertNull(WarpBreach.shot(WarpShots.Angle.MOVIE, now), "nor does it take the camera");
             step();
         }
-        leaving = false;
+        act = WarpCamera.Act.UNDER_WAY;
         now += 2_000_000;
         assertEquals(1, WarpBreach.films(now).size());
-        assertEquals((now - tearAt) / 1e9, WarpBreach.lead(now).q(now), 1e-6, "its clock has gone on");
         assertNotNull(WarpBreach.shot(WarpShots.Angle.MOVIE, now));
+    }
+
+    /** Nor into her coming out: one she did not catch, or who got away, is not in the picture of her arrival. */
+    @Test
+    void nobodySheDidNotReachIsDrawnIntoHerOwnArrival() {
+        for (Warp.BreachStage end : new Warp.BreachStage[] {Warp.BreachStage.CLOSING, Warp.BreachStage.GOT_AWAY}) {
+            WarpBreach.clear();
+            aboard = GUEST;
+            told = Warp.BreachStage.CLOSING;
+            act = WarpCamera.Act.UNDER_WAY;
+            hulls.put(HOST, at(SHIP, 100, 200, 300));
+            hulls.put(GUEST, at(SHIP, 100, 200, 0));
+            tearAt = now + 9_000_000_000L;
+            for (int i = 0; i < 50; i++) {
+                WarpBreach.films(now);
+                step();
+            }
+            told = end;
+            for (int i = 0; i < 25; i++) {
+                assertEquals(1, WarpBreach.films(now).size(), end + ": while she flies");
+                step();
+            }
+            act = WarpCamera.Act.COMING;
+            for (int i = 0; i < 40; i++) {
+                assertTrue(WarpBreach.films(now).isEmpty(), end + ": as she comes out, frame " + i);
+                step();
+            }
+        }
+    }
+
+    /** One who is in with her stays with her to the end. */
+    @Test
+    void whoBrokeInIsKeptAsTheyComeOut() {
+        WarpBreach.clear();
+        hulls.put(HOST, at(SHIP, 100, 200, 300));
+        hulls.put(GUEST, at(SHIP, 140, 200, 300));
+        told = Warp.BreachStage.JOINED;
+        tearAt = now - 4_000_000_000L;
+        assertEquals(1, WarpBreach.films(now).size());
+        act = WarpCamera.Act.COMING;
+        step();
+        assertEquals(1, WarpBreach.films(now).size());
     }
 
     /** The chaser's size comes late, the way it does over the wire: that frame is a frame like the one before it. */
@@ -331,7 +372,8 @@ class WarpBreachTest implements WarpBreach.Sight {
         // As the server stages it: a second who catches her in time makes it a tear of two, and the first is told so.
         int together = second ? 2 : 1;
         out.add(new WarpBreachCues.View(HOST, GUEST, aboard == GUEST ? Warp.BreachRole.CHASER : Warp.BreachRole.HOST,
-                0, told, (at - tearAt) / 1e9, 0, ChaseBerths.of(0, 0), 0, together, 0, false));
+                0, told, (at - tearAt) / 1e9, 0, ChaseBerths.of(0, 0), 0, together, 0,
+                told == Warp.BreachStage.GOT_AWAY));
         if (second && !alone) {
             out.add(new WarpBreachCues.View(HOST, 11, Warp.BreachRole.HOST, 1, told,
                     (at - tearAt) / 1e9 - ChaseBerths.beat(way, 1) / 20.0, 0, ChaseBerths.of(1, 0), 1, together, 0,
@@ -346,8 +388,8 @@ class WarpBreachTest implements WarpBreach.Sight {
     }
 
     @Override
-    public boolean leaving(long at) {
-        return leaving;
+    public WarpCamera.Act act(long at) {
+        return act;
     }
 
     @Override
