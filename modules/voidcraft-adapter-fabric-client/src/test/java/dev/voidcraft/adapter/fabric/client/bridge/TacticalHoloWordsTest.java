@@ -119,6 +119,13 @@ class TacticalHoloWordsTest {
     }
 
     @Test
+    void theAlertMultiplierUsesTheSameInkAndAdvanceAsTheDemoCount() {
+        assertEquals(BridgeGlass.length("x37"), BridgeGlass.length("\u00d737"));
+        assertEquals(List.of(BridgeGlass.strokes('x')), List.of(BridgeGlass.strokes('\u00d7')));
+        assertFalse(List.of(BridgeGlass.strokes('?')).equals(List.of(BridgeGlass.strokes('\u00d7'))));
+    }
+
+    @Test
     void fightAllUsesTheExactPanelCentreAndReversesTheStripeMotionOnHold() {
         var rail = BridgeGlass.Rail.place(800, 450, 4. / 3, 0);
         var guns = rail.actionRow(2 * 34 + 34 + 24, 31);

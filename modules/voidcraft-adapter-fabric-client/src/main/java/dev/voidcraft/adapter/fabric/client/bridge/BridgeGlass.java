@@ -331,6 +331,10 @@ final class BridgeGlass {
     }
 
     private static int glyph(char c) {
+        // Minecraft localizes stacked alerts with a multiplication sign. Desk.notes uses a lowercase x.
+        if (c == '\u00d7') {
+            c = 'x';
+        }
         return (c >= 32 && c <= 126 ? c - 32 : 31) * 9;
     }
 
@@ -770,9 +774,8 @@ final class BridgeGlass {
         double d = state.press * k;
         double x = at.x() + d * 1.5, y = at.y() + d * 1.2;
         double w = at.w() - d * 3, h = at.h() - d * 2.4, mid = y + h * .5;
-        if (action != null) {
-            glow(x, y, w, h, 6, 2, tint, .16 + .16 * beat);
-        }
+        // Tac.big keeps both outer bands visible through the idle key's inset veil.
+        glow(x, y, w, h, 6, 2, tint, .16 + .16 * beat);
         double corner = Math.min(7 * k, Math.min(w, h) * .5);
         plate(x, y, w, h, corner, blend(tint, WHITE, hold ? .02 : .12), 1, blend(tint, 0x1a0206, .62), 1);
         p.shade(x + 7 * k, y + k, x + w - k, y + k + h * .42, WHITE, .2, .2, .03, .03);
@@ -796,7 +799,7 @@ final class BridgeGlass {
         rim(x, y, w, h, corner, blend(tint, WHITE, .55), 1, 1.2 * k);
         print(name, x + w * .5 + 2 * k, mid, w - 8 * k, 2, WHITE, 1);
         if (action == null) {
-            surface(b, 0x0a1218, 0x0a1218, 0x0a1218, .78, .78, false);
+            plate(x, y, w, h, corner, 0x0a1218, .78, 0x0a1218, .78);
         }
         hit(b, action, null);
     }

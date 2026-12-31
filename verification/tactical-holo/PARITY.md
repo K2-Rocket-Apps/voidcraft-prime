@@ -687,6 +687,20 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
 
 ## Current handover
 
+- [ ] Owner clarification. Compare the presentation of real events, including
+      lock and shot effects, at the moment each happens. Damage, reloads,
+      target movement, battle duration and outcomes belong to the game.
+      Keep firing inputs independent of rendering and the demo's timers.
+- [x] Run 182 verified the six pages at 1600 × 900, in real time and at
+      quarter speed, with 890 sampled frames. The first gold cells appeared
+      at 1.750 s versus 1.717 s after the reference marker. The real order
+      ended with DEEP 792 and LOCKED. The server reported 15 shots and 11 hits.
+      Capture cost during combat reached 78.4 ms at p95 with NTFS compression.
+- [ ] Record without disk compression. Recheck the idle FIRE bands, the
+      SHIELDS title, the event log baseline and multiplier. The multiplier
+      regression failed on the old font and passed on the new one. The
+      selected Gradle tests, format and both architecture checks passed.
+
 - [ ] Recheck the manual shield window and CrewCodecTest on CI. The
       original open order still stores only region and duration. The
       release key has a separate variant so it cannot read a byte of

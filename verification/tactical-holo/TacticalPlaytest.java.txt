@@ -160,6 +160,9 @@ public final class TacticalPlaytest implements ClientModInitializer {
             var target = client.getMainRenderTarget();
             int width = target.width, height = target.height;
             Path directory = client.gameDirectory.toPath();
+            if (count % 60 == 0 && Files.getFileStore(directory).getUsableSpace() < (3L << 30)) {
+                throw new IOException("Insufficient disk space for further Tactical capture");
+            }
             if (frames == null) {
                 origin = now;
                 frames = java.nio.channels.FileChannel.open(directory.resolve("tactical.rgba"),

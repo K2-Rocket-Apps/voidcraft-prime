@@ -2333,7 +2333,8 @@ final class BridgeTactical {
                 y += g.u(12);
             }
         }
-        history(y);
+        // Desk.notes starts at the shield grid's lower edge. Ink.text uses the top of a seven-unit cell.
+        history(panel, y + g.u(3.5));
     }
 
     private String name(OverlayContact ship) {
@@ -3399,29 +3400,33 @@ final class BridgeTactical {
     }
 
     private void history(int y) {
-        if (y + g.u(18) > b.bottom()) {
+        history(b, y);
+    }
+
+    private void history(Box panel, int y) {
+        if (y + g.u(18.5) > panel.bottom()) {
             return;
         }
-        rule(t("what_happened"), y);
+        rule(panel, t("what_happened"), y);
         if (events.isEmpty()) {
-            g.text(t("no_events"), b.x(), y + g.u(12), b.w(), DIM);
+            g.text(t("no_events"), panel.x(), y + g.u(11), panel.w(), DIM);
         }
         int index = 0;
         for (Entry event : events) {
-            y += g.u(11);
-            if (y + g.u(4) > b.bottom()) {
+            int line = y + g.u(11 * (index + 1));
+            if (line + g.u(5.5) > panel.bottom()) {
                 break;
             }
             double age = Math.max(0, f.nowMs - event.at()) * .001;
             double alpha = g.p.alpha;
             g.p.alpha *= Math.max(.45, 1 - index++ * .07);
-            g.fill(b.x(), y - g.u(3), 1.6 * g.k, g.u(6), event.tint(), 1);
+            g.fill(panel.x(), line - 2.5 * g.k, 1.6 * g.k, 6 * g.k, event.tint(), 1);
             String elapsed = age < 2 ? t("now") : age < 60 ? (int) age + " S" : (int) (age / 60) + " MIN";
-            g.right(elapsed, b.right(), y, g.u(40), DIM);
+            g.right(elapsed, panel.right(), line, g.u(40), DIM);
             if (!f.config.motionReduced()) {
                 g.p.alpha *= Math.min(1, age / .15 + .3);
             }
-            g.text(event.message(), b.x() + g.u(5), y, b.w() - g.u(10 + length(elapsed)),
+            g.text(event.message(), panel.x() + g.u(5), line, panel.w() - g.u(12 + length(elapsed)),
                     blend(event.tint(), WHITE, age < 2 ? .8 : .45));
             g.p.alpha = alpha;
         }
