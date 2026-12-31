@@ -3696,10 +3696,10 @@ final class BridgeTactical {
             g.text(t("acquiring"), box.x() + g.u(8), box.y() + g.u(9), box.w() / 3, INK);
         }
         for (int corner = 0; corner < 4; corner++) {
-            int x = (corner & 1) == 0 ? box.x() + g.u(6) : box.right() - g.u(6);
-            int y = (corner & 2) == 0 ? box.y() + g.u(22) : box.bottom() - g.u(8);
-            g.p.line(x, y, x + ((corner & 1) == 0 ? 16 : -16) * g.k, y, CYAN, .8, g.k);
-            g.p.line(x, y, x, y + ((corner & 2) == 0 ? 16 : -16) * g.k, CYAN, .8, g.k);
+            double x = (corner & 1) == 0 ? box.x() + 6 * g.k : box.right() - 6 * g.k;
+            double y = (corner & 2) == 0 ? box.y() + 22 * g.k : box.bottom() - 8 * g.k;
+            g.stroke(x, y, x + ((corner & 1) == 0 ? 16 : -16) * g.k, y, g.k, CYAN, .8);
+            g.stroke(x, y, x, y + ((corner & 2) == 0 ? 16 : -16) * g.k, g.k, CYAN, .8);
         }
         if (f.designated != null) {
             int tint = f.relationRgb(f.designated.relation().orElse(null));
@@ -3754,10 +3754,10 @@ final class BridgeTactical {
                     .map(side -> facePercent(side.ordinal())).orElseGet(this::commonCharge);
             String strength = charge >= 0 ? charge + "%" : shield.bandIndex().isEmpty() ? shield()
                     : percentBand(shield.bandIndex().getAsInt(), shield.bandCount());
-            cameraMeter(cell(b, 0, 2, y, 14), t("her_shield"), strength, 0x45c8ff,
+            cameraMeter(0, t("her_shield"), strength, 0x45c8ff,
                     charge >= 0 ? charge * .01 : shield.bandCount() == 0 ? 0
                             : (double) shield.litSegments() / shield.bandCount());
-            cameraMeter(cell(b, 1, 2, y, 14), t("her_hull"), hull(), hullTint(),
+            cameraMeter(1, t("her_hull"), hull(), hullTint(),
                     hull.index().isEmpty() ? 0 : (double) hull.lit() / hull.count());
             y += g.u(19);
             Box key = new Box(b.x(), y, b.w(), g.u(31));
@@ -3783,10 +3783,13 @@ final class BridgeTactical {
         return first;
     }
 
-    private void cameraMeter(Box r, String caption, String text, int tint, double value) {
-        g.text(caption, r.x(), r.y() + g.u(3.5), r.w() * .57, DIM);
-        g.right(text, r.right(), r.y() + g.u(3.5), r.w() * .41, WHITE);
-        g.meter(r.x(), r.y() + 10 * g.k, r.w(), 4 * g.k, value, tint);
+    private void cameraMeter(int column, String caption, String text, int tint, double value) {
+        // Guns.camera uses a six-unit gutter here, twice the usual button spacing.
+        double gap = 6 * g.k, width = (g.side.width() - gap) * .5;
+        double x = g.side.x() + column * (width + gap), y = g.side.controls() + 35 * g.k;
+        g.text(caption, x, y + 3.5 * g.k, width * .57, DIM);
+        g.right(text, x + width, y + 3.5 * g.k, width * .41, WHITE);
+        g.meter(x, y + 10 * g.k, width, 4 * g.k, value, tint);
     }
 
     private void drawOrder(List<MapPin> pins, long from, long to) {
