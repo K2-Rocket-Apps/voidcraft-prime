@@ -117,3 +117,29 @@ class, read from a warp's transit; drop-out and resume; nothing working; the cap
 find set aside), `SurveyReportTest`, `LumenSurveyReadTest`, `WarpSurveyCodecTest`, `WarpSurveyViewTest` and
 `WarpSurveyRuntimeTest`. The last flies Sol to Alpha Centauri over the shipped charts, tells the crew, saves to
 `space-survey.dat`, restarts, and goes on after a resume. No server or client was run.
+
+## Amendment 1 (2026-12-30): a Resolution built without her scanners, and the crew told why nothing reads
+
+A live flight (`scenario chase-quarry`, the Kestrel, a Resolution, Sol to Alpha Centauri, over a minute in warp) logged
+no `WARP-SURVEY found` line and sent her crew no picture. On a headless server `inspect component` found no planet, far
+planet or solar system scanner aboard her at all: `ResolutionRefit` keeps a reserved cell's planned block only when the
+scenario hulls' discovery catalog (`OriginalHulls.catalog()`) knows it, and that catalog was a copy of the server's kept
+by hand that never learned the survey instruments, so all four of her survey cells were hull plating. The in-process
+`ScenarioHarness` kept a third copy, missing the same families. A ship a player builds was never affected: the server's
+own discovery has authored the survey instruments since plan 8.4.
+
+- `ProductionComponents` is now the server's one list of component types and discovery rules. `VoidcraftBootstrap`,
+  `OriginalHulls`, `ScenarioHarness` and `BlueprintPowerGrid` all use it, so a family added to the server cannot be
+  missing from a scenario hull or a test again.
+- A crew whose scanners read nothing in warp used to be sent nothing, so they could not tell an unpowered scanner from
+  none. `WarpSurveyProjection` now carries a `SurveyAheadStatus` (`READING`, `READ_ALL`, `NO_SCANNER`, `UNPOWERED`,
+  `DAMAGED`, `DESTROYED`, `IDLE`), `WarpSurveyCodec` version 2. Everyone aboard a ship in transit with a leg is sent a
+  picture even when she holds no survey. When none of her charting scanners works, it gives the reason nearest to
+  working (`SpaceSurveyService.chartingBlindness`: unpowered before damaged before destroyed), as
+  `WarpScanProjection.Status` does for the warp scanner. Each change is logged as
+  `WARP-SURVEY status ship=<ship> <STATUS> (was <STATUS>) at tick <n>`.
+  `snapshots/chase/surveyfix-wire.txt` names the fields for whoever draws them.
+
+Verified in process by `ResolutionSurveyInstrumentsTest` (all five versions: the blocks are built, discovered, intact
+and served), `ResolutionPowerTest`, `SpaceSurveyServiceTest.chartingBlindness`, `WarpSurveyPassTest`,
+`WarpSurveyRuntimeTest.crewToldWhyNothingReads` and `WarpSurveyCodecTest.whyNothingReads`.

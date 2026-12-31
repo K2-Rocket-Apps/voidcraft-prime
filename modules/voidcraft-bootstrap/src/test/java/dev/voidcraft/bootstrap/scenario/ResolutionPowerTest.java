@@ -136,13 +136,24 @@ class ResolutionPowerTest {
         assertTrue(shown, refit + ": the bridge shows propulsion offline");
     }
 
-    /** A consumer drawing each unregistered sensor's planned watts, in its reserved cell. */
+    /**
+     * A consumer drawing each unregistered sensor's planned watts, in its reserved cell. A registered one is its own
+     * block, so its own component draws its own rating (an attached load {@link #assertFullyServed} checks), and
+     * every reserved sensor must be one or the other.
+     */
     private static List<PowerNodeId> plannedLoads(BlueprintPowerGrid grid, ResolutionRefit refit) {
         var catalog = OriginalHulls.catalog();
         List<PowerNodeId> planned = new ArrayList<>();
+        int counted = 0;
         for (var reserved : ResolutionHull.reservedCells()) {
             int watts = reserved.plannedWatts(refit.grade);
-            if (watts == 0 || catalog.find(reserved.planned()).isPresent()) {
+            if (watts == 0) {
+                continue;
+            }
+            counted++;
+            if (catalog.find(reserved.planned()).isPresent()) {
+                assertTrue(grid.records.containsKey(reserved.cell()),
+                        refit + ": the registered sensor at " + reserved.cell() + " is a component of her grid");
                 continue;
             }
             var consumer = grid.registry.register(SHIP, PowerTypes.CONSUMER,
@@ -152,7 +163,7 @@ class ResolutionPowerTest {
                     ComponentCause.FIXTURE, grid.stamp()).orElseThrow();
             planned.add(PowerNodeId.ofComponent(consumer.key()));
         }
-        assertFalse(planned.isEmpty(), refit + ": the planned sensors are counted");
+        assertTrue(counted > 0, refit + ": the planned sensors are counted");
         return planned;
     }
 

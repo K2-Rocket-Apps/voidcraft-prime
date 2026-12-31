@@ -101,8 +101,6 @@ import dev.voidcraft.diagnostics.power.ReactorInspector;
 import dev.voidcraft.diagnostics.propulsion.PropulsionInspector;
 import dev.voidcraft.diagnostics.shield.ShieldInspector;
 import dev.voidcraft.diagnostics.station.StationInspector;
-import dev.voidcraft.domain.atmosphere.AtmosphereDiscoveryRules;
-import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
 import dev.voidcraft.domain.atmosphere.AirlockSystem;
 import dev.voidcraft.domain.atmosphere.AirlockTuning;
 import dev.voidcraft.domain.atmosphere.CompartmentAtmosphereSystem;
@@ -138,25 +136,18 @@ import dev.voidcraft.domain.damage.ProductionMaterialCatalog;
 import dev.voidcraft.domain.helm.HelmCommands;
 import dev.voidcraft.domain.helm.HelmSystem;
 import dev.voidcraft.domain.helm.PhysicsResultIngestor;
-import dev.voidcraft.domain.launcher.LauncherDiscoveryRules;
 import dev.voidcraft.domain.launcher.LauncherMagazineAssociationSystem;
 import dev.voidcraft.domain.launcher.LauncherSystem;
-import dev.voidcraft.domain.launcher.LauncherTypes;
-import dev.voidcraft.domain.pointdefense.PointDefenseDiscoveryRules;
 import dev.voidcraft.domain.pointdefense.PointDefenseSystem;
-import dev.voidcraft.domain.pointdefense.PointDefenseTypes;
 import dev.voidcraft.domain.power.PowerAllocationCommands;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
 import dev.voidcraft.domain.power.PowerCommands;
-import dev.voidcraft.domain.power.PowerDiscoveryRules;
 import dev.voidcraft.domain.power.PowerNetworkSystem;
 import dev.voidcraft.domain.power.PowerTopologyBudgets;
 import dev.voidcraft.domain.power.PowerTopologyScheduler;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.power.ReactorCommands;
-import dev.voidcraft.domain.viewscreen.HullCameraDiscoveryRules;
 import dev.voidcraft.domain.viewscreen.HullCameraPowerPort;
-import dev.voidcraft.domain.viewscreen.HullCameraTypes;
 import dev.voidcraft.domain.power.ReactorCoolingDamageObserver;
 import dev.voidcraft.domain.power.ReactorThermalSystem;
 import dev.voidcraft.domain.power.SpanningForestEngine;
@@ -172,14 +163,10 @@ import dev.voidcraft.domain.repair.RepairSystem;
 import dev.voidcraft.domain.repair.RepairTuning;
 import dev.voidcraft.domain.propulsion.PropulsionCommands;
 import dev.voidcraft.domain.propulsion.PropulsionSystem;
-import dev.voidcraft.domain.propulsion.ThrusterDiscoveryRules;
-import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.application.shield.ShieldTickDriver;
 import dev.voidcraft.application.time.SimulationClock;
 import dev.voidcraft.adapter.fabric.time.SimulationTimescaleBroadcast;
 import dev.voidcraft.domain.shield.ShieldCommands;
-import dev.voidcraft.domain.shield.ShieldDiscoveryRules;
-import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.shield.ShieldPowerSystem;
 import dev.voidcraft.domain.shield.ShieldSystem;
 import dev.voidcraft.domain.station.ShieldAllocationHandler;
@@ -241,17 +228,14 @@ import dev.voidcraft.domain.sensor.SensorSweep;
 import dev.voidcraft.domain.sensor.SensorSweepBudget;
 import dev.voidcraft.domain.ewar.DecoyContactMerge;
 import dev.voidcraft.domain.ewar.DecoyLauncher;
-import dev.voidcraft.domain.ewar.EwarDiscoveryRules;
 import dev.voidcraft.domain.ewar.EwarPowerPort;
 import dev.voidcraft.domain.ewar.EwarSystem;
-import dev.voidcraft.domain.ewar.EwarTypes;
 import dev.voidcraft.domain.ewar.SpoofProjectionStore;
 import dev.voidcraft.domain.iff.IffAssessor;
 import dev.voidcraft.domain.iff.IffTuning;
 import dev.voidcraft.domain.lock.LockRegistry;
 import dev.voidcraft.domain.lock.LockSystem;
 import dev.voidcraft.domain.sensor.SensorTypes;
-import dev.voidcraft.domain.sensor.SensorDiscoveryRules;
 import dev.voidcraft.domain.sensor.ShieldSnapshotSource;
 import dev.voidcraft.domain.sensor.ShieldTruthContributor;
 import dev.voidcraft.domain.sensor.SensorWorldView;
@@ -299,14 +283,10 @@ import dev.voidcraft.domain.station.TractorLengthHandler;
 import dev.voidcraft.domain.station.TractorStrengthHandler;
 import dev.voidcraft.domain.station.WeaponFireHandler;
 import dev.voidcraft.domain.tractor.TractorDesignations;
-import dev.voidcraft.domain.tractor.TractorDiscoveryRules;
 import dev.voidcraft.domain.tractor.TractorLineOfFire;
 import dev.voidcraft.domain.tractor.TractorPowerPort;
 import dev.voidcraft.domain.tractor.TractorSystem;
-import dev.voidcraft.domain.tractor.TractorTypes;
-import dev.voidcraft.domain.weapon.WeaponDiscoveryRules;
 import dev.voidcraft.domain.weapon.WeaponSystem;
-import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.actor.ActorKeys;
 import dev.voidcraft.model.atmosphere.AtmosphereTuning;
 import dev.voidcraft.model.hazard.HazardTuning;
@@ -1169,31 +1149,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         SimulationClock clock = new SimulationClock();
         simulationClock = clock;
         timescaleBroadcast = new SimulationTimescaleBroadcast();
-        ComponentTypeCatalog componentTypes = new ComponentTypeCatalog();
-        componentTypes.register(ShieldEmitterTypes.emitterDescriptor());
-        ThrusterTypes.registerInto(componentTypes);
-        PowerTypes.registerInto(componentTypes);
-        WeaponTypes.registerInto(componentTypes);
-        TractorTypes.registerInto(componentTypes);
-        AtmosphereTypes.registerInto(componentTypes);
-        LauncherTypes.registerInto(componentTypes);
-        PointDefenseTypes.registerInto(componentTypes);
-        SensorTypes.registerInto(componentTypes);
-        dev.voidcraft.domain.survey.SurveyInstrumentTypes.registerInto(componentTypes);
-        EwarTypes.registerInto(componentTypes);
-        HullCameraTypes.registerInto(componentTypes);
-        dev.voidcraft.domain.transit.TurboliftTypes.registerInto(componentTypes);
-        dev.voidcraft.domain.gravity.GravityGeneratorTypes.registerInto(componentTypes);
-        dev.voidcraft.domain.warp.WarpCoilTypes.registerInto(componentTypes);
-        dev.voidcraft.domain.warp.WarpDriveCoreTypes.registerInto(componentTypes);
-        dev.voidcraft.domain.sensor.WarpScannerTypes.registerInto(componentTypes);
-        dev.voidcraft.domain.computer.ComputerCoreTypes.registerInto(componentTypes);
-        dev.voidcraft.domain.transporter.TransporterTypes.registerInto(componentTypes);
-        dev.voidcraft.domain.weapon.personal.ArmoryRackTypes.registerInto(componentTypes);
-        dev.voidcraft.domain.hangar.HangarConsoleTypes.registerInto(componentTypes);
-        // ADR-0148: the hull field emitter and the cloaking device, in all three classes.
-        dev.voidcraft.domain.hullfield.HullFieldTypes.registerInto(componentTypes);
-        dev.voidcraft.domain.hullfield.CloakingDeviceTypes.registerInto(componentTypes);
+        ComponentTypeCatalog componentTypes = ProductionComponents.types();
         ComponentRegistry registry = new ComponentRegistry(componentTypes);
         PropulsionSystem propulsion = new PropulsionSystem(registry);
         propulsion.profile(timing);
@@ -1254,29 +1210,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ships.lifecycle().addLifecycleListener(propulsion);
         ships.lifecycle().addLifecycleListener(helm);
         ships.lifecycle().addLifecycleListener(flight);
-        ComponentDiscoveryCatalog discoveryCatalog = new ComponentDiscoveryCatalog();
-        PowerDiscoveryRules.registerInto(discoveryCatalog);
-        AtmosphereDiscoveryRules.registerInto(discoveryCatalog);
-        EwarDiscoveryRules.registerInto(discoveryCatalog);
-        HullCameraDiscoveryRules.registerInto(discoveryCatalog);
-        dev.voidcraft.domain.transit.TurboliftDiscoveryRules.registerInto(discoveryCatalog);
-        dev.voidcraft.domain.gravity.GravityGeneratorDiscoveryRules.registerInto(discoveryCatalog);
-        dev.voidcraft.domain.warp.WarpCoilTypes.registerDiscoveryInto(discoveryCatalog);
-        dev.voidcraft.domain.warp.WarpDriveCoreTypes.registerDiscoveryInto(discoveryCatalog);
-        dev.voidcraft.domain.sensor.WarpScannerTypes.registerDiscoveryInto(discoveryCatalog);
-        dev.voidcraft.domain.computer.ComputerCoreDiscoveryRules.registerInto(discoveryCatalog);
-        dev.voidcraft.domain.weapon.personal.ArmoryRackTypes.registerDiscovery(discoveryCatalog);
-        dev.voidcraft.domain.hangar.HangarConsoleDiscoveryRules.registerInto(discoveryCatalog);
-        dev.voidcraft.domain.hullfield.HullFieldDiscoveryRules.registerInto(discoveryCatalog);
-        ThrusterDiscoveryRules.registerInto(discoveryCatalog);
-        ShieldDiscoveryRules.registerInto(discoveryCatalog);
-        SensorDiscoveryRules.registerInto(discoveryCatalog);
-        dev.voidcraft.domain.survey.SurveyInstrumentTypes.registerDiscoveryInto(discoveryCatalog);
-        WeaponDiscoveryRules.registerInto(discoveryCatalog);
-        LauncherDiscoveryRules.registerInto(discoveryCatalog);
-        PointDefenseDiscoveryRules.registerInto(discoveryCatalog);
-        TractorDiscoveryRules.registerInto(discoveryCatalog);
-        dev.voidcraft.domain.transporter.TransporterDiscoveryRules.registerInto(discoveryCatalog);
+        ComponentDiscoveryCatalog discoveryCatalog = ProductionComponents.discovery();
 
         IncrementalComponentDiscovery discovery = new IncrementalComponentDiscovery(
                 registry,
@@ -6641,8 +6575,21 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // ADR-0193 (master plan R10): a ship in warp surveys the end of her lane from the charts. It reads the warp
         // through these two answers and never writes warp state.
         warpSurvey = new dev.voidcraft.bootstrap.survey.WarpSurveyRuntime(new dev.voidcraft.domain.survey
-                .WarpSurveyPass(runtime.log(), warpsForTheSurvey(), ship -> runtime.service()
-                        .map(service -> service.chartingGrades(ship)).orElse(java.util.Map.of())));
+                .WarpSurveyPass(runtime.log(), warpsForTheSurvey(), new dev.voidcraft.domain.survey.WarpSurveyPass
+                        .Instruments() {
+                    @Override
+                    public java.util.Map<dev.voidcraft.model.survey.SurveyInstrument,
+                            dev.voidcraft.model.component.ComponentGrade> working(ShipKey ship) {
+                        return runtime.service().map(service -> service.chartingGrades(ship))
+                                .orElse(java.util.Map.of());
+                    }
+
+                    @Override
+                    public dev.voidcraft.model.survey.SurveyAheadStatus blindness(ShipKey ship) {
+                        return runtime.service().map(service -> service.chartingBlindness(ship))
+                                .orElse(dev.voidcraft.model.survey.SurveyAheadStatus.NO_SCANNER);
+                    }
+                }));
     }
 
     /** ADR-0193: what the warp holds, read only: the ships it holds and where one in transit with a leg is. */

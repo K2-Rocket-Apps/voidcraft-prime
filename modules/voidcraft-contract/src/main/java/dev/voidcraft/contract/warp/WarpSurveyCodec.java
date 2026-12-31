@@ -4,6 +4,7 @@ import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.navigation.ChartLevel;
 import dev.voidcraft.model.navigation.Destination;
+import dev.voidcraft.model.survey.SurveyAheadStatus;
 import dev.voidcraft.model.survey.SurveyInstrument;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -23,8 +24,8 @@ import java.util.Optional;
  */
 public final class WarpSurveyCodec {
 
-    /** The wire version. */
-    public static final int VERSION = 1;
+    /** The wire version: 2 added why her instruments are or are not reading, right after it. */
+    public static final int VERSION = 2;
 
     private static final int KEY_BYTES = 2 * (2 + CelestialKey.MAX_REPLICABLE_PART_CHARS);
     private static final int PLACE_BYTES = KEY_BYTES + 2 + Destination.MAX_NAME_CHARS;
@@ -34,7 +35,7 @@ public final class WarpSurveyCodec {
     private static final int FIND_BYTES = PLACE_BYTES + 1 + 1 + 1 + 8 + 1;
 
     /** The most one picture takes. */
-    public static final int MAX_BYTES = 1 + 1 + TOWARD_BYTES + 1 + WarpSurveyProjection.MAX_FINDS * FIND_BYTES + 4 + 8;
+    public static final int MAX_BYTES = 1 + 1 + 1 + TOWARD_BYTES + 1 + WarpSurveyProjection.MAX_FINDS * FIND_BYTES + 4 + 8;
 
     /**
      * @param picture a picture
@@ -45,6 +46,7 @@ public final class WarpSurveyCodec {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (DataOutputStream out = new DataOutputStream(bytes)) {
             out.writeByte(VERSION);
+            out.writeByte(picture.status().ordinal());
             out.writeBoolean(picture.survey().isPresent());
             if (picture.survey().isPresent()) {
                 WarpSurveyProjection.Toward toward = picture.survey().get();
@@ -95,6 +97,7 @@ public final class WarpSurveyCodec {
             if (in.readUnsignedByte() != VERSION) {
                 throw new IllegalArgumentException("unsupported warp survey version");
             }
+            SurveyAheadStatus status = constant(SurveyAheadStatus.values(), in.readUnsignedByte());
             Optional<WarpSurveyProjection.Toward> survey = Optional.empty();
             if (flag(in)) {
                 CelestialKey lane = readKey(in);
@@ -130,7 +133,7 @@ public final class WarpSurveyCodec {
             if (in.available() != 0) {
                 throw new IllegalArgumentException("trailing warp survey bytes");
             }
-            return new WarpSurveyProjection(survey, finds, omitted, asOf);
+            return new WarpSurveyProjection(survey, finds, omitted, asOf, status);
         } catch (IOException truncated) {
             throw new IllegalArgumentException("truncated warp survey picture", truncated);
         }

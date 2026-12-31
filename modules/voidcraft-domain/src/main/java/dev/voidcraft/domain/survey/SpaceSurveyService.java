@@ -23,6 +23,7 @@ import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
+import dev.voidcraft.model.survey.SurveyAheadStatus;
 import dev.voidcraft.model.survey.SurveyInstrument;
 import dev.voidcraft.model.survey.SurveyReading;
 import java.util.ArrayList;
@@ -315,6 +316,49 @@ public final class SpaceSurveyService {
             best.merge(kind.get(), record.grade(), (a, b) -> a.atLeast(b) ? a : b);
         }
         return Map.copyOf(best);
+    }
+
+    /**
+     * Why her planet, far planet and solar system scanners read ahead in warp or do not (ADR-0193): reading when any
+     * works, else the reason nearest to working among those she carries, so a crew whose scanner is only unpowered is
+     * told so, not that it is broken.
+     *
+     * @param ship the ship
+     * @return {@link SurveyAheadStatus#READING}, or why none reads
+     */
+    public SurveyAheadStatus chartingBlindness(ShipKey ship) {
+        SurveyAheadStatus nearest = SurveyAheadStatus.NO_SCANNER;
+        for (ComponentRecord record : registry.byCapability(ship, SurveyInstrumentTypes.SURVEY_INSTRUMENT)) {
+            if (WarpDestinationSurvey.instrumentOf(record.typeId()).isEmpty()) {
+                continue;
+            }
+            if (working(ship, record)) {
+                return SurveyAheadStatus.READING;
+            }
+            SurveyAheadStatus why;
+            if (record.operatingState() == ComponentOperatingState.DESTROYED) {
+                why = SurveyAheadStatus.DESTROYED;
+            } else if (record.operatingState() == ComponentOperatingState.INOPERATIVE
+                    || SurveyInstrumentTypes.rowOf(record).map(row -> healthPermille(record.health())
+                            < row.tuning().minimumHealthPermille()).orElse(true)) {
+                why = SurveyAheadStatus.DAMAGED;
+            } else {
+                why = SurveyAheadStatus.UNPOWERED;
+            }
+            if (nearest == SurveyAheadStatus.NO_SCANNER || rank(why) < rank(nearest)) {
+                nearest = why;
+            }
+        }
+        return nearest;
+    }
+
+    /** How near working a blind scanner is: lower is nearer. */
+    private static int rank(SurveyAheadStatus why) {
+        return switch (why) {
+            case UNPOWERED -> 0;
+            case DAMAGED -> 1;
+            default -> 2;
+        };
     }
 
     /**

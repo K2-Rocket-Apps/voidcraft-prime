@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.navigation.ChartLevel;
+import dev.voidcraft.model.survey.SurveyAheadStatus;
 import dev.voidcraft.model.survey.SurveyInstrument;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -42,7 +43,7 @@ class WarpSurveyCodecTest {
                         new WarpSurveyProjection.Find(new WarpSurveyProjection.Place(
                                 new CelestialKey("voidcraft", "sol/jupiter"), "Jupiter"), ChartLevel.SURVEYED,
                                 SurveyInstrument.DEEP_PLANET_SCANNER, ComponentGrade.CAPITAL, 120, false)),
-                3, 200);
+                3, 200, SurveyAheadStatus.READING);
     }
 
     @Test
@@ -58,8 +59,28 @@ class WarpSurveyCodecTest {
         assertEquals(SurveyInstrument.DEEP_PLANET_SCANNER, back.finds().get(1).instrument());
         assertEquals(140, back.finds().get(0).tick());
         assertEquals(3, back.omittedFinds());
+        assertEquals(SurveyAheadStatus.READING, back.status());
         assertEquals(WarpSurveyProjection.NONE, codec.decode(codec.encode(WarpSurveyProjection.NONE)));
         assertTrue(WarpSurveyProjection.NONE.isEmpty());
+        assertEquals(SurveyAheadStatus.IDLE, WarpSurveyProjection.NONE.status());
+    }
+
+    @Test
+    @DisplayName("a ship in warp with no survey is told why her instruments read nothing, and that is not empty")
+    void whyNothingReads() {
+        for (SurveyAheadStatus status : SurveyAheadStatus.values()) {
+            WarpSurveyProjection told = new WarpSurveyProjection(Optional.empty(), List.of(), 0, 60, status);
+            assertEquals(told, codec.decode(codec.encode(told)), status.name());
+            assertEquals(status != SurveyAheadStatus.IDLE, !told.isEmpty(), status + ": only IDLE says nothing");
+        }
+        byte[] unpowered = codec.encode(new WarpSurveyProjection(Optional.empty(), List.of(), 0, 60,
+                SurveyAheadStatus.UNPOWERED));
+        byte[] unknown = unpowered.clone();
+        unknown[1] = (byte) SurveyAheadStatus.values().length;
+        assertThrows(IllegalArgumentException.class, () -> codec.decode(unknown), "an unknown status is refused");
+        byte[] first = unpowered.clone();
+        first[0] = 1;
+        assertThrows(IllegalArgumentException.class, () -> codec.decode(first), "version 1 carried no status");
     }
 
     @Test
@@ -83,13 +104,14 @@ class WarpSurveyCodecTest {
                         true));
         WarpSurveyProjection fullest = new WarpSurveyProjection(Optional.of(new WarpSurveyProjection.Toward(
                 new CelestialKey("n".repeat(64), longPath), far, far, true, three)), finds,
-                WarpSurveyProjection.MAX_OMITTED, Long.MAX_VALUE);
+                WarpSurveyProjection.MAX_OMITTED, Long.MAX_VALUE, SurveyAheadStatus.READ_ALL);
         byte[] bytes = codec.encode(fullest);
         assertTrue(bytes.length <= WarpSurveyCodec.MAX_BYTES, bytes.length + " > " + WarpSurveyCodec.MAX_BYTES);
         assertEquals(fullest, codec.decode(bytes));
         List<WarpSurveyProjection.Find> tooMany = new ArrayList<>(finds);
         tooMany.add(finds.get(0));
-        assertThrows(IllegalArgumentException.class, () -> new WarpSurveyProjection(Optional.empty(), tooMany, 0, 50));
+        assertThrows(IllegalArgumentException.class, () -> new WarpSurveyProjection(Optional.empty(), tooMany, 0, 50,
+                SurveyAheadStatus.IDLE));
         assertThrows(IllegalArgumentException.class, () -> codec.decode(new byte[WarpSurveyCodec.MAX_BYTES + 1]));
     }
 
@@ -102,9 +124,10 @@ class WarpSurveyCodecTest {
         assertThrows(IllegalArgumentException.class, () -> new WarpSurveyProjection.Progress(
                 SurveyInstrument.SPACE_SENSOR, ComponentGrade.LIGHT, 0, true));
         assertThrows(IllegalArgumentException.class, () -> new WarpSurveyProjection(Optional.empty(),
-                List.of(find("sol/mars", "Mars", ChartLevel.CHARTED, 9)), 0, 8));
+                List.of(find("sol/mars", "Mars", ChartLevel.CHARTED, 9)), 0, 8, SurveyAheadStatus.IDLE));
         assertThrows(IllegalArgumentException.class, () -> new WarpSurveyProjection(Optional.empty(),
-                List.of(find("sol/mars", "Mars", ChartLevel.CHARTED, 1)), 0, 8), "a current find needs a survey");
+                List.of(find("sol/mars", "Mars", ChartLevel.CHARTED, 1)), 0, 8, SurveyAheadStatus.IDLE),
+                "a current find needs a survey");
         assertThrows(IllegalArgumentException.class, () -> new WarpSurveyProjection.Place(SOL.key(), "Sol\n"));
     }
 

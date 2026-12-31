@@ -14,6 +14,7 @@ import dev.voidcraft.model.navigation.ChartLevel;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.survey.ChartFind;
+import dev.voidcraft.model.survey.SurveyAheadStatus;
 import dev.voidcraft.model.survey.SurveyInstrument;
 import dev.voidcraft.model.survey.WarpSurvey;
 import java.util.ArrayList;
@@ -114,6 +115,7 @@ class WarpSurveyPassTest {
         }
         WarpSurveyPass.Sight flying = pass.sightOf(SHIP, 8);
         assertTrue(flying.underway());
+        assertEquals(SurveyAheadStatus.READING, flying.status());
         assertEquals(Set.of(SurveyInstrument.PLANET_SCANNER), flying.reading());
         int before = flying.survey().orElseThrow().tracks().get(0).travelledPermille();
         assertEquals(400, before, "800 ticks of 2,000");
@@ -127,6 +129,7 @@ class WarpSurveyPassTest {
         WarpSurveyPass.Sight held = pass.sightOf(SHIP, 8);
         assertFalse(held.underway(), "out of warp");
         assertEquals(Set.of(), held.reading(), "nothing reads out of warp");
+        assertEquals(SurveyAheadStatus.IDLE, held.status(), "out of warp her crew are told nothing reads");
         assertEquals(before, held.survey().orElseThrow().tracks().get(0).travelledPermille(), "kept");
         assertEquals(kept, log.finds(SHIP), "her finds are kept");
 
@@ -142,8 +145,24 @@ class WarpSurveyPassTest {
         assertTrue(log.finds(SHIP).containsAll(kept));
     }
 
+    /** Instruments of which the working ones are {@code working}, and {@code why} none works when none does. */
+    private static WarpSurveyPass.Instruments instruments(Map<SurveyInstrument, ComponentGrade> working,
+            SurveyAheadStatus why) {
+        return new WarpSurveyPass.Instruments() {
+            @Override
+            public Map<SurveyInstrument, ComponentGrade> working(ShipKey ship) {
+                return working;
+            }
+
+            @Override
+            public SurveyAheadStatus blindness(ShipKey ship) {
+                return why;
+            }
+        };
+    }
+
     @Test
-    @DisplayName("with no charting instrument working nothing is surveyed and her crew are shown nothing")
+    @DisplayName("with no charting instrument nothing is surveyed, and her crew are told she has none while in warp")
     void nothingWorking() {
         NavigationFixtures.Rig rig = new NavigationFixtures.Rig();
         SpaceSurveyLog log = new SpaceSurveyLog();
@@ -151,11 +170,45 @@ class WarpSurveyPassTest {
         WarpSurveyPass pass = new WarpSurveyPass(log, warp,
                 ship -> Map.of(SurveyInstrument.SPACE_SENSOR, ComponentGrade.STRATEGIC));
         warp.transit(SHIP, 0, 1_000, 0);
+        assertEquals(SurveyAheadStatus.NO_SCANNER, pass.sightOf(SHIP, 8).status(), "told before the first pass too");
         for (warp.clock = 0; warp.clock <= 1_000; warp.clock += PASS) {
             assertEquals(List.of(), pass.tick(rig.service, warp.clock));
         }
         assertEquals(Optional.empty(), log.warpSurvey(SHIP));
-        assertEquals(WarpSurveyPass.Sight.NONE, pass.sightOf(SHIP, 8));
+        WarpSurveyPass.Sight told = pass.sightOf(SHIP, 8);
+        assertEquals(SurveyAheadStatus.NO_SCANNER, told.status());
+        assertEquals(Optional.empty(), told.survey());
+        assertFalse(told.isEmpty(), "her crew are shown why, though she holds no survey");
+        warp.transits.clear();
+        assertEquals(WarpSurveyPass.Sight.NONE, pass.sightOf(SHIP, 8), "out of warp there is nothing to show");
+    }
+
+    @Test
+    @DisplayName("a scanner her power does not serve is said to be unpowered, and once served it reads and finishes")
+    void unpoweredThenReadingThenReadAll() {
+        NavigationFixtures.Rig rig = new NavigationFixtures.Rig();
+        SpaceSurveyLog log = new SpaceSurveyLog();
+        Warp warp = new Warp(nearMars(rig));
+        Map<SurveyInstrument, ComponentGrade> working = new EnumMap<>(SurveyInstrument.class);
+        WarpSurveyPass pass = new WarpSurveyPass(log, warp, instruments(working, SurveyAheadStatus.UNPOWERED));
+        warp.transit(SHIP, 0, 2_000, 0);
+        for (warp.clock = 0; warp.clock <= 200; warp.clock += PASS) {
+            assertEquals(List.of(), pass.tick(rig.service, warp.clock));
+        }
+        assertEquals(SurveyAheadStatus.UNPOWERED, pass.sightOf(SHIP, 8).status());
+        assertEquals(Optional.empty(), log.warpSurvey(SHIP), "an unpowered scanner surveys nothing");
+
+        working.put(SurveyInstrument.PLANET_SCANNER, ComponentGrade.STRATEGIC); // her power serves it now
+        warp.clock += PASS;
+        pass.tick(rig.service, warp.clock);
+        assertEquals(SurveyAheadStatus.READING, pass.sightOf(SHIP, 8).status());
+        for (; warp.clock <= 2_000; warp.clock += PASS) {
+            pass.tick(rig.service, warp.clock);
+        }
+        WarpSurveyPass.Sight done = pass.sightOf(SHIP, 8);
+        assertEquals(1000, WarpDestinationSurvey.donePermille(done.survey().orElseThrow().tracks().get(0)));
+        assertEquals(SurveyAheadStatus.READ_ALL, done.status(), "nothing is left for it to read there");
+        assertEquals(Set.of(SurveyInstrument.PLANET_SCANNER), done.reading());
     }
 
     @Test

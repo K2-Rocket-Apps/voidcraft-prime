@@ -4,6 +4,7 @@ import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.navigation.ChartLevel;
 import dev.voidcraft.model.navigation.Destination;
+import dev.voidcraft.model.survey.SurveyAheadStatus;
 import dev.voidcraft.model.survey.SurveyInstrument;
 import java.util.List;
 import java.util.Objects;
@@ -20,8 +21,12 @@ import java.util.Optional;
  * @param omittedFinds how many older finds were left out
  * @param asOfTick the server tick this picture was made at; a find's age is {@code asOfTick - tick} plus however long
  *     the client has held the picture
+ * @param status why her charting instruments are or are not reading ahead now: while she is in warp her crew are told
+ *     it even when she holds no survey (no scanner, unpowered, damaged, destroyed), and {@link SurveyAheadStatus#IDLE}
+ *     when she is not
  */
-public record WarpSurveyProjection(Optional<Toward> survey, List<Find> finds, int omittedFinds, long asOfTick) {
+public record WarpSurveyProjection(Optional<Toward> survey, List<Find> finds, int omittedFinds, long asOfTick,
+        SurveyAheadStatus status) {
 
     /** The most finds one picture carries. */
     public static final int MAX_FINDS = 24;
@@ -31,7 +36,8 @@ public record WarpSurveyProjection(Optional<Toward> survey, List<Find> finds, in
     public static final int MAX_OMITTED = 1 << 16;
 
     /** Nothing read ahead: what a player who is not aboard a ship with a survey is sent once. */
-    public static final WarpSurveyProjection NONE = new WarpSurveyProjection(Optional.empty(), List.of(), 0, 0);
+    public static final WarpSurveyProjection NONE =
+            new WarpSurveyProjection(Optional.empty(), List.of(), 0, 0, SurveyAheadStatus.IDLE);
 
     /**
      * A charted place, by its chart key and the name the Helm calls it.
@@ -132,6 +138,7 @@ public record WarpSurveyProjection(Optional<Toward> survey, List<Find> finds, in
     /** Checks the parts. */
     public WarpSurveyProjection {
         Objects.requireNonNull(survey, "survey");
+        Objects.requireNonNull(status, "status");
         finds = List.copyOf(Objects.requireNonNull(finds, "finds"));
         if (finds.size() > MAX_FINDS) {
             throw new IllegalArgumentException("a survey picture carries at most " + MAX_FINDS + " finds");
@@ -149,9 +156,9 @@ public record WarpSurveyProjection(Optional<Toward> survey, List<Find> finds, in
         }
     }
 
-    /** @return whether it shows nothing */
+    /** @return whether it shows nothing: no survey, no find, and she is not in warp */
     public boolean isEmpty() {
-        return survey.isEmpty() && finds.isEmpty() && omittedFinds == 0;
+        return survey.isEmpty() && finds.isEmpty() && omittedFinds == 0 && status == SurveyAheadStatus.IDLE;
     }
 
     /**

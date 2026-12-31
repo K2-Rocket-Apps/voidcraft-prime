@@ -6,6 +6,7 @@ import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.survey.ChartFind;
+import dev.voidcraft.model.survey.SurveyAheadStatus;
 import dev.voidcraft.model.survey.SurveyInstrument;
 import dev.voidcraft.model.survey.WarpSurvey;
 import java.util.ArrayList;
@@ -67,6 +68,16 @@ public final class WarpSurveyPass {
          * @return the best working class of each charting kind aboard her
          */
         Map<SurveyInstrument, ComponentGrade> working(ShipKey ship);
+
+        /**
+         * Asked only when none works.
+         *
+         * @param ship a ship
+         * @return why none of her charting instruments works: the reason nearest to working
+         */
+        default SurveyAheadStatus blindness(ShipKey ship) {
+            return SurveyAheadStatus.NO_SCANNER;
+        }
     }
 
     /**
@@ -77,22 +88,26 @@ public final class WarpSurveyPass {
      * @param reading the kinds that read now: none unless she is underway
      * @param finds her finds, newest first
      * @param omittedFinds how many older ones were left out
+     * @param status why her instruments read ahead now or do not: {@link SurveyAheadStatus#IDLE} unless she is in
+     *     transit with a leg
      */
     public record Sight(Optional<WarpSurvey> survey, boolean underway, Set<SurveyInstrument> reading,
-            List<ChartFind> finds, int omittedFinds) {
+            List<ChartFind> finds, int omittedFinds, SurveyAheadStatus status) {
         /** Nothing to show. */
-        public static final Sight NONE = new Sight(Optional.empty(), false, Set.of(), List.of(), 0);
+        public static final Sight NONE =
+                new Sight(Optional.empty(), false, Set.of(), List.of(), 0, SurveyAheadStatus.IDLE);
 
         /** Copies the parts. */
         public Sight {
             Objects.requireNonNull(survey, "survey");
+            Objects.requireNonNull(status, "status");
             reading = Set.copyOf(reading);
             finds = List.copyOf(finds);
         }
 
-        /** @return whether there is nothing to show */
+        /** @return whether there is nothing to show: no survey, no find, and she is not in warp */
         public boolean isEmpty() {
-            return survey.isEmpty() && finds.isEmpty() && omittedFinds == 0;
+            return survey.isEmpty() && finds.isEmpty() && omittedFinds == 0 && status == SurveyAheadStatus.IDLE;
         }
     }
 
@@ -102,6 +117,8 @@ public final class WarpSurveyPass {
     private final WarpDestinationSurvey survey;
     /** The kinds that read aboard each ship in transit, as of the last pass that stepped her. */
     private final Map<ShipKey, Set<SurveyInstrument>> reading = new HashMap<>();
+    /** Why her instruments read or do not, aboard each ship in transit, as of the last pass that stepped her. */
+    private final Map<ShipKey, SurveyAheadStatus> status = new HashMap<>();
     /** The last ship stepped, so a pass over more than its cap goes on where the last one stopped. */
     private long cursor = Long.MIN_VALUE;
 
@@ -131,6 +148,7 @@ public final class WarpSurveyPass {
         List<ShipKey> ships = new ArrayList<>(warps.ships());
         ships.sort(Comparator.comparingLong(ShipKey::value));
         reading.keySet().retainAll(Set.copyOf(ships));
+        status.keySet().retainAll(Set.copyOf(ships));
         int first = 0;
         while (first < ships.size() && ships.get(first).value() <= cursor) {
             first++;
@@ -142,6 +160,7 @@ public final class WarpSurveyPass {
             Optional<Underway> underway = warps.underway(ship);
             if (underway.isEmpty()) {
                 reading.remove(ship);
+                status.remove(ship);
                 continue;
             }
             stepped++;
@@ -157,8 +176,25 @@ public final class WarpSurveyPass {
                 }
             }
             reading.put(ship, Set.copyOf(kinds));
+            status.put(ship, kinds.isEmpty() ? instruments.blindness(ship) : readAll(ship, kinds)
+                    ? SurveyAheadStatus.READ_ALL : SurveyAheadStatus.READING);
         }
         return List.copyOf(found);
+    }
+
+    /** Whether every kind that works has read all its class can of the end of her lane. */
+    private boolean readAll(ShipKey ship, Set<SurveyInstrument> kinds) {
+        Optional<WarpSurvey> held = log.warpSurvey(ship);
+        if (held.isEmpty()) {
+            return false;
+        }
+        int done = 0;
+        for (WarpSurvey.Track track : held.get().tracks()) {
+            if (kinds.contains(track.instrument()) && WarpDestinationSurvey.donePermille(track) >= 1000) {
+                done++;
+            }
+        }
+        return done == kinds.size();
     }
 
     /**
@@ -173,15 +209,21 @@ public final class WarpSurveyPass {
         }
         Optional<WarpSurvey> held = log.warpSurvey(ship);
         List<ChartFind> finds = log.finds(ship);
-        if (held.isEmpty() && finds.isEmpty()) {
+        Optional<Underway> transit = warps.underway(ship);
+        if (held.isEmpty() && finds.isEmpty() && transit.isEmpty()) {
             return Sight.NONE;
         }
-        boolean underway = held.isPresent() && warps.underway(ship).filter(at -> at.lane().equals(held.get().lane())
+        boolean underway = held.isPresent() && transit.filter(at -> at.lane().equals(held.get().lane())
                 && at.toward().equals(held.get().toward())).isPresent();
         Set<SurveyInstrument> now = underway ? reading.getOrDefault(ship, Set.of()) : Set.of();
+        // A ship in transit the pass has not stepped yet is told what her instruments are now.
+        SurveyAheadStatus why = transit.isEmpty() ? SurveyAheadStatus.IDLE : Optional.ofNullable(status.get(ship))
+                .orElseGet(() -> instruments.working(ship).keySet().stream()
+                        .anyMatch(WarpDestinationSurvey.CHARTING::contains) ? SurveyAheadStatus.READING
+                                : instruments.blindness(ship));
         List<ChartFind> newest = new ArrayList<>(finds);
         Collections.reverse(newest);
         int kept = Math.min(limit, newest.size());
-        return new Sight(held, underway, now, newest.subList(0, kept), newest.size() - kept);
+        return new Sight(held, underway, now, newest.subList(0, kept), newest.size() - kept, why);
     }
 }

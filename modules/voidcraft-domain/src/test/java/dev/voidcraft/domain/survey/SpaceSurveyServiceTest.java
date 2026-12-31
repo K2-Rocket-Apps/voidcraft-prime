@@ -12,6 +12,7 @@ import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentGrade;
+import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentPlacement;
@@ -29,6 +30,7 @@ import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.survey.SurveyFact;
+import dev.voidcraft.model.survey.SurveyAheadStatus;
 import dev.voidcraft.model.survey.SurveyInstrument;
 import dev.voidcraft.model.survey.SurveyState;
 import dev.voidcraft.model.time.TickStamp;
@@ -217,6 +219,34 @@ class SpaceSurveyServiceTest {
         assertEquals(Map.of(SurveyInstrument.PLANET_SCANNER, ComponentGrade.LIGHT, SurveyInstrument.STELLAR_SCANNER,
                 ComponentGrade.STANDARD), service.chartingGrades(SHIP), "an unpowered one does not read");
         assertEquals(Map.of(), service.chartingGrades(OTHER));
+    }
+
+    private void wreck(ComponentKey key, int health, ComponentOperatingState state) {
+        var live = registry.get(key, SHIP).orElseThrow();
+        registry.update(key, SHIP, live.revision(), new ComponentHealth(health, live.health().maximum()), state,
+                live.extension(), ComponentCause.DAMAGE, new TickStamp(2)).orElseThrow();
+    }
+
+    @Test
+    @DisplayName("when no charting scanner works her crew are told the reason nearest to working, not merely none")
+    void chartingBlindness() {
+        SpaceSurveyService service = service(8);
+        assertEquals(SurveyAheadStatus.NO_SCANNER, service.chartingBlindness(SHIP));
+        spaceSensor(ComponentGrade.STRATEGIC);
+        assertEquals(SurveyAheadStatus.NO_SCANNER, service.chartingBlindness(SHIP), "a space sensor does not chart");
+        ComponentKey planet = instrument(SurveyInstrumentTypes.PLANET_SCANNER, ComponentGrade.CAPITAL);
+        assertEquals(SurveyAheadStatus.READING, service.chartingBlindness(SHIP));
+        unpowered.add(planet);
+        assertEquals(SurveyAheadStatus.UNPOWERED, service.chartingBlindness(SHIP));
+        ComponentKey stellar = instrument(SurveyInstrumentTypes.STELLAR_SCANNER, ComponentGrade.STANDARD);
+        wreck(stellar, 0, ComponentOperatingState.DESTROYED);
+        assertEquals(SurveyAheadStatus.UNPOWERED, service.chartingBlindness(SHIP), "the unpowered one is nearest");
+        unpowered.clear();
+        wreck(planet, 1, ComponentOperatingState.INOPERATIVE);
+        assertEquals(SurveyAheadStatus.DAMAGED, service.chartingBlindness(SHIP));
+        wreck(planet, 0, ComponentOperatingState.DESTROYED);
+        assertEquals(SurveyAheadStatus.DESTROYED, service.chartingBlindness(SHIP));
+        assertEquals(SurveyAheadStatus.NO_SCANNER, service.chartingBlindness(OTHER));
     }
 
     @Test

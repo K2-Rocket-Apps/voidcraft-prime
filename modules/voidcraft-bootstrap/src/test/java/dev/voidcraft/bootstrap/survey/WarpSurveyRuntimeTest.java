@@ -24,6 +24,7 @@ import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.SectorLayout;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.survey.ChartFind;
+import dev.voidcraft.model.survey.SurveyAheadStatus;
 import dev.voidcraft.model.survey.SurveyInstrument;
 import dev.voidcraft.persistence.survey.FileSpaceSurveyStore;
 import java.io.InputStream;
@@ -86,6 +87,11 @@ class WarpSurveyRuntimeTest {
     }
 
     private WarpSurveyPass pass(SpaceSurveyLog log) {
+        return pass(log, ship -> Map.of(SurveyInstrument.PLANET_SCANNER, ComponentGrade.STRATEGIC,
+                SurveyInstrument.STELLAR_SCANNER, ComponentGrade.CAPITAL));
+    }
+
+    private WarpSurveyPass pass(SpaceSurveyLog log, WarpSurveyPass.Instruments instruments) {
         WorldPoint tessaly = space.worldPositionOf(TESSALY, 0).orElseThrow();
         WorldPoint arrival = new WorldPoint(tessaly.x() + 400_000, tessaly.y(), tessaly.z());
         return new WarpSurveyPass(log, new WarpSurveyPass.Warps() {
@@ -99,8 +105,7 @@ class WarpSurveyRuntimeTest {
                 return Optional.ofNullable(reached.get(ship))
                         .map(permille -> new WarpSurveyPass.Underway(LANE, CENTAURI, arrival, permille));
             }
-        }, ship -> Map.of(SurveyInstrument.PLANET_SCANNER, ComponentGrade.STRATEGIC, SurveyInstrument.STELLAR_SCANNER,
-                ComponentGrade.CAPITAL));
+        }, instruments);
     }
 
     private boolean send(UUID player, byte[] bytes) {
@@ -133,6 +138,7 @@ class WarpSurveyRuntimeTest {
         assertTrue(toward.instruments().stream().allMatch(WarpSurveyProjection.Progress::reading));
         assertEquals(666, toward.instruments().get(0).donePermille(), "200 of the 300 a STRATEGIC class needs");
         assertEquals(40, last.asOfTick());
+        assertEquals(SurveyAheadStatus.READING, last.status());
         assertFalse(last.finds().isEmpty(), "two thirds of the way through it has found something");
         assertTrue(last.finds().stream().allMatch(find -> find.tick() <= 40 && find.current()));
         assertEquals(log.finds(SHIP).size(), last.finds().size() + last.omittedFinds());
@@ -150,6 +156,7 @@ class WarpSurveyRuntimeTest {
         runtime.tick(navigation, 100, true, aboard(PILOT), this::send);
         WarpSurveyProjection done = told.get(PILOT).get(told.get(PILOT).size() - 1);
         assertEquals(1000, done.survey().orElseThrow().instruments().get(0).donePermille());
+        assertEquals(SurveyAheadStatus.READ_ALL, done.status(), "both have read all they can of Centauri");
         List<WarpSurveyProjection.Place> found = done.finds().stream().map(WarpSurveyProjection.Find::destination)
                 .toList();
         assertTrue(found.contains(new WarpSurveyProjection.Place(TESSALY, "Tessaly")), found.toString());
@@ -165,6 +172,39 @@ class WarpSurveyRuntimeTest {
         assertTrue(held.survey().orElseThrow().instruments().stream()
                 .noneMatch(WarpSurveyProjection.Progress::reading));
         assertEquals(done.finds(), held.finds(), "kept");
+        assertEquals(SurveyAheadStatus.IDLE, held.status());
+    }
+
+    @Test
+    @DisplayName("a crew whose scanners read nothing in warp are told why, once, and let go of it when she drops out")
+    void crewToldWhyNothingReads() throws Exception {
+        NavigationService navigation = navigation();
+        SpaceSurveyLog log = new SpaceSurveyLog();
+        WarpSurveyRuntime runtime = new WarpSurveyRuntime(pass(log, new WarpSurveyPass.Instruments() {
+            @Override
+            public Map<SurveyInstrument, ComponentGrade> working(ShipKey ship) {
+                return Map.of();
+            }
+
+            @Override
+            public SurveyAheadStatus blindness(ShipKey ship) {
+                return SurveyAheadStatus.UNPOWERED;
+            }
+        }));
+        reached.put(SHIP, 0);
+        runtime.tick(navigation, 20, true, aboard(PILOT), this::send);
+        reached.put(SHIP, 400);
+        runtime.tick(navigation, 40, true, aboard(PILOT), this::send);
+        assertEquals(1, told.get(PILOT).size(), "told once: nothing changed after");
+        WarpSurveyProjection why = told.get(PILOT).get(0);
+        assertEquals(SurveyAheadStatus.UNPOWERED, why.status());
+        assertEquals(Optional.empty(), why.survey(), "she holds no survey: nothing has been read");
+        assertEquals(List.of(), why.finds());
+        assertEquals(Optional.empty(), log.warpSurvey(SHIP));
+
+        reached.remove(SHIP);
+        runtime.tick(navigation, 60, true, aboard(PILOT), this::send);
+        assertEquals(List.of(why, WarpSurveyProjection.NONE), told.get(PILOT), "out of warp: let go once");
     }
 
     @Test

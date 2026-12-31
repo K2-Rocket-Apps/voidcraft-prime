@@ -7,6 +7,7 @@ import dev.voidcraft.contract.warp.WarpSurveyProjection;
 import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.navigation.ChartLevel;
+import dev.voidcraft.model.survey.SurveyAheadStatus;
 import dev.voidcraft.model.survey.SurveyInstrument;
 import java.util.List;
 import java.util.Optional;
@@ -32,7 +33,7 @@ class WarpSurveyViewTest {
                 SurveyInstrument.PLANET_SCANNER, ComponentGrade.STRATEGIC, 140, true);
         WarpSurveyProjection picture = new WarpSurveyProjection(Optional.of(new WarpSurveyProjection.Toward(
                 new CelestialKey("voidcraft", "lane/sol-centauri"), sol, sol, true, List.of())), List.of(mars), 0,
-                200);
+                200, SurveyAheadStatus.READING);
         WarpSurveyView.received(picture, 1_000_000_000L);
         assertEquals(picture, WarpSurveyView.current());
         assertEquals("Sol", WarpSurveyView.survey().orElseThrow().toward().name());

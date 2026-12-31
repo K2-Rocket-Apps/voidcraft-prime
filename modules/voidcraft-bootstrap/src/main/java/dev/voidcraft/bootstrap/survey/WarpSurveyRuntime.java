@@ -12,6 +12,7 @@ import dev.voidcraft.model.navigation.Destination;
 import dev.voidcraft.model.navigation.Lane;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.survey.ChartFind;
+import dev.voidcraft.model.survey.SurveyAheadStatus;
 import dev.voidcraft.model.survey.WarpSurvey;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -45,6 +46,8 @@ public final class WarpSurveyRuntime {
     private final WarpSurveyCodec codec = new WarpSurveyCodec();
     /** What each player was last sent, made as of one fixed tick, so a picture that only aged is not sent again. */
     private final Map<UUID, byte[]> sent = new HashMap<>();
+    /** What each crewed ship's crew were last told of why her instruments read or do not, for the log. */
+    private final Map<ShipKey, SurveyAheadStatus> logged = new HashMap<>();
     private final byte[] none;
 
     /** @param pass the pass, over the survey runtime's log */
@@ -83,8 +86,14 @@ public final class WarpSurveyRuntime {
                 if (!sight.isEmpty()) {
                     crew.getValue().forEach(player -> pictured.put(player, sight));
                 }
+                SurveyAheadStatus was = logged.put(crew.getKey(), sight.status());
+                if (was != sight.status() && !(was == null && sight.status() == SurveyAheadStatus.IDLE)) {
+                    LOGGER.info("WARP-SURVEY status ship={} {} (was {}) at tick {}", crew.getKey(), sight.status(),
+                            was == null ? "untold" : was, serverTick);
+                }
             }
         }
+        logged.keySet().retainAll(crews.keySet());
         NavigationCatalog catalog = navigation.catalog();
         Map<WarpSurveyPass.Sight, byte[]> contents = new HashMap<>();
         for (Map.Entry<UUID, WarpSurveyPass.Sight> player : pictured.entrySet()) {
@@ -126,7 +135,7 @@ public final class WarpSurveyRuntime {
                     find.instrument(), find.instrumentClass(), Math.min(find.tick(), asOfTick), current));
         }
         return new WarpSurveyProjection(toward, finds,
-                Math.min(sight.omittedFinds(), WarpSurveyProjection.MAX_OMITTED), asOfTick);
+                Math.min(sight.omittedFinds(), WarpSurveyProjection.MAX_OMITTED), asOfTick, sight.status());
     }
 
     private static WarpSurveyProjection.Toward towardOf(WarpSurvey survey, WarpSurveyPass.Sight sight,
