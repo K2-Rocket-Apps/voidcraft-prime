@@ -63,6 +63,46 @@ class LiveRegionTest {
     }
 
     @Test
+    void aWorkerCannotPublishBeforeTheOwnerHasAppliedTheTick() {
+        live.seal(impulse(1, 1000), true);
+        jobs.remove().run();
+        assertEquals(3, region.view().step());
+        assertEquals(0, live.view().step());
+        live.open(result -> {
+            assertEquals(0, live.view().step());
+            assertEquals(List.of(1L, 2L, 3L), result.steps().stream().map(step -> step.step()).toList());
+        }).orElseThrow();
+        assertEquals(3, live.view().step());
+        assertTrue(live.open(unexpected -> {
+            throw new AssertionError("the same tick was applied twice");
+        }).isEmpty());
+    }
+
+    @Test
+    void aRejectedSkippedTickCannotLeaveTheFirstFramesKickBehind() {
+        ForceFrame unknown = ForceFrame.of(new BodyId(2), 1, WorldVector.ZERO);
+        StepInput batch = StepInput.of(impulse(1, 1000).forces().get(0), unknown);
+        assertThrows(IllegalArgumentException.class, () -> live.seal(batch, false));
+        live.seal(StepInput.NONE, true);
+        live.open();
+        assertEquals(WorldVector.ZERO, live.view().body(SHIP).motion().velocity());
+    }
+
+    @Test
+    void nineSkippedTicksPerAdvanceDoNotAgeAForceOrHoldItPastFifteenSteps() {
+        live.seal(StepInput.of(ForceFrame.of(SHIP, 1, new WorldVector(60000, 0, 0))), false);
+        for (int tick = 1; tick <= 6; tick++) {
+            for (int pause = 0; pause < 9; pause++) {
+                live.seal(StepInput.NONE, false);
+                assertTrue(live.open().isEmpty());
+            }
+            live.seal(StepInput.NONE, true);
+            live.open();
+            assertEquals(Math.min(15, 3 * tick), live.view().body(SHIP).motion().velocity().x(), 1e-9);
+        }
+    }
+
+    @Test
     void whenTheWorkerIsLateTheOpeningThreadCanTakeTheJobOnce() {
         live.seal(impulse(1, 1000), true);
         assertEquals(1, jobs.size());

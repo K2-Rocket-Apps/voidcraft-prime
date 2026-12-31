@@ -1,6 +1,7 @@
 package dev.voidcraft.engine.live;
 
 import dev.voidcraft.engine.EngineRegion;
+import dev.voidcraft.engine.RegionView;
 import dev.voidcraft.engine.StepInput;
 import dev.voidcraft.engine.TickResult;
 import java.util.Objects;
@@ -8,6 +9,7 @@ import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.FutureTask;
+import java.util.function.Consumer;
 
 /**
  * One region between server ticks. Only the owning thread can seal or collect a tick.
@@ -70,6 +72,16 @@ public final class LiveRegion {
             }
             throw new IllegalStateException("ship solver failed", cause);
         }
+    }
+
+    public RegionView view() {
+        return region.view();
+    }
+
+    public Optional<TickResult> open(Consumer<TickResult> apply) {
+        Optional<TickResult> result = open();
+        result.ifPresent(apply);
+        return result;
     }
 
     private void checkOwner() {
