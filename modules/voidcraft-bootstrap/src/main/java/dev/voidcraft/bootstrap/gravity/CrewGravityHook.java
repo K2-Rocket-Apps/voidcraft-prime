@@ -200,6 +200,7 @@ public final class CrewGravityHook implements HeldCrew {
                 }
             }
             placeFromReport(player);
+            leaving.remember(player, carrying(player));
             if (ledger.settled(id) || returns.of(id).isPresent()) {
                 player.resetFallDistance();
             }
@@ -225,7 +226,8 @@ public final class CrewGravityHook implements HeldCrew {
      */
     @Override
     public void shipsMoved(MinecraftServer server) {
-        server.getPlayerList().getPlayers().forEach(this::placeFromReport);
+        server.getPlayerList().getPlayers().stream().filter(player -> !leaving.gone(player))
+                .forEach(this::placeFromReport);
     }
 
     /**
@@ -236,6 +238,7 @@ public final class CrewGravityHook implements HeldCrew {
     public void returned(ServerPlayer player, long ship, ModelPoint feet) {
         if (poses) {
             returns.returned(player.getUUID(), ship, feet, ticks);
+            leaving.remember(player, Optional.of(new CrewFooting(ship, Optional.of(feet))));
         }
     }
 
@@ -256,8 +259,10 @@ public final class CrewGravityHook implements HeldCrew {
      */
     @Override
     public Optional<CrewFooting> carrying(ServerPlayer player) {
-        return leaving.of(player)
-                .or(() -> ledger.told(player.getUUID()).map(ship -> new CrewFooting(ship, lastFeet(player, ship))))
+        if (leaving.gone(player)) {
+            return leaving.of(player);
+        }
+        return ledger.told(player.getUUID()).map(ship -> new CrewFooting(ship, lastFeet(player, ship)))
                 .or(() -> returns.of(player.getUUID()).map(place ->
                         new CrewFooting(place.ship(), Optional.of(place.feet()))));
     }
@@ -362,6 +367,7 @@ public final class CrewGravityHook implements HeldCrew {
         }
         accepted++;
         reports.put(id, new Report(pose.shipId(), pose.feet(), ticks));
+        leaving.remember(player, Optional.of(new CrewFooting(pose.shipId(), Optional.of(pose.feet()))));
         returns.ended(id);
         placeFromReport(player);
     }
@@ -463,6 +469,7 @@ public final class CrewGravityHook implements HeldCrew {
             activeHere(player, engineId.get()).ifPresent(active ->
                     interactionPoses.seed(id, active, feet, ticks));
         }
+        leaving.remember(player, carrying(player));
         // A placement that lets go is a release like any other, and is said (seen live 2026-12-28: a warp move let a
         // player go and neither side wrote why).
         placement.release().ifPresent(why -> released(player, placement.before().orElseThrow(), why,
@@ -546,7 +553,20 @@ public final class CrewGravityHook implements HeldCrew {
      * @param player the player
      */
     public void disconnect(ServerPlayer player) {
-        leaving.left(player, carrying(player));
+        if (player.server.isSameThread()) {
+            leaving.left(player, carrying(player));
+            forgetVisit(player);
+        } else {
+            leaving.closed(player);
+            player.server.execute(() -> forgetVisit(player));
+        }
+    }
+
+    private void forgetVisit(ServerPlayer player) {
+        ServerPlayer current = player.server.getPlayerList().getPlayer(player.getUUID());
+        if (current != null && current != player) {
+            return;
+        }
         ledger.forget(player.getUUID());
         owedRelease.remove(player.getUUID());
         decision.forget(player.getUUID());

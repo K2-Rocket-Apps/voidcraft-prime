@@ -16,7 +16,25 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 final class LeavingCrew<P> {
 
-    private final Map<P, Optional<CrewFooting>> left = new ConcurrentHashMap<>();
+    private record Visit(Optional<CrewFooting> hold, boolean closed) {
+    }
+
+    private final Map<P, Visit> visits = new ConcurrentHashMap<>();
+
+    /** Publish the latest server-thread footing unless the connection already closed. */
+    void remember(P player, Optional<CrewFooting> hold) {
+        visits.compute(player, (key, old) -> old != null && old.closed() ? old : new Visit(hold, false));
+    }
+
+    /** Called by the network thread. No ship lookup or player ledger may be read here. */
+    void closed(P player) {
+        visits.compute(player, (key, old) -> new Visit(old == null ? Optional.empty() : old.hold(), true));
+    }
+
+    boolean gone(P player) {
+        Visit visit = visits.get(player);
+        return visit != null && visit.closed();
+    }
 
     /**
      * A player's connection has closed.
@@ -25,7 +43,7 @@ final class LeavingCrew<P> {
      * @param hold what held them, empty when nothing did
      */
     void left(P player, Optional<CrewFooting> hold) {
-        left.put(player, hold);
+        visits.compute(player, (key, old) -> old != null && old.closed() ? old : new Visit(hold, true));
     }
 
     /**
@@ -33,7 +51,8 @@ final class LeavingCrew<P> {
      * @return what held them when they left, empty when nothing did or they have not left
      */
     Optional<CrewFooting> of(P player) {
-        return left.getOrDefault(player, Optional.empty());
+        Visit visit = visits.get(player);
+        return visit != null && visit.closed() ? visit.hold() : Optional.empty();
     }
 
     /**
@@ -46,7 +65,7 @@ final class LeavingCrew<P> {
      * @return the players there are to judge: those who have not left
      */
     List<P> here(List<P> online) {
-        left.keySet().retainAll(online);
-        return online.stream().filter(player -> !left.containsKey(player)).toList();
+        visits.keySet().retainAll(online);
+        return online.stream().filter(player -> !gone(player)).toList();
     }
 }

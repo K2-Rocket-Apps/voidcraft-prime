@@ -46,6 +46,20 @@ class LeavingCrewTest {
     }
 
     @Test
+    void aCloseDuringEvaluationKeepsTheLatestPublishedFeet() throws InterruptedException {
+        crew.remember("first", ON_DECK);
+        assertEquals(Optional.empty(), crew.of("first"), "the visit is still live");
+        Thread network = new Thread(() -> crew.closed("first"));
+        network.start();
+        network.join();
+        crew.remember("first", Optional.empty());
+        crew.remember("second", Optional.empty());
+        assertEquals(ON_DECK, crew.of("first"));
+        assertEquals(List.of("second"), crew.here(List.of("first", "second")));
+        assertEquals(Optional.empty(), crew.of("second"));
+    }
+
+    @Test
     void nobodyWhoHasLeftIsJudged() {
         crew.left("held", ON_DECK);
         crew.left("loose", Optional.empty());
