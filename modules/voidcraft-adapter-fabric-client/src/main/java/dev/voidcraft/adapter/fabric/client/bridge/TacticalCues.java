@@ -17,7 +17,6 @@ import net.minecraft.sounds.SoundEvent;
 final class TacticalCues {
     private long token = -1;
     private long ship = -1, volley = -1;
-    private dev.voidcraft.model.firecontrol.FireResult lastResult;
     private boolean soundingVolley;
     private final TacticalMix mix = new TacticalMix();
     private long now;
@@ -35,7 +34,6 @@ final class TacticalCues {
         initialised = false;
         soundingVolley = false;
         volley = -1;
-        lastResult = null;
     }
 
     private void shields(TacticalHoloFrame frame) {
@@ -147,8 +145,8 @@ final class TacticalCues {
             }
             volley = result.sequence();
         });
-        frame.latest.ifPresent(result -> {
-            if (initialised && !result.equals(lastResult)) {
+        for (var result : frame.arrivals) {
+            if (initialised) {
                 switch (result.outcome()) {
                     case LAUNCHED -> discharge(BankFamily.LAUNCHER);
                     case FIRED -> discharge(null);
@@ -165,8 +163,7 @@ final class TacticalCues {
                     default -> { }
                 }
             }
-            lastResult = result;
-        });
+        }
         initialised = true;
         prior = List.copyOf(parts);
         scanned = deep;

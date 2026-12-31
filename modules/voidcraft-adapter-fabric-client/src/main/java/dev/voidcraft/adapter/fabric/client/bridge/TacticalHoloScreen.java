@@ -90,6 +90,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
     /** How long the console takes to boot, milliseconds. */
     static final long BOOT_MS = 2_300;
     private final BridgeTactical bridge = new BridgeTactical(this);
+    private final FireResultClientState.Cursor shots = new FireResultClientState.Cursor();
     private TacticalFleetLinks.View fleet = TacticalFleetLinks.View.EMPTY;
     private long fleetAt;
 
@@ -595,7 +596,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         graphics.pose().scale((float) scale, (float) scale, 1.0f);
         try {
             if (!legacy) {
-                f.latest = f.ship.flatMap(FireResultClientState::tacticalImpact);
+                f.arrivals = shots.read(bound() ? f.ship.orElse(-1L) : -1L, ScienceClientState.tick());
                 bridge.render(f, minecraft);
                 return;
             }

@@ -3,8 +3,11 @@ package dev.voidcraft.adapter.fabric.client.tactical;
 import dev.voidcraft.contract.tactical.FireResultProjection;
 import dev.voidcraft.model.firecontrol.FireOutcome;
 import dev.voidcraft.model.firecontrol.FireResult;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -21,6 +24,7 @@ import java.util.Optional;
 public final class FireResultClientState {
 
     private static final Map<Long, Held> SHIPS = new LinkedHashMap<>();
+    private static long nextSession;
 
     private FireResultClientState() {
     }
@@ -35,13 +39,24 @@ public final class FireResultClientState {
     public static void accept(long shipId, FireResultProjection results, long nowTick) {
         Objects.requireNonNull(results, "results");
         Held before = SHIPS.get(shipId);
+        History history = before == null ? new History() : before.history();
         Map<Long, Seen> seen = new HashMap<>();
         for (FireResult result : results.results()) {
             Seen prior = before == null ? null : before.seen().get(result.sequence());
+            if (prior == null || prior.outcome() != result.outcome()) {
+                history.append(result, nowTick);
+            }
             seen.put(result.sequence(), prior != null && prior.outcome() == result.outcome()
                     ? prior : new Seen(result.outcome(), nowTick));
         }
-        SHIPS.put(shipId, new Held(results, Map.copyOf(seen)));
+        // The bank row is optional when the frame is full. An omission is not a new hit.
+        results.bankImpact().ifPresent(hit -> {
+            if (!hit.equals(history.bank)) {
+                history.append(hit, nowTick);
+                history.bank = hit;
+            }
+        });
+        SHIPS.put(shipId, new Held(results, Map.copyOf(seen), history));
     }
 
     /**
@@ -102,7 +117,54 @@ public final class FireResultClientState {
         SHIPS.clear();
     }
 
-    private record Held(FireResultProjection projection, Map<Long, Seen> seen) {
+    private record Arrival(long ordinal, long tick, FireResult result) { }
+
+    private static final class History {
+        final long session = ++nextSession;
+        final ArrayDeque<Arrival> recent = new ArrayDeque<>();
+        long ordinal;
+        FireResult bank;
+
+        void append(FireResult result, long tick) {
+            if (recent.size() == 40) {
+                recent.removeFirst();
+            }
+            recent.addLast(new Arrival(++ordinal, tick, result));
+        }
+    }
+
+    /** Each open bridge reads events once. CLASSIC and the feedback line keep their snapshot semantics. */
+    public static final class Cursor {
+        private long ship = -1, session, ordinal;
+
+        public List<FireResult> read(long shipId, long tick) {
+            var held = SHIPS.get(shipId);
+            boolean switched = shipId != ship;
+            ship = shipId;
+            if (held == null) {
+                session = ordinal = 0;
+                return List.of();
+            }
+            History history = held.history();
+            boolean replaced = session != 0 && session != history.session;
+            session = history.session;
+            long after = ordinal;
+            ordinal = history.ordinal;
+            if (switched || replaced || after == ordinal) {
+                return List.of();
+            }
+            var result = new ArrayList<FireResult>();
+            for (Arrival event : history.recent) {
+                long age = tick - event.tick();
+                if (event.ordinal() > after && age >= 0 && age <= 20) {
+                    result.add(event.result());
+                }
+            }
+            return List.copyOf(result);
+        }
+    }
+
+    private record Held(FireResultProjection projection, Map<Long, Seen> seen, History history) {
     }
 
     private record Seen(FireOutcome outcome, long tick) {

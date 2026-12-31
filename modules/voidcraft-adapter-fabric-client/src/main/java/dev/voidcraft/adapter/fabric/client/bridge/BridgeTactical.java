@@ -76,13 +76,12 @@ final class BridgeTactical {
     private double yaw, pitch;
     private long cutAt, focusUntil, focusShip = -1, pendingUntil, beamTick = -1;
     private int lens = -1;
-    private FireResult seenShot;
+    private FireResult latestImpact;
     private WorldPoint focus;
     private double offsetX, offsetY, offsetZ;
     private long viewToken = -1, viewCompleted = -1, lastView;
     private double inset;
     private int aimedPart = -1;
-    private FireResult impactAtStart;
     private long orderStarted = -1;
 
     static double insetStep(double value, double dt, boolean reduced, boolean firing, long sinceCompletion) {
@@ -97,6 +96,7 @@ final class BridgeTactical {
         if (reset) {
             focusShip = ship;
             viewToken = token;
+            latestImpact = null;
             viewCompleted = -1;
             inset = 0;
             aimedPart = -1;
@@ -104,7 +104,7 @@ final class BridgeTactical {
         if (volley.active()) {
             if (orderStarted != volley.started()) {
                 orderStarted = volley.started();
-                impactAtStart = f.latest.orElse(null);
+                latestImpact = null;
             }
             viewCompleted = -1;
             aimedPart = TargetDesk.focused(f, parts);
@@ -125,21 +125,24 @@ final class BridgeTactical {
     // The contact names the result. Only an already visible beam from this ship near that
     // contact can supply a point. Never request a transform or a block from the other ship.
     private void updateFocus(boolean reset, double dt) {
-        var shot = f.latest.orElse(null);
-        if (reset || viewToken < 0 || focusShip < 0 || f.reportHeldTicks > 20
-                || !f.designated.positioned() || !f.designated.sized()) {
-            seenShot = shot;
+        boolean live = !reset && viewToken > 0 && focusShip >= 0 && f.reportHeldTicks <= 20 && !f.foreignTarget;
+        if (!live) {
+            latestImpact = null;
+        } else {
+            for (var shot : f.arrivals) {
+                if (shot.contact().filter(f.designated.token()::equals).isPresent()
+                        && (shot.outcome() == FireOutcome.HIT_SHIELD || shot.outcome() == FireOutcome.HIT_HULL)) {
+                    latestImpact = shot;
+                    pendingUntil = f.nowMs + 250;
+                }
+            }
+        }
+        if (!live || !f.designated.positioned() || !f.designated.sized()) {
             pendingUntil = focusUntil = 0;
             beamTick = WeaponFireClientState.tick();
             focus = null;
             offsetX = offsetY = offsetZ = 0;
             return;
-        }
-        if (!java.util.Objects.equals(shot, seenShot)) {
-            seenShot = shot;
-            pendingUntil = shot != null && shot.contact().filter(f.designated.token()::equals).isPresent()
-                    && (shot.outcome() == FireOutcome.HIT_SHIELD || shot.outcome() == FireOutcome.HIT_HULL)
-                    ? f.nowMs + 250 : 0;
         }
         double x = f.designated.positionX(), y = f.designated.positionY(), z = f.designated.positionZ();
         if (pendingUntil > f.nowMs) {
@@ -2117,7 +2120,7 @@ final class BridgeTactical {
     }
 
     private java.util.Optional<FireResult> currentImpact() {
-        return f.latest.filter(result -> !result.equals(impactAtStart)
+        return java.util.Optional.ofNullable(latestImpact).filter(result -> f.seatDesignates()
                 && result.contact().filter(f.designated.token()::equals).isPresent());
     }
 
@@ -3227,7 +3230,6 @@ final class BridgeTactical {
 
     private final java.util.ArrayDeque<Entry> events = new java.util.ArrayDeque<>();
     private long loggedSeat = -1, loggedBank = -1, loggedContact = -1;
-    private FireResult loggedShot;
     private int loggedHits, loggedBuses;
     private boolean loggedLock;
 
@@ -3305,7 +3307,6 @@ final class BridgeTactical {
             loggedContact = loggedBank = -1;
             loggedLock = false;
             loggedBuses = loggedHits = 0;
-            loggedShot = null;
         }
         if (!screen.bound() || seat < 0) {
             return;
@@ -3328,17 +3329,15 @@ final class BridgeTactical {
             logEvent(t("found_network"), CYAN);
         }
         loggedBuses = buses;
-        f.latest.ifPresent(result -> {
-            if (!fresh && !result.equals(loggedShot)
-                    && result.contact().filter(c -> c.value() == token).isPresent()) {
+        for (var result : f.arrivals) {
+            if (!fresh && result.contact().filter(c -> c.value() == token).isPresent()) {
                 if (result.faceCollapsed() && result.face().isPresent()) {
                     announce(faceName(result.face().get().ordinal()) + " " + t("shield_down"), 0x45c8ff, false);
                 } else if (result.blocksDestroyed() > 0 || result.componentsHit() > 0) {
                     logEvent(word("hit_summary", result.componentsHit(), result.blocksDestroyed()).getString(), GOLD);
                 }
             }
-            loggedShot = result;
-        });
+        }
         FireResultClientState.salvo(seat).ifPresent(result -> {
             int fired = result.total(SalvoCount.FIRED), hits = result.total(SalvoCount.HIT);
             if (loggedBank != result.sequence()) {

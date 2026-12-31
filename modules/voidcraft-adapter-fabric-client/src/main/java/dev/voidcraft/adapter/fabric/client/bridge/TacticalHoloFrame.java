@@ -75,6 +75,7 @@ final class TacticalHoloFrame {
     WeaponsBoard board;
     FireFeedbackPresentation.Line feedback;
     Optional<FireResult> latest = Optional.empty();
+    List<FireResult> arrivals = List.of();
 
     /** The seat's own ship, when it stands in one. */
     Optional<Long> ship = Optional.empty();

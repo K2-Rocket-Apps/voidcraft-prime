@@ -687,6 +687,17 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
 
 ## Current handover
 
+- [ ] Run FireResultPacketTest and compare a mixed salvo and a delayed
+      launcher hit arriving between draws. Check all the visible flashes,
+      the camera response, the log and each sound against the delivered
+      results. The bridge now reads up to 40 recent changes once per open
+      screen. Single shots use their sequence and outcome. A repeated
+      bank hit after a full packet omitted it must stay silent. CLASSIC
+      still reads the original snapshot. The server supplies at most
+      one bank impact per packet, so individual strikes absent from the
+      report cannot be reconstructed. Check switching ships and losing
+      the seat. Compilation and in-game recording are still pending.
+
 - [ ] Capture two impacts on the same cell inside 300 ms, a collapsing
       shield, a destroyed part and a repaired or withdrawn cell. Compare
       beam colour, overlapping sparks, occlusion, the 28-segment ring and

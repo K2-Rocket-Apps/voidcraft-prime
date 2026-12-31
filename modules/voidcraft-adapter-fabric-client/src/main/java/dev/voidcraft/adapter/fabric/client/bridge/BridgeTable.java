@@ -732,7 +732,7 @@ final class BridgeTable {
             targetWaves.clear();
             strikeAt = -10000;
             struck = null;
-            lastResult = f.latest.orElse(null);
+            lastResult = null;
             yaw = .45;
             pitch = .95;
             zoom = .42;
@@ -827,28 +827,23 @@ final class BridgeTable {
         if (presence == Presence.UNKNOWN) {
             targetWaves.clear();
         }
-        f.latest.ifPresent(result -> {
-            if (!result.equals(lastResult)) {
-                lastResult = result;
-                if (fresh && result.contact().filter(t -> t.value() == token).isPresent()) {
-                    switch (result.outcome()) {
-                        case HIT_SHIELD, HIT_HULL -> {
-                            struck = result.face().map(face -> face.outwardAxis()).orElse(null);
-                            strikeAt = f.nowMs;
-                            if (struck != null && presence != Presence.UNKNOWN
-                                    && (result.outcome() == FireOutcome.HIT_SHIELD || result.absorbed() > 0)) {
-                                if (targetWaves.size() == IMPACTS.length) {
-                                    targetWaves.remove(0);
-                                }
-                                targetWaves.add(new TacticalWaves.Hit(struck.x(), struck.y(), struck.z(), strikeAt,
-                                        beamTint(f, result), result.absorbed()));
-                            }
-                        }
-                        default -> { }
-                    }
-                }
+        for (var result : f.arrivals) {
+            if (!fresh || changed || result.contact().filter(t -> t.value() == token).isEmpty()
+                    || result.outcome() != FireOutcome.HIT_SHIELD && result.outcome() != FireOutcome.HIT_HULL) {
+                continue;
             }
-        });
+            lastResult = result;
+            struck = result.face().map(face -> face.outwardAxis()).orElse(null);
+            strikeAt = f.nowMs;
+            if (struck != null && presence != Presence.UNKNOWN
+                    && (result.outcome() == FireOutcome.HIT_SHIELD || result.absorbed() > 0)) {
+                if (targetWaves.size() == IMPACTS.length) {
+                    targetWaves.remove(0);
+                }
+                targetWaves.add(new TacticalWaves.Hit(struck.x(), struck.y(), struck.z(), strikeAt,
+                        beamTint(f, result), result.absorbed()));
+            }
+        }
         if (own && !f.shieldHits.isEmpty()) {
             var ripple = f.shieldHits.get(f.shieldHits.size() - 1);
             strikeAt = ripple.atMs();
