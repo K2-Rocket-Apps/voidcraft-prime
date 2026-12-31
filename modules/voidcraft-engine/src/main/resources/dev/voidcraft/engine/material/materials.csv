@@ -151,6 +151,11 @@ voidcraft:reactor_core_light,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,
 voidcraft:reactor_core_strategic,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 12000,steel,1,0.16,0.3,0.6
 voidcraft:reactor_core_supercapital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 4000,steel,1,0.14,0.26,0.5
 voidcraft:repair_drone_poc,HULL,yes,149440,112080,42360,409000,132700,0.55,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:riptide_core,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:riptide_core_capital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.12,0.22,0.4
+voidcraft:riptide_core_light,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.08,0.14,0.25
+voidcraft:riptide_core_strategic,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.16,0.3,0.6
+voidcraft:riptide_core_supercapital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.14,0.26,0.5
 voidcraft:science_console,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.03,0.05,0.1
 voidcraft:search_array,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
 voidcraft:search_array_capital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.12,0.22,0.4
@@ -204,6 +209,11 @@ voidcraft:transporter_inhibitor_light,HULL,yes,450000,320000,125000,1600000,6000
 voidcraft:transporter_inhibitor_strategic,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 12000,steel,1,0.16,0.3,0.6
 voidcraft:transporter_inhibitor_supercapital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 4000,steel,1,0.14,0.26,0.5
 voidcraft:transporter_pad,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.03,0.05,0.1
+voidcraft:transwarp_core,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:transwarp_core_capital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.12,0.22,0.4
+voidcraft:transwarp_core_light,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.08,0.14,0.25
+voidcraft:transwarp_core_strategic,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.16,0.3,0.6
+voidcraft:transwarp_core_supercapital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.14,0.26,0.5
 voidcraft:turbolift,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.03,0.05,0.1
 voidcraft:viewport,HULL,yes,180000,120000,55000,850000,240000,0.25,,,,,,,,today 1000,glass,1,0.1,0.16,0.3
 voidcraft:viewport_panel,HULL,yes,180000,120000,55000,850000,240000,0.25,,,,,,,,today 1000,glass,1,0.1,0.16,0.3
