@@ -3023,12 +3023,6 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 || his.isEmpty() || mine.leg().isEmpty() || recovering.containsKey(host)) {
             return;
         }
-        WarpRecord hisRecord = records.get(host);
-        if (hisRecord == null || !BubbleFlight.hostHoldsHisBubble(hisRecord.state(), journalOf(host).stage(),
-                pendingMoves.containsKey(host))) {
-            // His drop comes a beat before hers: she rides out at her place beside him, not alone at the edge.
-            return;
-        }
         WarpLeg leg = mine.leg().get();
         WorldVector forward = direction(host, leg).orElse(new WorldVector(0, 0, 1));
         WorldPoint origin = slotPoint(journalOf(host).slot());
@@ -3039,6 +3033,13 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         if (hers.isEmpty() || hisHull.isEmpty() || moving.isEmpty() || him.isEmpty()) {
             return;
         }
+        Map<ShipKey, double[]> middles = Map.of(guest, hers.get().centre(), host, hisHull.get().centre());
+        BubbleFlight.Edge edge = BubbleFlight.edge(mine, records::get, ship -> journalOf(ship).stage(),
+                pendingMoves::containsKey, middles::get);
+        if (edge == BubbleFlight.Edge.RIDES_OUT) {
+            // His drop comes a beat before hers: she rides out at her place beside him, not alone at the edge.
+            return;
+        }
         if (flying.add(guest)) {
             ships.holdStill(guest, false);
             LOGGER.info("WARP-FLY ship={} host={} her break-in is over: the Helm is hers in his bubble", guest, host);
@@ -3047,7 +3048,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                     + " of her or you drop out of warp alone.");
         }
         double apart = BubbleFlight.distance(hers.get().centre(), hisHull.get().centre());
-        if (BubbleFlight.pastEdge(hers.get().centre(), hisHull.get().centre())) {
+        if (edge == BubbleFlight.Edge.PAST) {
             leaveBubble(guest, mine, handle.get(), apart);
             return;
         }

@@ -1,12 +1,16 @@
 package dev.voidcraft.bootstrap.warp;
 
 import dev.voidcraft.domain.warp.WarpJournal;
+import dev.voidcraft.domain.warp.WarpRecord;
+import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.station.CommandDomain;
 import dev.voidcraft.model.warp.ChaseBerths;
 import dev.voidcraft.model.warp.Warp;
 import java.util.Optional;
+import java.util.function.Function;
+import java.util.function.Predicate;
 
 /**
  * Flying and fighting inside a warp bubble (the master plan's section 9, step 5, and B10's "Inside"). Once her break-in
@@ -102,6 +106,42 @@ public final class BubbleFlight {
                     + " yours when she is through.") : Optional.empty();
             default -> Optional.empty();
         };
+    }
+
+    /** What a flying guest's tick comes to at her bubble's edge (ADR-0187 D6, D20). */
+    enum Edge {
+        /**
+         * Her host has left the bubble (his drop comes a beat before hers, or he is being moved out): she is no more
+         * judged by his distance and rides out by her own transit, at her place beside him.
+         */
+        RIDES_OUT,
+        /** Inside his bubble: she flies on. */
+        INSIDE,
+        /** Past its edge while he holds it: she drops out alone, where she is in the lane. */
+        PAST
+    }
+
+    /**
+     * The one decision {@code WarpRuntime.fly} makes for a flying guest at the edge: her host is the one her own
+     * record names, and his state, move and distance decide it.
+     *
+     * @param mine her drive; she is a guest ({@link WarpRecord#bubble()} names her host)
+     * @param recordOf each ship's drive, null for one the runtime holds none of
+     * @param stageOf each ship's journal move stage
+     * @param movePending whether a move of a ship's is waiting to be made
+     * @param middleOf each ship's box middle in the lane frame, for her and her host
+     * @return what her tick comes to
+     */
+    static Edge edge(WarpRecord mine, Function<ShipKey, WarpRecord> recordOf,
+            Function<ShipKey, WarpJournal.Stage> stageOf, Predicate<ShipKey> movePending,
+            Function<ShipKey, double[]> middleOf) {
+        ShipKey host = mine.bubble().orElseThrow(() -> new IllegalArgumentException("no guest: " + mine.ship()))
+                .host();
+        WarpRecord his = recordOf.apply(host);
+        if (his == null || !hostHoldsHisBubble(his.state(), stageOf.apply(host), movePending.test(host))) {
+            return Edge.RIDES_OUT;
+        }
+        return pastEdge(middleOf.apply(mine.ship()), middleOf.apply(host)) ? Edge.PAST : Edge.INSIDE;
     }
 
     /**

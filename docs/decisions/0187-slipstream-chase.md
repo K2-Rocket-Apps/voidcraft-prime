@@ -330,9 +330,16 @@ The second run found what every bubble flight since D14 had done (it is in runs 
 after her host (`WarpGroups.dropBeatTicks`). In that beat he had gone out of the corridor, so her edge check found
 him 10,537 km off and dropped her "alone" at about 993 permille, where she was in the lane, and told her crew so. Her
 edge is now judged only while he still holds his bubble: in transit, in the corridor, with no move of his in hand
-(`BubbleFlight.hostHoldsHisBubble`, `BubbleFlightTest`); after him she rides out at her place beside him. The same run
-had the coach say the player gave an order of his own at the break-in: in warp the drive reports the factor it is kept
-at, or the host's, so a factor change is now an order only while he is out of warp.
+(`BubbleFlight.hostHoldsHisBubble`); after him she rides out at her place beside him. `WarpRuntime.fly` asks one
+step, `BubbleFlight.edge`, which takes her host from her own record and his state, move and distance from his, so
+`BubbleFlightTest` turns red when the check is taken out or reads her record for his. That is not a new rule: it is
+what recovery already did for a restart in that beat (`WarpRecovery.guest` says ARRIVE once he is out, and
+`SlipstreamJoin.ending` acts only on a drop-out), and her own transit, timed at the join to his end plus her beat,
+brings her out as an ordinary arrival, as it does every formation mate (`GuestArrivalTest`, by each drive, for three
+guests and two formation mates). A host who drops out, aborts, loses his coils or is gone is unchanged: `endRides`,
+which runs before `flyGuests` each tick, drops every guest `HOST_DROPPED` where he got to. The same run had the coach
+say the player gave an order of his own at the break-in: in warp the drive reports the factor it is kept at, or the
+host's, so a factor change is now an order only while he is out of warp.
 
 `chase-fly` (D11) was fixed with it:
 
