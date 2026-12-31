@@ -36,9 +36,41 @@ class BreachFilmTest {
 
     @Test
     void herOwnBubbleComesWithHerAndIsGoneOnceSheIsIn() {
-        assertEquals(0, BreachFilm.ownLeft(BreachFilm.FIRST), 1e-9);
+        assertEquals(1, BreachFilm.ownLeft(-60), 1e-9);
         assertEquals(1, BreachFilm.ownLeft(-2), 1e-9);
         assertEquals(0, BreachFilm.ownLeft(1), 1e-9);
+    }
+
+    /** The Movie has those after the first at the wall half their delay sooner before their own tear. */
+    @Test
+    void whoeverComesLaterLeansOnTheWallForLonger() {
+        for (double later : new double[] {0, 0.45, 0.85, 1.2, 1.55}) {
+            double meets = -4 - later / 2;
+            assertEquals(0, BreachFilm.push(meets, later), 1e-9);
+            assertTrue(BreachFilm.push(meets + 0.3, later) > 0, "she leans on it from " + meets);
+            assertEquals(1, BreachFilm.push(-0.15, later), 1e-9);
+            assertEquals(0, BreachFilm.ripple(meets - 0.3, later), 1e-9);
+            assertTrue(BreachFilm.ripple(meets, later) > 0);
+            assertEquals(0, BreachFilm.crack(meets + 1.3, later), 1e-9);
+            assertTrue(BreachFilm.crack(meets + 1.7, later) > 0);
+            assertEquals(1, BreachFilm.ownSqueeze(meets, later), 1e-9);
+            assertTrue(BreachFilm.ownSqueeze(-0.15, later) < 0.85);
+        }
+    }
+
+    /** What comes to nothing falls away astern and is not simply gone. */
+    @Test
+    void whoeverGivesUpDropsBackFasterAndFaster() {
+        assertEquals(0, BreachFilm.dropped(1), 1e-9);
+        double before = 0;
+        double step = 0;
+        for (double much = 0.95; much >= 0; much -= 0.05) {
+            double at = BreachFilm.dropped(much);
+            assertTrue(at - before > step - 1e-9, "at " + much);
+            step = at - before;
+            before = at;
+        }
+        assertTrue(BreachFilm.dropped(0) > 5, "out of sight in lengths of hers");
     }
 
     @Test
@@ -66,8 +98,8 @@ class BreachFilmTest {
     @Test
     void everyCurveIsFiniteAndInItsRangeHoweverEarlyOrLateItIsRead() {
         java.util.Map<String, java.util.function.DoubleUnaryOperator> unit = new java.util.LinkedHashMap<>();
-        unit.put("push", BreachFilm::push);
-        unit.put("ripple", BreachFilm::ripple);
+        unit.put("push", q -> BreachFilm.push(q, 0));
+        unit.put("ripple", q -> BreachFilm.ripple(q, 0));
         unit.put("open", BreachFilm::open);
         unit.put("flash", BreachFilm::flash);
         unit.put("strain", BreachFilm::strain);
@@ -87,17 +119,18 @@ class BreachFilmTest {
                 assertTrue(v >= 0 && v <= 1, e.getKey() + " is " + v + " at " + q);
             }
             assertTrue(BreachFilm.ownSize(q) >= 1 && BreachFilm.ownSize(q) <= 1.35 + 1e-12, "own size at " + q);
-            assertTrue(BreachFilm.ownSqueeze(q) > 0.8 && BreachFilm.ownSqueeze(q) <= 1, "squeeze at " + q);
+            assertTrue(BreachFilm.ownSqueeze(q, 0) > 0.8 && BreachFilm.ownSqueeze(q, 0) <= 1, "squeeze at " + q);
             assertTrue(BreachFilm.Soak.tail(q) >= 1.6 && BreachFilm.Soak.tail(q) <= 2.7 + 1e-12, "tail at " + q);
             assertTrue(BreachFilm.Soak.comet(q) > 0.6 && BreachFilm.Soak.comet(q) < 1.8, "comet at " + q);
-            assertTrue(BreachFilm.Bore.square(q, SHUT) >= 0 && Double.isFinite(BreachFilm.crack(q)), "square, crack");
+            assertTrue(BreachFilm.Bore.square(q, SHUT) >= 0 && Double.isFinite(BreachFilm.crack(q, 0)),
+                    "square, crack");
         }
     }
 
     @Test
     void aFilmThatIsOverShowsNothingOfIt() {
         for (double q = LAST; q < 60; q += 0.25) {
-            assertEquals(0, BreachFilm.push(q) + BreachFilm.ripple(q) + BreachFilm.open(q) + BreachFilm.strain(q)
+            assertEquals(0, BreachFilm.push(q, 0) + BreachFilm.ripple(q, 0) + BreachFilm.open(q) + BreachFilm.strain(q)
                     + BreachFilm.ownLeft(q) + BreachFilm.Bore.push(q) + BreachFilm.Bore.seams(q, SHUT)
                     + BreachFilm.Bore.open(q, SHUT) + BreachFilm.Bore.square(q, SHUT) + BreachFilm.Soak.reach(q),
                     1e-6, "at " + q);

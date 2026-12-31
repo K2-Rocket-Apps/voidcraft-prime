@@ -3,6 +3,7 @@ package dev.voidcraft.model.warp;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.util.Arrays;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -13,11 +14,9 @@ import org.junit.jupiter.api.Test;
 class WarpBreachStagingTest {
 
     @Test
-    void gotAwayIsTheLastStageSoTheWireNumbersStand() {
-        Warp.BreachStage[] stages = Warp.BreachStage.values();
-        assertEquals(6, stages.length);
-        assertEquals(Warp.BreachStage.FAILED, stages[4]);
-        assertEquals(Warp.BreachStage.GOT_AWAY, stages[5]);
+    void newStagesAreOnlyEverAppendedSoTheWireNumbersStand() {
+        assertEquals("[CLOSING, BREAKING_IN, TEAR, JOINED, FAILED, GOT_AWAY, HELD, FREE]",
+                Arrays.toString(Warp.BreachStage.values()));
     }
 
     @Test

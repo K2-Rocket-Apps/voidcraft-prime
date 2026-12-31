@@ -10,11 +10,13 @@ import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import dev.voidcraft.adapter.fabric.client.farhull.BreachHullBlocks;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
 import dev.voidcraft.adapter.fabric.client.space.SpaceVisualSettings;
 import dev.voidcraft.adapter.vs.client.defense.VsShipHide;
 import dev.voidcraft.adapter.vs.client.farhull.VsClientNearHulls;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
@@ -52,6 +54,7 @@ import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.ColorResolver;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -122,7 +125,12 @@ final class WarpHullModel {
     private static final double NEAR = 700;
     private static final long LOOK_NANOS = 1_000_000_000L;
 
+    /** How long the model of a ship of a break-in is kept that is not drawn. */
+    private static final long GUEST_NANOS = 20_000_000_000L;
+
     private static final Map<Long, Hull> HULLS = new HashMap<>();
+    /** The ships of a break-in the engine does not hold yet, made from the outside blocks the server sent of them. */
+    private static final Map<Long, Hull> GUESTS = new HashMap<>();
     /** A builder's memory is never given back, so these few serve every hull. */
     private static final int BUILDERS = 3;
     private static final ArrayBlockingQueue<BufferBuilder> SPARE = new ArrayBlockingQueue<>(BUILDERS);
@@ -164,6 +172,10 @@ final class WarpHullModel {
         private long came;
         private boolean tooBig;
         private long tooBigAt;
+        /** Which of the blocks sent of her it is made from, when it is not from the engine's; and their bounds. */
+        private long version;
+        private BlockCell low;
+        private BlockCell high;
 
         private Hull(Level level) {
             this.level = level;
@@ -195,7 +207,7 @@ final class WarpHullModel {
         private final BlockPos origin;
         private final RenderRegionCache cache = new RenderRegionCache();
         /** The sections copied; one with nothing in or round it has no region. */
-        private final Map<Long, RenderChunkRegion> regions = new HashMap<>();
+        private final Map<Long, BlockAndTintGetter> regions = new HashMap<>();
         /** The sections whose chunk was not here when they were to be copied: they are not read as air. */
         private final LongOpenHashSet absent = new LongOpenHashSet();
         private final ConcurrentLinkedQueue<Piece> made = new ConcurrentLinkedQueue<>();
@@ -289,8 +301,10 @@ final class WarpHullModel {
             if (VsClientShipTransforms.blockExtent(level, ship).isEmpty()) {
                 return;
             }
-            if (HULLS.size() >= MOST_SHIPS && !letOneGo(null)) {
-                return;
+            while (HULLS.size() >= MOST_SHIPS) {
+                if (!letOneGo(null)) {
+                    return;
+                }
             }
             hull = new Hull(level);
             HULLS.put(ship, hull);
@@ -303,6 +317,59 @@ final class WarpHullModel {
                 return;
             }
             goOn(hull, ship, soon);
+        } catch (RuntimeException | LinkageError failure) {
+            fail(failure);
+        }
+    }
+
+    /**
+     * Has a ship of a break-in ready from the outside blocks the server sent of her, or goes on making it: called every
+     * frame from when they are all here, so that she is done long before she is near.
+     *
+     * @param level the client level: only the tint of grass and water is its
+     * @param sent her blocks
+     */
+    static void prepareGuest(Level level, BreachHullBlocks sent) {
+        if (!usable(level) || !sent.complete()) {
+            return;
+        }
+        // Let go of for the room, once the engine has her and she is drawn from its blocks: not made a second time.
+        if (!GUESTS.containsKey(sent.id()) && engineDraws(sent.id())) {
+            return;
+        }
+        Hull hull = GUESTS.computeIfAbsent(sent.id(), id -> new Hull(level));
+        hull.used = System.nanoTime();
+        try {
+            if (hull.making == null) {
+                if (hull.version == sent.version()) {
+                    return;
+                }
+                // Another shell may be small enough where the last was not, and one of another size is another ship
+                // altogether: nothing of the last is any good for either.
+                if (hull.tooBig || hull.box != null && !(sent.min().equals(hull.low) && sent.max().equals(hull.high))) {
+                    empty(hull);
+                }
+                hull.version = sent.version();
+                hull.low = sent.min();
+                hull.high = sent.max();
+                hull.box = BlockRegion.between(sent.min(), sent.max());
+                if (hull.origin == null) {
+                    hull.origin = new BlockPos(sent.min().x() & ~15, sent.min().y() & ~15, sent.min().z() & ~15);
+                }
+                long[] all = HullParts.beyond(null, hull.box).toLongArray();
+                Making making = new Making(hull.box, hull.parts, hull.origin, all);
+                Sent blocks = new Sent(sent, level, Minecraft.getInstance().gameRenderer.getMainCamera()
+                        .getBlockPosition());
+                for (long at : all) {
+                    making.regions.put(at, null);
+                }
+                for (BreachHullBlocks.Section section : sent.sections()) {
+                    making.regions.put(SectionPos.asLong(section.min().x() >> 4, section.min().y() >> 4,
+                            section.min().z() >> 4), blocks);
+                }
+                hull.making = making;
+            }
+            goOn(hull, sent.id(), true);
         } catch (RuntimeException | LinkageError failure) {
             fail(failure);
         }
@@ -376,6 +443,11 @@ final class WarpHullModel {
         return HullParts.told(level.getChunkSource().hasChunk(x, z), columns, ChunkPos.asLong(x, z));
     }
 
+    /** @return whether a section's chunk is here; all that was sent of a guest is */
+    private static boolean here(Hull hull, long section) {
+        return hull.low != null || here(hull.level, hull.columns, SectionPos.x(section), SectionPos.z(section));
+    }
+
     private static boolean apart(BlockRegion a, BlockRegion b) {
         return a.min().x() > b.max().x() || b.min().x() > a.max().x() || a.min().z() > b.max().z()
                 || b.min().z() > a.max().z() || a.min().y() > b.max().y() || b.min().y() > a.max().y();
@@ -394,7 +466,7 @@ final class WarpHullModel {
         long from0 = System.nanoTime();
         for (; making.section < making.read.length && System.nanoTime() - from0 < copyLeft; making.section++) {
             long at = making.read[making.section];
-            if (!here(hull.level, hull.columns, SectionPos.x(at), SectionPos.z(at))) {
+            if (!here(hull, at)) {
                 // Gone since she was begun: it is read when it comes again ({@link #came}).
                 making.absent.add(at);
                 hull.later.add(at);
@@ -514,6 +586,11 @@ final class WarpHullModel {
                     upload(hull.making);
                 }
             }
+            for (Hull hull : GUESTS.values()) {
+                if (hull.making != null && hull.making.work != null) {
+                    upload(hull.making);
+                }
+            }
         } catch (RuntimeException | LinkageError failure) {
             fail(failure);
         }
@@ -527,7 +604,7 @@ final class WarpHullModel {
     private static boolean waits(Hull hull, Making making, long part) {
         for (long at : making.parts.sections(part)) {
             if (touches(making.box, at) && making.parts.holds(at) && (making.absent.contains(at)
-                    || !here(hull.level, hull.columns, SectionPos.x(at), SectionPos.z(at)))) {
+                    || !here(hull, at))) {
                 hull.owed.add(part);
                 return true;
             }
@@ -566,16 +643,34 @@ final class WarpHullModel {
     }
 
     private static int quadsOfAll() {
-        return HULLS.values().stream().mapToInt(Hull::quads).sum();
+        return HULLS.values().stream().mapToInt(Hull::quads).sum()
+                + GUESTS.values().stream().mapToInt(Hull::quads).sum();
     }
 
-    /** Lets the ship go that was not wanted for longest. @return whether there was one to let go */
+    /** @return whether a ship is being drawn from the engine's own blocks, so that what she came as is not needed */
+    private static boolean engineDraws(long ship) {
+        Hull hull = HULLS.get(ship);
+        return hull != null && !hull.pieces.isEmpty() && System.nanoTime() - hull.used < IDLE_NANOS;
+    }
+
+    /**
+     * Lets the ship go that was not wanted for longest; before any of them, one of a break-in that is kept twice.
+     *
+     * @return whether there was one to let go
+     */
     private static boolean letOneGo(Hull but) {
         return letOneGo(but, IDLE_NANOS);
     }
 
     private static boolean letOneGo(Hull but, long after) {
         long now = System.nanoTime();
+        for (Map.Entry<Long, Hull> e : GUESTS.entrySet()) {
+            if (e.getValue() != but && (now - e.getValue().used > after || engineDraws(e.getKey()))) {
+                empty(e.getValue());
+                GUESTS.remove(e.getKey());
+                return true;
+            }
+        }
         Map.Entry<Long, Hull> oldest = null;
         for (Map.Entry<Long, Hull> e : HULLS.entrySet()) {
             Hull hull = e.getValue();
@@ -623,7 +718,7 @@ final class WarpHullModel {
     }
 
     /** A copied section, as {@link HullParts} reads it. */
-    private record Copied(long at, RenderChunkRegion region, BlockPos from, BlockPos.MutableBlockPos cursor)
+    private record Copied(long at, BlockAndTintGetter region, BlockPos from, BlockPos.MutableBlockPos cursor)
             implements HullParts.Section {
 
         private BlockState state(int cell) {
@@ -661,7 +756,7 @@ final class WarpHullModel {
                 faces.part = part;
                 for (long section : making.parts.sections(part)) {
                     // Once gone through, a copy is let go of.
-                    RenderChunkRegion copied = making.regions.remove(section);
+                    BlockAndTintGetter copied = making.regions.remove(section);
                     if (copied == null) {
                         continue;
                     }
@@ -897,7 +992,7 @@ final class WarpHullModel {
     }
 
     /** Her blocks as they stand, with no side of a block shaded for the way it faces: the warp's light does that. */
-    private record Unshaded(RenderChunkRegion region) implements BlockAndTintGetter {
+    private record Unshaded(BlockAndTintGetter region) implements BlockAndTintGetter {
         @Override
         public float getShade(Direction direction, boolean shade) {
             return 1;
@@ -906,6 +1001,16 @@ final class WarpHullModel {
         @Override
         public LevelLightEngine getLightEngine() {
             return region.getLightEngine();
+        }
+
+        @Override
+        public int getBrightness(LightLayer layer, BlockPos pos) {
+            return region.getBrightness(layer, pos);
+        }
+
+        @Override
+        public int getRawBrightness(BlockPos pos, int less) {
+            return region.getRawBrightness(pos, less);
         }
 
         @Override
@@ -936,6 +1041,59 @@ final class WarpHullModel {
         @Override
         public int getMinBuildHeight() {
             return region.getMinBuildHeight();
+        }
+    }
+
+    /** The outside blocks sent of a ship, at her own cells: in no level, so nothing is lit and no block has more. */
+    private record Sent(BreachHullBlocks blocks, Level level, BlockPos viewer) implements BlockAndTintGetter {
+        @Override
+        public float getShade(Direction direction, boolean shade) {
+            return 1;
+        }
+
+        @Override
+        public LevelLightEngine getLightEngine() {
+            return level.getLightEngine();
+        }
+
+        @Override
+        public int getBrightness(LightLayer layer, BlockPos pos) {
+            return 15;
+        }
+
+        @Override
+        public int getRawBrightness(BlockPos pos, int less) {
+            return 15 - less;
+        }
+
+        @Override
+        public int getBlockTint(BlockPos pos, ColorResolver resolver) {
+            return level.getBlockTint(viewer, resolver);
+        }
+
+        @Override
+        public BlockEntity getBlockEntity(BlockPos pos) {
+            return null;
+        }
+
+        @Override
+        public BlockState getBlockState(BlockPos pos) {
+            return blocks.at(pos.getX(), pos.getY(), pos.getZ());
+        }
+
+        @Override
+        public FluidState getFluidState(BlockPos pos) {
+            return getBlockState(pos).getFluidState();
+        }
+
+        @Override
+        public int getHeight() {
+            return blocks.max().y() - blocks.min().y() + 1;
+        }
+
+        @Override
+        public int getMinBuildHeight() {
+            return blocks.min().y();
         }
     }
 
@@ -1001,6 +1159,13 @@ final class WarpHullModel {
             }
             return gone;
         });
+        GUESTS.values().removeIf(guest -> {
+            boolean gone = now - guest.used > GUEST_NANOS;
+            if (gone) {
+                empty(guest);
+            }
+            return gone;
+        });
         while (quadsOfAll() > MOST_KEPT && letOneGo(null, SAFE_NANOS)) {
             // The next one.
         }
@@ -1014,6 +1179,8 @@ final class WarpHullModel {
     static void clear() {
         HULLS.values().forEach(WarpHullModel::empty);
         HULLS.clear();
+        GUESTS.values().forEach(WarpHullModel::empty);
+        GUESTS.clear();
         LET_GO.clear();
         near = List.of();
         if (target != null) {
@@ -1072,6 +1239,8 @@ final class WarpHullModel {
         LOGGER.error("The warping hull's own model failed; hulls are lit as they are drawn until a reload", failure);
         HULLS.values().forEach(WarpHullModel::empty);
         HULLS.clear();
+        GUESTS.values().forEach(WarpHullModel::empty);
+        GUESTS.clear();
         failed = true;
     }
 
@@ -1169,14 +1338,51 @@ final class WarpHullModel {
         Level level = Minecraft.getInstance().level;
         prepare(level, ship);
         Hull hull = HULLS.get(ship);
-        ShaderInstance shader = WarpShaders.model;
-        ShaderInstance lay = WarpShaders.lay;
-        if (failed || hull == null || hull.pieces.isEmpty() || shader == null || lay == null) {
+        Optional<Matrix4dc> toWorld = toWorld(level, ship);
+        if (failed || toWorld.isEmpty()) {
             return;
         }
-        Optional<Matrix4dc> toWorld = toWorld(level, ship);
-        if (toWorld.isEmpty()) {
+        if (hull != null && !hull.pieces.isEmpty()) {
+            paint(context, hull, toWorld.get(), light, amount);
             return;
+        }
+        // One who has just broken in is not made from the engine's blocks yet: what she came as is the same ship.
+        Hull guest = GUESTS.get(ship);
+        if (guest != null && !guest.pieces.isEmpty()) {
+            VsClientShipTransforms.blockExtent(level, ship).flatMap(yard -> WarpGuest.yard(guest.low, guest.high,
+                    yard.min(), yard.max())).ifPresent(d -> {
+                        guest.used = System.nanoTime();
+                        paint(context, guest, new Matrix4d(toWorld.get()).translate(d[0], d[1], d[2]), light, amount);
+                    });
+        }
+    }
+
+    /**
+     * Draws a ship of a break-in that the engine does not hold, lit, over the picture, and leaves her in its depth.
+     *
+     * @param context the frame
+     * @param id the ship
+     * @param centre her middle, world
+     * @param axes her right, up and bow, as long as she is drawn
+     * @param light sets the light's own uniforms
+     * @return whether she was: false while she is not ready
+     */
+    static boolean guest(WorldRenderContext context, long id, double[] centre, double[][] axes,
+            java.util.function.Consumer<ShaderInstance> light) {
+        Hull hull = GUESTS.get(id);
+        if (hull == null || hull.pieces.isEmpty() || RenderPass.secondary()) {
+            return false;
+        }
+        hull.used = System.nanoTime();
+        return paint(context, hull, WarpGuest.place(centre, axes, hull.low, hull.high), light, 1);
+    }
+
+    private static boolean paint(WorldRenderContext context, Hull hull, Matrix4dc toWorld,
+            java.util.function.Consumer<ShaderInstance> light, double amount) {
+        ShaderInstance shader = WarpShaders.model;
+        ShaderInstance lay = WarpShaders.lay;
+        if (failed || shader == null || lay == null) {
+            return false;
         }
         var main = Minecraft.getInstance().getMainRenderTarget();
         drawn = System.nanoTime();
@@ -1190,7 +1396,7 @@ final class WarpHullModel {
             }
             Vec3 camera = context.camera().getPosition();
             Matrix4f here = new Matrix4f(new Matrix4d().translation(-camera.x, -camera.y, -camera.z)
-                    .mul(toWorld.get()).translate(hull.origin.getX(), hull.origin.getY(), hull.origin.getZ()));
+                    .mul(toWorld).translate(hull.origin.getX(), hull.origin.getY(), hull.origin.getZ()));
             Matrix4f view = new Matrix4f(context.matrixStack().last().pose()).mul(here);
             GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, target.many);
             RenderSystem.viewport(0, 0, target.width, target.height);
@@ -1222,12 +1428,15 @@ final class WarpHullModel {
             GL30.glBlitFramebuffer(0, 0, target.width, target.height, 0, 0, target.width, target.height,
                     GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT, GL11.GL_NEAREST);
             main.bindWrite(true);
-            lay(context, lay, amount);
+            lay(context, lay, amount, hull.low != null);
+            return true;
         } catch (RuntimeException | LinkageError failure) {
             fail(failure);
+            return false;
         } finally {
             main.bindWrite(true);
             RenderSystem.enableDepthTest();
+            RenderSystem.depthFunc(GL11.GL_LEQUAL);
             RenderSystem.depthMask(true);
             RenderSystem.enableCull();
             RenderSystem.defaultBlendFunc();
@@ -1249,16 +1458,26 @@ final class WarpHullModel {
         shader.apply();
     }
 
-    /** Lays her over the picture, behind whatever stands in front of her. */
-    private static void lay(WorldRenderContext context, ShaderInstance shader, double amount) {
+    /**
+     * Lays her over the picture, behind whatever stands in front of her.
+     *
+     * @param deep whether her depth is left in the picture's too: nothing else of her is in it
+     */
+    private static void lay(WorldRenderContext context, ShaderInstance shader, double amount, boolean deep) {
         Matrix4f projection = context.projectionMatrix();
         shader.setSampler("Hull", target.colour);
         shader.setSampler("HullDepth", target.depth);
         shader.setSampler("Depth", WarpLight.depthCopy());
         shader.safeGetUniform("Reach").set(projection.m22(), projection.m32());
         shader.safeGetUniform("Amount").set((float) Math.min(1, amount));
-        RenderSystem.disableDepthTest();
-        RenderSystem.depthMask(false);
+        if (deep) {
+            RenderSystem.enableDepthTest();
+            RenderSystem.depthFunc(GL11.GL_ALWAYS);
+            RenderSystem.depthMask(true);
+        } else {
+            RenderSystem.disableDepthTest();
+            RenderSystem.depthMask(false);
+        }
         WarpGpu.declareBlend();
         RenderSystem.enableBlend();
         RenderSystem.setShader(() -> shader);

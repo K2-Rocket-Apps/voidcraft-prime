@@ -118,7 +118,7 @@ public final class WarpLight {
      * @param opposite the corner opposite
      */
     public static void screenAt(Matrix4f matrix, float[] corner, float[] opposite) {
-        if (RenderPass.secondary() || !WarpClient.visuals().underWay(System.nanoTime())) {
+        if (RenderPass.secondary() || !WarpClient.visuals().underWay(WarpFrame.now())) {
             return;
         }
         SCREENS.add(new org.joml.Vector3f[] {matrix.transformPosition(corner[0], corner[1], corner[2],
@@ -248,6 +248,51 @@ public final class WarpLight {
         if (picture(shader, true)) {
             keep(new Lit(centre, hull, 1, amount));
         }
+    }
+
+    /**
+     * Draws and lights a ship of a break-in that the engine does not hold yet, from the blocks the server sent of her.
+     *
+     * @param context the frame
+     * @param id the ship
+     * @param centre her middle, world
+     * @param axes her right, up and bow, world, as long as she is drawn
+     * @param size her own size, metres
+     * @param light the light on her, its flash in her own metres
+     * @return whether she was drawn: false while she is not ready
+     */
+    static boolean guest(WorldRenderContext context, long id, double[] centre, double[][] axes, double[] size,
+            HullLight light) {
+        if (RenderPass.secondary() || !ready()) {
+            return false;
+        }
+        WarpHull hull = WarpGuest.hull(centre, axes, size);
+        HullLight on = WarpGuest.light(light, axes);
+        double[] at = hull.at(context.camera().getPosition(), 0, 0, 0);
+        copyDepth();
+        boolean drawn = WarpHullModel.guest(context, id, centre, axes, model -> {
+            colour(model, "Center", new float[] {(float) at[0], (float) at[1], (float) at[2]});
+            axis(model, "AxisX", hull.right());
+            axis(model, "AxisY", hull.up());
+            axis(model, "AxisZ", hull.bow());
+            light(model, hull, WarpFrame.now() / 1e9, on, Double.NaN);
+            model.safeGetUniform("Gone").set(0f);
+        });
+        if (drawn) {
+            keep(new Lit(at, hull, WarpGuest.stretch(axes), on.amount()));
+        }
+        return drawn;
+    }
+
+    /** Takes the picture's depth as it is now: what may stand in front of a ship laid over it. */
+    private static void copyDepth() {
+        RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
+        RenderTarget to = sizedCopy();
+        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, main.frameBufferId);
+        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, to.frameBufferId);
+        GL30.glBlitFramebuffer(0, 0, to.width, to.height, 0, 0, to.width, to.height, GL11.GL_DEPTH_BUFFER_BIT,
+                GL11.GL_NEAREST);
+        main.bindWrite(true);
     }
 
     /** The warp's light, the same on the picture of her and on her own faces. */
@@ -467,7 +512,7 @@ public final class WarpLight {
      * @return whether it was drawn, and left the target bound
      */
     public static boolean screen(RenderTarget target, double[] forward, double[] up, double fovDegrees) {
-        long now = System.nanoTime();
+        long now = WarpFrame.now();
         WarpVisuals visuals = WarpClient.visuals();
         double snap = visuals.snapClock(now);
         double caught = visuals.catchClock(now);
@@ -520,7 +565,7 @@ public final class WarpLight {
     static void finish(WorldRenderContext context) {
         if (aboard != null && !RenderPass.secondary() && ready()) {
             // The Movie's glow is over its whole picture: what is outside spills its light into the room.
-            long now = System.nanoTime();
+            long now = WarpFrame.now();
             WarpGpu.glowPicture(WarpClient.visuals().swayAmount(now), WarpClient.visuals().flash(now,
                     dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder.get().flashReduced()));
         }

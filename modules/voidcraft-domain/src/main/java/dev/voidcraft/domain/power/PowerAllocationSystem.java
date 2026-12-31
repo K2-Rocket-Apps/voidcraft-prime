@@ -135,6 +135,14 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
     private final Map<ShipKey, PowerAllocationPersistState> pendingInstall = new LinkedHashMap<>();
     private Optional<GenerationGovernor> governor = Optional.empty();
     private PowerDistributionLookup distribution = PowerDistributionLookup.BALANCED;
+    /** Off only in the differential test that proves the memo changes nothing. */
+    private boolean memoize = true;
+    /** How many times {@link #solve} ran the allocator's main solve, for that test. */
+    private long solves;
+    /** Each ship's last main solve: its every input, and its answer. */
+    private final Map<ShipKey, Solved> solvedMemo = new java.util.HashMap<>();
+    /** Each ship's last actuator writes, and her registry's change stamp after them. */
+    private final Map<ShipKey, Written> writtenMemo = new java.util.HashMap<>();
 
     /**
      * @param components the registry actuators and consumers live in
@@ -211,8 +219,8 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         }
         Map<PowerNodeId, PowerPriority> ranks = priorities.getOrDefault(ship.ship(), Map.of());
         Map<PowerNodeId, Integer> ceilings = governor.map(g -> g.generationCeilings(ship.ship())).orElse(Map.of());
-        PowerAllocationView view = PowerAllocator.allocate(
-                published, index, previousStored, ranks, extra, attached, ceilings);
+        PowerAllocationView view = allocate(ship.ship(), published, index, previousStored, ranks, extra, attached,
+                ceilings);
         Set<dev.voidcraft.model.power.PowerNetworkId> lock = Set.of();
         if (view.solvable() && lifeSupportLock.hasBatteries(published)) {
             List<PowerAttachedLoad> lockLoads = withIdleLifeSupport(ship.ship(), attached);
@@ -1063,11 +1071,24 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
             PowerAllocationView view,
             List<ComponentRecord> unpowerable,
             TickStamp tick) {
+        // After a pass every actuator it names holds its fraction to within FRACTION_EPSILON, or has no thruster
+        // record. If the next pass names the same fractions (the same view) and the same unpowerable actuators, and
+        // no record of the ship was written since (her change stamp), every write of it would be skipped: so skip it.
+        List<ComponentKey> unpowered = new ArrayList<>(unpowerable.size());
+        unpowerable.forEach(record -> unpowered.add(record.key()));
+        Written last = memoize ? writtenMemo.get(ship) : null;
+        if (last != null && last.view() == view && last.unpowerable().equals(unpowered)
+                && last.stamp() == components.changeStamp(ship)) {
+            return;
+        }
         for (Map.Entry<ComponentKey, PowerConsumerShare> entry : view.attached().entrySet()) {
             writeActuatorFraction(ship, entry.getKey(), entry.getValue().fraction(), tick);
         }
         for (ComponentRecord record : unpowerable) {
             writeActuatorFraction(ship, record.key(), 0.0, tick);
+        }
+        if (memoize) {
+            writtenMemo.put(ship, new Written(view, unpowered, components.changeStamp(ship)));
         }
     }
 
@@ -1150,12 +1171,77 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                 severity));
     }
 
+    void memoize(boolean on) {
+        memoize = on;
+        solvedMemo.clear();
+        writtenMemo.clear();
+    }
+
+    /**
+     * {@link PowerAllocator#allocate}, or its answer last tick when every input is what it was. The allocator is a
+     * function of these inputs alone (a static method; its index is derived from the view, which is an immutable
+     * snapshot), so the same inputs give an equal view. The view and index are compared by identity, the maps entry
+     * by entry in their order and the loads in theirs, so even what the allocator iterates is the same.
+     */
+    private PowerAllocationView allocate(ShipKey ship, PowerPublishedView published, PowerAllocator.Index index,
+            Map<PowerNodeId, Integer> stored, Map<PowerNodeId, PowerPriority> ranks, Map<PowerNodeId, Integer> extra,
+            List<PowerAttachedLoad> attached, Map<PowerNodeId, Integer> ceilings) {
+        Solved last = memoize ? solvedMemo.get(ship) : null;
+        if (last != null && last.published() == published && last.index() == index && same(last.stored(), stored)
+                && same(last.ranks(), ranks) && same(last.extra(), extra) && same(last.ceilings(), ceilings)
+                && last.attached().equals(attached)) {
+            return last.view();
+        }
+        solves++;
+        PowerAllocationView view = PowerAllocator.allocate(published, index, stored, ranks, extra, attached, ceilings);
+        if (memoize) {
+            solvedMemo.put(ship, new Solved(published, index, frozen(stored), frozen(ranks), frozen(extra),
+                    List.copyOf(attached), frozen(ceilings), view));
+        }
+        return view;
+    }
+
+    private static <K, V> List<Map.Entry<K, V>> frozen(Map<K, V> map) {
+        List<Map.Entry<K, V>> entries = new ArrayList<>(map.size());
+        map.forEach((key, value) -> entries.add(Map.entry(key, value)));
+        return entries;
+    }
+
+    private static <K, V> boolean same(List<Map.Entry<K, V>> frozen, Map<K, V> map) {
+        if (frozen.size() != map.size()) {
+            return false;
+        }
+        java.util.Iterator<Map.Entry<K, V>> was = frozen.iterator();
+        for (Map.Entry<K, V> now : map.entrySet()) {
+            Map.Entry<K, V> then = was.next();
+            if (!then.getKey().equals(now.getKey()) || !then.getValue().equals(now.getValue())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private record Solved(PowerPublishedView published, PowerAllocator.Index index,
+            List<Map.Entry<PowerNodeId, Integer>> stored, List<Map.Entry<PowerNodeId, PowerPriority>> ranks,
+            List<Map.Entry<PowerNodeId, Integer>> extra, List<PowerAttachedLoad> attached,
+            List<Map.Entry<PowerNodeId, Integer>> ceilings, PowerAllocationView view) {
+    }
+
+    private record Written(PowerAllocationView view, List<ComponentKey> unpowerable, long stamp) {
+    }
+
+    long solves() {
+        return solves;
+    }
+
     private void adopt(PowerAllocationPersistState state) {
         stored.put(state.ship(), new LinkedHashMap<>(state.storedEnergy()));
         priorities.put(state.ship(), new LinkedHashMap<>(state.priorities()));
     }
 
     private void drop(ShipKey ship) {
+        solvedMemo.remove(ship);
+        writtenMemo.remove(ship);
         indexes.remove(ship);
         stored.remove(ship);
         priorities.remove(ship);

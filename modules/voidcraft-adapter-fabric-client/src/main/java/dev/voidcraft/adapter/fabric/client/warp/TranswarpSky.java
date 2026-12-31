@@ -74,7 +74,7 @@ final class TranswarpSky {
      * @param poses the sky pass's poses, before anything is drawn with them
      */
     static void turn(PoseStack poses) {
-        long now = System.nanoTime();
+        long now = WarpFrame.now();
         if (!on(now) || !ready() || WarpCamera.on() && !RenderPass.secondary()
                 || AccessibilityHolder.get().motionReduced()) {
             return;
@@ -110,7 +110,7 @@ final class TranswarpSky {
     }
 
     private static boolean paint(Matrix4f pose, double[] travel, double space, Vec3 camera, boolean outside) {
-        long now = System.nanoTime();
+        long now = WarpFrame.now();
         WarpVisuals v = WarpClient.visuals();
         boolean calm = AccessibilityHolder.get().motionReduced();
         double t = seconds(now, calm);

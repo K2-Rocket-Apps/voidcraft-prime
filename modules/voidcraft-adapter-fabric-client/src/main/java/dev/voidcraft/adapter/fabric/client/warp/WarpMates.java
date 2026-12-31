@@ -133,6 +133,11 @@ final class WarpMates {
         return WarpClient.visuals().group().stream().filter(Warp.Mate::guest).map(Warp.Mate::ship).toList();
     }
 
+    /** @return those who set out together, by ship: the group without any who broke in */
+    static List<Long> formation() {
+        return WarpClient.visuals().group().stream().filter(mate -> !mate.guest()).map(Warp.Mate::ship).toList();
+    }
+
     /** @return the ship whose warp it is, -1 when she goes alone */
     static long host() {
         return WarpClient.visuals().group().stream().filter(mate -> mate.place() == 0).findFirst()
@@ -202,7 +207,7 @@ final class WarpMates {
      */
     private static void going(Level level, List<Warp.Mate> group, long mine, long now) {
         double k = WarpCamera.on() ? WarpCamera.going(now) : Double.NaN;
-        Optional<Matrix4d> here = VsClientShipTransforms.tickShipToWorld(level, mine).map(Matrix4d::new);
+        Optional<Matrix4d> here = VsWarpRenderMotion.restShipToWorld(level, mine).map(Matrix4d::new);
         if (Double.isNaN(k) || here.isEmpty()) {
             BESIDE.clear();
             herPlace = null;
@@ -227,7 +232,7 @@ final class WarpMates {
             for (Warp.Mate mate : group) {
                 Optional<WarpHull> hull = mate.ship() == mine ? Optional.empty()
                         : WarpHull.of(level, mate.ship(), true).filter(h -> near(h, her));
-                hull.ifPresent(h -> VsClientShipTransforms.tickShipToWorld(level, mate.ship()).ifPresent(m ->
+                hull.ifPresent(h -> VsWarpRenderMotion.restShipToWorld(level, mate.ship()).ifPresent(m ->
                         BESIDE.put(mate.ship(), new Beside(new Matrix4d(m), h, mate.beatSeconds()))));
             }
             return;
@@ -337,7 +342,7 @@ final class WarpMates {
 
     /** Her crew stand where she really is while she is drawn coming up, thrown and swaying: they are left out. */
     static boolean hides(Entity entity) {
-        if (IN_LANE.isEmpty() || !lane(System.nanoTime())) {
+        if (IN_LANE.isEmpty() || !lane(WarpFrame.now())) {
             return false;
         }
         for (Long id : IN_LANE.keySet()) {
@@ -400,21 +405,22 @@ final class WarpMates {
     private static double[] beside(long id, WarpHull h, long now) {
         double[] by = WarpBreach.aside(id, now);
         double[] turn = WarpBreach.turn(id, now);
+        double longer = WarpBreach.stretch(id, now);
         if (by == null) {
-            return turn[0] == 0 && turn[1] == 0 && turn[2] == 0 ? null
-                    : new double[] {0, 0, 0, turn[0], turn[1], turn[2]};
+            return turn[0] == 0 && turn[1] == 0 && turn[2] == 0 && longer == 1 ? null
+                    : new double[] {0, 0, 0, turn[0], turn[1], turn[2], longer};
         }
         double la = h.length();
-        return new double[] {by[0] / la, by[1] / la, by[2] / la, turn[0], turn[1], turn[2]};
+        return new double[] {by[0] / la, by[1] / la, by[2] / la, turn[0], turn[1], turn[2], longer};
     }
 
     /** {@link #aside} of the ship drawn now, and how she is turned; her own ship is only ever turned. */
     private static double[] aside(long now) {
         if (drawing != null) {
-            return aside == null ? new double[6] : aside;
+            return aside == null ? new double[] {0, 0, 0, 0, 0, 0, 1} : aside;
         }
         double[] turn = WarpBreach.ownTurn(now);
-        return new double[] {0, 0, 0, turn[0], turn[1], turn[2]};
+        return new double[] {0, 0, 0, turn[0], turn[1], turn[2], WarpBreach.ownStretch(now)};
     }
 
     /**
@@ -426,13 +432,36 @@ final class WarpMates {
      */
     static double[] turning(long id, double[] o, long now) {
         double[] by = aside(now);
+        double[] m = rolled(o, by, plain());
         if (by[4] == 0 && by[5] == 0) {
-            return o;
+            return m;
         }
         return VsClientShipTransforms.blockExtent(Minecraft.getInstance().level, id)
-                .map(b -> new double[] {o[0], o[1], o[2], o[3], o[4], o[5], by[4], by[5],
+                .map(b -> new double[] {m[0], m[1], m[2], m[3], m[4], m[5], by[4], by[5],
                     (b.min().x() + b.max().x() + 1) / 2.0, (b.min().y() + b.max().y() + 1) / 2.0,
-                    (b.min().z() + b.max().z() + 1) / 2.0}).orElse(o);
+                    (b.min().z() + b.max().z() + 1) / 2.0})
+                // Her blocks not told yet: turned all the same, as her light is, only about her pivot.
+                .orElseGet(() -> new double[] {m[0], m[1], m[2], m[3], m[4], m[5], by[4], by[5]});
+    }
+
+    private static boolean plain() {
+        return WarpClient.visuals().way() == Warp.Kind.NORMAL;
+    }
+
+    /**
+     * By Transwarp and Riptide a ship's pose has her roll in it, and a break-in's with it; the ordinary warp's has
+     * none.
+     *
+     * @param plain whether it is the ordinary warp
+     * @return how the hull is moved, banked as a break-in has her
+     */
+    static double[] rolled(double[] o, double[] by, boolean plain) {
+        if (!plain || by[3] == 0) {
+            return o;
+        }
+        double[] out = o.clone();
+        out[5] += by[3];
+        return out;
     }
 
     /** A hull where she is drawn, and what is left of her motion to do from there. */
@@ -443,8 +472,16 @@ final class WarpMates {
     static Placed placed(WarpHull h, double[] o, long now) {
         double[] by = aside(now);
         if (drawing == null && by[4] == 0 && by[5] == 0 || drawing != null && aside == null) {
-            return new Placed(h, o);
+            return new Placed(h, rolled(o, by, plain()));
         }
+        return swung(h, rolled(o, by, plain()), by);
+    }
+
+    /**
+     * @param by {.., .., .., .., how far her bow is swung to her right, how far up}, radians
+     * @return her hull as {@code WarpRenderMatrix} draws her blocks: turned about her middle
+     */
+    static Placed swung(WarpHull h, double[] o, double[] by) {
         double[][] a = {h.right(), h.up(), h.bow()};
         double[] f = {Math.sin(by[4]) * Math.cos(by[5]), Math.sin(by[5]), Math.cos(by[4]) * Math.cos(by[5])};
         double[] r = {Math.cos(by[4]), 0, -Math.sin(by[4])};
@@ -512,13 +549,15 @@ final class WarpMates {
     static TranswarpMotion.Pose entered(TranswarpMotion.Pose p, long now) {
         double[] by = aside(now);
         if (drawing == null) {
-            return by[3] == 0 ? p : new TranswarpMotion.Pose(p.along(), p.right(), p.up(), p.stretch(), p.visible(),
+            return by[3] == 0 && by[6] == 1 ? p : new TranswarpMotion.Pose(p.along(), p.right(), p.up(),
+                    p.stretch() * by[6], p.visible(),
                     p.roll() + by[3], p.pull(), p.engines());
         }
         WarpMotion.Pose in = WarpMotion.underWay(since(now, 0), AccessibilityHolder.get().motionReduced());
         double[] o = out(now);
         return new TranswarpMotion.Pose(p.along() + in.along() + o[0] + by[2], p.right() + by[0], p.up() + by[1],
-                p.stretch() * in.stretch() * o[1], p.visible() && o[2] > 0, p.roll() + by[3], p.pull(), p.engines());
+                p.stretch() * in.stretch() * o[1] * by[6], p.visible() && o[2] > 0, p.roll() + by[3], p.pull(),
+                p.engines());
     }
 
     /** By Riptide each of the others goes on ahead as she leaves it. */

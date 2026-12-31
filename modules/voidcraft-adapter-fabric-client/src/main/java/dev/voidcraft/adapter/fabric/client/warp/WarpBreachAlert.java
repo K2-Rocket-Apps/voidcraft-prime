@@ -10,14 +10,15 @@ import java.util.Objects;
  *
  * @param kind which warning
  * @param vessels how many ships it is about: for CLOSING the ships still to come, for BREACHED those torn in
- * @param contactTicks for CLOSING, ticks until the first of them is in; 0 for BREACHED
+ * @param contactTicks for CLOSING, ticks until the first of them is in, 0 while her tear waits for its ground; 0 for
+ *     BREACHED
  * @param closing for BREACHED, how many more are still closing (and warned of); 0 for CLOSING
  */
 public record WarpBreachAlert(Kind kind, int vessels, int contactTicks, int closing) {
 
     /** Which warning. */
     public enum Kind {
-        /** {@code VESSEL CLOSING IN SLIPSTREAM - CONTACT 14 S}. */
+        /** {@code VESSEL CLOSING IN SLIPSTREAM - CONTACT 14 S}, or {@code CONTACT IMMINENT} once she is due. */
         CLOSING,
         /** {@code WARP BUBBLE BREACHED - VESSEL IN SLIPSTREAM}. */
         BREACHED
@@ -35,14 +36,20 @@ public record WarpBreachAlert(Kind kind, int vessels, int contactTicks, int clos
         return (contactTicks + 19) / 20;
     }
 
+    /** @return whether the first of them is due and not in yet: there is no time to say, and she is still coming */
+    public boolean held() {
+        return kind == Kind.CLOSING && contactTicks == 0;
+    }
+
     /** @return the translation key of the line; {@link #args()} fills it */
     public String translationKey() {
-        return "voidcraft.warp.alert." + (kind == Kind.CLOSING ? "closing" : "breached") + (vessels > 1 ? "_many" : "");
+        return "voidcraft.warp.alert." + (kind == Kind.BREACHED ? "breached" : held() ? "closing_held" : "closing")
+                + (vessels > 1 ? "_many" : "");
     }
 
     /** @return the line's arguments, in the order the key takes them */
     public Object[] args() {
-        if (kind == Kind.CLOSING) {
+        if (kind == Kind.CLOSING && !held()) {
             return vessels > 1 ? new Object[] {vessels, contactSeconds()} : new Object[] {contactSeconds()};
         }
         return vessels > 1 ? new Object[] {vessels} : new Object[0];
@@ -52,7 +59,7 @@ public record WarpBreachAlert(Kind kind, int vessels, int contactTicks, int clos
     public String line() {
         if (kind == Kind.CLOSING) {
             return (vessels > 1 ? vessels + " VESSELS" : "VESSEL") + " CLOSING IN SLIPSTREAM - CONTACT "
-                    + contactSeconds() + " S";
+                    + (held() ? "IMMINENT" : contactSeconds() + " S");
         }
         return "WARP BUBBLE BREACHED - " + (vessels > 1 ? vessels + " VESSELS" : "VESSEL") + " IN SLIPSTREAM";
     }

@@ -95,4 +95,15 @@ class ChaseAwayTest {
             assertTrue(Math.hypot(Math.hypot(d[0], d[1]), d[2]) > 1, Arrays.toString(b));
         }
     }
+
+    /** What of it hangs on the moment she goes: her lean lets go, her strings go taut, the spark dies. */
+    @Test
+    void howItLetsGo() {
+        assertEquals(1, ChaseAway.hold(0), 0);
+        assertEquals(0.5, ChaseAway.hold(0.45), 1e-9);
+        assertEquals(0, ChaseAway.hold(0.9), 0);
+        assertEquals(0.5, ChaseAway.taut(0.6 + 0.25), 1e-9);
+        assertEquals(1, ChaseAway.taut(0.6 + 0.499), 1e-3);
+        assertEquals(Math.exp(-2.2), ChaseAway.spark(ChaseAway.GONE + 1), 1e-9);
+    }
 }

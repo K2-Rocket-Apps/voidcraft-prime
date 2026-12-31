@@ -1,5 +1,7 @@
 package dev.voidcraft.adapter.fabric.drone;
 
+import dev.voidcraft.adapter.fabric.profile.ProfileCallbacks;
+import dev.voidcraft.model.profile.TickWork;
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.bridge.CaptainConsoleMenu;
 import dev.voidcraft.model.drone.DroneConsoleReport;
@@ -13,7 +15,6 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.network.FriendlyByteBuf;
@@ -55,7 +56,7 @@ public final class DroneConsoleNetwork {
     }
 
     public static void register() {
-        ServerTickEvents.END_SERVER_TICK.register(DroneConsoleNetwork::publish);
+        ProfileCallbacks.end(TickWork.DRONE_NETWORK, DroneConsoleNetwork::publish);
         ServerPlayNetworking.registerGlobalReceiver(ORDER, (server, player, handler, buf, sender) -> {
             if (buf.readableBytes() != 22) {
                 return;

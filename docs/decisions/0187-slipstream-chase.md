@@ -244,10 +244,40 @@ commands through `StationGateway`, so every lease, consent and refusal of ADR-01
   which said so and never touched her drive. 30 of 30 checks, judged from the server's `WARP-` lines and
   `inspect combat`. A pursuit ordered while she still charges fights her as before and may destroy her first.
 
+### D19. A held tear, a guest let go, and a move that waits for its ground
+
+These follow up the exacthull review (2026-12-30), findings 3 and 4, as the owner decided them.
+
+- The tick a guest's lead ends and she is let go (`WarpRuntime.fly`), her own crew alone are told `FREE`
+  (`WarpChaseRules.freedCrews`). The client keeps that moment in `WarpHelmFree` (`WarpChaseClient.helmFree()`), and
+  the prompt reads it instead of counting the lead on its own clock.
+- A pending move counts only the ticks its gate is `CHUNKS` (`MoveWaits`). The ticks a join is held for its tear's
+  own tick are not a wait for ground.
+- A join that passes its tear's tick still waiting for ground tells the tear's crews `HELD` once, so the film neither
+  rips the wall early nor gives her up as late. Her real tear is told as `TEAR` when she is moved.
+- Past 100 ticks of waiting, the crew record says why (`Warp.Waiting.DESTINATION_LOADING`, crew record version 6).
+- A join called off at its tear names the host's real state: `HOST_LEFT_WARP`, `HOST_RECOVERING` or `OWN_WARP_ENDED`.
+- A ship still where she stood (journal `CORRIDOR_INTENT`, record `ENGAGING`) stands down after 3,600 ticks with no
+  ground. She is let go, her tickets are released, her journal goes back to no move and gives up its slot, and her
+  crew are told why.
+- A ship already in the corridor waits on, however long it takes.
+- She never moves without ground.
+- On the client a held tear ends with the trip (picture review F4). `HELD`'s ending is told to her crews by ship, so a
+  player who left the crew during the hold (dead and respawned, stepped or beamed off) never hears it. What
+  `WarpBreachCues` holds is let go on the tick this crew's record leaves `TRANSIT` (`WarpBreachCues.crew`, from a
+  client tick in `WarpChaseClient`). Only that edge does it, so a cue told a tick before the record says `TRANSIT` is
+  kept, and she got away is kept for its 6 s. Under that, a held tear is let go 7,200 ticks past its due tick
+  (`HELD_TEAR_TICKS`), twice the stand-down above. A join in the corridor that waits longer still loses its film and
+  its warning there. Her `TEAR`, if it comes, starts the film at the tear.
+
+`HELD` and `FREE` are appended to `BreachStage` and written as breach version 3. Every older stage is still written
+as version 2, and a version 2 cue naming either is refused. `HelmStandingTest` puts `chase-fly`'s player in front of
+the Helm on every hull it casts (`Standing.atHelm`).
+
 ### D7. Cues: CLOSING, BREAKING_IN, TEAR, JOINED, FAILED, GOT_AWAY
 
-`voidcraft:warp_breach` (`Warp.Breach`, `WarpCodec` breach version 2) carries a stage, a role, both ships' engine ids,
-the side, the ticks to the tear, a shake (a strength and a length only) and the staging: her berth, her order in the
+`voidcraft:warp_breach` (`Warp.Breach`, `WarpCodec` breach version 2, and 3 for D18's `HELD` and `FREE`) carries a
+stage, a role, both ships' engine ids, the side, the ticks to the tear, a shake (a strength and a length only) and the staging: her berth, her order in the
 tear, how many go together and the longest beat, so the client stages the Movie's shots from the cue alone
 (`WarpBreachCues.View`). `CLOSING` is told per chaser from the moment the tear is staged, at least 340 ticks before it,
 with the ticks to that ship's own tear, and told again whenever that changes by more than 2 ticks
@@ -317,6 +347,60 @@ warp, caught by a faster one. `ChaseScenario` now tells the Movie, by each drive
 Each is told in the Movie's words (`wordsInv`), short, and its title says CHASE; the group warp (`warp [1-7]`) is
 unchanged and says GROUP WARP. All are in the cast picker (ADR-0138) by the roles `quarry` and `chaser_1` to
 `chaser_5` (`chaser` for `chase-fly`), each an Endeavour or one of the Resolution's five versions.
+
+#### D11, as amended on 2026-12-30: set up before he is aboard
+
+The owner played `chase` and said: "2 ships launch, I'm in, then 2 behind me. It needs to make sense to me, and like in
+the movie." He was brought aboard first and then watched the setup happen round him. Now everything that takes time
+happens before he is aboard, while he waits where he stood and is told it is being set up (`ChaseStaging`):
+
+- A step `stage` after the builds ticks the same chase until, in `chase`, the Kestrel has been in warp at least 3 s and
+  every chaser still in it waits only to be sent (READY, confirmed, settled: charged, signed off and turned), or the
+  first has waited half a minute for the rest. Then he is brought aboard, and his ship goes 5 s later
+  (`GO_AFTER_BOARD_TICKS`): the chasers go at the later of her transit + 8 s and boarding + 5 s, so her lead, and with it
+  the CLOSING beat 17 s before the tear, is never earlier than before. After two minutes he is brought aboard as it
+  stands.
+- In `chase-quarry` the Kestrel waits charged for him; he is brought aboard when she and the chasers wait only to be
+  sent, and she goes 5 s later. In `chase-fly` he is brought to the Helm 1 s after she is in warp; he still arms his
+  own ship (SLIPSTREAM is his order), so his first 5 s are his.
+- He is told, in order: "Setting up: building ...", "Setting up: the drives are charging ...", "Setting up: the Kestrel
+  is in warp. Taking you aboard.", then aboard who he is, whom he chases and what comes ("You are on the Endeavour. The
+  Kestrel is already in warp, ahead of you. You go after her in 5 s. Press = to watch it like the Movie."), then the
+  Movie's words at its beats. With `chase 2` to `chase 5` the others are named aboard and as each is in.
+- One chaser by default (it was two). The Kestrel is a Resolution unless another is cast: another class from her
+  Endeavour chasers, the Endeavour's two-deck sister with a warp drive, a bridge, air and gravity, and under 4,096 blocks,
+  so the Kestrel and five chasers still keep the six-ship and 6 x 4,096-block bubble rules
+  (`theKestrelIsAnotherClassAndTheWholeCastFitsOneBubble`).
+- Every line he is told also goes to his client on `voidcraft:scenario_caption` (`ScenarioCaption`: title, second line,
+  warning, ticks shown), replaced by the next and gone after its time, for the picture to draw.
+- The run logs `CHASE-STAGE herTransit|boarded|go|closing tick=...` (run ticks) whether or not a player is aboard, so a
+  windowless server shows the timing.
+
+#### D11, as amended again on 2026-12-30: a chase nobody breaks into fails, and says why
+
+A live test of 2026-12-30 (01:59:21 to 02:00:09) never broke in. That run's `config/voidcraft-warp.properties`
+held `seconds_per_light_year=1.5`, written at 01:57:23 in `scripts/warp-poc.py`'s film format; the game's default is
+30. At 1.5 the Kestrel's warp to Alpha Centauri at factor 1 lasts 22 s (15 s by Transwarp), while a break-in needs about
+42 s of it: her 8 s lead, the chasers' spin-up, the 17 s of CLOSING counted from their first solve (D9) and the 10 s
+they must be inside before she is out (`JOIN_MIN_TICKS`). Every solve said `CATCH_TOO_LATE`; that does not end a
+pursuit, so the chasers flew on, overtook her and came out first, and the scenario said only that nobody came out
+beside her and COMPLETED. No charted lane is long enough at that pace (the longest, Alpha Centauri to Barnard's Star,
+gives Transwarp 25 s), and no start of the chasers can fit 27 s into 22, so the warp's rules being kept, the scenario
+cannot be flown there. Now:
+
+- The chase's first step (`pace`) reads the server's pace and the lane's length and, when her warp would be shorter than
+  the chase needs (`ChaseScenario.chaseTripTicks`), fails at once and says so with the numbers and the
+  `seconds_per_light_year` that would do: 2.9 for Warp and Riptide, 4.3 for Transwarp. The log has
+  `CHASE-STAGE pace secondsPerLightYear=... herTripTicks=... neededTicks=...`.
+- A pursuit whose last solve said she was outrun (`CATCH_TOO_LATE`, `SHE_IS_FASTER`, `NOT_FASTER`) is failed with that
+  reason when her own warp ends or the warp she chased does (`WarpChaseRules.outrunAtEnd`): her crew is told
+  "Slipstream chase ended: she arrives before you could break into her bubble." and the log has `WARP-CHASE ... failed:`.
+  Before, the ship that came out first was told nothing and the other that the field was no longer read.
+- A chase in which nobody breaks in tells each chaser not yet told why, the player's own ship first ("Endeavour's chase
+  came to nothing: ..."), then "Nobody broke into the Kestrel's bubble: ...", and the run ends FAILED with each reason,
+  not COMPLETED. One the player flies and loses (`chase-fly`) fails the same way.
+- A cast that names `chaser_2` (as a live test's `cast chaser_1=endeavour chaser_2=resolution` from the console did) flies
+  two chasers though one is the default: a chaser named is a chaser flown.
 
 ### D12. The ships of a break-in are shown from the corridor
 

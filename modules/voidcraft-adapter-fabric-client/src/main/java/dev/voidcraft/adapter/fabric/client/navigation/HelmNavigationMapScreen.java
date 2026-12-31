@@ -3,8 +3,10 @@ package dev.voidcraft.adapter.fabric.client.navigation;
 import dev.voidcraft.adapter.fabric.client.bridge.ConsoleButton;
 import dev.voidcraft.adapter.fabric.client.bridge.HoloChrome;
 import dev.voidcraft.adapter.fabric.client.warp.WarpClient;
+import dev.voidcraft.client.navigation.MapGalaxies;
 import dev.voidcraft.client.navigation.NavMapLayout;
 import dev.voidcraft.client.navigation.NavText;
+import dev.voidcraft.client.navigation.NavWarpLayer;
 import dev.voidcraft.contract.navigation.NavMapRequest;
 import dev.voidcraft.contract.navigation.NavMapView;
 import dev.voidcraft.model.celestial.CelestialKey;
@@ -419,7 +421,7 @@ public final class HelmNavigationMapScreen extends Screen {
             graphics.drawString(font, frame.scaleBarLabel(), mapX + 12 + bar, y + 1, 0xFFFFFFFF);
         }
         String frameWords = switch (view.frame()) {
-            case CELESTIAL -> "light-years from " + view.focus().name();
+            case CELESTIAL -> MapGalaxies.scaleWords(view.focus());
             case SPACE -> String.format(Locale.ROOT, "world metres, 1 : %,d", view.worldScale());
             case SURFACE_CHART -> "surface charts, metres from each face's centre";
         };
@@ -477,6 +479,12 @@ public final class HelmNavigationMapScreen extends Screen {
             graphics.disableScissor();
             scene.flownTo().flatMap(key -> view.children().stream().filter(node -> node.place().key().equals(key))
                     .findFirst()).ifPresent(node -> closeUpTitle(graphics, node, t));
+            if (!view.warp().isEmpty()) {
+                label(graphics, NavWarpMarks.count(view).getString(), mapX + 6, mapY + mapHeight - 24, 0x5FE0BE);
+            }
+            if (scene.trace() >= 0 && inMap(mouseX, mouseY)) {
+                words(graphics, NavWarpMarks.words(NavWarpLayer.of(view.warp()).get(scene.trace())), mouseX, mouseY);
+            }
             return;
         }
         tilt = threeD && view.frame() == NavMapView.Frame.SPACE ? 0.55 : 1.0;
@@ -505,13 +513,18 @@ public final class HelmNavigationMapScreen extends Screen {
             body(graphics, view, node, placed, cx, cy, selected, hovered, t);
         }
         contacts(graphics, view, cx, cy, t);
+        int trace = warp(graphics, view, cx, cy, mouseX, mouseY, t);
         markers(graphics, view, cx, cy, t);
         ship(graphics, view, t);
         reticle(graphics, view, t);
         overlay(graphics, view, t);
         modelPanel(graphics, view, t);
         graphics.disableScissor();
-        hover.ifPresent(index -> tooltip(graphics, view.children().get(index), mouseX, mouseY));
+        if (trace >= 0) {
+            words(graphics, NavWarpMarks.words(NavWarpLayer.of(view.warp()).get(trace)), mouseX, mouseY);
+        } else {
+            hover.ifPresent(index -> tooltip(graphics, view.children().get(index), mouseX, mouseY));
+        }
     }
 
     /** The flat layout seen on a plane tilted away from the viewer: depth by height on the screen. */
@@ -690,7 +703,7 @@ public final class HelmNavigationMapScreen extends Screen {
         for (NavMapView.MapLane lane : view.lanes()) {
             NavMapLayout.Placed a = frame.placed().get(lane.from());
             NavMapLayout.Placed b = frame.placed().get(lane.to());
-            int colour = lane.blocked() ? RED : CYAN;
+            int colour = lane.blocked() ? RED : MapGalaxies.laneRgb(lane, CYAN);
             double strength = lane.level() == ChartLevel.SURVEYED ? 1.0 : 0.6;
             StarMapGfx.softLine(graphics, a.x(), a.y(), b.x(), b.y(), 5, colour, 0.12 * strength, 0.12 * strength);
             StarMapGfx.softLine(graphics, a.x(), a.y(), b.x(), b.y(), 1.2, colour, 0.75 * strength,
@@ -707,7 +720,12 @@ public final class HelmNavigationMapScreen extends Screen {
                 double f = ((t * 0.25 + k * 0.5) % 1.0);
                 double px = a.x() + (b.x() - a.x()) * (k == 0 ? f : 1 - f);
                 double py = a.y() + (b.y() - a.y()) * (k == 0 ? f : 1 - f);
-                StarMapGfx.glow(graphics, px, py, 5, 0xBFF4FF, 0.7 * strength);
+                StarMapGfx.glow(graphics, px, py, 5, lane.requiredDrive().isPresent() ? 0xFFD8F6 : 0xBFF4FF,
+                        0.7 * strength);
+            }
+            String drive = NavText.laneDrive(lane).toUpperCase(Locale.ROOT);
+            if (!drive.isEmpty() && Math.hypot(b.x() - a.x(), b.y() - a.y()) > font.width(drive) + 60) {
+                label(graphics, drive, (a.x() + b.x() - font.width(drive)) / 2, (a.y() + b.y()) / 2 + 6, colour);
             }
         }
     }
@@ -724,7 +742,11 @@ public final class HelmNavigationMapScreen extends Screen {
                 radius = 6;
                 star(graphics, x, y, radius, node.tintRgb() != 0 ? node.tintRgb() : 0xFFD27A, t);
             }
-            case REGION, GALAXY -> {
+            case GALAXY -> {
+                radius = 20;
+                galaxy(graphics, node.place().key(), x, y, 26 * Math.min(1.5, Math.sqrt(shownZoom)));
+            }
+            case REGION -> {
                 radius = 7;
                 StarMapGfx.glow(graphics, x, y, 28, 0xA070FF, 0.35);
                 StarMapGfx.glow(graphics, x, y, 10, 0xD8C0FF, 0.7);
@@ -782,6 +804,27 @@ public final class HelmNavigationMapScreen extends Screen {
         }
         int colour = selected ? GOLD : hovered ? 0xFFFFFF : surveyed ? 0xD8F6FF : 0x8FB0C0;
         label(graphics, node.place().name(), (int) (x + radius + 5), (int) (y + radius - 2), colour);
+    }
+
+    /** A whole galaxy: a small leaning spiral of stars round its heart. */
+    private static void galaxy(GuiGraphics graphics, CelestialKey key, double x, double y, double size) {
+        MapGalaxies.Look look = MapGalaxies.look(key);
+        StarMapGfx.glow(graphics, x, y, size * 1.5, look.arm(), 0.22);
+        List<MapGalaxies.Dot> dots = MapGalaxies.dots(key);
+        for (int i = 0; i < dots.size(); i++) {
+            MapGalaxies.Dot dot = dots.get(i);
+            int rgb = StarMapGfx.mix(look.arm(), look.core(), dot.heart());
+            double px = x + dot.x() * size;
+            double py = y + dot.y() * size;
+            if (MapGalaxies.cloud(i)) {
+                // The arms' clouds, under their stars.
+                StarMapGfx.glow(graphics, px, py, size * 0.20, rgb, 0.42 * dot.light());
+            }
+            graphics.fill((int) Math.round(px), (int) Math.round(py), (int) Math.round(px) + 1,
+                    (int) Math.round(py) + 1, StarMapGfx.argb(rgb, dot.light()));
+        }
+        StarMapGfx.glow(graphics, x, y, size * 0.28, look.core(), 0.7);
+        StarMapGfx.glow(graphics, x, y, size * 0.11, 0xFFFFFF, 0.9);
     }
 
     /** Colours for a planet by its surface category: lit side, dark side, atmosphere. */
@@ -1032,6 +1075,38 @@ public final class HelmNavigationMapScreen extends Screen {
                 .getString(), mapX + 6, mapY + mapHeight - 12, 0xA0C8D8);
     }
 
+    /**
+     * The warp layer: every field and wake her own warp scanner reads or remembers.
+     *
+     * @return the one pointed at, or -1
+     */
+    private int warp(GuiGraphics graphics, NavMapView view, int cx, int cy, int mouseX, int mouseY, double t) {
+        if (view.warp().isEmpty() || frame.metresPerPixel() <= 0) {
+            return -1;
+        }
+        double pixelsPerMetre = 1.0 / frame.metresPerPixel();
+        List<NavWarpMarks.Spot> spots = new ArrayList<>();
+        for (NavMapView.MapWarpTrace trace : view.warp()) {
+            double x = cx + trace.at().x() * pixelsPerMetre;
+            double y = cy + trace.at().z() * pixelsPerMetre * tilt;
+            if (trace.lane() >= 0) {
+                // Along her lane, in from the end it is at.
+                NavMapLayout.Placed a = frame.placed().get(view.lanes().get(trace.lane()).from());
+                NavMapLayout.Placed b = frame.placed().get(view.lanes().get(trace.lane()).to());
+                boolean first = Math.hypot(a.x() - x, a.y() - y) <= Math.hypot(b.x() - x, b.y() - y);
+                double run = Math.max(1e-6, Math.hypot(b.x() - a.x(), b.y() - a.y())) * (first ? 1 : -1);
+                spots.add(new NavWarpMarks.Spot(x, y, (b.x() - a.x()) / run, (b.y() - a.y()) / run, true));
+            } else {
+                spots.add(NavWarpMarks.fromHer(x, y, trace.at(), view.shipAt()));
+            }
+        }
+        double[] ship = frame.ship().map(at -> new double[] {at[0], at[1]}).orElse(null);
+        int pointed = NavWarpMarks.drawAll(graphics, view, spots, ship, inMap(mouseX, mouseY) ? mouseX : -99, mouseY,
+                t);
+        label(graphics, NavWarpMarks.count(view).getString(), mapX + 6, mapY + mapHeight - 24, 0x5FE0BE);
+        return pointed;
+    }
+
     /** Issue #43: where someone fell out of her bubble: a red ring that pulses, and their name. */
     private void markers(GuiGraphics graphics, NavMapView view, int cx, int cy, double t) {
         if (view.markers().isEmpty() || frame.metresPerPixel() <= 0) {
@@ -1168,6 +1243,11 @@ public final class HelmNavigationMapScreen extends Screen {
         if (node.browsable()) {
             lines.add("double-click to look inside");
         }
+        words(graphics, lines, mouseX, mouseY);
+    }
+
+    /** A card beside the mouse, its first line the brightest. */
+    private void words(GuiGraphics graphics, List<String> lines, int mouseX, int mouseY) {
         int w = lines.stream().mapToInt(font::width).max().orElse(0) + 10;
         int h = lines.size() * 10 + 8;
         int x = Math.min(mouseX + 14, width - w - 4);

@@ -772,16 +772,11 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
 
     private Optional<Long> firstComponentKey(
             ShipKey ship, dev.voidcraft.model.component.CapabilityId capability) {
-        return components.byCapability(ship, capability).stream()
-                .findFirst()
-                .map(record -> record.key().value());
+        return components.firstByCapability(ship, capability).map(record -> record.key().value());
     }
 
     private int degradedActuatorCount(ShipKey ship) {
-        return (int) components.byCapability(ship, ThrusterTypes.PROPULSION_ACTUATOR).stream()
-                .filter(record -> record.operatingState() != ComponentOperatingState.OPERATIONAL
-                        || !record.health().isIntact())
-                .count();
+        return components.countImpairedByCapability(ship, ThrusterTypes.PROPULSION_ACTUATOR);
     }
 
     @Override

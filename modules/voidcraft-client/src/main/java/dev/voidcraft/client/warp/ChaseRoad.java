@@ -8,7 +8,7 @@ import java.util.Arrays;
  * The way one ship comes up on another in warp, breaks in and settles beside her: the Movie's own curves and clock
  * ({@code movie.js}: {@code stageInv}, {@code stageJoin}, {@code sKey}, {@code jKey}, {@code flyer}, {@code joiner}).
  * Pure. The clock {@code t} is the Movie's: from 0, when she is seen far astern, by the tear at {@link #tear}; it goes
- * on evenly before 0. Places are in metres on the chased ship's axes from her middle: across, up, toward her bow.
+ * on before 0. Places are in metres on the chased ship's axes from her middle: across, up, toward her bow.
  */
 public final class ChaseRoad {
 
@@ -29,8 +29,14 @@ public final class ChaseRoad {
      * @param host the chased ship's breadth, height and length, metres
      * @param longest the longest of those who come ({@link ChaseBerths#length})
      * @param together how many come
+     * @param room how much wider all of it is for those who came before ({@link ChaseWall#room}), 1 when nobody did
      */
-    public record Stage(Warp.Kind way, double[] host, double longest, int together) {
+    public record Stage(Warp.Kind way, double[] host, double longest, int together, double room) {
+
+        /** With nobody in it yet, as the Movie has it. */
+        public Stage(Warp.Kind way, double[] host, double longest, int together) {
+            this(way, host, longest, together, 1);
+        }
 
         /** @return the chased ship's length, as it is staged */
         public double length() {
@@ -39,12 +45,21 @@ public final class ChaseRoad {
 
         /** @return the bubble's radii */
         public double[] radii() {
-            return ChaseBerths.bubble(host, longest, together);
+            return times(ChaseBerths.bubble(host, longest, together), room);
         }
 
         /** @return the radius of the tunnel or the stream */
         public double round() {
-            return ChaseBerths.round(host, longest, together);
+            return ChaseBerths.round(host, longest, together) * room;
+        }
+
+        /**
+         * @param berth a ship's berth
+         * @param size her breadth, height and length
+         * @return where she comes through: in the wall as it is drawn
+         */
+        public double[] hole(int berth, double[] size) {
+            return times(ChaseBerths.hole(way, berth, host, longest, together, size), room);
         }
 
         /** @return half way between the chased ship's side and the tunnel's wall */
@@ -90,8 +105,7 @@ public final class ChaseRoad {
         this.stage = stage;
         this.ship = ship;
         delay = ChaseBerths.delay(stage.way(), ship.order());
-        hole = ChaseBerths.hole(stage.way(), ship.berth(), stage.host(), stage.longest(), stage.together(),
-                ship.size());
+        hole = stage.hole(ship.berth(), ship.size());
         double la = stage.longest();
         double l = stage.length();
         double[] in;
@@ -248,8 +262,9 @@ public final class ChaseRoad {
     /** @return how far she is from where she comes through, metres along her way: negative before it */
     public double gone(double t) {
         if (t < 0) {
+            // The Movie begins with her standing still. She comes in evenly from further off and eases into that.
             double[][] k = keys;
-            return k[0][1] + t * (k[1][1] - k[0][1]) / (k[1][0] - k[0][0]);
+            return k[0][1] + (t + 1 - Math.exp(t)) * (k[1][1] - k[0][1]) / (k[1][0] - k[0][0]);
         }
         return keyed(keys, t);
     }
@@ -272,7 +287,8 @@ public final class ChaseRoad {
 
     /**
      * @param t the Movie's clock
-     * @param calm whether nothing is to shake
+     * @param calm whether the viewer asked for less motion: nothing shakes then, and she does not roll. The Movie
+     *     stills only the shaking; here a roll is felt, for the player may be watching from aboard her
      * @return how she is
      */
     public Pose pose(double t, boolean calm) {
@@ -326,7 +342,8 @@ public final class ChaseRoad {
             at = plus(at, jolt(t, n), strain * 0.5);
         }
         double side = n % 2 != 0 ? -1 : 1;
-        double roll = 0.05 * WarpMotion.wob(t, 5 + n) + (tunnel ? side * (q > 0 ? 2.3 * Math.exp(-q * 1.15) : 0)
+        double roll = (tunnel ? 0.05 : 0.06) * WarpMotion.wob(t, 5 + n)
+                + (tunnel ? side * (q > 0 ? 2.3 * Math.exp(-q * 1.15) : 0)
                 : side * 0.45 * WarpMotion.bump(t, meet + 1.4, meet + 2.6, meet + 3.4, meet + 5.4));
         return new Pose(at, tan, frame(level(to, t), calm ? 0 : roll * still(t)), strain,
                 tunnel ? 1 + 0.35 * WarpMotion.bump(q, -0.5, 0, 0.2, 1) : 1,
@@ -407,6 +424,10 @@ public final class ChaseRoad {
 
     static double[] plus(double[] p, double[] v, double by) {
         return new double[] {p[0] + v[0] * by, p[1] + v[1] * by, p[2] + v[2] * by};
+    }
+
+    static double[] times(double[] v, double k) {
+        return new double[] {v[0] * k, v[1] * k, v[2] * k};
     }
 
     static double[] mix(double[] a, double[] b, double k) {

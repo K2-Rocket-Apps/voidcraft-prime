@@ -59,7 +59,9 @@ damaged when hit.
    it fills. While it fills, the warp field **turns her onto her lane**, leaning into the turn, whether or not her
    thrusters could: a half turn takes about 15 s, a smaller one less, and a short charge turns her faster. The Helm
    cannot steer while the field holds her heading; aborting stops the turn and gives her back. The field is not READY
-   until she points down her lane and is still.
+   until she points down her lane and is still. When another ship stands inside the circle her hull would sweep (a
+   capital hull among her escorts), she is not turned there at all: the crew are told, and she is turned onto her lane
+   as she goes into the corridor (ADR-0171 Amendment 15).
 3. **CONFIRM** (Engineering, or the Captain). The Helm confirms only when nobody is at Engineering or the Captain's
    console.
 4. **ENGAGE** (the Helm), once the field is full and she is slow enough (40 m/s), in open space, out of a gravity
@@ -278,7 +280,13 @@ cancel`, or Lumen's `warp_order`.
 
 The scenarios `/voidcraftdev scenario chase [1-5]`, `transwarp-chase` and `riptide-chase` run the Movie's chase by
 themselves: the Kestrel is in warp 8 s before the chasers go after her at a higher factor, and 45 s after the last is
-in she drops out with all of them beside her, and the scenario is over. Their `-quarry` forms put the player aboard the
+in she drops out with all of them beside her, and the scenario is over. All of it is set up before the player is
+brought aboard (he is told "Setting up: ..." meanwhile): he comes aboard when she is in warp and every chaser waits
+only to be sent, and goes 5 s later (ADR-0187 D11, as amended on 2026-12-30). One chaser by default; the Kestrel is a
+Resolution. Each line he is told is also a caption on his client (`voidcraft:scenario_caption`). A chase in which
+nobody breaks in says why for each chaser and ends FAILED; one whose server's `seconds_per_light_year` leaves the Kestrel
+too short a warp to be broken into (under 2.9 for Warp and Riptide, 4.3 for Transwarp) is refused at once and says so
+(ADR-0187 D11, as amended again). Their `-quarry` forms put the player aboard the
 ship being chased, and `chase-fly` (`transwarp-chase-fly`, `riptide-chase-fly`) gives the player the chaser's Helm to
 catch, or lose, a Kestrel already in warp, who goes one factor faster once he is half way. Each is in the cast picker.
 `scenario warp [1-7]` is the group warp, and says so (see [`dev-commands.md`](dev-commands.md), "Warp").

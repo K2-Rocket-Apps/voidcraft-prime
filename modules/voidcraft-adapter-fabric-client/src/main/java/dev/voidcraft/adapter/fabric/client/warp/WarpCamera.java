@@ -100,7 +100,7 @@ public final class WarpCamera {
             return;
         }
         Optional<Long> aboard = WarpHold.aboard(client.player);
-        Optional<WarpHull> hull = aboard.flatMap(id -> WarpHull.of(client.level, id, VsWarpRenderMotion.moving(id)));
+        Optional<WarpHull> hull = aboard.flatMap(id -> WarpHull.of(client.level, id, true));
         LOGGER.info("WARP-CAMERA asked for: state={} hull={}", WarpClient.visuals().current().state(),
                 hull.isPresent());
         if (hull.isEmpty() || !WarpCameraKeeper.watchable(WarpClient.visuals().current().state())) {
@@ -157,6 +157,7 @@ public final class WarpCamera {
         while (previous.consumeClick()) {
             turn--;
         }
+        helm();
         if (!on) {
             return;
         }
@@ -235,7 +236,7 @@ public final class WarpCamera {
         WarpVisuals v = WarpClient.visuals();
         double left = v.secondsToDropOut(now);
         if (!Double.isNaN(left)) {
-            return left <= before() && Double.isNaN(goingInTransit(now)) ? -left : Double.NaN;
+            return act(now) == Act.COMING ? -left : Double.NaN;
         }
         double q = v.catchClock(now);
         return q >= 0 ? q : Double.NaN;
@@ -253,19 +254,34 @@ public final class WarpCamera {
         return transwarp() ? TRANSWARP_BEFORE : SPACE_BEFORE;
     }
 
-    private static double goingInTransit(long now) {
-        double k = WarpClient.visuals().snapClock(now);
-        // Those of her group who go after her are seen going too.
-        // Not into her own coming, on a short trip.
-        double longer = WarpClient.visuals().secondsToDropOut(now) <= before() ? 0 : WarpMates.behind();
-        return k < SPACE_AFTER + longer ? k : Double.NaN;
+    /** What is seen of her from outside while she is in the lane: her going, her warp, her coming; one at a time. */
+    enum Act { GOING, UNDER_WAY, COMING }
+
+    /** @return what is seen of her from outside while she is in the lane */
+    static Act act(long now) {
+        WarpVisuals v = WarpClient.visuals();
+        return act(v.snapClock(now), WarpMates.behind(), v.secondsToDropOut(now), before());
+    }
+
+    /**
+     * @param snap seconds from her jump, NaN when its clock does not run
+     * @param behind how much longer it takes until those of her group who go after her are gone too, seconds
+     * @param left seconds until she comes out, NaN when it is not known
+     * @param before how long before that her coming is seen, seconds
+     * @return what is seen of her
+     */
+    static Act act(double snap, double behind, double left, double before) {
+        boolean nearly = left <= before;
+        // Those who go after her are not watched into her own coming, on a short trip.
+        if (snap < SPACE_AFTER + (nearly ? 0 : behind)) {
+            return Act.GOING;
+        }
+        return nearly ? Act.COMING : Act.UNDER_WAY;
     }
 
     /** @return whether she is in warp space as seen from outside: past her going, before her coming */
     static boolean transit(long now) {
-        WarpVisuals v = WarpClient.visuals();
-        return v.current().state() == Warp.State.TRANSIT && Double.isNaN(goingInTransit(now))
-                && !(v.secondsToDropOut(now) <= before());
+        return WarpClient.visuals().current().state() == Warp.State.TRANSIT && act(now) == Act.UNDER_WAY;
     }
 
     /** @return how she is drawn now, from outside */
@@ -313,11 +329,11 @@ public final class WarpCamera {
         if (!on || client.player == null || client.level == null) {
             return Optional.empty();
         }
-        // The ship it opened on, whatever carries the player. Where she really is while she is drawn moved; as she is
-        // drawn otherwise, so that she turns smoothly. For the frames her jump leaves this client with her nowhere the
-        // view stays on her as she was: it never blinks to the player's own eyes.
+        // The ship it opened on, whatever carries the player: where she is in this very frame, without what her motion
+        // does to her. For the frames her jump leaves this client with her nowhere the view stays on her as she was:
+        // it never blinks to the player's own eyes.
         long id = KEEPER.ship();
-        return KEEPER.frame(WarpHull.of(client.level, id, VsWarpRenderMotion.moving(id)));
+        return KEEPER.frame(WarpHull.of(client.level, id, true));
     }
 
     /** @return the angle the viewer holds */
@@ -339,13 +355,13 @@ public final class WarpCamera {
         if (hull.isEmpty()) {
             return Optional.empty();
         }
-        long now = System.nanoTime();
+        long now = WarpFrame.now();
         WarpHull h = hull.get();
         WarpShots.Flock f = WarpMates.flock(h, now);
         double la = f.la();
         double k = going(now);
         double q = coming(now);
-        WarpShots.Shot broken = transit(now) ? WarpBreach.shot(angle, now) : null;
+        WarpShots.Shot broken = breach(now);
         WarpShots.Shot shot;
         if (broken != null) {
             shot = broken;
@@ -448,8 +464,31 @@ public final class WarpCamera {
 
     /** @return the field of view the world is drawn with: the Movie's while the view is outside */
     public static double fov(double own) {
-        long now = System.nanoTime();
-        return !on ? own : (transwarp() && transit(now) ? TUNNEL_FOV : FOV) + (transit(now) ? WarpStorm.rush(now) : 0);
+        long now = WarpFrame.now();
+        if (!on) {
+            return own;
+        }
+        WarpShots.Shot broken = breach(now);
+        return (broken != null ? WarpShots.fov(broken.zoom(), aspect())
+                : transwarp() && transit(now) ? TUNNEL_FOV : FOV)
+                + (transit(now) ? WarpStorm.rush(now) : 0);
+    }
+
+    /** @return how much wider the picture is than high */
+    static double aspect() {
+        com.mojang.blaze3d.platform.Window window = Minecraft.getInstance().getWindow();
+        return window.getWidth() / (double) Math.max(1, window.getHeight());
+    }
+
+    /** The shot a chase is watched by now, or null. The lens is asked for before the place, so both take this one. */
+    private static WarpShots.Shot breach(long now) {
+        if (!transit(now)) {
+            return null;
+        }
+        WarpShots.Shot shot = WarpBreach.shot(angle, now);
+        // What shakes the camera moves the eye it is given.
+        return shot == null ? null : new WarpShots.Shot(shot.eye().clone(), shot.at().clone(), shot.roll(),
+                shot.zoom());
     }
 
     /**
@@ -463,7 +502,7 @@ public final class WarpCamera {
         if (WarpMates.hides(entity)) {
             return true;
         }
-        if (!on || !moves(System.nanoTime())) {
+        if (!on || !moves(WarpFrame.now())) {
             return false;
         }
         Optional<WarpHull> hull = hull(Minecraft.getInstance());
@@ -475,8 +514,24 @@ public final class WarpCamera {
         return d[0] * d[0] + d[1] * d[1] + d[2] * d[2] < reach * reach;
     }
 
-    /** The keys, small at the foot of the picture, for as long as it takes to read them. */
+    /** Keeps account of the viewer's own break-in, view open or not: it may be opened long after she is through. */
+    private static void helm() {
+        if (WarpClient.visuals().current().state() != Warp.State.TRANSIT) {
+            WarpChaseClient.helmFree().clear();
+        }
+    }
+
+    /**
+     * The keys, small at the foot of the picture, for as long as it takes to read them; and, once she has broken into
+     * another's bubble and flies again, that she does, because this view holds the flight keys.
+     */
     static void hint(GuiGraphics graphics, Minecraft client, int width, int height) {
+        long now = System.nanoTime();
+        if (on && WarpHelmPrompt.shown(WarpChaseClient.helmFree().since(), since, now)) {
+            graphics.drawCenteredString(client.font, Component.translatable("voidcraft.warp_camera.fly",
+                    toggle.getTranslatedKeyMessage()), width / 2, height - 24, 0xFF7FE7FF);
+            return;
+        }
         if (!on || System.nanoTime() - since > 8_000_000_000L) {
             return;
         }

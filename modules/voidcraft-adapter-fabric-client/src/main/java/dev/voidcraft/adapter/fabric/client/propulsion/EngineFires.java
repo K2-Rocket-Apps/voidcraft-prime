@@ -11,30 +11,28 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * What every engine in view is doing over time: when it lit, how its thrust climbs, when it last jumped, when it was
- * cut and how hot its throat still is.
+ * What every engine in view is doing over time: when it lit, how its thrust climbs, when it last jumped and how hot its
+ * throat has burned.
  *
  * <p>The server says a few times a second how hard each engine burns. A fire drawn straight from that would switch on,
- * step and switch off. This turns it into one that lights, surges and dies, and never makes one up: a fire begins only
- * for an engine the server says is burning.
+ * step. This turns it into one that lights and surges, and never makes one up: there is a fire only for an engine the
+ * server says is burning, and the frame after it stops saying so there is none, neither flame nor hot throat.
  *
  * <p>Pure and single-threaded: the render thread owns one, and gives it the time.
  */
 final class EngineFires {
 
-    /** How long the flame of an engine that was cut is still flying off, seconds. */
-    static final double GONE_SECONDS = 1.1;
-    /** The most fires kept for one ship, burning and cooling together. */
+    /** How long a ship with every engine off is remembered, seconds: her next burn lights, and is not one found lit. */
+    static final double DARK_SECONDS = 600.0;
+    /** The most engines kept for one ship. */
     static final int MOST = 32;
 
     private static final double CLIMB_SECONDS = 0.07;
     private static final double EASE_SECONDS = 0.16;
     private static final double WARM_SECONDS = 0.7;
-    private static final double COOL_SECONDS = 1.3;
     /** An engine lit again this soon after it was cut never quite went out. */
     private static final double RELIT_SECONDS = 0.12;
     private static final double JUMP = 0.18;
-    private static final double COLD = 0.03;
     /** A gap this long between two frames is not one the fire was watched through. */
     private static final double UNSEEN_SECONDS = 1.0;
 
@@ -44,19 +42,13 @@ final class EngineFires {
      * @param sample the last the server said of it
      * @param thrust how hard it burns, eased, {@code [0, 1]}
      * @param age seconds since it lit
-     * @param cut seconds since it was cut, or -1 while it burns
      * @param heat how hot its throat is, {@code [0, 1]}
      * @param since seconds since its thrust last jumped
      * @param jump how far it jumped, {@code [0, 1]}
      * @param seed its own number, {@code [0, 1)}, so no two burn alike
      */
-    record Fire(ActuatorPlumeSample sample, double thrust, double age, double cut, double heat, double since,
-            double jump, float seed) {
-
-        /** Whether there is still a flame, and not only a hot throat. */
-        boolean flame() {
-            return cut < GONE_SECONDS;
-        }
+    record Fire(ActuatorPlumeSample sample, double thrust, double age, double heat, double since, double jump,
+            float seed) {
     }
 
     private static final class Engine {
@@ -74,6 +66,7 @@ final class EngineFires {
         private final Map<ModelPoint, Engine> engines = new HashMap<>();
         private ModelPoint anchor;
         private double seen;
+        private double burned;
     }
 
     private final Map<Long, Ship> ships = new HashMap<>();
@@ -97,6 +90,7 @@ final class EngineFires {
             ship = new Ship();
             ship.anchor = anchor;
             ship.seen = now;
+            ship.burned = now;
             ships.put(id, ship);
         }
         double step = now - ship.seen;
@@ -110,24 +104,22 @@ final class EngineFires {
             if (engine.target == 0.0 && engine.cut < 0.0) {
                 engine.cut = now;
             }
-            // A cut flame keeps the strength it was cut at: the picture takes it away from the root.
             if (engine.cut < 0.0) {
                 double ease = engine.target > engine.thrust ? CLIMB_SECONDS : EASE_SECONDS;
                 engine.thrust += (engine.target - engine.thrust) * (1.0 - Math.exp(-step / ease));
                 engine.heat += (engine.thrust - engine.heat) * (1.0 - Math.exp(-step / WARM_SECONDS));
-            } else {
-                engine.heat *= Math.exp(-step / COOL_SECONDS);
-            }
-            if (engine.cut >= 0.0 && now - engine.cut >= GONE_SECONDS && engine.heat < COLD) {
+            } else if (now - engine.cut > RELIT_SECONDS) {
                 all.remove();
             }
         }
         while (ship.engines.size() > MOST) {
             ship.engines.values().remove(ship.engines.values().stream()
-                    .min(Comparator.comparingDouble((Engine engine) -> engine.cut < 0.0 ? 1.0 + engine.thrust
-                            : engine.heat)).orElseThrow());
+                    .min(Comparator.comparingDouble((Engine engine) -> engine.cut < 0.0 ? engine.thrust : -1.0))
+                    .orElseThrow());
         }
-        if (ship.engines.isEmpty()) {
+        if (!ship.engines.isEmpty()) {
+            ship.burned = now;
+        } else if (now - ship.burned > DARK_SECONDS) {
             ships.remove(id);
         }
     }
@@ -139,7 +131,7 @@ final class EngineFires {
             // One already burning when its ship came into view does not light up for the occasion.
             engine.lit = fresh ? now - 10.0 : now;
             engine.thrust = fresh ? target : 0.6 * target;
-            engine.heat = fresh ? target : engine.heat;
+            engine.heat = fresh ? target : 0.0;
             engine.jumped = fresh ? now - 10.0 : now;
             engine.jump = target;
         } else if (target - engine.thrust > JUMP && now - engine.jumped > 0.3) {
@@ -151,7 +143,7 @@ final class EngineFires {
         engine.target = target;
     }
 
-    /** One ship's fires now, in no order. */
+    /** One ship's fires now, in no order: only the engines that burn. */
     List<Fire> of(long id) {
         Ship ship = ships.get(id);
         if (ship == null) {
@@ -160,14 +152,15 @@ final class EngineFires {
         List<Fire> fires = new ArrayList<>(ship.engines.size());
         for (Map.Entry<ModelPoint, Engine> entry : ship.engines.entrySet()) {
             Engine engine = entry.getValue();
-            fires.add(new Fire(engine.sample, engine.thrust, ship.seen - engine.lit,
-                    engine.cut < 0.0 ? -1.0 : ship.seen - engine.cut, engine.heat, ship.seen - engine.jumped,
-                    engine.jump, seed(entry.getKey())));
+            if (engine.cut < 0.0) {
+                fires.add(new Fire(engine.sample, engine.thrust, ship.seen - engine.lit, engine.heat,
+                        ship.seen - engine.jumped, engine.jump, seed(entry.getKey())));
+            }
         }
         return fires;
     }
 
-    /** The ships with a fire or a hot engine, and what each one's places are measured from. */
+    /** The ships whose engines burn or have burned lately, and what each one's places are measured from. */
     Map<Long, ModelPoint> ships() {
         Map<Long, ModelPoint> anchors = new HashMap<>();
         ships.forEach((id, ship) -> anchors.put(id, ship.anchor));

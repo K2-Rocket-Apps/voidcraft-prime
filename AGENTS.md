@@ -150,6 +150,10 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
 
 ## Developer tooling
 
+- **Server tick profiler**. See [in-game controls, timing boundaries and access](docs/tps-profiler.md)
+  and [the fleet benchmark and client smoke](verification/tps-profiler/README.md). Extend the
+  existing P0-P10 work markers when adding a new tick subsystem.
+
 - **Repair drone navigation** (#803): [the runtime contract and live matrix](docs/drone-navigation.md) describes
   bounded planning, shape/world collision, retained jobs, traffic and console diagnostics. Use
   [`verification/repair-drone-live/bastion/README.md`](verification/repair-drone-live/bastion/README.md) for the
@@ -343,8 +347,10 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   [ADR-0057](docs/decisions/0057-first-playable-combat-scenario-and-its-live-rig.md).
 - `/voidcraftdev scenario dogfight|ambush|damage-control` fights a whole engagement from **one
   command**: it surveys an empty arena beside the player, builds and fits the ships, seats scripted
-  crews at their consoles through `StationGateway` server seats, switches the player to Creative where they stand (never moved), and
-  runs to an outcome read from committed state; `scenario status` and `scenario stop` report and
+  crews at their consoles through `StationGateway` server seats, switches the player to Creative where they stand (the
+  dogfight and damage-control never move them; the ambush is fought in `voidcraft:space` and carries them there, at the
+  same x, y and z, and back on `stop`, as `scenario warp` does), and runs to an outcome read from committed state;
+  `scenario status` and `scenario stop` report and
   undo it. The crews are scripted demonstrations, not NPCs or enemy AI (#46, #47): the scenario
   decides when a button is pressed, the production systems decide what happens. What is
   substituted (ship creation, in-memory scoped damage claims, the repair roster, reactor caps) is
@@ -1139,6 +1145,10 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
 - `scripts/halcyon-flight-comparison-smoke.sh` visits the six actual `halcyon-flight` chairs and checks physical
   response, independent settings, mouse capture, ordinary exit/re-entry and occupied cleanup. It shares the flight
   harness's exclusive Gradle slot. See [comparison controls](docs/halcyon-flight-comparison.md).
+- **Measuring the server's tick**: `-Dvoidcraft.runJfr=<name>.jfr` records from launch (with `-XX:+DebugNonSafepoints`;
+  never attach `jcmd JFR.start` to a server being measured), and `-Dvoidcraft.slowTickLog=<ms>` logs every whole tick
+  over that many ms with its phases on `voidcraft/slow-tick` (`SlowTickLog`). See
+  [`docs/dev-commands.md`](docs/dev-commands.md) ("Measuring the server's tick").
 - `scripts/ship-launch-repro.sh` (Issue #599, [ADR-0167](docs/decisions/0167-actuator-frames-expire-on-a-stalled-server.md))
   flies hulls on a dedicated server with `-Dvoidcraft.flightTrace=true` (`VsFlightRecorder`: per physics step, the
   velocity change nothing applied explains) in `LAUNCH_MODE` `programme`, `soak`, `stall`, `fire`, `ram` or `owner`, optionally

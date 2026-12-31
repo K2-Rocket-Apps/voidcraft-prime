@@ -16,10 +16,14 @@ uniform vec2 Reach;
 uniform float Wide;
 uniform float Guest;
 uniform float Joiner;
-// Over how many blocks back from its head it widens, and how wide the head is; how far it winds at its head and astern.
+// Over how many blocks back from its head it widens, and how wide the head is.
 uniform vec2 Taper;
+// How far it winds, blocks, and over how many astern of its middle that comes, 0 when it winds all along; how fast.
 uniform vec2 Sway;
-uniform float Ripple;
+uniform vec4 Wind;
+// How much its width ripples, by the block and by the second; where it was struck (y), how hard (x), how far it carries.
+uniform vec3 Ripple;
+uniform vec3 Knock;
 uniform float Time;
 // Where a ship joins: which way round (xy), how far along in blocks (z); how far it bulges and how hard it rings.
 uniform vec3 Meet0;
@@ -47,9 +51,10 @@ void main() {
     float t = mod(Time, 1000.0);
     float s = mix(Reach.x, Reach.y, Position.x);
     vec2 round = vec2(cos(Position.y), sin(Position.y));
-    float back = clamp((Reach.y - s) / (Reach.y - Reach.x), 0.0, 1.0);
-    vec2 middle = vec2(sin(s / Guest * 0.55 + t * 1.1), cos(s / Guest * 0.5 - t)) * mix(Sway.x, Sway.y, back);
-    float r = Wide * (1.0 + Ripple * sin(s / Guest * 2.1 - t * 5.0))
+    vec2 middle = vec2(sin(s * Wind.x + t * Wind.y), cos(s * Wind.z + t * Wind.w)) * Sway.x
+            * (Sway.y > 0.0 ? clamp(-s / Sway.y, 0.0, 1.0) : 1.0);
+    float r = Wide * (1.0 + Ripple.x * sin(s * Ripple.y + t * Ripple.z)
+            + Knock.x * sin(s * 0.12 - t * 21.0) * exp(-min(abs(s - Knock.y) / Knock.z, 60.0)))
             * (Taper.x > 0.0 ? mix(Taper.y, 1.0, smoothstep(0.0, Taper.x, Reach.y - s)) : 1.0)
             * (1.0 + swell(Meet0, Pull0, round, s, t) + swell(Meet1, Pull1, round, s, t) + swell(Meet2, Pull2, round, s, t)
             + swell(Meet3, Pull3, round, s, t) + swell(Meet4, Pull4, round, s, t));

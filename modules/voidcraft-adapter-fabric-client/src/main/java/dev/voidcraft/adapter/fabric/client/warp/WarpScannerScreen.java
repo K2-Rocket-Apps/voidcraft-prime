@@ -362,6 +362,8 @@ public final class WarpScannerScreen extends Screen {
             heading = Component.translatable("voidcraft.warp.scan.field", row.handle(), state(row));
             lines.add(place(row.bearingDegrees(), row.elevationDegrees(), row.rangeMetres()));
             lines.add(row.chargePermille() == WarpFieldReading.UNKNOWN ? unread("charge", ComponentGrade.STANDARD)
+                    : row.topFactor() > 0 ? Component.translatable("voidcraft.warp.scan.charge.factor",
+                            row.chargePermille() / 10, row.setFactor(), row.topFactor())
                     : Component.translatable("voidcraft.warp.scan.charge", row.chargePermille() / 10));
             lines.add(row.toName().isEmpty() ? unread("lane", ComponentGrade.CAPITAL)
                     : Component.translatable("voidcraft.warp.scan.lane", row.fromName(), row.toName()));

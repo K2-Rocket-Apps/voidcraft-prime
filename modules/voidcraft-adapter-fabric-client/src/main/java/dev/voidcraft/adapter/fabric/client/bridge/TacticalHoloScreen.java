@@ -40,6 +40,7 @@ import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
 import dev.voidcraft.contract.sensor.ScienceProjection;
 import dev.voidcraft.contract.tactical.TacticalReadinessProjection;
 import dev.voidcraft.model.automation.EngagementPhase;
+import dev.voidcraft.model.automation.WarpFollowReport;
 import dev.voidcraft.model.firecontrol.FireOutcome;
 import dev.voidcraft.model.firecontrol.FireResult;
 import dev.voidcraft.model.firecontrol.FireTargetRelation;
@@ -459,6 +460,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
             f.pen.flushText();
             titleBar(f);
             commandBar(f);
+            follow(f);
             f.pen.flushText();
             dressing(f);
             f.pen.flushText();
@@ -540,6 +542,14 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         }
         ShipAlertPresentation.Frame shown = alerts.frame(display.get(), f.config, ShipAlertClientState.tick());
         return shown.rows().isEmpty() ? null : shown.rows().get(0);
+    }
+
+    /** The card of a follow through warp, over the command bar, while it is what matters. */
+    private void follow(TacticalHoloFrame f) {
+        WarpFollowReport report = WarpFollowLine.read(menu::status);
+        if (bound() && WarpFollowLine.leads(report, engage().phase())) {
+            WarpFollowLine.card(f, report);
+        }
     }
 
     private void commandBar(TacticalHoloFrame f) {

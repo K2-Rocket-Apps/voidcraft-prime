@@ -1,4 +1,88 @@
 {
+  "ax07.penetrator.cool": {"sounds": ["voidcraft:ax07/penetrator_cool"]},
+  "ax07.scatter.cool": {"sounds": ["voidcraft:ax07/scatter_cool"]},
+  "ax07.heavy_beam.cool": {"sounds": ["voidcraft:ax07/heavy_beam_cool"]},
+  "ax07.super_torpedo.cool": {"sounds": ["voidcraft:ax07/super_torpedo_cool"]},
+  "ax07.penetrator.fire": {
+    "sounds": [
+      "voidcraft:ax07/penetrator_fire"
+    ]
+  },
+  "ax07.penetrator.charge": {
+    "sounds": [
+      "voidcraft:ax07/penetrator_charge"
+    ]
+  },
+  "ax07.penetrator.impact": {
+    "sounds": [
+      "voidcraft:ax07/penetrator_impact"
+    ]
+  },
+  "ax07.penetrator.switch": {
+    "sounds": [
+      "voidcraft:ax07/penetrator_switch"
+    ]
+  },
+  "ax07.scatter.fire": {
+    "sounds": [
+      "voidcraft:ax07/scatter_fire"
+    ]
+  },
+  "ax07.scatter.charge": {
+    "sounds": [
+      "voidcraft:ax07/scatter_charge"
+    ]
+  },
+  "ax07.scatter.impact": {
+    "sounds": [
+      "voidcraft:ax07/scatter_impact"
+    ]
+  },
+  "ax07.scatter.switch": {
+    "sounds": [
+      "voidcraft:ax07/scatter_switch"
+    ]
+  },
+  "ax07.heavy_beam.fire": {
+    "sounds": [
+      "voidcraft:ax07/heavy_beam_fire"
+    ]
+  },
+  "ax07.heavy_beam.charge": {
+    "sounds": [
+      "voidcraft:ax07/heavy_beam_charge"
+    ]
+  },
+  "ax07.heavy_beam.impact": {
+    "sounds": [
+      "voidcraft:ax07/heavy_beam_impact"
+    ]
+  },
+  "ax07.heavy_beam.switch": {
+    "sounds": [
+      "voidcraft:ax07/heavy_beam_switch"
+    ]
+  },
+  "ax07.super_torpedo.fire": {
+    "sounds": [
+      "voidcraft:ax07/super_torpedo_fire"
+    ]
+  },
+  "ax07.super_torpedo.charge": {
+    "sounds": [
+      "voidcraft:ax07/super_torpedo_charge"
+    ]
+  },
+  "ax07.super_torpedo.impact": {
+    "sounds": [
+      "voidcraft:ax07/super_torpedo_impact"
+    ]
+  },
+  "ax07.super_torpedo.switch": {
+    "sounds": [
+      "voidcraft:ax07/super_torpedo_switch"
+    ]
+  },
   "combat.beam_discharge": {
     "subtitle": "subtitles.voidcraft.combat.beam_discharge",
     "sounds": [

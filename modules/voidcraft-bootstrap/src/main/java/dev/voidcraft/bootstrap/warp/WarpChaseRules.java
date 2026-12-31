@@ -292,6 +292,40 @@ final class WarpChaseRules {
     }
 
     /**
+     * Why a join held for its tear cannot be made, in the words of what really happened: the host left the warp she
+     * caught, he is being recovered, or her own warp ended. Read in that order, his before hers.
+     *
+     * @param his the host's drive
+     * @param bubble the bubble her join is for
+     * @param mine hers
+     * @param hostRecovering whether his warp is being observed after a restart
+     * @return the refusal her crew read; empty when it can be made
+     */
+    static Optional<Refusal> whyNotJoinable(WarpRecord his, WarpRecord.Bubble bubble, WarpRecord mine,
+            boolean hostRecovering) {
+        if (stillJoinable(his, bubble, mine, hostRecovering)) {
+            return Optional.empty();
+        }
+        if (hostRecovering) {
+            return Optional.of(Refusal.HOST_RECOVERING);
+        }
+        if (his.state() != State.TRANSIT || his.request() != bubble.hostRequest()) {
+            return Optional.of(Refusal.HOST_LEFT_WARP);
+        }
+        return Optional.of(Refusal.OWN_WARP_ENDED);
+    }
+
+    /**
+     * ADR-0187 D13: who is told that a guest's lead is over: her own crew, whose Helm answers again, and nobody else.
+     *
+     * @param guest the ship that joined
+     * @return the crews told, by role
+     */
+    static Map<Warp.BreachRole, List<ShipKey>> freedCrews(ShipKey guest) {
+        return Map.of(Warp.BreachRole.CHASER, List.of(guest));
+    }
+
+    /**
      * @param his the host's drive
      * @param mine the guest's
      * @param bubble the bubble she was moved into
@@ -453,8 +487,10 @@ final class WarpChaseRules {
     }
 
     /**
-     * ADR-0187 D7 and D13: the ships raised to red alert by a stage: both at the break-in, and the host only when
-     * the chaser is not hidden from all his crew.
+     * ADR-0187 D7 and D13: the ships raised to red alert by a stage: only the host, the ship whose bubble it is, and
+     * only at the {@link Warp.BreachStage#TEAR}, when the wall is really breached (the owner's live test of 30 Dec:
+     * raised at the notice, it said so five seconds early, and aboard the chaser it warned her crew of themselves).
+     * None when her stealth hides her from all his crew: the alarm would give her away.
      *
      * @param stage the stage
      * @param chaser the ship breaking in
@@ -463,10 +499,11 @@ final class WarpChaseRules {
      * @return those ships
      */
     static List<ShipKey> alarmed(Warp.BreachStage stage, ShipKey chaser, ShipKey host, boolean hiddenFromAllOfHis) {
-        if (stage != Warp.BreachStage.BREAKING_IN) {
+        Objects.requireNonNull(chaser, "chaser");
+        if (stage != Warp.BreachStage.TEAR || hiddenFromAllOfHis) {
             return List.of();
         }
-        return hiddenFromAllOfHis ? List.of(chaser) : List.of(chaser, host);
+        return List.of(host);
     }
 
     /**
@@ -526,5 +563,22 @@ final class WarpChaseRules {
      */
     static boolean warpOver(Optional<State> before, State now) {
         return before.filter(State::busy).isPresent() && !now.busy();
+    }
+
+    /**
+     * ADR-0187: why a pursuit came to nothing when her warp, or the warp she chased, ended before she broke in: her
+     * last solve's reason when it said she was outrun (she arrives too soon, or is as fast). Told to her crew then, so
+     * that a chase never ends untold (a live test of 2026-12-30: the Endeavour overtook the Kestrel on
+     * CATCH_TOO_LATE, came out first, and her crew heard nothing).
+     *
+     * @param pursuit a pursuit
+     * @return that reason; empty when it is not pursuing, was never solved, or could catch her
+     */
+    static Optional<Refusal> outrunAtEnd(WarpChases.Pursuit pursuit) {
+        if (pursuit.join() != Warp.ChaseJoin.PURSUING) {
+            return Optional.empty();
+        }
+        return pursuit.solved().filter(solve -> !solve.catchable()).map(solve -> solve.why())
+                .filter(WarpChases::outrunBy);
     }
 }

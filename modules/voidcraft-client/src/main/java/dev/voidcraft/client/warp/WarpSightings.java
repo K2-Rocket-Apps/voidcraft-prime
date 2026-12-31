@@ -121,7 +121,7 @@ public final class WarpSightings {
                 return departFrom + (now - departAt) / 1e9;
             }
             // Drawn and held until the server says she has gone: she may still be waiting, or stay.
-            return Math.min(-WarpVisuals.HELD_SECONDS, spunUp(now));
+            return WarpVisuals.heldClock(spunUp(now));
         }
 
         /** Seconds past the end of her spin-up, by this client's clock. */

@@ -110,10 +110,14 @@ public final class FarHullBreachStream {
         return new Plan(List.copyOf(entries), List.copyOf(pushes));
     }
 
-    /** Every level is pushed again: what was queued for this player was dropped on the way. */
+    /**
+     * Every update and every level goes again at the next plan: what was sent or queued for this player was dropped on
+     * the way. The update first, since a client takes a level only for a ship it was told of.
+     */
     public void resend() {
         for (Sent each : sent.values()) {
             each.pushed = 0;
+            each.tick = Long.MIN_VALUE / 2;
         }
     }
 

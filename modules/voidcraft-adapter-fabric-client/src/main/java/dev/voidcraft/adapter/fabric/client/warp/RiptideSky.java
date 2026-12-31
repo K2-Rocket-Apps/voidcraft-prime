@@ -65,7 +65,7 @@ final class RiptideSky {
 
     /** Turns the whole sky as she rolls and wanders before and after the jump; warp space leans by itself. */
     static void turn(PoseStack poses) {
-        long now = System.nanoTime();
+        long now = WarpFrame.now();
         WarpVisuals v = WarpClient.visuals();
         if (!on(now) || !ready() || v.warpSpace(now) > 0 || WarpCamera.on() && !RenderPass.secondary()
                 || AccessibilityHolder.get().motionReduced()) {
@@ -100,7 +100,7 @@ final class RiptideSky {
     }
 
     private static boolean paint(Matrix4f pose, double[] travel, double space, Vec3 camera, boolean outside) {
-        long now = System.nanoTime();
+        long now = WarpFrame.now();
         WarpVisuals v = WarpClient.visuals();
         boolean calm = AccessibilityHolder.get().motionReduced();
         double t = TranswarpSky.seconds(now, calm);

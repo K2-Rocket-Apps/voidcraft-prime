@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.warp;
 
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.adapter.vs.client.warp.VsWarpRenderMotion;
 import dev.voidcraft.client.warp.WarpMotion;
 import java.util.Optional;
 import net.minecraft.world.level.Level;
@@ -142,11 +143,11 @@ record WarpHull(double[] centre, double[] right, double[] up, double[] bow, doub
      *
      * @param level the client level
      * @param id the ship
-     * @param tick from her tick transform (where she really is, without any render motion) rather than her render one
+     * @param rest where she really is this frame, without what her motion does to her, rather than as she is drawn
      * @return her hull, empty when she is not loaded or has no blocks
      */
-    static Optional<WarpHull> of(Level level, long id, boolean tick) {
-        Optional<Matrix4dc> toWorld = tick ? VsClientShipTransforms.tickShipToWorld(level, id)
+    static Optional<WarpHull> of(Level level, long id, boolean rest) {
+        Optional<Matrix4dc> toWorld = rest ? VsWarpRenderMotion.restShipToWorld(level, id)
                 : VsClientShipTransforms.renderShipToWorld(level, id);
         var extent = VsClientShipTransforms.blockExtent(level, id);
         if (toWorld.isEmpty() || extent.isEmpty()) {

@@ -47,6 +47,10 @@ public final class PersonalCombatRegistrations {
     public static final PhaserItem PHASER_RIFLE = new PhaserItem(PersonalWeaponFamily.RIFLE,
             new FabricItemSettings().stacksTo(1).rarity(Rarity.RARE));
 
+    /** Developer weapon. Absent from creative tabs and gated independently on the server. */
+    public static final PhaserItem ANNIHILATOR = new PhaserItem(PersonalWeaponFamily.RIFLE,
+            new FabricItemSettings().stacksTo(1).rarity(Rarity.EPIC));
+
     /** The pistol's cell. */
     public static final EnergyCellItem PISTOL_CELL = new EnergyCellItem(PersonalWeaponFamily.PISTOL,
             new FabricItemSettings().stacksTo(1));
@@ -84,6 +88,14 @@ public final class PersonalCombatRegistrations {
         Registry.register(BuiltInRegistries.MOB_EFFECT, StunnedMobEffect.ID, STUNNED);
         Registry.register(BuiltInRegistries.ITEM, PersonalCombatIds.PHASER_PISTOL, PHASER_PISTOL);
         Registry.register(BuiltInRegistries.ITEM, PersonalCombatIds.PHASER_RIFLE, PHASER_RIFLE);
+        Registry.register(BuiltInRegistries.ITEM, PersonalCombatIds.ANNIHILATOR, ANNIHILATOR);
+        for (AxMode mode : AxMode.values()) {
+            for (String cue : java.util.List.of("charge", "fire", "impact", "switch", "cool")) {
+                var id = PersonalCombatIds.id("ax07." + mode.key() + "." + cue);
+                Registry.register(BuiltInRegistries.SOUND_EVENT, id,
+                        net.minecraft.sounds.SoundEvent.createVariableRangeEvent(id));
+            }
+        }
         Registry.register(BuiltInRegistries.ITEM, PersonalCombatIds.PISTOL_CELL, PISTOL_CELL);
         Registry.register(BuiltInRegistries.ITEM, PersonalCombatIds.RIFLE_CELL, RIFLE_CELL);
         Registry.register(BuiltInRegistries.BLOCK, PersonalCombatIds.ARMORY_RACK, ARMORY_RACK_BLOCK);

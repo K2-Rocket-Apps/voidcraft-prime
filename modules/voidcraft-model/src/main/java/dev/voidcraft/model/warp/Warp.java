@@ -206,6 +206,15 @@ public final class Warp {
         NOT_GONE_YET("she has not gone to warp yet: the catch is reckoned when she goes",
                 "SLIPSTREAM her now and you follow her when she goes"),
         /**
+         * ADR-0187: at her tear the ship whose bubble she caught had already left warp (her place's ground was still
+         * loading), so there was nothing to join. Appended, as every refusal after it.
+         */
+        HOST_LEFT_WARP("the ship you caught has left warp", "INTERCEPT her at her arrival instead"),
+        /** ADR-0187: at her tear the ship she caught was being recovered by the server, so she could not be joined. */
+        HOST_RECOVERING("the ship you caught is being recovered by the server", "wait, then SLIPSTREAM her again"),
+        /** ADR-0187: at her tear her own warp had ended or moved on (an abort, a drop-out, a new warp). */
+        OWN_WARP_ENDED("your own warp ended before the break-in", "go to warp and SLIPSTREAM her again"),
+        /**
          * ADR-0194: the lane is one only Transwarp flies (the lane to Andromeda), and she is not set to Transwarp or
          * has no working Transwarp core. Physical: no emergency warp overrides it. Appended.
          */
@@ -234,7 +243,7 @@ public final class Warp {
                         NOTHING_TO_RESUME, TOO_LATE, NOT_AUTHORISED, NOTHING_ARMED, NO_FUNCTIONAL_COIL,
                         NOT_LINED_UP, NO_DRIVE_CORE, FACTOR_TOO_HIGH, NO_WARP_READING, LANE_NOT_READ, ALREADY_THERE,
                         NO_INTERCEPT_ROUTE, NOT_FASTER, CATCH_TOO_LATE, SHE_IS_FASTER, AHEAD_OF_HER,
-                        NOT_GONE_YET, NEEDS_TRANSWARP -> false;
+                        NOT_GONE_YET, HOST_LEFT_WARP, HOST_RECOVERING, OWN_WARP_ENDED, NEEDS_TRANSWARP -> false;
             };
         }
 
@@ -285,6 +294,28 @@ public final class Warp {
         LEFT_BUBBLE
     }
 
+    /**
+     * What a move of hers is waiting for, said to her crew once it has waited long enough to notice (ADR-0171
+     * Amendment 13's wait for her ground). Ordinals are wire order (append only).
+     */
+    public enum Waiting {
+        /** Nothing worth saying. */
+        NONE(""),
+        /** Her next place's ground is not built yet, and she is never moved without it. */
+        DESTINATION_LOADING("waiting for the destination to load");
+
+        private final String text;
+
+        Waiting(String text) {
+            this.text = text;
+        }
+
+        /** @return the words for the Helm's strip; empty for {@link #NONE} */
+        public String text() {
+            return text;
+        }
+    }
+
     /** One line of the guards checklist the crew sees: a check and whether it passes. */
     public record Check(Refusal check, boolean passes) {
         public Check {
@@ -330,7 +361,7 @@ public final class Warp {
             String toName, int chargePermille, int coilHeatPermille, int progressPermille, long etaTicks,
             boolean confirmed, float headingX, float headingZ, List<Check> checks, boolean emergency, int coils,
             int functionalCoils, Refusal emergencyBlock, List<Refusal> overridden, double legMetres, Kind kind,
-            int factor, int topFactor, int drives) {
+            int factor, int topFactor, int drives, Waiting waiting) {
 
         /** The longest system name sent. */
         public static final int MAX_NAME = 40;
@@ -351,6 +382,7 @@ public final class Warp {
             Objects.requireNonNull(toName, "toName");
             Objects.requireNonNull(emergencyBlock, "emergencyBlock");
             Objects.requireNonNull(kind, "kind");
+            Objects.requireNonNull(waiting, "waiting");
             checks = List.copyOf(Objects.requireNonNull(checks, "checks"));
             overridden = List.copyOf(Objects.requireNonNull(overridden, "overridden"));
             if (request < 0 || fromName.length() > MAX_NAME || toName.length() > MAX_NAME
@@ -367,6 +399,29 @@ public final class Warp {
                     || (topFactor > 0 && factor > topFactor) || drives < 0 || drives >= 1 << Kind.values().length) {
                 throw new IllegalArgumentException("invalid warp progress");
             }
+        }
+
+        /** The record before her wait was said (wire version 5): waiting for nothing worth saying. */
+        public Progress(long request, State state, Refusal refusal, DropCause dropCause, String fromName,
+                String toName, int chargePermille, int coilHeatPermille, int progressPermille, long etaTicks,
+                boolean confirmed, float headingX, float headingZ, List<Check> checks, boolean emergency, int coils,
+                int functionalCoils, Refusal emergencyBlock, List<Refusal> overridden, double legMetres, Kind kind,
+                int factor, int topFactor, int drives) {
+            this(request, state, refusal, dropCause, fromName, toName, chargePermille, coilHeatPermille,
+                    progressPermille, etaTicks, confirmed, headingX, headingZ, checks, emergency, coils,
+                    functionalCoils, emergencyBlock, overridden, legMetres, kind, factor, topFactor, drives,
+                    Waiting.NONE);
+        }
+
+        /**
+         * @param now what her move is waiting for
+         * @return this record saying so
+         */
+        public Progress waitingFor(Waiting now) {
+            return new Progress(request, state, refusal, dropCause, fromName, toName, chargePermille,
+                    coilHeatPermille, progressPermille, etaTicks, confirmed, headingX, headingZ, checks, emergency,
+                    coils, functionalCoils, emergencyBlock, overridden, legMetres, kind, factor, topFactor, drives,
+                    now);
         }
 
         /** The record before ADR-0185 (wire version 4): no factor said, and Warp the only drive offered. */
@@ -519,7 +574,19 @@ public final class Warp {
          * The Movie's lost: a chase told (closing, or its tear locked and not yet made) ended because the ship chased
          * outran it while both were still in warp. Told once, to the crews it was told to, in place of FAILED.
          */
-        GOT_AWAY
+        GOT_AWAY,
+        /**
+         * Her tear is held: its tick came and the ground of her place in the bubble is not built, and she is never
+         * moved without it. Told once, to the crews told of the tear, when the join passes its tick still waiting; a
+         * film waits at the wall instead of ripping it early or giving her up as late. The real tear comes as
+         * {@link #TEAR} when she is moved. Appended: a version 3 cue ({@code WarpCodec}).
+         */
+        HELD,
+        /**
+         * Her lead is over (ADR-0187 D13): her Helm answers again inside the bubble. Told once, the tick the server
+         * lets her fly, to her own crew only, and only for a ship that did join. Appended: a version 3 cue.
+         */
+        FREE
     }
 
     /** ADR-0187: where a chaser's pursuit stands, as her Helm shows it. Sent by ordinal: appended only. */

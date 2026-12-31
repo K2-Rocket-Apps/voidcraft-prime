@@ -77,8 +77,13 @@ final class WarpBreakIns {
             OptionalLong host = engineId.apply(e.host());
             FarHullSight.BreakIn breakIn = new FarHullSight.BreakIn(chaser.orElse(-1), host.orElse(-1), Set.of(),
                     e.stage(), e.tornAt(), sameWarp);
-            if (!FarHullSight.open(breakIn, now) || chaser.isEmpty() || host.isEmpty()) {
+            if (!FarHullSight.open(breakIn, now)) {
                 it.remove();
+                continue;
+            }
+            if (chaser.isEmpty() || host.isEmpty()) {
+                // The engine does not know one of them for this look (a ship being moved): nothing is shown of it
+                // now, and it is kept. CLOSING is told once; let go here, it would not be told again before the tear.
                 continue;
             }
             Set<Long> mateIds = new HashSet<>();

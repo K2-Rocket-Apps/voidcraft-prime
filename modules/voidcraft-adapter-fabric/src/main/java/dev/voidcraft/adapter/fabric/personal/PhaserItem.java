@@ -104,7 +104,7 @@ public final class PhaserItem extends Item implements FabricItem {
 
     @Override
     public boolean isBarVisible(ItemStack stack) {
-        return true;
+        return !stack.is(PersonalCombatRegistrations.ANNIHILATOR);
     }
 
     @Override
@@ -118,7 +118,7 @@ public final class PhaserItem extends Item implements FabricItem {
 
     @Override
     public int getBarColor(ItemStack stack) {
-        return 0xFFC23A;
+        return stack.is(PersonalCombatRegistrations.ANNIHILATOR) ? AxMode.of(stack).rgb() : 0xFFC23A;
     }
 
     @Override
@@ -127,13 +127,21 @@ public final class PhaserItem extends Item implements FabricItem {
         long now = level == null ? 0L : level.getGameTime();
         PersonalWeaponState state = PersonalEnergyMath.advance(PersonalWeaponStacks.read(stack, tuning, now), tuning,
                 now);
-        lines.add(Component.translatable("voidcraft.phaser.setting." + state.setting().key())
-                .withStyle(ChatFormatting.GOLD));
+        boolean ax = stack.is(PersonalCombatRegistrations.ANNIHILATOR);
+        lines.add(ax ? Component.translatable("voidcraft.ax07.mode." + AxMode.of(stack).key())
+                .withStyle(style -> style.withColor(AxMode.of(stack).rgb()))
+                : Component.translatable("voidcraft.phaser.setting." + state.setting().key())
+                        .withStyle(ChatFormatting.GOLD));
+        if (ax) {
+            lines.add(Component.translatable("voidcraft.ax07.controls").withStyle(ChatFormatting.GRAY));
+            return;
+        }
         lines.add(Component.translatable(state.cellInstalled() ? "voidcraft.phaser.tooltip.cell"
                 : "voidcraft.phaser.tooltip.no_cell", state.cellEu(), tuning.cellCapacityEu())
                 .withStyle(ChatFormatting.GRAY));
         lines.add(Component.translatable("voidcraft.phaser.tooltip.capacitor", state.capacitorEu(),
                 tuning.capacitorCapacityEu()).withStyle(ChatFormatting.GRAY));
-        lines.add(Component.translatable("voidcraft.phaser.tooltip.controls").withStyle(ChatFormatting.DARK_GRAY));
+        lines.add(Component.translatable("voidcraft.phaser.tooltip.controls")
+                .withStyle(ChatFormatting.DARK_GRAY));
     }
 }

@@ -129,6 +129,31 @@ public final class WarpScenario implements ScenarioDefinition {
         default java.util.OptionalInt tearIn(ShipKey chaser) {
             return java.util.OptionalInt.empty();
         }
+
+        /**
+         * ADR-0187: what her pursuit's latest solve says while she still pursues and cannot catch her (she arrives
+         * too soon, or is as fast), the reason her crew is told when her warp ends without a break-in.
+         *
+         * @param chaser a ship
+         * @return that refusal; {@link Warp.Refusal#NONE} while she can catch her, or has no pursuit
+         */
+        default Warp.Refusal chaseOutrun(ShipKey chaser) {
+            return Warp.Refusal.NONE;
+        }
+
+        /**
+         * @param from a system
+         * @param to another
+         * @return the celestial metres a lane between them is flown; empty when it cannot be worked out
+         */
+        default java.util.OptionalDouble laneMetres(String from, String to) {
+            return java.util.OptionalDouble.empty();
+        }
+
+        /** @return this server's {@code seconds_per_light_year}; empty when it cannot be read */
+        default java.util.OptionalDouble secondsPerLightYear() {
+            return java.util.OptionalDouble.empty();
+        }
     }
 
     /**

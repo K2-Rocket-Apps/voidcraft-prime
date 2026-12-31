@@ -40,6 +40,7 @@ public record WarpChaseView(List<Row> rows, int chased, Side side, Join join, in
      * @param label what the sensors call her
      * @param drive her drive, 0 Warp, 1 Transwarp, 2 Riptide, or -1 when it cannot be told
      * @param factor her warp factor, 0 when it cannot be read
+     * @param top the highest her drive reaches, 0 when it is not read
      * @param lane the lane she rides, empty when not known
      * @param to where it goes, empty when not known
      * @param progressPermille how far along it she is
@@ -47,8 +48,8 @@ public record WarpChaseView(List<Row> rows, int chased, Side side, Join join, in
      * @param wakeAgeTicks how old the wake is, 0 for a ship read now
      * @param chance whether and where she can be caught
      */
-    public record Row(int handle, String label, int drive, int factor, String lane, String to, int progressPermille,
-            int etaTicks, int wakeAgeTicks, Catch chance) {
+    public record Row(int handle, String label, int drive, int factor, int top, String lane, String to,
+            int progressPermille, int etaTicks, int wakeAgeTicks, Catch chance) {
         public Row {
             Objects.requireNonNull(label, "label");
             Objects.requireNonNull(lane, "lane");

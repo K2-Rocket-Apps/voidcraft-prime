@@ -189,6 +189,41 @@ final class VsActuatorFrameExpiry {
      * @param expiredSteps steps it was held as weight only
      * @param heldMillis milliseconds from its first application to its replacement
      */
+    /** The most ships one stall's line names; the rest are counted. */
+    static final int SUMMARY_SHIPS = 8;
+
+    /**
+     * One line for every episode one drain ended: a stall ends every moving ship's episode together, and a line each
+     * was several warnings a stall, each taken under the log's lock on the server thread (the 2026-12-29 chase).
+     *
+     * @param episodes what one drain returned, not empty
+     * @param nameOf a ship's name from her engine id
+     * @param limitSteps the steps a frame is held for before it expires
+     * @return the line
+     */
+    static String summary(List<Episode> episodes, java.util.function.LongFunction<String> nameOf, int limitSteps) {
+        StringBuilder line = new StringBuilder(160 + 64 * Math.min(episodes.size(), SUMMARY_SHIPS));
+        line.append("Issue #599: the server stalled while the physics thread kept stepping ").append(episodes.size())
+                .append(episodes.size() == 1 ? " ship" : " ships").append(". After ").append(limitSteps)
+                .append(" physics steps each held her weight and braked her spin; the maneuver her frame carried was"
+                        + " not applied: ");
+        long longest = 0;
+        for (int i = 0; i < episodes.size(); i++) {
+            Episode episode = episodes.get(i);
+            longest = Math.max(longest, episode.heldMillis());
+            if (i < SUMMARY_SHIPS) {
+                line.append(i == 0 ? "" : "; ").append(nameOf.apply(episode.engineId())).append(" (engine ship ")
+                        .append(episode.engineId()).append(", frame v").append(episode.frameVersion()).append(", ")
+                        .append(episode.heldMillis()).append(" ms, ").append(episode.expiredSteps())
+                        .append(" more steps)");
+            }
+        }
+        if (episodes.size() > SUMMARY_SHIPS) {
+            line.append("; and ").append(episodes.size() - SUMMARY_SHIPS).append(" more");
+        }
+        return line.append(". Longest ").append(longest).append(" ms.").toString();
+    }
+
     record Episode(long engineId, long frameVersion, int expiredSteps, long heldMillis) {
     }
 

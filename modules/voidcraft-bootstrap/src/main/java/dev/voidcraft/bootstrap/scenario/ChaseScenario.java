@@ -5,13 +5,19 @@ import dev.voidcraft.application.scenario.ScenarioStage;
 import dev.voidcraft.application.scenario.ScenarioStageException;
 import dev.voidcraft.domain.component.GradedBlocks;
 import dev.voidcraft.domain.sensor.WarpScannerTypes;
+import dev.voidcraft.domain.warp.SlipstreamSolve;
+import dev.voidcraft.domain.warp.WarpDriveModel;
+import dev.voidcraft.domain.warp.WarpTuning;
 import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockFacing;
 import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
+import dev.voidcraft.model.warp.ChaseBerths;
 import dev.voidcraft.model.warp.Warp;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -35,6 +41,12 @@ import java.util.function.Consumer;
  * Movie's five berths). They come up on her from far astern, are told CLOSING from 17 s out, tear into her bubble one
  * after another and fly beside her in it; 45 s after the last is in, the Kestrel drops out of warp, they all come out
  * beside her, and the scenario is over. It does not start over.
+ *
+ * <p>All of that is set up before the player is brought aboard ({@link ChaseStaging}, the owner's order of 2026-12-30):
+ * he is told it is being set up while the ships are built and charged and the Kestrel goes, and is brought aboard when
+ * she is in warp and every chaser waits only to be sent; his ship goes 5 s later, and her 8 s lead is never cut. One
+ * chaser unless {@code chase 2} to {@code chase 5} asks for more, and the Kestrel is a Resolution unless another is
+ * cast. Every line he is told is also a caption on his client.
  *
  * <p>{@code scenario chase} has the player on the lead chaser's bridge, {@code chase-quarry} on the Kestrel's, and
  * {@code chase-fly} gives him the Helm of the one chaser: the Kestrel is in warp already, he gives every order (factor,
@@ -63,8 +75,8 @@ public final class ChaseScenario implements ScenarioDefinition {
 
     /** The ship chased. */
     static final String QUARRY = "Kestrel";
-    /** How many chasers: the number after the scenario's name. */
-    static final ScenarioSize SIZE = new ScenarioSize("chasers", 1, 5, 2);
+    /** How many chasers: the number after the scenario's name; one unless more are asked for. */
+    static final ScenarioSize SIZE = new ScenarioSize("chasers", 1, 5, 1);
     /** The factor the Kestrel is set to: slow enough that any of the chasers' factors catches her. */
     static final int QUARRY_FACTOR = 1;
     /** How far ahead of the chasers' front rank she is built, metres. */
@@ -77,6 +89,8 @@ public final class ChaseScenario implements ScenarioDefinition {
     static final int RIDE_TICKS = 900;
     /** The last words of every chase. */
     static final String OVER = "The chase is over.";
+    /** How long the tear's words stand before "all in" takes their place: the Movie's 3.4 s, near enough. */
+    static final int TEAR_READ_TICKS = 60;
     /** The cast picker's role for the ship chased. */
     static final String QUARRY_ROLE = "quarry";
     /** The cast picker's role for {@code chase-fly}'s one chaser. */
@@ -86,6 +100,12 @@ public final class ChaseScenario implements ScenarioDefinition {
     /** The hulls a role offers, the Endeavour first. */
     private static final List<CastHull> HULLS = List.of(CastHull.ENDEAVOUR, CastHull.RESOLUTION,
             CastHull.RESOLUTION_2, CastHull.RESOLUTION_3, CastHull.RESOLUTION_4, CastHull.RESOLUTION_5);
+    /**
+     * The Kestrel unless another is cast: a Resolution, another class from her chasers (the owner, 2026-12-30), and
+     * the Endeavour's own two-deck sister, so she carries a warp drive, a bridge, air and gravity for a rider, and is
+     * small enough (under 4,096 blocks) to share a bubble with five chasers.
+     */
+    static final CastHull QUARRY_HULL = CastHull.RESOLUTION;
 
     private final Mode mode;
     private final Warp.Kind kind;
@@ -141,8 +161,11 @@ public final class ChaseScenario implements ScenarioDefinition {
     @Override
     public List<ScenarioRole> roles() {
         List<ShipOption> options = HULLS.stream().map(CastHull::option).toList();
+        List<ShipOption> hers = new ArrayList<>();
+        hers.add(QUARRY_HULL.option());
+        options.stream().filter(option -> !option.equals(QUARRY_HULL.option())).forEach(hers::add);
         List<ScenarioRole> roles = new ArrayList<>();
-        roles.add(new ScenarioRole(QUARRY_ROLE, "Chased: the " + QUARRY, options));
+        roles.add(new ScenarioRole(QUARRY_ROLE, "Chased: the " + QUARRY, List.copyOf(hers)));
         if (mode == Mode.FLY) {
             roles.add(new ScenarioRole(CHASER_ROLE, "Chaser: yours", options));
         } else {
@@ -188,11 +211,34 @@ public final class ChaseScenario implements ScenarioDefinition {
     public ScenarioStartRequest settle(ScenarioStartRequest request) {
         BlockCell centre = WarpScenario.CENTRE;
         return new ScenarioStartRequest(SpaceDimension.KEY, new WorldPoint(centre.x() + 0.5, centre.y(),
-                centre.z() + 0.5), 0, request.player(), request.size(), request.ship(), request.cast());
+                centre.z() + 0.5), 0, request.player(), mode == Mode.FLY ? request.size() : chasersOf(request),
+                request.ship(), request.cast());
     }
 
     private int count(ScenarioRun run) {
         return mode == Mode.FLY ? 1 : run.context().size();
+    }
+
+    /**
+     * How many chasers a start flies, read from the start as it was typed, before its cast is filled in with every
+     * role's default: the size asked for, or, with none, the last chaser its cast names (a live test's {@code cast
+     * chaser_1=endeavour chaser_2=resolution} from the console, which can name no size): a chaser named is a chaser
+     * flown.
+     *
+     * @param request the start as typed
+     * @return the size to resolve; empty for the default
+     */
+    static java.util.OptionalInt chasersOf(ScenarioStartRequest request) {
+        if (request.size().isPresent()) {
+            return request.size();
+        }
+        int named = 0;
+        for (int i = 1; i <= SIZE.max(); i++) {
+            if (request.castIn(CHASER_ROLE + "_" + i).isPresent()) {
+                named = i;
+            }
+        }
+        return named == 0 ? java.util.OptionalInt.empty() : java.util.OptionalInt.of(named);
     }
 
     /**
@@ -236,8 +282,25 @@ public final class ChaseScenario implements ScenarioDefinition {
         return hull == CastHull.ENDEAVOUR ? EndeavourHull.BRIDGE_STANDING : ResolutionHull.BRIDGE_STANDING;
     }
 
+    /**
+     * Where the player is put aboard and what they face, in her blueprint's cells: in {@code chase-fly}, which tells
+     * them they are at her Helm, before the Helm and looking at it, one press of use from opening it; in the chases
+     * they watch, on the bridge's centreline facing the bow.
+     *
+     * @param hull the ship they are put aboard
+     * @param mode the chase they are in
+     * @return their standing
+     */
+    static Standing standFor(CastHull hull, Mode mode) {
+        BlockCell bridge = bridgeOf(hull);
+        if (mode == Mode.FLY) {
+            return Standing.atHelm(hull.blueprint(), bridge);
+        }
+        return new Standing(bridge, bridge.offset(0, 1, 60));
+    }
+
     private static CastHull hullOf(ScenarioRun run, String role) {
-        CastHull hull = CastHull.cast(run, role, CastHull.ENDEAVOUR);
+        CastHull hull = CastHull.cast(run, role, QUARRY_ROLE.equals(role) ? QUARRY_HULL : CastHull.ENDEAVOUR);
         if (!HULLS.contains(hull)) {
             throw new ScenarioException("a chase casts the Endeavour or a Resolution, not " + hull.shipName());
         }
@@ -266,6 +329,13 @@ public final class ChaseScenario implements ScenarioDefinition {
                             bounds.max().y() + at.y(), bounds.max().z() + at.z())));
         }
         List<ScenarioStep> steps = new ArrayList<>();
+        int aboard = mode == Mode.QUARRY ? chasers : 0;
+        // Two lines told in one tick are read one after the other, most important first, never one over the other.
+        CaptionQueue captions = new CaptionQueue(ChaseStaging::importance);
+        steps.add(pace());
+        steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "setting-up", "tell the player it is being set up",
+                r -> told(r, ChaseStaging.SETUP_HOLD_TICKS).accept(ChaseStaging.building(mode,
+                        ships.get(aboard).name(), chasers))));
         steps.add(ScenarioBuild.openSpaceArena(SpaceDimension.KEY, WarpScenario.CENTRE, arena(run), footprints));
         // The Kestrel first, so she is ready to go while the chasers are built; then the chasers, one after another.
         steps.addAll(build(hulls.get(chasers), ships.get(chasers), ScenarioShip.keyOf(QUARRY), places.get(chasers),
@@ -280,39 +350,192 @@ public final class ChaseScenario implements ScenarioDefinition {
         for (int i = 0; i < chasers; i++) {
             names.add(ships.get(i).name());
         }
-        int aboard = mode == Mode.QUARRY ? chasers : 0;
         CrewedShip player = ships.get(aboard);
-        BlockCell bridge = bridgeOf(hulls.get(aboard));
+        Standing bridge = standFor(hulls.get(aboard), mode);
         if (mode == Mode.FLY) {
-            Fly fly = new Fly(orders, kind);
-            steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "aboard", "bring the player to the Helm",
-                    r -> bring(r, player, bridge, Fly.OPENING)));
-            steps.add(running("fly the chase yourself", r -> {
+            Fly fly = new Fly(orders, kind, ships.get(0).name());
+            java.util.function.Predicate<ScenarioRun> tick = r -> {
                 fly.tick(ships.get(chasers).ship(r.context()).key(), ships.get(0).ship(r.context()).key(),
-                        r.elapsedTicks(), r::beat, r::note);
+                        r.elapsedTicks(), queued(r, ChaseStaging.BEAT_HOLD_TICKS, captions), r::note);
+                captions.due(r.elapsedTicks(), fly.over()).ifPresent(r::caption);
                 return fly.over();
-            }));
+            };
+            steps.add(staging(fly::readyToBoard, fly::over, fly::staging, tick, captions));
+            steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "aboard", "bring the player to the Helm",
+                    r -> board(r, player, bridge, fly.over(), fly.boarded(r.elapsedTicks()), captions)));
+            steps.add(running("fly the chase yourself", tick, fly::failure));
         } else {
             Hunt hunt = new Hunt(orders, kind, mode == Mode.QUARRY, names);
-            steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "aboard", "bring the player aboard",
-                    r -> bring(r, player, bridge, hunt.opening())));
-            steps.add(running("the chase, by itself", r -> {
+            java.util.function.Predicate<ScenarioRun> tick = r -> {
                 List<ShipKey> keys = new ArrayList<>();
                 for (int i = 0; i < chasers; i++) {
                     keys.add(ships.get(i).ship(r.context()).key());
                 }
-                hunt.tick(ships.get(chasers).ship(r.context()).key(), keys, r.elapsedTicks(), r::beat, r::note);
+                hunt.tick(ships.get(chasers).ship(r.context()).key(), keys, r.elapsedTicks(),
+                        queued(r, ChaseStaging.BEAT_HOLD_TICKS, captions), r::note);
+                captions.due(r.elapsedTicks(), hunt.over()).ifPresent(r::caption);
                 return hunt.over();
-            }));
+            };
+            steps.add(staging(hunt::readyToBoard, hunt::over, hunt::staging, tick, captions));
+            steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "aboard", "bring the player aboard",
+                    r -> board(r, player, bridge, hunt.over(), hunt.boarded(r.elapsedTicks(), r::note), captions)));
+            steps.add(running("the chase, by itself", tick, hunt::failure));
         }
         return steps;
     }
 
+    /**
+     * Each line the player is told goes to chat and the log, and to his client as a caption shown for {@code hold}
+     * ticks; the last words, and a ship left behind, are shown longer.
+     */
+    private static Consumer<String> told(ScenarioRun run, int hold) {
+        return line -> {
+            run.beat(line);
+            run.caption(ChaseStaging.caption(line, line.endsWith(OVER) ? ChaseStaging.END_HOLD_TICKS : hold));
+        };
+    }
+
+    /**
+     * Each line the player is told goes to chat and the log at once, and to his client as a caption through the
+     * run's queue, so that two told in one tick are both read ({@link CaptionQueue}).
+     */
+    private static Consumer<String> queued(ScenarioRun run, int hold, CaptionQueue captions) {
+        return line -> {
+            run.beat(line);
+            captions.tell(line, line.endsWith(OVER) ? ChaseStaging.END_HOLD_TICKS : hold, run.elapsedTicks());
+        };
+    }
+
+    /**
+     * The setup the player waits through before he is brought aboard: the chase is ticked as it will be, until every
+     * ship waits only to be sent (and in a chaser's chase the Kestrel is in warp), or the chase is already over.
+     */
+    private ScenarioStep staging(java.util.function.LongPredicate ready, java.util.function.BooleanSupplier over,
+            java.util.function.Supplier<String> state, java.util.function.Predicate<ScenarioRun> tick,
+            CaptionQueue captions) {
+        return ScenarioStep.of(ScenarioLifecycle.SETUP, "stage", "charge every drive before the player is aboard",
+                ChaseStaging.SETUP_TIMEOUT_TICKS + 20, r -> queued(r, ChaseStaging.SETUP_HOLD_TICKS, captions).accept(
+                        ChaseStaging.charging(mode)), r -> {
+                            tick.test(r);
+                            if (over.getAsBoolean()) {
+                                return StepOutcome.DONE;
+                            }
+                            if (ready.test(r.elapsedTicks())) {
+                                queued(r, ChaseStaging.SETUP_HOLD_TICKS, captions).accept(mode == Mode.QUARRY
+                                        ? ChaseStaging.readyToGo() : ChaseStaging.sheIsInWarp());
+                                return StepOutcome.DONE;
+                            }
+                            if (r.stepElapsedTicks() >= ChaseStaging.SETUP_TIMEOUT_TICKS) {
+                                r.note("CHASE-STAGE the setup took two minutes, so the player is brought aboard as it"
+                                        + " stands: " + state.get());
+                                return StepOutcome.DONE;
+                            }
+                            return StepOutcome.CONTINUE;
+                        }, r -> "the setup: " + state.get());
+    }
+
+    /** Brings him aboard with the words for it, unless the chase was over before he could be. */
+    private static void board(ScenarioRun run, CrewedShip aboard, Standing bridge, boolean over, String line,
+            CaptionQueue captions) {
+        if (over) {
+            return;
+        }
+        bring(run, aboard, bridge, line, captions);
+    }
+
+    /**
+     * How the running step ends once the chase is over: done when somebody broke in, failed with why when nobody did.
+     *
+     * @param failure why nobody broke in, empty when somebody did
+     * @return the step's outcome
+     */
+    static StepOutcome ended(Optional<String> failure) {
+        return failure.<StepOutcome>map(StepOutcome::fail).orElse(StepOutcome.DONE);
+    }
+
+    /**
+     * The shortest warp the Kestrel can fly and still be broken into, ticks: her 8 s lead, the chasers' spin-up, the
+     * Movie's 17 s of CLOSING from their first solve, the last of five tears' beats, and the 10 s they must be in
+     * before she is out, with a solve's second either side. The warp's own rules decide it; this only adds them up.
+     *
+     * @param kind how they go
+     * @return those ticks
+     */
+    static long chaseTripTicks(Warp.Kind kind) {
+        return HEAD_START_TICKS + WarpTuning.standard().spinUpTicks(kind) + ChaseBerths.APPROACH_TICKS
+                + ChaseBerths.beat(kind, ChaseBerths.MOST - 1) + SlipstreamSolve.JOIN_MIN_TICKS
+                + 2L * SlipstreamSolve.RESOLVE_TICKS;
+    }
+
+    /**
+     * @param kind how she goes
+     * @param laneMetres her lane's length
+     * @param secondsPerLightYear this server's pace
+     * @return her transit at {@link #QUARRY_FACTOR}, ticks, as her drive works it out
+     */
+    static double tripTicks(Warp.Kind kind, double laneMetres, double secondsPerLightYear) {
+        double ticks = 1000.0 / SlipstreamSolve.permillePerTick(laneMetres, QUARRY_FACTOR, kind, secondsPerLightYear);
+        return kind == Warp.Kind.NORMAL ? ticks : Math.max(WarpDriveModel.MIN_SHAPED_TRANSIT_TICKS, ticks);
+    }
+
+    /**
+     * A live test of 2026-12-30: at 1.5 s a light-year the Kestrel was at Alpha Centauri 22 s after she went,
+     * too soon for anyone to break in, and the chasers flew past her for nothing. When this server's pace leaves her
+     * too short a warp, the chase is not started, and says so with the setting that would make room.
+     *
+     * @param kind how they go
+     * @param laneMetres her lane's length
+     * @param secondsPerLightYear this server's pace
+     * @return why the chase cannot be flown here; empty when it can
+     */
+    static Optional<String> tooFast(Warp.Kind kind, double laneMetres, double secondsPerLightYear) {
+        double trip = tripTicks(kind, laneMetres, secondsPerLightYear);
+        long needed = chaseTripTicks(kind);
+        if (trip >= needed) {
+            return Optional.empty();
+        }
+        double least = Math.ceil(secondsPerLightYear * needed / trip * 10 - 1e-9) / 10;
+        return Optional.of(String.format(Locale.ROOT, "This server's warp is too fast for a chase: the %s would be at"
+                + " %s %d s after she goes to warp, and a break-in needs %d s of her warp (her %d s lead, the"
+                + " chasers' spin-up, %d s closing in, and %d s inside before she is out). seconds_per_light_year"
+                + " is %s; set it to at least %s in config/voidcraft-warp.properties (the default is 30), and start"
+                + " the chase again.", QUARRY, WarpScenario.Leg.FAR, Math.round(trip / 20), (needed + 19) / 20,
+                HEAD_START_TICKS / 20, ChaseBerths.APPROACH_TICKS / 20, SlipstreamSolve.JOIN_MIN_TICKS / 20,
+                plain(secondsPerLightYear), plain(least)));
+    }
+
+    private static String plain(double value) {
+        return value == Math.rint(value) ? Long.toString((long) value) : Double.toString(value);
+    }
+
+    /** The first step: this server's pace must leave the Kestrel a warp long enough to be broken into. */
+    private ScenarioStep pace() {
+        return ScenarioStep.of(ScenarioLifecycle.SETUP, "pace", "check this server's warp leaves time for a chase",
+                20, r -> { }, r -> {
+                    java.util.OptionalDouble lane = orders.laneMetres(WarpScenario.ORIGIN, WarpScenario.DESTINATION);
+                    java.util.OptionalDouble seconds = orders.secondsPerLightYear();
+                    if (lane.isEmpty() || seconds.isEmpty()) {
+                        r.note("CHASE-STAGE pace unknown: no lane length or no pace to judge by");
+                        return StepOutcome.DONE;
+                    }
+                    r.note("CHASE-STAGE pace secondsPerLightYear=" + plain(seconds.getAsDouble()) + " herTripTicks="
+                            + Math.round(tripTicks(kind, lane.getAsDouble(), seconds.getAsDouble()))
+                            + " neededTicks=" + chaseTripTicks(kind));
+                    Optional<String> refused = tooFast(kind, lane.getAsDouble(), seconds.getAsDouble());
+                    if (refused.isPresent()) {
+                        told(r, ChaseStaging.END_HOLD_TICKS).accept(refused.get());
+                        return StepOutcome.fail(refused.get());
+                    }
+                    return StepOutcome.DONE;
+                }, r -> "");
+    }
+
     /** The running step: done when the chase is over, so the run ends with the ships the player's. */
-    private static ScenarioStep running(String description, java.util.function.Predicate<ScenarioRun> tickOver) {
+    private static ScenarioStep running(String description, java.util.function.Predicate<ScenarioRun> tickOver,
+            java.util.function.Supplier<Optional<String>> failure) {
         return ScenarioStep.of(ScenarioLifecycle.RUNNING, "chase", description, HOLD_TICKS + 1, r -> { }, r -> {
             if (tickOver.test(r)) {
-                return StepOutcome.DONE;
+                return ended(failure.get());
             }
             return r.stepElapsedTicks() >= HOLD_TICKS ? StepOutcome.goTo("chase") : StepOutcome.CONTINUE;
         }, r -> "the chase; /voidcraftdev scenario stop takes the ships away");
@@ -336,7 +559,8 @@ public final class ChaseScenario implements ScenarioDefinition {
     }
 
     /** Puts the player on the bridge of the ship they ride, facing her bow, and tells them what comes. */
-    private static void bring(ScenarioRun run, CrewedShip aboard, BlockCell bridge, String line) {
+    private static void bring(ScenarioRun run, CrewedShip aboard, Standing bridge, String line,
+            CaptionQueue captions) {
         ScenarioContext ctx = run.context();
         if (ctx.request().player().isEmpty()) {
             run.note("no player to bring aboard: the chase runs by itself");
@@ -345,12 +569,13 @@ public final class ChaseScenario implements ScenarioDefinition {
         UUID player = ctx.request().player().orElseThrow();
         ScenarioShip ship = aboard.ship(ctx);
         ScenarioReadouts readouts = new ScenarioReadouts(ctx.systems());
-        WorldPoint stand = readouts.world(ship, ship.local(bridge)).orElseThrow(
+        ShipFrame frame = readouts.frame(ship).orElseThrow(
                 () -> new ScenarioException(ship.name() + " has no readable frame"));
-        WorldPoint bow = readouts.world(ship, ship.local(bridge.offset(0, 1, 60))).orElseThrow(
-                () -> new ScenarioException(ship.name() + " has no readable frame"));
-        WorldPoint feet = new WorldPoint(stand.x(), stand.y() - 0.5, stand.z());
-        ScenarioStage.ObserverSnapshot before = ctx.stage().boardPlayerAcross(player, SpaceDimension.KEY, feet, bow)
+        BlockCell at = ship.local(bridge.feet());
+        WorldPoint feet = frame.toWorld(new ModelPoint(at.x() + 0.5, at.y() + Standing.FEET_LIFT, at.z() + 0.5));
+        WorldPoint toward = frame.toWorld(ship.local(bridge.look()).centreInModel());
+        ScenarioStage.ObserverSnapshot before = ctx.stage().boardPlayerAcross(player, SpaceDimension.KEY, feet,
+                toward)
                 .orElseThrow(() -> new ScenarioException("the player has left"));
         ctx.resources().hold("the player, brought aboard", () -> {
             if (!ctx.stage().returnPlayerAcross(before)) {
@@ -358,7 +583,7 @@ public final class ChaseScenario implements ScenarioDefinition {
                         + " when they rejoin");
             }
         });
-        run.beat(line);
+        queued(run, ChaseStaging.ABOARD_HOLD_TICKS, captions).accept(line);
     }
 
     /** The Movie's beats ({@code wordsInv}), in the order they come. */
@@ -371,7 +596,7 @@ public final class ChaseScenario implements ScenarioDefinition {
      * @param quarryView whether the player is aboard the Kestrel
      * @param beat the beat
      * @param count how many chasers went, or (ALL_IN) are in
-     * @param seconds (CLOSING) seconds to the first tear
+     * @param seconds (CLOSING, BREAKING) seconds to the first tear
      * @return the line; empty when the beat is not told from that bridge
      */
     static String words(Warp.Kind kind, boolean quarryView, Beat beat, int count, int seconds) {
@@ -389,21 +614,29 @@ public final class ChaseScenario implements ScenarioDefinition {
                     case TRANSWARP -> many ? count + " tunnels chase her down." : "A second tunnel chases her down.";
                     case RIPTIDE -> many ? count + " ships come up like comets." : "A ship comes up like a comet.";
                 };
-                case AHEAD, FIRST_IN -> "";
+                case AHEAD -> "";
                 case CLOSING -> switch (kind) {
                     case NORMAL -> (many ? count + " VESSELS" : "VESSEL") + " CLOSING IN." + contact;
                     case TRANSWARP -> "SOMETHING IS CHASING US. Behind, and closing.";
                     case RIPTIDE -> (many ? count + " VESSELS" : "VESSEL") + " COMING ALONGSIDE.";
                 };
+                // Up to the tear the wall holds: the Movie says only that they close in, and how soon.
                 case BREAKING -> switch (kind) {
-                    case NORMAL -> "WARP BUBBLE BREACHED." + (many ? " In " + count + " places." : "");
+                    case NORMAL -> (many ? count + " VESSELS" : "VESSEL") + " CLOSING IN." + contact;
                     case TRANSWARP -> "TUNNEL WALL CRACKING. Another tunnel is boring in.";
                     case RIPTIDE -> "Your stream is pulling " + (many ? "them" : "it") + " in.";
                 };
-                case ALL_IN -> switch (kind) {
-                    case NORMAL -> many ? "They're all round you." : "They're right beside you.";
+                // The tear: the first of them is through the wall.
+                case FIRST_IN -> switch (kind) {
+                    case NORMAL -> "WARP BUBBLE BREACHED." + (many ? " In " + count + " places."
+                            : " Vessel in your bubble.");
                     case TRANSWARP -> (many ? count + " VESSELS" : "VESSEL") + " IN OUR TUNNEL.";
                     case RIPTIDE -> many ? count + " SHIPS IN OUR STREAM." : "IT'S IN OUR STREAM.";
+                };
+                case ALL_IN -> (many ? "They're all round you." : "They're right beside you.") + switch (kind) {
+                    case NORMAL -> "";
+                    case TRANSWARP -> " Nobody slowed down.";
+                    case RIPTIDE -> " All in one stream.";
                 };
             };
         }
@@ -442,6 +675,15 @@ public final class ChaseScenario implements ScenarioDefinition {
         };
     }
 
+    /** Her bubble, tunnel or stream, by the drive they go by. */
+    static String inside(Warp.Kind kind) {
+        return switch (kind) {
+            case NORMAL -> "bubble";
+            case TRANSWARP -> "tunnel";
+            case RIPTIDE -> "stream";
+        };
+    }
+
     /** Whether a chase failed because she outran it: she got away. */
     static boolean outran(Warp.Refusal why) {
         return why == Warp.Refusal.NOT_FASTER || why == Warp.Refusal.SHE_IS_FASTER
@@ -477,14 +719,25 @@ public final class ChaseScenario implements ScenarioDefinition {
         private final Map<Integer, Warp.ChaseJoin> was = new HashMap<>();
         private final Set<Integer> in = new LinkedHashSet<>();
         private final Map<Integer, String> failed = new LinkedHashMap<>();
+        /** Each chaser's latest solve that said she could not catch her, in her crew's words. */
+        private final Map<Integer, String> outrun = new HashMap<>();
+        /** Why nobody broke in, once that is the end; null while somebody may. */
+        private String failure;
         private final Set<Beat> told = new LinkedHashSet<>();
         private boolean factored;
         private boolean sent;
         private long herTransitAt = -1;
         private long firstPoised = -1;
         private long lastIn = -1;
+        /** When the tear's own words were told: his ship's, or on her bridge the first through her wall. */
+        private long tornAt = -1;
         private boolean dropped;
         private boolean over;
+        /** When the player was brought aboard (or would have been, with nobody to bring), -1 before. */
+        private long boardedAt = -1;
+        /** On the Kestrel's bridge: whether she has been sent, {@value ChaseStaging#GO_AFTER_BOARD_TICKS} after. */
+        private boolean herSent;
+        private boolean closingNoted;
 
         /**
          * @param orders how each ship is ordered
@@ -498,6 +751,8 @@ public final class ChaseScenario implements ScenarioDefinition {
             this.aboardQuarry = aboardQuarry;
             this.names = List.copyOf(names);
             this.quarry = new WarpScenario.Leg(orders, true, kind);
+            // On her bridge she waits, charged, for him to be brought aboard, and goes 5 s after.
+            quarry.holdForTheOthers(aboardQuarry);
             for (int i = 0; i < names.size(); i++) {
                 int index = i;
                 WarpScenario.Leg leg = new WarpScenario.Leg(orders, true, kind, ship -> orders.drive(ship.value()
@@ -507,15 +762,75 @@ public final class ChaseScenario implements ScenarioDefinition {
             }
         }
 
-        /** @return what the player is told when they are brought aboard */
-        String opening() {
-            int count = names.size();
-            return aboardQuarry
-                    ? "You have the " + QUARRY + "'s bridge. She goes to warp for " + WarpScenario.Leg.FAR + ", and "
-                            + (count == 1 ? "a ship chases" : count + " ships chase") + " her. Stay aboard."
-                    : "You have the Endeavour's bridge, behind the " + QUARRY + ". She goes to warp first; then "
-                            + (count == 1 ? "you go" : "all " + count + " of you go") + " after her. It all runs by"
-                            + " itself.";
+        /**
+         * Whether the player may be brought aboard now: on a chaser's bridge, the Kestrel has been in warp long enough
+         * that his ship goes {@value ChaseStaging#GO_AFTER_BOARD_TICKS} ticks after he is aboard without cutting her
+         * 8 s lead, and every chaser still in it waits only to be sent (or the first has waited half a minute for the
+         * rest); on hers, she and they wait only to be sent. True once it is over, so that the setup ends.
+         *
+         * @param now the run's clock, ticks
+         * @return whether he is brought aboard
+         */
+        boolean readyToBoard(long now) {
+            if (over) {
+                return true;
+            }
+            if (boardedAt >= 0) {
+                return true;
+            }
+            boolean chasersReady = true;
+            boolean anyPoised = false;
+            for (int i = 0; i < legs.size(); i++) {
+                if (!stayed.containsKey(i) && !went.contains(i)) {
+                    boolean poised = legs.get(i).poised();
+                    anyPoised |= poised;
+                    chasersReady &= poised;
+                }
+            }
+            boolean waited = anyPoised && firstPoised >= 0 && now - firstPoised >= WAIT_TICKS;
+            if (aboardQuarry) {
+                return quarry.poised() && (chasersReady || waited);
+            }
+            return herTransitAt >= 0 && now - herTransitAt >= HEAD_START_TICKS - ChaseStaging.GO_AFTER_BOARD_TICKS
+                    && (chasersReady || waited);
+        }
+
+        /**
+         * The player is brought aboard now (or nobody is, with the same timing): the chasers go no sooner than
+         * {@value ChaseStaging#GO_AFTER_BOARD_TICKS} ticks after, and on her bridge she goes then.
+         *
+         * @param now the run's clock, ticks
+         * @param note what only the log is told
+         * @return what he is told when he is brought aboard
+         */
+        String boarded(long now, Consumer<String> note) {
+            if (boardedAt < 0) {
+                boardedAt = now;
+            }
+            long goAt = aboardQuarry ? boardedAt + ChaseStaging.GO_AFTER_BOARD_TICKS
+                    : Math.max(herTransitAt < 0 ? boardedAt : herTransitAt + HEAD_START_TICKS,
+                            boardedAt + ChaseStaging.GO_AFTER_BOARD_TICKS);
+            int seconds = (int) ((goAt - boardedAt + 19) / 20);
+            note.accept("CHASE-STAGE boarded tick=" + boardedAt + " herTransit=" + herTransitAt + " goAt=" + goAt
+                    + " waitSeconds=" + seconds);
+            if (aboardQuarry) {
+                return ChaseStaging.aboardQuarry(kind, names, seconds);
+            }
+            // He is told she is in warp as he comes aboard, not before: he did not see her go.
+            told.add(Beat.HER_GOING);
+            return ChaseStaging.aboardChaser(kind, names.get(0), names.subList(1, names.size()), seconds);
+        }
+
+        /** @return how far the setup has got, for the step's diagnosis */
+        String staging() {
+            List<String> waiting = new ArrayList<>();
+            for (int i = 0; i < legs.size(); i++) {
+                if (!stayed.containsKey(i) && !went.contains(i) && !legs.get(i).poised()) {
+                    waiting.add(names.get(i));
+                }
+            }
+            return (herTransitAt < 0 ? "the " + QUARRY + " is not in warp yet" : "the " + QUARRY + " is in warp")
+                    + (waiting.isEmpty() ? "" : "; still charging: " + String.join(", ", waiting));
         }
 
         private void tell(Beat beat, int count, int seconds, Consumer<String> out) {
@@ -552,14 +867,25 @@ public final class ChaseScenario implements ScenarioDefinition {
                     line -> note.accept(QUARRY + ": " + line));
             if (!sent && (herNews == WarpAutopilot.News.CALLED_OFF || herNews == WarpAutopilot.News.GAVE_UP)) {
                 over = true;
-                beat.accept("The " + QUARRY + " never went to warp (" + (herNews == WarpAutopilot.News.GAVE_UP
-                        ? lower(quarry.gaveUp(hers)) : "her warp was called off") + "), so there is nobody to chase. "
+                String why = herNews == WarpAutopilot.News.GAVE_UP ? lower(quarry.gaveUp(hers))
+                        : "her warp was called off";
+                failure = "the " + QUARRY + " never went to warp (" + why + ")";
+                beat.accept("The " + QUARRY + " never went to warp (" + why + "), so there is nobody to chase. "
                         + OVER);
                 return;
             }
+            if (aboardQuarry && !herSent && boardedAt >= 0 && now - boardedAt >= ChaseStaging.GO_AFTER_BOARD_TICKS
+                    && quarry.poised()) {
+                herSent = true;
+                quarry.holdForTheOthers(false);
+                quarry.engage(kestrel, now, line -> note.accept(QUARRY + ": " + line));
+            }
             if (herTransitAt < 0 && hers.state() == Warp.State.TRANSIT) {
                 herTransitAt = now;
-                tell(Beat.HER_GOING, names.size(), 0, beat);
+                note.accept("CHASE-STAGE herTransit tick=" + now);
+                if (boardedAt >= 0) {
+                    tell(Beat.HER_GOING, names.size(), 0, beat);
+                }
             }
             for (int i = 0; i < legs.size(); i++) {
                 if (stayed.containsKey(i) || done.contains(i)) {
@@ -590,7 +916,7 @@ public final class ChaseScenario implements ScenarioDefinition {
             if (!sent) {
                 return;
             }
-            news(chasers, now, beat);
+            news(chasers, now, beat, note);
             if (lastIn >= 0 && !dropped && now - lastIn >= RIDE_TICKS && hers.state() == Warp.State.TRANSIT) {
                 dropped = true;
                 note.accept(QUARRY + ": drops out, 45 s after the last chaser is in: " + String.join(" / ",
@@ -642,8 +968,10 @@ public final class ChaseScenario implements ScenarioDefinition {
             }
             // Seen going: she is in warp 8 s before they go, and a chaser who went before her could never catch her.
             boolean headStart = herTransitAt >= 0 && now - herTransitAt >= HEAD_START_TICKS;
+            // And he is aboard 5 s before his ship goes: he sees her go from outside no more, but is told it.
+            boolean aboard = boardedAt >= 0 && now - boardedAt >= ChaseStaging.GO_AFTER_BOARD_TICKS;
             boolean all = poised.size() == running.size();
-            if (!headStart || poised.isEmpty() || !all && now - firstPoised < WAIT_TICKS) {
+            if (!headStart || !aboard || poised.isEmpty() || !all && now - firstPoised < WAIT_TICKS) {
                 return;
             }
             for (int i : running) {
@@ -654,6 +982,8 @@ public final class ChaseScenario implements ScenarioDefinition {
             }
             went.addAll(poised);
             sent = true;
+            note.accept("CHASE-STAGE go tick=" + now + " afterBoard=" + (now - boardedAt) + " afterHerTransit="
+                    + (now - herTransitAt) + " ships=" + poised.size());
             tell(Beat.GO, poised.size(), 0, beat);
             for (int i : poised) {
                 legs.get(i).holdForTheOthers(false);
@@ -662,7 +992,7 @@ public final class ChaseScenario implements ScenarioDefinition {
         }
 
         /** What the chasers' pursuits do, told once a beat for the group. */
-        private void news(List<ShipKey> chasers, long now, Consumer<String> beat) {
+        private void news(List<ShipKey> chasers, long now, Consumer<String> beat, Consumer<String> note) {
             int soonest = Integer.MAX_VALUE;
             for (int i : went) {
                 if (orders.progress(chasers.get(i)).state() == Warp.State.TRANSIT) {
@@ -674,20 +1004,39 @@ public final class ChaseScenario implements ScenarioDefinition {
                 }
             }
             if (soonest != Integer.MAX_VALUE) {
+                if (!closingNoted) {
+                    closingNoted = true;
+                    note.accept("CHASE-STAGE closing tick=" + now + " tearInTicks=" + soonest);
+                }
                 tell(Beat.CLOSING, went.size(), (Math.max(0, soonest) + 19) / 20, beat);
             }
+            int toTear = soonest == Integer.MAX_VALUE ? 0 : (Math.max(0, soonest) + 19) / 20;
             for (int i : went) {
                 Warp.ChaseJoin join = orders.chase(chasers.get(i));
+                Warp.Refusal outran = orders.chaseOutrun(chasers.get(i));
+                if (outran != Warp.Refusal.NONE) {
+                    outrun.put(i, outran.text());
+                } else if (join == Warp.ChaseJoin.PURSUING) {
+                    outrun.remove(i);
+                }
                 Warp.ChaseJoin before = was.getOrDefault(i, Warp.ChaseJoin.NONE);
                 if (join == before) {
                     continue;
                 }
                 was.put(i, join);
                 if (join == Warp.ChaseJoin.BREAKING_IN) {
-                    tell(Beat.BREAKING, went.size(), 0, beat);
+                    tell(Beat.BREAKING, went.size(), toTear, beat);
                 } else if (join == Warp.ChaseJoin.IN_BUBBLE) {
                     in.add(i);
-                    tell(Beat.FIRST_IN, 1, 0, beat);
+                    if (i == 0 && !aboardQuarry || aboardQuarry && in.size() == 1) {
+                        // His own ship's tear, or on her bridge the first through her wall.
+                        tell(Beat.FIRST_IN, aboardQuarry ? went.size() : 1, 0, beat);
+                        tornAt = now;
+                    } else if (went.size() > 1) {
+                        // The others are told by name as they come in.
+                        beat.accept(names.get(i) + " is in " + (aboardQuarry ? "your" : "her") + " "
+                                + inside(kind) + ".");
+                    }
                 } else if (join == Warp.ChaseJoin.FAILED && !failed.containsKey(i)) {
                     String why = orders.chaseWhy(chasers.get(i)).text();
                     failed.put(i, why);
@@ -696,6 +1045,9 @@ public final class ChaseScenario implements ScenarioDefinition {
             }
             if (lastIn < 0 && !in.isEmpty() && in.size() + failed.size() == went.size()) {
                 lastIn = now;
+            }
+            // Not in the tick of the tear itself: its words are read first, as the Movie holds them to all in.
+            if (lastIn >= 0 && (tornAt < 0 || now - tornAt >= TEAR_READ_TICKS)) {
                 tell(Beat.ALL_IN, in.size(), 0, beat);
             }
         }
@@ -704,12 +1056,15 @@ public final class ChaseScenario implements ScenarioDefinition {
         private void ending(Warp.Progress hers, List<ShipKey> chasers, Consumer<String> beat) {
             if (went.isEmpty()) {
                 over = true;
+                failure = "nobody went after the " + QUARRY + reasons(stayed);
                 beat.accept("Nobody went after the " + QUARRY + ". " + OVER);
                 return;
             }
             if (in.isEmpty() && failed.size() == went.size()) {
                 over = true;
-                beat.accept("Nobody caught the " + QUARRY + ": she flies on to " + WarpScenario.Leg.FAR + ". " + OVER);
+                failure = nobodyIn();
+                beat.accept("Nobody broke into the " + QUARRY + "'s " + inside(kind) + ": she " + (hers.state()
+                        .inWarp() ? "flies on to " : "is out of warp at ") + WarpScenario.Leg.FAR + ". " + OVER);
                 return;
             }
             if (hers.state().inWarp() || herTransitAt < 0) {
@@ -722,6 +1077,23 @@ public final class ChaseScenario implements ScenarioDefinition {
             }
             over = true;
             int count = in.size();
+            if (count == 0) {
+                // Nobody broke in: each chaser not told why yet is told now, the player's own first.
+                for (int i : went) {
+                    if (!failed.containsKey(i)) {
+                        String why = outrun.getOrDefault(i, "she was out of warp before you could break into her "
+                                + inside(kind));
+                        failed.put(i, why);
+                        beat.accept(names.get(i) + "'s chase came to nothing: " + why + ".");
+                    }
+                }
+                failure = nobodyIn();
+                beat.accept("Nobody broke into the " + QUARRY + "'s " + inside(kind) + ": she " + (dropped
+                        ? "dropped out of warp" : hers.dropCause() == Warp.DropCause.NONE ? "is out of warp at "
+                                + WarpScenario.Leg.FAR : "dropped out of warp (" + hers.dropCause() + ")")
+                        + ", and nobody comes out beside her. " + OVER);
+                return;
+            }
             String who = count == 0 ? "nobody comes" : count == went.size()
                     ? (count == 1 ? (aboardQuarry ? "the chaser comes" : "you come") : "all " + count + " come")
                     : count + " of " + went.size() + " come";
@@ -734,6 +1106,26 @@ public final class ChaseScenario implements ScenarioDefinition {
                             : "The " + QUARRY + " dropped out of warp (" + hers.dropCause() + "), and " + who
                                     + " out beside her.");
             beat.accept(out + " " + OVER);
+        }
+
+        /** Why nobody broke in, with each chaser's reason. */
+        private String nobodyIn() {
+            Map<Integer, String> each = new LinkedHashMap<>();
+            for (int i : went) {
+                each.put(i, failed.getOrDefault(i, outrun.getOrDefault(i, "no reason was given")));
+            }
+            return "nobody broke into the " + QUARRY + "'s " + inside(kind) + reasons(each);
+        }
+
+        private String reasons(Map<Integer, String> each) {
+            List<String> parts = new ArrayList<>();
+            each.forEach((i, why) -> parts.add(names.get(i) + ": " + why));
+            return parts.isEmpty() ? "" : " (" + String.join("; ", parts) + ")";
+        }
+
+        /** @return why nobody broke in, once that is how it ended; empty while somebody may, or somebody did */
+        Optional<String> failure() {
+            return Optional.ofNullable(failure);
         }
 
         /** @return whether the chase is over, and the ships are the player's */
@@ -749,10 +1141,8 @@ public final class ChaseScenario implements ScenarioDefinition {
      * {@code flyStep}). 45 s after he is in she drops out with him. Pure, but for the orders given.
      */
     static final class Fly {
-        /** What the player is told when he is brought to the Helm. */
-        static final String OPENING = "You have the Endeavour's Helm. The " + QUARRY + " goes to warp first, at factor "
-                + QUARRY_FACTOR + ". Your warp scanner reads her wake: on the Helm's chase page set your factor,"
-                + " order SLIPSTREAM on her and pick your side. The chase is yours.";
+        /** How long after she is in warp he is brought to the Helm, ticks: 1 s. */
+        static final int BOARD_AFTER_TRANSIT_TICKS = 20;
         /** What he is told once he is in her bubble: the Helm stays his (the master plan's section 9, step 5). */
         static final String INSIDE = "The Helm is yours in her bubble once you are through: fly and fight beside"
                 + " her, but keep within 1,500 m of her or you drop out of warp alone.";
@@ -765,6 +1155,8 @@ public final class ChaseScenario implements ScenarioDefinition {
         private final Warp.Kind kind;
         private final WarpScenario.Leg quarry;
         private boolean factored;
+        /** Why he did not get in, once that is the end. */
+        private String failure;
         private boolean wayGiven;
         private long signedAt = -SIGN_TICKS;
         private long herTransitAt = -1;
@@ -778,15 +1170,43 @@ public final class ChaseScenario implements ScenarioDefinition {
         private int caughtPermille;
         private boolean dropped;
         private boolean over;
+        private final String name;
+        private long boardedAt = -1;
 
         /**
          * @param orders how the ships are ordered
          * @param kind how every ship goes
+         * @param name his ship's name
          */
-        Fly(WarpScenario.Orders orders, Warp.Kind kind) {
+        Fly(WarpScenario.Orders orders, Warp.Kind kind, String name) {
             this.orders = Objects.requireNonNull(orders, "orders");
             this.kind = Objects.requireNonNull(kind, "kind");
+            this.name = Objects.requireNonNull(name, "name");
             this.quarry = new WarpScenario.Leg(orders, true, kind);
+        }
+
+        /**
+         * @param now the run's clock, ticks
+         * @return whether he is brought to the Helm now: she has been in warp a second, or it is over
+         */
+        boolean readyToBoard(long now) {
+            return over || boardedAt >= 0 || herTransitAt >= 0 && now - herTransitAt >= BOARD_AFTER_TRANSIT_TICKS;
+        }
+
+        /**
+         * @param now the run's clock, ticks
+         * @return what he is told when he is brought to the Helm
+         */
+        String boarded(long now) {
+            if (boardedAt < 0) {
+                boardedAt = now;
+            }
+            return ChaseStaging.aboardHelm(name, QUARRY_FACTOR);
+        }
+
+        /** @return how far the setup has got, for the step's diagnosis */
+        String staging() {
+            return herTransitAt < 0 ? "the " + QUARRY + " is not in warp yet" : "the " + QUARRY + " is in warp";
         }
 
         /**
@@ -814,6 +1234,7 @@ public final class ChaseScenario implements ScenarioDefinition {
             if (herTransitAt < 0 && (herNews == WarpAutopilot.News.CALLED_OFF
                     || herNews == WarpAutopilot.News.GAVE_UP)) {
                 over = true;
+                failure = "the " + QUARRY + " never went to warp";
                 beat.accept("The " + QUARRY + " never went to warp, so there is nobody to chase. " + OVER);
                 return;
             }
@@ -827,8 +1248,11 @@ public final class ChaseScenario implements ScenarioDefinition {
             readiness(his, mine, now, note);
             if (herTransitAt < 0 && hers.state() == Warp.State.TRANSIT) {
                 herTransitAt = now;
-                beat.accept("The " + QUARRY + " is in warp, at factor " + hers.factor() + ". You can catch her:"
-                        + " your warp has to be faster than hers.");
+                note.accept("CHASE-STAGE herTransit tick=" + now);
+                if (boardedAt >= 0) {
+                    beat.accept("The " + QUARRY + " is in warp, at factor " + hers.factor() + ". You can catch her:"
+                            + " your warp has to be faster than hers.");
+                }
             }
             Warp.ChaseJoin join = orders.chase(his);
             boolean chasing = join == Warp.ChaseJoin.PURSUING || join == Warp.ChaseJoin.BREAKING_IN;
@@ -849,6 +1273,8 @@ public final class ChaseScenario implements ScenarioDefinition {
                         Warp.Refusal why = orders.chaseWhy(his);
                         if (outran(why) && hers.state().inWarp()) {
                             over = true;
+                            failure = "she got away: " + why.text() + "; she reaches " + WarpScenario.Leg.FAR
+                                    + " first";
                             beat.accept("She pulls away. Her warp " + hers.factor() + ". Yours " + mine.factor()
                                     + ".");
                             beat.accept("She got away: she reaches " + WarpScenario.Leg.FAR + " first. " + OVER);
@@ -868,6 +1294,7 @@ public final class ChaseScenario implements ScenarioDefinition {
             if (herTransitAt >= 0 && !hers.state().inWarp()) {
                 if (inAt < 0) {
                     over = true;
+                    failure = "she got away: she reached " + WarpScenario.Leg.FAR + " first";
                     beat.accept("She got away: she reached " + WarpScenario.Leg.FAR + " first. " + OVER);
                 } else if (!mine.state().inWarp()) {
                     over = true;
@@ -920,6 +1347,11 @@ public final class ChaseScenario implements ScenarioDefinition {
                 fasterTold = pair;
                 beat.accept("Go faster! Her warp " + hers.factor() + ". Yours " + mine.factor() + ".");
             }
+        }
+
+        /** @return why he did not get in, once that is how it ended; empty while he may, or once he did */
+        Optional<String> failure() {
+            return Optional.ofNullable(failure);
         }
 
         /** @return whether the chase is over, and the ships are the player's */

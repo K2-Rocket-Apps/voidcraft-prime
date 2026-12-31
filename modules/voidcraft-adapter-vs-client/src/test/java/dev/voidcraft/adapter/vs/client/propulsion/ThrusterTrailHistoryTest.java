@@ -16,7 +16,7 @@ class ThrusterTrailHistoryTest {
             ModelPoint.ORIGIN, new ModelVector(0, 0, 1), ActuatorClass.MAIN_ENGINE, 1, false);
 
     @Test
-    void movingAndTurningLeaveFixedWorldPointsThatFadeAfterTheBurnEnds() {
+    void movingAndTurningLeaveFixedWorldPointsUntilTheBurnEnds() {
         ThrusterTrailHistory history = new ThrusterTrailHistory();
         history.advance(1, List.of(source(0, 0)));
         history.advance(2, List.of(source(4, 0)));
@@ -29,8 +29,41 @@ class ThrusterTrailHistoryTest {
         assertEquals(4, points.get(2).z());
 
         history.advance(4, List.of());
-        assertEquals(3, history.snapshot(4).get(0).points().size());
-        assertTrue(history.snapshot(4 + ThrusterTrailHistory.MAX_AGE_TICKS).isEmpty());
+        assertTrue(history.snapshot(4).isEmpty(), "a cut engine's wake goes dark with it");
+    }
+
+    @Test
+    void aWakeOfAnEngineStillBurningFadesByItsAge() {
+        ThrusterTrailHistory history = new ThrusterTrailHistory();
+        history.advance(1, List.of(source(0, 0)));
+        history.advance(2, List.of(source(4, 0)));
+        assertTrue(history.snapshot(2 + ThrusterTrailHistory.MAX_AGE_TICKS).isEmpty());
+    }
+
+    @Test
+    void cuttingOneShipLeavesTheWakeOfAnother() {
+        ThrusterTrailHistory history = new ThrusterTrailHistory();
+        var other = new ThrusterTrailHistory.Source(8, ModelPoint.ORIGIN, BURN,
+                new ThrusterTrailHistory.WorldPoint(0, 0, 50));
+        history.advance(1, List.of(source(0, 0), other));
+        history.advance(2, List.of(other));
+        assertEquals(1, history.snapshot(2).size());
+        assertEquals(8, history.snapshot(2).get(0).shipId());
+    }
+
+    @Test
+    void anEngineThatBurnsBeyondTheTrackCapKeepsTheWakeItHas() {
+        ThrusterTrailHistory history = new ThrusterTrailHistory();
+        history.advance(1, List.of(source(0, 0)));
+        var crowd = new java.util.ArrayList<ThrusterTrailHistory.Source>();
+        for (int ship = 100; ship < 100 + ThrusterTrailHistory.MAX_TRACKS - 1; ship++) {
+            crowd.add(new ThrusterTrailHistory.Source(ship, ModelPoint.ORIGIN, BURN,
+                    new ThrusterTrailHistory.WorldPoint(0, 0, ship)));
+        }
+        crowd.add(crowd.get(0));
+        crowd.add(source(1, 0));
+        history.advance(2, crowd);
+        assertTrue(history.snapshot(2).stream().anyMatch(trail -> trail.shipId() == 7), "dimmer, but not cut");
     }
 
     @Test
@@ -54,7 +87,7 @@ class ThrusterTrailHistoryTest {
         history.advance(10, List.of(source(34, 0)));
         var quads = ThrusterWakeGeometry.build(history.snapshot(10).get(0),
                 10, ThrusterPlumeGeometry.ORIGIN);
-        assertEquals(8, quads.size(), "only the two real burning spans contribute");
+        assertEquals(4, quads.size(), "only the new burn's span is left");
     }
 
     @Test

@@ -43,13 +43,18 @@ final class SpaceTextures {
     static final int BACKDROP_WIDTH = 2048;
     static final int BACKDROP_HEIGHT = 1024;
 
+    /** Painted by this many threads: whole it takes one thread three seconds, too long after an arrival. */
+    private static final int BACKDROP_STRIPS = 4;
+
     /** The most body atlases kept; a sky holds at most a few dozen stars, planets and moons. */
     private static final int MAX_BODIES = 48;
 
     private static CompletableFuture<int[]> backdropPainting;
     private static boolean paintingColorSafe;
+    private static GalaxyBackdrop.Sky paintingSky;
     private static DynamicTexture backdrop;
     private static boolean backdropColorSafe;
+    private static GalaxyBackdrop.Sky backdropSky;
     private static boolean backdropFailed;
     private static final Map<CelestialKey, Atlas> BODIES = new HashMap<>();
     private static final Map<CelestialKey, CompletableFuture<int[]>> PAINTING = new HashMap<>();
@@ -71,19 +76,27 @@ final class SpaceTextures {
     }
 
     /**
+     * @param sky the galaxy the viewer stands in (ADR-0194)
      * @param colorSafe whether the backdrop should use the colour-safe palette
-     * @return the backdrop's texture id, once a painting is ready; the previous palette's picture is shown while
-     *     the new one paints
+     * @return the backdrop's texture id, once a painting is ready; the previous galaxy's or palette's picture is
+     *     shown while the new one paints
      */
-    static Optional<Integer> backdrop(boolean colorSafe) {
+    static Optional<Integer> backdrop(GalaxyBackdrop.Sky sky, boolean colorSafe) {
         if (backdropFailed) {
             return Optional.empty();
         }
-        boolean current = backdrop != null && backdropColorSafe == colorSafe;
-        if (!current && (backdropPainting == null || paintingColorSafe != colorSafe)) {
+        boolean current = backdrop != null && backdropColorSafe == colorSafe && backdropSky == sky;
+        if (!current && (backdropPainting == null || paintingColorSafe != colorSafe || paintingSky != sky)) {
             paintingColorSafe = colorSafe;
-            backdropPainting = CompletableFuture.supplyAsync(
-                    () -> GalaxyBackdrop.paint(BACKDROP_WIDTH, BACKDROP_HEIGHT, colorSafe), Util.backgroundExecutor());
+            paintingSky = sky;
+            int[] pixels = new int[BACKDROP_WIDTH * BACKDROP_HEIGHT];
+            CompletableFuture<?>[] strips = new CompletableFuture<?>[BACKDROP_STRIPS];
+            for (int i = 0; i < BACKDROP_STRIPS; i++) {
+                int part = i;
+                strips[i] = CompletableFuture.runAsync(() -> GalaxyBackdrop.paintStrip(sky, BACKDROP_WIDTH,
+                        BACKDROP_HEIGHT, colorSafe, part, BACKDROP_STRIPS, pixels), Util.backgroundExecutor());
+            }
+            backdropPainting = CompletableFuture.allOf(strips).thenApply(ignored -> pixels);
         }
         if (backdropPainting != null && backdropPainting.isDone()) {
             CompletableFuture<int[]> done = backdropPainting;
@@ -99,6 +112,7 @@ final class SpaceTextures {
             }
             backdrop = upload(done.join(), BACKDROP_WIDTH, BACKDROP_HEIGHT, true);
             backdropColorSafe = paintingColorSafe;
+            backdropSky = paintingSky;
         }
         return backdrop == null ? Optional.empty() : Optional.of(backdrop.getId());
     }
