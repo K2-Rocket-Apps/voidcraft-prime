@@ -12,7 +12,9 @@ import dev.voidcraft.client.tactical.holo.HoloLayout.Box;
 import dev.voidcraft.client.tactical.holo.WeaponFamily;
 import dev.voidcraft.contract.sensor.ContactProjection;
 import dev.voidcraft.contract.sensor.HullSilhouetteProjection;
+import dev.voidcraft.model.firecontrol.FireMount;
 import dev.voidcraft.model.firecontrol.FireOutcome;
+import dev.voidcraft.model.firecontrol.FireResult;
 import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.targeting.AimSpec;
 import dev.voidcraft.model.targeting.TargetGroup;
@@ -101,7 +103,7 @@ final class BridgeTable {
     private TacticalOwnBlocks ownBlocks;
     private final TacticalMarks marks = new TacticalMarks();
     private final long[] found = new long[144];
-    private dev.voidcraft.model.firecontrol.FireResult lastResult;
+    private FireResult lastResult;
 
     double slice() {
         return slice;
@@ -257,7 +259,6 @@ final class BridgeTable {
     }
     private double spin, yaw, pitch, zoom, lift, slice = 1, glass;
     private double tableLight = .85;
-    private boolean flashHull;
     private dev.voidcraft.model.space.ModelVector struck;
     private final double[] ends = new double[4], starts = new double[4];
 
@@ -509,7 +510,7 @@ final class BridgeTable {
     }
 
     // The rise shares the depth of the assembled cells. Width is in table units on either side of the ray.
-    private void light(BufferBuilder buffer, double x, double y, double z, double u, double v, double w,
+    void light(BufferBuilder buffer, double x, double y, double z, double u, double v, double w,
             double width, int tint, double alpha) {
         if (alpha < .004 || !project(x, y, z, starts) || !project(u, v, w, ends)) {
             return;
@@ -525,6 +526,16 @@ final class BridgeTable {
             double d = (i == 0 || i == 3 ? width : -width) * p[3] / length;
             HoloDraw.vertex(buffer, p[0] - dy * d, p[1] + dx * d, p[2], colour);
         }
+    }
+
+    void glow(BufferBuilder buffer, double x, double y, double z, double radius, int tint, double alpha) {
+        if (alpha * g.p.alpha < .004 || !project(x, y, z, starts)) {
+            return;
+        }
+        double w = radius * starts[3];
+        // A negative depth tags a round light in the same batch as the rays.
+        HoloDraw.quad(buffer, starts[0] - w, starts[1] - w, starts[0] + w, starts[1] + w,
+                -starts[2], HoloDraw.argb(alpha * g.p.alpha, tint));
     }
 
     private void lights(boolean depth, java.util.function.Consumer<BufferBuilder> draw) {
@@ -563,13 +574,8 @@ final class BridgeTable {
                 double q = rnd(i * 5 + 2) * 6.283 + g.time * .05;
                 double r = (.15 + .85 * rnd(i * 5 + 3)) * radius;
                 double h = moteHeight(i, g.time);
-                double alpha = .55 * Math.sin(h * 3.1416) * g.p.alpha;
-                if (alpha >= .004 && project(Math.cos(q) * r, floor + h * 1.05 * radius, Math.sin(q) * r, starts)) {
-                    double w = .014 * radius * starts[3];
-                    // A negative depth tags a round light in the same batch as the rays.
-                    HoloDraw.quad(buffer, starts[0] - w, starts[1] - w, starts[0] + w, starts[1] + w,
-                            -starts[2], HoloDraw.argb(alpha, 0x9febff));
-                }
+                glow(buffer, Math.cos(q) * r, floor + h * 1.05 * radius, Math.sin(q) * r,
+                        .014 * radius, 0x9febff, .55 * Math.sin(h * 3.1416));
             }
             if (progress < 1 && ring != null) {
                 sparks(buffer, progress, floor, radius, ring);
@@ -726,7 +732,6 @@ final class BridgeTable {
             targetWaves.clear();
             strikeAt = -10000;
             struck = null;
-            flashHull = false;
             lastResult = f.latest.orElse(null);
             yaw = .45;
             pitch = .95;
@@ -811,20 +816,32 @@ final class BridgeTable {
         f.tableCamera = camera;
         f.tableMesh = surface.mesh;
         f.cutHeight = high;
+        var report = own ? null : TargetDesk.contact(f);
+        boolean fresh = report != null && !f.foreignTarget && TacticalReveal.current(token,
+                report.token().value(), report.state(), report.ageTicks(), f.reportHeldTicks);
+        Presence presence = fresh ? f.target.readings().shield().presence() : Presence.UNKNOWN;
+        if (!own && !fresh) {
+            strikeAt = -10000;
+            struck = null;
+        }
+        if (presence == Presence.UNKNOWN) {
+            targetWaves.clear();
+        }
         f.latest.ifPresent(result -> {
             if (!result.equals(lastResult)) {
                 lastResult = result;
-                if (!own && result.contact().filter(t -> t.value() == token).isPresent()) {
+                if (fresh && result.contact().filter(t -> t.value() == token).isPresent()) {
                     switch (result.outcome()) {
                         case HIT_SHIELD, HIT_HULL -> {
-                            flashHull = result.blocksDamaged() > 0 || result.blocksDestroyed() > 0;
                             struck = result.face().map(face -> face.outwardAxis()).orElse(null);
                             strikeAt = f.nowMs;
-                            if (struck != null && result.outcome() == FireOutcome.HIT_SHIELD) {
+                            if (struck != null && presence != Presence.UNKNOWN
+                                    && (result.outcome() == FireOutcome.HIT_SHIELD || result.absorbed() > 0)) {
                                 if (targetWaves.size() == IMPACTS.length) {
                                     targetWaves.remove(0);
                                 }
-                                targetWaves.add(new TacticalWaves.Hit(struck.x(), struck.y(), struck.z(), strikeAt));
+                                targetWaves.add(new TacticalWaves.Hit(struck.x(), struck.y(), struck.z(), strikeAt,
+                                        beamTint(f, result), result.absorbed()));
                             }
                         }
                         default -> { }
@@ -843,7 +860,7 @@ final class BridgeTable {
         surface.illuminate(own, shields, screen.tab, TargetDesk.aim(f), (f.nowMs - screen.focusAt) * .001,
                 dt, still);
         boolean depth = surface.render(g, camera, build, high, glass, wave,
-                calm ? 0 : own ? Math.max(0, 1 - since * 3) * .6 : flashHull ? Math.exp(-since * 6) : 0,
+                calm ? 0 : own ? Math.max(0, 1 - since * 3) * .6 : TacticalImpacts.flash(since),
                 centreX, centreY, own ? shields ? blend(0x4a90b8, shieldTint(), .25)
                         : 0x4c84b0 : 0x3c8fb4, own, dim, outOfFight ? .25
                                 * (calm || Math.sin(g.time * 17) > .2 ? 1 : .3) : 1);
@@ -858,10 +875,21 @@ final class BridgeTable {
             components.reset();
             partDepth = depth && BridgePrograms.PARTS.shader() != null && BridgePrograms.PARTS_BACK.shader() != null;
             if (build >= 1 && target != null) {
-                impacts.observe(parts, f.nowMs);
+                if (fresh) {
+                    boolean direct = since >= 0 && since < .3 && lastResult != null
+                            && lastResult.outcome() == FireOutcome.HIT_HULL && lastResult.componentsHit() > 0
+                            && lastResult.contact().filter(t -> t.value() == token).isPresent();
+                    impacts.observe(parts, f.nowMs, direct ? struck : null);
+                } else {
+                    impacts.reset();
+                }
                 markers(screen, target.silhouette(), parts, high);
-                impacts.draw(g, camera, target.silhouette(), high, surface.radius,
-                        slice >= .99 ? struck : null, since, lastResult);
+                boolean waveVisible = slice >= .99 && !targetWaves.isEmpty()
+                        && f.nowMs - targetWaves.get(targetWaves.size() - 1).atMs() < 1000;
+                if (!calm && (waveVisible || impacts.count() > 0)) {
+                    lights(depth, buffer -> impacts.draw(this, buffer, f.nowMs, target.silhouette(), high,
+                            surface.radius, waveVisible ? targetWaves : List.of()));
+                }
             } else if (own && !shields) {
                 g.pass(BridgePrograms.GLASS);
                 barrels.observe(f.ship.orElse(-1L), f.nowMs);
@@ -901,21 +929,15 @@ final class BridgeTable {
                 charged = bank != null;
                 bubble += ((shields ? .85 : .16) - bubble) * (still || changed ? 1 : 1 - Math.exp(-6 * dt));
             } else {
-                var report = TargetDesk.contact(f);
-                boolean fresh = report != null && !f.foreignTarget && TacticalReveal.current(token,
-                        report.token().value(), report.state(), report.ageTicks(), f.reportHeldTicks);
                 if (fresh && target != null) {
                     scan(f, report, target.silhouette(), inventory != previous, depth, scale);
                 } else {
                     discovery.clear();
                 }
-                Presence presence = fresh ? f.target.readings().shield().presence() : Presence.UNKNOWN;
                 charged = presence == Presence.RAISED;
                 bubble = targetGlow(presence, aimed || screen.tab == 1 || screen.tab == 3, bubble, dt,
                         still || changed || age <= 1.8);
-                if (presence == Presence.UNKNOWN) {
-                    targetWaves.clear();
-                } else if (!charged) {
+                if (presence == Presence.NONE_DETECTED) {
                     fading = bubble >= .02 || !calm && !targetWaves.isEmpty()
                             && f.nowMs - targetWaves.get(targetWaves.size() - 1).atMs() < 2000;
                 }
@@ -948,6 +970,20 @@ final class BridgeTable {
                 TacticalSurface.clearDepth();
             }
         }
+    }
+
+    private static int beamTint(TacticalHoloFrame frame, FireResult result) {
+        if (result.mount() == FireMount.LAUNCHER) {
+            return BridgeIcon.tint(WeaponFamily.TUBES);
+        }
+        if (frame.readiness.isPresent()) {
+            for (var mount : frame.readiness.get().weapons()) {
+                if (mount.slot() == result.slot()) {
+                    return BridgeIcon.tint(WeaponFamily.of(mount.kind()));
+                }
+            }
+        }
+        return 0x9fd8ff;
     }
 
     static double targetGlow(Presence presence, boolean dim, double previous, double dt, boolean reset) {

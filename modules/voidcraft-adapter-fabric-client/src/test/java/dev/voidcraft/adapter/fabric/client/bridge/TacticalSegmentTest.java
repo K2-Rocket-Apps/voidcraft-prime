@@ -18,12 +18,80 @@ import dev.voidcraft.model.sensor.DisclosedValue;
 import dev.voidcraft.model.sensor.Provenance;
 import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.sensor.SubsystemClass;
+import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.station.CommandDomain;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class TacticalSegmentTest {
+    @Test
+    void targetFlashFallsLinearlyToZeroInFourTenthsOfASecond() {
+        assertEquals(0, TacticalImpacts.flash(-.001));
+        assertEquals(.9, TacticalImpacts.flash(0), 1e-9);
+        assertEquals(.45, TacticalImpacts.flash(.2), 1e-9);
+        assertEquals(0, TacticalImpacts.flash(.4));
+        assertEquals(0, TacticalImpacts.flash(3));
+    }
+
+    @Test
+    void aLargeVolleyKeepsTheLastFortyBurstsAndExpiresThemWithoutAnotherHealthReport() {
+        var hits = new TacticalImpacts();
+        var cell = new DisclosedValue.Vector(4, 3, 2, 1);
+        var kind = SubsystemClass.WEAPON;
+        for (int i = 0; i <= 48; i++) {
+            hits.observe(List.of(new TargetDesk.Part(0, kind, 100 - i, cell)), 100 + i, null);
+        }
+        assertEquals(40, hits.count());
+        assertEquals(109, hits.burst(0).at());
+        assertEquals(148, hits.burst(39).at());
+        hits.observe(List.of(new TargetDesk.Part(0, kind, 52, cell)), 2349, null);
+        assertEquals(0, hits.count());
+    }
+
+    @Test
+    void consecutiveImpactsKeepTheirOwnBearingAndLifetimeUntilTheCellIsWithdrawn() {
+        var hits = new TacticalImpacts();
+        var cell = new DisclosedValue.Vector(4, 3, 2, 1);
+        var kind = SubsystemClass.WEAPON;
+        var bow = new ModelVector(0, 0, 1);
+        var port = new ModelVector(1, 0, 0);
+        hits.observe(List.of(new TargetDesk.Part(0, kind, 100, cell)), 100, null);
+        hits.observe(List.of(new TargetDesk.Part(0, kind, 70, cell)), 150, bow);
+        hits.observe(List.of(new TargetDesk.Part(0, kind, 0, cell)), 230, port);
+        assertEquals(2, hits.count());
+        assertEquals(bow, hits.burst(0).face());
+        assertFalse(hits.burst(0).dead());
+        assertEquals(port, hits.burst(1).face());
+        assertTrue(hits.burst(1).dead());
+        assertTrue(hits.hot(0, 369));
+        assertFalse(hits.hot(0, 370));
+        hits.observe(List.of(new TargetDesk.Part(0, kind, 0, cell)), 2351, null);
+        assertEquals(1, hits.count());
+        assertEquals(port, hits.burst(0).face());
+        hits.observe(List.of(), 2352, null);
+        assertEquals(0, hits.count());
+        assertFalse(hits.recent(0, 2352, 3000));
+    }
+
+    @Test
+    void repairsAndChangesOfIdentityCannotCreateOrRetainCinders() {
+        var hits = new TacticalImpacts();
+        var first = new DisclosedValue.Vector(1, 2, 3, 1);
+        var second = new DisclosedValue.Vector(1, 2, 4, 1);
+        var kind = SubsystemClass.POWER_PLANT;
+        hits.observe(List.of(new TargetDesk.Part(0, kind, 85, first)), 100, null);
+        hits.observe(List.of(new TargetDesk.Part(0, kind, 75, second)), 110, null);
+        assertEquals(0, hits.count());
+        hits.observe(List.of(new TargetDesk.Part(0, kind, 55, second)), 120, null);
+        assertEquals(1, hits.count());
+        hits.observe(List.of(new TargetDesk.Part(0, kind, 80, second)), 130, null);
+        assertEquals(0, hits.count());
+        hits.observe(List.of(new TargetDesk.Part(0, kind, -1, second)), 140, null);
+        hits.observe(List.of(new TargetDesk.Part(0, kind, 40, second)), 150, null);
+        assertEquals(0, hits.count());
+    }
+
     @Test
     void incomingRingFitsThePickedShellAndDropsItWhenTheReportExpires() {
         var token = new ContactToken(5);

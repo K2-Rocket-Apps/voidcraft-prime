@@ -8,7 +8,11 @@ import java.util.List;
 /** Only the seated ship's committed shield strikes. Six slots match the bridge shader. */
 final class TacticalWaves {
     static final long LIFETIME_MS = 2200;
-    record Hit(double dx, double dy, double dz, long atMs) { }
+    record Hit(double dx, double dy, double dz, long atMs, int tint, int absorbed) {
+        Hit(double dx, double dy, double dz, long atMs) {
+            this(dx, dy, dz, atMs, 0x9fd8ff, 0);
+        }
+    }
 
     private final List<Hit> hits = new ArrayList<>(6);
     private long owner = -1;

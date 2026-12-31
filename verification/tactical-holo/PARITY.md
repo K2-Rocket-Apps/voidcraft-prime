@@ -687,6 +687,18 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
 
 ## Current handover
 
+- [ ] Capture two impacts on the same cell inside 300 ms, a collapsing
+      shield, a destroyed part and a repaired or withdrawn cell. Compare
+      beam colour, overlapping sparks, occlusion, the 28-segment ring and
+      the 400 ms linear hull flash against Model.hits and Sim.land.
+      The table uses the reported shield face and absorbed energy where
+      available. A health drop without an associated bearing has no
+      directional bias. Mount colours fall back to ice blue if the slot
+      is absent from readiness. No shot direction is inferred from a
+      selected part. Source calculations matched 65,010 cinder coordinates
+      and 7,840 ring samples. Run TacticalSegmentTest and TacticalWavesTest
+      and inspect the live and slow-motion footage before accepting.
+
 - [ ] Compare the new table scale from selection through the last shield
       ripple. Check a tall hull and the original escort on TARGET, GUNS and
       SHIELDS. Confirm the ring and hull agree as the new contact arrives.
