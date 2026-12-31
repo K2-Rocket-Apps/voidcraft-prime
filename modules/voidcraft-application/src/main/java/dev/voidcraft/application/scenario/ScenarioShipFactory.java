@@ -1,5 +1,6 @@
 package dev.voidcraft.application.scenario;
 
+import dev.voidcraft.model.hull.HoldOwner;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.DimensionKey;
 import java.util.Optional;
@@ -40,10 +41,11 @@ public interface ScenarioShipFactory {
 
     /**
      * @param ship a ship
+     * @param owner the subsystem changing its own hold
      * @param still whether the engine holds her still (not moved by gravity, contact or thrust)
      * @return whether the engine still had her
      */
-    boolean holdStill(ShipKey ship, boolean still);
+    boolean holdStill(ShipKey ship, HoldOwner owner, boolean still);
 
     /**
      * Deletes an engine ship by its unique engine id.

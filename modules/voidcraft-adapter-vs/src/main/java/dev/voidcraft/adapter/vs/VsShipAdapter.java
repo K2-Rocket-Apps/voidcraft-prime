@@ -42,6 +42,8 @@ import dev.voidcraft.model.fault.ShipApiContractViolation;
 import dev.voidcraft.model.fault.ShipFault;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.helm.DimensionGravity;
+import dev.voidcraft.model.hull.HoldOwner;
+import dev.voidcraft.model.hull.ShipHolds;
 import dev.voidcraft.model.physics.ActuatorFrame;
 import dev.voidcraft.model.physics.ActuatorGeneration;
 import dev.voidcraft.model.physics.FlightProbeSample;
@@ -622,6 +624,7 @@ public final class VsShipAdapter {
     /** The fence each developer relocation holds, by ship; server thread only. */
     private final Map<ShipKey, dev.voidcraft.model.planet.PlanetTransfer.Id> developerRelocations = new HashMap<>();
     /** ADR-0170 Amendment 1: hulls held still for their crew, and the velocity each had when she was held. */
+    private final ShipHolds holds = new ShipHolds();
     private final Map<ShipKey, Vector3d[]> crewHolds = new HashMap<>();
     private long developerRelocationSequence;
 
@@ -683,20 +686,28 @@ public final class VsShipAdapter {
      * setStatic} is on the public {@code ServerShip} API: a static body is not moved by gravity, contact or force.
      *
      * @param ship the ship
+     * @param owner the subsystem changing its own hold
      * @param still whether to hold her
      * @return whether the engine has that ship loaded
      */
-    public boolean holdStill(ShipKey ship, boolean still) {
+    public boolean holdStill(ShipKey ship, HoldOwner owner, boolean still) {
         VsShipRecord record = byKey.get(ship);
         if (record == null) {
             return false;
         }
-        LoadedServerShip engine = engineShipOf(record);
+        // The assembler can hold a plate before its first physics frame. Travel requires a loaded ship.
+        ServerShipWorld world = serverShipWorld();
+        if (world == null) {
+            return false;
+        }
+        ServerShip engine = owner == HoldOwner.TRAVEL || owner == HoldOwner.CREW
+                ? engineShipOf(record) : world.getAllShips().getById(record.engineId());
         if (engine == null) {
             return false;
         }
-        if (engine.isStatic() != still) {
-            engine.setStatic(still);
+        boolean held = holds.set(ship, owner, still);
+        if (engine.isStatic() != held) {
+            engine.setStatic(held);
         }
         return true;
     }
@@ -776,13 +787,13 @@ public final class VsShipAdapter {
                         new Vector3d(engine.getAngularVelocity())});
             }
             boolean stopped = teleportInPlace(record, engine, WorldVector.ZERO, WorldVector.ZERO);
-            engine.setStatic(true);
+            engine.setStatic(holds.set(ship, HoldOwner.CREW, true));
             LOGGER.info("planet crew hold ship={} held at rest={} velocity={} omega={}", ship, stopped,
                     crewHolds.get(ship)[0], crewHolds.get(ship)[1]);
             return true;
         }
         Vector3d[] held = crewHolds.remove(ship);
-        engine.setStatic(false);
+        engine.setStatic(holds.set(ship, HoldOwner.CREW, false));
         // Let go at rest. Given back in one step (live: 180 m/s through the teleport route), her velocity left both
         // players behind within ten seconds, their field's hold lost with their clients' reports; the Helm's hover
         // would have damped it within seconds anyway.
@@ -1914,6 +1925,8 @@ public final class VsShipAdapter {
                 byEngineId.remove(record.engineId());
                 capitalDragStates.remove(record.engineId());
                 byKey.remove(record.key());
+                holds.remove(record.key());
+                crewHolds.remove(record.key());
                 // The two physics-thread maps are keyed by engine id and nothing else prunes them,
                 // so a retired ship's last snapshot and last flight probe would outlive every
                 // other trace of it — one entry per ship the server has ever loaded and let go,

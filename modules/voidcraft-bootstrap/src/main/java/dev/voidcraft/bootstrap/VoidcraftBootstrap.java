@@ -1,5 +1,6 @@
 package dev.voidcraft.bootstrap;
 
+import dev.voidcraft.model.hull.HoldOwner;
 import dev.voidcraft.model.profile.TickWork;
 import dev.voidcraft.diagnostics.profile.ProfileSession;
 import dev.voidcraft.diagnostics.profile.WorkLedger;
@@ -4128,8 +4129,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             }
 
             @Override
-            public boolean holdStill(ShipKey ship, boolean still) {
-                boolean done = ships.engineIdFor(ship).map(id -> scenarioShips.holdStill(id, still)).orElse(false);
+            public boolean holdStill(ShipKey ship, HoldOwner owner, boolean still) {
+                boolean done = ships.holdStill(ship, owner, still);
                 if (done && !still) {
                     // Issue #664 (B6): a scenario, spawn or drydock lets her go onto her pad or pylons.
                     dev.voidcraft.bootstrap.collision.SoftContactGrants.supported(ship,

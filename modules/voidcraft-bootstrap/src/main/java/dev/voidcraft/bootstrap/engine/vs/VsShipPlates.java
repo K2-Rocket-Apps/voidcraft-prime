@@ -27,11 +27,6 @@ record VsShipPlates(VsTestShipFixture fixture) implements ShipPlates {
     }
 
     @Override
-    public boolean holdStill(long engineShipId, boolean still) {
-        return fixture.holdStill(engineShipId, still);
-    }
-
-    @Override
     public boolean turn(long engineShipId, double yawDegrees) {
         return fixture.turn(engineShipId, yawDegrees);
     }

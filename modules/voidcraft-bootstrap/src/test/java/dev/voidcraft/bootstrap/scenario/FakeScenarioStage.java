@@ -4,6 +4,8 @@ import dev.voidcraft.adapter.fake.FakeShipWorld;
 import dev.voidcraft.application.scenario.ScenarioStage;
 import dev.voidcraft.application.scenario.ScenarioStageException;
 import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.hull.HoldOwner;
+import dev.voidcraft.model.hull.ShipHolds;
 import dev.voidcraft.model.ship.MassProperties;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipLifecycleState;
@@ -205,23 +207,19 @@ final class FakeScenarioStage implements ScenarioStage {
         this.ceiling = roofed;
     }
 
-    private final Set<ShipKey> heldStill = new HashSet<>();
+    private final ShipHolds heldStill = new ShipHolds();
 
     /** @return the ships the run holds still now */
     Set<ShipKey> heldStill() {
-        return Set.copyOf(heldStill);
+        return heldStill.ships();
     }
 
     @Override
-    public boolean holdStill(ShipKey ship, boolean still) {
+    public boolean holdStill(ShipKey ship, HoldOwner owner, boolean still) {
         if (!ships.contains(ship)) {
             return false;
         }
-        if (still) {
-            heldStill.add(ship);
-        } else {
-            heldStill.remove(ship);
-        }
+        heldStill.set(ship, owner, still);
         return true;
     }
 

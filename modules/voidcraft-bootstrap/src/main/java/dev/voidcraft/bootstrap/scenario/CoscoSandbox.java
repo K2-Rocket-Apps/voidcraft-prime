@@ -18,6 +18,7 @@ import dev.voidcraft.model.atmosphere.DoorControlMode;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentTypeId;
+import dev.voidcraft.model.hull.HoldOwner;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockFacing;
@@ -500,7 +501,7 @@ final class CoscoSandbox {
         return new ScenarioStep("cosco-let-go", "let her settle on her drydock, whole", ScenarioLifecycle.SETUP,
                 REST_LIMIT_TICKS + 200, r -> {
                     ScenarioShip ship = r.context().ship(name);
-                    boolean released = r.context().stage().holdStill(ship.key(), false);
+                    boolean released = r.context().stage().holdStill(ship.key(), HoldOwner.BUILD, false);
                     r.note(name + " let go on her drydock" + (released ? "" : " (the engine no longer had her)"));
                 },
                 r -> {

@@ -2,6 +2,7 @@ package dev.voidcraft.bootstrap.match;
 
 import dev.voidcraft.application.scenario.ScenarioStage;
 import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.hull.HoldOwner;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.DimensionKey;
@@ -150,8 +151,8 @@ final class LedgeredStage implements ScenarioStage {
     }
 
     @Override
-    public boolean holdStill(ShipKey ship, boolean still) {
-        return stage.holdStill(ship, still);
+    public boolean holdStill(ShipKey ship, HoldOwner owner, boolean still) {
+        return stage.holdStill(ship, owner, still);
     }
 
     @Override

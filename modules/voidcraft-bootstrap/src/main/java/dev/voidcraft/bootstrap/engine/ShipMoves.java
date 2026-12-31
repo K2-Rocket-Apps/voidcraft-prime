@@ -2,6 +2,7 @@ package dev.voidcraft.bootstrap.engine;
 
 import dev.voidcraft.domain.ship.ShipSavedTransferPort;
 import dev.voidcraft.domain.ship.ShipTransferPort;
+import dev.voidcraft.model.hull.HoldOwner;
 import dev.voidcraft.model.planet.PlanetFrames.Motion;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
@@ -118,10 +119,11 @@ public interface ShipMoves extends ReplicatedShips, CrewCarry {
      * Holds a ship still, or lets her go. Held, she is not moved by gravity, contact or thrust.
      *
      * @param ship the ship
+     * @param owner the subsystem changing its own hold
      * @param still whether to hold her
      * @return whether the engine has that ship loaded
      */
-    boolean holdStill(ShipKey ship, boolean still);
+    boolean holdStill(ShipKey ship, HoldOwner owner, boolean still);
 
     /**
      * Holds a ship at rest for the players she carries while their clients change dimension, or lets her go (ADR-0170

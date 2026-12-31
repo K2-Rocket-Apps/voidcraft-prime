@@ -9,6 +9,7 @@ import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.block.PlanId;
 import dev.voidcraft.model.component.ComponentTypeId;
 import dev.voidcraft.model.fault.FaultCode;
+import dev.voidcraft.model.hull.HoldOwner;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
@@ -1109,8 +1110,9 @@ public final class ScenarioBuild {
                         // and in the owner's world her nacelles rose past the build limit. Her script lets her go
                         // once she is whole; a run stopped before then lets her go as it ends.
                         ShipKey held = ship.key();
-                        ctx.stage().holdStill(held, true);
-                        ctx.resources().hold(name + " held still", () -> ctx.stage().holdStill(held, false));
+                        ctx.stage().holdStill(held, HoldOwner.BUILD, true);
+                        ctx.resources().hold(name + " held still",
+                                () -> ctx.stage().holdStill(held, HoldOwner.BUILD, false));
                         return StepOutcome.PROGRESS;
                     }
                     try {
@@ -1248,7 +1250,7 @@ public final class ScenarioBuild {
      */
     private static void holdUnfinished(ScenarioContext ctx, String name, ShipKey ship, Holder<ShipKey> unfinished) {
         unfinished.value = ship;
-        ctx.stage().holdStill(ship, true);
+        ctx.stage().holdStill(ship, HoldOwner.BUILD, true);
         ctx.systems().atmosphere().holdArrival(ship);
         ctx.resources().hold(name + " held still while unfinished", () -> letGoFinished(ctx, unfinished));
     }
@@ -1261,7 +1263,7 @@ public final class ScenarioBuild {
         }
         unfinished.value = null;
         ctx.systems().atmosphere().arrived(ship);
-        ctx.stage().holdStill(ship, false);
+        ctx.stage().holdStill(ship, HoldOwner.BUILD, false);
     }
 
     private static boolean keepWholeArena(ScenarioRun run) {

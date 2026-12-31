@@ -27,6 +27,7 @@ import dev.voidcraft.domain.ship.ShipStatePort;
 import dev.voidcraft.domain.ship.ShipTransferPort;
 import dev.voidcraft.domain.vessel.ShipConstructionPort;
 import dev.voidcraft.model.collision.CollisionDimension;
+import dev.voidcraft.model.hull.HoldOwner;
 import dev.voidcraft.model.physics.FlightProbeSample;
 import dev.voidcraft.model.planet.PlanetFrames.Motion;
 import dev.voidcraft.model.ship.ShipHandle;
@@ -242,8 +243,8 @@ final class VsShipWorld implements ShipWorld {
     }
 
     @Override
-    public boolean holdStill(ShipKey ship, boolean still) {
-        return adapter.holdStill(ship, still);
+    public boolean holdStill(ShipKey ship, HoldOwner owner, boolean still) {
+        return adapter.holdStill(ship, owner, still);
     }
 
     @Override

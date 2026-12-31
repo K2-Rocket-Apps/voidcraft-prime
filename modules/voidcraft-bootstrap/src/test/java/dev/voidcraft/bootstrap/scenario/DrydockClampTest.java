@@ -101,7 +101,7 @@ class DrydockClampTest {
                                     harness.world.reposition(ship, harness.world.frameOf(ship).worldAnchor(), attitude);
                                     r.context().addShip(
                                             new ScenarioShip(profile.shipKey(), ship, new BlockCell(0, 0, 0)));
-                                    r.context().stage().holdStill(ship, true);
+                                    r.context().stage().holdStill(ship, HoldOwner.BUILD, true);
                                     return StepOutcome.DONE;
                                 }, r -> "the plate was never assembled"),
                         CoscoSandbox.letGo(profile, clamp, clamped, () -> 0L),

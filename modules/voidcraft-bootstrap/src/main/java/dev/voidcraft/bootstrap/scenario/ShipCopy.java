@@ -5,6 +5,7 @@ import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.block.BlockMutationPlan;
 import dev.voidcraft.model.block.PlanId;
 import dev.voidcraft.model.fault.ShipResult;
+import dev.voidcraft.model.hull.HoldOwner;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
@@ -151,7 +152,7 @@ final class ShipCopy {
         steps.add(settleStep());
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "copy-let-go", "let the copy go", run -> {
             ScenarioShip ship = run.context().ship(shipName);
-            boolean released = run.context().stage().holdStill(ship.key(), false);
+            boolean released = run.context().stage().holdStill(ship.key(), HoldOwner.BUILD, false);
             run.note(shipName + " let go" + (released ? "" : " (the engine no longer had her)"));
             // Built, checked and let go: a standing copy keeps none of what she was read from.
             scan.forget();

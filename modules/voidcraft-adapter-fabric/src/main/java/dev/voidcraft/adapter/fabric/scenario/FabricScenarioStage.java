@@ -4,6 +4,7 @@ import dev.voidcraft.application.scenario.ScenarioShipFactory;
 import dev.voidcraft.application.scenario.ScenarioStage;
 import dev.voidcraft.application.scenario.ScenarioStageException;
 import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.hull.HoldOwner;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
@@ -575,8 +576,8 @@ public final class FabricScenarioStage implements ScenarioStage {
     }
 
     @Override
-    public boolean holdStill(ShipKey ship, boolean still) {
-        return ships.holdStill(ship, still);
+    public boolean holdStill(ShipKey ship, HoldOwner owner, boolean still) {
+        return ships.holdStill(ship, owner, still);
     }
 
     @Override

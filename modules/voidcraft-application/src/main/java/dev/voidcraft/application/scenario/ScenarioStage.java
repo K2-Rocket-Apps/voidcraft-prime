@@ -1,6 +1,7 @@
 package dev.voidcraft.application.scenario;
 
 import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.hull.HoldOwner;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.DimensionKey;
@@ -296,10 +297,11 @@ public interface ScenarioStage {
      * drydock with half its weight in place, and can tip; she is held while she is built.
      *
      * @param ship the ship
+     * @param owner the subsystem changing its own hold
      * @param still whether to hold her
      * @return whether the engine still had her to hold or release
      */
-    boolean holdStill(ShipKey ship, boolean still);
+    boolean holdStill(ShipKey ship, HoldOwner owner, boolean still);
 
     /**
      * Deletes the ship a plate became, through the physics engine's own supported command, by its

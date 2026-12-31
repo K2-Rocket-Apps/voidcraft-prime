@@ -22,6 +22,7 @@ import dev.voidcraft.model.atmosphere.AirlockSide;
 import dev.voidcraft.model.atmosphere.AirlockStatus;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentRecord;
+import dev.voidcraft.model.hull.HoldOwner;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockFacing;
@@ -552,7 +553,7 @@ public final class SandboxScenario implements ScenarioDefinition {
         // tip; once she is whole she has to be let go, or Valkyrien Skies keeps her static and no thrust moves her.
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "horizon-let-go", "let her go, whole", r -> {
             ScenarioShip ship = r.context().ship(HorizonHull.SHIP_NAME);
-            boolean released = r.context().stage().holdStill(ship.key(), false);
+            boolean released = r.context().stage().holdStill(ship.key(), HoldOwner.BUILD, false);
             r.note(HorizonHull.SHIP_NAME + " let go" + (released ? "" : " (the engine no longer had her)"));
         }).asStaging());
         CrewedShip horizon = new CrewedShip(HorizonHull.SHIP_NAME);
@@ -677,7 +678,7 @@ public final class SandboxScenario implements ScenarioDefinition {
         // tip; once she is whole she has to be let go, or Valkyrien Skies keeps her static and no thrust moves her.
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "bastion-let-go", "let her go, whole", r -> {
             ScenarioShip ship = r.context().ship(name);
-            boolean released = r.context().stage().holdStill(ship.key(), false);
+            boolean released = r.context().stage().holdStill(ship.key(), HoldOwner.BUILD, false);
             r.note(name + " let go" + (released ? "" : " (the engine no longer had her)"));
         }).asStaging());
         return steps;
@@ -819,7 +820,7 @@ public final class SandboxScenario implements ScenarioDefinition {
                         + " components discovered")));
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, label + "-let-go", "let her go, whole", r -> {
             ScenarioShip held = r.context().ship(name);
-            boolean released = r.context().stage().holdStill(held.key(), false);
+            boolean released = r.context().stage().holdStill(held.key(), HoldOwner.BUILD, false);
             r.note(name + " let go" + (released ? "" : " (the engine no longer had her)"));
         }).asStaging());
         // A setup engineer caps her cores at their coolable line and stands down, as every sandbox ship's does:

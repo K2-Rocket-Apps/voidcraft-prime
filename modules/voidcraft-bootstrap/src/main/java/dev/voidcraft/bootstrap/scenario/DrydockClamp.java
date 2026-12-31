@@ -1,5 +1,6 @@
 package dev.voidcraft.bootstrap.scenario;
 
+import dev.voidcraft.model.hull.HoldOwner;
 import dev.voidcraft.model.physics.ActuatorFrame;
 import dev.voidcraft.model.physics.Wrench;
 import dev.voidcraft.model.ship.ShipKey;
@@ -108,10 +109,18 @@ final class DrydockClamp {
      */
     String engage(ScenarioRun run, ScenarioShip ship, Optional<RestPose> pose) {
         Objects.requireNonNull(run, "run");
-        if (!run.context().stage().holdStill(ship.key(), true)) {
+        if (!run.context().stage().holdStill(ship.key(), HoldOwner.DRYDOCK, true)) {
             return "NOT HELD: the engine no longer had her";
         }
+        // Transfer the hold without allowing one free physics frame between the two owners.
+        run.context().stage().holdStill(ship.key(), HoldOwner.BUILD, false);
         held = ship.key();
+        run.context().resources().hold(shipName + " drydock clamps", () -> {
+            if (held != null) {
+                run.context().stage().holdStill(held, HoldOwner.DRYDOCK, false);
+                held = null;
+            }
+        });
         engagedTick = run.context().now().tick();
         if (pose.isEmpty()) {
             return "held on her drydock clamps, pose unavailable; the first thrust published for her lets her go";
@@ -156,7 +165,7 @@ final class DrydockClamp {
     private void release(ScenarioRun run) {
         ShipKey ship = held;
         held = null;
-        boolean released = run.context().stage().holdStill(ship, false);
+        boolean released = run.context().stage().holdStill(ship, HoldOwner.DRYDOCK, false);
         if (released) {
             // Issue #664 (B6): what she settles onto as the clamps open is the drydock's, not a crash.
             dev.voidcraft.bootstrap.collision.SoftContactGrants.supported(ship,

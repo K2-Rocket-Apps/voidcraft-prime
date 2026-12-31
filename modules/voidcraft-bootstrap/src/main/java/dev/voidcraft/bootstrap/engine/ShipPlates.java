@@ -49,13 +49,6 @@ public interface ShipPlates {
     List<Long> shipsNamedWithPrefix(String prefix);
 
     /**
-     * @param engineShipId the engine's ship id
-     * @param still whether to hold her still
-     * @return whether the engine still had that ship
-     */
-    boolean holdStill(long engineShipId, boolean still);
-
-    /**
      * Turns a ship about the vertical where she stands.
      *
      * @param engineShipId the engine's ship id
