@@ -89,6 +89,22 @@ class LabDockTest {
         assertEquals("[]", report.faults().toString(), report::text);
     }
 
+    @Test
+    void noPadIsLeftUnpoweredWhenTheAddedGearCentresTheShipOnOneRow() {
+        LabHull.Builder builder = LabHull.builder("stepped");
+        int[][] columns = {{0, 0, 0, 9}, {0, 1, 9, 11}, {-1, 0, 0, 0}, {-1, -1, 0, 3}, {1, 0, 0, 4}};
+        for (int[] column : columns) {
+            for (int z = column[2]; z <= column[3]; z++) {
+                builder.put(column[0], column[1], z, PLATE);
+            }
+        }
+        Scene dock = LabDock.together(builder.build(), 2, TABLE);
+        assertTrue(dock.bodies().get(0).struts().stream().allMatch(pad -> pad.push() > 0));
+        CrashReport report = CrashLab.run(dock.lasting(1245)).report();
+        assertEquals(0, report.blocksLost(), report::text);
+        assertEquals("[]", report.faults().toString(), report::text);
+    }
+
     private static LabHull pointed() {
         LabHull.Builder hull = LabHull.builder("probe");
         for (int x = -3; x <= 3; x++) {

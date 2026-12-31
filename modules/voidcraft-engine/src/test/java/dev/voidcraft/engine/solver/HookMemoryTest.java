@@ -382,6 +382,32 @@ class HookMemoryTest {
         assertEquals(15000, work, 2);
     }
 
+    @Test
+    void removingACellDoesNotAlsoRemoveTheOneTwoMillionBlocksFurtherAlong() {
+        HookList list = new HookList();
+        Hook near = new Hook();
+        near.first = new BlockCell(0, 0, 0);
+        near.second = new BlockCell(1, 0, 0);
+        Hook far = new Hook();
+        far.first = new BlockCell(1 << 21, 0, 0);
+        far.second = new BlockCell(1, 0, 0);
+        list.add(near);
+        list.add(far);
+        list.lost(true, near.first, hook -> null);
+        assertEquals(new BlockCell(1 << 21, 0, 0), far.first);
+    }
+
+    @Test
+    void zeroCapacityContactHasNoTimingCorrection() {
+        PushSolve solve = new PushSolve(new Mover[0]);
+        Giving giving = new Giving(new Materials(TABLE), new BreakRules(new TreeMap<>(), new TreeMap<>(), Map.of()));
+        Patches patches = new Patches(giving, solve);
+        Patches.Patch patch = new Patches.Patch();
+        patch.closing = 1.5;
+        patch.number = solve.patch(0, 1, 0, 0, 1, 0.0);
+        assertEquals(0.5, patches.when(patch, new double[6], new double[6], 0.5));
+    }
+
     private static RegionSolver solver() {
         return new RegionSolver(RegionConfig.STANDARD, TABLE, GroundSource.space());
     }
