@@ -5,11 +5,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.engine.RegionConfig;
 import dev.voidcraft.engine.body.BodyId;
+import dev.voidcraft.engine.body.BodyKind;
 import dev.voidcraft.engine.body.BodyMotion;
 import dev.voidcraft.engine.body.BodyStart;
 import dev.voidcraft.engine.body.EngineBody;
 import dev.voidcraft.engine.contact.EnergyLine;
+import dev.voidcraft.engine.contact.Joint;
 import dev.voidcraft.engine.contact.LossCause;
+import dev.voidcraft.engine.event.Change;
 import dev.voidcraft.engine.ground.GroundSource;
 import dev.voidcraft.engine.lab.LabHull;
 import dev.voidcraft.engine.lab.LabTables;
@@ -21,6 +24,7 @@ import dev.voidcraft.engine.memory.MemoryWriter;
 import dev.voidcraft.engine.memory.Remembered;
 import dev.voidcraft.engine.rule.BreakRules;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.WorldPoint;
@@ -105,6 +109,44 @@ class HookMemoryTest {
         double work = 1000.0 / 6 * (400 - spin * spin);
         assertTrue(work > 30_000 && work < 42_000, "work against twisting " + work);
         assertTrue(spin > 10);
+    }
+
+    @Test
+    void aSlackTowCannotPayForAnotherShipsImpact() {
+        BodyId third = new BodyId(3);
+        LabHull beam = LabHull.box("beam", LabTables.block("voidcraft:capital_armor"), 33, 1, 2);
+        LabHull post = LabHull.box("post", LabTables.block("voidcraft:hull_plating"), 1, 1, 170);
+        WorldVector speed = new WorldVector(0, 0, 80);
+        EngineBody first = new EngineBody(BodyStart.hull(ONE, beam.with(TABLE),
+                new BodyMotion(new WorldPoint(-16, 0, -2.01), Rotation.IDENTITY, speed, WorldVector.ZERO)), TABLE);
+        EngineBody second = new EngineBody(new BodyStart(TWO, BodyKind.FIXED, post.with(TABLE),
+                BodyMotion.still(WorldPoint.ORIGIN, Rotation.IDENTITY), List.of(), List.of()), TABLE);
+        EngineBody barge = new EngineBody(BodyStart.hull(third, beam.with(TABLE),
+                new BodyMotion(new WorldPoint(-16, 0, -100), Rotation.IDENTITY,
+                        speed.scaled(-1), WorldVector.ZERO)), TABLE);
+        BlockCell end = new BlockCell(0, 0, 0);
+        ModelPoint middle = new ModelPoint(0.5, 0.5, 0.5);
+        Joint slack = Joint.tow(new Joint.Anchor(ONE, end, middle), new Joint.Anchor(third, end, middle), 500, 1e6);
+        RegionSolver next = solver();
+        LiveContact past = new LiveContact(next.book.next(1, 3), contact.answer);
+        past.quiet = 1;
+        past.hit = 400e6;
+        next.book.keep(past);
+        BreakRules rules = new BreakRules(new TreeMap<>(), new TreeMap<>(), Map.of());
+        List<EngineBody> all = List.of(first, second, barge);
+        for (long tick = 1; tick <= 15; tick++) {
+            RegionSolver.Outcome after = next.step(new RegionSolver.Input(tick, all, Map.of(), Set.of(),
+                    Map.of(), Map.of(), Set.of(), Set.of(), 3, rules, false, List.of(), List.of(slack)));
+            assertEquals(-80.0, after.bodies().get(third).motion().velocity().z(), 1e-9, "step " + tick);
+            for (Change change : after.changes()) {
+                if (change instanceof Change.Split split && split.parent().equals(ONE)) {
+                    assertEquals(TWO, split.brokenBy().orElseThrow());
+                    return;
+                }
+            }
+            all = List.copyOf(after.bodies().values());
+        }
+        throw new AssertionError("the beam did not snap across the post");
     }
 
     @Test
