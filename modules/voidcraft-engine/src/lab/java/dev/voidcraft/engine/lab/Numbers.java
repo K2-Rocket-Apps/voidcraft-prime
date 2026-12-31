@@ -7,6 +7,15 @@ import java.util.Optional;
 /** Looks through a whole answer of the engine for a number that is not one. */
 final class Numbers {
 
+    // Class.getRecordComponents creates a fresh descriptor and method per field on every call.
+    // Reuse just the schema. Read the actual record, including every nested value, on every step.
+    private static final ClassValue<RecordComponent[]> COMPONENTS = new ClassValue<>() {
+        @Override
+        protected RecordComponent[] computeValue(Class<?> type) {
+            return type.getRecordComponents();
+        }
+    };
+
     private Numbers() {
     }
 
@@ -33,7 +42,7 @@ final class Numbers {
                 }
             }
         } else if (value instanceof Record) {
-            for (RecordComponent part : value.getClass().getRecordComponents()) {
+            for (RecordComponent part : COMPONENTS.get(value.getClass())) {
                 try {
                     Optional<String> bad = firstBad(part.getAccessor().invoke(value));
                     if (bad.isPresent()) {
