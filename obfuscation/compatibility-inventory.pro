@@ -259,6 +259,8 @@
 -keep class dev.voidcraft.model.station.CommandPayload$TargetReleasePayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$TargetSelectionPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$TargetTracksPayload { *; }
+-keep class dev.voidcraft.model.station.CommandPayload$TractorAutoCatchPayload { *; }
+-keep class dev.voidcraft.model.station.CommandPayload$TractorAutoLevelPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$TractorLengthPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$TractorModePayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$TractorStrengthPayload { *; }
@@ -293,6 +295,7 @@
 -keep class dev.voidcraft.model.station.StationCommandKind { *; }
 -keep class dev.voidcraft.model.station.StationRole { *; }
 -keep class dev.voidcraft.model.tractor.TractorAim { *; }
+-keep class dev.voidcraft.model.tractor.TractorAutoLevel { *; }
 -keep class dev.voidcraft.model.tractor.TractorEmitterSwitch { *; }
 -keep class dev.voidcraft.model.tractor.TractorMode { *; }
 -keep class dev.voidcraft.model.transporter.InhibitorMode { *; }
@@ -355,7 +358,10 @@
 -keepclassmembernames class dev.voidcraft.contract.tactical.MagazineReadiness { <fields>; <methods>; }
 -keepclassmembernames class dev.voidcraft.contract.tactical.PointDefenseMountReadiness { <fields>; <methods>; }
 -keepclassmembernames class dev.voidcraft.contract.tactical.TacticalReadinessProjection { <fields>; <methods>; }
+-keepclassmembernames class dev.voidcraft.contract.tactical.TractorCatchReadiness { <fields>; <methods>; }
+-keepclassmembernames class dev.voidcraft.contract.tactical.TractorCycleReadiness { <fields>; <methods>; }
 -keepclassmembernames class dev.voidcraft.contract.tactical.TractorEmitterReadiness { <fields>; <methods>; }
+-keepclassmembernames class dev.voidcraft.contract.tactical.TractorShipReadiness { <fields>; <methods>; }
 -keepclassmembernames class dev.voidcraft.contract.tactical.WeaponMountReadiness { <fields>; <methods>; }
 -keepclassmembernames class dev.voidcraft.model.alert.ShipAlertSubject { <fields>; <methods>; }
 -keepclassmembernames class dev.voidcraft.model.bridge.BridgeAlert { <fields>; <methods>; }
