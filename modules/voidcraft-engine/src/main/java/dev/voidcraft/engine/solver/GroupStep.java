@@ -743,7 +743,6 @@ final class GroupStep {
             }
             if (round > 0) {
                 for (Patches.Patch patch : patches.list) {
-                    patches.timeArms(patch, dt);
                     solve.mostSlide[patch.number] = hold(patch, solve.push[patch.number], dt);
                 }
                 hooks.hold(solve);
@@ -751,7 +750,7 @@ final class GroupStep {
             solve.solve(all, kilograms, light);
             again = faces.limit(solve);
             again |= hooks.limit(solve);
-            push(all, solve, light, null, null, dt);
+            again |= push(all, solve, light, patches, null, dt);
             for (Mover mover : all) {
                 if (!mover.still) {
                     mover.free.weaken();
@@ -777,9 +776,9 @@ final class GroupStep {
     }
 
     /** Hands the pushes to the bodies. With the patches they are the last word on this part, and are written down. */
-    private void push(Mover[] all, PushSolve solve, double[][] light, Patches patches, Hooks hooks,
+    private boolean push(Mover[] all, PushSolve solve, double[][] light, Patches patches, Hooks hooks,
             double dt) {
-        boolean note = patches != null;
+        boolean note = hooks != null;
         double[][] sums = new double[all.length][6];
         Map<Long, double[]> between = new LinkedHashMap<>();
         for (int patch = 0; patch < solve.count; patch++) {
@@ -790,7 +789,7 @@ final class GroupStep {
             int two = solve.two[patch];
             add(sums[one], solve.armOne, patch, -x, -y, -z);
             add(sums[two], solve.armTwo, patch, x, y, z);
-            if (note) {
+            if (note || !patches.list.isEmpty()) {
                 add(between.computeIfAbsent((long) one << 32 | two, missing -> new double[6]), solve.armOne, patch, -x,
                         -y, -z);
                 add(between.computeIfAbsent((long) two << 32 | one, missing -> new double[6]), solve.armTwo, patch, x,
@@ -824,6 +823,16 @@ final class GroupStep {
                 notes.away = notes.away.plus(new WorldVector(sum[0], sum[1], sum[2]));
             }
         }
+        if (!note) {
+            boolean changed = false;
+            for (Patches.Patch patch : patches.list) {
+                int one = patch.holder.index;
+                int two = patch.owner.index;
+                changed |= patches.timeArms(patch, between.get((long) one << 32 | two),
+                        between.get((long) two << 32 | one), dt);
+            }
+            return changed;
+        }
         between.forEach((key, sum) -> {
             Mover mover = all[(int) (key >> 32)];
             if (!mover.still) {
@@ -831,6 +840,7 @@ final class GroupStep {
                         new WorldVector(sum[3], sum[4], sum[5]));
             }
         });
+        return false;
     }
 
     /** Makes a push and its turning into the speed and the spin they give a body. */

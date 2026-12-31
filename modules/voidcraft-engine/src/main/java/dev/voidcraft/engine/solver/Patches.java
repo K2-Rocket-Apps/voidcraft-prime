@@ -400,25 +400,26 @@ final class Patches {
     }
 
     /**
-     * Two sliding centres are in different places when the push lands than at the
-     * midpoint. Keep the point common to both, translating it with their mean velocity.
-     * The impulse then changes orbital and spin momentum by equal and opposite amounts.
+     * The final momentum acts through the final centre. Advancing it by an impulse J at
+     * time t instead of the midpoint adds (0.5 - t) dt J / m to that centre. The arms
+     * must therefore use the final relative velocity, including pushes at other contacts.
      */
-    void timeArms(Patch patch, double dt) {
+    boolean timeArms(Patch patch, double[] holder, double[] owner, double dt) {
         int number = patch.number;
-        if (patch.closing <= 0 || solve.push[number] <= 0) {
-            return;
-        }
-        double share = Math.min(1.0, solve.push[number] / solve.most[number]);
-        double time = patch.enters + 0.5 * (patch.leaves - patch.enters) * share;
+        double time = when(patch, holder, owner, 0.5);
         Mover a = patch.holder;
         Mover b = patch.owner;
+        boolean changed = false;
         for (int axis = 0; axis < 3; axis++) {
-            double shift = (0.5 - time) * 0.5 * dt * (a.before[axis] - b.before[axis]);
+            double shift = (0.5 - time) * 0.5 * dt * (a.after[axis] - b.after[axis]);
             double at = axis == 0 ? patch.x : axis == 1 ? patch.y : patch.z;
-            solve.armOne[3 * number + axis] = at - a.centre[axis] + shift;
-            solve.armTwo[3 * number + axis] = at - b.centre[axis] - shift;
+            int index = 3 * number + axis;
+            double arm = at - a.centre[axis] + shift;
+            changed |= Math.abs(solve.armOne[index] - arm) > 1e-10;
+            solve.armOne[index] = arm;
+            solve.armTwo[index] = at - b.centre[axis] - shift;
         }
+        return changed;
     }
 
     /** How fast two bodies with these speeds close at a patch. */
