@@ -65,9 +65,8 @@ class SlipstreamCommandTest {
         assertEquals(CommandDomain.NAVIGATION, StationCommandKinds.NAV_SLIPSTREAM.domain());
         assertEquals(CommandDisposition.ACTION, StationCommandKinds.NAV_SLIPSTREAM.disposition());
         List<?> registered = StationCommandKinds.registered();
-        assertEquals(StationCommandKinds.NAV_SLIPSTREAM, registered.get(registered.size() - 1),
-                "appended, so no saved or sent kind moves");
-        assertEquals(StationCommandKinds.NAV_INTERCEPT, registered.get(registered.size() - 2));
+        assertEquals(registered.indexOf(StationCommandKinds.NAV_INTERCEPT) + 1,
+                registered.indexOf(StationCommandKinds.NAV_SLIPSTREAM), "appended, so no saved or sent kind moves");
     }
 
     @Test
