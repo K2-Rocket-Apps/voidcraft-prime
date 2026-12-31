@@ -79,8 +79,12 @@ public final class TractorCamera {
             return;
         }
         if (!on()) {
-            Optional<Long> aboard = aboard();
-            if (aboard.isEmpty() || aboard.get() != source && aboard.get() != target) {
+            long aboard = aboard().orElse(-1L);
+            TractorFilm.Track last = FILM.track();
+            boolean busy = last != null && now - FILM.told() < FRESH && aboard >= 0
+                    && (last.source() == aboard || last.target() == aboard);
+            if (!TractorCameraKeeper.follows(aboard >= 0 && (aboard == source || aboard == target),
+                    away(source, lead), busy)) {
                 return;
             }
             if (!same || now - FILM.told() > FRESH) {
@@ -88,6 +92,17 @@ public final class TractorCamera {
             }
         }
         FILM.beat(beat, source, lead, target, now);
+    }
+
+    /** How far off an emitter is, metres; not a number when its ship cannot be found. */
+    private static double away(long source, ModelPoint lead) {
+        Minecraft client = Minecraft.getInstance();
+        if (client.player == null || client.level == null) {
+            return Double.NaN;
+        }
+        Vec3 eye = client.player.getEyePosition();
+        return VsClientShipTransforms.renderShipToWorld(client.level, source)
+                .map(ship -> TractorFilm.world(ship, lead).distance(eye.x, eye.y, eye.z)).orElse(Double.NaN);
     }
 
     private static Optional<Long> aboard() {

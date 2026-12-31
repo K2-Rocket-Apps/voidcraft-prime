@@ -91,6 +91,16 @@ final class TractorCameraKeeper {
         return any.map(one -> pair(holding, one.source(), one.sample().targetId()));
     }
 
+    /**
+     * @param own whether the viewer's own ship is one of the two
+     * @param away how far off the emitter is, metres
+     * @param busy whether something of the viewer's own ship was told only just now
+     * @return whether what the server says of an emitter is something this viewer may open the movie on
+     */
+    static boolean follows(boolean own, double away, boolean busy) {
+        return own || !busy && away <= NEARBY;
+    }
+
     /** @return the beams of one ship on another, nothing when there are none */
     static @Nullable Pair pair(List<Life> lives, long source, long target) {
         List<Life> both = lives.stream().filter(life -> life.ended() < 0.0 && life.source() == source

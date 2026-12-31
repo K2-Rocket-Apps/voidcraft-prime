@@ -134,6 +134,16 @@ class TractorCameraKeyTest {
         assertEquals(0.0, TractorCameraKeeper.shakes(20.0, 0.1, false, 0.0), 1e-6, "letting go is gentle");
     }
 
+    /** An emitter that still charges has no beam to pick: what the server says of it is all there is to open on. */
+    @Test
+    void whoStandsBesideTheShipsCanWatchAnEmitterCharge() {
+        assertTrue(TractorCameraKeeper.follows(true, 9000.0, false), "their own ship's, however large she is");
+        assertTrue(TractorCameraKeeper.follows(false, 60.0, false), "one nearby, with nothing of their own going on");
+        assertFalse(TractorCameraKeeper.follows(false, 60.0, true), "another's never takes the film from their own");
+        assertFalse(TractorCameraKeeper.follows(false, 600.0, false), "too far off to be watched");
+        assertFalse(TractorCameraKeeper.follows(false, Double.NaN, false), "a ship that cannot be found");
+    }
+
     @Test
     void hurtComesBeforeAWarp() {
         TractorCameraKeeper keeper = new TractorCameraKeeper();
