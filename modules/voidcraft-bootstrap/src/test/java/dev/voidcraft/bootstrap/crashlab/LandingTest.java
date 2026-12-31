@@ -18,6 +18,7 @@ import dev.voidcraft.engine.lab.CrashLab;
 import dev.voidcraft.engine.lab.CrashReport;
 import dev.voidcraft.engine.lab.CrashRun;
 import dev.voidcraft.engine.lab.Fault;
+import dev.voidcraft.engine.lab.LabDock;
 import dev.voidcraft.engine.lab.LabFeet;
 import dev.voidcraft.engine.lab.LabGround;
 import dev.voidcraft.engine.lab.LabHull;
@@ -123,7 +124,8 @@ class LandingTest {
     @ParameterizedTest(name = "{0} docks at {1} m/s")
     @MethodSource("docking")
     void dockingLosesNoBlock(String name, double speed) {
-        dock(name, speed);
+        LabHull ship = Crashes.ship(name);
+        dock(name, speed, Approach.noseToNose(ship, ship, speed, Crashes.TODAY));
     }
 
     static Stream<Arguments> dockingAll() {
@@ -135,16 +137,25 @@ class LandingTest {
     @ParameterizedTest(name = "{0} docks at {1} m/s")
     @MethodSource("dockingAll")
     void dockingLosesNoBlockForAnyShip(String name, double speed) {
-        dock(name, speed);
+        LabHull ship = Crashes.ship(name);
+        Scene scene = LabDock.together(ship, speed, Crashes.TODAY);
+        int pads = scene.bodies().get(0).struts().size();
+        int gear = scene.bodies().get(0).hull().count() - ship.count();
+        int touched = (int) Math.ceil(SECOND * (Approach.GAP + 1.0) / speed);
+        Scene bare = Approach.noseToNose(ship, ship, speed, Crashes.TODAY);
+        CrashReport bump = CrashLab.run(bare.lasting(touched + STOPPED + 5 * SECOND), CrashLab.Script.NONE, false)
+                .report();
+        System.out.printf(Locale.ROOT, "BARE BUMP: %s at %.1f m/s lost %d blocks. Docking on %d pads (%d gear "
+                + "blocks in addition to %d ship blocks per ship)%n", name, speed, bump.blocksLost(), pads, gear,
+                ship.count());
+        dock(name, speed, scene);
     }
 
     /**
      * Docking may dent both, and how deep is printed for the owner. It may not break a block, and once the two lie
      * against each other they go no further into each other.
      */
-    private static void dock(String name, double speed) {
-        LabHull ship = Crashes.ship(name);
-        Scene scene = Approach.noseToNose(ship, ship, speed, Crashes.TODAY);
+    private static void dock(String name, double speed, Scene scene) {
         int touched = (int) Math.ceil(SECOND * (Approach.GAP + 1.0) / speed);
         CrashRun run = CrashLab.run(scene.lasting(touched + STOPPED + 5 * SECOND), CrashLab.Script.NONE, false);
         CrashReport report = run.report();

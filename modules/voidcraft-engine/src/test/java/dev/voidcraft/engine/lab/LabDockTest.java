@@ -25,6 +25,22 @@ class LabDockTest {
         }
     }
 
+    @Test
+    void aThinBowCanTakeAHitSlightlyAboveTheMiddleOfItsFaces() {
+        LabHull.Builder narrow = LabHull.builder("beam");
+        for (int x = -1; x <= 1; x++) {
+            for (int z = 0; z < 12; z++) {
+                narrow.put(x, 0, z, PLATE);
+            }
+        }
+        LabHull ship = narrow.put(0, 1, 3, PLATE).build();
+        Scene dock = LabDock.together(ship, 2, TABLE);
+        assertSame(ship, dock.bodies().get(0).hull());
+        CrashReport report = CrashLab.run(dock.lasting(300)).report();
+        assertEquals(0, report.blocksLost(), report::text);
+        assertEquals("[]", report.faults().toString(), report::text);
+    }
+
     private static LabHull pointed() {
         LabHull.Builder hull = LabHull.builder("probe");
         for (int x = -3; x <= 3; x++) {

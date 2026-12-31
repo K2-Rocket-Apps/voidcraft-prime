@@ -1,15 +1,149 @@
 package dev.voidcraft.engine.lab;
 
+import dev.voidcraft.engine.contact.Strut;
+import dev.voidcraft.engine.material.MaterialRow;
 import dev.voidcraft.engine.material.MaterialTable;
+import dev.voidcraft.engine.material.Place;
+import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockFacing;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 
-/** Head-on docking of two copies of a ship, with a measured bare bow for comparison. */
+/** Head-on docking of two copies of a ship. Choose the supports before either ship starts moving. */
 public final class LabDock {
+
+    private static final BlockTypeId GEAR = LabTables.block("voidcraft:landing_gear");
 
     private LabDock() {
     }
 
-    /** The bare-bow baseline. */
+    private record End(BlockCell cell, double push) {
+    }
+
+    /** One bow viewed from ahead. The other bow faces it, so left and right are reversed. */
+    private static final class Bow {
+        private final Map<Long, End> tips = new TreeMap<>();
+        private int front = Integer.MIN_VALUE;
+        private double mass;
+        private double x;
+        private double y;
+
+        Bow(LabHull ship, MaterialTable table) {
+            for (int n = 0; n < ship.count(); n++) {
+                BlockCell cell = ship.cell(n);
+                MaterialRow row = table.row(table.number(ship.block(n), Place.HULL));
+                mass += row.kilograms();
+                x += row.kilograms() * (cell.x() + 0.5);
+                y += row.kilograms() * (cell.y() + 0.5);
+                front = Math.max(front, cell.z());
+                long key = key(cell.x(), cell.y());
+                End old = tips.get(key);
+                if (old == null || old.cell.z() < cell.z()) {
+                    tips.put(key, new End(cell, row.touches() ? LabKeel.push(row) : 0));
+                }
+            }
+            x /= mass;
+            y /= mass;
+        }
+
+        private static long key(int x, int y) {
+            return ((long) y << 32) | (x & 0xffffffffL);
+        }
+
+        End opposite(BlockCell cell) {
+            return tips.get(key((int) Math.round(2 * x) - 1 - cell.x(), cell.y()));
+        }
+
+        boolean bare(double speed) {
+            List<int[]> cells = new ArrayList<>();
+            List<Double> pushes = new ArrayList<>();
+            for (End end : tips.values()) {
+                End other = opposite(end.cell);
+                if (end.cell.z() == front && other != null && other.cell.z() == front) {
+                    double holds = Math.min(end.push, other.push);
+                    if (holds > 0) {
+                        cells.add(new int[] {end.cell.x(), end.cell.y()});
+                        pushes.add(holds);
+                    }
+                }
+            }
+            // A quarter block of dent, well short of losing a block. In the centre-of-mass
+            // frame both copies move at half speed, so together they must pay m*v*v/4.
+            return LabKeel.around(cells, x, y)
+                    && 0.25 * LabKeel.level(cells, pushes, x, y) >= LabKeel.SPARE * mass * speed * speed / 4;
+        }
+
+        List<Strut> supports(double speed, double gearMass) {
+            // Fit whole mirrored rows of equal reach, shortest legs first. Account for
+            // both ends of each leg and all its mass before accepting a layout.
+            Map<Integer, List<End>> byReach = new TreeMap<>();
+            for (End end : tips.values()) {
+                End other = opposite(end.cell);
+                if (other != null && end.push > 0 && other.push > 0) {
+                    int reach = front + 1 - Math.min(end.cell.z(), other.cell.z());
+                    byReach.computeIfAbsent(reach, unused -> new ArrayList<>()).add(end);
+                }
+            }
+            List<Strut> pads = new ArrayList<>();
+            List<int[]> cells = new ArrayList<>();
+            List<Double> pushes = new ArrayList<>();
+            double total = mass;
+            double mx = mass * x;
+            double my = mass * y;
+            for (List<End> row : byReach.values()) {
+                for (End end : row) {
+                    BlockCell c = end.cell;
+                    double push = Math.min(LabFeet.PUSH, Math.min(end.push, opposite(c).push));
+                    double added = (front + 1 - c.z()) * gearMass;
+                    total += added;
+                    mx += added * (c.x() + 0.5);
+                    my += added * (c.y() + 0.5);
+                    cells.add(new int[] {c.x(), c.y()});
+                    pushes.add(push);
+                    pads.add(new Strut(new BlockCell(c.x(), c.y(), front + 1), BlockFacing.SOUTH, LabFeet.GIVE,
+                            push, 0.1));
+                }
+                if (LabKeel.around(cells, mx / total, my / total)
+                        && LabFeet.GIVE * LabKeel.level(cells, pushes, mx / total, my / total)
+                                >= LabKeel.SPARE * total * speed * speed / 4) {
+                    return pads;
+                }
+            }
+            throw new IllegalArgumentException("the bow has too little support for docking at " + speed + " m/s");
+        }
+    }
+
+    /** Bare where the bow can take it, otherwise with lab pads that weigh as much as landing gear. */
     public static Scene together(LabHull ship, double speed, MaterialTable table) {
-        return Approach.noseToNose(ship, ship, speed, table);
+        Bow bow = new Bow(ship, table);
+        if (bow.bare(speed)) {
+            return Approach.noseToNose(ship, ship, speed, table);
+        }
+        List<Strut> pads = bow.supports(speed, table.row(table.number(GEAR, Place.HULL)).kilograms());
+        LabHull.Builder with = LabHull.builder(ship.name());
+        for (int n = 0; n < ship.count(); n++) {
+            BlockCell cell = ship.cell(n);
+            if (ship.plate().contains(cell)) {
+                with.plate(cell.x(), cell.y(), cell.z(), ship.block(n));
+            } else {
+                with.put(cell.x(), cell.y(), cell.z(), ship.block(n));
+            }
+        }
+        for (Strut pad : pads) {
+            BlockCell cell = pad.cell();
+            End behind = bow.tips.get(Bow.key(cell.x(), cell.y()));
+            for (int z = behind.cell.z() + 1; z <= cell.z(); z++) {
+                with.put(cell.x(), cell.y(), z, GEAR);
+            }
+        }
+        LabHull fitted = with.build();
+        Scene scene = Approach.noseToNose(fitted, fitted, speed, table);
+        List<LabBody> bodies = scene.bodies().stream().map(body -> new LabBody(body.name(), body.kind(), fitted,
+                body.motion(), pads)).toList();
+        return Scene.inSpace(scene.title() + " on " + pads.size() + " docking pads each", table, bodies,
+                scene.meetings(), scene.steps());
     }
 }
