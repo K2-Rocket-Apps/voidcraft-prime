@@ -166,8 +166,23 @@ final class Hooks {
             // It has gone past the block it was in and did not wear it.
             hook.of(taker == pair.first(), null);
         }
-        if (!hook.holds()) {
-            return hook.first != null || hook.second != null;
+        // An orphaned tooth may meet the next plate. Retain only the parts that
+        // have not withdrawn while the missing end was moving freely.
+        double[] remaining = new double[4];
+        for (int point = 0; point < 4; point++) {
+            if ((hook.clear & (1 << point)) != 0) {
+                continue;
+            }
+            double a = (point & 1) == 0 ? -1 : 1;
+            double b = (point & 2) == 0 ? -1 : 1;
+            WorldVector gap = apart.plus(du.scaled(a)).plus(dv.scaled(b));
+            remaining[point] = hook.depth - gap.minus(ahead.scaled(Math.max(0.0, gap.dot(ahead)))).length();
+            if (remaining[point] <= LOOSE) {
+                hook.clear |= 1 << point;
+            }
+        }
+        if (!hook.holds() || hook.clear == 15) {
+            return hook.clear != 15 && (hook.first != null || hook.second != null);
         }
         int driverRow = row(driver, hook.of(driver == pair.first()));
         int takerRow = row(taker, hook.of(taker == pair.first()));
@@ -193,12 +208,6 @@ final class Hooks {
             }
             double a = (point & 1) == 0 ? -1 : 1;
             double b = (point & 2) == 0 ? -1 : 1;
-            WorldVector gap = apart.plus(du.scaled(a)).plus(dv.scaled(b));
-            double left = hook.depth - gap.minus(ahead.scaled(Math.max(0.0, gap.dot(ahead)))).length();
-            if (left <= LOOSE) {
-                hook.clear |= 1 << point;
-                continue;
-            }
             double x = at[0] + a * u[0] + b * v[0];
             double y = at[1] + a * u[1] + b * v[1];
             double z = at[2] + a * u[2] + b * v[2];
@@ -208,7 +217,7 @@ final class Hooks {
             turning(solve, number, driver, solve.armOne, 0.5 * dt);
             turning(solve, number, taker, solve.armTwo, -0.5 * dt);
             pulls.add(new Pull(pair, hook, number, driver, driverTears, row, driverTears ? takerRow : driverRow,
-                    most, Math.min(force * left, work / 4), budget));
+                    most, Math.min(force * remaining[point], work / 4), budget));
         }
         return hook.clear != 15;
     }

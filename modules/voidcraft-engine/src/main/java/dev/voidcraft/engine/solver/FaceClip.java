@@ -124,8 +124,15 @@ final class FaceClip {
             }
             // Two Gauss points integrate a translating polygon's cubic first moments exactly.
             double mid = times[i - 1] + half;
-            for (int sample = -1; sample <= 1; sample += 2) {
-                double t = mid + sample * half / Math.sqrt(3.0);
+            // Neither quadrature point is a vertex crossing. Also measure the actual
+            // endpoints for the hook's footprint, without adding any time to the impulse.
+            for (int sample = 0; sample < 4; sample++) {
+                double t = switch (sample) {
+                    case 0 -> times[i - 1];
+                    case 1 -> times[i];
+                    case 2 -> mid - half / Math.sqrt(3.0);
+                    default -> mid + half / Math.sqrt(3.0);
+                };
                 count = corners;
                 System.arraycopy(face, 0, points, 0, 3 * count);
                 double scale = sign * (2 * t - 1);
@@ -140,12 +147,15 @@ final class FaceClip {
                 if (count < 3 || !measure()) {
                     continue;
                 }
-                enters = Math.min(enters, times[i - 1]);
                 if (area > peak) {
                     peak = area;
                     caught = count;
                     System.arraycopy(points, 0, widest, 0, 3 * count);
                 }
+                if (sample < 2) {
+                    continue;
+                }
+                enters = Math.min(enters, times[i - 1]);
                 double weight = area * half;
                 effective += weight;
                 sx += weight * x;
