@@ -104,6 +104,10 @@ public final class RepairDroneSystem
     private static final int NAVIGATION_RETRY_TICKS = 20;
     private static final int MAX_LIMIT_RETRIES = 3;
     private static final int TRAFFIC_YIELD_TICKS = 20;
+    /** Flight a drone claims ahead: a crossing it closes to others stays open long enough for one already in it. */
+    private static final double CLAIM_REACH = 8;
+    /** Pace for a search that found no way round, when only the hull itself could have changed. */
+    private static final int ROUND_RETRY_TICKS = 100;
 
     private final RepairDroneTuning tuning;
     private final DroneRepairBoard board;
@@ -368,6 +372,10 @@ public final class RepairDroneSystem
             for (int i = 0; i < order.size(); i++) {
                 Drone drone = order.get((i + fleet.cursor) % order.size());
                 tickDrone(fleet, drone, now);
+                if (!drone.pose.equals(drone.stoodAt)) {
+                    drone.stoodAt = drone.pose;
+                    drone.stoodSince = now.tick();
+                }
             }
             resupply(fleet);
             if (!fleet.locked) {
@@ -590,7 +598,7 @@ public final class RepairDroneSystem
             drone.carrierBlocked = true;
             drone.carrierUnknown = step.passage() == DroneAirspace.Passage.UNKNOWN;
             drone.route = null;
-            drone.yieldGoal = null;
+            clearTraffic(drone);
             drone.replans++;
             cancelSearch(drone);
             if (drone.action != null && board.resultOf(drone.action)
@@ -671,17 +679,23 @@ public final class RepairDroneSystem
             return;
         }
         if (drone.route == null) {
-            Assignment work = drone.assignment;
-            DroneNavigator.Plan plan = plan(drone,
-                    new DroneNavigator.Request(fleet.ship, departure(fleet, drone, now), work.cell,
-                            drone.cls.grade(), false), now);
+            if (keepsHold(fleet, drone, now)) {
+                return;
+            }
+            DroneNavigator.Request request = new DroneNavigator.Request(fleet.ship, drone.pose.containingCell(),
+                    drone.assignment.cell, drone.cls.grade(), false);
+            DroneNavigator.Plan plan = drone.round == null
+                    ? plan(drone, request.startingAt(departure(fleet, drone, now)), now)
+                    : planRound(drone, request, now);
             if (plan instanceof DroneNavigator.Plan.Found found) {
                 drone.setRoute(found.path());
+                drone.round = null;
                 routeReady(drone);
                 cancelSearch(drone);
             } else if (plan instanceof DroneNavigator.Plan.Pending pending) {
                 waiting(fleet, drone, status(pending.reason()), now);
-            } else if (plan instanceof DroneNavigator.Plan.Unreachable denied) {
+            } else if (plan instanceof DroneNavigator.Plan.Unreachable denied
+                    && !noWayRound(fleet, drone, denied, now)) {
                 failedPlan(fleet, drone, denied, now, false);
             }
             return;
@@ -895,6 +909,9 @@ public final class RepairDroneSystem
             return;
         }
         if (drone.route == null) {
+            if (keepsHold(fleet, drone, now)) {
+                return;
+            }
             DroneNavigator.Request request = new DroneNavigator.Request(fleet.ship, drone.pose.containingCell(),
                     bay.site.mouth(), drone.cls.grade(), true, drone.state == DroneState.DAMAGED)
                     .arrivingAt(bay.site.mouthPosition());
@@ -903,15 +920,18 @@ public final class RepairDroneSystem
                 waiting(fleet, drone, DroneNavigationStatus.WAITING_AIRSPACE, now);
                 return;
             }
-            DroneNavigator.Plan plan = plan(drone, request.startingAt(from.orElseThrow()), now);
+            DroneNavigator.Plan plan = drone.round == null
+                    ? plan(drone, request.startingAt(from.orElseThrow()), now) : planRound(drone, request, now);
             if (plan instanceof DroneNavigator.Plan.Found found) {
                 drone.setRoute(found.path());
+                drone.round = null;
                 drone.verifiedReturnTicks = flightEstimate(drone.cls, found.path());
                 routeReady(drone);
                 cancelSearch(drone);
             } else if (plan instanceof DroneNavigator.Plan.Pending pending) {
                 waiting(fleet, drone, status(pending.reason()), now);
-            } else if (plan instanceof DroneNavigator.Plan.Unreachable denied) {
+            } else if (plan instanceof DroneNavigator.Plan.Unreachable denied
+                    && !noWayRound(fleet, drone, denied, now)) {
                 failedPlan(fleet, drone, denied, now, true);
             }
             return;
@@ -1133,19 +1153,19 @@ public final class RepairDroneSystem
         drone.obstruction = null;
     }
 
-    private Drone trafficBlocker(Fleet fleet, Drone drone, ModelPoint goal) {
-        DroneAirframeBounds body = DroneAirframeBounds.of(drone.cls.grade(), drone.state == DroneState.DAMAGED);
+    private static Drone trafficBlocker(Fleet fleet, Drone drone, ModelPoint goal) {
         for (Drone other : fleet.drones.values()) {
-            if (other == drone || other.state == DroneState.DESTROYED) {
-                continue;
-            }
-            Motion moved = fleet.movements.getOrDefault(other.id, new Motion(other.pose, other.pose));
-            if (DroneTraffic.conflicts(drone.pose, goal, body, moved.from, moved.to,
-                    DroneAirframeBounds.of(other.cls.grade(), other.state == DroneState.DAMAGED))) {
+            if (other != drone && other.state != DroneState.DESTROYED && crosses(fleet, drone, goal, other)) {
                 return other;
             }
         }
         return null;
+    }
+
+    /** A nearer drone can hide the owner in the first-blocker search. A yielding route must clear both. */
+    private static boolean crosses(Fleet fleet, Drone drone, ModelPoint goal, Drone other) {
+        Motion moved = fleet.movements.getOrDefault(other.id, new Motion(other.pose, other.pose));
+        return DroneTraffic.conflicts(drone.pose, goal, bounds(drone), moved.from, moved.to, bounds(other));
     }
 
     private boolean reserveMovement(Fleet fleet, Drone drone, ModelPoint goal, TickStamp now) {
@@ -1167,40 +1187,374 @@ public final class RepairDroneSystem
                 }
             }
         }
-        Drone blocker = trafficBlocker(fleet, drone, goal);
+        Drone claimant = exitingBay || drone.yieldTo != null ? null : claimant(fleet, drone, goal);
+        Drone blocker = claimant != null ? claimant : trafficBlocker(fleet, drone, goal);
         if (blocker == null) {
             Motion previous = fleet.movements.get(drone.id);
             fleet.movements.put(drone.id, new Motion(previous == null ? drone.pose : previous.from, goal));
             return true;
         }
         drone.obstruction = blocker.pose;
+        drone.heldUpBy = blocker.id;
+        drone.heldUpTick = now.tick();
         if (drone.trafficWaitStarted < 0) {
             drone.trafficWaitStarted = now.tick();
         }
-        if (!waiting(fleet, drone, DroneNavigationStatus.WAITING_TRAFFIC, now)) {
-            return false;
-        }
-        // A returning or lower-slot drone owns a contested corridor; the other moves to a checked holding pose.
-        boolean yields = !drone.state.homebound() && blocker.state.homebound()
-                || drone.state.homebound() == blocker.state.homebound() && drone.id.value() > blocker.id.value()
-                || blocker.state != DroneState.TRANSIT && !blocker.state.homebound();
-        if (drone.yieldGoal == null && yields && now.tick() - drone.trafficWaitStarted >= TRAFFIC_YIELD_TICKS) {
-            double offset = 2 * DroneAirframeBounds.of(drone.cls.grade(),
-                    drone.state == DroneState.DAMAGED).radius() + .5;
-            double[][] directions = {{0, 1, 0}, {0, -1, 0}, {1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}};
-            for (double[] direction : directions) {
-                ModelPoint hold = new ModelPoint(drone.pose.x() + direction[0] * offset,
-                        drone.pose.y() + direction[1] * offset, drone.pose.z() + direction[2] * offset);
-                if (trafficBlocker(fleet, drone, hold) == null && navigator.sweep(fleet.ship, drone.pose, hold,
-                        DroneEnvelope.of(drone.cls.grade(), drone.state == DroneState.DAMAGED), now)
-                        == DroneNavigator.Clearance.CLEAR) {
-                    drone.yieldGoal = hold;
-                    cancelSearch(drone);
-                    break;
-                }
-            }
+        if (waiting(fleet, drone, DroneNavigationStatus.WAITING_TRAFFIC, now)) {
+            settle(fleet, drone, blocker, claimant != null, now);
         }
         return false;
+    }
+
+    /** Flies itself and may be asked for room. The bays' own movement has its own rules. */
+    private static boolean steers(Drone drone) {
+        return (drone.state == DroneState.TRANSIT || drone.state.homebound() && drone.state != DroneState.DOCKING
+                && drone.state != DroneState.RECOVERING) && !drone.tethered && !drone.carrierBlocked
+                && (!drone.paused || drone.state == DroneState.EMERGENCY_RECALL || drone.state == DroneState.DAMAGED);
+    }
+
+    /**
+     * Who goes first where two drones meet. The order is fixed, so a pair can never swap places: a drone with proof
+     * that it cannot get out of the way, then the homebound, then the lower slot. A drone that makes room acts for
+     * the one it makes room for.
+     */
+    private static boolean outranks(Fleet fleet, Drone a, Drone b) {
+        Drone first = actingFor(fleet, a), second = actingFor(fleet, b);
+        if (first == second) {
+            if (first == a || first == b) {
+                return first == a;
+            }
+            first = a;
+            second = b;
+        }
+        if (first.cornered != second.cornered) {
+            return first.cornered;
+        }
+        return first.state.homebound() == second.state.homebound() ? first.id.value() < second.id.value()
+                : first.state.homebound();
+    }
+
+    private static Drone actingFor(Fleet fleet, Drone drone) {
+        Drone at = drone;
+        for (int i = 0; i < fleet.drones.size() && at.yieldTo != null; i++) {
+            Drone owner = fleet.drones.get(at.yieldTo);
+            if (owner == null || !steers(owner)) {
+                break;
+            }
+            at = owner;
+        }
+        return at;
+    }
+
+    /** The straight legs a drone is about to fly, its last approach included. */
+    private static List<ReservedSpace> legs(Fleet fleet, Drone drone, double reach) {
+        List<ModelPoint> turns = turns(fleet, drone, reach);
+        List<ReservedSpace> legs = new ArrayList<>();
+        ModelPoint from = drone.pose;
+        for (ModelPoint to : turns) {
+            legs.add(ReservedSpace.swept(from, to, bounds(drone)));
+            from = to;
+        }
+        return legs;
+    }
+
+    private static List<ModelPoint> turns(Fleet fleet, Drone drone, double reach) {
+        if (drone.yieldGoal != null) {
+            return drone.yieldGoal.equals(drone.pose) ? List.of() : List.of(drone.yieldGoal);
+        }
+        if (drone.route == null) {
+            return List.of();
+        }
+        List<ModelPoint> turns = new ArrayList<>();
+        ModelPoint from = drone.pose;
+        ModelPoint at = null;
+        double flown = 0;
+        int last = drone.route.size() - 1;
+        for (int i = drone.routeIndex; i <= last + 1 && flown < reach
+                && turns.size() < DroneNavigator.MAX_RESERVED_REGIONS; i++) {
+            ModelPoint next;
+            if (i <= last) {
+                next = i == last && drone.state.homebound() ? fleet.bays.get(drone.bay).site.mouthPosition()
+                        : drone.route.get(i).centreInModel();
+            } else if (drone.state.homebound() || drone.assignment == null) {
+                break;
+            } else {
+                next = DroneNavigator.workStation(drone.assignment.cell, drone.route.get(last), drone.cls.grade());
+            }
+            if (at != null && !straight(from, at, next)) {
+                turns.add(at);
+                from = at;
+            }
+            flown += next.minus(at == null ? from : at).length();
+            at = next;
+        }
+        if (at != null) {
+            turns.add(at);
+        }
+        return turns;
+    }
+
+    private static boolean straight(ModelPoint from, ModelPoint at, ModelPoint next) {
+        var before = at.minus(from);
+        var after = next.minus(at);
+        double along = before.x() * after.x() + before.y() * after.y() + before.z() * after.z();
+        return along >= before.length() * after.length() * (1 - 1e-9);
+    }
+
+    private static DroneAirframeBounds bounds(Drone drone) {
+        return DroneAirframeBounds.of(drone.cls.grade(), drone.state == DroneState.DAMAGED);
+    }
+
+    /** The higher drone whose claimed flight this step would enter. One already inside may go on and leave it. */
+    private static Drone claimant(Fleet fleet, Drone drone, ModelPoint goal) {
+        for (Drone other : fleet.drones.values()) {
+            if (other == drone || !steers(other) || !outranks(fleet, other, drone)) {
+                continue;
+            }
+            List<ReservedSpace> claim = legs(fleet, other, CLAIM_REACH);
+            if (within(drone.pose, goal, bounds(drone), claim)
+                    && !within(drone.pose, drone.pose, bounds(drone), claim)) {
+                return other;
+            }
+        }
+        return null;
+    }
+
+    private static boolean within(ModelPoint from, ModelPoint to, DroneAirframeBounds body,
+            List<ReservedSpace> spaces) {
+        return spaces.stream().anyMatch(space -> DroneTraffic.intersects(from, to, body, space));
+    }
+
+    private static boolean stands(Drone drone, TickStamp now) {
+        return now.tick() - drone.stoodSince >= TRAFFIC_YIELD_TICKS;
+    }
+
+    /** Ends a stop: the lower drone makes room, and nobody waits beside one that has no reason to move. */
+    private void settle(Fleet fleet, Drone drone, Drone blocker, boolean claimed, TickStamp now) {
+        boolean faced = drone.id.equals(blocker.heldUpBy) && now.tick() - blocker.heldUpTick <= 1;
+        boolean longStop = now.tick() - drone.trafficWaitStarted >= TRAFFIC_YIELD_TICKS && stands(blocker, now);
+        if (steers(blocker) && outranks(fleet, drone, blocker)) {
+            if (faced || longStop) {
+                makeRoom(fleet, blocker, drone, now);
+            }
+        } else if (drone.yieldTo == null && drone.bayYieldOwner == null) {
+            if (faced && steers(blocker)) {
+                makeRoom(fleet, drone, blocker, now);
+            } else if (longStop && drone.yieldGoal == null) {
+                goRound(fleet, drone, claimed, now);
+            }
+        }
+    }
+
+    /** One place to make room at, or none; an answer is proven only when no candidate waits for geometry or budget. */
+    private record Hold(ModelPoint at, boolean proven) {
+    }
+
+    /**
+     * Sends a drone out of a higher one's way: clear of every higher drone's route if there is such a place, else of
+     * this one's. A passage without a side is left ahead of the owner. A drone with no way out at all goes first.
+     */
+    private void makeRoom(Fleet fleet, Drone drone, Drone owner, TickStamp now) {
+        if (drone.yieldTo != null) {
+            return;
+        }
+        List<ReservedSpace> bays = activeBayRegions(fleet).stream().map(ReservedSpace::of).toList();
+        List<ReservedSpace> every = new ArrayList<>(bays);
+        for (Drone other : fleet.drones.values()) {
+            if (other != drone && steers(other) && outranks(fleet, other, drone)) {
+                every.addAll(legs(fleet, other, Double.MAX_VALUE));
+            }
+        }
+        List<ReservedSpace> own = new ArrayList<>(bays);
+        own.addAll(legs(fleet, owner, Double.MAX_VALUE));
+        Hold hold = hold(fleet, drone, owner, drone.pose, every, now);
+        // A blocked fallback cannot prove that an earlier, unobserved escape was blocked too.
+        boolean proven = hold.proven;
+        if (hold.at == null) {
+            hold = hold(fleet, drone, owner, drone.pose, own, now);
+            proven &= hold.proven;
+        }
+        if (hold.at == null) {
+            hold = ahead(fleet, drone, owner, own, now);
+            proven &= hold.proven;
+        }
+        if (hold.at == null || hold.at.equals(drone.pose)) {
+            drone.cornered |= hold.at == null && proven;
+            return;
+        }
+        drone.yieldTo = owner.id;
+        drone.yieldGoal = hold.at;
+        drone.retryAt = 0;
+        drone.round = null;
+        cancelSearch(drone);
+    }
+
+    private Hold hold(Fleet fleet, Drone drone, Drone owner, ModelPoint from, List<ReservedSpace> taken,
+            TickStamp now) {
+        ModelPoint crowded = null;
+        boolean proven = true;
+        for (ModelPoint at : DroneTraffic.holds(from, bounds(drone), taken)) {
+            DroneNavigator.Clearance clear = navigator.sweep(fleet.ship, from, at,
+                    DroneEnvelope.of(drone.cls.grade(), drone.state == DroneState.DAMAGED), now);
+            if (clear == DroneNavigator.Clearance.CLEAR) {
+                Drone body = trafficBlocker(fleet, drone, at);
+                if (body == null) {
+                    return new Hold(at, true);
+                }
+                if (crowded == null && body != owner && !crosses(fleet, drone, at, owner)) {
+                    crowded = at;
+                }
+            }
+            proven &= clear == DroneNavigator.Clearance.CLEAR || clear == DroneNavigator.Clearance.BLOCKED;
+        }
+        return new Hold(crowded, proven);
+    }
+
+    /** Along the owner's own route, ahead of it, to the first place with a side to step into. */
+    private Hold ahead(Fleet fleet, Drone drone, Drone owner, List<ReservedSpace> route, TickStamp now) {
+        ModelPoint from = owner.pose;
+        ModelPoint furthest = null;
+        boolean proven = true;
+        double stride = 2 * bounds(drone).radius();
+        for (ModelPoint turn : turns(fleet, owner, Double.MAX_VALUE)) {
+            var leg = turn.minus(from);
+            int strides = Math.max(1, (int) Math.ceil(leg.length() / stride));
+            for (int i = 1; i <= strides; i++) {
+                ModelPoint at = from.plus(leg.scaled((double) i / strides));
+                if (at.minus(drone.pose).length() > DroneTraffic.MAX_HOLD_DISTANCE) {
+                    return new Hold(furthest, proven);
+                }
+                if (crosses(fleet, drone, at, owner)) {
+                    continue;
+                }
+                DroneNavigator.Clearance clear = navigator.sweep(fleet.ship, drone.pose, at,
+                        DroneEnvelope.of(drone.cls.grade(), drone.state == DroneState.DAMAGED), now);
+                proven &= clear == DroneNavigator.Clearance.CLEAR || clear == DroneNavigator.Clearance.BLOCKED;
+                if (clear != DroneNavigator.Clearance.CLEAR) {
+                    continue;
+                }
+                if (at.minus(drone.pose).length() > stride / 2) {
+                    furthest = at;
+                }
+                Hold side = hold(fleet, drone, owner, at, route, now);
+                proven &= side.proven;
+                if (side.at != null) {
+                    return new Hold(at, true);
+                }
+            }
+            from = turn;
+        }
+        return new Hold(furthest, proven);
+    }
+
+    /** Steps back from a body that stands, then plans round it and everything else that stands. */
+    private void goRound(Fleet fleet, Drone drone, boolean claimed, TickStamp now) {
+        drone.round = surroundings(fleet, drone, now);
+        drone.holdUntil = 0;
+        drone.route = null;
+        drone.replans++;
+        cancelSearch(drone);
+        if (!claimed) {
+            stepAside(fleet, drone, now);
+        }
+    }
+
+    /** The first clear step of two radii and a half block, or none. */
+    private void stepAside(Fleet fleet, Drone drone, TickStamp now) {
+        double offset = 2 * bounds(drone).radius() + .5;
+        double[][] directions = {{0, 1, 0}, {0, -1, 0}, {1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}};
+        for (double[] direction : directions) {
+            ModelPoint hold = new ModelPoint(drone.pose.x() + direction[0] * offset,
+                    drone.pose.y() + direction[1] * offset, drone.pose.z() + direction[2] * offset);
+            if (trafficBlocker(fleet, drone, hold) == null && claimant(fleet, drone, hold) == null
+                    && navigator.sweep(fleet.ship, drone.pose, hold,
+                            DroneEnvelope.of(drone.cls.grade(), drone.state == DroneState.DAMAGED), now)
+                            == DroneNavigator.Clearance.CLEAR) {
+                drone.yieldGoal = hold;
+                break;
+            }
+        }
+    }
+
+    /** What a new route must leave alone, or null: bays in use, and bodies that stopped and will not make room. */
+    private static Surroundings surroundings(Fleet fleet, Drone drone, TickStamp now) {
+        List<Standing> standing = new ArrayList<>();
+        List<ReservedSpace> bodies = new ArrayList<>();
+        List<ReservedSpace> claims = new ArrayList<>();
+        for (Drone other : fleet.drones.values()) {
+            if (other == drone || other.state == DroneState.DESTROYED || !stands(other, now)
+                    || steers(other) && outranks(fleet, drone, other)) {
+                continue;
+            }
+            standing.add(new Standing(other.id, other.pose));
+            bodies.add(ReservedSpace.swept(other.pose, other.pose, bounds(other)));
+            if (steers(other)) {
+                // A drone already inside a claimed leg may leave through it, as it may when it flies.
+                legs(fleet, other, CLAIM_REACH).stream()
+                        .filter(leg -> !within(drone.pose, drone.pose, bounds(drone), List.of(leg)))
+                        .forEach(claims::add);
+            }
+        }
+        List<BlockRegion> bays = activeBayRegions(fleet);
+        if (bays.isEmpty() && standing.isEmpty()) {
+            return null;
+        }
+        bodies.addAll(claims);
+        int room = Math.max(0, DroneNavigator.MAX_RESERVED_REGIONS - bays.size());
+        return new Surroundings(bays, standing, bodies.stream().limit(room).toList());
+    }
+
+    /** Keep a multi-tick search until a bay changes or a body moves or disappears. */
+    private boolean lookedAgain(Fleet fleet, Drone drone, TickStamp now) {
+        if (drone.round != null && drone.round.bays.equals(activeBayRegions(fleet)) && drone.round.standing.stream()
+                .allMatch(seen -> seen.stillPresent(fleet))) {
+            return false;
+        }
+        cancelSearch(drone);
+        drone.round = surroundings(fleet, drone, now);
+        return true;
+    }
+
+    /** Whether the last look showed no way round and nothing has changed since. */
+    private boolean keepsHold(Fleet fleet, Drone drone, TickStamp now) {
+        if (drone.round == null || lookedAgain(fleet, drone, now) || now.tick() >= drone.holdUntil) {
+            return false;
+        }
+        waiting(fleet, drone, DroneNavigationStatus.WAITING_TRAFFIC, now);
+        return true;
+    }
+
+    private boolean noWayRound(Fleet fleet, Drone drone, DroneNavigator.Plan.Unreachable denied, TickStamp now) {
+        if (drone.round == null) {
+            return false;
+        }
+        cancelSearch(drone);
+        if (denied.reason() == DroneNavigator.FailureReason.START_BLOCKED) {
+            // So close to two bodies that no whole cell beside it clears both: the next plan needs another start.
+            stepAside(fleet, drone, now);
+        }
+        drone.holdUntil = now.tick() + ROUND_RETRY_TICKS;
+        waiting(fleet, drone, DroneNavigationStatus.WAITING_TRAFFIC, now);
+        return true;
+    }
+
+    private DroneNavigator.Plan planRound(Drone drone, DroneNavigator.Request request, TickStamp now) {
+        DroneNavigator.Request round = request.avoiding(drone.round.bays).avoidingSpaces(drone.round.spaces);
+        DroneNavigator.Departure from = navigator.selectDeparture(round, drone.pose, now);
+        if (from.cell().isPresent()) {
+            return plan(drone, round.startingAt(from.cell().orElseThrow()), now);
+        }
+        return from.clearance() == DroneNavigator.Clearance.BLOCKED
+                ? new DroneNavigator.Plan.Unreachable(DroneNavigator.FailureReason.START_BLOCKED, false)
+                : new DroneNavigator.Plan.Pending(DroneNavigator.WaitReason.BUDGET);
+    }
+
+    private static void clearTraffic(Drone drone) {
+        drone.yieldGoal = null;
+        drone.bayYieldOwner = null;
+        drone.yieldTo = null;
+        drone.round = null;
+        drone.cornered = false;
     }
 
     private static boolean constrained(Drone drone) {
@@ -1296,6 +1650,7 @@ public final class RepairDroneSystem
         }
         drone.bayYieldOwner = owner.id;
         drone.yieldGoal = null;
+        drone.yieldTo = null;
         drone.obstruction = owner.pose;
         for (ModelPoint hold : DroneTraffic.exits(drone.pose, body, regions)) {
             if (trafficBlocker(fleet, drone, hold) == null
@@ -1322,7 +1677,7 @@ public final class RepairDroneSystem
             }
             requestBayYield(fleet, drone, owner, now);
             if (drone.yieldGoal == null || drone.yieldGoal.equals(drone.pose)) {
-                if (drone.yieldGoal != null && drone.state.homebound() && bypassBayHold(fleet, drone, now)) {
+                if (drone.yieldGoal != null && bypassBayHold(fleet, drone, now)) {
                     return false;
                 }
                 if (drone.yieldGoal != null && now.tick() - owner.lastBayProgressTick <= 1) {
@@ -1341,6 +1696,7 @@ public final class RepairDroneSystem
                 DroneEnvelope.of(drone.cls.grade(), drone.state == DroneState.DAMAGED), now);
         if (safe == DroneNavigator.Clearance.BLOCKED) {
             drone.yieldGoal = null;
+            drone.yieldTo = null;
             drone.route = null;
             drone.replans++;
             waiting(fleet, drone, DroneNavigationStatus.REPLANNING, now);
@@ -1352,7 +1708,18 @@ public final class RepairDroneSystem
             return true;
         }
         Drone movingBlocker = drone.bayYieldOwner == null ? trafficBlocker(fleet, drone, goal) : null;
-        if (movingBlocker != null) {
+        Drone owner = drone.yieldTo == null ? null : fleet.drones.get(drone.yieldTo);
+        if (movingBlocker != null && owner != null) {
+            // A peer has entered this hold or the way there. Take a free one if there is any; else it makes room.
+            drone.yieldTo = null;
+            drone.yieldGoal = null;
+            makeRoom(fleet, drone, owner, now);
+            if (drone.yieldGoal == null) {
+                waiting(fleet, drone, DroneNavigationStatus.WAITING_TRAFFIC, now);
+                return true;
+            }
+            goal = drone.yieldGoal;
+        } else if (movingBlocker != null) {
             // A peer can enter a once-clear ordinary hold. Replan through the usual priority and escape checks.
             drone.yieldGoal = null;
             drone.route = null;
@@ -1369,11 +1736,17 @@ public final class RepairDroneSystem
             drone.pose = step;
             progressed(drone);
             drone.navigation = DroneNavigationStatus.WAITING_TRAFFIC;
-            if (distance <= .08 && drone.bayYieldOwner == null) {
-                drone.yieldGoal = null;
-                drone.route = null;
-                drone.retryAt = now.tick() + TRAFFIC_YIELD_TICKS;
-                drone.replans++;
+            if (distance <= .08) {
+                drone.yieldTo = null;
+                if (drone.bayYieldOwner == null) {
+                    drone.yieldGoal = null;
+                    drone.route = null;
+                    drone.replans++;
+                    if (owner != null && steers(owner) && within(step, step, bounds(drone),
+                            legs(fleet, owner, Double.MAX_VALUE))) {
+                        makeRoom(fleet, drone, owner, now);
+                    }
+                }
             }
         }
         return true;
@@ -1381,24 +1754,26 @@ public final class RepairDroneSystem
 
     /** Reuse the bounded navigator after a checked escape instead of spending a whole pump cycle hovering. */
     private boolean bypassBayHold(Fleet fleet, Drone drone, TickStamp now) {
-        List<BlockRegion> regions = activeBayRegions(fleet);
-        if (regions.size() > DroneNavigator.MAX_RESERVED_REGIONS) {
+        if (activeBayRegions(fleet).size() > DroneNavigator.MAX_RESERVED_REGIONS) {
             return false;
         }
+        lookedAgain(fleet, drone, now);
         Bay home = fleet.bays.get(drone.bay);
-        DroneNavigator.Request request = new DroneNavigator.Request(fleet.ship, drone.pose.containingCell(),
-                home.site.mouth(), drone.cls.grade(), true, drone.state == DroneState.DAMAGED)
-                .avoiding(regions).arrivingAt(home.site.mouthPosition());
-        Optional<BlockCell> from = navigator.departureAvoiding(request, drone.pose, now);
-        if (from.isEmpty()) {
-            return false;
-        }
-        DroneNavigator.Plan result = plan(drone, request.startingAt(from.orElseThrow()), now);
+        boolean homebound = drone.state.homebound();
+        DroneNavigator.Request request = homebound ? new DroneNavigator.Request(fleet.ship,
+                drone.pose.containingCell(), home.site.mouth(), drone.cls.grade(), true,
+                drone.state == DroneState.DAMAGED).arrivingAt(home.site.mouthPosition())
+                : new DroneNavigator.Request(fleet.ship, drone.pose.containingCell(), drone.assignment.cell,
+                        drone.cls.grade(), false);
+        DroneNavigator.Plan result = planRound(drone, request, now);
         if (result instanceof DroneNavigator.Plan.Found found) {
             drone.setRoute(found.path());
-            drone.verifiedReturnTicks = flightEstimate(drone.cls, found.path());
+            if (homebound) {
+                drone.verifiedReturnTicks = flightEstimate(drone.cls, found.path());
+            }
             drone.bayYieldOwner = null;
             drone.yieldGoal = null;
+            drone.round = null;
             drone.waitStarted = -1;
             drone.trafficWaitStarted = -1;
             cancelSearch(drone);
@@ -1546,8 +1921,7 @@ public final class RepairDroneSystem
         drone.returnAttempts = 0;
         drone.retryAt = 0;
         drone.waitStarted = -1;
-        drone.yieldGoal = null;
-        drone.bayYieldOwner = null;
+        clearTraffic(drone);
         drone.navigation = DroneNavigationStatus.RETURNING;
     }
 
@@ -1556,13 +1930,12 @@ public final class RepairDroneSystem
         drone.stateTicks = 0;
         if (state != DroneState.TRANSIT && !state.homebound()) {
             cancelSearch(drone);
+            clearTraffic(drone);
         }
         if (state == DroneState.DOCKED_IDLE || state == DroneState.DOCKED_CHARGING || state == DroneState.CLAMPED) {
             drone.navigation = DroneNavigationStatus.IDLE;
             drone.waitStarted = -1;
             drone.verifiedReturnTicks = 0;
-            drone.yieldGoal = null;
-            drone.bayYieldOwner = null;
         }
         if (state != DroneState.VERIFYING && state != DroneState.RETRACT_TOOLS) {
             drone.inspected = null;
@@ -2176,7 +2549,7 @@ public final class RepairDroneSystem
 
     private void recall(Fleet fleet, Drone drone, RepairFaultCode fault) {
         clearPlanning(drone);
-        drone.yieldGoal = null;
+        clearTraffic(drone);
         switch (drone.state) {
             case POWERING_UP, PREFLIGHT -> abortLaunch(fleet, drone);
             case SERVICING -> {
@@ -2411,7 +2784,7 @@ public final class RepairDroneSystem
         for (Drone drone : fleet.drones.values()) {
             clearPlanning(drone);
             drone.route = null;
-            drone.yieldGoal = null;
+            clearTraffic(drone);
             drone.waitStarted = -1;
             if (drone.action != null) {
                 stopWork(fleet, drone, RepairFaultCode.SHIP_UNAVAILABLE);
@@ -2565,7 +2938,7 @@ public final class RepairDroneSystem
         drone.paused = true;
         drone.manualTask = null;
         clearPlanning(drone);
-        drone.yieldGoal = null;
+        clearTraffic(drone);
         switch (drone.state) {
             case POWERING_UP, PREFLIGHT -> abortLaunch(fleet, drone);
             case SCANNING, REPAIRING, VERIFYING, RETRACT_TOOLS -> {
@@ -3201,6 +3574,15 @@ public final class RepairDroneSystem
 
     private record Motion(ModelPoint from, ModelPoint to) {}
 
+    private record Standing(DroneId drone, ModelPoint pose) {
+        boolean stillPresent(Fleet fleet) {
+            Drone other = fleet.drones.get(drone);
+            return other != null && other.state != DroneState.DESTROYED && pose.equals(other.pose);
+        }
+    }
+
+    private record Surroundings(List<BlockRegion> bays, List<Standing> standing, List<ReservedSpace> spaces) {}
+
     private static final class Fleet {
         final ShipKey ship;
         final int lockerCapacity;
@@ -3300,6 +3682,14 @@ public final class RepairDroneSystem
         ModelPoint obstruction;
         ModelPoint yieldGoal;
         DroneId bayYieldOwner;
+        DroneId yieldTo;
+        DroneId heldUpBy;
+        long heldUpTick = -1;
+        ModelPoint stoodAt;
+        long stoodSince;
+        Surroundings round;
+        long holdUntil;
+        boolean cornered;
         boolean carrierBlocked;
         boolean carrierUnknown;
 

@@ -35,7 +35,7 @@ between-tick motion of a different carrier still needs dedicated live qualificat
 | Planning budget or capacity pending | Retain the assignment and loaded cargo; yield planning time |
 | Collision data unavailable | Hold position and retry refreshed data |
 | Geometry changed or next segment obstructed | Cancel the affected request and replan the same job |
-| Another drone occupies the corridor | Reserve swept body space; yield to a checked holding pose when needed |
+| Another drone occupies the corridor | Reserve swept body space; one fixed order says who goes on, the other makes room or flies round ([Right of way](#right-of-way)) |
 | Search limit reached | Report a planning limit; pace bounded retries; do not claim no route was proved |
 | No work position / blocked departure / proved no route | Report the specific cause and cool down that drone/task pair |
 | No progress for 600 simulation ticks | Cancel safely in the cradle or return with unused cargo |
@@ -74,6 +74,37 @@ obstruction can therefore stop a previously validated route before movement. A
 return is successful only after the physical bay controller completes recovery
 and clamping.
 
+## Right of way
+
+Every step of an airborne drone reserves the space its whole body sweeps and a tenth of a block around it. A step
+into another drone's reservation is refused. One order says who goes on, and it is the same from both sides, so two
+drones can never swap places:
+
+1. a drone with proof that it has no way out: every candidate place was checked against loaded collision data and
+   none was left open for want of budget;
+2. a drone on its way home before one on its way out;
+3. the lower slot.
+
+A drone that makes room acts for the one it makes room for, so a third drone makes room for both.
+In a narrow passage it checks the priority drone's entire movement even if another drone blocks the path first.
+An unknown or deferred escape stays unresolved when the fallback search also fails.
+
+| Meeting | What the lower drone does |
+| --- | --- |
+| Its next step enters the next eight blocks of a higher drone's route | Wait outside. One that is already inside may go on and leave |
+| The two hold each other up, or it has stood in the way for 20 ticks | Fly to the nearest checked place clear of the whole route of every higher drone and of every bay in use; if there is none, clear of this one's route; in a passage without a side, back out along the route to the first place with one |
+| It has arrived at that place | Plan again at once; the claimed eight blocks keep it out until the other one has gone by |
+| A drone stands and will not make room: paused, out of power, holding, at work, at its bay, or a higher one without a route | After 20 ticks plan round it |
+| No way round | Keep the hold; search again when a bay opens or closes or one of those drones moves or is destroyed, else every 100 ticks. The ordinary 600-tick limit still ends the wait |
+
+A way round leaves out the bays in use, every standing drone that will not make room and what those have claimed, at
+most 16 reserved spaces in all, to the exact fraction of a block (`ReservedSpace`). It goes through the same budgeted
+search as every other route. A drone that stepped out of a bay's way plans round that bay on its way out as well as on
+its way home. In `PREFLIGHT` and `DOCKING` a drone owns its shaft whatever this order says.
+
+Nothing here moves a drone that is paused, dead or on a tow line, gives charge back, or lets a body through a wall,
+a bay in use or another body.
+
 ## Bounded work and observations
 
 `DroneNavigator` admits at most 64 active requests. Request work is shared in bounded
@@ -101,6 +132,9 @@ the bounded navigation reason, counters, rejected segment and next waypoints.
 Run the domain/model tests through the repository's normal Java 17 Gradle build. The
 navigation suites include `DroneNavigationRegressionTest`, `DroneNavigatorTest`,
 `ShipDroneAirspaceTest`, `DroneCollisionTest` and `DroneNavigationLifecycleTest`.
+`DroneBayTrafficTest` holds the bays' own traffic rules. `DroneRightOfWayTest` flies the
+Bastion's fleet from 200 seeded starts, 405 random meetings and a small scene for each kind
+of meeting; it fails when a drone comes back to the same blocker a third time.
 Keep subsystem composition tests: a planner passing against a synthetic open map
 does not prove that it progresses against the production map's bounded caches.
 
