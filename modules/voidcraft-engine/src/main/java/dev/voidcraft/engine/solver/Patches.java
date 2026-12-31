@@ -23,6 +23,19 @@ final class Patches {
     /** A face that catches on a block by less than this, on a side where the block lies open, slides past it. */
     static final double SCRATCH = 0.02;
 
+    /** Pressure reaching the same block through several neighbours shares the work of that one block. */
+    private record Backing(Mover owner, int x, int y, int z) {
+    }
+
+    private static final class Allowance {
+        double left;
+        double asked;
+
+        Allowance(double left) {
+            this.left = left;
+        }
+    }
+
     /** One block that gives, and how much it has left. */
     static final class Giver {
 
@@ -56,6 +69,8 @@ final class Patches {
         int nextZ;
         int nextRow;
         Strength next;
+        private Allowance backing;
+        private double extra;
         /** Joules of its own work this time. */
         double worked;
         /** The patch that did the most work, and that work. */
@@ -499,20 +514,41 @@ final class Patches {
      * face that uses a block up in this time goes on into the block behind it, so that one pushes for the rest.
      */
     void limit() {
+        Map<Backing, Allowance> shared = new HashMap<>();
         for (Giver giver : order) {
             double left = (1.0 - giver.wear) * giver.strength.crush()
                     + (giver.foot == null ? 0.0 : giver.foot.left() * giver.strength.push() * giver.face);
             if (!giver.holds && giver.planned > left) {
                 next(giver);
-                double extra = 0;
                 if (giver.nextRow != 0) {
                     double more = Math.min(1.0, giver.next.push() / giver.strength.push());
                     double worn = giver.owner.cells.wearAt(giver.nextX, giver.nextY, giver.nextZ);
                     // wear() carries into this block but cannot take it off until the next part.
                     double room = Math.max(0, 1.0 - 1e-6 - worn);
-                    extra = Math.min(more * (giver.planned - left), room * giver.next.crush());
+                    Backing cell = new Backing(giver.owner, giver.nextX, giver.nextY, giver.nextZ);
+                    giver.backing = shared.computeIfAbsent(cell, ignored -> new Allowance(room * giver.next.crush()));
+                    giver.extra = Math.min(more * (giver.planned - left), giver.backing.left);
+                    giver.backing.asked += giver.extra;
                 }
-                giver.share = (left + extra) / giver.planned;
+                giver.share = left / giver.planned;
+            }
+        }
+        if (!shared.isEmpty()) {
+            // Reserve direct pressure before allocating any remainder, independently of face order.
+            for (Giver giver : order) {
+                if (!giver.holds && giver.planned > 0) {
+                    Allowance own = shared.get(new Backing(giver.owner, giver.x, giver.y, giver.z));
+                    if (own != null) {
+                        double stroke = giver.foot == null ? 0 : giver.foot.left() * giver.strength.push() * giver.face;
+                        own.left = Math.max(0, own.left - Math.max(0, giver.planned - stroke));
+                    }
+                }
+            }
+            for (Giver giver : order) {
+                if (giver.extra > 0) {
+                    double share = Math.min(1, giver.backing.left / giver.backing.asked);
+                    giver.share += giver.extra * share / giver.planned;
+                }
             }
         }
         for (Patch patch : list) {
